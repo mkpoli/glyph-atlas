@@ -9,10 +9,12 @@
   import { page } from '$app/state'
   import { cropDetails, repairOf, workTitle } from '../lib/cropDetails.js'
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
+  import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
-  import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
+  import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
+  import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer } from '../lib/unknownStates.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
   import ScriptText from '../components/ScriptText.svelte'
@@ -24,6 +26,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
+  import { sharedForms } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -40,13 +43,13 @@
   import SiteLinks from '../components/SiteLinks.svelte'
   import RankingStrip from '../components/RankingStrip.svelte'
   import Switch from '../components/Switch.svelte'
-  import { catalogue, character, cropPixels, request, shuffleSeed, HOME_FIRST_LIMIT, HOME_SAMPLE_LIMIT, number, stored, remember, saveFile, graphemeCounts } from '../lib/client.js'
+  import { catalogue, character, cropPixels, request, shuffleSeed, HOME_FIRST_LIMIT, HOME_SAMPLE_LIMIT, number, stored, remember, saveFile, graphemeCounts, unknownListing, unknownCounts } from '../lib/client.js'
   import { holderName, licenceName } from '../lib/licence.js'
   import { markForms, setForm, unmarkForms } from '../lib/cropForms.js'
   import { styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
+  import { blankBatches, blankBody, blankPlan, confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
   import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../lib/selection.js'
   import { dragSelect } from '../lib/dragSelect.js'
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
@@ -54,7 +57,7 @@
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
-  import { collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
+  import { LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
   import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
@@ -80,15 +83,31 @@
   const asked = untrack(() => initial), first = asked?.result ? asked : null, opened = untrack(() => gallery)
   let data = $state(first?.result ?? (opened ? { query: opened.picked.char, total: opened.total, available: opened.available,
     categories: [], documents: [], counts: {} } : null))
-  let items = $state(first?.result.items ?? []), error = $state(''), loading = $state(!first && !opened)
-  let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed())
-  // The collection's crops are dealt from the seed (`random`) or listed character by character in code-point
-  // order (`code`), which the address names. A work or a grapheme is always dealt from the seed.
-  let deal = $state(asked?.order === 'code' ? 'code' : 'random')
-  const coded = $derived(deal === 'code' && !flagged && !picked && !grapheme && !work)
-  // Whether the crops on show were listed in code-point order: until the listing asked for answers, the
-  // crops of the order before stay, without headings.
-  let codedRows = $state(first?.result?.order === 'code')
+  let items = $state(first?.result ? listedRows(first.result, first.result.order) : []), error = $state(''), loading = $state(!first && !opened)
+  let grapheme = $state(asked?.grapheme ?? ''), work = $state(asked?.work ?? ''), seed = $state(asked?.seed ?? shuffleSeed()), unknown = $state(asked?.unknown ?? '')
+  // The collection's crops are dealt from the seed (`random`) or listed character by character in one of
+  // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A
+  // grapheme is always dealt from the seed, and so is a work the server lists in no order (more than eight
+  // works, or works too large to count by character): the reader's order stays chosen, and comes back with another work or none.
+  let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
+  const orderable = $derived(!flagged && !picked && !grapheme && !unknown)
+  const ordered = $derived(deal !== 'random' && orderable)
+  // Whether the server listed the last first page from the seed though an order was asked (works too large to count).
+  let unordered = $state(Boolean(first?.result && LISTING_ORDERS.includes(asked?.order) && first.result.order !== asked.order))
+  /** A page's rows as listed in `order`: each crop keeps the heading it was listed under and that heading's
+   *  crops, which head it wherever a save relabels it to. A heading already on show keeps the count it came
+   *  with, so a count that moved between pages does not split it. A listing without an order is as it came. */
+  function listedRows(result, order, shown = []) {
+    if (!LISTING_ORDERS.includes(order)) return result.items
+    const earlier = new Map(shown.filter(item => item.listedUnder !== undefined).map(item => [item.listedUnder, item.listedTotal]))
+    return result.items.map(item => {
+      const [under, total, strokes] = result.heads?.[item.label] ?? [item.label, null]
+      return { ...item, listedUnder: under, listedTotal: earlier.get(under) ?? total, ...(order === 'strokes' ? { listedStrokes: strokes ?? null } : {}) }
+    })
+  }
+  // The order the crops on show were listed in, or null: until the listing asked for answers, the crops of
+  // the order before stay, without headings.
+  let orderedRows = $state(LISTING_ORDERS.includes(first?.result?.order) ? first.result.order : null)
   let query = $state(asked?.q ?? opened?.picked.char ?? '')
   let choosing = $state(false), catalogueRequest = null
   // Search by image: open with the image the box was given, or none yet.
@@ -127,7 +146,7 @@
   $effect(() => { if (picked && !structure && !form && expand === 'grapheme' && !byBook && !byStructure) loadVisualGroups() })
   let filter = $state(asked?.group ?? 'all'), requestId = 0, closed = false
   // Set once the view runs in the browser: a page without scripts never loads its rows, so it is not busy.
-  let mounted = $state(false)
+  let mounted = $state(false), routed = false
   onMount(() => { mounted = true })
   const urlDisplay = untrack(() => readDisplayParams(page.url.searchParams))
   const bookFiltered = $derived(Boolean(work))
@@ -176,12 +195,19 @@
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
   const hidden = item => hideReviewed && !flagged && reviewed(item)
+  // A listing of the collection asks for the crops still to review alone while the reviewed ones are hidden, so
+  // it never reads pages of crops it would not show (`open`); the state it was read in stays with its rows, and
+  // a further page asks in that state.
+  const listState = () => flagged ? 'attention' : hideReviewed ? 'open' : 'all'
+  // Whether a listing found no crop at all, those it left out as reviewed counted.
+  const foundNone = result => result.total + (result.reviewed_count ?? 0) <= 0
   const unreviewed = list => list.filter(item => !hidden(item))
   function toggleReviewed() {
     hideReviewed = !hideReviewed
     remember('atlas.hideReviewed', hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
     showInAddress()
+    if (!picked && !flagged) load()
     // A crop or run no longer shown is no longer chosen, and a range starts again.
     const shown = new Set([...display, ...runTiles.filter(run => run.at < display.length)].map(item => item.id))
     selected = new Set([...selected].filter(id => shown.has(id))); anchor = null
@@ -262,10 +288,11 @@
       : picked?.code_point
       ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
-      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, ...displayOptions() })
+      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, unknown, ...displayOptions() })
   function showInAddress() {
-    // While a crop is open the address is the crop's; the list's own entry keeps the list's.
-    if (page.state.inspect) return
+    // While a crop is open the address is the crop's; the list's own entry keeps the list's. Until the
+    // router is up it cannot be rewritten, and the view writes it once it is (`routed`).
+    if (page.state.inspect || !routed) return
     if (flagged) {
       const query = new URLSearchParams(Object.entries({
         reported: showReported ? 'show' : '',
@@ -333,6 +360,26 @@
     }
     // Counts read before stand.
     catch { if (!closed && current() && !cropCounts) countsFailed = true; return !current() }
+  }
+  let unknownTotals = $state(null)
+  async function loadUnknownCounts() {
+    if (flagged) return
+    try { const found = await unknownCounts(); if (!closed) unknownTotals = found }
+    catch { /* the chips stand without counts; the next visit asks again */ }
+  }
+  /** The label of the unknown layer on show, or null when the collection is not narrowed to one. */
+  const unknownLabel = $derived(unknown ? t(unknownLayerLabel(unknown)) : null)
+  function toggleUnknown(layer) {
+    const next = unknown === layer ? '' : layer
+    if (next === unknown) return
+    clearTimeout(searchTimer); pickId += 1; catalogueRequest?.abort()
+    unknown = next
+    if (next) {
+      choosing = false; split = null; visual = ''; analysis = null; familyTotal = null; unassignedCount = null
+      query = ''; grapheme = ''; filter = 'all'; style = ''; applyWork('')
+      picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
+    }
+    showInAddress(); load()
   }
   // The catalogue's own array, which a further page keeps, so paging does not gather them again.
   const wholeCategories = $derived(data?.categories ?? [])
@@ -403,6 +450,8 @@
   })
   // Read only with a grapheme chosen: gathering the graphemes sorts thousands of them, and every page of
   // the collection brings their counts again.
+  // The browse panel waits for its graphemes while none are in and a read that brings them is on its way.
+  const graphemesLoading = $derived(!graphemes.length && (!data && !error || loading || summaryReading || !flagged && !cropCounts && !countsFailed))
   const chosenGrapheme = $derived(grapheme ? graphemes.find(group => group.key === grapheme) : undefined)
   // The browse panel counts single graphemes, pairs or trigrams; the choice is remembered. Runs are
   // counted for the work chosen, or the whole collection, and read when the panel first shows them.
@@ -420,6 +469,8 @@
   }
   function runsChanged() { if (counting) loadRuns(); else { runsFor = null; runsRequest += 1 } }
   $effect(() => { if (counting && unit + '|' + work !== runsFor) untrack(loadRuns) })
+  // The works are on their way while no listing has come, while one came without them, or while the summary is read.
+  const worksLoading = $derived(!data?.documents?.length && (!data && !error || loading || summaryReading))
   const works = $derived((data?.documents ?? []).filter(w => !flagged || w.flagged || w.hard)
     .map(w => ({ ...w, count: flagged ? w.flagged + w.hard : w.total })))
   /** The label a tile shows. `identity.js` names an unassigned crop and a group without a label in
@@ -522,7 +573,8 @@
   const roleHidden = $derived(listed.length - roleFiltered.length + dealtRuns.length - roleRuns.length)
   const baseDisplay = $derived(unreviewed(roleFiltered))
   // How many of the crops and runs loaded are reviewed: left out, or that could be.
-  const reviewedCount = $derived(flagged ? 0 : hideReviewed ? roleFiltered.length - baseDisplay.length + roleRuns.length - runTiles.length
+  const reviewedCount = $derived(flagged ? 0 : hideReviewed && !picked && data?.listed_state === 'open' && data.reviewed_count != null ? data.reviewed_count
+    : hideReviewed ? roleFiltered.length - baseDisplay.length + roleRuns.length - runTiles.length
     : roleFiltered.filter(reviewed).length + roleRuns.filter(reviewed).length)
   function groupOrder(item) {
     const group = visualGroup(item)
@@ -553,8 +605,20 @@
   const bookHead = (book, item = null) => ({ key: 'book:' + book.document, book, count: book.count.local + book.count.corpus,
     text: book.document === 'unrecorded' ? t('explore.book.unrecorded') : book.title, date: item && book.document !== 'unrecorded' ? tileDate(item) : '' })
   const headingOf = item => {
-    // In code-point order each character's crops stand under it, and characters of a few crops share a heading.
-    if (codedRows) return item.origin === 'run' ? null : (codeCounts.get(codeLabel(item)) ?? 0) < FEW ? { key: 'few', code: true } : { key: 'char:' + codeLabel(item), text: codeLabel(item), code: true }
+    if (unknown) return { key: 'unknown:' + unknown, text: unknownLabel ?? '' }
+    // In an order of characters each character's crops stand under it, or each grapheme's under its head;
+    // those of a few crops share a heading, in code-point order by their range, otherwise by their count. By
+    // stroke count, a band over the headings names each count, and a shared heading stays within its count.
+    if (orderedRows) {
+      if (item.origin === 'run') return null
+      const under = codeLabel(item), total = item.listedTotal ?? codeCounts.get(under) ?? 0
+      if (orderedRows === 'code') return total < FEW ? { key: 'few', code: true } : { key: 'char:' + under, text: under, code: true }
+      if (orderedRows === 'strokes') {
+        const strokes = item.listedStrokes ?? null
+        return total < FEW ? { key: 'few@' + strokes, code: true, strokes } : { key: 'char:' + under, text: under, code: true, strokes }
+      }
+      return total < FEW ? { key: 'each:' + total, text: t('explore.order.each', { count: total }), each: true } : { key: 'grapheme:' + under, text: under, count: total, ranked: true }
+    }
     if (picked && byBook) {
       const book = galleryBooks[bookPlace.get(item.document)]
       if (!book) return null
@@ -566,7 +630,7 @@
   }
   const FEW = 4
   const codeLabel = item => item.listedUnder ?? item.label
-  const codeCounts = $derived(codedRows ? display.reduce((counts, item) => counts.set(codeLabel(item), (counts.get(codeLabel(item)) ?? 0) + 1), new Map()) : null)
+  const codeCounts = $derived(orderedRows ? display.reduce((counts, item) => counts.set(codeLabel(item), (counts.get(codeLabel(item)) ?? 0) + 1), new Map()) : null)
   const headings = $derived(picked && (byBook || byStructure) || display.some(headingOf))
   // The next page arrives as the reader nears the end of the gallery. While there is one to come, the
   // grid of squares shows whole rows only: the crops of a part-filled last row wait for the page that
@@ -655,12 +719,17 @@
     }
     // A heading's key is its section's alone, should a character's crops stand in two places.
     const keys = new Set()
+    let strokesBefore
     return parts.map(part => {
       const placed = part.items.length ? collage(part.items.map(([item]) => tileAspect(item))) : { block: '', tiles: [] }
       // A heading in code-point order names its first and last characters.
       if (part.head?.code) {
         const first = codeLabel(part.items[0][0]), last = codeLabel(part.items.at(-1)[0])
-        part = { ...part, key: part.key === 'few' ? 'few:' + first : part.key, heading: first === last ? first : `${first}–${last}`, head: { ...part.head, first, last } }
+        part = { ...part, key: /^few(@|$)/.test(part.key) ? 'few:' + first : part.key, heading: first === last ? first : `${first}–${last}`, head: { ...part.head, first, last } }
+      }
+      if (part.head && 'strokes' in part.head) {
+        part = { ...part, head: { ...part.head, strokeStart: part.head.strokes !== strokesBefore } }
+        strokesBefore = part.head.strokes
       }
       let key = part.key || 'all'
       while (keys.has(key)) key += '+'
@@ -668,6 +737,12 @@
       return { key, heading: part.heading, head: part.head, block: placed.block, tiles: part.items.map(([item, i], at) => [item, i, placed.tiles[at]]) }
     })
   })
+  // The crop inspector steps on past the rows loaded so far: it reads the gallery's rows as they grow and asks for the next page.
+  const following = {
+    items: () => display,
+    more: () => hasMore && !error,
+    load: () => { if (!(hasMore && !error)) return false; if (!loading && !growingBook) more(); return true },
+  }
   function more() {
     // The list whose next page goes first; with a style group chosen, the collection's own crops first.
     if (picked && byBook) load(true)
@@ -724,6 +799,8 @@
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
     // from the end of those crops on are drawn again, a slice at a time.
     if (!append) {
+      // The collection is listed by style group: a fine style the address names reads as its whole group.
+      if (!picked) style = styleWholeGroups(style)
       roleLoads = 0
       if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
       showInAddress(); clearSelection()
@@ -790,11 +867,11 @@
         return
       }
       catalogueRequest = new AbortController()
-      const firstFold = !append && !flagged && !query && !grapheme && !work && !data
+      const firstFold = !append && !flagged && !query && !grapheme && !work && !unknown && !data
       // The corpus half is requested alongside the crops, and deduplicated against them once both are in.
-      const sampled = append ? null : requestSample(firstFold ? HOME_SAMPLE_LIMIT : 60)
+      const sampled = append || unknown ? null : requestSample(firstFold ? HOME_SAMPLE_LIMIT : 60)
       // Paint the corpus sample as soon as it arrives so cold `/atlas` hits do not hold the skeleton.
-      if (!append && !flagged && sampled) {
+      if (!append && !flagged && !unknown && sampled) {
         sampled.then(({ page }) => {
           if (!closed && id === requestId && !items.length && !previewing && page?.items?.length) {
             sample = sampleRows(page, [])
@@ -804,34 +881,42 @@
       }
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
-      const light = !append && !flagged && !data?.categories?.length, asCode = coded
-      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: style || null, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: coded ? 'code' : null, limit: firstFold ? HOME_FIRST_LIMIT : 60,
+      const light = !append && !flagged && (Boolean(unknown) || !data?.categories?.length), asOrder = ordered ? deal : null
+      const asState = append ? data?.listed_state ?? 'all' : listState()
+      const result = unknown
+        ? await unknownListing({ layer: unknown, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+          { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
+        : await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: asState,
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
         { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
       if (closed || id !== requestId) return
+      result.listed_state = asState
       // A key of a grapheme's member, in an address or a view kept from before a table joined the two, lists the
       // grapheme, which takes its place; a further page of the member's own crops is dealt again from the start.
+      // A ranked listing whose publication changed since its last page starts again from the first.
+      if (append && result.moved) { load(); return }
       const named = grapheme && result.head
       if (named && named !== grapheme) {
         grapheme = named
         if (append) { load(); return }
         showInAddress()
       }
-      if (!append && (openEmptyGrapheme(result) || openSplit(result))) return
+      if (!append && !unknown && (openEmptyGrapheme(result) || openSplit(result))) return
       // A further page keeps the counts by character and work it came with: they answer the same filters,
       // and replacing them redraws the work menu and regathers thousands of graphemes for every page.
-      data = append && data ? { ...result, categories: data.categories, documents: data.documents } : result
+      // A page read without them keeps the works already read for the same withheld crops, as the work menu shows them.
+      const keepWorks = light && data?.documents?.length && worksFor === withheldParam()
+      data = append && data ? { ...result, categories: data.categories, documents: data.documents } : keepWorks ? { ...result, documents: data.documents } : result
       previewing = false
       reach = append ? Math.min(reach, items.length) : 0
       // A crop a page before listed already is not listed again.
-      // A listing in code-point order says so; a backend without one deals from the seed. Each crop keeps the
-      // character it was listed under, which heads it wherever a save relabels it to.
-      const listedCode = asCode && result.order === 'code', held = new Set(items.map(item => item.id))
-      const rows = listedCode ? result.items.map(item => ({ ...item, listedUnder: item.label })) : result.items
+      const listedIn = asOrder && result.order === asOrder ? asOrder : null, held = new Set(items.map(item => item.id))
+      if (!append) unordered = Boolean(asOrder && !listedIn)
+      const rows = listedRows(result, listedIn, append ? items : [])
       items = append ? [...items, ...rows.filter(item => !held.has(item.id))] : rows
-      codedRows = listedCode
+      orderedRows = listedIn
       if (light) readSummary()
       if (!append) {
         await showSample(id, sampled, result.items)
@@ -897,13 +982,13 @@
     decadesFor = key; decadeCounts = null
     decades(code, { scope: scope === 'grapheme' ? 'grapheme' : 'character' })
       .then(found => { if (!closed && decadesFor === key) decadeCounts = [...found.local, ...found.corpus] })
-      .catch(() => { if (decadesFor === key) decadesFor = '' })
+      .catch(() => { if (!closed && decadesFor === key) { decadesFor = ''; decadeCounts = [] } })
   }
   /** The homepage's corpus half: bounded, deduplicated against the local rows, never a scan. */
   function requestSample(limit = 60) {
     // A listing in code-point order is the collection's crops alone.
-    const sampled = !query && !picked && !grapheme && !work && !coded
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
+    const sampled = !query && !picked && !grapheme && !work && !ordered
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, styleGroupsOf(style)) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
@@ -945,7 +1030,7 @@
   // graphemes are those the grapheme browser counts, crops and corpus glyphs under their grapheme, so they
   // wait for the corpus's counts; a list with the same counts as the one shown is kept, which keeps what
   // "More" has opened.
-  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && filter === 'all' && !style && !coded)
+  const bare = $derived(!flagged && !picked && !choosing && !query.trim() && !grapheme && !work && !unknown && filter === 'all' && !style && !ordered)
   let runKind = $state('pair'), homeRuns = $state(asked?.runs ? { kind: 'pair', items: asked.runs } : null), homeRunsFailed = $state(false)
   async function loadHomeRuns(kind) {
     homeRunsFailed = false
@@ -1050,7 +1135,7 @@
     // A direct character search answers its own question, so it drops the grapheme, type and work filters
     // rather than intersecting with them: with シ selected, searching ア used to answer nothing and
     // say there was no such occurrence, when the filter was what excluded it.
-    if (value) { grapheme = ''; filter = 'all'; applyWork('') }
+    if (value) { unknown = ''; grapheme = ''; filter = 'all'; applyWork('') }
     clearTimeout(searchTimer)
     // Readings such as トモ ask the candidate index first. Scanning the crop catalogue for every
     // intermediate spelling only competes with the list the reader is trying to choose from.
@@ -1074,7 +1159,7 @@
     choosing = false
     clearTimeout(searchTimer); pickId += 1
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
-    query = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
+    query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
   }
   /** The next page of corpus leads, kept on its own offset: it is paged by another service. */
   async function moreCorpus() {
@@ -1117,7 +1202,7 @@
     // A chip passes a code point and a candidate row passes itself; whichever it is, the card is
     // given the fields the chips read so a half-known character never renders as undefined.
     const bare = { char: '', characters: [], derived: [], jibo: [], expansions: [], candidates: null }
-    query = item.char ?? ''; grapheme = ''; filter = 'all'; if (keepRoles) work = ''; else applyWork(''); expand = 'none'
+    query = item.char ?? ''; grapheme = ''; unknown = ''; filter = 'all'; if (keepRoles) work = ''; else applyWork(''); expand = 'none'
     local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; corpusFault = null
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null
     if (item.code_point) {
@@ -1138,7 +1223,7 @@
   const picking = () => readingPick !== 0 && readingPick === pickId
   function fitsGallery(row) {
     if (!flagged && !matchesStyleFilter(row, style)) return false
-    if (!picked) return true
+    if (!picked) return unknown ? isUnknownLayer(row, unknown) : true
     if (form) return ['asserted', 'accepted', 'adjudicated'].includes(row.form?.status) && (row.form?.values ?? []).some(v => v.form === form.id)
     if (!matchesVisualGroup(row, visual)) return false
     if (expand === 'variants') return !isUnassigned(row)
@@ -1168,6 +1253,7 @@
   const totals = owed(), galleryRead = latest()
   async function readCountsAgain() {
     if (closed) return
+    if (!flagged) loadUnknownCounts()
     if (loading) return countAgain()
     const { due: whole, done } = totals.begin(), listed = whole && countsAsked ? loadCounts(true) : true
     const code = picked?.code_point, id = requestId, current = galleryRead()
@@ -1236,9 +1322,10 @@
       runCrops({ [id]: updated })
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
+      if (!flagged) loadUnknownCounts()
       if (updated.origin !== 'corpus' && !structure && !form) {
-        const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-          reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: codedRows ? 'code' : null, limit: 1 })
+        const summary = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
+          reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
     } catch (e) { if (!closed) error = e.message }
@@ -1252,10 +1339,25 @@
   let selecting = $state(false), selected = $state(new Set()), anchor = null, bulkTarget = $state(''), bulkStyle = $state(null), bulkBusy = $state(false), bulkError = $state('')
   // The last batch save, with its undo, and the crops it could not save, by reason.
   let bulkDone = $state(null), bulkReport = $state([])
-  // A character's page offers the forms its card lists as the character to give a selection.
-  const bulkChoices = $derived(picked ? cardTargets(picked) : [])
   let cardStructInfo = $state({ items: [], twins: [] })
   $effect(() => { if (!picked) cardStructInfo = { items: [], twins: [] } })
+  // The forms the bar offers: those of the character last found in its search, while the search
+  // still holds it, else the picked character's, else those of the grapheme every selected crop shares.
+  let bulkBasis = $state(''), bulkForms = $state(null)
+  // The bar's search box empties when the bar closes, and its character goes with it.
+  $effect(() => { if (!(selecting || bulkDone || bulkError || bulkReport.length)) bulkBasis = '' })
+  const bulkFormsOf = $derived(bulkBasis ? bulkBasis : picked || !selecting ? '' : selectionChars(selectedItems).join('\n'))
+  $effect(() => {
+    const key = bulkFormsOf
+    bulkForms = null
+    if (!key) return
+    let live = true
+    sharedForms(key.split('\n')).then(found => { if (live) bulkForms = found }, () => { if (live) bulkForms = null })
+    return () => { live = false }
+  })
+  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? cardTargets(picked) : [])
+  const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : cardStructInfo)
+  const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
   let confirmedHere = $state(new Set())
   /** A corpus glyph whose image this site may not show cannot be judged from the grid. A pair or trigram
@@ -1266,6 +1368,13 @@
   const runsChosen = $derived(runTiles.filter(run => selected.has(run.id) && selectable(run)))
   const selectedItems = $derived(selecting && selected.size ? display.filter(item => selected.has(item.id) && selectable(item) && item.origin !== 'run') : [])
   const confirmable = $derived(selecting && selected.size ? confirmationPlan(chosenCrops(display, runsChosen, selected)).crops.length : 0)
+  let selectAnchor = $state(null), toggleHidden = $state(false)
+  $effect(() => {
+    if (!selectAnchor) { toggleHidden = false; return }
+    const observer = new IntersectionObserver(entries => { toggleHidden = !entries.at(-1).isIntersecting })
+    observer.observe(selectAnchor)
+    return () => observer.disconnect()
+  })
   function startSelecting() { selecting = true; bulkError = '' }
   function stopSelecting() { selecting = false; clearSelection() }
   /** Toggle the tile at `index`, or with `range` take every tile from the last one toggled to it. */
@@ -1308,8 +1417,13 @@
   function pressMove(event) { if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) pressEnd() }
   function pressEnd() { clearTimeout(press?.timer); press = null }
   function pressLift(event) { pressEnd(); if (swallow?.press && swallow.at == null) swallow.at = event.timeStamp }
-  const pressing = (item, index) => ({ onpointerdown: event => pressStart(event, item, index), onpointermove: pressMove, onpointerup: pressLift, onpointercancel: pressLift,
-    oncontextmenu: event => { if (swallow || press) event.preventDefault() } })
+  // While tiles are being selected a click chooses one, so the context menu (a right click, or the menu key) opens it to review instead.
+  // Otherwise the browser's own menu stays, to open a crop in a new tab.
+  const pressing = (item, index, open) => ({ onpointerdown: event => pressStart(event, item, index), onpointermove: pressMove, onpointerup: pressLift, onpointercancel: pressLift,
+    oncontextmenu: event => {
+      if (swallow || press) { event.preventDefault(); return }
+      if (selecting && open) { event.preventDefault(); open(event) }
+    } })
   function clearSelection() { selected = new Set(); anchor = null; bulkError = '' }
   function selectShown() { selected = new Set([...tiles, ...runTiles.filter(run => run.at < tiles.length)].filter(selectable).map(tile => tile.id)); bulkError = '' }
   // Grouped by book, a heading's box takes the crops under it that nobody has reviewed, of those on the page.
@@ -1390,8 +1504,8 @@
     const target = [...items, ...local, ...dealtRuns.flatMap(run => run.crops ?? [])].find(crop => crop.id === id)
     if (target?.origin !== 'corpus') {
       runsChanged()
-      const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
-        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: codedRows ? 'code' : null, limit: 1 }).catch(() => null)
+      const summary = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
+        reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 }).catch(() => null)
       if (summary && !closed) data = withSummary(data, summary, picked)
     }
   }
@@ -1554,6 +1668,45 @@
     const stale = outcome.report.filter(entry => entry.reason !== 'flagged').map(entry => entry.id)
     if (stale.length) await refresh(stale)
     if (bulkStyle && outcome.saved.size && !bulkError) await styleBulk(Object.values(now), bulkStyle, bulkDone)
+  }
+  // "Not a character": every selected crop marked as no character, through the same line corrections as
+  // "Looks right". Crops it could not mark are reported by reason; a pair or trigram is never sent.
+  async function blankSelected() {
+    if (bulkBusy || !selected.size || runsChosen.length) return
+    const chosen = display.filter(item => selected.has(item.id) && selectable(item))
+    const plan = blankPlan(chosen)
+    bulkBusy = true; bulkError = ''; bulkReport = []
+    let answered = [], kept = []
+    try {
+      ({ answered, kept } = await sendBatches(blankBatches(plan.crops, ROUND_MAX), batch => request('/atlas/corrections', blankBody(batch))))
+    } catch (e) {
+      answered = e.answered ?? []; kept = e.kept ?? []
+      bulkError = failure(e)
+    } finally {
+      bulkBusy = false
+    }
+    if (kept.length && !bulkError) bulkError = t('client.pausedKept')
+    // Every crop marked is reported (flagged) by the site, which is what was asked; only the rest are reported here.
+    const outcome = confirmationOutcome(answered), before = {}, after = {}, now = {}
+    for (const item of chosen) {
+      const saved = outcome.saved.get(item.id)
+      if (!saved) continue
+      before[item.id] = item
+      const next = now[item.id] = { ...item, state: saved.state, revision: saved.revision }
+      after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
+    }
+    bulkReport = formatReport([...plan.report, ...outcome.report.filter(entry => entry.reason !== 'flagged')], chosen)
+    if (outcome.saved.size) {
+      patch(after, now)
+      bulkDone = { kind: 'blank', batches: answered.map(({ item }) => item.id), count: outcome.saved.size, before }
+      runsChanged()
+      readGroupStats()
+    }
+    const handled = new Set([...answered.map(({ item }) => item), ...kept].flatMap(batch => batch.crops).map(item => item.id)
+      .concat(plan.report.map(entry => entry.id)))
+    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    const stale = outcome.report.filter(entry => entry.reason !== 'flagged').map(entry => entry.id)
+    if (stale.length) await refresh(stale)
   }
   // A form written as an IDS or figure is claimed on each selected crop; when `confirm` is true, each
   // unreviewed crop is also confirmed as its own character, matching single-crop review and Quick Review.
@@ -1838,7 +1991,7 @@
     const entry = bulkReport.find(reported => reported.id === id)
     if (entry) inspect(id, queue, updateItem)
   }
-  function select(value) { split = null; grapheme = value; load() }
+  function select(value) { split = null; grapheme = value; unknown = ''; load() }
   function openGrapheme(key) {
     const group = graphemeByKey.get(key), { gallery, of } = group ? tileOpens(group, countsCorpus) : {}
     if (gallery) pick({ code_point: gallery, char: charOf(gallery) }, of)
@@ -1848,7 +2001,7 @@
   // glyphs) opens the grapheme's gallery, or the member's own, instead of an empty listing; under a script group, only when
   // the corpus holds the grapheme in that script.
   function openEmptyGrapheme(result) {
-    if (!grapheme || work || flagged || query || result.total > 0) return false
+    if (!grapheme || work || flagged || query || !foundNone(result)) return false
     if (filter !== 'all' && !graphemes.some(group => [group.key, group.grapheme].includes(grapheme) && group.corpus > 0)) return false
     const key = grapheme
     pick({ code_point: key, char: charOf(key) }, card => card.grapheme && card.grapheme.code_point !== key ? 'character' : 'grapheme')
@@ -1857,7 +2010,7 @@
   // A run with no crop opens its first character, and the others stay a tab away.
   function openSplit(result) {
     const term = run && runText(query)
-    if (!term || grapheme || work || filter !== 'all' || result.total > 0) return false
+    if (!term || grapheme || work || filter !== 'all' || !foundNone(result)) return false
     const parts = [...new Set([...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(term)].map(part => part.segment))]
     split = { term, parts, active: '' }
     openPart(parts[0])
@@ -1874,8 +2027,9 @@
   const graphemeByKey = $derived(new Map(graphemes.map(group => [group.key, group])))
   const searchGroups = untrack(() => flagged) ? new SearchGroups() : null
   function shuffle() { let next; do next = shuffleSeed(); while (next === seed); seed = next; listIn('random') }
-  /** Deals the collection from the seed, or lists it in code-point order. */
+  /** Deals the collection from the seed, or lists it character by character in one of `LISTING_ORDERS`. */
   function listIn(value) {
+    if (unknown) return
     const moved = value !== deal
     deal = value
     if (moved) { clearSelection(); showInAddress() }
@@ -1972,13 +2126,14 @@
       if (widened !== expand) expand = widened
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
-      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleParam(wanted.get('style') ?? '')
-      const o = wanted.get('order') === 'code' ? 'code' : 'random'
-      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal) return
+      const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleWholeGroups(wanted.get('style') ?? '')
+      const o = LISTING_ORDERS.includes(wanted.get('order')) ? wanted.get('order') : 'random'
+      const unk = UNKNOWN_LAYERS.includes(wanted.get('unknown') ?? '') ? wanted.get('unknown') : ''
+      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
-      split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; load()
+      split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; unknown = unk; load()
     }
   }
   onMount(() => {
@@ -1986,7 +2141,7 @@
     document.documentElement.dataset.gallery = layout
     if (urlDisplay.ink && urlDisplay.ink !== ink) onink(urlDisplay.ink)
     zoom = storedZoom()
-    tick().then(showInAddress)
+    tick().then(() => { routed = true; showInAddress() })
   })
   // Leaving, the view keeps what it shows (`lib/keptViews.js`); coming Back to that history entry, it
   // shows the same crops in the same places, and reads again only what had not arrived when it was left.
@@ -1996,7 +2151,7 @@
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
   let growing = false, current = entry()
-  const capture = () => ({ data, items, error, grapheme, work, seed, deal, codedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
+  const capture = () => ({ data, items, error, grapheme, work, unknown, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
@@ -2008,8 +2163,8 @@
     keepView([current, navigation.type === 'popstate' ? null : entry()], state)
   })
   function restore(back) {
-    data = back.data; items = back.items; error = back.error; grapheme = back.grapheme; work = back.work;
-    seed = back.seed; deal = back.deal ?? 'random'; codedRows = back.codedRows ?? false; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
+    data = back.data; items = back.items; error = back.error; grapheme = back.grapheme; work = back.work; unknown = back.unknown ?? '';
+    seed = back.seed; deal = back.deal ?? 'random'; orderedRows = back.orderedRows ?? null; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
     structure = back.structure ?? null; form = back.form ?? null;
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
@@ -2041,6 +2196,7 @@
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
     restore(view); clearSelection(); shownExpand = expand
+    if (!flagged && data && !summarized(data)) readSummary()
     tick().then(() => scrollTo(0, view.scrollY))
   })
   // Closing a shallow-pushed crop (`history.back()`) changes `location` back to the list URL
@@ -2057,23 +2213,36 @@
   // once the page shows, for the work menu, the grapheme list and the tiles' ranks, and a failed read
   // leaves those empty. Counts a save or a listing brought in the meantime are newer, and stay. A
   // summary asked for again (the withheld crops shown or hidden meanwhile) replaces the one on its way.
-  let summaryRequest = null
+  // The works and the characters are two reads side by side: the works, a short list, fill the work menu
+  // without waiting for the characters, which run to megabytes. `summaryReading` holds while either is on
+  // its way, and `summaryFailed` once the works failed.
+  // `worksFor` names the withheld crops the works on hand were counted with.
+  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false), worksFor
   async function readSummary() {
     summaryRequest?.abort()
-    const reading = summaryRequest = new AbortController()
-    try {
-      const summary = await catalogue({ group: filter, withheld: withheldParam(), limit: 1 }, { priority: 'low', signal: reading.signal })
-      if (!closed && summaryRequest === reading && !data?.categories?.length) data = { ...data, counts: summary.counts, categories: summary.categories, documents: summary.documents }
-    } catch { /* the next save reads them again */ }
+    const reading = summaryRequest = new AbortController(), withheld = withheldParam()
+    const current = () => !closed && summaryRequest === reading
+    const part = facets => catalogue({ group: filter, withheld, limit: 0, facets }, { priority: 'low', signal: reading.signal })
+    summaryReading = true; summaryFailed = false
+    const held = data?.documents?.length && worksFor === withheld
+    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
+      () => { if (current()) summaryFailed = true })
+    const chars = data?.categories?.length ? null : part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
+    await Promise.allSettled([works, chars])
+    if (summaryRequest === reading) summaryReading = false
   }
-  onMount(() => { if (restored ? restored.data?.categories?.length : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
+  // A view kept with only one of the two parts reads the other.
+  const summarized = view => Boolean(view?.categories?.length && view?.documents?.length)
+  onMount(() => { if (restored ? summarized(restored.data) : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
   onMount(() => {
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
+    if (!flagged) loadUnknownCounts()
     const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown)
-    const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)
+    const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged
+      || Boolean(first) && !flagged && (first.result.listed_state ?? 'all') !== listState())
     // Show the last homepage shuffle on frame 1 for returning visitors while the fresh shuffle loads.
     if (needsLoad && !back?.partial && bare && !showWithheld && !items.length && !sample.length) {
       const cached = stored(HOME_PREVIEW_KEY, null)
@@ -2117,7 +2286,7 @@
 <!-- One crop of the gallery, placed in the collage by `style` (`lib/collage.js`). -->
 <!-- A run's select box, drawn inside its tile (`RunTile`), which ticks its own caption. -->
 {#snippet runMarks(item)}{#if selected.has(item.id) || !runChecked(item)}<span class="tile-select" aria-hidden="true" title={t('bulk.select')}>{selected.has(item.id) ? '✓' : ''}</span>{/if}{/snippet}
-{#snippet tile(item, i, style)}{#if item.origin === 'run'}<RunTile run={item} {style} title={runTitle(item)} selected={selected.has(item.id)} checked={runChecked(item)} marks={reviewer && selectable(item) ? runMarks : undefined} {...pressing(item, i)} onclick={event => { if (selecting && !selectable(item)) event.preventDefault(); else tileClick(event, item, i, () => showRun(item, event.currentTarget)) }} />{:else if item.origin === 'corpus'}<button class="glyph-tile corpus collage-cell" data-role={tagged ? cropRole(item) : undefined} {style} onpointerenter={event => markCut(event.currentTarget)} onfocus={event => markCut(event.currentTarget)} data-corpus={item.id} title={tileTitle(item)} class:decided-checked={tileState(item) === 'checked'} class:decided-flagged={!flagged && waiting(tileState(item))} class:selected={selected.has(item.id)} {...pressing(item, i)} onclick={event => tileClick(event, item, i, () => inspect(item.id, display, updateItem))} aria-label={t('explore.tile.inspectCorpus', { label: tileName(item) }) + (tagged ? ' · ' + roleLabel(item) : '') + (selected.has(item.id) ? t('bulk.tileSelected') : '')}>{#if reviewer && selectable(item) && (selected.has(item.id) || !confirmedHere.has(item.id))}<span class="tile-select" aria-hidden="true" title={t('bulk.select')}>{selected.has(item.id) ? '✓' : ''}</span>{/if}<span class="tile-details">{#if tagged}<span>{roleLabel(item)}</span>{/if}{#if tileCount(item)}{@const count = tileCount(item)}<span>{count.text}</span>{#each count.ranks as line}<span>{line}</span>{/each}{/if}{#each panelDetails(item) as line}{#if line.cut}<span class="panel-whole" data-part={line.cut}><ScriptLine line={line.whole} /></span>{#if line.short}<span class="panel-short" data-part={line.cut}>{line.short}</span>{/if}{:else}<span><ScriptLine {line} /></span>{/if}{/each}<span class="tile-id">{item.id}</span></span>{#if item.proxyable && item.image}<Glyph {item} alt={t('explore.tile.located', { label: shownLabel(item) })} eager={i < 24} onerror={() => lose(item)} />{:else}<span class="corpus-open"><b>{@render tileLabel(item)}</b><small>{t('character.image.unavailable')}</small></span>{/if}{@render tileCaption(item)}</button>{:else}<button class="glyph-tile collage-cell" data-role={tagged ? cropRole(item) : undefined} {style} onpointerenter={event => markCut(event.currentTarget)} onfocus={event => markCut(event.currentTarget)} data-unit={item.id} title={tileTitle(item)} class:decided-checked={tileState(item) === 'checked'} class:decided-flagged={!flagged && waiting(tileState(item))} class:selected={selected.has(item.id)} {...pressing(item, i)} onclick={event => tileClick(event, item, i, () => inspect(item.id, display, updateItem))} aria-label={t('explore.tile.inspect', { label: tileName(item) }) + (tagged ? ' · ' + roleLabel(item) : '') + (selected.has(item.id) ? t('bulk.tileSelected') : '')}>{#if reviewer && (selected.has(item.id) || !confirmedHere.has(item.id))}<span class="tile-select" aria-hidden="true" title={t('bulk.select')}>{selected.has(item.id) ? '✓' : ''}</span>{/if}<span class="tile-details">{#if tagged}<span>{roleLabel(item)}</span>{/if}{#if tileCount(item)}{@const count = tileCount(item)}<span>{count.text}</span>{#each count.ranks as line}<span>{line}</span>{/each}{/if}{#each panelDetails(item) as line}{#if line.cut}<span class="panel-whole" data-part={line.cut}><ScriptLine line={line.whole} /></span>{#if line.short}<span class="panel-short" data-part={line.cut}>{line.short}</span>{/if}{:else}<span><ScriptLine {line} /></span>{/if}{/each}<span class="tile-id">{item.id}</span></span><Glyph {item} eager={i < 24} onerror={() => lose(item)} />{@render tileCaption(item)}</button>{/if}{/snippet}
+{#snippet tile(item, i, style)}{#if item.origin === 'run'}<RunTile run={item} {style} title={runTitle(item)} selected={selected.has(item.id)} checked={runChecked(item)} marks={reviewer && selectable(item) ? runMarks : undefined} {...pressing(item, i, item.crops?.length ? event => showRun(item, event.currentTarget) : null)} onclick={event => { if (selecting && !selectable(item)) event.preventDefault(); else tileClick(event, item, i, () => showRun(item, event.currentTarget)) }} />{:else if item.origin === 'corpus'}<button class="glyph-tile corpus collage-cell" data-role={tagged ? cropRole(item) : undefined} {style} onpointerenter={event => markCut(event.currentTarget)} onfocus={event => markCut(event.currentTarget)} data-corpus={item.id} title={tileTitle(item)} class:decided-checked={tileState(item) === 'checked'} class:decided-flagged={!flagged && waiting(tileState(item))} class:selected={selected.has(item.id)} use:showsCropContext={{ item }} {...pressing(item, i, () => inspect(item.id, display, updateItem, null, following))} onclick={event => tileClick(event, item, i, () => inspect(item.id, display, updateItem, null, following))} aria-label={t('explore.tile.inspectCorpus', { label: tileName(item) }) + (tagged ? ' · ' + roleLabel(item) : '') + (selected.has(item.id) ? t('bulk.tileSelected') : '')}>{#if reviewer && selectable(item) && (selected.has(item.id) || !confirmedHere.has(item.id))}<span class="tile-select" aria-hidden="true" title={t('bulk.select')}>{selected.has(item.id) ? '✓' : ''}</span>{/if}<span class="tile-details">{#if tagged}<span>{roleLabel(item)}</span>{/if}{#if tileCount(item)}{@const count = tileCount(item)}<span>{count.text}</span>{#each count.ranks as line}<span>{line}</span>{/each}{/if}{#each panelDetails(item) as line}{#if line.cut}<span class="panel-whole" data-part={line.cut}><ScriptLine line={line.whole} /></span>{#if line.short}<span class="panel-short" data-part={line.cut}>{line.short}</span>{/if}{:else}<span><ScriptLine {line} /></span>{/if}{/each}<span class="tile-id">{item.id}</span></span>{#if item.proxyable && item.image}<Glyph {item} alt={t('explore.tile.located', { label: shownLabel(item) })} eager={i < 24} onerror={() => lose(item)} />{:else}<span class="corpus-open"><b>{@render tileLabel(item)}</b><small>{t('character.image.unavailable')}</small></span>{/if}{@render tileCaption(item)}</button>{:else}<button class="glyph-tile collage-cell" data-role={tagged ? cropRole(item) : undefined} {style} onpointerenter={event => markCut(event.currentTarget)} onfocus={event => markCut(event.currentTarget)} data-unit={item.id} title={tileTitle(item)} class:decided-checked={tileState(item) === 'checked'} class:decided-flagged={!flagged && waiting(tileState(item))} class:selected={selected.has(item.id)} use:showsCropContext={{ item }} {...pressing(item, i, () => inspect(item.id, display, updateItem, null, following))} onclick={event => tileClick(event, item, i, () => inspect(item.id, display, updateItem, null, following))} aria-label={t('explore.tile.inspect', { label: tileName(item) }) + (tagged ? ' · ' + roleLabel(item) : '') + (selected.has(item.id) ? t('bulk.tileSelected') : '')}>{#if reviewer && (selected.has(item.id) || !confirmedHere.has(item.id))}<span class="tile-select" aria-hidden="true" title={t('bulk.select')}>{selected.has(item.id) ? '✓' : ''}</span>{/if}<span class="tile-details">{#if tagged}<span>{roleLabel(item)}</span>{/if}{#if tileCount(item)}{@const count = tileCount(item)}<span>{count.text}</span>{#each count.ranks as line}<span>{line}</span>{/each}{/if}{#each panelDetails(item) as line}{#if line.cut}<span class="panel-whole" data-part={line.cut}><ScriptLine line={line.whole} /></span>{#if line.short}<span class="panel-short" data-part={line.cut}>{line.short}</span>{/if}{:else}<span><ScriptLine {line} /></span>{/if}{/each}<span class="tile-id">{item.id}</span></span><Glyph {item} eager={i < 24} onerror={() => lose(item)} />{@render tileCaption(item)}</button>{/if}{/snippet}
 <!-- The search term in its scripts' colours, and the code points `readable` adds to it. -->
 {#snippet term()}<ScriptText text={query} />{readable.slice(query.length)}{/snippet}
 
@@ -2125,19 +2294,23 @@
      crops on the page are chosen. Only a book the collection cut crops from has a page. -->
 {#snippet sectionHeading(section)}
   {@const head = section.head}{@const tiles = sectionTiles(section)}{@const offered = sectionOffered(tiles)}{@const state = sectionChosen(selected, tiles, offered)}
+  {#if head?.strokeStart}
+    <div class="structure-group-heading"><span class="structure-group-label">{head.strokes === null ? t('explore.order.noStrokes') : t('explore.order.strokeCount', { count: head.strokes })}</span></div>
+  {/if}
   {#if head?.structureGroup && head.structureStart}
     <div class="structure-group-heading">
       {#if head.structure?.unresolved}<span class="structure-group-label none">{t('form.structureUnknown')}</span>{:else if head.structure}<span class="structure-group-label"><IdsLabel text={head.structure.label} /></span>{:else}<span class="structure-group-label none">{t('explore.structure.none')}</span>{/if}
       <span class="structure-group-count">{t('explore.meta.glyphs', { count: head.structureCount })}</span>
     </div>
   {/if}
-  <div class="visual-grid-heading section-heading" class:book-heading={head.book} class:code-heading={head?.code} class:form-sub-heading={head?.structureGroup}>
+  <div class="visual-grid-heading section-heading" class:book-heading={head.book} class:code-heading={head?.code || head?.ranked || head?.each} class:form-sub-heading={head?.structureGroup}>
     {#if reviewer && tiles.length}<button class="section-select" role="checkbox" aria-disabled={!offered.length && state === 'none'} aria-checked={state === 'some' ? 'mixed' : state === 'all'} aria-label={`${t('bulk.selectUnreviewed')} · ${section.heading}`} title={t('bulk.selectUnreviewed')} onclick={() => chooseSection(tiles, offered)}><span aria-hidden="true">{state === 'all' ? '✓' : state === 'some' ? '–' : ''}</span></button>{/if}
     {#if head?.structureGroup}
       {#if head.layout}<span class="sub-layout"><IdsLabel text={head.layout.label} caption /></span>{/if}
       {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else if head.structure?.unresolved}<span class="sub-form unassigned">{t('form.structureUnknown')}</span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
       <span>{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>
+    {:else if head.ranked}<span class="code-char"><ScriptText text={head.text} /></span><span class="code-point">{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.code}<span class="code-char"><ScriptText text={head.first} />{#if head.last !== head.first}–<ScriptText text={head.last} />{/if}</span><span class="code-point">{codesOf(head.first)}{#if head.last !== head.first}–{codesOf(head.last)}{/if}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
     {#if head.book?.page}<a class="book-page-link" href={localize('/books/' + encodeURIComponent(head.book.page))} aria-label={`${head.text} — ${t('nav.books')}`} title={`${head.text} — ${t('nav.books')}`}><span aria-hidden="true">↗</span></a>{/if}
@@ -2159,18 +2332,20 @@
     {:else}
       <button type="button" class="collection-meta meta-button" onclick={event => session.showProgress(event.currentTarget)} title={t('explore.collectionProgress')}>
         <span class="live-dot"></span>
-        {#if !flagged && activeGroup}
+        {#if !flagged && activeGroup && !unknown}
           <span>{t('explore.meta.crops', { count: activeGroup.total })}</span><span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: activeGroup.reviewed })}</span>
-        {:else if !flagged && collection?.archive}
+        {:else if !flagged && !unknown && collection?.archive}
           <span>{t('explore.meta.indexedCrops', { count: collection.archive.character_crops })}</span>{#if data?.counts?.checked != null}<span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: (data.counts.checked ?? 0) + (data.counts.flagged ?? 0) })}</span>{/if}
+        {:else if !data && !error}
+          <span class="pending-figure shimmer" aria-hidden="true"></span><span class="visually-hidden">{t('common.loading')}</span>
         {:else}
-          <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data?.total ?? 0) + sample.length : data?.available })}</span>{#if wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
+          <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data.total ?? 0) + sample.length : data.available })}</span>{#if !unknown && wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
         {/if}
         <span class="visually-hidden"> — {t('explore.collectionProgress')}</span>
       </button>
     {/if}
   </div>
-  {#if !flagged && !subject && !picked}<RankingStrip />{/if}
+  {#if !flagged && !subject && !picked && !unknown}<RankingStrip />{/if}
   <div class="collection-toolbar" onfocusin={e => { if (e.target.closest('.character-search') && e.target.matches('input')) { loadCounts(); searchGroups?.read(); loadGraphemeGrid(); if (counting) loadNgramGrid() } }}>
     <!-- The box, empty and focused, lists the collection's graphemes; one chosen narrows the grid, and a
          form in a tile's popover opens that form's own gallery. -->
@@ -2184,8 +2359,9 @@
       </div>{/if}
       <!-- A grid draws a slice at a time; another order or kind starts it again from the first. -->
       {#if counting}{#if NgramGridComponent}{#key unit + '|' + work}<NgramGridComponent kind={unit} {runs} failed={runsFailed} onretry={loadRuns} {work} />{/key}{/if}
-      {:else if GraphemeGridComponent}{#key order}<GraphemeGridComponent groups={graphemes} value={grapheme} onchoose={key => { close(); openGrapheme(key) }}
-                    onform={form => { close(); pick({ code_point: codesOf(form), char: form }) }} />{/key}{/if}
+      {:else if GraphemeGridComponent && !graphemesLoading}{#key order}<GraphemeGridComponent groups={graphemes} value={grapheme} onchoose={key => { close(); openGrapheme(key) }}
+                    onform={form => { close(); pick({ code_point: codesOf(form), char: form }) }} />{/key}
+      {:else}<div class="category-options browse-skeleton" aria-busy="true"><span class="visually-hidden" role="status">{t('common.loading')}</span>{#each { length: 30 } as _, i (i)}<span class="shimmer" aria-hidden="true"></span>{/each}</div>{/if}
     {/snippet}
     {#snippet runLead()}{#key run}<RunCandidate text={run} />{/key}{/snippet}
     <!-- What to look through: a character, a work, a fresh deal, and the script. A row too narrow for
@@ -2197,22 +2373,35 @@
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} onchange={value => { applyWork(value); if (picked || query) clearQuery(); else load() }} />
-      <button class="shuffle" onclick={shuffle} disabled={loading} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-      {#if !flagged && !picked && !grapheme && !work}<button type="button" class="shuffle code-order" aria-pressed={deal === 'code'} title={t('explore.codeOrder.about')} onclick={() => listIn(deal === 'code' ? 'random' : 'code')}><span class="code-mark" aria-hidden="true">U+</span>{t('explore.order.code')}</button>{/if}
+      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={value => { if (unknown) unknown = ''; applyWork(value); if (picked || query) clearQuery(); else load() }} />
+      <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
+      <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
+        <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+      </div>
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
-        {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
+        {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')], ['odoriji', () => t('explore.filter.odoriji')]] as [value, text]}
           {@const entry = groupMap.get(value)}
           {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
           <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
                   aria-label={tabCount != null ? `${text()}, ${formatNumber(tabCount)}` : undefined}
                   title={entry ? t('explore.filter.summary', { label: text(), crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
-                  onclick={() => { filter = value; load() }}><span class="filter-label">{text()}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
+                  onclick={() => { if (unknown) unknown = ''; filter = value; load() }}><span class="filter-label">{text()}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
         {/each}
       </div>
     </div>
   </div>
-  {#if !picked}<StyleFilter counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
+  {#if !flagged && !picked}
+    <div class="unknown-filter" role="group">
+      {#each UNKNOWN_LAYERS as layer (layer)}
+        {@const count = unknownTotals?.[layer]}
+        <button type="button" class:active={unknown === layer} aria-pressed={unknown === layer} onclick={() => toggleUnknown(layer)}>
+          <span class="unknown-mark" aria-hidden="true">？</span><span>{t(unknownLayerLabel(layer))}</span>{#if count != null}<small>{formatNumber(count)}</small>{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
+  {#if !picked && !unknown}<StyleFilter counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
@@ -2224,11 +2413,11 @@
     {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && !form && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
-      {t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}
+      {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
       {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
       {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
       {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
-      {#if loading}<span class="find-pending"> …</span>{/if}
+      {#if loading && (localAnswered || corpusAnswered)}<span class="find-pending"> …</span>{/if}
     </p>
   {/if}
   {#if bare}{#if runKind === 'grapheme'}<RunStrip runs={frequentGraphemes} heading={t('explore.runs.heading')} failed={countsFailed ? t('explore.graphemes.failed') : ''} onretry={() => loadCounts(true)}
@@ -2268,7 +2457,7 @@
     <div class="view-actions">
       <!-- A round asks about one written character, so it is offered only for a grapheme of one form. -->
       {#if chosenGrapheme && !flagged}<a class="quiet-link" href={localize(roundAddress(chosenGrapheme.key, '', false, isSeal(chosenGrapheme.char)))}><ScriptLine line={{ ...withText('explore.reviewGrapheme', 'grapheme', { grapheme: chosenGrapheme.char }), ...labelParts(chosenGrapheme.char) }} /></a>{/if}
-      {#if reviewer}<button type="button" class="select-toggle" aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/if}
+      {#if reviewer}<span class="select-anchor" bind:this={selectAnchor}>{@render selectToggle(false)}</span>{/if}
       <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
     </div>
   </div>
@@ -2276,8 +2465,8 @@
     <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
   {/if}
   <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
-    canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
-    canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
+    canMarquee: () => reviewer && !choosing && !(loading && !growing) && !bulkBusy,
+    canPaint: () => reviewer && selecting && !choosing && !(loading && !growing) && !bulkBusy,
     tileSelector: '.glyph-tile, .run-tile',
     idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
     canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
@@ -2290,15 +2479,18 @@
   </div>
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
-  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
-  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={cardStructInfo.items} twins={cardStructInfo.twins} cardChar={picked?.char ?? ''} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {#snippet selectToggle(floating)}<button type="button" class="select-toggle" class:select-float={floating} tabindex={floating ? -1 : undefined} aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/snippet}
+  <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
+  {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
+  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
+    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>
   {/if}
   <div class="scroll-sentinel" bind:this={sentinel} aria-hidden="true">{#if hasMore && loading && display.length}…{/if}</div>
-  <div class="collection-bottom">{#if localName()}<span lang={locale()}>{localName()}</span>{:else}<span lang="en">GLYPH ATLAS</span>{/if}{#if bottomChecked != null}<span>{t('explore.bottom.checked', { count: bottomChecked })} <span class="separator">·</span> {t('explore.bottom.flagged', { count: bottomFlagged })}</span>{/if}</div>
+  <div class="collection-bottom">{#if localName()}<span lang={locale()}>{localName()}</span>{:else}<span lang="en">GLYPH ATLAS</span>{/if}{#if bottomChecked != null && !unknown}<span>{t('explore.bottom.checked', { count: bottomChecked })} <span class="separator">·</span> {t('explore.bottom.flagged', { count: bottomFlagged })}</span>{/if}</div>
   {#if openRun}<RunOccurrence occurrence={openRun} text={openRun.text} count={openRun.n} more={localize(runAddress(openRun.text))} close={closeRun}
     onupdated={runCropUpdated} inspect={id => inspect(id, openRun.crops, updateItem)} />{/if}
 </section>
@@ -2335,18 +2527,27 @@
   .toolbar-view .quiet-link{white-space:nowrap}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
   .explore > .find-count{padding:12px 0 2px}
+  .pending-figure{display:inline-block;inline-size:9em;block-size:.9em;border-radius:999px;vertical-align:middle}
+  .browse-skeleton>span{min-block-size:54px}
   .toolbar-view{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;padding:8px 0 12px}
   .view-settings,.view-actions,.view-toggles{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px}
   .view-toggles{padding-left:12px;border-left:1px solid var(--line)}
   .view-actions{margin-left:auto}
   .switch-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  /* Where the first row is short of room, only the chosen order keeps its name; the others show as icons. */
+  @media(min-width:1241px) and (max-width:1600px){
+    .deal-unit{gap:4px}
+    .deal-unit > .shuffle:not([aria-pressed="true"]){font-size:0;gap:0;padding:8px}
+    .deal-unit > .shuffle:not([aria-pressed="true"]) svg{width:18px;height:18px}
+  }
   /* A narrower screen stacks each script's count under its name and shows the deal as an icon, so the
      scripts keep the first row. */
   @media(max-width:1240px){
     .toolbar-query{gap:10px}
     .collection-toolbar .toolbar-query :global(.character-search){flex-basis:200px}
-    .toolbar-query > .shuffle{font-size:0;gap:0;padding:8px}
-    .toolbar-query > .shuffle svg{width:18px;height:18px}
+    .deal-unit{gap:2px}
+    .deal-unit > .shuffle{font-size:0;gap:0;padding:8px}
+    .deal-unit > .shuffle svg{width:18px;height:18px}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:column;align-items:center;gap:2px;padding:4px 9px}
   }
   @media(max-width:900px){.collection-toolbar .toolbar-query :global(.character-search){flex-basis:170px}}
@@ -2356,8 +2557,8 @@
   @media(max-width:700px){
     .explore > .collection-toolbar{padding-top:12px}
     .toolbar-query{flex-wrap:wrap;gap:8px}
-    .collection-toolbar .toolbar-query :global(.character-search){flex:1 1 0}
-    .toolbar-query > .shuffle{margin-left:auto}
+    .collection-toolbar .toolbar-query :global(.character-search){flex:1 1 0;min-width:180px}
+    .toolbar-query > .deal-unit{margin-left:auto}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
     .toolbar-view{gap:10px 8px}
@@ -2375,6 +2576,9 @@
   .select-stack{opacity:.5}
   .select-toggle:hover .select-check,.select-toggle[aria-pressed="true"] .select-check{opacity:1}
   .select-toggle[aria-pressed="true"] .select-stack{opacity:.85}
+  .select-anchor{display:inline-flex}
+  .select-dock{position:sticky;bottom:max(12px,calc(env(safe-area-inset-bottom) + 8px));z-index:6;height:0;display:flex;justify-content:flex-end;pointer-events:none}
+  .select-float{pointer-events:auto;transform:translateY(-100%);box-shadow:0 2px 10px rgb(0 0 0 / .14);padding:8px 13px;font-size:13px}
   .select-count{font-size:11px;font-variant-numeric:tabular-nums;opacity:.9}
   /* The box that selects a tile shows on hover or focus, and on every tile in select mode or on a touch screen.
      A class on the gallery says the mode is on: a `:has()` there restyled every tile each time tiles were added.
@@ -2392,7 +2596,8 @@
   @media(hover:none){.tile-select{opacity:.85}}
   /* A selected tile is ringed and washed over its image, and its box is filled and ticked, so the state
      does not rest on colour alone. The focus ring stays outside the tile, so a focused tile shows both. */
-  .selecting :global(.glyph-tile){-webkit-touch-callout:none;user-select:none}
+  .glyph-grid :global(:is(.glyph-tile, .run-tile)){user-select:none}
+  .selecting :global(.glyph-tile){-webkit-touch-callout:none}
   :global(.glyph-tile.selected){background:var(--accent-light)}
   :global(.glyph-tile.selected)::before{content:'';position:absolute;inset:0;z-index:4;pointer-events:none;border:3px solid var(--accent-solid);
     box-shadow:inset 0 0 0 1px var(--surface);background:var(--accent-wash)}
@@ -2416,8 +2621,9 @@
   .code-heading{padding:10px 2px 6px;align-items:center}
   .code-char{font-size:20px;line-height:1.2;color:var(--ink)}
   .code-point{font:12px/1 var(--ga-font-mono,ui-monospace,monospace)}
-  .code-order .code-mark{font:600 11px/1 var(--ga-font-mono,ui-monospace,monospace);padding:2px 4px;border:1px solid currentColor;border-radius:4px}
-  .code-order[aria-pressed="true"]{color:var(--accent-solid)}
+  .deal-unit{display:flex;align-items:center;gap:14px}
+  .list-order .code-mark{font:600 11px/1 var(--ga-font-mono,ui-monospace,monospace);padding:2px 4px;border:1px solid currentColor;border-radius:4px}
+  .deal-unit [aria-pressed="true"]{color:var(--accent-solid)}
   .book-more{grid-column:1/-1;padding:8px 2px;background:var(--paper)}
   .book-more button[aria-disabled="true"]{cursor:default;opacity:.55}
   .structure-group-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;padding:18px 2px 6px;border-bottom:1px solid var(--line);background:var(--paper)}
@@ -2453,9 +2659,18 @@
   .collection-toolbar .filter-tabs button:not(:disabled):hover{color:var(--ink)}
   .filter-count{font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:500}
   .filter-tabs button.active .filter-count{color:var(--ink);opacity:.72}
+  .unknown-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 0 14px}
+  .unknown-filter button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:transparent;padding:6px 12px;font-size:12px;color:var(--muted);white-space:nowrap}
+  .unknown-filter button:hover{border-color:var(--accent);color:var(--ink)}
+  .unknown-filter button.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+  .unknown-filter .unknown-mark{font-size:13px;font-weight:600;line-height:1}
+  .unknown-filter small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .unknown-filter button.active small{color:inherit;opacity:.75}
   @media(max-width:700px){
     .page-status .meta-button{padding:3px 8px;margin:-3px 0 -3px auto}
     .collection-toolbar .filter-tabs button{gap:4px;padding:6px 10px}
     .filter-count{font-size:9px}
+    .unknown-filter{gap:6px;padding-bottom:12px}
+    .unknown-filter button{padding:5px 10px;font-size:11px}
   }
 </style>

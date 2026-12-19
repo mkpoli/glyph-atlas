@@ -26,7 +26,7 @@
   import LazyIdsComposer from './LazyIdsComposer.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
+  import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, listGrid, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
@@ -50,7 +50,16 @@
   let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null), idsButton = $state(null)
-  let pickerDerived = $state({ char: '', items: [] })
+  let pickerDerived = $state({ char: '', items: [] }), pickerGrid = $state({ char: '', grid: null })
+  // A character holding 曾 or 會 is offered its UCV grid, read once the picker opens.
+  $effect(() => {
+    if (!picking || !asked || pickerGrid.char === asked) return
+    const target = asked
+    // A failed read (undefined) is not kept, so the picker opened again asks again.
+    listGrid(target).then(grid => { if (asked === target && grid !== undefined) pickerGrid = { char: target, grid } })
+  })
+  const grid = $derived(pickerGrid.char === asked ? pickerGrid.grid : null)
+  const cellOf = (row, col) => grid?.cells.find(cell => cell.row === row && cell.col === col)?.forms ?? []
   $effect(() => {
     if (!picking || whole || !asked || pickerDerived.char === asked) return
     const target = asked
@@ -65,10 +74,11 @@
     arrangeFailed = false
     loadingArrange = true
     try {
-      const extras = [current, chosen, ...added.map(f => f.char)].filter(Boolean)
+      // Every form the bar offers is on the board, its figures among them, beside the grapheme's.
+      const extras = [current, chosen, ...formsIn(listed), ...added.map(f => f.char)].filter(Boolean)
       const [component, board] = await Promise.all([
         structureDialog ? Promise.resolve(structureDialog) : loadLazyComponent(() => import('./StructureDialog.svelte')),
-        loadArrangeBoard(asked, extras),
+        loadArrangeBoard(asked, extras, shapedIn(listed, asked), listed.apart ?? []),
       ])
       if (!component) return
       structureDialog = component
@@ -125,7 +135,7 @@
   $effect(() => {
     const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
     attempt
-    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false
+    added = []; picking = false; pickerDerived = { char: '', items: [] }; pickerGrid = { char: '', grid: null }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()
@@ -200,7 +210,8 @@
   const q = $derived(query.trim().toUpperCase())
   const coveredIds = $derived(new Set(bar.map(chip => chip.ids).filter(Boolean)))
   const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char) && !coveredIds.has(item.char)
-  const derivedOptions = $derived(whole || listed.derived.length ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : [])
+  // A whole read lists its derived and UCV forms; otherwise the picker reads them once it opens.
+  const derivedOptions = $derived(whole ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : listed.derived)
   const sections = $derived([
     ...listed.chips ? [['related', t('chips.related'), listed.related]] : [],
     ['derived', t('chips.derived'), derivedOptions],
@@ -284,10 +295,11 @@
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
     return { text, char, script, lang, meta, oncompose }
   }
-  // A derived option names how it was made: each substitution of its first route, as made; a
+  // A derived option names how it was made: each substitution of its first route, as made, and a UCV
+  // form its entry; a
   // registered figure names its sequence and its MJ figure; a regional shape names its regions.
   const optionTitle = item => item.routes?.length
-    ? `${item.char}\n` + item.routes[0].map(sub => `${sub.was} → ${sub.became}`).join('\n')
+    ? `${item.char}\n` + item.routes[0].map(sub => `${sub.was} → ${sub.became}`).join('\n') + (item.ucv ? `\nUCV ${item.ucv}` : '')
     : item.mj ? `${item.code_point}\n${item.mj}`
     : item.regions ? `${item.char}\n${item.regions}` : item.code_point ?? item.char
   // A registered figure on the bar names its MJ figure, and a regional shape its regions, since either
@@ -372,7 +384,7 @@
     {@const StructureDialog = structureDialog}
     <StructureDialog of={arrangeBoard.grapheme || written} grapheme={arrangeBoard.grapheme || asked} initialOrder={arrangeBoard.order}
       forms={arrangeBoard.forms} known={arrangeBoard.known}
-      read={(names, known) => standing(names, known, '', arrangeBoard.grapheme || asked)}
+      read={(names, known) => standing(names, known, shapedIn(listed, asked), arrangeBoard.grapheme || asked)}
       current={open ? current : chosen ?? current}
       close={() => { arranging = false; arrangeBoard = null }}
       onupdate={liveKnown => { if (liveKnown) structureOf = new Map([...structureOf, ...liveKnown]) }}
@@ -381,13 +393,36 @@
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>
       <CharacterSearch compact codePoints autofocus bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      {#if grid && !q}
+        <div class="form-section">
+          <span class="form-section-title">UCV {grid.ucv}</span>
+          <div class="ucv-grid" role="group" aria-label={`UCV ${grid.ucv}`} style:--cols={grid.cols.length}>
+            <span></span>
+            {#each grid.cols as col (col)}<span class="ucv-col" lang="zh-Hant">{col}</span>{/each}
+            {#each grid.rows as row (row)}
+              <span class="ucv-row" lang="zh-Hant">{row}</span>
+              {#each grid.cols as col (col)}
+                <div class="ucv-cell">
+                  {#each cellOf(row, col) as form (form.text)}
+                    {@const selected = typeof chosen === 'string' ? form.text === chosen : hasSelectedForm(crop) && form.text === own}
+                    <button type="button" class="form-option" class:chosen={selected} aria-pressed={selected} {disabled} title={`${form.text}\nUCV ${grid.ucv} · ${row} · ${col}${form.mj ? ` · ${form.mj}` : ''}`}
+                      onclick={() => form.text === chosen ? choose(form.text) : add({ char: form.text, code_point: null, script: 'han', lang: '' })}>
+                      <FormText text={form.text} script="han" />{#if form.mj}<small>{form.mj}</small>{/if}
+                    </button>
+                  {/each}
+                </div>
+              {/each}
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#each sections as [key, title, items] (key)}
         <div class="form-section">
           <span class="form-section-title">{title}</span>
           <div class="form-options">
             {#each items as item (item.char)}
               <button type="button" class="form-option" {disabled} title={optionTitle(item)} onclick={() => add(item)}>
-                <FormText text={item.char} script={item.script} lang={item.lang} />{#if item.mj}<small>{item.mj}</small>{:else if item.encoded !== false && item.code_point}<small>{item.code_point}</small>{:else if item.regions}<small>{item.regions}</small>{/if}
+                <FormText text={item.char} script={item.script} lang={item.lang} />{#if item.mj}<small>{item.mj}</small>{:else if item.encoded !== false && item.code_point}<small>{item.code_point}</small>{:else if item.regions}<small>{item.regions}</small>{:else if item.ucv}<small>UCV {item.ucv}</small>{/if}
               </button>
             {/each}
           </div>
@@ -491,6 +526,12 @@
   .form-option.form-structure{font-family:var(--char-font);font-size:15px;border-style:dashed}
   .form-section{display:flex;flex-direction:column;gap:6px}
   .form-section-title{font-size:11px;color:var(--muted)}
+  .ucv-grid{display:grid;grid-template-columns:auto repeat(var(--cols),minmax(0,1fr));gap:4px 6px;align-items:stretch}
+  .ucv-col{font-family:var(--char-font);font-size:15px;color:var(--muted);text-align:center;padding-bottom:2px;border-bottom:1px solid var(--line)}
+  .ucv-row{font-family:var(--char-font);font-size:13px;color:var(--muted);align-self:center;white-space:nowrap;padding-right:2px}
+  .ucv-cell{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;min-height:44px;padding:3px;border:1px dashed var(--line);border-radius:6px}
+  .ucv-cell .form-option{font-size:19px;padding:3px 7px}
+  .ucv-cell .form-option.chosen{border-color:var(--accent);background:var(--accent-light)}
   .form-options{display:flex;flex-wrap:wrap;gap:6px}
   .form-option{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding:5px 9px;font-size:21px;line-height:1.2;
     font-family:var(--char-font)}

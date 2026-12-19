@@ -18,7 +18,7 @@ import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextF
 import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
-import { odorijiVariants } from '../odoriji';
+import { foldKunoji, odorijiVariants } from '../odoriji';
 import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
 import { Timing } from '../timing';
@@ -188,7 +188,8 @@ const RUN_COLUMNS = ['first', 'second', 'third'];
 const segments = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 const IDS_OPERATOR = /[⿰-⿿㇯〾]/u;
 /** The characters of a run, one crop each, keeping each IDS description together as one unit. */
-export const runCharacters = (value: string) => IDS_OPERATOR.test(value) ? splitWritten(value) : [...segments.segment(value)].map(s => s.segment);
+/** The characters of a run as typed, each half of a くの字点 as the whole mark (つれ〴〵 is つれ〲). */
+export const runCharacters = (value: string) => foldKunoji(IDS_OPERATOR.test(value) ? splitWritten(value) : [...segments.segment(value)].map(s => s.segment));
 /** How a run of `size` crops is read when its row `a` starts at crop `anchor`: the joins after it, the
  *  crop each member is (`members`), and the first crop of each pair they bind a text to, in the order
  *  they are bound. */

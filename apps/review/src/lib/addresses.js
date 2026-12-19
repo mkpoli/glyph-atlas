@@ -98,9 +98,12 @@ export function canonicalAddress(card, expand) {
 }
 
 /** The collection with a search and filters: a grapheme key, a work's document id, a script group, a style group, the
- *  order (`code` for code-point order, else dealt from a seed) and display options. */
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: order === 'code' ? 'code' : '',
+ *  order (one of `LISTING_ORDERS`, else dealt from a seed) and display options. */
+/** The orders the collection lists its crops in character by character: code-point order, stroke count, and
+ *  grapheme by grapheme, the most crops first or the fewest. */
+export const LISTING_ORDERS = ['code', 'strokes', 'most', 'fewest']
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: LISTING_ORDERS.includes(order) ? order : '', unknown: ['grapheme', 'structure', 'form'].includes(unknown) ? unknown : '',
     ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
 }

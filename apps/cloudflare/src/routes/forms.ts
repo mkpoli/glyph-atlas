@@ -13,7 +13,7 @@ import { LOGICAL, STYLES } from './review';
 import { StaleCrop, staleResponse, writtenCropField } from '../atlas3Crops';
 import { axisOf } from '../dating';
 import { type FormTools, GLYPHS_PER_DECISION, drawnHeads, isDescription } from '../forms';
-import { FORM_TEXT_LONGEST, drawnForm, drawnFormsOf, isSequence, typed } from '../representation';
+import { FORM_TEXT_LONGEST, drawnForm, drawnFormsOf, formText, isSequence, typed } from '../representation';
 import { writesPaused } from '../freeze';
 
 type Json = Record<string, any>;
@@ -543,7 +543,7 @@ async function formGlyphs(env: Env, id: string, tools: FormTools, ctx?: Executio
   const byId = await env.ATLAS.prepare('SELECT f.id,r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?')
     .bind(id).first<{ id: string; scheme: string; value: string }>();
   const found = byId ?? await env.ATLAS.prepare(formLookupByValueQuery())
-    .bind(id.normalize('NFC')).first<{ id: string; scheme: string; value: string }>();
+    .bind(formText(id)).first<{ id: string; scheme: string; value: string }>();
   if (!found) tools.fail(404, 'No such form.');
   const rows = await env.ATLAS.prepare(formCropsQuery()).bind(found.id).all<{ crop: number }>();
   const items = await listingItems(env, rows.results.map(row => row.crop), { ctx });
@@ -551,7 +551,7 @@ async function formGlyphs(env: Env, id: string, tools: FormTools, ctx?: Executio
 }
 
 async function formCropsByValue(env: Env, q: URLSearchParams, tools: FormTools, ctx?: ExecutionContext) {
-  const value = (q.get('value') ?? '').trim().normalize('NFC');
+  const value = formText((q.get('value') ?? '').trim());
   if (!value || [...value].length > FORM_TEXT_LONGEST) tools.fail(422, 'Invalid value.');
   const limit = count(q, 'limit', 6, 12, tools);
   if (limit === 0) return { id: null, scheme: null, form: value, count: 0, items: [] };

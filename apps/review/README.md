@@ -2,7 +2,7 @@
 
 A character atlas over the local Atlas review journal.
 
-- **Explore** shows shuffled character crops, or lists them character by character in Unicode order, with character filters and kana/kanji groups.
+- **Explore** shows shuffled character crops, or lists them character by character in Unicode or stroke-count order, or grapheme by grapheme by how many crops each holds, with character filters and kana/kanji groups.
 - **Quick review** deals crops by grapheme, 48 to a round and 24 more on request. Select mismatches, choose an illustrated error type, then save. **Select all** handles rounds with widespread errors.
 - **Flagged** collects unresolved human decisions. The character reviewer advances through the visible collection after each save, preserving its order and scroll position.
 - **Books** finds a book by a word of its title or date, and opens it: the book's pages, each with its

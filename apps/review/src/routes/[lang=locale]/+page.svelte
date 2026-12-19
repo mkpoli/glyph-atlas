@@ -8,6 +8,7 @@
   import Explore from '$views/Explore.svelte'
   import { useInspector } from '$lib/inspector.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
+  import { styleGroupsOf } from '$lib/style.js'
   let { data } = $props()
   const inspector = useInspector(), session = useSession()
   // A character or grapheme picked here turns the view into its page, address and title with it.
@@ -17,11 +18,11 @@
     const e = data.explore
     if (!e || e.result || e.q || e.grapheme || e.work) return null
     const atlasParams = new URLSearchParams(Object.entries({
-      purpose: 'browse', group: e.group, style: e.style || null, state: 'all',
+      purpose: 'browse', group: e.group, style: styleGroupsOf(e.style) || null, state: 'all',
       withheld: e.withheldShown ? 'show' : null, seed: e.seed, order: e.order || null, limit: HOME_FIRST_LIMIT, facets: 'counts',
     }).filter(([, v]) => v !== '' && v != null))
-    // A listing in code-point order has no corpus sample.
-    if (e.order === 'code') return ['/atlas?' + atlasParams]
+    // A listing in an order of characters has no corpus sample.
+    if (e.order) return ['/atlas?' + atlasParams]
     const sampleParams = new URLSearchParams(Object.entries({
       limit: HOME_SAMPLE_LIMIT, seed: e.seed, group: e.group === 'all' ? '' : e.group,
     }).filter(([, v]) => v !== '' && v != null))

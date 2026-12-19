@@ -69,14 +69,15 @@ through みんなで翻刻.
   public domain with `unknown` kept as the holder's terms. 東京大學東洋文化研究所's scan of the same
   printing is marked public domain on Wikimedia Commons.
 - Unicode data files and the IVD: Unicode License v3, notice and text in `LICENSES/Unicode-3.0.txt` and reproduced in
-  `ATTRIBUTION.md`.
+  `ATTRIBUTION.md`. `data/vocab/han-component-ucv-grid.tsv` and `data/vocab/han-component-ucv-figures.tsv` list IVD
+  sequences with the cell each figure was read into.
 - GlyphWiki glyphs: free for any use without attribution, per the site's licence page.
 - Parts no code point names (`data/vocab/custom-parts.tsv`, record `data/sources/ids-input-custom-parts.yaml`):
   ids-input's table of BabelStone's numbered parts (public domain), CHISE IDS entities and zi.tools stroke chains,
   each with the identifier ids-input gives the shape. Which shape a part is, and which name another source gives it,
   are facts; the table holds those facts and no text of CHISE's GPL-2.0-or-later files, and credits every source.
 - Component tables (`data/vocab/han-ids.tsv`, `data/vocab/han-component-forms.tsv`,
-  `data/vocab/han-component-ucv.tsv`): BabelStone
+  `data/vocab/han-component-ucv.tsv`, `data/vocab/han-component-ucv-unified.tsv`): BabelStone
   IDS.TXT, whose header states that IDS sequences are facts not eligible for copyright and waives any
   claim to the file's format, used as public domain and credited; Unicode's
   EquivalentUnifiedIdeograph.txt (Unicode License v3); cjkvi-variants `radical-variants.txt`, used as

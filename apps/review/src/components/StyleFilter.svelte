@@ -1,23 +1,30 @@
 <script>
   import { onDestroy } from 'svelte'
   import { t, formatNumber } from '../lib/i18n.svelte.js'
-  import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
-  // `counts` holds the crops of each fine style, `reviewed` how many are reviewed, and `flagged` how many need fixing.
+  import { FINE_STYLES, STYLE_GROUPS, STYLES_IN, parseStyleParam, toggleStyleGroup, toggleStyleParam } from '../lib/style.js'
+  // `counts` holds the crops of each fine style, or of each style group where a listing counts by group,
+  // `reviewed` how many are reviewed, and `flagged` how many need fixing.
   let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {} } = $props()
   const uid = $props.id()
   const allId = `${uid}-all`
   const selected = $derived(new Set(parseStyleParam(value)))
+  // Counts by group name `formal`, which no fine style is called; then each chip is a group.
+  const grouped = $derived(Boolean(counts) && 'formal' in counts)
+  const keys = $derived(grouped ? STYLE_GROUPS : FINE_STYLES)
+  const on = style => grouped ? STYLES_IN[style].some(s => selected.has(s)) : selected.has(style)
+  const label = style => grouped && style !== 'unassessed' ? t(`styleFilter.${style}`) : t(`style.kind.${style}`)
+  const describe = style => t(grouped && style === 'cursive' ? 'styleFilter.desc.runningCursive' : `styleFilter.desc.${style}`)
   const visible = $derived(
     counts
-      ? FINE_STYLES.filter(style => (counts[style] ?? 0) > 0 || selected.has(style))
+      ? keys.filter(style => (counts[style] ?? 0) > 0 || on(style))
       : FINE_STYLES
   )
-  const total = $derived(counts ? FINE_STYLES.reduce((sum, style) => sum + (counts[style] ?? 0), 0) : null)
+  const total = $derived(counts ? keys.reduce((sum, style) => sum + (counts[style] ?? 0), 0) : null)
   const totalReviewed = $derived(
-    counts && reviewed ? FINE_STYLES.reduce((sum, style) => sum + (reviewed[style] ?? 0), 0) : null
+    counts && reviewed ? keys.reduce((sum, style) => sum + (reviewed[style] ?? 0), 0) : null
   )
   const totalFlagged = $derived(
-    counts && flagged ? FINE_STYLES.reduce((sum, style) => sum + (flagged[style] ?? 0), 0) : 0
+    counts && flagged ? keys.reduce((sum, style) => sum + (flagged[style] ?? 0), 0) : 0
   )
   const totalChecked = $derived(totalReviewed != null ? Math.max(0, totalReviewed - totalFlagged) : null)
 
@@ -90,14 +97,14 @@
     {@const rev = counts && reviewed ? (reviewed[style] ?? 0) : null}
     {@const fix = counts && flagged ? (flagged[style] ?? 0) : 0}
     {@const chk = rev != null ? Math.max(0, rev - fix) : null}
-    <button class:active={selected.has(style)} aria-pressed={selected.has(style)} data-style={style}
+    <button class:active={on(style)} aria-pressed={on(style)} data-style={style}
             interestfor={tipId} aria-describedby={tipId} style:anchor-name="--{tipId}"
             onpointerenter={() => showTip(tipId)} onpointerleave={() => scheduleHide(tipId)}
             onfocusin={() => showTip(tipId)} onfocusout={() => scheduleHide(tipId)}
-            onclick={() => { closeTip(); onchange(toggleStyleParam(value, style, visible)) }}>
-      <span>{t(`style.kind.${style}`)}</span>{#if count != null}<small>{#if chk != null}<span class="checked" class:zero={chk === 0}>{formatNumber(chk)}</span>{#if fix > 0}+<span class="fixing">{formatNumber(fix)}</span>{/if}/{/if}{formatNumber(count)}</small>{/if}
+            onclick={() => { closeTip(); onchange(grouped ? toggleStyleGroup(value, style, visible) : toggleStyleParam(value, style, visible)) }}>
+      <span>{label(style)}</span>{#if count != null}<small>{#if chk != null}<span class="checked" class:zero={chk === 0}>{formatNumber(chk)}</span>{#if fix > 0}+<span class="fixing">{formatNumber(fix)}</span>{/if}/{/if}{formatNumber(count)}</small>{/if}
     </button>
-    {@render tipContent(tipId, t(`style.kind.${style}`), t(`styleFilter.desc.${style}`), count, chk, fix, rev)}
+    {@render tipContent(tipId, label(style), describe(style), count, chk, fix, rev)}
   {/each}
 </nav>
 

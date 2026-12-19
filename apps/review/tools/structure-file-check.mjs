@@ -28,7 +28,7 @@ let browser
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
 const ready = 'document.querySelector("dialog[open] .crop-viewport")?.dataset.ready === "true" && !document.querySelector(".save-character")?.disabled'
 const chips = 'document.querySelectorAll("dialog[open] .crop-form .form-chip")'
-const groups = `[...document.querySelectorAll('dialog[open] .form-group')]`
+const groups = `[...document.querySelectorAll('dialog[open] .form-group:not(.form-group-unknown)')]`
 const board = `document.querySelector('.structure-dialog[open]')`
 const trays = `[...document.querySelectorAll('.structure-dialog[open] .tray')]`
 // The 構形 a written value is filed under now, by label.
@@ -62,14 +62,16 @@ try {
   assert(crop && renamed.startsWith('2'), `no crop could be renamed to 所: ${renamed}`)
   await browser.goto(`${service.base}/en/crop/${encodeURIComponent(crop)}`, { waitFor: ready, timeout: 90000 })
   await browser.waitFor(`${chips}.length >= 10 && !!document.querySelector('dialog[open] .form-arrange')`, 30000)
-  const barStanding = () => browser.evaluate(`${groups}.map(g => [g.querySelector('.form-group-label')?.textContent.trim() ?? '', [...g.querySelectorAll('.script-text')].map(s => s.textContent)])`)
+  const barStanding = () => browser.evaluate(`${groups}.map(g => [g.querySelector('.form-group-label')?.textContent.trim() ?? '', [...g.querySelectorAll('.form-chip[data-form]')].map(chip => chip.dataset.form)])`)
   // Each tray with the forms that stand in it, a tray folded into another after that one.
-  const standing = () => browser.evaluate(`${trays}.filter(tray => !tray.inert).map(tray => [tray.querySelector('h3 .handle')?.textContent.trim() ?? '', [...tray.querySelectorAll(':scope > .tray-forms > .token:not([inert]) > [data-form]')].map(chip => chip.dataset.form)])`)
-  const under = (label, form) => `${trays}.some(tray => !tray.inert && (tray.querySelector('h3 .handle')?.textContent.trim() ?? '') === ${JSON.stringify(label)} && !!tray.querySelector(':scope > .tray-forms > .token:not([inert]) > [data-form="' + CSS.escape(${JSON.stringify(form)}) + '"]')) && !${board}.querySelector('[aria-busy="true"]') && !${board}.querySelector('.token[inert]')`
-  const barUnder = (caption, form) => `${groups}.some(g => g.querySelector('.form-group-label')?.textContent.trim() === ${JSON.stringify(caption)} && [...g.querySelectorAll('.script-text')].some(s => s.textContent === ${JSON.stringify(form)}))`
-  const chip = form => `${board}.querySelector('.token:not([inert]) > [data-form="' + CSS.escape(${JSON.stringify(form)}) + '"]')`
+  const standing = () => browser.evaluate(`${trays}.filter(tray => !tray.inert).map(tray => [tray.querySelector('h3 .handle')?.textContent.trim() ?? '', [...tray.querySelectorAll(':scope > .tray-forms .token > [data-form]')].filter(chip => !chip.closest('[inert]')).map(chip => chip.dataset.form)])`)
+  const under = (label, form) => `${trays}.some(tray => !tray.inert && (tray.querySelector('h3 .handle')?.textContent.trim() ?? '') === ${JSON.stringify(label)} && [...tray.querySelectorAll(':scope > .tray-forms .token > [data-form="' + CSS.escape(${JSON.stringify(form)}) + '"]')].some(chip => !chip.closest('[inert]'))) && !${board}.querySelector('[aria-busy="true"]') && !${board}.querySelector('[inert] .token, .token[inert]')`
+  const barUnder = (caption, form) => `${groups}.some(g => g.querySelector('.form-group-label')?.textContent.trim() === ${JSON.stringify(caption)} && [...g.querySelectorAll('.form-chip[data-form]')].some(chip => chip.dataset.form === ${JSON.stringify(form)}))`
+  const chip = form => `[...${board}.querySelectorAll('.token > [data-form="' + CSS.escape(${JSON.stringify(form)}) + '"]')].find(chip => !chip.closest('[inert]'))`
   const tray = label => `${trays}.find(tray => !tray.inert && (tray.querySelector('h3 .handle')?.textContent.trim() ?? '') === ${JSON.stringify(label)})`
   const handle = label => `${tray(label)}.querySelector('h3 .handle')`
+  // A removal asks first; the board's confirm bar says yes.
+  const confirmIt = async () => { await browser.waitFor(`!!${board}.querySelector('.confirm-ok')`, 10000); await browser.evaluate(`${board}.querySelector('.confirm-ok').click()`) }
   const centre = expression => browser.evaluate(`(() => { const r = ${expression}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } })()`)
   const mouse = (type, at, held = true) => browser.send('Input.dispatchMouseEvent', { type, x: Math.round(at.x), y: Math.round(at.y), button: type === 'mouseMoved' && !held ? 'none' : 'left', buttons: held && type !== 'mouseReleased' ? 1 : 0, clickCount: 1 })
   const open = async () => {
@@ -93,12 +95,16 @@ try {
     await browser.setColorScheme('light')
   }
   const own = '所'
+  // The bar is read once its 構形 captions have come.
+  await browser.waitFor(`${groups}.some(g => g.querySelector('.form-group-label'))`, 30000)
   const bar = await barStanding()
   await open()
   const before = await standing()
   const from = before.find(([, forms]) => forms.includes(own))?.[0], to = before.find(([label, forms]) => label && !forms.includes(own))?.[0]
   assert(from && to, `the board has no second 構形 to file under: ${JSON.stringify(before)}`)
   assert(JSON.stringify(before.filter(([label]) => label).map(([label]) => label)) === JSON.stringify(bar.filter(([caption]) => caption).map(([caption]) => caption)), `the board's trays are not the bar's 構形: ${JSON.stringify([before, bar])}`)
+  const inTray = new Map(before), misfiled = bar.filter(([caption]) => caption).flatMap(([caption, forms]) => forms.filter(form => !(inTray.get(caption) ?? []).includes(form)).map(form => `${form} under ${caption}`))
+  assert(!misfiled.length, `the board does not file these forms as the bar does: ${misfiled.join(', ')}`)
   assert(await browser.evaluate(`document.activeElement === ${chip(own)}`), 'the board does not start on the form the reader came from')
   await shoot('structure-board')
 
@@ -109,12 +115,12 @@ try {
   await mouse('mousePressed', start)
   for (let step = 1; step <= 10; step += 1) { await mouse('mouseMoved', { x: start.x + (end.x - start.x) * step / 10, y: start.y + (end.y - start.y) * step / 10 }); await Bun.sleep(20) }
   assert(await browser.evaluate(`${tray(to)}.classList.contains('over') && !!${tray(to)}.querySelector('.ghost') && !${tray(from)}.classList.contains('target')`), 'the tray under a dragged form does not show where it will stand')
-  assert(await browser.evaluate(`${trays}.filter(tray => tray.classList.contains('target')).length === ${trays}.filter(tray => tray.querySelector('h3')).length - 1`), 'not every other 構形 offers itself to a dragged form')
+  assert(await browser.evaluate(`${trays}.filter(tray => tray.classList.contains('target') && !tray.classList.contains('out')).length === ${trays}.filter(tray => tray.querySelector('h3')).length - 1`), 'not every other 構形 offers itself to a dragged form')
   await shoot('structure-drag')
   await mouse('mouseReleased', end)
   await browser.waitFor(under(to, own), 20000)
   assert(JSON.stringify(filed(own)) === JSON.stringify([to]), `${own} was not filed under ${to}: ${filed(own)}`)
-  assert(await browser.evaluate(`!!${chip(own)}.parentElement.querySelector('.take') && document.activeElement === ${chip(own)}`), 'a filed form carries no way back, or loses the focus')
+  await browser.waitFor(`!!${chip(own)}?.parentElement.querySelector('.take') && document.activeElement === ${chip(own)}`, 5000).catch(() => { throw new Error('a filed form carries no way back, or loses the focus') })
   assert(await browser.evaluate(`!${board}.querySelector('[aria-pressed="true"]') && !${board}.querySelector('.tray.target')`), 'the board still holds the form after the drop')
   await shoot('structure-filed')
   await shut()
@@ -140,14 +146,16 @@ try {
   await browser.waitFor(under(elsewhere, own), 20000)
   // A move the two outweigh comes back, and the board says readers disagree.
   await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
-  await browser.waitFor(`!${chip(own)}.parentElement.querySelector('.take') && !${board}.querySelector('[aria-busy="true"]')`, 20000)
+  await confirmIt()
+  await browser.waitFor(`!${chip(own)}.parentElement.querySelector('.take:not(.subtle)') && !${board}.querySelector('[aria-busy="true"]')`, 20000)
   await browser.evaluate(`${chip(own)}.click()`)
   await browser.evaluate(`${tray(to)}.click()`)
   await browser.waitFor(`${board}.querySelector('.structure-notice')?.textContent === ${JSON.stringify(`Readers disagree about ${own}`)}`, 20000)
   await browser.waitFor(under(elsewhere, own), 20000)
   assert(JSON.stringify(filed(own).sort()) === JSON.stringify([elsewhere, elsewhere, to].sort()), `the outweighed filing was not saved: ${filed(own)}`)
   await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
-  await browser.waitFor(`!${chip(own)}.parentElement.querySelector('.take') && !${board}.querySelector('[aria-busy="true"]')`, 20000)
+  await confirmIt()
+  await browser.waitFor(`!${chip(own)}.parentElement.querySelector('.take:not(.subtle)') && !${board}.querySelector('[aria-busy="true"]')`, 20000)
   assert(JSON.stringify(filed(own)) === JSON.stringify([elsewhere, elsewhere]), `the reader's own filing was not taken back alone: ${filed(own)}`)
   for (const reviewer of ['bob', 'cat']) await say(reviewer, { structure: held, remove: true })
   await browser.goto(address, { waitFor: ready, timeout: 90000 })
@@ -188,7 +196,8 @@ try {
   await browser.waitFor(under(from, own), 20000)
   assert(filed(own).length === 0 && await browser.evaluate(`!${board}.querySelector('.tray.out')`), `the strip did not take the filing back: ${filed(own)}`)
   await browser.evaluate(`${chip(own)}.click()`)
-  assert(await browser.evaluate(`!${board}.querySelector('.tray.out')`), 'a form with no filing of the reader offers a way out')
+  // A form its description files can be taken out of that 構形 too.
+  assert(await browser.evaluate(`${board}.querySelector('.tray.out')?.textContent.trim() === ${JSON.stringify(`Take ${own} out`)}`), 'a form its description files offers no way out')
   await browser.evaluate(`${tray(to)}.click()`)
   await browser.waitFor(under(to, own), 20000)
 
@@ -201,10 +210,13 @@ try {
   assert(filed(own).length === 0, `the filing was not taken back: ${filed(own)}`)
   assert(JSON.stringify(await standing()) === JSON.stringify(before), 'the board does not return to what the descriptions give')
   await shut()
-  assert(JSON.stringify(await barStanding()) === JSON.stringify(bar), 'the bar does not return to what the descriptions give')
+  // The bar is read again once the board closes; it settles a moment later.
+  let returned = false
+  for (let tries = 0; tries < 50 && !returned; tries++) { returned = JSON.stringify(await barStanding()) === JSON.stringify(bar); if (!returned) await Bun.sleep(200) }
+  assert(returned, `the bar does not return to what the descriptions give: ${JSON.stringify([await barStanding(), bar])}`)
   console.log('PASS a form put back where its description puts it has its filing taken back')
 
-  // A description typed in the picker, chosen and not saved, is filed too: it has no 構形 until then.
+  // A description typed in the picker takes its 構形 from its IDS as soon as it is chosen.
   const typed = '⿰戸今'
   await browser.evaluate('document.querySelector("dialog[open] .form-add").click()')
   await browser.waitFor('!!document.querySelector("dialog[open] .form-compose")')
@@ -216,6 +228,7 @@ try {
   await browser.waitFor(`[...${chips}].some(c => c.classList.contains('chosen') && c.textContent.includes(${JSON.stringify(typed)}))`, 20000)
   await open()
   assert(await browser.evaluate(`!!${chip(typed)}`), 'a typed description is not on the board')
+  assert(await browser.evaluate(under('⿰戶今', typed)), 'a typed description is not placed under its IDS-derived 構形')
   await browser.evaluate(`${chip(typed)}.click()`)
   await browser.evaluate(`${tray(from)}.click()`)
   await browser.waitFor(under(from, typed), 20000)
@@ -251,7 +264,7 @@ try {
   await mouse('mouseReleased', into)
   await browser.waitFor(within(to, from), 20000)
   assert(JSON.stringify(folds()) === JSON.stringify([[to, from]]), `${to} was not folded into ${from}: ${JSON.stringify(folds())}`)
-  assert(await browser.evaluate(`document.activeElement === ${handle(to)} && !!${tray(to)}.querySelector('h3 .take')`), 'a folded tray carries no way back, or loses the focus')
+  assert(await browser.evaluate(`document.activeElement === ${handle(to)} && !!${tray(to)}.querySelector(':scope > .tray-head .tray-act.remove')`), 'a folded tray carries no way back, or loses the focus')
   await shoot('structure-merged')
   console.log(`PASS ${to} is dragged into ${from} and stands within it`)
 
@@ -269,6 +282,7 @@ try {
   await browser.waitFor(under(to, own), 20000)
   assert(JSON.stringify(filed(own)) === JSON.stringify([to]), `${own} was not filed under the folded ${to}: ${filed(own)}`)
   await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
+  await confirmIt()
   await browser.waitFor(under(from, own), 20000)
   assert(filed(own).length === 0, `the filing under a folded 構形 was not taken back: ${filed(own)}`)
   await shut()
@@ -280,7 +294,8 @@ try {
   // strip that shows while the folded tray is held.
   await open()
   await browser.waitFor(within(to, from), 20000)
-  await browser.evaluate(`${tray(to)}.querySelector('h3 .take').click()`)
+  await browser.evaluate(`${tray(to)}.querySelector(':scope > .tray-head .tray-act.remove').click()`)
+  await confirmIt()
   await browser.waitFor(apart(to), 20000)
   assert(folds().length === 0, `the fold was not taken back: ${JSON.stringify(folds())}`)
   await browser.evaluate(`${handle(to)}.focus()`)
@@ -329,6 +344,7 @@ try {
   await open()
   await browser.waitFor(under(customLabel, own), 20000)
   await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
+  await confirmIt()
   await browser.waitFor(under(from, own), 20000)
   await shut()
   console.log(`PASS reader creates custom 構形 ${customLabel}, files ${own} into it, and takes it back`)
@@ -344,6 +360,8 @@ try {
   await open()
   assert(await browser.evaluate(`getComputedStyle(${chip(own)}).touchAction === 'none' && getComputedStyle(${handle(to)}).touchAction === 'none' && getComputedStyle(${board}.querySelector('.board')).touchAction !== 'none'`),
     'touch-action must be none on draggable controls and preserved on the board')
+  // On a phone the board is a drawer that slides up; it is measured once it stands.
+  await browser.waitFor(`${board}.getAnimations().every(animation => animation.playState !== 'running')`, 10000)
   await browser.evaluate(`${chip(own)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
   const tStart = await centre(chip(own)), tEnd = await centre(tray(to))
   await touch('touchStart', tStart)
@@ -361,6 +379,7 @@ try {
   assert(await browser.evaluate(`!${board}.querySelector('[aria-pressed="true"]') && !${board}.querySelector('.tray.target')`),
     'touch drag left the form selected after drop')
   await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
+  await confirmIt()
   await browser.waitFor(under(from, own), 20000)
   await shut()
   await browser.send('Emulation.setTouchEmulationEnabled', { enabled: false })

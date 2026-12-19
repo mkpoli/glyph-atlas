@@ -223,7 +223,8 @@
     return [...open.map(tray => tray.id), ...(out ? [OUT] : [])]
   })
   const offer = tray => held ? `${tray.label} · ${t('structure.place', { form: held })}` : t('structure.merge', { structure: tray.label })
-  const chipOf = char => board?.querySelector(`.token:not([inert]) > [data-form="${CSS.escape(char)}"]`)
+  // A form's chip, not the copy of it still leaving another tray (its slot is inert while it goes).
+  const chipOf = char => [...(board?.querySelectorAll(`.token > [data-form="${CSS.escape(char)}"]`) ?? [])].find(chip => !chip.closest('[inert]'))
   const handleOf = trayId => board?.querySelector(`.tray:not([inert]) > .tray-head > h3 > [data-handle="${CSS.escape(trayId)}"]`)
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   const [send, receive] = crossfade({ duration: () => calm() ? 0 : 280, easing: cubicOut })
@@ -791,7 +792,7 @@
   const trayAt = (x, y) => aim(document.elementsFromPoint(x, y).find(element => !grip.node.contains(element)))
   function idsTargetAt(x, y) {
     if (!held || !isDescription(held)) return null
-    const hit = document.elementsFromPoint(x, y).find(element => !grip.node.contains(element) && element.closest?.('[data-form]'))
+    const hit = document.elementsFromPoint(x, y).find(element => !grip.node.contains(element) && board?.contains(element) && element.closest?.('[data-form]'))
     const formEl = hit?.closest?.('[data-form]')
     const target = formEl?.dataset?.form
     if (!target || target === held || !isDescription(target) || areLinked(held, target)) return null

@@ -214,6 +214,7 @@ UNIT_ID_PREFIXES = {
     "ph-chenghua:": "pianhai-chenghua",
     "ph-npm-jin:": "pianhai-npm-jin",
     "ph-npm-chenghua:": "pianhai-npm-chenghua",
+    "ph-zinbun-zhengde:": "pianhai-zinbun-zhengde",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
@@ -323,6 +324,7 @@ ID_FAMILIES = {
     "pianhai-chenghua": "pianhai-chenghua",
     "pianhai-npm-jin": "pianhai-npm-jin",
     "pianhai-npm-chenghua": "pianhai-npm-chenghua",
+    "pianhai-zinbun-zhengde": "pianhai-zinbun-zhengde",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
@@ -629,7 +631,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-wul",
-        "note": "康熙字典（清道光七年 1827 奉旨重刊本，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（清坊刻本，題道光七年 1827 重刊，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -813,6 +815,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "pianhai-npm-chenghua",
         "note": "改併五音類聚四聲篇（明成化丁亥至庚寅1467–1470金臺大隆福寺集資刊本，五冊，國立故宮博物院藏 故善012372–012376）"
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-zinbun-zhengde",
+        "note": "改併五音類聚四聲篇（明正德十年1515重刊本，京都大學人文科學研究所東方學デジタル圖書館）"
+                "headword boxes drawn by 玄晖allen (篇海两版原书与切框数据, 2026-12-18), labelled where both printings read alike.",
     },
     {
         "name": "yupian-jin",

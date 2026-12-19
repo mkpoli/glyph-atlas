@@ -9,6 +9,7 @@ import { cropParam, movedPathResponse } from './atlas3Crops';
 import { drawingFile } from './drawings';
 import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
+import { stemmaRoute } from './stemma';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
 import { han2idsModelFile } from './han2idsModels';
@@ -22,6 +23,7 @@ import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
+import { CollationError, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
 import { changelogRoute } from './changelog';
@@ -49,6 +51,7 @@ import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
+import { unknownCounts, unknownListing } from './routes/unknown';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -242,6 +245,17 @@ const routes = {
           try{return json(await toggleRoadmapVote(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
           catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
         }
+        if(path==='/api/collation/answers'){
+          // Answers count for the people who gave them, so only an account records one; a reader who
+          // has not signed in plays on with the answers kept in the browser.
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to answer.');
+          if(me.anonymous)throw new Problem(401,'Sign in to record answers.');
+          const {success}=await env.CLAIMS.limit({key:`collation:${me.id}`});
+          if(!success)throw new Problem(429,'Too many answers at once. Wait a minute and try again.');
+          try{return json(await saveAnswers(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
         const pageCropped=await pageCropsRoute(env,request,path,me.id);
         if(pageCropped)return pageCropped;
@@ -302,6 +316,8 @@ const routes = {
       // A round leaves out what its reviewer skipped lately, so it reads who is asking.
       if(path==='/atlas'){const timing=new Timing();const body=await browse.catalogue(env,ctx,url,q.get('purpose')==='review'?(await viewer(env,request))?.id??null:null,timing);
         return json(body,200,{'server-timing':timing.header()})}
+      if(path==='/atlas/unknown/counts')return json(await unknownCounts(env));
+      if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
@@ -344,6 +360,16 @@ const routes = {
         const me=await viewer(env,request);
         return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/collation/pair'){
+        const me=await viewer(env,request);
+        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/collation/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
+        return json(await mineAnswers(env,me.id),200,{'cache-control':'private, no-store'});
+      }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
       if(path==='/atlas/history')return await historyRoute(env,url,(await viewer(env,request))?.id??null,{text,integer},ctx);
@@ -380,6 +406,8 @@ const routes = {
       }
       const dataset=await datasetsRoute(env,request,path);
       if(dataset)return dataset;
+      const stemma=await stemmaRoute(env,request,path);
+      if(stemma)return stemma;
       if(path.startsWith('/atlas/fonts/')){
         const file=await typefaceFile(env,path.slice('/atlas/fonts/'.length),request,ctx);
         if(!file)throw new Problem(404,'No such font file.');

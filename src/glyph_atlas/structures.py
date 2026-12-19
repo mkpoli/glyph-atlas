@@ -508,6 +508,35 @@ def for_name(name: str) -> Structure | None:
     return for_character(name[:1]) if name else None
 
 
+def canon_data() -> dict[str, Any]:
+    """The tables the Worker reads to derive a written description's structure as `for_ids` does.
+
+    `mapped` holds the canonical descriptions whose structure is that of a character they name
+    (`⿱自大`, which is 臭's `⿱自犬`), each with the structure it names, so that the Worker need not
+    know the 異体字 graph."""
+    owners, spellings = _labels()
+    joined = _joined()
+    mapped: dict[str, list[str]] = {}
+    candidates = set(spellings) | {label for label, chars in owners.items() if chars and chars[0] in joined}
+    for label in sorted(candidates):
+        if label in owners and owners[label] and owners[label][0] in joined:
+            found = for_character(owners[label][0])
+        else:
+            found = for_character(spellings[label])
+        if found:
+            mapped[label] = [found.id, found.label]
+    return {
+        "scheme": SCHEME,
+        "version": VERSION,
+        "policy": POLICY,
+        "folds": [[form, position, char] for (form, position), char in _folds().items()],
+        "ucv": [[shape, text(head)] for shape, head in _unified().items()],
+        "writings": [[char, position, list(forms)] for (char, position), forms in _writings().items()],
+        "named": dict(refs.descriptions().named),
+        "mapped": mapped,
+    }
+
+
 def for_shape(name: str, of: str) -> Structure | None:
     """The structure of `name` as a regional shape of `of`: `of`'s own, since Unicode unified its
     regional glyphs (臭's J shape ⿱自大 is 臭's ⿱自犬, though written alone it is 𦤀's). ValueError

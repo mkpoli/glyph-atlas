@@ -7,6 +7,7 @@
 // The table is the chart the Rare Character Compendium reads from the IRG Online Review Tool
 // (https://hc.jsecs.org/irg/ws2024/app/chart.php) and publishes as `/irg-ws2024.tsv`.
 import { idsCharacter } from './category';
+import { compose } from './compose';
 import { normaliseParts } from './customParts';
 import { RARE_ORIGIN } from './rare';
 
@@ -43,7 +44,7 @@ export function parseWorkingSet(text: string): Candidate[] {
   for (const line of text.split('\n')) {
     if (!line || line.startsWith('#')) continue;
     const [serial, rawIds, , , sources = '', rawStatus = '', rawUnified = ''] = line.replace(/\r$/, '').split('\t');
-    const ids = (rawIds ?? '').normalize('NFC').trim();
+    const ids = compose(rawIds ?? '').trim();
     if (!/^\d{5}$/.test(serial ?? '') || Number(serial) < 1 || !ids) continue;
     const given = rawStatus.trim().toLowerCase() as CandidateStatus;
     const status: CandidateStatus = STATUSES.has(given) ? given : 'unknown';
@@ -90,7 +91,7 @@ export function candidateNamed(index: CandidateIndex, term: string): Candidate |
 
 /** The candidates under review with this description; none when the table is not read. */
 export const candidatesOf = (index: CandidateIndex | null, ids: string) =>
-  (index?.byIds.get(normaliseParts(ids.normalize('NFC'))) ?? []).filter(c => c.status !== 'unified');
+  (index?.byIds.get(normaliseParts(compose(ids))) ?? []).filter(c => c.status !== 'unified');
 
 // The table this isolate has read, kept KEPT seconds. Only a settled table is kept, never a promise, which
 // belongs to the request that made it. After a failed read the table is not asked for again for RETRY

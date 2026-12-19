@@ -10,6 +10,7 @@
   import { noteArrival, noteNavigation } from '$lib/keptViews.js'
   import { page } from '$app/state'
   import DatabaseStatus from '$components/DatabaseStatus.svelte'
+  import CropContextTip from '$components/CropContextTip.svelte'
   import SiteSelect from '$components/SiteSelect.svelte'
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
@@ -99,18 +100,35 @@
   const place = $derived(inspector.place)
   const { queue, index, anchor } = $derived(place)
   const step = to => to >= 0 && to < queue.length ? () => inspector.stepTo(to) : null
+  // A list its view loads a page at a time goes on past its last row: stepping there asks for the next
+  // page and goes on once it has come (`awaiting`, the place to go to). The page is asked for a few crops
+  // before the end, so stepping seldom waits.
+  const NEAR_END = 5
+  // A wait ends when the reader moves to another crop; one made by saving skips reviewed crops as the save would.
+  let awaiting = $state(null)
+  const onward = (to, skip = false) => (skip ? null : step(to)) ?? (to === queue.length && inspector.growing
+    ? () => { awaiting = { to, from: shown?.id, skip }; inspector.more() } : null)
+  $effect(() => {
+    if (!awaiting) return
+    if (shown?.id !== awaiting.from) { awaiting = null; return }
+    let to = awaiting.to
+    if (awaiting.skip) while (to < queue.length && isReviewed(queue[to])) to++
+    if (to < queue.length) { awaiting = null; untrack(() => inspector.stepTo(to)) }
+    else if (!inspector.growing) awaiting = null
+    else if (to > awaiting.to) { awaiting = { ...awaiting, to }; untrack(() => inspector.more()) }
+  })
+  $effect(() => { if (index >= 0 && queue.length - index <= NEAR_END) untrack(() => inspector.more()) })
   // From a crop the list does not hold, Previous returns to the one it was reached from.
   const previous = $derived(step(index >= 0 ? index - 1 : anchor))
-  const next = $derived(anchor >= 0 ? step(anchor + 1) : null)
+  const next = $derived(anchor >= 0 ? onward(anchor + 1) : null)
   // A crop page's record is what its load read. Once this session writes to that crop the record is
   // stale, and handing it to the dialog again (Back, or a link to the same crop) would reopen it at
   // the old revision and have its next save refused; the dialog then reads the crop itself.
   let written = $state({}), reviewedIds = $state({})
-  const advanceIndex = $derived(advanceFrom(queue, place, {
-    skipReviewed: session.state.skipReviewed,
-    isReviewed: item => isReviewedItem(item) || Boolean(reviewedIds[item.id]),
-  }))
-  const advanceNext = $derived(step(advanceIndex))
+  const isReviewed = item => isReviewedItem(item) || Boolean(reviewedIds[item.id])
+  const advanceIndex = $derived(advanceFrom(queue, place, { skipReviewed: session.state.skipReviewed, isReviewed }))
+  // Past the list's last row, or its last that waits for a review, saving goes on to the first of the next page.
+  const advanceNext = $derived(advanceIndex >= 0 ? step(advanceIndex) : anchor >= 0 ? onward(queue.length, session.state.skipReviewed) : null)
   const initial = $derived(routed && shown?.id === routed.id && !written[routed.id] ? page.data.record : null)
   // The cut a crop page's address cites, for the crop that page shows.
   const cited = $derived(routed && shown?.id === routed.id ? page.data.cited ?? null : null)
@@ -323,6 +341,7 @@
 {#if shown && inspector.dialog}{@const Dialog = inspector.dialog}<Dialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {advanceNext} {position} {initial} {cited} />{/if}
 {#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
+<CropContextTip />
 {#if exporting}{#await import('$components/ExportReviews.svelte') then { default: ExportReviews }}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/await}{/if}
 {#if session.state.signingIn}{#await import('$components/SignInDialog.svelte') then { default: SignInDialog }}<SignInDialog close={() => session.state.signingIn = false} />{/await}{/if}
 {#if session.state.progress}{#await import('$components/CollectionProgress.svelte') then { default: CollectionProgress }}<CollectionProgress close={() => session.closeProgress(menuButton)} />{/await}{/if}

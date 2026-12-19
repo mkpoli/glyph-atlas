@@ -92,7 +92,10 @@
     let done = false
     try {
       if (picked) {
-        const head = await graphemeOf(picked)
+        // A form row is filed where the search found it: a Compendium record goes under the character it is
+        // a written form of (𭗐 under 嵌), whatever grapheme its code point has elsewhere.
+        const head = picked.form_row && picked.grapheme ? { char: picked.grapheme.char, code_point: picked.grapheme.code_point }
+          : await graphemeOf(picked)
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
         chosenChar = picked.char ?? head.char
         if (mine(head.code_point)) {
@@ -155,7 +158,8 @@
   {#if searching}
     <div class="grapheme-picker" role="dialog" aria-label={t('grapheme.find')}>
       <div class="grapheme-picker-head">
-        <CharacterSearch compact codePoints autofocus graphemes bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
+        <CharacterSearch compact codePoints autofocus graphemes bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick}
+          oncreate={text => pick({ char: text, code_point: [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') })} />
         {#if graphemeHref && currentChip}
           <a class="grapheme-link" href={graphemeHref} title={currentChip.code_point}>
             <ScriptText {...labelParts(currentChip.char)} titled={false} />

@@ -199,7 +199,8 @@ def unread(unit: Unit) -> bool:
     return not transcription(unit) and not written_identity(unit)
 
 
-def character_group(unit: Unit) -> str:
+def character_group(unit: Unit, marks: bool = True) -> str:
+    """The Explore group of a unit's character; with `marks` off, an iteration mark goes by its script."""
     shown = written_identity(unit) or transcription(unit)
     if not shown:
         return SCRIPT_GROUPS.get(unit.script, "other")
@@ -209,6 +210,9 @@ def character_group(unit: Unit) -> str:
         return "kanji"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
+    # An iteration mark (踊り字) is of its own group, whichever script Unicode gives it.
+    if marks and char in refs.ITERATION_MARKS:
+        return "odoriji"
     name = unicodedata.name(char, "") if char else ""
     if name.startswith(("HIRAGANA", "KATAKANA", "HENTAIGANA")):
         return "kana"
@@ -305,7 +309,8 @@ def identity_text(value: str) -> str:
     else is kept literally, so `A` is the letter and `1` is the digit rather than U+000A and U+0001.
     NFC then makes one character of either spelling of a voiced kana, so が, U+304C and か + U+3099
     are one value without any of them being re-encoded. A compatibility ideograph is the exception
-    NFC would get wrong: U+FA10 is not U+585A, so it is kept.
+    NFC would get wrong: U+FA10 is not U+585A, so it is kept. The halves of a くの字点 are the whole
+    mark (`refs.fold_kunoji`).
 
     The notation is recognised before any case folding: upper-casing first would turn the `u` of
     `u+2a708` into a `U`, which is harmless, but it would also rewrite the hex digits of a literal
@@ -318,10 +323,10 @@ def identity_text(value: str) -> str:
             # Base 16 explicitly: `base=0` reads only `0x`-prefixed literals and raises on `2A708`,
             # which would make every `U+XXXX` query match nothing at all.
             text = "".join(chr(int(point[2:], 16)) for point in points)  # noqa: FURB166
-            return _compose(text)
+            return refs.fold_kunoji(_compose(text))
         except ValueError:
-            return _compose(term)
-    return _compose(term)
+            return refs.fold_kunoji(_compose(term))
+    return refs.fold_kunoji(_compose(term))
 
 
 def search_term(q: str) -> str:
@@ -1054,7 +1059,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def catalogue(
         character: str | None = None,
         q: str | None = None,
-        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "not:seal"] = "all",
+        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "odoriji", "not:seal"] = "all",
         state: Literal["all", "pending", "seen", "checked", "flagged", "hard", "skipped", "attention"] = "all",
         reviewer: str | None = Query(default=None, max_length=128),
         purpose: Literal["browse", "review"] = "browse",
@@ -1177,7 +1182,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         generation = (file_stamp(store.path), file_stamp(Path(str(store.path) + "-wal")),
                       file_stamp(production_metadata.OVERRIDES))
         units, all_states, *_ = catalogue_snapshot(generation)
-        order = ("all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "other")
+        order = ("all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "odoriji", "other")
         empty_scope = lambda: {"total": 0, "pending": 0, "seen": 0, "checked": 0, "flagged": 0, "hard": 0, "withheld": 0}
         buckets = {name: empty_scope() for name in order}
         for u, _ in units:
@@ -1361,7 +1366,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         try:
             from .suggestions import infer, supports_script
             raw_script = unit.script.value if hasattr(unit.script, "value") else unit.script
-            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit)
+            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit, marks=False)
             if not supports_script(script):
                 return {"status": "unavailable", "candidates": [], "engines": [],
                         "revision": revision, "image_sha256": image_sha256}

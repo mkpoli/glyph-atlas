@@ -105,6 +105,26 @@ export function createInspectLists(storage = defaultStorage()) {
       return key
     },
     get(key) { load(); return lists.get(key) ?? null },
+    /** The list under `key` gained rows (`items`, the whole list as its view now holds it). It takes the view's order,
+     *  which a new page may join anywhere, and keeps each row the view has dropped (a crop hidden once reviewed) after the row it followed. */
+    grow(key, items) {
+      load()
+      const queue = lists.get(key)
+      if (!queue) return null
+      const held = new Map(queue.map(item => [item.id, item])), rows = items.filter(item => item?.id)
+      if (rows.every(item => held.has(item.id))) return queue
+      const shown = new Set(rows.map(item => item.id)), dropped = new Map()
+      let before = null
+      for (const item of queue) {
+        if (shown.has(item.id)) before = item.id
+        else dropped.set(before, [...dropped.get(before) ?? [], item])
+      }
+      const grown = [...dropped.get(null) ?? []]
+      for (const item of rows) grown.push(held.get(item.id) ?? item, ...dropped.get(item.id) ?? [])
+      lists.set(key, grown)
+      saveLists()
+      return grown
+    },
     /** The crop `at` of a list is on show. */
     visit(key, at) {
       load()

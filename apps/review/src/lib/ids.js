@@ -1,5 +1,6 @@
 import { TIAN_ALIAS, isTianComponent, units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { customPart } from '../../../cloudflare/src/customParts.ts'
+import { compose } from '../../../cloudflare/src/compose.ts'
 
 // Ideographic description sequences as the form picker reads and writes them, by the rules of the
 // Worker's `representation.ts` and `glyph_atlas.representation`: each operator takes its own number of
@@ -342,11 +343,12 @@ export function rangeToken(spans, start, end) {
     .sort((a, b) => b.path.length - a.path.length)[0] ?? null
 }
 
-// The composer's drawing of a description is stored under `ids/<sha256 of its NFC form>.svg`, the
-// name its manifest gives each sequence it draws, and served under /atlas/. Each text is hashed and
-// loaded once a page, keyed by its NFC form: `drawings` holds its URL once the image has loaded, null
-// where none is made. A miss is asked again after five minutes, as long as the server answers it as
-// missing, so a sequence drawn later or a failed request does not stay as text.
+// The composer's drawing of a description is stored under `ids/<sha256 of its composed form>.svg`
+// (`compose`: NFC with compatibility ideographs kept), the name its manifest gives each sequence it
+// draws, and served under /atlas/. Each text is hashed and loaded once a page, keyed by that form:
+// `drawings` holds its URL once the image has loaded, null where none is made. A miss is asked again
+// after five minutes, as long as the server answers it as missing, so a sequence drawn later or a
+// failed request does not stay as text.
 const drawings = new Map(), loading = new Map()
 const MISS_MS = 5 * 60 * 1000
 
@@ -356,12 +358,12 @@ async function drawingUrl(text) {
 }
 
 /** The loaded drawing of the description `text`: its URL, null where none is made, undefined until known. */
-export const drawn = text => usesTianForms(text) ? null : drawings.get(text.normalize('NFC'))
+export const drawn = text => usesTianForms(text) ? null : drawings.get(compose(text))
 
 /** Loads the drawing of the description `text` once, answering its URL or null. */
 export function loadDrawing(text) {
   if (usesTianForms(text)) return Promise.resolve(null)
-  text = text.normalize('NFC')
+  text = compose(text)
   if (drawings.has(text)) return Promise.resolve(drawings.get(text))
   if (!loading.has(text)) loading.set(text, drawingUrl(text).then(async url => {
     const probe = `${url}?optional=1`

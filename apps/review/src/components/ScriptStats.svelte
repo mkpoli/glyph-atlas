@@ -14,6 +14,7 @@
     gugyeol: 'var(--script-gugyeol)',
     tangut: 'var(--script-tangut)',
     seal: 'var(--script-seal)',
+    odoriji: 'var(--script-odoriji)',
     other: 'var(--script-unknown)',
   }
 

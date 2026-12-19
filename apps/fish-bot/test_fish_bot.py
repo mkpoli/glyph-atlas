@@ -4912,6 +4912,15 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     mod_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
     assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 5 Helium"}
 
+    # A turn answered by DeepSeek while Gemini is down names DeepSeek.
+    assert fish_bot._agent_model_name("deepseek-flash") == "DeepSeek Flash"
+    lookup.model_label = fish_bot._agent_model_name("deepseek-flash")
+    assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": False})
+    ds_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
+    assert ds_args["agent"] == {"harness": "大肥魚", "model": "DeepSeek Flash"}
+    assert compendium.agent["model"] == "Gemini 5 Helium"
+    lookup.model_label = ""
+
     # Read-only tools without an agent property are left untouched.
     assert "result" in lookup.run("rare_get_record", {"record": "9"})
     get_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
@@ -8933,6 +8942,7 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     # 1. Gemini (big sister) uses ✨, DeepSeek (little sister) uses 🐳, and strict Roadmap discipline + issue templates are present.
     assert "✨" in fish_bot.PERSONA_CORE and "🐳" in fish_bot.PERSONA_CORE
     assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
+    assert "search several library holdings" in fish_bot.PERSONA_CORE
     assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
     assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
     assert "NO copyright or license gate" in fish_bot.PERSONA_CORE
@@ -11562,3 +11572,98 @@ def test_deepseek_keeps_the_first_reply_when_the_correction_round_fails(tmp_path
     assert act.say == ("已新建為 R+1FFE 🐳",)
     assert len(calls) == 2
     assert calls[1]["messages"][-2]["reasoning_content"] == "thought"
+
+
+def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_path):
+    """allen pasted 「<uuid>-广韵 五卷 ….zip / roadmap「广韵」这个，文件我传上去了」; the fish filed it in
+    文献学書庫 instead of the Roadmap issue for that book."""
+    lib = fish_bot.PhilologyLibrary("https://library.example.test/mcp")
+    calls = []
+
+    def fake_send(method, params=None):
+        calls.append(method)
+        if method == "tools/list":
+            return {"tools": [{"name": "create_record", "description": "Create", "annotations": {"readOnlyHint": False},
+                               "inputSchema": {"type": "object", "properties": {"title": {"type": "string"}}}}]}
+        if method == "tools/call":
+            return {"content": [{"type": "text", "text": '{"id": "item-1"}'}]}
+        return {}
+
+    lib._send = fake_send
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "up.sqlite3"), owner="mkpoli", library=lib)
+    lookup.allow_roadmap_submit = True
+    upload = "b3f32192-19b0-4e23-a961-6751fb35154f-广韵 五卷 元泰定二年圆沙书院刻本 山东省图书馆 善0175.zip"
+
+    lookup.begin_roadmap_turn(f"鱼\n{upload}\nroadmap「广韵」这个，文件我传上去了")
+    refused = lookup.run("lib_create_record", {"title": "广韵", "note": f"Reference ID: {upload}"})
+    assert "error" in refused and '"issue": true' in refused["error"]
+    assert "tools/call" not in calls
+
+    lookup.begin_roadmap_turn("鱼，不是收进文献学书库！！！")
+    assert "error" in lookup.run("lib_create_record", {"title": "广韵", "note": upload})
+
+    lookup.begin_roadmap_turn(f"鱼 把 {upload} 收进文献学书库")
+    assert lookup.run("lib_create_record", {"title": "广韵", "note": upload})["result"]["id"] == "item-1"
+
+    lookup.begin_roadmap_turn("鱼，都说了是roadmap上面那个")
+    roadmap = lookup.run("lib_create_record", {"title": "广韵"})
+    assert "error" in roadmap and "update_roadmap_submission" in roadmap["error"]
+    lookup.begin_roadmap_turn("鱼 rm 上那条广韵也收进文献学书库吧")
+    assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
+    assert "not the Roadmap" in next(s for s in lookup.specs() if s["name"] == "lib_create_record")["description"]
+
+    lookup.begin_roadmap_turn("鱼 把静嘉堂文庫的这本收进书库")
+    assert lookup.run("lib_create_record", {"title": "字彙"})["result"]["id"] == "item-1"
+    assert not fish_bot.UPLOAD_REFERENCE.search("item-bca84307-8c82")
+    # Chinese runs straight into the name, before and after it.
+    assert fish_bot.UPLOAD_REFERENCE.search(f"文件{upload}传上去了")
+
+    # The upload alone does not say which; she asks.
+    lookup.begin_roadmap_turn(f"鱼 {upload}")
+    neither = lookup.run("lib_create_record", {"title": "广韵"})
+    assert "error" in neither and "Ask them" in neither["error"]
+    # A Roadmap mention in the message the caller replied to counts.
+    lookup.begin_roadmap_turn("鱼 就这个", f"roadmap「广韵」这个 {upload}")
+    assert '"issue": true' in lookup.run("lib_create_record", {"title": "广韵"})["error"]
+    # 「能不能…收进书库」 asks for the library.
+    lookup.begin_roadmap_turn(f"鱼 能不能把 {upload} 收进书库")
+    assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
+
+
+def test_gunzip_keeps_what_decodes_from_a_capped_body():
+    """read_page caps the bytes it reads, so a long gzip page arrives cut off mid-stream."""
+    import gzip as gz
+    import random
+    rng = random.Random(0)
+    page = ("".join(rng.choice("天地玄黃宇宙洪荒abcdefghij ") for _ in range(400_000))).encode()
+    body = gz.compress(page)
+    assert len(body) > 200_000
+    head = fish_bot._gunzip(body[:200_000])
+    assert head and page.startswith(head)
+    assert fish_bot._gunzip(body) == page
+    assert fish_bot._gunzip(gz.compress(b"first ") + gz.compress(b"second")) == b"first second"
+    # Bad gzip stays an OSError, which read_page's fallbacks expect.
+    with pytest.raises(gz.BadGzipFile):
+        fish_bot._gunzip(b"\x1f\x8b" + b"not gzip at all" * 4)
+
+
+def test_a_tool_that_breaks_does_not_end_the_turn(tmp_path, monkeypatch):
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "broke.sqlite3"), owner="mkpoli")
+
+    def broken(name, args):
+        raise EOFError("Compressed file ended before the end-of-stream marker was reached")
+
+    monkeypatch.setattr(lookup, "_run", broken)
+    answer = lookup.run("read_page", {"url": "https://example.org/"})
+    assert answer == {"error": "read_page failed (EOFError); answer without it"}
+
+
+def test_each_model_names_itself_on_the_lookup_for_its_turn(tmp_path):
+    class Says(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            return {"choices": [{"message": {"role": "assistant",
+                                             "content": '{"say": "好", "react": null, "sticker": null, "issue": false}'}}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "label.sqlite3"), owner="mkpoli")
+    Says("key").act("中文", "", [message_row("魚")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert lookup.model_label == "DeepSeek Flash"

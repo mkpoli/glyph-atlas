@@ -277,4 +277,16 @@ describe('arrangeFormsOfCard', () => {
     expect(board.grapheme).toBe('説')
     expect(board.forms.map(f => f.char)).toEqual(['説', '說', '⿰言兌', '税', '⿰訁⿱八𠃔'])
   })
+
+  it("keeps a bar chip's regions, language and character, and leaves off what the bar sets apart", () => {
+    const card = {
+      char: '説',
+      code_point: 'U+8AAC',
+      grapheme: { char: '説', code_point: 'U+8AAC', members: [{ char: '説', code_point: 'U+8AAC' }] },
+      variants: { items: [], related: [], forms: [{ char: '⿰言兌', form: 'fm:1' }, { char: '⿰訁兌', form: 'fm:2' }] },
+    }
+    const shape = { char: '⿰訁兑', script: '', lang: 'zh-Hans', regions: ['G'], of: '説', code_point: null }
+    const board = arrangeFormsOfCard(card, [shape, '説'], { apart: ['⿰訁兌'] })
+    expect(board.forms).toEqual([{ char: '説' }, { char: '⿰言兌' }, { char: '⿰訁兑', lang: 'zh-Hans', regions: ['G'], of: '説' }])
+  })
 })

@@ -22,7 +22,6 @@ import json
 import re
 import subprocess
 import tempfile
-import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -37,6 +36,7 @@ from PIL import Image
 
 from .. import rights, style, tables
 from ..registry import SOURCES
+from ..representation import compose
 from ..schema import (
     Classification,
     Document,
@@ -154,7 +154,7 @@ def parse_tsv(text: str) -> dict[str, WsRow]:
         if len(parts) < 6:
             continue
         serial = parts[0].strip().zfill(5)
-        ids = unicodedata.normalize("NFC", parts[1].strip())
+        ids = compose(parts[1].strip())
         radical = parts[2].strip()
         strokes = parts[3].strip()
         sources = tuple(s for s in parts[4].strip().split() if s)
@@ -196,7 +196,7 @@ def primary_ids(raw_ids: str | None) -> str | None:
     if not raw_ids:
         return None
     for part in raw_ids.split(";"):
-        cleaned = unicodedata.normalize("NFC", part.strip())
+        cleaned = compose(part.strip())
         if cleaned:
             return cleaned
     return None

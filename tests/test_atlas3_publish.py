@@ -75,6 +75,13 @@ class FakeD1:
         self.packs = {}
 
     def list_packs(self, args, **kwargs):
+        """rclone against the bucket's `packs/`: a listing, or a copy of the named packs from a folder."""
+        if args[:2] == ["rclone", "copy"]:
+            assert args[3].endswith("/packs") and "--immutable" in args
+            for name in kwargs["input"].split():
+                self.packs[f"packs/{name}"] = (Path(args[2]) / name).stat().st_size
+                self.sent_packs = getattr(self, "sent_packs", []) + [f"packs/{name}"]
+            return CompletedProcess(args, 0, "", "")
         assert args[:2] == ["rclone", "lsf"] and args[2].endswith("/packs")
         return CompletedProcess(args, 0, "".join(f"{Path(name).name} {size}\n" for name, size in self.packs.items()))
 
