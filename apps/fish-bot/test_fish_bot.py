@@ -6427,6 +6427,46 @@ def test_digest_falls_back_to_deepseek_and_pictures_stop_at_bot_reply(tmp_path):
     assert bot2.pictures(events2, 4, stop_at_bot=True)[0][1] == "data:image/png;base64,NEW"
 
 
+def test_caller_pictures_survive_chatter_and_a_bot_reply_to_someone_else(tmp_path):
+    bot, _, store = make_bot(tmp_path / "caller-pictures")
+    bot._images["mxc://example/first"] = "data:image/png;base64,FIRST"
+    bot._images["mxc://example/again"] = "data:image/png;base64,AGAIN"
+    now = fish_bot.now_ms()
+    store.add_event("$img1", ROOM, "@alice:example", now - 200_000, "one.png", "m.image",
+                    backfilled=False, media="mxc://example/first")
+    store.add_event("$other", ROOM, "@bob:example", now - 190_000, "魚，查一下字鏡集", "m.text", backfilled=False)
+    store.add_event("$botother", ROOM, USER, now - 180_000, "allen老师，查到啦", "m.text",
+                    backfilled=False, reply_to="$other")
+    for n in range(14):
+        store.add_event(f"$filler{n}", ROOM, "@bob:example", now - 170_000 + n * 1_000, f"filler {n}",
+                        "m.text", backfilled=False)
+    store.add_event("$img2", ROOM, "@alice:example", now - 20_000, "again.png", "m.image",
+                    backfilled=False, media="mxc://example/again")
+    store.add_event("$ask", ROOM, "@alice:example", now - 10_000, "圖片我重發了", "m.text", backfilled=False)
+    events = store.context(ROOM, now + 1_000, 25)
+    first = next(i for i, row in enumerate(events) if row["event_id"] == "$img1")
+    again = next(i for i, row in enumerate(events) if row["event_id"] == "$img2")
+    trigger = next(i for i, row in enumerate(events) if row["event_id"] == "$ask")
+    assert bot.pictures(events, 4, stop_at_bot=True, trigger=trigger) == [
+        (first, "data:image/png;base64,FIRST"),
+        (again, "data:image/png;base64,AGAIN"),
+    ]
+
+
+def test_a_bot_reply_to_the_caller_still_cuts_off_their_older_pictures(tmp_path):
+    bot, _, store = make_bot(tmp_path / "caller-replied")
+    bot._images["mxc://example/old"] = "data:image/png;base64,OLD"
+    now = fish_bot.now_ms()
+    store.add_event("$oldimg", ROOM, "@alice:example", now - 200_000, "old.png", "m.image",
+                    backfilled=False, media="mxc://example/old")
+    store.add_event("$botreply", ROOM, USER, now - 150_000, "看到了", "m.text",
+                    backfilled=False, reply_to="$oldimg")
+    store.add_event("$ask", ROOM, "@alice:example", now - 10_000, "另外問一下", "m.text", backfilled=False)
+    events = store.context(ROOM, now + 1_000, 25)
+    trigger = next(i for i, row in enumerate(events) if row["event_id"] == "$ask")
+    assert bot.pictures(events, 4, stop_at_bot=True, trigger=trigger) == []
+
+
 def test_user_identity_database_seeds_resolves_and_updates_aliases(tmp_path):
     store = fish_bot.Store(tmp_path / "id.sqlite3")
     # Pre-seeded community identities resolve cross-platform names and GitHub handles.
@@ -10286,6 +10326,35 @@ def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
     assert res["child_pids"] == ["14902906", "14902907"]
     assert "鄭尚玄刊" in res["content"]
     assert "https://dl.ndl.go.jp/api/iiif/14902906/manifest.json" in res["content"]
+
+
+def test_fetch_kokusho_manifest_detail_reads_the_iiif_manifest(monkeypatch):
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def read(self, limit=-1):
+            return json.dumps({
+                "label": "倭名類聚抄",
+                "attribution": "国文学研究資料館",
+                "metadata": [{"label": "Date", "value": ["寛文7"]}],
+                "sequences": [{"canvases": [{}, {}]}],
+            }, ensure_ascii=False).encode("utf-8")
+
+    def fake_urlopen(req, timeout=None):
+        assert req.full_url == "https://kokusho.nijl.ac.jp/biblio/12345/manifest"
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    detail = fish_bot._fetch_kokusho_manifest_detail("https://kokusho.nijl.ac.jp/biblio/12345/1")
+    assert detail is not None
+    assert detail["title"] == "倭名類聚抄"
+    assert "Date: 寛文7" in detail["text"]
+    assert "Pages: 2" in detail["text"]
+    assert detail["manifest_url"] == "https://kokusho.nijl.ac.jp/biblio/12345/manifest"
 
 
 def test_welcome_prompt_supports_all_five_community_languages():
