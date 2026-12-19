@@ -2182,6 +2182,13 @@ def test_fact_edits_reach_only_known_facts_and_present_people():
     assert fish_bot.parse_memory('{"summary": "", "facts": [{"op": "add", "about": "self", "text": "x"}]}', keys, []).edits == ()
 
 
+def test_json_object_takes_the_first_object_when_the_model_appends_another():
+    assert fish_bot._json_object('{"say": "ok"}\n{"say": "extra"}') == {"say": "ok"}
+    assert fish_bot._json_object('```json\n{"summary": "x"}\n{"summary": "y"}\n```') == {"summary": "x"}
+    memory = fish_bot.parse_memory('{"summary": "Talked.", "facts": []}\n{"summary": "More.", "facts": []}', {}, [])
+    assert memory.summary == "Talked."
+
+
 def save(store, room, *, ts, summary, facts=(), people=("@reader:example",), event_ids=None):
     rows = [{"ts": ts, "sender": people[0], "event_id": event_id, "body": ""} for event_id in event_ids or [f"$x{ts}"]]
     edits = tuple(fish_bot.Edit(op="add", subject=subject, text=text, importance=4) for subject, text in facts)
