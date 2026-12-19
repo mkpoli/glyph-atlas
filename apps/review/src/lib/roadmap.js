@@ -1018,6 +1018,13 @@ export const STAGES = [
     { title: '飲膳正要', by: '忽思慧', volumes: '3卷', desc: '元忽思慧撰宮廷飲食營養醫書，明景泰內府刊本為明代京式本代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
       { edition: '民國十九年（1930）中華學藝社影印靜嘉堂藏明景泰七年（1456）內府刊本（三卷）', holder: '静嘉堂文庫', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
     { title: '本草綱目', by: '李時珍', volumes: '52卷', credit: '千千结', sources: ['#2427 (千千结, 2026-12-15)'], desc: '明李時珍撰，五十二卷，明代藥學博物巨著，收錄大量名物專字。', editions: [] },
+    { title: '黃帝內經', desc: '中醫理論經典，分《素問》《靈樞》兩部分。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《重廣補注黃帝內經素問》（唐王冰注，宋林億等校正，四部叢刊初編景上海涵芬樓藏明翻北宋本，五冊）', holder: '', href: commons('Sibu Congkan0357-王冰-重廣補注黃帝內經素問-5-1.djvu'), aliases: [commons('Sibu Congkan0358-王冰-重廣補注黃帝內經素問-5-2.djvu'), commons('Sibu Congkan0359-王冰-重廣補注黃帝內經素問-5-3.djvu'), commons('Sibu Congkan0360-王冰-重廣補注黃帝內經素問-5-4.djvu'), commons('Sibu Congkan0361-王冰-重廣補注黃帝內經素問-5-5.djvu')], volumes: '5冊', pageCount: 818, credit: '千千结', status: 'planned' },
+      { edition: '《黃帝素問靈樞經》（四部叢刊初編景上海涵芬樓藏明趙府居敬堂刊本，四冊）', holder: '', href: commons('Sibu Congkan0362-黃帝-黃帝素問靈樞經-4-1.djvu'), aliases: [commons('Sibu Congkan0363-黃帝-黃帝素問靈樞經-4-2.djvu'), commons('Sibu Congkan0364-黃帝-黃帝素問靈樞經-4-3.djvu'), commons('Sibu Congkan0365-黃帝-黃帝素問靈樞經-4-4.djvu')], volumes: '4冊', pageCount: 544, credit: '千千结', status: 'planned' }] },
+    { title: '傷寒雜病論', by: '張仲景', desc: '東漢張仲景撰醫書，後世分為《傷寒論》與《金匱要略》傳世。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《注解傷寒論》（金成無己注，明汪濟川校，四部叢刊初編景上海涵芬樓藏明嘉靖乙巳刊本，四冊）', holder: '', href: commons('Sibu Congkan0370-張仲景-注解傷寒論-4-1.djvu'), aliases: [commons('Sibu Congkan0371-張仲景-注解傷寒論-4-2.djvu'), commons('Sibu Congkan0372-張仲景-注解傷寒論-4-3.djvu'), commons('Sibu Congkan0373-張仲景-注解傷寒論-4-4.djvu')], volumes: '4冊', pageCount: 629, credit: '千千结', status: 'planned' },
+      { edition: '《金匱要略方論》（四部叢刊初編，二冊）', holder: '', href: commons('Sibu Congkan0368-張仲景-金匱要略方論-2-1.djvu'), aliases: [commons('Sibu Congkan0369-張仲景-金匱要略方論-2-2.djvu')], volumes: '2冊', pageCount: 264, credit: '千千结', status: 'planned' },
+      { edition: '《傷寒論注解》元刊本（存七卷）', holder: '静嘉堂文庫', href: commons('SBL195 傷寒論注解.pdf'), volumes: '1冊', pageCount: 78, credit: '千千结', brief: '金成無己注解；缺卷一至三。', status: 'planned' }] },
   ] },
   { key: 'agriculture', works: [
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
@@ -1025,12 +1032,28 @@ export const STAGES = [
     { title: '三農紀', by: '張宗法', volumes: '10卷', desc: '清乾隆間張宗法撰農書，收入《續修四庫全書》子部農家類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '九冊本（CADAL，版本未詳）', holder: '', href: commons('CADAL02092581 三農紀（一）.djvu'), aliases: [commons('CADAL02092582 三農紀（二）.djvu'), commons('CADAL02092583 三農紀（三）.djvu'), commons('CADAL02092584 三農紀（四）.djvu'), commons('CADAL02092585 三農紀（五）.djvu'), commons('CADAL02092586 三農紀（六）.djvu'), commons('CADAL02092587 三農紀（七）.djvu'), commons('CADAL02092588 三農紀（八）.djvu'), commons('CADAL02092589 三農紀（九）.djvu')], volumes: '9冊', pageCount: 1020, credit: '千千结', status: 'planned' },
       { edition: '《續修四庫全書》第975冊影印清乾隆刻本', holder: '上海古籍出版社', href: commons('續修四庫全書第0975冊.pdf'), credit: '千千结', brief: '同冊另收農書十一種。', status: 'planned' }] },
+    { title: '齊民要術', by: '賈思勰', volumes: '10卷', desc: '北魏賈思勰撰農書，記農作、園藝、畜牧與食品加工。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '明鈔本（十卷，NCL-05841）', holder: NCL, href: commons('NCL-05841 齊民要術.pdf'), pageCount: 307, credit: '千千结', status: 'planned' },
+      { edition: '明萬曆間胡震亨刊《秘冊彙函》本（十卷，NCL-05840）', holder: NCL, href: commons('NCL-05840 齊民要術.pdf'), pageCount: 352, credit: '千千结', status: 'planned' }] },
+    { title: '農書', by: '王禎', volumes: '36卷', desc: '元王禎撰農書，分農桑通訣、百穀譜、農器圖譜三部分。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '明嘉靖九年（1530）山東布政司刊本（三十六卷，NCL-05843）', holder: NCL, href: commons('NCL-05843 農書.pdf'), pageCount: 489, credit: '千千结', status: 'planned' }] },
+    { title: '氾勝之書', by: '氾勝之', desc: '西漢氾勝之撰農書，原書已佚，今存後人輯本。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [] },
   ] },
   { key: 'astronomy', works: [
+    { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
+      { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },
   ] },
   { key: 'mathematics', works: [
+    { title: '九章算術', by: '劉徽注', volumes: '9卷', desc: '漢代成書之算學經典，分方田、粟米至勾股九章；魏劉徽注，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '四部叢刊初編景上海涵芬樓藏微波榭刊本（三冊）', holder: '', href: commons('Sibu Congkan0390-劉徽-九章算術-3-1.djvu'), aliases: [commons('Sibu Congkan0391-劉徽-九章算術-3-2.djvu'), commons('Sibu Congkan0392-劉徽-九章算術-3-3.djvu')], volumes: '3冊', pageCount: 422, credit: '千千结', status: 'planned' }] },
   ] },
   { key: 'engineering', works: [
+    { title: '天工開物', by: '宋應星', volumes: '3卷', desc: '明宋應星撰，記農業與手工業技術並附插圖。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '明崇禎十年（1637）自刻本（六冊）', holder: NLC, href: commons('NLC892-411999010751-35245 天工開物 第1冊.pdf'), aliases: [commons('NLC892-411999010751-35278 天工開物 第2冊.pdf'), commons('NLC892-411999010751-35275 天工開物 第3冊.pdf'), commons('NLC892-411999010751-35276 天工開物 第4冊.pdf'), commons('NLC892-411999010751-35277 天工開物 第5冊.pdf'), commons('NLC892-411999010751-35279 天工開物 第6冊.pdf'), commons('ZHSY100082 天工開物 明宋應星著 明崇禎十年自刻本.pdf')], links: [{ label: '中國國家圖書館', href: commons('NLC892-411999010751-35245 天工開物 第1冊.pdf') }, { label: '中華再造善本', href: commons('ZHSY100082 天工開物 明宋應星著 明崇禎十年自刻本.pdf') }], volumes: '6冊', pageCount: 245, credit: '千千结', brief: '善本書號04915；半葉九行，行二十一字。', status: 'planned' }] },
+    { title: '營造法式', by: '李誡', volumes: '34卷', desc: '北宋李誡奉敕編修之官式建築規範，崇寧二年（1103）刊行。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '影宋朱絲欄鈔本（三十四卷，NCL-04882）', holder: NCL, href: commons('NCL-04882 營造法式.pdf'), pageCount: 639, credit: '千千结', status: 'planned' },
+      { edition: '宋元重修刻本', holder: NLC, href: commons('NLC892-412004000655-405423 營造法式 三十四卷 宋元重修刻本.pdf'), pageCount: 39, credit: '千千结', brief: '存三十九頁。', status: 'planned' }] },
   ] },
   { key: 'technical', works: [
     { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
@@ -1063,6 +1086,8 @@ export const STAGES = [
       { edition: '《春秋公羊經傳解詁》（陸德明音義，四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋建安餘氏刊本，三冊）', holder: '', href: commons('Sibu Congkan0031-何休-春秋公羊經傳解詁-3-1.djvu'), aliases: [commons('Sibu Congkan0032-何休-春秋公羊經傳解詁-3-2.djvu'), commons('Sibu Congkan0033-何休-春秋公羊經傳解詁-3-3.djvu')], volumes: '3冊', pageCount: 419, credit: '千千结', status: 'planned' }] },
     { title: '春秋穀梁傳', by: '范甯集解', volumes: '12卷', desc: '闡釋《春秋》經義之傳，舊題穀梁赤傳；晉范甯集解。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '范甯集解本（陸德明音義，四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋建安餘氏刊本，二冊）', holder: '', href: commons('Sibu Congkan0034-范甯-春秋穀梁傳-2-1.djvu'), aliases: [commons('Sibu Congkan0035-范甯-春秋穀梁傳-2-2.djvu')], volumes: '2冊', pageCount: 336, credit: '千千结', status: 'planned' }] },
+    { title: '考工記', desc: '先秦官營手工業技術文獻，西漢時補入《周禮》為〈冬官〉。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《周禮》鄭玄注本（陸德明音義，四部叢刊初編景長沙葉氏觀古堂藏明翻宋岳氏刊本，六冊）', holder: '', href: commons('Sibu Congkan0009-鄭玄-周禮-6-1.djvu'), aliases: [commons('Sibu Congkan0010-鄭玄-周禮-6-2.djvu'), commons('Sibu Congkan0011-鄭玄-周禮-6-3.djvu'), commons('Sibu Congkan0012-鄭玄-周禮-6-4.djvu'), commons('Sibu Congkan0013-鄭玄-周禮-6-5.djvu'), commons('Sibu Congkan0014-鄭玄-周禮-6-6.djvu')], volumes: '6冊', pageCount: 938, credit: '千千结', brief: '〈冬官考工記〉在書末。', status: 'planned' }] },
     { title: '春秋地名考略', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '清高士奇撰，十四卷，考訂《春秋》經傳地名，文瀾閣四庫寫本存錄館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文瀾閣四庫全書本（卷6–8）', holder: NDL, href: commons('NDL3191995 文瀾閣四庫全書零本 經部 春秋地名考略卷6-8.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '韶舞九成樂補', volumes: '1卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '元余載撰，一卷，論古樂舞制，文瀾閣四庫寫本存錄館閣楷書樣本。', editions: [
