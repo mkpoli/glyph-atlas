@@ -1,7 +1,7 @@
 # The 简体字 of the 通用规范汉字表 and the 新字体 of the 常用漢字表 that are not in the grapheme of their full
 # form, with the rules of src/glyph_atlas/shape_families.py that keep them apart; the sources of the edges as
 # in grapheme-families.tsv.
-# standard forms: 638, joined: 447, apart: 191
+# standard forms: 637, joined: 447, apart: 190
 form	full	reasons	sources
 厂	廠	OpenCC gives it for itself too | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 卜	蔔	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12
@@ -79,7 +79,6 @@ form	full	reasons	sources
 困	睏	the table gives it for itself too | OpenCC gives it for itself too	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 听	聽	a headword of the shuowen with another reading | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 别	彆	the table gives it for itself too | a further character: 別	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12
-针	針	a further character: 鍼	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 佣	傭	OpenCC gives it for itself too	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 谷	穀	the table gives it for itself too | OpenCC gives it for itself too | a headword of the shuowen with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 系	係繫	the table gives it for itself too | OpenCC gives it for itself too | several characters: 係繫	cjkvi-variants opencc tongyong-guifan unihan yitizi
