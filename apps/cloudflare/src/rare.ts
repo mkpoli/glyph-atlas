@@ -37,7 +37,7 @@ export async function rareRecord(id: number, signal: AbortSignal = AbortSignal.t
   if (!response?.ok) return null;
   const rows = await response.json().catch(() => null) as { id?: unknown; ids?: unknown }[] | null;
   const row = Array.isArray(rows) ? rows.find(r => r?.id === id) : undefined;
-  const ids = typeof row?.ids === 'string' ? row.ids.normalize('NFC').trim() : '';
+  const ids = typeof row?.ids === 'string' ? compose(row.ids).trim() : '';
   return ids && idsCharacter(ids) ? { id, code, ids } : null;
 }
 

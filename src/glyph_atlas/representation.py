@@ -185,6 +185,22 @@ def compatibility(char: str) -> bool:
             and unicodedata.normalize("NFC", char) != char)
 
 
+_COMPATIBILITY_RUNS = re.compile("[^\uF900-\uFAFF\U0002F800-\U0002FA1F]+")
+
+
+def compose(value: str) -> str:
+    """`value` in NFC with its CJK compatibility ideographs kept as written: in a description 艹
+    U+FA5E is the grass head split into 十十 and 艹 U+8279 the joined one, which NFC makes one. The
+    Worker's `compose` (apps/cloudflare/src/compose.ts) reads text the same way."""
+    return _COMPATIBILITY_RUNS.sub(lambda run: unicodedata.normalize("NFC", run.group()), value)
+
+
+def form_text(value: str) -> str:
+    """A form's text as it is stored: composed, with each compatibility ideograph as what it stands
+    for (`stands_for`), so 艹 U+FA5E in a description finds the form written with 艹 U+8279 U+E0104."""
+    return stands_for(compose(value))
+
+
 @cache
 def figures() -> dict[str, str]:
     """Each compatibility ideograph the MJ文字情報一覧表 gives as a figure's implementation, with that

@@ -173,3 +173,12 @@ def test_every_ids_fold_is_settled_and_unambiguous():
         assert folded == f"⿰{component}木"
         assert custom_parts.spelt(folded) == folded
         assert custom_parts.spelt(sequence) != component
+
+
+def test_compose_keeps_compatibility_ideographs_and_form_text_reads_them_as_stored():
+    # 䕃 U+4543 U+E0103 (MJ004167) is described with 艹 U+FA5E, the split grass head; NFC joins it.
+    split = "⿱\ufa5e隂\U000e0100"
+    assert representation.compose(split) == split
+    assert representation.compose("か\u3099\ufa66") == "が\ufa66"
+    assert representation.form_text("⿱\ufa5e隂") == "⿱艹\U000e0104隂"
+    assert representation.form_text("⿰\uf96f木") == "⿰說木"

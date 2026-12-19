@@ -13,6 +13,7 @@ import { MOJI_JOHO } from './compatibilityData';
 import { customPart, spelt, unknownParts } from './customParts';
 import { DRAWN, DRAWN_NAMESPACE, DRAWN_VERSION } from './drawnFormsData';
 import { arity, TIAN_ALIAS, units, yaoSpelling } from './idsOperators';
+import { compose } from './compose';
 
 export const FORM_LONGEST = 64;
 /** The longest text a request may name a form with: every component a part's identifier, nine code
@@ -113,6 +114,9 @@ export const drawnForm = (char: string): { for: string; script: string; name: st
 export const drawnForms = () => Object.keys(DRAWN).sort((a, b) => a.codePointAt(0)! - b.codePointAt(0)!);
 /** The drawn forms of a grapheme, named by its head, in code point order. */
 export const drawnFormsOf = (head: string) => drawnForms().filter(char => DRAWN[char].for === head);
+/** A form's text as it is stored: composed, with each compatibility ideograph as what it stands for
+ *  (`standsFor`), so 艹 U+FA5E in a description finds the form written with 艹 U+8279 U+E0104. */
+export const formText = (text: string) => standsFor(compose(text));
 /** What a reviewer typed or picked, as a representation, or why it is none. A private-use character
  *  is a drawn form where the site's mapping gives it; any other names nothing without its mapping,
  *  which a picker cannot give, so it is refused. A compatibility ideograph is what it stands for
