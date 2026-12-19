@@ -2182,6 +2182,13 @@ def test_fact_edits_reach_only_known_facts_and_present_people():
     assert fish_bot.parse_memory('{"summary": "", "facts": [{"op": "add", "about": "self", "text": "x"}]}', keys, []).edits == ()
 
 
+def test_json_object_takes_the_first_object_when_the_model_appends_another():
+    assert fish_bot._json_object('{"say": "ok"}\n{"say": "extra"}') == {"say": "ok"}
+    assert fish_bot._json_object('```json\n{"summary": "x"}\n{"summary": "y"}\n```') == {"summary": "x"}
+    memory = fish_bot.parse_memory('{"summary": "Talked.", "facts": []}\n{"summary": "More.", "facts": []}', {}, [])
+    assert memory.summary == "Talked."
+
+
 def save(store, room, *, ts, summary, facts=(), people=("@reader:example",), event_ids=None):
     rows = [{"ts": ts, "sender": people[0], "event_id": event_id, "body": ""} for event_id in event_ids or [f"$x{ts}"]]
     edits = tuple(fish_bot.Edit(op="add", subject=subject, text=text, importance=4) for subject, text in facts)
@@ -5935,11 +5942,13 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     # 1. Non-open rights are NOT blocked by the bot (maintainers judge licensing).
     arr = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/300083291/1"})
     assert arr["ok"] is True
+    assert lookup.roadmap_writes_succeeded == {"submit_roadmap_iiif"}
     assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview", "/api/roadmap/submissions"]
 
     # 2. Duplicate is returned without re-submitting.
     dup = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/dup/1"})
     assert dup["ok"] is False and dup["status"] == "duplicate"
+    assert lookup.roadmap_writes_succeeded == {"submit_roadmap_iiif"}
 
     # 3. Public Domain IIIF is submitted with credit_name and bearer token.
     ok = lookup.run("submit_roadmap_iiif", {
@@ -5948,6 +5957,9 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
         "stage": "dictionaries",
     })
     assert ok["ok"] is True and ok["item"]["title"] == "解観左券"
+    lookup.roadmap_writes_succeeded.add("old")
+    lookup.begin_roadmap_turn("next turn")
+    assert lookup.roadmap_writes_succeeded == set()
     assert fish_bot._is_open_iiif_rights("https://dl.ndl.go.jp/ja/help_iiif#api-%E3%81%AE%E5%88%A9%E7%94%A8%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6") == (True, "open")
     assert calls[-1] == (
         "/api/roadmap/submissions",
@@ -8984,6 +8996,8 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
     assert "search several library holdings" in fish_bot.PERSONA_CORE
     assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
+    assert "community submission `note` is not shown" in fish_bot.PERSONA_PROMPT
+    assert "a work's `desc` introduces the work itself" in fish_bot.PERSONA_PROMPT
     assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
     assert "NO copyright or license gate" in fish_bot.PERSONA_CORE
 
@@ -10948,6 +10962,29 @@ def test_edition_verification_matches_simplified_and_cjk_era_years_from_kokusho(
     lookup._roadmap_pages[url2] = ["Label: 倭名類聚抄\nDate: 慶安1"]
     assert lookup._edition_unverified_parts(url2, [], "庆安元年", {"title": "倭名類聚抄"}) == []
 
+
+def test_edition_verification_folds_simplified_traditional_and_japanese_forms(tmp_path):
+    pairs = (
+        ("清光緒二十九年五洲同文書局石印本（《二十四史》本）",
+         "清光绪二十九年五洲同文书局石印本（《二十四史》本）"),
+        ("清鈔本", "清抄本"),
+        ("承應二年刊本", "承応二年刊本"),
+        ("経済雑誌社刊本", "經濟雜誌社刊本"),
+        ("民國國學圖書館傳抄本", "民国国学图书馆传抄本"),
+        ("峯", "峰"),
+    )
+    for left, right in pairs:
+        assert fish_bot._fold_cjk(left) == fish_bot._fold_cjk(right)
+
+    lookup = fish_bot.Lookup(None, None, fish_bot.Store(tmp_path / "fold.db"), owner="mkpoli", memory=False)
+    url = "https://commons.wikimedia.org/wiki/File:NLC892-0122-205476_%E5%A5%87%E5%AD%97%E9%9F%BB.pdf"
+    lookup.begin_roadmap_turn("加奇字韻")
+    lookup._roadmap_pages[url] = ["清光绪二十九年五洲同文书局石印本"]
+    assert lookup._edition_unverified_parts(url, [], "清光緒二十九年五洲同文書局石印本", {"title": "奇字韻"}) == []
+    lookup._roadmap_pages[url] = ["承応二年刊本"]
+    assert lookup._edition_unverified_parts(url, [], "承應二年刊本", {"title": "奇字韻"}) == []
+
+
 def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatch):
     bot, _, store = make_bot(tmp_path)
     bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
@@ -10964,6 +11001,26 @@ def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatc
     ref_prompt = "傳了一篇論文 Reference ID: c02a9d0d-cd63-4969-b843-2c0b59c2f7b0-paper.pdf"
     store.add_event("$ev1", ROOM, "@asker:example", fish_bot.now_ms(), ref_prompt, "m.text", backfilled=False)
     bot.chat(ROOM, "$ev1", fish_bot.Call("called", ref_prompt), sender="@asker:example")
+    assert noticed == []
+    assert desk == []
+
+
+def test_roadmap_write_suppresses_extra_feedback_issue_filing(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    noticed = []
+    desk = []
+    monkeypatch.setattr(bot, "_notice", lambda *a, **kw: noticed.append((a, kw)))
+    monkeypatch.setattr(bot, "_to_desk", lambda *a, **kw: desk.append((a, kw)))
+
+    def fake_turn(*a, **kw):
+        bot.lookup.roadmap_writes_succeeded.add("submit_roadmap_iiif")
+        return fish_bot.Act(say=("已经加进路线图啦",), react_to=None, react="", feedback=True, issue=True)
+
+    monkeypatch.setattr(bot, "turn", fake_turn)
+    prompt = "鱼，把这几本加进 Roadmap"
+    store.add_event("$rm1", ROOM, "@asker:example", fish_bot.now_ms(), prompt, "m.text", backfilled=False)
+    bot.chat(ROOM, "$rm1", fish_bot.Call("called", prompt), sender="@asker:example")
     assert noticed == []
     assert desk == []
 
