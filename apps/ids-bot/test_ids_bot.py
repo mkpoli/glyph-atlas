@@ -800,3 +800,125 @@ def test_skips_overly_long_abbreviated_description_whole():
     assert ids_bot.sequences("LR木木 " + "MI" * 250 + "木 UD日月") == ["⿰木木", "⿱日月"]
 
 
+
+
+IDS_TABLE = (
+    "\ufeff# Ideographic Description Sequences (IDS) for CJK Unified Ideographs\r\n"
+    "U+4E00\t一\t^一$(GHTJKPV)\r\n"
+    "U+6797\t林\t^⿰木木$(GHTJKPV)\r\n"
+    "U+2D6DD\t𭛝\t^⿰彳ヱ$(J)\r\n"
+    "U+2DA21\t𭨡\t^⿰書史$(G)\r\n"
+    "U+4E0E\t与\t^⿹{22}一$(GHTKV)\t^⿻{22}一$(J)\r\n"
+)
+
+
+def test_reads_babelstone_rows_into_descriptions_of_encoded_characters():
+    rows = list(ids_bot.ids_table_rows(IDS_TABLE))
+    assert ("⿰書史", "𭨡") in rows
+    assert ("⿹{22}一", "与") in rows and ("⿻{22}一", "与") in rows
+    assert all(char != "一" for _, char in rows)
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE + "U+2F000\t𯀀\t^⿰書史$(X)\r\n")
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == ["𭨡", "𯀀"]
+
+
+def rare(answers):
+    """A fake /api/match: `answers` maps `ids=…` or `code=…` to the record ids it names."""
+    asked = []
+
+    def fetch(params):
+        asked.append(params)
+        key = next(f"{k}={v}" for k, v in params.items())
+        answer = answers.get(key, [])
+        if isinstance(answer, Exception):
+            raise answer
+        return [{"id": record, "ids": None, "layout": None, "cover_key": None} for record in answer]
+
+    fetch.asked = asked
+    return fetch
+
+
+def test_finds_the_encoded_character_and_the_records_a_description_names():
+    fetch = rare({"code=U+2D6DD": [1], "ids=⿰彳ヱ": [1, 0x2A]})
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=fetch)
+    lookup.refresh()
+    found = lookup.find("⿰彳ヱ")
+    assert found == ids_bot.Found(["𭛝"], [(1, "𭛝"), (0x2A, "")])
+    assert found.text() == (
+        "→「𭛝」U+2D6DD / 「𭛝」R+0001 https://rare.glyphatlas.org/R+0001"
+        " / R+002A https://rare.glyphatlas.org/R+002A"
+    )
+    assert ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({})).find("⿰木水") == ids_bot.Found()
+
+
+def test_captions_an_encoded_description_with_its_character_and_code():
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({}))
+    lookup.refresh()
+    found = lookup.find("⿰書史")
+    content = ids_bot.image_reply_content(
+        "⿰書史", "mxc://example/card1", size=1, width=1, height=1, event_id="$event", found=found,
+    )
+    url = "https://ids.mkpo.li/%E2%BF%B0%E6%9B%B8%E5%8F%B2"
+    assert content["body"] == f"⿰書史→「𭨡」U+2DA21\n{url}"
+    assert content["formatted_body"] == f'⿰書史→「𭨡」U+2DA21<br /><a href="{url}">{url}</a>'
+
+
+def test_links_each_record_in_the_html_caption():
+    found = ids_bot.Found([], [(0x2A, "")])
+    assert found.html() == (
+        '→R+002A <a href="https://rare.glyphatlas.org/R+002A">https://rare.glyphatlas.org/R+002A</a>'
+    )
+    content = ids_bot.reply_content(["⿰木木", "⿱日曰"], "$event", {"⿰木木": ids_bot.Found(["林"])})
+    assert content["body"].splitlines()[0] == "⿰木木→「林」U+6797 https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8"
+    assert content["body"].splitlines()[1].startswith("⿱日曰 https://")
+
+
+def test_skips_the_rcc_for_a_while_after_it_fails():
+    fetch = rare({"code=U+2D6DD": OSError("down")})
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=fetch)
+    lookup.refresh()
+    assert lookup.find("⿰彳ヱ") == ids_bot.Found(["𭛝"])
+    assert lookup.find("⿰書史") == ids_bot.Found(["𭨡"])
+    assert len(fetch.asked) == 1
+
+
+def test_bot_captions_the_card_with_what_the_description_names():
+    matrix = Fake("mxc://example/card1", {"event_id": "$answer"})
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({"ids=⿰書史": [3]}))
+    lookup.refresh()
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card, lookup=lookup)
+    bot.user_id = USER
+    bot.answer(ROOM, message("⿰書史"))
+    content = matrix.calls[0][3]
+    assert content["body"].startswith("⿰書史→「𭨡」U+2DA21 / R+0003 https://rare.glyphatlas.org/R+0003\n")
+
+
+def offline():
+    raise OSError("offline")
+
+
+def test_keeps_the_downloaded_index_and_reads_it_back(tmp_path):
+    path = tmp_path / "ids.sqlite3"
+    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    assert path.exists() and not path.with_suffix(".sqlite3.tmp").exists()
+    lookup = ids_bot.Lookup(path, fetch_table=offline)
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == ["𭨡"]
+
+
+def test_a_stale_index_is_built_again_and_kept_when_that_fails(tmp_path):
+    path = tmp_path / "ids.sqlite3"
+    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    for fetch in (offline, lambda: "<html>busy</html>"):
+        lookup = ids_bot.Lookup(path, fetch_table=fetch, max_age=0)
+        lookup.refresh()
+        assert lookup.encoded("⿰書史") == ["𭨡"]
+    lookup = ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE.replace("⿰書史", "⿰书史"), max_age=0)
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == [] and lookup.encoded("⿰书史") == ["𭨡"]
+
+
+def test_finds_nothing_without_a_table():
+    lookup = ids_bot.Lookup(fetch_table=offline, fetch_rare=rare({}))
+    lookup.refresh()
+    assert lookup.find("⿰書史") == ids_bot.Found()
