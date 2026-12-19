@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, it, test } from 'bun:test'
 import { categoryOf } from './category'
-import { FORM_TEXT_LONGEST, anchoredForm, compatibility, drawnForm, drawnFormsOf, formProblem, standsFor, isSequence, representationId, structureKey, typed, written, type Representation } from './representation'
+import { FORM_TEXT_LONGEST, anchoredForm, compatibility, drawnForm, formText, drawnFormsOf, formProblem, isForm, standsFor, isSequence, representationId, structureKey, typed, written, type Representation } from './representation'
 
 test('a character or a description is a form a reviewer may type', () => {
   for (const value of ['𮟃', '還', 'が', '葛\u{E0100}', '⿺辶𦊷', '⿰氵⿱冖月', '⿲木木木', '⿱⿰口口⿰口口', '〾⿰木？', '⿰木', '⿰⺡骨'])
@@ -89,9 +89,13 @@ test('a typed compatibility ideograph is the figure it was encoded for, or its u
   expect(['說', '\ufa11', '⿰言兌', '說\u{e0101}'].map(standsFor)).toEqual(['說', '\ufa11', '⿰言兌', '說\u{e0101}'])
   expect(typed('\ufa55')).toEqual({ scheme: 'ivs', value: '\u7a81\u{e0103}', namespace: null, version: null })
   expect(typed('\uf96f')).toEqual({ scheme: 'unicode', value: '\u8aaa', namespace: null, version: null })
-  // As the base of a sequence or a part of a description it is its unified ideograph.
+  // With an explicit selector, only the base is unified; inside a description, a registered figure
+  // keeps its IVS (艹 U+FA5D -> 艹+E0103, 艹 U+FA5E -> 艹+E0104) while an unregistered one unifies.
   expect(typed('\ufa55\u{e0103}')).toEqual({ scheme: 'ivs', value: '\u7a81\u{e0103}', namespace: null, version: null })
-  expect(typed('⿰\ufa55木')).toEqual({ scheme: 'ids', value: '⿰\u7a81木', namespace: null, version: null })
+  expect(typed('⿰\ufa55木')).toEqual({ scheme: 'ids', value: '⿰\u7a81\u{e0103}木', namespace: null, version: null })
+  expect(typed('⿱艹化')).toEqual({ scheme: 'ids', value: '⿱艹\u{e0103}化', namespace: null, version: null })
+  expect(typed('⿱艹化')).toEqual({ scheme: 'ids', value: '⿱艹\u{e0104}化', namespace: null, version: null })
+  expect(typed('⿰\uf96f木')).toEqual({ scheme: 'ids', value: '⿰說木', namespace: null, version: null })
 })
 
 test('a form holding a part no code point names is typed in its one spelling', () => {
@@ -117,4 +121,60 @@ test('writes a registered 幺 design as an atomic IDS and preserves each operand
   expect(typed('&VR-5E7A-03;')).toMatchObject({scheme:'ids', value:'&VR-5E7A-03;'})
   expect(typed('⿰𦃃⿳亠⿴{11}&GW-u5e7a-t;十')).toMatchObject({scheme:'ids', value:'⿰𦃃⿳亠⿴&X-00011;&VR-5E7A-02;十'})
   expect(typed('⿰木&VR-unknown;')).toBe('component')
+})
+
+test('the short 天 alias saves in the same representation as plain 天', () => {
+  expect(typed('&GW-u5929-g;')).toEqual(typed('天'))
+  expect(typed('⿰&GW-u5929-g;木')).toEqual(typed('⿰天木'))
+  expect(typed('⿰天\u{E0100}木')).toMatchObject({ scheme: 'ids', value: '⿰天\u{E0100}木' })
+  expect(typed('⿰&GW-u5929-g;\u{E0100}木')).toBe('component')
+})
+
+test('curated lossless IDS component folds normalize subtrees conservatively', async () => {
+  // tests/test_representation.py holds the same cases.
+  const one = { scheme: 'ids', value: '⿱吅命', namespace: null, version: null }
+  expect(typed('⿱⿰口口命')).toEqual(one)
+  expect(typed('⿱吅命')).toEqual(one)
+  expect(await representationId(typed('⿱⿰口口命') as Representation)).toBe(await representationId(one as Representation))
+  expect(typed('⿰亻⿱口⿰口口')).toEqual({ scheme: 'ids', value: '⿰亻品', namespace: null, version: null })
+  expect(typed('⿰亻⿱⿰口口⿰口口')).toEqual({ scheme: 'ids', value: '⿰亻㗊', namespace: null, version: null })
+  // Chaining into custom-part folds: ⿰口口 -> 吅, then ⿻土吅 -> &X-00746;.
+  expect(typed('⿰亻⿻土⿰口口')).toEqual({ scheme: 'ids', value: '⿰亻&X-00746;', namespace: null, version: null })
+  // The whole top-level IDS is never replaced with a single character.
+  expect(typed('⿰口口')).toEqual({ scheme: 'ids', value: '⿰口口', namespace: null, version: null })
+  expect(typed('⿱口⿰口口')).toEqual({ scheme: 'ids', value: '⿱口吅', namespace: null, version: null })
+  // Subtrees with variation selectors or design-distinct parts stay unfolded.
+  expect(typed('⿱⿰口\ufe00口命')).toEqual({ scheme: 'ids', value: '⿱⿰口\ufe00口命', namespace: null, version: null })
+  expect(typed('⿱⿰十十早')).toEqual({ scheme: 'ids', value: '⿱⿰十十早', namespace: null, version: null })
+  expect(typed('⿱⿰亻匕木')).toEqual({ scheme: 'ids', value: '⿱⿰亻匕木', namespace: null, version: null })
+  expect(typed('⿰木⿱口口')).toEqual({ scheme: 'ids', value: '⿰木⿱口口', namespace: null, version: null })
+  // Asymmetric lossless folds (太, 犬, 𫩏): ⿳吅⿱大丶吅 -> ⿳吅太吅 and ⿳吅太⿴口丨 -> ⿳吅太𫩏,
+  // while ⿻大丶 and ⿻口丨 stay unfolded.
+  expect(typed('⿳吅⿱大丶吅')).toEqual({ scheme: 'ids', value: '⿳吅太吅', namespace: null, version: null })
+  expect(typed('⿳吅⿵大丶吅')).toEqual({ scheme: 'ids', value: '⿳吅太吅', namespace: null, version: null })
+  expect(typed('⿳吅太⿴囗丨')).toEqual({ scheme: 'ids', value: '⿳吅太𫩏', namespace: null, version: null })
+  expect(typed('⿳吅太⿴口丨')).toEqual({ scheme: 'ids', value: '⿳吅太𫩏', namespace: null, version: null })
+  expect(typed('⿳吅⿺大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳吅犬𫩏', namespace: null, version: null })
+  expect(typed('⿳𫩏⿻大丶𫩏')).toEqual({ scheme: 'ids', value: '⿳𫩏⿻大丶𫩏', namespace: null, version: null })
+  expect(typed('⿰木⿻口丨')).toEqual({ scheme: 'ids', value: '⿰木⿻口丨', namespace: null, version: null })
+})
+
+describe('isForm', () => {
+  it('takes every form a reader can file, whatever its script or scheme', () => {
+    for (const form of ['事', 'あ', '\u{1B002}', 'ヿ', '\u{17000}', '遇\u{E0101}', '⿺辶禺', '\u{F0000}', '\u{3D4FB}']) expect(isForm(form)).toBe(true)
+  })
+  it('refuses what names no form', () => {
+    for (const text of ['', 'ab', ' ', '\u{E000}', '\u{F00FF}', null, undefined]) expect(isForm(text)).toBe(false)
+  })
+})
+
+describe('formText', () => {
+  it('reads a compatibility ideograph in a description as the form is stored', () => {
+    // 艹 U+FA5E is MJ030293, 艹 U+8279 U+E0104: the split grass head of 䕃 U+4543 U+E0103.
+    expect(formText('⿱\uFA5E隂')).toBe('⿱艹\u{E0104}隂')
+    expect(formText('⿱\uFA5E隂')).not.toBe('⿱艹隂')
+    // 說 U+F96F has no registered figure and is its unified ideograph; kana still composes.
+    expect(formText('⿰\uF96F木')).toBe('⿰說木')
+    expect(formText('か\u3099')).toBe('が')
+  })
 })

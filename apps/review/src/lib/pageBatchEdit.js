@@ -54,7 +54,8 @@ export function editHasChanges(unit, edit) {
   if (edit.retire) return true
   const origChar = (unit.character ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
-  if (nextChar && nextChar !== origChar) return true
+  const isManual = Boolean(unit.manual || unit.isNew || String(unit.id ?? '').startsWith('mc:'))
+  if (isManual ? (edit.character !== undefined && nextChar !== origChar) : (nextChar && nextChar !== origChar)) return true
   if (edit.box && boxChanged(unit.box, edit.box)) return true
   if (edit.badCrop) return true
   return false
@@ -66,6 +67,18 @@ export function editHasChanges(unit, edit) {
  */
 export function buildBatchRequest(detail, edit, pixels = {}, submissionId = crypto.randomUUID()) {
   const target = detail.id
+  if (edit?.retire) {
+    return {
+      route: '/atlas/characters/' + encodeURIComponent(target),
+      payload: {
+        id: submissionId,
+        revision: detail.revision,
+        ...pixels,
+        verdict: 'wrong',
+        issue: 'blank',
+      },
+    }
+  }
   const currentChar = (detail.written_character ?? detail.label ?? '').trim()
   const nextChar = (edit.character ?? '').trim()
   const changingChar = Boolean(nextChar && nextChar !== currentChar)
@@ -135,4 +148,34 @@ export function handlePositions(box) {
     { name: 'sw', x: box.x, y: y2 },
     { name: 'w', x: box.x, y: my },
   ]
+}
+
+/**
+ * Return true when a unit row in the page glyph list should show the active highlight.
+ * In edit mode, only the actively selected crop box is highlighted (superseding any URL `focus`).
+ */
+export function isUnitHighlighted(unitId, { editing = false, selectedId = null, focus = '' } = {}) {
+  if (!unitId) return false
+  return editing ? unitId === selectedId : unitId === focus
+}
+
+/**
+ * Compute the next `scrollTop` for a scrollable list container so `itemRect` is brought into view.
+ * `align: 'center'` centers the item in the container; `align: 'nearest'` scrolls only when clipped.
+ */
+export function computeListScrollTop(containerRect, itemRect, currentScrollTop = 0, { align = 'center' } = {}) {
+  if (!containerRect || !itemRect) return Math.max(0, currentScrollTop)
+  const containerBottom = containerRect.bottom ?? (containerRect.top + containerRect.height)
+  const itemBottom = itemRect.bottom ?? (itemRect.top + itemRect.height)
+  if (align === 'nearest') {
+    if (itemRect.top < containerRect.top) {
+      return Math.max(0, currentScrollTop + (itemRect.top - containerRect.top))
+    }
+    if (itemBottom > containerBottom) {
+      return Math.max(0, currentScrollTop + (itemBottom - containerBottom))
+    }
+    return Math.max(0, currentScrollTop)
+  }
+  const delta = itemRect.top - containerRect.top - (containerRect.height - itemRect.height) / 2
+  return Math.max(0, currentScrollTop + delta)
 }

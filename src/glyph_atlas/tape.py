@@ -135,7 +135,9 @@ def half(boxes: Sequence[Box], lowest: float, highest: float) -> Half | None:
                               min(float(down[i] - a.h / 2), float(down[j] - b.h / 2))))
         else:
             taken.add(i)
-            if boxes[i].h >= LEAST * gloss:
+            # Keep an unmated narrow box only when it sits near the column midline (e.g. 一, 十, 丨);
+            # an off-center narrow box lies inside one gloss sub-column and would expand across both in `recut`.
+            if boxes[i].h >= LEAST * gloss and abs(offset(i)) <= 0.30:
                 found.append((int(column[i]), boxes[i], float(down[i] - boxes[i].h / 2)))
     heights = np.array([b.h for b in boxes]) / 2
     top, bottom = float(np.percentile(down - heights, 1)), float(np.percentile(down + heights, 99))
@@ -217,7 +219,7 @@ def recut(image: Image.Image, page: Half) -> list[tuple[float, int, Box]]:
         top = follow(start, -1) if rows[start] else next((r for r in range(start, end) if rows[r]), start)
         bottom = follow(end, 1) if rows[end] else next((r for r in range(end, start, -1) if rows[r]), end)
         columns = np.where(ink[first + top:first + bottom + 1, x0:x1].sum(0) > 0)[0]
-        if len(columns) < 4 or bottom - top < 0.5 * box.h:
+        if len(columns) < 4 or bottom - top < 0.5 * box.h or columns[-1] - columns[0] + 1 < 0.35 * box.w:
             out.append((place, column, box))
             continue
         out.append((place, column, Box(x=int(x0 + columns[0]), y=int(first + top), w=int(columns[-1] - columns[0] + 1), h=int(bottom - top + 1))))
@@ -337,3 +339,211 @@ def unrivalled(slots: Sequence[Slot], alike: np.ndarray, n: int, j: int, lead: f
     rivals = [(abs(p - place), alike[k, j]) for p, k in enumerate(heads) if slots[k].char and slots[k].char != char and np.isfinite(alike[k, j])]
     close = [value for distance, value in rivals if distance <= near]
     return bool(close) and all(value <= own for _, value in rivals) and bool(own - max(close) > lead)
+
+
+def _trim_vertical_gaps(row_has_ink: np.ndarray, min_gap: int = BLANK) -> tuple[int, int]:
+    """Keep the vertical span around the middle of `row_has_ink`, stopping at blank runs of `min_gap` rows."""
+    n = len(row_has_ink)
+    if n == 0 or not row_has_ink.any():
+        return 0, 0
+    mid = n // 2
+    if not row_has_ink[mid]:
+        inked = np.where(row_has_ink)[0]
+        mid = int(inked[np.argmin(np.abs(inked - mid))])
+    top, blanks = mid, 0
+    for r in range(mid - 1, -1, -1):
+        if row_has_ink[r]:
+            top, blanks = r, 0
+        else:
+            blanks += 1
+            if blanks >= min_gap:
+                break
+    bot, blanks = mid, 0
+    for r in range(mid + 1, n):
+        if row_has_ink[r]:
+            bot, blanks = r, 0
+        else:
+            blanks += 1
+            if blanks >= min_gap:
+                break
+    return top, bot
+
+
+def overlap_ratio(a: Box, b: Box) -> float:
+    """Intersection area over the smaller box's area, in [0, 1]."""
+    ix = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
+    iy = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+    if ix <= 0 or iy <= 0:
+        return 0.0
+    return (ix * iy) / max(1, min(a.w * a.h, b.w * b.h))
+
+
+def recover_gaps(
+    image: Image.Image,
+    page: Half,
+    slots: Sequence[Slot],
+    pairs: dict[int, int],
+    anchors: Callable[[str | None], np.ndarray | None],
+    features: Callable[[Image.Image], np.ndarray],
+    head: float,
+    row: float,
+    *,
+    min_similarity: float = 0.20,
+    max_gap_slots: int = 12,
+    edge_slots: int = 0,
+) -> list[tuple[float, int, Box]]:
+    """Recover missed headword boxes between aligned anchors on a half-leaf using table-guided local search.
+
+    For each unaligned slot strictly between consecutive anchors in `pairs` (and optionally up to `edge_slots`
+    before the first and after the last anchor), interpolates its expected tape position from the intervening
+    gloss lengths, snaps candidate windows to the column's ink, and accepts the highest-similarity
+    non-overlapping match above `min_similarity`. Returns `(place, column, box)` candidates ready to merge
+    into `page.candidates`.
+    """
+    required = ("columns", "middle", "pitch", "gloss", "top", "bottom", "candidates")
+    if not all(hasattr(page, attr) for attr in required) or len(pairs) < 2 or not page.columns:
+        return []
+    col_h = page.bottom - page.top
+    if col_h <= 0:
+        return []
+
+    pitch = float(page.pitch)
+    gloss = float(page.gloss)
+    tilt = float(getattr(page, "tilt", 0.0))
+    first_col = page.columns[0]
+    col_set = set(page.columns)
+
+    pair_items = sorted(pairs.items())
+    aligned_boxes = [page.candidates[ci][2] for _, ci in pair_items]
+    med_h = float(np.median([b.h for b in aligned_boxes]))
+    box_h = float(np.clip(med_h, 1.2 * gloss, 2.2 * gloss))
+    search_r = 1.5 * max(head, box_h)
+
+    def step_len(j: int) -> float:
+        return head + float(np.ceil(slots[j].gloss / 2)) * row
+
+    # Build (gap_id, slot_idx, predicted_place, lo_bound, hi_bound) targets before touching image pixels.
+    targets: list[tuple[int, int, float, float, float]] = []
+    anchor_list = [(si, float(page.candidates[ci][0])) for si, ci in pair_items]
+    max_place = (first_col - page.columns[-1] + 1) * col_h
+    gap_id = 0
+    if edge_slots > 0:
+        s_first, p_first = anchor_list[0]
+        acc = 0.0
+        for j in range(s_first - 1, max(-1, s_first - 1 - edge_slots), -1):
+            acc += step_len(j)
+            pred = p_first - acc
+            if pred + search_r > 0 and slots[j].entry >= 0 and anchors(slots[j].char) is not None:
+                targets.append((gap_id, j, pred, max(0.0, pred - search_r), p_first - 0.4 * box_h))
+        gap_id += 1
+    for idx in range(len(anchor_list) - 1):
+        s0, p0 = anchor_list[idx]
+        s1, p1 = anchor_list[idx + 1]
+        if not (1 < s1 - s0 <= max_gap_slots + 1):
+            continue
+        cum = [0.0]
+        for j in range(s0, s1):
+            cum.append(cum[-1] + step_len(j))
+        total_exp = cum[-1]
+        if total_exp <= 0:
+            continue
+        for k, j in enumerate(range(s0 + 1, s1), start=1):
+            if slots[j].entry < 0 or anchors(slots[j].char) is None:
+                continue
+            pred = p0 + (p1 - p0) * (cum[k] / total_exp)
+            targets.append((gap_id, j, pred, p0 + 0.4 * box_h, p1 - 0.4 * box_h))
+        gap_id += 1
+    if edge_slots > 0:
+        s_last, p_last = anchor_list[-1]
+        acc = 0.0
+        for j in range(s_last + 1, min(len(slots), s_last + 1 + edge_slots)):
+            acc += step_len(j - 1)
+            pred = p_last + acc
+            if pred - search_r < max_place and slots[j].entry >= 0 and anchors(slots[j].char) is not None:
+                targets.append((gap_id, j, pred, p_last + 0.4 * box_h, min(max_place, pred + search_r)))
+
+    if not targets:
+        return []
+
+    levels = np.asarray(image.convert("L"), float)
+    ink = levels < 0.55 * np.percentile(levels, 1) + 0.45 * np.percentile(levels, 60)
+    H, W = ink.shape
+    min_gap = max(BLANK, round(0.14 * box_h))
+
+    def tape_to_col_y(place: float) -> tuple[int, float] | None:
+        if place < 0:
+            return None
+        k = int(place // col_h)
+        c = first_col - k
+        if c not in col_set:
+            return None
+        y_down = page.top + (place - k * col_h)
+        y = y_down - page.middle(c, y_down) * tilt
+        if y + 0.5 * box_h > page.bottom + 0.3 * box_h:
+            return None
+        return c, y
+
+    def snap_box(c: int, y_top: float) -> Box | None:
+        y_center = y_top + 0.5 * box_h
+        xm = page.middle(c, y_center)
+        x0 = max(0, round(xm - SPAN * pitch))
+        x1 = min(W, round(xm + SPAN * pitch))
+        y0 = max(0, round(y_center - 0.58 * box_h))
+        y1 = min(H, round(y_center + 0.58 * box_h))
+        if x1 - x0 < 8 or y1 - y0 < 8:
+            return None
+        sub = ink[y0:y1, x0:x1]
+        row_has = sub.sum(1) > max(1.0, INK * (x1 - x0))
+        if not row_has.any():
+            return None
+        r_top, r_bot = _trim_vertical_gaps(row_has, min_gap=min_gap)
+        if r_bot - r_top + 1 < 0.60 * box_h:
+            return None
+        cols = np.where(sub[r_top:r_bot + 1].sum(0) > 0)[0]
+        if len(cols) < 6:
+            return None
+        bw = int(cols[-1] - cols[0] + 1)
+        if bw < 0.75 * pitch:
+            return None
+        return Box(x=int(x0 + cols[0]), y=int(y0 + r_top), w=bw, h=int(r_bot - r_top + 1))
+
+    recovered: list[tuple[float, int, Box]] = []
+    gap_floor: dict[int, float] = {}
+    offsets = np.linspace(-search_r, search_r, 13)
+    for gid, j, pred, lo_p, hi_p in sorted(targets, key=lambda t: t[1]):
+        sv = anchors(slots[j].char)
+        if sv is None:
+            continue
+        cur_lo = max(lo_p, gap_floor.get(gid, lo_p))
+        best: tuple[float, float, float, int, Box] | None = None
+        seen_boxes: set[tuple[int, int, int, int]] = set()
+        for d in offsets:
+            pl = pred + float(d)
+            if pl < cur_lo or pl > hi_p:
+                continue
+            cy = tape_to_col_y(pl)
+            if cy is None:
+                continue
+            c, y = cy
+            b = snap_box(c, y)
+            if b is None:
+                continue
+            key = (b.x, b.y, b.w, b.h)
+            if key in seen_boxes:
+                continue
+            seen_boxes.add(key)
+            if any(overlap_ratio(b, eb) > 0.25 for eb in aligned_boxes):
+                continue
+            if any(overlap_ratio(b, rb) > 0.25 for _, _, rb in recovered):
+                continue
+            vec = features(image.crop((b.x, b.y, b.x + b.w, b.y + b.h)))
+            sim = float(vec @ sv)
+            score = sim - 0.05 * abs(float(d)) / max(1.0, box_h)
+            if best is None or score > best[0]:
+                actual_place = (first_col - c) * col_h + (b.y + (b.x + b.w / 2) * tilt - page.top)
+                best = (score, sim, actual_place, c, b)
+        if best is not None and best[1] >= min_similarity:
+            recovered.append((best[2], best[3], best[4]))
+            gap_floor[gid] = best[2] + 0.4 * box_h
+
+    return sorted(recovered, key=lambda z: z[0])

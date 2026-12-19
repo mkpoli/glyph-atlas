@@ -161,6 +161,25 @@ def from_code_points(code_points: Iterable[str]) -> str:
     return "".join(to_char(code_point) for code_point in code_points)
 
 
+#: The halves of the vertical くの字点 (〳〵, voiced 〴〵), each written as the whole mark.
+KUNOJI_HALVES = {"〳": "〱", "〴": "〲", "〵": "〱"}
+#: The group of each iteration mark (踊り字), the halves of a くの字点 with them: the kana marks are kana,
+#: the ideographic marks kanji, the Tangut mark Tangut, and the Nüshu mark has no group of its own. The
+#: set is the one the Worker's `odoriji.ts` lists.
+ITERATION_MARK_CATEGORIES = {
+    "ゝ": "kana", "ゞ": "kana", "ヽ": "kana", "ヾ": "kana", "〱": "kana", "〲": "kana",
+    "〳": "kana", "〴": "kana", "〵": "kana", "々": "kanji", "〻": "kanji", "〃": "kanji",
+    "\U00016FE3": "kanji", "\U00016FE0": "tangut", "\U00016FE1": "other",
+}
+ITERATION_MARKS = frozenset(ITERATION_MARK_CATEGORIES)
+
+
+def fold_kunoji(text: str) -> str:
+    """The くの字点 as one mark: 〳〵 and a lone 〳 or 〵 are 〱, 〴〵 and 〴 are 〲."""
+    text = text.replace("〳〵", "〱").replace("〴〵", "〲")
+    return "".join(KUNOJI_HALVES.get(char, char) for char in text)
+
+
 def to_hiragana(text: str) -> str:
     """Katakana mapped through hiragana; other characters are unchanged."""
     return "".join(
@@ -458,7 +477,7 @@ def ids_sequences(char: str) -> list[str]:
     from .representation import described
 
     found: list[str] = []
-    for sequence in han_components._sequences().get(char, ()):
+    for sequence in han_components._all_sequences().get(char, ()):
         text = custom_parts.normalise_tokens(re.sub(r"\([^)]*\)$", "", sequence))
         if text != char and text not in found and described(text):
             found.append(text)
@@ -555,10 +574,19 @@ def substitutes(component: str) -> list[dict[str, Any]]:
     return found[:SUBSTITUTES_SHOWN]
 
 
+def _grid(grid: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """A UCV grid as `/layers/ids` answers it: each cell `{row, col, forms}`, a form `{text, kind, mj}`."""
+    if grid is None:
+        return None
+    return {"ucv": grid["ucv"], "rows": grid["rows"], "cols": grid["cols"],
+            "cells": [{"row": row, "col": col, "forms": [{"text": custom_parts.normalise_tokens(value), "kind": kind, "mj": mj}
+                                                         for value, kind, mj in forms]} for row, col, forms in grid["cells"]]}
+
+
 def ids_of(char: str) -> dict[str, Any]:
-    """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形 and
-    the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
-    from . import structures
+    """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形, its
+    UCV forms and grid, and the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
+    from . import structures, ucv_forms, ucv_grid
 
     sequences = ids_sequences(char)
     structure = structures.for_character(char)
@@ -568,6 +596,8 @@ def ids_of(char: str) -> dict[str, Any]:
             "shapes": [{**shape, "text": custom_parts.normalise_tokens(shape["text"])}
                        for shape in structures.encoded_shapes(char, regional_shapes(char))],
             "structure": {"id": structure.id, "label": custom_parts.normalise_tokens(structure.label)} if structure else None,
+            "ucv": list(ucv_forms.ucv_forms(char)),
+            "grid": _grid(ucv_grid.grid(char)),
             "substitutes": {part: found for part in parts if (found := substitutes(part))}}
 
 

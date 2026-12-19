@@ -203,6 +203,12 @@ def books(atlas):
         "SELECT book, sum(kind = 0), sum(kind = 1) FROM crops WHERE kind < 2 GROUP BY book ORDER BY book")}
 
 
+def corpus_book_states(atlas):
+    """Per-book review-state counts of corpus glyphs (`kind = 1`), by `(book, state, quiz)`."""
+    return [list(row) for row in atlas.execute(
+        "SELECT book, state, quiz, count(*) FROM crops WHERE kind = 1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3")]
+
+
 def _hutime_query(conversion):
     if not conversion:
         return None
@@ -213,6 +219,9 @@ def _hutime_query(conversion):
     return parsed.get("query") if isinstance(parsed, dict) else None
 
 
+BOOK_STYLE_KEYS = ("regular", "running", "cursive", "ming", "gothic", "seal", "clerical", "mixed")
+
+
 def book_catalog(atlas, counts):
     """Precomputed public book index matching `routes/books.ts` (`bookItem`), so `/atlas/books` reads no D1."""
     page_counts = {
@@ -221,6 +230,23 @@ def book_catalog(atlas, counts):
             "SELECT book, count(*) AS n, sum(substr(key, 1, 7) = 'corpus:') AS corpus FROM pages GROUP BY book"
         )
     }
+    style_placeholders = ",".join(f"'{k}'" for k in BOOK_STYLE_KEYS)
+    book_styles = defaultdict(list)
+    for book, key, n in atlas.execute(
+        "SELECT c.book, k.key, count(*) AS n FROM crops c "
+        "JOIN codes k ON k.field = 'style' AND k.code = c.style "
+        f"WHERE c.kind < 2 AND k.key IN ({style_placeholders}) "
+        "GROUP BY c.book, k.key"
+    ):
+        book_styles[book].append((n, key))
+    book_productions = defaultdict(list)
+    for book, key, n in atlas.execute(
+        "SELECT c.book, p.key, count(*) AS n FROM crops c "
+        "JOIN productions p ON p.id = c.production "
+        "WHERE c.kind < 2 AND p.key != 'unknown' "
+        "GROUP BY c.book, p.key"
+    ):
+        book_productions[book].append((n, key))
     dating = defaultdict(dict)
     for (book, axis, kind, start, end, precision, qualifier, uncertain,
          text, label, status, calendar, conversion, source) in atlas.execute(
@@ -241,8 +267,12 @@ def book_catalog(atlas, counts):
         if not pages and box_count <= 0:
             continue
         real_pages = (pages[0] - pages[1]) if pages else 0
+        styles = [s for _, s in sorted(book_styles.get(bid, ()), key=lambda pair: (-pair[0], pair[1]))]
+        prods = book_productions.get(bid)
+        production = max(prods, key=lambda pair: (pair[0], pair[1]))[1] if prods else None
         items.append({
-            "id": key, "title": title, "shelfmark": None, "genre": [], "production": None,
+            "id": key, "title": title, "shelfmark": None, "genre": [], "production": production,
+            "style": styles[0] if styles else None, "styles": styles,
             "holder": None, "attribution": None, "licence": None, "rights_url": None,
             "dating": dating.get(bid, {}), "cover_url": None,
             "page_count": real_pages, "box_count": box_count, "has_pages": real_pages > 0,
@@ -550,6 +580,7 @@ def written(atlas, folder, pub, read):
     book_counts = books(atlas)
     top.append(write(folder / "books.json.gz", {
         "pub": pub, "cell": ["collected", "corpus"], "books": book_counts,
+        "corpus_states": corpus_book_states(atlas),
         "catalog": book_catalog(atlas, book_counts),
     }))
     # The site's values the status pages show: the collection's progress and the corpus summary.

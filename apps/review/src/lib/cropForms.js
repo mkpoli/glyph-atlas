@@ -6,7 +6,7 @@ import { sortForms } from './formOffers.js'
 import { graphemeChips, langOf } from './graphemeBar.js'
 import { isUnassigned } from './identity.js'
 import { formNames } from './formState.js'
-export { formNames, builtAs, structureState, formOf } from './formState.js'
+export { formNames, builtAs, structureState, formOf, isCheckedCrop, hasSelectedForm } from './formState.js'
 import { compatibility } from '../../../cloudflare/src/representation.ts'
 
 /**
@@ -23,23 +23,47 @@ const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).
 const entry = item => ({ char: item.char, code_point: item.code_point ?? pointOf(item.char), script: item.script ?? '' })
 // A derived form keeps whether it is encoded and how it was made, which the picker shows.
 const derivedEntry = item => ({ ...entry(item), code_point: item.code_point ?? null, encoded: item.encoded, routes: item.routes })
+const ucvEntry = form => ({ char: form.text, code_point: null, script: '', lang: '', encoded: false, ucv: form.ucv,
+  routes: [[{ was: form.was, became: form.became }]] })
 // A form the grapheme's crops carry has no character of its own: its value, an IDS or a figure, is its
 // name, and no character page can be linked.
 const carriedEntry = item => ({ char: item.char, code_point: null, script: 'han', lang: '', form: item.form, count: item.count, corpus_count: item.corpus_count })
 
-const HAN = /^\p{Script=Han}$/u
+const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
 const cards = new Map(), derivedCards = new Map()
 // A description or a figure claimed on a crop, or taken back, changes its grapheme's forms, so the cards
 // read here are read again. A character of its own is on its cards whatever is claimed.
 const formClaimed = (...values) => { if (values.some(value => [...value ?? ''].length > 1)) { cards.clear(); derivedCards.clear() } }
-/** Derived forms of `char`, read on demand when the form picker opens (avoids downloading large derived lists on initial crop open). */
+/** Derived forms of `char` and its UCV forms, read on demand when the form picker opens (avoids downloading large derived lists on initial crop open). */
 export function listDerivedForms(char) {
   if (!char) return Promise.resolve([])
   if (!derivedCards.has(char)) {
-    const read = readCard(pointOf(char)).then(card => (card?.variants?.derived ?? []).map(derivedEntry), error => error?.status === 404 ? [] : Promise.reject(error))
-    derivedCards.set(char, read.catch(error => { derivedCards.delete(char); throw error }))
+    const card = readCard(pointOf(char)).then(card => (card?.variants?.derived ?? []).map(derivedEntry), error => error?.status === 404 ? [] : Promise.reject(error))
+    // Its UCV forms follow: the character written with a shape the IRG unifies (儻 with 黒). A failed
+    // read leaves them out of this answer, which is not kept.
+    let partial = false
+    const ucv = HAN.test(char) ? readIds(char).then(found => (found.ucv ?? []).map(ucvEntry), () => { partial = true; return [] }) : Promise.resolve([])
+    const read = Promise.all([card, ucv]).then(([derived, unified]) => [...derived, ...unified.filter(form => !derived.some(item => item.char === form.char))])
+    derivedCards.set(char, read.then(found => (partial && derivedCards.delete(char), found), error => { derivedCards.delete(char); throw error }))
   }
   return derivedCards.get(char)
+}
+const grids = new Map()
+/** The UCV grid of `char` (曾 曽, 會 㑹), read when the form picker opens: `{ ucv, rows, cols, cells }`,
+ *  each cell `{ row, col, forms }` and a form `{ text, kind, mj }`, its figures' font loaded first; null
+ *  for a character with none. A failed read answers undefined, is not kept, and is asked again next time. */
+export function listGrid(char) {
+  if (!char || !HAN.test(char)) return Promise.resolve(null)
+  if (!grids.has(char)) {
+    const read = readIds(char).then(async found => {
+      const grid = found?.grid ?? null
+      const bases = new Set((grid?.cells ?? []).flatMap(cell => cell.forms.filter(form => form.kind === 'figure').map(form => form.text)))
+      await Promise.all([...bases].map(text => drawFigure(text).catch(() => null)))
+      return grid
+    })
+    grids.set(char, read.catch(() => { grids.delete(char); return undefined }))
+  }
+  return grids.get(char)
 }
 /** A save claimed `values` on `crop`, or took them back: the form it had then may be no one's now. */
 export const formSaved = (crop, ...values) => formClaimed(...values, ...formNames(crop.form))
@@ -69,8 +93,8 @@ export function listForms(char) {
     let partial = false
     const registered = figuresOf(char).then(async figures => (figures.length && await drawFigure(figures[0].char), figures))
       .catch(() => { partial = true; return [] })
-    const described = HAN.test(char) ? readIds(char).then(found => found.shapes ?? [], () => { partial = true; return [] }) : Promise.resolve([])
-    const loaded = Promise.all([card, registered, described]).then(([card, allFigures, allShapes]) => {
+    const described = HAN.test(char) ? readIds(char).then(found => found, () => { partial = true; return {} }) : Promise.resolve({})
+    const loaded = Promise.all([card, registered, described]).then(([card, allFigures, { shapes: allShapes = [], ucv = [] }]) => {
       const offered = v => !compatibility(v.char) || v.char === char
       const { figures, shapes: regional, alike } = sortForms(char, allFigures, allShapes)
       // A character drawn as the bare character (𦤀, 臭 encoded again as its J shape) is set apart.
@@ -78,24 +102,25 @@ export function listForms(char) {
       const twin = v => twins.has(v.char)
       const family = sealsLast(card?.grapheme?.members ?? [{ char }]).filter(offered)
       const members = family.filter(v => !twin(v)).map(entry)
-      const figureEntry = figure => ({ ...entry(figure), mj: figure.mj })
+      const figureEntry = figure => ({ ...entry(figure), mj: figure.mj, ...(figure.ids ? { ids: figure.ids } : {}) })
       const shapeEntry = ({ text, regions }) => ({ char: text, code_point: null, script: '', encoded: false, regions, lang: langOf(regions) })
       const shapes = regional.map(shapeEntry)
       const found = card?.variants ?? {}
       const writers = new Set((found.writers ?? []).map(v => v.char)), writes = new Set((found.writes ?? []).map(v => v.char))
-      // The card's order: a form that writes this grapheme first (後: 后), then the others.
-      const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v))
+      // One drawn as the bare character or already described by an offered figure is among the forms set apart.
+      const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text), ...alike.described ?? []])
+      const forms = [...found.items ?? [], ...(found.related ?? []).filter(v => v.written || writers.has(v.char))].filter(v => !writes.has(v.char) && offered(v) && !twin(v) && !apart.has(v.char))
         .sort((a, b) => writers.has(b.char) - writers.has(a.char))
-      // One drawn as the bare character is among the forms set apart.
-      const apart = new Set([...alike.figures.map(figure => figure.char), ...alike.shapes.map(shape => shape.text)])
       const carried = (found.forms ?? []).filter(form => !apart.has(form.char)).map(carriedEntry)
       const variants = [...figures.map(figureEntry), ...shapes, ...forms.map(entry), ...carried]
       const related = [...found.items ?? [], ...found.related ?? []].filter(v => !forms.includes(v) && offered(v) && !twin(v)).map(entry)
-      const derived = (found.derived ?? []).map(derivedEntry)
+      // Its UCV forms follow the derived ones, as `listDerivedForms` gives them to the picker.
+      const derived = [...(found.derived ?? []).filter(form => !apart.has(form.char)).map(derivedEntry),
+        ...ucv.filter(form => !apart.has(form.text)).map(ucvEntry)]
       const seen = new Set(members.map(m => m.char))
       const fresh = list => list.filter(item => !seen.has(item.char) && seen.add(item.char))
       return { members, variants: fresh(variants), related: fresh(related), derived: fresh(derived),
-        head: card?.grapheme?.char ?? null,
+        head: card?.grapheme?.char ?? null, apart: [...apart],
         family: family.map(v => v.char),
         alike: [...alike.figures.map(figureEntry), ...alike.shapes.map(shapeEntry),
           ...[...family, ...found.items ?? [], ...found.related ?? []].filter(twin)
@@ -114,9 +139,13 @@ function readWhole(char) {
   const key = 'grapheme ' + char
   if (!cards.has(key)) {
     let partial = false
-    const loaded = readGrapheme(pointOf(char)).catch(error => error?.status === 404 ? loneGrapheme(char) : Promise.reject(error)).then(async found => [found, new Map(await Promise.all(found.members.filter(member => HAN.test(member.char)).map(async ({ char }) =>
-      [char, await figuresOf(char).then(async figures => (figures.length && await drawFigure(figures[0].char), figures)).catch(() => { partial = true; return [] })])))])
-    cards.set(key, loaded.then(whole => (partial && cards.delete(key), whole), error => { cards.delete(key); throw error }))
+    const loaded = readGrapheme(pointOf(char)).catch(error => error?.status === 404 ? loneGrapheme(char) : Promise.reject(error))
+      .then(async found => {
+        const figures = new Map(await Promise.all(found.members.filter(member => HAN.test(member.char)).map(async ({ char }) =>
+          [char, await figuresOf(char).then(async figures => (figures.length && await drawFigure(figures[0].char), figures)).catch(() => { partial = true; return [] })])))
+        return { found, figures, partial }
+      })
+    cards.set(key, loaded.then(whole => (whole.partial && cards.delete(key), whole), error => { cards.delete(key); throw error }))
   }
   return cards.get(key)
 }
@@ -124,8 +153,22 @@ function readWhole(char) {
  *  those of the whole grapheme (`graphemeChips`), the 構形 of the characters named (`focal`) first. A character the
  *  site does not hold offers itself alone. */
 export async function listGrapheme(char, focal = []) {
-  const [found, figures] = await readWhole(char)
-  return { members: [], variants: [], ...graphemeChips(found, figures, focal) }
+  const { found, figures, partial } = await readWhole(char)
+  // Every member with shapes is offered as a shape owner for 構形 lookups, so a shape shared by two
+  // members is still known to be shared where it is not among the bar's chips.
+  const owners = found.members.filter(member => (member.shapes ?? []).length).map(member => member.char)
+  return { members: [], variants: [], retry: partial, owners, ...graphemeChips(found, figures, focal) }
+}
+
+/** The forms of a card's grapheme that the form bar offers, with the characters whose regional shapes
+ *  they include: `{ chips, shaped, owners, retry }`. A failed read answers no chips and asks to be retried. */
+export async function cardBarForms(card) {
+  const head = card?.grapheme?.char ?? card?.char
+  if (!head) return { chips: [], shaped: [], owners: [], retry: false }
+  try {
+    const found = await listGrapheme(head, [card.char])
+    return { chips: found.chips ?? [], shaped: found.shaped ?? [], owners: found.owners ?? [], retry: Boolean(found.retry) }
+  } catch { return { chips: [], shaped: [], owners: [], retry: true } }
 }
 
 /** The character choosing a form names: on a grapheme's bar the chip's own `base`, and on a character's
@@ -236,15 +279,41 @@ const filed = new Map()
  * other 構形 are taken back in the same save. Answers `{ structures, replaced }`: the 構形 the form
  * stands under now with who says so, and those of the claims taken back.
  */
-export async function setStructure(form, target, { remove = false } = {}) {
-  const key = [form, JSON.stringify(target), remove].join('\u0000')
+export async function setStructure(form, target, { remove = false, dissociate = false } = {}) {
+  const key = [form, JSON.stringify(target), remove, dissociate].join('\u0000')
   if (!filed.has(key)) filed.set(key, crypto.randomUUID())
   try {
-    const result = await request(`/atlas/forms/${encodeURIComponent(form)}/structure`, { id: filed.get(key), ...target,
-      ...(remove ? { remove: true } : { replace: true }) })
+    const result = await request(`/atlas/forms/${encodeURIComponent(form)}/structure`, { id: filed.get(key), ...(target ?? {}),
+      ...(dissociate ? { dissociate: true } : remove ? { remove: true } : { replace: true }) })
     for (const kept of [...filed.keys()]) if (kept.startsWith(form + '\u0000')) filed.delete(kept)
     return result
   } catch (error) { if (error.status) filed.delete(key); throw error }
+}
+
+const STRUCTURE_BATCH = 48
+const structureBatches = new Map()
+/**
+ * Move or clear the reader's `has_structure` claims on many forms in atomic batches (used when
+ * renaming or dissolving a 構形 folder). Each move is `{ form, ...target }` or
+ * `{ form, structure, remove: true }`.
+ */
+export async function setStructuresBatch(moves) {
+  let moved = 0, removed = 0
+  for (let from = 0; from < moves.length; from += STRUCTURE_BATCH) {
+    const part = moves.slice(from, from + STRUCTURE_BATCH)
+    const key = JSON.stringify(part)
+    if (!structureBatches.has(key)) structureBatches.set(key, crypto.randomUUID())
+    try {
+      const result = await request('/atlas/structures/batch', { id: structureBatches.get(key), moves: part })
+      structureBatches.delete(key)
+      moved += result.moved ?? 0
+      removed += result.removed ?? 0
+    } catch (error) {
+      if (error.status) structureBatches.delete(key)
+      throw error
+    }
+  }
+  return { moved, removed }
 }
 
 // One submission id per fold, so a retry after a lost answer is the same write.
@@ -263,4 +332,50 @@ export async function setFold(from, into) {
     folds.delete(key)
     return result
   } catch (error) { if (error.status) folds.delete(key); throw error }
+}
+
+/**
+ * Persists the display order of 構形 trays for a grapheme (`order` is an array of `st:...` ids).
+ */
+export async function setStructureOrder(grapheme, order) {
+  return await request('/atlas/structures/order', { grapheme, order })
+}
+
+/**
+ * Links or unlinks two written forms (e.g. IDS variants) as an equivalent pair.
+ */
+export async function setFormLink(a, b, { grapheme = '', remove = false } = {}) {
+  return await request('/atlas/forms/links', { a, b, ...(grapheme ? { grapheme } : {}), ...(remove ? { remove: true } : {}) })
+}
+
+/**
+ * Adds or removes an extra form persisted on a grapheme's 構形 arrangement board.
+ */
+export async function setStructureBoardForm(grapheme, form, { remove = false } = {}) {
+  return await request('/atlas/structures/forms', { grapheme, form, ...(remove ? { remove: true } : {}) })
+}
+
+/**
+ * Reads versioned 構形 arrangement history for a grapheme (`{ grapheme, items }`).
+ */
+export async function getStructureHistory(grapheme, limit = 50) {
+  const query = new URLSearchParams({ grapheme, limit: String(limit) })
+  const response = await fetch(`/atlas/structures/history?${query}`, { headers: { accept: 'application/json' } })
+  const value = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(typeof value.detail === 'string' ? value.detail : 'Could not load history.')
+  return value
+}
+
+/**
+ * Appends a versioned board snapshot (and optional initial baseline) to `structure_history`.
+ */
+export async function recordStructureHistory(grapheme, { action, summary = '', snapshot, baseline = null }) {
+  return await request('/atlas/structures/history', { grapheme, action, summary, snapshot, ...(baseline ? { baseline } : {}) })
+}
+
+/**
+ * Restores a grapheme's 構形 board to a previously recorded history version.
+ */
+export async function restoreStructureHistory(grapheme, version, { action = 'restore', summary = '' } = {}) {
+  return await request('/atlas/structures/restore', { grapheme, version, action, ...(summary ? { summary } : {}) })
 }

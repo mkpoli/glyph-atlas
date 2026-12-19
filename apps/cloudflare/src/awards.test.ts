@@ -18,6 +18,7 @@ function migrated(dir: string) {
 
 function setup() {
   const atlas = migrated('migrations-atlas');
+  atlas.exec('DELETE FROM roadmap_submissions');
   const accounts = migrated('migrations-accounts');
   const at = '2026-12-04T00:00:00.000Z';
   accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
@@ -153,6 +154,46 @@ describe('retroactive awards and badges', () => {
     const ids = awards.items.map(i => i.badge);
     expect(ids).toContain('documents_1');
     expect(awards.level.points).toBe(computePoints({ documents: 1 }, ids));
+  });
+
+  it('counts documents in breadth awards, non-submission activity in rhythm awards, and backfills historical style and roadmap counts', async () => {
+    const { atlas, env } = setup();
+    const now = '2026-12-06T09:00:00.000Z';
+    // Give u2 three kinds including documents (reviews + claims + documents) -> qualifies for well_rounded.
+    atlas.exec(`
+      UPDATE standings SET reviews=5, written_forms=0, form_decisions=0, claims=1, rulings=0, documents=1, total=7 WHERE key='u2';
+      INSERT INTO actors(id,key,user,via,at) VALUES(2,'u2','u2','account',1);
+      INSERT INTO page_crops(id,page_key,document_id,x,y,w,h,character,actor,user,active,revision,created_at,updated_at)
+        VALUES('mc:1','p:1',NULL,1,1,10,10,'一',2,'u2',1,0,${Date.parse('2026-12-05T02:00:00.000Z')},${Date.parse('2026-12-05T02:00:00.000Z')});
+      INSERT INTO roadmap_submissions(id,manifest_url,canonical_url,title,stage,status,submitted_by,created_at,updated_at)
+        VALUES('doc-rhythm','https://example.org/r','https://example.org/r','韻書','dictionaries','planned','u2','2026-12-06T06:00:00.000Z','2026-12-06T06:00:00.000Z');
+    `);
+    await grantAwards(env, now);
+    const ids = (await userAwards(env, 'u2')).items.map(i => i.badge);
+    expect(ids).toContain('well_rounded');
+    expect(ids).toContain('night_owl');
+    expect(ids).toContain('early_bird');
+    expect(ids).toContain('weekend_scholar');
+
+    // Backfill migration 0035 sums pre-existing STYLE_KIND (kind=9) events into actor_stats.
+    atlas.exec(`
+      INSERT INTO books(id,key) VALUES(1,'b');
+      INSERT INTO pages(id,key,book,rev) VALUES(1,'p',1,1);
+      INSERT INTO crops(id,kind,book,state,quiz,shuffle) VALUES(1,0,1,0,1,0),(2,0,1,0,1,0);
+      INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind,style) VALUES
+        (10,1,1,0,0,2,1,1000,9,1),
+        (11,2,1,0,0,2,1,2000,9,2),
+        (12,2,2,0,0,2,1,3000,9,NULL);
+    `);
+    const styleSql = readFileSync(new URL('../migrations-atlas/0035_backfill_style_counts.sql', import.meta.url), 'utf8');
+    atlas.exec(styleSql);
+    expect(atlas.query('SELECT reviews,at FROM actor_stats WHERE actor=2').get()).toEqual({ reviews: 1, at: 3000 });
+
+    // Backfill migration 0036 populates static Roadmap document credits for linked accounts.
+    const roadmapSql = readFileSync(new URL('../migrations-atlas/0036_backfill_static_roadmap_credits.sql', import.meta.url), 'utf8');
+    atlas.exec(roadmapSql);
+    const linkedDocs = atlas.query("SELECT count(*) AS n FROM roadmap_submissions WHERE submitted_by IS NOT NULL AND status<>'rejected'").get() as { n: number };
+    expect(linkedDocs.n).toBeGreaterThan(150);
   });
 
   it('reads user awards by index without a temp b-tree', () => {

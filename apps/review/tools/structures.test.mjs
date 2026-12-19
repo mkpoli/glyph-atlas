@@ -6,6 +6,7 @@ const asked = []
 let answer = null
 const FAIL = '鬱'
 mock.module('../src/lib/layers.js', () => ({
+  character: async () => null,
   ids: async char => { asked.push(char); return { shapes: shapes[char] ?? [] } },
   structures: async (chars, of) => {
     if (answer) return { items: answer }
@@ -22,24 +23,24 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { cardStructures, customStructure, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { arrangeFormsOfCard, cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
-  it('chunks composable names by NAMES and merges every answer into known', async () => {
+  it('chunks form names by NAMES and merges every answer into known', async () => {
     calls.length = 0
     const han = Array.from({ length: NAMES + 5 }, (_, i) => String.fromCodePoint(0x4e00 + i))
     const initial = new Map([
-      ['あ', { id: 'kept', label: 'kept', by: null, others: [], part: null }],
+      ['ab', { id: 'kept', label: 'kept', by: null, others: [], part: null }],
       [han[0], { id: 'stale', label: 'stale', by: null, others: [], part: null }],
     ])
 
-    const result = await standing(['あ', ...han, han[0]], initial, '瓜')
+    const result = await standing(['ab', ...han, han[0]], initial, '瓜')
 
     expect(calls).toHaveLength(2)
     expect([...calls[0].chars]).toHaveLength(NAMES)
     expect([...calls[1].chars]).toHaveLength(5)
     expect(calls.every(call => call.of === '瓜')).toBe(true)
-    expect(result.get('あ')).toEqual({ id: 'kept', label: 'kept', by: null, others: [], part: null })
+    expect(result.get('ab')).toEqual({ id: 'kept', label: 'kept', by: null, others: [], part: null })
     expect(result.get(han[0])).toEqual({
       id: `st:${han[0]}`,
       label: han[0],
@@ -65,17 +66,27 @@ describe('reading structures beyond NAMES', () => {
     await expect(standing([FAIL])).rejects.toThrow('429')
   })
 
-  it('asks for a small seal character beside its Han equivalent', async () => {
+  it('asks for a small seal character and a kana beside a Han character', async () => {
     calls.length = 0
     const result = await standing(['臭', '\u{3EC9F}', 'あ'])
-    expect(calls.map(call => call.chars)).toEqual(['臭\u{3EC9F}'])
+    expect(calls.map(call => call.chars)).toEqual(['臭\u{3EC9F}あ'])
     expect(result.has('\u{3EC9F}')).toBe(true)
   })
 
-  it('returns known unchanged when no name is composable', async () => {
+  it('asks for a form whatever its block, CJK Extension J (U+323B0–U+3347F) and beyond', async () => {
+    calls.length = 0
+    const result = await standing(['繃', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}'])
+    expect(calls.map(call => call.chars)).toEqual(['繃\u{323B0}𲴳\u{3347F}\u{33480}'])
+    expect(result.has('𲴳')).toBe(true)
+    expect(result.has('\u{323B0}')).toBe(true)
+    expect(result.has('\u{3347F}')).toBe(true)
+    expect(result.has('\u{33480}')).toBe(true)
+  })
+
+  it('returns known unchanged when no name is a form', async () => {
     calls.length = 0
     const initial = new Map([['a', { id: '1', label: 'a', by: null, others: [], part: null }]])
-    const result = await standing(['あ', 'カ'], initial)
+    const result = await standing(['ab', '', ' '], initial)
     expect(calls).toHaveLength(0)
     expect(result).toBe(initial)
   })
@@ -163,10 +174,119 @@ describe('customStructure', () => {
     expect(b).toEqual(a)
   })
 
+  it('accepts ASCII IDS operator aliases such as lr and tb', async () => {
+    const aliased = await customStructure('lr木𡗗')
+    const direct = await customStructure('⿰木𡗗')
+    expect(aliased).toEqual(direct)
+  })
+
   it('rejects non-IDS, malformed, approximate, and subtracting sequences', async () => {
     expect(await customStructure('峰')).toEqual({ problem: 'invalid' })
     expect(await customStructure('⿰木')).toEqual({ problem: 'invalid' })
     expect(await customStructure('〾⿻一乚')).toEqual({ problem: 'unstructured' })
     expect(await customStructure('㇯鸟丶')).toEqual({ problem: 'unstructured' })
+  })
+})
+
+describe('groupsFromStanding', () => {
+  it('rebuilds structure groups with claimed and folded metadata in char order', () => {
+    const known = new Map([
+      ['器', { id: 'st:a', label: '⿳吅犬吅', by: null, others: [], part: null }],
+      ['噐', { id: 'st:b', label: '⿳吅工吅', by: ['u1'], others: [], part: null }],
+      ['𽓻', { id: 'st:a', label: '⿳吅犬吅', by: ['u1'], others: [], part: { id: 'st:p', label: '⿳吅大吅', by: ['u1'] } }],
+    ])
+    expect(groupsFromStanding(known, ['器', '噐', '𽓻', '無'])).toEqual([
+      {
+        id: 'st:a',
+        label: '⿳吅犬吅',
+        chars: ['器', '𽓻'],
+        claimed: { '𽓻': ['u1'] },
+        folded: [{ id: 'st:p', label: '⿳吅大吅', by: ['u1'], chars: ['𽓻'] }],
+      },
+      {
+        id: 'st:b',
+        label: '⿳吅工吅',
+        chars: ['噐'],
+        claimed: { '噐': ['u1'] },
+      },
+    ])
+  })
+
+  it('orders groups by explicit orderedIds while preserving remaining groups', () => {
+    const known = new Map([
+      ['器', { id: 'st:a', label: '⿳吅犬吅', by: null, others: [], part: null }],
+      ['噐', { id: 'st:b', label: '⿳吅工吅', by: null, others: [], part: null }],
+      ['氣', { id: 'st:c', label: '气米', by: null, others: [], part: null }],
+    ])
+    expect(groupsFromStanding(known, ['器', '噐', '氣'], ['st:c', 'st:a']).map(g => g.id)).toEqual(['st:c', 'st:a', 'st:b'])
+  })
+
+  it('preserves multi-layer nested parent links and intermediate folders', () => {
+    const known = new Map([
+      ['所', { id: 'st:a', label: '⿰戶斤', by: null, others: [], part: null }],
+      ['盯', { id: 'st:a', label: '⿰戶斤', by: ['u1'], others: [], part: { id: 'st:c', label: '⿱一盯', by: ['u1'], parent: 'st:b' } }],
+    ])
+    known.folds = [
+      { id: 'st:b', label: '⿱一昕', head: 'st:a', root: 'st:a', rootLabel: '⿰戶斤', by: ['u1'] },
+      { id: 'st:c', label: '⿱一盯', head: 'st:b', root: 'st:a', rootLabel: '⿰戶斤', by: ['u1'] },
+    ]
+    const groups = groupsFromStanding(known, ['所', '盯'])
+    expect(groups).toEqual([{
+      id: 'st:a',
+      label: '⿰戶斤',
+      chars: ['所', '盯'],
+      claimed: { '盯': ['u1'] },
+      folded: [
+        { id: 'st:b', label: '⿱一昕', by: ['u1'], chars: [] },
+        { id: 'st:c', label: '⿱一盯', by: ['u1'], chars: ['盯'], parent: 'st:b' },
+      ],
+    }])
+    expect(layouts(groups[0])).toEqual({
+      own: ['所'],
+      folded: [{
+        id: 'st:b',
+        label: '⿱一昕',
+        by: ['u1'],
+        chars: [],
+        children: [{ id: 'st:c', label: '⿱一盯', by: ['u1'], chars: ['盯'], parent: 'st:b' }],
+      }],
+    })
+  })
+})
+
+describe('formLinkGroups', () => {
+  it('groups transitively linked forms while keeping unlinked forms standalone', () => {
+    const list = [{ char: 'a' }, { char: 'b' }, { char: 'c' }, { char: 'd' }]
+    const groups = formLinkGroups(list, [{ a: 'a', b: 'c' }, { a: 'c', b: 'd' }])
+    expect(groups.map(g => g.kind === 'group' ? g.forms.map(f => f.char) : g.form.char)).toEqual([
+      ['a', 'c', 'd'],
+      'b',
+    ])
+  })
+})
+
+describe('arrangeFormsOfCard', () => {
+  it('produces canonical grapheme head and deduplicated arrangeable forms including extras', () => {
+    const card = {
+      char: '説',
+      code_point: 'U+8AAC',
+      grapheme: { char: '説', code_point: 'U+8AAC', members: [{ char: '説', code_point: 'U+8AAC' }, { char: '說', code_point: 'U+8AAA' }] },
+      variants: { items: [], related: [{ char: '税', code_point: 'U+7A0E' }], forms: [{ char: '⿰言兌', form: 'fm:1' }] },
+    }
+    const board = arrangeFormsOfCard(card, ['⿰訁⿱八𠃔', '說'])
+    expect(board.grapheme).toBe('説')
+    expect(board.forms.map(f => f.char)).toEqual(['説', '說', '⿰言兌', '税', '⿰訁⿱八𠃔'])
+  })
+
+  it("keeps a bar chip's regions, language and character, and leaves off what the bar sets apart", () => {
+    const card = {
+      char: '説',
+      code_point: 'U+8AAC',
+      grapheme: { char: '説', code_point: 'U+8AAC', members: [{ char: '説', code_point: 'U+8AAC' }] },
+      variants: { items: [], related: [], forms: [{ char: '⿰言兌', form: 'fm:1' }, { char: '⿰訁兌', form: 'fm:2' }] },
+    }
+    const shape = { char: '⿰訁兑', script: '', lang: 'zh-Hans', regions: ['G'], of: '説', code_point: null }
+    const board = arrangeFormsOfCard(card, [shape, '説'], { apart: ['⿰訁兌'] })
+    expect(board.forms).toEqual([{ char: '説' }, { char: '⿰言兌' }, { char: '⿰訁兑', lang: 'zh-Hans', regions: ['G'], of: '説' }])
   })
 })

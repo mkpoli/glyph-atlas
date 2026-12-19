@@ -1,4 +1,5 @@
 id: guangyun-zecuntang
+corpus: guangyun
 name: 廣韻（澤存堂本）字頭表（nk2028 tshet-uinh-data）
 publisher: nk2028
 kind: transcription-corpus
@@ -25,6 +26,7 @@ copies:
   # leaf whose verso it shows on the right (leaf = number - offset). `comb`: the scan is flat, so its columns
   # are found as one evenly spaced row.
   - id: photographs
+    lineage: zecuntang
     of: 韻典網照片
     title: 廣韻 五卷（張氏澤存堂刊本）
     kind: directory
@@ -45,6 +47,7 @@ copies:
       - {volume: "4", label: 去聲卷第四, files: volume4, offset: 4}
       - {volume: "5", label: 入聲卷第五, files: volume5, offset: 3}
   - id: ioc
+    lineage: zecuntang
     of: 東京大學藏
     title: 廣韻 五卷 康熙四十三年序張氏澤存堂刊本（倉石文庫）
     kind: commons-pdf
@@ -109,6 +112,7 @@ copies:
       - {volume: "4", label: 去聲卷第四, pid: "2545275", url: "https://dl.ndl.go.jp/pid/2545275", offset: 3}
       - {volume: "5", label: 入聲卷第五, pid: "2545276", url: "https://dl.ndl.go.jp/pid/2545276", offset: 3}
   - id: jusong
+    lineage: jusong-1169
     of: 上海圖書館藏
     printing: 宋乾道五年刻本
     title: 鉅宋廣韻 五卷 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印）
@@ -138,6 +142,7 @@ copies:
       - {volume: "3", label: 上聲卷第三}
       - volume: "4"
         label: 去聲卷第四
+        lineage: null
         printing: 元刻配補本
         title: 鉅宋廣韻 卷四（元刻配補本，上海圖書館藏・中華再造善本影印）
         dating:
@@ -148,6 +153,7 @@ copies:
             evidence: 上海圖書館藏宋乾道五年刻本鉅宋廣韻原闕卷四，以元刻本配補
       - {volume: "5", label: 入聲卷第五}
   - id: naj
+    lineage: jusong-1169
     of: 國立公文書館（內閣文庫）藏
     printing: 宋乾道五年刻本
     title: 鉅宋廣韻 五卷 宋乾道五年（1169）建寧府黃三八郎刻本（內閣文庫藏完本）
@@ -183,9 +189,9 @@ copies:
       - {volume: "4", label: 去聲卷第四}
       - {volume: "5", label: 入聲卷第五}
   - id: chongxiu
-    of: Wikimedia Commons 影印本
-    printing: 大宋重修廣韻（古逸叢書覆宋本，五卷）
-    title: 大宋重修廣韻（覆宋本，五卷）
+    of: 四庫全書本
+    printing: 大宋重修廣韻（四庫全書本，五卷）
+    title: 大宋重修廣韻（四庫全書本，五卷）
     kind: commons-pdf
     files:
       - 重修廣韻卷一.pdf
@@ -238,6 +244,34 @@ copies:
       - {volume: "3", label: 上聲卷第三}
       - {volume: "4", label: 去聲卷第四}
       - {volume: "5", label: 入聲卷第五}
+  - id: shaoxing
+    of: 中國國家圖書館藏
+    printing: 宋紹興年間刻本（存卷一、二、四）
+    title: 大宋重修廣韻 五卷（存卷一、二、四，宋紹興年間刻本，中國國家圖書館藏）
+    kind: local-images
+    url_prefix: https://guji.nlc.cn/local/11277
+    repository: https://guji.nlc.cn/
+    holder: 中國國家圖書館
+    shelfmark: "11277"
+    attribution: 中國國家圖書館藏宋紹興年間（1131–1162）刻本《大宋重修廣韻》（存卷一、二、四，索書號 11277，中華古籍資源庫）
+    licence: PD
+    licence_evidence: https://guji.nlc.cn/
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.3
+    pitch: [95, 165]
+    heads: [1.4, 1.6, 1.8, 2.0, 2.2]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 宋紹興年間刻本
+        start: 1131
+        end: 1162
+        kind: publication
+        evidence: 中國國家圖書館中華古籍資源庫著錄（索書號 11277，宋紹興刻本，存卷一、二、四）
+    volumes:
+      - {volume: "1", label: 上平聲卷第一}
+      - {volume: "2", label: 下平聲卷第二}
+      - {volume: "4", label: 去聲卷第四}
 dating:
   - literal: 大中祥符元年六月五日勅
     start: 1008
@@ -254,3 +288,4 @@ notes:
   - "The NDL Song print (大宋重修廣韻 5卷, WA35-3, pids 2545272–2545276, PDM) is photographed flat under glass at 6649×5666 px an opening with a colour-bar ruler and library label in the bottom 13% (`bottom_cut: 0.87`). All five volumes share the 澤存堂本 leaf and column layout at `offset: 3` (checked on frames 10 and 30 of each volume, 2026-11-29). The manifest states Publication Date `宋刊` (recorded as 1008–1279 publication alongside the 1008 composition date). Labels come from nk2028's 澤存堂本 table; the Song print may show a graphic variant of a table headword. On a 72-crop stratified sample across all five volumes (2026-11-30), 67 of 72 were right overall and 31 of 32 in reader-anchored columns (4 of 5 errors were in unanchored columns), so `anchored: true` is set (3,798 headwords kept)."
   - "The Shanghai Library 1169 Song print (鉅宋廣韻 五卷, 乾道五年建寧府黃三八郎刻本, ZHSY000074, 222 pages) has different pagination from the 澤存堂本 and is aligned as an ordered headword stream (`scripts/cut_stream_headwords.py`). Volume 4 (去聲) of this copy is historically missing and replaced by a worn Yuan woodblock print (`元刻配補本`, dated 1271–1368 rather than 1169); volume 3 leaf 18 is manuscript-supplied. Across 222 pages (2026-12-01), 266 of 434 half-leaves matched and 7,121 headwords were kept (1,866/1,753/1,469/5/2,028 across volumes 1–5; the worn Yuan replacement blocks in volume 4 are largely filtered out by the tape-cost gate). On a 36-crop stratified sample across all five volumes (including all 5 volume-4 crops), 36 of 36 were right by eye."
   - "The National Archives of Japan (内閣文庫) complete 1169 Song print (鉅宋廣韻 五卷, 重003-0003, IIIF manifests 2324015/2324017/2324016/2324019/2324018, 215 full-colour 3000×2300 px openings) retains the original 1169 Song carving across all five volumes including volume 4. Across 215 openings (2026-12-02), 337 of 430 half-leaves matched and 11,241 headwords were kept (2,179/1,915/2,242/2,360/2,545 across volumes 1–5). On a 36-crop stratified sample across all five volumes, 36 of 36 were right by eye."
+  - "The National Library of China Song Shaoxing print (大宋重修廣韻 五卷 存卷一、二、四, 宋紹興年間 1131–1162 刻本, 索書號 11277, 380 portrait half-leaves at 2765×4784 px from 中華古籍資源庫) was aligned as an ordered headword stream (`scripts/cut_stream_headwords.py --reader guangyun`, 2026-12-10): 317 of 380 half-leaves matched (60 frontmatter/cover `no grid`, 3 `no anchor chain`), keeping 14,761 units across 347 pages (10,501 labelled: 3,788/3,394/3,319 across volumes 1, 2, 4; plus 221 backfilled and 4,039 unpaired candidates)."

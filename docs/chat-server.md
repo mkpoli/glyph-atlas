@@ -42,11 +42,12 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `mautrix-telegram` | Telegram bridge | `/var/lib/mautrix-telegram` |
 | `heisenbridge` | IRC bridge to Libera.Chat | `/var/lib/heisenbridge` (Python venv, registration); its state lives in Matrix account data |
 | `qq-bridge` | QQ bridge: the official QQ bot, one group | `/var/lib/qq-bridge` (config, registration, state); program in `/opt/qq-bridge` (source, venv) |
-| `ids-bot` | Renders each description as an IDS Workshop image card | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json` |
+| `ids-bot` | Renders each description as an IDS Workshop image card, captioned with the encoded character and RCC records it names | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json`, BabelStone IDS index in `/var/lib/ids-bot/ids.sqlite3` (downloaded, renewed monthly) |
 | `fish-bot` | 大肥魚, the community's chat character; files an issue when asked | `/opt/fish-bot/fish_bot.py`; config and secrets in `/etc/fish-bot`, database in `/var/lib/fish-bot` |
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
-| `chat-backup.timer` | Nightly backup | `/usr/local/sbin/chat-backup` |
+| `chat-backup.timer` | Nightly backup, then removal of old archived uploads | `/usr/local/sbin/chat-backup`, `/usr/local/sbin/chat-media-prune`; progress in `/var/lib/chat-backup` |
+| `chat-disk-alert.timer` | Tells 收件 · Inbox when free disk space falls below 3 GB, checked every 15 minutes | `/usr/local/sbin/chat-disk-alert`; program and units in `apps/chat/server/` |
 
 The bridges and the two bots declare `Requires=continuwuity.service`: stopping the homeserver stops
 them, and starting it does not start them. Start all seven together:
@@ -87,39 +88,60 @@ account.
 
 ## Backups
 
-Every night at 04:30 JST `chat-backup` stops the homeserver for about ten seconds to copy its
-database, copies the bridges' SQLite databases online, adds the configuration of every service, and
-uploads one archive to the R2 bucket `glyph-atlas-chat-backup`:
+Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to snapshot its data,
+copies the bridges' SQLite databases online, adds the configuration of every service, and uploads to
+the R2 bucket `glyph-atlas-chat-backup` in 1 GB parts:
 
-- `daily/chat-<time>.tar.zst.age`, deleted by the bucket after 30 days;
-- `monthly/…`, the backup of the 1st of each month, kept a year.
+- `daily/chat-<time>.tar.zst.age/`: the databases and configuration, without uploaded files. The
+  bucket deletes it after 30 days.
+- `monthly/…`: the same archive on the 1st of each month, kept a year.
+- `media/media-<time>.tar.age/`: the files uploaded since the run before. Each upload is archived
+  once and the bucket keeps these archives. `files.txt` in the folder lists the file names it holds.
 
-Each archive is about 16 MB. It is encrypted with `age` to the public key in
+Every folder ends with a `complete` file; a folder without one is a run that was cut off. The scripts
+are in `apps/chat/server/` in this repository and installed in `/usr/local/sbin/`. The snapshot is
+hard links beside the homeserver's data and an archive passes through the disk one part at a time,
+so a run needs about 1 GB free. Archives are encrypted with `age` to the public key in
 `/etc/chat-backup.recipient`; **the private key is only in `backup-age-key.txt`** on the maintainer's
 machine (keep a second copy in a password manager). Neither the server nor R2 can read a backup.
 The server's R2 key (`/etc/chat-backup.env`, copy in `chat-backup.env`) can reach this bucket only.
 
 Stopping the homeserver also stops every service that requires it (the bridges and the bots), and
 the script starts them again by name, in its `trap` and after the copy. A new service of that kind
-goes into both `systemctl start` lines of `/usr/local/sbin/chat-backup`, or it stays down after the
-first night.
+goes into the `services` list of the script, or it stays down after the first night.
 
 A failed run posts a notice to the private room 收件 · Inbox. To run one by hand:
 `systemctl start chat-backup`.
 
+### Old uploads
+
+After the media archive, `chat-media-prune` removes an upload from the server when it is archived,
+older than 30 days, and unread for 30 days. It first reads every upload that room state points at
+(avatars, emote packs) through the homeserver, so those stay. A removed upload shows as missing in
+Matrix; QQ and Discord keep their own copies. The homeserver keeps its record of the upload, so
+putting the file back restores it: find the archive whose `files.txt` names it, then
+
+```sh
+rclone copy r2:glyph-atlas-chat-backup/media/<name> ./media-archive
+cat media-archive/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | tar -xf - <file>
+scp <file> root@glyphatlas-matrix:/var/lib/continuwuity/db/media/   # then chown continuwuity:
+```
+
 ### Restoring
 
 ```sh
-rclone copyto r2:glyph-atlas-chat-backup/daily/<file> ./backup.age
-age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt backup.age | zstd -dc | tar -xf -
+rclone copy r2:glyph-atlas-chat-backup/daily/<name> ./backup
+cat backup/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | zstd -dc | tar -xf -
 ```
 
 The archive holds `data/continuwuity-db` (the homeserver database), `data/mautrix-*` (bridge
 databases and configs), `data/heisenbridge/registration.yaml`, `data/qq-bridge` (the QQ bridge's
 config, registration and state), `opt/qq-bridge/src` (the QQ bridge's program), and `etc/`
-(homeserver, tunnel, systemd units). On a fresh server: install the same software versions, put the
-files back in the places listed under *What runs*, start `continuwuity`, then the bridges, then
-`cloudflared`. The tunnel's credential file brings `matrix.glyphatlas.org` back without touching DNS.
+(homeserver, tunnel, systemd units). Uploaded files come from the media archives: extract every
+`media/*` folder the same way, without `zstd`, into `data/continuwuity-db/media`. On a fresh server:
+install the same software versions, put the files back in the places listed under *What runs*, start
+`continuwuity`, then the bridges, then `cloudflared`. The tunnel's credential file brings
+`matrix.glyphatlas.org` back without touching DNS.
 
 ## Updating
 
@@ -159,8 +181,9 @@ in use, apart from 管理 · Admin and 收件 · Inbox; see *QQ* below. To add a
 
 The QQ group [字形大图谱｜Glyph Atlas](https://qm.qq.com/q/bKrGelyYIE) is one chat, so the bridge
 mirrors the public rooms in use — 歡迎 · Welcome, English, 中文, 日本語, 한국어, Tiếng Việt, 奇字 ·
-Curiosities, 詢問 · Questions, 聯絡 · Feedback, 開發 · Dev, 談話 · Chatting, 投稾 · Posts, 事務 · Affairs and
-IDS Workshop — prefixing each text message with its room (`[日本語] name: …`). A message written in QQ
+Curiosities, 詢問 · Questions, 聯絡 · Feedback, 開發 · Dev, 談話 · Chatting, 投稾 · Posts, 事務 · Affairs,
+IDS Workshop, 党項 · Tangut, 女真 · Jurchen, 契丹 · Khitan, 漢字 · Sinograph, 字形大圖譜 · Atlas,
+珍字集覽 · Compendium, 古文字 · Paleography and 誤寫 · Writing Fails — prefixing each text message with its room (`[日本語] name: …`). A message written in QQ
 is posted to `#zh:glyphatlas.org`. 管理 · Admin and 收件 · Inbox stay out of QQ.
 
 The bridge is the QQ app `Glyph Atlas Matrix` (app id in `qq-appid`, secret in `qq-app-secret`) and
@@ -527,6 +550,12 @@ Fill them:
   **Metadata: read-only**. No other repository or permission is needed: the same token reads the
   public repositories for lookups. Without this file the bot still chats and looks up the web, but it
   neither files nor reads GitHub.
+- `library.env` — optional Cloudflare Access service token (`CF_ACCESS_CLIENT_ID` and
+  `CF_ACCESS_CLIENT_SECRET`, same `KEY=VALUE` format as `~/.config/philology-library/agent.env`),
+  named in `[library]` with `endpoint = "https://library.mkpo.li/mcp"`. Grants read-only MCP access
+  (`lib_search_library`, `lib_get_record`, `lib_read_page`, `lib_list_categories`) and intercepts
+  `library.mkpo.li` links passed to `read_page`. Permissions follow the service token's account in
+  the library's admin panel.
 
 On Discord she has a bot of her own, the private Discord application 大肥魚 (ID 1573231606041411648)
 with the Server Members and Message Content intents, added to the Glyph Atlas server. Her Matrix

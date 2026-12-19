@@ -6,9 +6,10 @@
 import { bookCounts } from '../atlas3Answers';
 import { exportBook, type ExportFormat } from '../bookExport';
 import { Problem } from '../busy';
-import { corpusBookPages, corpusPageIndex } from '../corpusPages';
+import { corpusBookPages, corpusPageIndex, mixedCounts } from '../corpusPages';
 import { integer, text } from '../input';
 import { axisOf } from '../dating';
+import { countManualCropsForBook } from './pageCrops';
 
 type Json = Record<string, any>;
 type BookRow = { id: number; key: string; title: string | null };
@@ -18,7 +19,8 @@ type DateRow = { book: number; axis: 'witness' | 'composed' } & Json;
 
 /** A book as the list and the page view show it. A field the publication does not hold is null. */
 export function bookItem(row: BookRow, pageCount: number, boxCount: number, dating: Json, hasPages = true): Json {
-  return { id: row.key, title: row.title, shelfmark: null, genre: [], production: null,
+  return { id: row.key, title: row.title, shelfmark: null, genre: [], tags: [], production: null,
+    style: null, styles: [],
     holder: null, attribution: null, licence: null, rights_url: null,
     dating, cover_url: null, page_count: pageCount, box_count: boxCount, has_pages: hasPages };
 }
@@ -30,7 +32,7 @@ export function pageSeq(key: string): number | null {
 }
 
 // A script written without spaces: a word in it is found anywhere inside a field.
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Tangut}\u{3D000}-\u{3FC3F}]/u;
+const UNSPACED = /[\p{Script=Han}\u{323B0}-\u{3347F}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Tangut}\u{3D000}-\u{3FC3F}]/u;
 const LETTER = /[\p{L}\p{N}\p{M}]/u;
 
 /** Whether `word` opens one of `text`'s words, with accented Latin letters counting as letters. */
@@ -116,10 +118,14 @@ async function withCorpusPages(env: Env, catalog: Json[], ctx?: ExecutionContext
   });
 }
 
+// #2235: keep the scans and cuts intact while the volume attribution is disputed.
+const withdrawn = (key: string) => key === 'longkan-nlk' || key.startsWith('longkan-nlk:');
+
 async function index(env: Env, ctx?: ExecutionContext): Promise<Index> {
   const { pub, books, catalog } = await bookCounts(env);
   if (held?.pub === pub) return held.value;
   const built = catalog ? { pub, books: await withCorpusPages(env, catalog, ctx) } : await build(env, pub, books, ctx);
+  built.books = built.books.filter(book => !withdrawn(book.id));
   held = { pub, value: built };
   return built;
 }
@@ -134,31 +140,40 @@ function list(books: Json[], params: URLSearchParams): Json {
   return { query: query || null, total: found.length, limit, offset, books: found.slice(offset, offset + limit) };
 }
 
-async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Json> {
+async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Response> {
   const book = await env.ATLAS.prepare('SELECT id,key,title FROM books WHERE key=?').bind(key).first<BookRow>();
   if (!book) throw new Problem(404, `No book ${key}.`);
-  const [pages, counts, dates] = await env.ATLAS.batch([
-    env.ATLAS.prepare("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
-    env.ATLAS.prepare('SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page').bind(book.id),
-    env.ATLAS.prepare(`SELECT axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
-      FROM book_dates WHERE book=?`).bind(book.id),
+  const [[pages, counts, dates], manualByPage] = await Promise.all([
+    env.ATLAS.batch([
+      env.ATLAS.prepare("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
+      env.ATLAS.prepare('SELECT id/16777216 AS page,count(*) AS n FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 GROUP BY page').bind(book.id),
+      env.ATLAS.prepare(`SELECT axis,kind,start,end,precision,qualifier,uncertain,text,label,status,calendar,conversion,source
+        FROM book_dates WHERE book=?`).bind(book.id),
+    ]),
+    countManualCropsForBook(env, book.key),
   ]);
   const units = new Map((counts.results as { page: number; n: number }[]).map(row => [row.page, row.n]));
+  let manualTotal = 0;
+  for (const n of manualByPage.values()) manualTotal += n;
   const dating: Json = {};
   for (const row of dates.results as DateRow[]) dating[row.axis] = axisOf(row);
-  const ordered = (pages.results as PageRow[]).map(row => ({ row, seq: pageSeq(row.key) }))
+  const scans = pages.results as PageRow[];
+  const physical = new Set(scans.map(row => row.id));
+  const extra = scans.length && [...units.keys()].some(pid => !physical.has(pid)) ? await mixedCounts(env, key, book.id, ctx) : undefined;
+  const ordered = scans.map(row => ({ row, seq: pageSeq(row.key) }))
     .sort((a, b) => (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || a.row.id - b.row.id)
-    .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position, units: units.get(row.id) ?? 0,
+    .map(({ row, seq }, position) => ({ id: row.key, seq: seq ?? position,
+      units: (units.get(row.id) ?? 0) + (extra?.counts.get(row.key) ?? 0) + (manualByPage.get(row.key) ?? 0),
       width: null, height: null, thumb_url: null }));
-  const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0);
+  const boxCount = (counts.results as { page: number; n: number }[]).reduce((sum, row) => sum + row.n, 0) + manualTotal;
   if (!ordered.length) {
     const corpus = await corpusBookPages(env, book.key, ctx);
     if (corpus?.pages.length) {
       const corpusPages = corpus.pages.map((p, position) => ({
-        id: p.id, seq: p.seq ?? position, units: p.units.length,
+        id: p.id, seq: p.seq ?? position, units: p.units.length + (manualByPage.get(p.id) ?? 0),
         width: p.width ?? null, height: p.height ?? null, thumb_url: null,
       }));
-      return {
+      return json({
         ...bookItem(book, corpusPages.length, boxCount, dating, true),
         holder: corpus.holder ?? null,
         shelfmark: corpus.shelfmark ?? null,
@@ -167,10 +182,12 @@ async function detail(env: Env, key: string, ctx?: ExecutionContext): Promise<Js
         licence: corpus.licence ?? null,
         rights_url: corpus.rights_url ?? null,
         pages: corpusPages,
-      };
+      });
     }
   }
-  return { ...bookItem(book, ordered.length, boxCount, dating, ordered.length > 0), pages: ordered };
+  const response = json({ ...bookItem(book, ordered.length, boxCount, dating, ordered.length > 0), pages: ordered });
+  if (extra && !extra.complete) response.headers.set('cache-control', 'no-store');
+  return response;
 }
 
 const json = (value: unknown, status = 200) => Response.json(value, { status,
@@ -193,11 +210,11 @@ export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Pr
   if (rest.endsWith('/export')) {
     let key: string;
     try { key = decodeURIComponent(rest.slice(0, -'/export'.length)); } catch { throw new Problem(404, 'No such book.'); }
-    if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
+    if (!key || key.includes('/') || withdrawn(key)) throw new Problem(404, 'No such book.');
     return exportBook(env, url, key, parseExportFormat(url.searchParams.get('format')), ctx);
   }
   let key: string;
   try { key = decodeURIComponent(rest); } catch { throw new Problem(404, 'No such book.'); }
-  if (!key || key.includes('/')) throw new Problem(404, 'No such book.');
-  return json(await detail(env, key, ctx));
+  if (!key || key.includes('/') || withdrawn(key)) throw new Problem(404, 'No such book.');
+  return detail(env, key, ctx);
 }

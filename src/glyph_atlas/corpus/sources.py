@@ -130,6 +130,11 @@ UNIT_ID_PREFIXES = {
     "ws:": "wikisource",
     "hng:": "hng",
     "hng-kiridashi:": "hng-kiridashi",
+    "daijiten:": "daijiten",
+    "rare-compendium:": "rare-compendium",
+    "irg-ws2024:": "irg-ws2024",
+    "irg-ws-archive:": "irg-ws-archive",
+    "nijl-kokusho:": "nijl-kokusho",
     "gl:": "glossary-headwords",
     "krm:": "hdic-krm",
     "eo:": "nogeoldae-eonhae",
@@ -143,11 +148,13 @@ UNIT_ID_PREFIXES = {
     "gy-naj:": "guangyun-naj",
     "gy-chongxiu:": "guangyun-chongxiu",
     "gy-siku:": "guangyun-siku",
+    "gy-shaoxing:": "guangyun-shaoxing",
     "lk-song:": "longkan-song",
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
     "lk-shanghai:": "longkan-shanghai",
+    "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
     "yp-ming:": "yupian-ming",
     "yp-shoryobu:": "yupian-shoryobu",
@@ -156,6 +163,7 @@ UNIT_ID_PREFIXES = {
     "yp-ncl-silijian:": "yupian-ncl-silijian",
     "yp-ncl-jindetang:": "yupian-ncl-jindetang",
     "yp-ncl-yuansha:": "yupian-ncl-yuansha",
+    "yp-quanbu:": "yupian-quanbu",
     "jy-song:": "jiyun-song",
     "lp-zhsy:": "leipian-zhsy",
     "wyjy-yuan:": "wuyin-jiyun-yuan",
@@ -169,10 +177,12 @@ UNIT_ID_PREFIXES = {
     "wyjy-jin:": "wuyin-jiyun-jin",
     "wyjy-ncl-ming:": "wuyin-jiyun-ncl-ming",
     "wyjy-kaiyuan:": "wuyin-jiyun-kaiyuan",
+    "wyjy-npm-chenghua:": "wuyin-jiyun-npm-chenghua",
     "lp-qing:": "leipian-qing",
     "lp-guangxu:": "leipian-guangxu",
     "lp-naj:": "leipian-naj",
     "lp-shanghai:": "leipian-shanghai",
+    "lp-npm:": "leipian-npm",
     "hwzy-commons:": "hongwu-zhengyun-commons",
     "wjwz-wul:": "wujing-wenzi-wul",
     "jjzy-wul:": "jiujing-ziyang-wul",
@@ -197,10 +207,21 @@ UNIT_ID_PREFIXES = {
     "qyws-gugong:": "qieyun-wangsan-gugong",
     "dnqatv:": "dainam-quac-am-tu-vi",
     "yp-jin:": "yupian-jin",
+    "yp-jin-nlc:": "yupian-jin-nlc",
+    "yp-jin-nlc:": "yupian-jin-nlc",
     "ph-zhiyuan:": "pianhai-zhiyuan",
     "ph-taihe:": "pianhai-taihe",
     "ph-chenghua:": "pianhai-chenghua",
+    "ph-npm-jin:": "pianhai-npm-jin",
+    "ph-npm-chenghua:": "pianhai-npm-chenghua",
+    "ph-zinbun-zhengde:": "pianhai-zinbun-zhengde",
     "yayu-naj:": "yayu-zilanguan",
+    "daio-ku:": "daio-kokushi-goroku",
+    "hs-gzl:": "hanshu-guzilei",
+    "nom-ocr:": "nom-ocr-data",
+    "og:": "open-guji",
+    "ad-cc:": "ancientdoc-chuci",
+    "ad-yj:": "ancientdoc-yijia",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -221,6 +242,11 @@ ID_FAMILIES = {
     "hilab": "hilab",
     "hng": "hng",
     "hng-kiridashi": "hng-kiridashi",
+    "daijiten": "daijiten",
+    "rare-compendium": "rare-compendium",
+    "irg-ws2024": "irg-ws2024",
+    "irg-ws-archive": "irg-ws-archive",
+    "nijl-kokusho": "nijl-kokusho",
     "glossary-headwords": "glossary-headwords",
     "hdic-krm": "hdic-krm",
     "hdic-ktb": "hdic-ktb",
@@ -232,11 +258,13 @@ ID_FAMILIES = {
     "guangyun-naj": "guangyun-naj",
     "guangyun-chongxiu": "guangyun-chongxiu",
     "guangyun-siku": "guangyun-siku",
+    "guangyun-shaoxing": "guangyun-shaoxing",
     "longkan-song": "longkan-song",
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
     "longkan-shanghai": "longkan-shanghai",
+    "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
     "yupian-ming": "yupian-ming",
     "yupian-shoryobu": "yupian-shoryobu",
@@ -245,6 +273,7 @@ ID_FAMILIES = {
     "yupian-ncl-silijian": "yupian-ncl-silijian",
     "yupian-ncl-jindetang": "yupian-ncl-jindetang",
     "yupian-ncl-yuansha": "yupian-ncl-yuansha",
+    "yupian-quanbu": "yupian-quanbu",
     "jiyun-song": "jiyun-song",
     "leipian-zhsy": "leipian-zhsy",
     "wuyin-jiyun-yuan": "wuyin-jiyun-yuan",
@@ -258,10 +287,12 @@ ID_FAMILIES = {
     "wuyin-jiyun-jin": "wuyin-jiyun-jin",
     "wuyin-jiyun-ncl-ming": "wuyin-jiyun-ncl-ming",
     "wuyin-jiyun-kaiyuan": "wuyin-jiyun-kaiyuan",
+    "wuyin-jiyun-npm-chenghua": "wuyin-jiyun-npm-chenghua",
     "leipian-qing": "leipian-qing",
     "leipian-guangxu": "leipian-guangxu",
     "leipian-naj": "leipian-naj",
     "leipian-shanghai": "leipian-shanghai",
+    "leipian-npm": "leipian-npm",
     "hongwu-zhengyun-commons": "hongwu-zhengyun-commons",
     "wujing-wenzi-wul": "wujing-wenzi-wul",
     "jiujing-ziyang-wul": "jiujing-ziyang-wul",
@@ -286,10 +317,21 @@ ID_FAMILIES = {
     "qieyun-wangsan-gugong": "qieyun-wangsan-gugong",
     "dainam-quac-am-tu-vi": "dainam-quac-am-tu-vi",
     "yupian-jin": "yupian-jin",
+    "yupian-jin-nlc": "yupian-jin-nlc",
+    "yupian-jin-nlc": "yupian-jin-nlc",
     "pianhai-zhiyuan": "pianhai-zhiyuan",
     "pianhai-taihe": "pianhai-taihe",
     "pianhai-chenghua": "pianhai-chenghua",
+    "pianhai-npm-jin": "pianhai-npm-jin",
+    "pianhai-npm-chenghua": "pianhai-npm-chenghua",
+    "pianhai-zinbun-zhengde": "pianhai-zinbun-zhengde",
     "yayu-zilanguan": "yayu-zilanguan",
+    "daio-kokushi-goroku": "daio-kokushi-goroku",
+    "hanshu-guzilei": "hanshu-guzilei",
+    "nom-ocr-data": "nom-ocr-data",
+    "open-guji": "open-guji",
+    "ancientdoc-chuci": "ancientdoc-chuci",
+    "ancientdoc-yijia": "ancientdoc-yijia",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -340,6 +382,26 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "hng-kiridashi",
         "note": "HNG 切り出しデータ: 10.3k character boxes on Gallica pages of Pelliot chinois 2334 and 2195.",
+    },
+    {
+        "name": "daijiten",
+        "note": "上田万年等編『大字典』（啓成社、1917年）headword glyphs: 14.9k character crops from HNG daijiten-data.",
+    },
+    {
+        "name": "rare-compendium",
+        "note": "珍字集覽（Rare Character Compendium）sighting crops: single-character cuts from rare.glyphatlas.org.",
+    },
+    {
+        "name": "irg-ws2024",
+        "note": "IRG Working Set 2024 evidence crops: single-character cuts from hc.jsecs.org/irg/ws2024/.",
+    },
+    {
+        "name": "irg-ws-archive",
+        "note": "IRG Working Sets 2017 & 2021 archive evidence crops: single-character cuts from hc.jsecs.org/irg/.",
+    },
+    {
+        "name": "nijl-kokusho",
+        "note": "NIJL「日本古典籍体現系オープンデータセット」: NDL古典籍OCR v3 line boxes and Kokusho IIIF page URIs.",
     },
     {
         "name": "glossary-headwords",
@@ -398,14 +460,24 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
+        "name": "guangyun-shaoxing",
+        "note": "大宋重修廣韻（宋紹興年間 1131–1162 刻本，存卷一、二、四，中國國家圖書館藏 11277）headwords aligned against nk2028's "
+                "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
         "name": "longkan-nlk",
-        "note": "新修龍龕手鑑（朝鮮刻本，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
+        "note": "(新修)龍龕手鑑（三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
     },
     {
         "name": "longkan-shanghai",
         "note": "龍龕手鑑（四卷彩繪舊抄本，上海圖書館藏 Shanghai_龍龕手鑑四卷）headwords aligned against qingque-data's 龍龕手鏡 table "
                 "(scripts/cut_table_headwords.py).",
+    },
+    {
+        "name": "longkan-npm",
+        "note": "龍龕手鑑（宋高宗時 1127–1162 浙江刻本，六冊，國立故宮博物院藏 故善001281–001286）headwords aligned against qingque-data's "
+                "龍龕手鏡 table (scripts/cut_stream_headwords.py --reader longkan, keep-all-cuts).",
     },
     {
         "name": "leipian-naj",
@@ -415,6 +487,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "leipian-shanghai",
         "note": "類篇（十五卷，上海圖書館藏 GJ2300758）headwords aligned against Kanseki Repository KR1j0029 "
+                "(scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "leipian-npm",
+        "note": "類篇（景抄宋刊大字本，七冊，國立故宮博物院藏 故善014139–014145）headwords aligned against Kanseki Repository KR1j0029 "
                 "(scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
@@ -456,6 +533,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "yupian-ncl-yuansha",
         "note": "大廣益會玉篇（明宣德十年 1435 圓沙書院覆元泰定二年刊本，三十卷八冊，國家圖書館（臺北）藏 110.2 00969）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-quanbu",
+        "note": "新刊全補切義大字玉篇廣韻（明刊本，三十卷首一卷四冊，書號 よ1128）headwords aligned against the Yuansha-order Yupian TSV "
+                "(scripts/cut_stream_headwords.py --reader yuansha-yupian, keep-all-cuts).",
     },
     {
         "name": "jiyun-song",
@@ -549,7 +631,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-wul",
-        "note": "康熙字典（清道光七年 1827 奉旨重刊本，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（清坊刻本，題道光七年 1827 重刊，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -559,7 +641,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-nlk2",
-        "note": "康熙字典（清刻上欄附篆本，三十九冊，韓國國立中央圖書館藏 CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（文久三年（1863）和刻上欄附篆本，三十九冊，韓國國立中央圖書館藏CNTS-00047969701）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -628,6 +710,39 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "aligned onto NAJ IIIF scans (glyph_atlas.importers.kandian).",
     },
     {
+        "name": "daio-kokushi-goroku",
+        "note": "（圓通）大應國師語錄（應安五年 1372 西京龍翔禪寺刊五山版，京都大學附屬圖書館谷村文庫藏 RB00010892）character crops "
+                "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) aligned onto Kyoto University IIIF scans "
+                "(glyph_atlas.importers.shadowscript).",
+    },
+    {
+        "name": "hanshu-guzilei",
+        "note": "漢書古字類一卷（清光緒二十一年 1895 寶樹堂遺書刊本，中國社會科學院圖書館藏，Wikimedia Commons NCPSSD-70042200）character crops "
+                "from Hellohistory/Shadowscript (CC-BY-4.0, Kandian Guji API) matched 1:1 to 300 DPI Commons PDF pages "
+                "(glyph_atlas.importers.shadowscript).",
+    },
+    {
+        "name": "nom-ocr-data",
+        "note": "越南漢喃古籍OCR語料庫（Aerbote88/nom-ocr-data，CC-BY-4.0，VNPF／越南國家圖書館／哥倫比亞大學圖書館 Digitizing Vietnam）"
+                "13 works of human-corrected Hán-Nôm character crops seeded by Kandianguji and Nôm Na Việt OCR "
+                "(glyph_atlas.importers.nom_ocr_data).",
+    },
+    {
+        "name": "open-guji",
+        "note": "開源古籍逐字書影（open-guji/book-text，CC-BY-SA-4.0）：四庫全書總目、全唐文、文淵閣本四史等十部書的逐字框與定字，"
+                "由 open-guji-cv 從書影切出，校對中的冊為機器定字 (glyph_atlas.importers.open_guji).",
+    },
+    {
+        "name": "ancientdoc-chuci",
+        "note": "AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本：《楚辭集註》《楚辭朱註》《楚辭新註》）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-yijia",
+        "note": "AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《思濟堂方書》《温疫方論》《丹方彙編》《醫門法律》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
         "name": "gunjin-chokuyu",
         "note": "陸海軍人へ勅諭寫（軍人勅諭，明治十五年 1882 一月四日勅諭・大阪鎮臺參謀部御用銅石版所水口臥龍舘石版，個人蔵・zeb寄贈）"
                 "detected and classified on GPU with keep-all-cuts (2,768 cuts: 2,319 labelled, 449 unlabelled).",
@@ -645,6 +760,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "wuyin-jiyun-kaiyuan",
         "note": "改併五音集韻（明萬曆十七年 1589 晉安芝山開元寺刊本，十五卷十冊，國家圖書館（臺北）藏 110.31 01105）headwords "
+                "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "wuyin-jiyun-npm-chenghua",
+        "note": "改併五音集韻（明成化間金臺大隆福寺集資刊本，十五卷五冊，國立故宮博物院藏 故善012377–012381）headwords "
                 "aligned against Kanseki Repository KR1j0064 (scripts/cut_stream_headwords.py, keep-all-cuts).",
     },
     {
@@ -687,9 +807,34 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
     },
     {
+        "name": "pianhai-npm-jin",
+        "note": "泰和五音新改併類聚四聲篇（金崇慶間刊元修補本，十冊，國立故宮博物院藏 故善004077–004086）"
+                "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-npm-chenghua",
+        "note": "改併五音類聚四聲篇（明成化丁亥至庚寅1467–1470金臺大隆福寺集資刊本，五冊，國立故宮博物院藏 故善012372–012376）"
+                "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-zinbun-zhengde",
+        "note": "改併五音類聚四聲篇（明正德十年1515重刊本，京都大學人文科學研究所東方學デジタル圖書館）"
+                "headword boxes drawn by 玄晖allen (篇海两版原书与切框数据, 2026-12-18), labelled where both printings read alike.",
+    },
+    {
         "name": "yupian-jin",
         "note": "新修絫音引證群籍玉篇 headwords on the 金刻本 of the National Library of China (中華再造善本影印, Wikimedia Commons), "
                 "labelled from 青雀古籍's table of the book (scripts/cut_table_headwords.py). A label is the table's headword; the print may show a variant of it.",
+    },
+    {
+        "name": "yupian-jin-nlc",
+        "note": "新修絫音引證群籍玉篇（金刻本，三十卷十二冊，中國國家圖書館藏 11540）headwords aligned against 青雀古籍's "
+                "table of the book (scripts/cut_stream_headwords.py --reader yupian, keep-all-cuts).",
+    },
+    {
+        "name": "yupian-jin-nlc",
+        "note": "新修絫音引證群籍玉篇（金刻本，三十卷十二冊，中國國家圖書館藏 11540）headwords aligned against 青雀古籍's "
+                "table of the book (scripts/cut_stream_headwords.py --reader xinxiu-yupian, keep-all-cuts).",
     },
     {
         "name": "codh-tensho",

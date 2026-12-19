@@ -253,6 +253,10 @@ def test_browse_corpus_and_book_counts_name_characters_by_grapheme(corpus_layout
     books_doc = answer(root, "books.json.gz")
     assert books_doc["books"] == {str(book["book:a"]): [2, 0], str(book["book:b"]): [1, 0],
                                   str(book["codh:b"]): [0, 3], str(book["kor:b"]): [0, 1]}
+    assert books_doc["corpus_states"] == sorted([
+        [book["codh:b"], pending, 1, 3],
+        [book["kor:b"], pending, 1, 1],
+    ])
     catalog_by_id = {item["id"]: item for item in books_doc["catalog"]}
     assert set(catalog_by_id) == {"book:a", "book:b", "codh:b", "kor:b"}
     assert catalog_by_id["book:a"]["box_count"] == 2
@@ -287,7 +291,7 @@ def test_the_homepage_sample_copies_each_record_once_and_shards_it_by_shuffle(co
     assert found[glyph["codh:k1"]][1] == {"id": "codh:k1", "label": "か", "image": "/atlas/media/0.webp", "proxyable": True}
     assert [e[0] for e in answer(root, "gallery/hangul/0.json.gz")["entries"]] == [glyph["kor:h1"]]
     gallery = [names for prefix, names in uploaded if "/gallery/" in prefix]
-    assert sum(len(n) for n in gallery) == 128 + 4 + 1
+    assert sum(len(n) for n in gallery) == 128 + 5 + 1
     assert uploaded[-1] == ("v3/", ["pointer.json"])
     # A second publication reads nothing again: a record's place names it for good.
     reads.clear()

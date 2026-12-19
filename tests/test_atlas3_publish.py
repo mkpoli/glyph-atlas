@@ -7,6 +7,8 @@ import re
 import sqlite3
 import sys
 from pathlib import Path
+from subprocess import CompletedProcess
+from types import SimpleNamespace
 
 import pytest
 
@@ -70,6 +72,18 @@ class FakeD1:
         self.dbs["glyph-atlas-v3"].execute("INSERT INTO imports VALUES(?, 0)", (f"build:{build}",))
         self.dbs["glyph-atlas-v3"].commit()
         self.uploaded = []
+        self.packs = {}
+
+    def list_packs(self, args, **kwargs):
+        """rclone against the bucket's `packs/`: a listing, or a copy of the named packs from a folder."""
+        if args[:2] == ["rclone", "copy"]:
+            assert args[3].endswith("/packs") and "--immutable" in args
+            for name in kwargs["input"].split():
+                self.packs[f"packs/{name}"] = (Path(args[2]) / name).stat().st_size
+                self.sent_packs = getattr(self, "sent_packs", []) + [f"packs/{name}"]
+            return CompletedProcess(args, 0, "", "")
+        assert args[:2] == ["rclone", "lsf"] and args[2].endswith("/packs")
+        return CompletedProcess(args, 0, "".join(f"{Path(name).name} {size}\n" for name, size in self.packs.items()))
 
     def send(self, database, file, stamp):
         db = self.dbs[database]
@@ -122,6 +136,7 @@ def layout(tmp_path, monkeypatch):
     monkeypatch.setattr(publish, "send", remote.send)
     monkeypatch.setattr(publish, "query", remote.query)
     monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     # A publish ends by publishing its answers; test_atlas3_answers.py runs them.
     remote.answered = 0
     monkeypatch.setattr(publish, "answer", lambda: setattr(remote, "answered", remote.answered + 1))
@@ -402,11 +417,12 @@ def test_a_page_bundle_carries_the_whole_record_but_what_the_crop_row_holds(layo
     root, publish, _remote = layout
     row = list(unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "お"))
     data = json.loads(row[-1])
-    data.update(production_evidence=[{"source": "colophon"}], context=True, source_scale=[1, 1], state="pending")
+    data.update(role="gloss", production_evidence=[{"source": "colophon"}], context=True, source_scale=[1, 1], state="pending")
     row[-1] = json.dumps(data)
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [tuple(row)]))
     pid = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))["ex:a1"] // PAGE
     entry = json.loads(gzip.decompress((root / "out" / "pages" / f"{pid}-2.json.gz").read_bytes()))["crops"][0]
+    assert entry["role"] == "gloss"
     assert entry["production_evidence"] == [{"source": "colophon"}] and entry["context"] is True and entry["source_scale"] == [1, 1]
     assert "state" not in entry and "page_id" not in entry and entry["id"] == "ex:a1"
 
@@ -963,6 +979,28 @@ def test_a_change_of_page_facts_alone_moves_the_page_revision(layout, monkeypatc
     assert [c["id"] for c in body["crops"]] == ["ex:b1"]
 
 
+def test_republishing_a_page_with_delta_crops_preserves_existing_page_crops(layout, monkeypatch, tmp_path):
+    root, publish, _ = layout
+    first = page_catalogue(
+        tmp_path / "first.sqlite",
+        [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ")],
+        {"hl:p1": {"id": "hl:p1", "document": "book:a", "title": "Book", "page_number": 1, "crops": ["ex:a1"]}},
+    )
+    run(publish, monkeypatch, first)
+    delta = page_catalogue(
+        tmp_path / "delta.sqlite",
+        [unit("gap:hl:p1:0", "hl:p1", {"x": 20, "y": 0, "w": 10, "h": 10}, "い")],
+        {"hl:p1": {"id": "hl:p1", "document": "book:a", "title": "Book", "page_number": 1, "crops": ["gap:hl:p1:0"]}},
+    )
+    run(publish, monkeypatch, delta)
+    pid, rev = sqlite3.connect(root / "out" / "atlas.sqlite").execute(
+        "SELECT id, rev FROM pages WHERE key='hl:p1'"
+    ).fetchone()
+    body = json.loads(gzip.decompress((root / "out" / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
+    assert body["page"]["crops"] == ["gap:hl:p1:0", "ex:a1"]
+    assert {c["id"] for c in body["crops"]} >= {"ex:a1", "gap:hl:p1:0"}
+
+
 def page_catalogue(path, units, pages):
     """A catalogue of `units` with the facts of `pages` of book:a, {key: facts}."""
     db = sqlite3.connect(catalogue(path, units))
@@ -1200,6 +1238,7 @@ def test_a_publish_stopped_before_its_bundles_reached_r2_is_finished_by_the_next
     with pytest.raises(SystemExit):
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p5", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     run(publish, monkeypatch, catalogue(tmp_path / "other.sqlite", [unit("ex:other", "hl:p6", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     ids = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))
     assert ids["ex:new"] in crops(remote) and ids["ex:other"] in crops(remote)
@@ -2228,6 +2267,7 @@ def test_pack_corpus_images_repacks_external_crops_and_publishes_with_media(monk
     monkeypatch.setattr(publish, "send", remote.send)
     monkeypatch.setattr(publish, "query", remote.query)
     monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
     monkeypatch.setattr(publish, "answer", lambda: None)
     before_crops = remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id")
 
@@ -2271,6 +2311,7 @@ def test_pack_corpus_images_repacks_external_crops_and_publishes_with_media(monk
     assert publish.hosted_media_key(new_hl["context_image"]) in media_rows
     assert new_hl["context_box"] is not None
 
+    remote.packs = {obj: (tmp_path / "repack" / obj).stat().st_size for obj, *_ in media_rows.values()}
     # Publish records.sqlite (with both media and record_places) atomically!
     remote.uploaded.clear()
     remote.prefixes = []
@@ -2302,3 +2343,115 @@ def test_crop_runs_uses_run_second_index_even_for_100_id_batch():
     assert any("INDEX run_second" in line for line in plan), plan
     assert not any("PRIMARY KEY (size=?)" in line or "SCAN runs" in line for line in plan), plan
 
+
+
+def test_crop_roles_only_fill_bound_crops(layout, monkeypatch, tmp_path, capsys):
+    import crop_roles
+
+    root, publish, remote = layout
+    out = root / "out"
+    manifest = tmp_path / "roles.jsonl"
+    target = tmp_path / "planned"
+    row = {"id": "ex:a1", "page": "hl:p1", "box": [0, 0, 10, 10], "cut": 0,
+           "image": media_url("ex:a1"), "role": "headword"}
+    pid = ids(root)["ex:a1"] // PAGE
+
+    def bundle():
+        rev = remote.query("glyph-atlas-v3", f"SELECT rev FROM pages WHERE id={pid}")[0]["rev"]
+        return json.loads(gzip.decompress((out / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
+
+    before = bundle()
+    crops = remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id")
+    for invalid in ({"cut": True}, {"cut": 1}, {"role": "maybe"}, {"image": media_url("ex:a2")},
+                    {"page": "hl:p2"}, {"box": [0, 0, 9, 10]}, {"box": [1, 1, 1, 2]}, {"id": "missing"}, {}):
+        lines = [{**row, **invalid}] if invalid else [row, row]
+        manifest.write_text("\n".join(map(json.dumps, lines)))
+        with pytest.raises(ValueError):
+            crop_roles.prepare(out, manifest, tmp_path, target)
+        assert not target.exists()
+    manifest.write_text(json.dumps(row))
+    assert crop_roles.prepare(out, manifest, tmp_path, target) == (1, 0)
+    catalogue_path = target / "roles.sqlite"
+    with sqlite3.connect(catalogue_path) as db:
+        db.execute("UPDATE crop_roles SET binding=json_set(binding,'$.cut',2)")
+    with pytest.raises(SystemExit, match="stale crop binding"):
+        run(publish, monkeypatch, catalogue_path)
+    with sqlite3.connect(catalogue_path) as db:
+        db.execute("UPDATE crop_roles SET binding=?", (json.dumps(row),))
+    with pytest.raises(SystemExit, match="published alone"):
+        run(publish, monkeypatch, catalogue_path, "--replacements")
+    run(publish, monkeypatch, catalogue_path)
+    before["rev"] += 1
+    next(e for e in before["crops"] if e["id"] == "ex:a1")["role"] = "headword"
+    assert bundle() == before
+    assert remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id") == crops
+    capsys.readouterr()
+    run(publish, monkeypatch, catalogue_path)
+    assert "nothing changed" in capsys.readouterr().out
+    assert crop_roles.prepare(out, manifest, tmp_path, tmp_path / "again") == (0, 0)
+    manifest.write_text(json.dumps({**row, "role": "gloss"}))
+    with pytest.raises(ValueError, match="conflicting role"):
+        crop_roles.prepare(out, manifest, tmp_path, tmp_path / "conflict")
+
+
+def test_crop_roles_check_archive_bytes_and_keep_record_fields(layout, monkeypatch, tmp_path):
+    import crop_roles
+
+    root, publish, _ = layout
+    record = {"id": "codh:g1", "source": {"page_id": "print:1"}, "label": "が", "image": media_url("codh:g1"),
+              "box": {"x": 5, "y": 2, "w": 12, "h": 15}, "review": {"state": "checked"}}
+    raw = json.dumps(record).encode()
+    data = b"first" + raw
+    name = f"packs/{hashlib.sha256(data).hexdigest()}.bin"
+    (tmp_path / "packs").mkdir(exist_ok=True)
+    (tmp_path / name).write_bytes(data)
+    seed = tmp_path / "seed.sqlite"
+    with sqlite3.connect(seed) as db:
+        db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,"
+                   "production,named,style,document,label)")
+        db.execute("INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,?,5,?,'printed',0,'unassessed','codh:b',NULL)",
+                   (name, len(raw)))
+    run(publish, monkeypatch, seed)
+    manifest = tmp_path / "roles.jsonl"
+    manifest.write_text(json.dumps({"id": "codh:g1", "page": "print:1", "box": [5, 2, 17, 17],
+                                    "cut": 0, "image": record["image"], "role": "gloss"}))
+    target = tmp_path / "planned"
+    (tmp_path / name).write_bytes(b"other" + raw)
+    with pytest.raises(ValueError, match="digest"):
+        crop_roles.prepare(root / "out", manifest, tmp_path / "packs", target)
+    assert not target.exists()
+    (tmp_path / name).write_bytes(data)
+    assert crop_roles.prepare(root / "out", manifest, tmp_path / "packs", target) == (0, 1)
+    path = target / "records.sqlite"
+    with sqlite3.connect(path) as db:
+        (uid, pack, offset, size, *guard), = db.execute("SELECT * FROM record_places")
+        db.execute("UPDATE record_places SET expected_cut=1")
+    assert (uid, guard) == ("codh:g1", [name, 5, len(raw), 0])
+    assert json.loads((target / pack).read_bytes()[offset:offset + size]) == {**record, "role": "gloss"}
+    with pytest.raises(SystemExit, match="stale corpus cut"):
+        run(publish, monkeypatch, path)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE record_places SET expected_cut=0")
+    run(publish, monkeypatch, path)
+    assert crop_roles.prepare(root / "out", manifest, target / "packs", tmp_path / "again") == (0, 0)
+
+
+def test_numbered_role_packs_require_a_trusted_digest_on_every_binding(tmp_path):
+    import crop_roles
+
+    record = {"id": "book:g1", "source": {"page_id": "book:1"}}
+    data = b"other" + json.dumps(record).encode()
+    digest = hashlib.sha256(data).hexdigest()
+    name = "corpus-0001.bin"
+    (tmp_path / name).write_bytes(data)
+    place = [name, 5, len(data) - 5]
+    verified = {}
+    assert crop_roles.read_record(tmp_path, place, verified, digest) == record
+    with pytest.raises(ValueError, match="requires pack_sha256"):
+        crop_roles.read_record(tmp_path, place, verified, None)
+    with pytest.raises(ValueError, match="wrong digest"):
+        crop_roles.read_record(tmp_path, place, verified, "0" * 64)
+    with pytest.raises(ValueError, match="invalid record location"):
+        crop_roles.read_record(tmp_path, ["../" + name, *place[1:]], verified, digest)
+    with pytest.raises(ValueError, match="conflicting digest"):
+        crop_roles.read_record(tmp_path, [f"packs/{digest}.bin", *place[1:]], verified, "0" * 64)

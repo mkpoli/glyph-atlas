@@ -11,11 +11,23 @@ const pending = new Map()
 let saved = 0
 
 export const isFavourite = id => state.ids.has(id)
+export const favouritesSaved = () => saved
+
+/** Apply favourites returned by `/api/account/bootstrap`, preserving any in-flight optimistic toggles. */
+export function hydrateFavourites(user, list, before = saved) {
+  const id = user?.id ?? null
+  state.user = id
+  if (!id) { state.ids = new Set(); return }
+  if (saved !== before) { void read(id); return }
+  const ids = new Set(list ?? [])
+  for (const [crop, favourite] of pending) favourite ? ids.add(crop) : ids.delete(crop)
+  state.ids = ids
+}
 
 /** Read the user's stars, unless they are the ones already held. */
-export async function loadFavourites(user) {
+export async function loadFavourites(user, force = false) {
   const id = user?.id ?? null
-  if (id === state.user) return
+  if (!force && id === state.user) return
   state.user = id
   if (!id) { state.ids = new Set(); return }
   await read(id)

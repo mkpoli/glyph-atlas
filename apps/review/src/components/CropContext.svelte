@@ -1,18 +1,25 @@
 <script>
   import { untrack } from 'svelte'
+  import { goto } from '$app/navigation'
   import { request } from '../lib/client.js'
   import Glyph from './Glyph.svelte'
   import BoxEditor, { nudged } from './BoxEditor.svelte'
   import { t } from '../lib/i18n.svelte.js'
+  import { pageLink } from '../lib/licence.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { toSource } from '../lib/cropBox.js'
+  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, zoomAbout, zoomFloor } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
-  // `cropBox` is a box drawn over the crop (a redraw), in source pixels; the view stays framed on the
-  // crop as it was cut. `editing` turns the box into one the reader moves and resizes here, and
-  // `onedit` hears each new box, in source pixels, `onexit` an Escape. `page` is the link to the whole
-  // page the crop was cut from (`pageLink`), offered in the view's corner. `run` is the other boxes of a run the
-  // reader is reading the crop in, in source pixels, outlined on the page.
+  import { pageRecord } from '../lib/pages.js'
+  import { barePlaces, neighbourBoxes, neighbourOf, nextSide } from '../lib/pageNeighbours.js'
+  // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
+  // the view stays pinned so dragging moves the outline and never the page, then frames on the
+  // updated box once editing ends or on Home/reset. `editing` turns the box into one the reader
+  // moves and resizes here, and `onedit` hears each new box, in source pixels, `onexit` an Escape.
+  // `page` is the link to the whole page the crop was cut from (`pageLink`), offered in the view's
+  // corner and on double-click; omit to derive it from the crop record, or pass `false` to disable.
+  // `run` is the other boxes of a run the reader is reading the crop in, in source pixels,
+  // outlined on the page.
   let { item, detail = null, cropBox = null, disabled = false, editing = false, page = null, run = [],
     onedit = null, onexit = null, describedby = undefined, onload = () => {}, onerror = () => {} } = $props()
   const isCorpus = $derived((detail ?? item)?.origin === 'corpus')
@@ -26,10 +33,23 @@
   let viewport = $state(null), data = $state(first), loading = $state(!first), detailFailed = $state(false)
   let contextReady = $state(false), contextFailed = $state(false), fullReady = $state(false), fullFailed = $state(false)
   let expandPage = $state(false)
+  // The pages beside the crop's page, nearest first on each side, loaded as the reader pans past its
+  // edge (`pageNeighbours.js`). `home` is the crop's page record and the side its next page lies on;
+  // `sideRun` counts each side's cuts, so a page asked for before a cut is not added after it, and a
+  // side whose page could not be read is asked again after `RETRY_MS`.
+  let beside = $state({ left: [], right: [] }), besideEnd = { left: false, right: false }, besideBusy = { left: false, right: false }
+  let home = null, besideRun = 0, sideRun = { left: 0, right: 0 }, retryAt = { left: 0, right: 0 }
+  const pageRecords = new Map()
+  const BESIDE_MAX = 8, RETRY_MS = 5000
   let pageSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
   let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
-  let pointer = null
+  // `pointer` pans with one finger or the mouse; a second finger turns it into a `pinch`.
+  let pointer = null, pinch = null, dragged = false, lastDragAt = -Infinity
+  const touches = new Map()
+  // A box drag in progress: zoom and pan wait for it, since the drag is measured at the scale it began.
+  let boxHeld = $state(false)
+  $effect(() => { if (!editing) boxHeld = false })
 
   let rendered = first
   $effect(() => {
@@ -45,11 +65,14 @@
       && supplied.context_image === on.context_image && supplied.image === on.image) { data = supplied; return }
     const abort = new AbortController()
     data = null; loading = true; detailFailed = false
-    contextReady = false; contextFailed = false; fullReady = false; fullFailed = fromCorpus
+    contextReady = false; contextFailed = false; fullReady = false; fullFailed = false
     expandPage = false
     cropReady = false; cropFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
-    pointer = null; dragging = false
+    pinnedFrame = null; settledFrame = null
+    beside = { left: [], right: [] }; besideEnd = { left: false, right: false }; besideBusy = { left: false, right: false }
+    home = null; besideRun += 1; sideRun = { left: 0, right: 0 }; retryAt = { left: 0, right: 0 }; pageRecords.clear()
+    pointer = null; pinch = null; touches.clear(); dragged = false; lastDragAt = -Infinity; dragging = false
     if (supplied) {
       if (matches(supplied, { id, revision, image_sha256, source_revision })) data = supplied
       else detailFailed = true
@@ -76,15 +99,87 @@
     observer.observe(viewport)
     return () => observer.disconnect()
   })
+  // The wheel zooms about the pointer, a trackpad pinch too; it is bound here since it must stop the
+  // page scrolling, which a passive listener cannot.
+  $effect(() => {
+    if (!viewport) return
+    const wheel = event => {
+      if (!ready || disabled || !event.deltaY || event.target.closest('button, a')) return
+      event.preventDefault()
+      if (boxHeld) return
+      magnify(wheelFactor(event), at(event))
+    }
+    // Safari sends a trackpad pinch as gesture events; a touch pinch is the pointers' own.
+    let gesture = 1
+    const pinching = event => {
+      if (!ready || disabled || touches.size) return
+      event.preventDefault()
+      if (boxHeld) return
+      if (event.type === 'gesturestart') gesture = 1
+      else { magnify(event.scale / gesture, at(event)); gesture = event.scale }
+    }
+    viewport.addEventListener('wheel', wheel, { passive: false })
+    viewport.addEventListener('gesturestart', pinching)
+    viewport.addEventListener('gesturechange', pinching)
+    return () => {
+      viewport.removeEventListener('wheel', wheel)
+      viewport.removeEventListener('gesturestart', pinching)
+      viewport.removeEventListener('gesturechange', pinching)
+    }
+  })
+  const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data) : pageLink(item))))
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
   const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && data?.context_image))
-  const fullPage = $derived(contextual && !isCorpus && data?.full_page_available !== false && (expandPage || contextFailed) && Boolean(data?.image_sha256))
-  const ready = $derived(contextual && (fullReady || contextReady))
-  // The box shown and outlined, and the one the view is framed on: the cut crop, so a redraw moves
-  // the outline and never the page.
-  const crop = $derived(cropBox || data?.crop_box)
-  const frame = $derived(data?.crop_box || cropBox)
+  const fullPageSrc = $derived(data?.page_image || (!isCorpus && data?.full_page_available !== false && data?.image_sha256 ? '/images/' + data.image_sha256 : null))
+  const canLoadFullPage = $derived(contextual && Boolean(fullPageSrc) && data?.context_image !== fullPageSrc)
+  const fullPageBounds = $derived(
+    data?.page_box
+      ? data.page_box
+      : pageSize.width > 0 && pageSize.height > 0
+        ? { x: 0, y: 0, w: pageSize.width, h: pageSize.height }
+        : null,
+  )
+  // The whole page where it is on the plane: its photograph loaded, or a context that is the page's own photograph.
+  const wholePage = $derived(fullReady && fullPageBounds ? fullPageBounds
+    : contextReady && data?.context_basis === 'page_photo' ? data.context_box : null)
+  const besideBoxes = $derived(wholePage ? neighbourBoxes(wholePage, beside) : { left: [], right: [] })
+  // The pages' extent across the plane: the crop's page and those loaded beside it.
+  const span = $derived(wholePage ? {
+    x0: besideBoxes.left.at(-1)?.x ?? wholePage.x,
+    x1: besideBoxes.right.at(-1) ? besideBoxes.right.at(-1).x + besideBoxes.right.at(-1).w : wholePage.x + wholePage.w,
+  } : null)
+  // The box shown and outlined: an active edit, a saved redraw awaiting re-cut, else the cut crop.
+  const crop = $derived(displayedBox(data, cropBox))
+  // While editing, keep the view pinned to the box that editing started from (or the last Home reset)
+  // so dragging or nudging moves the outline and never the page underneath. Once editing ends, or
+  // when opening a crop with a saved redraw, frame on the updated box (unless no imagery covers it).
+  let pinnedFrame = $state(null)
+  let settledFrame = untrack(() => crop)
+  const frameTarget = $derived(frameTargetBox({
+    crop,
+    fallback: data?.crop_box ?? null,
+    contextBox: data?.context_box ?? null,
+    contextual,
+    fullPageAvailable: canLoadFullPage && !fullFailed,
+  }))
+  const frame = $derived(editing ? (pinnedFrame ?? frameTarget) : frameTarget)
+  const outsideContext = $derived(Boolean(contextual && frame && !boxInside(frame, data.context_box)))
+  const fullPage = $derived(canLoadFullPage && (fullReady || expandPage || outsideContext || contextFailed))
+  const ready = $derived(contextual && (fullReady || (contextReady && (!outsideContext || !fullPage || fullFailed))))
+  $effect(() => {
+    const isEditing = editing
+    const current = frameTarget
+    untrack(() => {
+      const next = nextFrameState({ editing: isEditing, crop: current, pinned: pinnedFrame, settled: settledFrame })
+      pinnedFrame = next.pinned
+      settledFrame = next.settled
+      if (next.recenter) {
+        zoom = 1; pan = { x: 0, y: 0 }
+        if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0 }
+      }
+    })
+  })
   $effect(() => {
     if ((ready || cropReady) && notified !== 'loaded') { notified = 'loaded'; onload(item.id) }
     else if (!ready && !cropReady && !loading && cropFailed
@@ -97,6 +192,8 @@
   const unit = $derived(frame ? Math.max(frame.w, frame.h) : 1)
   const baseScale = $derived(frame ? Math.min(Math.min(size.width, size.height) * .34 / unit, 8) : 1)
   const scale = $derived(baseScale * zoom)
+  // With the whole page in, the reader can zoom out until all of it shows.
+  const leastZoom = $derived(zoomFloor(wholePage, size, baseScale))
   // Both images and the crop mask use source-image pixels, not the page's metadata scale.
   const origin = $derived(frame ? {
     x: size.width / 2 - (frame.x + frame.w / 2) * scale + pan.x,
@@ -112,7 +209,7 @@
   const known = $derived(rawKnown?.w > 0 && rawKnown?.h > 0 ? rawKnown : null)
   const cut = $derived(known ? cropCut(known, {
     padded: isPaddedCrop(item, { corpus: isCorpus, data }),
-    contextBox: !isCorpus || data?.context_basis === 'derived_viewport' ? data?.context_box : null,
+    contextBox: !isCorpus || data?.context_basis === 'derived_viewport' || data?.context_basis === 'page_photo' ? data?.context_box : null,
   }) : null)
   const early = $derived.by(() => {
     if (!known) return ''
@@ -132,14 +229,65 @@
   // A viewport-sized shade stays complete even when the crop is panned far off screen.
   const shadePath = $derived(crop ? `M0 0H${size.width}V${size.height}H0Z M${origin.x + crop.x * scale} ${origin.y + crop.y * scale}h${crop.w * scale}v${crop.h * scale}h${-crop.w * scale}Z` : '')
 
-  function reset() {
+  export function reset() {
+    if (editing && frameTarget) pinnedFrame = frameTarget
     zoom = 1; pan = { x: 0, y: 0 }
     // Panning belongs to our transform. Keep native scroll state neutral as well,
     // including browsers recovering a focused descendant from an older render.
     if (viewport) { viewport.scrollLeft = 0; viewport.scrollTop = 0 }
   }
+  // Once the whole page is in, bare canvas beyond its edge brings in the page on that side, and the
+  // next beyond it; a page with no photograph ends that side.
+  $effect(() => {
+    if (!span || !data?.page_id || disabled) return
+    const bare = barePlaces({ x0: -origin.x / scale, x1: (size.width - origin.x) / scale }, span)
+    untrack(() => { for (const side of ['left', 'right']) if (bare[side]) turnTo(side) })
+  })
+  // A page record, read once a crop; a failed read is forgotten so it can be asked again.
+  function readPage(id) {
+    if (!pageRecords.has(id)) pageRecords.set(id, pageRecord(id).catch(error => { pageRecords.delete(id); throw error }))
+    return pageRecords.get(id)
+  }
+  const boxesOf = record => (record?.units ?? []).map(unit => unit.box)
+  // The crop's page and the side its next page lies on: read from its own boxes, else from the next
+  // page's where it has too few (a title page), else the left.
+  function homePage() {
+    home ??= (async () => {
+      const record = await readPage(data.page_id)
+      const next = nextSide(boxesOf(record))
+        ?? (record.next ? nextSide(boxesOf(await readPage(record.next).catch(() => null))) : null)
+      return { record, next: next ?? 'left' }
+    })().catch(error => { home = null; throw error })
+    return home
+  }
+  async function turnTo(side) {
+    if (besideEnd[side] || besideBusy[side] || beside[side].length >= BESIDE_MAX || Date.now() < retryAt[side]) return
+    besideBusy[side] = true
+    const run = besideRun, cuts = sideRun[side]
+    const current = () => run === besideRun && cuts === sideRun[side]
+    try {
+      const { record, next } = await homePage()
+      if (!current()) return
+      const from = beside[side].at(-1) ?? record
+      const id = side === next ? from.next : from.previous
+      const found = id ? neighbourOf(await readPage(id)) : null
+      if (!current()) return
+      if (found) beside = { ...beside, [side]: [...beside[side], found] }
+      else besideEnd[side] = true
+    } catch {
+      if (current()) retryAt[side] = Date.now() + RETRY_MS
+    } finally {
+      if (run === besideRun) besideBusy[side] = false
+    }
+  }
+  // A page beside whose photograph fails ends its side there; a page asked for meanwhile is dropped.
+  function dropBeside(side, index) {
+    beside = { ...beside, [side]: beside[side].slice(0, index) }
+    besideEnd[side] = true
+    sideRun[side] += 1
+  }
   function limitPan(next) {
-    const bounds = fullReady ? { x: 0, y: 0, w: pageSize.width, h: pageSize.height } : data.context_box
+    const bounds = wholePage ? { x: span.x0, y: wholePage.y, w: span.x1 - span.x0, h: wholePage.h } : data.context_box
     const center = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2 }
     // Keep some photograph in reach at an edge; reset always returns to the reviewed crop.
     const edge = 32
@@ -150,32 +298,98 @@
         Math.min(size.height / 2 - edge + (center.y - bounds.y) * scale, next.y)),
     }
   }
-  function magnify(factor) {
-    if (!ready || disabled) return
-    expandPage = true
-    const previous = zoom
-    zoom = Math.max(.6, Math.min(4, zoom * factor))
-    pan = limitPan({ x: pan.x * zoom / previous, y: pan.y * zoom / previous })
+  // A point of the view, from an event's place on the screen.
+  function at(event) {
+    const rect = viewport.getBoundingClientRect()
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
+  // Zoom by `factor` about `point` of the view (its centre by default), keeping the page under it.
+  function magnify(factor, point = null, from = { zoom, pan }) {
+    if (!ready || disabled || boxHeld) return
+    expandPage = true
+    const next = zoomAbout({ ...from, factor, point, size, min: leastZoom })
+    zoom = next.zoom
+    pan = limitPan(next.pan)
+  }
+  const midpoint = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+  const spread = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y)
   function down(event) {
-    if (!ready || disabled || event.button !== 0 || event.target.closest('button, a')) return
+    if (!ready || disabled || boxHeld || event.button !== 0 || event.target.closest('button, a')) return
+    // A second finger on the view pinches: zoom follows the fingers' spread and pan their midpoint.
+    if (pointer && !pinch && event.pointerType === 'touch' && touches.size === 1 && !touches.has(event.pointerId)) {
+      event.preventDefault()
+      touches.set(event.pointerId, at(event))
+      viewport.setPointerCapture(event.pointerId)
+      const points = [...touches.values()]
+      pinch = { spread: Math.max(spread(points), 1), mid: midpoint(points), zoom, pan: { ...pan } }
+      dragged = true
+      return
+    }
     if (pointer) return
+    dragged = false
     expandPage = true
     event.preventDefault()
     viewport.focus({ preventScroll: true })
     // While editing, the box editor takes a drag on the box or its handles; anywhere else still pans.
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, pan: { ...pan } }
+    if (event.pointerType === 'touch') touches.set(event.pointerId, at(event))
     dragging = true
     viewport.setPointerCapture(event.pointerId)
   }
   function move(event) {
+    if (touches.has(event.pointerId)) touches.set(event.pointerId, at(event))
+    if (pinch && touches.has(event.pointerId)) {
+      lastDragAt = event.timeStamp
+      const points = [...touches.values()], mid = midpoint(points)
+      magnify(spread(points) / pinch.spread, mid, {
+        zoom: pinch.zoom,
+        pan: { x: pinch.pan.x + mid.x - pinch.mid.x, y: pinch.pan.y + mid.y - pinch.mid.y },
+      })
+      return
+    }
     if (!pointer || pointer.id !== event.pointerId) return
+    if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 6) {
+      dragged = true
+      lastDragAt = event.timeStamp
+    }
     pan = limitPan({ x: pointer.pan.x + event.clientX - pointer.x, y: pointer.pan.y + event.clientY - pointer.y })
   }
   function up(event) {
-    if (!pointer || pointer.id !== event.pointerId) return
+    if (!touches.has(event.pointerId) && (!pointer || pointer.id !== event.pointerId)) return
+    if (dragged) lastDragAt = event.timeStamp
     if (viewport.hasPointerCapture(event.pointerId)) viewport.releasePointerCapture(event.pointerId)
+    release(event.pointerId)
+  }
+  function release(id) {
+    touches.delete(id)
+    if (pinch) {
+      // The finger left behind pans on from where the pinch left the page.
+      pinch = null
+      const [other, place] = [...touches][0] ?? []
+      const rect = viewport.getBoundingClientRect()
+      pointer = other === undefined ? null : { id: other, x: place.x + rect.left, y: place.y + rect.top, pan: { ...pan } }
+      dragging = Boolean(pointer)
+      return
+    }
+    if (pointer?.id !== id) return
+    touches.clear()
     pointer = null; dragging = false
+  }
+  function lost(event) {
+    if (touches.has(event.pointerId) || pointer?.id === event.pointerId) release(event.pointerId)
+  }
+  function dblclick(event) {
+    if (!canOpenPageOnDoubleClick({
+      disabled,
+      editing,
+      dragged,
+      lastDragAt,
+      now: event.timeStamp,
+      pageHref: pageTarget?.href,
+      interactiveTarget: Boolean(event.target?.closest?.('button, a')),
+    })) return
+    event.preventDefault()
+    goto(pageTarget.href)
   }
   function keydown(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -214,36 +428,38 @@
        role="application" aria-label={t('crop.viewer.label')} aria-describedby={editing ? describedby : undefined}
        aria-busy={loading} data-ready={ready} data-pan-x={pan.x} data-pan-y={pan.y} data-zoom={zoom}
        onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
-       onlostpointercapture={() => { pointer = null; dragging = false }} onkeydown={keydown}>
+       onlostpointercapture={lost} ondblclick={dblclick} onkeydown={keydown}>
     <!-- One crop image from the first paint: where the page will put it once the record is in, and by
          the same rule before then, so neither the record nor the page around it moves it. -->
-    {#if !ready && item.image && !cropFailed}<Glyph {item} class={known ? 'crop-early placed' : 'crop-early'} frame={early} eager
+    {#if !ready && item.image && !cropFailed}<Glyph {item} useWindow={false} class={known ? 'crop-early placed' : 'crop-early'} frame={early} eager
       alt={contextual ? '' : t('character.glyph.alt', { label: item.label })} draggable="false" onload={() => cropReady = true} onerror={() => cropFailed = true} />{/if}
     {#if contextual}
       <div class="crop-plane" style={`transform:${transform}`} aria-hidden="true">
         {#if !fullReady && !contextFailed}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={() => contextReady = true} onerror={() => contextFailed = true} />{/if}
-        {#if fullPage && !fullFailed}<img class="page-photo" src={'/images/' + data.image_sha256} alt="" draggable="false" fetchpriority="low"
-          style={`width:${pageSize.width}px;height:${pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
+        {#if fullPage && !fullFailed && fullPageSrc}<img class="page-photo" src={fullPageSrc} alt="" draggable="false" fetchpriority={outsideContext ? 'high' : 'low'}
+          style={`width:${fullPageBounds?.w ?? pageSize.width}px;height:${fullPageBounds?.h ?? pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
           onload={event => { pageSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }; fullReady = true }}
           onerror={() => fullFailed = true} />{/if}
+        {#each ['left', 'right'] as side}{#each besideBoxes[side] as box, index (beside[side][index].id)}<img class="beside-photo" src={beside[side][index].src} alt="" draggable="false"
+          style={`left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`} onerror={() => dropBeside(side, index)} />{/each}{/each}
       </div>
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>
-        {#if editing}<BoxEditor box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
+        {#if editing}<BoxEditor bind:held={boxHeld} box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
           onstart={() => { expandPage = true; viewport.focus({ preventScroll: true }) }} />
         {:else}<span class="crop-mask" style={mask} aria-hidden="true"></span>{/if}
       {/if}
     {/if}
-    {#if !loading && !ready && (detailFailed || !contextual || (contextFailed && (!fullPage || fullFailed)))}<span class="crop-only" class:beside-page={page}>{t('crop.only')}</span>{/if}
+    {#if !loading && !ready && (detailFailed || !contextual || (contextFailed && (!fullPage || fullFailed)))}<span class="crop-only" class:beside-page={pageTarget}>{t('crop.only')}</span>{/if}
     <!-- Leaving for the page would drop a box being drawn, so the link waits for the drawing to end. -->
-    {#if page && !editing}<div class="crop-tools crop-page"><a href={page.href} draggable="false" aria-disabled={disabled || undefined}
+    {#if pageTarget && !editing}<div class="crop-tools crop-page"><a href={pageTarget.href} draggable="false" aria-disabled={disabled || undefined}
       onclick={event => { if (disabled) event.preventDefault() }} aria-label={t('crop.wholePage')} title={t('crop.wholePage')}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z M14 3v4h4"/><rect x="9" y="11" width="4" height="4"/></svg></a></div>{/if}
     <div class="crop-tools" aria-label={t('crop.tools.label')}>
-      <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= .6} onclick={() => magnify(1 / 1.25)}>−</button>
+      <button type="button" class="zoom-out" aria-label={t('crop.zoomOut')} title={t('crop.zoomOut')} disabled={disabled || !ready || zoom <= leastZoom} onclick={() => magnify(1 / 1.25)}>−</button>
       <button type="button" class="reset-crop" aria-label={t('crop.returnToCrop')} title={t('crop.returnToCrop.title')} disabled={disabled || !ready} onclick={reset}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M9 9h6v6H9z"/></svg></button>
-      <button type="button" class="zoom-in" aria-label={t('crop.zoomIn')} title={t('crop.zoomIn')} disabled={disabled || !ready || zoom >= 4} onclick={() => magnify(1.25)}>+</button>
+      <button type="button" class="zoom-in" aria-label={t('crop.zoomIn')} title={t('crop.zoomIn')} disabled={disabled || !ready || zoom >= ZOOM_MAX} onclick={() => magnify(1.25)}>+</button>
     </div>
   </div>
   {#if data?.text}<div class="context-text"><span>{t('crop.transcription')}</span><p lang="ja">{#if read}{#each read as part}{#if part.value}<ReadingRuby value={part.value} />{:else}{part.text}{/if}{/each}{:else}{data.text}{/if}</p></div>{/if}

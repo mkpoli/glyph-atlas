@@ -3,7 +3,11 @@
   import { page } from '$app/state'
   import { replaceState } from '$app/navigation'
   import Seo from '$components/Seo.svelte'
-  import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
+  import StemmaCollation from '$components/StemmaCollation.svelte'
+  import { t, localize, delocalize, formatNumber } from '$lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '$lib/cropReturn.js'
+  import { isSequence } from '$worker/representation.ts'
+  import { glyphSlug, isIvsText } from '$worker/urlSlug.ts'
 
   const FAMILY_COLOR = {
     rhyme: 'var(--accent)',
@@ -16,6 +20,9 @@
   let data = $state(null)
   let failed = $state(false)
   let activeTab = $state('editions')
+  // 篇海 carries its 成化本・正德本 collation as a second view beside its stemma.
+  const PIANHAI = 'pianhai'
+  let workView = $state('stemma')
   let currentWork = $state('guangyun')
   let workMetric = $state('structural')
   let workTreeAlgo = $state('nj')
@@ -23,6 +30,9 @@
   let pairB = $state(1)
   let cbLevel = $state('work')
   let cbAlgo = $state('upgma_idf')
+  // Live crop metadata hydrated from `/atlas/characters/<id>` so redrawn/recut crops reflect fixes immediately.
+  let liveCrops = $state({})
+  const liveRequested = new Set()
 
   const edMap = $derived(data ? Object.fromEntries(data.stage1.editions.map(e => [e.id, e])) : {})
   const workMap = $derived(data ? Object.fromEntries(data.stage1.works.map(w => [w.id, w])) : {})
@@ -38,15 +48,28 @@
     data ? Object.values(data.stage2).reduce((s, w) => s + w.n_aligned_chars * w.editions.length, 0) : 0,
   )
 
+  const workButtons = $derived(
+    multiWorks.some(w => w.work_id === PIANHAI)
+      ? multiWorks
+      : [...multiWorks, { work_id: PIANHAI, title: '改併五音類聚四聲篇海', editions: [] }],
+  )
   const wLex = $derived(data?.stage1.per_work[currentWork] ?? null)
   const wVis = $derived(data?.stage2[currentWork] ?? null)
   const wStr = $derived(data?.stage3[currentWork] ?? null)
   const rVal = $derived(wStr?.concordance?.mantel_combined_vs_visual ?? null)
   const edIds = $derived(wLex?.editions ?? [])
+  const hasStemma = $derived(Boolean(wLex && wStr))
+  const collationShown = $derived(currentWork === PIANHAI && (workView === 'collation' || !hasStemma))
+
+  // A work whose glyphs could not be compared keeps its text measures; the glyph measures read as structural.
+  const VISUAL_METRICS = new Set(['combined', 'dino', 'struct'])
+  const shownMetric = $derived(!wVis && VISUAL_METRICS.has(workMetric) ? 'structural' : workMetric)
 
   const activeMatrix = $derived.by(() => {
-    if (!wLex || !wVis || !wStr) return []
+    if (!wLex || !wStr) return []
+    const workMetric = shownMetric
     if (workMetric === 'structural') return wStr.structural_combined
+    if (workMetric === 'variant') return wStr.variant_sub_dist ?? wStr.structural_combined
     if (workMetric === 'order') return wStr.local_swap_rate
     if (workMetric === 'parsimony') return wStr.parsimony_dist
     if (workMetric === 'combined') return wVis.combined_dist
@@ -57,9 +80,11 @@
   })
 
   const activeTree = $derived.by(() => {
-    if (!wLex || !wVis || !wStr) return null
+    if (!wLex || !wStr) return null
+    const workMetric = shownMetric
     const nj = workTreeAlgo === 'nj'
     if (workMetric === 'structural') return nj ? wStr.nj_structural : wStr.upgma_structural
+    if (workMetric === 'variant') return nj ? (wStr.nj_variant ?? wStr.nj_structural) : (wStr.upgma_variant ?? wStr.upgma_structural)
     if (workMetric === 'order') return nj ? wStr.nj_order : wStr.upgma_order
     if (workMetric === 'parsimony') return nj ? wStr.nj_parsimony : wStr.upgma_parsimony
     if (workMetric === 'combined') return nj ? wVis.nj_combined : wVis.upgma_combined
@@ -92,18 +117,114 @@
     return wVis.pair_diffs[`${edIds[a]}|${edIds[b]}`] ?? null
   })
 
+  $effect(() => {
+    if (activeTab !== 'editions') return
+    const ids = []
+    if (pairDiff) {
+      for (const grp of [pairDiff.divergent, pairDiff.similar]) {
+        for (const item of grp ?? []) {
+          if (item.crop_a && !liveRequested.has(item.crop_a)) ids.push(item.crop_a)
+          if (item.crop_b && !liveRequested.has(item.crop_b)) ids.push(item.crop_b)
+        }
+      }
+    }
+    if (wStr) {
+      for (const cv of (wStr.critical_variants ?? []).slice(0, 10)) {
+        for (const f of cv.forms ?? []) {
+          for (const id of f.editions ?? []) {
+            const pid = f.crops?.[id]
+            if (pid && !liveRequested.has(pid)) ids.push(pid)
+          }
+        }
+      }
+      for (const inv of (wStr.critical_inversions ?? []).slice(0, 10)) {
+        for (const id of [...(inv.a_before_b ?? []), ...(inv.b_before_a ?? [])]) {
+          const pid = inv.crops_a?.[id]
+          if (pid && !liveRequested.has(pid)) ids.push(pid)
+        }
+      }
+    }
+    const uniqueIds = [...new Set(ids)]
+    if (!uniqueIds.length) return
+    for (const id of uniqueIds) liveRequested.add(id)
+    let cursor = 0
+    const workers = Array.from({ length: Math.min(6, uniqueIds.length) }, async () => {
+      while (cursor < uniqueIds.length) {
+        const id = uniqueIds[cursor++]
+        try {
+          const res = await fetch(`/atlas/characters/${encodeURIComponent(id)}`, {
+            headers: { accept: 'application/json' },
+          })
+          if (!res.ok) continue
+          liveCrops[id] = await res.json()
+        } catch {}
+      }
+    })
+    void Promise.all(workers)
+  })
+
+  // `expected` is the headword the build compared; a crop relabelled since then shows its label now.
+  function liveCropView(pid, fallbackImg, expected = '') {
+    const live = pid ? liveCrops[pid] : null
+    const checked = live?.state === 'checked'
+    const relabel = expected && live?.char && live.char !== expected ? live.char : ''
+    if (live?.revision > 0 && live.context_image && live.context_box && live.box) {
+      const c = live.context_box
+      const b = live.box
+      if (
+        c.w > 0 && c.h > 0 && b.w > 0 && b.h > 0 &&
+        b.x >= c.x && b.y >= c.y &&
+        b.x + b.w <= c.x + c.w && b.y + b.h <= c.y + c.h
+      ) {
+        const rx = (b.x - c.x) / c.w
+        const ry = (b.y - c.y) / c.h
+        const rw = b.w / c.w
+        const rh = b.h / c.h
+        const aspect = b.w / b.h
+        const wrapW = aspect >= 1 ? 100 : aspect * 100
+        const wrapH = aspect >= 1 ? 100 / aspect : 100
+        return {
+          mode: 'window',
+          src: live.context_image,
+          checked,
+          relabel,
+          wrapStyle: `width:${wrapW.toFixed(2)}%;height:${wrapH.toFixed(2)}%`,
+          imgStyle: `width:${(100 / rw).toFixed(2)}%;height:${(100 / rh).toFixed(2)}%;left:${((-rx / rw) * 100).toFixed(2)}%;top:${((-ry / rh) * 100).toFixed(2)}%`,
+        }
+      }
+    }
+    return { mode: 'image', src: live?.image || fallbackImg, checked, relabel }
+  }
+
   function syncUrl() {
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', activeTab)
+      if (activeTab === 'editions' && collationShown) {
+        url.searchParams.set('work', PIANHAI)
+        url.searchParams.set('view', 'collation')
+        for (const key of ['metric', 'pair']) url.searchParams.delete(key)
+        replaceState(url, {})
+        rememberLastBrowse(url.pathname + url.search, p => delocalize(p).path)
+        return
+      }
+      for (const key of ['view', 'filter', 'head']) url.searchParams.delete(key)
       url.searchParams.set('work', currentWork)
       url.searchParams.set('metric', workMetric)
+      if (activeTab === 'editions' && edIds.length >= 2) {
+        const [a, b] = pairOrdered
+        url.searchParams.set('pair', `${edIds[a]},${edIds[b]}`)
+      } else {
+        url.searchParams.delete('pair')
+      }
       replaceState(url, {})
+      rememberLastBrowse(url.pathname + url.search, p => delocalize(p).path)
     } catch {}
   }
 
   function selectWork(wid) {
     currentWork = wid
+    workView = 'stemma'
     pairA = 0
     pairB = 1
     syncUrl()
@@ -112,17 +233,16 @@
   function pickPair(i, j) {
     pairA = Math.min(i, j)
     pairB = Math.max(i, j)
+    syncUrl()
   }
 
   function charHref(ch) {
     if (!ch) return localize('/')
     const chars = [...ch]
-    if (chars.length !== 1) return localize('/grapheme/' + encodeURIComponent(ch))
-    const cp = ch.codePointAt(0)
-    if (!cp || (cp >= 0xE000 && cp <= 0xF8FF) || (cp >= 0x2FF0 && cp <= 0x2FFF)) {
-      return localize('/grapheme/' + encodeURIComponent(ch))
+    if (chars.length === 1 || isIvsText(ch) || isSequence(ch)) {
+      return localize('/form/' + glyphSlug(ch))
     }
-    return localize('/character/U+' + cp.toString(16).toUpperCase().padStart(4, '0'))
+    return localize('/sequence/' + encodeURIComponent(ch))
   }
 
   function cropHref(pid) {
@@ -210,7 +330,7 @@
       id => {
         const e = edMap[id]
         if (!e) return id
-        return e.witness_label ? `${e.label} (${e.witness_label})` : e.label
+        return e.witness_label && e.witness_kind !== 'composed' ? `${e.label} (${e.witness_label})` : e.label
       },
       id => FAMILY_COLOR[edMap[id]?.family] ?? 'var(--accent)',
       680,
@@ -264,17 +384,29 @@
     const qTab = page.url.searchParams.get('tab')
     const qWork = page.url.searchParams.get('work')
     const qMetric = page.url.searchParams.get('metric')
+    const qPair = page.url.searchParams.get('pair')
     if (qTab === 'editions' || qTab === 'crossbook') activeTab = qTab
+    if (page.url.searchParams.get('view') === 'collation') workView = 'collation'
     if (qMetric) workMetric = qMetric
 
     try {
-      const res = await fetch('/data/edition-stemma.json', { headers: { accept: 'application/json' } })
+      const res = await fetch('/atlas/stemma/editions.json', { headers: { accept: 'application/json' } })
       if (!res.ok) throw new Error(String(res.status))
       const loaded = await res.json()
       data = loaded
-      if (qWork && loaded.stage1.per_work[qWork]) currentWork = qWork
+      if (qWork && (loaded.stage1.per_work[qWork] || qWork === PIANHAI)) currentWork = qWork
       else if (loaded.stage1.per_work.guangyun) currentWork = 'guangyun'
       else currentWork = Object.keys(loaded.stage1.per_work)[0] ?? ''
+      if (qPair && loaded.stage1.per_work[currentWork]) {
+        const eds = loaded.stage1.per_work[currentWork].editions ?? []
+        const [aId, bId] = qPair.split(',')
+        const ia = eds.indexOf(aId)
+        const ib = eds.indexOf(bId)
+        if (ia >= 0 && ib >= 0 && ia !== ib) {
+          pairA = Math.min(ia, ib)
+          pairB = Math.max(ia, ib)
+        }
+      }
     } catch {
       failed = true
     }
@@ -286,6 +418,29 @@
   description={t('stemma.description')}
   path="/stemma"
 />
+
+{#snippet cropPill(pid, label, cls, title, expected = '')}
+  {@const v = liveCropView(pid, '', expected)}
+  <a class={`pill-tag pill-crop ${cls}`} href={cropHref(pid)} {title}>
+    {#if v.src}
+      <span class="mini-crop">
+        {#if v.mode === 'window'}
+          <span class="crop-win" style={v.wrapStyle}><img class="glyph-image crop-win-img" src={v.src} alt="" style={v.imgStyle} loading="lazy" /></span>
+        {:else}
+          <img class="glyph-image" src={v.src} alt="" loading="lazy" />
+        {/if}
+      </span>
+      <span class="mini-zoom" aria-hidden="true">
+        {#if v.mode === 'window'}
+          <span class="crop-win" style={v.wrapStyle}><img class="glyph-image crop-win-img" src={v.src} alt="" style={v.imgStyle} loading="lazy" /></span>
+        {:else}
+          <img class="glyph-image" src={v.src} alt="" loading="lazy" />
+        {/if}
+      </span>
+    {/if}
+    <span>{label}{#if v.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if v.relabel} <span class="relabel" title={`現標「${v.relabel}」`}>{v.relabel}</span>{/if}</span>
+  </a>
+{/snippet}
 
 <div class="stemma-page">
   <header class="stemma-head">
@@ -329,34 +484,51 @@
       <span><strong>{formatNumber(totalCrops)}</strong> dictionary crops</span>
       <span class="meta-divider">·</span>
       <span><strong>{formatNumber(alignedTotal)}</strong> aligned collation crops</span>
+      {#if data.generated_at}
+        <span class="meta-divider">·</span>
+        <span>updated <time datetime={data.generated_at}>{data.generated_at.slice(0, 16).replace('T', ' ')} UTC</time></span>
+      {/if}
     </div>
 
-    {#if activeTab === 'editions' && wLex && wVis && wStr}
+    {#if activeTab === 'editions'}
       <div class="stemma-work-bar" role="group" aria-label="Dictionary works">
-        {#each multiWorks as w (w.work_id)}
+        {#each workButtons as w (w.work_id)}
           <button class:active={w.work_id === currentWork} onclick={() => selectWork(w.work_id)}>
-            {w.title}<span class="cnt">{w.editions.length}</span>
+            {w.title}{#if w.editions.length}<span class="cnt">{w.editions.length}</span>{/if}
           </button>
         {/each}
       </div>
+      {#if currentWork === PIANHAI}
+        <div class="stemma-subtabs" role="tablist">
+          {#if hasStemma}
+            <button role="tab" aria-selected={!collationShown} class:active={!collationShown} onclick={() => { workView = 'stemma'; syncUrl() }}>版本系譜</button>
+          {/if}
+          <button role="tab" aria-selected={collationShown} class:active={collationShown} onclick={() => { workView = 'collation'; syncUrl() }}>{t('stemma.collation.tab')}</button>
+        </div>
+      {/if}
+
+      {#if collationShown}
+        <StemmaCollation />
+      {:else if hasStemma}
 
       <section class="panel">
         <div class="panel-head">
           <h2>
             {wLex.title}
             <span class="badge">
-              {edIds.length} editions · {formatNumber(wStr.informative_site_count)} parsimony sites · {wStr.critical_inversions.length} order inversions · {wVis.n_aligned_chars} visual headwords
+              {edIds.length} editions · {formatNumber(wStr.informative_site_count)} parsimony sites · {wStr.critical_inversions.length} order inversions{#if wVis} · {wVis.n_aligned_chars} visual headwords{/if}
             </span>
           </h2>
           <div class="controls">
             <label>Metric
               <select bind:value={workMetric} onchange={syncUrl}>
                 <option value="structural">Structural Combined (Order + Parsimony · Scan-Invariant)</option>
+                <option value="variant">Orthographic Variant Substitutions (異體字替換 · Coverage-Immune)</option>
                 <option value="order">Headword Order Inversions (字頭顛倒 · Scan-Invariant)</option>
                 <option value="parsimony">Parsimony-Informative Splits (支序共有字頭 · Scan-Invariant)</option>
-                <option value="combined">Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
-                <option value="dino">Visual Style (DINOv3 ConvNeXt · Physical)</option>
-                <option value="struct">Structural Ink (覆刻・同版幾何 · Physical)</option>
+                <option value="combined" disabled={!wVis}>Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
+                <option value="dino" disabled={!wVis}>Visual Style (DINOv3 ConvNeXt · Physical)</option>
+                <option value="struct" disabled={!wVis}>Structural Ink (覆刻・同版幾何 · Physical)</option>
                 <option value="idf_cosine">Lexical IDF (字頭生僻字)</option>
                 <option value="overlap">Lexical Overlap (包含度)</option>
               </select>
@@ -473,7 +645,7 @@
                       <td>
                         {#each inv.a_before_b as id}
                           {#if inv.crops_a?.[id]}
-                            <a class="pill-tag pos" href={cropHref(inv.crops_a[id])} title={`檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`}>{shortTag(id)}</a>
+                            {@render cropPill(inv.crops_a[id], shortTag(id), 'pos', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`, inv.a)}
                           {:else}
                             <span class="pill-tag pos">{shortTag(id)}</span>
                           {/if}
@@ -482,7 +654,7 @@
                       <td>
                         {#each inv.b_before_a as id}
                           {#if inv.crops_a?.[id]}
-                            <a class="pill-tag neg" href={cropHref(inv.crops_a[id])} title={`檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`}>{shortTag(id)}</a>
+                            {@render cropPill(inv.crops_a[id], shortTag(id), 'neg', `檢視 ${edMap[id]?.label}「${inv.a}」切圖與書影`, inv.a)}
                           {:else}
                             <span class="pill-tag neg">{shortTag(id)}</span>
                           {/if}
@@ -518,6 +690,38 @@
           </div>
         </div>
 
+        {#if wStr.critical_variants?.length}
+          <div class="crit-box" style="margin-top:14px;">
+            <h3>異體字替換 (Orthographic Variant Substitutions · {formatNumber(wStr.variant_sub_count ?? 0)} families)</h3>
+            <table class="ed-table">
+              <thead><tr><th>Family</th><th>Variants by Edition (click pill → crop &amp; scan)</th></tr></thead>
+              <tbody>
+                {#each wStr.critical_variants.slice(0, 10) as cv}
+                  <tr>
+                    <td class="swap-cell"><a href={charHref(cv.head)}>{cv.head}</a></td>
+                    <td>
+                      <div class="var-forms">
+                        {#each cv.forms as f, fi}
+                          <span class="var-group">
+                            <a class="var-ch" href={charHref(f.form)}>{f.form}</a>
+                            {#each f.editions as id}
+                              {#if f.crops?.[id]}
+                                {@render cropPill(f.crops[id], shortTag(id), fi === 0 ? 'pos' : 'neg', `檢視 ${edMap[id]?.label}「${f.form}」切圖與書影`, f.form)}
+                              {:else}
+                                <span class="pill-tag" class:pos={fi === 0} class:neg={fi > 0}>{shortTag(id)}</span>
+                              {/if}
+                            {/each}
+                          </span>
+                        {/each}
+                      </div>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+
         <div class="crit-box" style="margin-top:14px;">
           <h3>歸卷差異 (Cross-Volume Headword Shifts)</h3>
           {#if wStr.vol_shifts_sample.length}
@@ -544,11 +748,11 @@
           <div class="panel-head">
             <h2>校版本・字形對校 <span class="overline">Glyph-Level Collation</span></h2>
             <div class="controls">
-              <select bind:value={pairA}>
+              <select bind:value={pairA} onchange={syncUrl}>
                 {#each edIds as id, i}<option value={i}>#{i + 1} {edMap[id]?.label}</option>{/each}
               </select>
               <span>vs</span>
-              <select bind:value={pairB}>
+              <select bind:value={pairB} onchange={syncUrl}>
                 {#each edIds as id, i}<option value={i}>#{i + 1} {edMap[id]?.label}</option>{/each}
               </select>
             </div>
@@ -558,7 +762,7 @@
             <div><strong>#{a + 1} {edMap[edIds[a]]?.label}</strong> vs <strong>#{b + 1} {edMap[edIds[b]]?.label}</strong></div>
             <div class="pair-stats">
               <span>Shared <strong>{formatNumber(wLex.shared[a][b])}</strong></span>
-              <span>Visual <strong>{wVis.combined_dist[a][b].toFixed(3)}</strong> (DINO {wVis.dino_dist[a][b].toFixed(3)} · Ink {wVis.struct_dist[a][b].toFixed(3)})</span>
+              {#if wVis}<span>Visual <strong>{wVis.combined_dist[a][b].toFixed(3)}</strong> (DINO {wVis.dino_dist[a][b].toFixed(3)} · Ink {wVis.struct_dist[a][b].toFixed(3)})</span>{/if}
               <span>Lexical IDF <strong>{wLex.idf_cosine[a][b].toFixed(3)}</strong></span>
             </div>
           </div>
@@ -566,6 +770,8 @@
           <p class="overline" style="margin:10px 0 8px;">差異最大字頭 · Most Visually Divergent (click glyph to open crop &amp; page scan)</p>
           <div class="diff-grid">
             {#each pairDiff.divergent as item}
+              {@const viewA = liveCropView(item.crop_a, item.img_a, item.char)}
+              {@const viewB = liveCropView(item.crop_b, item.img_b, item.char)}
               <div class="diff-card">
                 <div class="top">
                   <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
@@ -573,15 +779,23 @@
                 </div>
                 <div class="imgs">
                   <a class="img-box" href={cropHref(item.crop_a)} title={`檢視 #${a + 1} ${edMap[edIds[a]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_a} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {#if viewA.mode === 'window'}
+                      <span class="crop-win" style={viewA.wrapStyle}><img class="glyph-image crop-win-img" src={viewA.src} alt={`${item.char} #${a + 1}`} style={viewA.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewA.src} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                   <a class="img-box" href={cropHref(item.crop_b)} title={`檢視 #${b + 1} ${edMap[edIds[b]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_b} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {#if viewB.mode === 'window'}
+                      <span class="crop-win" style={viewB.wrapStyle}><img class="glyph-image crop-win-img" src={viewB.src} alt={`${item.char} #${b + 1}`} style={viewB.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewB.src} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                 </div>
                 <div class="lbls">
-                  <a href={cropHref(item.crop_a)}>#{a + 1} ↗</a>
-                  <a href={cropHref(item.crop_b)}>#{b + 1} ↗</a>
+                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewA.relabel} <span class="relabel" title={`現標「${viewA.relabel}」`}>{viewA.relabel}</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewB.relabel} <span class="relabel" title={`現標「${viewB.relabel}」`}>{viewB.relabel}</span>{/if} ↗</a>
                 </div>
               </div>
             {/each}
@@ -590,6 +804,8 @@
           <p class="overline" style="margin:18px 0 8px;">字形最相近字頭 · Most Visually Identical</p>
           <div class="diff-grid">
             {#each pairDiff.similar as item}
+              {@const viewA = liveCropView(item.crop_a, item.img_a, item.char)}
+              {@const viewB = liveCropView(item.crop_b, item.img_b, item.char)}
               <div class="diff-card">
                 <div class="top">
                   <a class="ch" href={charHref(item.char)} title={`所有「${item.char}」字形`}>{item.char}</a>
@@ -597,15 +813,23 @@
                 </div>
                 <div class="imgs">
                   <a class="img-box" href={cropHref(item.crop_a)} title={`檢視 #${a + 1} ${edMap[edIds[a]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_a} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {#if viewA.mode === 'window'}
+                      <span class="crop-win" style={viewA.wrapStyle}><img class="glyph-image crop-win-img" src={viewA.src} alt={`${item.char} #${a + 1}`} style={viewA.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewA.src} alt={`${item.char} #${a + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                   <a class="img-box" href={cropHref(item.crop_b)} title={`檢視 #${b + 1} ${edMap[edIds[b]]?.label}「${item.char}」切圖與書影・修正`}>
-                    <img class="glyph-image" src={item.img_b} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {#if viewB.mode === 'window'}
+                      <span class="crop-win" style={viewB.wrapStyle}><img class="glyph-image crop-win-img" src={viewB.src} alt={`${item.char} #${b + 1}`} style={viewB.imgStyle} loading="lazy" /></span>
+                    {:else}
+                      <img class="glyph-image" src={viewB.src} alt={`${item.char} #${b + 1}`} loading="lazy" />
+                    {/if}
                   </a>
                 </div>
                 <div class="lbls">
-                  <a href={cropHref(item.crop_a)}>#{a + 1} ↗</a>
-                  <a href={cropHref(item.crop_b)}>#{b + 1} ↗</a>
+                  <a href={cropHref(item.crop_a)}>#{a + 1}{#if viewA.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewA.relabel} <span class="relabel" title={`現標「${viewA.relabel}」`}>{viewA.relabel}</span>{/if} ↗</a>
+                  <a href={cropHref(item.crop_b)}>#{b + 1}{#if viewB.checked} <span class="chk" title="Checked / fixed">✓</span>{/if}{#if viewB.relabel} <span class="relabel" title={`現標「${viewB.relabel}」`}>{viewB.relabel}</span>{/if} ↗</a>
                 </div>
               </div>
             {/each}
@@ -624,9 +848,6 @@
                 <th>Edition</th>
                 <th>Witness</th>
                 <th class="num">Vols</th>
-                <th class="num">Pages</th>
-                <th class="num">Headwords/p</th>
-                <th class="num">Lines/p</th>
                 <th class="num">Unique Chars</th>
                 <th>Coverage</th>
                 <th class="num">Edition-Only</th>
@@ -637,18 +858,14 @@
               {#each edIds as id, i}
                 {@const e = edMap[id]}
                 {@const u = wLex.unique_per_edition[id]}
-                {@const lay = wStr.layout[id] ?? {}}
                 {@const pct = Math.round((e.coverage_pct ?? 0) * 100)}
                 <tr>
                   <td>
                     <strong>#{i + 1} {e.label}</strong>
                     <div class="sub-id">{e.id}{e.holder ? ` · ${e.holder}` : ''}</div>
                   </td>
-                  <td class="witness-cell">{e.witness_label || '—'}</td>
+                  <td class="witness-cell">{e.witness_label && e.witness_kind !== 'composed' ? e.witness_label : '—'}</td>
                   <td class="num">{e.volumes}</td>
-                  <td class="num">{formatNumber(lay.pages ?? 0)}</td>
-                  <td class="num">{lay.median_headwords_per_page ?? '—'}</td>
-                  <td class="num">{lay.median_lines_per_page ?? '—'}</td>
                   <td class="num">{formatNumber(e.unique_chars)}</td>
                   <td>
                     <div class="cov-cell" title={`${formatNumber(e.unique_chars)} / ${formatNumber(workMap[wLex.work_id]?.unique_chars ?? 0)} work-union headwords`}>
@@ -661,10 +878,27 @@
                   <td class="char-strip">{u.sample.slice(0, 12).join('')}</td>
                 </tr>
               {/each}
+              {#if data.stage1.work_analysis.unicode_refs?.length}
+                {#each data.stage1.work_analysis.unicode_refs as ref, ri}
+                  <tr class:ref-sep={ri === 0}>
+                    <th class="row-hdr ref-hdr">
+                      <span class="ref-badge">REF</span> {ref.label}
+                    </th>
+                    {#each ref.shares as share, j}
+                      <td
+                        class="cont-cell"
+                        style:background={`rgba(14, 138, 122, ${(share * 0.34).toFixed(3)})`}
+                        title={`${workMap[data.stage1.work_ids[j]]?.title} in ${ref.label}: ${(share * 100).toFixed(1)}%`}
+                      >{Math.round(share * 100)}</td>
+                    {/each}
+                  </tr>
+                {/each}
+              {/if}
             </tbody>
           </table>
         </div>
       </section>
+      {/if}
     {:else if activeTab === 'crossbook' && cbAnalysis}
       <section class="panel">
         <div class="panel-head">
@@ -762,6 +996,22 @@
                   {/each}
                 </tr>
               {/each}
+              {#if data.stage1.work_analysis.unicode_refs?.length}
+                {#each data.stage1.work_analysis.unicode_refs as ref, ri}
+                  <tr class:ref-sep={ri === 0}>
+                    <th class="row-hdr ref-hdr">
+                      <span class="ref-badge">REF</span> {ref.label}
+                    </th>
+                    {#each ref.shares as share, j}
+                      <td
+                        class="cont-cell"
+                        style:background={`rgba(14, 138, 122, ${(share * 0.34).toFixed(3)})`}
+                        title={`${workMap[data.stage1.work_ids[j]]?.title} in ${ref.label}: ${(share * 100).toFixed(1)}%`}
+                      >{Math.round(share * 100)}</td>
+                    {/each}
+                  </tr>
+                {/each}
+              {/if}
             </tbody>
           </table>
         </div>
@@ -843,6 +1093,10 @@
     color: var(--accent);
     font-weight: 500;
   }
+  .stemma-subtabs { display: flex; gap: 4px; margin: -4px 0 12px; border-bottom: 1px solid var(--line); }
+  .stemma-subtabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 12px; color: var(--muted); font-size: var(--ga-text-md); cursor: pointer; }
+  .stemma-subtabs button:hover { color: var(--ink); }
+  .stemma-subtabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
   .stemma-work-bar .cnt {
     font-family: var(--ga-font-mono);
     font-size: 10px;
@@ -1060,6 +1314,59 @@
   }
   .diff-card .img-box:hover { border-color: var(--accent); transform: scale(1.03); }
   .diff-card img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .crop-win { position: relative; display: block; overflow: hidden; }
+  img.crop-win-img { position: absolute; max-width: none; max-height: none; object-fit: fill; }
+  .pill-crop {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px 2px 2px;
+    vertical-align: middle;
+  }
+  .mini-crop {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--scan-paper);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    overflow: hidden;
+    padding: 1px;
+  }
+  .mini-crop img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mini-crop img.crop-win-img { max-width: none; max-height: none; }
+  .mini-zoom {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 6px);
+    z-index: 30;
+    width: 96px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--scan-paper);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--ga-radius-md);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22);
+    padding: 4px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(4px) scale(0.94);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+  }
+  .mini-zoom img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mini-zoom img.crop-win-img { max-width: none; max-height: none; }
+  .pill-crop:hover .mini-zoom,
+  .pill-crop:focus-visible .mini-zoom {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
   .diff-card .lbls {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1070,6 +1377,8 @@
     text-align: center;
   }
   .diff-card .lbls a:hover { color: var(--accent); }
+  .chk { color: var(--good); font-weight: 700; }
+  .relabel { color: var(--uncertain); font-family: var(--char-font); font-weight: 600; }
   .legend {
     display: flex;
     gap: 16px;
@@ -1111,4 +1420,11 @@
   .cov-fill.low { background: var(--uncertain); }
   .cov-pct { font-family: var(--ga-font-mono); font-size: var(--ga-text-sm); }
   .cov-warn { font-family: var(--ga-font-mono); font-size: var(--ga-text-2xs); padding: 1px 5px; border-radius: var(--ga-radius-xs); background: var(--uncertain-light); color: var(--uncertain); }
+  .var-forms { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+  .var-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+  .var-ch { font-family: var(--char-font); font-size: 16px; font-weight: 600; margin-right: 3px; }
+  .var-ch:hover { color: var(--accent); }
+  tr.ref-sep th, tr.ref-sep td { border-top: 2px solid var(--line-strong); }
+  .ref-hdr { color: var(--muted); }
+  .ref-badge { font-family: var(--ga-font-mono); font-size: var(--ga-text-2xs); padding: 1px 4px; border-radius: var(--ga-radius-xs); background: var(--surface-badge); color: var(--proposed); margin-right: 4px; }
 </style>

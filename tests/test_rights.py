@@ -22,6 +22,7 @@ LICENCE_INPUTS = [
     ("CC-BY-NC-ND-4.0", Licence.CC_BY_NC_ND_4),
     ("공공누리 제1유형(출처표시)", Licence.KOGL_1),
     ("Unicode-3.0", Licence.UNICODE),
+    ("GlyphWiki-License", Licence.GLYPHWIKI),
     ("Apache License 2.0", Licence.APACHE_2),
     ("Public Domain", Licence.PUBLIC_DOMAIN),
     ("PDM-1.0", Licence.PDM),
@@ -41,10 +42,12 @@ ELIGIBILITY = {
     Licence.CC_BY_SA_2_1_JP: True,
     Licence.KOGL_1: True,
     Licence.UNICODE: True,
+    Licence.GLYPHWIKI: False,
     Licence.APACHE_2: True,
     Licence.BESPOKE_FREE: True,
     Licence.CC_BY_NC_4: False,
     Licence.CC_BY_ND_4: False,
+    Licence.CC_BY_ND_3_TW: False,
     Licence.CC_BY_NC_SA_4: False,
     Licence.CC_BY_NC_ND_4: False,
     Licence.RS_NOC_CR: False,
@@ -134,6 +137,15 @@ def test_eligible_is_false_without_rights_or_for_a_target_that_grants_nothing():
     assert rights.eligible(None) is False
     assert rights.eligible(Rights(licence=Licence.CC_BY_4, attribution="t"), Licence.UNKNOWN) is False
     assert rights.eligible(Rights(licence=Licence.PUBLIC_DOMAIN, attribution="t"), "restricted") is False
+    assert rights.eligible(Rights(licence=Licence.PUBLIC_DOMAIN, attribution="t"), Licence.GLYPHWIKI) is False
+
+
+def test_glyphwiki_source_url_preserves_the_reference_without_authorising_a_release():
+    url = "https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9"
+    record = rights.resolve(url=url)
+    assert record.licence is Licence.GLYPHWIKI
+    assert record.evidence == url
+    assert not rights.eligible(record)
 
 
 def test_a_share_alike_source_needs_a_share_alike_target():

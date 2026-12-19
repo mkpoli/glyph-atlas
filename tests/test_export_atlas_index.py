@@ -152,3 +152,26 @@ def test_coalesce_ranges_merges_adjacent_pointers() -> None:
     assert len(ranges) == 2
     assert ranges[0][:3] == ("p.bin", 0, 300)
     assert ranges[1][:3] == ("p.bin", 5_000_000, 5_000_050)
+
+
+def test_cloud_source_fetch_bundle_accepts_both_gzip_and_auto_decompressed_json() -> None:
+    payload = {"key": "p:1", "crops": [{"slot": 0}]}
+    raw_json = json.dumps(payload).encode("utf-8")
+    raw_gzip = gzip.compress(raw_json)
+
+    class FakeR2:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def get_bytes(self, key: str, **_kwargs):
+            return self.data
+
+        def close(self):
+            pass
+
+    class FakeD1:
+        def close(self):
+            pass
+
+    assert exp.CloudSource(FakeD1(), FakeR2(raw_json)).fetch_bundle(1, 1) == payload
+    assert exp.CloudSource(FakeD1(), FakeR2(raw_gzip)).fetch_bundle(1, 1) == payload

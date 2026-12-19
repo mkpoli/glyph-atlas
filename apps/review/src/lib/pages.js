@@ -15,6 +15,11 @@ export const bookList = (query = '', offset = 0, limit = null) => {
   return request('/atlas/books?' + params)
 }
 export const bookRecord = id => request('/atlas/books/' + encodeURIComponent(id))
+export const bookCrops = (id, { cursor = null, limit = 60 } = {}) => {
+  const params = new URLSearchParams({ document: id, limit: String(limit), state: 'all' })
+  if (cursor) params.set('cursor', cursor)
+  return request('/atlas?' + params)
+}
 export const bookExportUrl = (id, format = 'tsv') =>
   '/atlas/books/' + encodeURIComponent(id) + '/export?format=' + encodeURIComponent(format)
 export const BOOK_EXPORT_MAX_CROPS = 50_000
@@ -25,6 +30,8 @@ export const pageRecord = id => request('/atlas/pages/' + encodeURIComponent(id)
 export const drawBox = (pageId, body) => request('/atlas/pages/' + encodeURIComponent(pageId) + '/units', body)
 export const updateManualBox = (pageId, unitId, body) =>
   request('/atlas/pages/' + encodeURIComponent(pageId) + '/units/' + encodeURIComponent(unitId), body)
+export const savePageOrder = (pageId, body) =>
+  request('/atlas/pages/' + encodeURIComponent(pageId) + '/order', body)
 /** A character named for a drawn box goes through the character layer, as any identity correction does. */
 export const nameCharacter = (unitId, body) => request('/layers/units/' + encodeURIComponent(unitId), body)
 /** Keeping a proposed box records that a person saw a mark there, so a newer proposer never retires it. */

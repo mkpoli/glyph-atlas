@@ -3,8 +3,10 @@ import {
   boxChanged,
   buildBatchRequest,
   clampPageBox,
+  computeListScrollTop,
   editHasChanges,
   handlePositions,
+  isUnitHighlighted,
   movePageBox,
   resizePageBox,
 } from './pageBatchEdit.js'
@@ -91,5 +93,70 @@ describe('pageBatchEdit request builder', () => {
         issue: 'crop',
       },
     })
+  })
+
+  it('supports IDS sequences and clearing a manual crop back to blank', () => {
+    const manual = { id: 'mc:abc', manual: true, box: detail.box, character: '鯼' }
+    expect(editHasChanges(manual, { character: '⿰亻反' })).toBe(true)
+    expect(editHasChanges(manual, { character: '' })).toBe(true)
+    expect(editHasChanges(manual, { character: '鯼' })).toBe(false)
+
+    const idsReq = buildBatchRequest(detail, { box: detail.box, character: '⿰亻反', badCrop: false }, pixels, 'sub-4')
+    expect(idsReq?.route).toBe('/layers/units/c_123')
+    expect(idsReq?.payload.character).toBe('⿰亻反')
+  })
+
+  it('routes retire/remove on pre-existing dataset crops to /atlas/characters/:id with issue blank (#2031)', () => {
+    const edit = { box: detail.box, character: '鯼', badCrop: false, retire: true }
+    expect(editHasChanges({ box: detail.box, character: '鯼' }, edit)).toBe(true)
+    const req = buildBatchRequest(detail, edit, pixels, 'sub-5')
+    expect(req).toEqual({
+      route: '/atlas/characters/c_123',
+      payload: {
+        id: 'sub-5',
+        revision: 2,
+        source_revision: 'abc123',
+        verdict: 'wrong',
+        issue: 'blank',
+      },
+    })
+  })
+})
+
+describe('pageBatchEdit list highlight and scroll sync (#2658)', () => {
+  it('highlights only selectedId in edit mode and focus outside edit mode', () => {
+    expect(isUnitHighlighted('crop_063', { editing: true, selectedId: 'crop_063', focus: 'crop_001' })).toBe(true)
+    expect(isUnitHighlighted('crop_001', { editing: true, selectedId: 'crop_063', focus: 'crop_001' })).toBe(false)
+    expect(isUnitHighlighted('crop_001', { editing: true, selectedId: null, focus: 'crop_001' })).toBe(false)
+    expect(isUnitHighlighted('crop_001', { editing: false, selectedId: 'crop_063', focus: 'crop_001' })).toBe(true)
+    expect(isUnitHighlighted('crop_063', { editing: false, selectedId: 'crop_063', focus: 'crop_001' })).toBe(false)
+    expect(isUnitHighlighted('', { editing: true, selectedId: '', focus: '' })).toBe(false)
+  })
+
+  it('centers an off-screen item in the list container and clamps at zero', () => {
+    const container = { top: 400, bottom: 800, height: 400 }
+    // Item 63 far below the visible list fold
+    const itemBelow = { top: 3100, bottom: 3144, height: 44 }
+    expect(computeListScrollTop(container, itemBelow, 0, { align: 'center' })).toBe(2522)
+
+    // Item near the very top should clamp to 0 rather than go negative
+    const itemTop = { top: 410, bottom: 454, height: 44 }
+    expect(computeListScrollTop(container, itemTop, 0, { align: 'center' })).toBe(0)
+
+    // Item scrolled above the viewport
+    const itemAbove = { top: 200, bottom: 244, height: 44 }
+    expect(computeListScrollTop(container, itemAbove, 1000, { align: 'center' })).toBe(622)
+  })
+
+  it('keeps already-visible items stationary under align nearest and scrolls only when clipped', () => {
+    const container = { top: 400, bottom: 800, height: 400 }
+    const visible = { top: 520, bottom: 564, height: 44 }
+    expect(computeListScrollTop(container, visible, 300, { align: 'nearest' })).toBe(300)
+
+    const clippedBelow = { top: 790, bottom: 834, height: 44 }
+    expect(computeListScrollTop(container, clippedBelow, 300, { align: 'nearest' })).toBe(334)
+
+    const clippedAbove = { top: 370, bottom: 414, height: 44 }
+    expect(computeListScrollTop(container, clippedAbove, 300, { align: 'nearest' })).toBe(270)
   })
 })

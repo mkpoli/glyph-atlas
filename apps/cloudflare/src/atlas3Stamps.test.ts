@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import { d1 } from './forms.test';
-import { catalogueKey, catalogueStamps, catalogueVersion, publicationKey, stampsQuery, undoCountQuery } from './atlas3Stamps';
+import { catalogueKey, catalogueStamps, catalogueVersion, claimsKey, publicationKey, stampsQuery, undoCountQuery } from './atlas3Stamps';
 
 const databases: Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -27,6 +27,7 @@ describe('the catalogue version', () => {
       `UPDATE generation SET gen=2 WHERE id=0`,
       `INSERT INTO submissions(id,key,actor,request,response,at) VALUES(1,'a:1',1,'{}','{}',1)`,
       `INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,16777216,1,0,2,1,1,1,0)`,
+      `INSERT INTO crop_damage VALUES(1,16777216,1,'x',0,1,1)`,
       // An undo that adds no event still moves the version, by its count.
       undoCountQuery(),
       undoCountQuery(),
@@ -37,7 +38,7 @@ describe('the catalogue version', () => {
       keys.push(await catalogueVersion(env(0)));
     }
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys[0]).toBe('1:1:0:0:0:0:0');
+    expect(keys[0]).toBe('1:1:0:0:0:0:0:0');
   });
 
   it('keys the publication by generation and imports alone', async () => {
@@ -47,7 +48,25 @@ describe('the catalogue version', () => {
     expect(publicationKey(await catalogueStamps(env(0)))).toBe(before);
     db.exec(`UPDATE generation SET gen=2 WHERE id=0`);
     expect(publicationKey(await catalogueStamps(env(0)))).not.toBe(before);
-    expect(catalogueKey(null)).toBe('0:0:0:0:0:0:0');
+    expect(catalogueKey(null)).toBe('0:0:0:0:0:0:0:0');
+  });
+
+  it('keys filedClaims by generation, imports, claims_rev, ledger, and decisions without ordinary events', async () => {
+    const { db, env } = setup();
+    const initial = claimsKey(await catalogueStamps(env(0)));
+    expect(initial).toBe('c:1:1:0:0:0');
+    // Ordinary submissions, events, and undos leave claimsKey unchanged.
+    db.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(1,'a:1',1,'{}','{}',1);
+      INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,16777216,1,0,1,1,1,1,0);
+      ${undoCountQuery()};`);
+    expect(claimsKey(await catalogueStamps(env(0)))).toBe(initial);
+    // Bumping claims_rev, ledger_submissions, or form_decisions moves claimsKey.
+    db.exec(`INSERT INTO site(key,value) VALUES('claims_rev','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`);
+    expect(claimsKey(await catalogueStamps(env(0)))).toBe('c:1:1:1:0:0');
+    db.exec(`INSERT INTO ledger_submissions VALUES('l1','a','{}','{}','t')`);
+    expect(claimsKey(await catalogueStamps(env(0)))).toBe('c:1:1:1:1:0');
+    db.exec(`INSERT INTO form_decisions(seq,id,at,actor,kind,family,revision,units,crops,note) VALUES(1,'d1','t','a','k','f','r','[]','[]','')`);
+    expect(claimsKey(await catalogueStamps(env(0)))).toBe('c:1:1:1:1:1');
   });
 
   it('is held for the lag, and read afresh for a browser that just wrote', async () => {
@@ -66,6 +85,6 @@ describe('the catalogue version', () => {
     const { db } = setup();
     const plan = (db.query(`EXPLAIN QUERY PLAN ${stampsQuery()}`).all() as { detail: string }[]).map(row => row.detail);
     expect(plan.filter(detail => detail.startsWith('SCAN'))).toEqual(['SCAN CONSTANT ROW']);
-    expect(plan.filter(detail => detail.startsWith('SEARCH'))).toHaveLength(7);
+    expect(plan.filter(detail => detail.startsWith('SEARCH'))).toHaveLength(9);
   });
 });

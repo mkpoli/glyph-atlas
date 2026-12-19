@@ -50,7 +50,12 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "Cloudflare", "Web", "Analytics", "Email", "Service", "GitHub", "Google", "Discord", "LINE", "Kakao", "IP", "cookie",
         "mkpoli", "mkpo", "li", "anon", "a", "b", "c", "HuTime", "hutime", "ap", "MB", "Glyph", "Atlas", "CSL", "web", "JavaScript", "IIIF", "Curation", "Viewer", "Universal", "Manifest",
         "Element", "Matrix", "matrix", "glyphatlas", "contact", "Vultr", "IRC", "Libera", "Chat", "Telegram", "QQ", "issue", "pull", "request",
-        "Noto", "Sans", "CJK", "JP", "Plangothic", "SIL", "OFL", "KanjiVG", "Hugging", "Face", "tar", "gz", "Parquet", "Kaggle"}
+        "Noto", "Sans", "CJK", "JP", "Plangothic", "SIL", "OFL", "KanjiVG", "Hugging", "Face", "tar", "gz", "Parquet", "Kaggle",
+        "A", "Ainu", "atlas", "Bot", "bot", "character", "CJKVI", "CNS", "drawn", "families", "fish", "forms", "GB", "glyph", "grapheme",
+        "graphemes", "han2ids", "has", "HDIC", "hentaigana", "HNG", "IRG", "IVD", "IVS", "JIS", "Joho", "Jōyō", "Kokatsuji",
+        "kSEAL", "kZVariant", "len", "manifest", "MCJK", "Misura", "MJ", "Moji", "Myōgishō", "NDL", "NFC", "OIDC", "one",
+        "PUA", "py", "Python", "roadmap", "Ruiju", "rulings", "shape", "shinjitai", "src", "SvelteKit", "ties", "Top", "TSV", "tsv",
+        "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "yaml", "Yitizi", "ZIP"}
 
 KAIKKI = "https://kaikki.org/dictionary/Vietnamese/kaikki.org-dictionary-Vietnamese.jsonl"
 UNIHAN = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
@@ -62,9 +67,9 @@ FONTS = {
 
 HAN = r"㐀-䶿一-鿿豈-﫿\U00020000-\U0003ffff"
 # What joins Han text the way a Han character does: the description operators, ？ and full-width marks.
-HANLIKE = HAN + "⿰-⿿㇯〾？，。：；、"
-VIETNAMESE = "A-Za-zÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ"
-WORD = re.compile(rf"\{{\w+\}}|[{VIETNAMESE}]+")
+HANLIKE = HAN + "\u3040-\u30ff\U0001b000-\U0001b12f⿰-⿿㇯〾？，。：；、"
+VIETNAMESE = "A-Za-zÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹĀāĒēĪīŌōŪū"
+WORD = re.compile(rf"\{{\w+\}}|U\+[0-9A-Fa-f]+|han2ids|[{VIETNAMESE}]+")
 
 
 HEADER = ["word", "hannom", "source", "note"]
@@ -97,7 +102,7 @@ def spell(text: str, table: dict[str, str], missing: set[str], used: set[str] | 
     for match in WORD.finditer(text):
         token = match.group()
         between = text[at:match.start()]
-        convertible = not token.startswith("{") and token not in KEEP
+        convertible = not token.startswith("{") and not token.startswith("U+") and token not in KEEP
         if convertible and between == " " and pieces and isinstance(pieces[-1], list):
             pieces[-1].append(token)
         else:
@@ -132,7 +137,24 @@ def spell(text: str, table: dict[str, str], missing: set[str], used: set[str] | 
         return result.translate(str.maketrans({",": "，", ".": "。", ";": "；", ":": "：", "?": "？", " ": None}))
     if re.search(f"[{HAN}]", result):
         result = result.replace(" & ", " 吧 ")
-        result = re.sub(r" ?\((.*?)\)", r"（\1）", result)
+        # Convert balanced outer parentheses to full-width without splitting nested calls like len(ties).
+        out_chars: list[str] = []
+        depth = 0
+        for ch in result:
+            if ch == "(":
+                if depth == 0:
+                    if out_chars and out_chars[-1] == " ":
+                        out_chars.pop()
+                    out_chars.append("（")
+                else:
+                    out_chars.append("(")
+                depth += 1
+            elif ch == ")" and depth > 0:
+                depth -= 1
+                out_chars.append("）" if depth == 0 else ")")
+            else:
+                out_chars.append(ch)
+        result = "".join(out_chars)
         for ascii_mark, wide in ((",", "，"), ("?", "？"), (":", "："), (";", "；"), (".", "。")):
             result = re.sub(rf"(?<=[{HANLIKE}）\w}}]) ?{re.escape(ascii_mark)}( |$)", wide, result)
         # No space where Han characters meet each other, Latin letters, digits or placeholders.
@@ -220,7 +242,8 @@ def font(catalogue: dict) -> None:
     from fontTools.ttLib import TTFont
 
     text = "".join(v for v in catalogue.values() if isinstance(v, str)) + LOCALE["name"]
-    wanted = sorted({ord(c) for c in text if ord(c) >= 0x20000})
+    # Supplementary CJK ideographs only; Unicode 18.0 Small Seal (U+3D000+) uses its own font.
+    wanted = sorted({ord(c) for c in text if 0x20000 <= ord(c) < 0x3D000})
     if not wanted:
         raise SystemExit("The catalogue has no character for the webfont to draw")
     parts, covered = [], set()

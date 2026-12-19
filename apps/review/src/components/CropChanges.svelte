@@ -1,6 +1,8 @@
 <script>
   import { formatDateTime, localize, t } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
+  import { describeCropChange } from '../lib/historyClaims.js'
+  import { issues } from '../lib/issues.js'
 
   let { changes = [] } = $props()
   const initial = name => [...(name || '?')][0].toUpperCase()
@@ -19,17 +21,8 @@
     return out
   })
 
-  function describe(item) {
-    if (item.type === 'undo') return t('crop.changes.undo')
-    if (item.type === 'action') return t(`crop.changes.action.${item.kind}`)
-    if (item.type === 'claim') return t(`crop.changes.claim.${item.kind}`)
-    const parts = []
-    if (item.state) parts.push(item.state)
-    if (item.label) parts.push(item.label)
-    if (item.style) parts.push(item.style)
-    if (item.issue) parts.push(item.issue)
-    return parts.join(' · ') || t('crop.changes.review')
-  }
+  const hasIssueTitle = id => issues.some(issue => issue.id === id)
+  const describe = item => describeCropChange(item, hasIssueTitle, t)
 </script>
 
 {#if changes.length}

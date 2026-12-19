@@ -1,11 +1,12 @@
 <script>
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
+  import { DIVISIONS } from '$lib/roadmap.js'
 
   let { oncreated = () => {} } = $props()
 
   const session = useSession()
-  const STAGES = ['dictionaries', 'corpora', 'calligraphy', 'collections', 'miscellanies', 'technical', 'histories', 'gazetteers']
+  const STAGES = DIVISIONS.flatMap(division => division.stages)
 
   let url = $state('')
   let checking = $state(false)

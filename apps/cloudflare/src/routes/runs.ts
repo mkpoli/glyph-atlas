@@ -7,17 +7,19 @@
 // bundles. A book is named by its key at the URL boundary and by its integer id in both databases. Which
 // runs a crop is in moves at a publication; how its crops are written follows reviews (`run_written`).
 import { bundle, cropItems, cropRowsQuery, pageOf, publicId, slotOf, type CropRow, type Entry } from '../atlas3';
-import { catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
-import { currentPointer } from '../atlas3Answers';
+import { catalogueKey, catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
+import { bookMeta, bookMetaQuery, currentPointer } from '../atlas3Answers';
 import { FILING } from '../atlas3Gallery';
 import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { formed, type UnitForm } from '../forms';
 import { honkokuPage } from '../honkoku';
-import { MARKS, WRITTEN, redrawLimits, underHeads, writtenRecord } from '../cropRecords';
+import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, underHeads, writtenRecord } from '../cropRecords';
+import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
-import { odorijiVariants } from '../odoriji';
+import { foldKunoji, odorijiVariants } from '../odoriji';
+import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
 import { Timing } from '../timing';
 
@@ -97,21 +99,57 @@ export function runCut(service: string | null | undefined, render: string, regio
   const scale = Math.min(1, CUT_WIDTH / region.w, CUT_HEIGHT / region.h);
   return `${service}/${region.x},${region.y},${region.w},${region.h}/${Math.max(1, Math.round(region.w * scale))},/0/default.jpg`;
 }
-export function runPage(crops: Json[]): { image: string; box: Rect; region: Rect; cut: string | null } | null {
+const linkedPage = (c: Json) => c.context_basis === 'page_photo' && /^https:\/\//i.test(String(c.context_image));
+export function runPage(crops: Json[], page?: Json | null): { image: string; box: Rect; region: Rect; cut: string | null } | null {
   const boxes = crops.map(c => c.crop_box as Rect | null);
   if (boxes.some(b => !b)) return null;
   const left = Math.min(...boxes.map(b => b!.x)), top = Math.min(...boxes.map(b => b!.y));
   const right = Math.max(...boxes.map(b => b!.x + b!.w)), bottom = Math.max(...boxes.map(b => b!.y + b!.h));
   const holds = (r: Rect) => r.x <= left && r.y <= top && r.x + r.w >= right && r.y + r.h >= bottom;
-  const render = crops.filter(c => c.context_image && c.context_box && holds(c.context_box))
+  const margin = Math.max(...boxes.flatMap(b => [b!.w, b!.h])) / 5;
+  const regionIn = (box: Rect): Rect => {
+    const x = Math.max(box.x, left - margin), y = Math.max(box.y, top - margin);
+    // Whole pixels, so the region cut, the region drawn and the view onto it are one rectangle.
+    const rx = Math.floor(x), ry = Math.floor(y);
+    return { x: rx, y: ry, w: Math.ceil(Math.min(box.x + box.w, right + margin)) - rx, h: Math.ceil(Math.min(box.y + box.h, bottom + margin)) - ry };
+  };
+  // A holder's linked page image (`link_pages`) is the whole page at full size, megabytes a card: such a
+  // run's crops are laid out apart.
+  const render = crops.filter(c => c.context_image && c.context_box && holds(c.context_box) && !linkedPage(c))
     .sort((a, b) => a.context_box.w * a.context_box.h - b.context_box.w * b.context_box.h)[0];
-  if (!render) return null;
-  const box = render.context_box as Rect, margin = Math.max(...boxes.flatMap(b => [b!.w, b!.h])) / 5;
-  const x = Math.max(box.x, left - margin), y = Math.max(box.y, top - margin);
-  // Whole pixels, so the region cut, the region drawn and the view onto it are one rectangle.
-  const rx = Math.floor(x), ry = Math.floor(y);
-  const region = { x: rx, y: ry, w: Math.ceil(Math.min(box.x + box.w, right + margin)) - rx, h: Math.ceil(Math.min(box.y + box.h, bottom + margin)) - ry };
-  return { image: render.context_image, box, region, cut: runCut(render.source?.image_service, render.context_image, region) };
+  if (render) {
+    const box = render.context_box as Rect, region = regionIn(box);
+    return { image: render.context_image, box, region, cut: runCut(render.source?.image_service, render.context_image, region) };
+  }
+  if (!page || crops.some(c => c.context === false || c.proxyable === false)) return null;
+  const pageW = Number(page.width), pageH = Number(page.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  // Prefer a small IIIF region cut when the page has a public HTTPS IIIF service and 1:1 source coordinates.
+  const srcService = crops[0]?.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page.service) ? page.service : null;
+  const unitScale = crops.every(c => {
+    const s = c.source_scale ?? [1, 1];
+    return Array.isArray(s) && s[0] === 1 && s[1] === 1;
+  });
+  if (service && unitScale) {
+    const box: Rect = { x: 0, y: 0, w: pageW, h: pageH };
+    if (holds(box)) {
+      const region = regionIn(box);
+      const base = service.replace(/\/+$/, '');
+      const side = Math.min(3000, Math.max(pageW, pageH));
+      const fullImage = `${base}/full/${pageW >= pageH ? `${side},` : `,${side}`}/0/default.jpg`;
+      const cut = runCut(base, `${base}/`, region);
+      if (cut) return { image: fullImage, box, region, cut };
+    }
+  }
+  // Otherwise fall back to the page bundle's hosted `page.photo` clipped to the run's region.
+  const probe = crops[0] ? { ...crops[0], context_image: null, context_box: null } : null;
+  const photoCtx = probe ? pagePhotoContextFor(probe, page) : null;
+  if (photoCtx && holds(photoCtx.context_box)) {
+    const box = photoCtx.context_box, region = regionIn(box);
+    return { image: photoCtx.context_image, box, region, cut: null };
+  }
+  return null;
 }
 
 // One run's occurrences: every place its characters follow each other on a line, as their crops in
@@ -148,8 +186,10 @@ function handGroup(q: URLSearchParams): number | null {
 const RUN_FORMS_MAX = 24, RUN_MAX = 8, RUN_PAGE_CROPS = 192, RUN_COUNT_MAX = 2000, RUN_PROBE_MAX = 5000, RUN_WORKS_MAX = 60, RUN_NEAR_MAX = 12;
 const RUN_COLUMNS = ['first', 'second', 'third'];
 const segments = new Intl.Segmenter('ja', { granularity: 'grapheme' });
-/** The characters of a run, one crop each. */
-export const runCharacters = (value: string) => [...segments.segment(value)].map(s => s.segment);
+const IDS_OPERATOR = /[⿰-⿿㇯〾]/u;
+/** The characters of a run, one crop each, keeping each IDS description together as one unit. */
+/** The characters of a run as typed, each half of a くの字点 as the whole mark (つれ〴〵 is つれ〲). */
+export const runCharacters = (value: string) => foldKunoji(IDS_OPERATOR.test(value) ? splitWritten(value) : [...segments.segment(value)].map(s => s.segment));
 /** How a run of `size` crops is read when its row `a` starts at crop `anchor`: the joins after it, the
  *  crop each member is (`members`), and the first crop of each pair they bind a text to, in the order
  *  they are bound. */
@@ -214,7 +254,7 @@ export function runProbeQuery(book: boolean) {
 }
 
 // The books a page and its works name: key and title, one primary-key probe each.
-export const booksQuery = () => 'SELECT id,key,title FROM books WHERE id IN (SELECT value FROM json_each(?))';
+export const booksQuery = bookMetaQuery;
 // A corpus glyph's forms tool decision: its `form_glyphs` row (its own, or a cluster decision of an earlier
 // clustering it carries) when it has one, else its cluster's (`crops.cluster`); a cluster issue 'mixed'
 // gives its glyphs no issue. One primary-key probe per glyph and per cluster.
@@ -242,8 +282,8 @@ type Reviewed = { crop: number; marks: number; issue: string | null; x: number |
 
 /** Each crop as a run's page shows it, by id: its listing item, its box on the page, and its record's
  *  place on the page (`runPage`). A crop with no listing item is absent. */
-async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Json; whole: Json }>> {
-  const found = new Map<number, { item: Json; whole: Json }>();
+async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Json; whole: Json; page: Json | null }>> {
+  const found = new Map<number, { item: Json; whole: Json; page: Json | null }>();
   if (!ids.length) return found;
   // The crops' rows, forms and reviews are read by id at once; the rows name the bundles to read.
   const bound = JSON.stringify(ids);
@@ -274,15 +314,31 @@ async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Js
   const reviewOf = (item: Json) => since.get(crop.get(item.id)!);
   const shownRecords = items.map(item => item.origin === 'corpus' ? formed(item, forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, items.map((item, i) => ({ record: shownRecords[i], char: reviewOf(item)?.char ?? null, head: reviewOf(item)?.head ?? null })));
+  const corpusPageKeys = [...new Set(
+    [...given.entries()]
+      .filter(([id, w]) => !bundles.get(pageOf(id))?.page && typeof w.source?.page_id === 'string' && w.source.page_id)
+      .map(([, w]) => w.source.page_id as string),
+  )];
+  const corpusPages = corpusPageKeys.length
+    ? new Map(await Promise.all(corpusPageKeys.map(async key => {
+        try { return [key, (await corpusPageByKey(env, key))?.page ?? null] as const; }
+        catch { return [key, null] as const; }
+      })))
+    : null;
   for (const [i, item] of items.entries()) {
     const id = crop.get(item.id)!, whole = given.get(id)!, review = since.get(id);
     const shown = review?.written && review.char ? writtenRecord(shownRecords[i], review.char, review.head) : filed[i];
-    found.set(id, { whole, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
+    const page = bundles.get(pageOf(id))?.page ?? (typeof whole.source?.page_id === 'string' ? corpusPages?.get(whole.source.page_id) ?? null : null);
+    found.set(id, { whole, page, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
       // A corpus glyph's record names the page of its source; its row names the page the layout files it on.
       page_id: whole.page_id ?? shown.page_id,
-      ...(review && review.x !== null ? { box: { x: review.x, y: review.y, w: review.w, h: review.h }, box_pending: true } : {}),
+      ...(review && review.x !== null ? {
+        box: { x: review.x, y: review.y, w: review.w, h: review.h },
+        box_pending: true,
+        ...pendingPreviewFromBundle(whole, bundles.get(pageOf(id))?.page ?? null, { x: review.x, y: review.y!, w: review.w!, h: review.h! }),
+      } : {}),
       ...(item.state === 'flagged' ? { issue: issueName(review?.issue ?? null) } : {}),
-      crop_editable: Boolean(redrawLimits(whole)) } });
+      crop_editable: isCropEditable(whole) } });
   }
   return found;
 }
@@ -303,7 +359,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   // A page ends where the count does.
   if (offset >= RUN_COUNT_MAX) throw new Problem(404, 'A run does not page this far.');
   const limit = Math.min(integer(q, 'limit', Math.min(48, most), most), RUN_COUNT_MAX - offset);
-  const version = await catalogueVersion(env);
+  const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   timing.step('version');
   const key = new Request(`${url.origin}/atlas/runs?${new URLSearchParams({ text: value, document: document ?? '', form: form ?? '', hand: String(group ?? ''), sort, limit: String(limit), offset: String(offset), v: version })}`);
   const cached = await caches.default.match(key);
@@ -350,8 +406,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const named = [...new Set([...found.map(row => row.book), ...(works ?? []).map(row => row.book)])];
   const [dating, records, books] = await Promise.all([timing.beside('dating', bookDating(env, found.map(row => row.book))),
     timing.beside('records', runCrops(env, crops)),
-    timing.beside('works', env.ATLAS.prepare(booksQuery()).bind(JSON.stringify(named)).all<{ id: number; key: string; title: string | null }>()
-      .then(r => new Map(r.results.map(row => [row.id, row]))))]);
+    timing.beside('works', bookMeta(env, named, publicationKey(stamps)))]);
   timing.step('reads');
   const items = found.flatMap(row => {
     const members = Array.from({ length: size }, (_, i) => records.get(row[`m${i}`]));
@@ -361,7 +416,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     // first of its crops that names one.
     const honkoku = members.map(c => honkokuPage(c!.item, document ?? c!.item.source?.document_id ?? null)).find(Boolean) ?? null;
     return [{ crops: members.map(c => ({ ...c!.item, crop_box: c!.whole.crop_box ?? null, dating: dated ?? {} })),
-      vertical: true, page: runPage(members.map(c => c!.whole)), honkoku_url: honkoku }];
+      vertical: true, page: runPage(members.map(c => c!.whole), members[0]!.page), honkoku_url: honkoku }];
   });
   const chosen = group === null ? hands : hands.slice(group, group + 1);
   const counted = hands.length ? { n: chosen.reduce((sum, h) => sum + h.n, 0) } : undefined;
@@ -582,7 +637,7 @@ export async function refileRuns(env: Env, crop: number): Promise<void> {
     if (!rows.length) return;
     const members = (run: RunRow) => [run.first, run.second, run.third].slice(0, run.size) as number[];
     const found = (await env.ATLAS.prepare(runHeadsQuery()).bind(JSON.stringify([...new Set(rows.flatMap(members))])).all<RunHead>()).results;
-    const claimed = await keyHeads(env, found.flatMap(r => r.claimed ? [r.claimed] : []));
+    const claimed = await keyHeads(env, found.flatMap(r => r.claimed ? [r.claimed] : []), { fresh: true });
     const heads = new Map(found.flatMap(r => r.claimed ? [[r.id, keyText(claimed.get(r.claimed)!)] as const] : r.id === crop && r.head !== null ? [[r.id, r.head] as const] : []));
     const own = found.find(r => r.id === crop);
     if (!own) return;

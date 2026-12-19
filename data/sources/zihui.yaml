@@ -93,6 +93,7 @@ copies:
         kind: publication
         evidence: 国立公文書館デジタルアーカイブ著錄（278-0100，item 4040173，明刊清印本）
   - id: hyl
+    lineage: wanli-1615
     of: Harvard-Yenching Library 藏
     printing: 明萬曆四十三年（1615）刊本（十四冊）
     title: 字彙（明萬曆四十三年刊本，Harvard-Yenching Library 藏）
@@ -168,6 +169,7 @@ copies:
         kind: publication
         evidence: 国立公文書館デジタルアーカイブ著錄（278-0094，Wikimedia Commons NAJDA-278-0094）
   - id: ncl-1615
+    lineage: wanli-1615
     of: 國家圖書館（臺北）藏
     printing: 明萬曆四十三年（1615）江東梅氏原刊本（十四冊）
     title: 字彙（明萬曆四十三年江東梅氏原刊本，國家圖書館藏）

@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { page } from '$app/state'
   import Seo from '$components/Seo.svelte'
   import { t, formatNumber } from '$lib/i18n.svelte.js'
 
@@ -26,6 +27,7 @@
     return `${n >= 10 || i === 0 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`
   }
 
+  const REPO = 'https://github.com/mkpoli/glyph-atlas'
   const fileUrl = (entry, name) => `/atlas/datasets/${entry.script}/${entry.latest}/${name}`
   const hfSnippet = entry =>
     `from datasets import load_dataset\nds = load_dataset("${entry.huggingface_repo}", split="train")`
@@ -33,6 +35,9 @@
     const origin = typeof location !== 'undefined' ? location.origin : 'https://glyphatlas.org'
     return `curl -LO ${origin}${fileUrl(entry, archive.name)}\ntar -xzf ${archive.name}`
   }
+  const apiCurlSnippet = $derived(
+    `curl -s ${typeof location !== 'undefined' ? location.origin : 'https://glyphatlas.org'}/api/v1/characters/U+6F22`,
+  )
 
   async function copyText(id, text) {
     try {
@@ -59,16 +64,66 @@
   })
 </script>
 
-<Seo title={t('datasets.title')} />
+<Seo title={t('datasets.title')} data={{
+  '@type': 'Dataset',
+  name: t('app.name'),
+  alternateName: ['Glyph Atlas', '字形大圖譜', '字形大図譜'],
+  description: t('meta.description'),
+  url: page.url.origin + '/datasets',
+  license: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  isAccessibleForFree: true,
+  creator: { '@type': 'Person', name: 'mkpoli', url: 'https://mkpo.li/' },
+  distribution: [{
+    '@type': 'DataDownload',
+    encodingFormat: 'application/json',
+    contentUrl: page.url.origin + '/atlas/datasets/index.json',
+  }],
+}} />
 
 <article class="datasets">
   <header class="datasets-head">
     <h1>{t('datasets.title')}</h1>
     <p class="datasets-meta">
-      <a href="/atlas/datasets/index.json" target="_blank" rel="noopener">index.json</a>
+      <a href="#api">API v1</a>
+      · <a href="/atlas/datasets/index.json" target="_blank" rel="noopener">index.json</a>
       · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="license noopener">CC BY-SA 4.0</a>
     </p>
   </header>
+
+  <section id="api" class="dataset-card api-card">
+    <div class="card-head">
+      <div>
+        <h2>{t('datasets.api.title')}</h2>
+        <span class="version-tag">v1</span>
+      </div>
+      <div class="mirror-links">
+        <a class="hf-link" href={`${REPO}/blob/main/docs/api.md`} target="_blank" rel="noopener">{t('datasets.api.docs')} ↗</a>
+        <a class="hf-link" href={`${REPO}/blob/main/docs/openapi.yaml`} target="_blank" rel="noopener">{t('datasets.api.openapi')} ↗</a>
+      </div>
+    </div>
+
+    <ul class="api-endpoints">
+      <li>
+        <span class="http-method">GET</span>
+        <code>/api/v1/characters/&#123;key&#125;</code>
+        <a class="download-link" href="/api/v1/characters/U+6F22" target="_blank" rel="noopener">{t('datasets.api.example')} ↗</a>
+      </li>
+      <li>
+        <span class="http-method">GET</span>
+        <code>/api/v1/glyphs/&#123;id&#125;</code>
+      </li>
+    </ul>
+
+    <div class="snippet">
+      <div class="snippet-bar">
+        <span>Shell</span>
+        <button type="button" onclick={() => copyText('api-curl', apiCurlSnippet)}>
+          {copied === 'api-curl' ? t('datasets.copied') : t('datasets.copy')}
+        </button>
+      </div>
+      <pre><code>{apiCurlSnippet}</code></pre>
+    </div>
+  </section>
 
   {#if loading}
     <p class="datasets-status">{t('datasets.loading')}</p>
@@ -206,6 +261,11 @@
   .datasets-status { color: var(--muted); padding: 28px 0; }
   .dataset-list { display: grid; gap: 20px; }
   .dataset-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 22px 24px; display: grid; gap: 18px; }
+  .api-card { margin-bottom: 20px; }
+  .api-endpoints { list-style: none; margin: 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+  .api-endpoints li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+  .api-endpoints code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  .http-method { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; font-weight: 600; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-subtle); color: var(--muted); }
   .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .card-head > div { display: flex; align-items: baseline; gap: 10px; }
   .card-head h2 { font-size: 20px; font-weight: 600; }

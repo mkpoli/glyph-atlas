@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { MODEL_SIZE, idsComponents, otsu, preprocessCropPixels } from './han2idsPreprocess.js'
+import { MODEL_SIZE, idsComponents, lookupIdsCandidates, otsu, preprocessCropPixels } from './han2idsPreprocess.js'
 
 function makeRgba(values) {
   const buf = new Uint8ClampedArray(values.length * 4)
@@ -43,5 +43,19 @@ describe('han2ids crop helper', () => {
     const top = Math.floor((MODEL_SIZE - 4) / 2)
     expect(tensor[(top + 1) * MODEL_SIZE + left + 1]).toBeCloseTo(-1, 5)
     expect(tensor[top * MODEL_SIZE + left]).toBeCloseTo(1, 5)
+  })
+
+  test('lookupIdsCandidates tries full IDS first and supplements with stripped components', async () => {
+    const queries = []
+    const fakeLookup = async q => {
+      queries.push(q)
+      if (q === '⿰氵骨') return { items: [{ char: '⿰氵骨', code_point: 'U+2FF0 U+6C35 U+9AA8' }] }
+      if (q === '氵骨') return { items: [{ char: '滑', code_point: 'U+6ED1', script: 'han' }] }
+      return { items: [] }
+    }
+    const res = await lookupIdsCandidates('⿰氵骨', 8, fakeLookup)
+    expect(queries).toEqual(['⿰氵骨', '氵骨'])
+    expect(res.items.map(i => i.char)).toEqual(['⿰氵骨', '滑'])
+    expect(res.candidates.map(c => c.text)).toEqual(['滑'])
   })
 })

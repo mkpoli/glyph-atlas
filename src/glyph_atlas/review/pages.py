@@ -36,6 +36,8 @@ from fastapi.responses import Response
 from PIL import Image
 
 from .. import page_sources
+from .. import style as glyph_style
+from ..damage import damage_fields
 from ..production import production_info
 from ..schema import Document, Page, ReviewState, Unit
 from .atlas import written_identity
@@ -123,6 +125,8 @@ def router(store: Store) -> APIRouter:
     def unit_item(unit: Unit, revision: int) -> dict[str, Any]:
         return {
             "id": unit.id,
+            **damage_fields(unit.meta),
+            **({"role": unit.role} if unit.role is not None else {}),
             "line_id": unit.line_id,
             "box": unit.box.model_dump() if unit.box else None,
             "character": written_identity(unit) or None,
@@ -138,12 +142,16 @@ def router(store: Store) -> APIRouter:
         return next((page for page in pages if cover_url(page)), None)
 
     def book_item(document: Document, pages: list[Page], counts: dict[str, int]) -> dict[str, Any]:
+        doc_style = glyph_style.document_style(document)
+        book_style = None if doc_style in (None, glyph_style.UNASSESSED) else doc_style
         return {
             "id": document.id,
             "title": document.title,
             "shelfmark": document.shelfmark,
             "genre": document.genre,
             **production_info(document),
+            "style": book_style,
+            "styles": [book_style] if book_style else [],
             **credit_of(document),
             "dating": dating_of(document),
             "cover_url": cover_url(covering_page(pages)),
@@ -229,6 +237,7 @@ def router(store: Store) -> APIRouter:
         index = next(i for i, page in enumerate(siblings) if page.id == page_id)
         units = sorted(store.units_of_page(page_id), key=lambda unit: unit.id)
         revisions = store.revisions([unit.id for unit in units])
+        damage = store.damage_for(unit.id for unit in units)
         return {
             "id": record.id,
             "document_id": record.document_id,
@@ -245,7 +254,7 @@ def router(store: Store) -> APIRouter:
             "dating": dating_of(document) if document else {},
             **page_sources.page_sources(document.source_refs if document else None,
                                        record.canvas, record.image, catalogue),
-            "units": [unit_item(unit, revisions.get(unit.id, 0)) for unit in units],
+            "units": [{**unit_item(unit, revisions.get(unit.id, 0)), **damage.get(unit.id, {})} for unit in units],
         }
 
     @api.get("/atlas/thumbnail/{sha256}")

@@ -6,6 +6,7 @@ export const SECONDARY_NAV_GROUPS = [
     id: 'research',
     labelKey: 'nav.group.research',
     items: [
+      { path: '/graphemes', labelKey: 'graphemes.title' },
       { path: '/stemma', labelKey: 'stemma.title' },
       { path: '/datasets', labelKey: 'datasets.title' },
       { path: '/crop-counts', labelKey: 'cropCounts.title' },
@@ -19,6 +20,7 @@ export const SECONDARY_NAV_GROUPS = [
       { path: '/ranking', labelKey: 'ranking.title' },
       { path: '/favourites', labelKey: 'favourites.title' },
       { path: '/timeline', labelKey: 'timeline.title' },
+      { path: '/changelog', labelKey: 'changelog.title' },
       { path: '/roadmap', labelKey: 'roadmap.title' },
     ],
   },
@@ -27,6 +29,7 @@ export const SECONDARY_NAV_GROUPS = [
     labelKey: 'nav.group.project',
     items: [
       { path: '/about', labelKey: 'about.title' },
+      { path: '/blog', labelKey: 'blog.title' },
       { path: '/contact', labelKey: 'contact.title' },
       { path: '/design', labelKey: 'nav.design' },
       { path: '/privacy', labelKey: 'footer.privacy', mark: 'privacy' },

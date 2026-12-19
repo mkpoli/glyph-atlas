@@ -68,6 +68,7 @@ PROXYABLE = frozenset(
 NOT_PROXYABLE_REASON = {
     "CC-BY-NC-4.0": "non-commercial only",
     "CC-BY-ND-4.0": "no derivatives",
+    "CC-BY-ND-3.0-TW": "no derivatives",
     "CC-BY-NC-SA-4.0": "non-commercial only",
     "CC-BY-NC-ND-4.0": "non-commercial and no derivatives",
     "RS-NOC-CR": "rights reserved, no commercial redistribution",

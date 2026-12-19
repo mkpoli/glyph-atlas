@@ -1,0 +1,331 @@
+openapi: 3.1.0
+info:
+  title: Glyph Atlas Public API
+  version: "1.0.0"
+  description: >-
+    Read-only public JSON API for character hover cards and individual glyph
+    records on Glyph Atlas. For bulk exports, use /atlas/datasets/index.json.
+  license:
+    name: CC BY-SA 4.0 (data); upstream image licences vary per record
+    url: https://glyphatlas.org
+servers:
+  - url: https://glyphatlas.org
+paths:
+  /api/v1/characters/{key}:
+    get:
+      operationId: getCharacterCard
+      summary: Get character hover card and balanced glyph samples
+      parameters:
+        - name: key
+          in: path
+          required: true
+          description: Literal character (漢), code point (U+6F22), or hyphen/space-separated sequence (U+304B-U+309A).
+          schema:
+            type: string
+            minLength: 1
+        - name: If-None-Match
+          in: header
+          required: false
+          description: Weak or strong ETag from a prior response for conditional revalidation.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Character metadata and up to 6 balanced glyph samples.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Content-hash validator of the serialized JSON body.
+            Cache-Control:
+              schema:
+                type: string
+              description: public, max-age=3600, s-maxage=86400
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: "*"
+            Access-Control-Expose-Headers:
+              schema:
+                type: string
+                const: "ETag, Retry-After"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterCard"
+        "304":
+          description: Not Modified (If-None-Match matched current ETag).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/glyphs/{id}:
+    get:
+      operationId: getGlyph
+      summary: Get effective metadata and attribution for one glyph crop
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Public Crockford base-32 crop ID.
+          schema:
+            type: string
+            minLength: 1
+        - name: If-None-Match
+          in: header
+          required: false
+          description: Weak or strong ETag from a prior response for conditional revalidation.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Effective glyph record including live form decisions and review overrides.
+          headers:
+            ETag:
+              schema:
+                type: string
+              description: Content-hash validator of the serialized JSON body.
+            Cache-Control:
+              schema:
+                type: string
+              description: public, max-age=3600, s-maxage=86400
+            Access-Control-Allow-Origin:
+              schema:
+                type: string
+                const: "*"
+            Access-Control-Expose-Headers:
+              schema:
+                type: string
+                const: "ETag, Retry-After"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GlyphRecord"
+        "304":
+          description: Not Modified (If-None-Match matched current ETag).
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+components:
+  responses:
+    BadRequest:
+      description: Invalid character key or glyph ID.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Character or glyph not found (cached 10 minutes).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RateLimited:
+      description: Rate limit exceeded; see Retry-After header.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+          description: Seconds to wait before retrying.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ServiceUnavailable:
+      description: Public API paused (API_PAUSED=1) or database temporarily busy.
+      headers:
+        Retry-After:
+          schema:
+            type: string
+          description: Seconds to wait before retrying.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+        code:
+          type: string
+        error:
+          type: string
+    GraphemeMember:
+      type: object
+      required: [char, code_point]
+      properties:
+        char:
+          type: string
+        code_point:
+          type: string
+    Grapheme:
+      type: object
+      required: [char, code_point, members]
+      properties:
+        char:
+          type: string
+        code_point:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/GraphemeMember"
+    CropSource:
+      type: object
+      properties:
+        title:
+          type: [string, "null"]
+        holder:
+          type: [string, "null"]
+        licence:
+          type: [string, "null"]
+        attribution:
+          type: [string, "null"]
+        rights:
+          type: [string, "null"]
+        page:
+          type: [integer, string, "null"]
+      additionalProperties: true
+    Sample:
+      type: object
+      required: [id, image, size, style, state, year, origin, url, source]
+      properties:
+        id:
+          type: string
+        image:
+          type: [string, "null"]
+          format: uri
+        size:
+          type: [array, "null"]
+          items:
+            type: integer
+          minItems: 2
+          maxItems: 2
+        style:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        year:
+          type: [integer, "null"]
+        origin:
+          type: string
+          enum: [local, corpus]
+        url:
+          type: string
+          format: uri
+        source:
+          $ref: "#/components/schemas/CropSource"
+    CharacterCard:
+      type: object
+      required:
+        - schema_version
+        - publication
+        - char
+        - code_point
+        - name
+        - script
+        - readings
+        - grapheme
+        - count
+        - corpus_count
+        - url
+        - samples
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        publication:
+          type: string
+        char:
+          type: string
+        code_point:
+          type: string
+        name:
+          type: [string, "null"]
+        script:
+          type: [string, "null"]
+        readings:
+          type: array
+          items:
+            type: string
+        grapheme:
+          oneOf:
+            - $ref: "#/components/schemas/Grapheme"
+            - type: "null"
+        count:
+          type: integer
+          minimum: 0
+        corpus_count:
+          type: integer
+          minimum: 0
+        url:
+          type: string
+          format: uri
+        samples:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/Sample"
+    GlyphRecord:
+      type: object
+      required:
+        - schema_version
+        - publication
+        - id
+        - label
+        - origin
+        - style
+        - state
+        - year
+        - withheld
+        - image
+        - size
+        - url
+        - source
+      properties:
+        schema_version:
+          type: integer
+          const: 1
+        publication:
+          type: string
+        id:
+          type: string
+        label:
+          type: [string, "null"]
+        origin:
+          type: string
+          enum: [local, corpus]
+        style:
+          type: [string, "null"]
+        state:
+          type: [string, "null"]
+        year:
+          type: [integer, "null"]
+        withheld:
+          type: boolean
+        image:
+          type: [string, "null"]
+          format: uri
+        size:
+          type: [array, "null"]
+          items:
+            type: integer
+          minItems: 2
+          maxItems: 2
+        url:
+          type: string
+          format: uri
+        source:
+          $ref: "#/components/schemas/CropSource"

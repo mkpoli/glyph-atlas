@@ -13,9 +13,10 @@
  *     either the bare key or both `.one` and `.other` exist);
  *   - en.json holds a key that no source file's literal or wildcard use reaches;
  *   - a non-English locale holds a key that is not in en.json, other than a `.zero` form of one;
- *   - a catalogue lacks the `@locale` entry that names it and gives its `base` language.
- * Reports, per non-English locale, how many of en.json's keys it does not yet have — informational,
- * not a failure, since translation happens on its own schedule.
+ *   - a catalogue lacks the `@locale` entry that names it and gives its `base` language;
+ *   - a non-English locale lacks an en.json key, other than a plural form its base language never
+ *     selects (`.one` in Japanese), since the interface would show that string in English; a
+ *     catalogue that a script builds from another (`GENERATED`) is only reported.
  *
  * Run with: bun tools/i18n-check.mjs
  */
@@ -25,6 +26,8 @@ import { join, extname } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 const SRC = join(ROOT, 'src')
 const LOCALES_DIR = join(ROOT, 'src/locales')
+/** Catalogues written by a script from another catalogue: their gaps close once the script's inputs cover them. */
+const GENERATED = new Map([['vi-Hani', 'scripts/build_vi_hani.py']])
 const PLURAL_SUFFIXES = ['zero', 'one', 'two', 'few', 'many', 'other']
 
 function walk(dir, out = []) {
@@ -63,24 +66,46 @@ function tCalls(text) {
   return calls
 }
 
-const KEY = '[a-zA-Z0-9_.]+'
+const KEY = '[a-zA-Z0-9_.-]+'
 const literalRe = new RegExp(`['"\`](${KEY})['"\`]`, 'g')
 // A template literal key with one or more `${...}` holes, e.g. `script.${key}` or `issue.${id}.title`.
-const templateRe = /`([a-zA-Z0-9_.]*(?:\$\{[^}]*\}[a-zA-Z0-9_.]*)+)`/g
+const templateRe = /`([a-zA-Z0-9_.-]*(?:\$\{[^}]*\}[a-zA-Z0-9_.-]*)+)`/g
+// Strip comparison literals inside ternary conditions (e.g. `selected === 'streak' ? ...`).
+const comparisonRe = /(?:===?|!==?)\s*['"`][^'"`]*['"`]|['"`][^'"`]*['"`]\s*(?:===?|!==?)/g
 
 const usedLiteral = new Set()
 const usedPatterns = []
 
+/** Extract string values from top-level object literals (e.g. `const PREDICATE_KEYS = { ... }`) indexed in `t(...)`. */
+function lookupTables(text) {
+  const tables = new Map()
+  const re = /\bconst\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\{([^}]*)\}/g
+  let m
+  while ((m = re.exec(text))) {
+    const values = []
+    for (const entry of m[2].matchAll(/:\s*['"`]([a-zA-Z0-9_-]+\.[a-zA-Z0-9_.-]+)['"`]/g)) values.push(entry[1])
+    if (values.length) tables.set(m[1], values)
+  }
+  return tables
+}
+
 for (const file of walk(SRC)) {
   const text = readFileSync(file, 'utf8')
+  const tables = lookupTables(text)
   for (const call of tCalls(text)) {
     // Literal keys: every quoted, non-templated token that looks like a key. This also picks up
-    // both sides of a ternary passed as the first argument.
+    // both sides of a ternary passed as the first argument, while ignoring comparison operands.
     // A template's keys are its pattern's, below: what its `${...}` hole compares or chooses between is no key.
-    for (const m of call.replace(/`[^`]*\$\{[^`]*`/g, '').matchAll(literalRe)) usedLiteral.add(m[1])
+    const cleaned = call.replace(/`[^`]*\$\{[^`]*`/g, '').replace(comparisonRe, '')
+    for (const m of cleaned.matchAll(literalRe)) usedLiteral.add(m[1])
     for (const m of call.matchAll(templateRe)) {
-      const pattern = '^' + m[1].replace(/\$\{[^}]*\}/g, '[a-zA-Z0-9_]+').replace(/\./g, '\\.') + '$'
+      const pattern = '^' + m[1].replace(/\$\{[^}]*\}/g, '[a-zA-Z0-9_-]+').replace(/\./g, '\\.') + '$'
       usedPatterns.push(new RegExp(pattern))
+    }
+    for (const [name, values] of tables) {
+      if (new RegExp(`\\b${name}\\s*\\[`).test(call)) {
+        for (const v of values) usedLiteral.add(v)
+      }
     }
   }
 }
@@ -143,8 +168,21 @@ for (const file of readdirSync(LOCALES_DIR)) {
     console.error(`${tag}.json has keys not in en.json (${foreign.length}):`)
     for (const key of foreign.sort()) console.error(`  ${key}`)
   }
-  const lacking = enKeys.filter(key => !(key in messages))
-  console.log(`${tag}: lacks ${lacking.length} of ${enKeys.length} en.json keys`)
+  // A plural form the language never selects (`.one` in Japanese) needs no entry.
+  const { base } = JSON.parse(readFileSync(join(LOCALES_DIR, file), 'utf8'))['@locale'] ?? {}
+  const categories = new Set(new Intl.PluralRules(base).resolvedOptions().pluralCategories)
+  const unselected = key => {
+    const suffix = key.slice(key.lastIndexOf('.') + 1)
+    return PLURAL_SUFFIXES.includes(suffix) && !categories.has(suffix) && enKeySet.has(`${key.slice(0, -suffix.length)}other`)
+  }
+  const lacking = enKeys.filter(key => !(key in messages) && !unselected(key))
+  if (lacking.length && GENERATED.has(tag)) {
+    console.log(`${tag}: lacks ${lacking.length} en.json keys; add the words its table lacks and rebuild it with ${GENERATED.get(tag)}`)
+  } else if (lacking.length) {
+    failed = true
+    console.error(`${tag}.json lacks ${lacking.length} en.json keys, shown in English:`)
+    for (const key of lacking.sort()) console.error(`  ${key}`)
+  }
 }
 
 if (failed) { console.error('i18n-check failed.'); process.exit(1) }

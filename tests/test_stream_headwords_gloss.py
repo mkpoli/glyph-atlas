@@ -53,3 +53,15 @@ def test_apply_gloss_penalty_penalizes_flagged_columns_only():
     assert np.allclose(out[:, 0], [0.8, 0.4])
     assert np.allclose(out[:, 1], [0.25, 0.35])
     assert np.allclose(out[:, 2], [0.7, 0.2])
+
+
+def test_match_sparse_chains_across_kangxi_zhengzitong_entry_gap():
+    mod = _load_module()
+    # 2 candidates matching stream indices 5 and 50 (gap=45, common when aligning Zhengzitong to kKangXi).
+    rng = np.random.default_rng(7)
+    mat = rng.normal(size=(80, 128)).astype(np.float32)
+    mat /= np.linalg.norm(mat, axis=1, keepdims=True)
+    valid = np.ones(80, dtype=bool)
+    crops = np.stack([mat[5], mat[50]])
+    chain = mod.match_sparse(crops, mat, valid, 0, 80, sim_min=0.52)
+    assert [(j, s) for j, s, _ in chain] == [(0, 5), (1, 50)]

@@ -5,22 +5,25 @@
 // A crop joins the family of its character (`graphemes.head`); a crop with no character joins the
 // family its source names (`crops.family`, migration 0012), which every crop keeps. A family's gallery reads one range
 // per member character and one per member's filed crops, merged in the order they show.
-import { cropOf, publicId } from '../atlas3';
-import { STYLE_GROUPS, STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, galleryPage, groupOf, phasesOf,
-  rangeCountQuery, sourceWhere, type Cell, type Filed, type FiledAt, type GalleryQuery, type Phase, type Source, type StyleGroup } from '../atlas3Gallery';
-import { listingItems } from '../atlas3Listing';
+import { codeNames, cropOf, publicId } from '../atlas3';
+import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, flaggedStateCodes, galleryPage, phasesOf,
+  rangeCountQuery, reviewedStateCodes, sourceWhere, styleLookup, type Cell, type Filed, type FiledAt, type FineStyle, type GalleryQuery, type Phase, type Source, type StyleLookup } from '../atlas3Gallery';
+import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
-import { catalogueStamps, catalogueVersion, publicationKey } from '../atlas3Stamps';
+import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publicationKey } from '../atlas3Stamps';
+import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
-import { idsCharacter, isSeal } from '../category';
+import { idsCharacter, isExtJ, isHan, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
 import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
 import { WRITERS, WRITER_SOURCES } from '../writtenWithData';
+import { GRAPHEME_IDS_VARIANTS } from '../graphemeIdsVariantsData';
+import { irgOf, workingSet } from '../irgWorkingSet';
 
 type Json = any;
 export type CharacterTools = { literal: (value: string) => string; jamoSyllable: (value: string) => boolean };
@@ -32,8 +35,9 @@ function integer(q: URLSearchParams, key: string, fallback: number, max = 100000
   return n;
 }
 const fail = (status: number, message: string): never => { throw new Problem(status, message) };
-// Answers that change only with the catalogue are kept at the edge an hour.
-const KEPT = 3600;
+// Answers that change only with the catalogue are kept at the edge an hour; publication-only
+// answers (which never change between publications) are kept a full day.
+const KEPT = 3600, PUB_KEPT = 86400;
 async function edge<T>(ctx: ExecutionContext, key: Request, build: () => Promise<T>, kept = () => KEPT): Promise<T> {
   const cached = await caches.default.match(key);
   if (cached) return await cached.json() as T;
@@ -41,12 +45,6 @@ async function edge<T>(ctx: ExecutionContext, key: Request, build: () => Promise
   if (seconds > 0) ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': `public, max-age=${seconds}` } })));
   return body;
 }
-// A value a publication states about the whole site (`site`, migration 0005).
-async function siteValue(env: Env, key: string): Promise<Json> {
-  const row = await env.ATLAS.prepare('SELECT value FROM site WHERE key=?').bind(key).first<{ value: string }>();
-  return row ? JSON.parse(row.value) : null;
-}
-
 // Cards.
 
 export function jamoCard(value: string) {
@@ -56,6 +54,24 @@ export function jamoCard(value: string) {
     evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
   const data = { ...self, age: null, block: 'Hangul Jamo', readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
     url, grapheme, default_scope: 'character', kind: 'hangul',
+    candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
+      counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
+  const detail = { ...data, alias: null, category: 'Lo', confusables: [], characters: [data], derived: [], expansions: [],
+    visual_analysis: { status: 'not_analyzed', family: code_point, model_revision: null, sample_count: 0, assigned_count: 0,
+      unassigned_count: 0, groups: [] } };
+  return { data, detail };
+}
+
+/** The card of a CJK Unified Ideographs Extension J character (Unicode 17.0) not yet in the
+ *  published reference table: it is its own grapheme, in the shape the table's cards have. */
+export function extJCard(value: string) {
+  const code_point = cp(value), url = '/layers/characters/' + code_point;
+  const point = value.codePointAt(0)!.toString(16).toUpperCase();
+  const self = { code_point, char: value, name: `CJK UNIFIED IDEOGRAPH-${point}`, script: 'han' };
+  const grapheme = { ...self, label: value, members: [{ code_point, char: value }], character_count: 1, relation: 'self',
+    evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
+  const data = { ...self, age: '17.0', block: 'CJK Unified Ideographs Extension J', readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
+    url, grapheme, default_scope: 'character', kind: 'han',
     candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
       counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
   const detail = { ...data, alias: null, category: 'Lo', confusables: [], characters: [data], derived: [], expansions: [],
@@ -114,6 +130,9 @@ export function drawnCard(value: string, head: CharacterObject, id: number | nul
   return { data, detail, object };
 }
 
+/** A described card with the IRG Working Set 2024 candidates of its description, if any. */
+const withCandidates = (card: { data: Json; detail: Json }, irg: { irg?: unknown }) =>
+  irg.irg ? { data: { ...card.data, ...irg }, detail: { ...card.detail, ...irg } } : card;
 export type Card = { data: Json; detail: Json; object: CharacterObject | null };
 /** The card of a character the table does not hold (a description sequence, an old Hangul syllable), with
  *  its row of `graphemes`, which its gallery reads; none before a crop is written with it. */
@@ -138,14 +157,35 @@ async function namedGroups(env: Env, detail: Json): Promise<Json> {
     ...(group.anchors ? { anchors: group.anchors.map(sample(false)) } : {}) }));
   return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: named } };
 }
+async function withGroupPendingPreviews(env: Env, detail: Json, ctx?: ExecutionContext): Promise<Json> {
+  const groups: Json[] = detail?.visual_analysis?.groups ?? [];
+  if (!groups.length) return detail;
+  const repIds = groups.flatMap(g => (g.representatives ?? []).map((r: Json) => typeof r.id === 'string' ? cropOf(r.id) : null))
+    .filter((id: number | null): id is number => id !== null);
+  if (!repIds.length) return detail;
+  const pending = await pendingPreviewsFor(env, repIds, ctx);
+  if (!pending.size) return detail;
+  const enriched = groups.map(group => group.representatives
+    ? { ...group, representatives: group.representatives.map((r: Json) => {
+        const crop = typeof r.id === 'string' ? cropOf(r.id) : null;
+        return crop !== null && pending.has(crop) ? { ...r, ...pending.get(crop) } : r;
+      }) }
+    : group);
+  return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: enriched } };
+}
 /** A character's card, by code point or the character itself; 404 when no card has it and it is
  *  neither a description sequence nor an old Hangul syllable. One reference object. */
 export async function characterCard(env: Env, value: string, tools: CharacterTools, ctx?: ExecutionContext): Promise<Card> {
   const text = tools.literal(value);
   const object = text ? await characterObject(env, cp(text), ctx) : null;
+  if (object && idsCharacter(text)) {
+    const card = withCandidates({ data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)) }, irgOf(await workingSet(), text));
+    return { ...card, object };
+  }
   if (object) return { data: drawnIn(object.data), detail: drawnIn(await namedGroups(env, object.detail)), object };
   const row = async () => (await env.ATLAS.prepare('SELECT id FROM graphemes WHERE text=?').bind(text).first<{ id: number }>())?.id ?? null;
-  if (idsCharacter(text)) return ownCard(text, describedCard(text), await row());
+  if (idsCharacter(text)) return ownCard(text, withCandidates(describedCard(text), irgOf(await workingSet(), text)), await row());
+  if ([...text].length === 1 && isExtJ(text)) return ownCard(text, extJCard(text), await row());
   const drawn = drawnForm(text), head = drawn ? await characterObject(env, cp(drawn.for), ctx) : null;
   if (head) return drawnCard(text, head, await row());
   if (tools.jamoSyllable(text)) return ownCard(text, jamoCard(text), await row());
@@ -155,11 +195,47 @@ const gid = (card: Card, char: string): number | null => card.object && Object.h
 
 // A family's characters by its head, by `grapheme_head`, the head among them; at most FAMILY_MAX.
 const FAMILY_MAX = 128;
+const FAMILY_CACHE_MAX = 4096;
+let familySeq = 0;
+type MemberRow = { id: number; text: string };
+type FamilyEntry = { rows: MemberRow[]; seq: number };
+// Keep only settled family member rows per `(env.ATLAS, claimsKey)` for at most `CATALOGUE_LAG` seconds
+// when `CATALOGUE_LAG > 0` (never cross-request in-flight promises, which belong to their request in workerd).
+// Using `claimsKey` covers publications, reference imports, form decisions, and reviews that add a drawn head (`claims_rev`).
+const familyHeld = new WeakMap<D1Database, { scope: string; map: Map<number, FamilyEntry>; seq: number; until: number }>();
 export const membersQuery = () => `SELECT id,text FROM graphemes WHERE head=? LIMIT ${FAMILY_MAX}`;
+export async function familyMembers(env: Env, head: number, options?: { scope?: string; now?: number }): Promise<MemberRow[]> {
+  const now = options?.now ?? Date.now();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  let resolvedScope = options?.scope;
+  if (keep && !resolvedScope) {
+    try { resolvedScope = claimsKey(await catalogueStamps(env, now)); } catch { resolvedScope = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedScope);
+  const seq = canCache ? ++familySeq : 0;
+  const cached = canCache ? familyHeld.get(env.ATLAS) : undefined;
+  if (cached && cached.scope === resolvedScope && cached.until > now) {
+    const hit = cached.map.get(head);
+    if (hit) return hit.rows;
+  }
+  const rows = (await env.ATLAS.prepare(membersQuery()).bind(head).all<MemberRow>()).results;
+  if (canCache) {
+    const latest = familyHeld.get(env.ATLAS);
+    if (latest && latest.scope === resolvedScope && latest.until > now) {
+      if (seq >= latest.seq && seq > (latest.map.get(head)?.seq ?? 0) && (latest.map.has(head) || latest.map.size < FAMILY_CACHE_MAX)) {
+        latest.map.set(head, { rows, seq });
+      }
+    } else if (seq > (latest?.seq ?? 0)) {
+      familyHeld.set(env.ATLAS, { scope: resolvedScope!, map: new Map([[head, { rows, seq }]]), seq, until: now + lag * 1000 });
+    }
+  }
+  return rows;
+}
 async function familyOf(env: Env, card: Card): Promise<{ head: number | null; members: number[]; texts: Map<number, string> }> {
   const char = card.data.char, top = card.data.grapheme?.char ?? char, own = gid(card, char), head = gid(card, top) ?? own;
   if (head === null) return { head: null, members: [], texts: new Map() };
-  const rows = (await env.ATLAS.prepare(membersQuery()).bind(head).all<{ id: number; text: string }>()).results;
+  const rows = await familyMembers(env, head);
   const texts = new Map([...(own === null ? [] : [[own, char] as const]), [head, gid(card, top) === null ? char : top] as const, ...rows.map(r => [r.id, r.text] as const)]);
   return { head, members: [...new Set([head, ...texts.keys()])], texts };
 }
@@ -240,16 +316,30 @@ export const carriedFormsQuery = () => `SELECT c.form,r.scheme,r.value,sum(k.kin
   CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
   WHERE k.kind<2 AND c.cut=k.cut+(v.x IS NOT NULL) GROUP BY c.form`;
 async function carriedForms(env: Env, card: Card, rows: Json[], claimed: Claimed) {
+  const head = card.data.grapheme?.char ?? card.data.char;
+  const curated = Object.hasOwn(GRAPHEME_IDS_VARIANTS, head) ? GRAPHEME_IDS_VARIANTS[head] : [];
   const { members } = await familyOf(env, card);
-  if (!members.length) return [];
-  const { away, here } = claimsAt(await claimed(), cp(card.data.grapheme?.char ?? card.data.char), members);
-  const carried = (await env.ATLAS.prepare(carriedFormsQuery()).bind(JSON.stringify(members), JSON.stringify(away.map(r => r.id)), JSON.stringify(here.map(r => r.id)))
-    .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number }>()).results;
+  const carried = members.length
+    ? await (async () => {
+      const { away, here } = claimsAt(await claimed(), cp(head), members);
+      return (await env.ATLAS.prepare(carriedFormsQuery()).bind(JSON.stringify(members), JSON.stringify(away.map(r => r.id)), JSON.stringify(here.map(r => r.id)))
+        .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number }>()).results;
+    })()
+    : [];
   // A form already on the card as a member or a static variant is not listed twice.
   const known = new Set([...(card.detail.grapheme?.members ?? []).map((m: Json) => m.char), ...rows.map(r => r.char)]);
-  return carried.filter(row => !known.has(row.value))
+  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number }[] = carried
+    .filter(row => !known.has(row.value))
     .map(({ value, ...row }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count }))
     .sort((a, b) => (b.count + b.corpus_count) - (a.count + a.corpus_count) || (a.char < b.char ? -1 : a.char > b.char ? 1 : 0));
+  const seen = new Set([...known, ...listed.map(row => row.char)]);
+  for (const ids of curated) {
+    if (!seen.has(ids)) {
+      seen.add(ids);
+      listed.push({ char: ids, code_point: null, form: null, scheme: 'ids', count: 0, corpus_count: 0 });
+    }
+  }
+  return listed;
 }
 /** The characters `char` shares an edge with, most attested first and at most VARIANTS_SHOWN of each kind, with
  *  every edge kept, and how many there are in all. */
@@ -303,7 +393,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     const [counts, filed, claims] = await Promise.all([characterCounts(env, [...ids.values(), ...members]), filedCounts(env, members),
       members.length ? claimed() : []]);
     const count = (c: string, kind: number) => ids.has(c) ? sum(counts.get(ids.get(c)!), kind) : 0;
-    const cited: Record<string, string> = (await siteValue(env, 'variant_sources')) || {};
+    const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
         count: count(entry.char, 0), corpus_count: count(entry.char, 1) }));
@@ -332,7 +422,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
 // A family lists at most this many members' shapes and variants, each a reference object and a shard of the IDS.
 const FORMS_MEMBERS = 64;
 // Raised when graphemeForms answers differently for the same data, so no older answer is served.
-const GRAPHEME_FORMS_SHAPE = 1;
+const GRAPHEME_FORMS_SHAPE = 2;
 /** The forms a crop of a grapheme (字種) with no character of its own may be: every member with its regional
  *  shapes, the characters the sources attest as variants of any member, those related otherwise and those
  *  derived, each with the members it is one of (`via`), and the forms the grapheme's crops carry. A regional
@@ -342,14 +432,14 @@ const GRAPHEME_FORMS_SHAPE = 1;
 export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const named = await characterCard(env, value, tools, ctx), top = named.data.grapheme?.char ?? named.data.char;
   const card = top === named.data.char ? named : await characterCard(env, cp(top), tools, ctx), head = card.data.char;
-  const version = await catalogueVersion(env);
+  const stamps = await catalogueStamps(env), version = characterKey(stamps);
   let due = 0;
   const known = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms?c=${encodeURIComponent(head)}&v=${GRAPHEME_FORMS_SHAPE}`), async () => {
     const members: Json[] = (card.detail.grapheme?.members ?? [{ char: head, code_point: cp(head) }]).filter((m: Json) => !compatibility(m.char)).slice(0, FORMS_MEMBERS);
     const family = new Set<string>(members.map(m => m.char));
     const shards: (object | null)[] = [card.object];
     const read = await Promise.all(members.map(async m => {
-      const [object, ids] = await Promise.all([characterObject(env, cp(m.char), ctx), /^\p{Script=Han}$/u.test(m.char) ? characterIds(env, m.char, ctx, shards) : null]);
+      const [object, ids] = await Promise.all([characterObject(env, cp(m.char), ctx), [...m.char].length === 1 && isHan(m.char) ? characterIds(env, m.char, ctx, shards) : null]);
       return { object, shapes: ids?.shapes ?? [], described: new Set([...ids?.sequences ?? [], ...(ids?.shapes ?? []).map(shape => shape.text)]) };
     }));
     due = answerDue([...shards, ...read.map(each => each.object)]);
@@ -376,8 +466,8 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
         shapes: read[i].shapes.map(shape => ({ ...shape, base: shared(shape, i) ? null : m.char })) })),
       variants: list(variants, []), related: list(related, [variants]), derived: list(derived, [variants, related]) };
   }, () => (due - Date.now()) / 1000);
-  const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(version)}`),
-    () => carriedForms(env, card, known.variants, claimsKept(env, version)));
+  const forms = await edge(ctx, new Request(`${url.origin}/layers/grapheme-forms/carried?c=${encodeURIComponent(head)}&v=${encodeURIComponent(`${GRAPHEME_FORMS_SHAPE}:${version}`)}`),
+    () => carriedForms(env, card, known.variants, claimsKept(env, claimsKey(stamps))));
   return { ...known, forms };
 }
 
@@ -407,7 +497,7 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 2;
+const TOTALS_SHAPE = 3;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {
@@ -462,19 +552,29 @@ async function wordsOf(env: Env, ctx: ExecutionContext, origin: string, char: st
     const documents = (entry: WordSpelling) => entry.sources.reduce((n, s) => n + (s.documents ?? 0), 0);
     const items = [...words.values()].sort((a, b) => byCodePoint(a.id, b.id)).map(word => ({ id: word.id, reading: word.reading, class: word.class,
       spellings: [...word.spellings.values()].sort((a, b) => cited(b) - cited(a) || documents(b) - documents(a) || byCodePoint(a.spelling, b.spelling)) }));
-    const all: Record<string, string> = (await siteValue(env, 'word_sources')) || {};
+    const all: Record<string, string> = (await siteValue(env, 'word_sources', Date.now(), version)) || {};
     const used = [...new Set(rows.map(row => row.source))].sort();
     return { items, sources: Object.fromEntries(used.map(source => [source, all[source] ?? source])) };
-  });
+  }, () => PUB_KEPT);
 }
 
 // Galleries.
 
-function styleGroup(q: URLSearchParams): StyleGroup | null {
+const FINE_STYLE_SET = new Set<string>(FINE_STYLE_NAMES);
+/** Parse `?style=` into canonical fine styles (single or comma-separated, plus legacy aliases like `formal`), or `null` for all. */
+export function parseStyleFilter(q: URLSearchParams): FineStyle[] | null {
   const value = q.get('style');
   if (!value || value === 'all') return null;
-  if (!Object.hasOwn(STYLE_GROUPS, value)) throw new Problem(422, 'Invalid style.');
-  return value as StyleGroup;
+  const terms = value.split(',').map(s => s.trim()).filter(Boolean);
+  if (!terms.length) return null;
+  const picked = new Set<FineStyle>();
+  for (const term of terms) {
+    if (FINE_STYLE_SET.has(term)) picked.add(term as FineStyle);
+    else if (Object.hasOwn(FINE_STYLE_ALIASES, term)) for (const s of FINE_STYLE_ALIASES[term]) picked.add(s);
+    else throw new Problem(422, 'Invalid style.');
+  }
+  const ordered = FINE_STYLE_NAMES.filter(s => picked.has(s));
+  return ordered.length === FINE_STYLE_NAMES.length ? null : ordered;
 }
 // A gallery pages by cursor (`after`, the `next` of the page before). A page addressed by offset comes
 // from a tab opened before the change and is answered with a prompt to reload it.
@@ -495,17 +595,27 @@ export const composedQuery = () => `SELECT book,coalesce(start,end) AS year FROM
 async function composedYears(env: Env): Promise<Map<number, number>> {
   return new Map((await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results.map(r => [r.book, r.year]));
 }
-// Counts by style group from cells, the withheld apart.
-type Groups = Record<StyleGroup, number>;
-const none = (): Groups => ({ cursive: 0, unassessed: 0, formal: 0 });
-function counted(cells: Cell[], keep: (cell: Cell) => boolean): { styles: Groups; withheld: Groups } {
-  const styles = none(), withheld = none();
-  for (const cell of cells) if (keep(cell)) (cell.quiz === 0 ? withheld : styles)[groupOf(cell.style)] += cell.n;
-  return { styles, withheld };
+// Counts by fine style from cells, the withheld, reviewed and needing-fixing apart.
+type StyleCounts = Record<FineStyle, number>;
+type StyleTally = { styles: StyleCounts; withheld: StyleCounts; reviewed: StyleCounts; withheldReviewed: StyleCounts; flagged: StyleCounts; withheldFlagged: StyleCounts };
+type StateSets = { reviewed: Set<number>; flagged: Set<number> };
+const stateSets = (names: Map<string, string>): StateSets => ({ reviewed: reviewedStateCodes(names), flagged: flaggedStateCodes(names) });
+const none = (): StyleCounts => Object.fromEntries(FINE_STYLE_NAMES.map(s => [s, 0])) as StyleCounts;
+const emptyTally = (): StyleTally => ({ styles: none(), withheld: none(), reviewed: none(), withheldReviewed: none(), flagged: none(), withheldFlagged: none() });
+function counted(cells: Cell[], keep: (cell: Cell) => boolean, lookup: StyleLookup, states: StateSets): StyleTally {
+  const out = emptyTally();
+  for (const cell of cells) if (keep(cell)) {
+    const name = lookup.nameOf(cell.style);
+    (cell.quiz === 0 ? out.withheld : out.styles)[name] += cell.n;
+    if (cell.state !== null && states.reviewed.has(cell.state)) (cell.quiz === 0 ? out.withheldReviewed : out.reviewed)[name] += cell.n;
+    if (cell.state !== null && states.flagged.has(cell.state)) (cell.quiz === 0 ? out.withheldFlagged : out.flagged)[name] += cell.n;
+  }
+  return out;
 }
-const total = (by: Groups, group: StyleGroup | null) => group ? by[group] : by.cursive + by.unassessed + by.formal;
-const plus = (a: Groups, b: Groups, sign = 1): Groups =>
-  ({ cursive: a.cursive + sign * b.cursive, unassessed: a.unassessed + sign * b.unassessed, formal: a.formal + sign * b.formal });
+const total = (by: StyleCounts, selected: readonly FineStyle[] | null) =>
+  (selected ?? FINE_STYLE_NAMES).reduce((sum, s) => sum + by[s], 0);
+const plus = (a: StyleCounts, b: StyleCounts, sign = 1): StyleCounts =>
+  Object.fromEntries(FINE_STYLE_NAMES.map(s => [s, a[s] + sign * b[s]])) as StyleCounts;
 // A gallery's ranges answer RangeError for a cursor they did not write.
 async function paged<T>(read: () => Promise<T>): Promise<T> {
   try { return await read() } catch (error) { if (error instanceof RangeError) throw new Problem(422, error.message); throw error }
@@ -549,10 +659,10 @@ async function allCells(env: Env, g: Gallery): Promise<Cell[]> {
   const [chars, filed] = await Promise.all([characterCounts(env, g.chars), g.filed.length ? filedCounts(env, g.filed) : new Map<number, Cell[]>()]);
   return [...[...chars.values()].flat(), ...[...filed.values()].flat(), ...g.away.map(r => filedCell(r, -1)), ...g.here.map(r => filedCell(r, 1))];
 }
-/** Counts by style group of the crops of a dated gallery, the withheld apart: from the cells where they can answer (no year range, or the crops of no year on the witness
+/** Counts by fine style of the crops of a dated gallery, the withheld and reviewed apart: from the cells where they can answer (no year range, or the crops of no year on the witness
  *  axis), else counted over the range's own index. */
-async function datedCounts(env: Env, g: Gallery, q: GalleryQuery, cells: Cell[]): Promise<{ styles: Groups; withheld: Groups }> {
-  const fromCells = (more: (cell: Cell) => boolean = () => true) => counted(cells, cell => (q.state == null || cell.state === q.state) && more(cell));
+async function datedCounts(env: Env, g: Gallery, q: GalleryQuery, cells: Cell[], lookup: StyleLookup, states: StateSets): Promise<StyleTally> {
+  const fromCells = (more: (cell: Cell) => boolean = () => true) => counted(cells, cell => (q.state == null || cell.state === q.state) && more(cell), lookup, states);
   if (!q.years) return fromCells();
   if (q.years === 'undated' && q.axis !== 'composed') return fromCells(cell => cell.decade === null);
   // The crops of no composed date are those outside every dated book.
@@ -561,54 +671,69 @@ async function datedCounts(env: Env, g: Gallery, q: GalleryQuery, cells: Cell[])
     const range = rangeCountQuery(ranged, phase, source);
     return range ? [env.ATLAS.prepare(range.sql).bind(...range.values)] : [];
   });
-  const found = { styles: none(), withheld: none() };
-  if (statements.length) for (const result of await env.ATLAS.batch(statements) as D1Result<{ style: number; quiz: number; n: number }>[])
-    for (const row of result.results) (row.quiz === 0 ? found.withheld : found.styles)[groupOf(row.style)] += row.n;
+  const found = emptyTally();
+  if (statements.length) for (const result of await env.ATLAS.batch(statements) as D1Result<{ style: number; quiz: number; state: number | null; n: number }>[])
+    for (const row of result.results) {
+      const name = lookup.nameOf(row.style);
+      (row.quiz === 0 ? found.withheld : found.styles)[name] += row.n;
+      if (row.state !== null && states.reviewed.has(row.state)) (row.quiz === 0 ? found.withheldReviewed : found.reviewed)[name] += row.n;
+      if (row.state !== null && states.flagged.has(row.state)) (row.quiz === 0 ? found.withheldFlagged : found.flagged)[name] += row.n;
+    }
   if (q.years !== 'undated') return found;
   const all = fromCells();
-  return { styles: plus(all.styles, found.styles, -1), withheld: plus(all.withheld, found.withheld, -1) };
+  return {
+    styles: plus(all.styles, found.styles, -1),
+    withheld: plus(all.withheld, found.withheld, -1),
+    reviewed: plus(all.reviewed, found.reviewed, -1),
+    withheldReviewed: plus(all.withheldReviewed, found.withheldReviewed, -1),
+    flagged: plus(all.flagged, found.flagged, -1),
+    withheldFlagged: plus(all.withheldFlagged, found.withheldFlagged, -1),
+  };
 }
 const datedFields = (dated: YearOptions | null) => dated ? { order: dated.order, axis: dated.axis, years: dated.years } : {};
 function galleryQuery(kind: 0 | 1, g: Gallery, dated: YearOptions | null, composed: Map<number, number> | undefined,
-  rest: { group: StyleGroup | null; state?: number | null; withheld: boolean; after: string | null; limit: number }): GalleryQuery {
+  rest: { styles: number[] | null; state?: number | null; withheld: boolean; after: string | null; limit: number }): GalleryQuery {
   return { kind, segments: g.sources, order: dated?.order ?? 'style', years: dated?.years ?? null, axis: dated?.axis ?? 'witness', composed, ...rest };
 }
 
 /** The collection's crops of a character, its family or its variants (`/layers/occurrences`). */
 export async function occurrences(env: Env, card: Card, q: URLSearchParams, ctx?: ExecutionContext) {
-  const { data } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), group = styleGroup(q);
+  const { data } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), selected = parseStyleFilter(q);
   if (q.get('visual_group')) throw new Problem(422, 'Filter the corpus gallery by visual group.');
-  const state = await stateCode(env, q.get('state')), withheld = q.get('withheld') === 'show';
+  const [state, names] = await Promise.all([stateCode(env, q.get('state')), codeNames(env)]);
+  const lookup = styleLookup(names), states = stateSets(names);
+  const withheld = q.get('withheld') === 'show';
   const widened = q.get('scope') === 'variants' || q.get('expand') === 'variants';
   const scope: Scope = widened ? 'variants' : q.get('scope') === 'grapheme' || q.get('expand') === 'grapheme' ? 'grapheme' : 'character';
   const dated = widened ? null : yearOptions(q, fail);
   const g = await galleryOf(env, card, scope);
-  const query = galleryQuery(0, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { group, state, withheld, after, limit });
+  const styleCodes = selected ? lookup.codesOf(selected) : null;
+  const query = galleryQuery(0, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { styles: styleCodes, state, withheld, after, limit });
   const [cells, page] = await Promise.all([cellsOf(env, g, 0), paged(() => galleryPage(env, query))]);
   const items = await listingItems(env, page.ids, { ctx });
   const head = { ...data.candidates, query: data.code_point, code_point: data.code_point };
-  const c = counted(cells, cell => state === null || cell.state === state);
+  const c = counted(cells, cell => state === null || cell.state === state, lookup, states);
   if (widened) {
-    const all = total(withheld ? plus(c.styles, c.withheld) : c.styles, group), n = Math.min(all, WIDENED_CAP);
+    const all = total(withheld ? plus(c.styles, c.withheld) : c.styles, selected), n = Math.min(all, WIDENED_CAP);
     return { ...head, total: n, capped: all > WIDENED_CAP, available: items.length, items,
-      counts: { total: n, exact: n, exact_total: n }, style_groups: STYLE_NAMES, scope: 'variants', withheld: null, status: 'ok', next: page.next };
+      counts: { total: n, exact: n, exact_total: n }, style_groups: FINE_STYLE_NAMES, scope: 'variants', withheld: null, status: 'ok', next: page.next };
   }
-  // The counts by style group are of every crop the gallery can list, withheld ones among them; its total
+  // The counts by fine style are of every crop the gallery can list, withheld ones among them; its total
   // is of those it lists, and `withheld` of those it leaves out.
-  const held = dated ? await datedCounts(env, g, query, cells) : c, styles = plus(held.styles, held.withheld), n = total(withheld ? styles : held.styles, group);
-  return { ...head, total: n, available: items.length, items, counts: { total: n, exact: n, exact_total: n }, styles,
-    style_groups: STYLE_NAMES, scope: q.get('scope') || 'character', status: 'ok',
-    withheld: withheld ? null : total(held.withheld, group), ...datedFields(dated), next: page.next };
+  const held = dated ? await datedCounts(env, g, query, cells, lookup, states) : c, styles = plus(held.styles, held.withheld), styles_reviewed = plus(held.reviewed, held.withheldReviewed), styles_flagged = plus(held.flagged, held.withheldFlagged), n = total(withheld ? styles : held.styles, selected);
+  return { ...head, total: n, available: items.length, items, counts: { total: n, exact: n, exact_total: n }, styles, styles_reviewed, styles_flagged,
+    style_groups: FINE_STYLE_NAMES, scope: q.get('scope') || 'character', status: 'ok',
+    withheld: withheld ? null : total(held.withheld, selected), ...datedFields(dated), next: page.next };
 }
 
 // A visual group's crops, read whole from `crop_visual`: a few hundred at most.
 const VISUAL_MAX = 5000;
-export const visualQuery = () => `SELECT id,char,family,style,shuffle,year,book FROM crops
+export const visualQuery = () => `SELECT id,char,family,style,state,shuffle,year,book FROM crops
   WHERE visual_group=? AND kind=1 AND visual_group IS NOT NULL LIMIT ${VISUAL_MAX}`;
-type VisualRow = { id: number; char: number | null; family: number | null; style: number; shuffle: number; year: number | null; book: number };
+type VisualRow = { id: number; char: number | null; family: number | null; style: number; state: number | null; shuffle: number; year: number | null; book: number };
 // One page of a visual group's crops within a gallery, in the gallery's order and under its cursors,
-// with the counts by style group of those it lists.
-async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number) {
+// with the counts by fine style of those it lists.
+async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number, lookup: StyleLookup, states: StateSets) {
   const rows = (await env.ATLAS.prepare(visualQuery()).bind(code).all<VisualRow>()).results;
   const chars = new Set(g.chars), filed = new Set(g.filed), away = new Set(g.away.map(r => r.id)), here = new Set(g.here.map(r => r.id)), phases = phasesOf(q);
   const years = q.years && q.years !== 'undated' ? q.years : null, books = new Map(composedBooks(q));
@@ -618,9 +743,15 @@ async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number) {
     const phase = phases.find(p => p === 'S' || (p === 'U' || p === 'N' ? y === null : inRange));
     return phase ? [{ ...r, phase, rank: phases.indexOf(phase), lead: phase === 'Y' || phase === 'C' ? y! : r.style }] : [];
   });
-  const styles = none();
-  for (const r of placed) styles[groupOf(r.style)]++;
-  const shown = placed.filter(r => !q.group || groupOf(r.style) === q.group)
+  const styles = none(), styles_reviewed = none(), styles_flagged = none();
+  for (const r of placed) {
+    const name = lookup.nameOf(r.style);
+    styles[name]++;
+    if (r.state !== null && states.reviewed.has(r.state)) styles_reviewed[name]++;
+    if (r.state !== null && states.flagged.has(r.state)) styles_flagged[name]++;
+  }
+  const wantedCodes = q.styles ? new Set(q.styles) : null;
+  const shown = placed.filter(r => !wantedCodes || wantedCodes.has(r.style))
     .sort((a, b) => a.rank - b.rank || a.lead - b.lead || a.shuffle - b.shuffle || a.id - b.id);
   const name = (r: typeof shown[number]) => `0${r.phase}${r.lead}.${r.shuffle}.${publicId(r.id)}`;
   // A page starts after the cursor's place in the order, whether or not that crop is still listed.
@@ -634,34 +765,38 @@ async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number) {
     if (start < 0) start = shown.length;
   }
   const page = shown.slice(start, start + q.limit);
-  return { ids: page.map(r => r.id), next: start + q.limit < shown.length ? name(page[page.length - 1]) : null, styles };
+  return { ids: page.map(r => r.id), next: start + q.limit < shown.length ? name(page[page.length - 1]) : null, styles, styles_reviewed, styles_flagged };
 }
 
 /** The corpus glyphs of a character, its family or its variants (`/layers/candidates`). */
 export async function corpusOccurrences(env: Env, card: Card, q: URLSearchParams, ctx?: ExecutionContext) {
-  const { data, detail } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), group = styleGroup(q);
+  const { data, detail } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), selected = parseStyleFilter(q);
   const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : q.get('scope') === 'variants' ? 'variants' : 'character';
   const widened = scope === 'variants', dated = widened ? null : yearOptions(q, fail), visual = q.get('visual_group');
-  const [g, family] = await Promise.all([galleryOf(env, card, scope, visual === 'unassigned'), galleryOf(env, card, 'grapheme')]);
-  const query = galleryQuery(1, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { group, withheld: true, after, limit });
-  let page: { ids: number[]; next: string | null }, styles: Groups;
+  const [g, family, names] = await Promise.all([galleryOf(env, card, scope, visual === 'unassigned'), galleryOf(env, card, 'grapheme'), codeNames(env)]);
+  const lookup = styleLookup(names), states = stateSets(names);
+  const styleCodes = selected ? lookup.codesOf(selected) : null;
+  const query = galleryQuery(1, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { styles: styleCodes, withheld: true, after, limit });
+  let page: { ids: number[]; next: string | null }, styles: StyleCounts, styles_reviewed: StyleCounts, styles_flagged: StyleCounts;
   if (visual && visual !== 'unassigned') {
     const code = await env.ATLAS.prepare(`SELECT code FROM codes WHERE field='visual_group' AND key=?`).bind(visual).first<{ code: number }>();
-    ({ styles, ...page } = code ? await visualPage(env, g, query, code.code) : { ids: [], next: null, styles: none() });
+    ({ styles, styles_reviewed, styles_flagged, ...page } = code ? await visualPage(env, g, query, code.code, lookup, states) : { ids: [], next: null, styles: none(), styles_reviewed: none(), styles_flagged: none() });
   } else {
     const [cells, found] = await Promise.all([cellsOf(env, g, 1), paged(() => galleryPage(env, query))]);
     page = found;
-    const c = dated ? await datedCounts(env, g, query, cells) : counted(cells, () => true);
+    const c = dated ? await datedCounts(env, g, query, cells, lookup, states) : counted(cells, () => true, lookup, states);
     styles = plus(c.styles, c.withheld);
+    styles_reviewed = plus(c.reviewed, c.withheldReviewed);
+    styles_flagged = plus(c.flagged, c.withheldFlagged);
   }
   const [items, members, filed] = await Promise.all([listingItems(env, page.ids, { ctx }), characterCounts(env, family.chars), filedCounts(env, family.filed)]);
   const glyphs = (cells: Cell[]) => cells.filter(c => c.kind === 1).reduce((n, c) => n + c.n, 0);
   // The family's glyphs with no character, and with them those a grapheme claim files in or out.
   const claimed = (char: boolean) => [...family.away.filter(r => (r.char !== null) === char).map(r => filedCell(r, -1)),
     ...family.here.filter(r => (r.char !== null) === char).map(r => filedCell(r, 1))];
-  const n = total(styles, group), unassigned = glyphs([...[...filed.values()].flat(), ...claimed(false)]);
+  const n = total(styles, selected), unassigned = glyphs([...[...filed.values()].flat(), ...claimed(false)]);
   return { ...data.candidates, code_point: data.code_point, total: widened ? Math.min(n, WIDENED_CAP) : n, capped: widened && n > WIDENED_CAP,
-    available: items.length, items, ...(widened ? {} : { styles }), scope, status: 'ok', visual_analysis: detail.visual_analysis,
+    available: items.length, items, ...(widened ? {} : { styles, styles_reviewed, styles_flagged, style_groups: FINE_STYLE_NAMES }), scope, status: 'ok', visual_analysis: detail.visual_analysis,
     family_total: glyphs([...[...members.values()].flat(), ...claimed(true)]) + unassigned, unassigned_count: unassigned, ...datedFields(dated), next: page.next };
 }
 
@@ -690,7 +825,7 @@ export function composedCountQuery(source: Source, kind: 0 | 1, books: number[])
 export async function decades(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
   const axis = q.get('axis') === 'composed' ? 'composed' : 'witness', grapheme = q.get('scope') === 'grapheme';
-  const version = axis === 'composed' ? await axisVersion(env) : `${(await currentPointer(env)).pub}:${await catalogueVersion(env)}`;
+  const version = axis === 'composed' ? await axisVersion(env) : `${(await currentPointer(env)).pub}:${characterKey(await catalogueStamps(env))}`;
   const key = new Request(`${url.origin}/layers/decades?v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}`);
   return edge(ctx, key, async () => {
     const g = await galleryOf(env, card, grapheme ? 'grapheme' : 'character');
@@ -719,7 +854,7 @@ export async function decades(env: Env, ctx: ExecutionContext, url: URL, tools: 
 // first, each with its first crops, the collection's and then the corpus's. Two records of one copy, a
 // corpus's and the collection's, are one book, and the crops whose book no record names come last. The
 // records and their counts are kept at the edge as the decades are; the crops are read from the database.
-type BookCell = [kind: number, group: StyleGroup, quiz: number, n: number];
+type BookCell = [kind: number, style: FineStyle, quiz: number, n: number, reviewed: number, flagged: number];
 type BookRecord = { id: number; key: string; title: string | null; year: number | null; cells: BookCell[] };
 const GALLERY_BOOKS = 60, BOOK_CROPS = 120;
 /** The key of the crops whose book no record names. */
@@ -742,41 +877,43 @@ export function copyOf({ key, title }: { key: string; title: string | null }): s
   return honkoku ? `honkoku:${honkoku[1].toLowerCase()}` : hng ? `hng:${hng[1]}` : key;
 }
 const bookIndex = (source: Source) => source.by === 'claimed' ? '' : ` INDEXED BY ${source.by === 'char' ? 'crop_char_book' : 'crop_family_book'}`;
-/** One source's crops counted by book, style and withheld flag, with one crop of each to name the book by. */
+/** One source's crops counted by book, style, withheld flag and review state, with one crop of each to name the book by. */
 export function bookCellsQuery(source: Source, kind: 0 | 1) {
   const { where, values } = sourceWhere(source, kind);
-  return { sql: `SELECT book,style,quiz,count(*) AS n,min(id) AS sample FROM crops${bookIndex(source)} WHERE ${[...where, ...(source.by === 'char' ? ['kind<2'] : [])].join(' AND ')}`
-    + ' GROUP BY book,style,quiz', values };
+  return { sql: `SELECT book,style,quiz,state,count(*) AS n,min(id) AS sample FROM crops${bookIndex(source)} WHERE ${[...where, ...(source.by === 'char' ? ['kind<2'] : [])].join(' AND ')}`
+    + ' GROUP BY book,style,quiz,state', values };
 }
 // The books of these crops, and the year the year filter places them by.
 export const booksOfQuery = () => `SELECT b.id,b.key,b.title,k.year FROM json_each(?) j CROSS JOIN crops k ON k.id=j.value JOIN books b ON b.id=k.book`;
 /** One source's first crops in each of some books, by shuffle and id from `after` on: the rows of the
  *  books' own ranges of the index, at most `limit` a book, and each crop by its key. */
-export function bookCropsQuery(source: Source, kind: 0 | 1, books: number[], filter: { group: StyleGroup | null; withheld: boolean }, after: [number, number] | null, limit: number) {
+export function bookCropsQuery(source: Source, kind: 0 | 1, books: number[], filter: { styles: number[] | null; withheld: boolean }, after: [number, number] | null, limit: number) {
   const found = sourceWhere(source, kind), where = [...found.where, ...(source.by === 'char' ? ['kind<2'] : []), 'book=j.value'], values = [...found.values];
-  if (filter.group) {
-    const [low, high] = STYLE_GROUPS[filter.group];
-    where.push('style>=?'); values.push(low);
-    if (high !== null) { where.push('style<=?'); values.push(high) }
+  if (filter.styles != null) {
+    if (!filter.styles.length) where.push('1=0');
+    else if (filter.styles.length === 1) { where.push('style=?'); values.push(filter.styles[0]); }
+    else { where.push(`style IN (${filter.styles.map(() => '?').join(',')})`); values.push(...filter.styles); }
   }
   if (!filter.withheld) where.push('quiz=1');
   if (after) { where.push('(shuffle,id)>(?,?)'); values.push(...after) }
   return { sql: `SELECT k.id,k.book,k.shuffle FROM json_each(?) j CROSS JOIN crops k ON k.id IN (SELECT id FROM crops${bookIndex(source)}`
     + ` WHERE ${where.join(' AND ')} ORDER BY shuffle,id LIMIT ?)`, values: [JSON.stringify(books), ...values, limit] };
 }
-async function bookRecords(env: Env, ctx: ExecutionContext, origin: string, g: Gallery, code_point: string, scope: Scope): Promise<BookRecord[]> {
-  const key = new Request(`${origin}/layers/books?v=${encodeURIComponent(await axisVersion(env))}&c=${encodeURIComponent(code_point)}&s=${scope}`);
+async function bookRecords(env: Env, ctx: ExecutionContext, origin: string, g: Gallery, code_point: string, scope: Scope, lookup: StyleLookup, states: StateSets): Promise<BookRecord[]> {
+  const key = new Request(`${origin}/layers/books?b=4&v=${encodeURIComponent(await axisVersion(env))}&c=${encodeURIComponent(code_point)}&s=${scope}`);
   return edge(ctx, key, async () => {
     const reads = g.sources.flat().flatMap(source => ([0, 1] as const).map(kind => ({ kind, ...bookCellsQuery(source, kind) })));
     if (!reads.length) return [];
-    const results = await env.ATLAS.batch(reads.map(({ sql, values }) => env.ATLAS.prepare(sql).bind(...values))) as D1Result<{ book: number; style: number | null; quiz: number; n: number; sample: number }>[];
+    const results = await env.ATLAS.batch(reads.map(({ sql, values }) => env.ATLAS.prepare(sql).bind(...values))) as D1Result<{ book: number; style: number | null; quiz: number; state: number | null; n: number; sample: number }>[];
     const by = new Map<number, { sample: number; cells: Map<string, BookCell> }>();
     results.forEach((result, i) => {
       for (const row of result.results) {
         const book = by.get(row.book) ?? by.set(row.book, { sample: row.sample, cells: new Map() }).get(row.book)!;
-        const group = groupOf(row.style), at = `${reads[i].kind} ${group} ${row.quiz}`, cell = book.cells.get(at);
-        if (cell) cell[3] += row.n;
-        else book.cells.set(at, [reads[i].kind, group, row.quiz, row.n]);
+        const fine = lookup.nameOf(row.style), at = `${reads[i].kind} ${fine} ${row.quiz}`, cell = book.cells.get(at);
+        const rev = row.state !== null && states.reviewed.has(row.state) ? row.n : 0;
+        const flg = row.state !== null && states.flagged.has(row.state) ? row.n : 0;
+        if (cell) { cell[3] += row.n; cell[4] += rev; cell[5] += flg; }
+        else book.cells.set(at, [reads[i].kind, fine, row.quiz, row.n, rev, flg]);
       }
     });
     const named = await env.ATLAS.prepare(booksOfQuery()).bind(JSON.stringify([...by.values()].map(book => book.sample)))
@@ -815,22 +952,27 @@ function parseBookCursor(after: string, sort: BookSort): BookKey {
  *  with its first `per` and the cursor of its next ones; with `document`, the crops of that book from `after` on. */
 export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
-  const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : 'character', group = styleGroup(q), withheld = q.get('withheld') === 'show';
+  const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : 'character', selected = parseStyleFilter(q), withheld = q.get('withheld') === 'show';
+  const selectedSet = selected ? new Set(selected) : null;
   const rawSort = q.get('sort') || 'count';
   if (!BOOK_SORTS.has(rawSort as BookSort)) throw new Problem(422, 'Unknown sort.');
   const sort = rawSort as BookSort;
   const per = Math.max(1, integer(q, 'per', 60, BOOK_CROPS)), limit = Math.max(1, integer(q, 'limit', BOOK_CROPS, BOOK_CROPS)), dated = yearOptions(q, fail), years = dated?.years ?? null, document = q.get('document'), after = q.get('after');
   if (dated?.axis === 'composed') throw new Problem(422, 'A gallery by book is narrowed by the dates of the copies.');
-  const g = await galleryOf(env, card, scope);
-  const styles = { local: none(), corpus: none() }, held = { local: none() };
-  const records = (await bookRecords(env, ctx, url.origin, g, data.code_point, scope)).flatMap(record => {
+  const [g, names] = await Promise.all([galleryOf(env, card, scope), codeNames(env)]);
+  const lookup = styleLookup(names), states = stateSets(names);
+  const styleCodes = selected ? lookup.codesOf(selected) : null;
+  const styles = { local: none(), corpus: none() }, styles_reviewed = { local: none(), corpus: none() }, styles_flagged = { local: none(), corpus: none() }, held = { local: none() };
+  const records = (await bookRecords(env, ctx, url.origin, g, data.code_point, scope, lookup, states)).flatMap(record => {
     if (years && (years === 'undated' ? record.year !== null : record.year === null || record.year < years.from || record.year > years.to)) return [];
     const count = { local: 0, corpus: 0 };
-    for (const [kind, of, quiz, n] of record.cells) {
+    for (const [kind, of, quiz, n, rev = 0, flg = 0] of record.cells) {
       const list = kind === 1 ? 'corpus' : 'local', back = kind === 0 && quiz === 0;
       styles[list][of] += n;
+      styles_reviewed[list][of] += rev;
+      styles_flagged[list][of] += flg;
       if (back) held.local[of] += n;
-      if ((!group || of === group) && (withheld || !back)) count[list] += n;
+      if ((!selectedSet || selectedSet.has(of)) && (withheld || !back)) count[list] += n;
     }
     return count.local + count.corpus ? [{ ...record, count, n: count.local + count.corpus }] : [];
   }).sort((a, b) => b.n - a.n || a.id - b.id);
@@ -860,10 +1002,15 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
   }
   // What is listed, and withheld from it, are the records' as its books are, the hour's. The counts by style
   // are the card's on the first page, where no years narrow them.
-  const listed = { local: total(withheld ? styles.local : plus(styles.local, held.local, -1), group), corpus: total(styles.corpus, group) }, back = total(held.local, group);
+  const listed = { local: total(withheld ? styles.local : plus(styles.local, held.local, -1), selected), corpus: total(styles.corpus, selected) }, back = total(held.local, selected);
   if (!years && document === null && !after) {
     const cells = await allCells(env, g);
-    for (const kind of [0, 1] as const) { const c = counted(cells, cell => cell.kind === kind); styles[kind ? 'corpus' : 'local'] = plus(c.styles, c.withheld) }
+    for (const kind of [0, 1] as const) {
+      const c = counted(cells, cell => cell.kind === kind, lookup, states);
+      styles[kind ? 'corpus' : 'local'] = plus(c.styles, c.withheld);
+      styles_reviewed[kind ? 'corpus' : 'local'] = plus(c.reviewed, c.withheldReviewed);
+      styles_flagged[kind ? 'corpus' : 'local'] = plus(c.flagged, c.withheldFlagged);
+    }
   }
   const page: typeof found = [], rest = books.length;
   for (let crops = 0; page.length < Math.min(rest, GALLERY_BOOKS) && crops < limit; crops += Math.min(per, page[page.length - 1].n)) page.push(books[page.length]);
@@ -875,7 +1022,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
     // Of the crops a claim files here, only those of these books are looked up.
     const filed = new Set(ids), here = g.here.filter(r => r.kind === kind && filed.has(r.book)).map(r => r.id);
     return g.sources.flat().map(source => source.by === 'claimed' ? { ...source, ids: here } : source).filter(source => source.by !== 'claimed' || source.ids.length)
-      .map(source => ({ kind, ...bookCropsQuery(source, kind, ids, { group, withheld: kind === 1 || withheld }, from && from[0] === kind ? [from[1], from[2]] : null, per + 1) }));
+      .map(source => ({ kind, ...bookCropsQuery(source, kind, ids, { styles: styleCodes, withheld: kind === 1 || withheld }, from && from[0] === kind ? [from[1], from[2]] : null, per + 1) }));
   });
   const rows = new Map<typeof found[number], Row[]>(page.map(book => [book, []])), bookOf = new Map(page.flatMap(book => book.records.map(record => [record.id, book])));
   if (reads.length) (await env.ATLAS.batch(reads.map(({ sql, values }) => env.ATLAS.prepare(sql).bind(...values))) as D1Result<Row>[])
@@ -884,7 +1031,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
   const shown = [...rows.values()].flatMap(list => list.slice(0, per));
   const items = new Map((await listingItems(env, shown.map(row => row.id), { ctx })).map(item => [item.id, item]));
   const last = page[page.length - 1];
-  return { code_point: data.code_point, scope, per, total: found.length, styles, listed, style_groups: STYLE_NAMES, withheld: withheld ? null : back,
+  return { code_point: data.code_point, scope, per, total: found.length, styles, styles_reviewed, styles_flagged, listed, style_groups: FINE_STYLE_NAMES, withheld: withheld ? null : back,
     groups: page.map(book => {
       const list = rows.get(book)!, end = list[per - 1];
       return { document: book.key, records: book.records.map(record => record.key), title: book.title, page: book.page, count: book.count, items: list.slice(0, per).flatMap(row => { const item = items.get(publicId(row.id)); return item ? [{ ...item, origin: row.kind ? 'corpus' : 'collection' }] : [] }),
@@ -902,13 +1049,13 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
 // the crops it counts and answers the few it shows; a production on the witness axis, or a crop outside
 // the composed axis's books, reads its crop's row as well. The edge keeps the answer an hour.
 const CHRONOLOGY_MAX = 240;
-export type ChronologyFilter = { style: StyleGroup | null; production: string | null; chars: string[] };
+export type ChronologyFilter = { styles: FineStyle[] | null; production: string | null; chars: string[] };
 function chronologyFilter(q: URLSearchParams): ChronologyFilter {
   const production = q.get('production');
   if (production && !/^[a-z_]+(\/[a-z_]+)*$/.test(production)) throw new Problem(422, 'Unknown production.');
   const chars = (q.get('chars') ?? '').split(',').filter(Boolean);
   if (chars.length > FAMILY_MAX || chars.some(c => [...c].length > 4)) throw new Problem(422, `Name at most ${FAMILY_MAX} characters.`);
-  return { style: styleGroup(q), production, chars };
+  return { styles: parseStyleFilter(q), production, chars };
 }
 // A production and every node under it: `printed` takes `printed/woodblock`, compared as text. The
 // table holds a few dozen rows.
@@ -923,13 +1070,13 @@ const DECADE = (year: string) => `CASE WHEN ${year} IS NULL THEN NULL ELSE (${ye
  *  axis: each decade's first `per` crops by shuffle and id, each with its decade and how many crops the
  *  decade holds. Each ranks the source's crops it reads along its index, so the database sorts them. */
 export function chronologyQueries(source: Source, kind: 0 | 1, axis: 'witness' | 'composed',
-  filter: { style: StyleGroup | null; productions: number[] | null; withheld: boolean }, composed: [number, number][], per: number) {
+  filter: { styles: number[] | null; productions: number[] | null; withheld: boolean }, composed: [number, number][], per: number) {
   const char = source.by === 'char', claimed = source.by === 'claimed', found = sourceWhere(source, kind);
   const by = [...found.where, ...(char ? ['kind<2'] : [])].join(' AND '), extra: string[] = [], values = [...found.values];
-  if (filter.style) {
-    const [low, high] = STYLE_GROUPS[filter.style];
-    extra.push('style>=?'); values.push(low);
-    if (high !== null) { extra.push('style<=?'); values.push(high) }
+  if (filter.styles != null) {
+    if (!filter.styles.length) extra.push('1=0');
+    else if (filter.styles.length === 1) { extra.push('style=?'); values.push(filter.styles[0]); }
+    else { extra.push(`style IN (${filter.styles.map(() => '?').join(',')})`); values.push(...filter.styles); }
   }
   if (filter.productions) extra.push(`production IN (${filter.productions.join(',') || 'NULL'})`);
   if (!filter.withheld) extra.push('quiz=1');
@@ -965,17 +1112,19 @@ export async function chronology(env: Env, ctx: ExecutionContext, url: URL, tool
   const key = new Request(`${url.origin}/layers/chronology?v=${encodeURIComponent(version)}&c=${encodeURIComponent(data.code_point)}&s=${grapheme}&a=${axis}&p=${per}`
     + `&f=${encodeURIComponent(JSON.stringify(filter))}&w=${withheld}`);
   return edge(ctx, key, async () => {
-    const [productions, composed, g, wanted] = await Promise.all([
+    const [productions, composed, g, wanted, lookup] = await Promise.all([
       filter.production ? productionIds(env, filter.production) : null,
       axis === 'composed' ? composedYears(env).then(years => [...years].sort((a, b) => a[0] - b[0])) : [],
       galleryOf(env, card, grapheme ? 'grapheme' : 'character'),
       // Some of the family's characters: their ranges only, and no crop of no character.
       filter.chars.length ? env.ATLAS.prepare(graphemeIdsQuery()).bind(JSON.stringify(filter.chars)).all<{ id: number }>()
         .then(r => new Set(r.results.map(row => row.id))) : null,
+      codeNames(env).then(styleLookup),
     ]);
+    const styleCodes = filter.styles ? lookup.codesOf(filter.styles) : null;
     const sources = g.sources.flat().filter(s => !wanted || (s.by === 'char' && wanted.has(s.key)));
     const lists = await Promise.all(([0, 1] as const).map(async kind => {
-      const statements = sources.flatMap(source => chronologyQueries(source, kind, axis, { style: filter.style, productions, withheld: kind === 1 || withheld }, composed, per))
+      const statements = sources.flatMap(source => chronologyQueries(source, kind, axis, { styles: styleCodes, productions, withheld: kind === 1 || withheld }, composed, per))
         .map(({ sql, values }) => env.ATLAS.prepare(sql).bind(...values));
       const results = statements.length ? (await env.ATLAS.batch(statements) as D1Result<Ranked>[]).map(r => r.results) : [];
       // Each decade's crops ranked by shuffle and id across the sources, counted over every source, the
@@ -1032,17 +1181,18 @@ export async function cards(env: Env, list: 'graphemes' | 'ligatures', q: URLSea
  *  are `/layers/occurrences`, which pages them. */
 export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, value: string, tools: CharacterTools) {
   const card = await characterCard(env, value, tools, ctx), { detail } = card;
-  const version = await catalogueVersion(env), claimed = claimsKept(env, version);
+  const stamps = await catalogueStamps(env), version = characterKey(stamps), pubVersion = publicationKey(stamps), claimed = claimsKept(env, claimsKey(stamps));
   // Counts are the publication's and the reviews since: a card built after its generation moved and before
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
   const includeDerived = url.searchParams.get('derived') !== '0';
-  const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
-    wordsOf(env, ctx, url.origin, detail.char, version), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
+  const [variants, words, usage, enrichedDetail] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
+    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed),
+    withGroupPendingPreviews(env, detail, ctx)]);
   // A card with no `members` keeps none: an empty list would read as a family with no forms.
-  const listed = detail.grapheme?.members;
+  const listed = enrichedDetail.grapheme?.members;
   const members = listed && usage ? listed.map((member: Json) => ({ ...member, ...(usage.forms[member.char] ?? {}) })) : listed;
-  return { ...detail, ...(listed && usage ? { grapheme: { ...detail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: detail.code_point };
+  return { ...enrichedDetail, ...(listed && usage ? { grapheme: { ...enrichedDetail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: enrichedDetail.code_point };
 }
 
 const CITABLE_CHARACTER = /^U\+[0-9A-Fa-f]{4,6}(-U\+[0-9A-Fa-f]{4,6})*$/;
@@ -1067,4 +1217,84 @@ export async function citeCharacter(env: Env, ctx: ExecutionContext, url: URL, k
   const headers = { 'content-type': CITE_TYPES[format], 'x-content-type-options': 'nosniff', ...open };
   ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { ...headers, 'cache-control': `public, max-age=${CITE_TTL}` } })));
   return new Response(body, { headers: { ...headers, 'cache-control': 'no-cache' } });
+}
+
+const DESCRIBED_START = '\u2FF0';
+const DESCRIBED_END = '\u3000';
+const DESCRIBED_CHUNK = 200;
+const DESCRIBED_MAX_CHUNKS = 5;
+
+export const describedGraphemesQuery = (after: boolean) => `SELECT g.id,g.text,h.text AS head
+  FROM graphemes g LEFT JOIN graphemes h ON h.id=g.head
+  WHERE g.text${after ? '>' : '>='}? AND g.text<?
+  ORDER BY g.text ASC LIMIT ?`;
+
+export const describedCheckedCountsQuery = () => `SELECT char,count(*) AS n FROM crops
+  WHERE char IN (SELECT value FROM json_each(?)) AND kind<2 AND state=1 AND quiz=1
+  GROUP BY char`;
+
+export type DescribedItem = { ids: string; code_point: string; checked_count: number; grapheme: string | null };
+
+/** Unencoded IDS descriptions in `graphemes` with at least `min_checked` reviewed, non-withheld crops
+ *  (`/layers/described?min_checked=2&limit=50&after=`), paged by IDS text over the `graphemes(text)`
+ *  index and counted from the covering `crop_char` index. */
+export async function describedIds(env: Env, q: URLSearchParams): Promise<{ min_checked: number; items: DescribedItem[]; next: string | null }> {
+  const minChecked = integer(q, 'min_checked', 2, 100);
+  if (minChecked < 1) throw new Problem(422, 'Invalid min_checked.');
+  const limit = integer(q, 'limit', 50, 100);
+  if (limit < 1) throw new Problem(422, 'Invalid limit.');
+  const rawAfter = q.get('after');
+  if (rawAfter !== null && (rawAfter.length > 128 || rawAfter < DESCRIBED_START || rawAfter >= DESCRIBED_END)) {
+    throw new Problem(422, 'Invalid after.');
+  }
+
+  let cursor: string | null = rawAfter;
+  const items: DescribedItem[] = [];
+  let next: string | null = null;
+
+  for (let chunk = 0; chunk < DESCRIBED_MAX_CHUNKS && items.length < limit; chunk++) {
+    const rows = (await env.ATLAS.prepare(describedGraphemesQuery(cursor !== null))
+      .bind(cursor ?? DESCRIBED_START, DESCRIBED_END, DESCRIBED_CHUNK)
+      .all<{ id: number; text: string; head: string | null }>()).results;
+    if (!rows.length) { next = null; break; }
+
+    const valid = rows.filter(row => idsCharacter(row.text));
+    const counts = new Map<number, number>();
+    if (valid.length) {
+      const counted = (await env.ATLAS.prepare(describedCheckedCountsQuery())
+        .bind(JSON.stringify(valid.map(row => row.id)))
+        .all<{ char: number; n: number }>()).results;
+      for (const row of counted) counts.set(row.char, row.n);
+    }
+
+    let filled = false;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const n = counts.get(row.id) ?? 0;
+      if (n >= minChecked) {
+        items.push({
+          ids: row.text,
+          code_point: cp(row.text),
+          checked_count: n,
+          grapheme: row.head && row.head !== row.text ? row.head : null,
+        });
+        if (items.length >= limit) {
+          const hasMore = i + 1 < rows.length || rows.length === DESCRIBED_CHUNK;
+          next = hasMore ? row.text : null;
+          filled = true;
+          break;
+        }
+      }
+    }
+    if (filled) break;
+
+    if (rows.length < DESCRIBED_CHUNK) {
+      next = null;
+      break;
+    }
+    cursor = rows[rows.length - 1].text;
+    next = cursor;
+  }
+
+  return { min_checked: minChecked, items, next };
 }

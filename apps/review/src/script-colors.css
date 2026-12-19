@@ -20,6 +20,7 @@
 .script-char[data-script="gugyeol"] { color: var(--script-gugyeol); }
 .script-char[data-script="tangut"] { color: var(--script-tangut); }
 .script-char[data-script="seal"] { color: var(--script-seal); }
+.script-char[data-script="kana"] { color: var(--script-hiragana); }
 .script-char[data-script="symbol"] { color: var(--script-symbol); }
 .script-char[data-script="latin"] { color: var(--script-latin); }
 .script-char[data-script="unknown"], .script-char[data-script="mixed"] { color: var(--script-unknown); }
