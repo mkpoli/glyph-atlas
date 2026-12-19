@@ -8,14 +8,14 @@
 under and the one it goes to. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
-exported for the few of its crops a relabel touches. A corpus glyph is written as its `corpus_units` row,
-its record where it is, with a review overlay (a `units` row of origin `corpus`) that files it under the
-new character, the only row through which a catalogue moves a corpus glyph's character.
+exported for the few of its crops a relabel touches. A corpus glyph no review has touched is written as its
+`corpus_units` row under the new character, its record where it is: the publisher moves such a glyph to the
+character its source names. One a review has touched is left out, and listed.
 
 A crop is left out, and listed, when the site holds it under another character than `label`, no longer
 pending or in a style a reviewer gave it, when the site does not hold the new character, or when the new
-character is neither Han nor kana nor of the old one's script (〳 to 〱). Its script, category and 字母 are the new character's;
-outside Han and kana the crop keeps its category. The catalogue names the revision of each
+character is neither Han nor kana nor, for a mark of no script, of the old one's Unicode category (〳 to 〱, both Lm). Its script,
+category and 字母 are the new character's; outside Han and kana the crop keeps its category. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
 revision. A run started by a crop in a reviewer's style is left as it is, and listed. Every file but the catalogue is only read here.
@@ -25,6 +25,7 @@ import gzip
 import json
 import sqlite3
 import sys
+import unicodedata
 from pathlib import Path
 
 from build import OUT, PAGE
@@ -77,7 +78,7 @@ def crop_of(atlas, cid):
         JOIN books b ON b.id=c.book JOIN pages p ON p.id=c.id/{PAGE} WHERE c.id=?""", (cid,)).fetchone()
 
 
-def unit(atlas, text, crop, to=None, origin="local"):
+def unit(atlas, text, crop, to=None):
     """A crop's `units` row as published, or with `to` (character, family) filed under that."""
     entry = {k: v for k, v in entry_of(atlas, crop["id"]).items() if k not in ("slot", "image_place", "context_image_place")}
     # A crop on no page stands on its book's: the publisher makes that page's key itself.
@@ -103,15 +104,23 @@ def unit(atlas, text, crop, to=None, origin="local"):
         data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
         category = CATEGORIES.get(script, category)
     character, family = to or (crop["character"], crop["family_text"])
-    return (text, origin, character, family, None if to else crop["visual_key"], prod_key, category,
+    return (text, "local", character, family, None if to else crop["visual_key"], prod_key, category,
             crop["state_key"] or "pending", crop["logical"] + bool(to), crop["quiz"], crop["document"], crop["style_key"],
             json.dumps(data, ensure_ascii=False, separators=(",", ":")))
 
 
+def mark_to_mark(expected, other):
+    """Whether a crop moves between two characters of no script of their own and one Unicode category (〳 to 〱, both Lm)."""
+    return (bool(expected) and len(expected) == len(other) == 1 and script_of(expected) == script_of(other) == Script.UNKNOWN
+            and unicodedata.category(expected) == unicodedata.category(other))
+
+
 def corpus_row(atlas, text, crop, to=None):
-    """A corpus glyph's `corpus_units` row as published, or with `to` (character, family) filed under that."""
+    """A corpus glyph's `corpus_units` row as its source names it, or with `to` (character, family) filed under that.
+    A glyph a form decision holds names the character the decision is withdrawn to (`form_bases`)."""
     entry = entry_of(atlas, crop["id"])
-    character, family = to or (crop["character"], crop["family_text"])
+    base = atlas.execute("SELECT g.text FROM form_bases b JOIN graphemes g ON g.id=b.char WHERE b.crop=?", (crop["id"],)).fetchone()
+    character, family = to or (base[0] if base else crop["character"], crop["family_text"])
     return (text, crop["document"], character, family, None if to else crop["visual_key"], crop["production_key"],
             crop["style_key"], entry.get("label"), *entry["record_place"])
 
@@ -142,13 +151,14 @@ def units(relabels, mirror, atlas):
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
-        elif script_of(other) not in CATEGORIES and script_of(other) != script_of(expected or other):
-            left[text] = f"{other} is neither Han nor kana nor of {expected}'s script"
+        elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
+            left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
         elif styled(atlas, crop["id"]):
             left[text] = "has a reviewer's style"
+        elif crop["kind"] == 1 and crop["logical"]:
+            left[text] = "a corpus glyph a review has touched"
         elif crop["kind"] == 1:
             corpus.append(corpus_row(atlas, text, crop, tuple(to)))
-            rows.append(unit(atlas, text, crop, tuple(to), origin="corpus"))
             moved[crop["id"]] = tuple(to)
         else:
             rows.append(unit(atlas, text, crop, tuple(to)))
@@ -224,10 +234,9 @@ def main():
     listed = [r for r in listed if r[4] not in late]
     starting = [(text, crop) for text, first in starts if text not in late and (crop := crop_of(atlas, first))]
     kept = [unit(atlas, text, crop) for text, crop in starting if crop["kind"] == 0]
-    # A corpus glyph listed as it stands has no overlay, so it keeps its review columns.
     corpus += [corpus_row(atlas, text, crop) for text, crop in starting if crop["kind"] == 1]
     based = []
-    for text in [r[0] for r in rows + kept] + [r[0] for r in corpus if r[0] not in {u[0] for u in rows}]:
+    for text in [r[0] for r in rows + kept + corpus]:
         crop = crop_of(atlas, mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()[0])
         based.append((text, crop["revision"], crop["page_rev"]))
     db = sqlite3.connect(args.output)
@@ -241,7 +250,7 @@ def main():
         db.executemany(f"INSERT INTO corpus_units VALUES({','.join('?' * len(CORPUS))})", corpus)
     db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", listed)
     db.commit()
-    print(f"{len(rows)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
+    print(f"{len(moved)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
     for text in sorted(late):
         print(f"runs left as they are: {text} starts them and has a reviewer's style", flush=True)
     for text, why in sorted(left.items()):
