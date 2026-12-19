@@ -29,6 +29,9 @@ export function createInspector() {
   const state = $state({ version: 0, live: false, linked: false, opening: null, opened: null })
   let dialog = $state.raw(null), reloaded = $state.raw(null)
   let update = null, updateKey = null, lastFocus = null, closing = false
+  // A list that goes on past the rows its view has loaded (`follow`): the view's own rows as they grow,
+  // whether it has more, and a call for its next page. It belongs to the page, like the callback.
+  let follow = null, grownTo = ''
   const lists = createInspectLists()
   // What this page saved for each crop, so stepping back to one shows the decision it was given.
   const decisions = {}
@@ -50,6 +53,11 @@ export function createInspector() {
       const found = lists.find(target)
       if (found && (found.at == null || state.linked)) { ({ key, at } = found); queue = lists.get(key) }
     }
+    // Rows the view has loaded since the crop was opened join its list.
+    if (queue && follow && key === updateKey) {
+      const items = follow.items(), mark = items.length + ':' + (items.at(-1)?.id ?? '')
+      if (mark !== grownTo) { grownTo = mark; queue = lists.grow(key, items) ?? queue }
+    }
     return { key: key ?? null, queue: queue ?? [], ...placeIn(queue ?? [], { ...target, at }) }
   }
   function show(inspect, push = false) {
@@ -70,13 +78,18 @@ export function createInspector() {
     // A save may land after the inspector has closed; until another crop is opened or the page changes, it
     // still reaches the list that opened it.
     get update() { return !page.state.inspect || page.state.inspect.key === updateKey ? update : null },
+    /** Whether the list of the crop on show goes on past its last row, once its view loads more. */
+    get growing() { return Boolean(follow && page.state.inspect?.key === updateKey && follow.more()) },
+    /** Ask the list's view for its next page; true when one was asked for. */
+    more() { return Boolean(follow && page.state.inspect?.key === updateKey && follow.load()) },
     /** The problem the crop was opened to fix, for the crop it was opened on. */
     get opening() { return page.state.inspect && page.state.inspect.key === updateKey && page.state.inspect.id === state.opened ? state.opening : null },
     /** `update(id, record, how, was)` hears what happened to a crop, and the record it was saved from: `saved` when a write decided it (a review, or
      *  a line correction that moved its label), `changed` for a field (style, reading, word) that leaves the
      *  decision as it was, and `skipped`, with no record, when the reader declined to judge it. `opening` opens it with those problems
-     *  chosen, as a round's Bad crop opens the box editor. */
-    inspect(id, collection = [], onupdate = null, opening = null) {
+     *  chosen, as a round's Bad crop opens the box editor. `follows`, from a view that loads its list a page at a time,
+     *  is `{ items, more, load }`: its rows now, whether it has more, and a call that loads the next page. */
+    inspect(id, collection = [], onupdate = null, opening = null, follows = null) {
       // A crop opened from inside the inspector takes the open one's entry rather than stacking another.
       const open = Boolean(page.state.inspect)
       if (!open) {
@@ -86,6 +99,7 @@ export function createInspector() {
       const key = lists.open(collection, id)
       Object.assign(state, { version: state.version + 1, live: true, opening, opened: id })
       update = onupdate; updateKey = key
+      follow = follows; grownTo = ''
       show({ id, key }, !open)
     },
     /** Show the crop at `index` of the list. */
@@ -129,7 +143,7 @@ export function createInspector() {
     },
     /** A page was reached: the callback and the focus were the last one's. `type` is SvelteKit's navigation type. */
     arrived(type) {
-      update = null; updateKey = null; lastFocus = null
+      update = null; updateKey = null; lastFocus = null; follow = null
       reloaded = type === 'enter' ? storedEntry() : null
       Object.assign(state, { version: state.version + 1, live: true, linked: type !== 'enter', opening: null, opened: null })
     },

@@ -105,6 +105,18 @@ export function createInspectLists(storage = defaultStorage()) {
       return key
     },
     get(key) { load(); return lists.get(key) ?? null },
+    /** The list under `key` gained rows (`items`, the whole list as its view now holds it): those it lacks join its end. */
+    grow(key, items) {
+      load()
+      const queue = lists.get(key)
+      if (!queue) return null
+      const held = new Set(queue.map(item => item.id)), added = items.filter(item => item?.id && !held.has(item.id))
+      if (!added.length) return queue
+      const grown = [...queue, ...added]
+      lists.set(key, grown)
+      saveLists()
+      return grown
+    },
     /** The crop `at` of a list is on show. */
     visit(key, at) {
       load()

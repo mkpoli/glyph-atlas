@@ -40,6 +40,18 @@ describe('createInspectLists', () => {
     expect(ids(lists.get(onPage))).toEqual(['x', 'a'])
   })
 
+  it('a list grows by the rows its view loaded since, keeping the ones the view has dropped and what was reviewed', () => {
+    const storage = memoryStorage()
+    const lists = createInspectLists(storage)
+    const key = lists.open(queueOf('a', 'b', 'c'), 'a')
+    lists.review({ id: 'b' })
+    // The view hides the reviewed b and has loaded its next page.
+    expect(ids(lists.grow(key, queueOf('a', 'c', 'd', 'e')))).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(lists.get(key)[1].reviewed).toBe(true)
+    expect(ids(createInspectLists(storage).get(key))).toEqual(['a', 'b', 'c', 'd', 'e'])
+    expect(lists.grow('gone', queueOf('a'))).toBe(null)
+  })
+
   it('ending the review keeps the lists that history entries name', () => {
     const lists = createInspectLists(memoryStorage())
     const key = lists.open(queueOf('a', 'b'), 'a')

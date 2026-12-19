@@ -86,6 +86,30 @@ beforeEach(() => {
   arrive('enter', {})
 })
 
+describe('a list its view loads a page at a time', () => {
+  it('takes in the rows loaded since the crop was opened, and asks for more only while the view has them', () => {
+    const rows = [{ id: 'a' }, { id: 'b' }]
+    let asked = 0, ending = false
+    inspector.inspect('b', rows, null, null, { items: () => rows, more: () => !ending, load: () => { if (ending) return false; asked++; return true } })
+    expect(inspector.place.queue.map(item => item.id)).toEqual(['a', 'b'])
+    expect(inspector.growing).toBe(true)
+    expect(inspector.more()).toBe(true)
+    rows.push({ id: 'c' })
+    expect(inspector.place.queue.map(item => item.id)).toEqual(['a', 'b', 'c'])
+    inspector.stepTo(2)
+    expect(location.pathname).toBe('/zh-Hans/crop/c')
+    ending = true
+    expect([inspector.growing, inspector.more(), asked]).toEqual([false, false, 1])
+  })
+
+  it('stops following once the reader leaves for another page', () => {
+    const rows = [{ id: 'a' }]
+    inspector.inspect('a', rows, null, null, { items: () => rows, more: () => true, load: () => true })
+    follow(PAGE)
+    expect([inspector.growing, inspector.more()]).toEqual([false, false])
+  })
+})
+
 describe('a save goes on to the next crop', () => {
   it('straight from the list', () => {
     inspector.inspect('b', list)
