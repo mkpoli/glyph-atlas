@@ -7442,13 +7442,13 @@ SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
 SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
 SCREENSHOT_PER_HOUR = 0
 ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "medicine", "agriculture", "astronomy",
-                  "mathematics", "engineering", "technical", "classics", "histories", "geography", "gazetteers",
-                  "institutions")
+                  "mathematics", "engineering", "technical", "classics", "histories", "annals", "otherHistories",
+                  "geography", "gazetteers", "institutions")
 # The heading the Roadmap page shows for each stage, so a reply names the one a reader will look for.
 ROADMAP_STAGE_LABELS = {
     "dictionaries": "小學類（字書・韻書・訓詁書）", "calligraphy": "法書與碑帖", "collections": "文集", "miscellanies": "雜著",
     "medicine": "醫學", "agriculture": "農學", "astronomy": "天文曆法", "mathematics": "數學", "engineering": "工學",
-    "technical": "科技典籍", "classics": "經書（十三經等）", "histories": "史書", "geography": "地理", "gazetteers": "地方志", "institutions": "政書",
+    "technical": "科技典籍", "classics": "經書（十三經等）", "histories": "正史", "annals": "編年", "otherHistories": "其他史籍", "geography": "地理", "gazetteers": "地方志", "institutions": "政書",
 }
 WRITING_FAILS_REPO = "mkpoli/writing-fails"
 WRITING_FAIL_KINDS = ("Direction", "Layout", "Flipped", "Assembly", "Look-alike", "Typo", "Wording", "Unfamiliar", "Translation", "Conversion", "Damage")
