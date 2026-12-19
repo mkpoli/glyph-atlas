@@ -8,11 +8,14 @@
 under and the one it goes to. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
-exported for the few of its crops a relabel touches.
+exported for the few of its crops a relabel touches. A corpus glyph is written as its `corpus_units` row,
+its record where it is, with a review overlay (a `units` row of origin `corpus`) that files it under the
+new character, the only row through which a catalogue moves a corpus glyph's character.
 
 A crop is left out, and listed, when the site holds it under another character than `label`, no longer
 pending or in a style a reviewer gave it, when the site does not hold the new character, or when the new
-character is neither Han nor kana. Its script, category and 字母 are the new character's. The catalogue names the revision of each
+character is neither Han nor kana nor of the old one's script (〳 to 〱). Its script, category and 字母 are the new character's;
+outside Han and kana the crop keeps its category. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
 revision. A run started by a crop in a reviewer's style is left as it is, and listed. Every file but the catalogue is only read here.
@@ -34,6 +37,7 @@ from glyph_atlas.schema import Script
 COLUMNS = ("id", "origin", "character", "family", "visual_group", "production", "category", "state", "revision",
            "quiz", "document", "style", "data")
 BASED = ("id", "revision", "page_rev")
+CORPUS = ("id", "document", "character", "family", "visual_group", "production", "style", "label", "object", "offset", "size")
 RUNS = ("size", "graphemes", "text", "hand_order", "first", "second", "third", "document", "vertical")
 # The category of a crop filed under a character of each script, as an export gives it.
 CATEGORIES = {Script.HAN: "kanji", Script.HIRAGANA: "kana", Script.KATAKANA: "kana", Script.HENTAIGANA: "kana"}
@@ -73,7 +77,7 @@ def crop_of(atlas, cid):
         JOIN books b ON b.id=c.book JOIN pages p ON p.id=c.id/{PAGE} WHERE c.id=?""", (cid,)).fetchone()
 
 
-def unit(atlas, text, crop, to=None):
+def unit(atlas, text, crop, to=None, origin="local"):
     """A crop's `units` row as published, or with `to` (character, family) filed under that."""
     entry = {k: v for k, v in entry_of(atlas, crop["id"]).items() if k not in ("slot", "image_place", "context_image_place")}
     # A crop on no page stands on its book's: the publisher makes that page's key itself.
@@ -97,11 +101,19 @@ def unit(atlas, text, crop, to=None):
     if to:
         script, jibo = script_of(to[0]), refs.jibo_of_unit(" ".join(refs.to_code_points(to[0])))
         data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
-        category = CATEGORIES[script]
+        category = CATEGORIES.get(script, category)
     character, family = to or (crop["character"], crop["family_text"])
-    return (text, "local", character, family, None if to else crop["visual_key"], prod_key, category,
+    return (text, origin, character, family, None if to else crop["visual_key"], prod_key, category,
             crop["state_key"] or "pending", crop["logical"] + bool(to), crop["quiz"], crop["document"], crop["style_key"],
             json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+
+
+def corpus_row(atlas, text, crop, to=None):
+    """A corpus glyph's `corpus_units` row as published, or with `to` (character, family) filed under that."""
+    entry = entry_of(atlas, crop["id"])
+    character, family = to or (crop["character"], crop["family_text"])
+    return (text, crop["document"], character, family, None if to else crop["visual_key"], crop["production_key"],
+            crop["style_key"], entry.get("label"), *entry["record_place"])
 
 
 def styled(atlas, cid):
@@ -111,16 +123,17 @@ def styled(atlas, cid):
 
 
 def units(relabels, mirror, atlas):
-    """The relabelled `units` rows, each crop's new character and family by its number, and the crops left out."""
-    rows, moved, left = [], {}, {}
+    """The relabelled `units` and `corpus_units` rows, each crop's new character and family by its number, and the
+    crops left out."""
+    rows, corpus, moved, left = [], [], {}, {}
     for item in relabels:
         text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
                            (other,)).fetchone()
-        if not crop or crop["kind"] != 0:
-            left[text] = "not a collected crop on the site"
+        if not crop or crop["kind"] not in (0, 1):
+            left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
         elif expected == other:
@@ -129,14 +142,18 @@ def units(relabels, mirror, atlas):
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
-        elif script_of(other) not in CATEGORIES:
-            left[text] = f"{other} is neither Han nor kana"
+        elif script_of(other) not in CATEGORIES and script_of(other) != script_of(expected or other):
+            left[text] = f"{other} is neither Han nor kana nor of {expected}'s script"
         elif styled(atlas, crop["id"]):
             left[text] = "has a reviewer's style"
+        elif crop["kind"] == 1:
+            corpus.append(corpus_row(atlas, text, crop, tuple(to)))
+            rows.append(unit(atlas, text, crop, tuple(to), origin="corpus"))
+            moved[crop["id"]] = tuple(to)
         else:
             rows.append(unit(atlas, text, crop, tuple(to)))
             moved[crop["id"]] = tuple(to)
-    return rows, moved, left
+    return rows, corpus, moved, left
 
 
 def ngrams(moved, mirror, atlas, runs):
@@ -200,16 +217,17 @@ def main():
     mirror, atlas, runs = (sqlite3.connect(f"file:{OUT / name}?mode=ro", uri=True)
                            for name in ("mirror.sqlite", "atlas.sqlite", "atlas-runs.sqlite"))
     atlas.row_factory = runs.row_factory = sqlite3.Row
-    rows, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
+    rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
     listed, starts = ngrams(moved, mirror, atlas, runs)
     # A crop in a reviewer's style is listed nowhere, so the runs it starts keep their text until an export publishes them.
     late = {text for text, first in starts if styled(atlas, first)}
     listed = [r for r in listed if r[4] not in late]
-    # A corpus glyph's record is its corpus's, so its runs wait for that corpus.
-    kept = [unit(atlas, text, crop) for text, first in starts
-            if text not in late and (crop := crop_of(atlas, first)) and crop["kind"] == 0]
+    starting = [(text, crop) for text, first in starts if text not in late and (crop := crop_of(atlas, first))]
+    kept = [unit(atlas, text, crop) for text, crop in starting if crop["kind"] == 0]
+    # A corpus glyph listed as it stands has no overlay, so it keeps its review columns.
+    corpus += [corpus_row(atlas, text, crop) for text, crop in starting if crop["kind"] == 1]
     based = []
-    for text in [r[0] for r in rows + kept]:
+    for text in [r[0] for r in rows + kept] + [r[0] for r in corpus if r[0] not in {u[0] for u in rows}]:
         crop = crop_of(atlas, mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()[0])
         based.append((text, crop["revision"], crop["page_rev"]))
     db = sqlite3.connect(args.output)
@@ -218,9 +236,12 @@ def main():
     db.executemany(f"INSERT INTO based_on VALUES({','.join('?' * len(BASED))})", based)
     db.execute(f"CREATE TABLE unit_ngrams({','.join(RUNS)})")
     db.executemany(f"INSERT INTO units VALUES({','.join('?' * len(COLUMNS))})", rows + kept)
+    if corpus:
+        db.execute(f"CREATE TABLE corpus_units({','.join(CORPUS)})")
+        db.executemany(f"INSERT INTO corpus_units VALUES({','.join('?' * len(CORPUS))})", corpus)
     db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", listed)
     db.commit()
-    print(f"{len(rows)} crops relabelled, {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
+    print(f"{len(rows)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
     for text in sorted(late):
         print(f"runs left as they are: {text} starts them and has a reviewer's style", flush=True)
     for text, why in sorted(left.items()):
