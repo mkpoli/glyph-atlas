@@ -1,5 +1,5 @@
 // Shared site navigation catalog so the header "More" dropdown, mobile navigation menu,
-// compact SiteLinks bar (on infinite-scroll views), and site footer stay in sync.
+// and site footer stay in sync.
 
 export const SECONDARY_NAV_GROUPS = [
   {
