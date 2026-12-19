@@ -167,6 +167,14 @@ async function spelledBy(env: Env, ids: string, codes: string[], ctx?: Execution
   });
 }
 
+// `items` led by the characters a sequence spells, at rank 0 with the records naming the sequence, or
+// null when none of them has a card to show.
+function leadSpelled(items: Json[], spelled: string[], rare: Json): Json[] | null {
+  const leading = new Set(spelled);
+  if (!items.some(item => leading.has(item.code_point))) return null;
+  return items.map(item => leading.has(item.code_point) ? { ...item, ...rare, rank: 0 } : item).sort((a, b) => a.rank - b.rank);
+}
+
 async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {
   const unique = [...new Set(codes)];
   const held = unique.filter(code => index.occurrences.has(code));
@@ -220,9 +228,11 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
         hanInputSearch(term, limit + 1),
       ]);
       const mergedCodes = [...new Set([...local.codes, ...remote.chars.map(cp)])].slice(0, limit);
-      const [items, spelled] = await Promise.all([hydrateGrouped(env, index, mergedCodes, 7, ctx),
+      const [hydrated, spelled] = await Promise.all([hydrateGrouped(env, index, mergedCodes, 7, ctx),
         formula.ids ? spelledBy(env, formula.ids, mergedCodes, ctx) : Promise.resolve([] as string[])]);
-      if (formula.ids && idsCharacter(formula.ids) && !spelled.length && !items.some(it => it.char === formula.ids)) {
+      const led = spelled.length ? leadSpelled(hydrated, spelled, rareOf(await rareMatches(formula.ids!))) : null;
+      const items = led ?? hydrated;
+      if (!led && formula.ids && idsCharacter(formula.ids) && !items.some(it => it.char === formula.ids)) {
         const [set, rareCodes] = await Promise.all([workingSet(), rareMatches(formula.ids)]);
         items.push({ ...describedCard(formula.ids).data, ...irgOf(set, formula.ids), ...rareOf(rareCodes), rank: items.length ? 8 : 0 });
       }
@@ -244,16 +254,13 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
-    const built = [...new Set([...local.codes, ...remote.map(cp)])];
+    const built = [...new Set([...local.codes, ...remote.map(cp)])].slice(0, limit);
     const spelled = await spelledBy(env, single, built, ctx);
     const rare = rareOf(codes);
     if (spelled.length) {
-      // The sequence is an encoded character's own: that character leads, with the records naming it.
-      const leading = new Set(spelled), ordered = [...spelled, ...built.filter(code => !leading.has(code))].slice(0, limit);
-      const items = (await hydrateGrouped(env, index, ordered, 7, ctx))
-        .map((item: Json) => leading.has(item.code_point) ? { ...item, ...rare, rank: 0 } : item)
-        .sort((a: Json, b: Json) => a.rank - b.rank);
-      return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
+      const leading = new Set(spelled);
+      const items = leadSpelled(await hydrateGrouped(env, index, [...spelled, ...built.filter(code => !leading.has(code))], 7, ctx), spelled, rare);
+      if (items) return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
     }
     const item = { ...describedCard(single).data, ...irgOf(set, single), ...rare, rank: 0 };
     const matchedCodes = built.slice(0, Math.max(0, limit - 1));
