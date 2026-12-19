@@ -132,7 +132,7 @@ export async function dateStats(env: Env, ctx: ExecutionContext, url: URL): Prom
 
 // ---- Crop counts by script group.
 
-const SCRIPT_GROUPS = ['kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal', 'odoriji', 'other'] as const;
+const SCRIPT_GROUPS = ['kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal', 'other'] as const;
 type ScriptGroup = typeof SCRIPT_GROUPS[number];
 const GROUP_ORDER = ['all', ...SCRIPT_GROUPS] as const;
 type GroupKey = typeof GROUP_ORDER[number];
@@ -306,7 +306,7 @@ export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL):
 // holds few glyphs of have pools of their own (WHOLE_GROUPS), up to 32 glyphs of each character, so
 // their seed's point falls anywhere in the shuffle range. A glyph a review has relabelled shows its
 // row's values, and leaves a group it no longer belongs to.
-const GALLERY_GROUPS = ['kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal', 'odoriji', 'other'], WHOLE_GROUPS = ['hangul', 'gugyeol', 'tangut', 'seal', 'odoriji'];
+const GALLERY_GROUPS = ['kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal', 'other'], WHOLE_GROUPS = ['hangul', 'gugyeol', 'tangut', 'seal'];
 // A publication made before a group had a pool of its own names none for it.
 const NO_POOL = { range: 2 ** 31, shards: 1, glyphs: 0, categories: {} };
 export async function gallery(env: Env, ctx: ExecutionContext, q: URLSearchParams, timing = new Timing()): Promise<Json> {

@@ -104,8 +104,8 @@ def unit(atlas, text, crop, to=None):
     if to:
         script, jibo = script_of(to[0]), refs.jibo_of_unit(" ".join(refs.to_code_points(to[0])))
         data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
-        # An iteration mark (踊り字) is of its own category, whichever script Unicode gives it.
-        category = "odoriji" if to[0][0] in refs.ITERATION_MARKS else CATEGORIES.get(script, category)
+        # An iteration mark (踊り字) takes the category of its script.
+        category = refs.ITERATION_MARK_CATEGORIES.get(to[0][0], CATEGORIES.get(script, category))
     character, family = to or (crop["character"], crop["family_text"])
     return (text, "local", character, family, None if to else crop["visual_key"], prod_key, category,
             crop["state_key"] or "pending", crop["logical"] + bool(to), crop["quiz"], crop["document"], crop["style_key"],

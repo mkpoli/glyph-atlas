@@ -34,8 +34,14 @@ const ALL_MARKS = new Set<string>([
   '〱', '〲', TANGUT_MARK, NUSHU_MARK,
 ]);
 const KUNOJI_HALVES: Record<string, string> = { '〳': '〱', '〴': '〲', '〵': '〱' };
-/** Every iteration mark (踊り字), the halves of a くの字点 with them: the `odoriji` category. */
-export const ITERATION_MARKS: ReadonlySet<string> = new Set([...ALL_MARKS, ...Object.keys(KUNOJI_HALVES)]);
+/** The category each iteration mark (踊り字) belongs to: the kana marks kana, the ideographic marks
+ * kanji, the Tangut mark Tangut; the Nüshu mark belongs to no group of its own. */
+export const ITERATION_MARK_CATEGORIES: ReadonlyMap<string, string> = new Map<string, string>([
+  ...[...KANA_UNVOICED, ...KANA_VOICED, '〱', '〲', ...Object.keys(KUNOJI_HALVES)].map(c => [c, 'kana'] as [string, string]),
+  ...HAN_MARKS.map(c => [c, 'kanji'] as [string, string]),
+  [TANGUT_MARK, 'tangut'] as [string, string],
+  [NUSHU_MARK, 'other'] as [string, string],
+]);
 const KANA_UNVOICED_SET = new Set<string>(KANA_UNVOICED);
 const KANA_VOICED_SET = new Set<string>(KANA_VOICED);
 const HAN_MARK_SET = new Set<string>(HAN_MARKS);
