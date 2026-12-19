@@ -23,9 +23,10 @@ SELECTOR = range(0xE0100, 0xE01F0)
 
 @cache
 def cells() -> dict[str, dict[str, object]]:
-    """Each entry's rows, columns and the part written in each cell (empty where nothing has that shape)."""
+    """Each entry's rows, columns and the part written in each cell with its Moji_Joho figure (empty where
+    nothing has that shape)."""
     found: dict[str, dict[str, object]] = {}
-    for entry, row, col, part, _mj in han_components.read_rows("han-component-ucv-grid.tsv"):
+    for entry, row, col, part, mj in han_components.read_rows("han-component-ucv-grid.tsv"):
         grid = found.setdefault(entry, {"rows": [], "cols": [], "parts": {}})
         rows, cols, parts = grid["rows"], grid["cols"], grid["parts"]
         assert isinstance(rows, list) and isinstance(cols, list) and isinstance(parts, dict)
@@ -33,7 +34,7 @@ def cells() -> dict[str, dict[str, object]]:
             rows.append(row)
         if col not in cols:
             cols.append(col)
-        parts[(row, col)] = part
+        parts[(row, col)] = (part, mj)
     return found
 
 
@@ -118,12 +119,13 @@ def grid(char: str) -> dict[str, object] | None:
     for row in rows:
         for col in cols:
             forms = [[sequence, "figure", mj] for sequence, e, r, c, mj in own if (e, r, c) == (entry, row, col)]
-            part = parts[(row, col)]
+            part, mj = parts[(row, col)]
             if not forms and part and found:
                 _, tree, path, within = found
                 value = part if not path else _written(char, tree, path, within, part, regional)  # type: ignore[arg-type]
                 figure = len(value) == 2 and ord(value[1]) in SELECTOR
-                forms = [[value, "figure" if figure else "char" if len(value) == 1 else "ids", ""]]
+                # The part itself (曾󠄂 in 曽's grid) keeps its Moji_Joho name.
+                forms = [[value, "figure" if figure else "char" if len(value) == 1 else "ids", mj if value == part else ""]]
             out.append([row, col, forms])
     if not any(forms for _, _, forms in out):
         return None

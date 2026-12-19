@@ -68,6 +68,12 @@ def test_a_component_reached_inside_another_is_written_there():
     assert cell_map("囎")[("丷", "曾")] == [("⿰口⿰貝" + SOU_DOTS, "ids")]
 
 
+def test_a_part_offered_as_itself_keeps_its_figure_name():
+    found = grid("曽")
+    assert found is not None
+    assert [form for row, col, forms in found["cells"] if (row, col) == ("丷", "曾") for form in forms] == [[SOU_DOTS, "figure", "MJ013502"]]
+
+
 def test_only_figures_the_site_draws_are_offered():
     # 曾󠄄 (八 under two bars) is Hanyo-Denshi TK01039940 alone, with no Moji_Joho figure.
     assert all(sequence != "曾\U000E0104" for sequence, *_ in figures().get("曾", ()))
