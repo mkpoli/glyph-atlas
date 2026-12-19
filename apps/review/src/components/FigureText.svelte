@@ -21,7 +21,7 @@
     figureInfo(of).then(found => {
       if (!live) return
       info = found
-      if (!found.sansFont && found.ids) {
+      if (!found.sansFont && !found.sansHidden && found.ids) {
         const cached = cachedFigureSansDrawing(found.ids)
         if (cached) { sansDrawing = cached; return }
         resolveFigureSansDrawing(found.ids).then(url => {
