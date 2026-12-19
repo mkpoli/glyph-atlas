@@ -317,8 +317,10 @@ export const STAGES = [
     { title: '從古正文', by: '黃諫', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明黃諫撰，據《說文》與古文考辨楷書正體。', editions: [] },
     { title: '六書索隱', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，蒐輯古文奇字並依韻編次。', editions: [] },
     { title: '經子難字', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [] },
-    { title: '轉注古音略', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，考釋漢字轉注與古音通假。', editions: [] },
-    { title: '石鼓文正誤', by: '陶滋', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明陶滋撰，考釋先秦石鼓文並辨訂舊釋之誤。', editions: [] },
+    { title: '轉注古音略', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，考釋漢字轉注與古音通假。', editions: [
+      { edition: '明嘉靖間李元陽校刊本（五卷，二冊，NCL-01145）', holder: NCL, href: commons('NCL-01145 轉注古音略.pdf'), volumes: '2冊', pageCount: 111, credit: '千千结', brief: '半葉九行，行二十字；有錢謙益、孫星衍印記。', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '石鼓文正誤', by: '陶滋', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明陶滋撰，考釋先秦石鼓文並辨訂舊釋之誤。', editions: [
+      { edition: '明嘉靖刻本（善本書號13908）', holder: NLC, href: commons('NLC892-411999023474-41004 石鼓文正誤.pdf'), pageCount: 51, credit: '千千结', brief: '半葉九行，行二十字，白口，四周單邊。', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '字考啟蒙', by: '周宇', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明周宇撰字學啟蒙書，辨正字形音義。', editions: [] },
     { title: '古今字考', by: '呂一奏', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明呂一奏撰字書，考辨古今字形異同。', editions: [] },
     { title: '字辨', by: '熊文登', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清熊文登撰字書，辨析形近易混之字。', editions: [] },
@@ -1076,8 +1078,10 @@ export const STAGES = [
       { edition: '清嘉慶刊本（二百二十卷，請求番号史023-0003）', holder: NAJ, href: naj(1068184), iiif: 'https://www.digital.archives.go.jp/api/iiif/2318122/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/2319469/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2319471/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2853264/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2851507/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318124/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318125/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318126/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318127/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2851517/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2851520/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4405752/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4406670/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4406673/manifest.json'], credit: '千千结', brief: '紅葉山文庫舊藏。', sources: ['submission 0d579d0a (qqj-jj, 2026-12-18)'], status: 'planned' }] },
     { title: '經世大典', volumes: '880卷', desc: '元文宗朝敕修之政書，仿唐宋會要體記元代典章制度；原書已佚，今存輯本。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '清文廷式抄本《經世大典集本》（不分卷）', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
-    { title: '路史', by: '羅泌', volumes: '47卷', desc: '南宋羅泌撰上古史，分前紀、後紀、國名紀、發揮、餘論五部分。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [] },
-    { title: '蠻書', by: '樊綽', volumes: '10卷', desc: '唐樊綽撰，記南詔及雲南史地風俗，又名《雲南志》。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [] },
+    { title: '路史', by: '羅泌', volumes: '47卷', desc: '南宋羅泌撰上古史，分前紀、後紀、國名紀、發揮、餘論五部分。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '明嘉靖洪楩校刊本（十五冊）', holder: '天一閣博物館', href: commons('Tianyige-330000-1705-0006561 路史四十七卷 宋羅泌撰 宋羅苹註 明洪楩校刊 明嘉靖刻本.pdf'), volumes: '15冊', pageCount: 1076, credit: '千千结', brief: '宋羅苹注。', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '蠻書', by: '樊綽', volumes: '10卷', desc: '唐樊綽撰，記南詔及雲南史地風俗，又名《雲南志》。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '清乾隆武英殿聚珍版活字印本（十卷）', holder: '哈佛大學圖書館', href: commons('蛮书.十卷.唐.樊绰撰.清乾隆时期武英殿活字印本.哈佛大学图书馆藏.pdf'), pageCount: 85, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '逸周書', by: '孔晁注', volumes: '10卷', desc: '本名《周書》，彙錄周代誥誓辭命，晉孔晁注；四庫入史部別史類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '清盧氏抱經堂刊本（十卷，二冊，NCL-02034）', holder: NCL, href: commons('NCL-02034 逸周書.pdf'), volumes: '2冊', pageCount: 199, credit: '千千结', brief: '有朱筆批校。', status: 'planned' },
       { edition: '清抱經堂刊本（二冊，請求番号285-0071）', holder: NAJ, href: commons('NAJDA-285-0071 逸周書1.pdf'), iiif: 'https://www.digital.archives.go.jp/api/iiif/4260437/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4260438/manifest.json', commons('NAJDA-285-0071 逸周書2.pdf')], volumes: '2冊', pageCount: 185, brief: '昌平坂學問所舊藏。', status: 'planned' }] },
@@ -1087,7 +1091,8 @@ export const STAGES = [
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', holder: NLC, href: commons('WDL3020-2 舊五代史卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
   ] },
   { key: 'geography', works: [
-    { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [] },
+    { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [
+      { edition: '四部叢刊初編景上海涵芬樓藏武英殿聚珍版本（十二冊）', holder: '', href: commons('Sibu Congkan0289-酈道元-水經注-12-01.djvu'), aliases: [commons('Sibu Congkan0290-酈道元-水經注-12-02.djvu'), commons('Sibu Congkan0291-酈道元-水經注-12-03.djvu'), commons('Sibu Congkan0292-酈道元-水經注-12-04.djvu'), commons('Sibu Congkan0293-酈道元-水經注-12-05.djvu'), commons('Sibu Congkan0294-酈道元-水經注-12-06.djvu'), commons('Sibu Congkan0295-酈道元-水經注-12-07.djvu'), commons('Sibu Congkan0296-酈道元-水經注-12-08.djvu'), commons('Sibu Congkan0297-酈道元-水經注-12-09.djvu'), commons('Sibu Congkan0298-酈道元-水經注-12-10.djvu'), commons('Sibu Congkan0299-酈道元-水經注-12-11.djvu'), commons('Sibu Congkan0300-酈道元-水經注-12-12.djvu')], volumes: '12冊', pageCount: 2130, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
   ] },
   { key: 'gazetteers', works: [
     { title: '震澤編', by: '蔡昇撰、王鏊修', volumes: '8卷', desc: '明弘治間修撰之蘇州太湖方志，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
