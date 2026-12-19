@@ -1,7 +1,7 @@
 """A character's UCV forms, as ids-input's UCV list and engine resolves them.
 
-The forms are read from `data/vocab/han-component-ucv-ids.json.gz`: the IRG UCV and NUCV entries'
-GlyphWiki shapes applied to the character's BabelStone descriptions. A form keeps the named part
+The forms are read from `data/vocab/han-component-ucv-ids.json.gz`: ids-input's unifiable UCV
+choices, with the IRG's GlyphWiki shapes, applied to the character's BabelStone descriptions. A form keeps the named part
 that distinguishes it (`&GW-…;`), so the form list shows the shape the entry names rather than a
 character's default glyph that may draw the same shape.
 
