@@ -1491,14 +1491,23 @@ def _json_object(text: str) -> dict[str, Any]:
     if text.startswith("```"):
         text = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
+    decoder = json.JSONDecoder()
     start = text.find("{")
-    end = text.rfind("}")
-    if start < 0 or end <= start:
-        raise ValueError("the answer holds no JSON object")
-    value = json.loads(text[start:end + 1])
-    if not isinstance(value, dict):
-        raise TypeError("the answer's JSON is not an object")
-    return value
+    error: ValueError | None = None
+    while start >= 0:
+        try:
+            value, _end = decoder.raw_decode(text, start)
+        except ValueError as exc:
+            if error is None:
+                error = exc
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            return value
+        start = text.find("{", start + 1)
+    if error is not None:
+        raise error
+    raise ValueError("the answer holds no JSON object")
 
 
 @dataclasses.dataclass(frozen=True)
