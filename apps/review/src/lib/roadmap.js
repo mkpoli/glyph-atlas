@@ -1136,26 +1136,22 @@ export const STAGES = [
       { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'], status: 'planned' },
       { edition: '清同治間金陵書局活字本', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，據南監馮夢禎本排印。', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清五省官書局合刻《二十四史》本（江南書局刻）', holder: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00', links: [{ label: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GG43710_00' }, { label: 'HathiTrust', href: 'https://catalog.hathitrust.org/Record/100057428' }], credit: 'Syzygy', brief: '清末官辦書局本，底本為汲古閣本。', sources: ['#1882 (Syzygy)', '#2249 (Syzygy, 2026-12-13)'], status: 'planned' }] },
-    { title: '資治通鑑殘稿', by: '司馬光', volumes: '1卷', desc: '北宋司馬光手書《資治通鑑》草稿殘卷，存東晉元帝永昌元年事，為傳世宋人手稿要跡。', credit: 'Syzygy', sources: ['#2394 (Syzygy, 2026-12-15)'], editions: [
-      { edition: '北宋司馬光手稿本', holder: NLC, href: 'https://www.shuge.org/view/zi_zhi_tong_jian_can_gao/', credit: 'Syzygy', brief: '紙本橫卷，正文存29行約465字，後附司馬光《謝人惠物狀》及名家題跋；學界亦稱作《通志》稿。', sources: ['#2394 (Syzygy, 2026-12-15)', 'https://www.shuge.org/view/zi_zhi_tong_jian_can_gao/'], status: 'planned' }] },
-    { title: '御製大誥', by: '明太祖敕撰', volumes: '續編・三編各1卷', desc: '明洪武間明太祖頒行之律令訓誡，洪武內府刊本為明代京式本早期代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
-      { edition: '明洪武時期內府刊本（續編・三編各一卷，有鈔補）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
-    { title: '古史', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '北宋蘇轍撰，六十卷，自三皇五帝至秦紀傳體史書，文瀾閣四庫寫本存錄館閣楷書樣本。', editions: [
-      { edition: '清乾隆間寫文瀾閣四庫全書本（卷28–31）', holder: NDL, href: commons('NDL2545998 文瀾閣四庫全書零本 史部 古史卷28-31.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '晉書', by: '房玄齡等', volumes: '130卷', desc: '唐房玄齡等奉敕撰紀傳體正史，記兩晉史事，並以載記敘十六國。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '宋刻本（中華再造善本影印，ZHSY000096）', holder: NLC, href: commons('ZHSY000096 晉書一百三十卷 (唐)房玄齡等 撰 宋刻本（卷九十九第九葉，卷一百六第十一葉，卷一百十一第九葉精抄配補）.pdf'), volumes: '36冊', pageCount: 1813, credit: '千千结', brief: '卷九十九第九葉、卷一百六第十一葉、卷一百十一第九葉精抄配補。', status: 'planned' }] },
     { title: '梁書', by: '姚思廉', volumes: '56卷', desc: '唐姚思廉撰紀傳體正史，記南朝梁一代史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '宋刻宋元明遞修本（中華再造善本影印，ZHSY000099）', holder: '上海圖書館', href: commons('ZHSY000099 梁書五十六卷 (唐)姚思廉 撰 宋刻宋元明遞修本.pdf'), volumes: '10冊', pageCount: 1005, credit: '千千结', status: 'planned' }] },
-    { title: '北史', by: '李延壽', volumes: '100卷', desc: '唐李延壽撰紀傳體正史，記北魏至隋北方諸朝史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
-      { edition: '宋刻本（中華再造善本影印，ZHSY000105）', holder: NLC, href: commons('ZHSY000105 北史一百卷 (唐)李延壽 撰 宋刻本.pdf'), volumes: '13冊', pageCount: 983, credit: '千千结', status: 'planned' }] },
-    { title: '南史', by: '李延壽', volumes: '80卷', desc: '唐李延壽撰紀傳體正史，記南朝宋、齊、梁、陳四代史事。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
-      { edition: '宋刻本（中華再造善本影印，ZHSY000104）', holder: NLC, href: commons('ZHSY000104 南史八十卷 (唐)李延壽 撰 宋刻本.pdf'), volumes: '29冊', pageCount: 1293, credit: '千千结', status: 'planned' }] },
     { title: '隋書', by: '魏徵等', volumes: '85卷', desc: '唐魏徵等奉敕撰紀傳體正史，記隋代史事；志三十卷原為《五代史志》。', sources: ['#2801 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '元大德饒州路儒學刊元明遞修本（二十冊）', holder: '静嘉堂文庫', href: commons('SBL167 隋書.pdf'), volumes: '20冊', pageCount: 1760, credit: '千千结', brief: '元、明正德十年、嘉靖八年及十年遞修。', status: 'planned' }] },
+    { title: '南史', by: '李延壽', volumes: '80卷', desc: '唐李延壽撰紀傳體正史，記南朝宋、齊、梁、陳四代史事。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '宋刻本（中華再造善本影印，ZHSY000104）', holder: NLC, href: commons('ZHSY000104 南史八十卷 (唐)李延壽 撰 宋刻本.pdf'), volumes: '29冊', pageCount: 1293, credit: '千千结', status: 'planned' }] },
+    { title: '北史', by: '李延壽', volumes: '100卷', desc: '唐李延壽撰紀傳體正史，記北魏至隋北方諸朝史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
+      { edition: '宋刻本（中華再造善本影印，ZHSY000105）', holder: NLC, href: commons('ZHSY000105 北史一百卷 (唐)李延壽 撰 宋刻本.pdf'), volumes: '13冊', pageCount: 983, credit: '千千结', status: 'planned' }] },
     { title: '舊唐書', by: '劉昫等', volumes: '200卷', desc: '後晉劉昫等奉敕修紀傳體正史，記唐代史事。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明嘉靖十七年（1538）聞人詮吳郡刊本（四十八冊，NCL-01535）', holder: NCL, href: commons('NCL-01535 01 舊唐書.pdf'), aliases: [commons('NCL-01535 02 舊唐書.pdf'), commons('NCL-01535 03 舊唐書.pdf'), commons('NCL-01535 04 舊唐書.pdf'), commons('NCL-01535 05 舊唐書.pdf'), commons('NCL-01535 06 舊唐書.pdf'), commons('NCL-01535 07 舊唐書.pdf'), commons('NCL-01535 08 舊唐書.pdf'), commons('NCL-01535 09 舊唐書.pdf'), commons('NCL-01535 10 舊唐書.pdf'), commons('NCL-01535 11 舊唐書.pdf'), commons('NCL-01535 12 舊唐書.pdf'), commons('NCL-01535 13 舊唐書.pdf'), commons('NCL-01535 14 舊唐書.pdf'), commons('NCL-01535 15 舊唐書.pdf'), commons('NCL-01535 16 舊唐書.pdf'), commons('NCL-01535 17 舊唐書.pdf'), commons('NCL-01535 18 舊唐書.pdf'), commons('NCL-01535 19 舊唐書.pdf'), commons('NCL-01535 20 舊唐書.pdf'), commons('NCL-01535 21 舊唐書.pdf'), commons('NCL-01535 22 舊唐書.pdf')], volumes: '48冊', pageCount: 3207, credit: '千千结', brief: '半葉十四行，行二十六字；前有聞人詮、楊循吉、文徵明序。', status: 'planned' }] },
     { title: '新唐書', by: '歐陽修、宋祁', volumes: '225卷', desc: '北宋歐陽修、宋祁等奉敕重修紀傳體正史，記唐代史事。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '百衲本二十四史（商務印書館，1936，四十冊）', holder: '國立臺灣大學圖書館', href: commons('NTUL-9910008927 新唐書 二百二十五卷 v.17 no.1.pdf'), aliases: [commons('NTUL-9910008928 新唐書 二百二十五卷 v.17 no.2.pdf'), commons('NTUL-9910008929 新唐書 二百二十五卷 v.17 no.3.pdf'), commons('NTUL-9910008930 新唐書 二百二十五卷 v.17 no.4.pdf'), commons('NTUL-9910008931 新唐書 二百二十五卷 v.17 no.5.pdf'), commons('NTUL-9910008932 新唐書 二百二十五卷 v.17 no.6.pdf'), commons('NTUL-9910008933 新唐書 二百二十五卷 v.17 no.7.pdf'), commons('NTUL-9910008934 新唐書 二百二十五卷 v.17 no.8.pdf'), commons('NTUL-9910008935 新唐書 二百二十五卷 v.17 no.9.pdf'), commons('NTUL-9910008936 新唐書 二百二十五卷 v.17 no.10.pdf'), commons('NTUL-9910008937 新唐書 二百二十五卷 v.17 no.11.pdf'), commons('NTUL-9910008938 新唐書 二百二十五卷 v.17 no.12.pdf'), commons('NTUL-9910008939 新唐書 二百二十五卷 v.17 no.13.pdf'), commons('NTUL-9910008940 新唐書 二百二十五卷 v.17 no.14.pdf'), commons('NTUL-9910008941 新唐書 二百二十五卷 v.17 no.15.pdf'), commons('NTUL-9910008942 新唐書 二百二十五卷 v.17 no.16.pdf'), commons('NTUL-9910008943 新唐書 二百二十五卷 v.17 no.17.pdf'), commons('NTUL-9910008944 新唐書 二百二十五卷 v.17 no.18.pdf'), commons('NTUL-9910008945 新唐書 二百二十五卷 v.17 no.19.pdf'), commons('NTUL-9910008946 新唐書 二百二十五卷 v.17 no.20.pdf'), commons('NTUL-9910008947 新唐書 二百二十五卷 v.17 no.21.pdf'), commons('NTUL-9910008948 新唐書 二百二十五卷 v.17 no.22.pdf'), commons('NTUL-9910008949 新唐書 二百二十五卷 v.17 no.23.pdf'), commons('NTUL-9910008950 新唐書 二百二十五卷 v.17 no.24.pdf'), commons('NTUL-9910008951 新唐書 二百二十五卷 v.17 no.25.pdf'), commons('NTUL-9910008952 新唐書 二百二十五卷 v.17 no.26.pdf'), commons('NTUL-9910008953 新唐書 二百二十五卷 v.17 no.27.pdf'), commons('NTUL-9910008954 新唐書 二百二十五卷 v.17 no.28.pdf'), commons('NTUL-9910008955 新唐書 二百二十五卷 v.17 no.29.pdf'), commons('NTUL-9910008956 新唐書 二百二十五卷 v.17 no.30.pdf'), commons('NTUL-9910008957 新唐書 二百二十五卷 v.17 no.31.pdf'), commons('NTUL-9910008958 新唐書 二百二十五卷 v.17 no.32.pdf'), commons('NTUL-9910008959 新唐書 二百二十五卷 v.17 no.33.pdf'), commons('NTUL-9910008960 新唐書 二百二十五卷 v.17 no.34.pdf'), commons('NTUL-9910008961 新唐書 二百二十五卷 v.17 no.35.pdf'), commons('NTUL-9910008962 新唐書 二百二十五卷 v.17 no.36.pdf'), commons('NTUL-9910008963 新唐書 二百二十五卷 v.17 no.37.pdf'), commons('NTUL-9910008964 新唐書 二百二十五卷 v.17 no.38.pdf'), commons('NTUL-9910008965 新唐書 二百二十五卷 v.17 no.39.pdf'), commons('NTUL-9910008966 新唐書 二百二十五卷 v.17 no.40.pdf')], volumes: '40冊', pageCount: 6563, credit: '千千结', status: 'planned' }] },
+    { title: '舊五代史', by: '薛居正等', volumes: '150卷（存卷1–2）', credit: 'Syzygy', desc: '北宋薛居正等奉敕撰五代紀傳體正史，清乾隆間自《永樂大典》輯佚成書，文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
+      { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', holder: NLC, href: commons('WDL3020-2 舊五代史卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
     { title: '宋史', by: '脫脫等', volumes: '496卷', desc: '元脫脫等奉敕修紀傳體正史，記宋代史事，為二十四史中卷帙最多者。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '中華再造善本金元編影印本（六十三冊，ZHSY000547）', holder: ZHSY, href: commons('ZHSY000547 宋史 六十三冊 元脫脫等撰1.pdf'), aliases: [commons('ZHSY000547 宋史 六十三冊 元脫脫等撰2.pdf')], volumes: '63冊', pageCount: 2841, credit: '千千结', status: 'planned' }] },
     { title: '金史', by: '脫脫等', volumes: '135卷', desc: '元脫脫等奉敕修紀傳體正史，記金朝史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
@@ -1165,21 +1161,27 @@ export const STAGES = [
       { edition: '清乾隆四年（1739）刻本（存第二十一、七十九冊）', holder: '', href: commons('SSID-14217080 明史三百三十二卷目錄四卷 第21冊 清乾隆四年刻本.pdf'), aliases: [commons('SSID-14217138 明史三百三十二卷目錄四卷 第79冊 清乾隆四年刻本.pdf')], volumes: '2冊', pageCount: 235, credit: '千千结', status: 'planned' }] },
     { title: '清史稿', by: '趙爾巽等', volumes: '536卷', desc: '民國趙爾巽主持清史館編纂之紀傳體史稿，記清代史事，1928年刊行。', sources: ['#2800 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '民國十七年（1928）清史館本（一百六十三冊，CADAL）', holder: '', href: commons('CADAL02078262 清史稿（一）.djvu'), aliases: [commons('CADAL02078263 清史稿（二）.djvu'), commons('CADAL02078264 清史稿（三）.djvu'), commons('CADAL02078265 清史稿（四）.djvu'), commons('CADAL02078266 清史稿（五）.djvu'), commons('CADAL02078267 清史稿（六）.djvu'), commons('CADAL02078268 清史稿（七）.djvu'), commons('CADAL02078269 清史稿（八）.djvu'), commons('CADAL02078270 清史稿（九）.djvu'), commons('CADAL02078271 清史稿（十）.djvu'), commons('CADAL02078272 清史稿（十一）.djvu'), commons('CADAL02078273 清史稿（十二）.djvu'), commons('CADAL02078274 清史稿（十三）.djvu'), commons('CADAL02078275 清史稿（十四）.djvu'), commons('CADAL02078276 清史稿（十五）.djvu'), commons('CADAL02078277 清史稿（十六）.djvu'), commons('CADAL02078278 清史稿（十七）.djvu'), commons('CADAL02078279 清史稿（十八）.djvu'), commons('CADAL02078280 清史稿（十九）.djvu'), commons('CADAL02078281 清史稿（二十）.djvu'), commons('CADAL02078282 清史稿（二十一）.djvu'), commons('CADAL02078283 清史稿（二十二）.djvu'), commons('CADAL02078284 清史稿（二十三）.djvu'), commons('CADAL02078285 清史稿（二十四）.djvu'), commons('CADAL02078286 清史稿（二十五）.djvu'), commons('CADAL02078287 清史稿（二十六）.djvu'), commons('CADAL02078288 清史稿（二十七）.djvu'), commons('CADAL02078289 清史稿（二十八）.djvu'), commons('CADAL02078290 清史稿（二十九）.djvu'), commons('CADAL02078291 清史稿（三十）.djvu'), commons('CADAL02078292 清史稿（三十一）.djvu'), commons('CADAL02078293 清史稿（三十二）.djvu'), commons('CADAL02078294 清史稿（三十三）.djvu'), commons('CADAL02078295 清史稿（三十四）.djvu'), commons('CADAL02078296 清史稿（三十五）.djvu'), commons('CADAL02078297 清史稿（三十六）.djvu'), commons('CADAL02078298 清史稿（三十七）.djvu'), commons('CADAL02078299 清史稿（三十八）.djvu'), commons('CADAL02078300 清史稿（三十九）.djvu'), commons('CADAL02078301 清史稿（四十）.djvu'), commons('CADAL02078302 清史稿（四十一）.djvu'), commons('CADAL02078303 清史稿（四十二）.djvu'), commons('CADAL02078304 清史稿（四十三）.djvu'), commons('CADAL02078305 清史稿（四十四）.djvu'), commons('CADAL02078306 清史稿（四十五）.djvu'), commons('CADAL02078307 清史稿（四十六）.djvu'), commons('CADAL02078308 清史稿（四十七）.djvu'), commons('CADAL02078309 清史稿（四十八）.djvu'), commons('CADAL02078310 清史稿（四十九）.djvu'), commons('CADAL02078311 清史稿（五十）.djvu'), commons('CADAL02078312 清史稿（五十一）.djvu'), commons('CADAL02078313 清史稿（五十二）.djvu'), commons('CADAL02078314 清史稿（五十三）.djvu'), commons('CADAL02078315 清史稿（五十四）.djvu'), commons('CADAL02078316 清史稿（五十五）.djvu'), commons('CADAL02078317 清史稿（五十六）.djvu'), commons('CADAL02078318 清史稿（五十七）.djvu'), commons('CADAL02078319 清史稿（五十八）.djvu'), commons('CADAL02078320 清史稿（五十九）.djvu'), commons('CADAL02078321 清史稿（六十）.djvu'), commons('CADAL02078322 清史稿（六十一）.djvu'), commons('CADAL02078323 清史稿（六十二）.djvu'), commons('CADAL02078324 清史稿（六十三）.djvu'), commons('CADAL02078325 清史稿（六十四）.djvu'), commons('CADAL02078326 清史稿（六十五）.djvu'), commons('CADAL02078327 清史稿（六十六）.djvu'), commons('CADAL02078328 清史稿（六十七）.djvu'), commons('CADAL02078329 清史稿（六十八）.djvu'), commons('CADAL02078330 清史稿（六十九）.djvu'), commons('CADAL02078331 清史稿（七十）.djvu'), commons('CADAL02078332 清史稿（七十一）.djvu'), commons('CADAL02078333 清史稿（七十二）.djvu'), commons('CADAL02078334 清史稿（七十三）.djvu'), commons('CADAL02078335 清史稿（七十四）.djvu'), commons('CADAL02078336 清史稿（七十五）.djvu'), commons('CADAL02078337 清史稿（七十六）.djvu'), commons('CADAL02078338 清史稿（七十七）.djvu'), commons('CADAL02078339 清史稿（七十八）.djvu'), commons('CADAL02078340 清史稿（七十九）.djvu'), commons('CADAL02078341 清史稿（八十）.djvu'), commons('CADAL02078342 清史稿（八十一）.djvu'), commons('CADAL02078343 清史稿（八十二）.djvu'), commons('CADAL02078344 清史稿（八十三）.djvu'), commons('CADAL02078345 清史稿（八十四）.djvu'), commons('CADAL02078346 清史稿（八十五）.djvu'), commons('CADAL02078347 清史稿（八十六）.djvu'), commons('CADAL02078348 清史稿（八十七）.djvu'), commons('CADAL02078349 清史稿（八十八）.djvu'), commons('CADAL02078350 清史稿（八十九）.djvu'), commons('CADAL02078351 清史稿（九十）.djvu'), commons('CADAL02078352 清史稿（九十一）.djvu'), commons('CADAL02078353 清史稿（九十二）.djvu'), commons('CADAL02078354 清史稿（九十三）.djvu'), commons('CADAL02078355 清史稿（九十四）.djvu'), commons('CADAL02078356 清史稿（九十五）.djvu'), commons('CADAL02078357 清史稿（九十六）.djvu'), commons('CADAL02078358 清史稿（九十七）.djvu'), commons('CADAL02078359 清史稿（九十八）.djvu'), commons('CADAL02078360 清史稿（九十九）.djvu'), commons('CADAL02078361 清史稿（一百）.djvu'), commons('CADAL02078362 清史稿（一百一）.djvu'), commons('CADAL02078363 清史稿（一百二）.djvu'), commons('CADAL02078364 清史稿（一百三）.djvu'), commons('CADAL02078365 清史稿（一百四）.djvu'), commons('CADAL02078366 清史稿（一百五）.djvu'), commons('CADAL02078367 清史稿（一百六）.djvu'), commons('CADAL02078368 清史稿（一百七）.djvu'), commons('CADAL02078369 清史稿（一百八）.djvu'), commons('CADAL02078370 清史稿（一百九）.djvu'), commons('CADAL02078371 清史稿（一百十）.djvu'), commons('CADAL02078372 清史稿（一百十一）.djvu'), commons('CADAL02078373 清史稿（一百十二）.djvu'), commons('CADAL02078374 清史稿（一百十三）.djvu'), commons('CADAL02078375 清史稿（一百十四）.djvu'), commons('CADAL02078376 清史稿（一百十五）.djvu'), commons('CADAL02078377 清史稿（一百十六）.djvu'), commons('CADAL02078378 清史稿（一百十七）.djvu'), commons('CADAL02078379 清史稿（一百十八）.djvu'), commons('CADAL02078380 清史稿（一百十九）.djvu'), commons('CADAL02078381 清史稿（一百二十）.djvu'), commons('CADAL02078382 清史稿（一百二十一）.djvu'), commons('CADAL02078383 清史稿（一百二十二）.djvu'), commons('CADAL02078384 清史稿（一百二十三）.djvu'), commons('CADAL02078385 清史稿（一百二十四）.djvu'), commons('CADAL02078386 清史稿（一百二十五）.djvu'), commons('CADAL02078387 清史稿（一百二十六）.djvu'), commons('CADAL02078388 清史稿（一百二十七）.djvu'), commons('CADAL02078389 清史稿（一百二十八）.djvu'), commons('CADAL02078390 清史稿（一百二十九）.djvu'), commons('CADAL02078391 清史稿（一百三十）.djvu'), commons('CADAL02078392 清史稿（一百三十一）.djvu'), commons('CADAL02078393 清史稿（一百三十二）.djvu'), commons('CADAL02078394 清史稿（一百三十三）.djvu'), commons('CADAL02078395 清史稿（一百三十四）.djvu'), commons('CADAL02078396 清史稿（一百三十五）.djvu'), commons('CADAL02078397 清史稿（一百三十六）.djvu'), commons('CADAL02078398 清史稿（一百三十七）.djvu'), commons('CADAL02078399 清史稿（一百三十八）.djvu'), commons('CADAL02078400 清史稿（一百三十九）.djvu'), commons('CADAL02078401 清史稿（一百四十）.djvu'), commons('CADAL02078402 清史稿（一百四十一）.djvu'), commons('CADAL02078403 清史稿（一百四十二）.djvu'), commons('CADAL02078404 清史稿（一百四十三）.djvu'), commons('CADAL02078405 清史稿（一百四十四）.djvu'), commons('CADAL02078406 清史稿（一百四十五）.djvu'), commons('CADAL02078407 清史稿（一百四十六）.djvu'), commons('CADAL02078408 清史稿（一百四十七）.djvu'), commons('CADAL02078409 清史稿（一百四十八）.djvu'), commons('CADAL02078410 清史稿（一百四十九）.djvu'), commons('CADAL02078411 清史稿（一百五十）.djvu'), commons('CADAL02078412 清史稿（一百五十一）.djvu'), commons('CADAL02078413 清史稿（一百五十二）.djvu'), commons('CADAL02078414 清史稿（一百五十三）.djvu'), commons('CADAL02078415 清史稿（一百五十四）.djvu'), commons('CADAL02078416 清史稿（一百五十五）.djvu'), commons('CADAL02078417 清史稿（一百五十六）.djvu'), commons('CADAL02078418 清史稿（一百五十七）.djvu'), commons('CADAL02078419 清史稿（一百五十八）.djvu'), commons('CADAL02078420 清史稿（一百五十九）.djvu'), commons('CADAL02078421 清史稿（一百六十）.djvu'), commons('CADAL02078422 清史稿（一百六十一）.djvu'), commons('CADAL02078423 清史稿（一百六十二）.djvu'), commons('CADAL02078424 清史稿（一百六十三）.djvu')], volumes: '163冊', pageCount: 15449, credit: '千千结', brief: '卷首有金梁校刻記。', status: 'planned' }] },
+  ] },
+  { key: 'annals', works: [
+    { title: '資治通鑑殘稿', by: '司馬光', volumes: '1卷', desc: '北宋司馬光手書《資治通鑑》草稿殘卷，存東晉元帝永昌元年事，為傳世宋人手稿要跡。', credit: 'Syzygy', sources: ['#2394 (Syzygy, 2026-12-15)'], editions: [
+      { edition: '北宋司馬光手稿本', holder: NLC, href: 'https://www.shuge.org/view/zi_zhi_tong_jian_can_gao/', credit: 'Syzygy', brief: '紙本橫卷，正文存29行約465字，後附司馬光《謝人惠物狀》及名家題跋；學界亦稱作《通志》稿。', sources: ['#2394 (Syzygy, 2026-12-15)', 'https://www.shuge.org/view/zi_zhi_tong_jian_can_gao/'], status: 'planned' }] },
     { title: '續資治通鑑', by: '畢沅', volumes: '220卷', desc: '清畢沅主持編纂之編年體史書，上接《資治通鑑》，記宋、遼、金、元四朝史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '清嘉慶刊本（二百二十卷，請求番号史023-0003）', holder: NAJ, href: naj(1068184), iiif: 'https://www.digital.archives.go.jp/api/iiif/2318122/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/2319469/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2319471/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2853264/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2851507/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318124/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318125/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318126/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2318127/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2851517/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/2851520/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4405752/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4406670/manifest.json', 'https://www.digital.archives.go.jp/api/iiif/4406673/manifest.json'], credit: '千千结', brief: '紅葉山文庫舊藏。', sources: ['submission 0d579d0a (qqj-jj, 2026-12-18)'], status: 'planned' }] },
-    { title: '經世大典', volumes: '880卷', desc: '元文宗朝敕修之政書，仿唐宋會要體記元代典章制度；原書已佚，今存輯本。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
-      { edition: '清文廷式抄本《經世大典集本》（不分卷）', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
+  ] },
+  { key: 'otherHistories', works: [
+    { title: '古史', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '北宋蘇轍撰，六十卷，自三皇五帝至秦紀傳體史書，文瀾閣四庫寫本存錄館閣楷書樣本。', editions: [
+      { edition: '清乾隆間寫文瀾閣四庫全書本（卷28–31）', holder: NDL, href: commons('NDL2545998 文瀾閣四庫全書零本 史部 古史卷28-31.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '路史', by: '羅泌', volumes: '47卷', desc: '南宋羅泌撰上古史，分前紀、後紀、國名紀、發揮、餘論五部分。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [
       { edition: '明嘉靖洪楩校刊本（十五冊）', holder: '天一閣博物館', href: commons('Tianyige-330000-1705-0006561 路史四十七卷 宋羅泌撰 宋羅苹註 明洪楩校刊 明嘉靖刻本.pdf'), volumes: '15冊', pageCount: 1076, credit: '千千结', brief: '宋羅苹注。', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
-    { title: '蠻書', by: '樊綽', volumes: '10卷', desc: '唐樊綽撰，記南詔及雲南史地風俗，又名《雲南志》。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [
-      { edition: '清乾隆武英殿聚珍版活字印本（十卷）', holder: '哈佛大學圖書館', href: commons('蛮书.十卷.唐.樊绰撰.清乾隆时期武英殿活字印本.哈佛大学图书馆藏.pdf'), pageCount: 85, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '逸周書', by: '孔晁注', volumes: '10卷', desc: '本名《周書》，彙錄周代誥誓辭命，晉孔晁注；四庫入史部別史類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '清盧氏抱經堂刊本（十卷，二冊，NCL-02034）', holder: NCL, href: commons('NCL-02034 逸周書.pdf'), volumes: '2冊', pageCount: 199, credit: '千千结', brief: '有朱筆批校。', status: 'planned' },
       { edition: '清抱經堂刊本（二冊，請求番号285-0071）', holder: NAJ, href: commons('NAJDA-285-0071 逸周書1.pdf'), iiif: 'https://www.digital.archives.go.jp/api/iiif/4260437/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4260438/manifest.json', commons('NAJDA-285-0071 逸周書2.pdf')], volumes: '2冊', pageCount: 185, brief: '昌平坂學問所舊藏。', status: 'planned' }] },
     { title: '通志', by: '鄭樵', volumes: '200卷', desc: '南宋鄭樵撰紀傳體通史，紹興三十一年（1161）成書；二十略為其精華。', sources: ['#2729 (千千结, 2026-12-18)'], credit: '千千结', editions: [
       { edition: '元至治間福州三山郡學刊明萬曆修本（一百十八冊，請求番号285-0080）', holder: NAJ, href: naj(1075264), volumes: '118冊', credit: '千千结', brief: '缺卷五十八、五十九、九十三。', sources: ['#2729 (千千结, 2026-12-18)'], status: 'planned' }] },
-    { title: '舊五代史', by: '薛居正等', volumes: '150卷（存卷1–2）', credit: 'Syzygy', desc: '北宋薛居正等奉敕撰五代紀傳體正史，清乾隆間自《永樂大典》輯佚成書，文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
-      { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', holder: NLC, href: commons('WDL3020-2 舊五代史卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
+    { title: '蠻書', by: '樊綽', volumes: '10卷', desc: '唐樊綽撰，記南詔及雲南史地風俗，又名《雲南志》。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [
+      { edition: '清乾隆武英殿聚珍版活字印本（十卷）', holder: '哈佛大學圖書館', href: commons('蛮书.十卷.唐.樊绰撰.清乾隆时期武英殿活字印本.哈佛大学图书馆藏.pdf'), pageCount: 85, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '御製大誥', by: '明太祖敕撰', volumes: '續編・三編各1卷', desc: '明洪武間明太祖頒行之律令訓誡，洪武內府刊本為明代京式本早期代表。', sources: ['#2034 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明洪武時期內府刊本（續編・三編各一卷，有鈔補）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'geography', works: [
     { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [
@@ -1193,6 +1195,8 @@ export const STAGES = [
     { title: '通典', by: '杜佑', volumes: '200卷', desc: '唐杜佑撰，貞元十七年（801）成書，分食貨、選舉、職官、禮、樂、兵、刑、州郡、邊防九門，為典章制度通史之祖（《四庫總目》史部政書類）。', editions: [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
     { title: '文獻通考', by: '馬端臨', volumes: '348卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '宋末元初馬端臨編纂，三百四十八卷、二十四門，通考歷代典章制度與經籍。', editions: [] },
+    { title: '經世大典', volumes: '880卷', desc: '元文宗朝敕修之政書，仿唐宋會要體記元代典章制度；原書已佚，今存輯本。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
+      { edition: '清文廷式抄本《經世大典集本》（不分卷）', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
   ] },
 ]
 
@@ -1263,6 +1267,38 @@ function catalogueUrlFromIiif(raw) {
     }
   } catch { /* fall through */ }
   return null
+}
+
+/** The twenty-four standard histories in their canonical sequence, with 清史稿 after 明史. */
+export const ZHENGSHI_ORDER = ['史記', '漢書', '後漢書', '三國志', '晉書', '宋書', '南齊書', '梁書', '陳書', '魏書', '北齊書', '周書', '隋書', '南史', '北史',
+  '舊唐書', '新唐書', '舊五代史', '新五代史', '宋史', '遼史', '金史', '元史', '明史', '清史稿']
+
+/** Position of a title in ZHENGSHI_ORDER, by exact name or longest leading name; unknown titles rank last. */
+export function zhengshiRank(title) {
+  let best = ZHENGSHI_ORDER.length
+  let bestLength = 0
+  ZHENGSHI_ORDER.forEach((name, index) => {
+    if ((title === name || title?.startsWith(name)) && name.length > bestLength) {
+      best = index
+      bestLength = name.length
+    }
+  })
+  return best
+}
+
+/** Keep 正史 to the standard histories in canonical order; other titles filed there move to 其他史籍. */
+function arrangeHistories(stages) {
+  const histories = stages.find(stage => stage.key === 'histories')
+  if (!histories) return stages
+  const others = stages.find(stage => stage.key === 'otherHistories')
+  const strays = others ? histories.works.filter(work => zhengshiRank(work.title) === ZHENGSHI_ORDER.length) : []
+  if (strays.length) others.works.push(...strays)
+  histories.works = histories.works
+    .filter(work => !strays.includes(work))
+    .map((work, index) => ({ work, index }))
+    .sort((a, b) => zhengshiRank(a.work.title) - zhengshiRank(b.work.title) || a.index - b.index)
+    .map(({ work }) => work)
+  return stages
 }
 
 /**
@@ -1411,7 +1447,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
     }
   }
 
-  if (!Array.isArray(submissions) || !submissions.length) return cloned
+  if (!Array.isArray(submissions) || !submissions.length) return arrangeHistories(cloned)
 
   const byStage = new Map(cloned.map(stage => [stage.key, stage]))
   const bySource = new Map()
@@ -1516,7 +1552,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
     }
   }
 
-  return cloned
+  return arrangeHistories(cloned)
 }
 
 /** How many rows stand at each status; a work with no edition chosen is one planned row. */
@@ -1744,7 +1780,7 @@ export function editionVolumes(books = [], source = '', workTitle = '') {
  */
 export const DIVISIONS = [
   { key: 'jing', stages: ['dictionaries', 'classics'], defaultOpen: true },
-  { key: 'shi', stages: ['histories', 'geography', 'gazetteers', 'institutions'], defaultOpen: false },
+  { key: 'shi', stages: ['histories', 'annals', 'otherHistories', 'geography', 'gazetteers', 'institutions'], defaultOpen: false },
   { key: 'zi', stages: ['calligraphy', 'medicine', 'agriculture', 'astronomy', 'mathematics', 'engineering', 'technical', 'miscellanies'], defaultOpen: false },
   { key: 'ji', stages: ['collections'], defaultOpen: false },
   { key: 'corpora', stages: ['corpora'], defaultOpen: false },
