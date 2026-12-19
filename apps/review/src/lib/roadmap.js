@@ -911,6 +911,13 @@ export const STAGES = [
       { edition: '第一冊 圖版（老子甲本・老子乙本及卷前古佚書襯頁）', holder: '', href: commons('長沙馬王堆漢墓簡帛集成 第一冊 老子甲本 圖版.pdf'), links: [{ label: '老子甲本', href: commons('長沙馬王堆漢墓簡帛集成 第一冊 老子甲本 圖版.pdf') }, { label: '老子乙本及古佚書', href: commons('長沙馬王堆漢墓簡帛集成 第一冊 老子乙本及卷前古佚書襯頁 圖版.pdf') }], credit: 'Syzygy', status: 'planned' }] },
     { title: '楚辭章句', by: '王逸注', volumes: '17卷（存卷1–2）', credit: 'Syzygy', desc: '東漢王逸為《楚辭》作注，清乾隆間文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', holder: NLC, href: commons('WDL3020-4 楚辞章句卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
+    { title: '杜工部集', by: '杜甫撰、王洙編', volumes: '20卷（補遺1卷）', desc: '北宋王洙編定的杜甫詩文集。', sources: ['#2788 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '影鈔宋紹興間刊本（二十卷補遺一卷，十六冊，索書號402.42 09514）', holder: NCL, href: commons('NCL-09514 杜工部集.pdf'), volumes: '16冊', pageCount: 568, credit: '千千结', brief: '10行20字，左右雙欄，版心線黑口。', sources: ['#2788 (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '杜工部草堂詩箋', by: '杜甫撰、蔡夢弼會箋', volumes: '40卷（年譜2卷）', desc: '南宋蔡夢弼會箋的杜甫詩注本。', sources: ['#2788 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '元大德間桂軒陳氏翻宋刊本（十冊，請求番号別041-0002）', holder: NAJ, href: naj(3006673), volumes: '10冊', credit: '千千结', brief: '外集缺；林羅山舊藏。', sources: ['#2788 (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '分門集註杜工部詩', by: '杜甫撰', volumes: '25卷（年譜1卷）', desc: '宋人分門類編集注的杜甫詩集，附呂大防、蔡興宗、魯訔所撰年譜。', sources: ['#2788 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '宋刻本', holder: '上海圖書館', href: commons('Shanghai 分門集註杜工部詩二十五卷年譜一卷.pdf'), pageCount: 867, credit: '千千结', status: 'planned' },
+      { edition: '四部叢刊影南海潘氏藏宋刊本（十冊）', holder: '', href: commons('Sibu Congkan0634-杜甫-分門集註杜工部詩-10-01.djvu'), aliases: Array.from({ length: 9 }, (_, i) => commons(`Sibu Congkan${String(635 + i).padStart(4, '0')}-杜甫-分門集註杜工部詩-10-${String(i + 2).padStart(2, '0')}.djvu`)), volumes: '10冊', credit: '千千结', sources: ['#2788 (千千结, 2026-12-19)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
     { title: '御定駢字類編', volumes: '240卷', desc: '子部類書類。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
