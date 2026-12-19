@@ -201,7 +201,8 @@
   const q = $derived(query.trim().toUpperCase())
   const coveredIds = $derived(new Set(bar.map(chip => chip.ids).filter(Boolean)))
   const matches = item => (!q || item.char.toUpperCase().includes(q) || (item.code_point ?? '').includes(q)) && !bar.some(chip => chip.char === item.char) && !coveredIds.has(item.char)
-  const derivedOptions = $derived(whole || listed.derived.length ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : [])
+  // A whole read lists its derived and UCV forms; otherwise the picker reads them once it opens.
+  const derivedOptions = $derived(whole ? listed.derived : pickerDerived.char === asked ? pickerDerived.items : listed.derived)
   const sections = $derived([
     ...listed.chips ? [['related', t('chips.related'), listed.related]] : [],
     ['derived', t('chips.derived'), derivedOptions],
@@ -285,10 +286,11 @@
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
     return { text, char, script, lang, meta, oncompose }
   }
-  // A derived option names how it was made: each substitution of its first route, as made; a
+  // A derived option names how it was made: each substitution of its first route, as made, and a UCV
+  // form its entry; a
   // registered figure names its sequence and its MJ figure; a regional shape names its regions.
   const optionTitle = item => item.routes?.length
-    ? `${item.char}\n` + item.routes[0].map(sub => `${sub.was} → ${sub.became}`).join('\n')
+    ? `${item.char}\n` + item.routes[0].map(sub => `${sub.was} → ${sub.became}`).join('\n') + (item.ucv ? `\nUCV ${item.ucv}` : '')
     : item.mj ? `${item.code_point}\n${item.mj}`
     : item.regions ? `${item.char}\n${item.regions}` : item.code_point ?? item.char
   // A registered figure on the bar names its MJ figure, and a regional shape its regions, since either
@@ -388,7 +390,7 @@
           <div class="form-options">
             {#each items as item (item.char)}
               <button type="button" class="form-option" {disabled} title={optionTitle(item)} onclick={() => add(item)}>
-                <FormText text={item.char} script={item.script} lang={item.lang} />{#if item.mj}<small>{item.mj}</small>{:else if item.encoded !== false && item.code_point}<small>{item.code_point}</small>{:else if item.regions}<small>{item.regions}</small>{/if}
+                <FormText text={item.char} script={item.script} lang={item.lang} />{#if item.mj}<small>{item.mj}</small>{:else if item.encoded !== false && item.code_point}<small>{item.code_point}</small>{:else if item.regions}<small>{item.regions}</small>{:else if item.ucv}<small>UCV {item.ucv}</small>{/if}
               </button>
             {/each}
           </div>

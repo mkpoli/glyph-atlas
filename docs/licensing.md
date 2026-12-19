@@ -76,7 +76,7 @@ through みんなで翻刻.
   each with the identifier ids-input gives the shape. Which shape a part is, and which name another source gives it,
   are facts; the table holds those facts and no text of CHISE's GPL-2.0-or-later files, and credits every source.
 - Component tables (`data/vocab/han-ids.tsv`, `data/vocab/han-component-forms.tsv`,
-  `data/vocab/han-component-ucv.tsv`): BabelStone
+  `data/vocab/han-component-ucv.tsv`, `data/vocab/han-component-ucv-unified.tsv`): BabelStone
   IDS.TXT, whose header states that IDS sequences are facts not eligible for copyright and waives any
   claim to the file's format, used as public domain and credited; Unicode's
   EquivalentUnifiedIdeograph.txt (Unicode License v3); cjkvi-variants `radical-variants.txt`, used as

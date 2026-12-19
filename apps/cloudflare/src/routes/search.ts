@@ -337,6 +337,7 @@ export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, cha
     sequences: rawSequences.map(normaliseParts),
     shapes: shapes.map(shape => ({ ...shape, text: normaliseParts(shape.text) })),
     structure: described?.structure ? { ...described.structure, label: normaliseParts(described.structure.label) } : null,
+    ucv: (described?.ucv ?? []).map(form => ({ ...form, text: normaliseParts(form.text) })),
     substitutes,
   };
   ctx.waitUntil(caches.default.put(key, Response.json(found, { headers: { 'cache-control': `public, max-age=${KEPT}` } })));
