@@ -52,6 +52,17 @@ describe('createInspectLists', () => {
     expect(lists.grow('gone', queueOf('a'))).toBe(null)
   })
 
+  it('a list takes the order its view gives the new rows, which may join anywhere', () => {
+    const lists = createInspectLists(memoryStorage())
+    const key = lists.open(queueOf('a', 'b', 'c'), 'a')
+    // A book's next crops arrive before the next book's; b has been hidden once reviewed.
+    expect(ids(lists.grow(key, queueOf('a', 'a2', 'c', 'c2')))).toEqual(['a', 'b', 'a2', 'c', 'c2'])
+    // A first row hidden stays first.
+    const second = lists.open(queueOf('x', 'y'), 'y')
+    expect(ids(lists.grow(second, queueOf('y', 'z')))).toEqual(['x', 'y', 'z'])
+    expect(lists.grow(second, queueOf('y'))).toEqual(lists.get(second))
+  })
+
   it('ending the review keeps the lists that history entries name', () => {
     const lists = createInspectLists(memoryStorage())
     const key = lists.open(queueOf('a', 'b'), 'a')

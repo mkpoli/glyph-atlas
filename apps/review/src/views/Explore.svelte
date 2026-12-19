@@ -718,7 +718,7 @@
   const following = {
     items: () => display,
     more: () => hasMore && !error,
-    load: () => { if (!(hasMore && !error)) return false; if (!loading) more(); return true },
+    load: () => { if (!(hasMore && !error)) return false; if (!loading && !growingBook) more(); return true },
   }
   function more() {
     // The list whose next page goes first; with a style group chosen, the collection's own crops first.
