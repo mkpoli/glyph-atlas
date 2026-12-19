@@ -53,3 +53,27 @@ describe('keepChunks', () => {
     expect(() => keepChunks({ build: dir, store: join(dir, 'store') })).toThrow('build the site first')
   })
 })
+
+describe('keepChunks across a long gap', () => {
+  it('keeps the build deployed before, however long ago it was built', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'keep-chunks-'))
+    const store = join(dir, 'store')
+    keepChunks({ build: build(join(dir, 'a'), { 'nodes/1.live.js': 'live' }), store, now: 0 })
+    const next = build(join(dir, 'b'), { 'nodes/1.next.js': 'next' })
+    expect(keepChunks({ build: next, store, now: 30 * DAY, keepDays: 7 })).toEqual({ stored: 1, pruned: 0, added: 1, total: 2 })
+    expect(existsSync(join(next, '_app/immutable/nodes/1.live.js'))).toBe(true)
+    // A build later, the one replaced two deploys ago is dropped by its own date; the previous one stays.
+    const third = build(join(dir, 'c'), { 'nodes/1.third.js': 'third' })
+    expect(keepChunks({ build: third, store, now: 31 * DAY, keepDays: 7 }).pruned).toBe(1)
+    expect(existsSync(join(third, '_app/immutable/nodes/1.next.js'))).toBe(true)
+  })
+
+  it('removes a copy a stopped run left half-written once it is an hour old', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'keep-chunks-'))
+    const store = join(dir, 'store')
+    write(join(store, 'chunks/x.js.123.partial'), 'half'); utimesSync(join(store, 'chunks/x.js.123.partial'), new Date(0), new Date(0))
+    const next = build(join(dir, 'b'), { 'chunks/now.js': 'x' })
+    expect(keepChunks({ build: next, store, now: DAY }).added).toBe(0)
+    expect(existsSync(join(store, 'chunks/x.js.123.partial'))).toBe(false)
+  })
+})

@@ -7,21 +7,30 @@
 //   bun tools/keepChunks.ts [build directory]   (default ../review/.svelte-kit/cloudflare)
 //
 // The store is $GLYPH_ATLAS_CHUNKS, else $XDG_DATA_HOME/glyph-atlas/immutable-chunks. A file leaves it
-// KEEP_DAYS after the last build that held it.
-import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync } from 'node:fs'
+// KEEP_DAYS after the last build that held it, and never while it belongs to the build deployed before.
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 
 export const KEEP_DAYS = 7
 /** Workers serves at most this many static files a version; the kept files stop short of it. */
 export const MAX_FILES = 19_000
+/** The list of the last build's chunks, kept beside the chunks. */
+const LAST_BUILD = 'last-build.txt'
+/** A copy left half-written by a run that stopped is removed after this long. */
+const PARTIAL_MS = 3_600_000
+
+/** Run `act`, taking a file that another deploy removed meanwhile as already gone. */
+function unlessGone<T>(act: () => T): T | undefined {
+  try { return act() } catch (error) { if ((error as { code?: string }).code !== 'ENOENT') throw error }
+}
 
 function files(root: string, dir = root, out: string[] = []): string[] {
-  if (!existsSync(dir)) return out
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  const entries = unlessGone(() => readdirSync(dir, { withFileTypes: true })) ?? []
+  for (const entry of entries) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) files(root, path, out)
-    else if (entry.isFile()) out.push(relative(root, path))
+    else if (entry.isFile() && (dir !== root || entry.name !== LAST_BUILD)) out.push(relative(root, path))
   }
   return out
 }
@@ -46,22 +55,35 @@ export function keepChunks({ build, store, keepDays = KEEP_DAYS, now = Date.now(
   const own = new Set(built)
   let stored = 0, pruned = 0, added = 0
   const seen = new Date(now)
+  mkdirSync(store, { recursive: true })
+  // The build live until this deploy: its tabs are the ones most likely open, however long ago it was built.
+  const previous = new Set((unlessGone(() => readFileSync(join(store, LAST_BUILD), 'utf8')) ?? '').split('\n').filter(Boolean))
   for (const path of built) {
     const target = join(store, path)
-    if (!existsSync(target)) { place(join(immutable, path), target); stored++ }
-    utimesSync(target, seen, seen)
+    if (!existsSync(target)) stored++
+    // Placed again when another deploy expired it after the check above, and dated now either way.
+    if (!existsSync(target) || unlessGone(() => (utimesSync(target, seen, seen), true)) === undefined) {
+      place(join(immutable, path), target)
+      unlessGone(() => utimesSync(target, seen, seen))
+    }
   }
   const kept: { path: string, at: number }[] = []
   for (const path of files(store)) {
-    const at = statSync(join(store, path)).mtimeMs
-    if (path.endsWith('.partial')) continue
-    if (now - at > keepDays * 86_400_000) { unlinkSync(join(store, path)); pruned++; continue }
-    if (!own.has(path)) kept.push({ path, at })
+    const at = unlessGone(() => statSync(join(store, path)).mtimeMs)
+    if (at === undefined) continue
+    if (path.endsWith('.partial')) { if (now - at > PARTIAL_MS) unlessGone(() => unlinkSync(join(store, path))); continue }
+    if (now - at > keepDays * 86_400_000 && !previous.has(path)) { unlessGone(() => unlinkSync(join(store, path))); pruned++; continue }
+    if (!own.has(path)) kept.push({ path, at: previous.has(path) ? now : at })
   }
   // Newest first, so a build near the limit keeps the chunks the most recent tabs ask for.
   kept.sort((a, b) => b.at - a.at)
   const room = Math.max(0, maxFiles - files(build).length)
-  for (const { path } of kept.slice(0, room)) { place(join(store, path), join(immutable, path)); added++ }
+  for (const { path } of kept.slice(0, room)) {
+    unlessGone(() => place(join(store, path), join(immutable, path)))
+    if (existsSync(join(immutable, path))) added++
+  }
+  writeFileSync(join(store, `${LAST_BUILD}.${process.pid}.partial`), built.join('\n') + '\n')
+  renameSync(join(store, `${LAST_BUILD}.${process.pid}.partial`), join(store, LAST_BUILD))
   return { stored, pruned, added, total: built.length + added }
 }
 
