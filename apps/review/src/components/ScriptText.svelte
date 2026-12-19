@@ -3,7 +3,7 @@
   import { DRAWN_FONT, drawnForm } from '../lib/drawnForms.js'
   import { drawn, isDescription, isTianComponent, loadDrawing } from '../lib/ids.js'
   import { paintDrawing, paintedDrawing } from '../lib/composer/paint.js'
-  import { isFigure } from '../lib/mjFigures.js'
+  import { isVariantSequence } from '../lib/figures.js'
   import { tokens } from '../lib/decompose.js'
   import FigureText from './FigureText.svelte'
   import { t } from '../lib/i18n.svelte.js'
@@ -17,6 +17,7 @@
   // Explicit 天 component spellings use the composer in glyph labels, including its long VS17 form.
   // A registered figure, a character with an ideographic variation selector (突󠄃), is set in a font
   // that maps its sequence (`lib/figures.js`): any other draws the character without its selector.
+  // A standardized variation sequence (既︀) shows its compatibility ideograph (既 U+FA42).
   // The font can differ with the face the reader chose, so the part carries one for each, and a
   // sequence no font maps keeps the fonts around it. A description shown as text sets each part
   // that is a figure the same way.
@@ -30,7 +31,7 @@
   // `scriptParts` returns a fixed English `label` for use outside a Svelte context (it is also
   // called directly by a plain-Node check); the label shown here is looked up again from `key` so
   // it follows the interface language.
-  const parts = $derived([...scriptParts(text, script), ...scriptParts(simplified).map(part => ({ ...part, lang: 'zh-Hans' }))].map(part => ({ ...part, label: t(`script.${part.key}`), described: isDescription(part.text), composed: isDescription(part.text) || isTianComponent(part.text), figure: isFigure(part.text) && !isTianComponent(part.text), drawn: Boolean(drawnForm(part.text)),
+  const parts = $derived([...scriptParts(text, script), ...scriptParts(simplified).map(part => ({ ...part, lang: 'zh-Hans' }))].map(part => ({ ...part, label: t(`script.${part.key}`), described: isDescription(part.text), composed: isDescription(part.text) || isTianComponent(part.text), figure: isVariantSequence(part.text) && !isTianComponent(part.text), drawn: Boolean(drawnForm(part.text)),
     // A drawn form is read out and titled by what it looks like: its code point says nothing.
     said: drawnForm(part.text)?.name ?? part.text })))
   const description = $derived(parts.map(part => `${part.said} · ${part.label}`).join(', '))
@@ -51,7 +52,7 @@
   const language = ({ key, lang: own }) => own || lang || (key === 'hangul' || key === 'gugyeol' ? 'ko' : key === 'tangut' ? 'txg' : key === 'seal' ? 'lzh' : 'ja')
 </script>
 
-<span class="script-text" role="img" aria-label={description}>{#each parts as part, index (index)}{#if drawings[index]}<span class="script-char ids-drawing" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true" style:--drawing={`url("${drawings[index]}")`}><span class="ids-copy">{part.text}</span></span>{:else if part.figure}<span class="script-char" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true"><FigureText text={part.text} /></span>{:else}<span class="script-char" class:ids-text={part.described} style:font-family={part.drawn ? DRAWN_FONT : null} data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true">{#each pieces(part) as token, at (at)}{#if partDrawing(token)}<span class="ids-drawing ids-part" style:--drawing={`url("${partDrawing(token)}")`}><span class="ids-copy">{token}</span></span>{:else if part.described && isFigure(token)}<FigureText text={token} />{:else}{token}{/if}{/each}</span>{/if}{/each}</span>
+<span class="script-text" role="img" aria-label={description}>{#each parts as part, index (index)}{#if drawings[index]}<span class="script-char ids-drawing" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true" style:--drawing={`url("${drawings[index]}")`}><span class="ids-copy">{part.text}</span></span>{:else if part.figure}<span class="script-char" data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true"><FigureText text={part.text} /></span>{:else}<span class="script-char" class:ids-text={part.described} style:font-family={part.drawn ? DRAWN_FONT : null} data-script={part.key} lang={language(part)} title={titled ? `${part.said} · ${part.label}` : undefined} aria-hidden="true">{#each pieces(part) as token, at (at)}{#if partDrawing(token)}<span class="ids-drawing ids-part" style:--drawing={`url("${partDrawing(token)}")`}><span class="ids-copy">{token}</span></span>{:else if part.described && isVariantSequence(token)}<FigureText text={token} />{:else}{token}{/if}{/each}</span>{/if}{/each}</span>
 
 <style>
   .ids-drawing{position:relative;display:inline-block;width:1em;height:1em;vertical-align:-0.12em;background:currentColor;
