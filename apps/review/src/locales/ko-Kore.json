@@ -600,6 +600,8 @@
   "error.crops.caption.other": "文字列 {runs}에서 가져온 크롭",
   "error.forms.body": "住所를 잘못 入力했을 수 있습니다. 公開된 패밀리는 字形에서 볼 수 있습니다.",
   "error.forms.title": "公開되지 않은 패밀리입니다",
+  "error.load.title": "이 페이지를 끝까지 불러오지 못했습니다",
+  "error.load.body": "一部 파일을 내려받지 못했습니다. 다시 試圖하면 페이지를 다시 불러옵니다.",
   "error.notFound.body": "住所를 잘못 入力했거나 페이지가 옮겨졌을 수 있습니다.",
   "error.notFound.title": "이 住所에는 페이지가 없습니다",
   "error.offline.body": "連結이 돌아오면 이 페이지를 自動으로 다시 불러옵니다.",

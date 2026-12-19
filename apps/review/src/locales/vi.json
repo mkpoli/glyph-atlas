@@ -609,6 +609,8 @@
   "error.crops.caption.other": "Vùng cắt từ các dãy chữ {runs}",
   "error.forms.body": "Có thể địa chỉ bị nhập sai. Các tự tộc đã công bố nằm trong mục Tự dạng.",
   "error.forms.title": "Tự tộc này chưa được công bố",
+  "error.load.title": "Trang này chưa tải xong",
+  "error.load.body": "Một phần của trang không tải về được. Hãy thử lại để tải lại trang.",
   "error.notFound.body": "Có thể địa chỉ bị nhập sai, hoặc trang đã được chuyển đi.",
   "error.notFound.title": "Không có trang nào ở địa chỉ này",
   "error.offline.body": "Trang này sẽ tự động tải lại khi có kết nối trở lại.",
