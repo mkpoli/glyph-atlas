@@ -1952,7 +1952,7 @@
   "stemma.collation.skip.tip": "Leave undecided for later",
   "stemma.collation.style": "Style",
   "stemma.collation.style.tip": "A different style of type or hand (Ming, regular and so on); goes with any label; press again to clear",
-  "stemma.collation.tab": "Pianhai collation",
+  "stemma.collation.tab": "Collation",
   "stemma.collation.tip.added": "A head new in the Zhengde print that the Chenghua print lacks here, replacements in place included.",
   "stemma.collation.tip.carve": "The same written form, differing only in the carving: strokes joined or broken, touching or apart, wear on the block.",
   "stemma.collation.tip.crop": "The box misses part of the character or takes in a neighbour, so the heads cannot be compared.",
