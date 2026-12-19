@@ -20,6 +20,8 @@
   font-synthesis: none;
   font-weight: 400;
 }
+/* Character labels keep the face the reader chose where interface text keeps its own fonts. */
+.script-char,.ids-label{font-family:var(--char-font)}
 
 /* A scheme the reader chose in the menu overrides the system's. The tokens themselves live in
    packages/design-system and are imported above. */
