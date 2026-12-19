@@ -611,6 +611,8 @@
   "error.crops.caption.other": "来自字串{runs}的裁切",
   "error.forms.body": "地址可能输错了。已发布的字族列在“字样”中。",
   "error.forms.title": "此字族尚未发布",
+  "error.load.title": "此页面未能完整加载",
+  "error.load.body": "部分文件下载失败。重试即可重新加载。",
   "error.notFound.body": "地址可能输错了，或页面已经移动。",
   "error.notFound.title": "此地址没有页面",
   "error.offline.body": "网络恢复后，此页面会自动重新加载。",

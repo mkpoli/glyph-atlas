@@ -601,6 +601,8 @@
   "error.crops.caption.other": "{runs}之截",
   "error.forms.body": "或址誤書。已布之族見於「體」。",
   "error.forms.title": "此族未布",
+  "error.load.title": "頁未載全",
+  "error.load.body": "有所未至，再試則重載。",
   "error.notFound.body": "或址誤書，或頁已移。",
   "error.notFound.title": "此址無頁",
   "error.offline.body": "網復，此頁自載。",

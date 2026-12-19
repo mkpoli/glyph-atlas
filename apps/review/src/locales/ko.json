@@ -608,6 +608,8 @@
   "error.crops.caption.other": "글자열 {runs}에서 가져온 크롭",
   "error.forms.body": "주소를 잘못 입력했을 수 있습니다. 공개된 패밀리는 자형에서 볼 수 있습니다.",
   "error.forms.title": "공개되지 않은 패밀리입니다",
+  "error.load.title": "이 페이지를 끝까지 불러오지 못했습니다",
+  "error.load.body": "일부 파일을 내려받지 못했습니다. 다시 시도하면 페이지를 다시 불러옵니다.",
   "error.notFound.body": "주소를 잘못 입력했거나 페이지가 옮겨졌을 수 있습니다.",
   "error.notFound.title": "이 주소에는 페이지가 없습니다",
   "error.offline.body": "연결이 돌아오면 이 페이지를 자동으로 다시 불러옵니다.",

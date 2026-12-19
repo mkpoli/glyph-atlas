@@ -620,6 +620,8 @@
   "error.crops.caption.other": "Crops from the sequences {runs}",
   "error.forms.body": "The address may be mistyped. The published families are listed under Forms.",
   "error.forms.title": "This form family is not published",
+  "error.load.title": "This page did not finish loading",
+  "error.load.body": "Part of it failed to download. Try again to reload the page.",
   "error.notFound.body": "It may be mistyped, or the page may have moved.",
   "error.notFound.title": "There is no page at this address",
   "error.offline.body": "This page loads again once your connection is back.",

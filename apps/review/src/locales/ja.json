@@ -608,6 +608,8 @@
   "error.crops.caption.other": "文字列{runs}の切り出し",
   "error.forms.body": "アドレスの入力間違いの可能性があります。公開中の系列は「字体」で見られます。",
   "error.forms.title": "この系列は公開されていません",
+  "error.load.title": "ページを最後まで読み込めませんでした",
+  "error.load.body": "一部のファイルを取得できませんでした。もう一度試すと読み込み直します。",
   "error.notFound.body": "アドレスの入力間違いか、ページが移動した可能性があります。",
   "error.notFound.title": "このアドレスにページはありません",
   "error.offline.body": "接続が戻ると、このページは自動で読み込み直されます。",

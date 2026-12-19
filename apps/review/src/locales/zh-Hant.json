@@ -611,6 +611,8 @@
   "error.crops.caption.other": "來自字串{runs}的裁切",
   "error.forms.body": "網址可能輸入錯誤。已發布的字族列在「字樣」中。",
   "error.forms.title": "此字族尚未發布",
+  "error.load.title": "此頁面未能完整載入",
+  "error.load.body": "部分檔案下載失敗。再試一次即可重新載入。",
   "error.notFound.body": "網址可能輸入錯誤，或頁面已經移動。",
   "error.notFound.title": "此網址沒有頁面",
   "error.offline.body": "網路恢復後，此頁面會自動重新載入。",

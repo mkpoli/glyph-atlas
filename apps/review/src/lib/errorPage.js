@@ -80,7 +80,9 @@ export function tryRecoverOnce({ url = '', build = '', online = true, canRecover
 
 /** What an error is, as the page tells it. */
 export function errorCase({ status, code, message = '', routeId = '', online = true }) {
-  if (!online || (status >= 500 && isNetworkError(message))) return 'offline'
+  if (!online) return 'offline'
+  // Online, a file that did not arrive is a load that failed, which trying again usually mends.
+  if (status >= 500 && isNetworkError(message)) return 'load'
   if (status === 503 && code === 'busy') return 'busy'
   if (status >= 500) return 'server'
   if (status === 404) {
@@ -95,8 +97,9 @@ export function errorCase({ status, code, message = '', routeId = '', online = t
 /**
  * Client `handleError` policy: recover once per `(build, url)` on stale deploy chunks or a
  * known-outdated build when online, keep network/chunk messages so `errorCase` classifies them as
- * `offline`, and keep SvelteKit's safe default message for unexpected runtime errors while
- * attaching non-sensitive diagnostic fields (`ref`, `source`, `reason`, `build`).
+ * `load` (`offline` while the browser has no connection), and keep SvelteKit's safe default message
+ * for unexpected runtime errors while attaching non-sensitive diagnostic fields (`ref`, `source`,
+ * `reason`, `build`).
  */
 export function handleClientError({
   error,
