@@ -57,13 +57,12 @@ NOTO_SERIF_TTC = Path('/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc')
 # Google Fonts' Dotum (OFL 1.1), github.com/google/fonts/ofl/dotum.
 DOTUM = 'Dotum-Regular.ttf'
 DOTUM_SHA256 = '12f749ac462e547e3f4073227bb3b2b4c116062fc7546fbdadaa04e5e9f88b12'
-# The returning hook of the Korean 丈: Noto Serif CJK KR's left-falling stroke above
-# the point where it joins Noto Sans CJK JP's left-falling stroke. The box is in
-# the 1000-unit em: the hook reaches the left tip at x=156, and its lower edge is
-# buried in the Noto Sans stroke below y=430.
+# The returning hook of the Korean 丈: Noto Serif CJK KR's left-falling stroke, down to
+# its tail at y=377. This polygon keeps the tail below y=500 at x<=280, where the
+# Serif main stroke starts around x=287, and widens to x=340 for the hook itself.
 NOTO_SERIF_KR = 1
 HOOK_BASE = 0x4E08
-HOOK_CLIP = (140, 430, 340, 575)
+HOOK_CLIP = ((140, 330), (280, 330), (280, 500), (340, 500), (340, 575), (140, 575))
 HOOK_GLYPH = 'noto-cut-hook'
 OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
 OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
@@ -103,19 +102,18 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, serif_kr: TTFont, serif_kr_glyp
         glyphs[name].draw(path.getPen())
         return path
 
-    def rect(x0, y0, x1, y1):
+    def polygon(points):
         path = pathops.Path()
-        path.moveTo(x0, y0)
-        path.lineTo(x1, y0)
-        path.lineTo(x1, y1)
-        path.lineTo(x0, y1)
+        path.moveTo(*points[0])
+        for point in points[1:]:
+            path.lineTo(*point)
         path.close()
         return path
 
     base = glyph_path(jp_glyphs, jp.getBestCmap()[HOOK_BASE])
     serif = glyph_path(serif_kr_glyphs, serif_kr.getBestCmap()[HOOK_BASE])
     hook = pathops.Path()
-    pathops.intersection([serif], [rect(*HOOK_CLIP)], hook.getPen())
+    pathops.intersection([serif], [polygon(HOOK_CLIP)], hook.getPen())
     combined = pathops.Path()
     pathops.union([base, hook], combined.getPen())
 
@@ -129,7 +127,8 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, serif_kr: TTFont, serif_kr_glyp
     builder.setupGlyf({'.notdef': TTGlyphPen(None).glyph(), HOOK_GLYPH: glyph})
     builder.setupHorizontalMetrics({
         '.notdef': (UPEM, 0),
-        HOOK_GLYPH: (jp['hmtx'][jp.getBestCmap()[HOOK_BASE]][0], 0),
+        # The TrueType glyph set offsets a glyph by `lsb - xMin`; keep the outline in place.
+        HOOK_GLYPH: (jp['hmtx'][jp.getBestCmap()[HOOK_BASE]][0], glyph.xMin),
     })
     builder.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
     builder.setupNameTable({
@@ -217,16 +216,18 @@ def main():
     glyph_sets['D'] = faces['D'].getGlyphSet()
     dotum_cmap = cmaps['D']
     dotum_copyright = faces['D']['name'].getDebugName(0) or ''
+    serif_version = (serif_kr['name'].getDebugName(5) or '').split(';', 1)[0].removeprefix('Version ')
+    serif_copyright = serif_kr['name'].getDebugName(0) or ''
     hook_copyright = (
         f"Noto Sans CJK 2.004: {faces['J']['name'].getDebugName(0) or ''} (SIL OFL 1.1).\n"
-        f"Noto Serif CJK KR 2.003: {serif_kr['name'].getDebugName(0) or ''} (SIL OFL 1.1)."
+        f"Noto Serif CJK KR {serif_version}: {serif_copyright} (SIL OFL 1.1)."
     )
     faces['N'], glyph_sets['N'] = custom_noto_hook_face(
         faces['J'], glyph_sets['J'], serif_kr, serif_kr.getGlyphSet(), hook_copyright,
     )
     copyright_text = (
         f"Noto Sans CJK 2.004: {faces['J']['name'].getDebugName(0) or ''} (SIL OFL 1.1).\n"
-        f"Noto Serif CJK KR: {serif_kr['name'].getDebugName(0) or ''} (SIL OFL 1.1).\n"
+        f"Noto Serif CJK KR {serif_version}: {serif_copyright} (SIL OFL 1.1).\n"
         f'Dotum: {dotum_copyright} (SIL OFL 1.1).'
     )
 
@@ -427,7 +428,7 @@ def main():
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
     with OUT_TSV.open('w', encoding='utf-8') as out:
         out.write('# IVD variation sequences implemented by native or regional Sans fonts\n')
-        out.write('# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Noto Serif CJK KR 2.003 (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
+        out.write(f'# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Noto Serif CJK KR {serif_version} (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
         out.write('sequence\ttext\ttier\tfont\tregion\ttarget\tglyph\twitness\n')
         for row in tsv_rows:
             out.write('\t'.join(row) + '\n')
@@ -465,7 +466,7 @@ def main():
 
     # Write index.json
     (OUT_DIR / 'index.json').write_text(json.dumps({
-        'source': 'Noto Sans CJK 2.004 + Noto Serif CJK KR 2.003 + Dotum (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
+        'source': f'Noto Sans CJK 2.004 (SIL OFL 1.1) + Noto Serif CJK KR {serif_version} (SIL OFL 1.1) + Dotum (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
         'family': FAMILY,
         'files': chunk_files,
         'blocks': sorted(runtime_maps),
