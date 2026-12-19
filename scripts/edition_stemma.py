@@ -268,7 +268,6 @@ class Headword:
 class EditionData:
     info: EditionInfo
     volumes: int
-    pages: int
     stream: list[Headword]  # reading order
     crops: int  # headword crops, labelled or not
     witness: dict[str, Any] | None = None  # witness_year, witness_year_to, witness_label, witness_kind
@@ -753,16 +752,11 @@ def build_stage3(
         for eid in ids:
             for h in streams[eid]:
                 char_vols[eid][h.char].add(h.volume)
-        layout = {}
-        for eid in ids:
-            per_page = Counter(h.crop >> PAGE_SHIFT for h in streams[eid])
-            vals = sorted(per_page.values())
-            median = (vals[len(vals) // 2] if len(vals) % 2 else (vals[len(vals) // 2 - 1] + vals[len(vals) // 2]) / 2) if vals else 0
-            layout[eid] = {
-                "volumes": by_id[eid].volumes, "pages": by_id[eid].pages, "crops": len(streams[eid]),
-                "unique_chars": len(counts[eid]), "single_occ_chars": len(uniq[eid]),
-                "median_headwords_per_page": round(float(median), 1),
-            }
+        layout = {
+            eid: {"volumes": by_id[eid].volumes, "crops": len(streams[eid]), "unique_chars": len(counts[eid]),
+                  "single_occ_chars": len(uniq[eid])}
+            for eid in ids
+        }
 
         order = [[0.0] * n for _ in range(n)]
         local = [[0.0] * n for _ in range(n)]

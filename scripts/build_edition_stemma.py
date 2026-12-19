@@ -119,13 +119,11 @@ class Atlas:
         for ed, books_ in sorted(ed_books.items()):
             stream: list[tuple[tuple, es.Headword]] = []
             total = 0
-            pages: set[int] = set()
             for bid, key in books_:
                 vnum, vstr = es.volume_of(key)
                 for cid, g in crops.get(bid, []):
                     total += 1
                     pid = cid >> es.PAGE_SHIFT
-                    pages.add(pid)
                     text = graphemes.get(g, ("", None))[0] if g is not None else ""
                     if text:
                         order = (vnum, es.page_seq(page_key.get(pid, "")), pid, cid & es.SLOT_MASK)
@@ -134,7 +132,7 @@ class Atlas:
                 continue
             stream.sort(key=lambda t: t[0])
             witness = es.witness_of([d for bid, _ in books_ for d in dates.get(bid, [])])
-            self.editions.append(es.EditionData(registry[ed], len(books_), len(pages), [h for _, h in stream], total, witness))
+            self.editions.append(es.EditionData(registry[ed], len(books_), [h for _, h in stream], total, witness))
         log(f"{sum(e.crops for e in self.editions):,} headword crops, {sum(len(e.stream) for e in self.editions):,} labelled")
 
     def head_of(self, ch: str) -> str:

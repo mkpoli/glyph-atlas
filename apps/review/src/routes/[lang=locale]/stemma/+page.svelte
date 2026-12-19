@@ -825,8 +825,6 @@
                 <th>Edition</th>
                 <th>Witness</th>
                 <th class="num">Vols</th>
-                <th class="num">Pages</th>
-                <th class="num">Headwords/p</th>
                 <th class="num">Unique Chars</th>
                 <th>Coverage</th>
                 <th class="num">Edition-Only</th>
@@ -837,7 +835,6 @@
               {#each edIds as id, i}
                 {@const e = edMap[id]}
                 {@const u = wLex.unique_per_edition[id]}
-                {@const lay = wStr.layout[id] ?? {}}
                 {@const pct = Math.round((e.coverage_pct ?? 0) * 100)}
                 <tr>
                   <td>
@@ -846,8 +843,6 @@
                   </td>
                   <td class="witness-cell">{e.witness_label && e.witness_kind !== 'composed' ? e.witness_label : '—'}</td>
                   <td class="num">{e.volumes}</td>
-                  <td class="num">{formatNumber(lay.pages ?? 0)}</td>
-                  <td class="num">{lay.median_headwords_per_page ?? '—'}</td>
                   <td class="num">{formatNumber(e.unique_chars)}</td>
                   <td>
                     <div class="cov-cell" title={`${formatNumber(e.unique_chars)} / ${formatNumber(workMap[wLex.work_id]?.unique_chars ?? 0)} work-union headwords`}>
