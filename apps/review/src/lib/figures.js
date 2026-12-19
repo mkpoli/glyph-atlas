@@ -10,6 +10,7 @@
 import { TYPEFACE_VERSION } from '../../../cloudflare/src/typefaceVersions.ts'
 import { FAMILY as MJ, drawFigure, figuresOf, isFigure } from './mjFigures.js'
 import { drawn, isDescription, loadDrawing } from './ids.js'
+import { compose } from '../../../cloudflare/src/compose.ts'
 import { paintStrictDrawing, paintedStrictDrawing } from './composer/paint.js'
 
 const BASE = `/atlas/fonts/${TYPEFACE_VERSION}/`
@@ -119,7 +120,7 @@ const sansDrawings = new Map()
 /** Synchronously returns a cached Sans drawing URL for `ids` if already known, else null. */
 export function cachedFigureSansDrawing(ids) {
   if (!ids || !isDescription(ids) || ids.includes('？')) return null
-  const key = ids.normalize('NFC')
+  const key = compose(ids)
   return drawn(key) || paintedStrictDrawing(key) || null
 }
 
@@ -129,7 +130,7 @@ export function cachedFigureSansDrawing(ids) {
  */
 export function resolveFigureSansDrawing(ids) {
   if (!ids || !isDescription(ids) || ids.includes('？')) return Promise.resolve(null)
-  const key = ids.normalize('NFC')
+  const key = compose(ids)
   const ready = drawn(key) || paintedStrictDrawing(key)
   if (ready) return Promise.resolve(ready)
   if (!sansDrawings.has(key)) {

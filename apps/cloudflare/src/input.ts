@@ -1,19 +1,15 @@
 // What a write sends: its JSON body, bounded, and the text fields and characters in it.
 import { Problem } from './busy';
 import { FORM_TEXT_LONGEST } from './representation';
+import { compose } from './compose';
+
+export { compose };
 
 type Json = Record<string, any>;
 
-// NFC composes a voiced kana, but it also maps each CJK compatibility ideograph to its unified twin.
-// A text is kept as written here: a form's text names the figure a compatibility ideograph was encoded
-// for (`representation.typed`), and a key names the code point crops are filed under. What a reader
-// names as a crop's character is read by `unified`.
-const COMPATIBILITY = /[豈-﫿\u{2F800}-\u{2FA1F}]/u;
-export function compose(value: string): string {
-  let out = '', run = '';
-  for (const c of value) { if (COMPATIBILITY.test(c)) { out += run.normalize('NFC') + c; run = '' } else run += c }
-  return out + run.normalize('NFC');
-}
+// A text is kept as written (`compose`): a form's text names the figure a compatibility ideograph was
+// encoded for (`representation.typed`), and a key names the code point crops are filed under. What a
+// reader names as a crop's character is read by `unified`.
 // The halves of the vertical くの字点 are filed as the whole mark: 〳〵 and 〳 or 〵 alone as 〱, 〴〵 and 〴 as 〲.
 const kunoji = (value: string) => value.replace(/[〳〴]〵/gu, m => m[0] === '〳' ? '〱' : '〲')
   .replace(/[〳〵]/gu, '〱').replace(/〴/gu, '〲');
