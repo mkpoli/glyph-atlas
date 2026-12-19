@@ -8,20 +8,26 @@
 under and the one it goes to. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
-exported for the few of its crops a relabel touches.
+exported for the few of its crops a relabel touches. A corpus glyph no review has touched is written as its
+`corpus_units` row under the new character, its record where it is: the publisher moves such a glyph to the
+character its source names. One a review has touched is left out, and listed.
 
 A crop is left out, and listed, when the site holds it under another character than `label`, no longer
 pending or in a style a reviewer gave it, when the site does not hold the new character, or when the new
-character is neither Han nor kana. Its script, category and 字母 are the new character's. The catalogue names the revision of each
+character is neither Han nor kana nor, for a mark of no script, of the old one's Unicode category (〳 to 〱, both Lm). Its script,
+category and 字母 are the new character's; outside Han and kana the crop keeps its category. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
-revision. A run started by a crop in a reviewer's style is left as it is, and listed. Every file but the catalogue is only read here.
+revision. A run started by a crop in a reviewer's style is left as it is, and listed. A くの字点 cut as its two halves (〳〵, 〴〵)
+and moved as two crops is one mark in the runs: the runs about it pass over the lower half, which the catalogue names in
+`runless`, so the publisher drops the runs it started. Every file but the catalogue is only read here.
 """
 import argparse
 import gzip
 import json
 import sqlite3
 import sys
+import unicodedata
 from pathlib import Path
 
 from build import OUT, PAGE
@@ -34,6 +40,7 @@ from glyph_atlas.schema import Script
 COLUMNS = ("id", "origin", "character", "family", "visual_group", "production", "category", "state", "revision",
            "quiz", "document", "style", "data")
 BASED = ("id", "revision", "page_rev")
+CORPUS = ("id", "document", "character", "family", "visual_group", "production", "style", "label", "object", "offset", "size")
 RUNS = ("size", "graphemes", "text", "hand_order", "first", "second", "third", "document", "vertical")
 # The category of a crop filed under a character of each script, as an export gives it.
 CATEGORIES = {Script.HAN: "kanji", Script.HIRAGANA: "kana", Script.KATAKANA: "kana", Script.HENTAIGANA: "kana"}
@@ -97,11 +104,27 @@ def unit(atlas, text, crop, to=None):
     if to:
         script, jibo = script_of(to[0]), refs.jibo_of_unit(" ".join(refs.to_code_points(to[0])))
         data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
-        category = CATEGORIES[script]
+        category = CATEGORIES.get(script, category)
     character, family = to or (crop["character"], crop["family_text"])
     return (text, "local", character, family, None if to else crop["visual_key"], prod_key, category,
             crop["state_key"] or "pending", crop["logical"] + bool(to), crop["quiz"], crop["document"], crop["style_key"],
             json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+
+
+def mark_to_mark(expected, other):
+    """Whether a crop moves between two characters of no script of their own and one Unicode category (〳 to 〱, both Lm)."""
+    return (bool(expected) and len(expected) == len(other) == 1 and script_of(expected) == script_of(other) == Script.UNKNOWN
+            and unicodedata.category(expected) == unicodedata.category(other))
+
+
+def corpus_row(atlas, text, crop, to=None):
+    """A corpus glyph's `corpus_units` row as its source names it, or with `to` (character, family) filed under that.
+    A glyph a form decision holds names the character the decision is withdrawn to (`form_bases`)."""
+    entry = entry_of(atlas, crop["id"])
+    base = atlas.execute("SELECT g.text FROM form_bases b JOIN graphemes g ON g.id=b.char WHERE b.crop=?", (crop["id"],)).fetchone()
+    character, family = to or (base[0] if base else crop["character"], crop["family_text"])
+    return (text, crop["document"], character, family, None if to else crop["visual_key"], crop["production_key"],
+            crop["style_key"], entry.get("label"), *entry["record_place"])
 
 
 def styled(atlas, cid):
@@ -111,16 +134,17 @@ def styled(atlas, cid):
 
 
 def units(relabels, mirror, atlas):
-    """The relabelled `units` rows, each crop's new character and family by its number, and the crops left out."""
-    rows, moved, left = [], {}, {}
+    """The relabelled `units` and `corpus_units` rows, each crop's new character and family by its number, and the
+    crops left out."""
+    rows, corpus, moved, left = [], [], {}, {}
     for item in relabels:
         text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
                            (other,)).fetchone()
-        if not crop or crop["kind"] != 0:
-            left[text] = "not a collected crop on the site"
+        if not crop or crop["kind"] not in (0, 1):
+            left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
         elif expected == other:
@@ -129,14 +153,19 @@ def units(relabels, mirror, atlas):
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
-        elif script_of(other) not in CATEGORIES:
-            left[text] = f"{other} is neither Han nor kana"
+        elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
+            left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
         elif styled(atlas, crop["id"]):
             left[text] = "has a reviewer's style"
+        elif crop["kind"] == 1 and crop["logical"]:
+            left[text] = "a corpus glyph a review has touched"
+        elif crop["kind"] == 1:
+            corpus.append(corpus_row(atlas, text, crop, tuple(to)))
+            moved[crop["id"]] = tuple(to)
         else:
             rows.append(unit(atlas, text, crop, tuple(to)))
             moved[crop["id"]] = tuple(to)
-    return rows, moved, left
+    return rows, corpus, moved, left
 
 
 def ngrams(moved, mirror, atlas, runs):
@@ -190,6 +219,50 @@ def ngrams(moved, mirror, atlas, runs):
     return out, [(name(first), first) for first in firsts if first not in moved]
 
 
+# The halves of a くの字点 written as two characters: an upper half (〳, or 〴 voiced) and the lower half both share.
+UPPER, LOWER = frozenset("〳〴"), "〵"
+
+
+def over_halves(listed, moved, was, mirror, atlas, runs):
+    """`listed` with the runs about each くの字点 whose two halves are two moved crops read as one mark, the lower
+    half passed over as `ngrams.adjacent_ngrams` indexes them, and those lower halves, which start no run."""
+    def name(cid):
+        return cid and mirror.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()[0]
+
+    def filed(cid):
+        if cid in moved:
+            return moved[cid]
+        return atlas.execute("SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char "
+                             "JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
+    added, gone, runless = [], set(), []
+    for lower in sorted(c for c in moved if was.get(c) == LOWER):
+        pair = runs.execute("SELECT * FROM runs WHERE size=2 AND second=?", (lower,)).fetchone()
+        if not pair or was.get(pair["first"]) not in UPPER:
+            continue
+        upper = pair["first"]
+        before = runs.execute("SELECT first FROM runs WHERE size=2 AND second=?", (upper,)).fetchone()
+        after = runs.execute("SELECT second, third FROM runs WHERE first=? ORDER BY size DESC LIMIT 1", (lower,)).fetchone()
+        (book,) = atlas.execute("SELECT key FROM books WHERE id=?", (pair["book"],)).fetchone()
+        line = [before and before[0], upper, *(after or (None, None))]
+        for start in (0, 1):
+            if line[start] is None:
+                continue
+            gone.add(name(line[start]))
+            starts = len(added)
+            for size in (2, 3):
+                members = line[start:start + size]
+                if None in members or len(members) < size or not all(chars := [filed(c) for c in members]):
+                    break
+                added.append((size, "".join(c[1] for c in chars), "".join(c[0] for c in chars), pair["hand"],
+                              *[name(c) for c in members], *([None] * (3 - size)), book, 1))
+            if len(added) == starts:
+                # An upper half that ends its line starts no run once its lower half is passed over.
+                runless.append(name(line[start]))
+        gone.add(name(lower))
+        runless.append(name(lower))
+    return [r for r in listed if r[4] not in gone] + added, runless
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("relabels", type=Path)
@@ -200,16 +273,19 @@ def main():
     mirror, atlas, runs = (sqlite3.connect(f"file:{OUT / name}?mode=ro", uri=True)
                            for name in ("mirror.sqlite", "atlas.sqlite", "atlas-runs.sqlite"))
     atlas.row_factory = runs.row_factory = sqlite3.Row
-    rows, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
+    rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
     listed, starts = ngrams(moved, mirror, atlas, runs)
+    was = {found[0]: item["label"] for item in json.loads(args.relabels.read_text(encoding="utf-8"))
+           if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
+    listed, runless = over_halves(listed, moved, was, mirror, atlas, runs)
     # A crop in a reviewer's style is listed nowhere, so the runs it starts keep their text until an export publishes them.
     late = {text for text, first in starts if styled(atlas, first)}
     listed = [r for r in listed if r[4] not in late]
-    # A corpus glyph's record is its corpus's, so its runs wait for that corpus.
-    kept = [unit(atlas, text, crop) for text, first in starts
-            if text not in late and (crop := crop_of(atlas, first)) and crop["kind"] == 0]
+    starting = [(text, crop) for text, first in starts if text not in late and (crop := crop_of(atlas, first))]
+    kept = [unit(atlas, text, crop) for text, crop in starting if crop["kind"] == 0]
+    corpus += [corpus_row(atlas, text, crop) for text, crop in starting if crop["kind"] == 1]
     based = []
-    for text in [r[0] for r in rows + kept]:
+    for text in [r[0] for r in rows + kept + corpus]:
         crop = crop_of(atlas, mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()[0])
         based.append((text, crop["revision"], crop["page_rev"]))
     db = sqlite3.connect(args.output)
@@ -218,9 +294,15 @@ def main():
     db.executemany(f"INSERT INTO based_on VALUES({','.join('?' * len(BASED))})", based)
     db.execute(f"CREATE TABLE unit_ngrams({','.join(RUNS)})")
     db.executemany(f"INSERT INTO units VALUES({','.join('?' * len(COLUMNS))})", rows + kept)
+    if corpus:
+        db.execute(f"CREATE TABLE corpus_units({','.join(CORPUS)})")
+        db.executemany(f"INSERT INTO corpus_units VALUES({','.join('?' * len(CORPUS))})", corpus)
     db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", listed)
+    if runless:
+        db.execute("CREATE TABLE runless(id)")
+        db.executemany("INSERT INTO runless VALUES(?)", [(t,) for t in runless])
     db.commit()
-    print(f"{len(rows)} crops relabelled, {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
+    print(f"{len(moved)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs, {len(runless)} halves of a くの字点 that start no run -> {args.output}", flush=True)
     for text in sorted(late):
         print(f"runs left as they are: {text} starts them and has a reviewer's style", flush=True)
     for text, why in sorted(left.items()):

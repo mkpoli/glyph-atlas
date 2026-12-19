@@ -4,7 +4,7 @@
     python3 publish.py [<catalogue.sqlite>] --replacements [--dry-run]
 
 The catalogue is what export_cloudflare.py / export_cloudflare_corpus.py write: `units`, and when
-present `corpus_units`, `media`, `unit_ngrams`, `pages`, `document_dating`, `unit_redirects`, `based_on`. A `media` table also adds its
+present `corpus_units`, `media`, `unit_ngrams`, `runless`, `pages`, `document_dating`, `unit_redirects`, `based_on`. A `media` table also adds its
 images to the image key map (`media_map.py`).
 
 - Ids come from out/mirror.sqlite. A new text id gets a page and slot once; the allocation and a
@@ -2284,6 +2284,8 @@ def main():
         claimed = take_moves(m.runs)
         heads = claimed_heads(m.atlas, recut_ids)
         claimed |= set(heads)
+    # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
+    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if "runless" in tables else set()
     if (crop_ids and "unit_ngrams" in tables) or retired:
         want, missing = {}, 0
         if "unit_ngrams" in tables:
@@ -2309,7 +2311,7 @@ def main():
             sys.exit(f"{missing} runs name crops with no id; nothing published")
         # A crop's runs are replaced only when the catalogue lists runs for it: an incomplete table
         # must not read as "this crop has no runs".
-        firsts = sorted({k[4] for k in want} | retired)
+        firsts = sorted({k[4] for k in want} | retired | runless)
         have = {}
         for i in range(0, len(firsts), 500):
             chunk = firsts[i:i + 500]
@@ -2401,7 +2403,7 @@ def main():
                     scope["shards"].add((size, ord(graphemes[0])))
     # Runs this catalogue cannot rebuild: a relabelled crop that is the second or third of a run
     # anchored on a crop outside the catalogue keeps that run's old text until its first is published.
-    rebuilt = {k[4] for k in m.runs_seen}
+    rebuilt = {k[4] for k in m.runs_seen} | runless
     behind = []
     for i in range(0, len(m.relabelled), 500):
         chunk = m.relabelled[i:i + 500]
