@@ -51,6 +51,7 @@ import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
+import { unknownCounts, unknownListing } from './routes/unknown';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -315,6 +316,8 @@ const routes = {
       // A round leaves out what its reviewer skipped lately, so it reads who is asking.
       if(path==='/atlas'){const timing=new Timing();const body=await browse.catalogue(env,ctx,url,q.get('purpose')==='review'?(await viewer(env,request))?.id??null:null,timing);
         return json(body,200,{'server-timing':timing.header()})}
+      if(path==='/atlas/unknown/counts')return json(await unknownCounts(env));
+      if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}

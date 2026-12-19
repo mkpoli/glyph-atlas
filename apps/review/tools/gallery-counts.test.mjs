@@ -33,6 +33,18 @@ describe('a save', () => {
     // A tile states no claim, so confirming a claimed crop from one is no change.
     expect(countsMoved(tile, savedTile(tile, { ...record, state: 'checked' }))).toBe(null)
   })
+  it('moves them when an unknown grapheme, structure or form state changes', () => {
+    const tile = { id: 'a', label: '仮', state: 'pending' }
+    const unknownGrapheme = { ...tile, grapheme_claim: { status: 'asserted', values: [{ state: 'unresolved' }] } }
+    const structureOnly = { ...tile, structure: { status: 'asserted', values: [{ structure: 'st:x', label: '⿰口口' }] } }
+    const formUnknown = { ...tile, form: { status: 'asserted', values: [{ state: 'unresolved' }] } }
+    expect(countsMoved(tile, unknownGrapheme)).toBe('totals')
+    expect(countsMoved(unknownGrapheme, { ...unknownGrapheme, grapheme_claim: null })).toBe('totals')
+    expect(countsMoved(tile, structureOnly)).toBe('totals')
+    expect(countsMoved(structureOnly, { ...structureOnly, structure: null })).toBe('totals')
+    expect(countsMoved(tile, formUnknown)).toBe('totals')
+    expect(countsMoved(formUnknown, { ...formUnknown, form: { status: 'asserted', values: [{ form: 'fm:y', text: '仮' }] } })).toBe('totals')
+  })
   it('and its undo move them, the tile back as it was naming no character of its own', () => {
     const tile = { id: 'a', label: '仮', state: 'pending' }, corrected = { ...tile, label: '仮', written_character: '假', state: 'checked' }
     expect(countsMoved(tile, corrected)).toBe('totals')
