@@ -189,9 +189,10 @@ The exporters number their packs (`pack-10001.bin`, `corpus-0001.bin`), names th
 already holds for earlier publications. Before a catalogue's packs go up, `address_packs.py
 <catalogue.sqlite>` (count only with `--dry-run`) moves each pack its `media` and `corpus_units` rows
 name to `packs/<SHA-256>.bin` beside it and points the rows there, in one transaction recorded in
-`addressed` before any file moves, so a stopped run finishes on the next. Then
-`rclone copy <export>/packs r2:glyph-atlas/packs --immutable` uploads them, and `publish.py` names them.
-An export resumed later reads its packs, so `packs/` stays beside it.
+`addressed` before any file moves, so a stopped run finishes on the next. `publish.py` uploads only the
+packs it serves an image or a new or moved record from. A pack holding only images the map already serves from
+another pack stays local, and the dry run counts those. An export resumed later reads its packs, so
+`packs/` stays beside it.
 
 One publish runs at a time. The first build's bundles went to R2 with
 `rclone copy out/pages r2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
@@ -237,11 +238,7 @@ The two catalogues publish independently.
 
 For a historical numbered pack such as `corpus-0001.bin`, include `pack_sha256` in each binding
 using the lowercase SHA-256 of the entire original published pack. New packs already have
-content addresses. Skip `address_packs.py` and upload the new packs before publishing archive records.
-
-```sh
-rclone copy planned/packs r2:glyph-atlas/packs --immutable
-```
+content addresses, so skip `address_packs.py`; the publication uploads them.
 
 Refresh derived page indexes after both publications. A later full export should carry the same roles.
 
@@ -351,7 +348,7 @@ local copies under `out/media/`. An existing key keeps its published location. B
 `media_map.py` check the sizes of the content-addressed image packs in R2 against the byte ranges
 needed for crops, contexts, page photographs and unsent shards. Dry runs skip this listing. A new key in a numbered pack
 stops the run (`pack_names.py`) because the bucket's numbered packs belong to earlier publications.
-A publish also stops when a new corpus glyph has its record in such a pack. Changed shards are listed in `out/media/unsent` until they are uploaded, so an interrupted
+A publish also stops when a new or moved corpus glyph has its record in such a pack. Changed shards are listed in `out/media/unsent` until they are uploaded, so an interrupted
 run's shards go with the next. A publish whose catalogue has a `media` table adds its images the same
 way and uploads them before its bundles. The first map comes from the live `media` table:
 5,271,887 images in 4,096 shards, 354 MB.

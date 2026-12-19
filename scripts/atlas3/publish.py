@@ -43,9 +43,9 @@ images to the image key map (`media_map.py`).
   dry run counts the crop rows, index entries and tally cells it writes (`styles.json`), and the send
   needs `--approve-styles` naming that count of crops.
 - A catalogue's `record_places` (id, object, offset, size, and the place it replaces), as `record_credits.py` or
-  `pack_corpus_images.py` writes it, points each named corpus glyph at its record in that pack, which is in the
-  bucket before the publish (with an optional `media` table for newly packed images). Only the bundles, their
-  pages' revisions, and any added media shards change.
+  `pack_corpus_images.py` writes it, points each named corpus glyph at its record in that pack, which sits beside
+  the catalogue for the publish to verify and upload (with an optional `media` table for newly packed images).
+  Only the bundles, their pages' revisions, and any added media shards change.
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
@@ -222,6 +222,9 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
             # An unchanged corpus_units pointer keeps its already-published record; new or moved records must be verified.
             if table == "corpus_units" and published_place(row_id) == [obj, offset, size]:
                 continue
+            if not addressed(obj):
+                sys.exit(f"{row_id}'s record moves to {obj}, a numbered pack the bucket may hold with other bytes; "
+                         "name the catalogue's packs by their content first (address_packs.py); nothing published")
             by_pack[obj].append((row_id, offset, size))
         for obj, entries in by_pack.items():
             pack_path = (catalogue_dir / obj) if catalogue_dir is not None else None
@@ -230,6 +233,8 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
                 continue
             with pack_path.open("rb") as pack:
                 for row_id, offset, size in entries:
+                    # A new or moved record is served from its pack, so the pack goes up with the publication.
+                    media_map.require_range(ends, obj, offset, size)
                     pack.seek(offset)
                     record = json.loads(pack.read(size))
                     if record.get("proxyable") is False:
@@ -731,25 +736,60 @@ def send(database, file, stamp):
     return applied(database, stamp)
 
 
-def verify_media_packs(ends):
-    """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue."""
-    ends = ends.copy()
-    media_map.queued_ranges(ends)
-    if not ends:
-        return
+def r2_pack_lengths():
+    """The length of each pack R2 holds under `packs/`, from one listing."""
     listing = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
                               "--format", "ps", "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
     if listing.returncode:
         sys.exit(f"cannot verify image packs in R2: {listing.stderr.strip() or 'rclone lsf failed'}")
-    missing = set(ends)
+    lengths = {}
     for line in listing.stdout.splitlines():
         name, _, size = line.rpartition(" ")
-        obj = f"packs/{name}"
-        if obj in ends and size.isdecimal() and int(size) >= ends[obj]:
-            missing.discard(obj)
+        if size.isdecimal():
+            lengths[f"packs/{name}"] = int(size)
+    return lengths
+
+
+def verify_media_packs(ends, held=None):
+    """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue;
+    `held` is one already taken."""
+    ends = ends.copy()
+    media_map.queued_ranges(ends)
+    if not ends:
+        return
+    held = r2_pack_lengths() if held is None else held
+    missing = {obj for obj, end in ends.items() if held.get(obj, -1) < end}
     if missing:
         sys.exit(f"{len(missing)} image packs missing or too short in R2, for example {', '.join(sorted(missing)[:5])}. "
-                 "Upload the complete packs before publishing.")
+                 "Upload the complete packs first, or keep them beside the catalogue for the publish to send.")
+
+
+def unused_catalogue_packs(ends, catalogue_dir):
+    """The packs beside a catalogue that the publication reads nothing from: copies of images the map
+    already serves from their first pack, and records that stay where they were published."""
+    folder = catalogue_dir / "packs" if catalogue_dir is not None else None
+    if folder is None or not folder.is_dir():
+        return []
+    return sorted(p for p in folder.glob("*.bin") if f"packs/{p.name}" not in ends)
+
+
+def send_catalogue_packs(ends, catalogue_dir):
+    """Upload the packs beside a catalogue that the publication serves from and R2 lacks, and no other:
+    an unused pack would sit in the bucket with nothing pointing at it. Returns R2's pack lengths after."""
+    if not ends:
+        return {}
+    held = r2_pack_lengths()
+    beside = {obj: end for obj, end in ends.items() if catalogue_dir is not None and (catalogue_dir / obj).is_file()}
+    todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
+    if not todo:
+        return held
+    names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
+    done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
+                           "--immutable", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
+    if done.returncode:
+        sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
+    print(f"sent {len(todo)} packs the publication serves from", flush=True)
+    return {**held, **{obj: (catalogue_dir / obj).stat().st_size for obj in todo}}
 
 
 def upload(files, prefix=BUNDLE_PREFIX):
@@ -1724,8 +1764,11 @@ def main():
         sys.exit("a withdrawal catalogue (withdraw.py) holds withdrawn units alone and is published without "
                  "--replacements; nothing published")
     pack_ends = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
-    if not dry:
-        verify_media_packs(pack_ends)
+    # Changed shards from an interrupted command go with this send, so their packs go up with it.
+    media_map.queued_ranges(pack_ends)
+    if unused := unused_catalogue_packs(pack_ends, catalogue.parent if catalogue else None):
+        print(f"Unused packs beside the catalogue: {len(unused)} ({sum(p.stat().st_size for p in unused) / 1e9:.2f} GB); "
+              "they hold nothing this publication reads and stay local", flush=True)
     # A live crop with another box or image on its own page is re-cut: it keeps its id and its cut
     # moves on, so claims and reviews made on the old cut stay with it.
     recut = set()
@@ -2582,6 +2625,12 @@ def main():
         mark(run, "styles not approved")
         sys.exit(f"{styled_crops} crops would change style; nothing sent. Send with --approve-styles {styled_crops} once the "
                  "owner has approved the dry run's figures")
+    try:
+        verify_media_packs(pack_ends, send_catalogue_packs(pack_ends, catalogue.parent if catalogue else None))
+    except SystemExit:
+        m.ids.rollback()
+        mark(run, "packs missing")
+        raise
     m.runs.execute(ANSWERS_OWED)
     owed = m.runs.execute("SELECT 1 FROM answers_owed LIMIT 1").fetchone()
     if not atlas_parts and not runs_parts and not voted and not withdraw_refused and not pending() and not owed:

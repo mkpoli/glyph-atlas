@@ -2,7 +2,6 @@
 
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/pack_corpus_images.py <folder> --books hng: --list
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/pack_corpus_images.py <folder> --books hng: --packs <dir>
-    rclone copy <folder>/packs r2:glyph-atlas/packs --immutable
     python3 scripts/atlas3/publish.py <folder>/records.sqlite --dry-run
     python3 scripts/atlas3/publish.py <folder>/records.sqlite
 
