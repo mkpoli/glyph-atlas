@@ -66,7 +66,7 @@
   {@const char = charOf(form)}
   {@const shortcut = place.get(char) < KEYS.length ? KEYS[place.get(char)] : undefined}
   {@const cardInfo = card?.(form) ?? null}
-  <button type="button" class="form-chip" class:chosen={chosen === char} class:confirmed={confirmed && current === char && chosen == null} class:current={current === char && chosen == null} class:linked={linked === char} {disabled}
+  <button type="button" class="form-chip" data-form={char} class:chosen={chosen === char} class:confirmed={confirmed && current === char && chosen == null} class:current={current === char && chosen == null} class:linked={linked === char} {disabled}
     aria-pressed={chosen === char || (current === char && chosen == null)} aria-keyshortcuts={shortcut} onclick={() => pick(char)}
     title={title(char)} aria-label={title(char)}
     {@attach cardInfo ? idsCard(cardInfo.text, cardInfo) : idsCard('')}>
