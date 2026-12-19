@@ -48,6 +48,23 @@ export function listDerivedForms(char) {
   }
   return derivedCards.get(char)
 }
+const grids = new Map()
+/** The UCV grid of `char` (曾 曽, 會 㑹), read when the form picker opens: `{ ucv, rows, cols, cells }`,
+ *  each cell `{ row, col, forms }` and a form `{ text, kind, mj }`, its figures' font loaded first; null
+ *  for a character with none. A failed read answers null and is asked again next time. */
+export function listGrid(char) {
+  if (!char || !HAN.test(char)) return Promise.resolve(null)
+  if (!grids.has(char)) {
+    const read = readIds(char).then(async found => {
+      const grid = found?.grid ?? null
+      const bases = new Set((grid?.cells ?? []).flatMap(cell => cell.forms.filter(form => form.kind === 'figure').map(form => form.text)))
+      await Promise.all([...bases].map(text => drawFigure(text).catch(() => null)))
+      return grid
+    })
+    grids.set(char, read.catch(() => { grids.delete(char); return null }))
+  }
+  return grids.get(char)
+}
 /** A save claimed `values` on `crop`, or took them back: the form it had then may be no one's now. */
 export const formSaved = (crop, ...values) => formClaimed(...values, ...formNames(crop.form))
 /**

@@ -26,7 +26,7 @@
   import LazyIdsComposer from './LazyIdsComposer.svelte'
   import CopyValue from './CopyValue.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
-  import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, formOf } from '../lib/cropForms.js'
+  import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, listGrid, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
   import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
@@ -50,7 +50,15 @@
   let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null), idsButton = $state(null)
-  let pickerDerived = $state({ char: '', items: [] })
+  let pickerDerived = $state({ char: '', items: [] }), pickerGrid = $state({ char: '', grid: null })
+  // A character holding 曾 or 會 is offered its UCV grid, read once the picker opens.
+  $effect(() => {
+    if (!picking || !asked || pickerGrid.char === asked) return
+    const target = asked
+    listGrid(target).then(grid => { if (asked === target) pickerGrid = { char: target, grid } })
+  })
+  const grid = $derived(pickerGrid.char === asked ? pickerGrid.grid : null)
+  const cellOf = (row, col) => grid?.cells.find(cell => cell.row === row && cell.col === col)?.forms ?? []
   $effect(() => {
     if (!picking || whole || !asked || pickerDerived.char === asked) return
     const target = asked
@@ -126,7 +134,7 @@
   $effect(() => {
     const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
     attempt
-    added = []; picking = false; pickerDerived = { char: '', items: [] }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false
+    added = []; picking = false; pickerDerived = { char: '', items: [] }; pickerGrid = { char: '', grid: null }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()
@@ -384,6 +392,29 @@
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>
       <CharacterSearch compact codePoints autofocus bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
+      {#if grid && !q}
+        <div class="form-section">
+          <span class="form-section-title">UCV {grid.ucv}</span>
+          <div class="ucv-grid" role="group" aria-label={`UCV ${grid.ucv}`} style:--cols={grid.cols.length}>
+            <span></span>
+            {#each grid.cols as col (col)}<span class="ucv-col" lang="zh-Hant">{col}</span>{/each}
+            {#each grid.rows as row (row)}
+              <span class="ucv-row" lang="zh-Hant">{row}</span>
+              {#each grid.cols as col (col)}
+                <div class="ucv-cell">
+                  {#each cellOf(row, col) as form (form.text)}
+                    {@const selected = form.text === (typeof chosen === 'string' ? chosen : current)}
+                    <button type="button" class="form-option" class:chosen={selected} aria-pressed={selected} {disabled} title={`${form.text}\nUCV ${grid.ucv} · ${row} · ${col}${form.mj ? ` · ${form.mj}` : ''}`}
+                      onclick={() => add({ char: form.text, code_point: null, script: 'han', lang: '' })}>
+                      <FormText text={form.text} script="han" />{#if form.mj}<small>{form.mj}</small>{/if}
+                    </button>
+                  {/each}
+                </div>
+              {/each}
+            {/each}
+          </div>
+        </div>
+      {/if}
       {#each sections as [key, title, items] (key)}
         <div class="form-section">
           <span class="form-section-title">{title}</span>
@@ -494,6 +525,12 @@
   .form-option.form-structure{font-family:var(--char-font);font-size:15px;border-style:dashed}
   .form-section{display:flex;flex-direction:column;gap:6px}
   .form-section-title{font-size:11px;color:var(--muted)}
+  .ucv-grid{display:grid;grid-template-columns:auto repeat(var(--cols),minmax(0,1fr));gap:4px 6px;align-items:stretch}
+  .ucv-col{font-family:var(--char-font);font-size:15px;color:var(--muted);text-align:center;padding-bottom:2px;border-bottom:1px solid var(--line)}
+  .ucv-row{font-family:var(--char-font);font-size:13px;color:var(--muted);align-self:center;white-space:nowrap;padding-right:2px}
+  .ucv-cell{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start;min-height:44px;padding:3px;border:1px dashed var(--line);border-radius:6px}
+  .ucv-cell .form-option{font-size:19px;padding:3px 7px}
+  .ucv-cell .form-option.chosen{border-color:var(--accent);background:var(--accent-light)}
   .form-options{display:flex;flex-wrap:wrap;gap:6px}
   .form-option{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;padding:5px 9px;font-size:21px;line-height:1.2;
     font-family:var(--char-font)}
