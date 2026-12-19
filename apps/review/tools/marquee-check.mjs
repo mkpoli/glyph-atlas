@@ -41,10 +41,23 @@ try {
     return after
   }
 
-  // The first drag after the page arrives, from the background left of the first row, while more crops may still load.
+  // The first drag after the page arrives, from the background left of the first row: never page text, even while the
+  // first page is still settling, and crops once it has.
   let at = await open()
+  const early = await drag('early', { x: Math.max(4, at.grid.left - 20), y: at.tile.top + 10 }, { x: at.tile.right + 60, y: at.tile.bottom + 40 })
+  assert(!early.text, `a drag from beside the grid never selects text: ${JSON.stringify(early)}`)
+  at = await open()
+  await browser.waitFor(`document.querySelector('.glyph-grid')?.getAttribute('aria-busy') === 'false'`)
   const gutter = await drag('gutter', { x: Math.max(4, at.grid.left - 20), y: at.tile.top + 10 }, { x: at.tile.right + 60, y: at.tile.bottom + 40 })
   assert(gutter.chosen > 0 && !gutter.text, `a drag from beside the grid selects crops, not text: ${JSON.stringify(gutter)}`)
+
+  // A press on the page's scrollbar scrolls and starts no marquee.
+  const width = await browser.evaluate(`document.documentElement.clientWidth`)
+  console.log('scrollbar case', width < 1280 ? 'ran' : 'skipped (overlay scrollbar)')
+  if (width < 1280) {
+    const bar = await drag('scrollbar', { x: 1278, y: at.tile.top + 20 }, { x: 1278, y: at.tile.top + 120 })
+    assert(bar.chosen === 0, `a press on the scrollbar selects no crops: ${JSON.stringify(bar)}`)
+  }
 
   at = await open()
   const gap = await drag('gap', { x: at.tile.right + 0.5, y: at.tile.top + 10 }, { x: at.tile.right + 300, y: at.tile.bottom + 40 })
@@ -55,8 +68,8 @@ try {
   assert(tile.chosen > 0 && !tile.text && tile.focused, `a drag from a tile out of select mode draws a marquee and keeps the tile focused: ${JSON.stringify(tile)}`)
 
   at = await open()
-  const bar = await drag('toolbar', { x: at.bar.left + 2, y: (at.bar.top + at.bar.bottom) / 2 }, { x: at.bar.left + 400, y: (at.bar.top + at.bar.bottom) / 2 + 2 })
-  assert(bar.chosen === 0, `a drag over the toolbar selects no crops: ${JSON.stringify(bar)}`)
+  const toolbar = await drag('toolbar', { x: at.bar.left + 2, y: (at.bar.top + at.bar.bottom) / 2 }, { x: at.bar.left + 400, y: (at.bar.top + at.bar.bottom) / 2 + 2 })
+  assert(toolbar.chosen === 0, `a drag over the toolbar selects no crops: ${JSON.stringify(toolbar)}`)
 
   console.log('marquee-check passed')
 } finally {

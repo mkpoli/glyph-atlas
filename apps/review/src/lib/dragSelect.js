@@ -145,8 +145,12 @@ export function dragSelect(node, getOptions) {
         started: false,
       }
     } else {
-      if (!opt.canMarquee?.()) return
       if (!tile && target.closest(IGNORE_EMPTY)) return
+      if (!opt.canMarquee?.()) {
+        // The grid's background never starts a text selection, even while the marquee is held back.
+        if (!tile) e.preventDefault()
+        return
+      }
       active = {
         pointerId: e.pointerId,
         mode: 'marquee',
@@ -177,6 +181,8 @@ export function dragSelect(node, getOptions) {
   function onGutterDown(e) {
     const target = e.target
     if (!(target instanceof Element) || target === node || !target.contains(node)) return
+    const root = document.documentElement
+    if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) return
     const box = node.getBoundingClientRect()
     if (e.clientY < box.top || e.clientY > box.bottom) return
     onPointerDown(e)
