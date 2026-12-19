@@ -153,21 +153,11 @@
     void Promise.all(workers)
   })
 
-  // The crop's 字種 now: its grapheme code points, which the build compares; `char` may be the written form.
-  function labelOf(live) {
-    const code = live?.grapheme
-    if (typeof code === 'string' && /^(U\+[0-9A-F]{4,6}\s*)+$/i.test(code)) {
-      return code.trim().split(/\s+/).map(u => String.fromCodePoint(parseInt(u.slice(2), 16))).join('')
-    }
-    return live?.char ?? ''
-  }
-
   // `expected` is the headword the build compared; a crop relabelled since then shows its label now.
   function liveCropView(pid, fallbackImg, expected = '') {
     const live = pid ? liveCrops[pid] : null
     const checked = live?.state === 'checked'
-    const now = labelOf(live)
-    const relabel = expected && now && now !== expected ? now : ''
+    const relabel = expected && live?.char && live.char !== expected ? live.char : ''
     if (live?.revision > 0 && live.context_image && live.context_box && live.box) {
       const c = live.context_box
       const b = live.box
