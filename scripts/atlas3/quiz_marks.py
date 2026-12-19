@@ -17,6 +17,8 @@ crop named by its integer id (`migrations-atlas/0003_history.sql`, `0022_agreed.
   but for one whose cut the local copy holds differently.
 - `--forms`: the same file; its `flagged` crops become suspects of basis `form`, each reading as the
   character its neighbours carry. A crop cut again since, or one the classifier marks, is left out.
+- `--cuts`: the marks file of `atlas review cut-suspects`; each mark becomes a suspect of basis `cut`,
+  with the box and cut it was judged on. A crop cut again since, or one another doubt holds, is left out.
 
 Each set of marks given is replaced whole; one not given is left as it is: the classifier's suspects
 and the neighbours' are two sets in one table. Every text id resolves through
@@ -49,7 +51,8 @@ SUSPECT = ("crop", "p", "reads_as", "label", "box", "basis")
 TABLES = {"suspects": ("suspects", SUSPECT, ("crop",), "basis IS NULL"),
           "shapes": ("shapes", ("crop", "shape_order"), ("crop",), None),
           "agreed": ("agreed", ("crop", "label"), ("crop",), None),
-          "forms": ("suspects", SUSPECT, ("crop",), "basis = 'form'")}
+          "forms": ("suspects", SUSPECT, ("crop",), "basis = 'form'"),
+          "cuts": ("suspects", SUSPECT, ("crop",), "basis = 'cut'")}
 RUNS = OUT / "quiz-marks"
 
 
@@ -107,6 +110,26 @@ def forms(path):
                 or not isinstance(cut, int) or isinstance(cut, bool) or cut < 0):
             sys.exit(f"{path}: {identity}: a flagged crop names its label, another form and the cut it was judged under")
     return {identity: (0.0, mark["form"], mark["label"], None, "form", mark["cut"]) for identity, mark in marks.items()}
+
+
+def cut_marks(path):
+    """Each doubtful cut's mark and the cut it was judged on, from a quiz-cuts.json: its probability of
+    a bad cut, its label, box and cut."""
+    marks = json.loads(Path(path).read_text())["suspects"]
+    out = {}
+    for identity, mark in marks.items():
+        p, reads, label, box, cut = (mark.get(k) for k in ("p", "reads_as", "label", "box", "cut"))
+        if not isinstance(p, (int, float)) or isinstance(p, bool) or not math.isfinite(p) or not 0 <= p <= 1:
+            sys.exit(f"{path}: {identity}: a cut suspect's probability must be a number from 0 to 1")
+        if reads is not None or not isinstance(label, str) or not label:
+            sys.exit(f"{path}: {identity}: a cut suspect names its label and reads as no character")
+        if not (isinstance(cut, int) and not isinstance(cut, bool) and cut >= 0):
+            sys.exit(f"{path}: {identity}: a cut suspect names the cut it was judged on")
+        if not (isinstance(box, dict) and sorted(box) == ["h", "w", "x", "y"]
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in box.values())):
+            sys.exit(f"{path}: {identity}: box must be x, y, w and h")
+        out[identity] = (p, None, label, json.dumps(box, sort_keys=True), "cut", cut)
+    return out
 
 
 def by_crop(marks, ids, table, left):
@@ -187,10 +210,11 @@ def main():
     parser.add_argument("--shapes", type=Path, help="the published dataset's quiz-shapes.json")
     parser.add_argument("--agreed", type=Path, help="agreed-marks.json of `atlas review agreed-marks`")
     parser.add_argument("--forms", type=Path, help="agreed-marks.json, for its flagged crops")
+    parser.add_argument("--cuts", type=Path, help="quiz-cuts.json of `atlas review cut-suspects`")
     parser.add_argument("--send", action="store_true", help="load the parts into glyph-atlas-v3")
     args = parser.parse_args()
-    if not args.suspects and not args.shapes and not args.agreed and not args.forms:
-        parser.error("name --suspects, --shapes, --agreed or --forms")
+    if not args.suspects and not args.shapes and not args.agreed and not args.forms and not args.cuts:
+        parser.error("name --suspects, --shapes, --agreed, --forms or --cuts")
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115 -- held until the process exits
     fcntl.flock(lock, fcntl.LOCK_EX)
     mirror = sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)
@@ -205,7 +229,7 @@ def main():
             sys.exit(f"glyph-atlas-v3 was not loaded from build {build}; the local copy does not describe it")
     if args.agreed and not has(atlas, "agreed"):
         sys.exit("the local copy has no agreed table; apply migrations-atlas/0022_agreed.sql to it and to glyph-atlas-v3 first")
-    if (args.suspects or args.forms) and "basis" not in {r[1] for r in atlas.execute("PRAGMA table_info(suspects)")}:
+    if (args.suspects or args.forms or args.cuts) and "basis" not in {r[1] for r in atlas.execute("PRAGMA table_info(suspects)")}:
         sys.exit("the local copy's suspects have no basis; apply migrations-atlas/0023_suspect_basis.sql to it and to glyph-atlas-v3 first")
     catch_up(atlas, keep=args.send)
     ids = dict(mirror.execute("SELECT text, id FROM ids"))
@@ -233,6 +257,18 @@ def main():
                 left[f"forms on crops {reason}, left out"] = left.get(f"forms on crops {reason}, left out", 0) + 1
             else:
                 wanted["forms"][crop] = (crop, *mark)
+    if args.cuts:
+        held_cuts = dict(atlas.execute("SELECT id, cut FROM crops WHERE kind = 0"))
+        taken = set(wanted["suspects"]) if args.suspects else {r[0] for r in atlas.execute("SELECT crop FROM suspects WHERE basis IS NULL")}
+        taken |= set(wanted["forms"]) if args.forms else {r[0] for r in atlas.execute("SELECT crop FROM suspects WHERE basis = 'form'")}
+        rows = by_crop(cut_marks(args.cuts), ids, "cuts", left)
+        wanted["cuts"] = {}
+        for crop, (_, *mark, cut) in rows.items():
+            reason = "cut again since" if held_cuts.get(crop) != cut else "another doubt holds it" if crop in taken else None
+            if reason:
+                left[f"cuts on crops {reason}, left out"] = left.get(f"cuts on crops {reason}, left out", 0) + 1
+            else:
+                wanted["cuts"][crop] = (crop, *mark)
     groups, changes = statements(wanted, atlas)
     report = figures(changes, left)
     (OUT / "quiz-marks-report.txt").write_text(report)

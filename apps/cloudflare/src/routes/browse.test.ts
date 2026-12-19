@@ -934,6 +934,22 @@ describe('the browse page', () => {
     expect(shown(3).page_image).toBeUndefined();
   });
 
+  it('holds a cut doubt on the box it was given for, and hides it while a redrawn box waits', async () => {
+    const { env, db, a, crop } = await setup();
+    const box = { x: 0, y: 0, w: 1, h: 1 };
+    db.query("INSERT INTO suspects(crop,p,reads_as,label,box,basis) VALUES(?,0.8,NULL,'は',?,'cut')")
+      .run(crop(a, 0), JSON.stringify(box));
+    const held = (await get(env, '/atlas?character=は&limit=10')).items.find((i: any) => i.id === publicId(crop(a, 0)));
+    expect(held.suspect).toEqual({ p: 0.8, reads_as: null, basis: 'cut' });
+    db.exec(`INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${crop(a, 0)},1,0,1,0,2,2,3,3)`);
+    const redrawn = (await get(env, '/atlas?character=は&limit=10')).items.find((i: any) => i.id === publicId(crop(a, 0)));
+    expect(redrawn.suspect).toBeNull();
+    expect(redrawn.box_pending).toBe(true);
+    // A cut again drops the mark at the table, as a form doubt is dropped.
+    db.exec(`DELETE FROM reviews; UPDATE crops SET cut=1 WHERE id=${crop(a, 0)}`);
+    expect(db.query("SELECT count(*) AS n FROM suspects WHERE crop=?").get(crop(a, 0))).toEqual({ n: 0 });
+  });
+
   it('includes source preview bounds on listing items with pending redrawn boxes only', async () => {
     const { env, db, objects, a, crop } = await setup();
     const pendingId = crop(a, 1);
