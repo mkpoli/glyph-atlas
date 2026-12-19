@@ -383,6 +383,24 @@ and `new-packs.json`. `switch` rewrites each affected bundle once and writes one
 `record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
 pack any shard key or bundle pointer still names.
 
+Corpus records written before their page had a hosted photograph still hold their own context
+cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
+writes those records again without the cutouts (the Worker derives the context from the page photo)
+and names batches of `records.sqlite` (`record_places`) for `publish.py`:
+
+```sh
+python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder> --list
+python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder>
+python3 scripts/atlas3/publish.py <output>/batch-0001/records.sqlite --dry-run
+python3 scripts/atlas3/publish.py <output>/batch-0001/records.sqlite
+python3 scripts/atlas3/reclaim_context_packs.py plan --work <output>/reclaim --apply \
+  --records-dir <records-folder> --dead-keys-file <output>/context-keys.txt
+```
+
+Put the new record packs (from `<output>/batch-NNNN/packs/`) into `<records-folder>/packs/` too: the
+live records name them now, and `plan` and `prune` read every live record. The plan verifies every
+listed key is named by no live bundle or record before it is compacted.
+
 ## Cutover
 
 The site moves to the new layout in one window; the old database stays untouched, so going back is
