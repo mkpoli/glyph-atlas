@@ -461,9 +461,9 @@ describe('a character search', () => {
       // Bare code point without `+`
       expect((await suggest(newEnv, ask('u6ed1', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
       // An encoded character a typed or composed IDS sequence describes leads; the sequence's own card stays
-      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0 }, { char: '⿰氵骨', rank: 0, rare: { code: 'R+0007' } }]);
+      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled_by: '⿰氵骨' }, { char: '⿰氵骨', rank: 0, rare: { code: 'R+0007' } }]);
       expect((await suggest(newEnv, ask('⿰氵⿵冖月', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰氵⿵冖月']);
-      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0 }, { char: '⿰氵骨', rare: { code: 'R+0007' } }]);
+      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled_by: '⿰氵骨' }, { char: '⿰氵骨', rare: { code: 'R+0007' } }]);
       // A character the sequence spells that has no card of its own (磆) leaves the described card
       expect((await suggest(newEnv, ask('⿰石骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰石骨']);
       // Any other IDS sequence keeps the described card first and appends matching encoded characters
