@@ -226,7 +226,7 @@ function localeShards() {
 // The site's typefaces (Atlas Sans and Serif with their figure faces, Sealie) are kept in R2 and served
 // by the Worker under /atlas/fonts/<version>/. A local server has no R2, so it takes them from the
 // deployed site and keeps them on disk, shared by every checkout: a version's files never change.
-// ATLAS_FONTS_ORIGIN names another site, or `none` to leave them unserved.
+// ATLAS_FONTS_ORIGIN names another site, or `none` to pass these paths on as any other API path.
 const FONTS_PATH = /^\/atlas\/fonts\/[0-9a-f]+(?:\/[\w-]+)+\.(woff2|css|json|txt)$/
 const FONT_TYPES = { woff2: 'font/woff2', css: 'text/css; charset=utf-8', json: 'application/json', txt: 'text/plain; charset=utf-8' }
 
@@ -237,13 +237,19 @@ function siteFonts() {
   const load = async path => {
     const file = join(kept, path.slice('/atlas/fonts/'.length))
     if (existsSync(file)) return readFileSync(file)
-    const answer = await fetch(origin + path)
-    if (!answer.ok) return null
+    // Only a 404 means the version lacks the file; any other failure is passed on as one, to be asked again.
+    const answer = await fetch(origin + path, { signal: AbortSignal.timeout(20000) })
+    if (answer.status === 404) return null
+    if (!answer.ok) throw new Error(`${origin}${path} answered ${answer.status}`)
     const bytes = Buffer.from(await answer.arrayBuffer())
-    mkdirSync(dirname(file), { recursive: true })
     const part = `${file}.${process.pid}.part`
-    writeFileSync(part, bytes)
-    renameSync(part, file)
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(part, bytes)
+      renameSync(part, file)
+    } catch {
+      rmSync(part, { force: true })
+    }
     return bytes
   }
   const serve = (request, response, next) => {
