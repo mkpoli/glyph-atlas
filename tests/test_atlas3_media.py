@@ -133,6 +133,33 @@ def test_a_new_corpus_glyph_in_a_numbered_pack_stops_the_publish(layout, monkeyp
     assert remote.uploaded == []
 
 
+def test_a_moved_corpus_glyph_in_a_numbered_pack_stops_the_publish(layout, monkeypatch, tmp_path):  # noqa: F811
+    from test_atlas3_publish import media_url, write_pack
+
+    _root, publish, remote = layout
+    record = {"id": "codh:g1", "label": "が", "proxyable": True, "image": media_url("codh:g1")}
+    columns = ("id", "character", "family", "visual_group", "shuffle", "object", "offset", "size", "production", "named",
+               "style", "document", "label")
+    off, sz = write_pack(tmp_path, C, record)
+    first = tmp_path / "first.sqlite"
+    db = sqlite3.connect(first)
+    db.execute(f"CREATE TABLE corpus_units({','.join(columns)})")
+    db.execute("INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,?,?,?,'printed',0,'unassessed','codh:b',NULL)", (C, off, sz))
+    db.commit()
+    run(publish, monkeypatch, first)
+    remote.uploaded = []
+    off, sz = write_pack(tmp_path, "corpus-0001.bin", record)
+    moved = tmp_path / "moved.sqlite"
+    db = sqlite3.connect(moved)
+    db.execute(f"CREATE TABLE corpus_units({','.join(columns)})")
+    db.execute("INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,'corpus-0001.bin',?,?,'printed',0,'unassessed','codh:b',NULL)",
+               (off, sz))
+    db.commit()
+    with pytest.raises(SystemExit, match="moves to corpus-0001.bin"):
+        run(publish, monkeypatch, moved)
+    assert remote.uploaded == []
+
+
 @pytest.mark.parametrize("listing,status", [("", 0), (f"{N[6:]} 17\n", 0), (f"{N[6:]} 18\n", 1)])
 def test_incomplete_remote_packs_stop_publication(layout, monkeypatch, tmp_path, listing, status):  # noqa: F811
     from test_atlas3_publish import ids, media_url
