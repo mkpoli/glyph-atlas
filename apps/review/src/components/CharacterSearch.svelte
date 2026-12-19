@@ -129,12 +129,19 @@
   const visibleItems = $derived(graphemes ? graphemeRows(items) : items)
   const typedText = $derived(value.trim())
   const pointsOf = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
-  const graphemeText = text => Boolean(text) && !/[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) && !/^\p{M}/u.test(text)
-    && (isSequence(text) ? idsCharacter(text) : [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1)
-  // Made already: a named or attested row whose grapheme is the text or holds it as a form. A description
-  // the service only composes (⿱山敢) has no name and no occurrence.
+  // One character of at most four code points or a well-formed description, as the service files a new
+  // grapheme, written as it is stored: a compatibility ideograph or an unnormalised sequence is the
+  // character it stands for (docs/decisions/0013-finer-forms.md).
+  const graphemeText = text => Boolean(text) && text === text.normalize('NFC') && !/[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) && !/^\p{M}/u.test(text)
+    && (isSequence(text) ? idsCharacter(text) : [...text].length <= 4 && [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1)
+  // Made already: a named or attested row that is the text or holds it as a form, or an encoded character
+  // the typed description spells (⿱山敢 is 𭗐). A description the service only composes has no name and
+  // no occurrence.
   const creatable = $derived(Boolean(oncreate) && Boolean(answer) && !loading && graphemeText(typedText)
-    && !items.some(item => (item.name || item.occurrence_count > 0) && (item.char === typedText || item.grapheme?.char === typedText)))
+    && !items.some(item => item.spelled || (item.name || item.occurrence_count > 0) && (item.char === typedText || item.grapheme?.char === typedText)))
+  // The button is the last option the arrows reach.
+  const optionCount = $derived(visibleItems.length + (creatable ? 1 : 0))
+  function create() { const text = typedText; open = false; oncreate(text) }
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
@@ -208,7 +215,10 @@
       const result = await suggest(asked, limit, searchSignal())
       // The answer only lands if it is still the query on screen.
       if (closed || current !== generation || value !== asked) return
+      // The highlighted row stays the same row when the new page adds rows above it.
+      const was = visibleItems[active], keyOf = item => item && `${item.form_row ? 'form:' : ''}${item.code_point}`
       answer = result; items = result?.items ?? []
+      if (was) active = Math.max(0, visibleItems.findIndex(item => keyOf(item) === keyOf(was)))
     } catch {
       if (!closed && current === generation) failed = true
     } finally {
@@ -265,8 +275,8 @@
       // The first arrow opens a closed list, and the page must not scroll while it does.
       event.preventDefault()
       if (!open) { open = true; if (visibleItems.length && active < 0) active = 0; return }
-      if (!visibleItems.length) return
-      active = (active + (event.key === 'ArrowDown' ? 1 : visibleItems.length - 1)) % visibleItems.length
+      if (!optionCount) return
+      active = (active + (event.key === 'ArrowDown' ? 1 : optionCount - 1) + (active < 0 && event.key === 'ArrowUp' ? 1 : 0)) % optionCount
       return
     }
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -279,6 +289,7 @@
         return
       }
       if (loading) return
+      if (creatable && open && active === visibleItems.length) { event.preventDefault(); create(); return }
       if (row) { event.preventDefault(); choose() }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
@@ -534,12 +545,14 @@
       {:else if answer?.more > 0}
         <p class="candidate-status">{t('search.narrowQuery')}</p>
       {/if}
-      </div>
       {#if creatable}
-        <button type="button" class="candidate-create" onclick={() => { const text = typedText; open = false; oncreate(text) }}>
+        <button type="button" class="candidate-create" id={`${listId}-${visibleItems.length}`} role="option"
+          aria-selected={active === visibleItems.length} class:active={active === visibleItems.length}
+          onpointerenter={() => { active = visibleItems.length }} onclick={create}>
           <span aria-hidden="true">+</span> {t('grapheme.create')} <ReferenceGlyph char={typedText} code_point={pointsOf(typedText)} size="sm" />
         </button>
       {/if}
+      </div>
     </div>
   {/if}
 </div>
@@ -565,7 +578,7 @@
   .candidate-create{position:sticky;bottom:-4px;z-index:1;display:flex;align-items:center;gap:6px;width:calc(100% + 8px);margin:2px -4px -4px;
     padding:10px 14px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--surface);
     font-size:.85rem;color:var(--accent);cursor:pointer;text-align:start}
-  .candidate-create:hover{background:var(--accent-light)}
+  .candidate-create:hover,.candidate-create.active{background:var(--accent-light)}
   .candidate-create:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .candidate-grapheme-head{margin:0;padding:6px 10px 2px;font-size:12px;color:var(--muted)}
 </style>
