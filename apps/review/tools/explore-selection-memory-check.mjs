@@ -62,6 +62,7 @@ try {
   await browser.evaluate(`window.visit('/en/books')`)
   await browser.waitFor(`location.pathname === '/en/books'`)
   await browser.waitFor(`document.querySelector('.books-find') !== null`)
+  await Bun.sleep(200)
   await browser.evaluate('history.back()')
   await browser.waitFor(`location.pathname === '/en'`)
   await browser.waitFor(`!document.querySelector('.books') && document.querySelectorAll('.glyph-grid .glyph-tile').length > 0`)
