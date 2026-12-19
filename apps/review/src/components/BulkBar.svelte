@@ -3,8 +3,9 @@
   // them, the character to give them all or a form written as an ideographic description sequence (not
   // while a pair or trigram is chosen, `runs`: its crops are different characters), the result of the
   // last batch save with its undo, and the crops it could not save, by reason, each of which opens. On a
-  // character's page the forms its card lists (`choices`) are offered as the character to give, unsearched,
-  // with sort (Most crops / By IDS / By structure) and optional grouping by structure.
+  // character's page, for a selection whose crops share a grapheme, and for the character last found in the
+  // search (`onfind`), that card's forms (`choices`) are offered as the character to give, unsearched, with
+  // sort (Most crops / By IDS / By structure) and optional grouping by structure.
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPick from './IdsPick.svelte'
   import IdsLabel from './IdsLabel.svelte'
@@ -24,7 +25,7 @@
 
   let { selecting = false, count = 0, confirmable = count, runs = 0, items = [], choices = [], structures = [], twins = [], cardChar = '',
     target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
-    onconfirm, onapply, onapplyconfirm, onunknown = null, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
+    onconfirm, onapply, onapplyconfirm, onunknown = null, onfind = null, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   const id = $props.id()
   let query = $state('')
   const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
@@ -77,7 +78,7 @@
       <button class="bulk-confirm" class:primary={!hasApply && confirmable > 0} disabled={!canConfirm} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>
       <div class="bulk-assign">
         <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
-          oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
+          oninput={() => { target = ''; onfind?.('') }} onselect={item => { target = item.char; query = item.char; onfind?.(item.char) }} />
         <button class="bulk-apply" class:primary={hasApply && !(isFormTarget && onapplyconfirm && confirmable > 0)} disabled={!canApply} title={runs ? t('bulk.apply.runs') : undefined} onclick={onapply}>
           {#if applyParts}{applyParts[0]}<span class="bulk-apply-char"><FormText text={target} lang="zh" inline card={false} tag={false} /></span>{applyParts[1]}{:else}{applyFallback}{/if}
         </button>
