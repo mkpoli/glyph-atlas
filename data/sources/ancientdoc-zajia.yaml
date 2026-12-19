@@ -1,0 +1,63 @@
+id: ancientdoc-zajia
+corpus: ancientdoc-zajia
+prefix: ad-zjj
+name: AncientDoc古籍語料・雜家類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 杂家类
+genre:
+  - miscellany
+works:
+  同書:
+    short_id: tongshu
+    title: 同書（AncientDoc 哈佛藏刻本）
+    work: 同書
+  徐氏筆精:
+    short_id: xushibijing
+    title: 徐氏筆精（AncientDoc 哈佛藏刻本）
+    work: 徐氏筆精
+  淮南子:
+    short_id: huainanzi
+    title: 淮南子（AncientDoc 哈佛藏刻本）
+    work: 淮南子
+  扉屑集:
+    short_id: feixieji
+    title: 扉屑集（AncientDoc 哈佛藏刻本）
+    work: 扉屑集
+  淸異錄:
+    short_id: qingyilu
+    title: 淸異錄（AncientDoc 哈佛藏刻本）
+    work: 淸異錄
+  聽潮居存葉:
+    short_id: tingchaojucunye
+    title: 聽潮居存葉（AncientDoc 哈佛藏刻本）
+    work: 聽潮居存葉
+  雲谷卧餘:
+    short_id: yunguwoyu
+    title: 雲谷臥餘（AncientDoc 哈佛藏刻本）
+    work: 雲谷臥餘
+  棻堂節錄:
+    short_id: fentangjielu
+    title: 棻堂節錄（AncientDoc 哈佛藏刻本）
+    work: 棻堂節錄
+  昨非庵日纂:
+    short_id: zuofeianrizuan
+    title: 昨非庵日纂（AncientDoc 哈佛藏刻本）
+    work: 昨非庵日纂
+  輟耕錄:
+    short_id: chuogenglu
+    title: 輟耕錄（AncientDoc 哈佛藏刻本）
+    work: 輟耕錄
+notes:
+  - "Category 杂家类 (187 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."
