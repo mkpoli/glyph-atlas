@@ -300,8 +300,13 @@ def glyphs_for(requests: dict[str, dict[str, dict[str, int]]], atlas: Atlas, cac
         import torch
 
         fetched: dict[int, tuple[Any, Any, str]] = {}
+        done = [0]
+        started = time.monotonic()
 
         def one(cid: int) -> None:
+            done[0] += 1
+            if done[0] % 250 == 0:
+                log(f"  {done[0]:,} of {len(missing):,} fetched ({time.monotonic() - started:.0f} s)")
             got = site.glyph_image(cid)
             if got is None or got[2] != wanted[cid]:
                 return
@@ -311,7 +316,7 @@ def glyphs_for(requests: dict[str, dict[str, dict[str, int]]], atlas: Atlas, cac
 
         with ThreadPoolExecutor(max_workers=4) as pool:
             list(pool.map(one, missing))
-        log(f"  {len(fetched):,} fetched")
+        log(f"  {len(fetched):,} usable of {len(missing):,}")
         if fetched:
             device = "cuda" if torch.cuda.is_available() else "cpu"
             model = timm.create_model(MODEL, pretrained=True, num_classes=0).to(device).eval()
