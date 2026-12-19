@@ -6,6 +6,8 @@
   import { untrack } from 'svelte'
   import { t } from '../lib/i18n.svelte.js'
   import { cropPaint, pendingCropWindow } from '../lib/cropPaint.js'
+  import { glyphMenuChar, glyphMenuIds } from '../lib/glyphMenuData.js'
+  import '../lib/glyphMenu.js'
   let { item, src = item.image, cropBox = null, useWindow = true, alt = t('character.glyph.alt', { label: item.label }), class: kind = 'glyph-image', frame = '', eager = false,
     onload = () => {}, onerror = () => {}, ...rest } = $props()
   // What came of each image is kept by its address, so a record given a new image (a crop cut again)
@@ -17,6 +19,8 @@
   const loaded = $derived(came.src === activeSrc), failed = $derived(!win && lostSrc === activeSrc)
   // Its own size once it is here, so the tone's shape is exact even for a record that does not name it.
   const shape = $derived(win ? [win.cut.w, win.cut.h] : loaded ? came.shape : null)
+  const menuChar = $derived(item?.id ? glyphMenuChar(item) : '')
+  const menuIds = $derived(item?.id ? glyphMenuIds(item) : '')
   const arrived = image => {
     if (came.src === image.getAttribute('src')) return
     came = { src: image.getAttribute('src'), shape: image.naturalWidth && image.naturalHeight ? [image.naturalWidth, image.naturalHeight] : null }
@@ -32,6 +36,6 @@
   const settled = image => untrack(() => { if (image.complete) { if (image.naturalWidth) arrived(image); else broke(image) } })
 </script>
 {#if failed}<span class="missing-glyph {kind}" aria-label={t('character.image.unavailable')}>—</span>
-{:else}<span class="crop-paint {kind}" class:crop-recut={Boolean(win)} class:loaded style={[cropPaint(item, shape), frame].filter(Boolean).join(';')}>{#if win}<span class="crop-recut-stage"><span class="crop-recut-frame" style={`--cw:${win.cut.w};--ch:${win.cut.h}`}>{#key activeSrc}<img src={activeSrc} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
+{:else}<span class="crop-paint {kind}" class:crop-recut={Boolean(win)} class:loaded style={[cropPaint(item, shape), frame].filter(Boolean).join(';')} data-crop-id={item?.id ?? undefined} data-glyph={menuChar || undefined} data-glyph-ids={menuIds || undefined} data-glyph-image={src || undefined}>{#if win}<span class="crop-recut-stage"><span class="crop-recut-frame" style={`--cw:${win.cut.w};--ch:${win.cut.h}`}>{#key activeSrc}<img src={activeSrc} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
   decoding="async" style={win.imgStyle} {...rest} onload={event => arrived(event.currentTarget)} onerror={event => broke(event.currentTarget)} {@attach settled} />{/key}</span></span>{:else}{#key activeSrc}<img src={activeSrc} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
   decoding="async" {...rest} onload={event => arrived(event.currentTarget)} onerror={event => broke(event.currentTarget)} {@attach settled} />{/key}{/if}</span>{/if}
