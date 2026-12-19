@@ -179,17 +179,22 @@ def test_the_migration_and_the_publication_scripts_agree_on_a_label_category(scr
     migration = Path("apps/cloudflare/migrations/0006_corpus_rounds.sql").read_text()
     case = re.search(r"CASE\n[\s\S]*?END", migration).group(0)
     db = sqlite3.connect(":memory:")
-    rows = db.execute(f"WITH RECURSIVE n(c) AS (SELECT 0 UNION ALL SELECT c+1 FROM n WHERE c<1114111) "
-                      f"SELECT c,{case} FROM n WHERE {case}!='other'").fetchall()
+    # The iteration marks (ゝ, 々) have a category of their own, which the migration's ranges predate.
+    marks = cloudflare_schema.refs.ITERATION_MARKS
+    rows = [row for row in db.execute(f"WITH RECURSIVE n(c) AS (SELECT 0 UNION ALL SELECT c+1 FROM n WHERE c<1114111) "
+                                      f"SELECT c,{case} FROM n WHERE {case}!='other'") if chr(row[0]) not in marks]
     # A drawn form takes its grapheme's category from the site's table, which the migration's ranges
     # predate (tests/test_drawn_forms.py holds that case).
     expected = [(c, cloudflare_schema.category_of(chr(c))) for c in range(0x110000)
                 if not 0xD800 <= c <= 0xDFFF and not drawn_forms.drawn(chr(c))
-                and cloudflare_schema.category_of(chr(c)) in ("kana", "kanji")]
+                and chr(c) not in marks and cloudflare_schema.category_of(chr(c)) in ("kana", "kanji")]
     assert rows == expected
     assert [cloudflare_schema.category_of(v) for v in ("ア", "𛀁", "仮", "々", "〆", "𗀀", "\U00018B00", "\U0003D000", "\U0003FC3F",
                                                            "\U0003FC40", "A", "")] == \
-        ["kana", "kana", "kanji", "kanji", "other", "tangut", "other", "seal", "seal", "other", "other", "other"]
+        ["kana", "kana", "kanji", "odoriji", "other", "tangut", "other", "seal", "seal", "other", "other", "other"]
+    # Every iteration mark is of its own category, whichever script Unicode gives it.
+    marks = "ゝゞヽヾ々〻〃〱〲〳〴〵\U00016FE0\U00016FE1\U00016FE3"
+    assert {cloudflare_schema.category_of(v) for v in marks} == {"odoriji"}
 
 
 def test_a_well_formed_description_sequence_is_kanji(scripts):
