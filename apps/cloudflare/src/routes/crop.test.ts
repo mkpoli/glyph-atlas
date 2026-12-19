@@ -750,6 +750,12 @@ describe('a source page', () => {
     expect(pageView({ ...facts, width: 1200, height: 2000, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/,2000/0/default.jpg');
     expect(pageView({ ...facts, width: null, height: null, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/!3000,3000/0/default.jpg');
     expect(pageView({ ...facts, photo: 'https://elsewhere.example/p.jpg' }, []).image_url).toBeNull();
+    // A linked holder page image is shown when neither our copy nor a service exists, and only over HTTPS.
+    const linked = 'https://blob.open-guji.example/sha256/aa/page.png';
+    expect(pageView({ ...facts, service: null, link: linked }, []).image_url).toBe(linked);
+    expect(pageView({ ...facts, photo, service: null, link: linked }, []).image_url).toBe(photo);
+    expect(pageView({ ...facts, service: 'https://x.org/iiif/p', link: linked }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
+    expect(pageView({ ...facts, service: null, link: 'http://blob.open-guji.example/page.png' }, []).image_url).toBeNull();
   });
   it('says where the page can be opened at its source, and when its book was made', async () => {
     const { get, pageKey, book } = setup();
@@ -955,6 +961,65 @@ describe('a source page', () => {
     expect(await badRes.json()).toMatchObject({
       id: badPhotoKey,
       document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+    });
+  });
+  it('serves a corpus page whose holder image is linked, and rejects a non-HTTPS link', async () => {
+    const { get, objects } = setup();
+    const linkedKey = 'open-guji:linked:p1', badLinkKey = 'open-guji:linked:p2';
+    const link = 'https://blob.open-guji.example/sha256/aa/page.png';
+    for (const key of [linkedKey, badLinkKey]) {
+      const shard = corpusPageShard(key);
+      const prev = objects.has(corpusMapKey(shard))
+        ? JSON.parse(Bun.gunzipSync(objects.get(corpusMapKey(shard))!).toString())
+        : {};
+      objects.set(corpusMapKey(shard), gzipSync(JSON.stringify({ ...prev, [key]: 'open-guji:linked' })));
+    }
+    objects.set(corpusBookKey('open-guji:linked'), gzipSync(JSON.stringify({
+      document: 'open-guji:linked',
+      title: 'Linked Holder Page',
+      holder: 'Holder',
+      licence: 'PD',
+      pages: [{
+        id: linkedKey,
+        seq: 0,
+        page_number: 1,
+        width: 2801,
+        height: 2343,
+        service: null,
+        link,
+        source_url: 'https://data.openguji.example/canvas/1',
+        units: [],
+      }, {
+        id: badLinkKey,
+        seq: 1,
+        page_number: 2,
+        width: 2801,
+        height: 2343,
+        service: null,
+        link: 'http://blob.open-guji.example/sha256/bb/page.png',
+        source_url: null,
+        units: [],
+      }],
+    })));
+
+    const linkedRes = await get(`/atlas/pages/${encodeURIComponent(linkedKey)}`);
+    expect(linkedRes.status).toBe(200);
+    expect(await linkedRes.json()).toMatchObject({
+      id: linkedKey,
+      document_id: 'open-guji:linked',
+      service: null,
+      image_url: link,
+      source_url: 'https://data.openguji.example/canvas/1',
+      next: badLinkKey,
+    });
+
+    const badRes = await get(`/atlas/pages/${encodeURIComponent(badLinkKey)}`);
+    expect(badRes.status).toBe(200);
+    expect(await badRes.json()).toMatchObject({
+      id: badLinkKey,
+      document_id: 'open-guji:linked',
       service: null,
       image_url: null,
     });
