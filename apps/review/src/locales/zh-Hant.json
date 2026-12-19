@@ -245,7 +245,7 @@
   "bulk.dismiss": "關閉",
   "bulk.done.other": "已將{count}個標為{char}",
   "bulk.groupByStructure": "依構形分組",
-  "bulk.hint": "點擊、輕觸或按Space增減，Shift選範圍，方向鍵移動，Esc退出",
+  "bulk.hint": "點擊、輕觸或按Space增減，Shift選範圍，方向鍵移動，右鍵開啟，Esc退出",
   "bulk.kept.other": "{count}個已確認為該字",
   "bulk.label": "已選裁切",
   "bulk.leave": "完成",

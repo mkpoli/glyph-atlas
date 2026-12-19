@@ -234,7 +234,7 @@
   "bulk.dismiss": "閉ヅ",
   "bulk.done.other": "{count}件ヲ{char}ト改ム",
   "bulk.groupByStructure": "構形ニテ括ル",
-  "bulk.hint": "くりっく・たっぷ或ハSpaceニテ選ビ又ハ除キ、Shiftニテ範圍ヲ取リ、矢印鍵ニテ移リ、Escニテ終フ",
+  "bulk.hint": "くりっく・たっぷ或ハSpaceニテ選ビ又ハ除キ、Shiftニテ範圍ヲ取リ、矢印鍵ニテ移リ、右くりっくニテ開キ、Escニテ終フ",
   "bulk.kept.other": "{count}件ハ既ニ其ノ字ト定マリタリ",
   "bulk.label": "選ビタル截片",
   "bulk.leave": "終フ",
