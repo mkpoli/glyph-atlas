@@ -18,7 +18,6 @@ import hashlib
 import json
 import re
 import subprocess
-import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -32,6 +31,7 @@ import yaml
 
 from .. import rights, style, tables
 from ..registry import SOURCES
+from ..representation import compose
 from ..schema import (
     Classification,
     Document,
@@ -170,7 +170,7 @@ def parse_tsv(text: str) -> dict[tuple[str, str], ArchiveRow]:
             continue
         ws = parts[0].strip().lower()
         serial = parts[1].strip().zfill(5)
-        ids = unicodedata.normalize("NFC", parts[2].strip())
+        ids = compose(parts[2].strip())
         radical = parts[3].strip()
         strokes = parts[4].strip()
         sources = tuple(s for s in parts[5].strip().split() if s)

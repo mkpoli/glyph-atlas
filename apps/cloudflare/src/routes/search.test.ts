@@ -104,12 +104,15 @@ const edges: [string, string, string, string, number][] = [
   ['時', '鴇', 'variant', 'third', 1],
 ];
 const readings = { 'とき': ['時', '刻', '鴇', '朱鷺'], 'ね': ['子', '音', '値'], 'じ': ['時', '事'], 'こく': ['刻', '黒'], 'そうろう': ['候'] };
-const structures: [string, string[], { text: string; regions: string }[] | null, [string, string]?][] = [
+const structures: [string, string[], { text: string; regions: string }[] | null, [string, string]?, string[][]?][] = [
   ['滑', ['⿰氵骨'], [{ text: '⿰氵骨', regions: 'GTJ' }, { text: '⿰氵⿵冖月', regions: 'K' }], ['st:00000000000000000000000000000001', '⿰水骨']],
   ['骨', ['⿱⿵冂⿰丨𠃌月'], null],
   ['遇', ['⿺辶禺'], null, ['st:8809517f55e2790006eb57615ce80656', '⿺辶禺']],
   ['𽓻', [], null, ['st:ad2b2b78de86a82256b5b47ad68053dd', '⿰辵禺']],
   ['磆', ['⿰石骨'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
+  // UCV 184 unifies 黑 and 黒, so 儻 (⿰亻黨, 黨 ⿱𫩠黑) may be written with 黒; {68} is the top of 黑.
+  ['儻', ['⿰亻黨'], null, ['st:00000000000000000000000000000184', '⿰人黨'], [['⿰亻⿱𫩠黒', '184', '黑', '黒']]],
+  ['𭴬', ['⿱里火'], null, ['st:00000000000000000000000000000185', '⿱里火'], [['⿱{68}火', '184', '里', '&X-00067;']]],
   // A description the site names a form by, kept under its own text.
   ['⿰氵⿵冖月', ['⿰氵⿵冖月'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
   // A character written as one component: nothing for the editor to start from, and a structure.
@@ -191,9 +194,9 @@ for (const [reading, kanji] of Object.entries(readings)) {
   const name = `v3/reference/readings/${await referenceShard(reading, SUMMARY_DIGITS)}.json.gz`;
   objects[name] = { ...(objects[name] as object ?? {}), [reading]: { kanji, families: familiesOf(kanji.slice(0, 49)) } };
 }
-for (const [char, sequences, shapes, structure] of structures) {
+for (const [char, sequences, shapes, structure, ucv] of structures) {
   const name = `v3/reference/ids/${await referenceShard(char, IDS_DIGITS)}.json.gz`;
-  objects[name] = { ...(objects[name] as object ?? {}), [char]: structure ? [sequences, shapes, structure] : [sequences, shapes] };
+  objects[name] = { ...(objects[name] as object ?? {}), [char]: ucv ? [sequences, shapes, structure, ucv] : structure ? [sequences, shapes, structure] : [sequences, shapes] };
 }
 // Component lists as reference.component_list writes them.
 const byComponent = new Map<string, Row[]>();
@@ -438,12 +441,14 @@ describe('a character search', () => {
       'chars.tsv.gz': '滑\t20\t13\t水\n候\t30\t10\t人\n時\t10\t10\t日\n',
       'variants.json.gz': JSON.stringify({ component: {} }),
       'roles.tsv.gz': '滑\t氵\t骨\trcc\t⿰氵骨\tcmn\thuá\t\n',
-      [`p/${partBucket('氵')}.gz`]: '氵\t滑\n',
+      ...Object.fromEntries(Object.entries(Object.groupBy([['氵', '滑'], ['石', '磆'], ['骨', '磆']], ([part]) => `p/${partBucket(part)}.gz`))
+        .map(([key, rows]) => [key, rows!.map(row => row.join('\t') + '\n').join('')])),
       [`c/${codeBucket(fold('ebbb'))}.gz`]: 'ebbb\tebbb\tcangjie5\t滑\n',
       [`m/${wordBucket('slippery')}.gz`]: 'slippery\t滑\n',
     };
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰氵骨')}`) return Response.json([{ id: 7, ids: '⿰氵骨' }]);
       if (url.startsWith(`${HAN_INPUT_ORIGIN}/data/`)) {
         const key = url.slice(`${HAN_INPUT_ORIGIN}/data/`.length);
         if (key in files) {
@@ -458,10 +463,14 @@ describe('a character search', () => {
     try {
       // Bare code point without `+`
       expect((await suggest(newEnv, ask('u6ed1', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
-      // IDS sequence keeps the described card first and appends matching encoded characters
-      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰氵骨', '滑']);
-      // Arithmetic composition finds matching encoded characters and appends the derived IDS
-      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑', '⿰氵骨']);
+      // An encoded character a typed or composed IDS sequence describes leads; the sequence's own card stays
+      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rank: 0, rare: { code: 'R+0007' } }]);
+      expect((await suggest(newEnv, ask('⿰氵⿵冖月', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰氵⿵冖月']);
+      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rare: { code: 'R+0007' } }]);
+      // A character the sequence spells that has no card of its own (磆) leaves the described card
+      expect((await suggest(newEnv, ask('⿰石骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰石骨']);
+      // Any other IDS sequence keeps the described card first and appends matching encoded characters
+      expect((await suggest(newEnv, ask('⿱氵骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿱氵骨', '滑']);
       // Multi-clue intersection (component + stroke count)
       expect((await suggest(newEnv, ask('氵 13畫', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
       // Scoped input method code, component role, and Wiktionary meaning
@@ -487,9 +496,12 @@ describe("the IDS editor's structure", () => {
   it('answers with its sequences, shapes and substitutes, kept at the edge by the catalogue version', async () => {
     expect(await idsOf(newEnv, ctx, 'https://new.test', '滑')).toEqual({ char: '滑', sequences: ['⿰氵骨'],
       shapes: [{ text: '⿰氵骨', regions: 'GTJ' }, { text: '⿰氵⿵冖月', regions: 'K' }],
-      structure: { id: 'st:00000000000000000000000000000001', label: '⿰水骨' },
+      structure: { id: 'st:00000000000000000000000000000001', label: '⿰水骨' }, ucv: [],
       substitutes: { '氵': [{ char: '水', count: 40 }], '骨': [{ char: '𩨗', count: 3 }] } });
     expect([...edge.keys()].some(key => key.startsWith('https://new.test/layers/ids?c=%E6%BB%91&v='))).toBe(true);
+    // Its UCV forms, with a numbered part written as its identifier.
+    expect((await idsOf(newEnv, ctx, 'https://new.test', '儻')).ucv).toEqual([{ text: '⿰亻⿱𫩠黒', ucv: '184', was: '黑', became: '黒' }]);
+    expect((await idsOf(newEnv, ctx, 'https://new.test', '𭴬')).ucv).toEqual([{ text: '⿱&X-00067;火', ucv: '184', was: '里', became: '&X-00067;' }]);
     await expect(idsOf(newEnv, ctx, 'https://new.test', '')).rejects.toThrow('Name one character.');
     await expect(idsOf(newEnv, ctx, 'https://new.test', '滑骨')).rejects.toThrow('Name one character.');
   });
@@ -590,7 +602,7 @@ describe("the IDS editor's structure", () => {
 
   it('answers the structure of a character with no description to edit', async () => {
     const one = { id: 'st:00000000000000000000000000000002', label: '一' };
-    expect(await idsOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ char: '一', sequences: [], shapes: [], structure: one, substitutes: {} });
+    expect(await idsOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ char: '一', sequences: [], shapes: [], structure: one, ucv: [], substitutes: {} });
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ items: [{ ...one, chars: ['一'] }] });
   });
 

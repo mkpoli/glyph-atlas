@@ -316,13 +316,17 @@ export const STAGES = [
     { title: '元韻譜', by: '喬中和', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明喬中和撰韻書，依音韻分部收字。', editions: [] },
     { title: '從古正文', by: '黃諫', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明黃諫撰，據《說文》與古文考辨楷書正體。', editions: [
       { edition: '明嘉靖十五年（1536）李宗樞石疊山房刻本（五冊，善本書號A00032）', holder: NLC, href: commons('NLC892-412000000023-231023 從古正文 第1冊.pdf'), aliases: [commons('NLC892-412000000023-231024 從古正文 第2冊.pdf'), commons('NLC892-412000000023-230979 從古正文 第3冊.pdf'), commons('NLC892-412000000023-230980 從古正文 第4冊.pdf'), commons('NLC892-412000000023-230981 從古正文 第5冊.pdf')], volumes: '5冊', pageCount: 144, credit: 'allen', sources: ['#zh (玄晖allen, 2026-12-19)'], status: 'planned' }] },
-    { title: '六書索隱', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，蒐輯古文奇字並依韻編次。', editions: [] },
-    { title: '經子難字', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [] },
+    { title: '六書索隱', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，蒐輯古文奇字並依韻編次。', editions: [
+      { edition: '清抄本（五卷，二冊）', holder: NLC, href: commons('NLC892-312002104732-313252 六書索隱 五卷 第1冊.pdf'), aliases: [commons('NLC892-312002104732-313253 六書索隱 五卷 第2冊.pdf')], volumes: '2冊', pageCount: 176, credit: '千千结', status: 'planned' },
+      { edition: '清抄本（五卷）', holder: '上海圖書館', href: commons('Shanghai 六書索隱五卷.pdf'), pageCount: 173, credit: '千千结', status: 'planned' }] },
+    { title: '經子難字', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [
+      { edition: '明山陰祁氏淡生堂藍格鈔本（二卷，NCL-01022）', holder: NCL, href: commons('NCL-01022 經子難字.pdf'), pageCount: 140, credit: '千千结', status: 'planned' }] },
     { title: '轉注古音略', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，考釋漢字轉注與古音通假。', editions: [
       { edition: '明嘉靖間李元陽校刊本（五卷，二冊，NCL-01145）', holder: NCL, href: commons('NCL-01145 轉注古音略.pdf'), volumes: '2冊', pageCount: 111, credit: '千千结', brief: '半葉九行，行二十字；有錢謙益、孫星衍印記。', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '石鼓文正誤', by: '陶滋', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明陶滋撰，考釋先秦石鼓文並辨訂舊釋之誤。', editions: [
       { edition: '明嘉靖刻本（善本書號13908）', holder: NLC, href: commons('NLC892-411999023474-41004 石鼓文正誤.pdf'), pageCount: 51, credit: '千千结', brief: '半葉九行，行二十字，白口，四周單邊。', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
-    { title: '字考啟蒙', by: '周宇', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明周宇撰字學啟蒙書，辨正字形音義。', editions: [] },
+    { title: '字考啟蒙', by: '周宇', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明周宇撰字學啟蒙書，辨正字形音義。', editions: [
+      { edition: '明萬曆間關中周氏家塾刊本（十六卷，NCL-01026）', holder: NCL, href: commons('NCL-01026 字考啟蒙.pdf'), pageCount: 419, credit: '千千结', status: 'planned' }] },
     { title: '古今字考', by: '呂一奏', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明呂一奏撰字書，考辨古今字形異同。', editions: [] },
     { title: '字辨', by: '熊文登', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清熊文登撰字書，辨析形近易混之字。', editions: [] },
     { title: '經籍簒詁', by: '阮元', volumes: '106卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清嘉慶間阮元主編，一百零六卷，按平水韻彙輯唐以前經傳古注訓詁。', editions: [
@@ -333,16 +337,20 @@ export const STAGES = [
     { title: '金石文字辨異', by: '邢澍', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清邢澍撰，十二卷，按韻編排漢魏至唐宋金石碑刻異體字。', editions: [
       { edition: '清刊本（第一冊）', holder: '', href: commons('金石文字辨異(一).djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '字辨證篆', by: '易本烺', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清易本烺撰，以篆文印證楷書字形正俗。', editions: [] },
-    { title: '隸通', by: '錢慶曾', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清錢慶曾撰，二卷，考訂漢碑隸書與《說文》篆文之通變。', editions: [] },
+    { title: '隸通', by: '錢慶曾', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清錢慶曾撰，二卷，考訂漢碑隸書與《說文》篆文之通變。', editions: [
+      { edition: '抄本（二卷）', holder: '上海圖書館', href: commons('Shanghai 隸通二卷.pdf'), pageCount: 59, credit: '千千结', status: 'planned' }] },
     { title: '六書音韻表', by: '段玉裁', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清段玉裁撰，五表，論證古韻十七部與諧聲系統。', editions: [
       { edition: '清刊本（五卷，二冊）', holder: '', href: commons('SSID-11568422 段氏說文解字注 六書音韻表 1-4.pdf'), links: [{ label: '卷一至四', href: commons('SSID-11568422 段氏說文解字注 六書音韻表 1-4.pdf') }, { label: '卷五', href: commons('SSID-11568423 段氏說文解字注 六書音韻表 5.pdf') }], credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '六朝別字記', by: '趙之謙', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清趙之謙撰，一卷，輯錄六朝碑誌造像題記中之別字異體。', editions: [] },
-    { title: '六書類纂', by: '吳錦章', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清吳錦章撰，依六書分類編纂字形。', editions: [] },
+    { title: '六書類纂', by: '吳錦章', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清吳錦章撰，依六書分類編纂字形。', editions: [
+      { edition: '清光緒二十三年（1897）崇雅精舍刻本（八卷，六冊）', holder: NLC, href: commons('NLC892-312002107078-312954 六書類纂 八卷 第1冊.pdf'), aliases: [commons('NLC892-312002107078-312955 六書類纂 八卷 第2冊.pdf'), commons('NLC892-312002107078-312957 六書類纂 八卷 第3冊.pdf'), commons('NLC892-312002107078-312956 六書類纂 八卷 第4冊.pdf'), commons('NLC892-312002107078-312958 六書類纂 八卷 第5冊.pdf'), commons('NLC892-312002107078-312959 六書類纂 八卷 第6冊.pdf')], volumes: '6冊', pageCount: 423, credit: '千千结', brief: '半葉九行，行二十二字，小字雙行同。', status: 'planned' }] },
     { title: '字學尋源', by: '吳錦章', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清吳錦章撰，溯源漢字形體演變。', editions: [
       { edition: '清刊本（單冊掃描）', holder: '', href: commons('字学寻源.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '漢隸辨體', by: '尹彭壽', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清尹彭壽撰，辨析漢代碑刻隸書字體異同。', editions: [] },
-    { title: '古籀餘論', by: '孫詒讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清孫詒讓撰，三卷，考釋商周青銅器銘文古籀文字。', editions: [] },
-    { title: '古籀拾遺', by: '孫詒讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清孫詒讓撰，三卷，補釋薛氏《鐘鼎款識》等書所錄金文。', editions: [] },
+    { title: '古籀餘論', by: '孫詒讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清孫詒讓撰，三卷，考釋商周青銅器銘文古籀文字。', editions: [
+      { edition: '民國十八年（1929）燕京大學刻本（三卷，二冊）', holder: '溫州市圖書館', href: commons('WZLib-DB-213508 古籀餘論三卷（第一冊卷一至二）.pdf'), aliases: [commons('WZLib-DB-213509 古籀餘論三卷（第二冊卷三）.pdf')], volumes: '2冊', pageCount: 224, credit: '千千结', brief: '末卷後附〈古籀餘論正誤〉。', status: 'planned' }] },
+    { title: '古籀拾遺', by: '孫詒讓', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清孫詒讓撰，三卷，補釋薛氏《鐘鼎款識》等書所錄金文。', editions: [
+      { edition: '清光緒十四至十六年（1888–1890）刻本（三卷）', holder: NLC, href: commons('NLC892-002310972-362682 古籀拾遺 三卷.pdf'), pageCount: 120, credit: '千千结', brief: '半葉十一行，行二十二字。', status: 'planned' }] },
     { title: '倉頡篇輯本', by: '孫星衍', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清孫星衍輯，三卷，從群書古注輯錄秦漢小學書《倉頡篇》佚文。', editions: [] },
     { title: '倉頡篇補本', by: '孫星衍', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清孫星衍補輯《倉頡篇》佚文。', editions: [] },
     { title: '欽定音韻述微', by: '梁國治等', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清乾隆間梁國治等奉敕撰，一百零六卷，承《音韻闡微》體例增廣收字與音切。', editions: [] },
@@ -433,10 +441,13 @@ export const STAGES = [
       { edition: '清光緒二十三年（1897）木活字本（四卷，二冊）', holder: NLC, href: commons('NLC892-312002085618-327799 廣續方言 四卷 第1冊.pdf'), aliases: [archive('nlc-892-312002085618-327799'), commons('NLC892-312002085618-327800 廣續方言 四卷 第2冊.pdf')], sources: ['#2052'], status: 'planned' }] },
     { title: '蜀方言', by: '張慎儀', volumes: '2卷', desc: '清末張慎儀輯錄四川方言俗語並考其古籍淵源。', credit: '千千结', editions: [
       { edition: '清刻本（二卷）', holder: NLC, status: 'planned' }] },
-    { title: '吳下方言考', by: '胡文英', volumes: '12卷', desc: '清乾隆間胡文英輯錄吳地方言俗語並溯其古籍出處，具體底本待核。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [] },
+    { title: '吳下方言考', by: '胡文英', volumes: '12卷', desc: '清乾隆間胡文英輯錄吳地方言俗語並溯其古籍出處。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [
+      { edition: '佛蘭草堂鈔本（十二卷，NCL-00909）', holder: NCL, href: commons('NCL-00909 吳下方言考.pdf'), pageCount: 247, credit: '千千结', status: 'planned' },
+      { edition: '鈔本（十二卷，NCL-00910）', holder: NCL, href: commons('NCL-00910 吳下方言考.pdf'), pageCount: 219, credit: '千千结', status: 'planned' }] },
     { title: '越諺', by: '范寅', volumes: '3卷（附賸語2卷）', desc: '清范寅輯錄紹興方言俗語、謠諺與名物詞彙。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '清光緒八年（1882）谷應山房刻本（三冊）', holder: NLC, href: commons('NLC892-312002085662-327820 越諺 三卷，賸語二卷 第1冊.pdf'), aliases: [commons('NLC892-312002085662-327821 越諺 三卷，賸語二卷 第2冊.pdf'), commons('NLC892-312002085662-327822 越諺 三卷，賸語二卷 第3冊.pdf')], volumes: '3冊', pageCount: 189, credit: '千千结', status: 'planned' }] },
-    { title: '新方言', by: '章太炎', volumes: '11卷', desc: '清末章太炎撰，以古音訓詁考證當代各地方言詞語本字，具體底本待核。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [] },
+    { title: '新方言', by: '章太炎', volumes: '11卷', desc: '清末章太炎撰，以古音訓詁考證當代各地方言詞語本字。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [
+      { edition: '清光緒三十四年（1908）鉛印本（十一卷）', holder: NLC, href: commons('NLC892-312002085644-327861 新方言 十一卷.pdf'), pageCount: 120, credit: '千千结', brief: '半葉十二行，行三十一字。', status: 'planned' }] },
     { title: '釋名', by: '劉熙', volumes: '8卷（27篇）', desc: '東漢末劉熙撰聲訓專著，以同音或近音字推求事物得名之由。', editions: [
       { edition: '明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善09257，與善07310同版）', holder: NLC, href: commons('NLC892-411999013576-39730 釋名 第1冊.pdf'), credit: 'Syzygy', brief: '明嘉靖翻宋本二系之一，Commons掃描（1524刻本，卷一至四）即國圖07310，與09257同版；二系互為覆刻，底本待定。', sources: ['#1838 (Syzygy)'], status: 'planned' },
       { edition: '明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994，湖南圖書館藏同版；四部叢刊影印本多呂柟序）', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=411999010864', aliases: [commons('NLC892-411999010864-33654 釋名.pdf')], credit: 'Syzygy', brief: '明嘉靖翻宋本另一刻版系統，湖南圖書館藏同版。', sources: ['#1838 (Syzygy)', '#2307 (玄晖allen, 2026-12-15)'], status: 'planned' }] },
@@ -605,7 +616,7 @@ export const STAGES = [
       { edition: '江戸刊本（10冊，請求番号 278-0122）', holder: NAJ, href: naj(1070253), volumes: '40卷', brief: '簿冊標題：字貫；関連事項：字貫提要。', credit: 'allen', sources: ['#2283 (玄晖allen, 2026-12-14)', naj(1070253)], status: 'planned' },
       { edition: '清乾隆刊本（40冊，請求番号 経048-0003）', holder: NAJ, href: naj(1070262), volumes: '40卷（検具12卷・首1卷）', brief: '旧蔵者：豊後佐伯藩主毛利高標献上本。', credit: 'allen', sources: ['#2283 (玄晖allen, 2026-12-14)', naj(1070262)], status: 'planned' }] },
     { title: '康熙字典', by: '張玉書等', volumes: '42卷（12集）', desc: '清康熙五十五年（1716）內府勅修，沿用214部首，收字47,035，為清代官定字形標準。', editions: [
-      { edition: '清坊刻本（五雲堂，題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
+      { edition: '清坊刻本（題道光七年重刊，三十二冊）', holder: WUL, href: commons('WUL-ho04_02491_康熙字典_01.pdf'), source: 'kangxi-zidian-wul', status: 'published' },
       { edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824', credit: 'Syzygy', brief: '康熙殿版初刻本，與故宮藏本同版。', sources: ['#2311 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '清刻本（四十冊）', holder: NLK, href: commons('CNTS-00047968173_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk', status: 'published' },
       { edition: '文久三年（1863）和刻本（三十九冊，上欄附篆文）', holder: NLK, href: commons('CNTS-00047969701_1_康熙字典.pdf'), source: 'kangxi-zidian-nlk2', brief: '韓國國立中央圖書館著錄年代1863年（文久三年），發行者不明；序言比對似與日本文久三年考槃莊藏梓《唐本翻刻篆字附鐫康熙字典》同板。', sources: ['#2314 (Syzygy, 2026-12-15)'], status: 'published' },
@@ -947,16 +958,25 @@ export const STAGES = [
       { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '群芳譜', by: '王象晉', volumes: '30卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '明王象晉撰，三十卷，全稱《二如亭群芳譜》，分類記述草木花果名物。', editions: [] },
     { title: '廣群芳譜', by: '汪灝等', volumes: '100卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '清康熙間汪灝等奉敕增修，一百卷，全稱《佩文齋廣群芳譜》。', editions: [] },
-    { title: '抱朴子', by: '葛洪', volumes: '內篇20卷、外篇50卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '東晉葛洪撰，分內外篇，內篇論神仙丹藥養生，外篇論政治得失與世俗是非。', editions: [] },
-    { title: '博物志', by: '舊題張華', volumes: '10卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題西晉張華撰，十卷，輯錄山川地理、異域奇物、草木鳥獸與方術雜說。', editions: [] },
-    { title: '夢溪筆談', by: '沈括', volumes: '26卷（附補筆談、續筆談）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋沈括撰筆記體雜著，涵蓋典制、象數、曆法、工藝與醫藥名物。', editions: [] },
-    { title: '北夢瑣言', by: '孫光憲', volumes: '20卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '五代孫光憲撰筆記，二十卷，記錄唐代與五代朝野軼聞掌故。', editions: [] },
+    { title: '抱朴子', by: '葛洪', volumes: '內篇20卷、外篇50卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '東晉葛洪撰，分內外篇，內篇論神仙丹藥養生，外篇論政治得失與世俗是非。', editions: [
+      { edition: '明嘉靖四十四年（1565）魯藩承訓書院刊本（內篇二十卷，外篇五十卷，NCL-09147）', holder: NCL, href: commons('NCL-09147 抱朴子.pdf'), pageCount: 573, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '博物志', by: '舊題張華', volumes: '10卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題西晉張華撰，十卷，輯錄山川地理、異域奇物、草木鳥獸與方術雜說。', editions: [
+      { edition: '明弘治十八年（1505）賀志同刊本（十卷，NCL-08563）', holder: NCL, href: commons('NCL-08563 博物志.pdf'), pageCount: 67, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '夢溪筆談', by: '沈括', volumes: '26卷（附補筆談、續筆談）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋沈括撰筆記體雜著，涵蓋典制、象數、曆法、工藝與醫藥名物。', editions: [
+      { edition: '明覆刊宋乾道二年（1166）本（二十六卷，NCL-07266）', holder: NCL, href: commons('NCL-07266 夢溪筆談.pdf'), pageCount: 324, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' },
+      { edition: '明崇禎四年（1631）嘉定馬元調刊本（二十六卷，補筆談三卷，續筆談一卷，NCL-07271）', holder: NCL, href: commons('NCL-07271 夢溪筆談.pdf'), pageCount: 431, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '北夢瑣言', by: '孫光憲', volumes: '20卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '五代孫光憲撰筆記，二十卷，記錄唐代與五代朝野軼聞掌故。', editions: [
+      { edition: '明萬曆元年（1573）括蒼山人鈔本（二十卷，NCL-08286）', holder: NCL, href: commons('NCL-08286 北夢瑣言.pdf'), pageCount: 253, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' },
+      { edition: '清乾隆間德州盧氏刊雅雨堂叢書本（二十卷，NCL-08288）', holder: NCL, href: commons('NCL-08288 北夢瑣言.pdf'), pageCount: 265, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '酉陽雜俎', by: '段成式', volumes: '前集20卷、續集10卷', desc: '唐段成式撰筆記，記仙佛鬼怪、動植物產與異聞雜事。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明萬曆間新都汪士賢校刊本（二十卷，四冊，NCL-08569）', holder: NCL, href: commons('NCL-08569 酉陽雜俎.pdf'), volumes: '4冊', pageCount: 255, credit: '千千结', status: 'planned' },
       { edition: '明末虞山毛氏汲古閣刊《津逮秘書》本（二十卷，續集存八卷，六冊，NCL-08570）', holder: NCL, href: commons('NCL-08570 酉陽雜俎.pdf'), volumes: '6冊', pageCount: 427, credit: '千千结', brief: '缺續集卷九、卷十。', status: 'planned' },
       { edition: '四部叢刊初編景上海涵芬樓藏明刊本（四冊）', holder: '', href: commons('Sibu Congkan0468-段成式-唐段少卿酉陽雜俎-4-1.djvu'), aliases: [commons('Sibu Congkan0469-段成式-唐段少卿酉陽雜俎-4-2.djvu'), commons('Sibu Congkan0470-段成式-唐段少卿酉陽雜俎-4-3.djvu'), commons('Sibu Congkan0471-段成式-唐段少卿酉陽雜俎-4-4.djvu')], volumes: '4冊', pageCount: 654, credit: '千千结', status: 'planned' }] },
-    { title: '草木子', by: '葉子奇', volumes: '4卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明初葉子奇撰筆記，四卷，雜記天文地理、草木蟲魚與元末明初史事。', editions: [] },
-    { title: '吹劍錄', by: '俞文豹', volumes: '1卷（外集、續錄、三錄）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋俞文豹撰隨筆筆記，評論詩文史事與宋代名物風俗。', editions: [] },
+    { title: '草木子', by: '葉子奇', volumes: '4卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明初葉子奇撰筆記，四卷，雜記天文地理、草木蟲魚與元末明初史事。', editions: [
+      { edition: '明正德十一年（1516）葉溥刊本（四卷，卷首、卷尾）', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000239 草木子四卷正德十一年葉溥刊本 卷首.pdf'), aliases: [commons('IOC.UTokyo-000240 草木子四卷正德十一年葉溥刊本 卷一.pdf'), commons('IOC.UTokyo-000241 草木子四卷正德十一年葉溥刊本 卷二.pdf'), commons('IOC.UTokyo-000242 草木子四卷正德十一年葉溥刊本 卷三.pdf'), commons('IOC.UTokyo-000243 草木子四卷正德十一年葉溥刊本 卷四.pdf'), commons('IOC.UTokyo-000244 草木子四卷正德十一年葉溥刊本 卷尾.pdf')], pageCount: 153, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '吹劍錄', by: '俞文豹', volumes: '1卷（外集、續錄、三錄）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋俞文豹撰隨筆筆記，評論詩文史事與宋代名物風俗。', editions: [
+      { edition: '明抄本（清許心扆、周叔弢跋）', holder: NLC, href: commons('NLC892-411999014932-34758 吹劍錄.pdf'), pageCount: 56, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' },
+      { edition: '明藍格鈔本（NCL-07335）', holder: NCL, href: commons('NCL-07335 吹劍錄.pdf'), pageCount: 41, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '老子', by: '河上公章句', volumes: '81章', desc: '道家經典，又名《道德經》，分道經、德經。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《老子道德經》河上公章句（四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋刊本，一冊）', holder: '', href: commons('Sibu Congkan0532-河上公-老子道德經-1-1.djvu'), volumes: '1冊', pageCount: 93, credit: '千千结', status: 'planned' }] },
     { title: '列子', by: '張湛注', volumes: '8卷', desc: '舊題列禦寇撰道家典籍，又稱《沖虛至德真經》；晉張湛注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
@@ -969,22 +989,27 @@ export const STAGES = [
       { edition: '景宋鈔校本（四部叢刊初編景上海涵芬樓藏本，三冊）', holder: '', href: commons('Sibu Congkan0350-韓非-韓非子-3-1.djvu'), aliases: [commons('Sibu Congkan0351-韓非-韓非子-3-2.djvu'), commons('Sibu Congkan0352-韓非-韓非子-3-3.djvu')], volumes: '3冊', pageCount: 447, credit: '千千结', status: 'planned' }] },
     { title: '孫子', by: '孫武', volumes: '13篇', desc: '春秋孫武撰兵書，又稱《孫子兵法》。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《孫子集注》（宋吉天保編，四部叢刊初編景江南圖書館藏明嘉靖乙卯刊本，四冊）', holder: '', href: commons('Sibu Congkan0339-吉天保-孫子集注-4-1.djvu'), aliases: [commons('Sibu Congkan0340-吉天保-孫子集注-4-2.djvu'), commons('Sibu Congkan0341-吉天保-孫子集注-4-3.djvu'), commons('Sibu Congkan0342-吉天保-孫子集注-4-4.djvu')], volumes: '4冊', pageCount: 728, credit: '千千结', status: 'planned' }] },
-    { title: '管子', by: '舊題管仲', volumes: '24卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '戰國齊國稷下學者託名管仲所撰先秦諸子彙編，二十四卷，兼涉法政、經濟與名物。', editions: [] },
+    { title: '管子', by: '舊題管仲', volumes: '24卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '戰國齊國稷下學者託名管仲所撰先秦諸子彙編，二十四卷，兼涉法政、經濟與名物。', editions: [
+      { edition: '宋刻本（唐房玄齡注，中華再造善本影印，ZHSY000197）', holder: ZHSY, href: commons('ZHSY000197 管子二十四卷 (唐)房玄齡 注 宋刻本.pdf'), pageCount: 339, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '淮南子', by: '劉安', volumes: '21卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)', '#2803 (千千结, 2026-12-19)'], desc: '西漢淮南王劉安招致賓客合撰，二十一卷，融匯道儒法陰陽諸家思想與古語奇字。', editions: [
       { edition: '《淮南鴻烈解》明萬曆八年（1580）茅一桂刻本（許慎、高誘注，四庫底本，中華再造善本影印，ZHSY100076）', holder: ZHSY, href: commons('ZHSY100076 淮南鴻烈解 漢劉安撰，漢許慎高誘注 明萬歴(曆)八年茅一桂刻本〔四庫底本〕.pdf'), pageCount: 489, credit: '千千结', sources: ['#2803 (千千结, 2026-12-19)'], status: 'planned' },
       { edition: '四部叢刊初編景上海涵芬樓藏景鈔北宋本（許慎注，四冊）', holder: '', href: commons('Sibu Congkan0425-劉安-淮南子-4-1.djvu'), aliases: [commons('Sibu Congkan0426-劉安-淮南子-4-2.djvu'), commons('Sibu Congkan0427-劉安-淮南子-4-3.djvu'), commons('Sibu Congkan0428-劉安-淮南子-4-4.djvu')], volumes: '4冊', pageCount: 661, credit: '千千结', sources: ['#2803 (千千结, 2026-12-19)'], status: 'planned' },
       { edition: '清莊逵吉校刻本（高誘注，二十一卷）', holder: '上海圖書館', href: commons('Shanghai 淮南子二十一卷.pdf'), pageCount: 398, credit: '千千结', sources: ['#2803 (千千结, 2026-12-19)'], status: 'planned' },
       { edition: '王念孫《讀書雜志·淮南內篇》二十二卷補遺一卷（清同治九年（1870）金陵書局刻本，第十八至二十二冊）', holder: '天津圖書館', href: commons('NLC892-GBZX0301011622-283953 讀書雜志 十種八十二卷 第18冊.pdf'), aliases: [commons('NLC892-GBZX0301011622-284009 讀書雜志 十種八十二卷 第19冊.pdf'), commons('NLC892-GBZX0301011622-284010 讀書雜志 十種八十二卷 第20冊.pdf'), commons('NLC892-GBZX0301011622-284069 讀書雜志 十種八十二卷 第21冊.pdf'), commons('NLC892-GBZX0301011622-284066 讀書雜志 十種八十二卷 第22冊.pdf')], volumes: '5冊', pageCount: 495, credit: '千千结', sources: ['#2803 (千千结, 2026-12-19)'], status: 'planned' },
       { edition: '劉文典《淮南鴻烈集解》（商務印書館，1931，六冊）', holder: NLC, href: commons('NLC511-027032013020374-14198 淮南鴻烈集解 第1卷.pdf'), aliases: [commons('NLC511-027032013020374-14199 淮南鴻烈集解 第2卷.pdf'), commons('NLC511-027032013020374-14194 淮南鴻烈集解 第3卷.pdf'), commons('NLC511-027032013020374-14195 淮南鴻烈集解 第4卷.pdf'), commons('NLC511-027032013020374-14196 淮南鴻烈集解 第5卷.pdf'), commons('NLC511-027032013020374-14197 淮南鴻烈集解 第6卷.pdf')], volumes: '6冊', pageCount: 683, credit: '千千结', sources: ['#2803 (千千结, 2026-12-19)'], status: 'planned' }] },
-    { title: '穆天子傳', by: '郭璞注', volumes: '6卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '西晉汲冢出土戰國竹書，晉郭璞注，六卷，記周穆王西巡史事與古地名。', editions: [] },
-    { title: '禽經', by: '舊題師曠撰、張華注', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題師曠撰、晉張華注，一卷，專記鳥類形狀習性與異名之譜錄書。', editions: [] },
+    { title: '穆天子傳', by: '郭璞注', volumes: '6卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '西晉汲冢出土戰國竹書，晉郭璞注，六卷，記周穆王西巡史事與古地名。', editions: [
+      { edition: '明萬曆十年（1582）盱眙李宗城青蓮閣刊本（晉郭璞註，NCL-08482）', holder: NCL, href: commons('NCL-08482 穆天子傳.pdf'), volumes: '1冊', pageCount: 49, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '禽經', by: '舊題師曠撰、張華注', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題師曠撰、晉張華注，一卷，專記鳥類形狀習性與異名之譜錄書。', editions: [
+      { edition: '明天啟間語溪呂氏刊本（一卷，NCL-06905）', holder: NCL, href: commons('NCL-06905 禽經.pdf'), pageCount: 62, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '山海經', by: '郭璞注', volumes: '18卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)', '#2524 (千千结, 2026-12-17)'], desc: '先秦古籍，十八卷，漢劉歆校定、晉郭璞注，記山川地理、神話異物與罕見名物字。', editions: [
       { edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', brief: '十八卷，晉郭璞注，10行21–23字，白口，左右雙邊。', sources: ['#2462 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '清乾隆五十一年（1786）金閶書業堂刻本（吳任臣《山海經廣注》，五冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0033/index.html', volumes: '5冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' },
       { edition: '清嘉慶十四年（1809）阮氏琅嬛僊館刻本（郝懿行《山海經箋疏》，附《圖贊》《訂訛》《敘錄》，四冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0034/index.html', volumes: '4冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' },
       { edition: '清光緒三年（1877）浙江書局刻本（畢沅《山海經新校正》，三冊）', holder: WUL, href: 'https://www.wul.waseda.ac.jp/kotenseki/html/bunko19/bunko19_f0032/index.html', volumes: '3冊', credit: '千千结', sources: ['#2524 (千千结, 2026-12-17)'], status: 'planned' }] },
-    { title: '雲笈七籤', by: '張君房', volumes: '122卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋張君房奉敕編纂之道教類書，一百二十二卷，輯錄宋以前道藏要典。', editions: [] },
-    { title: '雲麓漫鈔', by: '趙彥衛', volumes: '15卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋趙彥衛撰筆記，十五卷，考訂典章制度、金石文字與地理方俗。', editions: [] },
+    { title: '雲笈七籤', by: '張君房', volumes: '122卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋張君房奉敕編纂之道教類書，一百二十二卷，輯錄宋以前道藏要典。', editions: [
+      { edition: '明萬曆間張氏清真館刊本（一百二十二卷，NCL-09182）', holder: NCL, href: commons('NCL-09182 01 雲笈七籤.pdf'), aliases: [commons('NCL-09182 02 雲笈七籤.pdf'), commons('NCL-09182 03 雲笈七籤.pdf'), commons('NCL-09182 04 雲笈七籤.pdf'), commons('NCL-09182 05 雲笈七籤.pdf'), commons('NCL-09182 06 雲笈七籤.pdf'), commons('NCL-09182 07 雲笈七籤.pdf'), commons('NCL-09182 08 雲笈七籤.pdf'), commons('NCL-09182 09 雲笈七籤.pdf'), commons('NCL-09182 10 雲笈七籤.pdf'), commons('NCL-09182 11 雲笈七籤.pdf'), commons('NCL-09182 12 雲笈七籤.pdf'), commons('NCL-09182 13 雲笈七籤.pdf'), commons('NCL-09182 14 雲笈七籤.pdf')], pageCount: 2551, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '雲麓漫鈔', by: '趙彥衛', volumes: '15卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋趙彥衛撰筆記，十五卷，考訂典章制度、金石文字與地理方俗。', editions: [
+      { edition: '清抄本（十五卷）', holder: '上海圖書館', href: commons('Shanghai 雲麓漫鈔十五卷.pdf'), pageCount: 248, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '明清試卷', desc: '明清殿試卷與科舉試帖手寫文獻，收錄作近代實用楷行書字形樣本。', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)', '#2420 (Syzygy, 2026-12-15)'], editions: [
       { edition: '明翁正春殿試卷', holder: '上海圖書館', href: commons('Shanghai_翁正春殿試卷.pdf'), pageCount: 13, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清順治六年蕭世蕡殿試卷', holder: 'UCLA Library', href: 'https://digital.library.ucla.edu/catalog/ark:/21198/zz0019p79f', iiif: 'https://iiif.library.ucla.edu/ark%3A%2F21198%2Fzz0019p79f/manifest', pageCount: 4, credit: '小隹', brief: '清順治六年（1649）殿試卷，Han Yu-Shan Collection。', sources: ['小隹 (2026-12-15)'], status: 'planned' },

@@ -58,15 +58,18 @@ export async function readingKanji(env: Env, reading: string, ctx?: ExecutionCon
   return shard && Object.hasOwn(shard, reading) ? shard[reading] : null;
 }
 
-// A character's ideographic descriptions, regional shapes and 構形 (docs/decisions/0012), or null. A
-// shard written before the structure layer holds no third value. `shards` takes the shard read, whether or not it
+// A character's ideographic descriptions, regional shapes, 構形 (docs/decisions/0012) and UCV forms, or
+// null. A shard written before the structure layer holds no third value, and one before UCV forms no fourth. `shards` takes the shard read, whether or not it
 // holds the character.
 export type Structure = { id: string; label: string };
-export async function characterIds(env: Env, char: string, ctx?: ExecutionContext, shards: (object | null)[] = []): Promise<{ sequences: string[]; shapes: Json[] | null; structure: Structure | null } | null> {
+// A UCV form: the description, the entry, the shape it changes and what that became (黑 → 黒 in 儻).
+export type UcvForm = { text: string; ucv: string; was: string; became: string };
+export async function characterIds(env: Env, char: string, ctx?: ExecutionContext, shards: (object | null)[] = []): Promise<{ sequences: string[]; shapes: Json[] | null; structure: Structure | null; ucv: UcvForm[] } | null> {
   const shard = await readIds(env, `${PREFIX}ids/${await referenceShard(char, IDS_DIGITS)}.json.gz`, ctx);
   shards.push(shard);
   const found = shard && Object.hasOwn(shard, char) ? shard[char] : null;
-  return found ? { sequences: found[0], shapes: found[1], structure: found[2] ? { id: found[2][0], label: found[2][1] } : null } : null;
+  return found ? { sequences: found[0], shapes: found[1], structure: found[2] ? { id: found[2][0], label: found[2][1] } : null,
+    ucv: (found[3] ?? []).map(([text, ucv, was, became]: string[]) => ({ text, ucv, was, became })) } : null;
 }
 
 // The scheme, source version and policy the shards' structures were read under, or null before a

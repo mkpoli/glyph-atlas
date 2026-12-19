@@ -15,7 +15,7 @@ import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveC
 import { canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
-import { FORM_TEXT_LONGEST, anchoredForm, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
+import { FORM_TEXT_LONGEST, anchoredForm, formText, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
 
 type Json = Record<string, any>;
 export type ClaimTools = {
@@ -611,7 +611,7 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   if (!exists && !representation) tools.fail(404, 'No such form.');
   const at = new Date().toISOString();
   if (dissociate) {
-    const rawForm = representation?.value ?? named.trim().normalize('NFC');
+    const rawForm = representation?.value ?? formText(named.trim());
     const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
     const plan: Plan = { statements: [], keys: [] };
     for (const claim of mine) {
@@ -1139,7 +1139,7 @@ export type FormLink = { a: string; b: string; by: string };
 
 /** Reads equivalence links touching any of `forms` (by indexed `form_a` and `form_b` lookups). */
 export async function formLinksOf(env: Env, forms: string[]): Promise<FormLink[]> {
-  const unique = [...new Set(forms.map(f => (f ?? '').trim().normalize('NFC')).filter(Boolean))];
+  const unique = [...new Set(forms.map(f => formText((f ?? '').trim())).filter(Boolean))];
   if (!unique.length) return [];
   const jsonList = JSON.stringify(unique);
   const rows = (await env.ATLAS.prepare(
@@ -1187,7 +1187,7 @@ export async function boardFormsOf(env: Env, grapheme: string): Promise<string[]
 /** Adds or removes an extra form on a grapheme's 構形 board (`POST /atlas/structures/forms`). */
 export async function setStructureBoardForm(env: Env, input: Json, actor: string, tools: ClaimTools) {
   const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
-  const form = typeof input.form === 'string' ? input.form.trim().normalize('NFC') : '';
+  const form = typeof input.form === 'string' ? formText(input.form.trim()) : '';
   if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
   if (!form || [...form].length > 64) tools.fail(422, 'Name a form.');
   const remove = Boolean(input.remove);
@@ -1234,7 +1234,7 @@ function parseSnapshot(raw: unknown, fail: ClaimTools['fail']): StructureSnapsho
     for (const item of obj.placements) {
       if (!item || typeof item !== 'object') continue;
       const p = item as Record<string, unknown>;
-      const form = typeof p.form === 'string' ? p.form.trim().normalize('NFC') : '';
+      const form = typeof p.form === 'string' ? formText(p.form.trim()) : '';
       if (!form || [...form].length > 64) continue;
       const structure = typeof p.structure === 'string' && STRUCTURE_ID_RE.test(p.structure) ? p.structure : null;
       const label = typeof p.label === 'string' ? p.label.trim().normalize('NFC').slice(0, 64) : undefined;
@@ -1282,7 +1282,7 @@ function parseSnapshot(raw: unknown, fail: ClaimTools['fail']): StructureSnapsho
     const seen = new Set<string>();
     for (const item of obj.added) {
       if (typeof item !== 'string' || added.length >= 64) continue;
-      const form = item.trim().normalize('NFC');
+      const form = formText(item.trim());
       if (form && [...form].length <= 64 && !seen.has(form)) { seen.add(form); added.push(form); }
     }
   }

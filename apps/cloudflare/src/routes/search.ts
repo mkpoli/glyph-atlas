@@ -157,6 +157,24 @@ const normaliseCodePoint = (term: string) => {
 const IDS_STRIP = /[⿰-⿿㇯〾？?]/gu;
 const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
 
+// The characters among `codes` that `ids` describes exactly, by a description sequence or a regional
+// shape of their own: ⿱山敢 is 𭗐 U+2D5D0.
+async function spelledBy(env: Env, ids: string, codes: string[], ctx?: ExecutionContext): Promise<string[]> {
+  const described = await Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null)));
+  return codes.filter((_, i) => {
+    const found = described[i];
+    return !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids));
+  });
+}
+
+// `items` with the characters a sequence spells moved to the front at rank 0 and marked `spelled`, so a
+// picker offers no new grapheme for the sequence; nothing is left out.
+function leadSpelled(items: Json[], spelled: string[]): Json[] {
+  const leading = new Set(spelled);
+  return [...items.filter(item => leading.has(item.code_point)).map(item => ({ ...item, rank: 0, spelled: true })),
+    ...items.filter(item => !leading.has(item.code_point))];
+}
+
 async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {
   const unique = [...new Set(codes)];
   const held = unique.filter(code => index.occurrences.has(code));
@@ -210,7 +228,9 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
         hanInputSearch(term, limit + 1),
       ]);
       const mergedCodes = [...new Set([...local.codes, ...remote.chars.map(cp)])].slice(0, limit);
-      const items = await hydrateGrouped(env, index, mergedCodes, 7, ctx);
+      const [hydrated, spelled] = await Promise.all([hydrateGrouped(env, index, mergedCodes, 7, ctx),
+        formula.ids ? spelledBy(env, formula.ids, mergedCodes, ctx) : Promise.resolve([] as string[])]);
+      const items = leadSpelled(hydrated, spelled);
       if (formula.ids && idsCharacter(formula.ids) && !items.some(it => it.char === formula.ids)) {
         const [set, rareCodes] = await Promise.all([workingSet(), rareMatches(formula.ids)]);
         items.push({ ...describedCard(formula.ids).data, ...irgOf(set, formula.ids), ...rareOf(rareCodes), rank: items.length ? 8 : 0 });
@@ -233,10 +253,14 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
+    // An encoded character the sequence describes (⿱山敢 is 𭗐) leads, then the sequence's own card.
+    const built = [...new Set([...local.codes, ...remote.map(cp)])];
+    const spelled = await spelledBy(env, single, built.slice(0, limit), ctx), leading = new Set(spelled);
     const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(codes), rank: 0 };
-    const matchedCodes = [...new Set([...local.codes, ...remote.map(cp)])].slice(0, Math.max(0, limit - 1));
-    const matched = matchedCodes.length ? await hydrateGrouped(env, index, matchedCodes, 7, ctx) : [];
-    const items = [item, ...matched];
+    const matchedCodes = [...spelled, ...built.filter(code => !leading.has(code))].slice(0, Math.max(0, limit - 1));
+    const matched = leadSpelled(matchedCodes.length ? await hydrateGrouped(env, index, matchedCodes, 7, ctx) : [], spelled);
+    const at = matched.findIndex(found => found.rank !== 0);
+    const items = at < 0 ? [...matched, item] : [...matched.slice(0, at), item, ...matched.slice(at)];
     return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.
@@ -337,6 +361,7 @@ export async function idsOf(env: Env, ctx: ExecutionContext, origin: string, cha
     sequences: rawSequences.map(normaliseParts),
     shapes: shapes.map(shape => ({ ...shape, text: normaliseParts(shape.text) })),
     structure: described?.structure ? { ...described.structure, label: normaliseParts(described.structure.label) } : null,
+    ucv: (described?.ucv ?? []).map(form => ({ ...form, text: normaliseParts(form.text) })),
     substitutes,
   };
   ctx.waitUntil(caches.default.put(key, Response.json(found, { headers: { 'cache-control': `public, max-age=${KEPT}` } })));

@@ -138,7 +138,7 @@ EDITION_LABELS: dict[str, str] = {
     "zhengzitong-naj": "清白鹿書院刊本（內閣文庫）",
     "zhengzitong-nlc": "清畏堂康熙刻本（國圖）",
     "kangxi-zidian-nlk": "清刻本四十冊（韓國國立中央圖）",
-    "kangxi-zidian-wul": "清道光七年五雲堂重刊本（早大）",
+    "kangxi-zidian-wul": "清坊刻本題道光七年重刊（早大）",
     "kangxi-zidian-nlk2": "文久三年和刻附篆本三十九冊（韓國國立中央圖）",
     "hdic-krm": "觀智院本（HDIC）",
     "hdic-ktb": "高山寺本（HDIC）",
