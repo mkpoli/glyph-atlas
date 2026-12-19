@@ -7444,6 +7444,8 @@ def _parse_roadmap_js(text: str) -> list[dict[str, str]]:
 MICROLINK_URL = "https://api.microlink.io/"
 SCREENSHOT_HOSTS = ("glyphatlas.org", "mkpo.li", "github.com")
 SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
+SCREENSHOT_MAX_SIDE = 8192
+SCREENSHOT_MAX_PIXELS = 8_000_000
 SCREENSHOT_PER_HOUR = 0
 ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "medicine", "agriculture", "astronomy",
                   "mathematics", "engineering", "technical", "classics", "histories", "annals", "otherHistories",
@@ -8616,6 +8618,19 @@ def _capture_screenshot(url: str, *, full_page: bool = False, dark: bool = False
     width = int(shot["width"]) if isinstance(shot.get("width"), int) and shot["width"] > 0 else 1200
     height = int(shot["height"]) if isinstance(shot.get("height"), int) and shot["height"] > 0 else 900
     return raw, content_type, width, height
+
+
+def _screenshot_fits_chat(data: bytes, width: int, height: int) -> bool:
+    """Whether a screenshot is small enough for the chat bridges and models to take it whole."""
+    actual = _image_dimensions(data)
+    if actual is not None:
+        width = max(width, actual[0])
+        height = max(height, actual[1])
+    return (
+        width <= SCREENSHOT_MAX_SIDE
+        and height <= SCREENSHOT_MAX_SIDE
+        and width * height <= SCREENSHOT_MAX_PIXELS
+    )
 
 
 def _site_json(url: str, *, timeout: float = LOOKUP_TIMEOUT) -> Any:
@@ -12226,6 +12241,15 @@ class Lookup:
             if len(self._screenshots) >= SCREENSHOT_PER_HOUR:
                 return {"error": "screenshot hourly limit reached; try again later"}
         raw, content_type, width, height = _capture_screenshot(url, full_page=full_page, dark=dark)
+        note = "Screenshot queued and will be posted automatically with your reply."
+        if full_page and not _screenshot_fits_chat(raw, width, height):
+            raw, content_type, width, height = _capture_screenshot(url, full_page=False, dark=dark)
+            note = (
+                "The page is too tall for a full-page screenshot in chat, so the visible part was "
+                "captured instead and will be posted automatically with your reply."
+            )
+        if not _screenshot_fits_chat(raw, width, height):
+            return {"error": f"screenshot is {width}x{height}, too large for chat"}
         slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", urllib.parse.urlsplit(url).path.strip("/") or "page").strip("-")[:40] or "page"
         ext = "jpg" if content_type == "image/jpeg" else "png"
         filename = f"screenshot-{slug}.{ext}"
@@ -12238,7 +12262,7 @@ class Lookup:
             "width": width,
             "height": height,
             "size": len(raw),
-            "note": "Screenshot queued and will be posted automatically with your reply.",
+            "note": note,
         }
 
     def _roadmap_entries(self) -> list[dict[str, str]]:
