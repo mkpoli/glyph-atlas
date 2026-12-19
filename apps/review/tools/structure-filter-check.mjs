@@ -44,6 +44,33 @@ try {
   assert(row.pencils === 0, `${row.pencils} rename buttons remain in the Structure row`)
   assert(row.pills === row.buttons.length && row.arrange === 1, 'Structure row has no Arrange structures control')
 
+  const style = `(() => {
+    const button = document.querySelector('.character-layers .structure-select')
+    const chip = button.closest('.variant.structure')
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--line-strong)'
+    const surface = document.createElement('span')
+    surface.style.color = 'var(--line)'
+    document.body.append(probe, surface)
+    const found = {
+      decoration: getComputedStyle(button).textDecorationLine,
+      color: getComputedStyle(button).color,
+      border: getComputedStyle(chip).borderColor,
+      hoverBorder: getComputedStyle(probe).color,
+      baseBorder: getComputedStyle(surface).color,
+    }
+    probe.remove(); surface.remove()
+    return found
+  })()`
+  const plain = await browser.evaluate(style)
+  const hoverAt = await browser.centre('.character-layers .structure-select')
+  await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: Math.round(hoverAt.x), y: Math.round(hoverAt.y) })
+  await Bun.sleep(150)
+  const hovered = await browser.evaluate(style)
+  assert(plain.decoration === 'none' && hovered.decoration === 'none', `Structure IDS is underlined: ${plain.decoration} → ${hovered.decoration}`)
+  assert(hovered.color === plain.color, `Structure IDS text changes on hover: ${plain.color} → ${hovered.color}`)
+  assert(plain.border === plain.baseBorder && hovered.border === hovered.hoverBorder, `Structure chip border hover differs from filter chips: ${JSON.stringify({ plain, hovered })}`)
+
   const at = await browser.centre('.character-layers .structure-select')
   const pressed = `document.querySelectorAll('.character-layers .structure-select[aria-pressed="true"]').length`
   await browser.click(at.x, at.y)
@@ -55,7 +82,7 @@ try {
   await browser.evaluate(`document.querySelector('.character-layers .arrange').scrollIntoView({ block: 'center', behavior: 'instant' })`)
   const arrange = await browser.centre('.character-layers .arrange')
   await browser.click(arrange.x, arrange.y)
-  await browser.waitFor(`!!${board} && !!${board}.querySelector('.tray')`, 20000)
+  await browser.waitFor(`!!${board} && ${board}.querySelectorAll('.tray-actions .tray-act').length > 0`, 20000)
   const rename = await browser.evaluate(`[...${board}.querySelectorAll('.tray-actions .tray-act')].filter(button => button.getAttribute('aria-label')?.startsWith('Rename')).length`)
   assert(rename > 0, 'Arrange structures board offers no rename control')
   await browser.evaluate(`${board}.close()`)
