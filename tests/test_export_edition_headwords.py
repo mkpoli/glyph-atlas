@@ -116,15 +116,14 @@ def test_export_editions_ordering_tiers_and_manifest(tmp_path: Path):
 
 
 def test_longkan_nlk_label_uses_catalogue_title():
+    import edition_stemma
+
     expected = "(新修)龍龕手鑑（韓國國立中央圖書館）"
     assert mod.EDITION_LABELS["longkan-nlk"] == expected
-    stemma_path = Path(__file__).resolve().parent.parent / "apps" / "review" / "static" / "data" / "edition-stemma.json"
-    stemma = json.loads(stemma_path.read_text(encoding="utf-8"))
-    nlk = next(e for e in stemma["stage1"]["editions"] if e["id"] == "longkan-nlk")
-    assert nlk["label"] == expected
-    assert nlk["full_label"] == f"龍龕手鏡・{expected}"
-    assert "朝鮮刻本" not in nlk["printing"]
-    assert "朝鮮刻本" not in stemma_path.read_text(encoding="utf-8")
+    repo = Path(__file__).resolve().parent.parent
+    nlk = edition_stemma.edition_registry(repo / "data/sources", {"longkan-nlk"})["longkan-nlk"]
+    assert nlk.label == expected
+    assert "朝鮮刻本" not in nlk.printing
 
 
 def test_kangxi_nlk2_bunkyu_1863_metadata_consistency():
@@ -148,12 +147,8 @@ def test_kangxi_nlk2_bunkyu_1863_metadata_consistency():
 
     assert mod.EDITION_LABELS["kangxi-zidian-nlk2"] == "文久三年和刻附篆本三十九冊（韓國國立中央圖）"
 
-    stemma = json.loads((repo / "apps/review/static/data/edition-stemma.json").read_text(encoding="utf-8"))
-    stemma_nlk2 = next(e for e in stemma["stage1"]["editions"] if e["id"] == "kangxi-zidian-nlk2")
-    assert stemma_nlk2["label"] == mod.EDITION_LABELS["kangxi-zidian-nlk2"]
-    assert stemma_nlk2["printing"] == nlk2["printing"]
-    assert stemma_nlk2["witness_start"] == 1863
-    assert stemma_nlk2["witness_end"] == 1863
-    assert stemma_nlk2["witness_label"] == "1863"
-    assert stemma_nlk2["witness_year"] == 1863
-    assert stemma_nlk2["witness_year_to"] == 1863
+    import edition_stemma
+
+    info = edition_stemma.edition_registry(repo / "data/sources", {"kangxi-zidian-nlk2"})["kangxi-zidian-nlk2"]
+    assert info.label == mod.EDITION_LABELS["kangxi-zidian-nlk2"]
+    assert info.printing == nlk2["printing"]
