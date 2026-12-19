@@ -541,7 +541,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "fugashi", marker = "extra == 'text'", specifier = ">=1.5" },
-    { name = "glyph-cutter", marker = "extra == 'ocr'", git = "https://github.com/mkpoli/glyph-cutter?rev=df5f071" },
+    { name = "glyph-cutter", marker = "extra == 'ocr'", git = "https://github.com/mkpoli/glyph-cutter?rev=87bad8bf59ec1d2ac71b18f0ecfcac2878d58e2b" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "numpy", marker = "extra == 'detector'", specifier = ">=2" },
     { name = "numpy", marker = "extra == 'marks'", specifier = ">=2" },
@@ -584,7 +584,7 @@ dev = [
 [[package]]
 name = "glyph-cutter"
 version = "0.2.0"
-source = { git = "https://github.com/mkpoli/glyph-cutter?rev=df5f071#df5f071960aac41a40075f65df9cd91e6f550944" }
+source = { git = "https://github.com/mkpoli/glyph-cutter?rev=87bad8bf59ec1d2ac71b18f0ecfcac2878d58e2b#87bad8bf59ec1d2ac71b18f0ecfcac2878d58e2b" }
 dependencies = [
     { name = "numpy" },
     { name = "opencv-python-headless" },
