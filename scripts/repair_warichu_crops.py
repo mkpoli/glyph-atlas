@@ -1,6 +1,6 @@
 """Repair merged double-column 割註 (warichū) crops on published `printed/type` pages.
 
-Detects pixel-only warichū blocks (`type_ocr.find_line_warichu_blocks`) on each page, finds any
+Detects pixel-only warichū blocks (`glyph_cutter.typeset.find_line_warichu_blocks`) on each page, finds any
 existing pending `hl-gap:`/`gap:` crops that merged multiple warichū glyphs into one box (such as
 `於保加倍` or `(和地ならんか)`), and writes:
 
@@ -26,6 +26,9 @@ import time
 from pathlib import Path
 
 import numpy as np
+from glyph_cutter import typeset
+from glyph_cutter.schema import Box as CutterBox
+from glyph_cutter.schema import Line as CutterLine
 from PIL import Image
 
 from glyph_atlas import cutter_meta, production, tables, type_ocr
@@ -220,8 +223,14 @@ def main(argv: list[str] | None = None) -> int:
             to_withdraw_slots: set[int] = set()
             replacement_boxes: list[Box] = []
             for ln in ndl_lines:
-                for blk in type_ocr.find_line_warichu_blocks(gray, ln):
-                    blk_rect = (float(blk.x), float(blk.y), float(blk.w), float(blk.h))
+                cutter_line = CutterLine(
+                    id="",
+                    text=ln.text,
+                    vertical=ln.vertical,
+                    box=CutterBox(ln.x1, ln.y1, ln.width, ln.height),
+                )
+                for blk in typeset.find_line_warichu_blocks(gray, cutter_line):
+                    blk_rect = (float(blk.box.x), float(blk.box.y), float(blk.box.w), float(blk.box.h))
                     overlapping = []
                     for c in crops:
                         b = c.get("box")
@@ -234,7 +243,12 @@ def main(argv: list[str] | None = None) -> int:
                     # Only repair when at least one overlapping gapfill crop spans >= 2 warichū glyphs
                     # (or the overlapping count is smaller than the split warichū glyph count).
                     has_merged = any(
-                        sum(1 for wb in blk.boxes if _box_overlap_ratio(wb, crect) >= 0.40) >= 2
+                        sum(
+                            1
+                            for wb in blk.boxes
+                            if _box_overlap_ratio((wb.x, wb.y, wb.w, wb.h), crect) >= 0.40
+                        )
+                        >= 2
                         for _, crect in overlapping
                     )
                     if not has_merged:
@@ -249,8 +263,10 @@ def main(argv: list[str] | None = None) -> int:
                     repaired_blocks += 1
                     for c, _ in overlapping:
                         to_withdraw_slots.add(int(c["slot"]))
-                    for bx, by, bw, bh in blk.boxes:
-                        replacement_boxes.append(Box(x=bx, y=by, w=bw, h=bh))
+                    for wb in blk.boxes:
+                        replacement_boxes.append(
+                            Box(x=round(wb.x), y=round(wb.y), w=round(wb.w), h=round(wb.h))
+                        )
 
             if not replacement_boxes:
                 continue
