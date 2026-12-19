@@ -924,7 +924,7 @@ describe('roadmap stats', () => {
     expect(STAGES.find(s => s.key === 'classics').works.find(w => w.title === '孝經').editions.some(e => e.edition === '北宋刻本')).toBe(true)
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '范文正公集').editions[0].edition).toBe('北宋刻本')
     expect(STAGES.find(s => s.key === 'miscellanies').works.find(w => w.title === '通典')).toBeUndefined()
-    expect(STAGES.find(s => s.key === 'histories').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
+    expect(STAGES.find(s => s.key === 'institutions').works.find(w => w.title === '通典').editions[0].edition).toBe('北宋刻本')
   })
 
   test('六書統 links NLC 03294 Commons scan (#1905) and Korean dictionaries 新字典 / 字典釋要 are listed (#1899)', () => {
@@ -997,7 +997,8 @@ describe('roadmap stats', () => {
     const grouped = groupStagesByDivision(STAGES, summary)
     expect(grouped.map(d => d.key)).toEqual(DIVISIONS.map(d => d.key))
     expect(grouped.find(d => d.key === 'jing').stages.map(s => s.key)).toEqual(['dictionaries', 'classics'])
-    expect(grouped.find(d => d.key === 'shi').stages.map(s => s.key)).toEqual(['histories', 'gazetteers'])
+    expect(grouped.find(d => d.key === 'shi').stages.map(s => s.key)).toEqual(['histories', 'geography', 'gazetteers', 'institutions'])
+    expect(STAGES.map(s => s.key).filter(k => grouped.find(d => d.key === 'shi').stages.some(s => s.key === k))).toEqual(['histories', 'geography', 'gazetteers', 'institutions'])
     expect(grouped.find(d => d.key === 'zi').stages.map(s => s.key)).toEqual(['calligraphy', 'technical', 'miscellanies'])
     expect(grouped.find(d => d.key === 'ji').stages.map(s => s.key)).toEqual(['collections'])
     expect(grouped.find(d => d.key === 'corpora').stages.map(s => s.key)).toEqual(['corpora'])
@@ -1886,8 +1887,10 @@ describe('roadmap stats', () => {
     }
     const shanhai = misc.find(w => w.title === '山海經')
     expect(shanhai.editions[0]).toMatchObject({ edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', status: 'planned' })
-    expect(histories.find(w => w.title === '水經注')).toMatchObject({ by: '酈道元', credit: '千千结' })
-    expect(histories.find(w => w.title === '文獻通考')).toMatchObject({ by: '馬端臨', credit: '千千结' })
+    // 史部地理類 and 史部政書類 (#2727).
+    expect(STAGES.find(s => s.key === 'geography').works.find(w => w.title === '水經注')).toMatchObject({ by: '酈道元', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'institutions').works.find(w => w.title === '文獻通考')).toMatchObject({ by: '馬端臨', credit: '千千结' })
+    expect(histories.some(w => ['水經注', '通典', '文獻通考'].includes(w.title))).toBe(false)
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '觀林詩話')).toMatchObject({ by: '吳聿', credit: '千千结' })
     expect(STAGES.find(s => s.key === 'collections').works.find(w => w.title === '隨園詩話')).toMatchObject({ by: '袁枚', credit: '千千结' })
     for (const s of STAGES) {
