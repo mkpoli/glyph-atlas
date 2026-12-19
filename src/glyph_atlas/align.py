@@ -244,13 +244,15 @@ def _token_of(text: str, start: int, end: int, role: str, column: int | None, po
         return Token(text="", start=start, end=end, kind=UnitKind.GAP, role=role)
     if role == "unreadable":
         return Token(text=text, start=start, end=end, kind=UnitKind.UNREADABLE, role=role)
-    code_points = refs.to_code_points(text)
+    # The token keeps the transcriber's character; a half of a くの字点 (〳, 〴, 〵) stands for the whole mark.
+    filed = refs.fold_kunoji(text)
+    code_points = refs.to_code_points(filed)
     ordinary = code_points[0] if code_points else None
-    candidates = refs.candidates(text) if len(text) == 1 else []
+    candidates = refs.candidates(filed) if len(filed) == 1 else []
     if candidates:
         code_points = set(candidates)
-    script = _script_of(text, candidates)
-    kind = _kind_of(text, script)
+    script = _script_of(filed, candidates)
+    kind = _kind_of(filed, script)
     return Token(
         text=text,
         start=start,
@@ -987,6 +989,18 @@ def run_directory(
         except (OSError, ValueError, RuntimeError):  # a page the detector cannot read does not stop the run
             counts["failed"] += len(found)
             continue
+        if detections:
+            from PIL import Image
+
+            from . import layout_profile
+
+            try:
+                with Image.open(path) as page_image:
+                    detections = layout_profile.filter_page_detections(
+                        page_image.convert("RGB"), detections, page_id, min_keep=1
+                    )
+            except OSError:
+                pass
         counts["pages"] += 1
         for units, page_groups in align_page(found, detections, run=run, classifier=classifier,
                                              crop_of=crop_of).values():

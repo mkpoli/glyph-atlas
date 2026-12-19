@@ -31,19 +31,22 @@
   // own units; `scale` is screen pixels per unit and `origin` the screen position of the image's
   // corner, inside the positioned element that holds the editor. `onedit` hears each new box, and
   // whether it was a move or a resize; the caller keeps it inside its bounds. `onstart` hears a drag
-  // begin, so the view can take the keyboard as a drag on itself would give it.
-  let { box, scale, origin, onedit, onstart = () => {}, disabled = false } = $props()
+  // begin, so the view can take the keyboard as a drag on itself would give it. `held` is true while a
+  // drag lasts, so the view keeps its zoom and pan still under it.
+  let { box, scale, origin, onedit, onstart = () => {}, disabled = false, held = $bindable(false) } = $props()
   let pointer = null
 
   const style = $derived(box ? `left:${origin.x + box.x * scale}px;top:${origin.y + box.y * scale}px;width:${box.w * scale}px;height:${box.h * scale}px` : '')
 
   function down(event) {
-    if (disabled || event.button !== 0 || pointer) return
+    // A second finger belongs to the view's pinch, wherever it lands.
+    if (disabled || event.button !== 0 || pointer || (event.pointerType === 'touch' && !event.isPrimary)) return
     // The drag is the editor's: the view under it must not pan or draw.
     event.preventDefault()
     event.stopPropagation()
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, edge: event.target.dataset?.edge ?? null, from: { ...box } }
     event.currentTarget.setPointerCapture(event.pointerId)
+    held = true
     onstart()
   }
   function move(event) {
@@ -53,12 +56,12 @@
   function up(event) {
     if (!pointer || pointer.id !== event.pointerId) return
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-    pointer = null
+    pointer = null; held = false
   }
 </script>
 
 <span class="box-editor" class:disabled {style} aria-hidden="true" onpointerdown={down} onpointermove={move} onpointerup={up}
-      onpointercancel={up} onlostpointercapture={() => pointer = null}>{#each EDGES as edge (edge)}<span class="handle {edge}" data-edge={edge}></span>{/each}</span>
+      onpointercancel={up} onlostpointercapture={() => { pointer = null; held = false }}>{#each EDGES as edge (edge)}<span class="handle {edge}" data-edge={edge}></span>{/each}</span>
 
 <style>
   /* A thin outline with small square handles, each with a finger-sized hit area. */

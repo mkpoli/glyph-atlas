@@ -221,7 +221,7 @@ try {
   const thirdId = await browser.evaluate(`document.querySelectorAll('.quiz-tile')[2]?.dataset.unit`)
   const hoppedId = await browser.evaluate(`document.activeElement?.closest('.quiz-tile')?.dataset.unit`)
   assert(hoppedId === thirdId, `ArrowRight hops over confirmed/disabled tile (${hoppedId} vs ${thirdId})`)
-  await browser.evaluate(`[...document.querySelectorAll('.form-bar button')].find(b => b.innerText === 'Undo').click()`)
+  await browser.evaluate(`document.querySelector('.form-bar .form-undo').click()`)
   await browser.waitFor(`!document.querySelector('.form-bar .form-done')`, 15000)
   assert(await browser.evaluate(`document.querySelectorAll('.quiz-tile.assigned').length`) === 0, 'Undo restores confirmed tile')
   await browser.key('Escape')

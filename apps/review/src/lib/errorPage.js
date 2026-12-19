@@ -29,9 +29,60 @@ export function codeCells(status) {
   return { columns, cells, lit: slot }
 }
 
+const CHUNK_ERROR = /failed to fetch dynamically imported module|importing a module script failed|error loading dynamically imported module|chunkloaderror|unable to preload css|failed to load module script|expected a javascript(?:-or-wasm)? module script|strict mime type checking/i
+const NETWORK_ERROR = /failed to fetch|networkerror|load failed|network connection/i
+const CHUNK_RELOAD_KEY = 'atlas:chunk-reload'
+
+/** Short correlation reference for server/client 5xx diagnostics (no PII or request data). */
+export function makeErrorRef(prefix = 'e', random = null) {
+  if (!random && typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = new Uint8Array(4)
+    globalThis.crypto.getRandomValues(bytes)
+    return `${prefix}-${Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')}`
+  }
+  const rng = random ?? Math.random
+  return `${prefix}-${Math.floor(rng() * 0x100000000).toString(16).padStart(8, '0')}`
+}
+
+/** Plain message text from an unknown thrown value. */
+export function errorMessage(error) {
+  if (typeof error === 'string') return error
+  if (error && typeof error === 'object' && typeof error.message === 'string') return error.message
+  return ''
+}
+
+/** Whether a message describes a stale dynamic-import chunk or CSS preload failure across a deploy. */
+export const isChunkLoadError = message => CHUNK_ERROR.test(message)
+
+/** Whether a message describes a browser network or module-fetch failure. */
+export const isNetworkError = message => NETWORK_ERROR.test(message) || CHUNK_ERROR.test(message)
+
+/**
+ * Reload once per `(build, url)` pair when recovering from deploy skew.
+ * Keying by build version lets long-lived tabs recover across multiple deploys while still
+ * preventing reload loops within a single build.
+ */
+export function tryRecoverOnce({ url = '', build = '', online = true, canRecover = true, storage = null, reload = null }) {
+  if (!canRecover || !online || !url || !storage || !reload) return false
+  const token = `${build}:${url}`
+  let canReload = false
+  try {
+    if (storage.getItem(CHUNK_RELOAD_KEY) !== token) {
+      storage.setItem(CHUNK_RELOAD_KEY, token)
+      canReload = true
+    }
+  } catch {
+    // Blocked storage cannot guard against reload loops; fall through to the error view.
+  }
+  if (canReload) reload(url)
+  return canReload
+}
+
 /** What an error is, as the page tells it. */
 export function errorCase({ status, code, message = '', routeId = '', online = true }) {
-  if (!online || (status >= 500 && /failed to fetch|networkerror|load failed|network connection/i.test(message))) return 'offline'
+  if (!online) return 'offline'
+  // Online, a file that did not arrive is a load that failed, which trying again usually mends.
+  if (status >= 500 && isNetworkError(message)) return 'load'
   if (status === 503 && code === 'busy') return 'busy'
   if (status >= 500) return 'server'
   if (status === 404) {
@@ -41,6 +92,63 @@ export function errorCase({ status, code, message = '', routeId = '', online = t
     return 'notFound'
   }
   return 'other'
+}
+
+/**
+ * Client `handleError` policy: recover once per `(build, url)` on stale deploy chunks or a
+ * known-outdated build when online, keep network/chunk messages so `errorCase` classifies them as
+ * `load` (`offline` while the browser has no connection), and keep SvelteKit's safe default message
+ * for unexpected runtime errors while attaching non-sensitive diagnostic fields (`ref`, `source`,
+ * `reason`, `build`).
+ */
+export function handleClientError({
+  error,
+  url = '',
+  message = 'Internal Error',
+  build = '',
+  outdated = false,
+  online = true,
+  canRecover = true,
+  storage = null,
+  reload = null,
+  ref = makeErrorRef('c'),
+}) {
+  const raw = errorMessage(error)
+  const chunk = isChunkLoadError(raw)
+  const network = !chunk && isNetworkError(raw)
+  const reason = chunk ? 'chunk' : outdated ? 'stale' : network ? 'network' : 'runtime'
+  const meta = { ref, source: 'client', reason, ...(build ? { build } : {}) }
+  if (chunk || outdated) {
+    tryRecoverOnce({ url, build, online, canRecover, storage, reload })
+  }
+  if (chunk || network) return { message: raw, ...meta }
+  return { message, ...meta }
+}
+
+/** Structured server error payload for Worker logs (no headers, cookies, or query strings). */
+export function formatServerError({ error, event, status, ref = null, build = '' }) {
+  return {
+    status,
+    ref,
+    build: build || null,
+    method: event?.request?.method ?? '',
+    path: event?.url?.pathname ?? '',
+    route: event?.route?.id ?? null,
+    error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : String(error),
+  }
+}
+
+/** Compact non-sensitive diagnostic stamp shown on 5xx error pages for user bug reports. */
+export function formatErrorStamp({ status, error = null, build = '' }) {
+  if (!(status >= 500)) return null
+  const parts = [String(status)]
+  const source = error?.source
+  const reason = error?.reason
+  if (source) parts.push(reason ? `${source}/${reason}` : source)
+  const version = error?.build || build
+  if (version) parts.push(`v${version}`)
+  if (error?.ref) parts.push(error.ref)
+  return parts.join(' · ')
 }
 
 const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' })

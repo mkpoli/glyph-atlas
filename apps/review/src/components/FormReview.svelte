@@ -14,6 +14,7 @@
   import { history, step } from '../lib/formHistory.svelte.js'
   import { number } from '../lib/client.js'
   import { t, withText } from '../lib/i18n.svelte.js'
+  import { isComposing } from '../lib/keyboard.js'
 
   let { family, start = 0, isOpen, onsaved, onexit } = $props()
   let index = $state(0), glyphs = $state([]), total = $state(0), loading = $state(false)
@@ -84,7 +85,7 @@
     // The inspector's keys are its own while it is open over the review.
     if (busy || loading || page.state.inspect) return
     if (event.target.closest?.('input, textarea') || event.metaKey || event.ctrlKey || event.altKey) {
-      if (event.key === 'Enter' && event.target.closest?.('input')) { event.preventDefault(); save() }
+      if (event.key === 'Enter' && !isComposing(event) && event.target.closest?.('input')) { event.preventDefault(); save() }
       return
     }
     const keys = '1234567890'

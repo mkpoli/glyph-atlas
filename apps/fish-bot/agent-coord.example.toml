@@ -1,0 +1,21 @@
+# Agent coordinator configuration: ~/.config/agent-coord/config.toml
+state = "~/.local/state/agent-coord"
+label = "fish-pr"
+auto_label_per_week = 35
+trusted_authors = ["mkpoli"]
+
+[[repos]]
+name = "mkpoli/glyph-atlas"
+path = "~/projects/Philology/glyph-atlas"
+
+[[repos]]
+name = "mkpoli/unencoded-db"
+path = "~/projects/Philology/unencoded-db"
+
+[[repos]]
+name = "mkpoli/han-compose"
+path = "~/projects/Philology/han-compose"
+
+[[repos]]
+name = "mkpoli/ids-input"
+path = "~/projects/Philology/ids-input"

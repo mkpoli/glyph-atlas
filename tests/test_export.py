@@ -245,8 +245,17 @@ def test_a_release_with_nothing_admitted_fails_loudly(dataset: Path, tmp_path: P
     out = tmp_path / "out" / "empty"
     with pytest.raises(export.ExportError, match="no unit"):
         export.release([dataset], out, review=[ReviewState.ADJUDICATED.value])
-    with pytest.raises(export.ExportError, match="no document"):
-        export.release([dataset], out, review=[ReviewState.TRANSCRIBER.value], licence=Licence.UNKNOWN)
+
+
+@pytest.mark.parametrize("target", [Licence.GLYPHWIKI, Licence.UNKNOWN, Licence.RESTRICTED, Licence.RS_NOC_CR])
+def test_ineligible_release_target_preserves_existing_output(dataset: Path, tmp_path: Path, target: Licence):
+    out = tmp_path / "out"
+    out.mkdir()
+    prior = out / "existing.txt"
+    prior.write_text("previous release")
+    with pytest.raises(export.ExportError, match="cannot be used as a release licence"):
+        export.release([dataset], out, review=[ReviewState.TRANSCRIBER.value], licence=target.value)
+    assert prior.read_text() == "previous release"
 
 
 def test_derived_columns_follow_the_named_policy(dataset: Path, tmp_path: Path):

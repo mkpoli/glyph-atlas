@@ -14,25 +14,32 @@
   // Every change can be undone, a hundred steps back.
   import { tick, untrack } from 'svelte'
   import { isFigure } from '../lib/mjFigures.js'
+  import { idsCard } from '../lib/idsCard.js'
+  import { selectYao, yaoOccurrences } from 'han-compose/yao-occurrences'
+  import { yaoFamily } from 'han-compose/yao-catalogue'
   import { rateFormsFor } from 'han-compose/rate-forms'
+  import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
   import IdsFrom from './IdsFrom.svelte'
   import IdsParts from './IdsParts.svelte'
   import FigureText from './FigureText.svelte'
+  import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
-  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
+  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
     rangeToken, reorderSiblings, replaceAt, samePath, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
-  import { lookupChar, regionNames, startCharacter, variants } from '../lib/decompose.js'
+  import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
   import { componentVariantForms, figuresFor, grassForm, grassIVS, grassShape, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
-  let { start = '', char = '', disabled = false, onuse } = $props()
+  let { start = '', char = '', disabled = false, useLabel = '', onuse } = $props()
 
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
   const name = op => t(`form.ids.op.${OP_NAMES[op]}`)
+  const yaoDrawings = new Map(yaoFamily.forms.flatMap(form => [form.text, ...form.aliases].map(text => [text, form.outline])))
+  const hasReviewedForms = text => Boolean(text && (rateFormsFor(text).length || yaoOccurrences(text).length))
   const HISTORY = 100
   const GRASS_FORMS = [grassIVS.connected, grassIVS.split, grassIVS.inward]
   const grassLabel = form => form === grassIVS.connected ? t('form.ids.grass.connected') : form === grassIVS.split ? t('form.ids.grass.split') : t('form.ids.grass.inward')
@@ -53,8 +60,13 @@
     if (asking.has(c) && !(again && known[c]?.status === 'failed')) return asking.get(c)
     known = { ...known, [c]: { status: 'loading' } }
     const asked = ids(c).then(found => {
-      swaps = { ...swaps, ...found.substitutes }
-      known = { ...known, [c]: { status: 'ready', sequences: found.sequences ?? [], shapes: found.shapes ?? [] } }
+      const normalizedSwaps = Object.fromEntries(Object.entries(found.substitutes ?? {}).map(([part, list]) => [
+        normaliseParts(part),
+        list.map(item => ({ ...item, char: normaliseParts(item.char) })),
+      ]))
+      swaps = { ...swaps, ...normalizedSwaps }
+      known = { ...known, [c]: { status: 'ready', sequences: (found.sequences ?? []).map(normaliseParts),
+        shapes: (found.shapes ?? []).map(shape => ({ ...shape, text: normaliseParts(shape.text) })) } }
       return known[c]
     }, () => { known = { ...known, [c]: { status: 'failed' } }; return known[c] })
     asking.set(c, asked)
@@ -83,7 +95,6 @@
     if (typeof part !== 'string') return []
     const c = lookupChar(part)
     const sequences = variantMap.get(c)
-    if (!sequences?.length) return []
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
   const isVaried = part => typeof part === 'string' && part !== lookupChar(part)
@@ -96,8 +107,8 @@
   $effect(() => {
     const of = char
     untrack(() => {
-      const typed = isSequence(start) || isFigure(start) || rateFormsFor(start).length ? start
-        : !start && rateFormsFor(of).length ? of : ''
+      const typed = isSequence(start) || isFigure(start) || hasReviewedForms(start) ? start
+        : !start && hasReviewedForms(of) ? of : ''
       const initial = !typed ? (startCharacter(start) || startCharacter(of)) : ''
       past = []; future = []; note = ''
       source = initial; startQuery = ''; startPicked = false
@@ -107,8 +118,9 @@
       if (!typed && initial) {
         read(initial).then(found => {
           if (seq !== startSeq || rev !== draftRev || draft) return
-          const first = found?.sequences?.[0] ? parse(found.sequences[0], { open: true }) : null
-          const next = first && !first.problem && first.tree ? found.sequences[0] : variants(found).find(v => v.tree)?.text
+          const picked = pickOwnIds(found, { char: initial })
+          const first = picked ? parse(picked, { open: true }) : null
+          const next = first && !first.problem && first.tree ? picked : variants(found).find(v => v.tree)?.text
           if (next) reset(next)
         })
       }
@@ -128,11 +140,11 @@
     startPicked = true
     const seq = ++startSeq
     const token = raw.trim()
-    const reviewed = rateFormsFor(token)
-    if (!again && reviewed.length && (whole !== token || chosen !== null)) change(parse(token, { open: true }).tree, null)
+    const reviewed = hasReviewedForms(token)
+    if (!again && reviewed && (whole !== token || chosen !== null)) change(parse(token, { open: true }).tree, null)
     const rev = draftRev
     const found = await read(c, { again })
-    if (seq !== startSeq || rev !== draftRev || disabled || reviewed.length) return
+    if (seq !== startSeq || rev !== draftRev || disabled || reviewed) return
     const list = variants(found).filter(v => v.tree)
     if (list.length && (whole !== list[0].text || chosen !== null)) change(list[0].tree, null)
   }
@@ -154,7 +166,7 @@
   const pending = $derived(gap ? t('form.ids.problem.empty', { n: gap.at(-1) + 1, name: name(partAt(tree, gap.slice(0, -1)).op) })
     : leaves(tree).some(leaf => !isComponent(leaf.char)) ? t('form.ids.problem.component') : '')
   const rootForms = $derived(rateFormsFor(whole))
-  const usable = $derived(!gap && !typed.problem && (isDescription(whole) || (isFigure(whole) && isComponent(whole))))
+  const usable = $derived(!gap && !typed.problem && (isDescription(whole) || whole === '幺' || (isFigure(whole) && isComponent(whole))))
   const picked = $derived(chosen ? partAt(tree, chosen) : undefined)
   const grass = $derived(chosen ? grassForm(picked, chosen, tree) : null)
   const text = part => part === null || part === undefined ? '' : write(part)
@@ -249,12 +261,12 @@
     change(next, nextEmpty(next, at) ?? at)
   }
   function component(item) { query = ''; if (!disabled) place(item.char) }
-  function swap(item) { place(parse(item.char).tree ?? item.char) }
-  function split(sequence) { const found = parse(sequence, { open: true }); if (!found.problem) place(found.tree) }
+  function swap(item) { const value = normaliseParts(item.char); place(parse(value).tree ?? value) }
+  function split(sequence) { const found = parse(normaliseParts(sequence), { open: true }); if (!found.problem) place(found.tree) }
   // A part or a node taken from the parts palette, "Take parts from", or a text drop.
   function take(written, explicitAt = undefined) {
     if (disabled || draftBlocked()) return
-    const found = parse(unalias(written), { open: true })
+    const found = parse(unalias(normaliseParts(written)), { open: true })
     if (!found.problem && found.tree !== null) place(found.tree, explicitAt)
   }
   function reorder(from, to) {
@@ -267,9 +279,19 @@
     const next = swapParts(tree, from, to)
     if (next !== tree) change(next, to)
   }
-  // The descriptions a component can be split into, those the editor can read.
-  const splits = $derived(typeof picked === 'string' ? sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem) : [])
+  // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
+  const pickedFigureIds = $derived(typeof picked === 'string' && isFigure(picked) ? figures[lookupChar(picked)]?.find(f => f.char === picked)?.ids ?? '' : '')
+  const splits = $derived(typeof picked === 'string'
+    ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
+    : [])
+  const pickedSwaps = $derived(typeof picked === 'string' ? swaps[lookupChar(picked) || picked] ?? [] : [])
   const rateToken = $derived(chosen === null ? whole : text(picked))
+  const yaoSites = $derived(yaoOccurrences(rateToken))
+  function chooseYao(path, id) {
+    if (disabled || draftBlocked()) return
+    const next = parse(selectYao(rateToken, path, id), { open: true })
+    if (!next.problem && next.tree !== null) change(replaceAt(tree, chosen ?? [], next.tree), chosen)
+  }
   const rateForms = $derived(chosen === null ? rootForms : rateFormsFor(rateToken))
   // The picked part as its other figures, the bare character among them once it carries a selector.
   const figured = $derived.by(() => {
@@ -595,7 +617,11 @@
 </script>
 
 {#snippet named(key, part)}
-  {@const [before, after] = t(key, { part: '\u0000' }).split('\u0000')}{before}<FigureText text={part} />{after}
+  {@const [before, after] = t(key, { part: '\u0000' }).split('\u0000')}{before}{#if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}{after}
+{/snippet}
+
+{#snippet sequenceInline(sequence)}
+  {#each tokens(normaliseParts(sequence)) as token, i (i)}{#if isPart(token) || isTianComponent(token)}<ScriptText text={token} script="han" titled={false} />{:else}{token}{/if}{/each}
 {/snippet}
 
 {#snippet box(part, path, parent)}
@@ -631,6 +657,7 @@
   {:else}
     {@const label = part === null ? t('form.ids.empty') : part}
     {@const partForms = formsFor(part)}
+    {@const yao = yaoDrawings.get(part)}
     <button type="button" class="ids-part" class:empty={part === null} class:chosen={selected} class:dragged class:carried
       class:over={overKind(path) === 'move'} class:swap={overKind(path) === 'swap'} aria-pressed={selected} aria-keyshortcuts="Space"
       data-path={pathKey(path)} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0} {disabled}
@@ -638,7 +665,7 @@
       aria-label={parent ? t('form.ids.part', { part: label, n: parent.n, name: name(parent.op) }) : label}
       onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
       onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else}<FigureText text={part} />{/if}</button>
+      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if yao}<svg class="ids-yao-glyph" viewBox={yao.viewBox} aria-hidden="true"><path d={yao.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
     {#if partForms.length}
       {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
       <button type="button" class="ids-forms-toggle" class:varied={isVaried(part)} {disabled}
@@ -681,7 +708,7 @@
           <button type="button" class="ids-shape" class:active={whole === shape.text} aria-pressed={whole === shape.text} {disabled}
             title={shape.regions ? t('form.ids.from.regions', { regions: regionNames(shape.regions, base()) }) : shape.text}
             onclick={() => { if (whole !== shape.text || chosen !== null) change(shape.tree, null) }}>
-            <span class="ids-shape-text" lang="ja">{shape.text}</span>{#if shape.regions}<span class="ids-shape-regions">{shape.regions}</span>{/if}
+            <span class="ids-shape-text" lang="ja">{@render sequenceInline(shape.text)}</span>{#if shape.regions}<span class="ids-shape-regions">{shape.regions}</span>{/if}
           </button>
         {/each}
       </div>
@@ -695,7 +722,7 @@
         onselect={selectField} onkeyup={selectField} onclick={selectField}
         onblur={() => { run = false; if (!typed.problem && tree !== null) draft = write(tree) }}
         onkeydown={event => { if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); use() } }} />
-      <button type="button" class="ids-use" disabled={disabled || !usable} onclick={use}>{t('form.ids.use')}</button>
+      <button type="button" class="ids-use" disabled={disabled || !usable} onclick={use}>{useLabel || t('form.ids.use')}</button>
     </div>
   </div>
   <div class="ids-operators" role="group" aria-label={t('form.ids.operators')}>
@@ -729,7 +756,8 @@
           {@const label = [point(form.char), form.mj].filter(Boolean).join(' · ')}
           <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
             aria-checked={variantPart === form.char} title={label} aria-label={`${form.char} ${label}`}
-            onclick={() => pickVariant(form.char)}><FigureText text={form.char} /></button>
+            {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
+            onclick={() => pickVariant(form.char)}>{#if isTianComponent(form.char)}<ScriptText text={form.char} titled={false} />{:else}<FigureText text={form.char} />{/if}</button>
         {/each}
       </div>
     {/if}
@@ -774,6 +802,22 @@
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
+  {#each yaoSites as site (site.path.join('.'))}
+    <fieldset class="ids-rate-forms ids-yao-forms">
+      <legend class="ids-title">{t('chips.forms')} · 幺 {yaoSites.length > 1 ? '[' + site.path.join(', ') + ']' : ''}</legend>
+      <div class="ids-rate-options">
+        {#each yaoFamily.forms as form (form.id)}
+          <button class="ids-rate-option" type="button" {disabled} data-yao={form.id}
+            aria-pressed={site.form === form.id} title={form.text} aria-label={form.text} onclick={() => chooseYao(site.path, form.id)}>
+            <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+          </button>
+        {/each}
+        {#if site.form}
+          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} onclick={() => chooseYao(site.path, null)}>幺</button>
+        {/if}
+      </div>
+    </fieldset>
+  {/each}
   {#if rateForms.length}
     <fieldset class="ids-rate-forms">
       <legend class="ids-title">{t('chips.forms')} · {rateForms[0].host}</legend>
@@ -795,7 +839,7 @@
       </div>
     </fieldset>
   {/if}
-  {#if grass || (typeof picked === 'string' && ((swaps[lookupChar(picked)] ?? []).length || splits.length || figured.length))}
+  {#if grass || (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length))}
     <div class="ids-swaps" role="group" aria-label={t('form.ids.swaps', { part: text(picked) })}>
       {#if grass}
         <div class="ids-grass-group" role="group" aria-labelledby={`${uid}-grass`}>
@@ -810,18 +854,19 @@
           </div>
         </div>
       {/if}
-      {#if typeof picked === 'string' && ((swaps[lookupChar(picked)] ?? []).length || splits.length || figured.length)}
+      {#if typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length)}
         <span class="ids-title">{@render named('form.ids.swaps', picked)}</span>
         <div class="ids-options">
           {#each figured as figure (figure.char)}
             <button type="button" class="ids-swap ids-figure" {disabled} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
-              onclick={() => place(figure.char)}><FigureText text={figure.char} /></button>
+              {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
+              onclick={() => place(figure.char)}>{#if isTianComponent(figure.char)}<ScriptText text={figure.char} titled={false} />{:else}<FigureText text={figure.char} />{/if}</button>
           {/each}
-          {#each swaps[lookupChar(picked)] ?? [] as item (item.char)}
-            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{item.char}</button>
+          {#each pickedSwaps as item (item.char)}
+            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
           {/each}
           {#each splits as sequence (sequence)}
-            <button type="button" class="ids-swap ids-split" {disabled} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{sequence}</button>
+            <button type="button" class="ids-swap ids-split" {disabled} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
           {/each}
         </div>
       {/if}
@@ -852,6 +897,7 @@
 
 <style>
   .ids-composer{--ids-font:var(--char-font);display:flex;flex-direction:column;gap:10px}
+  .ids-composer :global(.script-char[data-script]){color:inherit}
   .ids-start{display:flex;flex-direction:column;gap:4px}
   .ids-start-row{display:flex;align-items:stretch;gap:6px}
   .ids-start-row :global(.character-search){flex:1;min-width:0}
@@ -996,6 +1042,8 @@
   .ids-rate-forms{border:0;margin:0;padding:0;min-width:0}
   .ids-rate-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:11em;margin-top:4px}
   .ids-rate-option{display:grid;place-items:center;min-height:52px;padding:3px;font-size:14px;overflow-wrap:anywhere}
+  .ids-yao-glyph{width:1em;height:1em;fill:currentColor}
+  .ids-yao-forms .ids-rate-options{grid-template-columns:repeat(4,minmax(0,1fr));max-width:15em}
   .ids-rate-option svg{width:44px;height:44px;fill:currentColor}
   .rate-serif,:global(:root[data-typeface=serif]) .rate-sans{display:none}
   :global(:root[data-typeface=serif]) .rate-serif{display:inline}

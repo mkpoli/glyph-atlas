@@ -1,5 +1,6 @@
+import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from './cropDamage';
 import { readRecords, recordKey } from './records';
-import { redrawLimits } from './cropRecords';
+import { isCropEditable } from './cropRecords';
 import type { Timing } from './timing';
 
 // Reads of the new storage layout (docs/decisions/0005-storage-rebuild.md): the crop index in the D1
@@ -48,33 +49,39 @@ export const holdsBundle = (page: number, rev: number) => held.has(bundleKey(pag
 const ENTRIES_PER_PAGE = 2;
 const entryEdge = (page: number, rev: number, slot: number) => new Request(`https://glyphatlas.org/_entries/${page}-${rev}/${slot}`);
 const BUNDLES_HELD = 64, BUNDLE_EDGE_SECONDS = 86400;
-const held = new Map<string, Promise<Bundle | null>>();
+const held = new Map<string, Bundle>();
 /** Where the bundles a call read came from: the isolate, the edge, or R2. */
 export type BundleSources = { held: number; edge: number; r2: number };
-export function bundle(env: Env, page: number, rev: number, sources?: BundleSources): Promise<Bundle | null> {
-  const key = bundleKey(page, rev), hit = held.get(key);
-  if (hit) { held.delete(key); held.set(key, hit); if (sources) sources.held++; return hit; }
-  const read = (async () => {
-    const edge = new Request(`https://glyphatlas.org/_bundles/${key}`);
-    let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
-    if (sources) sources[bytes ? 'edge' : 'r2']++;
-    if (!bytes) {
-      const object = await env.MEDIA.get(key);
-      if (!object) return null;
-      bytes = await new Response(object.body).arrayBuffer();
-      await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${BUNDLE_EDGE_SECONDS}, immutable` } }))
-        .catch(() => {});
-    }
-    // Bundles are stored gzipped and served with that encoding; the binding hands back the stored bytes.
-    const body = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
-    return { key: body.key, book: body.book, rev: body.rev, page: body.page ?? null,
-      bySlot: new Map((body.crops as Entry[]).map(entry => [entry.slot, entry])) };
-  })();
-  // A failed read is not kept, so the next request reads again; a newer read under the key stays.
-  read.catch(() => { if (held.get(key) === read) held.delete(key); });
-  held.set(key, read);
+export async function bundle(env: Env, page: number, rev: number, sources?: BundleSources): Promise<Bundle | null> {
+  const key = bundleKey(page, rev);
+  if (held.has(key)) {
+    const hit = held.get(key)!;
+    held.delete(key);
+    held.set(key, hit);
+    if (sources) sources.held++;
+    return hit;
+  }
+  const edge = new Request(`https://glyphatlas.org/_bundles/${key}`);
+  let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
+  if (sources) sources[bytes ? 'edge' : 'r2']++;
+  const fetched = !bytes;
+  if (!bytes) {
+    const object = await env.MEDIA.get(key);
+    if (!object) return null;
+    bytes = await new Response(object.body).arrayBuffer();
+  }
+  // A missing or unreadable revision must remain retryable on the next page load.
+  const body = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
+  const value: Bundle = { key: body.key, book: body.book, rev: body.rev, page: body.page ?? null,
+    bySlot: new Map((body.crops as Entry[]).map(entry => [entry.slot, entry])) };
+  if (fetched) {
+    await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${BUNDLE_EDGE_SECONDS}, immutable` } }))
+      .catch(() => {});
+  }
+  held.delete(key);
+  held.set(key, value);
   while (held.size > BUNDLES_HELD) held.delete(held.keys().next().value!);
-  return read;
+  return value;
 }
 
 // Each crop's bundle entry, by id: from the edge (`entryEdge`) unless the isolate holds its page's bundle or
@@ -107,27 +114,24 @@ export async function cropEntries(env: Env, rows: { id: number; rev: number }[],
 
 // Small code tables (state, style, category, issue), the same for every request until a publication adds a
 // code: a listing that meets a code the isolate does not hold reads the table again, once.
-let codes: Promise<Map<string, string>> | null = null;
-export function codeNames(env: Env, fresh = false): Promise<Map<string, string>> {
-  if (fresh || !codes) {
-    const read = env.ATLAS.prepare(`SELECT field,code,key FROM codes WHERE field IN ('state','style','category','issue')`)
-      .all<{ field: string; code: number; key: string }>()
-      .then(r => new Map(r.results.map(row => [`${row.field}:${row.code}`, row.key])));
-    read.catch(() => { if (codes === read) codes = null; });
-    codes = read;
-  }
-  return codes;
+let codes: Map<string, string> | null = null;
+export async function codeNames(env: Env, fresh = false): Promise<Map<string, string>> {
+  if (!fresh && codes) return codes;
+  const r = await env.ATLAS.prepare(`SELECT field,code,key FROM codes WHERE field IN ('state','style','category','issue')`)
+    .all<{ field: string; code: number; key: string }>();
+  return codes = new Map(r.results.map(row => [`${row.field}:${row.code}`, row.key]));
 }
 
-export type CropRow = { id: number; kind: number; char: string | null; production: string | null; category: number | null;
+export type CropRow = DamageRow & { id: number; kind: number; char: string | null; production: string | null; category: number | null;
   style: number | null; state: number; quiz: number; year: number | null; cut: number; revision: number; flags: number;
   rev: number; page_key: string; document: string };
 // One read for a bounded list of crops: each crop's row with its page's revision, its character,
 // book and production by name. Each join is a primary-key or unique-key lookup.
-export const cropRowsQuery = () => `SELECT c.id,c.kind,g.text AS char,p.key AS production,c.category,c.style,c.state,c.quiz,
+export const cropRowsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,g.text AS char,p.key AS production,c.category,c.style,c.state,c.quiz,
   c.year,c.cut,c.revision,c.flags,pg.rev,pg.key AS page_key,b.key AS document
   FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN pages pg ON pg.id=c.id>>24 JOIN books b ON b.id=c.book
-  LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN productions p ON p.id=c.production`;
+  LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN productions p ON p.id=c.production
+  ${DAMAGE_JOIN}`;
 
 // Fields only a crop's inspector reads, where the images sit in their packs, which only the image route
 // reads, and the cuts a crop has had, which only its versions read.
@@ -152,7 +156,7 @@ export async function cropItems(env: Env, ids: number[], { given = new Map(), kn
   const entries = new Map(ids.map(id => [id, !byId.has(id) ? undefined : given.get(id) ?? read.get(id)] as const));
   const pointer = (entry: Entry) => ({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] });
   const wanted = [...entries.values()].filter(entry => entry?.record_place).map(entry => pointer(entry!));
-  const records = await timed('records', readRecords(env, wanted));
+  const records = await timed('records', readRecords(env, wanted, ctx));
   const keys = rows.flatMap(row => [`state:${row.state}`, `style:${row.style}`, `category:${row.category}`]).filter(key => !key.endsWith(':null'));
   let names = await codeNames(env);
   if (keys.some(key => !names.has(key))) names = await codeNames(env, true);
@@ -165,9 +169,9 @@ export async function cropItems(env: Env, ids: number[], { given = new Map(), kn
     if (!whole) continue;
     const record = Object.fromEntries(Object.entries(whole).filter(([k]) => !UNLISTED.includes(k)));
     // A corpus glyph with no character yet keeps the label its source gave it.
-    items.push({ ...record, id: publicId(id), source_id: entry.id, label: row.char ?? (row.kind === 1 ? whole.label ?? '' : ''),
+    items.push({ ...record, ...damageFields(row), id: publicId(id), source_id: entry.id, label: row.char ?? (row.kind === 1 ? whole.label ?? '' : ''),
       origin: row.kind === 1 ? 'corpus' : 'local', production: row.production ?? 'unknown',
-      crop_editable: Boolean(redrawLimits(whole)),
+      crop_editable: isCropEditable(whole),
       category: name('category', row.category), style: name('style', row.style), state: name('state', row.state),
       revision: row.revision, cut: row.cut, page_id: row.page_key, document: row.document, year: row.year, withheld: row.quiz === 0, flags: row.flags });
   }

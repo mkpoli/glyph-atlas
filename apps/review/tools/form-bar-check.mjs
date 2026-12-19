@@ -53,12 +53,35 @@ try {
   console.log(`ok   2 marks the three crops as ${forms[1]}`)
 
   // Undo restores them, on the service and on screen.
-  await browser.evaluate(`[...document.querySelectorAll('.form-bar button')].find(b => b.innerText === 'Undo').click()`)
+  await browser.evaluate(`document.querySelector('.form-bar .form-undo').click()`)
   await browser.waitFor(`!document.querySelector('.form-done')`, 20000)
   const after = await Promise.all(ids.slice(0, 3).map(written))
   assert(after.join() === before.join(), `undo restores the characters (${after.join()} vs ${before.join()})`)
   assert(!await browser.evaluate(`document.querySelector('.quiz-tile.assigned')`), 'undo restores the tiles')
   console.log('ok   undo takes the marking back')
+
+  // Multiple markings stack: dismissing the bar still allows per-tile undo and Ctrl+Z.
+  await browser.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await browser.waitFor(`document.querySelectorAll('.quiz-tile.selected').length === 0`, 5000)
+  await clickTile(0)
+  await browser.key('2')
+  await browser.waitFor(`document.querySelector('.quiz-tile[data-unit="${ids[0]}"]').classList.contains('assigned')`, 20000)
+  await clickTile(1)
+  await browser.key('2')
+  await browser.waitFor(`document.querySelector('.quiz-tile[data-unit="${ids[1]}"]').classList.contains('assigned')`, 20000)
+  // Dismiss the banner, then undo the older tile directly via its per-tile undo button.
+  await browser.evaluate(`document.querySelector('.form-bar [aria-label="Dismiss"]').click()`)
+  await browser.waitFor(`!document.querySelector('.form-done')`, 5000)
+  await browser.evaluate(`document.querySelector('.quiz-tile[data-unit="${ids[0]}"] .undo-choice').click()`)
+  await browser.waitFor(`!document.querySelector('.quiz-tile[data-unit="${ids[0]}"]').classList.contains('assigned')`, 20000)
+  assert(await written(ids[0]) === before[0], 'per-tile undo restores the older batch')
+  assert(await browser.evaluate(`document.querySelector('.quiz-tile[data-unit="${ids[1]}"]').classList.contains('assigned')`), 'the newer batch stays marked')
+  // Ctrl+Z undoes the remaining batch even while the banner is dismissed.
+  await browser.evaluate(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))`)
+  await browser.waitFor(`!document.querySelector('.quiz-tile[data-unit="${ids[1]}"]').classList.contains('assigned')`, 20000)
+  assert(await written(ids[1]) === before[1], 'Ctrl+Z restores the remaining batch')
+  console.log('ok   undo stack, per-tile undo, and Ctrl+Z restore earlier and dismissed batches')
+  await clickTile(2)
 
   // A character found by search marks the selection as well, and undo takes that back too.
   await browser.evaluate(`(() => { const i = document.querySelector('.form-bar .character-search input'); i.focus(); i.value = '侯'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
@@ -71,7 +94,7 @@ try {
   await browser.evaluate(`document.querySelector('.assign-searched').click()`)
   await browser.waitFor(`document.querySelector('.form-done')`, 20000)
   for (const id of ids.slice(0, 3)) assert(await written(id) === searched, `${id} is written as the searched ${searched}`)
-  await browser.evaluate(`[...document.querySelectorAll('.form-bar button')].find(b => b.innerText === 'Undo').click()`)
+  await browser.evaluate(`document.querySelector('.form-bar .form-undo').click()`)
   await browser.waitFor(`!document.querySelector('.form-done')`, 20000)
   assert((await Promise.all(ids.slice(0, 3).map(written))).join() === before.join(), 'undo restores the searched marking')
   console.log(`ok   a searched character (${searched}) marks the selection`)

@@ -52,6 +52,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import (
+    custom_parts,
     evidence,
     han_components,
     images,
@@ -61,6 +62,8 @@ from .. import (
     visual_families,
     written_with,
 )
+from ..clusters import is_one_character
+from ..damage import damage_fields
 from ..production import production_info
 from ..representation import TEXT_LONGEST, written
 from ..schema import Box, Character, Document, Page, Unit
@@ -203,6 +206,8 @@ def _item(store: Store, unit: Unit, revision: int) -> dict[str, Any]:
     digest = _source_digest(store, unit)
     return {
         "id": unit.id,
+        **damage_fields(unit.meta),
+        **({"role": unit.role} if unit.role is not None else {}),
         "label": written_identity(unit) or transcription(unit),
         "script": str(unit.script),
         "jibo": refs.jibo_of_unit(unit.unicode),
@@ -392,6 +397,8 @@ class Layers:
         state = self.state(unit.id)
         return {
             "id": unit.id,
+            **damage_fields(unit.meta),
+            **({"role": unit.role} if unit.role is not None else {}),
             "label": written_identity(unit) or transcription(unit) or form,
             "written_character": written_identity(unit) or None,
             "code_point": form,
@@ -737,7 +744,10 @@ def variant_card(char: str, counts: dict[str, int]) -> dict[str, Any]:
     rows = [{**e, "sources": sorted({r["source"] for r in e["relations"]}),
              "count": counts.get(e["code_point"], 0),
              "corpus_count": int(((corpus_counts or {}).get(e["char"]) or {}).get("n_glyphs") or 0)} for e in shown]
-    predictions = [{**{k: v for k, v in e.items() if k != "ids"}, "count": counts.get(e["code_point"], 0),
+    predictions = [{**{k: v for k, v in e.items() if k != "ids"},
+                    "routes": [[{**sub, "was": custom_parts.normalise_tokens(sub["was"]), "became": custom_parts.normalise_tokens(sub["became"])}
+                                for sub in route] for route in e["routes"]],
+                    "count": counts.get(e["code_point"], 0),
                     "corpus_count": int(((corpus_counts or {}).get(e["char"]) or {}).get("n_glyphs") or 0)}
                    for e in derived]
     used = {source for row in rows for source in row["sources"]}
@@ -1447,7 +1457,7 @@ def router(store: Store) -> APIRouter:
 
         if edit.character is not None:
             identity = canonical_identity(edit.character)
-            if not single_character(identity_text(identity)):
+            if not is_one_character(identity_text(identity)):
                 raise BadRequest("A character correction is one character; a ligature is one code point too.")
             if identity != stored_identity(unit):
                 requests.append(ReviewRequest(
@@ -1493,7 +1503,7 @@ def router(store: Store) -> APIRouter:
             "character": identity_text(written) if written else None,
             "box": (edit.box.model_dump() if "crop" in changed else before["box"]),
             "jibo": refs.jibo_of(written),
-            "script": str(refs.script_of(identity_text(written))) if written else before["script"],
+            "script": script_of_identity(identity_text(written)) if written else before["script"],
         }
         requests.append(ReviewRequest(
             target_type="unit", target_id=unit_id, field="review",

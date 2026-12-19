@@ -1,0 +1,20 @@
+# 空海筆 弘法大師風信帖・灌頂記 (日本書道学院, 1944), a facsimile of Kūkai's national-treasure
+# manuscripts, digitised by the National Diet Library. Read on 2026-11-30 from
+# https://dl.ndl.go.jp/api/iiif/1139763/manifest.json: 24 images, publisher 日本書道学院, 昭和19, PDM.
+id: ndl-1139763
+name: 弘法大師風信帖・灌頂記
+publisher: 日本書道学院
+holder: 国立国会図書館
+kind: image-collection
+url: https://dl.ndl.go.jp/pid/1139763
+licence: PDM-1.0
+licence_evidence: https://dl.ndl.go.jp/ja/iiif_license.html
+attribution: 国立国会図書館デジタルコレクション（https://dl.ndl.go.jp/pid/1139763）
+books:
+  - id: ndl:1139763
+    title: 弘法大師風信帖・灌頂記
+    manifest: https://dl.ndl.go.jp/api/iiif/1139763/manifest.json
+    source_url: https://dl.ndl.go.jp/pid/1139763
+notes:
+  - 空海筆、日本書道学院、昭和19年（1944）刊、24画像。
+  - IIIF 画像から切り出す。

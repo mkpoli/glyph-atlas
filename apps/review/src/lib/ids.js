@@ -1,8 +1,13 @@
+import { TIAN_ALIAS, isTianComponent, units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
+import { customPart } from '../../../cloudflare/src/customParts.ts'
+import { compose } from '../../../cloudflare/src/compose.ts'
+
 // Ideographic description sequences as the form picker reads and writes them, by the rules of the
 // Worker's `representation.ts` and `glyph_atlas.representation`: each operator takes its own number of
 // descriptions, and a component is an ideograph, a radical, a stroke, a katakana letter standing for a
-// component of that shape (コ, マ), a private-use character or ？ for a part no character names, with
-// an optional variation selector.
+// component of that shape (コ, マ), a private-use character or ？ for a part no character names, each
+// with an optional variation selector, or a part no code point names written as its identifier
+// (`&X-00087;`, the top of 合), which takes none.
 
 /** The operators, each with how many descriptions it takes, in the order a keyboard row offers them. */
 export const OPERATORS = [
@@ -38,10 +43,16 @@ export const EMPTY = '⬚'
 /** Read as an empty slot too, as drafts were once written: ＋ reads as the component 十 in CJK text. */
 const EMPTY_READ = new Set([EMPTY, '＋'])
 
+export { isTianComponent }
+const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
+/** A part no code point names, as a saved form writes it. */
+export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '')
+export { units }
 export const isComponent = char => {
+  if (isPart(char)) return true
   const point = char?.codePointAt(0)
-  return point !== undefined && COMPONENTS.some(([low, high]) => point >= low && point <= high)
+  return namedPart(char) || point !== undefined && COMPONENTS.some(([low, high]) => point >= low && point <= high)
 }
 /**
  * The letters and digits a draft may hold beyond a saved form's components, so the preview draws a
@@ -75,7 +86,7 @@ export const isLetter = char => {
 export const arity = char => ARITY.get(char) ?? 0
 
 /** Whether `text` is written as a description, which starts with an operator. */
-export const isSequence = text => arity([...text ?? ''][0]) > 0
+export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text)))
 
 /**
  * A description as a tree: a component is its text (with its selector), a node `{ op, parts }`.
@@ -90,7 +101,7 @@ export const isSequence = text => arity([...text ?? ''][0]) > 0
  * digits (`isLetter`), which the preview draws but no saved form names.
  */
 export function parse(text, { open = false } = {}) {
-  const chars = [...text ?? '']
+  const chars = units(text ?? '')
   if (open && !chars.length) return { tree: null }
   if (!chars.length || chars.length > LONGEST || (!open && !isSequence(text)) || /[\p{Cc}\p{Cf}\p{Z}]/u.test(text)) return { problem: 'character' }
   let at = 0
@@ -101,7 +112,9 @@ export function parse(text, { open = false } = {}) {
     if (!n) {
       if (open && EMPTY_READ.has(char)) return null
       if (!isComponent(char) && !(open && isLetter(char))) throw 'component'
-      return isSelector(chars[at]) ? char + chars[at++] : char
+      // A part no code point names takes no variation selector.
+      if (isPart(char) && isSelector(chars[at])) throw 'component'
+      return !namedPart(char) && isSelector(chars[at]) ? char + chars[at++] : char
     }
     return { op: char, parts: Array.from({ length: n }, read) }
   }
@@ -126,7 +139,8 @@ export const ALIASES = {
 const ALIAS = new RegExp(Object.keys(ALIASES).join('|'), 'g')
 /** `text` with the ASCII operator names in it written as operators. A run of capitals is read in
  *  pairs from the left (LLR is ⿲R); a run in any case is read when it is made of names only (lr, Ud). */
-export const unalias = text => (text ?? '').replace(/[A-Za-z]+/g, run => {
+export const unalias = text => (text ?? '').replace(/&[A-Za-z][A-Za-z0-9+_-]*;|[A-Za-z]+/g, run => {
+  if (run.startsWith('&')) return run
   const upper = run.toUpperCase()
   if (upper.length % 2 === 0 && upper.match(/../g).every(name => name in ALIASES)) return upper.replace(ALIAS, name => ALIASES[name])
   return run === upper ? run.replace(ALIAS, name => ALIASES[name]) : run
@@ -140,7 +154,13 @@ export function descriptionEnd(chars, at = 0) {
   const char = chars[at]
   if (char === undefined) return -1
   const n = arity(char)
-  if (!n) return isComponent(char) ? (isSelector(chars[at + 1]) ? at + 2 : at + 1) : -1
+  if (!n && (char === '&' || char === '{')) {
+    const first = units(chars.slice(at, at + 48).join(''))[0]
+    if (!namedPart(first) && !isPart(first)) return -1
+    return isSelector(chars[at + first.length]) ? -1 : at + first.length
+  }
+  // A part no code point names takes no variation selector (`parse`).
+  if (!n) return !isComponent(char) ? -1 : !isSelector(chars[at + 1]) ? at + 1 : (isPart(char) || namedPart(char)) ? -1 : at + 2
   let end = at + 1
   for (let k = 0; k < n && end >= 0; k++) end = descriptionEnd(chars, end)
   return end
@@ -148,6 +168,13 @@ export function descriptionEnd(chars, at = 0) {
 
 /** Whether `text` is one well-formed description. */
 export const isDescription = text => isSequence(text) && !parse(text).problem
+
+/** Only explicit operands select these forms; encoded hosts and ordinary prose keep stored drawings. */
+export function usesTianForms(text) {
+  if (!text || (!text.includes('天') && !text.includes(TIAN_ALIAS))) return false
+  const parsed = parse(text, { open: true })
+  return !parsed.problem && leaves(parsed.tree).some(({ char }) => isTianComponent(char))
+}
 
 /** Whether `part` is a node, an operator with its parts. */
 export const isNode = part => part !== null && typeof part === 'object'
@@ -206,15 +233,30 @@ export function unwrap(tree, path) {
   return replaceAt(tree, path, node.parts.find(part => part !== null) ?? null)
 }
 
+const LINEAR_BINARY = new Set(['⿰', '⿱'])
+
+function flattenLinearTriple(node, n) {
+  if (n !== 3 || !LINEAR_BINARY.has(node.op) || node.parts.length !== 2) return null
+  const [first, second] = node.parts
+  const same = part => isNode(part) && part.op === node.op && !part.marks && !part.note && part.parts.length === 2
+  const left = same(first), right = same(second)
+  if (left === right) return null
+  return left ? [first.parts[0], first.parts[1], second] : [first, second.parts[0], second.parts[1]]
+}
+
 /**
  * `tree` with the node at `path` under the operator `op` instead, its parts kept in order: answers
  * `{ tree }`, or `{ problem: 'drop' }` when `op` takes fewer parts and one it would drop is filled.
  * With `drop`, filled parts move to the front and parts past `op`'s arity are dropped.
- * Parts it takes beyond the old ones are empty slots (⿰亻木 as ⿲ is ⿲亻木⬚).
+ * A nested same-axis binary chain swapped to a ternary operator flattens into its three parts
+ * (⿱⿱木人口 as ⿳ is ⿳木人口). Other parts it takes beyond the old ones are empty slots
+ * (⿰亻木 as ⿲ is ⿲亻木⬚).
  */
 export function swapOp(tree, path, op, { drop = false } = {}) {
   const node = partAt(tree, path), n = arity(op)
   if (!isNode(node) || !n) return { tree }
+  const flattened = flattenLinearTriple(node, n)
+  if (flattened) return { tree: replaceAt(tree, path, { op, parts: flattened }) }
   const surplus = node.parts.slice(n).some(part => part !== null)
   if (surplus && !drop) return { problem: 'drop' }
   const kept = surplus ? node.parts.filter(part => part !== null) : node.parts
@@ -267,7 +309,7 @@ export function swapParts(tree, from, to) {
 export function tokenize(text) {
   if (!text) return []
   if (parse(text, { open: true }).problem) return []
-  const chars = [...text]
+  const chars = units(text)
   const out = []
   let ci = 0, offset = 0
   function read(path) {
@@ -301,11 +343,12 @@ export function rangeToken(spans, start, end) {
     .sort((a, b) => b.path.length - a.path.length)[0] ?? null
 }
 
-// The composer's drawing of a description is stored under `ids/<sha256 of its NFC form>.svg`, the
-// name its manifest gives each sequence it draws, and served under /atlas/. Each text is hashed and
-// loaded once a page, keyed by its NFC form: `drawings` holds its URL once the image has loaded, null
-// where none is made. A miss is asked again after five minutes, as long as the server answers it as
-// missing, so a sequence drawn later or a failed request does not stay as text.
+// The composer's drawing of a description is stored under `ids/<sha256 of its composed form>.svg`
+// (`compose`: NFC with compatibility ideographs kept), the name its manifest gives each sequence it
+// draws, and served under /atlas/. Each text is hashed and loaded once a page, keyed by that form:
+// `drawings` holds its URL once the image has loaded, null where none is made. A miss is asked again
+// after five minutes, as long as the server answers it as missing, so a sequence drawn later or a
+// failed request does not stay as text.
 const drawings = new Map(), loading = new Map()
 const MISS_MS = 5 * 60 * 1000
 
@@ -315,18 +358,32 @@ async function drawingUrl(text) {
 }
 
 /** The loaded drawing of the description `text`: its URL, null where none is made, undefined until known. */
-export const drawn = text => drawings.get(text.normalize('NFC'))
+export const drawn = text => usesTianForms(text) ? null : drawings.get(compose(text))
 
 /** Loads the drawing of the description `text` once, answering its URL or null. */
 export function loadDrawing(text) {
-  text = text.normalize('NFC')
+  if (usesTianForms(text)) return Promise.resolve(null)
+  text = compose(text)
   if (drawings.has(text)) return Promise.resolve(drawings.get(text))
-  if (!loading.has(text)) loading.set(text, drawingUrl(text).then(url => new Promise(resolve => {
-    const image = new Image()
-    image.onload = () => resolve(url)
-    image.onerror = () => resolve(null)
-    image.src = url
-  }), () => null).then(url => {
+  if (!loading.has(text)) loading.set(text, drawingUrl(text).then(async url => {
+    const probe = `${url}?optional=1`
+    if (typeof fetch === 'function') {
+      try {
+        const response = await fetch(probe)
+        if (response.status === 204 || !response.ok) return null
+        if (!response.headers.get('content-type')?.includes('image/svg+xml')) return null
+        return probe
+      } catch {
+        return null
+      }
+    }
+    return new Promise(resolve => {
+      const image = new Image()
+      image.onload = () => resolve(url)
+      image.onerror = () => resolve(null)
+      image.src = url
+    })
+  }, () => null).then(url => {
     drawings.set(text, url)
     loading.delete(text)
     if (url === null) setTimeout(() => drawings.delete(text), MISS_MS)

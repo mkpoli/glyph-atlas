@@ -23,7 +23,8 @@ function setup() {
   const MEDIA = { get: async (name: string) => {
     reads.push(name);
     const bytes = objects.get(name);
-    return bytes ? { arrayBuffer: async () => bytes.slice().buffer } : null;
+    // A copy of exactly these bytes: a Buffer's `.buffer` can be its whole shared pool.
+    return bytes ? { arrayBuffer: async () => new Uint8Array(bytes).buffer } : null;
   } };
   const ATLAS = { prepare: (sql: string) => ({ first: async () => {
     expect(sql).toContain("field='build'");
@@ -61,5 +62,68 @@ describe('model votes', () => {
       candidates: [{ text: '三', engine: 'Nearby transcription', offset: 0, before: 'モ載タリ', after: '十日ノ旅' }] });
     expect(restoreVotes(null, null)).toEqual({ visual: { status: 'unavailable', candidates: [] },
       context: { status: 'unavailable', candidates: [], basis: 'transcription' } });
+  });
+
+  it('restore same-lineage edition suggestions when present', () => {
+    const withEdition = {
+      ...STORED,
+      edition: { candidates: [['析', 'guangyun-naj', 'abc123', 'bracketed-substitution']] },
+    };
+    const back = restoreVotes(ENGINES, withEdition);
+    expect(back.edition).toEqual({
+      status: 'ready',
+      basis: 'same-lineage',
+      candidates: [{
+        text: '析',
+        source_edition: 'guangyun-naj',
+        source_crop_id: 'abc123',
+        match_kind: 'bracketed-substitution',
+        engine: 'Same-lineage edition',
+      }],
+    });
+  });
+
+  it('omits CJK-only visual engines for non-CJK scripts while keeping context, edition, and script-native engines', () => {
+    const withEdition = {
+      ...STORED,
+      edition: { candidates: [['𘂆', 'tangut-ed', 'xyz', 'exact-anchor']] },
+    };
+    for (const script of ['tangut', 'hangul', 'gugyeol', 'seal']) {
+      const back = restoreVotes(ENGINES, withEdition, script);
+      expect(back.visual).toEqual({ status: 'unavailable', candidates: [] });
+      expect(back.context.status).toBe('ready');
+      expect(back.edition?.candidates).toHaveLength(1);
+    }
+    // Han and kana crops keep the CJK/kana visual engines.
+    expect(restoreVotes(ENGINES, STORED, 'han').visual.status).toBe('ready');
+    expect(restoreVotes(ENGINES, STORED, 'hiragana').visual.status).toBe('ready');
+    // Derived symbol-parts OCR candidates are also dropped on non-CJK scripts.
+    const withSymbolParts = {
+      cut: 1,
+      models: 3,
+      visual: {
+        candidates: [{ text: '▲衛', engine: 'Separated symbol OCR', basis: 'symbol-parts' }],
+        votes: [{ text: '衛', score: 0.4, engine: 0 }],
+      },
+    };
+    expect(restoreVotes(ENGINES, withSymbolParts, 'hangul').visual).toEqual({ status: 'unavailable', candidates: [] });
+    // A dedicated non-CJK visual engine passes through untouched.
+    const mixedEngines = [...ENGINES, { name: 'TangutOCR', sha256: 'abcd' }];
+    const mixedStored = {
+      cut: 1,
+      models: 4,
+      visual: {
+        candidates: [{ text: '衛', score: 0.28, engine: 1 }, { text: '𘂆', score: 0.91, engine: 2 }],
+        votes: [{ text: '𘂆', score: 0.91, engine: 2 }],
+      },
+    };
+    const kept = restoreVotes(mixedEngines, mixedStored, 'tangut');
+    expect(kept.visual).toEqual({
+      status: 'ready',
+      engines: [{ name: 'TangutOCR', sha256: 'abcd' }],
+      verified: false,
+      candidates: [{ text: '𘂆', score: 0.91, engine: 'TangutOCR' }],
+      votes: [{ text: '𘂆', score: 0.91, engine: 'TangutOCR' }],
+    });
   });
 });

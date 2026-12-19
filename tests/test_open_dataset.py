@@ -1,0 +1,316 @@
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import sqlite3
+import sys
+import tarfile
+from pathlib import Path
+
+import pyarrow.parquet as pq
+import pytest
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+import export_open_dataset as exporter
+import publish_open_dataset as publisher
+
+
+def _make_webp_bytes(color: tuple[int, int, int]) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 16), color=color).save(buf, format="WEBP")
+    return buf.getvalue()
+
+
+def _build_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    atlas3_dir = tmp_path / "atlas-v3"
+    out_dir = atlas3_dir / "out"
+    pages_dir = out_dir / "pages"
+    pages_dir.mkdir(parents=True)
+
+    work_dir = tmp_path / "work"
+    packs_dir = work_dir / "sample-export" / "packs"
+    packs_dir.mkdir(parents=True)
+
+    img1 = _make_webp_bytes((20, 30, 40))
+    img2 = _make_webp_bytes((80, 90, 100))
+    img3 = _make_webp_bytes((140, 150, 160))
+    pack_name = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bin"
+    pack_bytes = img1 + img2 + img3
+    (packs_dir / pack_name).write_bytes(pack_bytes)
+
+    off1, sz1 = 0, len(img1)
+    off2, sz2 = sz1, len(img2)
+    off3, sz3 = sz1 + sz2, len(img3)
+
+    con = sqlite3.connect(out_dir / "atlas.sqlite")
+    con.executescript(
+        """
+        CREATE TABLE codes(field TEXT NOT NULL, code INTEGER NOT NULL, key TEXT NOT NULL);
+        CREATE TABLE books(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, title TEXT);
+        CREATE TABLE pages(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, book INTEGER NOT NULL, rev INTEGER NOT NULL);
+        CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE);
+        CREATE TABLE crops(
+            id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, book INTEGER NOT NULL,
+            char INTEGER, production INTEGER, category INTEGER, state INTEGER NOT NULL,
+            quiz INTEGER NOT NULL, year INTEGER, cut INTEGER NOT NULL DEFAULT 0,
+            flags INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO codes VALUES
+            ('category', 1, 'tangut'),
+            ('state', 0, 'pending'),
+            ('state', 1, 'checked'),
+            ('state', 2, 'flagged'),
+            ('production', 1, 'printed/woodblock');
+        INSERT INTO books VALUES (10, 'ecang-heishuicheng:inv-207', '音同（甲種本）');
+        INSERT INTO pages VALUES (5, 'ecang-heishuicheng:7:p001', 10, 2);
+        INSERT INTO graphemes VALUES (1, '𗠜'), (2, '𘞆'), (3, '𗩞');
+        """
+    )
+    page_base = 5 << 24
+    # slot 0: pending labeled PD -> included
+    # slot 1: pending labeled PD -> will be updated by overlay to checked + new char
+    # slot 2: pending labeled PD -> will be flagged by overlay -> excluded
+    # slot 3: unlabeled -> excluded
+    # slot 4: withheld (quiz=0) -> excluded
+    # slot 5: restricted licence -> excluded
+    crops_rows = [
+        (page_base + 0, 0, 10, 1, 1, 1, 0, 1, 1132, 0, 0),
+        (page_base + 1, 0, 10, 2, 1, 1, 0, 1, 1132, 0, 0),
+        (page_base + 2, 0, 10, 3, 1, 1, 0, 1, 1132, 0, 0),
+        (page_base + 3, 0, 10, None, 1, 1, 0, 1, 1132, 0, 0),
+        (page_base + 4, 0, 10, 1, 1, 1, 0, 0, 1132, 0, 0),
+        (page_base + 5, 0, 10, 1, 1, 1, 0, 1, 1132, 0, 0),
+    ]
+    con.executemany("INSERT INTO crops VALUES (?,?,?,?,?,?,?,?,?,?,?)", crops_rows)
+    con.commit()
+    con.close()
+
+    bundle = {
+        "key": "ecang-heishuicheng:7:p001",
+        "book": 10,
+        "rev": 2,
+        "page": {
+            "id": "ecang-heishuicheng:7:p001",
+            "document": "ecang-heishuicheng:inv-207",
+            "title": "音同（甲種本）",
+            "page_number": 1,
+            "licence": "PD",
+            "holder": "IOM RAS",
+            "rights_url": "https://example.org/rights",
+            "attribution": "Example Attribution",
+        },
+        "crops": [
+            {
+                "slot": 0,
+                "id": "ecang-heishuicheng:inv-207:02A52",
+                "box": {"x": 10, "y": 20, "w": 30, "h": 40},
+                "image_size": [16, 16],
+                "image_sha256": "sha0",
+                "image_place": [f"packs/{pack_name}", off1, sz1],
+                "licence": "PD",
+            },
+            {
+                "slot": 1,
+                "id": "ecang-heishuicheng:inv-207:02A53",
+                "box": {"x": 50, "y": 20, "w": 30, "h": 40},
+                "image_size": [16, 16],
+                "image_sha256": "sha1",
+                "image_place": [f"packs/{pack_name}", off2, sz2],
+                "licence": "PD",
+            },
+            {
+                "slot": 2,
+                "id": "ecang-heishuicheng:inv-207:02A54",
+                "box": {"x": 90, "y": 20, "w": 30, "h": 40},
+                "image_size": [16, 16],
+                "image_sha256": "sha2",
+                "image_place": [f"packs/{pack_name}", off3, sz3],
+                "licence": "PD",
+            },
+            {
+                "slot": 3,
+                "id": "ecang-heishuicheng:inv-207:02A55",
+                "image_place": [f"packs/{pack_name}", off1, sz1],
+                "licence": "PD",
+            },
+            {
+                "slot": 4,
+                "id": "ecang-heishuicheng:inv-207:02A56",
+                "image_place": [f"packs/{pack_name}", off1, sz1],
+                "licence": "PD",
+            },
+            {
+                "slot": 5,
+                "id": "ecang-heishuicheng:inv-207:02A57",
+                "image_place": [f"packs/{pack_name}", off1, sz1],
+                "licence": "restricted",
+            },
+        ],
+    }
+    (pages_dir / "5-2.json.gz").write_bytes(gzip.compress(json.dumps(bundle).encode("utf-8")))
+    return atlas3_dir, work_dir
+
+
+def test_export_open_dataset_filters_and_formats(tmp_path: Path) -> None:
+    atlas3_dir, work_dir = _build_fixture(tmp_path)
+    out_root = tmp_path / "out"
+    page_base = 5 << 24
+    overlay = {
+        page_base + 1: {"id": page_base + 1, "char": "𗼃", "state": 1, "quiz": 1, "cut": 0},
+        page_base + 2: {"id": page_base + 2, "char": "𗩞", "state": 2, "quiz": 1, "cut": 0},
+    }
+
+    release = exporter.export_dataset(
+        "tangut",
+        out_root,
+        version="2026-12-03",
+        atlas3_dir=atlas3_dir,
+        work_dir=work_dir,
+        offline=True,
+        live_overlay=overlay,
+    )
+
+    manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["script"] == "tangut"
+    assert manifest["version"] == "2026-12-03"
+    assert manifest["counts"]["crops"] == 2
+    assert manifest["counts"]["checked"] == 1
+    assert manifest["counts"]["pending"] == 1
+    assert manifest["counts"]["distinct_chars"] == 2
+    assert manifest["stats"]["skipped_unlabeled"] == 1
+    assert manifest["stats"]["skipped_withheld"] == 1
+    assert manifest["stats"]["skipped_flagged"] == 1
+    assert manifest["stats"]["skipped_licence"] == 1
+
+    pq_path = release / "data" / "train-00000-of-00001.parquet"
+    table = pq.read_table(pq_path)
+    assert table.num_rows == 2
+    hf_meta = json.loads(table.schema.metadata[b"huggingface"].decode("utf-8"))
+    assert hf_meta["info"]["features"]["image"]["_type"] == "Image"
+
+    rows = table.to_pylist()
+    assert [r["char"] for r in rows] == ["𗠜", "𗼃"]
+    assert [r["state"] for r in rows] == ["pending", "checked"]
+    for row in rows:
+        im = Image.open(io.BytesIO(row["image"]["bytes"]))
+        assert im.size == (16, 16)
+
+    tar_path = release / "tangut-2026-12-03.tar.gz"
+    with tarfile.open(tar_path, "r:gz") as tar:
+        names = set(tar.getnames())
+        assert "metadata.jsonl" in names
+        assert "metadata.tsv" in names
+        assert "README.md" in names
+        assert "ATTRIBUTION.md" in names
+        image_members = [n for n in names if n.startswith("images/") and n.endswith(".webp")]
+        assert len(image_members) == 2
+
+    # Index merging preserves versions and keeps latest metadata.
+    idx1 = publisher.merge_index(None, manifest)
+    assert idx1["datasets"]["tangut"]["latest"] == "2026-12-03"
+    older = {**manifest, "version": "2026-11-01", "counts": {**manifest["counts"], "crops": 1}}
+    idx2 = publisher.merge_index(idx1, older)
+    assert idx2["datasets"]["tangut"]["latest"] == "2026-12-03"
+    assert idx2["datasets"]["tangut"]["versions"] == ["2026-12-03", "2026-11-01"]
+    assert idx2["datasets"]["tangut"]["counts"]["crops"] == 2
+
+
+def test_export_rejects_traversal_and_invalid_version(tmp_path: Path) -> None:
+    atlas3_dir, work_dir = _build_fixture(tmp_path)
+    with pytest.raises(ValueError, match="invalid version"):
+        exporter.export_dataset("tangut", tmp_path / "out", version="../../escape", atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True)
+    with pytest.raises(ValueError, match="invalid script"):
+        exporter.export_dataset("../tangut", tmp_path / "out", version="2026-12-03", atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True)
+
+
+def test_publish_r2_guards_existing_version_and_errors(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = {"script": "tangut", "version": "2026-12-03", "counts": {"crops": 1}, "books": [], "files": []}
+    existing = {"schema_version": 1, "datasets": {"tangut": {"latest": "2026-12-03", "versions": ["2026-12-03"]}}}
+    monkeypatch.setattr(publisher, "fetch_r2_index", lambda remote, bucket: existing)
+    with pytest.raises(RuntimeError, match="already published"):
+        publisher.publish_r2(tmp_path, manifest, dry_run=True)
+
+    # Non-not-found rclone errors must abort instead of returning an empty index.
+    monkeypatch.undo()
+
+    class _FakeProc:
+        returncode = 1
+        stdout = ""
+        stderr = "network timeout"
+
+    monkeypatch.setattr(publisher.subprocess, "run", lambda *a, **kw: _FakeProc())
+    with pytest.raises(RuntimeError, match="rclone lsjson"):
+        publisher.fetch_r2_index("r2", "glyph-atlas")
+
+
+def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = {
+        "script": "tangut",
+        "version": "2026-12-10",
+        "content_sha256": "abc123",
+        "counts": {"crops": 2},
+        "books": [],
+        "files": [],
+    }
+    existing = publisher.merge_index(None, {**manifest, "version": "2026-12-03"})
+    assert publisher.is_unchanged(existing, manifest) is True
+    assert publisher.is_unchanged(existing, {**manifest, "content_sha256": "def456"}) is False
+
+    # Exercise fetch_cloud_mirror with mocked D1 API + R2 rclone fetch.
+    page_base = 7 << 24
+    pack_name = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bin"
+    img = _make_webp_bytes((10, 20, 30))
+
+    def fake_query(sql: str, params=None, **kwargs):
+        if "FROM codes" in sql:
+            return [{"field": "category", "code": 1, "key": "tangut"}, {"field": "state", "code": 0, "key": "pending"}]
+        if "FROM crops" in sql:
+            return [
+                {
+                    "id": page_base + 0, "kind": 0, "book": 10, "char": 1, "char_text": "𗠜",
+                    "production": None, "category": 1, "state": 0, "quiz": 1, "year": 1132, "cut": 0, "flags": 0,
+                }
+            ]
+        if "FROM books" in sql:
+            return [{"id": 10, "key": "ecang-heishuicheng:inv-207", "title": "音同（甲種本）"}]
+        if "FROM pages" in sql:
+            return [{"id": 7, "key": "ecang-heishuicheng:7:p001", "book": 10, "rev": 1}]
+        return []
+
+    def fake_fetch(remote: str, bucket: str, prefix: str, rel_files: list[str], dest: Path) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        if prefix == "v3/pages":
+            bundle = {
+                "key": "ecang-heishuicheng:7:p001", "book": 10, "rev": 1,
+                "page": {"licence": "PD", "holder": "IOM RAS", "page_number": 1},
+                "crops": [{"slot": 0, "id": "u0", "licence": "PD", "image_place": [f"packs/{pack_name}", 0, len(img)]}],
+            }
+            (dest / "7-1.json.gz").write_bytes(gzip.compress(json.dumps(bundle).encode("utf-8")))
+        elif prefix == "packs":
+            (dest / pack_name).write_bytes(img)
+
+    monkeypatch.setattr(exporter, "query_d1_api", fake_query)
+    monkeypatch.setattr(exporter, "rclone_fetch_files", fake_fetch)
+    atlas3_dir, work_dir = exporter.fetch_cloud_mirror(
+        "tangut", tmp_path / "staging", account_id="acct", api_token="tok"
+    )
+    release = exporter.export_dataset(
+        "tangut", tmp_path / "out", version="2026-12-03",
+        atlas3_dir=atlas3_dir, work_dir=work_dir, offline=True, live_overlay={},
+        r2_pack_source=("r2", "glyph-atlas"), pack_batch_size=1,
+    )
+    out_manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+    assert out_manifest["counts"]["crops"] == 1
+    assert out_manifest["content_sha256"]
+    assert out_manifest["kaggle_dataset"] == "mkpoli/glyph-atlas-tangut"
+
+    meta = publisher.kaggle_metadata(release, out_manifest, "mkpoli/glyph-atlas-tangut")
+    assert meta["id"] == "mkpoli/glyph-atlas-tangut"
+    assert meta["licenses"] == [{"name": "CC-BY-SA-4.0"}]
+    assert not meta["description"].startswith("---")
+    assert publisher.publish_kaggle(release, out_manifest, dry_run=True) == "mkpoli/glyph-atlas-tangut"

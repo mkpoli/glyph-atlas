@@ -14,23 +14,32 @@ only by BabelStone Han PUA's private-use glyph.
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from . import ids_folds
 from .han_components import BINARY, TERNARY, UNARY
+
+YAO_SPELLINGS: dict[str, str] = json.loads(
+    (Path(__file__).resolve().parents[2] / "data/vocab/yao-spellings.json").read_text(encoding="utf-8")
+)
 
 TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "custom-parts.tsv"
 #: One part no code point names, in ids-input's grammar (src/core/custom.js): a number of up to four
 #: digits, an entity, a stroke chain.
 TOKEN = re.compile(r"\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,44}\)")
 #: A drawing in BabelStone Han PUA's private-use characters, which only that font draws.
+#: The tables' mark for a part they cannot write.
+UNWRITTEN = "？"
 PRIVATE = re.compile(r"[-]")
 IDENTIFIER = re.compile(r"&(X-[0-9]{5});")
 #: One unit of a description in its one spelling: a part written as its identifier, or one character
 #: with the variation selector it may carry.
-UNIT = re.compile(r"&X-[0-9]{5};|.[︀-️\U000E0100-\U000E01EF]?", re.DOTALL)
+UNIT = re.compile(r"&[A-Za-z][A-Za-z0-9+_-]{0,45};|.[︀-️\U000E0100-\U000E01EF]?", re.DOTALL)
 
 
 def _arity(char: str) -> int:
@@ -78,20 +87,48 @@ class Table:
         return key
 
     def unknown(self, text: str) -> list[str]:
-        return [token for token in TOKEN.findall(text) if self.identifier(token) is None]
+        return [token for token in TOKEN.findall(text) if token not in YAO_SPELLINGS and self.identifier(token) is None]
 
-    def spelt(self, text: str) -> str:
+    def normalise_tokens(self, text: str) -> str:
+        """`text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
+        identifier (or its spelling when known only as a description), leaving encoded subtrees as written."""
         def written(found: re.Match[str]) -> str:
+            if found.group() in YAO_SPELLINGS:
+                return YAO_SPELLINGS[found.group()]
             key = self.identifier(found.group())
             if key is None:
                 return found.group()
             return self.parts[key].spelling or f"&{key};"
 
-        return self.fold(TOKEN.sub(written, text))
+        return TOKEN.sub(written, text)
 
-    def fold(self, text: str) -> str:
-        """`text` with every part of it that draws one named part written as that part; the whole text
-        is never replaced, and a text that is no one description is left as it is."""
+    def spelt(self, text: str, extra: Mapping[str, str] | None = None) -> str:
+        return self.fold(self.normalise_tokens(text), extra=extra)
+
+    def drawn(self, text: str, depth: int = 0) -> str | None:
+        if depth > 8:
+            return None
+        missing = False
+
+        def written(found: re.Match[str]) -> str:
+            nonlocal missing
+            key = self.identifier(found.group())
+            part = self.parts[key] if key else None
+            out = next((out for draw in (part.draws if part else ())
+                        if not PRIVATE.search(draw) and UNWRITTEN not in draw and draw not in part.approximate
+                        and (out := self.drawn(draw, depth + 1)) is not None), None)
+            if out is None:
+                missing = True
+                return found.group()
+            return out
+
+        out = TOKEN.sub(written, text)
+        return None if missing else out
+
+    def fold(self, text: str, extra: Mapping[str, str] | None = None) -> str:
+        """`text` with every part of it that draws one named part or curated lossless component written
+        as that part; the whole text is never replaced, and a text that is no one description is left as
+        it is."""
         units = UNIT.findall(text)
         at = 0
 
@@ -105,7 +142,11 @@ class Table:
             if not arity:
                 return unit
             node = unit + "".join(read(False) for _ in range(arity))
-            key = None if top else self.folded.get(node)
+            if top:
+                return node
+            if extra and (component := extra.get(node)) is not None:
+                return component
+            key = self.folded.get(node)
             return f"&{key};" if key else node
 
         try:
@@ -146,10 +187,16 @@ def identifier(name: str) -> str | None:
     return table().identifier(name)
 
 
+def normalise_tokens(text: str) -> str:
+    """`text` with every custom part token written as its `&X-NNNNN;` identifier, without folding encoded subtrees."""
+    return table().normalise_tokens(text)
+
+
 def spelt(text: str) -> str:
     """`text` in its one spelling: every part no code point names written as its identifier
-    (`⿱{88}龴` and `⿱⿵𠆢一龴` are `⿱&X-00087;龴`); one the table does not know stays as it was typed."""
-    return table().spelt(text)
+    (`⿱{88}龴` and `⿱⿵𠆢一龴` are `⿱&X-00087;龴`), and every curated lossless component subtree
+    folded (`⿱⿰口口命` is `⿱吅命`); anything the tables do not know stays as it was typed."""
+    return table().spelt(text, extra=ids_folds.table())
 
 
 def unknown(text: str) -> list[str]:
@@ -157,23 +204,9 @@ def unknown(text: str) -> list[str]:
     return table().unknown(text)
 
 
-def drawn(text: str, depth: int = 0) -> str | None:
+def drawn(text: str) -> str | None:
     """`text` with each such part written as the first of its drawings that comes out in encoded
-    characters only, or None where none does (BabelStone Han PUA's private-use glyph is none). A
+    characters only, or None where none does (BabelStone Han PUA's private-use glyph is none, and nor
+    is a drawing that is close only or holds ？, the tables' mark for a part they cannot write). A
     drawing may itself name such a part, so it is written out again."""
-    if depth > 8:
-        return None
-    missing = False
-
-    def written(found: re.Match[str]) -> str:
-        nonlocal missing
-        key = identifier(found.group())
-        out = next((out for draw in (parts()[key].draws if key else ())
-                    if not PRIVATE.search(draw) and (out := drawn(draw, depth + 1)) is not None), None)
-        if out is None:
-            missing = True
-            return found.group()
-        return out
-
-    out = TOKEN.sub(written, text)
-    return None if missing else out
+    return table().drawn(text)

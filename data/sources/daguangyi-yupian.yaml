@@ -1,0 +1,323 @@
+id: daguangyi-yupian
+corpus: yupian
+prefix: yp
+name: 宋本玉篇字頭表（HDIC）
+publisher: HDIC project（北海道大學文學研究院 池田證壽研究室）
+kind: transcription-corpus
+url: https://hdic.jp/
+revision: "1.1.27"
+licence: CC-BY-SA-4.0
+licence_evidence: https://creativecommons.org/licenses/by-sa/4.0/
+attribution: "HDIC project (IKEDA Shoju, LI Yuan, LIU Guanwei), Songben Yupian (SYP) database v1.1.27 (CC BY-SA 4.0)"
+format:
+  table: "SYP.tsv: one row per headword in the Songben Yupian order (SYID, SY_vol_radical, SY_radical, Entry, SY_def)"
+title: 大廣益會玉篇
+work: 大廣益會玉篇
+printing: 宋本
+volumes:
+  "1": 卷第一
+  "2": 卷第二
+  "3": 卷第三
+  "4": 卷第四
+  "5": 卷第五
+  "6": 卷第六
+  "7": 卷第七
+  "8": 卷第八
+  "9": 卷第九
+  "10": 卷第十
+  "11": 卷第十一
+  "12": 卷第十二
+  "13": 卷第十三
+  "14": 卷第十四
+  "15": 卷第十五
+  "16": 卷第十六
+  "17": 卷第十七
+  "18": 卷第十八
+  "19": 卷第十九
+  "20": 卷第二十
+  "21": 卷第二十一
+  "22": 卷第二十二
+  "23": 卷第二十三
+  "24": 卷第二十四
+  "25": 卷第二十五
+  "26": 卷第二十六
+  "27": 卷第二十七
+  "28": 卷第二十八
+  "29": 卷第二十九
+  "30": 卷第三十
+register: kanbun
+copies:
+  - id: yuan
+    lineage: yuansha
+    of: 中國國家圖書館藏
+    printing: 元延祐二年圓沙書院刻本
+    title: 大廣益會玉篇 三十卷 元延祐二年（1315）圓沙書院刻本（中華再造善本影印）
+    kind: commons-pdf
+    file: ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf
+    sha1: 447e5d2717e350a64c54c2120596cd11dac16734
+    repository: https://commons.wikimedia.org/wiki/File:ZHSY000524_大廣益會玉篇_六冊_南朝·梁顧野生撰_唐孫強增字_宋陳彭年等重修_元延祐二年圓沙書院刻本.pdf
+    holder: 中國國家圖書館
+    attribution: 中國國家圖書館藏元延祐二年（1315）圓沙書院刻本，中華再造善本影印（Wikimedia Commons ZHSY000524）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:ZHSY000524_大廣益會玉篇_六冊_南朝·梁顧野生撰_唐孫強增字_宋陳彭年等重修_元延祐二年圓沙書院刻本.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    start_leaf: 25
+    pitch: [55, 115]
+    pad: 2
+    heads: [1.0, 1.2, 1.4, 1.6, 1.8]
+    rows: [1.2, 1.4, 1.6, 1.8, 2.0, 2.2]
+    dating:
+      - literal: 元延祐二年圓沙書院刻本
+        start: 1315
+        end: 1315
+        kind: publication
+        evidence: 大廣益會玉篇卷首影印說明（中國國家圖書館藏，ZHSY000524 PDF第2頁）
+  - id: ming
+    of: 國立國會圖書館藏
+    printing: 明宣德六年清江書堂刊本
+    title: 大廣益會玉篇 三十卷 明宣德六年（1431）清江書堂刊本
+    kind: ndl-iiif
+    pids: ["2592019", "2592020", "2592021", "2592022"]
+    repository: https://dl.ndl.go.jp/pid/2592019
+    holder: 国立国会図書館
+    shelfmark: 寄別5-8-1-4
+    attribution: 国立国会図書館デジタルコレクション（大廣益會玉篇30卷，明宣德六年清江書堂刊本，寄別5-8-1-4）
+    licence: PDM-1.0
+    licence_evidence: https://dl.ndl.go.jp/ja/iiif_license.html
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.35
+    start_leaf: 26
+    # Exclude the colour-bar ruler and library label photographed below the book.
+    bottom_cut: 0.87
+    pitch: [100, 175]
+    pad: 2
+    heads: [1.0, 1.2, 1.4, 1.6, 1.8]
+    rows: [1.2, 1.4, 1.6, 1.8, 2.0, 2.2]
+    dating:
+      - literal: 宣徳6 [1431]
+        start: 1431
+        end: 1431
+        kind: publication
+        evidence: https://dl.ndl.go.jp/pid/2592019
+  - id: shoryobu
+    of: 宮內廳書陵部藏
+    printing: 宋刊本（元版補刻，三冊）
+    title: 大廣益會玉篇 三十卷 宋刊本（宮內廳書陵部藏，慶應義塾大學斯道文庫影印）
+    kind: local-images
+    url_prefix: https://db2.sido.keio.ac.jp/kanseki/043739
+    repository: https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739
+    holder: 宮内庁書陵部
+    shelfmark: "515-106"
+    attribution: 宮内庁書陵部藏宋刊本《大廣益會玉篇》（慶應義塾大学附属研究所斯道文庫 漢籍善本全文影像資料庫 bibid 043739）
+    licence: PD
+    licence_evidence: https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=043739
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [45, 78]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 宋刊本（元版補刻）
+        start: 1127
+        end: 1279
+        kind: publication
+        evidence: 宮内庁書陵部所蔵資料目録（函架番号 515-106，慶應義塾大学斯道文庫 bibid 043739）
+  - id: zecuntang
+    of: 東京大學東洋文化研究所藏
+    printing: 清康熙四十三年（1704）序張氏澤存堂刊本
+    title: 大廣益會玉篇 三十卷 清康熙四十三年（1704）序張氏澤存堂刊本（東京大學東洋文化研究所藏）
+    kind: commons-pdf
+    files:
+      - IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf
+      - IOC.UTokyo-000113_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷一.pdf
+      - IOC.UTokyo-000114_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二.pdf
+      - IOC.UTokyo-000115_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷三.pdf
+      - IOC.UTokyo-000116_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷四.pdf
+      - IOC.UTokyo-000117_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷五.pdf
+      - IOC.UTokyo-000118_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷六.pdf
+      - IOC.UTokyo-000119_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷七.pdf
+      - IOC.UTokyo-000120_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷八.pdf
+      - IOC.UTokyo-000121_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷九.pdf
+      - IOC.UTokyo-000122_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十.pdf
+      - IOC.UTokyo-000123_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_目錄.pdf
+      - IOC.UTokyo-000124_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十一.pdf
+      - IOC.UTokyo-000125_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十二.pdf
+      - IOC.UTokyo-000126_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十三.pdf
+      - IOC.UTokyo-000127_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十四.pdf
+      - IOC.UTokyo-000128_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十五.pdf
+      - IOC.UTokyo-000129_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十六.pdf
+      - IOC.UTokyo-000130_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十七.pdf
+      - IOC.UTokyo-000131_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十八.pdf
+      - IOC.UTokyo-000132_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷十九.pdf
+      - IOC.UTokyo-000133_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十.pdf
+      - IOC.UTokyo-000134_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_目錄.pdf
+      - IOC.UTokyo-000135_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十一.pdf
+      - IOC.UTokyo-000136_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十二.pdf
+      - IOC.UTokyo-000137_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十三.pdf
+      - IOC.UTokyo-000138_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十四.pdf
+      - IOC.UTokyo-000139_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十五.pdf
+      - IOC.UTokyo-000140_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十六.pdf
+      - IOC.UTokyo-000141_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十七.pdf
+      - IOC.UTokyo-000142_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十八.pdf
+      - IOC.UTokyo-000143_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷二十九.pdf
+      - IOC.UTokyo-000144_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷三十.pdf
+    repository: https://commons.wikimedia.org/wiki/File:IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf
+    holder: 東京大學東洋文化研究所
+    shelfmark: 倉石文庫 10505
+    attribution: 東京大學東洋文化研究所藏清康熙四十三年序張氏澤存堂刊本《大廣益會玉篇》（Wikimedia Commons IOC.UTokyo-000112–000144）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:IOC.UTokyo-000112_大廣益會玉篇三十卷康熙四十三年序張氏澤存堂刊本_卷首.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 1.0
+    pitch: [45, 85]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清康熙四十三年（1704）序張氏澤存堂刊本
+        start: 1704
+        end: 1704
+        kind: unknown
+        evidence: https://kanseki.ioc.u-tokyo.ac.jp/user/query_detail_im.php?nu=148400
+  - id: songben
+    of: 欽定四庫全書薈要本
+    printing: 欽定四庫全書薈要本（清乾隆間摛藻堂寫本影印，三十卷，七冊）
+    title: 大廣益會玉篇 三十卷（欽定四庫全書薈要本，七冊）
+    kind: commons-pdf
+    files:
+      - 玉篇卷一~卷三.pdf
+      - 玉篇卷四~卷八.pdf
+      - 玉篇卷九~卷十二.pdf
+      - 玉篇卷十三~卷十七.pdf
+      - 玉篇卷十八~卷二十一.pdf
+      - 玉篇卷二十二~卷二十五.pdf
+      - 玉篇卷二十六~卷三十.pdf
+    repository: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
+    attribution: 欽定四庫全書薈要本《大廣益會玉篇》三十卷（摛藻堂寫本影印，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:玉篇卷一~卷三.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [80, 130]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+  - id: ncl-silijian
+    of: 國家圖書館（臺北）藏
+    printing: 明司禮監刊本（三十卷，十冊）
+    title: 大廣益會玉篇 三十卷（明司禮監刊本，十冊）
+    kind: commons-pdf
+    file: NCL-00971 大廣益會玉篇.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-00971_大廣益會玉篇.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "110.2 00971"
+    attribution: 國家圖書館（臺北）藏明司禮監刊本《大廣益會玉篇》（Wikimedia Commons NCL-00971）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-00971_大廣益會玉篇.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 1.0
+    pitch: [45, 80]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明司禮監刊本
+        start: 1368
+        end: 1644
+        kind: publication
+        evidence: https://commons.wikimedia.org/wiki/File:NCL-00971_大廣益會玉篇.pdf
+  - id: ncl-jindetang
+    of: 國家圖書館（臺北）藏
+    printing: 明正德十四年（1519）詹氏進德堂刊後代修補本（三十卷，四冊）
+    title: 大廣益會玉篇 三十卷（明正德十四年詹氏進德堂刊本，四冊）
+    kind: commons-pdf
+    file: NCL-00970 大廣益會玉篇.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-00970_大廣益會玉篇.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "110.2 00970"
+    attribution: 國家圖書館（臺北）藏明正德十四年詹氏進德堂刊本《大廣益會玉篇》（Wikimedia Commons NCL-00970）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-00970_大廣益會玉篇.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [75, 115]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明正德己卯（十四年，1519）詹氏進德堂刊後代修補本
+        start: 1519
+        end: 1519
+        kind: publication
+        evidence: https://commons.wikimedia.org/wiki/File:NCL-00970_大廣益會玉篇.pdf
+  - id: ncl-yuansha
+    lineage: yuansha
+    of: 國家圖書館（臺北）藏
+    printing: 明宣德十年（1435）圓沙書院覆元泰定二年刊本（三十卷，八冊）
+    title: 大廣益會玉篇 三十卷（明宣德十年圓沙書院覆元刊本，八冊）
+    kind: commons-pdf
+    file: NCL-00969 大廣益會玉篇.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NCL-00969_大廣益會玉篇.pdf
+    holder: 國家圖書館（臺北）
+    shelfmark: "110.2 00969"
+    attribution: 國家圖書館（臺北）藏明宣德十年圓沙書院覆元刊本《大廣益會玉篇》（Wikimedia Commons NCL-00969）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NCL-00969_大廣益會玉篇.pdf
+    image_kind: flat-reproduction
+    enlarge: 3
+    scale: 1.0
+    # Exclude the Tiffen colour-control chart photographed on the right 24% of each spread.
+    left_cut: 0.02
+    right_cut: 0.76
+    pitch: [30, 56]
+    heads: [1.0, 1.2, 1.4, 1.6, 1.8]
+    rows: [1.2, 1.4, 1.6, 1.8, 2.0, 2.2]
+    dating:
+      - literal: 明宣德十年（1435）圓沙書院覆元泰定二年圓沙書院刊本
+        start: 1435
+        end: 1435
+        kind: publication
+        evidence: https://commons.wikimedia.org/wiki/File:NCL-00969_大廣益會玉篇.pdf
+  - id: quanbu
+    of: 明刊本
+    printing: 新刊全補切義大字玉篇廣韻（明刊本，三十卷・首一卷，四冊）
+    title: 新刊全補切義大字玉篇廣韻 三十卷 首一卷（明刊本，四冊）
+    kind: local-pdf
+    file: 全補切義玉篇廣韻.三十卷.首一卷.梁.顧野王撰.明312002104666.pdf
+    sha1: 918eb13d21793d6b1a72bb67d25c7eeba175179f
+    repository: https://glyphatlas.org/local/yupian-quanbu
+    holder: ""
+    shelfmark: "よ1128 / 352=22"
+    attribution: 明刊本《新刊全補切義大字玉篇廣韻》三十卷首一卷四冊（編號 312002104666，書號 よ1128）
+    licence: PD
+    licence_evidence: https://glyphatlas.org/local/yupian-quanbu
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 0.35
+    pitch: [60, 115]
+    heads: [1.0, 1.2, 1.4, 1.6, 1.8]
+    rows: [1.2, 1.4, 1.6, 1.8, 2.0, 2.2]
+    dating:
+      - literal: 明刊本
+        start: 1368
+        end: 1644
+        kind: publication
+        evidence: 《新刊全補切義大字玉篇廣韻》三十卷首一卷四冊著錄（明刊本，編號 312002104666）
+dating:
+  - literal: 大中祥符六年陳彭年等重修
+    start: 1013
+    end: 1013
+    kind: composition
+    evidence: 宋大中祥符六年（1013）陳彭年、丘雍等奉敕重修《大廣益會玉篇》
+notes:
+  - "The 1315 Yuan Yuansha edition (中國國家圖書館藏, copy yuan) has explicit original-frame dimensions: 匡高×寬 21.2×13.4 cm. The 中華再造善本 facsimile publication note on PDF page 2 reads 原書版框高二十一・二釐米寬十三・四釐米 (Wikimedia Commons ZHSY000524, https://commons.wikimedia.org/wiki/Special:Redirect/page/124509396?page=2, inspected 2026-12-14). This is a verified Yuan-edition comparison reference; dimensions of other holdings, including the 1435 Ming reprint of the 1325 edition, remain unverified here."
+  - "The HDIC Songben Yupian (SYP) headword table (v1.1.27, CC BY-SA 4.0) provides the ordered 22,809-headword stream across all 30 volumes (542 radicals); it places and labels crops and is not republished."
+  - "Both the 1315 Yuan and 1431 Ming prints belong to the Jianyang lineage whose 542 radicals follow the Songben Yupian order while entries inside each radical are rearranged relative to SYP.tsv. Headwords are therefore matched per radical by mutual-best visual similarity with a strict margin gate (`scripts/cut_radical_headwords.py`, `MIN_SIM=0.76`, `MIN_LEAD=0.08`)."
+  - "The National Library of China Yuan print (ZHSY000524, 253 pages, 1961×1536 px) states on PDF page 2: 據中國國家圖書館藏元延祐二年圓沙書院刻本影印. Re-cut on 2026-12-09 with `scripts/cut_stream_headwords.py --reader yuansha-yupian` against the 22,750-headword Yuansha-order TSV contributed by クリス (2026-12-08, with `SYP.tsv` gloss lengths): 28,172 units across 227 body pages and all 30 volumes (397 aligned half-leaves; 15,182 aligned including 12,270 labelled and 2,912 unlabelled `□` slots, 448 backfilled, and 12,542 unpaired candidates)."
+  - "The NDL Ming print (寄別5-8-1-4, pids 2592019–2592022, PDM, 251 frames, ~5850×5350 px) is photographed flat under glass with a colour-bar ruler and label in the bottom 13% (`bottom_cut: 0.87`). Across body frames 26–251 (2026-12-02), 1,620 headwords were kept across all 30 volumes; on a 36-crop random audit, 36 of 36 were right by eye."
+  - "The Taipei NCL 1435 Xuande Yuansha reprint (NCL-00969, 301 pages, 842×625 px) has a Tiffen colour chart on the right 24% (`left_cut: 0.02`, `right_cut: 0.76`). Cut on 2026-12-10 with `scripts/cut_stream_headwords.py --reader yuansha-yupian --no-layout` against クリス's 22,750-headword Yuansha TSV: 24,626 units across 267 body pages and all 30 volumes (386 aligned half-leaves; 9,005 aligned including 7,658 labelled and 1,347 unlabelled `□` slots, 2,195 backfilled, and 13,426 unpaired candidates)."
+  - "The Ming print *Xinkan Quanbu Qieyi Dazi Yupian Guangyun* (新刊全補切義大字玉篇廣韻, 30 vols. + front matter, 4 fascicles, shelfmark よ1128 / 352=22, 240 pages at 4834×4180 px) follows the Yuansha-lineage headword order. Cut on 2026-12-11 with `scripts/cut_stream_headwords.py --reader yuansha-yupian` against クリス's 22,750-headword Yuansha TSV: 17,374 units across 217 body pages and all 30 volumes (388 aligned half-leaves; 7,635 aligned including 6,686 labelled and 949 unlabelled `□` slots, 2,577 backfilled, and 7,162 unpaired candidates)."

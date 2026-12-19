@@ -1,0 +1,51 @@
+id: dainam-quac-am-tu-vi
+corpus: dainam-quac-am-tu-vi
+prefix: dnqatv
+name: 大南國音字彙字頭表（維基文庫 Đại Nam Quấc âm tự vị）
+publisher: Wikisource (vi.wikisource.org)
+kind: transcription-corpus
+url: https://vi.wikisource.org/wiki/Đại_Nam_Quấc_âm_tự_vị
+revision: wikisource-2026-12
+licence: CC-BY-SA-4.0
+licence_evidence: https://vi.wikisource.org/wiki/Wikisource:Bản_quyền
+attribution: Vietnamese Wikisource《Đại Nam Quấc âm tự vị》(CC BY-SA 4.0)
+format:
+  table: "headwords.json: page-indexed DNQATV/mục headword entries parsed from vi.wikisource.org ProofreadPage namespace"
+title: 大南國音字彙
+work: 大南國音字彙
+printing: 西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）
+volumes:
+  "1": 卷一（A–L）
+  "2": 卷二（M–X）
+register: kanbun
+copies:
+  - id: saigon
+    of: 西貢初刊本
+    printing: 西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）
+    title: 大南國音字彙（1895–1896 西貢鉛印本）
+    kind: commons-pdf
+    files:
+      - Đại_Nam_quấc_âm_tự_vị_1.pdf
+      - Đại_Nam_quấc_âm_tự_vị_2.pdf
+    repository: https://commons.wikimedia.org/wiki/File:Đại_Nam_quấc_âm_tự_vị_1.pdf
+    holder: Wikimedia Commons
+    origin: vietnam
+    production: printed/type/metal/lead
+    attribution: Huình-Tịnh Paulus Của《Đại Nam Quấc âm tự vị》(Saigon, 1895–1896, Wikimedia Commons PD)
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:Đại_Nam_quấc_âm_tự_vị_1.pdf
+    image_kind: flat-reproduction
+    dating:
+      - literal: 1895–1896 西貢 Rey, Curiol & Cie 初刊鉛印本
+        start: 1895
+        end: 1896
+        kind: publication
+        evidence: 卷一扉頁題 1895、卷二扉頁題 1896（Saigon, Imprimerie Rey, Curiol & Cie）
+dating:
+  - literal: 1895–1896 Huình-Tịnh Paulus Của（黃靜之）編纂
+    start: 1895
+    end: 1896
+    kind: composition
+    evidence: Huình-Tịnh Paulus Của《Đại Nam Quấc âm tự vị》Tome I (1895) & Tome II (1896)
+notes:
+  - "Chữ Nôm / Hán-Nôm headwords aligned page-by-page via `scripts/cut_dainam_headwords.py`."

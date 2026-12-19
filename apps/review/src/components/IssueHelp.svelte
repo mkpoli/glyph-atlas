@@ -73,7 +73,7 @@
   {#each issue.examples as example}
     <figure class="issue-popover-example">
       <div class="issue-popover-frame">
-        <img src={`/issue-examples/${example.image}`} alt="" />
+        <img src={`/issue-examples/${example.image}`} alt="" loading="lazy" decoding="async" />
       </div>
       <figcaption>{t(`issue.example.${issue.id}.${example.case}`)}</figcaption>
     </figure>

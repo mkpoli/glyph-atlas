@@ -39,13 +39,17 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from . import han_component_variants, han_components, refs
+from . import han_component_variants, han_components, refs, representation
 from .representation import Representation, described, is_sequence
 
 #: The IDS source the derivation reads, its file date, and the canonicalization policy.
 SCHEME = "babelstone-ids"
 VERSION = "2025-06-27"
 POLICY = "structure-v1"
+#: The scheme, version and policy a reader-created 構形 is written under.
+CUSTOM_SCHEME = "custom-ids"
+CUSTOM_VERSION = "1"
+CUSTOM_POLICY = "custom-v1"
 #: The tables the policy reads besides the descriptions, with the digest of each. A table that changes
 #: can change a label, so a new digest here goes with a new POLICY.
 TABLES = {"han-component-forms.tsv": "5e461192b81ff385", "han-component-ucv.tsv": "627702f7732fe5e6"}
@@ -255,14 +259,35 @@ def canonical(tree: Tree) -> Tree:
     raise ValueError(f"the reading of {text(tree)} does not settle")
 
 
-def _identity(label: str) -> str:
+def _identity(label: str, *, scheme: str = SCHEME, policy: str = POLICY) -> str:
     """The id of a structure: the canonical text, the scheme and the policy, hashed.
 
     The source's file date is provenance on the row: a new file that leaves a tree unchanged keeps
     its id.
     """
-    material = f"structure\n{label}\n{SCHEME}\n{POLICY}"
+    material = f"structure\n{label}\n{scheme}\n{policy}"
     return "st:" + hashlib.sha256(material.encode()).hexdigest()[:32]
+
+
+def custom(sequence: str) -> Structure:
+    """A reader-created 構形 from a written IDS sequence: variation selectors are dropped,
+    compatibility ideographs, custom parts and curated lossless component folds are normalized, and
+    approximate or subtracting operators are refused. Matches the Worker's `customStructureLabel`."""
+    cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence.strip()))
+    named = representation.typed(cleaned)
+    if named.scheme != "ids":
+        raise ValueError("Write an ideographic description sequence.")
+    if set(named.value) & (han_component_variants.SKIPPED - {"？"}):
+        raise ValueError("An approximate or subtracting description names no structure.")
+    label = named.value
+    return Structure(
+        id=_identity(label, scheme=CUSTOM_SCHEME, policy=CUSTOM_POLICY),
+        label=label,
+        tree=label,
+        scheme=CUSTOM_SCHEME,
+        version=CUSTOM_VERSION,
+        policy=CUSTOM_POLICY,
+    )
 
 
 def from_tree(tree: Tree) -> Structure:
@@ -481,6 +506,35 @@ def for_name(name: str) -> Structure | None:
         except ValueError:
             return None
     return for_character(name[:1]) if name else None
+
+
+def canon_data() -> dict[str, Any]:
+    """The tables the Worker reads to derive a written description's structure as `for_ids` does.
+
+    `mapped` holds the canonical descriptions whose structure is that of a character they name
+    (`⿱自大`, which is 臭's `⿱自犬`), each with the structure it names, so that the Worker need not
+    know the 異体字 graph."""
+    owners, spellings = _labels()
+    joined = _joined()
+    mapped: dict[str, list[str]] = {}
+    candidates = set(spellings) | {label for label, chars in owners.items() if chars and chars[0] in joined}
+    for label in sorted(candidates):
+        if label in owners and owners[label] and owners[label][0] in joined:
+            found = for_character(owners[label][0])
+        else:
+            found = for_character(spellings[label])
+        if found:
+            mapped[label] = [found.id, found.label]
+    return {
+        "scheme": SCHEME,
+        "version": VERSION,
+        "policy": POLICY,
+        "folds": [[form, position, char] for (form, position), char in _folds().items()],
+        "ucv": [[shape, text(head)] for shape, head in _unified().items()],
+        "writings": [[char, position, list(forms)] for (char, position), forms in _writings().items()],
+        "named": dict(refs.descriptions().named),
+        "mapped": mapped,
+    }
 
 
 def for_shape(name: str, of: str) -> Structure | None:

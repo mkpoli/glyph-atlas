@@ -1,17 +1,23 @@
 <script>
   import ContributionTerms from './ContributionTerms.svelte'
   import ProductionBadge, { productionLabel } from './ProductionBadge.svelte'
+  import { damageCause } from '../lib/sourceDamage.js'
+  import SourceDamage from './SourceDamage.svelte'
   import SourceCredit from './SourceCredit.svelte'
+  import CropChanges from './CropChanges.svelte'
   import { pageLink } from '../lib/licence.js'
   import StyleField from './StyleField.svelte'
   import { setStyle } from '../lib/cropStyle.js'
   import CropReading from './CropReading.svelte'
   import CropForm from './CropForm.svelte'
   import CropTitle from './CropTitle.svelte'
+  import CropGrapheme from './CropGrapheme.svelte'
   import ReviewState from './ReviewState.svelte'
   import { formSaved, setForm } from '../lib/cropForms.js'
   import { characterNamed, namingReview } from '../lib/formChoice.js'
   import ZiLink from './ZiLink.svelte'
+  import RareLink from './RareLink.svelte'
+  import { isDescription } from '../lib/ids.js'
   import CopyId from './CopyId.svelte'
   import CopyValue from './CopyValue.svelte'
   import Cite from './Cite.svelte'
@@ -20,12 +26,14 @@
   import { labelParts } from '$worker/graphemeLabel.ts'
   import FavouriteButton from './FavouriteButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
-  import { cropPixels, request, suggestionsFor } from '../lib/client.js'
+  import { cropPixels, request, suggestionsBoth } from '../lib/client.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
+  import { keepCurrentRecord } from '../lib/inspectQueue.js'
   import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
   import { t } from '../lib/i18n.svelte.js'
   import { cropAddress, useInspector } from '../lib/inspector.svelte.js'
   import CropContext from './CropContext.svelte'
+  import CropNeighbors from './CropNeighbors.svelte'
   import { repairOf } from '../lib/cropDetails.js'
   import SimilarCrops from './SimilarCrops.svelte'
   import CropReview from './CropReview.svelte'
@@ -33,9 +41,11 @@
   import { fromEdit, redrawable, toSource as pageToSource } from '../lib/cropBox.js'
   import { graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
   import { arity } from '../lib/ids.js'
-  import { claimedGrapheme, graphemeChar, isUnassigned, readAs } from '../lib/identity.js'
+  import { claimedGrapheme, defaultFormForGraphemeClaim, graphemeChar, graphemeSuggestions, isGraphemeUnknown, isUnassigned, readAs } from '../lib/identity.js'
   import AdvanceSwitch from './AdvanceSwitch.svelte'
+  import ShortcutsHelp from './ShortcutsHelp.svelte'
   import { signedInUser, useSession } from '../lib/session.svelte.js'
+  import { isTopDialog, resolveInspectorKey, SAVE_KEY } from '../lib/keyboard.js'
   // `onskip` is supplied by the caller that owns the queue. The dialog never decides what "next"
   // means: it reports that the reader declined to judge this occurrence, and the caller advances,
   // closes, or does something else. Without the prop a skip goes where a save would: the next
@@ -46,17 +56,19 @@
   // `opening` is a problem the crop was opened to fix, chosen once it has loaded.
   // `reviewed` hears of a crop a line correction decided, `skipped` of one the reader declined to judge.
   let { id, close, saved, changed = null, reviewed = null, skipped = null, onskip = null, opening = null,
-        previous = null, next = null, position = '', initial = null, preview = null, cited = null } = $props()
+        previous = null, next = null, advanceNext = undefined, position = '', initial = null, preview = null, cited = null } = $props()
   const first = untrack(() => initial)
   const session = useSession(), inspector = useInspector()
   // Going on to the next crop disables the focused save button while it loads, which drops its focus;
   // once the crop is ready, focus returns to the button the reader was pressing. The save names the
   // crop it leaves, and the load of another crop arms the return.
   let saveButton = $state(null), refocus = $state(false), leaving = null
+  let favouriteButton = $state(null), shortcutsHelp = $state(null)
   // The button is enabled on the render after the crop is ready, so focus waits for it.
   $effect(() => { if (refocus && loaded && fresh && !busy && saveButton) { refocus = false; tick().then(() => saveButton?.focus({ preventScroll: true })) } })
   // A crop opened on its own has nowhere to go on to.
-  const advancing = $derived(!onskip && session.state.advance && Boolean(next))
+  const targetNext = $derived(advanceNext === undefined ? next : advanceNext)
+  const advancing = $derived(!onskip && session.state.advance && Boolean(targetNext))
   let dialog, data = $state(first), error = $state(''), busy = $state(false)
   let issues = $state([]), noneSelected = $state(false), correction = $state(null)
   // The main problem chosen; a bad crop can stand beside it.
@@ -96,7 +108,7 @@
   const stands = $derived(Boolean(kept) && JSON.stringify(choicesNow()) === JSON.stringify(kept))
   const settled = $derived(stands && box == null && form == null && style == null)
   let contextSuggestions = $state(null), contextSuggesting = $state(false)
-  let closed = false, generation = 0, submission = null, figure = $state(null), suggestionsElement = $state(null)
+  let closed = false, generation = 0, submission = null, figure = $state(null), contextView = $state(null), suggestionsElement = $state(null)
   // The character and the strokes around it come from one source image at one revision, so the
   // outline is the crop's own rectangle as a fraction of the context rectangle, both reported by
   // the server from the bounds it cut. A client-side adjustment replaces the rectangle.
@@ -121,14 +133,17 @@
     replaced = false; swapped = false
     dialog?.scrollTo({ top: 0 })
     // The list's row stands in until the record arrives; nothing can be saved from it.
-    data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded); asked = false
+    const samePreloaded = Boolean(preloaded && data === preloaded)
+    data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded)
+    if (!samePreloaded) { asked = false; suggestionsAsked = false }
     error = ''; form = null; base = null; style = null; issues = []; correction = null; noneSelected = false; box = null; editingBox = false
     written = ''; writtenDirty = false; kept = null
-    contextSuggestions = null; contextSuggesting = false
+    if (!samePreloaded) { contextSuggestions = null; contextSuggesting = false }
     // The server-rendered record's image is already mounted; its load may have come before this effect,
     // so keep what it reported. A record fetched now starts over.
     if (!preloaded) { loaded = false; imageFailed = false }
-    suggestions = null; suggesting = false; submission = null
+    if (!samePreloaded) { suggestions = null; suggesting = false }
+    submission = null
     if (leaving && target !== leaving) { refocus = true; leaving = null }
     try {
       const result = preloaded ?? await readCrop(target)
@@ -140,8 +155,9 @@
         swapped = true
         replaced = result.source_id !== target && result.id !== target.toLowerCase()
       }
-      // A record the dialog already moved past (a field saved meanwhile) is not put back.
-      if (data?.id === result.id && data.revision > result.revision) { fresh = true; return }
+      // A full record the dialog already moved past (a field saved meanwhile) is not put back;
+      // a gallery preview is always replaced, even when its raw revision exceeds the settled one.
+      if (keepCurrentRecord(data, result, fresh)) return
       if (result.image !== data?.image) loaded = false
       data = result; fresh = true
       kept = standing(result)
@@ -156,15 +172,17 @@
   }
   // The suggestions are asked for once the crop is on screen and can be judged, so they never hold up
   // the crop's own images.
-  let fresh = $state(Boolean(first)), asked = false
+  // Until the reads start, `suggestionsAsked` keeps the list saying the suggestions are on their way.
+  let fresh = $state(Boolean(first)), asked = false, suggestionsAsked = $state(false)
   $effect(() => {
     if (!loaded || !fresh || !data || asked) return
-    asked = true
+    asked = true; suggestionsAsked = true
     const result = data, current = generation
     contextSuggesting = true
-    suggestionsFor(result, 'context').then(value => { if (!closed && current === generation) { contextSuggestions = value; contextSuggesting = false } })
     suggesting = true
-    suggestionsFor(result).then(value => { if (!closed && current === generation) { suggestions = value; suggesting = false } })
+    const both = suggestionsBoth(result)
+    both.context.then(value => { if (!closed && current === generation) { contextSuggestions = value; contextSuggesting = false } })
+    both.visual.then(value => { if (!closed && current === generation) { suggestions = value; suggesting = false } })
   })
   // Only the first load, of the crop the page was rendered for, starts from `initial`.
   let preloaded = first
@@ -173,13 +191,25 @@
   // The server renders the dialog open, so the page reads whole before any script runs; once it does,
   // the dialog is reopened as a modal.
   onMount(() => { if (dialog.open) dialog.close(); dialog.showModal(); return () => { closed = true; generation++ } })
-  // ← and → step through the list, as the arrows in the header do; the crop view keeps its own arrows.
-  function stepKey(event) {
-    if (event.defaultPrevented || busy || event.metaKey || event.ctrlKey || event.altKey) return
-    if (event.target.closest?.('input, textarea, select, .crop-viewport, .character-search, .ids-composer')) return
-    if ([...document.querySelectorAll('dialog[open]')].at(-1) !== dialog) return
-    if (event.key === 'ArrowLeft' && previous) { event.preventDefault(); previous() }
-    else if (event.key === 'ArrowRight' && next) { event.preventDefault(); next() }
+  // Full keyboard control inside the inspector: V / Ctrl+Enter / Cmd+Enter (and bare Enter off other
+  // controls) save, ←/→ step through the list, F stars, A toggles advance, and ? opens the key reference.
+  function inspectorKey(event) {
+    if (!isTopDialog(dialog)) return
+    const action = resolveInspectorKey(event, {
+      busy,
+      canSave: !saveDisabled,
+      hasPrevious: Boolean(previous),
+      hasNext: Boolean(next),
+      hasFavourite: Boolean(data?.id),
+    })
+    if (!action) return
+    event.preventDefault()
+    if (action === 'save') save()
+    else if (action === 'previous') previous?.()
+    else if (action === 'next') next?.()
+    else if (action === 'favourite') favouriteButton?.toggle()
+    else if (action === 'advance') session.setAdvance(!session.state.advance)
+    else if (action === 'help') shortcutsHelp?.toggle()
   }
   function chooseIssue(value) {
     const next = toggleIssue(issues, value), main = next[0] ?? null
@@ -206,7 +236,7 @@
    *  that names none is claimed alone, or as the form of the character already chosen. */
   function chooseForm(value, of = null) {
     if (!unassigned && issue !== 'character' && !readAs(data)) { form = value; base = of; return }
-    const other = of != null && of !== charOf(data) ? of : null, apart = form != null && !byForm
+    const other = of != null && of !== charOf(data) ? of : null, apart = form != null && (!byForm || typeof form === 'object')
     submission = null; form = null; base = null
     // A form dropped leaves the character it was chosen for.
     if (naming && (value == null ? apart : of == null && !(unassigned && byForm))) {
@@ -285,17 +315,33 @@
     style = null
     if (onskip) { onskip(); return }
     skipped?.(data?.id ?? id)
-    if (advancing) { next(); return }
+    if (advancing) { targetNext(); return }
     close()
+  }
+
+  const insect = $derived(data && damageCause(data) === 'insect')
+  async function toggleDamage() {
+    if (busy || !fresh || unavailable || data?.damage_revision == null) return
+    const current = generation, was = data
+    busy = true
+    error = ''
+    try {
+      const saved = await request(`/atlas/characters/${encodeURIComponent(was.id)}/insect-damage`, {
+        id: crypto.randomUUID(), damage_revision: was.damage_revision, marked: !insect,
+      })
+      fieldSaved(saved, was)
+    } catch (e) {
+      if (!closed && current === generation) error = e.message
+    } finally { busy = false }
   }
 
   async function save(matches = false) {
     if (busy || !data || !fresh || unavailable || !loaded || imageFailed || (!matches && needsChoice)) return
     // A replaced crop is saved as the crop on screen, not the retired one the link named.
     const target = data.id ?? id, current = generation
-    if (matches) { if (unassigned || unformed === true) return; discardProposals() }
+    if (matches) { if (unassigned || unformed !== false) return; discardProposals() }
     // The decision already saved is not sent again.
-    if (settled) { if (advancing) { leaving = target; next() } else close(); return }
+    if (settled) { if (advancing) { leaving = target; targetNext() } else close(); return }
     // A bad crop redrawn here is fixed by the save: alone, the crop is reviewed with its new box, and
     // beside another problem the box is saved with that problem.
     const fixed = badCrop && box
@@ -308,7 +354,7 @@
     if (styleAlone && !matches) {
       try { fieldSaved(await setStyle(data, style)) }
       catch (e) { if (!closed && current === generation) error = e.message; busy = false; return }
-      if (!closed && current === generation) { style = null; if (advancing) { leaving = target; next() } else close() }
+      if (!closed && current === generation) { style = null; if (advancing) { leaving = target; targetNext() } else close() }
       busy = false
       return
     }
@@ -392,23 +438,43 @@
   async function unread(crop, character, current) {
     const me = signedInUser()?.id, own = me && character ? crop.grapheme_claim?.values.find(value => value.by?.includes(me)) : null
     if (!own) return
-    const [named, read] = await Promise.all([graphemeOf({ char: character }), graphemeOf({ char: own.char })])
-    if (named.code_point === read.code_point) return
+    if (own.char) {
+      const [named, read] = await Promise.all([graphemeOf({ char: character }), graphemeOf({ char: own.char })])
+      if (named.code_point === read.code_point) return
+    }
     const saved = await setGrapheme(crop, null, crop.own_grapheme)
     changed?.(crop.id, saved, crop)
     if (!closed && current === generation) data = saved
   }
   // A field saved for one crop may come back after the dialog has moved to another; the crop is
   // marked as changed either way, and the record on screen is replaced only when it is that crop.
-  function fieldSaved(result, was = result.id === data?.id ? data : null) {
+  function fieldSaved(result, was = result.id === data?.id ? data : null, chosenChar = null) {
     changed?.(result.id, result, was)
     // Style, reading and grapheme claims leave the decision as it was.
     const decided = inspector.decided(result.id)
     if (decided?.revision != null && decided.revision === data?.revision && result.id === data.id) inspector.remember(result.id, { ...decided, revision: result.revision })
     if (closed || result.id !== data?.id) return
-    // A form chosen among those of the grapheme the crop was read as goes with it.
-    if (claimedGrapheme(result) !== claimedGrapheme(data)) { form = null; base = null }
-    data = result
+    // A form chosen among those of the grapheme the crop was read as goes with it; when a new
+    // grapheme is claimed, preselect the character the reviewer picked (or fall back to the grapheme head).
+    const graphemeChanged = claimedGrapheme(result) !== claimedGrapheme(data) || isGraphemeUnknown(result) !== isGraphemeUnknown(data)
+    if (graphemeChanged) { form = null; base = null }
+    data = result; fresh = true
+    if (graphemeChanged || (chosenChar && readAs(result))) {
+      const fallback = defaultFormForGraphemeClaim(chosenChar, readAs(result), charOf(result))
+      if (fallback) chooseForm(fallback, fallback)
+    }
+  }
+  const titleSuggestions = $derived(graphemeSuggestions({
+    result: suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions,
+    contextResult: contextSuggestions,
+    label: data?.written_character ?? data?.label ?? '',
+    script: data?.script && data.script !== 'unknown' ? data.script : (data?.category ?? ''),
+  }))
+  /** Drop any read-ahead copy and fetch the crop again. */
+  function reload() {
+    forgetCrop(id)
+    if (data?.id && data.id !== id) forgetCrop(data.id)
+    load(id)
   }
   /** A line correction decided the crops it wrote: the lists behind the dialog hear of each from its answer, and this crop is read again. */
   async function relined(result) {
@@ -440,55 +506,71 @@
   }
 </script>
 
-<svelte:window onkeydown={stepKey} />
+<svelte:window onkeydown={inspectorKey} />
 <dialog class="character-dialog" bind:this={dialog} open oncancel={close} onclick={e => { if (e.target === dialog) close() }} aria-label={t('character.dialog.label')}>
   <div class="inspector">
-    <header class="inspector-header">{#if data}<CopyId id={data.id}>{#if fresh}<Cite entry={cropEntry(data)} />{/if}</CopyId>{/if}<div class="inspector-navigation">{#if data}<FavouriteButton id={data.id} />{/if}<span>{position}</span><button class="icon-button previous-character" aria-label={t('common.previousCharacter')} disabled={busy || !previous} onclick={() => previous?.()}>←</button><button class="icon-button next-character" aria-label={t('common.nextCharacter')} disabled={busy || !next} onclick={() => next?.()}>→</button><button class="icon-button close-inspector" aria-label={t('common.closeReviewer')} onclick={close}>×</button></div></header>
+    <header class="inspector-header">{#if data}<CopyId id={data.id}>{#if fresh}<Cite entry={cropEntry(data)} />{/if}</CopyId>{/if}<div class="inspector-navigation"><ShortcutsHelp bind:this={shortcutsHelp} />{#if data}<FavouriteButton bind:this={favouriteButton} id={data.id} shortcut />{/if}<span>{position}</span><button type="button" class="icon-button previous-character" aria-label={t('common.previousCharacter')} aria-keyshortcuts="ArrowLeft" title={`${t('common.previousCharacter')} (←)`} disabled={busy || !previous} onclick={() => previous?.()}>←</button><button type="button" class="icon-button next-character" aria-label={t('common.nextCharacter')} aria-keyshortcuts="ArrowRight" title={`${t('common.nextCharacter')} (→)`} disabled={busy || !next} onclick={() => next?.()}>→</button><button type="button" class="icon-button close-inspector" aria-label={t('common.closeReviewer')} aria-keyshortcuts="Escape" title={`${t('common.closeReviewer')} (Esc)`} onclick={close}>×</button></div></header>
     <!-- What the page has to say before the crop: a replacement, a cited earlier cut, a failed load. -->
     <div class="inspector-notices">{#if replaced}<p class="replaced-note" role="status">{t('character.replaced')}</p>{/if}
       {#if cited && !cited.current && cited.id === data?.id}<CitedCut {cited} />{/if}
-      {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={() => load(id)}>{t('character.reload')}</button></div>{/if}</div>
+      {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={reload}>{t('character.reload')}</button></div>{/if}</div>
     {#if data}
       <!-- The crop alone, in a box of one size for every crop, then the page around it further down. -->
       <div class="inspector-page">
         <div class="inspector-figure" bind:this={figure}>
           {#if !unavailable}
-            {#key data.id + ':' + data.revision}<CropContext item={data} detail={data} page={pageLink(data)} run={runBoxes} cropBox={drawn ? toSource(drawn) : null} disabled={busy} editing={editingBox} onedit={edited} onexit={endCrop} describedby="crop-keys"
+            {#key data.id + ':' + data.revision}<CropContext bind:this={contextView} item={data} detail={data} page={pageLink(data)} run={runBoxes} cropBox={drawn ? toSource(drawn) : null} disabled={busy} editing={editingBox} onedit={edited} onexit={endCrop} describedby="crop-keys"
               onload={() => { loaded = true; imageFailed = false }} onerror={() => imageFailed = true} />{/key}
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
-        <div class="credit-beside"><SourceCredit item={data} /></div>
+        <CropNeighbors item={data} cropBox={drawn} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
+        <div class="credit-beside"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
-        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} reading={data.needs_segmentation || naming ? null : { item: data, disabled: busy || !fresh || !Object.hasOwn(data, 'grapheme_claim'), working: value => busy = value, saved: fieldSaved }} /><ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} />{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data)}<span class="title-grapheme" lang="ja" title={t('chips.grapheme')}>{labelParts(graphemeChar(data)).text}<span lang="zh-Hans">{labelParts(graphemeChar(data)).simplified}</span></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}</div>
+        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}
+          {#if data.damage_revision != null}
+            <button type="button" class="damage-toggle" role="switch" aria-checked={insect}
+              disabled={busy || !fresh || unavailable} onclick={toggleDamage}>
+              {t('damage.insect')}<span aria-hidden="true"></span>
+            </button>
+          {/if}
+        </div>
+        {#if data.source_damage}<SourceDamage damage={data.source_damage} cause={damageCause(data)} />{/if}
+        {#if !data.needs_segmentation}<CropGrapheme item={data} {naming} disabled={busy || !fresh || !Object.hasOwn(data, 'grapheme_claim')} working={value => busy = value} saved={fieldSaved} suggestions={titleSuggestions} />{/if}
         {#if data.source_label != null && (data.needs_segmentation || isUnassigned(data) || (data.written_character ?? data.label) !== data.source_label)}<p class="corpus-source-label">{#if data.needs_segmentation}<span>{t('corpus.characterCount', { count: data.character_count })} · </span>{/if}{t('corpus.sourceLabel', { source: data.source?.corpus === 'codh-full' ? 'CODH' : (data.source?.corpus || t('corpus.genericName')) })} <b lang="ja">{data.source_label}</b> <ZiLink character={data.source_label} compact />{#if !isUnassigned(data) && (data.written_character ?? data.label) !== data.source_label}<span> → <b lang="ja">{data.written_character ?? data.label}</b> · {t('corpus.atlasCorrection')}</span>{/if}</p>{/if}
         {#if !unassigned}<div class="inspector-words">
           {#key data.id + ':' + data.crop_version}<CropReading item={data} outlined={boxes => runBoxes = boxes} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />{/key}
         </div>{/if}
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
-        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
+        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
-          targetId={data.id} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
-        {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => box = null}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
+          targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
+        {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>
-      <div class="credit-after"><SourceCredit item={data} /></div>
+      <div class="credit-after"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}
   </div>
   <footer class="inspector-savebar">
     <!-- Always there, so the choice is visible before a list is opened. -->
-    <AdvanceSwitch disabled={busy} />
+    <AdvanceSwitch disabled={busy} shortcut />
     {#if imageFailed}<span role="alert">{t('character.image.unavailable')}</span>{/if}
-    <button class="primary save-character" class:chosen={settled} bind:this={saveButton} disabled={saveDisabled} onclick={() => save()}>{busy ? t('common.saving') : needsSplit && !issue ? t('corpus.save.awaitingSegmentation') : needsChoice ? t('corpus.save.chooseCharacterOrIssue') : (issue === 'crop' && box) || (!issue && form != null) || styleAlone ? t(advancing ? 'character.save.changes.next' : 'character.save.changes.close') : issue ? t(advancing ? 'character.save.issue.next' : 'character.save.issue.close') : t(advancing ? 'character.save.looksRight.next' : 'character.save.looksRight.close')} {#if advancing}<span>{settled ? '✓ →' : '→'}</span>{:else if !unavailable && !needsChoice && (!issue || settled)}<span>✓</span>{/if}</button>
-    {#if issue && !unassigned && unformed !== true && !needsSplit && !unavailable}<button class="quiet-link looks-right" disabled={busy || !loaded || imageFailed} onclick={() => { discardProposals(); save(true) }}>{t('character.save.itLooksRight')}</button>{/if}
+    <button type="button" class="primary save-character" class:chosen={settled} bind:this={saveButton} disabled={saveDisabled} aria-keyshortcuts={`${SAVE_KEY} Control+Enter Meta+Enter Shift+Enter`} onclick={() => save()}>{busy ? t('common.saving') : needsSplit && !issue ? t('corpus.save.awaitingSegmentation') : needsChoice ? t('corpus.save.chooseCharacterOrIssue') : (issue === 'crop' && box) || (!issue && form != null) || styleAlone ? t(advancing ? 'character.save.changes.next' : 'character.save.changes.close') : issue ? t(advancing ? 'character.save.issue.next' : 'character.save.issue.close') : t(advancing ? 'character.save.looksRight.next' : 'character.save.looksRight.close')} <span class="save-tail">{#if !busy && !unavailable && !needsChoice}<kbd class="save-key" aria-hidden="true">{SAVE_KEY.toUpperCase()}</kbd>{/if}{#if advancing}<span aria-hidden="true">{settled ? '✓ →' : '→'}</span>{:else if !unavailable && !needsChoice && (!issue || settled)}<span aria-hidden="true">✓</span>{/if}</span></button>
+    {#if issue && !unassigned && unformed === false && !needsSplit && !unavailable}<button type="button" class="quiet-link looks-right" disabled={busy || !loaded || imageFailed} onclick={() => { discardProposals(); save(true) }}>{t('character.save.itLooksRight')}</button>{/if}
     <ContributionTerms />
   </footer>
 </dialog>
 
 <style>
-  .inspector-words{margin:12px 0 16px}
+  .damage-toggle{display:inline-flex;align-items:center;gap:7px;margin-inline-start:auto;min-height:34px;padding:4px 6px;border:0;background:transparent;font-size:13px;color:var(--muted)}
+  .damage-toggle span{display:flex;align-items:center;width:30px;height:18px;padding:3px;border-radius:12px;background:var(--muted)}
+  .damage-toggle span::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--surface)}
+  .damage-toggle[aria-checked=true]{color:light-dark(#8c420a,#ffc689)}
+  .damage-toggle[aria-checked=true] span{justify-content:flex-end;background:light-dark(#a85416,#ffc689)}
+
+  .inspector-words{margin:4px 0 12px}
   .inspector-title+:global(.crop-review),.corpus-source-label+:global(.crop-review){margin-top:16px}
   .unassigned-title{font-size:28px}
   .title-grapheme{margin-left:12px;font-size:40px;color:var(--muted)}
@@ -496,4 +578,7 @@
   .corpus-source-label{font-size:12px;color:var(--muted);margin:4px 0 0}.corpus-source-label b{font-size:17px;color:var(--ink);margin-left:6px}
   .crop-keys{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0 0;font-size:10px;color:var(--muted)}
   .crop-keys button{font-size:10px;padding:4px 8px}
+  .save-tail{display:inline-flex;align-items:center;gap:8px}
+  .save-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1;padding:3px 6px;border-radius:4px;border:1px solid currentColor;opacity:.75}
+  @media(hover:none) and (pointer:coarse){.save-key{display:none}}
 </style>

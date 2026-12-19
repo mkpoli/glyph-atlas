@@ -22,14 +22,13 @@ from glyph_atlas.corpus.crops import _hng_crop_prefix
 from glyph_atlas.corpus.details import (
     DETAIL_EDGE,
     UNIT_CORPORA,
-    UNIT_ID_PREFIXES,
     DetailResolver,
     detail,
     resolver_for,
 )
 from glyph_atlas.corpus.glyphs import GLYPHS_FILE
 from glyph_atlas.corpus.glyphs import build as build_registry
-from glyph_atlas.corpus.sources import ID_FAMILIES
+from glyph_atlas.corpus.sources import ID_FAMILIES, UNIT_ID_PREFIXES
 from glyph_atlas.schema import Box, Document, Line, Page, Unit
 
 #: The HNG mirror's real crop path (relative to a local clone) for one test unit.
@@ -922,7 +921,36 @@ class TestLookupIsRoutedNotBudgeted:
         assert UNIT_ID_PREFIXES["ktb:"] == "hdic-ktb"
         assert UNIT_ID_PREFIXES["tsj:"] == "hdic-tsj"
         assert UNIT_ID_PREFIXES["gy-ioc:"] == "guangyun-ioc"
+        assert UNIT_ID_PREFIXES["gy-song:"] == "guangyun-song"
+        assert UNIT_ID_PREFIXES["gy-jusong:"] == "guangyun-jusong"
+        assert UNIT_ID_PREFIXES["gy-naj:"] == "guangyun-naj"
         assert UNIT_ID_PREFIXES["lk-song:"] == "longkan-song"
+        assert UNIT_ID_PREFIXES["lk-goryeo:"] == "longkan-goryeo"
+        assert UNIT_ID_PREFIXES["lk-koten:"] == "longkan-koten"
+        assert UNIT_ID_PREFIXES["yp-yuan:"] == "yupian-yuan"
+        assert UNIT_ID_PREFIXES["yp-ming:"] == "yupian-ming"
+        assert UNIT_ID_PREFIXES["jy-song:"] == "jiyun-song"
+        assert UNIT_ID_PREFIXES["lp-zhsy:"] == "leipian-zhsy"
+        assert UNIT_ID_PREFIXES["wyjy-yuan:"] == "wuyin-jiyun-yuan"
+        assert UNIT_ID_PREFIXES["wyjy-ming:"] == "wuyin-jiyun-ming"
+        assert UNIT_ID_PREFIXES["yh-zhsy:"] == "yunhui-zhsy"
+        assert UNIT_ID_PREFIXES["jy-qing:"] == "jiyun-qing"
+        assert UNIT_ID_PREFIXES["jy-tianyige:"] == "jiyun-tianyige"
+        assert UNIT_ID_PREFIXES["jy-wul:"] == "jiyun-wul"
+        assert UNIT_ID_PREFIXES["wyjy-jin:"] == "wuyin-jiyun-jin"
+        assert UNIT_ID_PREFIXES["lp-qing:"] == "leipian-qing"
+        assert UNIT_ID_PREFIXES["lp-guangxu:"] == "leipian-guangxu"
+        assert UNIT_ID_PREFIXES["hwzy-commons:"] == "hongwu-zhengyun-commons"
+        assert UNIT_ID_PREFIXES["wjwz-wul:"] == "wujing-wenzi-wul"
+        assert UNIT_ID_PREFIXES["jjzy-wul:"] == "jiujing-ziyang-wul"
+        assert UNIT_ID_PREFIXES["glzs-ndl:"] == "ganlu-zishu-ndl"
+        assert UNIT_ID_PREFIXES["px-nlc:"] == "peixi-nlc"
+        assert UNIT_ID_PREFIXES["hj-naj:"] == "hanjian-naj"
+        assert UNIT_ID_PREFIXES["gwssy-wul:"] == "guwen-sishengyun-wul"
+        assert UNIT_ID_PREFIXES["lsg-nlc:"] == "liushugu-nlc"
+        assert UNIT_ID_PREFIXES["kxzd-wul:"] == "kangxi-zidian-wul"
+        assert UNIT_ID_PREFIXES["ph-zhiyuan:"] == "pianhai-zhiyuan"
+        assert UNIT_ID_PREFIXES["ph-taihe:"] == "pianhai-taihe"
         assert UNIT_ID_PREFIXES["gy-photographs:"] == "guangyun-photographs"
         assert UNIT_ID_PREFIXES["eo:"] == "nogeoldae-eonhae"
         assert UNIT_ID_PREFIXES["ks:"] == "wikisource-ko-glyphs"

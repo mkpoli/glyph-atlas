@@ -1,0 +1,20 @@
+# 伝紀貫之筆 寸松庵色紙 (清雅堂, 1943), a facsimile of one of the Three Shikishi (三色紙),
+# digitised by the National Diet Library. Read on 2026-11-30 from
+# https://dl.ndl.go.jp/api/iiif/1140623/manifest.json: 20 images, publisher 清雅堂, 昭和18, PDM.
+id: ndl-1140623
+name: 寸松庵色紙
+publisher: 清雅堂
+holder: 国立国会図書館
+kind: image-collection
+url: https://dl.ndl.go.jp/pid/1140623
+licence: PDM-1.0
+licence_evidence: https://dl.ndl.go.jp/ja/iiif_license.html
+attribution: 国立国会図書館デジタルコレクション（https://dl.ndl.go.jp/pid/1140623）
+books:
+  - id: ndl:1140623
+    title: 寸松庵色紙
+    manifest: https://dl.ndl.go.jp/api/iiif/1140623/manifest.json
+    source_url: https://dl.ndl.go.jp/pid/1140623
+notes:
+  - 伝紀貫之筆、清雅堂、昭和18年（1943）刊、20画像。
+  - IIIF 画像から切り出す。

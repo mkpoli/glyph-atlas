@@ -16,7 +16,6 @@
     "@sveltejs/adapter-cloudflare": "^7.2.9",
     "@sveltejs/kit": "^2.70.3",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
-    "simple-icons": "^16.33.0",
     "svelte": "^5.43.2",
     "vite": "^7.1.7",
     "wrangler": "4.135.0"
@@ -26,7 +25,7 @@
     "@better-auth/passkey": "^1.7.7",
     "@glyph-atlas/design-system": "file:../../packages/design-system",
     "better-auth": "^1.7.7",
-    "han-compose": "github:mkpoli/han-compose#62bcf2ccd66b6f7d8756c49b436a6d892606560c",
+    "han-compose": "github:mkpoli/han-compose#b02bcbc2b8fb08e1e32f32b7faa49c36334a6470",
     "onnxruntime-web": "1.30.0"
   }
 }

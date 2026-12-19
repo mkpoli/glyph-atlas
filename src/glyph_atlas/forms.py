@@ -160,11 +160,13 @@ def _load_decisions(paths) -> tuple[list[dict], dict[str, dict]]:
         if event["form"] is not None or issue in ISSUES:
             result[identity] = {"form": event["form"], "basis": "form_cluster", "decision": event["id"],
                                 "cluster": event["cluster"], "at": event["at"],
+                                **({"family": event["family"]} if event.get("family") else {}),
                                 **({"issue": issue, "character": event.get("character")} if issue in ISSUES else {})}
     for identity, event in by_glyph.items():
         result[identity] = {"form": event["form"], "basis": "form_glyph", "decision": event["id"],
                             "cluster": None, "at": event["at"], "issue": event.get("issue"),
-                            "character": event.get("character")}
+                            "character": event.get("character"),
+                            **({"family": event["family"]} if event.get("family") else {})}
     return events, result
 
 

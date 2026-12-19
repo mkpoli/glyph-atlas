@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, cropItems, publicId } from './atlas3';
 import { aliasCrops } from './atlas3Aliases';
-import { itemsById, pageRevQuery, resetPointer, shardOf, similarCrops, textIdOf } from './similar';
+import { cropLabelQuery, itemsById, lookupBinShard, pageRevQuery, resetPointer, shardOf, similarCrops, textIdOf } from './similar';
 import { resetPointer as resetOldPointer, similarCrops as oldSimilarCrops } from './routes/fixtures/similar.old';
 
 // The Workers cache, as far as alias reads use it.
@@ -97,6 +97,7 @@ describe('similar crops', () => {
     expect(await similarCrops(env, crop(99), 12, cropItems)).toEqual({ revision: 'r1', similar: [], filed_differently: [] });
     resetPointer();
     objects.delete('similar/current.json');
+    edge.delete('https://glyphatlas.org/_similar/current.json');
     expect(await similarCrops(env, crop(0), 12, cropItems)).toEqual({ revision: null, similar: [], filed_differently: [] });
   });
 
@@ -155,5 +156,83 @@ describe('similar crops', () => {
   it('shards by the SHA-256 of the id, as the Python side does', async () => {
     // hashlib.sha256(b"hi:34000001").hexdigest()[:3]
     expect(await shardOf('hi:34000001', 3)).toBe(Bun.CryptoHasher.hash('sha256', 'hi:34000001', 'hex').slice(0, 3));
+  });
+
+  it('reads bin-v1 base and delta shards, preserves 53-bit crop ids, and filters relabelled filed_differently', async () => {
+    const { db, env, crop, objects, reads } = await setup();
+    const encodeBin = (rows: Array<[number, Array<[number, number]>, Array<[number, number]>]>, k = 20): Uint8Array => {
+      const sorted = [...rows].sort((a, b) => a[0] - b[0]);
+      const payloads: Uint8Array[] = [];
+      let totalPayload = 0;
+      for (const [, sim, diff] of sorted) {
+        const buf = new ArrayBuffer(2 + (sim.length + diff.length) * 10);
+        const view = new DataView(buf);
+        view.setUint8(0, sim.length);
+        view.setUint8(1, diff.length);
+        let p = 2;
+        for (const [id, score] of [...sim, ...diff]) {
+          view.setBigUint64(p, BigInt(id), true);
+          view.setInt16(p + 8, Math.round(score * 1000), true);
+          p += 10;
+        }
+        payloads.push(new Uint8Array(buf));
+        totalPayload += buf.byteLength;
+      }
+      const headerSize = 12 + sorted.length * 8 + (sorted.length + 1) * 4;
+      const out = new ArrayBuffer(headerSize + totalPayload);
+      const view = new DataView(out);
+      view.setUint32(0, 0x31534147, true); // GAS1
+      view.setUint32(4, sorted.length, true);
+      view.setUint16(8, k, true);
+      view.setUint16(10, 0, true);
+      let off = 0;
+      for (let i = 0; i < sorted.length; i++) {
+        view.setBigUint64(12 + i * 8, BigInt(sorted[i][0]), true);
+        view.setUint32(12 + sorted.length * 8 + i * 4, off, true);
+        new Uint8Array(out, headerSize + off, payloads[i].byteLength).set(payloads[i]);
+        off += payloads[i].byteLength;
+      }
+      view.setUint32(12 + sorted.length * 8 + sorted.length * 4, off, true);
+      return new Uint8Array(out);
+    };
+
+    // Binary search roundtrip with a large 53-bit integer id
+    const bigId = 2 ** 52 + 12345;
+    const raw = encodeBin([[crop(0), [[crop(1), 0.912]], [[crop(1), 0.912], [crop(3), 0.85]]], [bigId, [[crop(0), 0.777]], []]]);
+    expect(lookupBinShard(raw.buffer, bigId)).toEqual({ similar: [[publicId(crop(0)), 0.777]], filed_differently: [] });
+    expect(lookupBinShard(raw.buffer, crop(99))).toBeNull();
+
+    // Publish bin-v1 base + delta where delta overrides crop(0) and leaves crop(1) to base
+    const baseShard0 = await shardOf(publicId(crop(0)), 2);
+    const deltaShard0 = await shardOf(publicId(crop(0)), 1);
+    const baseShard1 = await shardOf(publicId(crop(1)), 2);
+    objects.set('similar/current.json', new TextEncoder().encode(JSON.stringify({
+      format: 'bin-v1',
+      base: { revision: 'b1', shard_digits: 2 },
+      delta: { revision: 'd1', shard_digits: 1 },
+    })));
+    objects.set(`similar/b1/${baseShard0}.bin.gz`, gzipSync(encodeBin([[crop(0), [[crop(3), 0.8]], []]])));
+    objects.set(`similar/b1/${baseShard1}.bin.gz`, gzipSync(encodeBin([[crop(1), [[crop(0), 0.88]], [[crop(0), 0.88]]]])));
+    objects.set(`similar/d1/${deltaShard0}.bin.gz`, gzipSync(encodeBin([
+      [crop(0), [[crop(1), 0.95], [crop(3), 0.9]], [[crop(3), 0.9], [crop(1), 0.95]]],
+    ])));
+
+    // crop(0) has label 'あ', crop(3) also has label 'あ' -> crop(3) must be filtered out of filed_differently!
+    const res0 = await similarCrops(env, crop(0), 12, cropItems);
+    expect(res0.revision).toBe('b1+d1');
+    expect(res0.similar.map((i: any) => [i.id, i.score])).toEqual([[publicId(crop(1)), 0.95], [publicId(crop(3)), 0.9]]);
+    expect(res0.filed_differently.map((i: any) => i.id)).toEqual([publicId(crop(1))]);
+
+    // crop(1) is not in delta, so it falls back cleanly to base
+    const res1 = await similarCrops(env, crop(1), 12, cropItems);
+    expect(res1.similar.map((i: any) => [i.id, i.score])).toEqual([[publicId(crop(0)), 0.88]]);
+    expect(res1.filed_differently.map((i: any) => i.id)).toEqual([publicId(crop(0))]);
+
+    // No alias shard reads for bin-v1
+    expect(reads.some(k => k.startsWith('v3/aliases/'))).toBe(false);
+
+    // cropLabelQuery uses primary keys
+    const plan = db.query(`EXPLAIN QUERY PLAN ${cropLabelQuery()}`).all(crop(0)) as { detail: string }[];
+    expect(plan.map(r => r.detail).join(' ')).toMatch(/SEARCH c USING INTEGER PRIMARY KEY/);
   });
 });

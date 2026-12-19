@@ -1105,18 +1105,45 @@ def import_honkoku_data(
     projects: Annotated[str | None, typer.Option(help="comma-separated project ids")] = None,
     limit: Annotated[int | None, typer.Option(help="stop after this many entries")] = None,
     out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/honkoku-data"),
+    reuse: Annotated[
+        list[Path] | None,
+        typer.Option(help="existing dataset directories to reuse resolved manifest pages from"),
+    ] = None,
+    no_reuse: Annotated[
+        bool, typer.Option("--no-reuse", help="do not auto-reuse work/honkoku-collection/current")
+    ] = False,
+    retry_failed: Annotated[
+        bool, typer.Option("--retry-failed", help="retry recently failed manifest URLs instead of using failure cache")
+    ] = False,
+    workers: Annotated[int, typer.Option(help="concurrent host workers")] = 12,
+    quiet: Annotated[bool, typer.Option("--quiet", help="suppress progress output")] = False,
 ) -> None:
     """Import みんなで翻刻データ v3 and the manifests."""
     from .importers import honkoku_data
+
+    reuse_dirs: list[Path] = list(reuse or [])
+    if not no_reuse and not reuse_dirs:
+        default_reuse = Path("work/honkoku-collection/current")
+        if default_reuse.is_dir():
+            reuse_dirs.append(default_reuse)
+
+    def on_progress(event: dict) -> None:
+        if not quiet:
+            typer.echo(honkoku_data.format_progress(event), err=True)
 
     counts = honkoku_data.import_all(
         out,
         clone=clone,
         projects=projects.split(",") if projects else None,
         limit=limit,
+        workers=workers,
+        reuse=reuse_dirs or None,
+        retry_failed=retry_failed,
+        progress=on_progress,
+        progress_file=out / ".import-progress.json",
     )
     for name, rows in counts.items():
-        typer.echo(f"{name:<12} {rows:>10}")
+        typer.echo(f"{name:<22} {rows:>10}")
     typer.echo(f"-> {out}")
 
 
@@ -1201,6 +1228,126 @@ def import_hng_kiridashi(
     counts = hng_kiridashi.import_all(out, clone=clone, basic=basic, limit=limit)
     for name, rows in counts.items():
         typer.echo(f"{name:<12} {rows:>10}")
+
+
+@import_app.command("daijiten")
+def import_daijiten(
+    clone: Annotated[Path | None, typer.Option(help="a clone of HNG daijiten-data")] = None,
+    manifest: Annotated[Path | None, typer.Option(help="cached NDL 950498 IIIF manifest JSON")] = None,
+    fetch_manifest: Annotated[bool, typer.Option(help="fetch NDL 950498 IIIF manifest when uncached")] = True,
+    unihan: Annotated[Path | None, typer.Option(help="Unihan zip or Unihan_DictionaryIndices.txt for kMorohashi")] = None,
+    use_unihan: Annotated[bool, typer.Option(help="resolve missing UCS via Unihan kMorohashi")] = True,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/daijiten"),
+) -> None:
+    """Import the Daijiten (上田万年等編『大字典』, 1917) headword dataset from HNG daijiten-data."""
+    from .importers import daijiten
+
+    counts = daijiten.import_all(
+        out,
+        clone=clone,
+        manifest=manifest,
+        fetch_manifest=fetch_manifest,
+        unihan=unihan,
+        use_unihan=use_unihan,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
+@import_app.command("rare-compendium")
+def import_rare_compendium(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for export.json, media/, and crops/")] = None,
+    export: Annotated[Path | None, typer.Option(help="path to a local RCC JSON export")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download export.json from rare.glyphatlas.org")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached media files without downloading")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/rare-compendium"),
+) -> None:
+    """Import sighting glyph crops from the Rare Character Compendium (珍字集覽, rare.glyphatlas.org)."""
+    from .importers import rare_compendium
+
+    counts = rare_compendium.import_all(
+        out,
+        cache=cache,
+        export_path=export,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
+@import_app.command("irg-ws2024")
+def import_irg_ws2024(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for TSV, ORT JSON, evidence, and crops")] = None,
+    tsv: Annotated[Path | None, typer.Option(help="path to a local irg-ws2024.tsv")] = None,
+    serial: Annotated[list[str] | None, typer.Option(help="WS2024 5-digit serial to import (repeatable)")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download TSV and ORT metadata")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached ORT and evidence files")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/irg-ws2024"),
+) -> None:
+    """Import evidence glyph crops from IRG Working Set 2024 (hc.jsecs.org/irg/ws2024/)."""
+    from .importers import irg_ws2024
+
+    serials = {s.strip().zfill(5) for s in serial if s.strip()} if serial else None
+    counts = irg_ws2024.import_all(
+        out,
+        cache=cache,
+        tsv_path=tsv,
+        serials=serials,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
+@import_app.command("irg-ws-archive")
+def import_irg_ws_archive(
+    cache: Annotated[Path | None, typer.Option(help="cache directory for TSV, ORT JSON, evidence, and crops")] = None,
+    tsv: Annotated[Path | None, typer.Option(help="path to a local irg-ws-archive.tsv")] = None,
+    ws: Annotated[list[str] | None, typer.Option(help="working set to import (ws2017 or ws2021, repeatable)")] = None,
+    refresh: Annotated[bool, typer.Option(help="re-download TSV and ORT metadata")] = False,
+    offline: Annotated[bool, typer.Option(help="use only already-cached ORT and evidence files")] = False,
+    limit: Annotated[int | None, typer.Option(help="stop after this many crops")] = None,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/irg-ws-archive"),
+) -> None:
+    """Import archived IRG WS2017 & WS2021 evidence glyph crops from hc.jsecs.org/irg/."""
+    from .importers import irg_ws_archive
+
+    sets = {w.strip().lower() for w in ws if w.strip()} if ws else None
+    counts = irg_ws_archive.import_all(
+        out,
+        cache=cache,
+        tsv_path=tsv,
+        sets=sets,
+        refresh=refresh,
+        offline=offline,
+        limit=limit,
+    )
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
+
+
+@import_app.command("nijl-kokusho")
+def import_nijl_kokusho(
+    bid: Annotated[list[str] | None, typer.Option(help="国書データベース BID to import (repeatable)")] = None,
+    limit: Annotated[int, typer.Option(help="books to discover when --bid is not given (0 for all)")] = 10,
+    cache: Annotated[Path | None, typer.Option(help="directory for cloned <BID>_text repositories")] = None,
+    offline: Annotated[bool, typer.Option(help="read only already-cached clones and manifests")] = False,
+    out: Annotated[Path, typer.Option(help="directory for the tables")] = Path("work/nijl-kokusho"),
+) -> None:
+    """Import NIJL「日本古典籍体現系オープンデータセット」(NDL古典籍OCR v3) line tables."""
+    from .importers import nijl_kokusho
+
+    counts = nijl_kokusho.import_all(out, bids=bid, limit=limit, cache=cache, offline=offline)
+    for name, rows in counts.items():
+        typer.echo(f"{name:<18} {rows:>10}")
     typer.echo(f"-> {out}")
 
 
@@ -1268,7 +1415,7 @@ def import_tensho(
     typer.echo(f"lines         {summary['lines']:>10}")
     typer.echo(f"units         {summary['units']:>10}")
     typer.echo(f"  seal        {summary['seal']:>10}")
-    typer.echo(f"  on the 親字 {summary['han']:>10}")
+    typer.echo(f"  on the 親字 {summary['parent']:>10}")
     typer.echo(f"not placed    {summary['left_out']:>10}")
     typer.echo(f"page replaced {summary['replaced']:>10}")
     typer.echo(f"-> {out}")
@@ -1844,6 +1991,31 @@ def similar_vectorize(
         encoder = json.loads((directory / "manifest.json").read_text())["encoder"]
         state = out / "vectorize" / vectorize_index_name(encoder) / "state.parquet"
     typer.echo(json.dumps(vectorize_plan(directory, state, plan, mirror=mirror)))
+
+
+@similar_app.command("sync")
+def similar_sync(
+    store: Annotated[Path, typer.Option(help="incremental v3 similarity store directory")] = Path("work/similar/v3"),
+    atlas_out: Annotated[Path, typer.Option(help="atlas-v3 output directory holding atlas.sqlite, mirror.sqlite, pages/")] = Path("work/atlas-v3/out"),
+    checkpoint: Annotated[Path, typer.Option(help="classifier checkpoint")] = Path("models/classifier/artifacts/best.pt"),
+    legacy: Annotated[list[Path] | None, typer.Option(help="legacy work/similar/<rev> directories to bootstrap vectors from")] = None,
+    work_root: Annotated[Path, typer.Option(help="root directory searched for local media packs")] = Path("work"),
+    max_embed: Annotated[int, typer.Option(help="maximum pending crops to embed per tick")] = 50000,
+    k: Annotated[int, typer.Option(help="neighbours kept per crop, in each list")] = 20,
+    min_delta: Annotated[int, typer.Option(help="minimum dirty crops before publishing a delta")] = 500,
+    force_publish: Annotated[bool, typer.Option(help="publish even when below debounce threshold")] = False,
+    force_rebase: Annotated[bool, typer.Option(help="force a full base shard rebase from local arrays")] = False,
+    dry_run: Annotated[bool, typer.Option(help="build shards without uploading to R2 or mutating published state")] = False,
+) -> None:
+    """Run one resumable continuous-sync tick from atlas-v3 to R2 bin-v1 shards."""
+    from .similar_sync import tick
+
+    result = tick(
+        store, atlas_out, checkpoint=checkpoint, legacy_dirs=list(legacy or ()),
+        work_root=work_root, max_embed=max_embed, k=k, min_delta=min_delta,
+        force_publish=force_publish, force_rebase=force_rebase, dry_run=dry_run,
+    )
+    typer.echo(json.dumps(result, ensure_ascii=False))
 
 
 @forms_app.command("audit")

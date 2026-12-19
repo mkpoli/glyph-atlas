@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { d1 } from './forms.test';
 import { bundleKey, cropId, publicId } from './atlas3';
 import { currentPointer } from './atlas3Answers';
-import { SHARDS, characterCounts, cursorOf, familyClaims, filedCell, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
+import { SHARDS, characterCounts, claimsVersion, cursorOf, familyClaims, filedCell, filedClaimsKept, filedClaimsQuery, filedCounts, galleryPage, rangeQuery, tallyQuery,
   type GalleryQuery } from './atlas3Gallery';
 
 const databases: Database[] = [];
@@ -98,6 +98,8 @@ describe('new-layout character galleries', () => {
     const { db } = setup();
     const after: [number, number, number] = [2, 1, cropId(1, 1)];
     for (const [q, phase, index] of [[{}, 'S', 'crop_char'], [{ group: 'unassessed', state: 1 }, 'S', 'crop_char'], [{ group: 'formal' }, 'S', 'crop_char'],
+      [{ styles: [1] }, 'S', 'crop_char'], [{ styles: [0, 4] }, 'S', 'crop_char'], [{ styles: [1, 4], years: { from: 1700, to: 1800 } }, 'Y', 'crop_year'],
+      [{ styles: [0, 4], withheld: true }, 'U', 'crop_undated'],
       [{ years: { from: 1700, to: 1800 } }, 'Y', 'crop_year'], [{ withheld: true }, 'U', 'crop_undated']] as const) {
       for (const from of [null, after]) {
         const { sql, values } = rangeQuery({ kind: 0, segments: [], limit: 3, ...q } as GalleryQuery, phase, { by: 'char', key: 7 }, from, 4)!;
@@ -149,6 +151,64 @@ describe('crops a grapheme claim files', () => {
     expect(plan).toContain('current_claim_object');
     expect(plan).toContain('INTEGER PRIMARY KEY');
   });
+
+  it('narrows catalogueVersion to claim-affecting stamps and caches settled rows in the isolate with TTL', async () => {
+    expect(claimsVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:6:7');
+    expect(claimsVersion('1:2:3:99:88:6:7:9')).toBe('1:2:3:6:7');
+    expect(claimsVersion('1:2:3:4:5:6:8:0')).toBe('1:2:3:6:8');
+    expect(claimsVersion('custom-key')).toBe('custom-key');
+
+    const { env } = claimed();
+    let d1Reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql.includes("predicate='has_grapheme'")) d1Reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+
+    const t0 = 1_700_000_000_000;
+    const a = await filedClaimsKept(cachedEnv, '1:2:3:10:0:6:7:0', t0);
+    expect(d1Reads).toBe(1);
+    expect(a.length).toBeGreaterThan(0);
+
+    // Subsequent call with only submission/undos/damage changed hits isolate memory (0 D1 reads).
+    const b = await filedClaimsKept(cachedEnv, '1:2:3:99:5:6:7:12', t0 + 1000);
+    expect(d1Reads).toBe(1);
+    expect(b).toBe(a);
+
+    // Bumping event, ledger, or decision invalidates the isolate cache and re-reads D1.
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:6:7:12', t0 + 2000);
+    expect(d1Reads).toBe(2);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:7:12', t0 + 3000);
+    expect(d1Reads).toBe(3);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8:12', t0 + 4000);
+    expect(d1Reads).toBe(4);
+
+    // Past the 1h isolate TTL, the cache refreshes.
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8:12', t0 + 4000 + 3600_001);
+    expect(d1Reads).toBe(5);
+
+    // A transient D1 failure is not cached: the next call retries cleanly.
+    let failOnce = true;
+    const flakyAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (failOnce && sql.includes("predicate='has_grapheme'")) {
+          failOnce = false;
+          return { all: async () => { throw new Error('transient D1 error'); } };
+        }
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const flakyEnv = { ...env, ATLAS: flakyAtlas, CATALOGUE_LAG: '60' } as Env;
+    await expect(filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0:0', t0)).rejects.toThrow('transient D1 error');
+    const recovered = await filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0:0', t0 + 100);
+    expect(recovered.length).toBeGreaterThan(0);
+  });
 });
 
 describe('new-layout counts', () => {
@@ -196,5 +256,103 @@ describe('new-layout counts', () => {
     objects.set('v3/pointer.json', gzipSync(JSON.stringify({ pub: 'P2', through_gen: 4 })));
     expect((await currentPointer(env, 4e12 + 30_000)).pub).toBe('P1');
     expect((await currentPointer(env, 4e12 + 61_000)).pub).toBe('P2');
+  });
+
+  it('caches per-key tally deltas in isolate memory per scope up to CATALOGUE_LAG, handles reversed completion, and bypasses at lag 0', async () => {
+    const { db, env } = setup();
+    db.exec(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) VALUES
+      (4,0,7,-1,1,-1,0,1,1,-1,2),(4,1,-1,9,1,-1,2,0,1,-1,3)`);
+    const charQueries: number[][] = [];
+    const familyQueries: number[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql !== tallyQuery('char') && sql !== tallyQuery('family')) return stmt;
+        const target = sql === tallyQuery('char') ? charQueries : familyQueries;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            target.push(JSON.parse(String(args[1])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+    const t0 = 5e12;
+
+    const firstChar = await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:0:0', now: t0 });
+    expect(firstChar.get(7)!.filter(c => c.fresh).map(c => c.n)).toEqual([2]);
+    expect(charQueries).toEqual([[7]]);
+
+    // Family bucket is separate and does not evict char bucket.
+    const firstFamily = await filedCounts(cachedEnv, [9], { scope: 'P1|3|4:0:0:0', now: t0 + 1_000 });
+    expect(firstFamily.get(9)!.map(c => c.n)).toEqual([3]);
+    expect(familyQueries).toEqual([[9]]);
+
+    // Repeat call for [7] hits isolate memory with 0 D1 reads; partial miss [7, 9] fetches both together
+    // so a crop moved between 7 and 9 within CATALOGUE_LAG cannot be double-counted.
+    await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:0:0', now: t0 + 1_500 });
+    expect(charQueries).toEqual([[7]]);
+    await characterCounts(cachedEnv, [7, 9], { scope: 'P1|3|4:0:0:0', now: t0 + 2_000 });
+    expect(charQueries).toEqual([[7], [7, 9]]);
+    await characterCounts(cachedEnv, [7, 9], { scope: 'P1|3|4:0:0:0', now: t0 + 2_500 });
+    expect(charQueries).toEqual([[7], [7, 9]]);
+    await filedCounts(cachedEnv, [9], { scope: 'P1|3|4:0:0:0', now: t0 + 3_000 });
+    expect(familyQueries).toEqual([[9]]);
+
+    // Expiry after CATALOGUE_LAG re-reads D1.
+    await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:0:0', now: t0 + 61_000 });
+    expect(charQueries).toEqual([[7], [7, 9], [7]]);
+
+    // Scope change invalidates immediately.
+    await characterCounts(cachedEnv, [7], { scope: 'P1|3|4:0:1:0', now: t0 + 62_000 });
+    expect(charQueries).toEqual([[7], [7, 9], [7], [7]]);
+
+    // Default production stamp path (without explicit scope) caches and re-reads after lag + tally change.
+    const defaultStart = t0 + 200_000;
+    const beforeDefault = charQueries.length;
+    await characterCounts(cachedEnv, [7], { now: defaultStart });
+    await characterCounts(cachedEnv, [7], { now: defaultStart + 5_000 });
+    expect(charQueries.length).toBe(beforeDefault + 1);
+    db.exec(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) VALUES(4,0,7,-1,1,-1,0,1,1,1700,4)`);
+    const refreshed = await characterCounts(cachedEnv, [7], { now: defaultStart + 61_000 });
+    expect(refreshed.get(7)!.filter(c => c.fresh).reduce((s, c) => s + c.n, 0)).toBe(6);
+    expect(charQueries.length).toBe(beforeDefault + 2);
+
+    // CATALOGUE_LAG=0 bypasses the isolate cache.
+    const beforeFresh = charQueries.length;
+    await characterCounts(freshEnv, [7], { scope: 'P1|3|4:0:1:0', now: t0 + 62_000 });
+    expect(charQueries.length).toBe(beforeFresh + 1);
+
+    // Reversed completion across TTL rollover does not overwrite newer rows with stale ones.
+    let releaseStale!: (value: { results: any[] }) => void;
+    const staleWait = new Promise<{ results: any[] }>(resolve => { releaseStale = resolve; });
+    let overlapCalls = 0;
+    const overlapEnv = {
+      ...env,
+      CATALOGUE_LAG: '60',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: () => ({
+          bind: () => ({
+            all: () => ++overlapCalls === 1
+              ? staleWait
+              : Promise.resolve({ results: [{ k: 7, kind: 0, style: 0, state: 1, quiz: 1, decade: -1, n: 9 }] }),
+          }),
+        }),
+      } as unknown as D1Database,
+    } as Env;
+    const slow = characterCounts(overlapEnv, [7], { scope: 'P1|3|4:0:2:0', now: t0 });
+    const newer = await characterCounts(overlapEnv, [7], { scope: 'P1|3|4:0:2:0', now: t0 + 61_000 });
+    expect(newer.get(7)!.filter(c => c.fresh).map(c => c.n)).toEqual([9]);
+    releaseStale({ results: [{ k: 7, kind: 0, style: 0, state: 1, quiz: 1, decade: -1, n: 1 }] });
+    await slow;
+    const afterOverlap = await characterCounts(overlapEnv, [7], { scope: 'P1|3|4:0:2:0', now: t0 + 62_000 });
+    expect(afterOverlap.get(7)!.filter(c => c.fresh).map(c => c.n)).toEqual([9]);
+    expect(overlapCalls).toBe(2);
   });
 });

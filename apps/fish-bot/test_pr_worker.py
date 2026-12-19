@@ -63,7 +63,7 @@ def site(tmp_path):
     codex_home.mkdir()
     (codex_home / "auth.json").write_text(json.dumps({"tokens": {"access_token": TOKEN}}), encoding="utf-8")
     config = w.Config(repos=(w.Repo("owner/repo", checkout),), worktrees=tmp_path / "worktrees", state=tmp_path / "state",
-                      codex=Path("/usr/lib/codex/bin/codex"), codex_home=codex_home, per_day=2)
+                      codex=Path("/usr/lib/codex/bin/codex"), codex_home=codex_home, per_week=2)
     return config, origin, checkout
 
 
@@ -406,9 +406,9 @@ def test_a_secret_is_known_whole_reversed_encoded_and_in_pieces(tmp_path):
 
 def test_the_configuration_names_checkouts_and_a_plain_label(tmp_path):
     file = tmp_path / "config.toml"
-    file.write_text('worktrees = "~/w"\nper_day = 99\n[[repos]]\nname = "owner/repo"\npath = "~/r"\n', encoding="utf-8")
+    file.write_text('worktrees = "~/w"\nper_week = 999\n[[repos]]\nname = "owner/repo"\npath = "~/r"\n', encoding="utf-8")
     config = w.Config.load(file)
-    assert config.repos == (w.Repo("owner/repo", Path("~/r").expanduser()),) and config.per_day == 20 and config.label == "fish-pr"
+    assert config.repos == (w.Repo("owner/repo", Path("~/r").expanduser()),) and config.per_week == 140 and config.label == "fish-pr"
     file.write_text('worktrees = "~/w"\nlabel = "bug; rm"\n[[repos]]\nname = "owner/repo"\npath = "~/r"\n', encoding="utf-8")
     with pytest.raises(ValueError):
         w.Config.load(file)
@@ -488,3 +488,271 @@ def test_a_path_of_this_machine_is_never_pushed_or_posted(site, tmp_path):
     hub = FakeHub([issue(number=8)])
     w.Worker(config, hub, writes({"a.txt": "two\n"}, body=f"Tools were at {config.worktrees}.")).once()
     assert heads(origin) == ["main"] and "secret" in hub.comments[0][1] and str(tmp_path) not in hub.comments[0][1]
+
+
+def test_multi_agent_falls_back_to_claude_and_notifies_chat(site, tmp_path, monkeypatch):
+    config, _, _ = site
+    claude_home = tmp_path / "claude-home"
+    claude_home.mkdir()
+    secret = "sk-ant-oat01-supersecretclaudetoken1234567890"
+    (claude_home / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"accessToken": secret}}), encoding="utf-8")
+    config = w.dataclasses.replace(
+        config,
+        backends=("codex", "claude"),
+        claude_home=claude_home,
+        notify_room="#zh:glyphatlas.org",
+    )
+    assert secret in w.kept_back(config)
+
+    calls: list[str] = []
+
+    def fail_codex(cfg, repo, worktree, prompt, record):
+        calls.append("codex")
+        (worktree / "partial.txt").write_text("dirty\n", encoding="utf-8")
+        raise w.Refused("quota exceeded")
+
+    def ok_claude(cfg, repo, worktree, prompt, record):
+        calls.append("claude")
+        assert not (worktree / "partial.txt").exists()
+        (worktree / "fix.txt").write_text("fixed\n", encoding="utf-8")
+        (worktree / w.NOTES / "commit.txt").write_text("fix(bot): handle fallback\n", encoding="utf-8")
+        (worktree / w.NOTES / "title.txt").write_text("Fallback: handle issue 7\n", encoding="utf-8")
+        (worktree / w.NOTES / "body.md").write_text("**TL;DR** **Fallback.** Fixed.\n", encoding="utf-8")
+
+    monkeypatch.setattr(w, "codex_agent", fail_codex)
+    monkeypatch.setattr(w, "claude_agent", ok_claude)
+
+    notified: list[list[str]] = []
+    fake_fish_say = tmp_path / "fish-say"
+    fake_fish_say.write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(w.shutil, "which", lambda name: str(fake_fish_say) if name == "fish-say" else None)
+    orig_run = w.subprocess.run
+
+    def fake_subproc(args, *a, **kw):
+        if args and str(args[0]).endswith("fish-say"):
+            notified.append(list(args))
+            return w.subprocess.CompletedProcess(args, 0, "", "")
+        return orig_run(args, *a, **kw)
+
+    monkeypatch.setattr(w.subprocess, "run", fake_subproc)
+
+    hub = FakeHub([issue(number=7)])
+    assert w.Worker(config, hub).once() == 1
+    assert calls == ["codex", "claude"]
+    assert len(hub.drafts) == 1
+    assert notified and notified[0][:3] == [str(fake_fish_say), "send", "#zh:glyphatlas.org"]
+    assert "owner/repo#7" in notified[0][3]
+
+
+def test_config_rejects_unknown_backend(tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        f'worktrees = "{tmp_path}/wt"\nbackends = ["unknown"]\n[[repos]]\nname = "mkpoli/example"\npath = "{tmp_path}"\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="backends"):
+        w.Config.load(cfg)
+
+
+def test_claude_sandbox_flags_and_forbidden_agent_configs(site, tmp_path):
+    config, _, _ = site
+    fake_claude = tmp_path / "claude"
+    fake_claude.write_text("#!/bin/sh\n", encoding="utf-8")
+    inner = tmp_path / "run"
+    inner.mkdir()
+    worktree = tmp_path / "wt"
+    worktree.mkdir()
+    cfg = w.dataclasses.replace(config, claude=fake_claude, backends=("claude",), network=False)
+    cmd = w.claude_sandbox(cfg, worktree, "hello", inner)
+    assert "--disallowedTools" in cmd and "WebFetch,WebSearch" in cmd
+    assert "DISABLE_AUTOUPDATER" in cmd and "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC" in cmd
+    for path in (".claude/settings.json", ".codex/config.toml", ".mcp.json", "CLAUDE.local.md"):
+        assert w.FORBIDDEN.search(path), path
+
+
+def test_format_chat_notice_uses_chat_note_or_tldr_or_title():
+    url = "https://github.com/mkpoli/glyph-atlas/pull/1624"
+
+    # 1. Custom chat.txt note is used directly with issue reference and URL.
+    msg = w.format_chat_notice(
+        "mkpoli/glyph-atlas", 1623, url,
+        chat="剛把四庫全書本《原本廣韻》補到 Roadmap 裡的草稿 PR 寫好啦🐳",
+    )
+    assert "四庫全書本《原本廣韻》" in msg and "#1623" in msg and url in msg
+
+    # 2. Falls back to stripped TL;DR when chat.txt is absent.
+    tldr_msg = w.format_chat_notice(
+        "mkpoli/glyph-atlas", 1623, url,
+        body="**TL;DR** **Roadmap.** Add the Siku Quanshu Guangyun edition to the Roadmap catalog.\n\nDetails...",
+    )
+    assert "Siku Quanshu Guangyun edition" in tldr_msg and "**" not in tldr_msg and url in tldr_msg
+
+    # 3. Falls back to PR title when neither chat.txt nor TL;DR is present.
+    title_msg = w.format_chat_notice(
+        "mkpoli/glyph-atlas", 1623, url,
+        title="Roadmap: add Siku Quanshu Guangyun edition",
+    )
+    assert "Roadmap: add Siku Quanshu Guangyun edition" in title_msg and url in title_msg
+
+    # 4. AI attribution in chat.txt is rejected and falls back cleanly.
+    stripped = w.format_chat_notice(
+        "mkpoli/glyph-atlas", 1623, url,
+        chat="Generated by Codex for this issue",
+        title="Roadmap: add Siku Quanshu Guangyun edition",
+    )
+    assert "Codex" not in stripped and "Roadmap: add Siku Quanshu Guangyun edition" in stripped
+
+
+def test_effort_tiering_and_declined_uncount(tmp_path):
+    cfg = w.Config(repos=(w.Repo("mkpoli/glyph-atlas", tmp_path),), worktrees=tmp_path / "wt",
+                   state=tmp_path / "state", codex=tmp_path / "codex", codex_home=tmp_path / "home")
+    assert cfg.per_week == 50
+    assert w.effort_for_issue(cfg, {"title": "Add 重刊详校篇海 to roadmap", "labels": [{"name": "enhancement"}]}) == "low"
+    assert w.effort_for_issue(cfg, {"title": "Avoid IME conflict in review", "labels": [{"name": "bug"}]}) == "high"
+    worker = w.Worker(cfg)
+    cfg.state.mkdir(parents=True, exist_ok=True)
+    worker._count()
+    assert worker._made().get(w.this_week()) == 1
+    worker._uncount()
+    assert worker._made().get(w.this_week()) == 0
+
+
+def test_sandbox_enables_network_and_mounts_browsers(tmp_path):
+    browsers = tmp_path / "browsers"
+    browsers.mkdir()
+    codex = tmp_path / "codex"
+    codex.write_text("#!/bin/sh\n", encoding="utf-8")
+    claude = tmp_path / "claude"
+    claude.write_text("#!/bin/sh\n", encoding="utf-8")
+    cfg = w.Config(
+        repos=(w.Repo("mkpoli/glyph-atlas", tmp_path),),
+        worktrees=tmp_path / "wt",
+        state=tmp_path / "state",
+        codex=codex,
+        codex_home=tmp_path / "codex-home",
+        claude=claude,
+        network=True,
+        browsers=browsers,
+    )
+    cmd = w.sandbox(cfg, tmp_path / "work", "prompt")
+    assert "sandbox_workspace_write.network_access=true" in cmd
+    assert w.BOX_BROWSERS in cmd
+    assert "PLAYWRIGHT_BROWSERS_PATH" in cmd
+    ccmd = w.claude_sandbox(cfg, tmp_path / "work", "prompt", tmp_path / "inner")
+    assert "--disallowedTools" not in ccmd
+    assert w.BOX_BROWSERS in ccmd
+    offline_cfg = w.dataclasses.replace(cfg, network=False, browsers=None)
+    assert "sandbox_workspace_write.network_access=true" not in w.sandbox(offline_cfg, tmp_path / "work", "prompt")
+    assert "--disallowedTools" in w.claude_sandbox(offline_cfg, tmp_path / "work", "prompt", tmp_path / "inner")
+
+
+def test_attempt_passes_fresh_issue_comments_to_agent(tmp_path, monkeypatch):
+    origin = tmp_path / "origin"
+    repo_dir = tmp_path / "repo"
+    origin.mkdir()
+    w.run(["git", "init", "--bare", "-b", "main", str(origin)])
+    w.run(["git", "clone", str(origin), str(repo_dir)])
+    w.run(["git", "config", "user.email", "t@example.test"], cwd=repo_dir)
+    w.run(["git", "config", "user.name", "Test"], cwd=repo_dir)
+    (repo_dir / "README.md").write_text("hi\n", encoding="utf-8")
+    w.run(["git", "add", "README.md"], cwd=repo_dir)
+    w.run(["git", "commit", "-m", "init"], cwd=repo_dir)
+    w.run(["git", "push", "-u", "origin", "main"], cwd=repo_dir)
+
+    seen_prompts: list[str] = []
+
+    class FakeHub:
+        def comments(self, repo, number):
+            return [
+                {
+                    "author": {"login": "mkpoli"},
+                    "createdAt": "2026-12-14T13:46:18Z",
+                    "body": "Follow-up: https://www.digital.archives.go.jp/file/1070253 刊本：江戸",
+                }
+            ]
+
+    def fake_agent(cfg, repo, worktree, prompt, record):
+        seen_prompts.append(prompt)
+        (worktree / w.NOTES / "decline.md").write_text("test stop", encoding="utf-8")
+
+    cfg = w.Config(
+        repos=(w.Repo("mkpoli/glyph-atlas", repo_dir),),
+        worktrees=tmp_path / "wt",
+        state=tmp_path / "state",
+        codex=tmp_path / "codex",
+        codex_home=tmp_path / "home",
+    )
+    cfg.state.mkdir(parents=True, exist_ok=True)
+    worker = w.Worker(cfg, hub=FakeHub(), agent=fake_agent)
+    issue = {"number": 2283, "title": "Add 『字貫提要』 to the roadmap", "body": "Initial body without links"}
+
+    with pytest.raises(w.Declined):
+        worker.attempt(cfg.repos[0], issue, "fish/issue-2283", tmp_path / "wt" / "2283", [])
+
+    assert len(seen_prompts) == 1
+    assert "https://www.digital.archives.go.jp/file/1070253" in seen_prompts[0]
+    assert "刊本：江戸" in seen_prompts[0]
+
+
+def test_local_mode_config_commands_effort_and_dependency_links(tmp_path):
+    codex = tmp_path / "codex"
+    claude = tmp_path / "claude"
+    agy = tmp_path / "agy"
+    for p in (codex, claude, agy):
+        p.write_text("#!/bin/sh\n", encoding="utf-8")
+    browsers = tmp_path / "browsers"
+    browsers.mkdir()
+
+    cfg_path = tmp_path / "config.toml"
+    cfg_path.write_text(
+        f'worktrees = "{tmp_path / "wt"}"\n'
+        f'state = "{tmp_path / "state"}"\n'
+        'sandbox = false\n'
+        'network = true\n'
+        'backends = ["codex", "claude", "agy"]\n'
+        f'codex = "{codex}"\n'
+        f'claude = "{claude}"\n'
+        f'agy = "{agy}"\n'
+        'agy_model = "gemini-4-hydrogen-high"\n'
+        f'browsers = "{browsers}"\n'
+        '[[repos]]\n'
+        'name = "mkpoli/glyph-atlas"\n'
+        f'path = "{tmp_path / "repo"}"\n',
+        encoding="utf-8",
+    )
+    cfg = w.Config.load(cfg_path)
+    assert cfg.sandbox is False
+    assert cfg.backends == ("codex", "claude", "agy")
+    assert cfg.agy == agy
+    assert cfg.agy_model == "gemini-4-hydrogen-high"
+    # Local mode keeps full effort even on roadmap issues
+    assert w.effort_for_issue(cfg, {"title": "Add 字貫提要 to roadmap", "labels": [{"name": "enhancement"}]}) == "high"
+
+    wt = tmp_path / "wt" / "1"
+    wt.mkdir(parents=True)
+    codex_cmd = w.local_codex_cmd(cfg, wt, "fix it")
+    assert codex_cmd[0] == str(codex.resolve()) and "-C" in codex_cmd and "sandbox_workspace_write.network_access=true" in codex_cmd
+    claude_cmd = w.local_claude_cmd(cfg, wt, "fix it")
+    assert claude_cmd[0] == str(claude.resolve()) and "--permission-mode" in claude_cmd and "--disallowedTools" not in claude_cmd
+    agy_cmd = w.local_agy_cmd(cfg, wt, "fix it")
+    assert agy_cmd[0] == str(agy.resolve()) and "--model" in agy_cmd and "gemini-4-hydrogen-high" in agy_cmd
+    env = w.local_env(cfg)
+    assert env["PLAYWRIGHT_BROWSERS_PATH"] == str(browsers)
+
+    # _link_local_deps symlinks node_modules from repo into worktree
+    repo_dir = tmp_path / "repo"
+    (repo_dir / "apps" / "review" / "node_modules").mkdir(parents=True)
+    (wt / "apps" / "review").mkdir(parents=True)
+    links = w._link_local_deps(w.Repo("mkpoli/glyph-atlas", repo_dir), wt)
+    assert links == [wt / "apps" / "review" / "node_modules"]
+    assert links[0].is_symlink()
+
+    # agy_agent refuses when sandbox=True
+    sandboxed = w.dataclasses.replace(cfg, sandbox=True)
+    with pytest.raises(w.Refused, match="sandbox = false"):
+        w.agy_agent(sandboxed, w.Repo("mkpoli/glyph-atlas", repo_dir), wt, "fix it", tmp_path / "out.log")
+
+
+
+
+

@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'bun:test';
+import { structureOfDescription } from './structureCanon';
+import { structureId } from './structureId';
+
+const SOURCE = { scheme: 'babelstone-ids', version: '2025-06-27', policy: 'structure-v1' };
+
+describe('deriving a structure from a written description', () => {
+  it('reads components, radicals, named parts and the character a description spells as the review service does', async () => {
+    // tests/test_structures.py and tests/test_claim_structure.py hold the same values.
+    expect(await structureOfDescription('⿰户今', SOURCE)).toEqual({
+      id: 'st:f933964681dafe68e6f488af9d54363a', label: '⿰戶今' });
+    expect(await structureOfDescription('⿱⿰亻匕木', SOURCE)).toEqual({
+      id: await structureId('⿱化木', SOURCE.scheme, SOURCE.policy), label: '⿱化木' });
+    expect(await structureOfDescription('⿱自大', SOURCE)).toEqual({
+      id: 'st:24288acb255547d3981d87f91985a6bf', label: '⿱自犬' });
+    expect(await structureOfDescription('⿰氵骨', SOURCE)).toEqual({
+      id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨' });
+    expect(await structureOfDescription('⿰亻？', SOURCE)).toEqual({
+      id: await structureId('⿰人？', SOURCE.scheme, SOURCE.policy), label: '⿰人？' });
+    expect(await structureOfDescription('⿰葛\u{E0100}木', SOURCE)).toEqual(
+      await structureOfDescription('⿰葛木', SOURCE));
+  });
+
+  it('names no structure for an approximate or malformed description, or tables of another source', async () => {
+    expect(await structureOfDescription('〾⿰山夆', SOURCE)).toBeNull();
+    expect(await structureOfDescription('㇯鸟丶', SOURCE)).toBeNull();
+    expect(await structureOfDescription('⿰山', SOURCE)).toBeNull();
+    expect(await structureOfDescription('峰', SOURCE)).toBeNull();
+    expect(await structureOfDescription('⿰山今', { ...SOURCE, policy: 'structure-v0' })).toBeNull();
+    expect(await structureOfDescription('⿰山今', { ...SOURCE, version: '2026-01-01' })).toBeNull();
+  });
+});

@@ -1,0 +1,37 @@
+// Written by scripts/build_grapheme_ids_variants.py from data/vocab/grapheme-ids-variants.yaml; edit neither here.
+export const GRAPHEME_IDS_VARIANTS: Record<string, readonly string[]> = {
+  "器": [
+    "⿳吅大𫩏",
+    "⿳𫩏犬吅",
+    "⿳吅犬𫩏",
+    "⿳𫩏⿻大丶𫩏",
+    "⿱吅⿻尤吅",
+    "⿳𫩏工吅",
+    "⿱吅⿻尢吅",
+    "⿳吅太吅",
+    "⿳吅太𫩏",
+    "⿳吅⿱ユ丶吅",
+    "⿳吅ユ吅",
+    "⿳吅五吅",
+    "⿳𫩏大口",
+    "⿳𫩏大吅",
+    "⿱吅⿷尢厶",
+    "⿱吅⿷尤口",
+    "⿻噐丶",
+    "⿳口工灬",
+    "⿳⺍工灬",
+    "⿳吅一吅",
+    "⿳吅二吅",
+    "⿳吅亠吅",
+    "⿳吅𠆢吅",
+    "⿳吅夭吅",
+    "⿻十㗊",
+    "⿻㗊⿻丨七",
+    "⿴㗊旡",
+    "⿴器丶",
+    "⿱口犬",
+    "⿱矢吅",
+    "⿱吅㔫",
+    "⿱⿻丄吅吅"
+  ]
+};

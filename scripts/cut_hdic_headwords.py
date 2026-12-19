@@ -60,9 +60,9 @@ def seal_records(seals: list[hdic.Seal], page: Page, lines: list[Line], units: l
             id=f"ktb:{seal.seal_id}:seal", document_id=page.document_id, page_id=page.id, line_id=line_id, seq=0,
             box=seal.box, text_source=seal.entry, unicode=code,
             classification=Classification.IDENTIFIED if code else Classification.UNIDENTIFIED,
-            script=Script.HAN, style="seal", method="import", review=ReviewState.TRANSCRIBER,
+            script=Script.SEAL, style="seal", method="import", review=ReviewState.TRANSCRIBER,
             upstream={"source": "hdic-ktb", "entry_id": seal.entry_id, "seal_id": f"T{seal.seal_id}"},
-            meta={"classifier_agrees": None}))
+            meta={"classifier_agrees": None, "label_scope": "grapheme"}))
     return len(seals)
 
 
@@ -149,6 +149,9 @@ def main() -> int:
                     transcription={"source": corpus, "entry": ",".join(str(p) for p in sorted(on_frame)),
                                    "revision": source["revision"]})
         boxes = [box for box, _ in detector.boxes(image)]
+        from glyph_atlas import layout_profile
+
+        boxes = layout_profile.filter_page_detections(image, boxes, page.id, framed=True)
         boxes = [b for b in boxes if not any(hdic.overlap(b, s.box) > 0.5 for s in seals[(pid, frame)])]
         unit = hdic.side(boxes)
         grids = hdic.page_grids(boxes, unit, dictionary.layout) if on_frame else {}

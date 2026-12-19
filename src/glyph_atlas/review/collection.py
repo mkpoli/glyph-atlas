@@ -45,7 +45,7 @@ def _honkoku_status(root: Path) -> dict:
               "character_crops": 0, "published_books": 0}
     for path in root.glob("*/MANIFEST.json"):
         summary = _json(path).get("collection")
-        if isinstance(summary, dict):
+        if isinstance(summary, dict) and summary.get("title"):
             result["additions"].append(summary)
     db = collection / "queue.sqlite"
     if not db.exists():
@@ -106,11 +106,97 @@ def _wikisource_status(root: Path) -> dict:
     return result
 
 
+DICTIONARY_PREFIXES = (
+    "hdic-", "ecang-heishuicheng", "longkan-", "yupian-",
+    "leipian-", "guangyun-", "jiyun-", "wuyin-jiyun-", "yunhui-",
+)
+
+
+def _is_dictionary_prefix(prefix: str) -> bool:
+    return any(prefix == item or prefix.startswith(item) for item in DICTIONARY_PREFIXES)
+
+
+def _published_status(root: Path) -> dict | None:
+    """Summarize the live published atlas SQLite database (books, pages, crops, graphemes, prefixes)."""
+    db = root / "atlas-v3" / "out" / "atlas.sqlite"
+    if not db.is_file():
+        return None
+    connection = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=2)
+    try:
+        rows = connection.execute("""
+            WITH p AS (
+                SELECT book, count(*) AS pages FROM pages GROUP BY book
+            ),
+            c AS (
+                SELECT book, count(*) AS crops FROM crops GROUP BY book
+            ),
+            b AS (
+                SELECT id,
+                       CASE WHEN instr(key, ':') > 0 THEN substr(key, 1, instr(key, ':') - 1) ELSE key END AS prefix
+                FROM books
+            )
+            SELECT b.prefix, count(*) AS books,
+                   coalesce(sum(p.pages), 0) AS pages,
+                   coalesce(sum(c.crops), 0) AS crops
+            FROM b
+            LEFT JOIN p ON p.book = b.id
+            LEFT JOIN c ON c.book = b.id
+            GROUP BY b.prefix
+            ORDER BY crops DESC
+        """).fetchall()
+        ecang_rows = connection.execute("""
+            SELECT b.key,
+                   (SELECT count(*) FROM pages p WHERE p.book = b.id) AS pages,
+                   (SELECT count(*) FROM crops c WHERE c.book = b.id) AS crops
+            FROM books b
+            WHERE b.key LIKE 'ecang-heishuicheng:%'
+            ORDER BY b.key
+        """).fetchall()
+        graphemes = connection.execute("SELECT count(*) FROM graphemes").fetchone()[0]
+        agreed = connection.execute("SELECT count(*) FROM agreed").fetchone()[0]
+    except sqlite3.Error:
+        return None
+    finally:
+        connection.close()
+
+    by_prefix = {
+        prefix: {"books": int(books), "pages": int(pages), "crops": int(crops)}
+        for prefix, books, pages, crops in rows
+    }
+    by_book = {
+        key: {"books": 1, "pages": int(pages), "crops": int(crops)}
+        for key, pages, crops in ecang_rows
+    }
+    dict_entries = [
+        (key, stats) for key, stats in by_prefix.items()
+        if _is_dictionary_prefix(key) and key != "ecang-heishuicheng"
+    ] + list(by_book.items())
+    dictionaries = {
+        "editions": len(dict_entries),
+        "books": sum(stats["books"] for _, stats in dict_entries),
+        "pages": sum(stats["pages"] for _, stats in dict_entries),
+        "crops": sum(stats["crops"] for _, stats in dict_entries),
+    }
+    updated = datetime.fromtimestamp(db.stat().st_mtime, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {
+        "books": sum(stats["books"] for stats in by_prefix.values()),
+        "pages": sum(stats["pages"] for stats in by_prefix.values()),
+        "crops": sum(stats["crops"] for stats in by_prefix.values()),
+        "graphemes": int(graphemes),
+        "agreed": int(agreed),
+        "dictionaries": dictionaries,
+        "by_prefix": by_prefix,
+        "by_book": by_book,
+        "updated_at": updated,
+    }
+
+
 def status(root: Path) -> dict:
     """Read saved progress only; expensive archive counts are built by the publisher."""
     honkoku = _honkoku_status(root)
     wikisource = _wikisource_status(root)
     archive = _json(root / "corpus-index" / "archive.json")
+    published = _published_status(root)
     result = {**honkoku, "sources": [honkoku, wikisource]}
     extraction = _json(root / "character-extraction" / "status.json")
     if extraction:
@@ -121,6 +207,21 @@ def status(root: Path) -> dict:
         honkoku["character_crops"] = sum(counts.get(name, {}).get("character_crops", 0)
                                             for name in ("honkoku-lines", "ainu-records"))
         wikisource["character_crops"] = counts.get("wikisource", {}).get("character_crops", 0)
+    if published:
+        result["published"] = published
+        by_prefix = published["by_prefix"]
+        hl_crops = sum(by_prefix.get(name, {}).get("crops", 0) for name in ("hl", "hk", "honkoku-platform"))
+        if hl_crops:
+            honkoku["character_crops"] = hl_crops
+        ws_crops = by_prefix.get("ws", {}).get("crops", 0)
+        if ws_crops:
+            wikisource["character_crops"] = ws_crops
+        result["archive"] = {
+            **(archive or {}),
+            "character_crops": published["crops"],
+            "works_with_crops": published["books"],
+            "updated_at": published["updated_at"],
+        }
     for source in result["sources"]:
         source["import_geometry"] = "page_text_only"
         source["alignment_included"] = False

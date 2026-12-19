@@ -15,7 +15,7 @@
     holderName(item?.attribution || sourceObject?.holder || item?.holder), licenceName(item?.licence)].filter(Boolean))
   const credit = $derived(item.text_attribution ? t('corpus.labelCredit', { credit: item.text_attribution }) : null)
   const linked = $derived(sourceLinks(item, isCorpus))
-  const page = $derived(pageLink(item, isCorpus))
+  const page = $derived(pageLink(item))
   const links = $derived([page, linked.record, linked.catalogue, linked.honkoku].filter(link => link && link.href !== omit))
 </script>
 

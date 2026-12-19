@@ -39,7 +39,9 @@ describe('the one spelling', () => {
     expect(spelt('⿱⿻日乚一')).toBe('⿱⿻日乚一');
   });
   it('writes a part known only as a description as it', () => {
-    expect(spelt('⿱&X-01788;一')).toBe('⿱⿹&X-00022;灬一');
-    expect(spelt('⿱⿹⿺㇉一灬一')).toBe('⿱⿹&X-00022;灬一');
+    expect(spelt('⿱&X-01542;一')).toBe('⿱⿰&X-01485;&X-01481;一');
+    expect(spelt('⿱⿰#(㇇◝◞)#(◟◜◟◜-一)一')).toBe('⿱⿰&X-01485;&X-01481;一');
+    expect(spelt('⿱&X-01788;一')).toBe('⿱&X-00001;一');
+    expect(spelt('⿱⿹⿺㇉一灬一')).toBe('⿱&X-00001;一');
   });
 });

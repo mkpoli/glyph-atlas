@@ -94,7 +94,7 @@ def download(url: str, dest: Path, *, pause: float = 3.0, retries: int = 5) -> P
 
 def is_unified_ideograph(code_point: int) -> bool:
     """True for the CJK unified ideograph blocks (URO, Extension A, Extensions B and up)."""
-    return 0x3400 <= code_point <= 0x4DBF or 0x4E00 <= code_point <= 0x9FFF or 0x20000 <= code_point <= 0x323AF
+    return 0x3400 <= code_point <= 0x4DBF or 0x4E00 <= code_point <= 0x9FFF or 0x20000 <= code_point <= 0x3347F
 
 
 def is_bmp_ideograph(code_point: int) -> bool:

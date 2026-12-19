@@ -6,6 +6,7 @@ import unicodedata
 from typing import Any
 
 from .clusters import clusters, is_mark_only
+from .damage import damage_fields
 from .representation import described
 
 
@@ -42,6 +43,11 @@ def unit_scope(row: dict[str, Any]) -> dict[str, Any]:
         row.get("text_source") or row.get("char") or row.get("label"))
     count = character_count(text)
     granularity = row.get("granularity")
-    needs_split = count != 1 or granularity in {"block", "sequence", "line"} or row.get("kind") == "sequence"
+    # An explicitly marked character can have lost all legible strokes. Its
+    # conjectural reading supplies neither a transcription nor a character count.
+    damaged = (not text and granularity == "char" and row.get("kind") == "char"
+               and bool(damage_fields(row) if "source_damage" in row else damage_fields(row.get("meta"))))
+    needs_split = ((count != 1 and not damaged) or granularity in {"block", "sequence", "line"}
+                   or row.get("kind") == "sequence")
     return {"granularity": granularity or ("char" if not needs_split else "sequence"),
             "character_count": count, "needs_segmentation": needs_split}

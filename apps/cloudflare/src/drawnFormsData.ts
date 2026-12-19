@@ -9,4 +9,13 @@ export const DRAWN: Record<string, { for: string; script: string; name: string }
   '\u{F0002}': { for: '事', script: 'han', name: "事 as a hooked downstroke with a short dash at its left, an upturned bar and a narrow loop on the right, the tail narrowing to a point at the lower left" },
   '\u{F0003}': { for: '時', script: 'han', name: "時 in cursive, a short left stroke and tilted loop for 日 bridging into a crossed top and sweeping る-like bottom loop for 寺" },
   '\u{F0004}': { for: '時', script: 'han', name: "时 in cursive, a short left stroke and tilted loop for 日 bridging into a horizontal bar and downstroke that loops back up-left for 寸" },
+  '\u{F0005}': { for: '候', script: 'han', name: "候 abbreviated as a falling stroke with a rightward branch or arch; ん-like or λ-like" },
+  '\u{F0006}': { for: '候', script: 'han', name: "候 abbreviated as a compact kinked zigzag stroke; like ゝ" },
+  '\u{F0007}': { for: '候', script: 'han', name: "候 abbreviated as a tall elongated kinked zigzag stroke; tall ゝ" },
+  '\u{F0008}': { for: '候', script: 'han', name: "候 reduced to a single short curved and hooked stroke" },
+  '\u{F0009}': { for: '御', script: 'han', name: "御 in cursive, a left vertical stroke bridging across into a central vertical stem and double-arch right body sweeping down to the lower left" },
+  '\u{F000A}': { for: '御', script: 'han', name: "御 in cursive, a two-part left 彳 beside a crossed upper-right bar flowing into a bold S-curved lower tail" },
+  '\u{F000B}': { for: '御', script: 'han', name: "御 abbreviated as a balanced rounded two-hump m-arch sweeping down to the lower left" },
+  '\u{F000C}': { for: '御', script: 'han', name: "御 reduced to a short left diagonal beat beside a curved horizontal-to-sweeping-down-left hook" },
+  '\u{F000D}': { for: '御', script: 'han', name: "御 reduced to a single poised kinked zigzag stroke" },
 };

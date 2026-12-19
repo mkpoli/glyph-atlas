@@ -1,0 +1,10 @@
+id: doon
+name: 同音の漢字による書きかえ（国語審議会，1956）
+publisher: 国語審議会；轉錄：mandel59
+kind: reference-table
+url: https://github.com/mandel59/doonnokanjiniyorukakikae
+licence: CC0-1.0
+licence_evidence: https://github.com/mandel59/doonnokanjiniyorukakikae
+attribution: 国語審議会『同音の漢字による書きかえ』（1956，mandel59整理, CC0 1.0）
+notes:
+  - Homophonous substitution pairs (relation=substitute, not written/widening variants) imported via han-variants.

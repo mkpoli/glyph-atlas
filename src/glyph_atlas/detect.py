@@ -245,8 +245,10 @@ def cxcywh_to_xyxy(boxes: np.ndarray, size: int) -> np.ndarray:
     ).astype(np.float32)
 
 
-def clipped_by_border(boxes: np.ndarray, tile: Box, width: int, height: int) -> np.ndarray:
-    """Which detections touch a tile border that lies inside the page.
+def clipped_by_border(
+    boxes: np.ndarray, tile: Box, width: int, height: int, *, margin: float = 0.5
+) -> np.ndarray:
+    """Which detections fall within `margin` pixels of an internal tile border.
 
     Such a detection holds the part of a character that reaches into this tile; the rest of the
     character is in the tile next door. `boxes` are pixel `x1, y1, x2, y2` on the tile, `width` and
@@ -255,7 +257,7 @@ def clipped_by_border(boxes: np.ndarray, tile: Box, width: int, height: int) -> 
     flags = np.zeros(len(boxes), dtype=bool)
     if boxes.size == 0:
         return flags
-    edge = np.float32(0.5)
+    edge = np.float32(margin)
     if tile.x > 0:
         flags |= boxes[:, 0] <= edge
     if tile.y > 0:

@@ -37,8 +37,7 @@ authority; the derivation from the IDS is a proposal. A reviewer's `folds_into` 
 structures are one 構形: the forms of the first are grouped under the second.
 
 **Representation.** A way of naming a form: a Unicode sequence, an Ideographic Variation Sequence, an
-MJ id, a GlyphWiki name, an IDS (kept exactly as written; a normalised IDS is only a versioned search
-key), or a private-use code point with its namespace and version. The site's own private-use
+MJ id, a GlyphWiki name, an IDS with registered component names stored in their canonical spelling, or a private-use code point with its namespace and version. The site's own private-use
 mapping is the table of drawn forms, shapes with no other name such as a cursive form written in one
 stroke, each with a drawing (docs/decisions/0014-drawn-forms.md). A form can have several, and a
 representation is never its identity. A code point anchors at most one broad form, the encoded form
@@ -87,7 +86,7 @@ claim about a crop is deleted only once the crop has left the site, as a withdra
 do, and its evidence, premises and actions with it.
 
 A crop's `has_grapheme` claim names the grapheme it is read as, by the key of the character that
-heads it (`U+5F8C`). Without one, a crop is filed under its character's grapheme. A form that writes
+heads it (`U+5F8C`), or `unresolved` when the grapheme itself cannot be identified. Without one, a crop is filed under its character's grapheme. A form that writes
 several graphemes (后 for 後 and 后) and a scribe's slip (one character written for another) are read
 as the grapheme the reviewer names. While an asserted, accepted or adjudicated claim holds on the
 crop's cut as its inspector reads it, a family gallery and its counts leave the crop out of its
@@ -98,9 +97,10 @@ finds 后日 written for 後日 under 後日. A disputed or rejected slot names 
 waits for a claim on its new cut.
 
 A crop's `built_as` claim names the structure its letterforms are built as, where no recorded form names
-their shape: ⿱网直 for a 置 whose strokes no 字体 on record has. It gives no form, so the `has_form` slot stays
-empty and a form named later is nobody's dispute; while the crop has a form, the form is what is shown.
-A reader who gives the structure alone takes back their own form on the crop.
+their shape: `⿱网直` for a 置 whose strokes no 字体 on record has, or `unresolved` when the grapheme is
+known but the structure itself cannot be determined. Both leave the `has_form` slot empty so a form
+named later is nobody's dispute; while the crop has a form, the form is what is shown.
+A reader who sets `built_as` takes back their own form on the crop.
 
 A crop's `writes_word` claim names the word it writes at its place in the text (decision 0004), or a
 gloss where no word row fits yet. Its `method` is the strongest evidence for the sense: the source's

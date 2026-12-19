@@ -119,8 +119,10 @@ SHARDS = 256
 PUB_PREFIX = "v3/pub/"
 POINTER_PREFIX = "v3/"
 CELL = ("kind", "style", "state", "quiz", "decade", "visual_group", "n")
-FACET_CELL = ("char", "book", "production", "category", "priority", "state", "quiz", "n")
-CORPUS_CELL = ("char", "production", "state", "quiz", "n")
+STYLE_GROUP = "CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN style BETWEEN 2 AND 3 THEN 1 ELSE 2 END"
+STYLE_GROUP_NAMES = ("cursive", "unassessed", "formal")
+FACET_CELL = ("char", "book", "production", "category", "priority", "state", "quiz", "n", "style_group")
+CORPUS_CELL = ("char", "production", "state", "quiz", "n", "style_group")
 # Floor division, so a year before 1 CE falls in its own decade: SQLite's division truncates.
 DECADE = "CASE WHEN year IS NULL THEN NULL WHEN year < 0 THEN (year - 9) / 10 * 10 ELSE year / 10 * 10 END"
 # Shuffle is a 31-bit hash; the homepage sample is the corpus glyphs below 1 in 64 of it.
@@ -178,8 +180,8 @@ def characters(atlas, ids):
 
 def facets(atlas):
     rows = [list(r) for r in atlas.execute(
-        "SELECT coalesce(char, -1), book, coalesce(production, -1), coalesce(category, -1), priority, state, quiz, count(*) "
-        "FROM crops WHERE kind = 0 GROUP BY 1, 2, 3, 4, 5, 6, 7 ORDER BY 1, 2, 3, 4, 5, 6, 7")]
+        f"SELECT coalesce(char, -1), book, coalesce(production, -1), coalesce(category, -1), priority, state, quiz, count(*), {STYLE_GROUP} "
+        f"FROM crops WHERE kind = 0 GROUP BY 1, 2, 3, 4, 5, 6, 7, 9 ORDER BY 1, 2, 3, 4, 5, 6, 7, 9")]
     return rows, characters(atlas, {r[0] for r in rows if r[0] != -1})
 
 
@@ -190,8 +192,8 @@ def filed(atlas):
 
 def corpus(atlas):
     rows = [list(r) for r in atlas.execute(
-        "SELECT char, coalesce(production, -1), state, quiz, count(*) FROM crops WHERE kind = 1 AND char IS NOT NULL "
-        "GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4")]
+        f"SELECT char, coalesce(production, -1), state, quiz, count(*), {STYLE_GROUP} FROM crops WHERE kind = 1 AND char IS NOT NULL "
+        f"GROUP BY 1, 2, 3, 4, 6 ORDER BY 1, 2, 3, 4, 6")]
     unnamed = filed(atlas)
     return rows, unnamed, characters(atlas, {r[0] for r in rows} | {r[0] for r in unnamed})
 
@@ -201,19 +203,101 @@ def books(atlas):
         "SELECT book, sum(kind = 0), sum(kind = 1) FROM crops WHERE kind < 2 GROUP BY book ORDER BY book")}
 
 
+def corpus_book_states(atlas):
+    """Per-book review-state counts of corpus glyphs (`kind = 1`), by `(book, state, quiz)`."""
+    return [list(row) for row in atlas.execute(
+        "SELECT book, state, quiz, count(*) FROM crops WHERE kind = 1 GROUP BY 1, 2, 3 ORDER BY 1, 2, 3")]
+
+
+def _hutime_query(conversion):
+    if not conversion:
+        return None
+    try:
+        parsed = json.loads(conversion)
+    except (TypeError, ValueError):
+        return None
+    return parsed.get("query") if isinstance(parsed, dict) else None
+
+
+BOOK_STYLE_KEYS = ("regular", "running", "cursive", "ming", "gothic", "seal", "clerical", "mixed")
+
+
+def book_catalog(atlas, counts):
+    """Precomputed public book index matching `routes/books.ts` (`bookItem`), so `/atlas/books` reads no D1."""
+    page_counts = {
+        book: (n, corpus or 0)
+        for book, n, corpus in atlas.execute(
+            "SELECT book, count(*) AS n, sum(substr(key, 1, 7) = 'corpus:') AS corpus FROM pages GROUP BY book"
+        )
+    }
+    style_placeholders = ",".join(f"'{k}'" for k in BOOK_STYLE_KEYS)
+    book_styles = defaultdict(list)
+    for book, key, n in atlas.execute(
+        "SELECT c.book, k.key, count(*) AS n FROM crops c "
+        "JOIN codes k ON k.field = 'style' AND k.code = c.style "
+        f"WHERE c.kind < 2 AND k.key IN ({style_placeholders}) "
+        "GROUP BY c.book, k.key"
+    ):
+        book_styles[book].append((n, key))
+    book_productions = defaultdict(list)
+    for book, key, n in atlas.execute(
+        "SELECT c.book, p.key, count(*) AS n FROM crops c "
+        "JOIN productions p ON p.id = c.production "
+        "WHERE c.kind < 2 AND p.key != 'unknown' "
+        "GROUP BY c.book, p.key"
+    ):
+        book_productions[book].append((n, key))
+    dating = defaultdict(dict)
+    for (book, axis, kind, start, end, precision, qualifier, uncertain,
+         text, label, status, calendar, conversion, source) in atlas.execute(
+        "SELECT book, axis, kind, start, end, precision, qualifier, uncertain, text, label, status, calendar, conversion, source "
+        "FROM book_dates"
+    ):
+        dating[book][axis] = {
+            "kind": kind, "start": start, "end": end, "precision": precision,
+            "qualifier": qualifier, "uncertain": bool(uncertain), "text": text,
+            "label": label, "status": status, "calendar": calendar,
+            "source": source, "hutime": _hutime_query(conversion),
+        }
+    items = []
+    for bid, key, title in atlas.execute("SELECT id, key, title FROM books"):
+        pages = page_counts.get(bid)
+        found = counts.get(str(bid))
+        box_count = (found[0] + found[1]) if found else 0
+        if not pages and box_count <= 0:
+            continue
+        real_pages = (pages[0] - pages[1]) if pages else 0
+        styles = [s for _, s in sorted(book_styles.get(bid, ()), key=lambda pair: (-pair[0], pair[1]))]
+        prods = book_productions.get(bid)
+        production = max(prods, key=lambda pair: (pair[0], pair[1]))[1] if prods else None
+        items.append({
+            "id": key, "title": title, "shelfmark": None, "genre": [], "production": production,
+            "style": styles[0] if styles else None, "styles": styles,
+            "holder": None, "attribution": None, "licence": None, "rights_url": None,
+            "dating": dating.get(bid, {}), "cover_url": None,
+            "page_count": real_pages, "box_count": box_count, "has_pages": real_pages > 0,
+        })
+    items.sort(key=lambda item: (
+        str(item["title"] if item["title"] is not None else item["id"]).lower().encode("utf-16-be"),
+        item["id"].encode("utf-16-be"),
+    ))
+    return items
+
+
 def pools(atlas):
-    """The homepage sample's glyphs, (id, shuffle, category), by pool: `sample` and each WHOLE group,
+    """The homepage sample's glyphs, (id, shuffle, category, style_group), by pool: `sample` and each WHOLE group,
     which keeps PER_CHARACTER glyphs of each character spread evenly over its shuffles, so a seed
     anywhere in the range meets common characters as well as rare ones."""
     out, grouped = defaultdict(list), defaultdict(list)
-    for crop, shuffle, char, text in atlas.execute(
-            "SELECT c.id, c.shuffle, c.char, g.text FROM crops c LEFT JOIN graphemes g ON g.id = c.char WHERE c.kind = 1 "
+    for crop, shuffle, char, text, style in atlas.execute(
+            "SELECT c.id, c.shuffle, c.char, g.text, c.style FROM crops c LEFT JOIN graphemes g ON g.id = c.char WHERE c.kind = 1 "
             "ORDER BY c.shuffle, c.id"):
         category = category_of(text)
+        style_group = STYLE_GROUP_NAMES[0 if style in (0, 1) else 1 if style in (2, 3) else 2]
         if shuffle < SAMPLE_RANGE:
-            out["sample"].append((crop, shuffle, category))
+            out["sample"].append((crop, shuffle, category, style_group))
         if category in WHOLE:
-            grouped[char].append((crop, shuffle, category))
+            grouped[char].append((crop, shuffle, category, style_group))
     # A long run keeps the middle glyph of each of PER_CHARACTER equal stretches of its shuffle order; the
     # first of each would pile every common character's lowest glyph into shard 0.
     for glyphs in grouped.values():
@@ -347,10 +431,11 @@ def gallery(atlas, folder, pub, read):
         span = SAMPLE_RANGE if name == "sample" else SHUFFLE_RANGE
         shards = SAMPLE_SHARDS if name == "sample" else max(1, -(-len(glyphs) // WHOLE_SHARD))
         pools_index[name] = {"range": span, "shards": shards, "glyphs": len(glyphs),
-                             "categories": dict(sorted(Counter(g[2] for g in glyphs).items()))}
+                             "categories": dict(sorted(Counter(g[2] for g in glyphs).items())),
+                             "styles": dict(sorted(Counter(g[3] for g in glyphs).items()))}
         split = defaultdict(list)
-        for crop, shuffle, category in glyphs:
-            split[shuffle * shards // span].append([crop, shuffle, category, listed(texts[where[crop][0]])])
+        for crop, shuffle, category, style_group in glyphs:
+            split[shuffle * shards // span].append([crop, shuffle, category, listed(texts[where[crop][0]]), style_group])
         files += [write(folder / "gallery" / name / f"{k}.json.gz", {"pub": pub, "entries": split.get(k, [])})
                   for k in range(shards)]
     files.append(write(folder / "gallery" / "index.json.gz", {"pub": pub, "pools": pools_index}))
@@ -492,7 +577,12 @@ def written(atlas, folder, pub, read):
     top.append(write(folder / "facets.json.gz", {"pub": pub, "cell": FACET_CELL, "cells": browse, "chars": named}))
     glyphs, unnamed, glyph_chars = corpus(atlas)
     top.append(write(folder / "corpus.json.gz", {"pub": pub, "cell": CORPUS_CELL, "cells": glyphs, "filed": unnamed, "chars": glyph_chars}))
-    top.append(write(folder / "books.json.gz", {"pub": pub, "cell": ["collected", "corpus"], "books": books(atlas)}))
+    book_counts = books(atlas)
+    top.append(write(folder / "books.json.gz", {
+        "pub": pub, "cell": ["collected", "corpus"], "books": book_counts,
+        "corpus_states": corpus_book_states(atlas),
+        "catalog": book_catalog(atlas, book_counts),
+    }))
     # The site's values the status pages show: the collection's progress and the corpus summary.
     # Each only where its source is: a run away from the collection's working folders (a Codespace) keeps
     # the published collection status rather than one read from no folders.

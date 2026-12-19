@@ -671,16 +671,26 @@ def test_what_heads_a_family_takes_it_along_and_the_head_is_one_of_the_two():
 
 
 def test_two_headwords_with_no_reading_in_common_do_not_join_on_a_variant_row():
-    rows = [edge("螮", "蚳", "variant", "cjkvi-variants", "螮→蚳 hydzd/variant")]
+    rows = [edge("螮", "蚳", "variant", "cjkvi-variants", "螮→蚳 twedu/variant")]
     assert decided(rows, {})[0] == {"螮": "蚳螮"} or decided(rows, {})[0] == {"蚳": "蚳螮"}
     apart = [(book, f"{book}{n}", char, reading) for book in ("shuowen", "guangyun") for n, (char, reading) in enumerate((("螮", "a"), ("蚳", "b")))]
     assert decided(rows, {}, words=headwords(*apart))[0] == {}
-    # One dictionary is not enough, nor are two readings of which they share one.
+    # One dictionary is not enough on corroborated variant evidence, nor are two readings of which they share one.
     assert decided(rows, {}, words=headwords(*apart[:2]))[0] != {}
     assert decided(rows, {}, words=headwords(*apart, ("guangyun", "guangyun9", "螮", "b")))[0] != {}
     # A ruling that the two are one joins them, whichever it names first.
     for pair in ("螮蚳", "蚳螮"):
         assert decided(rows, {}, words=headwords(*apart), hand=ruled((*pair, "one")))[0] != {}
+
+
+def test_two_shuowen_headwords_do_not_join_on_weak_hydzd_evidence_alone():
+    weak = [edge("宣", "瑄", "variant", "cjkvi-variants", "瑄→宣 hydzd/variant")]
+    sw = headwords(("shuowen", "sw1", "宣", "a"), ("shuowen", "sw2", "瑄", "a"))
+    assert decided(weak, {}, words=sw)[0] == {}
+    # A `one` ruling overrides the refusal, and a non-weak second source (e.g. xinhua12) still joins.
+    assert decided(weak, {}, words=sw, hand=ruled(("宣", "瑄", "one")))[0] != {}
+    corroborated = [*weak, edge("宣", "瑄", "simplified", "xinhua12", "")]
+    assert decided(corroborated, {}, words=sw)[0] != {}
 
 
 # --- the tables as they are ---------------------------------------------------------------------------
@@ -740,10 +750,10 @@ def test_the_collation_of_a_headword_is_read():
 def test_the_forms_joined_and_the_forms_apart_are_pinned():
     apart = table("grapheme-apart.tsv")
     joined = {row["b"] for row in table("grapheme-families.tsv") if row["source"] == "tongyong-guifan"}
-    assert (len(joined), len(apart)) == (355, 185)
+    assert (len(joined), len(apart)) == (2780, 191)
     assert Counter(reason.partition(":")[0].partition(" of ")[0] for row in apart for reason in row["reasons"].split(" | ")) == {
-        "a headword": 114, "OpenCC gives it for itself too": 96, "the table gives it for itself too": 71, "several characters": 29,
-        "a loan or a substitute": 15, "the table lists the full form too": 14, "a further character": 31, "its full form is": 6, "a 重文": 5}
+        "a headword": 113, "OpenCC gives it for itself too": 96, "the table gives it for itself too": 71, "several characters": 29,
+        "a loan or a substitute": 23, "the table lists the full form too": 14, "a further character": 34, "its full form is": 6, "a 重文": 5}
 
 
 def test_every_form_the_rule_names_stays_apart():
@@ -764,9 +774,9 @@ def test_the_forms_that_write_one_character_join():
 
 
 def test_the_full_forms_of_one_form_are_one_grapheme_or_the_form_is_in_neither():
-    one = ("骂駡 骂罵 钩鈎 钩鉤 绣綉 绣繡 蕴藴 蕴蘊 赃贜 赃贓 奖奬 奖獎 鉴鑒 鉴鑑 镰鐮 镰鎌 鳄鰐 鳄鱷 启啓 启啟 酝醖 酝醞")
+    one = ("骂駡 骂罵 钩鈎 钩鉤 绣綉 绣繡 蕴藴 蕴蘊 赃贜 赃贓 奖奬 奖獎 鉴鑒 鉴鑑 镰鐮 镰鎌 鳄鰐 鳄鱷 启啓 启啟 酝醖 酝醞 枪槍 枪鎗")
     assert [pair for pair in one.split() if not same(*pair)] == []
-    two = "叹嘆 叹歎 嘆歎 夹夾 夹袷 夾袷 赞贊 赞讚 枪槍 枪鎗 炼煉 炼鍊 鍾鐘 曆歷 當噹 壇罎 个個 个箇 個箇 荡蕩 荡盪 蕩盪"
+    two = "叹嘆 叹歎 嘆歎 夹夾 夹袷 夾袷 赞贊 赞讚 炼煉 炼鍊 鍾鐘 曆歷 當噹 壇罎 个個 个箇 個箇 荡蕩 荡盪 蕩盪"
     assert [pair for pair in two.split() if same(*pair)] == []
     assert refs.grapheme("U+9A82") == refs.to_code_point("罵")
 

@@ -1,30 +1,76 @@
 import { isSeal } from './cardTiers.js'
-import { keyText } from './codePoints.js'
 import { hasCharacterPage } from './issues.js'
+import { isSequence } from '../../../cloudflare/src/representation.ts'
+import { decodeGlyphSlug, glyphSlug, isIvsText, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
 
-// The addresses of the collection, of a character (字体) and of a grapheme (字種). A page is of one of the
+// The addresses of the collection, of a form (字体) and of a grapheme (字種). A page is of one of the
 // three, and its address says which.
 
-/** A code point or a sequence (`U+304B U+309A`) as it reads in an address: `U+304B-U+309A`. */
-export const slug = codePoint => codePoint.trim().split(/\s+/).join('-')
-/** An address's code points, or null when the address names none. */
-export const unslug = value => /^U\+[0-9A-F]{4,6}(-U\+[0-9A-F]{4,6})*$/.test(value) && keyText(value.split('-').join(' ')) !== null
-  ? value.split('-').join(' ') : null
+/** A code point or a sequence (`U+304B U+309A`) as it reads in an address: literal NFC text (`仮`, `か゚`),
+ *  with `U+XXXX` only for variation selectors, PUA, compatibility ideographs, lone ASCII, or lone marks. */
+export const slug = codePoint => slugFromCodePoint(codePoint)
+const isEncodedSlugText = text => !isIvsText(text) && (hasCharacterPage(text) || /^\P{M}\p{M}+$/u.test(text))
+const isCharacterSlugText = text => isEncodedSlugText(text) || isSequence(text)
+/** An address's code points (from text-first or legacy `U+XXXX` slug), or null when it names none. */
+export const unslug = value => {
+  const decoded = decodeGlyphSlug(value)
+  return decoded && isCharacterSlugText(decoded.text) ? decoded.codePoint : null
+}
+
+/** Non-default display options serialized into gallery and collection URLs. */
+export function displayQuery({ roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+  return {
+    ...(roles ? { roles } : {}),
+    reviewed: reviewed === 'hide' ? 'hide' : '',
+    withheld: withheld === 'show' ? 'show' : '',
+    layout: layout === 'grid' ? 'grid' : '',
+    ink: ink === 'bw' ? 'bw' : '',
+  }
+}
+
+/** Parses explicit display options from URL search params; absent or unknown values return null. */
+export function readDisplayParams(searchParams) {
+  const get = name => searchParams?.get?.(name) ?? ''
+  const pick = (name, allowed) => { const v = get(name); return allowed.includes(v) ? v : null }
+  return {
+    reviewed: pick('reviewed', ['hide', 'show']),
+    withheld: pick('withheld', ['show', 'hide']),
+    reported: pick('reported', ['show', 'hide']),
+    layout: pick('layout', ['grid', 'collage']),
+    ink: pick('ink', ['bw', 'original']),
+  }
+}
 
 /** The widening a page is shown with: a grapheme's page gathers every form of it, and a character's shows
  *  the character alone, or with its 異体字 (`scope=variants`). */
 export const expandFor = (of, scope = null) => of === 'grapheme' ? 'grapheme' : scope === 'variants' ? 'variants' : 'none'
-const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', years = '' } = {}) => {
-  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, years }).filter(([, value]) => value))
+const pageAddress = (of, codePoint, { scope = null, visual = '', style = '', order = '', sort = '', per = '', years = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) => {
+  const perNum = Number(per)
+  const perValue = order === 'book' && [12, 24, 120].includes(perNum) ? String(perNum) : ''
+  const sortValue = order === 'book' && ['fewest', 'year', 'year_desc'].includes(sort) ? sort : ''
+  const query = new URLSearchParams(Object.entries({ scope, visual, style, order, sort: sortValue, per: perValue, years, ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return `/${of}/${slug(codePoint)}` + (query.size ? '?' + query : '')
 }
-/** The page of one character, with the scope (`variants`), style group, order and years it is shown with. */
-export const characterAddress = (codePoint, shown = {}) => pageAddress('character', codePoint, shown)
+/** The page of one encoded form, with the scope (`variants`), style group, order and years it is shown with. */
+export const characterAddress = (codePoint, shown = {}) => pageAddress('form', codePoint, shown)
+
+/** The page of a structure (構形), optionally scoped to one grapheme's forms and crops. */
+export const structureAddress = (id, grapheme = '', shown = {}) => {
+  const query = new URLSearchParams(Object.entries({ grapheme, ...displayQuery(shown) }).filter(([, value]) => value))
+  return `/structure/${encodeURIComponent(id)}` + (query.size ? '?' + query : '')
+}
+
+/** The page of a described form (e.g. an IVS or IDS form), preferring text-first slugs over `fm:` IDs. */
+export const formAddress = (id, grapheme = '', shown = {}, text = '') => {
+  const segment = text ? glyphSlug(text) : /^fm:/i.test(id) ? encodeURIComponent(id) : glyphSlug(id)
+  const query = new URLSearchParams(Object.entries({ grapheme, ...displayQuery(shown) }).filter(([, value]) => value))
+  return `/form/${segment}` + (query.size ? '?' + query : '')
+}
 
 /** The page of a grapheme, by its key and the text it is shown as, with the visual group, style group,
  * order and years it is shown with; a member's key leads to its grapheme's page. A grapheme of more than
  * one character has no page of its own, so its address narrows the collection to it. */
-export const graphemeAddress = (key, text, shown = {}) => hasCharacterPage(text) ? pageAddress('grapheme', key, shown) : collectionAddress({ grapheme: key })
+export const graphemeAddress = (key, text, shown = {}) => hasCharacterPage(text) ? pageAddress('grapheme', key, shown) : collectionAddress({ grapheme: key, ...displayQuery(shown) })
 
 /** The grapheme a card's character is a form of: a card that names none is its own. */
 export const graphemeOf = card => card.grapheme ?? card
@@ -35,21 +81,29 @@ export const ledTo = card => isSeal(card.char) ? card.code_point : graphemeOf(ca
 /** The page a card's gallery is on, as it is widened. */
 export const galleryAddress = (card, expand, shown = {}) => expand === 'grapheme' ? graphemeAddress(graphemeOf(card).code_point, graphemeOf(card).char, shown)
   : characterAddress(card.code_point, { ...shown, scope: expand === 'variants' ? 'variants' : null })
-/** The page a path names, `{ of: 'character' | 'grapheme', codePoint }`, or null. */
+/** The page a path names, `{ of: 'character' | 'grapheme', codePoint }`, or null.
+ *  Excludes IVS and IDS `/form/` pages, which are loaded by `formGlyphs` rather than `/layers/characters/`. */
 export function galleryPage(path) {
-  const [, of, value] = /^\/(character|grapheme)\/([^/]+)$/.exec(path) ?? [], codePoint = of ? unslug(value) : null
-  return codePoint ? { of, codePoint } : null
+  const [, of, value] = /^\/(form|character|grapheme)\/([^/]+)$/.exec(path) ?? []
+  const decoded = of ? decodeGlyphSlug(value) : null
+  return decoded && isEncodedSlugText(decoded.text)
+    ? { of: of === 'grapheme' ? 'grapheme' : 'character', codePoint: decoded.codePoint }
+    : null
 }
 
-/** The address search engines keep for a page, without its language: a page whose gallery is another
- *  page's names that one, so a grapheme whose crops are all one form's (`sole`) is indexed at the form's. */
+/** The address search engines keep for a page, without its language: a grapheme page is always
+ *  canonical for the grapheme, and a form page is canonical for the form (without variant widening). */
 export function canonicalAddress(card, expand) {
-  const { sole } = expand === 'grapheme' ? graphemeOf(card) : {}
-  return sole ? characterAddress(sole) : galleryAddress(card, expand === 'variants' ? 'none' : expand)
+  return galleryAddress(card, expand === 'variants' ? 'none' : expand)
 }
 
-/** The collection with a search and filters: a grapheme key, a work's document id and a script group. */
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all' } = {}) {
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group }).filter(([, value]) => value))
+/** The collection with a search and filters: a grapheme key, a work's document id, a script group, a style group, the
+ *  order (one of `LISTING_ORDERS`, else dealt from a seed) and display options. */
+/** The orders the collection lists its crops in character by character: code-point order, stroke count, and
+ *  grapheme by grapheme, the most crops first or the fewest. */
+export const LISTING_ORDERS = ['code', 'strokes', 'most', 'fewest']
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: LISTING_ORDERS.includes(order) ? order : '', unknown: ['grapheme', 'structure', 'form'].includes(unknown) ? unknown : '',
+    ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
 }

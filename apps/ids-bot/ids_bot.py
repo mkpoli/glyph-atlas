@@ -1,14 +1,19 @@
-"""The IDS bot: every ideographic description in the community chat gets its IDS Workshop page.
+"""The IDS bot: every ideographic description in the community chat gets its rendered IDS Workshop card.
 
 The bot is the Matrix account @idsbot:glyphatlas.org. It joins every public room of its homeserver
 and follows the homeserver's sync stream; a message holding a description (⿱⿻韦丷吋) is
-answered with one https://ids.mkpo.li/<description> line per description. Edits, its own messages and
-messages that already link the Workshop are left alone.
+answered with the rendered PNG card from https://ids.mkpo.li/og/<description>.png uploaded as a
+Matrix image (falling back to a link only if rendering or upload fails). The caption names what the
+description already is: the encoded characters BabelStone IDS gives it (⿰書史→「𭨡」U+2DA21) and the
+records of https://rare.glyphatlas.org that it or those characters describe. Edits, its own messages
+and messages that already link the Workshop are left alone.
 
 The file uses the standard library only, so a copy of it runs on the chat server without the
 project's environment:
 
     python3 ids_bot.py --token-file /etc/ids-bot/token --state /var/lib/ids-bot/state.json
+
+The BabelStone table is downloaded into ids.sqlite3 beside the state file and again once it is a month old.
 """
 
 from __future__ import annotations
@@ -16,33 +21,63 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
+import io
 import json
 import logging
 import os
 import re
+import sqlite3
+import struct
 import time
 import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from bisect import bisect_right
+from collections import OrderedDict
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
+
+T = TypeVar("T")
 
 WORKSHOP = "https://ids.mkpo.li/"
+CARD_TIMEOUT = 20.0
+MAX_CARD_BYTES = 10 * 1024 * 1024
+CARD_CACHE_SIZE = 256
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # Cloudflare in front of the homeserver refuses the default urllib agent, so the bot names itself.
 USER_AGENT = "glyph-atlas-ids-bot/1 (+https://glyphatlas.org)"
 HOMESERVER = "https://matrix.glyphatlas.org"
+# BabelStone IDS (Andrew West; public domain facts, its header note 2): one row per encoded ideograph,
+# `U+XXXX<TAB>char<TAB>^description$(regions)...`.
+IDS_TABLE_URL = "https://www.babelstone.co.uk/CJK/IDS.TXT"
+IDS_TABLE_MAX_AGE = 30 * 86400
+IDS_TABLE_ENTRY = re.compile(r"\^(.+)\$\([^)]*\)")
+# The rare-character collection (RCC); its open /api/match answers the records a description or a code names.
+RARE = "https://rare.glyphatlas.org/"
+RARE_TIMEOUT = 5.0
+RARE_PAUSE = 60.0
 
 # The operators the Workshop reads, each with how many descriptions it takes (its `OPERATORS`).
 OPERATORS = {
     "⿰": 2, "⿱": 2, "⿲": 3, "⿳": 3, "⿴": 2, "⿵": 2, "⿶": 2, "⿷": 2, "⿸": 2, "⿹": 2,
     "⿺": 2, "⿻": 2, "⿼": 2, "⿽": 2, "⿾": 1, "⿿": 1, "㇯": 2, "〾": 1,
 }
+# zi.tools two-letter uppercase operator abbreviations, used only as a backup when literal parsing fails.
+ABBR_OPERATORS = {
+    "LR": "⿰", "LL": "⿲", "UD": "⿱", "UU": "⿳",
+    "RD": "⿸", "RU": "⿺", "LD": "⿹", "LU": "⿽",
+    "OD": "⿵", "OR": "⿷", "OU": "⿶", "OL": "⿼",
+    "OC": "⿴", "XX": "⿻", "MI": "⿾", "RO": "⿿",
+    "SU": "㇯",
+}
 EMPTY = frozenset("⬚＋")
-# Characters that would end or cut the destination path, so a link carrying them could not open. The
-# Workshop reads them as components in its editor; the bot leaves descriptions holding them alone.
-UNSAFE = frozenset("./?#%")
+# Characters that cannot appear in a plain URL path segment on ids.mkpo.li; sequences containing
+# them still compose and render via /og/<encoded>.png, and link via /?ids=<encoded>.
+PATH_UNSAFE = frozenset("/?#%")
 # The operators a zi.tools modifier may follow (its `MODIFIABLE`), and the characters one holds.
 MODIFIABLE = frozenset("⿻⿴⿵⿶⿷⿼㇯")
 MODIFIER = re.compile(r"[0-9:,._xabcdlr|-]+")
@@ -271,11 +306,11 @@ def _tones_end(text: str, at: int) -> int:
 def _component(char: str) -> bool:
     """Whether the Workshop reads `char` as a component: one graphic character, no operator or slot.
 
-    The Workshop draws mixed-script descriptions, so a component is any character a message can carry
-    against the Unicode version this Python knows: an unassigned code point is read as a component the
-    Workshop may know by a later version. A character that would break the answer's URL is refused.
+    The Workshop draws mixed-script descriptions, so a component is any graphic character a message
+    can carry against the Unicode version this Python knows: an unassigned code point is read as a
+    component the Workshop may know by a later version.
     """
-    if char in OPERATORS or char in EMPTY or char in UNSAFE or char in IGNORABLE or _selector(char):
+    if char in OPERATORS or char in EMPTY or char in IGNORABLE or _selector(char):
         return False
     category = unicodedata.category(char)
     return not category.startswith("Z") and category not in ("Cc", "Cf", "Cs")
@@ -291,6 +326,39 @@ def _modifier_length(text: str, at: int) -> int:
     return end - at + 1
 
 
+DELIMITER_PAIRS = {
+    "(": ")", "[": "]", "{": "}",
+    "（": "）", "［": "］", "｛": "｝",
+    "「": "」", "『": "』", "【": "】", "《": "》", "〈": "〉",
+    "〔": "〕", "〖": "〗", "〘": "〙", "〚": "〛",
+    "“": "”", "‘": "’", "«": "»", "‹": "›",
+}
+CLOSING_DELIMITERS = frozenset(DELIMITER_PAIRS.values())
+
+
+def _track_delimiter(char: str, stack: list[str]) -> bool:
+    """Track paired bracket/quote delimiters on literal components; returns False on mismatch."""
+    closer = DELIMITER_PAIRS.get(char)
+    if closer is not None:
+        stack.append(closer)
+        return True
+    if char in CLOSING_DELIMITERS:
+        if not stack or stack[-1] != char:
+            return False
+        stack.pop()
+        return True
+    category = unicodedata.category(char)
+    if category == "Ps":
+        stack.append("Pe")
+    elif category == "Pi":
+        stack.append("Pf")
+    elif category in ("Pe", "Pf"):
+        if not stack or stack[-1] != category:
+            return False
+        stack.pop()
+    return True
+
+
 def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bool]:
     """Read one description under `customs`; answers `(end, overflowed_longest)`."""
     if at >= len(text) or text[at] not in OPERATORS:
@@ -300,6 +368,7 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
     limit = min(len(text), cap)
     skip_jamo_before = 0
     required = 1
+    delimiters: list[str] = []
     while required:
         if at >= limit:
             return -1, at >= cap
@@ -344,6 +413,8 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
             skip_jamo_before = max(skip_jamo_before, l_end)
         if not _component(char):
             return -1, False
+        if not _track_delimiter(char, delimiters):
+            return -1, False
         at += 1
         if at < len(text) and _selector(text[at]):
             at += 1
@@ -351,6 +422,8 @@ def _end_of(text: str, at: int, longest: int, *, customs: bool) -> tuple[int, bo
         if at > limit:
             return -1, True
         required -= 1
+    if delimiters:
+        return -1, False
     while at < len(text) and _is_mark(text[at], include_tones=True):
         at += 1
         if at > limit:
@@ -374,6 +447,189 @@ def description_end(text: str, at: int = 0, longest: int = LONGEST) -> int:
     return _end_of(window, at, longest, customs=False)[0]
 
 
+def _abbr_at(text: str, at: int) -> str | None:
+    """The Unicode operator for a two-letter uppercase zi.tools abbreviation at `text[at]`, or None."""
+    return ABBR_OPERATORS.get(text[at:at + 2])
+
+
+def _abbr_literal_component(char: str) -> bool:
+    """Whether `char` may be a literal component when reading zi.tools abbreviations.
+
+    Excludes punctuation and math/currency symbols so prose like `MI。`, `OR...`, or `MI→⿾`
+    is not mistaken for a description, and ASCII letters and digits so an acronym before other
+    script (`OCR과`, `SUV車`) is not read as an operator and its components.
+    """
+    if not _component(char) or (char.isascii() and char.isalnum()):
+        return False
+    category = unicodedata.category(char)
+    return not category.startswith("P") and category not in ("Sm", "Sc")
+
+
+def _substantive_component(char: str) -> bool:
+    """Whether a literal component is a non-ASCII script, ideograph, radical, or stroke character."""
+    point = ord(char)
+    if point < 0x80:
+        return False
+    category = unicodedata.category(char)
+    if category[0] == "L" or category in ("Nl", "Cn"):
+        return True
+    return 0x2E80 <= point <= 0x2FDF or 0x31C0 <= point <= 0x31EF
+
+
+def _end_of_abbr(text: str, at: int, longest: int) -> tuple[int, str, bool]:
+    """Backup parser that accepts uppercase zi.tools abbreviations and normalizes them to Unicode IDCs.
+
+    Returns `(end, normalized_sequence, overflowed_longest)`. Requires at least one abbreviation and
+    at least one substantive non-ASCII or custom component so pure-ASCII acronyms and words stay out.
+    """
+    if at >= len(text) or (text[at] not in OPERATORS and _abbr_at(text, at) is None):
+        return -1, "", False
+    start = at
+    limit = len(text)
+    skip_jamo_before = 0
+    required = 1
+    delimiters: list[str] = []
+    parts: list[str] = []
+    norm_len = 0
+    used_abbr = False
+    has_substantive = False
+    while required:
+        if at >= limit:
+            return -1, "", norm_len >= longest
+        char = text[at]
+        arity = OPERATORS.get(char)
+        if arity is not None:
+            at += 1
+            parts.append(char)
+            norm_len += 1
+            if char in MODIFIABLE:
+                skip = _modifier_length(text, at)
+                if skip:
+                    parts.append(text[at:at + skip])
+                    at += skip
+                    norm_len += skip
+            if norm_len > longest:
+                return -1, "", True
+            required += arity - 1
+            continue
+        abbr = _abbr_at(text, at)
+        if abbr is not None:
+            used_abbr = True
+            at += 2
+            parts.append(abbr)
+            norm_len += 1
+            if abbr in MODIFIABLE:
+                skip = _modifier_length(text, at)
+                if skip:
+                    parts.append(text[at:at + skip])
+                    at += skip
+                    norm_len += skip
+            if norm_len > longest:
+                return -1, "", True
+            required += OPERATORS[abbr] - 1
+            continue
+        custom = _custom_end(text, at)
+        if custom is not None:
+            end, is_chain = custom
+            if is_chain:
+                if end < limit and _selector(text[end]):
+                    end += 1
+                end = _tones_end(text, end)
+            chunk = text[at:end]
+            parts.append(chunk)
+            norm_len += len(chunk)
+            at = end
+            if norm_len > longest:
+                return -1, "", True
+            has_substantive = True
+            required -= 1
+            continue
+        emoji = _emoji_end(text, at)
+        if emoji and (emoji > at + 1 or ord(char) >= 0x2600):
+            end = _tones_end(text, emoji)
+            chunk = text[at:end]
+            parts.append(chunk)
+            norm_len += len(chunk)
+            at = end
+            if norm_len > longest:
+                return -1, "", True
+            has_substantive = True
+            required -= 1
+            continue
+        if at >= skip_jamo_before:
+            jamo, l_end = _jamo_run_end(text, at)
+            if jamo:
+                end = _tones_end(text, jamo)
+                chunk = text[at:end]
+                parts.append(chunk)
+                norm_len += len(chunk)
+                at = end
+                if norm_len > longest:
+                    return -1, "", True
+                has_substantive = True
+                required -= 1
+                continue
+            skip_jamo_before = max(skip_jamo_before, l_end)
+        if not _abbr_literal_component(char):
+            return -1, "", False
+        if not _track_delimiter(char, delimiters):
+            return -1, "", False
+        if _substantive_component(char):
+            has_substantive = True
+        end = at + 1
+        if end < limit and _selector(text[end]):
+            end += 1
+        end = _tones_end(text, end)
+        chunk = text[at:end]
+        parts.append(chunk)
+        norm_len += len(chunk)
+        at = end
+        if norm_len > longest:
+            return -1, "", True
+        required -= 1
+    if delimiters or not used_abbr or not has_substantive:
+        return -1, "", False
+    while at < limit and _is_mark(text[at], include_tones=True):
+        parts.append(text[at])
+        at += 1
+        norm_len += 1
+        if norm_len > longest:
+            return -1, "", True
+    return (at, "".join(parts), False) if at > start else (-1, "", False)
+
+
+URL_RE = re.compile(r"https?://\S+")
+
+
+def _in_spans(at: int, spans: list[tuple[int, int]]) -> bool:
+    return any(start <= at < end for start, end in spans)
+
+
+def _abbr_description(text: str, at: int = 0, longest: int = LONGEST) -> tuple[int, str, bool]:
+    """`(end, normalized, overflow)` for an abbreviated description at `text[at]`."""
+    window = text[at : at + 2 * longest + 1]
+    end, normalized, overflow = _end_of_abbr(window, 0, longest)
+    return (at + end if end >= 0 else -1), normalized, overflow
+
+
+def _skip_operator_run(text: str, at: int, limit: int) -> int:
+    """Advance past the rest of an incomplete operator run (Unicode IDCs, zi.tools abbrs, and modifiers)."""
+    started = False
+    while at < limit:
+        if text[at] in OPERATORS:
+            op = text[at]
+            at += 1
+        else:
+            op = _abbr_at(text, at)
+            if op is None:
+                break
+            at += 2
+        started = True
+        if op in MODIFIABLE:
+            at += _modifier_length(text, at)
+    return at if started else at + 1
+
+
 def _edge(char: str) -> bool:
     """Whether `char` separates a description from prose: a description never ends against a letter,
     a digit, a mark or an unassigned script code point (用⿰表示)."""
@@ -385,10 +641,23 @@ def _edge(char: str) -> bool:
     )
 
 
+def _right_edge(text: str, end: int) -> bool:
+    """Whether `end` is a valid right boundary: end of text, non-operator break, or the start of
+    another valid description (so `⿰氵.⿱[:-1]一.冉K(J)` does not emit `⿰氵.`)."""
+    if end >= len(text):
+        return True
+    char = text[end]
+    if char in OPERATORS:
+        return description_end(text, end) > 0 or _abbr_description(text, end)[0] > 0
+    return _edge(char)
+
+
 def _delimited(text: str, at: int, end: int, after: int = -1) -> bool:
     """Whether a description between `at` and `end` stands apart: at the start, beside a break, or
-    directly after `after`, the end of the description before it (⿰木木⿰日曰)."""
-    return (at == 0 or at == after or _edge(text[at - 1])) and (end >= len(text) or _edge(text[end]))
+    directly after `after`, the end of the description before it (⿰木木⿰日曰, ⿰土蘇⿰土格𡔔)."""
+    if at == after:
+        return True
+    return (at == 0 or _edge(text[at - 1])) and _right_edge(text, end)
 
 
 def sequences(text: str) -> list[str]:
@@ -399,6 +668,9 @@ def sequences(text: str) -> list[str]:
     punctuation and the end or another such break: 用⿰表示 names no description, while ⿰木木、是林
     names ⿰木木. A text may carry several (⿱⿻韦丷吋 ⿳⿻韦丷一吋). A description too long for the
     Workshop's ordinary parser is skipped whole, so none of its parts is linked on its own.
+
+    Uppercase zi.tools two-letter abbreviations (LR, UD, …) are accepted only as a backup when literal
+    Unicode IDS parsing does not yield a delimited description, and are normalized to Unicode IDCs.
     """
     found: list[str] = []
     seen: set[str] = set()
@@ -406,26 +678,61 @@ def sequences(text: str) -> list[str]:
     after = -1
     probes = 0
     limit = min(len(text), SCAN)
+    url_spans = (
+        [(m.start(), m.end()) for m in URL_RE.finditer(text, 0, limit)]
+        if "://" in text[:limit]
+        else []
+    )
     while at < limit:
-        if text[at] in OPERATORS:
-            end = description_end(text, at)
-            if end > 0 and _delimited(text, at, end, after):
-                sequence = text[at:end]
-                if UNSAFE.isdisjoint(sequence) and sequence not in seen:
-                    seen.add(sequence)
-                    found.append(sequence)
-                after = end
-                at = end
-                continue
-            if probes < PROBES:
-                probes += 1
-                long_end = description_end(text, at, LONGEST_READ)
-                if long_end > at + LONGEST:
-                    at = long_end
+        is_op = text[at] in OPERATORS
+        is_abbr = not is_op and _abbr_at(text, at) is not None and not _in_spans(at, url_spans)
+        if is_op or is_abbr:
+            if is_op:
+                end = description_end(text, at)
+                if end > 0 and _delimited(text, at, end, after):
+                    right_delimited = end >= len(text) or _edge(text[end])
+                    if not right_delimited and at == after and not _in_spans(at, url_spans):
+                        abbr_end, abbr_seq, _ = _abbr_description(text, at)
+                        if abbr_end > end and (abbr_end >= len(text) or _edge(text[abbr_end])):
+                            if abbr_seq not in seen:
+                                seen.add(abbr_seq)
+                                found.append(abbr_seq)
+                            after = abbr_end
+                            at = abbr_end
+                            continue
+                    sequence = text[at:end]
+                    if sequence not in seen:
+                        seen.add(sequence)
+                        found.append(sequence)
+                    after = end
+                    at = end
                     continue
+            if not _in_spans(at, url_spans):
+                abbr_end, abbr_seq, abbr_overflow = _abbr_description(text, at)
+                if abbr_end > 0 and _delimited(text, at, abbr_end, after):
+                    if abbr_seq not in seen:
+                        seen.add(abbr_seq)
+                        found.append(abbr_seq)
+                    after = abbr_end
+                    at = abbr_end
+                    continue
+            else:
+                abbr_overflow = False
+            if probes < PROBES and (is_op or abbr_overflow):
+                probes += 1
+                if is_op:
+                    long_end = description_end(text, at, LONGEST_READ)
+                    if long_end > at + LONGEST:
+                        at = long_end
+                        continue
+                if abbr_overflow:
+                    long_end, long_seq, _ = _abbr_description(text, at, LONGEST_READ)
+                    if long_end > 0 and len(long_seq) > LONGEST:
+                        at = long_end
+                        continue
             # An operator run belongs to one description, even when it is incomplete.
-            while at + 1 < limit and text[at + 1] in OPERATORS:
-                at += 1
+            at = _skip_operator_run(text, at, limit)
+            continue
         at += 1
     return found
 
@@ -458,29 +765,472 @@ def wanted(event: dict[str, Any], user_id: str) -> list[str]:
 
 
 def link(sequence: str) -> str:
-    """The Workshop page a description opens, as written in a message."""
-    return WORKSHOP + sequence
+    """The Workshop page a description opens, percent-encoded so plain-text clients keep it clickable."""
+    encoded = urllib.parse.quote(sequence, safe="")
+    if not PATH_UNSAFE.isdisjoint(sequence):
+        return f"{WORKSHOP}?ids={encoded}"
+    return WORKSHOP + encoded
 
 
-def reply_content(descriptions: list[str], event_id: str) -> dict[str, Any]:
-    """The message that answers `event_id` with one page per description."""
-    body = "\n".join(link(sequence) for sequence in descriptions)
+def card_url(sequence: str) -> str:
+    """The rendered PNG card URL the IDS Workshop serves for a description."""
+    return f"{WORKSHOP}og/{urllib.parse.quote(sequence, safe='')}.png"
+
+
+def card_filename(sequence: str) -> str:
+    """An ASCII PNG filename for a description, safe across Matrix bridges and clients."""
+    return f"ids-{hashlib.sha256(sequence.encode()).hexdigest()[:12]}.png"
+
+
+def list_filename(sequences_list: list[str]) -> str:
+    """An ASCII PNG filename for a combined multi-description list image."""
+    digest = hashlib.sha256("\0".join(sequences_list).encode()).hexdigest()[:12]
+    return f"ids-list-{digest}.png"
+
+
+def code_point(char: str) -> str:
+    return f"U+{ord(char):04X}"
+
+
+def record_code(record: int) -> str:
+    """A rare-character record's public code, R+ and at least four hexadecimal digits (unencoded-db `recordCode`)."""
+    return f"R+{record:04X}"
+
+
+def record_url(record: int) -> str:
+    return RARE + record_code(record)
+
+
+class Found:
+    """What a description already names: encoded characters, and RCC records with the character each is encoded as."""
+
+    def __init__(self, chars: list[str] | None = None, records: list[tuple[int, str]] | None = None):
+        self.chars = chars or []
+        self.records = records or []
+
+    def __bool__(self) -> bool:
+        return bool(self.chars or self.records)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Found) and (self.chars, self.records) == (other.chars, other.records)
+
+    def __repr__(self) -> str:
+        return f"Found({self.chars!r}, {self.records!r})"
+
+    def text(self) -> str:
+        """`→「𭨡」U+2DA21 / 「𭛝」R+0001 https://rare.glyphatlas.org/R+0001`, or nothing."""
+        if not self:
+            return ""
+        parts = [f"「{char}」{code_point(char)}" for char in self.chars]
+        parts += [
+            (f"「{char}」" if char else "") + f"{record_code(record)} {record_url(record)}"
+            for record, char in self.records
+        ]
+        return "→" + " / ".join(parts)
+
+    def html(self) -> str:
+        if not self:
+            return ""
+        parts = [f"「{html.escape(char)}」{code_point(char)}" for char in self.chars]
+        parts += [
+            (f"「{html.escape(char)}」" if char else "")
+            + f'{record_code(record)} <a href="{record_url(record)}">{record_url(record)}</a>'
+            for record, char in self.records
+        ]
+        return "→" + " / ".join(parts)
+
+
+def ids_table_rows(text: str) -> Iterator[tuple[str, str]]:
+    """Each `(description, encoded character)` pair of BabelStone's IDS.TXT, a character's own form left out."""
+    for line in io.StringIO(text):
+        if not line.startswith("U+"):
+            continue
+        fields = line.rstrip("\r\n").split("\t")
+        if len(fields) < 3:
+            continue
+        char = fields[1]
+        for field in fields[2:]:
+            entry = IDS_TABLE_ENTRY.fullmatch(field.strip())
+            if entry is not None and entry.group(1) != char and entry.group(1)[0] in OPERATORS:
+                yield entry.group(1), char
+
+
+def _get(url: str, accept: str, timeout: float, limit: int) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{url} exceeds {limit} bytes")
+    return data
+
+
+def fetch_ids_table() -> str:
+    return _get(IDS_TABLE_URL, "text/plain", 60.0, 64 * 1024 * 1024).decode("utf-8-sig")
+
+
+def fetch_rare(params: dict[str, str]) -> Any:
+    url = f"{RARE}api/match?{urllib.parse.urlencode(params)}"
+    return json.loads(_get(url, "application/json", RARE_TIMEOUT, 1024 * 1024))
+
+
+FETCH_ERRORS = (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError)
+
+
+class Lookup:
+    """Reads what a description already names, from BabelStone IDS and the RCC; a source that fails is left out.
+
+    The table is kept as an SQLite index at `index_path` (in memory without one), so its 100,000 descriptions
+    stay on disk instead of in the bot's memory.
+    """
+
+    def __init__(
+        self,
+        index_path: str | Path | None = None,
+        *,
+        fetch_table: Callable[[], str] = fetch_ids_table,
+        fetch_rare: Callable[[dict[str, str]], Any] = fetch_rare,
+        max_age: float = IDS_TABLE_MAX_AGE,
+    ):
+        self.index_path = Path(index_path) if index_path else None
+        self._fetch_table = fetch_table
+        self._fetch_rare = fetch_rare
+        self.max_age = max_age
+        self._db: sqlite3.Connection | None = None
+        self._next_read = 0.0
+        self._rare_paused_until = 0.0
+
+    def refresh(self) -> None:
+        """Open the kept index, or build it from a download when there is none or it is `max_age` old. A failed
+        or empty download keeps the index there was, stale or not, and is tried again in an hour; an index that
+        cannot be written or read leaves the captions without encoded characters, never the bot stopped."""
+        try:
+            self._refresh()
+        except (OSError, sqlite3.Error) as error:
+            log.warning("BabelStone IDS index at %s: %s", self.index_path, error)
+            self._next_read = time.time() + 3600
+
+    def _refresh(self) -> None:
+        now = time.time()
+        if now < self._next_read:
+            return
+        age = self._index_age(now)
+        if age is not None and age < self.max_age:
+            self._open()
+            self._next_read = now + self.max_age - age
+            return
+        try:
+            text = self._fetch_table()
+        except FETCH_ERRORS as error:
+            log.warning("BabelStone IDS download: %s", error)
+        else:
+            if self._build(text):
+                self._next_read = now + self.max_age
+                return
+            log.warning("BabelStone IDS download held no descriptions")
+        self._next_read = now + 3600
+        if self._db is None and age is not None:
+            self._open()
+
+    def _index_age(self, now: float) -> float | None:
+        if self.index_path is None:
+            return None
+        try:
+            return now - self.index_path.stat().st_mtime
+        except OSError:
+            return None
+
+    def _open(self) -> None:
+        if self.index_path is not None:
+            self._db = sqlite3.connect(f"{self.index_path.absolute().as_uri()}?mode=ro", uri=True)
+
+    def _build(self, text: str) -> int:
+        """Write the table's rows to a new index and put it in place of the old one; the rows written."""
+        temporary = None
+        if self.index_path is None:
+            db = sqlite3.connect(":memory:")
+        else:
+            temporary = self.index_path.with_suffix(self.index_path.suffix + ".tmp")
+            self.index_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.unlink(missing_ok=True)
+            db = sqlite3.connect(temporary)
+        try:
+            db.execute("CREATE TABLE ids (sequence TEXT NOT NULL, char TEXT NOT NULL, UNIQUE (sequence, char))")
+            db.executemany("INSERT OR IGNORE INTO ids VALUES (?, ?)", ids_table_rows(text))
+            count = db.execute("SELECT count(*) FROM ids").fetchone()[0]
+            db.commit()
+        except sqlite3.Error as error:
+            log.warning("building the BabelStone IDS index: %s", error)
+            count = 0
+        if temporary is None:
+            if count:
+                self._db = db
+            log.info("BabelStone IDS: %d descriptions", count)
+            return count
+        db.close()
+        if count:
+            os.replace(temporary, self.index_path)
+            self._open()
+            log.info("BabelStone IDS: %d descriptions", count)
+        else:
+            temporary.unlink(missing_ok=True)
+        return count
+
+    def encoded(self, sequence: str) -> list[str]:
+        """The encoded characters BabelStone IDS describes as `sequence`, in the table's order."""
+        if self._db is None:
+            return []
+        try:
+            rows = self._db.execute("SELECT char FROM ids WHERE sequence = ? ORDER BY rowid", (sequence,))
+            return [char for (char,) in rows]
+        except sqlite3.Error as error:
+            log.warning("reading the BabelStone IDS index: %s", error)
+            return []
+
+    def _rare(self, params: dict[str, str]) -> list[int]:
+        """The live RCC records `params` names; after a failure the RCC is skipped for `RARE_PAUSE` seconds."""
+        if time.monotonic() < self._rare_paused_until:
+            return []
+        try:
+            answer = self._fetch_rare(params)
+        except FETCH_ERRORS as error:
+            log.warning("rare.glyphatlas.org match %s: %s", params, error)
+            self._rare_paused_until = time.monotonic() + RARE_PAUSE
+            return []
+        if not isinstance(answer, list):
+            return []
+        return [
+            row["id"] for row in answer
+            if isinstance(row, dict) and isinstance(row.get("id"), int) and not isinstance(row["id"], bool)
+            and row["id"] > 0
+        ]
+
+    def find(self, sequence: str) -> Found:
+        chars = self.encoded(sequence)
+        records: dict[int, str] = {}
+        for char in chars:
+            for record in self._rare({"code": code_point(char)}):
+                records.setdefault(record, char)
+        if len(sequence) <= LONGEST:
+            for record in self._rare({"ids": sequence}):
+                records.setdefault(record, "")
+        return Found(chars, sorted(records.items()))
+
+
+class CardError(Exception):
+    """Fetching or reading a rendered Workshop card failed."""
+
+
+def png_dimensions(data: bytes) -> tuple[int, int]:
+    """Return `(width, height)` from a PNG's IHDR chunk, or raise `CardError` if not a valid PNG."""
+    if len(data) < 24 or data[:8] != PNG_MAGIC or data[12:16] != b"IHDR":
+        raise CardError("card response is not a valid PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    if width <= 0 or height <= 0:
+        raise CardError("PNG header carries non-positive dimensions")
+    return width, height
+
+
+def _parse_png(data: bytes) -> tuple[int, int, int, int, bytes]:
+    """Parse an 8-bit non-interlaced RGB/RGBA PNG into `(width, height, bit_depth, color_type, raw_scanlines)`."""
+    if len(data) < 33 or data[:8] != PNG_MAGIC:
+        raise CardError("card response is not a valid PNG")
+    pos = 8
+    width = height = bit_depth = color_type = interlace = 0
+    seen_ihdr = False
+    idats: list[bytes] = []
+    while pos + 12 <= len(data):
+        length, ctype = struct.unpack(">I4s", data[pos:pos + 8])
+        end = pos + 8 + length
+        if end + 4 > len(data):
+            raise CardError("truncated PNG chunk")
+        chunk = data[pos + 8:end]
+        pos = end + 4
+        if ctype == b"IHDR":
+            if length != 13:
+                raise CardError("invalid PNG IHDR length")
+            width, height, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", chunk)
+            if width <= 0 or height <= 0 or comp != 0 or filt != 0:
+                raise CardError("unsupported PNG header")
+            seen_ihdr = True
+        elif ctype == b"IDAT":
+            idats.append(chunk)
+        elif ctype == b"IEND":
+            break
+    if not seen_ihdr or not idats:
+        raise CardError("incomplete PNG image")
+    if bit_depth != 8 or color_type not in (2, 6) or interlace != 0:
+        raise CardError(f"unsupported PNG format (depth={bit_depth}, color={color_type}, interlace={interlace})")
+    try:
+        raw = zlib.decompress(b"".join(idats))
+    except zlib.error as error:
+        raise CardError(f"corrupt PNG stream: {error}") from None
+    bpp = 4 if color_type == 6 else 3
+    if len(raw) != height * (1 + width * bpp):
+        raise CardError("unexpected PNG scanline length")
+    return width, height, bit_depth, color_type, raw
+
+
+def _unfilter_first_row(filt: int, row: bytes, bpp: int) -> bytes:
+    """Reconstruct row 0 of a PNG (where the prior scanline is all zeros) into filter-0 raw pixels."""
+    if filt in (0, 2):
+        return row
+    out = bytearray(row)
+    if filt in (1, 4):  # For row 0 with zero prior row, Paeth(a, 0, 0) == a (same as Sub).
+        for i in range(bpp, len(out)):
+            out[i] = (out[i] + out[i - bpp]) & 0xFF
+        return bytes(out)
+    if filt == 3:
+        for i in range(bpp, len(out)):
+            out[i] = (out[i] + (out[i - bpp] >> 1)) & 0xFF
+        return bytes(out)
+    raise CardError(f"unknown PNG filter {filt}")
+
+
+def _png_chunk(ctype: bytes, payload: bytes) -> bytes:
+    return struct.pack(">I", len(payload)) + ctype + payload + struct.pack(">I", zlib.crc32(ctype + payload) & 0xFFFFFFFF)
+
+
+def stack_pngs(cards: list[bytes], *, divider: int = 8) -> bytes:
+    """Vertically stack equal-width 8-bit RGB/RGBA PNG cards into one list image using stdlib only."""
+    if not cards:
+        raise CardError("no cards to combine")
+    if len(cards) == 1:
+        return cards[0]
+    parsed = [_parse_png(card) for card in cards]
+    width, _, bit_depth, color_type, _ = parsed[0]
+    for cw, _, cbd, cct, _ in parsed[1:]:
+        if (cw, cbd, cct) != (width, bit_depth, color_type):
+            raise CardError("card dimensions or color types do not match")
+    bpp = 4 if color_type == 6 else 3
+    stride = width * bpp
+    pixel = bytes((220, 224, 230, 255)) if color_type == 6 else bytes((220, 224, 230))
+    divider_row = b"\x00" + pixel * width
+    total_height = sum(ch for _, ch, _, _, _ in parsed) + divider * (len(parsed) - 1)
+    compressor = zlib.compressobj(level=6)
+    idat = bytearray()
+    for idx, (_, ch, _, _, raw) in enumerate(parsed):
+        if idx > 0 and divider > 0:
+            for _ in range(divider):
+                idat += compressor.compress(divider_row)
+        row0 = _unfilter_first_row(raw[0], raw[1:1 + stride], bpp)
+        idat += compressor.compress(b"\x00" + row0)
+        if ch > 1:
+            idat += compressor.compress(raw[1 + stride:])
+    idat += compressor.flush()
+    ihdr = struct.pack(">IIBBBBB", width, total_height, bit_depth, color_type, 0, 0, 0)
+    combined = PNG_MAGIC + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", bytes(idat)) + _png_chunk(b"IEND", b"")
+    if len(combined) > MAX_CARD_BYTES:
+        raise CardError(f"combined card exceeds {MAX_CARD_BYTES} bytes")
+    return combined
+
+
+def fetch_card(sequence: str, *, timeout: float = CARD_TIMEOUT) -> bytes:
+    """Download the rendered PNG card for `sequence` from the IDS Workshop."""
+    request = urllib.request.Request(card_url(sequence), headers={
+        "User-Agent": USER_AGENT,
+        "Accept": "image/png",
+        "Cache-Control": "no-cache",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = response.read(MAX_CARD_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        raise CardError(f"{error.code}: {error.reason}") from None
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
+        raise CardError(str(getattr(error, "reason", error))) from None
+    if len(data) > MAX_CARD_BYTES:
+        raise CardError(f"card exceeds {MAX_CARD_BYTES} bytes")
+    return data
+
+
+def image_reply_content(
+    sequence: str,
+    mxc_uri: str,
+    *,
+    size: int,
+    width: int,
+    height: int,
+    event_id: str,
+    found: Found | None = None,
+) -> dict[str, Any]:
+    """The image message that answers `event_id` with a rendered Workshop card and encoded link."""
+    url = link(sequence)
+    found = found or Found()
+    return {
+        "msgtype": "m.image",
+        "body": f"{sequence}{found.text()}\n{url}",
+        "filename": card_filename(sequence),
+        "format": "org.matrix.custom.html",
+        "formatted_body": f'{html.escape(sequence)}{found.html()}<br /><a href="{url}">{url}</a>',
+        "url": mxc_uri,
+        "info": {
+            "mimetype": "image/png",
+            "size": size,
+            "w": width,
+            "h": height,
+        },
+        "m.relates_to": {"m.in_reply_to": {"event_id": event_id}},
+    }
+
+
+def image_list_reply_content(
+    descriptions: list[str],
+    mxc_uri: str,
+    *,
+    size: int,
+    width: int,
+    height: int,
+    event_id: str,
+    found: dict[str, Found] | None = None,
+) -> dict[str, Any]:
+    """The single image message answering `event_id` with a combined list image of multiple cards."""
+    body, formatted = _listing(descriptions, found or {})
+    return {
+        "msgtype": "m.image",
+        "body": body,
+        "filename": list_filename(descriptions),
+        "format": "org.matrix.custom.html",
+        "formatted_body": formatted,
+        "url": mxc_uri,
+        "info": {
+            "mimetype": "image/png",
+            "size": size,
+            "w": width,
+            "h": height,
+        },
+        "m.relates_to": {"m.in_reply_to": {"event_id": event_id}},
+    }
+
+
+def _listing(descriptions: list[str], found: dict[str, Found]) -> tuple[str, str]:
+    """One line for each description, plain and as HTML: the description, what it is, and its Workshop link."""
+    none = Found()
+    body = "\n".join(
+        f"{sequence}{found.get(sequence, none).text()} {link(sequence)}" for sequence in descriptions
+    )
     formatted = "<br />".join(
-        f'<a href="{WORKSHOP}{urllib.parse.quote(sequence, safe="")}">{html.escape(link(sequence))}</a>'
+        f'{html.escape(sequence)}{found.get(sequence, none).html()} <a href="{link(sequence)}">{link(sequence)}</a>'
         for sequence in descriptions
     )
+    return body, formatted
+
+
+def reply_content(descriptions: list[str], event_id: str, found: dict[str, Found] | None = None) -> dict[str, Any]:
+    """Fallback text message when a description's card could not be rendered or uploaded."""
+    body, formatted = _listing(descriptions, found or {})
     return {
         "msgtype": "m.text",
         "body": body,
         "format": "org.matrix.custom.html",
         "formatted_body": formatted,
-        "m.relates_to": {"rel_type": "m.in_reply_to", "event_id": event_id},
+        "m.relates_to": {"m.in_reply_to": {"event_id": event_id}},
     }
 
 
-def transaction_id(event_id: str) -> str:
+def transaction_id(event_id: str, part: int | str | None = None) -> str:
     """The send transaction that answers `event_id`: the same answer is sent once, even across restarts."""
-    return "ids-" + hashlib.sha256(event_id.encode()).hexdigest()[:48]
+    key = event_id if part is None else f"{event_id}\0{part}"
+    return "ids-" + hashlib.sha256(key.encode()).hexdigest()[:48]
 
 
 class MatrixError(Exception):
@@ -502,17 +1252,7 @@ class Matrix:
         self.token = token
         self.timeout = timeout
 
-    def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
-             body: dict[str, Any] | None = None, timeout: float | None = None) -> dict[str, Any]:
-        url = self.homeserver + path
-        if params:
-            url += "?" + urllib.parse.urlencode(params)
-        data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(url, data=data, method=method, headers={
-            "Authorization": f"Bearer {self.token}",
-            "User-Agent": USER_AGENT,
-            "Content-Type": "application/json",
-        })
+    def _request_json(self, request: urllib.request.Request, *, timeout: float | None = None) -> dict[str, Any]:
         try:
             with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
                 return json.loads(response.read() or b"{}")
@@ -529,8 +1269,35 @@ class Matrix:
                               code if isinstance(code, str) else None) from None
         except ValueError as error:
             raise MatrixError(None, f"the homeserver answered with JSON that could not be read: {error}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
             raise MatrixError(None, str(getattr(error, "reason", error))) from None
+
+    def call(self, method: str, path: str, *, params: dict[str, str] | None = None,
+             body: dict[str, Any] | None = None, timeout: float | None = None) -> dict[str, Any]:
+        url = self.homeserver + path
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(url, data=data, method=method, headers={
+            "Authorization": f"Bearer {self.token}",
+            "User-Agent": USER_AGENT,
+            "Content-Type": "application/json",
+        })
+        return self._request_json(request, timeout=timeout)
+
+    def upload(self, data: bytes, content_type: str, filename: str, *, timeout: float | None = None) -> str:
+        """Upload raw media bytes to the homeserver and return its `mxc://` content URI."""
+        url = f"{self.homeserver}/_matrix/media/v3/upload?" + urllib.parse.urlencode({"filename": filename})
+        request = urllib.request.Request(url, data=data, method="POST", headers={
+            "Authorization": f"Bearer {self.token}",
+            "User-Agent": USER_AGENT,
+            "Content-Type": content_type,
+        })
+        answer = self._request_json(request, timeout=timeout)
+        uri = answer.get("content_uri")
+        if not isinstance(uri, str) or not uri.startswith("mxc://"):
+            raise MatrixError(None, "the upload answer carries no content_uri")
+        return uri
 
 
 class State:
@@ -569,20 +1336,51 @@ def _room(room_id: str) -> str:
 class Bot:
     """The account, the rooms it answers in, and the sync loop that carries their messages to it."""
 
-    def __init__(self, matrix: Matrix, state: State, *, refresh_seconds: float = REFRESH_SECONDS):
+    def __init__(
+        self,
+        matrix: Matrix,
+        state: State,
+        *,
+        refresh_seconds: float = REFRESH_SECONDS,
+        fetch_card: Callable[[str], bytes] = fetch_card,
+        dedup_seconds: float = 90.0,
+        lookup: Lookup | None = None,
+    ):
         self.matrix = matrix
         self.state = state
+        self.lookup = lookup
         self.refresh_seconds = refresh_seconds
+        self._fetch_card = fetch_card
+        self._uploads: OrderedDict[bytes, str] = OrderedDict()
+        self._dedup_seconds = dedup_seconds
+        self._recent: dict[tuple[str, str], float] = {}
         self.user_id = ""
         self._joined_at = 0.0
 
+    def _retry(self, label: str, fn: Callable[[], T]) -> T:
+        """Retry transient homeserver failures with capped exponential backoff until `fn` answers."""
+        wait = 1
+        while True:
+            try:
+                return fn()
+            except MatrixError as error:
+                if error.status in (401, 403):
+                    raise
+                log.warning("%s: %s", label, error)
+                time.sleep(wait)
+                wait = min(wait * 2, 60)
+
     def run(self) -> None:
-        self.user_id = self.matrix.call("GET", "/_matrix/client/v3/account/whoami")["user_id"]
+        self.user_id = self._retry(
+            "whoami", lambda: self.matrix.call("GET", "/_matrix/client/v3/account/whoami")
+        )["user_id"]
         log.info("signed in as %s", self.user_id)
+        if self.lookup is not None:
+            self.lookup.refresh()
         self.join_public_rooms()
         since = self.state.load()
         if since is None:
-            since = self.initial_sync()
+            since = self._retry("initial sync", self.initial_sync)
         wait = 1
         while True:
             try:
@@ -594,7 +1392,7 @@ class Bot:
                 if error.status == 400 and error.code in ("M_UNKNOWN_POS", "M_UNKNOWN"):
                     log.warning("sync position refused: %s; reading the rooms again", error)
                     self.state.forget()
-                    since = self.initial_sync()
+                    since = self._retry("initial sync", self.initial_sync)
                     wait = 1
                     continue
                 log.warning("sync: %s", error)
@@ -602,6 +1400,8 @@ class Bot:
                 wait = min(wait * 2, 60)
             if time.monotonic() - self._joined_at >= self.refresh_seconds:
                 self.join_public_rooms()
+                if self.lookup is not None:
+                    self.lookup.refresh()
 
     def initial_sync(self) -> str:
         """Read the rooms once without answering them, and keep the token the next sync resumes from."""
@@ -651,29 +1451,157 @@ class Bot:
                     # stop the stream or replay it after a restart.
                     log.exception("answering in %s", room_id)
 
+    def _find(self, sequence: str) -> Found:
+        if self.lookup is None:
+            return Found()
+        try:
+            return self.lookup.find(sequence)
+        except Exception:
+            log.exception("looking up %s", sequence)
+            return Found()
+
+    def _send_single_card(self, room_id: str, event_id: str, sequence: str, index: int, found: Found) -> bool:
+        try:
+            data = self._fetch_card(sequence)
+            width, height = png_dimensions(data)
+            mxc_uri = self._upload_card(data, card_filename(sequence))
+        except (CardError, MatrixError) as error:
+            log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
+            return False
+        txn = transaction_id(event_id, index)
+        path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+        content = image_reply_content(
+            sequence,
+            mxc_uri,
+            size=len(data),
+            width=width,
+            height=height,
+            event_id=event_id,
+            found=found,
+        )
+        try:
+            self.send(path, content)
+        except MatrixError as error:
+            log.warning("reply in %s: %s", room_id, error)
+        return True
+
     def answer(self, room_id: str, event: dict[str, Any]) -> None:
         descriptions = wanted(event, self.user_id)
         event_id = event.get("event_id")
         if not descriptions or not isinstance(event_id, str):
             return
-        path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{transaction_id(event_id)}"
-        try:
-            self.send(path, reply_content(descriptions, event_id))
-        except MatrixError as error:
-            log.warning("reply in %s: %s", room_id, error)
+        if self._dedup_seconds > 0:
+            now = time.monotonic()
+            cutoff = now - self._dedup_seconds
+            self._recent = {k: ts for k, ts in self._recent.items() if ts > cutoff}
+            sender = str(event.get("sender") or "")
+            localpart = sender[1:].split(":", 1)[0].lower() if sender.startswith("@") else sender.lower()
+            is_bot_sender = localpart == "bigfatfish" or localpart.endswith(("bot", "_bot", "-bot"))
+            if is_bot_sender:
+                descriptions = [seq for seq in descriptions if (room_id, seq) not in self._recent]
+                if not descriptions:
+                    return
+            for seq in descriptions:
+                self._recent[(room_id, seq)] = now
+        found = {sequence: self._find(sequence) for sequence in descriptions}
+        fallback: list[str] = []
+        if len(descriptions) == 1:
+            if not self._send_single_card(room_id, event_id, descriptions[0], 0, found[descriptions[0]]):
+                fallback.append(descriptions[0])
+        else:
+            fetched: list[tuple[str, bytes]] = []
+            for sequence in descriptions:
+                try:
+                    data = self._fetch_card(sequence)
+                    png_dimensions(data)
+                except CardError as error:
+                    log.warning("card for %s in %s: %s; falling back to link", sequence, room_id, error)
+                    fallback.append(sequence)
+                    continue
+                fetched.append((sequence, data))
+            if len(fetched) == 1:
+                seq, data = fetched[0]
+                width, height = png_dimensions(data)
+                try:
+                    mxc_uri = self._upload_card(data, card_filename(seq))
+                    txn = transaction_id(event_id, 0)
+                    path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+                    self.send(path, image_reply_content(
+                        seq, mxc_uri, size=len(data), width=width, height=height, event_id=event_id,
+                        found=found[seq],
+                    ))
+                except MatrixError as error:
+                    log.warning("card upload/send for %s in %s: %s; falling back to link", seq, room_id, error)
+                    fallback.append(seq)
+            elif len(fetched) >= 2:
+                seqs = [seq for seq, _ in fetched]
+                try:
+                    combined = stack_pngs([data for _, data in fetched])
+                except CardError as error:
+                    log.warning("combining %d cards in %s: %s; sending individually", len(fetched), room_id, error)
+                    for idx, (seq, data) in enumerate(fetched):
+                        width, height = png_dimensions(data)
+                        try:
+                            mxc_uri = self._upload_card(data, card_filename(seq))
+                            txn = transaction_id(event_id, idx)
+                            path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+                            self.send(path, image_reply_content(
+                                seq, mxc_uri, size=len(data), width=width, height=height, event_id=event_id,
+                                found=found[seq],
+                            ))
+                        except MatrixError as send_error:
+                            log.warning("card for %s in %s: %s; falling back to link", seq, room_id, send_error)
+                            fallback.append(seq)
+                else:
+                    width, height = png_dimensions(combined)
+                    try:
+                        mxc_uri = self._upload_card(combined, list_filename(seqs))
+                        txn = transaction_id(event_id, "list")
+                        path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+                        self.send(path, image_list_reply_content(
+                            seqs, mxc_uri, size=len(combined), width=width, height=height, event_id=event_id,
+                            found=found,
+                        ))
+                    except MatrixError as error:
+                        log.warning("combined card in %s: %s; falling back to links", room_id, error)
+                        fallback.extend(seqs)
+        if fallback:
+            txn = transaction_id(event_id, "fallback")
+            path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
+            try:
+                self.send(path, reply_content(fallback, event_id, found))
+            except MatrixError as error:
+                log.warning("fallback reply in %s: %s", room_id, error)
 
-    def send(self, path: str, content: dict[str, Any]) -> None:
-        """Send one message, waiting out a rate limit instead of losing the answer to it."""
+    def _with_rate_limit(self, fn: Callable[[], T]) -> T:
+        """Run one Matrix write, waiting out up to two 429 rate-limit responses."""
         for attempt in range(3):
             try:
-                self.matrix.call("PUT", path, body=content)
-                return
+                return fn()
             except MatrixError as error:
                 if error.status == 429 and attempt < 2:
                     wait = error.retry_after_ms if error.retry_after_ms is not None else 1000
                     time.sleep(wait / 1000)
                     continue
                 raise
+        raise AssertionError("unreachable")
+
+    def _upload_card(self, data: bytes, filename: str) -> str:
+        """Reuse an upload only when the current single or stacked PNG has identical bytes."""
+        digest = hashlib.sha256(data).digest()
+        cached = self._uploads.get(digest)
+        if cached is not None:
+            self._uploads.move_to_end(digest)
+            return cached
+        uri = self._with_rate_limit(lambda: self.matrix.upload(data, "image/png", filename))
+        self._uploads[digest] = uri
+        if len(self._uploads) > CARD_CACHE_SIZE:
+            self._uploads.popitem(last=False)
+        return uri
+
+    def send(self, path: str, content: dict[str, Any]) -> None:
+        """Send one message, waiting out a rate limit instead of losing the answer to it."""
+        self._with_rate_limit(lambda: self.matrix.call("PUT", path, body=content))
 
     def join_public_rooms(self) -> None:
         """Join every public room on the bot's homeserver, so a room added later is covered too.
@@ -719,12 +1647,14 @@ def read_token(path: str | Path) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Answer a description in the community chat with its IDS Workshop page.")
+    parser = argparse.ArgumentParser(description="Answer a description in the community chat with its rendered IDS Workshop card.")
     parser.add_argument("--homeserver", default=os.environ.get("MATRIX_HOMESERVER", HOMESERVER))
     parser.add_argument("--token", default=os.environ.get("MATRIX_ACCESS_TOKEN"),
                         help="the bot's access token; or give --token-file")
     parser.add_argument("--token-file", type=Path, help="file holding the bot's access token")
     parser.add_argument("--state", type=Path, help="file keeping the sync position between starts")
+    parser.add_argument("--ids-index", type=Path,
+                        help="where the BabelStone IDS index is kept; ids.sqlite3 beside --state by default")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -732,7 +1662,8 @@ def main(argv: list[str] | None = None) -> None:
     token = args.token or (read_token(args.token_file) if args.token_file else "")
     if not token:
         parser.error("a token is needed: --token-file, --token or MATRIX_ACCESS_TOKEN")
-    Bot(Matrix(args.homeserver, token), State(args.state)).run()
+    index = args.ids_index or (args.state.parent / "ids.sqlite3" if args.state else None)
+    Bot(Matrix(args.homeserver, token), State(args.state), lookup=Lookup(index)).run()
 
 
 if __name__ == "__main__":

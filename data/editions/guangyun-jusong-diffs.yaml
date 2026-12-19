@@ -1,0 +1,18 @@
+# Attested headword differences between 鉅宋廣韻 (1169 乾道五年建寧府黃三八郎刻本)
+# and 大宋重修廣韻 (寧宗本 / 澤存堂本).
+#
+# Sources:
+#   - 玄晖allen, Glyph Atlas #zh chat, 2026-12-10
+#     (comparing 鉅宋廣韻 against 寧宗本 / 大宋廣韻)
+corpus: guangyun
+edition: 钜宋本
+base_edition: 宁宗本
+notes:
+  - "In addition to the added headwords below, 鉅宋廣韻 swaps headword order in several places relative to 大宋廣韻 (玄晖allen, 2026-12-10)."
+additions:
+  - char: "𡶃"
+    gloss: "困也"
+    note: "Present in 鉅宋本; absent from 寧宗本 / 澤存堂本 (玄晖allen, 2026-12-10)."
+  - char: "崛"
+    rhyme: "術"
+    note: "Extra headword in 術韵 in 鉅宋本, in addition to the standard 物韵 entry (玄晖allen, 2026-12-10)."

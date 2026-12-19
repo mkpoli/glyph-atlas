@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 from glyph_atlas import refs
-from glyph_atlas.shape_families import STANDS_FOR, families
+from glyph_atlas.shape_families import STANDS_FOR, Ruling, families
 
 OYAJI = "{figure}: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1"
 
@@ -418,3 +418,101 @@ def test_the_site_gives_a_stand_in_the_graphemes_it_stands_for():
     point = refs.to_code_point("𠮮")
     assert not refs.own_grapheme(point) and refs.own_grapheme(refs.to_code_point("后"))
     assert "".join(refs.to_char(head) for head in refs.also_writes(point)) == "后𠯑"
+
+
+def test_a_standalone_simplification_or_related_only_edge_does_not_block_a_whole_variant():
+    """欝 joins 鬱 even though 欝 simplifies to standalone 郁 and has a cjkvi/variant edge to 𬅜;
+    a single-source variant with a RELATED_ONLY tie to another character still stays apart."""
+    rows = [
+        edge("鬱", "郁", "simplified", "opencc", "STCharacters (also itself) | TSCharacters"),
+        edge("欝", "郁", "simplified", "cjkvi-variants", "欝→郁 cjkvi/simplified"),
+        edge("欝", "鬱", "variant", "cjkvi-variants", "鬱→欝 hydzd/variant | 鬱→欝 koseki/variant"),
+        edge("欝", "鬱", "semantic", "unihan", "欝→鬱 kSemanticVariant"),
+        edge("欝", "𬅜", "variant", "cjkvi-variants", "欝→𬅜 cjkvi/variant"),
+    ]
+    assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
+    assert writers(rows) == {"欝": "郁"}
+
+    # A single-source whole edge still does not bypass a RELATED_ONLY tie on either side.
+    single_source = [
+        edge("芃", "梵", "variant", "cjkvi-variants", "芃→梵 hydzd/variant"),
+        edge("芃", "甲", "variant", "cjkvi-variants", "芃→甲 cjkvi/variant"),
+        edge("梵", "乙", "specialized-semantic", "wikidata", "Q2"),
+    ]
+    assert grouped(single_source) == {}
+
+    full_to_reduced = [
+        edge("甲", "乙", "simplified", "unihan", "甲→乙 kSimplifiedVariant"),
+        edge("乙", "丙", "variant", "cjkvi-variants", "乙→丙 cjkvi/variant"),
+    ]
+    assert grouped(full_to_reduced) == {}
+
+
+def test_the_site_puts_utsu_variants_in_one_grapheme():
+    utsu = refs.grapheme_info(refs.to_code_point("鬱"))
+    assert utsu["code_point"] == "U+9B31"
+    assert "欝" in {member["char"] for member in utsu["members"]}
+    assert refs.grapheme(refs.to_code_point("欝")) == "U+9B31"
+
+
+def test_a_two_ruling_keeps_yixiezi_groups_apart():
+    """A `two` ruling in grapheme-rulings.tsv stops the 異寫字 pass from merging two groups."""
+    rows = [
+        edge("墐", "堇", "variant", "cjkvi-variants", "墐→堇 hydzd/variant"),
+        edge("墐", "𡒣", "variant", "cjkvi-variants", "墐→𡒣 hydzd/variant"),
+    ]
+    chars = set("墐堇𡒣")
+    ruled = {("墐", "堇"): Ruling(False, "owner", "2026-12-17")}
+    refused = []
+    found = families(rows, (), chars, {}, set(), rulings=ruled, refused=refused)
+    assert {family.head: "".join(sorted(family.members)) for family in found} == {"墐": "墐𡒣"}
+    assert any(reason == "ruled two characters" for reason, _ in refused)
+
+
+def test_the_site_keeps_jin_and_qin_as_separate_graphemes():
+    assert refs.grapheme(refs.to_code_point("堇")) == "U+5807"
+    assert refs.grapheme(refs.to_code_point("墐")) == "U+5890"
+    assert refs.grapheme(refs.to_code_point("𡒣")) == "U+5890"
+    assert refs.grapheme(refs.to_code_point("𿢉")) == "U+5890"
+
+
+def test_the_site_groups_shu_eye_variant_under_shu():
+    shu = refs.grapheme_info(refs.to_code_point("曙"))
+    assert shu["code_point"] == "U+66D9"
+    assert "𥌓" in {member["char"] for member in shu["members"]}
+    assert refs.grapheme(refs.to_code_point("𥌓")) == "U+66D9"
+
+
+def test_non_grouping_sources_neither_join_nor_shatter_pass_two():
+    """Flattened regional/monograph/historical sources (mcpdict, chd, hdic, classical-dicts) stay
+    in the variant graph without joining or blocking pass-2 grapheme families."""
+    rows = [
+        edge("鬱", "欝", "variant", "cjkvi-variants", "鬱→欝 hydzd/variant"),
+        edge("欝", "郁", "variant", "mcpdict", ""),
+        edge("墐", "𥡣", "variant", "chd", "疑難字續考"),
+        edge("堇", "槿", "variant", "classical-dicts", "洪武正韻:亦作"),
+    ]
+    assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
+
+
+def test_the_site_splits_distinct_shuowen_headwords_on_weak_hydzd_only():
+    for a, b in (("宣", "瑄"), ("塞", "簺"), ("優", "瀀"), ("段", "毈"), ("坴", "陸"), ("雜", "雥"), ("零", "霝")):
+        assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), f"{a}/{b}"
+    # 淬/焠 has xinhua12 corroboration and stays merged.
+    assert refs.grapheme(refs.to_code_point("淬")) == refs.grapheme(refs.to_code_point("焠"))
+
+
+def test_the_site_unifies_the_nine_corroborated_variant_pairs():
+    for head, variant in [
+        ("嫩", "媆"), ("朵", "朶"), ("檐", "簷"), ("猿", "蝯"), ("篠", "筱"),
+        ("蟻", "螘"), ("訛", "譌"), ("貌", "皃"), ("飼", "飤"),
+    ]:
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)
+
+
+def test_the_site_unifies_the_twelve_corroborated_variant_pairs():
+    for head, variant in [
+        ("猿", "猨"), ("丐", "匃"), ("坑", "阬"), ("愧", "媿"), ("捍", "扞"), ("涎", "㳄"),
+        ("燕", "鷰"), ("砧", "碪"), ("粗", "觕"), ("耨", "鎒"), ("針", "鍼"), ("馘", "聝"),
+    ]:
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)

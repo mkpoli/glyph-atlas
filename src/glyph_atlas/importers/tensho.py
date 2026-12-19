@@ -12,7 +12,8 @@ document here, and `data/tensho/<book>/characters.tsv` says what each of its box
   unit is `machine` until a reviewer confirms it.
 - the 親字 itself (`placed` is `parent`), where no seal character answers it or the crop is drawn as none
   that does.
-  The unit is a Han character in seal style, on CODH's own reading.
+  The unit is an unencoded seal form filed under the 親字's grapheme (`script` `seal`, `label_scope`
+  `grapheme`), on CODH's own reading.
 - nothing (`placed` is empty). The box is left out and counted.
 
 A box is also left out, and counted apart, when the holder has replaced the image of its page since
@@ -173,9 +174,9 @@ def collect(
         staging = out / f".{name}.parquet"
         tables.write(staging, records, model)
         os.replace(staging, out / f"{name}.parquet")
-    seal = sum(unit.script is Script.SEAL for unit in units)
+    seal = sum(unit.upstream.get("placed") != PARENT for unit in units)
     summary = {"source": SOURCE_ID, "documents": [document.id for document in documents], "pages": len(pages),
-               "lines": len(lines), "units": len(units), "seal": seal, "han": len(units) - seal,
+               "lines": len(lines), "units": len(units), "seal": seal, "parent": len(units) - seal,
                "left_out": left_out, "replaced": replaced}
     manifest = {
         "schema_version": tables.SCHEMA_VERSION,
@@ -273,7 +274,7 @@ def _unit(document: Document, page: Page, line: Line, row: dict[str, str], box: 
         text_source=row["parent"],
         unicode=row["parent_code_point"] if on_parent else row["code_point"],
         classification=Classification.IDENTIFIED,
-        script=Script.HAN if on_parent else Script.SEAL,
+        script=Script.SEAL,
         style="seal",
         method="import",
         # The 親字 is CODH's reading of the form; a seal character is an inference from it, the
@@ -287,6 +288,7 @@ def _unit(document: Document, page: Page, line: Line, row: dict[str, str], box: 
             "placed": row["placed"],
             "box": f"{row['x']},{row['y']},{row['w']},{row['h']}",
         },
+        meta={"label_scope": "grapheme"} if on_parent else {},
     )
 
 

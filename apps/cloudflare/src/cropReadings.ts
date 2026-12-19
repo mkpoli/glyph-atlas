@@ -28,11 +28,9 @@ function heldValues(row: Json, methods: Map<string, string>): Json[] {
     ...(methods.size ? { methods: PREDICATES.read_as.methods!.filter(method => held.some(id => methods.get(id) === method)) } : {}) }));
 }
 
-/** Each crop's reading: the status of its slot, the readings it holds (each standing one while
- *  disputed) with who holds each and what it rests on, and under `ruby` and `left` the same of the ruby on
- *  each side of its run. A crop with none is absent. */
-export async function cropReadings(env: Env, ids: number[]): Promise<Map<number, Json>> {
-  const found = new Map<number, Json>(), rows = await cropSlots(env, ids, READING_PREDICATES);
+/** Each crop's reading from already-read `READING_PREDICATES` slots. */
+export async function cropReadingsFromSlots(env: Env, rows: Json[]): Promise<Map<number, Json>> {
+  const found = new Map<number, Json>();
   if (!rows.length) return found;
   const backing = [...new Set(rows.filter(row => row.predicate === 'read_as').flatMap(slotBacking))];
   const methods = new Map(backing.length ? (await env.ATLAS.prepare(readingMethodsQuery()).bind(JSON.stringify(backing)).all<{ id: string; method: string }>())
@@ -48,4 +46,11 @@ export async function cropReadings(env: Env, ids: number[]): Promise<Map<number,
     found.set(row.crop, crop);
   }
   return found;
+}
+
+/** Each crop's reading: the status of its slot, the readings it holds (each standing one while
+ *  disputed) with who holds each and what it rests on, and under `ruby` and `left` the same of the ruby on
+ *  each side of its run. A crop with none is absent. */
+export async function cropReadings(env: Env, ids: number[]): Promise<Map<number, Json>> {
+  return cropReadingsFromSlots(env, await cropSlots(env, ids, READING_PREDICATES));
 }

@@ -1,8 +1,8 @@
 // Character galleries on the new storage layout: counts from the publication's answers plus the
 // reviews since, and pages of crops read from index ranges in the order they show.
 import { cropOf, publicId } from './atlas3';
-import { answer, currentPointer } from './atlas3Answers';
-import { catalogueVersion } from './atlas3Stamps';
+import { answer, currentPointer, deltasVersion } from './atlas3Answers';
+import { catalogueKey, catalogueStamps, claimsStampVersion } from './atlas3Stamps';
 import { keyHeads } from './ledger';
 
 type Json = any;
@@ -17,7 +17,7 @@ export const SHARDS = 256;
 // read, apart from the other answers, and the edge keeps each one a day (`answer`).
 const SHARDS_HELD = 64;
 type Shard = { chars?: Record<string, Json[]>; families?: Record<string, Json[]> };
-const shards = new Map<string, Promise<Shard>>();
+const shards = new Map<string, Shard>();
 const shard = (env: Env, pub: string, index: number): Promise<Shard> => answer(env, pub, `counts/${index}.json.gz`, shards, SHARDS_HELD);
 const cellOf = ([kind, style, state, quiz, decade, visual_group, n]: Json[]): Cell => ({ kind, style, state, quiz, decade, visual_group, n });
 // The tally's key columns write -1 for unknown, since a WITHOUT ROWID key cannot hold NULL.
@@ -30,27 +30,89 @@ export const tallyQuery = (by: 'char' | 'family' = 'char') => `WITH RECURSIVE g(
   ON t.gen=g.n AND ${by === 'char' ? 't.char=c.value' : 't.char=-1 AND t.family=c.value'}
   GROUP BY c.value,t.kind,t.style,t.state,t.quiz,t.decade`;
 type TallyRow = { k: number; kind: number; style: number; state: number; quiz: number; decade: number; n: number };
+type TallyEntry = { rows: TallyRow[]; seq: number };
+type TallyBucket = { scope: string; map: Map<number, TallyEntry>; seq: number; until: number };
+const TALLY_CACHE_MAX = 8192;
+let tallySeq = 0;
+// Keep only settled per-key tally deltas in isolate memory per `(env.ATLAS, by, pub, through_gen, deltasVersion)`
+// for at most `CATALOGUE_LAG` seconds when `CATALOGUE_LAG > 0` (never cross-request in-flight promises).
+const tallyHeld = new WeakMap<D1Database, { char?: TallyBucket; family?: TallyBucket }>();
+export type CountsOptions = { scope?: string; now?: number };
+async function tallyFor(env: Env, by: 'char' | 'family', pub: string, through_gen: number, wanted: number[], options?: CountsOptions): Promise<TallyRow[]> {
+  const now = options?.now ?? Date.now();
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  const seq = keep ? ++tallySeq : 0;
+  let resolvedScope = options?.scope;
+  if (keep && !resolvedScope) {
+    try { resolvedScope = `${pub}|${through_gen}|${deltasVersion(catalogueKey(await catalogueStamps(env, now)))}`; }
+    catch { resolvedScope = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedScope);
+  const holder = canCache ? tallyHeld.get(env.ATLAS) : undefined;
+  const bucket = holder?.[by];
+  const valid = bucket && bucket.scope === resolvedScope && bucket.until > now ? bucket : undefined;
+
+  // Serve from isolate memory only on a full hit: mixing cached rows with a newer D1 read on a
+  // partial miss could double-count a crop moved between two keys within the `CATALOGUE_LAG` window.
+  if (valid && wanted.every(k => valid.map.has(k))) {
+    const out: TallyRow[] = [];
+    for (const k of wanted) out.push(...valid.map.get(k)!.rows);
+    return out;
+  }
+
+  const fetched = (await env.ATLAS.prepare(tallyQuery(by)).bind(through_gen, JSON.stringify(wanted)).all<TallyRow>()).results;
+  if (canCache) {
+    const grouped = new Map<number, TallyRow[]>();
+    for (const k of wanted) grouped.set(k, []);
+    for (const row of fetched) grouped.get(row.k)?.push(row);
+
+    let store = tallyHeld.get(env.ATLAS);
+    if (!store) {
+      store = {};
+      tallyHeld.set(env.ATLAS, store);
+    }
+    const latest = store[by];
+    if (latest && latest.scope === resolvedScope && latest.until > now) {
+      if (seq >= latest.seq) {
+        for (const [k, rows] of grouped) {
+          if (seq > (latest.map.get(k)?.seq ?? 0) && (latest.map.has(k) || latest.map.size < TALLY_CACHE_MAX)) {
+            latest.map.set(k, { rows, seq });
+          }
+        }
+      }
+    } else if (seq > (latest?.seq ?? 0)) {
+      const map = new Map<number, TallyEntry>();
+      for (const [k, rows] of grouped) {
+        if (map.size >= TALLY_CACHE_MAX) break;
+        map.set(k, { rows, seq });
+      }
+      store[by] = { scope: resolvedScope!, map, seq, until: now + lag * 1000 };
+    }
+  }
+  return fetched;
+}
 // Each key's cells: its shard of the answers (`chars` or `families`) and its tally rows above the
 // pointer's generation.
-async function counts(env: Env, keys: number[], by: 'char' | 'family'): Promise<Map<number, Cell[]>> {
-  const { pub, through_gen } = await currentPointer(env);
+async function counts(env: Env, keys: number[], by: 'char' | 'family', options?: CountsOptions): Promise<Map<number, Cell[]>> {
+  const { pub, through_gen } = await currentPointer(env, options?.now);
   const wanted = [...new Set(keys)];
   if (!wanted.length) return new Map();
   const [read, tally] = await Promise.all([
     Promise.all([...new Set(wanted.map(key => key % SHARDS))].map(index => shard(env, pub, index))),
-    env.ATLAS.prepare(tallyQuery(by)).bind(through_gen, JSON.stringify(wanted)).all<TallyRow>(),
+    tallyFor(env, by, pub, through_gen, wanted, options),
   ]);
   const answers = Object.assign({}, ...read.map(s => by === 'char' ? s.chars : s.families)) as Record<string, Json[]>;
   const out = new Map<number, Cell[]>(wanted.map(key => [key, (answers[key] ?? []).map(cellOf)]));
-  for (const row of tally.results)
+  for (const row of tally)
     out.get(row.k)?.push({ kind: row.kind, style: known(row.style), state: known(row.state), quiz: known(row.quiz),
       decade: known(row.decade), visual_group: null, n: row.n, fresh: true });
   return out;
 }
 /** Each character's cells. */
-export const characterCounts = (env: Env, chars: number[]) => counts(env, chars, 'char');
+export const characterCounts = (env: Env, chars: number[], options?: CountsOptions) => counts(env, chars, 'char', options);
 /** The cells of the crops with no character filed under each family (`crops.family`). */
-export const filedCounts = (env: Env, families: number[]) => counts(env, families, 'family');
+export const filedCounts = (env: Env, families: number[], options?: CountsOptions) => counts(env, families, 'family', options);
 
 // A style group is a range of style codes, as the live `style_order` groups them: the build gave
 // cursive, running, unassessed, mixed and formal the codes 0 to 4, and a code added later (printed,
@@ -59,6 +121,68 @@ export const STYLE_GROUPS = { cursive: [0, 1], unassessed: [2, 3], formal: [4, n
 export type StyleGroup = keyof typeof STYLE_GROUPS;
 export const STYLE_NAMES = Object.keys(STYLE_GROUPS) as StyleGroup[];
 export const groupOf = (style: number | null): StyleGroup => style === null || style >= 4 ? 'formal' : style >= 2 ? 'unassessed' : 'cursive';
+
+// Fine-grained script styles in display order, backed by `codes` (`field = 'style'`). Legacy group
+// aliases (`formal`, `printed`, `mixed`) expand onto their constituent fine styles so old URLs keep working.
+export const FINE_STYLE_NAMES = ['regular', 'ming', 'gothic', 'running', 'cursive', 'clerical', 'seal', 'unassessed'] as const;
+export type FineStyle = typeof FINE_STYLE_NAMES[number];
+const FINE_STYLE_SET = new Set<string>(FINE_STYLE_NAMES);
+export const FINE_STYLE_ALIASES: Record<string, readonly FineStyle[]> = {
+  formal: ['regular', 'ming', 'gothic', 'clerical', 'seal'],
+  printed: ['ming', 'gothic'],
+  mixed: ['unassessed'],
+};
+export function fineStyleOfName(name: string | null | undefined): FineStyle {
+  if (!name) return 'unassessed';
+  if (FINE_STYLE_SET.has(name)) return name as FineStyle;
+  if (name === 'formal') return 'regular';
+  if (name === 'printed') return 'ming';
+  return 'unassessed';
+}
+export const REVIEWED_STATES = new Set(['checked', 'flagged', 'hard']);
+export const FLAGGED_STATES = new Set(['flagged', 'hard']);
+/** State codes matching a set of state names from `codeNames(env)`. */
+function stateCodesOf(names: Map<string, string>, states: ReadonlySet<string>): Set<number> {
+  const out = new Set<number>();
+  for (const [key, val] of names) {
+    if (!key.startsWith('state:') || !states.has(val)) continue;
+    const code = Number(key.slice(6));
+    if (Number.isInteger(code)) out.add(code);
+  }
+  return out;
+}
+/** State codes that count as reviewed (`checked`, `flagged`, `hard`) from `codeNames(env)`. */
+export const reviewedStateCodes = (names: Map<string, string>) => stateCodesOf(names, REVIEWED_STATES);
+/** State codes that count as needing fixing (`flagged`, `hard`) from `codeNames(env)`. */
+export const flaggedStateCodes = (names: Map<string, string>) => stateCodesOf(names, FLAGGED_STATES);
+
+export type StyleLookup = {
+  nameOf: (code: number | null) => FineStyle;
+  codesOf: (selected: Iterable<FineStyle>) => number[];
+};
+const DEFAULT_STYLE_CODES: ReadonlyArray<[number, string]> = [
+  [0, 'cursive'], [1, 'running'], [2, 'unassessed'], [3, 'mixed'], [4, 'formal'], [5, 'printed'],
+];
+/** Map between D1 `crops.style` integer codes and `FineStyle` names using `codeNames(env)`. */
+export function styleLookup(names: Map<string, string>): StyleLookup {
+  const byCode = new Map<number, FineStyle>(DEFAULT_STYLE_CODES.map(([code, val]) => [code, fineStyleOfName(val)]));
+  for (const [key, val] of names) {
+    if (!key.startsWith('style:')) continue;
+    const code = Number(key.slice(6));
+    if (Number.isInteger(code)) byCode.set(code, fineStyleOfName(val));
+  }
+  const byFine = new Map<FineStyle, number[]>(FINE_STYLE_NAMES.map(s => [s, []]));
+  for (const [code, fine] of byCode) byFine.get(fine)!.push(code);
+  for (const list of byFine.values()) list.sort((a, b) => a - b);
+  return {
+    nameOf: (code: number | null) => code === null ? 'unassessed' : (byCode.get(code) ?? 'unassessed'),
+    codesOf: (selected: Iterable<FineStyle>) => {
+      const out = new Set<number>();
+      for (const s of selected) for (const c of byFine.get(s) ?? []) out.add(c);
+      return [...out].sort((a, b) => a - b);
+    },
+  };
+}
 
 // Where a gallery's crops are read: the crops of a character (`crop_char` and its kin), the crops with
 // no character filed under a family (`crop_family` and its kin), or the crops a grapheme claim files
@@ -95,21 +219,48 @@ export type FiledAt = Filed & { head: string };
  *  files elsewhere (`away`), and the crops from outside it a claim files here (`here`). A claim files
  *  its crop under the family its grapheme heads now, or is filed under since a publication moved it. */
 export async function familyClaims(env: Env, grapheme: string, members: number[]): Promise<{ away: Filed[]; here: Filed[] }> {
-  return claimsAt(await filedClaimsKept(env, await catalogueVersion(env)), grapheme, members);
+  return claimsAt(await filedClaimsKept(env, await claimsStampVersion(env)), grapheme, members);
 }
 export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members: number[]): { away: T[]; here: T[] } {
   const own = new Set(members);
   const inFamily = (r: Filed) => r.char !== null ? own.has(r.char) : r.family !== null && own.has(r.family);
   return { away: rows.filter(r => r.head !== grapheme && inFamily(r)), here: rows.filter(r => r.head === grapheme && !inFamily(r)) };
 }
-/** The crops grapheme claims file (`filedClaims`) as of a catalogue version, which every claim, review and
- *  publication moves: the edge keeps each version's, so the cards, galleries and counts of a version read
- *  them from D1 once per location. */
-export async function filedClaimsKept(env: Env, version: string): Promise<FiledAt[]> {
-  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(version)}`);
+/** Narrow an 8-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision:damage`) to the stamps
+ *  that can change `filedClaims` (`gen:import:event:ledger:decision`), leaving other keys untouched. */
+export function claimsVersion(version: string): string {
+  const parts = version.split(':');
+  return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
+}
+const CLAIMS_TTL_MS = 3600_000;
+let claimsSeq = 0;
+// Keep only settled values (never in-flight promises, which belong to their request in workerd).
+const claimsMemory = new WeakMap<D1Database, { key: string; rows: FiledAt[]; seq: number; until: number }>();
+/** The crops grapheme claims file (`filedClaims`) as of a catalogue version, narrowed to the stamps
+ *  that can change them (`claimsVersion`): kept in the isolate when `CATALOGUE_LAG > 0` (up to an
+ *  hour, matching the edge TTL) and backed by the edge cache. */
+export async function filedClaimsKept(env: Env, version: string, now = Date.now()): Promise<FiledAt[]> {
+  const key = claimsVersion(version);
+  const keepInIsolate = Number(env.CATALOGUE_LAG) > 0;
+  if (keepInIsolate) {
+    const mem = claimsMemory.get(env.ATLAS);
+    if (mem && mem.key === key && mem.until > now) return mem.rows;
+  }
+
+  const seq = ++claimsSeq;
+  const edge = new Request(`https://glyphatlas.org/_claims/${encodeURIComponent(key)}`);
+  const remember = (rows: FiledAt[]) => {
+    if (keepInIsolate && seq > (claimsMemory.get(env.ATLAS)?.seq ?? 0)) {
+      claimsMemory.set(env.ATLAS, { key, rows, seq, until: now + CLAIMS_TTL_MS });
+    }
+  };
   const kept = await caches.default.match(edge).then(hit => hit ? hit.json() as Promise<FiledAt[]> : null).catch(() => null);
-  if (kept) return kept;
+  if (kept) {
+    remember(kept);
+    return kept;
+  }
   const rows = await filedClaims(env);
+  remember(rows);
   await caches.default.put(edge, Response.json(rows, { headers: { 'cache-control': 'public, max-age=3600' } })).catch(() => {});
   return rows;
 }
@@ -126,7 +277,10 @@ export type GalleryQuery = {
   kind: 0 | 1;
   // Listed one after another; the sources of one segment are merged in the gallery's order.
   segments: Source[][];
-  group?: StyleGroup | null; state?: number | null;
+  group?: StyleGroup | null;
+  /** Exact `crops.style` integer codes to match (`style IN (...)`). Takes precedence over `group`. */
+  styles?: number[] | null;
+  state?: number | null;
   // Withheld crops (`quiz` 0) are left out unless asked for.
   withheld?: boolean;
   order?: 'style' | 'year'; years?: Years; axis?: 'witness' | 'composed';
@@ -182,7 +336,11 @@ export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after:
     where.push(...(char ? ['kind<2'] : []));
     if (q.composed?.size) where.push(`+book NOT IN (${[...q.composed.keys()].sort((a, b) => a - b).join(',')})`);
   }
-  if (q.group) {
+  if (q.styles != null) {
+    if (!q.styles.length) return null;
+    if (q.styles.length === 1) { where.push('style=?'); values.push(q.styles[0]); }
+    else { where.push(`style IN (${q.styles.map(() => '?').join(',')})`); values.push(...q.styles); }
+  } else if (q.group) {
     const [low, high] = STYLE_GROUPS[q.group];
     where.push('style>=?'); values.push(low);
     if (high !== null) { where.push('style<=?'); values.push(high); }
@@ -240,11 +398,11 @@ export async function galleryPage(env: Env, q: GalleryQuery): Promise<{ ids: num
   return { ids: page.map(row => row.id), next: rows.length > q.limit ? cursor(last.at[0], last.at[1], last) : null };
 }
 
-/** How many crops each style group holds in a year range, the withheld apart, which the counts cannot
+/** How many crops each style group holds in a year range, the withheld and review state apart, which the counts cannot
  *  answer, on either axis: one count per source, over the index the range is read from. */
 export function rangeCountQuery(q: GalleryQuery, phase: 'R' | 'K', source: Source) {
-  const range = rangeQuery({ ...q, group: null, withheld: true }, phase, source, null, 1);
+  const range = rangeQuery({ ...q, group: null, styles: null, withheld: true }, phase, source, null, 1);
   if (!range) return null;
   const from = range.sql.slice(range.sql.indexOf(' FROM '), range.sql.lastIndexOf(' ORDER BY '));
-  return { sql: `SELECT style,quiz,count(*) AS n${from} GROUP BY style,quiz`, values: range.values.slice(0, -1) };
+  return { sql: `SELECT style,quiz,state,count(*) AS n${from} GROUP BY style,quiz,state`, values: range.values.slice(0, -1) };
 }

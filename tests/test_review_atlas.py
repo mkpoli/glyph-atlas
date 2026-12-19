@@ -74,6 +74,43 @@ def round_payload(client, count=4):
                         for item in data['items']]}
 
 
+def test_catalogue_keeps_one_ideographic_description_as_a_headword(dataset):
+    # 韻典網《廣韻》卷三第46頁, nk2028 字序表 w343b0202. The cutter supplies only text_source for IDS.
+    text = "⿱𱡘正"
+    head = Unit(id="head", document_id="d", page_id=PAGE, role="headword", script="han",
+                text_source=text, box=Box(x=20, y=20, w=65, h=100))
+    tables.write(dataset / "units.parquet", [head], Unit)
+    client = TestClient(create_app(dataset))
+    items = client.get("/atlas", params={"character": text, "group": "kanji"}).json()["items"]
+    assert [(r["id"], r["label"], r["role"]) for r in items] == [("head", text, "headword")]
+    assert atlas_module.written_identity(head) == text
+    assert atlas_module.script_of_identity(text) == "han"
+    search = client.get("/atlas", params={"q": text}).json()
+    assert [item["id"] for item in search["items"]] == ["head"]
+    assert search["categories"][0]["grapheme"] == "U+2FF1 U+31858 U+6B63"
+    assert client.get("/atlas", params={"q": "正"}).json()["total"] == 0
+    review = {"id": str(uuid4()), "client_id": "fixture-reviewer", "revision": items[0]["revision"],
+              "image_sha256": items[0]["image_sha256"], "verdict": "match"}
+    # An IDS already in the source can be reviewed, but is never written to the Unicode field.
+    correction = {**review, "character": "⿱⿰来攵正", "issue": "character", "verdict": "wrong"}
+    assert client.post("/layers/units/head", json=correction).status_code == 422
+    redraw = {**review, "box": {"x": 20, "y": 20, "w": 68, "h": 100}}
+    answer = client.post("/layers/units/head", json=redraw).json()
+    assert answer["layers"]["script"] == "han"
+    assert answer["layers"]["character"] == text
+    assert [event["field"] for event in answer["results"]] == ["box", "review"]
+
+
+def test_nested_description_stays_together():
+    assert atlas_module.one_character("⿱⿰来攵正") == "⿱⿰来攵正"
+
+
+@pytest.mark.parametrize("text", ["⿱", "⿱𱡘", "⿱𱡘正正", "⿱𱡘正⿱𱡘正", "同上"])
+def test_description_must_name_exactly_one_character(text):
+    assert not atlas_module.single_character(text)
+    assert atlas_module.one_character(text) == ""
+
+
 def test_catalogue_filters_and_shuffle(dataset):
     client = TestClient(create_app(dataset))
     data = client.get('/atlas').json()
@@ -131,8 +168,8 @@ def test_catalogue_files_labels_under_graphemes_and_filters_by_one(dataset):
 
 def test_character_group_follows_the_script_of_the_first_character():
     groups = {char: atlas_module.character_group(Unit(id=char, text_source=char))
-              for char in ('あ', 'ア', '𛀁', '仮', 'ㅿ', 'ᄫ', '한', '㉠', '', '𗀀', '𘬀', '\U0003D000', 'A')}
-    assert groups == {'あ': 'kana', 'ア': 'kana', '𛀁': 'kana', '仮': 'kanji', 'ㅿ': 'hangul', 'ᄫ': 'hangul',
+              for char in ('ゝ', '々', '〱', 'あ', 'ア', '𛀁', '仮', 'ㅿ', 'ᄫ', '한', '㉠', '', '𗀀', '𘬀', '\U0003D000', 'A')}
+    assert groups == {'ゝ': 'kana', '々': 'kanji', '〱': 'kana', 'あ': 'kana', 'ア': 'kana', '𛀁': 'kana', '仮': 'kanji', 'ㅿ': 'hangul', 'ᄫ': 'hangul',
                       '한': 'hangul', '㉠': 'hangul', '': 'gugyeol', '𗀀': 'tangut', '𘬀': 'other',
                       '\U0003D000': 'seal', 'A': 'other'}
 
@@ -2156,3 +2193,30 @@ def test_group_stats_count_each_script_group_and_review_state(dataset):
     after = {entry['group']: entry for entry in client.get('/atlas/groups/stats').json()['groups']}
     assert after['all']['need_fixing'] == by_group['all']['need_fixing'] + 1
     assert after['all']['reviewed'] == by_group['all']['reviewed'] + 1
+
+
+def test_review_round_can_exclude_seal_script(dataset):
+    from glyph_atlas.schema import Box, Classification, ReviewState, Script, Unit
+
+    units = list(tables.read(dataset / "units.parquet", Unit))
+    page = units[0].page_id
+    line = units[0].line_id
+    doc = units[0].document_id
+    # 大 (U+5927) and its small seal character 𾶱 (U+3EDB1) share a grapheme.
+    units += [
+        Unit(id="seal-test:han", document_id=doc, page_id=page, line_id=line, seq=900,
+             box=Box(x=0, y=0, w=20, h=20), text_source="大", unicode="U+5927",
+             classification=Classification.IDENTIFIED, script=Script.HAN, review=ReviewState.MACHINE),
+        Unit(id="seal-test:seal", document_id=doc, page_id=page, line_id=line, seq=901,
+             box=Box(x=20, y=0, w=20, h=20), text_source="\U0003EDB1", unicode="U+3EDB1",
+             classification=Classification.IDENTIFIED, script=Script.SEAL, style="seal", review=ReviewState.MACHINE),
+    ]
+    tables.write(dataset / "units.parquet", units, Unit)
+    client = TestClient(create_app(dataset))
+    whole = client.get('/atlas', params={"purpose": "review", "grapheme": "U+5927", "state": "pending", "production": "all"}).json()
+    no_seal = client.get('/atlas', params={"purpose": "review", "grapheme": "U+5927", "state": "pending", "production": "all", "group": "not:seal"}).json()
+    assert {item["id"] for item in whole["items"]} == {"seal-test:han", "seal-test:seal"}
+    assert "\U0003EDB1" in whole["grapheme"]["members"]
+    assert {item["id"] for item in no_seal["items"]} == {"seal-test:han"}
+    assert "\U0003EDB1" not in no_seal["grapheme"]["members"]
+    assert not any(c["label"] == "\U0003EDB1" for c in no_seal["categories"])

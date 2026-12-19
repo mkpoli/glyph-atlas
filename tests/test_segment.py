@@ -114,3 +114,43 @@ def test_a_detection_held_by_another_stays_with_its_holder():
             span.features = {"kind_box": float(span.kind == "box")}
     pieces = segment.pieces_of(found, Whole())
     assert [piece.detections for piece in pieces] == [(0,), (1,), (2, 5), (3,), (4,)]
+
+
+def test_cut_inner_areas_filters_outside_border():
+    pytest.importorskip("cv2")
+    pytest.importorskip("glyph_cutter")
+    from PIL import Image
+
+    class StubDetector:
+        def boxes_sized(self, crop_img):
+            w, _ = crop_img.size
+            # Return 3 characters inside the inner crop + 1 stray box clipped to the outer pad edge.
+            return [
+                (Box(x=w // 2 - 40, y=80 + 140 * i, w=80, h=80), 0.8)
+                for i in range(3)
+            ] + [(Box(x=0, y=0, w=20, h=20), 0.8)]
+
+    class StubClassifier:
+        classes = ("U+6F22",)
+
+        def probabilities_many(self, crops):
+            return np.full((len(crops), 1), 0.9)
+
+    class Whole:
+        def probabilities(self, rows):
+            return np.array([0.9 for _ in rows])
+
+    assert segment.MARGIN == 0.5
+    # Dark scanner bed (20) around a bright paper page (230) with a dark kyokaku border.
+    page = np.full((1000, 800, 3), 20, dtype=np.uint8)
+    page[80:920, 80:720] = 230
+    page[140:146, 140:660] = 25
+    page[854:860, 140:660] = 25
+    page[140:860, 140:146] = 25
+    page[140:860, 654:660] = 25
+    for i in range(3):
+        y = 220 + 140 * i
+        page[y:y + 72, 364:436] = 25
+    pieces = segment.cut_inner_areas(Image.fromarray(page), StubDetector(), StubClassifier(), Whole())
+    assert len(pieces) == 3
+    assert all(p.box.x >= 140 for p in pieces)
