@@ -13,9 +13,10 @@
  *     either the bare key or both `.one` and `.other` exist);
  *   - en.json holds a key that no source file's literal or wildcard use reaches;
  *   - a non-English locale holds a key that is not in en.json, other than a `.zero` form of one;
- *   - a catalogue lacks the `@locale` entry that names it and gives its `base` language.
- * Reports, per non-English locale, how many of en.json's keys it does not yet have — informational,
- * not a failure, since translation happens on its own schedule.
+ *   - a catalogue lacks the `@locale` entry that names it and gives its `base` language;
+ *   - a non-English locale lacks an en.json key, other than a plural form its base language never
+ *     selects (`.one` in Japanese), since the interface would show that string in English; a
+ *     catalogue that a script builds from another (`GENERATED`) is only reported.
  *
  * Run with: bun tools/i18n-check.mjs
  */
@@ -25,6 +26,8 @@ import { join, extname } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 const SRC = join(ROOT, 'src')
 const LOCALES_DIR = join(ROOT, 'src/locales')
+/** Catalogues written by a script from another catalogue: their gaps close once the script's inputs cover them. */
+const GENERATED = new Map([['vi-Hani', 'scripts/build_vi_hani.py']])
 const PLURAL_SUFFIXES = ['zero', 'one', 'two', 'few', 'many', 'other']
 
 function walk(dir, out = []) {
@@ -165,8 +168,21 @@ for (const file of readdirSync(LOCALES_DIR)) {
     console.error(`${tag}.json has keys not in en.json (${foreign.length}):`)
     for (const key of foreign.sort()) console.error(`  ${key}`)
   }
-  const lacking = enKeys.filter(key => !(key in messages))
-  console.log(`${tag}: lacks ${lacking.length} of ${enKeys.length} en.json keys`)
+  // A plural form the language never selects (`.one` in Japanese) needs no entry.
+  const { base } = JSON.parse(readFileSync(join(LOCALES_DIR, file), 'utf8'))['@locale'] ?? {}
+  const categories = new Set(new Intl.PluralRules(base).resolvedOptions().pluralCategories)
+  const unselected = key => {
+    const suffix = key.slice(key.lastIndexOf('.') + 1)
+    return PLURAL_SUFFIXES.includes(suffix) && !categories.has(suffix) && enKeySet.has(`${key.slice(0, -suffix.length)}other`)
+  }
+  const lacking = enKeys.filter(key => !(key in messages) && !unselected(key))
+  if (lacking.length && GENERATED.has(tag)) {
+    console.log(`${tag}: lacks ${lacking.length} en.json keys; add the words its table lacks and rebuild it with ${GENERATED.get(tag)}`)
+  } else if (lacking.length) {
+    failed = true
+    console.error(`${tag}.json lacks ${lacking.length} en.json keys, shown in English:`)
+    for (const key of lacking.sort()) console.error(`  ${key}`)
+  }
 }
 
 if (failed) { console.error('i18n-check failed.'); process.exit(1) }
