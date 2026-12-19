@@ -1882,7 +1882,7 @@ describe('roadmap stats', () => {
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100390164/1?ln=ja')).toMatchObject({ holder: '神戸大学附属図書館', pageCount: 451, credit: 'allen', status: 'planned' })
     expect(wamyo.editions.find(e => e.href === 'https://kokusho.nijl.ac.jp/biblio/100302154/1?ln=ja')).toMatchObject({ holder: '広島大学図書館', pageCount: 444, credit: 'allen', status: 'planned' })
     for (const title of ['抱朴子', '博物志', '夢溪筆談', '北夢瑣言', '草木子', '吹劍錄']) {
-      expect(misc.find(w => w.title === title)).toMatchObject({ credit: '千千结', editions: [] })
+      expect(misc.find(w => w.title === title).editions.length).toBeGreaterThan(0)
     }
     const shanhai = misc.find(w => w.title === '山海經')
     expect(shanhai.editions[0]).toMatchObject({ edition: '宋淳熙七年（1180）池陽郡齋刻本', holder: '中國國家圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1&type=ziyuan', credit: 'allen', status: 'planned' })

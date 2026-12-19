@@ -947,16 +947,25 @@ export const STAGES = [
       { edition: '清乾隆間寫文源閣四庫全書本（十卷）', holder: 'Russian State Library', href: commons('RSL01008469722 揚子法言十卷 清乾隆間寫文源閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '群芳譜', by: '王象晉', volumes: '30卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '明王象晉撰，三十卷，全稱《二如亭群芳譜》，分類記述草木花果名物。', editions: [] },
     { title: '廣群芳譜', by: '汪灝等', volumes: '100卷', credit: '千千结', sources: ['#2428 (千千结, 2026-12-15)'], desc: '清康熙間汪灝等奉敕增修，一百卷，全稱《佩文齋廣群芳譜》。', editions: [] },
-    { title: '抱朴子', by: '葛洪', volumes: '內篇20卷、外篇50卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '東晉葛洪撰，分內外篇，內篇論神仙丹藥養生，外篇論政治得失與世俗是非。', editions: [] },
-    { title: '博物志', by: '舊題張華', volumes: '10卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題西晉張華撰，十卷，輯錄山川地理、異域奇物、草木鳥獸與方術雜說。', editions: [] },
-    { title: '夢溪筆談', by: '沈括', volumes: '26卷（附補筆談、續筆談）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋沈括撰筆記體雜著，涵蓋典制、象數、曆法、工藝與醫藥名物。', editions: [] },
-    { title: '北夢瑣言', by: '孫光憲', volumes: '20卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '五代孫光憲撰筆記，二十卷，記錄唐代與五代朝野軼聞掌故。', editions: [] },
+    { title: '抱朴子', by: '葛洪', volumes: '內篇20卷、外篇50卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '東晉葛洪撰，分內外篇，內篇論神仙丹藥養生，外篇論政治得失與世俗是非。', editions: [
+      { edition: '明嘉靖四十四年（1565）魯藩承訓書院刊本（內篇二十卷，外篇五十卷，NCL-09147）', holder: NCL, href: commons('NCL-09147 抱朴子.pdf'), pageCount: 573, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '博物志', by: '舊題張華', volumes: '10卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '舊題西晉張華撰，十卷，輯錄山川地理、異域奇物、草木鳥獸與方術雜說。', editions: [
+      { edition: '明弘治十八年（1505）賀志同刊本（十卷，NCL-08563）', holder: NCL, href: commons('NCL-08563 博物志.pdf'), pageCount: 67, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '夢溪筆談', by: '沈括', volumes: '26卷（附補筆談、續筆談）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋沈括撰筆記體雜著，涵蓋典制、象數、曆法、工藝與醫藥名物。', editions: [
+      { edition: '明覆刊宋乾道二年（1166）本（二十六卷，NCL-07266）', holder: NCL, href: commons('NCL-07266 夢溪筆談.pdf'), pageCount: 324, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' },
+      { edition: '明崇禎四年（1631）嘉定馬元調刊本（二十六卷，補筆談三卷，續筆談一卷，NCL-07271）', holder: NCL, href: commons('NCL-07271 夢溪筆談.pdf'), pageCount: 431, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '北夢瑣言', by: '孫光憲', volumes: '20卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '五代孫光憲撰筆記，二十卷，記錄唐代與五代朝野軼聞掌故。', editions: [
+      { edition: '明萬曆元年（1573）括蒼山人鈔本（二十卷，NCL-08286）', holder: NCL, href: commons('NCL-08286 北夢瑣言.pdf'), pageCount: 253, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' },
+      { edition: '清乾隆間德州盧氏刊雅雨堂叢書本（二十卷，NCL-08288）', holder: NCL, href: commons('NCL-08288 北夢瑣言.pdf'), pageCount: 265, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '酉陽雜俎', by: '段成式', volumes: '前集20卷、續集10卷', desc: '唐段成式撰筆記，記仙佛鬼怪、動植物產與異聞雜事。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明萬曆間新都汪士賢校刊本（二十卷，四冊，NCL-08569）', holder: NCL, href: commons('NCL-08569 酉陽雜俎.pdf'), volumes: '4冊', pageCount: 255, credit: '千千结', status: 'planned' },
       { edition: '明末虞山毛氏汲古閣刊《津逮秘書》本（二十卷，續集存八卷，六冊，NCL-08570）', holder: NCL, href: commons('NCL-08570 酉陽雜俎.pdf'), volumes: '6冊', pageCount: 427, credit: '千千结', brief: '缺續集卷九、卷十。', status: 'planned' },
       { edition: '四部叢刊初編景上海涵芬樓藏明刊本（四冊）', holder: '', href: commons('Sibu Congkan0468-段成式-唐段少卿酉陽雜俎-4-1.djvu'), aliases: [commons('Sibu Congkan0469-段成式-唐段少卿酉陽雜俎-4-2.djvu'), commons('Sibu Congkan0470-段成式-唐段少卿酉陽雜俎-4-3.djvu'), commons('Sibu Congkan0471-段成式-唐段少卿酉陽雜俎-4-4.djvu')], volumes: '4冊', pageCount: 654, credit: '千千结', status: 'planned' }] },
-    { title: '草木子', by: '葉子奇', volumes: '4卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明初葉子奇撰筆記，四卷，雜記天文地理、草木蟲魚與元末明初史事。', editions: [] },
-    { title: '吹劍錄', by: '俞文豹', volumes: '1卷（外集、續錄、三錄）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋俞文豹撰隨筆筆記，評論詩文史事與宋代名物風俗。', editions: [] },
+    { title: '草木子', by: '葉子奇', volumes: '4卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明初葉子奇撰筆記，四卷，雜記天文地理、草木蟲魚與元末明初史事。', editions: [
+      { edition: '明正德十一年（1516）葉溥刊本（四卷，卷首、卷尾）', holder: '東京大學東洋文化研究所', href: commons('IOC.UTokyo-000239 草木子四卷正德十一年葉溥刊本 卷首.pdf'), aliases: [commons('IOC.UTokyo-000240 草木子四卷正德十一年葉溥刊本 卷一.pdf'), commons('IOC.UTokyo-000241 草木子四卷正德十一年葉溥刊本 卷二.pdf'), commons('IOC.UTokyo-000242 草木子四卷正德十一年葉溥刊本 卷三.pdf'), commons('IOC.UTokyo-000243 草木子四卷正德十一年葉溥刊本 卷四.pdf'), commons('IOC.UTokyo-000244 草木子四卷正德十一年葉溥刊本 卷尾.pdf')], pageCount: 153, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '吹劍錄', by: '俞文豹', volumes: '1卷（外集、續錄、三錄）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋俞文豹撰隨筆筆記，評論詩文史事與宋代名物風俗。', editions: [
+      { edition: '明抄本（清許心扆、周叔弢跋）', holder: NLC, href: commons('NLC892-411999014932-34758 吹劍錄.pdf'), pageCount: 56, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' },
+      { edition: '明藍格鈔本（NCL-07335）', holder: NCL, href: commons('NCL-07335 吹劍錄.pdf'), pageCount: 41, credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
     { title: '老子', by: '河上公章句', volumes: '81章', desc: '道家經典，又名《道德經》，分道經、德經。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《老子道德經》河上公章句（四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋刊本，一冊）', holder: '', href: commons('Sibu Congkan0532-河上公-老子道德經-1-1.djvu'), volumes: '1冊', pageCount: 93, credit: '千千结', status: 'planned' }] },
     { title: '列子', by: '張湛注', volumes: '8卷', desc: '舊題列禦寇撰道家典籍，又稱《沖虛至德真經》；晉張湛注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
