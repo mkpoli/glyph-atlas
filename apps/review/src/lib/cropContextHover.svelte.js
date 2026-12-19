@@ -1,22 +1,22 @@
 import { prefetchCrop, readCrop } from './cropCache.js'
 import { contextPreview } from './cropContextPreview.js'
 
-// Hovering a crop for a moment loads its full record and context image, and shows the surrounding
-// page beside the tile. The preview is a desktop aid: narrow screens and coarse pointers skip both the
-// delay and the request. The state holds only what the preview draws, never the whole record.
+// Hovering a crop loads its full record and context image, and shows the surrounding page beside the
+// tile. The preview is a desktop aid: narrow screens and coarse pointers skip the request. The state
+// holds only what the preview draws, never the whole record.
 const BIG_SCREEN = '(min-width: 1000px) and (hover: hover) and (pointer: fine)'
-const DWELL_MS = 600, HIDE_MS = 160
+const HIDE_MS = 160
 
 export const cropContextTip = $state({ id: null, preview: null })
 
 let anchor = null, hovered = null
-let dwellTimer = 0, hideTimer = 0, sequence = 0
+let hideTimer = 0, sequence = 0
 let query = null
 const bigScreen = () => (query ??= matchMedia(BIG_SCREEN)).matches
 
 function hide() {
-  clearTimeout(dwellTimer); clearTimeout(hideTimer)
-  dwellTimer = hideTimer = 0
+  clearTimeout(hideTimer)
+  hideTimer = 0
   hovered = null
   sequence += 1
   anchor = null
@@ -52,22 +52,21 @@ function load(item, node, token) {
   }).catch(() => { if (hovered === item.id && token === sequence) hide() })
 }
 
-/** Svelte action: point at a crop tile to preview its surroundings after a short rest. */
+/** Svelte action: point at a crop tile to preview its surroundings. */
 export function showsCropContext(node, initial) {
   let item = initial.item
   function enter(event) {
     if (event.pointerType !== 'mouse' || event.buttons || !bigScreen()) return
-    clearTimeout(dwellTimer); clearTimeout(hideTimer)
-    dwellTimer = hideTimer = 0
+    clearTimeout(hideTimer)
+    hideTimer = 0
     if (cropContextTip.id !== null && cropContextTip.id !== item.id) hide()
     if (cropContextTip.id === item.id) { hovered = item.id; return }
     hovered = item.id
     const token = ++sequence
-    dwellTimer = setTimeout(() => { dwellTimer = 0; load(item, node, token) }, DWELL_MS)
+    load(item, node, token)
   }
   function leave(event) {
     if (event.pointerType !== 'mouse') return
-    clearTimeout(dwellTimer); dwellTimer = 0
     if (hovered === item.id) hovered = null
     if (cropContextTip.id === item.id) {
       clearTimeout(hideTimer)
