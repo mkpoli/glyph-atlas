@@ -15,8 +15,7 @@
  *   - a non-English locale holds a key that is not in en.json, other than a `.zero` form of one;
  *   - a catalogue lacks the `@locale` entry that names it and gives its `base` language;
  *   - a non-English locale lacks an en.json key, other than a plural form its base language never
- *     selects (`.one` in Japanese), since the interface would show that string in English; a
- *     catalogue that a script builds from another (`GENERATED`) is only reported.
+ *     selects (`.one` in Japanese), since the interface would show that string in English.
  *
  * Run with: bun tools/i18n-check.mjs
  */
@@ -26,8 +25,6 @@ import { join, extname } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 const SRC = join(ROOT, 'src')
 const LOCALES_DIR = join(ROOT, 'src/locales')
-/** Catalogues written by a script from another catalogue: their gaps close once the script's inputs cover them. */
-const GENERATED = new Map([['vi-Hani', 'scripts/build_vi_hani.py']])
 const PLURAL_SUFFIXES = ['zero', 'one', 'two', 'few', 'many', 'other']
 
 function walk(dir, out = []) {
@@ -156,7 +153,7 @@ if (unused.length) {
   for (const key of unused.sort()) console.error(`  ${key}`)
 }
 
-// 3. A translated locale may lag behind en.json (informational), but never invent its own keys.
+// 3. A translated locale must not invent its own keys, and must cover every en.json key it shows.
 for (const file of readdirSync(LOCALES_DIR)) {
   if (file === 'en.json') continue
   const tag = file.replace(/\.json$/, '')
@@ -176,9 +173,7 @@ for (const file of readdirSync(LOCALES_DIR)) {
     return PLURAL_SUFFIXES.includes(suffix) && !categories.has(suffix) && enKeySet.has(`${key.slice(0, -suffix.length)}other`)
   }
   const lacking = enKeys.filter(key => !(key in messages) && !unselected(key))
-  if (lacking.length && GENERATED.has(tag)) {
-    console.log(`${tag}: lacks ${lacking.length} en.json keys; add the words its table lacks and rebuild it with ${GENERATED.get(tag)}`)
-  } else if (lacking.length) {
+  if (lacking.length) {
     failed = true
     console.error(`${tag}.json lacks ${lacking.length} en.json keys, shown in English:`)
     for (const key of lacking.sort()) console.error(`  ${key}`)
