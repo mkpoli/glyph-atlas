@@ -22,7 +22,7 @@ ORDER = """原書小韻號,小韻字號,字,sbgy_id
 1,2,汦〈泜〉,w107b0602
 1,3,｛鶇｝,w107b0603
 2,1,［嬹］,w107b0701
-2,2,⿰隺犬,w107b0702
+2,2,⿱𱡘正,w107b0702
 """
 
 
@@ -39,7 +39,7 @@ def test_a_headword_is_read_as_the_leaf_prints_it() -> None:
     assert guangyun.printed("汦〈泜〉") == ("汦", "泜")
     assert guangyun.printed("｛𪈥｝") == ("𪈥", None)
     assert guangyun.printed("［嬹］") is None
-    assert guangyun.printed("⿰隺犬") == ("⿰隺犬", None)
+    assert guangyun.printed("⿱𱡘正") == ("⿱𱡘正", None)
 
 
 def test_every_printed_headword_keeps_its_place_in_its_column(tmp_path: Path) -> None:
@@ -49,8 +49,20 @@ def test_every_printed_headword_keeps_its_place_in_its_column(tmp_path: Path) ->
     # A corrected and a deleted headword are printed, so they stay in the column and its gaps.
     assert [(entry.position, entry.head) for entry in six] == [(1, Head("東", 7)), (2, Head("汦", 3)), (3, Head("鶇", 2))]
     assert [entry.corrected for entry in six] == [None, "泜", None]
-    # A supplied headword is not printed; one Unicode lacks is, under its description.
-    assert [(entry.entry_id, entry.head.char, entry.encoded) for entry in seven] == [("w107b0702", "⿰隺犬", False)]
+    # The supplied headword has no cut. The next printed form retains its IDS.
+    assert [(entry.entry_id, entry.head.char, entry.encoded) for entry in seven] == [("w107b0702", "⿱𱡘正", False)]
+
+
+def test_extension_j_headwords_keep_their_single_code_points(tmp_path: Path) -> None:
+    root = tables(tmp_path)
+    with (root / "src" / "字序表.csv").open("a", encoding="utf-8") as order:
+        order.write("3276,15,𲮮,w510b0508\n3291,7,𲼨,w512a0101\n")
+    found = guangyun.read_entries(root)
+    entries = [found[("5", 10, "b")][5][0], found[("5", 12, "a")][1][0]]
+    assert [(e.entry_id, e.encoded, ord(e.head.char)) for e in entries] == [
+        ("w510b0508", True, 0x32BAE),
+        ("w512a0101", True, 0x32F28),
+    ]
 
 
 def test_a_gloss_is_counted_as_the_table_gives_it(tmp_path: Path) -> None:

@@ -4,9 +4,9 @@ name: 廣韻（澤存堂本）字頭表（nk2028 tshet-uinh-data）
 publisher: nk2028
 kind: transcription-corpus
 url: https://github.com/nk2028/tshet-uinh-data
-revision: 21585e22c8a730ca2fd175112f4d18e16d5ce578
+revision: 258da558e9427d3e65703f85f733a4eeb2da7b08
 licence: CC0-1.0
-licence_evidence: https://github.com/nk2028/tshet-uinh-data/blob/21585e22c8a730ca2fd175112f4d18e16d5ce578/LICENSE
+licence_evidence: https://github.com/nk2028/tshet-uinh-data/blob/258da558e9427d3e65703f85f733a4eeb2da7b08/LICENSE
 attribution: "nk2028『tshet-uinh-data』韻書/廣韻.csv, src/字序表.csv (CC0 1.0)"
 access:
   repository: https://github.com/nk2028/tshet-uinh-data

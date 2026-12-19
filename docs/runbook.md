@@ -162,7 +162,7 @@ on Wikimedia Commons, whose PDF files go in one folder under their Commons names
 
 ```sh
 git clone https://github.com/nk2028/tshet-uinh-data cache/tshet-uinh-data
-git -C cache/tshet-uinh-data checkout 21585e22c8a730ca2fd175112f4d18e16d5ce578
+git -C cache/tshet-uinh-data checkout 258da558e9427d3e65703f85f733a4eeb2da7b08
 git clone --filter=blob:none --no-checkout https://github.com/nk2028/tshet-uinh-images cache/tshet-uinh-images
 git -C cache/tshet-uinh-images sparse-checkout set --no-cone '/廣韻/澤存堂本/volume*/p*.jpg'
 git -C cache/tshet-uinh-images checkout 54ebf944fb7cb73eaafe563a68fc77f2d6740b24
