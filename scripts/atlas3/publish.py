@@ -43,9 +43,9 @@ images to the image key map (`media_map.py`).
   dry run counts the crop rows, index entries and tally cells it writes (`styles.json`), and the send
   needs `--approve-styles` naming that count of crops.
 - A catalogue's `record_places` (id, object, offset, size, and the place it replaces), as `record_credits.py` or
-  `pack_corpus_images.py` writes it, points each named corpus glyph at its record in that pack, which is in the
-  bucket before the publish (with an optional `media` table for newly packed images). Only the bundles, their
-  pages' revisions, and any added media shards change.
+  `pack_corpus_images.py` writes it, points each named corpus glyph at its record in that pack, which sits beside
+  the catalogue for the publish to verify and upload (with an optional `media` table for newly packed images).
+  Only the bundles, their pages' revisions, and any added media shards change.
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
@@ -761,7 +761,7 @@ def verify_media_packs(ends, held=None):
     missing = {obj for obj, end in ends.items() if held.get(obj, -1) < end}
     if missing:
         sys.exit(f"{len(missing)} image packs missing or too short in R2, for example {', '.join(sorted(missing)[:5])}. "
-                 "Keep them beside the catalogue so the publish uploads them, or upload them first.")
+                 "Upload the complete packs first, or keep them beside the catalogue for the publish to send.")
 
 
 def unused_catalogue_packs(ends, catalogue_dir):
@@ -776,6 +776,8 @@ def unused_catalogue_packs(ends, catalogue_dir):
 def send_catalogue_packs(ends, catalogue_dir):
     """Upload the packs beside a catalogue that the publication serves from and R2 lacks, and no other:
     an unused pack would sit in the bucket with nothing pointing at it. Returns R2's pack lengths after."""
+    if not ends:
+        return {}
     held = r2_pack_lengths()
     beside = {obj: end for obj, end in ends.items() if catalogue_dir is not None and (catalogue_dir / obj).is_file()}
     todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
@@ -1762,9 +1764,11 @@ def main():
         sys.exit("a withdrawal catalogue (withdraw.py) holds withdrawn units alone and is published without "
                  "--replacements; nothing published")
     pack_ends = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
+    # Changed shards from an interrupted command go with this send, so their packs go up with it.
+    media_map.queued_ranges(pack_ends)
     if unused := unused_catalogue_packs(pack_ends, catalogue.parent if catalogue else None):
-        print(f"{len(unused)} packs beside the catalogue ({sum(p.stat().st_size for p in unused) / 1e9:.2f} GB) hold nothing "
-              "this publication reads; they stay local", flush=True)
+        print(f"Unused packs beside the catalogue: {len(unused)} ({sum(p.stat().st_size for p in unused) / 1e9:.2f} GB); "
+              "they hold nothing this publication reads and stay local", flush=True)
     # A live crop with another box or image on its own page is re-cut: it keeps its id and its cut
     # moves on, so claims and reviews made on the old cut stay with it.
     recut = set()

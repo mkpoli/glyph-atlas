@@ -251,7 +251,7 @@ def test_a_publish_sends_the_packs_it_serves_from_and_leaves_the_rest(layout, mo
         (export / obj).write_bytes(b"w" * 9)
     run(publish, monkeypatch, path, "--dry-run")
     assert not getattr(remote, "sent_packs", [])
-    assert "1 packs beside the catalogue" in capsys.readouterr().out
+    assert "Unused packs beside the catalogue: 1" in capsys.readouterr().out
     run(publish, monkeypatch, path)
     assert remote.sent_packs == [C] and B not in remote.packs
     assert "ex:new" in ids(root)
@@ -259,6 +259,23 @@ def test_a_publish_sends_the_packs_it_serves_from_and_leaves_the_rest(layout, mo
     remote.sent_packs = []
     run(publish, monkeypatch, path)
     assert remote.sent_packs == []
+
+
+def test_a_publish_sends_packs_named_only_by_queued_shards(layout, monkeypatch, tmp_path, capsys):  # noqa: F811
+    from test_atlas3_publish import media_url
+
+    _root, publish, remote = layout
+    export = tmp_path / "export"
+    (export / "packs").mkdir(parents=True)
+    path = catalogue(export / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    publish.media_map.merge([(key, A, 0, 9, "image/webp")])
+    remote.packs[A] = 9
+    # An interrupted command left a shard in out/media/unsent that names B.
+    publish.media_map.merge([("abc" + "9" * 61, B, 0, 9, "image/webp")])
+    (export / B).write_bytes(b"w" * 9)
+    run(publish, monkeypatch, path)
+    assert remote.sent_packs == [B] and remote.packs[B] == 9
 
 
 def test_a_publish_stopped_after_its_checks_began_sends_no_pack(layout, monkeypatch, tmp_path):  # noqa: F811
