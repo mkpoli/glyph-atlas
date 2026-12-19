@@ -76,6 +76,11 @@ through みんなで翻刻.
   ids-input's table of BabelStone's numbered parts (public domain), CHISE IDS entities and zi.tools stroke chains,
   each with the identifier ids-input gives the shape. Which shape a part is, and which name another source gives it,
   are facts; the table holds those facts and no text of CHISE's GPL-2.0-or-later files, and credits every source.
+- UCV forms and GlyphWiki outlines (`data/vocab/han-component-ucv-ids.json.gz`,
+  `apps/review/src/lib/ucvOutlines.json.gz`, record `data/sources/ids-input-ucv-forms.yaml`): ids-input's
+  UCV engine over the IRG UCV and NUCV list (Unicode Terms of Use) and GlyphWiki's form outlines
+  (GlyphWiki-License). The atlas uses the form references and draws the outlines without attribution,
+  as the licence permits, and credits the sources in the record.
 - Component tables (`data/vocab/han-ids.tsv`, `data/vocab/han-component-forms.tsv`,
   `data/vocab/han-component-ucv.tsv`, `data/vocab/han-component-ucv-unified.tsv`): BabelStone
   IDS.TXT, whose header states that IDS sequences are facts not eligible for copyright and waives any
