@@ -544,6 +544,7 @@ describe('roadmap stats', () => {
       '字典考證',
       '康熙字典考異正誤',
       '康熙字典音讀訂誤',
+      '漢書古字類',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
