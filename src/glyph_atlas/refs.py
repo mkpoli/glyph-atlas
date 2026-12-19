@@ -666,7 +666,7 @@ def _standing(named: Sequence[Mapping[str, Any]], folds: Callable[[list[str]], M
 
 def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
                      folds: Callable[[list[str]], Mapping[str, Mapping[str, Any]]] | None = None,
-                     of: str = "") -> dict[str, Any]:
+                     of: str = "", standing: bool = True) -> dict[str, Any]:
     """The 構形 of each character or description named, as groups of those that share one, in the
     order named, as the Worker's `/layers/structures` answers. A name stands under the structure
     readers filed its form under (`claimed`, by name: `{id, label, by}` each, the one that holds first),
@@ -675,7 +675,8 @@ def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any
     structure a reader folded into another (`folds`, by id: `{head, by}`) stands under that one, and
     the group lists it in `folded` with the names built as it. So does a structure that is another
     layout of one (`structures.head`: ⿰辵禺 under ⿺辶禺), with nobody in `by`, unless a reader folded
-    that one under it. A name with no structure is in no group. `filed` lists the other structures a name was filed under."""
+    that one under it. A name with no structure is in no group. `filed` lists the other structures a
+    name was filed under. With `standing=False`, claims, folds and layouts are left out."""
     from . import structures
     from .representation import written
 
@@ -699,7 +700,8 @@ def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any
             continue
         if structure:
             built[name] = {"id": structure.id, "label": structure.label}
-    standing = _standing([*built.values(), *(other for rest in filed.values() for other in rest)], folds)
+    standing = (_standing([*built.values(), *(other for rest in filed.values() for other in rest)], folds)
+                if standing else (lambda _structure: None))
     for rest in filed.values():
         for other in rest:
             other["label"] = custom_parts.normalise_tokens(other["label"])

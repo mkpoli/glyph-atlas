@@ -1144,7 +1144,13 @@ def router(store: Store) -> APIRouter:
         if not written(c):
             raise HTTPException(422, "Name a character.")
         if derived:
-            return refs.structure_groups(c, {}, None, of=of)
+            found = refs.structure_groups(c, {}, None, of=of, standing=False)
+            for item in found["items"]:
+                legacy = store.legacy_structure(item["label"], item["id"])
+                if legacy is not None:
+                    item["id"] = legacy["id"]
+                    item["label"] = custom_parts.normalise_tokens(legacy["label"])
+            return found
         return refs.structure_groups(c, store.claimed_structures(list(dict.fromkeys(written(c)))[:refs.STRUCTURE_CHARS]), store.folds_of,
                                      of=of)
 

@@ -1281,6 +1281,12 @@ class Store:
         with self._lock, self._connection() as conn:
             return crop_forms.claimed_structures(conn, names)
 
+    def legacy_structure(self, label: str, canonical_id: str) -> dict[str, str] | None:
+        """The older `custom-ids` row for this label, if the canonical structure has no row yet."""
+        with self._lock, self._connection() as conn:
+            found = crop_forms.legacy_structure(conn, label, canonical_id)
+            return {"id": found.id, "label": found.label} if found is not None else None
+
     def carried_forms(self, boxes: Mapping[str, str | None]) -> list[dict[str, Any]]:
         """The described forms these crops are claimed to have (`crop_forms.carried_forms`)."""
         with self._lock, self._connection() as conn:

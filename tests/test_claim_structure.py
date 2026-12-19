@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from test_review_atlas import dataset  # noqa: F401
 
-from glyph_atlas import structures
+from glyph_atlas import custom_parts, structures
 from glyph_atlas.review.server import create_app
 
 BESIDE, ABOVE = structures.for_character("峰"), structures.for_character("峯")
@@ -171,3 +172,34 @@ def test_a_label_and_its_expanded_or_regional_shapes_are_one_structure(dataset):
         assert filed["structures"] == [{"structure": target.id, "label": target.label, "by": ["ann"]}]
         derived = client.get("/layers/structures", params={"c": label, "derived": 1}).json()
         assert derived["items"] == [{"id": target.id, "label": target.label, "chars": [label]}]
+
+
+def test_a_label_with_a_numbered_part_reads_the_canonical_structure(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    for char, label in (("即", "⿰&X-00018;卩"), ("島", "⿹&X-00047;山"), ("鵖", "⿰&X-00018;鳥")):
+        target = structures.for_character(char)
+        filed = file(client, FORM, label=label, replace=True)
+        assert filed["structures"] == [{"structure": target.id, "label": target.label, "by": ["ann"]}]
+        derived = client.get("/layers/structures", params={"c": label, "derived": 1}).json()
+        assert derived["items"] == [{"id": target.id, "label": custom_parts.normalise_tokens(target.label), "chars": [label]}]
+
+
+def test_a_derived_label_keeps_its_own_structure_instead_of_its_layout(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    beside = structures.for_ids("⿰辵禺")
+    answer = client.get("/layers/structures", params={"c": "⿰辵禺", "derived": 1}).json()
+    assert answer == {"items": [{"id": beside.id, "label": beside.label, "chars": ["⿰辵禺"]}]}
+
+
+def test_a_legacy_custom_structure_keeps_its_id_and_claims(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    legacy = structures._identity("⿰木𡗗", scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+    with sqlite3.connect(dataset / "review.sqlite") as conn:
+        conn.execute("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+                     "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')", (legacy, "⿰木𡗗"))
+    assert client.get("/layers/structures", params={"c": "⿰木𡗗", "derived": 1}).json() == {
+        "items": [{"id": legacy, "label": "⿰木𡗗", "chars": ["⿰木𡗗"]}]
+    }
+    filed = file(client, FORM, label="⿰木𡗗", replace=True)
+    assert filed["structures"] == [{"structure": legacy, "label": "⿰木𡗗", "by": ["ann"]}]
+    assert file(client, FORM, label="⿰木𡗗", remove=True)["structures"] == []

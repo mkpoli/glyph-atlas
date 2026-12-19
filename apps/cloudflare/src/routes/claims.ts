@@ -18,6 +18,7 @@ import { refileRuns } from './runs';
 import { structureId } from '../structureId';
 import { structureCanonMatches, structureOfDescription } from '../structureCanon';
 import { FORM_TEXT_LONGEST, anchoredForm, formText, isSequence, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
+import { normaliseParts } from '../customParts';
 export { structureId };
 
 type Json = Record<string, any>;
@@ -523,6 +524,16 @@ const UNSTRUCTURED = /[〾㇯]/u;
  *  its description. */
 export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
+/** A `custom-ids` row with this label written before the label's canonical structure took over its
+ *  identity: it keeps its id so the claims and folds that name it stay addressable. A canonical row
+ *  that already exists is preferred. */
+export async function legacyStructureByLabel(env: Env, label: string, canonicalId: string | null = null) {
+  if (canonicalId && await env.ATLAS.prepare('SELECT 1 FROM structures WHERE id=?').bind(canonicalId).first()) return null;
+  const labels = [...new Set([label, normaliseParts(label)])];
+  const row = await env.ATLAS.prepare(`SELECT id,label FROM structures WHERE scheme=? AND label IN (${labels.map(() => '?').join(',')}) ORDER BY created_at LIMIT 1`)
+    .bind(CUSTOM_STRUCTURE.scheme, ...labels).first<{ id: string; label: string }>();
+  return row ?? null;
+}
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
  *  parts, compatibility ideographs and curated lossless component folds are normalized, and
  *  approximate/subtracting operators are refused. */
@@ -555,7 +566,10 @@ async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: Exe
     if (read && !structureCanonMatches(read)) tools.fail(503, 'The structures are being loaded.');
     if (read) {
       const structure = await structureOfDescription(label, read);
-      if (structure) return { structure, source: read };
+      if (structure) {
+        const legacy = await legacyStructureByLabel(env, structure.label, structure.id);
+        return legacy ? { structure: legacy, source: CUSTOM_STRUCTURE } : { structure, source: read };
+      }
     }
     return { structure: { id: await structureId(label, CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy), label }, source: CUSTOM_STRUCTURE };
   }

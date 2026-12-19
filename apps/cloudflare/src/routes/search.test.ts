@@ -628,6 +628,21 @@ describe("the IDS editor's structure", () => {
         items: [{ ...one, chars: [label] }],
       });
     }
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿹&X-00047;山', '', '', true)).toEqual({
+      items: [{ id: await structureId('⿹{47}山', 'babelstone-ids', 'structure-v1'), label: '⿹&X-00047;山', chars: ['⿹&X-00047;山'] }],
+    });
+    // A derived label keeps its own structure instead of standing under its layout head.
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰辵禺', '', '', true)).toEqual({
+      items: [{ id: await structureId('⿰辵禺', 'babelstone-ids', 'structure-v1'), label: '⿰辵禺', chars: ['⿰辵禺'] }],
+    });
+    // A custom-ids row written before the canonical identity keeps its id for the label.
+    const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    const at = '2026-12-06T00:00:00Z';
+    atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'custom-ids','1','custom-v1','u',?)")
+      .run(legacy, '⿰木𡗗', at);
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰木𡗗', '', '', true)).toEqual({
+      items: [{ id: legacy, label: '⿰木𡗗', chars: ['⿰木𡗗'] }],
+    });
   });
 
   it('normalises BabelStone numbered parts in sequences, shapes and structure labels to &X-NNNNN;', async () => {

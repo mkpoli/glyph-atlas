@@ -9,7 +9,7 @@ import { characterObject, characterIds, componentMatches, familyCards, familySum
 import { structureCanonMatches, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
 import { compatibility, isSequence, structureKey, written } from '../representation';
-import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, standingOf, structureOrderOf } from './claims';
+import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructureByLabel, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -441,8 +441,9 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
     const found = await derivedStructures(env, ctx, origin, baseNamed, shaped);
     const groups = new Map<string, Group>();
     for (const name of baseNamed) {
-      const structure = found[name];
+      let structure = found[name];
       if (!structure) continue;
+      structure = await legacyStructureByLabel(env, structure.label, structure.id) ?? structure;
       const group = groups.get(structure.id) ?? { id: structure.id, label: normaliseParts(structure.label), chars: [] };
       group.chars.push(name);
       groups.set(structure.id, group);

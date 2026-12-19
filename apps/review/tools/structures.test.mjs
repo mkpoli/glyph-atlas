@@ -9,6 +9,7 @@ const canonicalStructures = new Map([
   ['⿰目墨', { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }],
   ['⿰目⿱黑土', { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }],
   ['⿰目⿱黒土', { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }],
+  ['⿹&X-00047;山', { id: 'st:edf056e3b2c5501c18751ee20e400d0a', label: '⿹&X-00047;山' }],
 ])
 mock.module('../src/lib/layers.js', () => ({
   character: async () => null,
@@ -178,6 +179,7 @@ describe('customStructure', () => {
   it('takes the canonical structure the site derives for every spelling of one IDS', async () => {
     const expected = { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }
     for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) expect(await customStructure(label)).toEqual(expected)
+    expect(await customStructure('⿹{47}山')).toEqual({ id: 'st:edf056e3b2c5501c18751ee20e400d0a', label: '⿹&X-00047;山' })
   })
 
   it('falls back to a custom id when the site derives no structure, stripping variation selectors', async () => {

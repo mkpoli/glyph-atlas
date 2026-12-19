@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from . import han_component_variants, han_components, refs, representation
+from . import custom_parts, han_component_variants, han_components, refs, representation
 from .representation import Representation, described, is_sequence
 
 #: The IDS source the derivation reads, its file date, and the canonicalization policy.
@@ -91,6 +91,25 @@ SPELLINGS = 64
 #: The variation selectors a written description may carry after a component; a structure has no
 #: stroke design, so they are dropped.
 SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+
+
+@cache
+def _babelstone_parts() -> dict[str, str]:
+    """The BabelStone number of each custom part identifier that has one: `&X-00018;` is `{18}`."""
+    found: dict[str, str] = {}
+    for key, part in custom_parts.table().parts.items():
+        for name in part.names:
+            if name.startswith("{") and name.endswith("}") and name[1:-1].isdigit():
+                found[f"&{key};"] = name
+                break
+    return found
+
+
+def _babelstone_parts_in(sequence: str) -> str:
+    """`sequence` with each custom-part identifier the BabelStone descriptions write as a number
+    written that way (⿰&X-00018;卩 is ⿰{18}卩), so the canonical tables read it as one tree."""
+    parts = _babelstone_parts()
+    return re.sub(r"&X-[0-9]{5};", lambda found: parts.get(found.group(), found.group()), sequence)
 
 
 @dataclass(frozen=True)
@@ -495,7 +514,7 @@ def for_ids(sequence: str) -> Structure:
         raise ValueError("Not a well-formed ideographic description sequence.")
     if set(sequence) & (han_component_variants.SKIPPED - {"？"}):
         raise ValueError("An approximate or subtracting description names no structure.")
-    written = from_tree(han_component_variants.parse(SELECTORS.sub("", sequence)))
+    written = from_tree(han_component_variants.parse(_babelstone_parts_in(SELECTORS.sub("", sequence))))
     owners, spellings = _labels()
     if (owner := next(iter(owners.get(written.label, ())), None)) and owner in _joined():
         return for_character(owner) or written

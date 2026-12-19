@@ -354,6 +354,7 @@ try {
   const trayCount = await browser.evaluate(`${trays}.length`)
   await browser.evaluate(`${board}.querySelector('.structure-composer .ids-use').click()`)
   await browser.waitFor(`!${board}.querySelector('.structure-composer')`, 20000)
+  await browser.waitFor(`document.activeElement === ${handle(customLabel)}`, 20000)
   await shoot('structure-equivalent-label', 2)
   assert(await browser.evaluate(`${trays}.length`) === trayCount, 'a regional spelling of a structure label added another tray')
   await shut()

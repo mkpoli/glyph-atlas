@@ -843,6 +843,17 @@ describe('a form filed under a structure', () => {
     expect(db.query('SELECT count(*) AS n FROM structures').get()).toEqual({ n: 1 });
   });
 
+  it('keeps an older custom-ids row with the same label so its claims stay addressable', async () => {
+    const { db, env, tools, form } = await forms();
+    const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    db.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+      + "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')").run(legacy, '⿰木𡗗');
+    const filed = await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', replace: true }, form, 'reader', tools);
+    expect(filed.structures).toEqual([{ structure: legacy, label: '⿰木𡗗', by: ['reader'] }]);
+    expect((await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', remove: true }, form, 'reader', tools)).structures)
+      .toEqual([]);
+  });
+
   it('is written through the claim route', async () => {
     const { env, form, post, beside } = await forms();
     const answer = await post(`/atlas/forms/${form}/structure`, { id: crypto.randomUUID(), char: '峰' }) as any;
