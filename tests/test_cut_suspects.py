@@ -34,6 +34,11 @@ def test_geometry_reads_overlap_and_size_against_the_page():
     found = cs.geometry(entries)
     assert set(found) == {1, 2, 3, 4}
     assert found[4]["overlap"] > 0.2 and found[4]["w"] > found[1]["w"] and found[4]["near"] < 1
+    shifted = cs.geometry([{"slot": 1, "box": {"x": 50, "y": 0, "w": 40, "h": 30}},
+                           {"slot": 2, "box": {"x": 50, "y": 40, "w": 40, "h": 30}},
+                           {"slot": 3, "box": {"x": 50, "y": 80, "w": 40, "h": 30}},
+                           {"slot": 4, "box": {"x": 200, "y": 80, "w": 40, "h": 30}}])
+    assert shifted[4]["dx"] > 1 and shifted[4]["near"] != 1
     assert cs.geometry(entries[:2]) == {}
 
 
@@ -41,11 +46,14 @@ def test_the_model_marks_the_score_that_keeps_its_recall():
     rows = [({"a": 0.0, "b": 0.0}, False)] * 20 + [({"a": 3.0, "b": 2.0}, True)] * 10
     model = cs.fit(rows, ["a", "b"])
     assert model["report"]["auc"] == 1.0 and model["report"]["n"] == 30 and model["report"]["bad"] == 10
-    assert model["report"]["precision"] == 1.0
+    assert model["report"]["precision"] == 1.0 and model["report"]["recall"] >= 0.9
     assert cs.probability(model, {"a": 3.0, "b": 2.0}) > cs.probability(model, {"a": 0.0, "b": 0.0})
     assert 0 <= model["mark"] <= 1
     with pytest.raises(ValueError):
         cs.fit([({"a": 0.0}, False)] * 5, ["a"])
+    # Five bad cuts: linear interpolation would put the mark between the two lowest and keep 4 of 5.
+    small = [({"a": float(n)}, False) for n in range(20)] + [({"a": 20.0 + n}, True) for n in range(5)]
+    assert cs.fit(small, ["a"])["report"]["recall"] >= 0.9
 
 
 def page_database(root: Path):
@@ -57,7 +65,8 @@ def page_database(root: Path):
         CREATE TABLE crops(id INTEGER PRIMARY KEY, kind INTEGER, book INTEGER, char INTEGER, state INTEGER,
                            quiz INTEGER, cut INTEGER, revision INTEGER DEFAULT 0);
         CREATE TABLE codes(field TEXT, code INTEGER, key TEXT, PRIMARY KEY(field, code));
-        CREATE TABLE events(id INTEGER PRIMARY KEY, crop INTEGER, revision INTEGER, issue INTEGER);
+        CREATE TABLE events(id INTEGER PRIMARY KEY, crop INTEGER, revision INTEGER, issue INTEGER,
+                            kept_issue INTEGER);
         INSERT INTO books VALUES(1, 'bk:1', 'book one');
         INSERT INTO graphemes VALUES(1, 'あ');
         INSERT INTO codes VALUES('issue', 2, 'crop');
@@ -79,7 +88,8 @@ def page_database(root: Path):
             mirror.execute("INSERT INTO ids(id, text) VALUES(?, ?)", (cid, f"ex:{cid}"))
         if number >= 5:
             cid = (pid << 24)
-            atlas.execute("INSERT INTO events(crop, revision, issue) VALUES(?, 1, 2)", (cid,))
+            atlas.execute("INSERT INTO events(crop, revision, issue, kept_issue) VALUES(?, 1, ?, ?)",
+                          (cid, 0 if number == 5 else 2, 2 if number == 5 else None))
         body = {"page": {"width": 200, "height": 200}, "crops": entries}
         (pages / f"{pid}-0.json.gz").write_bytes(gzip.compress(json.dumps(body).encode()))
     atlas.commit()

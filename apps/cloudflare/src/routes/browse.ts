@@ -486,8 +486,13 @@ export type Range = { from: string; values: (number | string)[] };
  *  text: those marked suspect or the rest (`marked`), those marked agreed or the rest (`agreed`); `null`
  *  leaves a mark unasked. */
 export type Doubt = { marked: boolean | null; agreed: boolean | null; texts: ReadonlyMap<number, string> };
+// Whether a suspect mark is held on the crop as it shows now, as `suspectOf` holds it: a pending redrawn
+// box hides a form or cut doubt, and hides another mark whose box is not the redrawn box.
+const markHeld = (s: string, c: string) => `NOT EXISTS (SELECT 1 FROM reviews r WHERE r.crop=${c} AND r.x IS NOT NULL AND (${s}.basis IN ('form','cut') OR ${s}.box IS NULL
+  OR abs(r.x - coalesce(json_extract(${s}.box,'$.x'),1e30)) >= 1e-6 OR abs(r.y - coalesce(json_extract(${s}.box,'$.y'),1e30)) >= 1e-6
+  OR abs(r.w - coalesce(json_extract(${s}.box,'$.w'),1e30)) >= 1e-6 OR abs(r.h - coalesce(json_extract(${s}.box,'$.h'),1e30)) >= 1e-6))`;
 const markSql = (table: 'suspects' | 'agreed', held: boolean | null) => held === null ? ''
-  : ` AND ${held ? '' : 'NOT '}EXISTS (SELECT 1 FROM ${table} s WHERE s.crop=crops.id AND s.label=?)`;
+  : ` AND ${held ? '' : 'NOT '}EXISTS (SELECT 1 FROM ${table} s WHERE s.crop=crops.id AND s.label=?${table === 'suspects' ? ` AND ${markHeld('s', 'crops.id')}` : ''})`;
 export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities: number[], tier = false, glyphs = false, doubt: Doubt | null = null): Range[] {
   const styleIndices = filterStyleIndices(f);
   if (f.chars !== null) {
@@ -1256,7 +1261,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
 // kind and style group. The marks number some tens of thousands and change with a publication's load, so
 // the edge keeps one count an hour of a publication; a round reads its own crops from D1.
 export const doubtedQuery = () => `SELECT c.char,coalesce(c.production,-1) AS production,c.kind,(${STYLE_GROUP_EXPR}) AS sg,count(*) AS n FROM suspects s CROSS JOIN crops c ON c.id=s.crop
-  CROSS JOIN graphemes g ON g.id=c.char WHERE c.kind<2 AND c.state=0 AND c.quiz=1 AND g.text=s.label GROUP BY 1,2,3,4`;
+  CROSS JOIN graphemes g ON g.id=c.char WHERE c.kind<2 AND c.state=0 AND c.quiz=1 AND g.text=s.label AND ${markHeld('s', 'c.id')} GROUP BY 1,2,3,4`;
 type Doubted = { char: number; production: number; kind: number; sg: number; n: number };
 async function doubtedCounts(env: Env, ctx: ExecutionContext, origin: string): Promise<Doubted[]> {
   const key = new Request(`${origin}/atlas/doubted?s=2&v=${encodeURIComponent((await currentPointer(env)).pub)}&h=${Math.floor(Date.now() / 3_600_000)}`);

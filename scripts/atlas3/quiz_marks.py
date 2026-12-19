@@ -231,6 +231,13 @@ def main():
         sys.exit("the local copy has no agreed table; apply migrations-atlas/0022_agreed.sql to it and to glyph-atlas-v3 first")
     if (args.suspects or args.forms or args.cuts) and "basis" not in {r[1] for r in atlas.execute("PRAGMA table_info(suspects)")}:
         sys.exit("the local copy's suspects have no basis; apply migrations-atlas/0023_suspect_basis.sql to it and to glyph-atlas-v3 first")
+    if args.cuts:
+        trigger = "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='suspects_cut'"
+        here = atlas.execute(trigger).fetchone()
+        there = query("glyph-atlas-v3", trigger)
+        held = [here[0] if here else None, there[0].get("sql") if there else None]
+        if not all(sql and "'cut'" in sql for sql in held):
+            sys.exit("suspects_cut does not drop cut doubts; apply migrations-atlas/0052_suspect_cut.sql to glyph-atlas-v3 and the local copy first")
     catch_up(atlas, keep=args.send)
     ids = dict(mirror.execute("SELECT text, id FROM ids"))
     left, wanted = {}, {}

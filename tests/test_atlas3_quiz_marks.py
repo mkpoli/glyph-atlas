@@ -276,3 +276,30 @@ def test_a_malformed_cut_mark_is_refused(layout, monkeypatch, tmp_path, mark):  
     path.write_text(json.dumps({"suspects": {"ex:a1": mark}}))
     with pytest.raises(SystemExit, match="ex:a1"):
         quiz(remote, monkeypatch, "--cuts", path)
+
+
+def test_cut_marks_need_the_trigger_that_drops_them_on_a_recut(layout, monkeypatch, tmp_path):  # noqa: F811
+    _root, _publish, remote = layout
+    path = tmp_path / "cuts.json"
+    path.write_text(json.dumps({"suspects": {"ex:a1": {"p": 0.5, "reads_as": None, "label": "あ", "box": BOX, "cut": 0}}}))
+    remote.dbs["glyph-atlas-v3"].execute("DROP TRIGGER suspects_cut")
+    with pytest.raises(SystemExit, match="0052_suspect_cut"):
+        quiz(remote, monkeypatch, "--cuts", path)
+
+
+def test_a_form_doubt_holds_its_crop_against_the_cut_doubt(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, _publish, remote = layout
+    crop = ids(root)
+    db = remote.dbs["glyph-atlas-v3"]
+    forms = tmp_path / "agreed-marks.json"
+    forms.write_text(json.dumps({"agreed": {}, "flagged": {"ex:a1": {"label": "あ", "form": "𛀂", "cut": 0}}}))
+    quiz(remote, monkeypatch, "--forms", forms, "--send")
+    cuts = tmp_path / "cuts.json"
+    cuts.write_text(json.dumps({"suspects": {
+        "ex:a1": {"p": 0.7, "reads_as": None, "label": "あ", "box": BOX, "cut": 0},
+        "ex:b1": {"p": 0.8, "reads_as": None, "label": "う", "box": BOX, "cut": 0}}}))
+    quiz(remote, monkeypatch, "--cuts", cuts, "--send")
+    rows = db.execute("SELECT crop, p, reads_as, label, box, basis FROM suspects ORDER BY crop").fetchall()
+    assert rows == sorted([(crop["ex:a1"], 0.0, "𛀂", "あ", None, "form"),
+                           (crop["ex:b1"], 0.8, None, "う", json.dumps(BOX, sort_keys=True), "cut")])
+    assert "1 cuts on crops another doubt holds it, left out" in (root / "out" / "quiz-marks-report.txt").read_text()

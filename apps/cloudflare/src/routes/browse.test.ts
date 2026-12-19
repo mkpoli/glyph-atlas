@@ -941,10 +941,17 @@ describe('the browse page', () => {
       .run(crop(a, 0), JSON.stringify(box));
     const held = (await get(env, '/atlas?character=は&limit=10')).items.find((i: any) => i.id === publicId(crop(a, 0)));
     expect(held.suspect).toEqual({ p: 0.8, reads_as: null, basis: 'cut' });
+    const round = async () => (await get(env, '/atlas?purpose=review&grapheme=U%2B306F&state=pending&suspects=only&production=all&limit=20')).items;
+    expect((await round()).some((i: any) => i.id === publicId(crop(a, 0)))).toBe(true);
     db.exec(`INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${crop(a, 0)},1,0,1,0,2,2,3,3)`);
     const redrawn = (await get(env, '/atlas?character=は&limit=10')).items.find((i: any) => i.id === publicId(crop(a, 0)));
     expect(redrawn.suspect).toBeNull();
     expect(redrawn.box_pending).toBe(true);
+    // A redrawn box leaves the suspect-only round and its count while the mark cannot show.
+    expect((await round()).some((i: any) => i.id === publicId(crop(a, 0)))).toBe(false);
+    edge.clear(); // the edge keeps the hour's doubted count; a publication is what clears it
+    const summary = await get(env, '/atlas?purpose=review&limit=0&state=pending&suspects=only&production=all');
+    expect(summary.categories.reduce((n: number, c: any) => n + c.pending, 0)).toBe(0);
     // A cut again drops the mark at the table, as a form doubt is dropped.
     db.exec(`DELETE FROM reviews; UPDATE crops SET cut=1 WHERE id=${crop(a, 0)}`);
     expect(db.query("SELECT count(*) AS n FROM suspects WHERE crop=?").get(crop(a, 0))).toEqual({ n: 0 });

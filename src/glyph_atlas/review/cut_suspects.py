@@ -111,7 +111,15 @@ def geometry(entries: Sequence[dict]) -> dict[int, dict]:
                 overlap = max(overlap, ix * iy / min(b["w"] * b["h"], o["w"] * o["h"]))
             if ix > 0.5 * min(b["w"], o["w"]) or abs((o["x"] + o["w"] / 2) - cx) < 0.5 * mw:
                 column.append(o)
-        if len(column) >= 2:
+        if len(column) < 2:
+            # A box far off any column has no mates of its own; judge it against the column nearest
+            # across the page, so its offset shows instead of reading as a box centred in nothing.
+            others = [(other, o) for other, o in boxes if other != slot]
+            if others:
+                nearest = min(others, key=lambda pair: abs((pair[1]["x"] + pair[1]["w"] / 2) - cx))[1]
+                ncx = nearest["x"] + nearest["w"] / 2
+                column = [o for other, o in boxes if other != slot and abs((o["x"] + o["w"] / 2) - ncx) < 0.5 * mw]
+        if column:
             ccx = float(np.median([o["x"] + o["w"] / 2 for o in column]))
             cw = float(np.median([o["w"] for o in column]))
             dx = abs(cx - ccx) / cw
@@ -217,7 +225,8 @@ def labels(atlas: sqlite3.Connection, books: Sequence[int]) -> dict[int, bool]:
     out = {cid: False for (cid,) in atlas.execute(
         f"SELECT id FROM crops WHERE kind=0 AND state=1 AND book IN ({marks})")}
     for cid, issue in atlas.execute(
-            f"""SELECT c.id, (SELECT e.issue FROM events e WHERE e.crop=c.id ORDER BY e.revision DESC, e.id DESC LIMIT 1)
+            f"""SELECT c.id, (SELECT coalesce(e.kept_issue, e.issue) FROM events e WHERE e.crop=c.id
+                              ORDER BY e.revision DESC, e.id DESC LIMIT 1)
                 FROM crops c WHERE c.kind=0 AND c.state=2 AND c.book IN ({marks})"""):
         if crop_issue is not None and issue == crop_issue:
             out[cid] = True
@@ -300,11 +309,12 @@ def fit(rows: Sequence[tuple[dict, bool]], keys: Sequence[str], recall: float = 
         train = fold != f
         beta, intercept = _fit(Z[train], y[train])
         prob[~train] = sigmoid(Z[~train] @ beta + intercept)
-    mark = float(np.quantile(prob[y == 1], 1 - recall))
+    mark = float(np.quantile(prob[y == 1], 1 - recall, method="lower"))
     beta, intercept = _fit(Z, y)
     marked = prob >= mark
     report = {"n": n, "bad": bad, "auc": round(roc_auc(y, prob), 3),
-              "marked": round(float(marked.mean()), 3), "precision": round(float(y[marked].mean()), 3)}
+              "recall": round(float(marked[y == 1].mean()), 3), "marked": round(float(marked.mean()), 3),
+              "precision": round(float(y[marked].mean()), 3)}
     return {"features": list(keys), "mean": mean.tolist(), "scale": scale.tolist(), "coef": beta.tolist(),
             "intercept": intercept, "mark": mark, "report": report}
 
