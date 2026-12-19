@@ -19,7 +19,7 @@
   import { decomposable, lookupChar, pickOwnIds, unencoded } from '../lib/decompose.js'
   import { cachedFigureSansDrawing, figureInfo, isVariantSequence, resolveFigureSansDrawing } from '../lib/figures.js'
   import { formCrops } from '../lib/forms.js'
-  import { getFontSource } from '../lib/fontSource.js'
+  import { getFontSource, onFontSourceChange } from '../lib/fontSource.js'
   import { drawnHeads } from '../lib/grassHeads.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { ids as readIds } from '../lib/layers.js'
@@ -46,7 +46,18 @@
   )
   // A character's own sequence is written with the grass heads its glyph draws in the site's face
   // (`grassHeads.js`); a reader's own fonts are not described.
-  const face = typeof document === 'undefined' || getFontSource() !== 'web' ? '' : document.documentElement.dataset.typeface === 'serif' ? 'serif' : 'sans'
+  let fontSource = $state(getFontSource())
+  let typeface = $state(typeof document === 'undefined' || document.documentElement.dataset.typeface !== 'serif' ? 'sans' : 'serif')
+  $effect(() => onFontSourceChange(next => { fontSource = next }))
+  $effect(() => {
+    const root = document.documentElement
+    const read = () => { typeface = root.dataset.typeface === 'serif' ? 'serif' : 'sans' }
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-typeface'] })
+    return () => observer.disconnect()
+  })
+  const face = $derived(fontSource === 'web' ? typeface : '')
   const written = $derived(char && !figure && rawText ? drawnHeads(char, rawText, face) : rawText)
   const shown = $derived(written ? (/[{&#]/.test(written) ? normaliseParts(written) : written) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
