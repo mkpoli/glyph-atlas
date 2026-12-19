@@ -8984,6 +8984,8 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
     assert "search several library holdings" in fish_bot.PERSONA_CORE
     assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
+    assert "community submission `note` is not shown" in fish_bot.PERSONA_PROMPT
+    assert "a work's `desc` introduces the work itself" in fish_bot.PERSONA_PROMPT
     assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
     assert "NO copyright or license gate" in fish_bot.PERSONA_CORE
 
