@@ -6,9 +6,12 @@ import csv
 from pathlib import Path
 
 import numpy as np
+import yaml
 from PIL import Image
 
 from glyph_atlas import tables
+from glyph_atlas.corpus.index import UNIT_CORPORA
+from glyph_atlas.corpus.sources import ID_FAMILIES, KNOWN, UNIT_ID_PREFIXES
 from glyph_atlas.importers.ancientdoc import (
     align_boxes_to_ocr,
     import_ancientdoc,
@@ -269,3 +272,18 @@ def test_align_boxes_to_ocr_takes_an_earlier_placement_one_reader_confirms() -> 
 def test_reading_order_keeps_a_slanting_column_in_order() -> None:
     boxes = [Box(x=100 + 4 * i, y=50 * i, w=40, h=40) for i in range(6)]
     assert reading_order(boxes) == [0, 1, 2, 3, 4, 5]
+
+
+def test_ancientdoc_categories_are_wired() -> None:
+    sources = sorted(Path("data/sources").glob("ancientdoc-*.yaml"))
+    assert len(sources) == 14
+    known = {entry["name"] for entry in KNOWN}
+    for path in sources:
+        source = yaml.safe_load(path.read_text(encoding="utf-8"))
+        source_id = source["id"]
+        assert source_id in known
+        assert source_id in ID_FAMILIES
+        assert source_id in UNIT_CORPORA
+        assert UNIT_ID_PREFIXES[source["prefix"] + ":"] == source_id
+        assert source["category"]
+        assert source["works"]

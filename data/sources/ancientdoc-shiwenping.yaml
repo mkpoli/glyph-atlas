@@ -1,0 +1,104 @@
+id: ancientdoc-shiwenping
+corpus: ancientdoc-shiwenping
+prefix: ad-swp
+name: AncientDoc古籍語料・詩文評類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 诗文评类
+genre:
+  - literature
+  - criticism
+works:
+  六一詩話:
+    short_id: liuyishihua
+    title: 六一詩話（AncientDoc 哈佛藏刻本）
+    work: 六一詩話
+  唐詩品彙一:
+    short_id: tangshipinhuiyi
+    title: 唐詩品彙一（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙一
+  唐詩品彙七:
+    short_id: tangshipinhuiqi
+    title: 唐詩品彙七（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙七
+  唐詩品彙三:
+    short_id: tangshipinhuisan
+    title: 唐詩品彙三（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙三
+  唐詩品彙二:
+    short_id: tangshipinhuier
+    title: 唐詩品彙二（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙二
+  唐詩品彙五:
+    short_id: tangshipinhuiwu
+    title: 唐詩品彙五（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙五
+  唐詩品彙八:
+    short_id: tangshipinhuiba
+    title: 唐詩品彙八（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙八
+  唐詩品彙六:
+    short_id: tangshipinhuiliu
+    title: 唐詩品彙六（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙六
+  唐詩品彙四:
+    short_id: tangshipinhuisi
+    title: 唐詩品彙四（AncientDoc 哈佛藏刻本）
+    work: 唐詩品彙四
+  隨園詩話一:
+    short_id: suiyuanshihuayi
+    title: 隨園詩話一（AncientDoc 哈佛藏刻本）
+    work: 隨園詩話一
+  隨園詩話三:
+    short_id: suiyuanshihuasan
+    title: 隨園詩話三（AncientDoc 哈佛藏刻本）
+    work: 隨園詩話三
+  隨園詩話二:
+    short_id: suiyuanshihuaer
+    title: 隨園詩話二（AncientDoc 哈佛藏刻本）
+    work: 隨園詩話二
+  隨園詩話五:
+    short_id: suiyuanshihuawu
+    title: 隨園詩話五（AncientDoc 哈佛藏刻本）
+    work: 隨園詩話五
+  隨園詩話四:
+    short_id: suiyuanshihuasi
+    title: 隨園詩話四（AncientDoc 哈佛藏刻本）
+    work: 隨園詩話四
+  韻語陽秋:
+    short_id: yunyuyangqiu
+    title: 韻語陽秋（AncientDoc 哈佛藏刻本）
+    work: 韻語陽秋
+  名家詩法彙編:
+    short_id: mingjiashifahuibian
+    title: 名家詩法彙編（AncientDoc 哈佛藏刻本）
+    work: 名家詩法彙編
+  文心雕龍:
+    short_id: wenxindiaolong
+    title: 文心雕龍（AncientDoc 哈佛藏刻本）
+    work: 文心雕龍
+  詩學權輿:
+    short_id: shixuequanyu
+    title: 詩學權輿（AncientDoc 哈佛藏刻本）
+    work: 詩學權輿
+  詩譚:
+    short_id: shitan
+    title: 詩譚（AncientDoc 哈佛藏刻本）
+    work: 詩譚
+  増修詩話總龜:
+    short_id: zengxiushihuazonggui
+    title: 増修詩話總龜（AncientDoc 哈佛藏刻本）
+    work: 増修詩話總龜
+notes:
+  - "Category 诗文评类 (211 pages across 20 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."
