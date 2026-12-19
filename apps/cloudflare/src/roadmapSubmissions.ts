@@ -24,6 +24,8 @@ export const ROADMAP_STAGES = [
   'technical',
   'classics',
   'histories',
+  'annals',
+  'otherHistories',
   'geography',
   'gazetteers',
   'institutions',

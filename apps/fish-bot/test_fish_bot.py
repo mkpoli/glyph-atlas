@@ -8942,6 +8942,7 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     # 1. Gemini (big sister) uses ✨, DeepSeek (little sister) uses 🐳, and strict Roadmap discipline + issue templates are present.
     assert "✨" in fish_bot.PERSONA_CORE and "🐳" in fish_bot.PERSONA_CORE
     assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
+    assert "search several library holdings" in fish_bot.PERSONA_CORE
     assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
     assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
     assert "NO copyright or license gate" in fish_bot.PERSONA_CORE

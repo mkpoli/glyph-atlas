@@ -5,7 +5,7 @@
  * (`count` / `total`), without requiring backend schema changes:
  * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
  *   `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`,
- *   `classics`, `histories`, `geography`, `gazetteers`, `institutions`) plus `other` for uncategorized books.
+ *   `classics`, `histories`, `annals`, `otherHistories`, `geography`, `gazetteers`, `institutions`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
  * - Mid-title `（…）` followed by a volume label splits directly (e.g. `類聚名義抄（観智院本）仏上`).
  * - Volumes sharing a document key prefix (e.g. `guangyun-jusong:1..5`) merge under one VERSION
@@ -605,7 +605,9 @@ const GENRE_TAG_MAP = new Map([
   ['mathematics', 'mathematics'], ['engineering', 'engineering'], ['crafts', 'engineering'],
   ['technical', 'technical'], ['science', 'technical'],
   ['classics', 'classics'], ['classic', 'classics'], ['jing', 'classics'],
-  ['histories', 'histories'], ['history', 'histories'],
+  ['histories', 'histories'], ['history', 'histories'], ['zhengshi', 'histories'],
+  ['annals', 'annals'], ['chronicle', 'annals'], ['chronicles', 'annals'],
+  ['otherhistories', 'otherHistories'], ['other-histories', 'otherHistories'],
   ['geography', 'geography'], ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'],
   ['institutions', 'institutions'],
 ])
@@ -613,7 +615,7 @@ const GENRE_TAG_MAP = new Map([
 /**
  * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
  * `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`, `classics`,
- * `histories`, `geography`, `gazetteers`, `institutions`, or `other`).
+ * `histories`, `annals`, `otherHistories`, `geography`, `gazetteers`, `institutions`, or `other`).
  */
 export function classifyBookGenre(bookNode) {
   // 1. Exact or prefix match against roadmap `edition.source` keys.

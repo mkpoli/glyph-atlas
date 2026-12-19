@@ -20,10 +20,11 @@ describe('an error', () => {
     expect(errorCase({ status: 404, routeId: '/[lang=locale]/forms/[[family]]' })).toBe('forms')
     expect(errorCase({ status: 503, code: 'busy' })).toBe('busy')
     expect(errorCase({ status: 500 })).toBe('server')
-    expect(errorCase({ status: 500, message: 'TypeError: Failed to fetch' })).toBe('offline')
-    expect(errorCase({ status: 500, message: 'Importing a module script failed.' })).toBe('offline')
-    expect(errorCase({ status: 500, message: 'error loading dynamically imported module: /_app/immutable/nodes/5.abc.js' })).toBe('offline')
+    expect(errorCase({ status: 500, message: 'TypeError: Failed to fetch' })).toBe('load')
+    expect(errorCase({ status: 500, message: 'Importing a module script failed.' })).toBe('load')
+    expect(errorCase({ status: 500, message: 'error loading dynamically imported module: /_app/immutable/nodes/5.abc.js' })).toBe('load')
     expect(errorCase({ status: 404, online: false })).toBe('offline')
+    expect(errorCase({ status: 500, message: 'TypeError: Failed to fetch', online: false })).toBe('offline')
     expect(errorCase({ status: 403 })).toBe('other')
   })
 
@@ -47,7 +48,7 @@ describe('client handleError policy', () => {
     return { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)) }
   }
 
-  it('preserves network error messages so errorCase classifies them as offline', () => {
+  it('preserves network error messages so errorCase classifies them as a failed load', () => {
     const out = handleClientError({
       error: new TypeError('Failed to fetch'),
       url: 'https://glyphatlas.org/zh-Hant/review',
@@ -56,7 +57,7 @@ describe('client handleError policy', () => {
       ref: 'c-12345678',
     })
     expect(out).toEqual({ message: 'Failed to fetch', ref: 'c-12345678', source: 'client', reason: 'network', build: '1797507716146' })
-    expect(errorCase({ status: 500, message: out.message })).toBe('offline')
+    expect(errorCase({ status: 500, message: out.message })).toBe('load')
   })
 
   it('reloads once per (build, url) on stale chunks and recovers again after a later deploy', () => {
@@ -70,8 +71,8 @@ describe('client handleError policy', () => {
     expect(reloaded).toEqual([url, url])
     expect(first.reason).toBe('chunk')
     expect(nextDeploy.build).toBe('b2')
-    expect(errorCase({ status: 500, message: first.message })).toBe('offline')
-    expect(errorCase({ status: 500, message: second.message })).toBe('offline')
+    expect(errorCase({ status: 500, message: first.message })).toBe('load')
+    expect(errorCase({ status: 500, message: second.message })).toBe('load')
   })
 
   it('reloads once when an outdated client build hits a non-chunk error', () => {
