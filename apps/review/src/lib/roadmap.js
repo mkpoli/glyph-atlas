@@ -1112,6 +1112,20 @@ export const STAGES = [
       { edition: '元刻本（一冊，中華再造善本影印，ZHSY000600）', holder: ZHSY, href: commons('ZHSY000600 宋提刑洗冤集錄 一冊 宋宋慈撰 元刻本.pdf'), volumes: '1冊', pageCount: 45, status: 'planned' }] },
     { title: '太平聖惠方', by: '王懷隱等', volumes: '100卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '北宋王懷隱等奉敕編修，一百卷，大型方書。', editions: [
       { edition: '烏絲欄抄本（一百卷，六冊，NCL-06139）', holder: NCL, href: commons('NCL-06139 1 太平聖惠方.pdf'), aliases: [commons('NCL-06139 2 太平聖惠方.pdf'), commons('NCL-06139 3 太平聖惠方.pdf'), commons('NCL-06139 4 太平聖惠方.pdf'), commons('NCL-06139 5 太平聖惠方.pdf'), commons('NCL-06139 6 太平聖惠方.pdf')], volumes: '6冊', pageCount: 5209, status: 'planned' }] },
+    { title: '聖濟總錄', by: '宋徽宗敕編', volumes: '200卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '北宋政和年間宋徽宗敕編，二百卷，大型方書。', editions: [
+      { edition: '明烏絲欄鈔本（NCL-05925）', holder: NCL, href: commons('NCL-05925 01 聖濟總錄.pdf'), aliases: [...Array.from({ length: 9 }, (_, i) => commons(`NCL-05925 ${String(i + 2).padStart(2, '0')} 聖濟總錄.pdf`))], pageCount: 442, status: 'planned' },
+      { edition: '1962年人民衛生出版社排印本（SSID-12688171）', holder: '', href: commons('SSID-12688171 聖濟總錄.pdf'), pageCount: 149, status: 'planned' }] },
+    { title: '普濟方', by: '朱橚等', volumes: '426卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '明周定王朱橚等編，四百二十六卷，收《四庫全書》子部醫家類。', editions: [
+      { edition: '《四庫全書》本（CADAL 分冊，九十二冊）', holder: '浙江大學圖書館', href: commons('CADAL06041508 普濟方·卷一~卷二.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:普濟方' }], volumes: '92冊', pageCount: 14561, status: 'planned' }] },
+    { title: '醫宗金鑑', by: '吳謙等', volumes: '90卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '清乾隆四年（1739）吳謙等奉敕編，九十卷。', editions: [
+      { edition: '《四庫全書》本（CADAL 分冊，五十九冊）', holder: '浙江大學圖書館', href: commons('CADAL06067015 御纂醫宗金鑑·卷一.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:御纂醫宗金鑑' }], volumes: '59冊', pageCount: 9098, status: 'planned' },
+      { edition: '御纂醫宗金鑑首卷（SSID-12151722）', holder: '', href: commons('SSID-12151722 御纂醫宗金鑑首卷.pdf'), pageCount: 98, status: 'planned' }] },
+    { title: '針灸甲乙經', by: '皇甫謐', volumes: '12卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '魏晉皇甫謐輯，十二卷，針灸專書。', editions: [
+      { edition: '清光緒十年（1884）陸潤庠抄本（四冊，善本書號11702）', holder: NLC, href: commons('NLC892-411999020537-87577 針灸甲乙經 第1冊.pdf'), aliases: [commons('NLC892-411999020537-87578 針灸甲乙經 第2冊.pdf'), commons('NLC892-411999020537-87614 針灸甲乙經 第3冊.pdf'), commons('NLC892-411999020537-87615 針灸甲乙經 第4冊.pdf')], volumes: '4冊', pageCount: 348, brief: '陸潤庠校；十行二十字，黑格，白口，四周雙邊，雙魚尾。', status: 'planned' }] },
+    { title: '針灸大成', by: '楊繼洲', volumes: '10卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '明楊繼洲撰，十卷，針灸專書。', editions: [
+      { edition: '明萬曆二十九年（1601）刊本（九冊，CADAL02093067–02093075）', holder: '北京大學圖書館', href: commons('CADAL02093067 針灸大成（一）.djvu'), aliases: [commons('CADAL02093068 針灸大成（二）.djvu'), commons('CADAL02093069 針灸大成（三）.djvu'), commons('CADAL02093070 針灸大成（四）.djvu'), commons('CADAL02093071 針灸大成（五）.djvu'), commons('CADAL02093072 針灸大成（六）.djvu'), commons('CADAL02093073 針灸大成（七）.djvu'), commons('CADAL02093074 針灸大成（八）.djvu'), commons('CADAL02093075 針灸大成（九）.djvu')], volumes: '9冊', pageCount: 1308, status: 'planned' }] },
+    { title: '遵生八牋', by: '高濂', volumes: '19卷', credit: '千千结', sources: ['#2908 (千千结, 2026-12-20)'], desc: '明高濂撰，十九卷，養生雜著。', editions: [
+      { edition: '《四庫全書》本（CADAL 分冊，十六冊）', holder: '浙江大學圖書館', href: commons('CADAL06063330 遵生八牋·卷一.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:遵生八牋' }], volumes: '16冊', pageCount: 2309, status: 'planned' }] },
   ] },
   { key: 'agriculture', works: [
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
