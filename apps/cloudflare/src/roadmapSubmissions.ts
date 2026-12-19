@@ -19,7 +19,9 @@ export const ROADMAP_STAGES = [
   'technical',
   'classics',
   'histories',
+  'geography',
   'gazetteers',
+  'institutions',
 ] as const;
 
 /** Known contributor handles on the static Roadmap linked to their Glyph Atlas account IDs. */
