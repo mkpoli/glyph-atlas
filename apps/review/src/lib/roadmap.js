@@ -1255,6 +1255,27 @@ export const STAGES = [
       { edition: '明洪武時期內府刊本（續編・三編各一卷，有鈔補）', holder: '', credit: 'Syzygy', brief: '明代京式本（內府刊本）代表樣本。', sources: ['#2034 (Syzygy)'], status: 'planned' }] },
   ] },
   { key: 'geography', works: [
+    { title: '法顯傳', by: '法顯', volumes: '1卷', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '東晉法顯撰，記自長安經西域至天竺、由師子國泛海東歸的行程，又稱《佛國記》《高僧法顯傳》。', editions: [
+      { edition: '《學津討原》本（清嘉慶照曠閣刊本，子100-0001）', holder: NAJ, href: naj(1087635), brief: '紅葉山文庫舊藏；學津討原全三百冊。', status: 'planned' },
+      { edition: '《學津討原》本（清嘉慶中照曠閣刊，清光山西嚴寺藏）', holder: '清光山西嚴寺', href: 'https://kokusho.nijl.ac.jp/biblio/100354755/1?ln=ja', iiif: 'https://kokusho.nijl.ac.jp/biblio/100354755/manifest', brief: '國書データベース著錄。', status: 'planned' },
+      { edition: '《四庫全書》本（佛國記一卷）', holder: '', href: commons('CADAL06044621 佛國記.djvu'), pageCount: 92, brief: '四庫全書史部地理類。', status: 'planned' }] },
+
+    { title: '洛陽伽藍記', by: '楊衒之', volumes: '5卷', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '北魏楊衒之撰，五卷，以洛陽佛寺為綱記寺院興廢、園林人物與朝野掌故。', editions: [
+      { edition: '明末毛氏汲古閣《津逮秘書》本（四卷）', holder: HYL, href: commons('Harvard drs 28523628 洛陽伽藍記.pdf'), volumes: '4卷', pageCount: 106, brief: '哈佛燕京圖書館藏。', status: 'planned' },
+      { edition: '清王謨刊《漢魏叢書》本（五卷，二冊，NCL-03839）', holder: NCL, href: commons('NCL-03839 洛陽伽藍記.pdf'), volumes: '2冊', pageCount: 96, brief: '葉德輝舊藏，朱筆點校。', status: 'planned' },
+      { edition: '明如隱堂刻本（二冊）', holder: NLC, href: commons('SSID-12473323 明如隱堂本洛陽伽藍記 上.pdf'), aliases: [commons('SSID-12473324 明如隱堂本洛陽伽藍記 下.pdf')], volumes: '2冊', pageCount: 211, status: 'planned' }] },
+
+    { title: '元和郡縣圖志', by: '李吉甫', volumes: '40卷（缺6卷）', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '唐李吉甫撰，四十卷（今缺六卷），現存最早且較完整的地理總志，圖已佚。', editions: [
+      { edition: '《岱南閣叢書》本（清嘉慶刊本，十二冊，史119-0001）', holder: NAJ, href: naj(1067497), volumes: '12冊', brief: '孫星衍校；闕卷逸文一卷附元和郡縣補志。', status: 'planned' },
+      { edition: '清范品金手鈔本（存三十四卷，十冊，索書號210.1 03177）', holder: NCL, href: commons('NCL-03177 元和郡縣圖志.pdf'), volumes: '10冊', pageCount: 808, brief: '原缺卷十九、二十、二十三至二十六。', status: 'planned' },
+      { edition: '木板本（中國，1880，四十卷八冊，附補志九卷八冊）', holder: NLK, href: commons('CNTS-00047969594 1 元和郡縣圖志.pdf'), aliases: [commons('CNTS-00047969594 2 元和郡縣圖志.pdf'), commons('CNTS-00047969594 3 元和郡縣圖志.pdf'), commons('CNTS-00047969594 4 元和郡縣圖志.pdf'), commons('CNTS-00047969594 5 元和郡縣圖志.pdf'), commons('CNTS-00047969594 6 元和郡縣圖志.pdf'), commons('CNTS-00047969594 7 元和郡縣圖志.pdf'), commons('CNTS-00047969594 8 元和郡縣圖志.pdf')], volumes: '8冊', pageCount: 1565, brief: '韓國國立中央圖書館藏。', status: 'planned' }] },
+
+    { title: '大唐西域記', by: '玄奘述、辯機筆受', volumes: '12卷', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '唐玄奘述、辯機筆受，十二卷，記玄奘西行親歷及傳聞諸國的地理、物產、風俗與佛教故事。', editions: [
+      { edition: '江戶初期古活字版（十二卷，六冊，請求記號WA7-226）', holder: NDL, href: commons('NDL2544711 大唐西域記 12卷.(1).pdf'), aliases: [commons('NDL2544713 大唐西域記 12卷.(2).pdf'), commons('NDL2544714 大唐西域記 12卷.(3).pdf'), commons('NDL2544715 大唐西域記 12卷.(4).pdf'), commons('NDL2544716 大唐西域記 12卷.(5).pdf'), commons('NDL2544717 大唐西域記 12卷.(6).pdf')], volumes: '6冊', pageCount: 310, brief: '無刊記，版心書名「西域記」。', status: 'planned' },
+      { edition: '日本承應二年（1653）中野五郎刊本（十二卷，六冊，索書號210.7 04120）', holder: NCL, href: commons('NCL-04120 大唐西域記.pdf'), volumes: '6冊', pageCount: 315, brief: '10行20字，單欄，小字雙行。', status: 'planned' }] },
+
+    { title: '括地志', by: '李泰等', volumes: '8卷（補遺1卷）', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '唐李泰等撰，原五百五十卷，今存清人輯本八卷補遺一卷。', editions: [
+      { edition: '清光緒十二年（1886）朱氏家塾刊《槐廬叢書》本（八卷，補遺一卷）', holder: NDL, brief: '暫無公開掃描。', status: 'planned' }] },
     { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [
       { edition: '四部叢刊初編景上海涵芬樓藏武英殿聚珍版本（十二冊）', holder: '', href: commons('Sibu Congkan0289-酈道元-水經注-12-01.djvu'), aliases: [commons('Sibu Congkan0290-酈道元-水經注-12-02.djvu'), commons('Sibu Congkan0291-酈道元-水經注-12-03.djvu'), commons('Sibu Congkan0292-酈道元-水經注-12-04.djvu'), commons('Sibu Congkan0293-酈道元-水經注-12-05.djvu'), commons('Sibu Congkan0294-酈道元-水經注-12-06.djvu'), commons('Sibu Congkan0295-酈道元-水經注-12-07.djvu'), commons('Sibu Congkan0296-酈道元-水經注-12-08.djvu'), commons('Sibu Congkan0297-酈道元-水經注-12-09.djvu'), commons('Sibu Congkan0298-酈道元-水經注-12-10.djvu'), commons('Sibu Congkan0299-酈道元-水經注-12-11.djvu'), commons('Sibu Congkan0300-酈道元-水經注-12-12.djvu')], volumes: '12冊', pageCount: 2130, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '嘉慶重修一統志', by: '穆彰阿等', volumes: '560卷', credit: '千千结', sources: ['#zh (千千结, 2026-12-20)'], desc: '清穆彰阿等奉敕重修，五百六十卷，清代官修全國總志。', editions: [
