@@ -1,5 +1,5 @@
 # IVD variation sequences implemented by native or regional Sans fonts
-# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)
+# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Noto Serif CJK KR 2.003 (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)
 sequence	text	tier	font	region	target	glyph	witness
 3402 E0100	㐂󠄀	jp-ivs	noto-sans-cjk	JP/KR	3402 E0100	cid02443	noto
 3402 E0101	㐂󠄁	jp-ivs	noto-sans-cjk	JP	3402 E0101	cid62065	noto
@@ -753,9 +753,9 @@ sequence	text	tier	font	region	target	glyph	witness
 4E07 E0100	万󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4E07 E0100	cid09490	noto
 4E07 E0101	万󠄁	jp-ivs-alias	noto-sans-cjk	JP/TC/HK/KR	4E07 E0100	cid09490	glyphwiki
 4E08 E0100	丈󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4E08 E0100	cid09491	noto
-4E08 E0101	丈󠄁	dotum	dotum	KR	U+4E08(KR)	uni4E08	glyphwiki
+4E08 E0101	丈󠄁	noto-cut	noto-sans	KR	U+4E08(KR)	noto-cut-hook	glyphwiki
 4E08 E0102	丈󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC/TC/HK	4E08 E0100	cid09491	glyphwiki
-4E08 E0103	丈󠄃	dotum	dotum	KR	U+4E08(KR)	uni4E08	glyphwiki
+4E08 E0103	丈󠄃	noto-cut	noto-sans	KR	U+4E08(KR)	noto-cut-hook	glyphwiki
 4E09 E0100	三󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4E09 E0100	cid09492	noto
 4E0A E0100	上󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4E0A E0100	cid09493	noto
 4E0B E0100	下󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4E0B E0100	cid09494	noto
