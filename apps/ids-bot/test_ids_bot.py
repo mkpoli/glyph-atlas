@@ -922,3 +922,19 @@ def test_finds_nothing_without_a_table():
     lookup = ids_bot.Lookup(fetch_table=offline, fetch_rare=rare({}))
     lookup.refresh()
     assert lookup.find("⿰書史") == ids_bot.Found()
+
+
+def test_an_index_that_cannot_be_written_leaves_the_bot_running(tmp_path):
+    blocked = tmp_path / "file"
+    blocked.write_text("", encoding="utf-8")
+    lookup = ids_bot.Lookup(blocked / "ids.sqlite3", fetch_table=lambda: IDS_TABLE, fetch_rare=rare({}))
+    lookup.refresh()
+    assert lookup.find("⿰書史") == ids_bot.Found()
+
+
+def test_opens_an_index_whose_path_needs_quoting(tmp_path):
+    path = tmp_path / "a?b#c%d" / "ids.sqlite3"
+    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    lookup = ids_bot.Lookup(path, fetch_table=offline)
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == ["𭨡"]

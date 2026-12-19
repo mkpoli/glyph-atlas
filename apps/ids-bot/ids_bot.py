@@ -901,7 +901,15 @@ class Lookup:
 
     def refresh(self) -> None:
         """Open the kept index, or build it from a download when there is none or it is `max_age` old. A failed
-        or empty download keeps the index there was, stale or not, and is tried again in an hour."""
+        or empty download keeps the index there was, stale or not, and is tried again in an hour; an index that
+        cannot be written or read leaves the captions without encoded characters, never the bot stopped."""
+        try:
+            self._refresh()
+        except (OSError, sqlite3.Error) as error:
+            log.warning("BabelStone IDS index at %s: %s", self.index_path, error)
+            self._next_read = time.time() + 3600
+
+    def _refresh(self) -> None:
         now = time.time()
         if now < self._next_read:
             return
@@ -933,7 +941,7 @@ class Lookup:
 
     def _open(self) -> None:
         if self.index_path is not None:
-            self._db = sqlite3.connect(f"file:{self.index_path}?mode=ro", uri=True)
+            self._db = sqlite3.connect(f"{self.index_path.absolute().as_uri()}?mode=ro", uri=True)
 
     def _build(self, text: str) -> int:
         """Write the table's rows to a new index and put it in place of the old one; the rows written."""
