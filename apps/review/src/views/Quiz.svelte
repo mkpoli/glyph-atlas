@@ -29,6 +29,7 @@
   import ScriptLine from '../components/ScriptLine.svelte'
   import { catalogue, character, cropPixels, randomSeed, request, remember, stored, number, suggestionsBoth } from '../lib/client.js'
   import { cropDetails } from '../lib/cropDetails.js'
+  import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import { preferences } from '../lib/preferences.svelte.js'
   import { advanceCombo, comboTier, stepBackCombo } from '../lib/reviewCombo.js'
   import { keptCrops, keptState, keyOf } from '../lib/outbox.svelte.js'
@@ -1317,7 +1318,7 @@
 {#snippet quizTile(item, i)}
   {@const undoable = undoEntryFor(item.id)}
   {@const styleText = CROP_STYLES.includes(item.style) ? t(`style.kind.${item.style}`) : null}
-  <div class="quiz-tile" use:watchSeen={item.id} data-unit={item.id} class:selected={selected[item.id]} class:wrong={choices[item.id]?.verdict === 'wrong' || recorded[item.id] === 'flagged'} class:assigned={recorded[item.id] === 'assigned'} class:unavailable={failed[item.id]} class:skipped={skipped[item.id]} class:recorded={recorded[item.id]}>
+  <div class="quiz-tile" use:watchSeen={item.id} use:showsCropContext={{ item }} data-unit={item.id} class:selected={selected[item.id]} class:wrong={choices[item.id]?.verdict === 'wrong' || recorded[item.id] === 'flagged'} class:assigned={recorded[item.id] === 'assigned'} class:unavailable={failed[item.id]} class:skipped={skipped[item.id]} class:recorded={recorded[item.id]}>
     <button class="quiz-choice" aria-label={t('quiz.selectCharacter', { number: i + 1 })} aria-pressed={!!selected[item.id]} title={compact ? compactTitle(item) : undefined} disabled={saving || !loaded[item.id] || decidedHere(item.id)} onclick={event => toggle(item.id, event)}><Glyph {item} eager onload={id => loaded = { ...loaded, [id]: true }} onerror={id => { failed = { ...failed, [id]: true }; if (selected[id]) skip([id]) }} /><span class="choice-mark">{selected[item.id] ? '✓' : choices[item.id]?.verdict === 'wrong' ? '×' : ''}</span></button>
     <span class="tile-details quiz-tile-details" aria-hidden="true">{#each cropDetails(item) as line}<span><ScriptLine {line} /></span>{/each}<CopyId id={item.id} inline /></span>
     {#if compact && (markedAs[item.id] || choices[item.id]?.character || (!sectioned && item.label !== graphemeChar) || (item.style_basis === 'unit' && styleText) || recorded[item.id] || failed[item.id] || skipped[item.id])}

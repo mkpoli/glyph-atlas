@@ -32,20 +32,52 @@ export const regionalBlockHex = code => (code >> 10).toString(16).padStart(2, '0
 /** Lookup key inside a regional map shard (`"<HEX>:<selIndex>"`). */
 export const regionalKey = (code, selIndex) => `${hex(code)}:${selIndex}`
 
-/** GlyphWiki glyph name for an IVD variation sequence (e.g. `所󠄂` -> `u6240-ue0102`). */
+/** Whether `text` is one character with a variation selector, standardized (U+FE00–FE0F) or
+ *  ideographic (U+E0100–E01EF). */
+export const isVariantSequence = text => {
+  const chars = [...text]
+  if (chars.length !== 2) return false
+  const selector = chars[1].codePointAt(0) ?? 0
+  return (selector >= 0xFE00 && selector <= 0xFE0F) || isFigure(text)
+}
+
+let compatibilityByBase = null
+/** The CJK compatibility ideograph a standardized variation sequence stands for (既 U+65E2 U+FE00 is
+ *  既 U+FA42): StandardizedVariants.txt numbers a unified ideograph's compatibility ideographs from
+ *  U+FE00 in code point order. Null for any other text. */
+export function compatibilityOf(text) {
+  const chars = [...text]
+  if (chars.length !== 2) return null
+  const selector = chars[1].codePointAt(0) ?? 0
+  if (selector < 0xFE00 || selector > 0xFE0F) return null
+  if (!compatibilityByBase) {
+    /** @type {Map<string, string[]>} */
+    const found = new Map()
+    for (const [first, last] of [[0xF900, 0xFAFF], [0x2F800, 0x2FA1F]]) {
+      for (let code = first; code <= last; code++) {
+        const char = String.fromCodePoint(code), unified = char.normalize('NFC')
+        if (unified !== char) found.set(unified, [...(found.get(unified) ?? []), char])
+      }
+    }
+    compatibilityByBase = found
+  }
+  return compatibilityByBase.get(chars[0])?.[selector - 0xFE00] ?? null
+}
+
+/** GlyphWiki glyph name for a variation sequence (e.g. `所󠄂` -> `u6240-ue0102`, `既︀` -> `u65e2-ufe00`). */
 export function glyphwikiName(text) {
-  if (!isFigure(text)) return ''
+  if (!isVariantSequence(text)) return ''
   const [base, selector] = [...text]
   return `u${gwHex(base.codePointAt(0))}-u${gwHex(selector.codePointAt(0))}`
 }
 
-/** GlyphWiki SVG URL for an IVD variation sequence. */
+/** GlyphWiki SVG URL for a variation sequence. */
 export const glyphwikiSvgUrl = text => {
   const name = glyphwikiName(text)
   return name ? `https://glyphwiki.org/glyph/${name}.svg` : ''
 }
 
-/** GlyphWiki wiki page URL for an IVD variation sequence. */
+/** GlyphWiki wiki page URL for a variation sequence. */
 export const glyphwikiPageUrl = text => {
   const name = glyphwikiName(text)
   return name ? `https://glyphwiki.org/wiki/${name}` : ''
@@ -149,12 +181,19 @@ export function resolveFigureSansDrawing(ids) {
 }
 
 /**
- * Full rendering metadata for a registered IVD figure `text`: which fonts map it (`sansFont`,
+ * Full rendering metadata for a variation sequence `text`: which fonts map it (`sansFont`,
  * `sansText`, `sansSource`, `mjFont`, `atlasSerifFont`), the effective `{ sans, serif }` font
  * families, `sansHidden` where no Sans glyph shows its shape, its MJ id and IDS description when
- * registered in Moji_Joho, and its GlyphWiki URLs.
+ * registered in Moji_Joho, `compatibility` for a standardized variation sequence, and its GlyphWiki
+ * URLs.
  */
 export async function figureInfo(text) {
+  const compatibility = compatibilityOf(text)
+  if (!isFigure(text)) return {
+    sans: null, serif: null, sansFont: null, sansText: text, sansSource: '', sansHidden: false, mjFont: null,
+    atlasSerifFont: null, mj: null, ids: '', compatibility,
+    glyphwikiName: glyphwikiName(text), glyphwikiSvg: glyphwikiSvgUrl(text), glyphwikiPage: glyphwikiPageUrl(text),
+  }
   const [base, selector] = [...text], code = base.codePointAt(0), index = selector.codePointAt(0) - FIRST
   const [registered, sansList, serifList, regional] = await Promise.all([
     figuresOf(base).catch(() => []),
@@ -232,6 +271,7 @@ export async function figureInfo(text) {
     atlasSerifFont,
     mj: mjEntry?.mj ?? null,
     ids: mjEntry?.ids ?? '',
+    compatibility: null,
     glyphwikiName: glyphwikiName(text),
     glyphwikiSvg: glyphwikiSvgUrl(text),
     glyphwikiPage: glyphwikiPageUrl(text),

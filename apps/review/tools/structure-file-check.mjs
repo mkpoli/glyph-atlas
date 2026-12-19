@@ -216,7 +216,7 @@ try {
   assert(returned, `the bar does not return to what the descriptions give: ${JSON.stringify([await barStanding(), bar])}`)
   console.log('PASS a form put back where its description puts it has its filing taken back')
 
-  // A description typed in the picker, chosen and not saved, is filed too: it has no 構形 until then.
+  // A description typed in the picker takes its 構形 from its IDS as soon as it is chosen.
   const typed = '⿰戸今'
   await browser.evaluate('document.querySelector("dialog[open] .form-add").click()')
   await browser.waitFor('!!document.querySelector("dialog[open] .form-compose")')
@@ -228,6 +228,7 @@ try {
   await browser.waitFor(`[...${chips}].some(c => c.classList.contains('chosen') && c.textContent.includes(${JSON.stringify(typed)}))`, 20000)
   await open()
   assert(await browser.evaluate(`!!${chip(typed)}`), 'a typed description is not on the board')
+  assert(await browser.evaluate(under('⿰戶今', typed)), 'a typed description is not placed under its IDS-derived 構形')
   await browser.evaluate(`${chip(typed)}.click()`)
   await browser.evaluate(`${tray(from)}.click()`)
   await browser.waitFor(under(from, typed), 20000)

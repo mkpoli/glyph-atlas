@@ -116,6 +116,14 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   back, its tally moved from the cell it counted each glyph in to the cell of D1's row. A submission
   ends naming only the glyphs D1 flagged under it, and goes when it flagged none. The run's
   `flags.json` lists each id by how it was judged, `flags-outcome.json` what D1 flagged and refused.
+- A catalogue's `crop_issues`, which `issues.py` writes from a list of `{id, character, issue}`, flags
+  each named collected crop with its issue (`crop`, `merged`, `blank`, `unclear` or `other`): an event
+  of kind `flag` with that issue one revision on, under a submission of the actor `publish` keyed
+  `publish:<run>:issue:<n>` (one issue and at most 96 crops each), which moves the crop to `flagged`,
+  its review overlay and its `tally` cells. A corpus glyph, a crop D1 shows under another character,
+  and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
+  `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
+  read-back is the corpus flags'.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from
   `data/vocab/document-styles.yaml`, gives every collected crop and corpus glyph of each book that
   style, guarded and read back like the other review-owned columns, and moves each changed crop's
@@ -565,8 +573,8 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
            --input <dir>/reference-input.sqlite
        ATLAS3_DIR=<dir> .venv/bin/python scripts/atlas3/reference.py --only ids [--send]
 
-   A description typed on the site after a load has no 構形 there until the next: run these when the
-   described forms are drawn (`han-compose`), or when a reviewer asks for one.
+   A description typed on the site after a load is derived from its IDS by the Worker until the next;
+   include it in the next load when its shard entry or drawing is needed.
 
    The Python probe is looser than the Worker's search (it has no COMPONENT_SCAN cap), so `--check`
    on the live site is the authority. Every `--send`, full or `--only`, holds

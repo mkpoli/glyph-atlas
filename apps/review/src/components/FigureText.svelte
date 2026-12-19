@@ -3,9 +3,10 @@
   // reader's chosen face (`lib/figures.js`): native/regional Noto Sans CJK or Plangothic when
   // mapped by the IVD regional font index, else strict han-compose Sans composition, and MJ Figures
   // / Atlas Serif Figures in Serif mode (also used as fallback when Sans cannot reproduce it).
-  // `forceFace` ('sans' | 'serif') pins a specific face for side-by-side comparison previews.
+  // `forceFace` ('sans' | 'serif') pins a specific face for side-by-side comparison previews. A
+  // standardized variation sequence, which few fonts map, shows its compatibility ideograph.
   import { isFigure } from '../lib/mjFigures.js'
-  import { cachedFigureSansDrawing, figureInfo, resolveFigureSansDrawing } from '../lib/figures.js'
+  import { cachedFigureSansDrawing, compatibilityOf, figureInfo, resolveFigureSansDrawing } from '../lib/figures.js'
   import { getFontSource, onFontSourceChange } from '../lib/fontSource.js'
   let { text = '', forceFace = '' } = $props()
   let info = $state(null)
@@ -32,10 +33,14 @@
     return () => { live = false }
   })
   const face = name => name ? `"${name}"` : null
+  const compatibility = $derived(compatibilityOf(text))
+  const forcedFamily = $derived(forceFace === 'sans' ? 'Atlas Sans' : forceFace === 'serif' ? 'Atlas Serif' : null)
   const aliasedSans = $derived(Boolean(info?.sansFont && info.sansText && info.sansText !== text))
 </script>
 
-{#if forceFace === 'serif'}
+{#if compatibility}
+  <span class="figure-sans-text figure" style:--figure-sans={face(forcedFamily)} style:--figure-serif={face(forcedFamily)}><span class="figure-visual" aria-hidden="true">{compatibility}</span><span class="ids-copy">{text}</span></span>
+{:else if forceFace === 'serif'}
   <span class:figure={info?.serif} style:--figure-sans={face(info?.serif)} style:--figure-serif={face(info?.serif)}>{text}</span>
 {:else if forceFace === 'sans'}
   {#if aliasedSans}

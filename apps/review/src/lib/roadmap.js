@@ -149,7 +149,7 @@ export const STAGES = [
       { edition: '明宣德十年（1435）圓沙書院覆元泰定二年刊本（三十卷，八冊）', holder: NCL, href: commons('NCL-00969 大廣益會玉篇.pdf'), status: 'planned' },
       { edition: '元詹氏進德書堂刻本（三十卷，附玉篇廣韻指南一卷，有抄配，索書號10506）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011118&type=ziyuan', volumes: '4冊', credit: 'allen', brief: '國家珍貴古籍名錄號07009；12行20字，小字雙行28字，黑口，四周雙邊；17.6×30.3cm；清袁芳瑛跋，董文渙、於騰題款。', sources: ['#2652 (allen, 2026-12-17)', '#2701 (allen, 2026-12-18)', 'Reference ID: 84b5f40e-6fd5-487c-8bac-ed5bfba9fcb3-大广益会玉篇 三十卷 玉篇广韵指南 一卷 元 詹氏进德书堂 10506.zip'], status: 'planned' },
       { edition: '明正德十四年（1519）詹氏進德堂刊後代修補本（三十卷，四冊，索書號110.2 00970）', holder: NCL, href: commons('NCL-00970 大廣益會玉篇.pdf'), brief: '卷首附《玉篇廣韻指南》；卷末有清陸心源癸酉仲冬手書題記，記明萬曆間詹氏購舊板補刻印行，惜妄改篇題、誤舛不一。', sources: ['#2652 (allen, 2026-12-17)'], status: 'planned' },
-      { edition: '明司禮監刊本（三十卷，十冊）', holder: NCL, href: commons('NCL-00971 大廣益會玉篇.pdf'), brief: '明代內府司禮監刻本，字大行疏，刻工精整。', status: 'underway' }] },
+      { edition: '明司禮監刊本（三十卷，十冊，故善012346-012353）', holder: NPM, href: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159394rBQsGTe', brief: '明代內府司禮監刻本，字大行疏，刻工精整。', sources: ['#zh (allen, 2026-12-20)'], status: 'underway' }] },
     { title: '倭玉篇', lang: 'ja', volumes: '3巻', desc: '『大広益会玉篇』を母胎に室町時代から江戸前期にかけて日本で独自に発展した部首別漢和辞書（別称『和玉篇』『篇目次第』）。音訓・国字・中世以降の通行字体を豊富に伝える。', credit: '千千结', editions: [
       { edition: '篇目次第（室町写本，十一冊，請求番号 特094-0001）', holder: NAJ, href: commons('NAJDA-特094-0001 篇目次第1.pdf'), aliases: Array.from({ length: 10 }, (_, i) => commons(`NAJDA-特094-0001 篇目次第${i + 2}.pdf`)), credit: 'allen', brief: '《倭玉篇》系統の重要室町写本。', status: 'planned' },
       { edition: '米沢文庫本 和玉篇（室町末期〜江戸初期写本，2巻1冊，98丁，米沢善本180）', holder: '市立米沢図書館', href: 'https://www.library.yonezawa.yamagata.jp/dg/AA180.html', credit: 'allen', brief: '室町末期から江戸初期の写本（「米沢蔵書」印）。字音を右傍、和訓を下に片仮名で並記する。', sources: ['#1999 (玄晖allen)'], status: 'planned' },
@@ -1086,6 +1086,32 @@ export const STAGES = [
       { edition: '《注解傷寒論》（金成無己注，明汪濟川校，四部叢刊初編景上海涵芬樓藏明嘉靖乙巳刊本，四冊）', holder: '', href: commons('Sibu Congkan0370-張仲景-注解傷寒論-4-1.djvu'), aliases: [commons('Sibu Congkan0371-張仲景-注解傷寒論-4-2.djvu'), commons('Sibu Congkan0372-張仲景-注解傷寒論-4-3.djvu'), commons('Sibu Congkan0373-張仲景-注解傷寒論-4-4.djvu')], volumes: '4冊', pageCount: 629, credit: '千千结', status: 'planned' },
       { edition: '《金匱要略方論》（四部叢刊初編，二冊）', holder: '', href: commons('Sibu Congkan0368-張仲景-金匱要略方論-2-1.djvu'), aliases: [commons('Sibu Congkan0369-張仲景-金匱要略方論-2-2.djvu')], volumes: '2冊', pageCount: 264, credit: '千千结', status: 'planned' },
       { edition: '《傷寒論注解》元刊本（存七卷）', holder: '静嘉堂文庫', href: commons('SBL195 傷寒論注解.pdf'), volumes: '1冊', pageCount: 78, credit: '千千结', brief: '金成無己注解；缺卷一至三。', status: 'planned' }] },
+    { title: '難經', by: '秦越人（扁鵲）', volumes: '1卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '中醫經典，以問難形式論脈法、經絡、臟腑與針灸。', editions: [
+      { edition: '明初刊大字本（一卷，NCL-06244）', holder: NCL, href: commons('NCL-06244-0001 難經.pdf'), volumes: '1卷', pageCount: 41, status: 'planned' }] },
+    { title: '神農本草經', by: '舊題神農撰', volumes: '3卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '中國現存最早藥物學著作，分上中下三品，後世有多家輯本。', editions: [
+      { edition: '清乾隆六十年（1795）孫星衍抄校本（三卷，二冊）', holder: '馮平山圖書館', href: commons('FPSLRBO B17766692 神農本草經.三卷 册0001.pdf'), aliases: [commons('FPSLRBO B17766692 神農本草經.三卷 册0002.pdf')], volumes: '2冊', pageCount: 360, status: 'planned' },
+      { edition: '清孫星衍、孫馮翼輯江戶寫本（三卷）', holder: NDL, href: commons('NDL2535673 神農本草經3卷.pdf'), pageCount: 142, status: 'planned' }] },
+    { title: '本草經集注', by: '陶弘景', volumes: '7卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '南朝梁陶弘景整理《神農本草經》並增補；原書已佚，敦煌殘卷與後人輯本存世。', editions: [
+      { edition: '暫無公開掃描（敦煌殘卷及後人輯本）', holder: '', status: 'planned' }] },
+    { title: '新修本草', by: '蘇敬等', volumes: '54卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐顯慶間蘇敬等奉敕編修，中國第一部官修本草，存殘卷與後世輯本。', editions: [
+      { edition: '日本寫本殘卷（卷3–5、12、14–15、17–20，附記一卷，十一冊，NDL2558121）', holder: NDL, href: commons('NDL2558121 新修本草卷3-5,12,14,15,17-20附記1卷.(1).pdf'), status: 'planned' },
+      { edition: '清光緒十五年（1889）傅雲龍纂喜廬叢書刻本', holder: NDL, href: commons('NDL2557929 新修本草.(2).pdf'), pageCount: 54, status: 'planned' }] },
+    { title: '備急千金要方', by: '孫思邈', volumes: '30卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐孫思邈撰，三十卷，分科收方論醫。', editions: [
+      { edition: '元刻本（重刊孫真人備急千金要方，三十二冊，中華再造善本影印，ZHSY000616）', holder: ZHSY, href: commons('ZHSY000616 重刊孫真人備急千金要方 三十二冊 唐孫思邈撰 元刻本.pdf'), volumes: '32冊', pageCount: 1279, status: 'planned' }] },
+    { title: '千金翼方', by: '孫思邈', volumes: '30卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐孫思邈撰，三十卷，為《備急千金要方》之補編。', editions: [
+      { edition: '明萬曆三十三年（1605）王肯堂刊本（二十四冊）', holder: NAJ, href: 'https://www.digital.archives.go.jp/file/1084107', volumes: '24冊', status: 'planned' },
+      { edition: '明萬曆三十三年（1605）王肯堂刊本（NCL-06135）', holder: NCL, href: commons('NCL-06135 01 千金翼方.pdf'), aliases: [...Array.from({ length: 30 }, (_, i) => commons(`NCL-06135 ${String(i + 2).padStart(2, '0')} 千金翼方.pdf`))], pageCount: 1121, status: 'planned' }] },
+    { title: '外臺秘要方', by: '王燾', volumes: '40卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '唐王燾撰，四十卷，集唐以前醫方與醫論。', editions: [
+      { edition: '宋紹興兩浙東路茶鹽司刻本（四十卷，三十六冊，中華再造善本影印，ZHSY000202）', holder: ZHSY, href: commons('ZHSY000202 外臺秘要方四十卷 (唐)王燾 撰 宋紹興兩浙東路茶鹽司刻本.pdf'), volumes: '36冊', pageCount: 1543, status: 'planned' }] },
+    { title: '小兒藥證直訣', by: '錢乙撰，閻孝忠集', volumes: '3卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '宋錢乙撰、閻孝忠集，三卷附方，兒科診治專書。', editions: [
+      { edition: '清康熙刻本（三卷附方，天一閣藏）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0004768 錢氏小兒藥證直訣三卷附方 宋閻孝忠集 錢仲陽傳 劉跂撰 清康熙刻本.pdf'), pageCount: 167, status: 'planned' },
+      { edition: '清福建翻刻聚珍版叢書本（NCL-06151）', holder: NCL, href: commons('NCL-06151 小兒藥證直訣.pdf'), pageCount: 99, status: 'planned' }] },
+    { title: '婦人大全良方', by: '陳自明', volumes: '24卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '南宋陳自明撰，二十四卷，婦科方書。', editions: [
+      { edition: '《四庫全書》本（十冊）', holder: '浙江大學圖書館', href: commons('CADAL06045116 婦人大全良方·卷一.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:婦人大全良方' }], volumes: '10冊', pageCount: 2866, status: 'planned' }] },
+    { title: '洗冤集錄', by: '宋慈', volumes: '5卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '南宋宋慈撰，法醫檢驗專書。', editions: [
+      { edition: '元刻本（一冊，中華再造善本影印，ZHSY000600）', holder: ZHSY, href: commons('ZHSY000600 宋提刑洗冤集錄 一冊 宋宋慈撰 元刻本.pdf'), volumes: '1冊', pageCount: 45, status: 'planned' }] },
+    { title: '太平聖惠方', by: '王懷隱等', volumes: '100卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '北宋王懷隱等奉敕編修，一百卷，大型方書。', editions: [
+      { edition: '烏絲欄抄本（一百卷，六冊，NCL-06139）', holder: NCL, href: commons('NCL-06139 1 太平聖惠方.pdf'), aliases: [commons('NCL-06139 2 太平聖惠方.pdf'), commons('NCL-06139 3 太平聖惠方.pdf'), commons('NCL-06139 4 太平聖惠方.pdf'), commons('NCL-06139 5 太平聖惠方.pdf'), commons('NCL-06139 6 太平聖惠方.pdf')], volumes: '6冊', pageCount: 5209, status: 'planned' }] },
   ] },
   { key: 'agriculture', works: [
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
@@ -1117,6 +1143,9 @@ export const STAGES = [
       { edition: '宋元重修刻本', holder: NLC, href: commons('NLC892-412004000655-405423 營造法式 三十四卷 宋元重修刻本.pdf'), pageCount: 39, credit: '千千结', brief: '存三十九頁。', status: 'planned' }] },
   ] },
   { key: 'technical', works: [
+    { title: '河防通議', by: '瞻思（沙克什）', volumes: '2卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '元瞻思（沙克什）編，二卷，分河議、制度等門類記黃河河防與水利制度。', editions: [
+      { edition: '清傳鈔四庫全書本（二卷，二冊，索書號210.531 03972）', holder: NCL, href: commons('NCL-03972 河防通議.pdf'), volumes: '2冊', pageCount: 65, brief: '8行21字，小字雙行，雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '民國間抄本（二卷，一冊，地721/465）', holder: NLC, href: commons('NLC403-312001072391-26448 河防通議 卷一.pdf'), aliases: [commons('NLC403-312001072391-16267 河防通議 卷二.pdf')], volumes: '1冊', pageCount: 53, status: 'planned' }] },
     { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
       { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: 'allen', status: 'planned' }] },
   ] },
@@ -1241,6 +1270,10 @@ export const STAGES = [
     { title: '逸周書', by: '孔晁注', volumes: '10卷', desc: '本名《周書》，彙錄周代誥誓辭命，晉孔晁注；四庫入史部別史類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '清盧氏抱經堂刊本（十卷，二冊，NCL-02034）', holder: NCL, href: commons('NCL-02034 逸周書.pdf'), volumes: '2冊', pageCount: 199, credit: '千千结', brief: '有朱筆批校。', status: 'planned' },
       { edition: '清抱經堂刊本（二冊，請求番号285-0071）', holder: NAJ, href: commons('NAJDA-285-0071 逸周書1.pdf'), iiif: 'https://www.digital.archives.go.jp/api/iiif/4260437/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4260438/manifest.json', commons('NAJDA-285-0071 逸周書2.pdf')], volumes: '2冊', pageCount: 185, brief: '昌平坂學問所舊藏。', status: 'planned' }] },
+    { title: '國語', by: '左丘明撰，韋昭注', volumes: '21卷', credit: 'Syzygy', sources: ['#2893 (Syzygy, 2026-12-20)', '#zh (Zhiyu Yuan, 2026-12-20)'], desc: '春秋左丘明撰，三國吳韋昭注，二十一卷，記周及魯、齊、晉、鄭、楚、吳、越等國事。', editions: [
+      { edition: '明弘治十五年（1502）刊本（卷首有李士實《重刊國語序》，殘存卷十六至卷十八，一冊，索書號204.21 02041）', holder: NCL, href: commons('NCL-02041 國語.pdf'), volumes: '1冊', pageCount: 46, brief: '存卷十六至卷十八；10行20字，小字雙行，雙欄，黑口，三黑魚尾。', status: 'planned' },
+      { edition: '明嘉靖七年（1528）金李澤遠堂刻本（二十一卷，四冊，善本書號 XD20）', holder: NLC, href: commons('NLC892-312002008995-363850 國語解 二十一卷 金李澤遠堂明嘉靖七年一五二刻 第1冊.pdf'), aliases: [commons('NLC892-312002008995-363851 國語解 二十一卷 金李澤遠堂明嘉靖七年一五二刻 第2冊.pdf'), commons('NLC892-312002008995-363852 國語解 二十一卷 金李澤遠堂明嘉靖七年一五二刻 第3冊.pdf'), commons('NLC892-312002008995-363853 國語解 二十一卷 金李澤遠堂明嘉靖七年一五二刻 第4冊.pdf')], volumes: '4冊', pageCount: 321, brief: '《四部叢刊》所據本；10行20字，小字雙行同，白口，左右雙邊。', status: 'planned' },
+      { edition: '清嘉慶五年（1800）黃丕烈讀未見書齋重雕明道本（二十一卷，附札記一卷，四冊，善本書號 A03814）', holder: NLC, href: commons('NLC892-412000012935-137851 國語解 第1冊.pdf'), aliases: [commons('NLC892-412000012935-137903 國語解 第2冊.pdf'), commons('NLC892-412000012935-137904 國語解 第3冊.pdf'), commons('NLC892-412000012935-137953 國語解 第4冊.pdf')], volumes: '4冊', pageCount: 268, brief: '天聖明道本系統；11行20字，小字雙行31字，白口，左右雙邊。', status: 'planned' }] },
     { title: '戰國策', by: '劉向編訂，鮑彪校注、吳師道重校', volumes: '10卷', credit: '千千结', sources: ['#2865 (千千结, 2026-12-19)'], desc: '西漢劉向編訂，記戰國縱橫家言行與謀略。', editions: [
       { edition: '明萬曆刻本（十卷，八冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000651 戰國策十卷 宋鮑彪校注 元吳師道重校 明萬曆刻本.pdf'), volumes: '8冊', pageCount: 599, brief: '卷首有明萬曆九年張一鯤刻戰國策序。', status: 'planned' }] },
     { title: '十六國春秋', by: '崔鴻', volumes: '100卷', credit: '千千结', sources: ['#2866 (千千结, 2026-12-19)'], desc: '北魏崔鴻撰，一百卷，紀傳體十六國史，記前趙至北涼等國事。', editions: [
@@ -1302,6 +1335,35 @@ export const STAGES = [
       { edition: '清彭氏知聖道齋抄本（一卷，善08103）', holder: NLC, href: commons('NLC892-411999014806-116353 島夷志略.pdf'), pageCount: 47, brief: '清彭元瑞校；10行24字，黑格，白口，四周單邊。', status: 'planned' },
       { edition: '民國二十五年（1936）北平文殿閣書莊本（島夷志略校注，藤田豐八校注）', holder: '國立臺灣大學圖書館', href: commons('NTUL-9900013369 島夷志略校注.pdf'), pageCount: 186, status: 'planned' },
       { edition: '《國學文庫》本（島夷志略校注，藤田豐八校注，文殿閣書店）', holder: NLC, href: commons('NLC511-01052849-74154 國學文庫·島夷志略校注.pdf'), pageCount: 182, status: 'planned' }] },
+    { title: '徐霞客遊記', by: '徐弘祖', volumes: '不分卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '明徐弘祖撰，記其遍遊山川的行程與地理觀察。', editions: [
+      { edition: '清嘉慶十三年（1808）江陰葉廷甲水心齋刻本（地800/785.2）', holder: NLC, href: commons('NLC403-312001066878-5128 徐霞客遊記 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:徐霞客遊記' }], brief: '國圖分卷掃描。', status: 'planned' },
+      { edition: '清鮑氏知不足齋抄本（五冊，善本書號11031）', holder: NLC, href: commons('NLC892-411999019309-38764 徐霞客遊記 第1冊.pdf'), aliases: [commons('NLC892-411999019309-38765 徐霞客遊記 第2冊.pdf'), commons('NLC892-411999019309-38766 徐霞客遊記 第3冊.pdf'), commons('NLC892-411999019309-38805 徐霞客遊記 第4冊.pdf'), commons('NLC892-411999019309-38806 徐霞客遊記 第5冊.pdf')], volumes: '5冊', pageCount: 467, brief: '清鮑廷博校，吳騫、唐翰題跋；10行23或24字，黑格，黑口，左右雙邊。', status: 'planned' },
+      { edition: '清鮑氏知不足齋抄本（中華再造善本影印，ZHSY100244）', holder: ZHSY, href: commons('ZHSY100244 徐霞客遊記 明徐弘祖撰 清鮑氏知不足齋抄本.pdf'), pageCount: 450, status: 'planned' }] },
+    { title: '讀史方輿紀要', by: '顧祖禹', volumes: '130卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '清顧祖禹撰，一百三十卷，附輿圖要覽四卷，按地域考訂古今地理沿革與形勢。', editions: [
+      { edition: '清嘉慶刻本（一百三十卷，附輿圖要覽四卷，四十八冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0002090 讀史方輿紀要一百三十卷輿圖要覽四卷 清顧祖禹輯著 清彭元瑞校定 清龍萬育校刊 清嘉慶刻本.pdf'), volumes: '48冊', pageCount: 5191, brief: '清彭元瑞校定，清龍萬育校刊。', status: 'planned' },
+      { edition: '清錦裏龍萬育刻本（一百三十卷，附輿圖要覽，六十四冊，索書號地88/822.4）', holder: NLC, href: commons('NLC403-312001054604-15902 讀史方輿紀要 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:讀史方輿紀要' }], volumes: '64冊', brief: '國圖分卷掃描。', status: 'planned' }] },
+    { title: '天下郡國利病書', by: '顧炎武', volumes: '120卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '清顧炎武撰，一百二十卷，輯錄明代各省郡國利病、賦役、水利與邊防資料。', editions: [
+      { edition: '清光緒五年（1879）蜀南桐花書屋薛氏家塾刻本（一百二十卷，五十四冊，索書號地88/8226.2）', holder: NLC, href: commons('NLC403-312001057452-1411 天下郡國利病書 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:天下郡國利病書' }], volumes: '54冊', brief: '國圖分卷掃描。', status: 'planned' }] },
+    { title: '海國圖志', by: '魏源', volumes: '100卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '清魏源撰，一百卷，採輯中外資料記世界各國地理、政制、海防與貿易。', editions: [
+      { edition: '清光緒二年（1876）平慶涇固道署重刊本（一百卷，二十四冊）', holder: WUL, href: commons('WUL-ru01 03176 海國圖志 01.pdf'), aliases: [...Array.from({ length: 23 }, (_, i) => commons(`WUL-ru01 03176 海國圖志 ${String(i + 2).padStart(2, '0')}.pdf`))], volumes: '24冊', pageCount: 2461, brief: '早稻田大學圖書館藏。', status: 'planned' },
+      { edition: '清光緒刻本（一百卷，首一卷，二十四冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0018877 海國圖志一百卷首 清魏源撰 清光緒刻本.pdf'), volumes: '24冊', pageCount: 2378, status: 'planned' }] },
+    { title: '越絕書', by: '舊題袁康撰', volumes: '15卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '舊題漢袁康撰，十五卷，記吳越史地、人物與傳說。', editions: [
+      { edition: '明嘉靖二十四年（1545）孔天胤刊本（十五卷，二冊，索書號204.21 02107）', holder: NCL, href: commons('NCL-02107 越絕書.pdf'), volumes: '2冊', pageCount: 147, brief: '9行16字，左右雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '明嘉靖三十三年（1554）張佳胤雙柏堂刊本（十五卷，二冊，索書號204.21 02111）', holder: NCL, href: commons('NCL-02111 越絕書.pdf'), volumes: '2冊', pageCount: 159, brief: '8行17字，雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '明萬曆十四年（1586）馮念祖臥龍山房刊本（十五卷，二冊，索書號204.21 02112）', holder: NCL, href: commons('NCL-02112 越絕書.pdf'), volumes: '2冊', pageCount: 170, brief: '8行17字，左右雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '明嘉靖刻本（十五卷）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000147 越絕書十五卷 漢袁康撰 明嘉靖刻本.pdf'), pageCount: 129, status: 'planned' }] },
+    { title: '華陽國志', by: '常璩', volumes: '12卷', credit: '千千结', sources: ['#2894 (千千结, 2026-12-20)'], desc: '東晉常璩撰，十二卷，記巴蜀歷史地理與人物。', editions: [
+      { edition: '明末武林何允中刊《漢魏叢書》本（十二卷，二冊，索書號203.1 01975）', holder: NCL, href: commons('NCL-01975 華陽國志.pdf'), volumes: '2冊', pageCount: 285, status: 'planned' }] },
+    { title: '景定建康志', by: '周應合撰，馬光祖修', volumes: '50卷', credit: '千千结', sources: ['#2894 (千千结, 2026-12-20)'], desc: '南宋景定二年（1261）周應合撰、馬光祖主修，五十卷，記建康府城地理、建置與人物。', editions: [
+      { edition: '清嘉慶六年（1801）金陵孫忠愍祠刻本（五十卷，十六冊，索書號地220.11/259）', holder: NLC, href: 'https://commons.wikimedia.org/wiki/File:NLC403-312001076160-152458_%E6%99%AF%E5%AE%9A%E5%BB%BA%E5%BA%B7%E5%BF%97_%E6%B8%85%E5%98%89%E6%85%B66%E5%B9%B4%281801%29_%E5%8D%B7%E4%B8%80.pdf', links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:景定建康志' }], volumes: '16冊', brief: '國圖分卷掃描。', status: 'planned' }] },
+    { title: '嶺外代答', by: '周去非', volumes: '10卷', credit: '千千结', sources: ['#2894 (千千结, 2026-12-20)'], desc: '南宋周去非撰，十卷，記嶺外地理、外國、風土與物產。', editions: [
+      { edition: '民國二十六年（1937）鉛活字本（十卷）', holder: NLK, href: commons('CNTS-00047696697 嶺外代答.pdf'), pageCount: 172, brief: '韓國國立中央圖書館藏。', status: 'planned' }] },
+    { title: '瀛涯勝覽', by: '馬歡', volumes: '1卷', credit: '千千结', sources: ['#2894 (千千结, 2026-12-20)'], desc: '明馬歡撰，一卷，記隨鄭和出使西洋所歷各國與地區的風土物產。', editions: [
+      { edition: '國學圖書館傳抄本（民國，一卷）', holder: '南京圖書館', href: commons('NJlib-0097038-0001 瀛涯勝覽一卷.pdf'), pageCount: 102, status: 'planned' }] },
+    { title: '星槎勝覽', by: '費信', volumes: '2卷', credit: '千千结', sources: ['#2894 (千千结, 2026-12-20)'], desc: '明費信撰，二卷，記隨鄭和下西洋所見各國風土。', editions: [
+      { edition: '民國十七年（1928）中山大學語言歷史學研究所鉛印本（二卷）', holder: NLC, href: commons('NLC403-312001072097-14331 星槎勝覽 卷一.pdf'), aliases: [commons('NLC403-312001072097-7657 星槎勝覽 卷二.pdf')], volumes: '2卷', brief: '國圖分卷掃描。', status: 'planned' }] },
+    { title: '西洋番國志', by: '鞏珍', volumes: '1卷', credit: '千千结', sources: ['#2894 (千千结, 2026-12-20)'], desc: '明鞏珍撰，一卷，記隨鄭和下西洋所至諸國風土。', editions: [
+      { edition: '清彭元瑞知聖道齋抄本（一卷）', holder: NLC, href: commons('NLC892-411999014807-116354 西洋番國志.pdf'), pageCount: 38, brief: '清彭元瑞校。', status: 'planned' }] },
     { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [
       { edition: '四部叢刊初編景上海涵芬樓藏武英殿聚珍版本（十二冊）', holder: '', href: commons('Sibu Congkan0289-酈道元-水經注-12-01.djvu'), aliases: [commons('Sibu Congkan0290-酈道元-水經注-12-02.djvu'), commons('Sibu Congkan0291-酈道元-水經注-12-03.djvu'), commons('Sibu Congkan0292-酈道元-水經注-12-04.djvu'), commons('Sibu Congkan0293-酈道元-水經注-12-05.djvu'), commons('Sibu Congkan0294-酈道元-水經注-12-06.djvu'), commons('Sibu Congkan0295-酈道元-水經注-12-07.djvu'), commons('Sibu Congkan0296-酈道元-水經注-12-08.djvu'), commons('Sibu Congkan0297-酈道元-水經注-12-09.djvu'), commons('Sibu Congkan0298-酈道元-水經注-12-10.djvu'), commons('Sibu Congkan0299-酈道元-水經注-12-11.djvu'), commons('Sibu Congkan0300-酈道元-水經注-12-12.djvu')], volumes: '12冊', pageCount: 2130, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '嘉慶重修一統志', by: '穆彰阿等', volumes: '560卷', credit: '千千结', sources: ['#zh (千千结, 2026-12-20)'], desc: '清穆彰阿等奉敕重修，五百六十卷，清代官修全國總志。', editions: [

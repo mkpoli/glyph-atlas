@@ -147,6 +147,16 @@ def test_a_representation_that_names_no_structure_returns_none():
     assert structures.for_representation(representation.Representation("ivs", "")) is None
 
 
+def test_the_workers_structure_canon_matches_its_build():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "build_structure_canon.py"
+    spec = importlib.util.spec_from_file_location("build_structure_canon", path)
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    assert build.MODULE.read_text(encoding="utf-8") == build.module()
+
+
 def test_every_label_names_its_own_structure():
     for char in han_components._sequences():
         item = structures.for_character(char)

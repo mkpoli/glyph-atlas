@@ -17,12 +17,11 @@
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
   import { decomposable, lookupChar, pickOwnIds, unencoded } from '../lib/decompose.js'
-  import { cachedFigureSansDrawing, figureInfo, resolveFigureSansDrawing } from '../lib/figures.js'
+  import { cachedFigureSansDrawing, figureInfo, isVariantSequence, resolveFigureSansDrawing } from '../lib/figures.js'
   import { formCrops } from '../lib/forms.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { ids as readIds } from '../lib/layers.js'
   import { isSeal } from '../lib/cardTiers.js'
-  import { isFigure } from '../lib/mjFigures.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -35,7 +34,7 @@
   let figSansDrawing = $state(null)
   let gwFailed = $state(false)
   let cropsState = $state({ key: '', loading: false, items: [] })
-  const figure = $derived(isFigure(char))
+  const figure = $derived(isVariantSequence(char))
   const canReadOwn = $derived(Boolean(!figure && char && !isSeal(char) && decomposable(char)))
   const shownMeta = $derived(meta || figInfo?.mj || '')
   const rawText = $derived(
@@ -49,8 +48,8 @@
   // A part's side in pixels: smaller the more parts stand beside or over each other.
   const unit = $derived(size ? Math.max(24, Math.min(46, 300 / size.width, 240 / size.height)) : 32)
   const codePoint = $derived(char ? [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') : '')
-  const hasSansRef = $derived(Boolean(figInfo?.sansFont || figSansDrawing))
-  const hasSerifRef = $derived(Boolean(figInfo?.serif))
+  const hasSansRef = $derived(Boolean(figInfo?.sansFont || figSansDrawing || figInfo?.compatibility))
+  const hasSerifRef = $derived(Boolean(figInfo?.serif || figInfo?.compatibility))
   const key = path => path.join('.')
   let root, hovered = $state(null)
   const within = path => hovered !== null && (hovered === '' || key(path) === hovered || key(path).startsWith(hovered + '.'))
