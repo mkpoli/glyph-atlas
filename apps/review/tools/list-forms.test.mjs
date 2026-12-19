@@ -26,7 +26,7 @@ mock.module('../src/lib/mjFigures.js', () => ({ drawFigure: async () => {}, isFi
 const sent = []
 mock.module('../src/lib/client.js', () => ({ request: async (path, body) => { sent.push({ path, body }); return { form: null } },
   character: async id => ({ id, crop_version: 'v2' }), cropPixels: () => ({}) }))
-const { baseOf, formOf, formSaved, listForms, listGrapheme, setForm } = await import('../src/lib/cropForms.js')
+const { baseOf, cardBarForms, formOf, formSaved, listForms, listGrapheme, setForm } = await import('../src/lib/cropForms.js')
 const chars = list => list.map(form => form.char)
 
 describe('a character that encodes the J shape again', () => {
@@ -100,6 +100,17 @@ describe('the forms read of a grapheme', () => {
     expect(second).not.toBe(first)
     await setForm(had('⿴囗啚'), '噐')
     expect(listForms('器')).not.toBe(second)
+  })
+})
+
+describe('a card bar read', () => {
+  it('answers the grapheme bar chips and the characters whose regional shapes they include', async () => {
+    const found = await cardBarForms({ char: '圖', grapheme: { char: '図', code_point: 'U+56F3' } })
+    expect(chars(found.chips)).toEqual(['圖', '図'])
+    expect([found.shaped, found.retry]).toEqual([[], false])
+  })
+  it('answers no forms and asks to retry for a card with no grapheme', async () => {
+    expect(await cardBarForms(null)).toEqual({ chips: [], shaped: [], retry: false })
   })
 })
 

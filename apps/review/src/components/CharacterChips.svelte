@@ -17,8 +17,10 @@
   import { isDescription } from '../lib/ids.js'
   import { decomposable } from '../lib/decompose.js'
   import { idsCard } from '../lib/idsCard.js'
-  import { shortTian, tianSelector } from '../lib/tian.js'
+  import { longTian, shortTian, tianSelector } from '../lib/tian.js'
   import { arrangeable, arrangeFormsOfCard, cardStructures, groupsFromStanding, layouts, proposed, standing } from '../lib/structures.js'
+  import { cardBarForms } from '../lib/cropForms.js'
+  import { isFigure } from '../lib/mjFigures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
@@ -28,7 +30,7 @@
   import { runAddress } from '../lib/ngrams.js'
   import { originTitle } from '../lib/origin.js'
   import { familyCodeSet } from '../lib/forms.js'
-  import { cardTiers, inferred, isSeal, structureForms } from '../lib/cardTiers.js'
+  import { cardTiers, inferred, isHan, isSeal, structureForms } from '../lib/cardTiers.js'
   import { buildIdsMap, buildStructureMap, idsKeyOf, sortFormList } from '../lib/formSort.js'
   import { stored, remember } from '../lib/client.js'
   import { groupByJibo } from '../lib/kanaJibo.js'
@@ -39,6 +41,20 @@
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described } = $derived(cardTiers(card))
   const kanaGroups = $derived(groupByJibo(members))
+  const hasHan = $derived(members.some(member => isHan(member.char)))
+  // The forms the grapheme's bar offers beside the card's own, with the characters whose regional
+  // shapes are among them: registered figures and shapes the card does not name.
+  let barRead = $state.raw({ card: null, chips: [], shaped: [] })
+  $effect(() => {
+    const current = card
+    if (!current || !hasHan) { barRead = { card: null, chips: [], shaped: [] }; return }
+    let live = true
+    cardBarForms(current).then(found => { if (live) barRead = { card: current, chips: found.chips, shaped: found.shaped } },
+      () => { if (live) barRead = { card: null, chips: [], shaped: [] } })
+    return () => { live = false }
+  })
+  const barChips = $derived(barRead.card === card ? barRead.chips : [])
+  const barShaped = $derived(barRead.card === card ? barRead.shaped : [])
   // What the gallery shows, cited: the grapheme, or the one form. A widening to variants has no address of
   // its own to cite.
   const entry = $derived(!structure && !form && card?.code_point && expand !== 'variants' ? characterEntry(whole ? 'grapheme' : 'form', card) : null)
@@ -93,15 +109,25 @@
   // marked as proposed (𾲟 with 臭). A name with no structure, and a site that knows none yet, shows no row,
   // except to a signed-in reader, who can arrange any of the grapheme's forms.
   const composable = list => [...new Set(list.map(v => v.char).filter(arrangeable))]
-  const forms = $derived(structureForms({ members, written, figures, described, seals, related }))
+  const extraDescribed = $derived(form && ![...described, ...figures].some(v => v.form === form.id)
+    ? [{ char: form.form, code_point: null, form: form.id, scheme: form.scheme, count: 0, corpus_count: 0 }] : [])
+  const extraForms = $derived.by(() => {
+    const seen = new Set([...members, ...seals, ...written, ...described, ...figures, ...extraDescribed].map(v => v.char))
+    return barChips.filter(chip => chip?.char && !seen.has(chip.char) && seen.add(chip.char)).map(chip => isFigure(chip.char)
+      ? { kind: 'figure', key: `f:${chip.char}`, item: { ...chip, count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0 } }
+      : { kind: 'described', key: `d:${chip.char}`, item: { ...chip, form: chip.form ?? null, count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0 } })
+  })
+  const extraItems = $derived(extraForms.map(entry => entry.item))
+  const forms = $derived([...structureForms({ members, written, figures, described, seals, related }), ...extraItems])
   const composedList = $derived(composable(forms).slice(0, 48))
   const composedOf = $derived(composedList.join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
-  const arrangeBoard = $derived(arrangeFormsOfCard(card))
+  const arrangeBoard = $derived(arrangeFormsOfCard(card, extraItems))
   // The row and its board read as a crop's form bar does: a regional shape of the card's character stands
   // under its 構形.
   const shapedOf = $derived(/^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(card?.char ?? '') ? card.char : '')
-  const arrangeRead = (names, known) => standing(names, known, shapedOf, grapheme?.char || card?.char || '')
+  const shapeOwners = $derived([...new Set([...shapedOf, ...barShaped])].join(''))
+  const arrangeRead = (names, known) => standing(names, known, shapeOwners, grapheme?.char || card?.char || '')
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
   function applyLiveStructures(liveKnown, liveOrder = null) {
     if (!liveKnown?.size) return
@@ -142,18 +168,17 @@
   const idsTextOf = item => (idsKeyOf(item, idsMap) || '').split('\0').at(-1) || ''
   const structureMap = $derived(buildStructureMap(composed, twins, cardChar))
   const effectiveFormsSort = $derived(formsSort === 'structure' && !composed.length ? 'crops' : formsSort)
-  const extraDescribed = $derived(form && ![...described, ...figures].some(v => v.form === form.id)
-    ? [{ char: form.form, code_point: null, form: form.id, scheme: form.scheme, count: 0, corpus_count: 0 }] : [])
   const unifiedForms = $derived(sortFormList([
     ...members.flatMap(v => [
       { kind: 'member', key: `m:${v.code_point}`, item: v },
       ...(v.char === shortTian ? figures.map(f => ({ kind: 'figure', key: `f:${f.char}`, item: f })) : []),
     ]),
+    ...extraForms,
     ...written.map(v => ({ kind: 'written', key: `w:${v.code_point}`, item: v })),
     ...[...described, ...extraDescribed].map(v => ({ kind: 'described', key: `d:${v.form ?? v.char}`, item: v })),
     ...seals.map(v => ({ kind: 'seal', key: `s:${v.code_point}`, item: v })),
   ], effectiveFormsSort, idsMap, entry => crops(entry.item), entry => entry.item, structureMap))
-  const canSortForms = $derived(unifiedForms.length > 1 && (composed.length > 0 || described.length > 0))
+  const canSortForms = $derived(unifiedForms.length > 1 && (composed.length > 0 || described.length > 0 || extraForms.length > 0))
   const cardChar = $derived(card?.char)
   $effect(() => {
     cardChar
@@ -164,7 +189,7 @@
     onstructures?.({ items: composed, twins })
   })
   $effect(() => {
-    const chars = composedOf, char = cardChar, headChar = grapheme?.char || cardChar, of = shapedOf
+    const chars = composedOf, char = cardChar, headChar = grapheme?.char || cardChar, of = shapeOwners
     void arrangedTimes
     if (!chars) { composed = []; twins = []; return }
     let live = true
@@ -276,11 +301,13 @@
           {:else if entry.kind === 'figure'}
             {@const v = entry.item}
             {@const current = Boolean(v.form && form?.id === v.form)}
+            {@const label = v.char === longTian ? tianSelector : v.mj ?? ''}
             <svelte:element this={v.form && !current ? 'a' : 'span'} class="member figure-choice"
               aria-current={current ? 'page' : undefined}
               href={v.form && !current ? localize(formAddress(v.form, grapheme?.code_point, {}, v.char)) : undefined}
+              title={v.mj ? `${v.char} ${v.mj}` : undefined}
               {@attach idsCard(idsTextOf(v), { char: v.char })}>
-              <ReferenceGlyph char={v.char} /><small class="use">{tianSelector}</small>
+              <ReferenceGlyph char={v.char} />{#if label}<small class="use">{label}</small>{/if}
               {#if crops(v)}<small class="use">{formatNumber(crops(v))}</small>{/if}
             </svelte:element>
           {:else if entry.kind === 'written'}
@@ -289,12 +316,13 @@
               {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
+            {@const title = v.regions ? `${v.char} · ${v.regions}` : crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}
             {#if v.form && form?.id === v.form}
-              <span class="variant" aria-current="page" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
+              <span class="variant" aria-current="page" {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
             {:else if v.form}
-              <a class="variant" href={localize(formAddress(v.form, grapheme?.code_point, {}, v.char))} title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
+              <a class="variant" href={localize(formAddress(v.form, grapheme?.code_point, {}, v.char))} {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</a>
             {:else}
-              <span class="variant unencoded" title={crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}><FormText text={v.char} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
+              <span class="variant unencoded" {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
             {/if}
           {/if}
         {/each}

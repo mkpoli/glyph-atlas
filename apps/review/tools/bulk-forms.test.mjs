@@ -23,7 +23,12 @@ let bar = async (head, focal) => ({ chips: bars[focal[0]] ?? [], shaped: focal[0
 let headOf = async () => ({ char: '曽', code_point: 'U+66FD' })
 let structures = null
 mock.module('../src/lib/client.js', () => ({ afterWrite: () => {} }))
-mock.module('../src/lib/cropForms.js', () => ({ listGrapheme: (head, focal) => bar(head, focal) }))
+mock.module('../src/lib/cropForms.js', () => ({ cardBarForms: async card => {
+  try {
+    const found = await bar(card.grapheme?.char ?? card.char, [card.char])
+    return { chips: found.chips ?? [], shaped: found.shaped ?? [], retry: false }
+  } catch { return { chips: [], shaped: [], retry: true } }
+} }))
 mock.module('../src/lib/cropGraphemes.js', () => ({ graphemeOf: item => headOf(item) }))
 mock.module('../src/lib/structures.js', () => ({ cardStructures: async (char, names, grapheme, of) => {
   structures = { char, names, grapheme, of }

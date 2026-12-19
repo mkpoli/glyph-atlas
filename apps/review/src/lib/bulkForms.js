@@ -4,7 +4,7 @@
 // code point of the card names: the registered figures of the IVD and the regional descriptions.
 import { cardTargets } from './cardTiers.js'
 import { afterWrite } from './client.js'
-import { listGrapheme } from './cropForms.js'
+import { cardBarForms } from './cropForms.js'
 import { graphemeOf } from './cropGraphemes.js'
 import { galleryCard } from './gallery.js'
 import { isDescription } from './ids.js'
@@ -26,15 +26,13 @@ afterWrite(() => { cards.clear(); headCards.clear() })
 async function barForms(card) {
   const base = cardTargets(card)
   if (!card?.char) return { targets: base, of: '', retry: false }
-  const head = card.grapheme?.char ?? card.char
-  let found = null, retry = false
-  try { found = head ? await listGrapheme(head, [card.char]) : null } catch { retry = true }
+  const bar = await cardBarForms(card)
   const seen = new Set(base.map(target => target.char))
-  const extra = (found?.chips ?? []).filter(chip => chip?.char && !seen.has(chip.char)).map(chip => ({
+  const extra = bar.chips.filter(chip => chip?.char && !seen.has(chip.char)).map(chip => ({
     char: chip.char, code_point: chip.code_point ?? null, script: chip.script ?? '',
     count: chip.count ?? 0, corpus_count: chip.corpus_count ?? 0,
   }))
-  return { targets: [...base, ...extra], of: found?.shaped?.join('') ?? '', retry }
+  return { targets: [...base, ...extra], of: bar.shaped.join(''), retry: bar.retry }
 }
 
 function readForms(card) {

@@ -153,6 +153,17 @@ export async function listGrapheme(char, focal = []) {
   return { members: [], variants: [], ...graphemeChips(found, figures, focal) }
 }
 
+/** The forms of a card's grapheme that the form bar offers, with the characters whose regional shapes
+ *  they include: `{ chips, shaped, retry }`. A failed read answers no chips and asks to be retried. */
+export async function cardBarForms(card) {
+  const head = card?.grapheme?.char ?? card?.char
+  if (!head) return { chips: [], shaped: [], retry: false }
+  try {
+    const found = await listGrapheme(head, [card.char])
+    return { chips: found.chips ?? [], shaped: found.shaped ?? [], retry: false }
+  } catch { return { chips: [], shaped: [], retry: true } }
+}
+
 /** The character choosing a form names: on a grapheme's bar the chip's own `base`, and on a character's
  *  (`listForms`) a member of its grapheme (仮 and 假, は and 𛂞). Null for a form that names no character. */
 export const baseOf = (form, { family = [], bases = null }) => bases ? bases.get(form) ?? null : family.includes(form) ? form : null
