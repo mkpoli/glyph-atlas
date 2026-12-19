@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-from glyph_atlas import tables
+from glyph_atlas import ngrams, tables
 from glyph_atlas.ngrams import Glyph, Run, adjacent_ngrams, ngram_statements
 from glyph_atlas.review.store import Store
 from glyph_atlas.schema import Box, Line, Unit, UnitKind
@@ -222,6 +222,11 @@ def test_a_run_is_folded_to_its_members_graphemes():
     assert db.execute("SELECT first,text,graphemes FROM unit_ngrams ORDER BY first").fetchall() == [("a", "ん𛁅", "んし"), ("b", "𛁅ネ", "しネ")]
     db.execute("UPDATE units SET character='し' WHERE id='b'")
     assert db.execute("SELECT text,graphemes FROM unit_ngrams WHERE first='a'").fetchone() == ("んし", "んし")
+
+
+def test_a_half_of_a_kunojiten_is_spelt_as_the_whole_mark():
+    # A glyph with no character keys its runs by its label: the halves fold as the characters they stand for.
+    assert [ngrams.fold(c) for c in "〳〴〵"] == ["〱", "〲", "〱"]
 
 
 def test_a_republication_leaves_the_runs_it_already_holds_unwritten():
