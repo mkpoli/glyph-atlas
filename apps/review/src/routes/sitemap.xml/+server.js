@@ -1,3 +1,6 @@
-import { index } from '$lib/sitemap.js'
+import { characterPaths, characterShardCount, index } from '$lib/sitemap.js'
 
-export const GET = ({ url }) => index(url.origin)
+export async function GET({ fetch, url }) {
+  const shards = characterShardCount((await characterPaths(fetch)).length)
+  return index(url.origin, shards)
+}

@@ -31,9 +31,9 @@ export function sourceLinks(item, corpus = item?.origin === 'corpus') {
   return { record, catalogue, honkoku }
 }
 
-/** The page view of the page a local crop was cut from, with the crop marked on it; a corpus glyph has none. */
-export function pageLink(item, corpus = item?.origin === 'corpus') {
-  if (corpus || !item.page_id || !item.id) return null
+/** The page view of the page a crop was cut from, with the crop marked on it. */
+export function pageLink(item) {
+  if (!item?.page_id || !item.id) return null
   return { href: localize('/pages/' + encodeURIComponent(item.page_id) + '?crop=' + encodeURIComponent(item.id)),
     label: item.page_number ? t('tile.page', { page: item.page_number }) : t('books.pages.heading'), internal: true }
 }

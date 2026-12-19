@@ -37,12 +37,14 @@
    "alternatives": true
   },
   "has_grapheme": {
-   "label": "the grapheme a crop is read as, named by its key (U+5F8C); a form that writes several (后 for 後 and 后) is read as one of them",
+   "label": "the grapheme a crop is read as, named by its key (U+5F8C); a form that writes several (后 for 後 and 后) is read as one of them, or `unresolved` when the grapheme itself cannot be identified",
    "subject": "crop",
    "objects": [
     "grapheme"
    ],
-   "values": [],
+   "values": [
+    "unresolved"
+   ],
    "cardinality": "one",
    "alternatives": false
   },
@@ -71,12 +73,14 @@
    "cardinality": "many"
   },
   "built_as": {
-   "label": "the structure a crop's letterforms are built as, for a shape no recorded form names; the form is left for later",
+   "label": "the structure a crop's letterforms are built as, for a shape no recorded form names; `unresolved` when the grapheme is known but its structure is unknown; the form is left for later",
    "subject": "crop",
    "objects": [
     "structure"
    ],
-   "values": [],
+   "values": [
+    "unresolved"
+   ],
    "cardinality": "one",
    "alternatives": false
   },

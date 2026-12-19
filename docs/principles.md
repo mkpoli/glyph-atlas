@@ -37,6 +37,11 @@ OCR, alignment and clustering do the bulk of the work. Variants and characters w
 still need people, so review and crowdsourcing are part of the design. The goal is to shrink human
 work, while showing where it is still needed.
 
+Because every book has a dedicated on-site review workflow and supports batch fixes as models
+improve, ingestion keeps every cut—including doubtful, low-confidence, unencoded, or unlabelled
+crops. Automated checks record confidence and flag records for review; they do not drop crops from
+a book.
+
 ## Open and volunteer
 
 The data and code are open. No money changes hands for inclusion; running costs are covered by the

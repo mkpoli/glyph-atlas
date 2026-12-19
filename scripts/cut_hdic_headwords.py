@@ -149,6 +149,9 @@ def main() -> int:
                     transcription={"source": corpus, "entry": ",".join(str(p) for p in sorted(on_frame)),
                                    "revision": source["revision"]})
         boxes = [box for box, _ in detector.boxes(image)]
+        from glyph_atlas import layout_profile
+
+        boxes = layout_profile.filter_page_detections(image, boxes, page.id, framed=True)
         boxes = [b for b in boxes if not any(hdic.overlap(b, s.box) > 0.5 for s in seals[(pid, frame)])]
         unit = hdic.side(boxes)
         grids = hdic.page_grids(boxes, unit, dictionary.layout) if on_frame else {}

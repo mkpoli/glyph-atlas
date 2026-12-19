@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..context import reach
+from ..damage import damage_fields
 from ..unit_scope import unit_scope
 from . import crops as crops_module
 from . import sources as corpus_sources
@@ -391,6 +392,8 @@ class DetailResolver:
             extra={
                 "kind": "sequence" if unit_scope(row)["needs_segmentation"] else joined.get("kind"),
                 **unit_scope(row),
+                **damage_fields(row.get("meta")),
+                **({"role": row["role"]} if row.get("role") else {}),
                 **({"script": row["script"]} if row.get("script") else {}),
                 **({"source_label_scope": scope} if (scope := label_scope(row)) else {}),
                 "method": joined.get("method"),
@@ -540,6 +543,7 @@ class DetailResolver:
                     "text_source",
                     "unicode",
                     "script",
+                    "role",
                     "method",
                     "review",
                     "active",

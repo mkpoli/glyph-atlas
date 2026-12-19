@@ -10,7 +10,7 @@ import { tileAspect } from './collage.js'
 const CELL = 160, NARROWEST = 16, GAP = 4, MARGIN = 24
 const AREA = 16_000_000, SIDE = 16000
 /** How many crop images are fetched at once. */
-const TOGETHER = 6
+const TOGETHER = 16
 
 /** The size of the sheet's text for a sheet `width` pixels wide. */
 const typeSize = width => Math.round(Math.min(20, Math.max(12, width / 100)))
@@ -89,7 +89,7 @@ export function sheet(blocks, count, credit, measure) {
  * crops are shown through. `onprogress(done, total)` follows the images in, and `signal` gives the
  * work up.
  */
-export async function paint(blocks, { count, square = false, credit = () => [], paper = '#fff', ink = '#000', quiet = ink, font = 'sans-serif', filter = '', onprogress = () => {}, signal } = {}) {
+export async function paint(blocks, { count, square = false, credit = () => [], paper = '#fff', ink = '#000', quiet = ink, font = 'sans-serif', filter = '', loaded = null, onprogress = () => {}, signal } = {}) {
   const canvas = document.createElement('canvas'), context = canvas.getContext('2d')
   const type = size => `${size}px ${font}`
   const measure = (text, size) => { context.font = type(size); return context.measureText(text).width }
@@ -109,14 +109,22 @@ export async function paint(blocks, { count, square = false, credit = () => [], 
       const { box, item } = jobs[next++]
       signal?.throwIfAborted()
       try {
-        const response = await fetch(item.image, { signal })
-        if (!response.ok) throw new Error(String(response.status))
-        const image = await createImageBitmap(await response.blob())
-        const scale = Math.min(box.w / image.width, box.h / image.height), w = image.width * scale, h = image.height * scale
-        context.filter = filter || 'none'
-        context.drawImage(image, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h)
-        context.filter = 'none'
-        image.close()
+        const cached = loaded?.get(item.image)
+        if (cached?.complete && cached.naturalWidth > 0 && cached.naturalHeight > 0) {
+          const scale = Math.min(box.w / cached.naturalWidth, box.h / cached.naturalHeight), w = cached.naturalWidth * scale, h = cached.naturalHeight * scale
+          context.filter = filter || 'none'
+          context.drawImage(cached, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h)
+          context.filter = 'none'
+        } else {
+          const response = await fetch(item.image, { signal })
+          if (!response.ok) throw new Error(String(response.status))
+          const image = await createImageBitmap(await response.blob())
+          const scale = Math.min(box.w / image.width, box.h / image.height), w = image.width * scale, h = image.height * scale
+          context.filter = filter || 'none'
+          context.drawImage(image, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h)
+          context.filter = 'none'
+          image.close()
+        }
       } catch (error) {
         if (signal?.aborted) throw error
         missing += 1

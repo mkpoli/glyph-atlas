@@ -3,6 +3,7 @@
 // each written with the identifier ids-input gives the shape (`&X-00087;`), and a form holding one in
 // its one spelling.
 import { CUSTOM_PARTS, CUSTOM_PART_DRAWN, CUSTOM_PART_FOLDS, CUSTOM_PART_NAMES, CUSTOM_PART_RETIRED, CUSTOM_PART_SPELLING } from './customPartsData';
+import { IDS_COMPONENT_FOLDS } from './idsFoldsData';
 import { arity, yaoSpelling } from './idsOperators';
 
 const IN_USE = new Set(CUSTOM_PARTS);
@@ -23,19 +24,23 @@ export function customPart(name: string): string | null {
   return IN_USE.has(key) ? key : null;
 }
 
-/** `text` in its one spelling: every part no code point names written as its identifier, or a part
- *  ids-input knows only as a description of encoded characters as that description, and then every
- *  part of the text that draws one named part as that part (`⿱{88}龴` and `⿱⿵𠆢一龴` are
- *  `⿱&X-00087;龴`). One the table does not know stays as it was typed. */
-export const spelt = (text: string) => folded(text.replace(CUSTOM_PART, name => {
+/** `text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
+ *  identifier (or its spelling when known only as a description), without folding encoded subtrees. */
+export const normaliseParts = (text: string) => text.replace(CUSTOM_PART, name => {
   const design = yaoSpelling(name);
   if (design) return design;
   const key = customPart(name);
   return key ? (Object.hasOwn(CUSTOM_PART_SPELLING, key) ? CUSTOM_PART_SPELLING[key] : `&${key};`) : name;
-}));
+});
 
-/** `text` with every part of it that draws one named part written as that part; the whole text is never
- *  replaced, and a text that is no one description is left as it is. */
+/** `text` in its one spelling: every part no code point names written as its identifier, or a part
+ *  ids-input knows only as a description of encoded characters as that description, and then every
+ *  part of the text that draws one named part as that part (`⿱{88}龴` and `⿱⿵𠆢一龴` are
+ *  `⿱&X-00087;龴`). One the table does not know stays as it was typed. */
+export const spelt = (text: string) => folded(normaliseParts(text));
+
+/** `text` with every part of it that draws one named part or curated lossless component written as
+ *  that part; the whole text is never replaced, and a text that is no one description is left as it is. */
 function folded(text: string): string {
   const parts = text.match(/&[A-Za-z][A-Za-z0-9+_-]{0,45};|[\s\S][\uFE00-\uFE0F\u{E0100}-\u{E01EF}]?/gu) ?? [];
   let at = 0;
@@ -46,7 +51,9 @@ function folded(text: string): string {
     if (!n) return unit;
     let node = unit;
     for (let i = 0; i < n; i++) { const part = read(false); if (part === null) return null; node += part }
-    return !top && Object.hasOwn(CUSTOM_PART_FOLDS, node) ? `&${CUSTOM_PART_FOLDS[node]};` : node;
+    if (top) return node;
+    if (Object.hasOwn(IDS_COMPONENT_FOLDS, node)) return IDS_COMPONENT_FOLDS[node];
+    return Object.hasOwn(CUSTOM_PART_FOLDS, node) ? `&${CUSTOM_PART_FOLDS[node]};` : node;
   };
   const out = read(true);
   return out !== null && at === parts.length ? out : text;

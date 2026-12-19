@@ -44,13 +44,13 @@ if (typeof document !== 'undefined') {
  * part of a larger control, pointed at alone. Standing by itself it is made a button of its own. `side`
  * puts the card beside it. A card stays shut under `data-ids-quiet`, as while a board is being dragged on.
  */
-export const idsCard = (text, { lang = '', inline = false, side = false } = {}) => node => {
-  if (!readSequence(text) || node.closest('[aria-hidden="true"]')) return
+export const idsCard = (text, { char = '', script = '', lang = '', meta = '', inline = false, side = false, oncompose = null } = {}) => node => {
+  if ((!readSequence(text) && !char) || node.closest('[aria-hidden="true"]')) return
   const control = node.closest('button, a[href], summary')
   const trigger = control && !inline ? control : node, own = !control
   const stop = new AbortController(), on = (type, run, options = {}) => trigger.addEventListener(type, run, { signal: stop.signal, ...options })
   // An opening still waiting when this text is replaced or goes away opens nothing.
-  const open = (tabbed = false) => { if (!stop.signal.aborted) show(trigger, { text, lang, side, own, tabbed }) }
+  const open = (tabbed = false) => { if (!stop.signal.aborted) show(trigger, { text, char, script, lang, meta, side, oncompose, own, tabbed }) }
   let held = false, from = null
   const touch = event => event.pointerType === 'touch'
 

@@ -1,0 +1,45 @@
+id: daio-kokushi-goroku
+name: （圓通）大應國師語錄（應安五年五山版・京都大學附屬圖書館谷村文庫藏）
+publisher: 京都大学附属図書館
+holder: 京都大学附属図書館（谷村文庫）
+kind: image-collection
+url: https://rmda.kulib.kyoto-u.ac.jp/item/rb00010892
+shelfmark: RB00010892
+licence: PD
+licence_evidence: https://rmda.kulib.kyoto-u.ac.jp/license_icon/free-license
+attribution: 京都大学附属図書館（谷村文庫）『（円通）大応国師語録』（RB00010892，応安五年西京龍翔寺刊五山版）；文字枠注記：Hellohistory/Shadowscript（CC-BY-4.0，看典古籍 API）
+title: （圓通）大應國師語錄
+work: 大應國師語錄
+printing: 應安五年（1372）西京龍翔禪寺刊（五山版）
+production: printed/woodblock
+origin: japan
+register: kanbun
+genre:
+  - buddhism
+checked: "2026-12-10"
+dating:
+  - literal: 應安五年（1372）十二月十五日西京龍翔禪寺刊（五山版）
+    start: 1372
+    end: 1372
+    kind: publication
+    evidence: https://rmda.kulib.kyoto-u.ac.jp/item/rb00010892（刊記「時応安五年歳次壬子冬十二月十五日 西京龍翔禅寺法孫比丘宗興命工入梓」）
+copies:
+  - id: kyoto
+    of: 京都大學附屬圖書館谷村文庫藏
+    printing: 應安五年（1372）西京龍翔禪寺刊（五山版）
+    title: （圓通）大應國師語錄（應安五年五山版，京都大學附屬圖書館谷村文庫藏）
+    kind: iiif-manifests
+    manifests:
+      - https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/RB00010892/manifest.json
+    repository: https://rmda.kulib.kyoto-u.ac.jp/item/rb00010892
+    holder: 京都大学附属図書館（谷村文庫）
+    shelfmark: RB00010892
+    attribution: 京都大学附属図書館（谷村文庫）『（円通）大応国師語録』（RB00010892）
+    licence: PD
+    licence_evidence: https://rmda.kulib.kyoto-u.ac.jp/license_icon/free-license
+    image_kind: flat-reproduction
+    volumes:
+      - {volume: "1", label: 全一冊, item: "RB00010892", canvases: 132}
+notes:
+  - 鎌倉〜南北朝時代の臨済宗僧・南浦紹明（大応国師）の語録。応安五年（1372）西京龍翔禅寺刊の五山版（京都大学附属図書館谷村文庫蔵 RB00010892，全132コマ）。
+  - 京都大学貴重資料デジタルアーカイブの「自由利用（free-license）」公開画像に、Hellohistory/Shadowscript（CC-BY-4.0，看典古籍 API 生成）の文字座標 XML を整列して取り込み。

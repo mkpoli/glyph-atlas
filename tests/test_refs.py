@@ -317,3 +317,12 @@ def test_ledger_spellings_join_counts_citations_and_cards(tmp_path, monkeypatch)
     refs.word_spellings.cache_clear()
     with pytest.raises(KeyError, match="missing"):
         refs.word_spellings()
+
+
+def test_fold_kunoji_writes_each_half_as_the_whole_mark():
+    assert refs.fold_kunoji("むら〳〵") == "むら〱"
+    assert refs.fold_kunoji("つれ〴〵") == "つれ〲"
+    assert refs.fold_kunoji("〳") == "〱"
+    assert refs.fold_kunoji("〵") == "〱"
+    assert refs.fold_kunoji("〴") == "〲"
+    assert refs.fold_kunoji("〱〲ゝ") == "〱〲ゝ"

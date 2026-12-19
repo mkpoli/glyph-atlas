@@ -1,0 +1,10 @@
+id: hdic
+name: 古辭書異體關係（宋本玉篇・新撰字鏡・新修玉篇）
+publisher: Shōju Ikeda / HDIC Project
+kind: reference-table
+url: https://github.com/shikeda/HDIC
+licence: CC-BY-SA-4.0
+licence_evidence: https://github.com/shikeda/HDIC
+attribution: 池田証寿 / HDIC Project (宋本玉篇・新撰字鏡) 及新修玉篇古辭書釋義, CC BY-SA 4.0
+notes:
+  - Explicit variant attestations (古作・俗作・正作・今作・或作・亦作・字同) extracted from 宋本玉篇, 新撰字鏡, and 新修玉篇 via han-variants v0.6.0.

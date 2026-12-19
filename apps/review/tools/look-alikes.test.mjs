@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { lookAlikeLabels, needsFormHint, similarForms } from '../src/lib/lookAlikes.js'
+import { lookAlikeLabels, needsFormHint, preselectForm, similarForms } from '../src/lib/lookAlikes.js'
 import { arrange } from '../src/lib/suggestionOrder.js'
 
 const crop = (id, label, score, extra = {}) => ({ id, label, score, ...extra })
@@ -110,5 +110,14 @@ describe('similarity form hints', () => {
     expect(similarForms(null, ['図', '圖'])).toEqual([])
     expect(similarForms({ revision: null, similar: [], filed_differently: [] }, ['図', '圖'])).toEqual([])
     expect(similarForms({ similar: [crop('n1', '国', 0.95)] }, ['図', '圖'])).toEqual([])
+  })
+  it('preselect the top form on high-confidence majority or >= 0.85 clear lead, including hiragana/hentaigana', () => {
+    expect(preselectForm([{ char: '𛀂', count: 3, total: 5, topScore: 0.82, sumScore: 2.42 }, { char: 'あ', count: 2, total: 5, topScore: 0.81, sumScore: 1.61 }])).toBe('𛀂')
+    expect(preselectForm([{ char: 'は', count: 1, total: 1, topScore: 0.89, sumScore: 0.89 }])).toBe('は')
+    expect(preselectForm([{ char: '𛂞', count: 2, total: 4, topScore: 0.86, sumScore: 1.71 }, { char: 'は', count: 1, total: 4, topScore: 0.84, sumScore: 0.84 }])).toBe('𛂞')
+    // Ties and weak non-majorities do not preselect
+    expect(preselectForm([{ char: '𛀂', count: 1, total: 2, topScore: 0.87, sumScore: 0.87 }, { char: 'あ', count: 1, total: 2, topScore: 0.86, sumScore: 0.86 }])).toBeNull()
+    expect(preselectForm([{ char: '𛀂', count: 2, total: 5, topScore: 0.82, sumScore: 1.63 }, { char: 'あ', count: 2, total: 5, topScore: 0.80, sumScore: 1.60 }])).toBeNull()
+    expect(preselectForm([])).toBeNull()
   })
 })

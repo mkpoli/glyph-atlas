@@ -387,10 +387,8 @@ def test_one_seal_character_never_answers_two_parents():
     assert all(len(parents) == 1 for parents in held.values())
 
 
-def test_pages_a_library_serves_are_not_hosted():
-    hosted = registry.hosted_documents()
-
-    assert not any(f"codh-tensho:{book}" in hosted for book in SERVED)
+def test_pages_a_library_serves_are_not_opted_out_but_use_iiif():
+    assert not any(registry.is_page_hosting_opted_out(f"codh-tensho:{book}") for book in SERVED)
 
 
 def test_a_page_is_numbered_by_its_place_in_the_manifest():

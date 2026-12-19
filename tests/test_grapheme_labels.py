@@ -17,8 +17,23 @@ spec.loader.exec_module(build)
 
 
 @pytest.fixture(scope="module")
-def labels():
-    return build.labels()
+def built():
+    return build.build_labels()
+
+
+@pytest.fixture(scope="module")
+def labels(built):
+    return built[0]
+
+
+@pytest.fixture(scope="module")
+def simplified_endings(built):
+    return built[1]
+
+
+@pytest.fixture(scope="module")
+def base_labels():
+    return build.labels(counts={})
 
 
 @pytest.fixture(scope="module")
@@ -31,33 +46,63 @@ def older(edges):
     return build.older_forms(edges[0])
 
 
-def test_the_shipped_labels_are_the_tables(labels):
+def test_the_shipped_labels_are_the_tables(labels, simplified_endings):
     assert json.loads(build.LABELS.read_text(encoding="utf-8")) == labels
+    assert json.loads(build.SIMPLIFIED_LABELS.read_text(encoding="utf-8")) == simplified_endings
 
 
-def test_the_labels_are_the_older_form_the_head_and_the_simplified_form(labels):
-    read = {head: labels.get(head, head) for head in "図竜国語馬線鉄説仮来参弯歩青後"}
+def test_the_base_labels_are_the_older_form_the_head_and_the_simplified_form(base_labels):
+    read = {head: base_labels.get(head, head) for head in "図竜国語馬線鉄説仮来参弯歩青後"}
     assert read == {
         "図": "圖図图", "竜": "龍竜龙", "国": "國国", "語": "語语", "馬": "馬马", "線": "線线", "鉄": "鐵鉄铁", "説": "説说",
         "仮": "假仮", "来": "來来", "参": "參参", "弯": "彎弯", "歩": "步歩", "青": "青", "後": "後",
     }  # fmt: skip
 
 
-def test_a_form_a_standard_joined_stands_in_the_label(labels):
-    assert [labels[head] for head in "対実動備状黄温戻開閣"] == [
+def test_supplemented_labels_fill_up_to_three_with_most_frequent_distinct_shapes(labels, simplified_endings):
+    # Already 3-char labels stay unchanged.
+    assert labels["図"] == "圖図图"
+    assert labels["竜"] == "龍竜龙"
+    # 2-char and 1-char labels are supplemented up to 3 with top attested shapes, keeping 简体字 last.
+    assert labels["国"] == "國国圀"
+    assert labels["殺"] == "殺𢁛杀"
+    assert labels["は"] == "は𛂞𛂦"
+    assert labels["ね"] == "ねネ𛄧"
+    assert labels["春"] == "春旾萅"
+    # Canonical IVS head is preserved while supplementing up to 3 display clusters.
+    assert labels["器"].startswith("器\U000E0103")
+    assert len(build.label_clusters(labels["器"])) == 3
+    # Supplemented non-simplified shapes are never marked as trailing 简体字.
+    assert "杀" in simplified_endings
+    assert "圀" not in simplified_endings
+    assert "萅" not in simplified_endings
+    assert "𛂦" not in simplified_endings
+
+
+def test_a_form_a_standard_joined_stands_in_the_base_label(base_labels):
+    assert [base_labels[head] for head in "対実動備状黄温戻開閣"] == [
         "對対对", "實実实", "動动", "備备", "狀状", "黃黄", "溫温", "戾戻", "開开", "閣阁"]
 
 
 def test_a_label_holds_its_head_and_characters_of_its_grapheme_once(labels):
     for head, label in labels.items():
-        assert head in label and len(set(label)) == len(label)
-        assert {build.grapheme(char) for char in label} == {head}
+        clusters = build.label_clusters(label)
+        assert 1 <= len(clusters) <= build.TARGET_SIZE
+        bases = [cluster[0] for cluster in clusters]
+        assert head in bases and len(set(bases)) == len(bases)
+        assert {build.grapheme(char) for char in bases} == {head}
         assert unicodedata.normalize("NFC", label) == label
+        for char in bases:
+            if char != head:
+                assert build.is_eligible_supplement(char), (head, label, char)
 
 
-def test_every_character_of_a_label_is_one_table_says_so(labels, edges, older):
+def test_every_base_character_of_a_label_is_one_table_says_so(base_labels, edges, older):
     listed, simplified = build.tongyong(), set(edges[1])
-    for head, label in labels.items():
+    for head, label in base_labels.items():
+        clusters = build.label_clusters(label)
+        if len(clusters) == 1 and head in build.CANONICAL_LABELS:
+            continue
         for char in set(label) - {head, older.get(head)}:
             members = {refs.to_char(point) for point in refs.graphemes()[refs.to_code_point(head)]}
             if label[-1] == char:
@@ -68,11 +113,11 @@ def test_every_character_of_a_label_is_one_table_says_so(labels, edges, older):
                 assert head not in older and structures.for_character(char) != structures.for_character(head), label
 
 
-def test_a_head_without_an_older_form_stands_after_what_its_simplified_form_simplifies(labels):
-    read = [labels.get(head, head) for head in "壷楕聡頚涜溌蝿隣弯桧"]
+def test_a_head_without_an_older_form_stands_after_what_its_simplified_form_simplifies(base_labels):
+    read = [base_labels.get(head, head) for head in "壷楕聡頚涜溌蝿隣弯桧"]
     assert read == ["壺壷壶", "橢楕椭", "聰聡聪", "頸頚颈", "瀆涜渎", "潑溌泼", "蠅蝿蝇", "鄰隣邻", "彎弯", "檜桧"]
     # The same 構形 drawn otherwise, and a head that simplifies itself (線: 缐) beside 綫.
-    assert [labels.get(head, head) for head in "説税嘘粤線語"] == ["説说", "税", "嘘", "粤", "線线", "語语"]
+    assert [base_labels.get(head, head) for head in "説税嘘粤線語"] == ["説说", "税", "嘘", "粤", "線线", "語语"]
 
 
 def test_the_older_forms_are_the_jouyou_tables(edges, older):
@@ -93,15 +138,15 @@ def test_a_pair_of_two_graphemes_gives_no_older_form(edges, older):
     assert not apart & older.keys()
 
 
-def test_no_simplified_form_of_another_member_stands_for_the_grapheme(labels):
+def test_no_simplified_form_of_another_member_stands_for_the_grapheme(base_labels):
     # 豐 simplifies to 丰, of another grapheme, and 滷 to 卤; 确, 黹, 砷, 簧 and 晅 are listed as they are.
-    assert labels["豊"] == "豐豊"
-    assert not set("滷确黹砷簧晅") & labels.keys()
+    assert base_labels["豊"] == "豐豊"
+    assert not set("滷确黹砷簧晅") & base_labels.keys()
     # 发 and 历 are other graphemes' too, and 寇 and 冦 are forms no table calls a simplification.
-    assert [labels[head] for head in "発歴"] == ["發発", "歷歴"]
+    assert [base_labels[head] for head in "発歴"] == ["發発", "歷歴"]
     # 艺 is 藝's, but the table lists the head 芸 itself.
-    assert labels["芸"] == "藝芸"
-    assert not set("寇宼") & labels.keys()
+    assert base_labels["芸"] == "藝芸"
+    assert not set("寇宼") & base_labels.keys()
 
 
 def test_the_general_table_is_whole():

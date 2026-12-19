@@ -27,7 +27,7 @@ def test_a_publish_carries_the_catalogue_s_priority(layout, monkeypatch, tmp_pat
 def test_a_publish_refuses_a_layout_the_fill_has_not_given_the_column(layout, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     atlas = sqlite3.connect(root / "out" / "atlas.sqlite")
-    atlas.executescript("DROP INDEX crop_listing; DROP INDEX crop_deal; DROP INDEX crop_flagged; ALTER TABLE crops DROP COLUMN priority;")
+    atlas.executescript("DROP INDEX IF EXISTS crop_listing; DROP INDEX crop_deal; DROP INDEX crop_flagged; ALTER TABLE crops DROP COLUMN priority;")
     atlas.commit()
     with pytest.raises(SystemExit, match="fill.py --send"):
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", BOX, "あ", priority=0)]))

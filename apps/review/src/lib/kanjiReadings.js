@@ -14,7 +14,7 @@ function read(n) {
 }
 /** The readings of each character of `chars` that has some, by character. */
 export async function kanjiReadings(chars) {
-  const wanted = [...new Set(chars.filter(char => char && /^\p{Script=Han}/u.test(char)))]
+  const wanted = [...new Set(chars.filter(char => char && /^[\p{Script=Han}\u{323B0}-\u{3347F}]/u.test(char)))]
   const found = await Promise.all(wanted.map(async char => [char, (await read(shardOf(char)))[base(char)] ?? []]))
   return new Map(found.filter(([, readings]) => readings.length))
 }

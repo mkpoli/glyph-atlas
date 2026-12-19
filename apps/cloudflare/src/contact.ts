@@ -1,8 +1,9 @@
 // Messages from the contact form and mail to the contact address. Nothing is stored here: each one is posted
 // to the maintainers' inbox room on the community's Matrix server, as the inbox account whose token is
 // MATRIX_INBOX_TOKEN. A form sender's network address only keys the rate limit; a mail is also forwarded
-// whole to the address in the secret CONTACT_FORWARD_TO. No message text is ever logged. A mail that looks
-// like spam is posted as one line instead of in full; its forwarded copy is untouched.
+// whole to the address in the secret CONTACT_FORWARD_TO. No message text is ever logged. A contact-form
+// message that looks like spam is answered as sent and not posted; a mail that looks like spam is posted as
+// one line instead of in full, and its forwarded copy is untouched.
 import PostalMime from 'postal-mime';
 import { Problem } from './busy';
 import { body, text } from './input';
@@ -14,7 +15,7 @@ export const MAX_REPLY = 200;
 export const MAX_PARSED_MAIL = 2 * 1024 * 1024;
 
 type InboxEnv = Pick<Env, 'MATRIX_HOMESERVER' | 'MATRIX_INBOX_ROOM'> & { MATRIX_INBOX_TOKEN?: string };
-type ContactEnv = InboxEnv & Pick<Env, 'CONTACT'>;
+type ContactEnv = InboxEnv & Pick<Env, 'CONTACT'> & { AI?: Pick<Ai, 'run'> };
 type MailEnv = InboxEnv & { CONTACT_FORWARD_TO?: string; AI?: Pick<Ai, 'run'> };
 
 /** A mail Clef rates spam at this probability or above is held to one line; genuine mail rated 0.21 at
@@ -26,7 +27,7 @@ const SPAM_MODEL = '@cf/cloudflare/clef-flash';
 const SPAM_TIMEOUT = 8000;
 const SPAM_QUESTION = {
   type: 'noul',
-  instructions: 'Is this mail spam, phishing, a scam or bulk marketing, rather than a message written to the maintainers of Glyph Atlas, a website about historical CJK glyphs?',
+  instructions: 'Is this message spam, phishing, a scam or bulk marketing, rather than a message written to the maintainers of Glyph Atlas, a website about historical CJK glyphs?',
   criteria: {
     true: 'Spam, phishing, a scam, a fake invoice or delivery notice, or unsolicited marketing.',
     false: 'A genuine message: a question, a report about the site, a request, an offer to collaborate, a reply, or a notice from a service the site uses.',
@@ -85,6 +86,16 @@ export async function sendContact(env: ContactEnv, request: Request): Promise<Re
   const locale = typeof input.locale === 'string' && /^[A-Za-z0-9-]{1,32}$/.test(input.locale) ? input.locale : null;
   // A Worker without the token (a local one, or a deploy missing the secret) cannot deliver, and says so.
   if (!env.MATRIX_INBOX_TOKEN) throw new Problem(503, 'The message form is not set up yet. Write to contact@glyphatlas.org.');
+  // A message Clef rates as likely spam is answered as sent and not posted; if Clef cannot judge, it goes through.
+  const odds = await spamOdds(env.AI, {
+    from: reply ?? 'anonymous',
+    subject: `Contact form${locale ? ` (${locale})` : ''}`,
+    text: message,
+  });
+  if (odds !== null && odds >= SPAM_THRESHOLD) {
+    console.error(JSON.stringify({ event: 'contact_spam_held', odds }));
+    return Response.json({ sent: true });
+  }
   if (!await postToInbox(env, inboxText(message, reply, locale))) throw new Problem(502, 'The message could not be delivered. Try again later.');
   return Response.json({ sent: true });
 }

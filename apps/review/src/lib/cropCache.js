@@ -10,7 +10,9 @@ afterWrite(() => kept.clear())
 
 function warm(record) {
   if (record.proxyable === false || typeof Image === 'undefined') return
-  for (const src of [record.image, record.context_image]) if (src) { const image = new Image(); image.decoding = 'async'; image.src = src }
+  // Full-page context photos are shared across a page; avoid prefetching unrelated pages for gallery neighbours.
+  const srcs = record.context_basis === 'page_photo' ? [record.image] : [record.image, record.context_image]
+  for (const src of srcs) if (src) { const image = new Image(); image.decoding = 'async'; image.src = src }
 }
 
 /** Read a crop and warm its images, unless it was read a moment ago. */

@@ -1,5 +1,19 @@
+import yaml
+
 from glyph_atlas import registry
+from glyph_atlas.corpus.sources import KNOWN
 from glyph_atlas.schema import Licence
+
+
+def test_zihuibu_copy_credits_peking_university():
+    source = yaml.safe_load((registry.SOURCES / "zihuibu.yaml").read_text(encoding="utf-8"))
+    copy = next(copy for copy in source["copies"] if copy["id"] == "hyl")
+    note = next(corpus["note"] for corpus in KNOWN if corpus["name"] == "zihuibu-hyl")
+    assert copy["repository"] == "https://archive.org/details/02076801.cn"
+    assert copy["holder"] == "北京大學圖書館"
+    for text in (source["printing"], copy["of"], copy["title"], copy["attribution"], note):
+        assert "北京大學圖書館" in text
+        assert "Harvard-Yenching" not in text
 
 
 def test_every_source_declares_a_licence_and_attribution():
@@ -16,8 +30,22 @@ def test_every_source_declares_a_licence_and_attribution():
         assert source.attribution
 
 
-def test_only_the_documents_a_source_names_have_their_pages_hosted():
-    hosted = registry.hosted_documents()
-    assert "codh-tensho:TE00039" in hosted
-    # The Tangut plates are scans of a printed edition whose hosting nobody has decided.
-    assert not any(document.startswith("ecang-heishuicheng:") for document in hosted)
+def test_page_hosting_is_opt_out_by_default():
+    assert not registry.is_page_hosting_opted_out("codh-tensho:TE00039")
+    assert not registry.is_page_hosting_opted_out("zhengzitong-naj:3")
+    # The Tangut plates are reader-supplied scans intentionally opted out of whole-page hosting.
+    assert "ecang-heishuicheng" in registry.unhosted_sources()
+    assert registry.is_page_hosting_opted_out("ecang-heishuicheng:inv-207")
+    assert registry.is_page_hosting_opted_out("ecang-heishuicheng:inv-208")
+
+
+def test_yupian_yuan_frame_dimensions_have_facsimile_evidence():
+    source = yaml.safe_load((registry.SOURCES / "daguangyi-yupian.yaml").read_text(encoding="utf-8"))
+    copy = next(copy for copy in source["copies"] if copy["id"] == "yuan")
+    assert copy["printing"] == "元延祐二年圓沙書院刻本"
+    note = next(note for note in source["notes"] if "original-frame dimensions" in note)
+    assert "copy yuan" in note
+    assert "匡高×寬 21.2×13.4 cm" in note
+    assert "PDF page 2" in note
+    assert "https://commons.wikimedia.org/wiki/Special:Redirect/page/124509396?page=2" in note
+    assert "原書版框高二十一・二釐米寬十三・四釐米" in note

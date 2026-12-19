@@ -325,8 +325,25 @@ def register(path: Path, url: str, **fields: Any) -> ImageRecord:
     `root` names the cache directory.
     """
     root = fields.pop("root", None)
+    return register_all([(path, url, fields)], root=root)[0]
+
+
+def register_all(
+    entries: list[tuple[Path, str, dict[str, Any]]], *, root: Path | None = None
+) -> list[ImageRecord]:
+    """`register` for many files at once, with one write of the index for all of them.
+
+    Each entry is a file, the URL it goes under and its remaining `ImageRecord` fields.
+    """
     cache = images_root(root)
-    source = Path(path)
+    records = [_stored_record(cache, Path(path), url, dict(fields)) for path, url, fields in entries]
+    if records:
+        _upsert_all(cache, records)
+    return records
+
+
+def _stored_record(cache: Path, source: Path, url: str, fields: dict[str, Any]) -> ImageRecord:
+    """Copy `source` into the cache and return the row that names it under `url`."""
     if not source.is_file():
         raise ImageError(f"{source}: no such file")
     digest, size = _digest(source)
@@ -348,9 +365,7 @@ def register(path: Path, url: str, **fields: Any) -> ImageRecord:
         "fetched_at": datetime.now(UTC),
     }
     values.update(fields)
-    record = ImageRecord(**values)
-    _upsert(cache, record)
-    return record
+    return ImageRecord(**values)
 
 
 def resolver(*, root: Path | None = None):
@@ -719,21 +734,29 @@ def _current(cache: Path, url: str) -> ImageRecord | None:
 
 
 def _upsert(cache: Path, record: ImageRecord) -> None:
-    """Write a row, retiring with `superseded_by` the row it replaces when the checksum changed.
+    """Write a row, retiring with `superseded_by` the row it replaces when the checksum changed."""
+    _upsert_all(cache, [record])
+
+
+def _upsert_all(cache: Path, records: list[ImageRecord]) -> None:
+    """Write rows, each retiring with `superseded_by` the row it replaces when the checksum changed.
 
     The index's lock is held from the read to the swap, so processes fetching at once each keep the
-    rows the others added.
+    rows the others added. Rows are written in order, as one `_upsert` after another would write them.
     """
     with tables.locked(cache / "index.parquet"):
-        rows: list[ImageRecord] = []
-        for row in _read_index(cache):
-            if row.url == record.url and row.superseded_by is None:
-                if row.sha256 == record.sha256:
-                    continue  # the same image, with fresh headers
-                row = row.model_copy(update={"superseded_by": record.sha256})
-            rows.append(row)
-        rows.append(record)
-        _write_index(cache, rows)
+        rows = _read_index(cache)
+        current = {row.url: index for index, row in enumerate(rows) if row.superseded_by is None}
+        for record in records:
+            index = current.get(record.url)
+            if index is not None:
+                if rows[index].sha256 == record.sha256:
+                    rows[index] = None  # the same image, with fresh headers
+                else:
+                    rows[index] = rows[index].model_copy(update={"superseded_by": record.sha256})
+            current[record.url] = len(rows)
+            rows.append(record)
+        _write_index(cache, [row for row in rows if row is not None])
 
 
 def _read_index(cache: Path) -> list[ImageRecord]:

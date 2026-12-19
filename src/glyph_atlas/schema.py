@@ -37,10 +37,12 @@ class Licence(StrEnum):
     CC_BY_SA_2_1_JP = "CC-BY-SA-2.1-JP"
     CC_BY_NC_4 = "CC-BY-NC-4.0"
     CC_BY_ND_4 = "CC-BY-ND-4.0"
+    CC_BY_ND_3_TW = "CC-BY-ND-3.0-TW"
     CC_BY_NC_SA_4 = "CC-BY-NC-SA-4.0"
     CC_BY_NC_ND_4 = "CC-BY-NC-ND-4.0"
     KOGL_1 = "KOGL-1"
     UNICODE = "Unicode-3.0"
+    GLYPHWIKI = "GlyphWiki-License"
     APACHE_2 = "Apache-2.0"
     PUBLIC_DOMAIN = "PD"
     PDM = "PDM-1.0"
@@ -78,8 +80,8 @@ class Rights(BaseModel):
 #: Holder statements that restrict reuse of an image. On a faithful reproduction of a public-domain
 #: work they bind no one through copyright, since the reproduction has none of its own.
 RESTRICTING = frozenset({
-    Licence.CC_BY_NC_4, Licence.CC_BY_ND_4, Licence.CC_BY_NC_SA_4, Licence.CC_BY_NC_ND_4,
-    Licence.RS_NOC_CR, Licence.RESTRICTED, Licence.UNKNOWN,
+    Licence.CC_BY_NC_4, Licence.CC_BY_ND_4, Licence.CC_BY_ND_3_TW, Licence.CC_BY_NC_SA_4,
+    Licence.CC_BY_NC_ND_4, Licence.RS_NOC_CR, Licence.RESTRICTED, Licence.UNKNOWN,
 })
 
 #: A document dated after this year may be a work still in copyright, and keeps its holder's terms.
@@ -97,10 +99,20 @@ class Source(BaseModel):
     version: str | None = None
     doi: str | None = None
     released: date | None = None
-    hosted_pages: list[str] = Field(
+    host_pages: bool = Field(
+        default=True,
+        description="whether the site may host whole-page photographs of this source's non-IIIF documents "
+        "(docs/licensing.md, Hosted page photographs); set false to opt out the entire source",
+    )
+    unhosted_pages: list[str] = Field(
         default_factory=list,
-        description="ids of this source's documents whose page images the site serves from its own copy, "
-        "because no IIIF service serves them (docs/licensing.md, Hosted page photographs)",
+        description="ids of this source's documents opted out of hosted whole-page photographs "
+        "(docs/licensing.md, Hosted page photographs)",
+    )
+    link_pages: bool = Field(
+        default=False,
+        description="whether a crop's context is its holder's own whole-page image, linked at the page's "
+        "HTTPS image URL, so that only the crop is hosted (docs/licensing.md, Linked page images)",
     )
 
 
@@ -306,6 +318,24 @@ class UnitKind(StrEnum):
     UNREADABLE = "unreadable"
 
 
+class UnitRole(StrEnum):
+    """Structural role of a unit on the page, orthogonal to `UnitKind`.
+
+    Non-headword glyphs (such as initial labels / 聲母字, headers, headings,
+    table-of-contents entries, or glosses) are kept and tagged by role rather
+    than discarded.
+    """
+
+    HEADWORD = "headword"
+    GLOSS = "gloss"
+    NOTE = "note"
+    HEADER = "header"
+    TOC = "toc"
+    HEADING = "heading"
+    SECTION_LABEL = "section-label"
+    OTHER = "other"
+
+
 class Script(StrEnum):
     """The script of a character, as the character layer states it.
 
@@ -459,6 +489,10 @@ class Unit(BaseModel):
     crop: str | None = Field(default=None, description="URL or archive path of a standalone crop image")
     crop_sha256: str | None = None
     kind: UnitKind = UnitKind.CHAR
+    role: UnitRole | None = Field(
+        default=None,
+        description="structural role on the page (e.g. headword, section-label, gloss); null when unspecified",
+    )
     granularity: Literal["char", "sequence", "block"] = "char"
     text_source: str | None = Field(default=None, description="the transcriber's string for this unit")
     unicode: str | None = Field(

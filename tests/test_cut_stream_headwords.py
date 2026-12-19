@@ -95,3 +95,76 @@ def test_wangsan_reader_marks_placeholders_unencoded(tmp_path: Path) -> None:
     )
     entries = _MOD.read_stream("wangsan", csv_path)
     assert [(e.char, e.encoded, e.gloss) for e in entries] == [("東", True, 3), ("□", False, 2)]
+
+
+def test_longkan_reader_expands_heads_and_filters_edition(tmp_path: Path) -> None:
+    csv_path = tmp_path / "龙龛手镜.csv"
+    csv_path.write_text(
+        "\ufeff字头,注文,校勘记,四声,部首,卷序,高丽本\n"
+        "鏒,七南反,,平聲,金,1,9\n"
+        "𨬒銎,魯甘反,,平聲,金,1,8\n"
+        ",二或作,,平聲,金,1,\n"
+        "⿰金東,俗,,平聲,金,1,8\n",
+        encoding="utf-8",
+    )
+    all_entries = _MOD.read_stream("longkan", tmp_path)
+    assert [(e.char, e.encoded, e.gloss) for e in all_entries] == [
+        ("鏒", True, 3),
+        ("𨬒", True, 0),
+        ("銎", True, 3),
+        ("", False, 3),
+        ("⿰金東", False, 1),
+    ]
+    koryo = _MOD.read_stream("longkan", tmp_path, edition="高丽本")
+    assert [e.char for e in koryo] == ["𨬒", "銎", "⿰金東", "鏒"]
+
+
+def test_yuansha_yupian_reader_handles_placeholders_metadata_and_syp_gloss(tmp_path: Path) -> None:
+    tsv_path = tmp_path / "圆沙大广益会玉篇_合册页码.tsv"
+    tsv_path.write_text(
+        "\ufeff序号\t字头\t合页\t册\t页码\t卷\t部首\t部序\t类型\t属字\t提示\n"
+        "1\t一\t42\t3-1\t42\t1\t一\t1\t正字\t\t\n"
+        "2\t弌\t42\t3-1\t42\t1\t一\t1\t古文\t一\t\n"
+        "13\t□\t43\t3-1\t43\t1\t上\t2\t古文\t帝\t\n"
+        "14\t旁\t43\t3-1\t43\t1\t上\t2\t正字\t\t測試提示\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "SYP.tsv").write_text(
+        "SYID\tSY_vol_radical\tSY_radical\tEntry\tSY_def\n"
+        "SY00001\tv1#1\t一\t一\t於悉切說文曰惟初太始道立於一\n",
+        encoding="utf-8",
+    )
+    entries = _MOD.read_stream("yuansha-yupian", tmp_path)
+    assert [(e.entry_id, e.char, e.encoded, e.gloss, e.volume) for e in entries] == [
+        ("ys-00001", "一", True, 14, "1"),
+        ("ys-00002", "弌", True, 2, "1"),
+        ("ys-00013", "", False, 2, "1"),
+        ("ys-00014", "旁", True, 6, "1"),
+    ]
+    assert entries[1].meta["parent"] == "一"
+    assert entries[3].meta["note"] == "測試提示"
+    assert entries[3].meta["hepage"] == "43"
+
+
+def test_plain_list_reader_parses_one_headword_per_line(tmp_path: Path) -> None:
+    list_path = tmp_path / "gjyhjy.txt"
+    list_path.write_text("\ufeff# comment\n公\n工\n□\n𢃐\n\n", encoding="utf-8")
+    entries = _MOD.read_stream("plain-list", tmp_path)
+    assert [(e.entry_id, e.char, e.encoded, e.volume) for e in entries] == [
+        ("pl-00001", "公", True, "1"),
+        ("pl-00002", "工", True, "1"),
+        ("pl-00003", "", False, "1"),
+        ("pl-00004", "𢃐", True, "1"),
+    ]
+
+
+def test_halves_respects_default_split_for_asymmetric_colour_bars() -> None:
+    from PIL import Image
+    from glyph_atlas.schema import Box
+
+    img = Image.new("RGB", (1000, 700))
+    left_box = Box(x=200, y=100, w=40, h=40)
+    right_box = Box(x=450, y=100, w=40, h=40)
+    parts = dict(_MOD.halves(img, [left_box, right_box], default_split=390.0))
+    assert parts["left"] == [left_box]
+    assert parts["right"] == [right_box]

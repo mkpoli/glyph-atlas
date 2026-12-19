@@ -1,9 +1,16 @@
 <script>
   import { onMount } from 'svelte'
   import { setTheme } from '$lib/theme.js'
+  import Switch from '$components/Switch.svelte'
+  import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import '@glyph-atlas/design-system/components.css'
 
   let scheme = $state('system')
+  let demoAdvance = $state(true)
+  let demoCompact = $state(false)
+  let demoPublicRanking = $state(true)
+  let demoPublicBadges = $state(false)
+  let demoToasts = $state(false)
   onMount(() => {
     const read = () => { scheme = document.documentElement.dataset.theme || 'system' }
     read()
@@ -73,7 +80,7 @@
       <a href="#buttons">Buttons</a><a href="#fields">Fields</a><a href="#choice">Choice</a><a href="#status">Status</a><a href="#surfaces">Surfaces</a>
     </div>
     <div><span>Patterns</span>
-      <a href="#toolbar">Toolbar</a><a href="#record">Record</a><a href="#empty">Empty</a>
+      <a href="#toolbar">Toolbar</a><a href="#settings">Settings</a><a href="#record">Record</a><a href="#empty">Empty</a>
     </div>
   </nav>
 
@@ -130,8 +137,10 @@
       <div class="demo-row">
         <a class="ga-button ga-button--primary" href="#buttons">Link button <span aria-hidden="true">↗</span></a>
         <a class="ga-button ga-button--quiet" href="#buttons">Quiet link</a>
+        <span class="demo-kbd-group">Shortcuts <kbd class="ga-kbd">J</kbd> <kbd class="ga-kbd">K</kbd> <kbd class="ga-kbd">Space</kbd> <kbd class="ga-kbd">?</kbd></span>
       </div>
-      <pre><code>&lt;button class="ga-button ga-button--primary"&gt;Save review&lt;/button&gt;</code></pre>
+      <pre><code>&lt;button class="ga-button ga-button--primary"&gt;Save review&lt;/button&gt;
+&lt;kbd class="ga-kbd"&gt;A&lt;/kbd&gt;</code></pre>
     </div>
   </section>
 
@@ -156,6 +165,24 @@
         <label class="ga-choice"><input type="radio" name="ink" checked /> Colour scan</label>
         <label class="ga-choice"><input type="radio" name="ink" /> Ink only</label>
       </div>
+      <h3>Toggle switches</h3>
+      <div class="demo-row">
+        <Switch checked={demoAdvance} knob="→" onchange={value => demoAdvance = value}>
+          <span>Advance on save</span>
+          <kbd class="ga-kbd" aria-hidden="true">A</kbd>
+        </Switch>
+        <Switch size="sm" checked={demoCompact} onchange={value => demoCompact = value}>
+          <span>Compact switch</span>
+        </Switch>
+        <Switch checked={true} disabled>
+          <span>Disabled on</span>
+        </Switch>
+        <Switch checked={false} disabled>
+          <span>Disabled off</span>
+        </Switch>
+      </div>
+      <pre><code>&lt;Switch checked=&#123;on&#125; onchange=&#123;v =&gt; on = v&#125;&gt;Advance on save&lt;/Switch&gt;
+&lt;button type="button" role="switch" class="ga-switch" aria-checked="true"&gt;&lt;span class="ga-switch__track"&gt;&lt;span class="ga-switch__knob"&gt;&lt;/span&gt;&lt;/span&gt;Label&lt;/button&gt;</code></pre>
       <h3>Category pills</h3>
       <div class="demo-row wrap">
         <label class="ga-pill"><input type="checkbox" checked /><span class="ga-pill__box">{@render tick()}</span>吳語</label>
@@ -177,6 +204,17 @@
       <span class="ga-badge ga-badge--proposed">Proposed</span>
       <span class="ga-badge ga-badge--wrong">✕ Wrong</span>
       <span class="ga-badge">Unreviewed</span>
+    </div>
+    <h3>Awards</h3>
+    <div class="demo-awards">
+      <div class="ga-award">
+        <AwardBadgeIcon slug="decisions_100" category="decisions" tier={3} size={32} />
+        <div class="ga-award__meta"><span class="ga-award__name">100 decisions</span><span class="ga-award__date">2026-12-04</span></div>
+      </div>
+      <div class="ga-award ga-award--special">
+        <AwardBadgeIcon slug="founding_contributor" category="special" tier={1} size={32} />
+        <div class="ga-award__meta"><span class="ga-award__name">Founding contributor</span><span class="ga-award__date">Recognised at launch</span></div>
+      </div>
     </div></div>
   </section>
 
@@ -209,6 +247,34 @@
         <input class="ga-input search" placeholder="Find a character or U+2A6A5" aria-label="Find a character" />
         <div class="ga-tabs" aria-label="Filter tabs example"><span class="ga-tab is-active">All</span><span class="ga-tab">Unreviewed</span><span class="ga-tab">Flagged</span></div>
         <button class="ga-button ga-button--quiet">Shuffle</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="settings" class="section">
+    <header class="section-head"><p class="overline">Patterns</p><h2>Settings</h2><p>Each preference sits on one row with its label on the left and a standalone switch or select on the right.</p></header>
+    <div class="demo">
+      <div class="ga-card settings-demo">
+        <ul class="ga-settings">
+          <li class="ga-settings__row">
+            <span class="ga-settings__label" id="demo-pref-ranking">Show me on the public ranking</span>
+            <Switch checked={demoPublicRanking} aria-labelledby="demo-pref-ranking" onchange={value => demoPublicRanking = value} />
+          </li>
+          <li class="ga-settings__row">
+            <span class="ga-settings__label" id="demo-pref-badges">Show my badges publicly</span>
+            <Switch checked={demoPublicBadges} aria-labelledby="demo-pref-badges" onchange={value => demoPublicBadges = value} />
+          </li>
+          <li class="ga-settings__row">
+            <span class="ga-settings__label" id="demo-pref-toasts">Round-end celebration toasts</span>
+            <Switch checked={demoToasts} aria-labelledby="demo-pref-toasts" onchange={value => demoToasts = value} />
+          </li>
+          <li class="ga-settings__row">
+            <label class="ga-settings__label" for="demo-pref-tz">Daily reset timezone</label>
+            <div class="ga-settings__control">
+              <select class="ga-select settings-select" id="demo-pref-tz"><option>UTC</option><option>Asia/Tokyo</option></select>
+            </div>
+          </li>
+        </ul>
       </div>
     </div>
   </section>
@@ -279,6 +345,10 @@
   .demo h3 { margin: 0; font-size: var(--ga-text-base); font-weight: 550; }
   .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .demo-row.wrap { flex-wrap: wrap; }
+  .demo-kbd-group { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--muted); font-size: var(--ga-text-md); }
+  .demo-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; max-width: 520px; }
+  .settings-demo { max-width: 560px; }
+  .settings-select { width: auto; min-width: 140px; min-height: 34px; padding: 6px 10px; font-size: var(--ga-text-md); }
   .demo pre { margin: 0; overflow-x: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--ga-radius-sm); background: var(--surface-sunken); color: var(--muted); font-size: 11px; }
   .demo pre code { font-family: var(--ga-font-mono); }
   .search { flex: 1 1 260px; max-width: 420px; }

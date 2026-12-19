@@ -21,6 +21,13 @@ endpoint = "https://rare.glyphatlas.org/mcp"
 writes_per_hour = 10
 writes_per_person_per_hour = 4
 
+# [library]
+# 文献学書庫 (philology-library) through its Cloudflare-Access-protected MCP endpoint.
+# env_file holds CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (same KEY=VALUE format as
+# ~/.config/philology-library/agent.env); client_id_file and client_secret_file also work.
+# endpoint = "https://library.mkpo.li/mcp"
+# env_file = "/etc/fish-bot/library.env"
+
 [github]
 # A fine-grained token with Issues read/write on this repository only, and Metadata read-only.
 token_file = "/etc/fish-bot/github-token"
@@ -68,6 +75,7 @@ repos = [
   "mkpoli/glyph-atlas", "mkpoli/han-compose", "mkpoli/ids-input", "mkpoli/unencoded-db",
   "mkpoli/han-input", "mkpoli/tangut-input", "mkpoli/khitan-input", "mkpoli/jurchen-input",
   "mkpoli/glyph-cutter", "mkpoli/han-decompose", "mkpoli/han2ids", "mkpoli/moji",
+  "mkpoli/writing-fails",
 ]
 
 [digest.rooms]
@@ -91,6 +99,8 @@ per_hour = 120
 [budget]
 # What model calls may cost in an ISO week (Monday–Sunday JST), in dollars at list price.
 weekly_usd = 5.25
+# Separate weekly budget for DeepSeek Flash (gate, memory, and fallback chat when Gemini is unavailable or over budget).
+deepseek_weekly_usd = 2.0
 
 [limits]
 context_messages = 120
@@ -107,6 +117,7 @@ call_window_seconds = 86400
 max_rooms = 200
 max_calls_per_hour = 60
 max_calls_per_user_per_hour = 5
+# All chat turns count here. These limits stop only unsolicited follow-ups and visits.
 max_chats_per_hour = 120
 max_chats_per_user_per_hour = 20
 retention_days = 180

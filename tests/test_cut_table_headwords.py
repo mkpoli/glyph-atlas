@@ -80,3 +80,30 @@ def test_the_crop_that_alone_looks_like_its_character_leads_its_run():
     assert not longkan.leads((1, 0), kin, {(1, 0): 0.68, (3, 0): 0.4}, 0.7, 0.15), "too little like its character"
     assert not longkan.leads((1, 0), kin, {(1, 0): 0.95}, 0.7, 0.15), "no other crop of its run to set it against"
     assert not longkan.leads((4, 0), kin, {(4, 0): 0.95}, 0.7, 0.15), "no run"
+
+
+def test_longkan_song_vol2_uses_qing_manuscript_override(cut):
+    import yaml
+
+    source = yaml.safe_load((Path(__file__).parents[1] / "data" / "sources" / "longkan-shoujing.yaml").read_text("utf-8"))
+    by_id = {c["id"]: c for c in source["copies"]}
+
+    vol1 = cut.document_of(source, by_id["song"], "1")
+    vol2 = cut.document_of(source, by_id["song"], "2")
+    koten2 = cut.document_of(source, by_id["koten"], "2")
+
+    assert vol1.id == "longkan-song:1"
+    assert vol1.production == "printed/woodblock"
+    assert "宋刻本" in vol1.title
+
+    assert vol2.id == "longkan-song:2"
+    assert vol2.production == "handwritten"
+    assert "清汲古閣鈔補本" in vol2.title
+    assert "宋刻本" not in vol2.title
+    assert "00354" in vol2.image_rights.attribution
+    assert any(d.kind == "copying" and d.start == 1644 and d.end == 1911 for d in vol2.dating)
+
+    # Separate 1934 reprint must stay unaffected.
+    assert koten2.id == "longkan-koten:2"
+    assert koten2.production == "printed/woodblock"
+    assert "續古逸叢書影印" in koten2.title

@@ -11,6 +11,17 @@ export const typefaceSheet = value => `/atlas/fonts/${TYPEFACE_VERSION}/${value}
 export function setTypeface(value) {
   if (!isTypeface(value)) return
   document.documentElement.dataset.typeface = value
-  document.getElementById('typeface-sheet')?.setAttribute('href', typefaceSheet(value))
+  const sheet = document.getElementById('typeface-sheet')
+  if (sheet) {
+    const href = typefaceSheet(value)
+    const source = document.documentElement.dataset.fontSource
+    if (!source || source === 'web') {
+      sheet.media = 'all'
+      sheet.setAttribute('href', href)
+    } else {
+      sheet.media = 'not all'
+      sheet.dataset.href = href
+    }
+  }
   document.cookie = `${TYPEFACE_COOKIE}=${value}; path=/; max-age=31536000; samesite=lax`
 }

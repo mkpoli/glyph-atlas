@@ -53,3 +53,36 @@ export function arrowTarget(boxes, index, key) {
   const nearest = Math.min(...beyond.map(entry => entry.dy))
   return beyond.filter(entry => entry.dy <= nearest + from.height / 2).reduce((a, b) => (b.dx < a.dx ? b : a)).i
 }
+
+/** Normalised axis-aligned rectangle from two corner points. */
+export function normalizeRect(ax, ay, bx, by) {
+  const left = Math.min(ax, bx), right = Math.max(ax, bx)
+  const top = Math.min(ay, by), bottom = Math.max(ay, by)
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
+}
+
+/** Whether two `{ left, top, right, bottom }` rectangles overlap with non-zero area. */
+export function rectsIntersect(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+/**
+ * Next selection set for a drag gesture:
+ * - `'marquee'`: replaces `base` with `hit`, or unions with `base` when `additive` is true.
+ * - `'paint-add'`: adds every id in `hit` to `base`.
+ * - `'paint-remove'`: removes every id in `hit` from `base`.
+ */
+export function dragSelection(base, hit, { mode = 'marquee', additive = false } = {}) {
+  if (mode === 'marquee') {
+    const next = additive ? new Set(base) : new Set()
+    for (const id of hit) next.add(id)
+    return next
+  }
+  const next = new Set(base)
+  if (mode === 'paint-remove') {
+    for (const id of hit) next.delete(id)
+  } else {
+    for (const id of hit) next.add(id)
+  }
+  return next
+}

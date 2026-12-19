@@ -75,12 +75,97 @@ export function groupRoundByForm(items, members = [], fallback = '') {
     return a.form < b.form ? -1 : a.form > b.form ? 1 : 0
   })
 }
+
+/** Return the round crops shown in the grid, omitting skipped crops when `hideSkipped` is enabled. */
+export function visibleRoundItems(items, skipped = {}, hideSkipped = false) {
+  if (!hideSkipped) return items
+  return items.filter(item => !skipped?.[item.id])
+}
 export const automaticCategories = categories => categories.filter(c => c.pending >= MIN_ROUND_SIZE)
 
+/** Ordered material options offered by Quick Review's material multiselect filter. */
+export const QUIZ_MATERIALS = [
+  'handwritten',
+  'inscribed',
+  'printed/woodblock',
+  'printed/type',
+  'typewritten',
+  'mixed',
+  'unknown',
+]
+/** Default material selection: everything except movable type (`not:printed/type`). */
+export const DEFAULT_QUIZ_MATERIALS = QUIZ_MATERIALS.filter(m => m !== 'printed/type')
+
+/** Parse a `production` scope string into selected `QUIZ_MATERIALS` keys. */
+export function materialsFromScope(scope) {
+  if (!scope) return [...DEFAULT_QUIZ_MATERIALS]
+  if (scope === 'all') return [...QUIZ_MATERIALS]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...DEFAULT_QUIZ_MATERIALS]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = terms.filter(t => t.startsWith('not:')).map(t => t.slice(4))
+  const within = (value, node) => value === node || value.startsWith(node + '/')
+  const matched = QUIZ_MATERIALS.filter(key => {
+    if (negatives.some(n => within(key, n))) return false
+    if (!positives.length) return true
+    return positives.some(p => within(key, p) || within(p, key))
+  })
+  return matched.length ? matched : [...DEFAULT_QUIZ_MATERIALS]
+}
+
+/** Serialize selected `QUIZ_MATERIALS` keys into a canonical `production` scope string. */
+export function scopeFromMaterials(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_MATERIALS.filter(m => picked.has(m))
+  if (!ordered.length || ordered.length === QUIZ_MATERIALS.length) return 'all'
+  if (ordered.length === DEFAULT_QUIZ_MATERIALS.length && DEFAULT_QUIZ_MATERIALS.every(m => picked.has(m))) {
+    return 'not:printed/type'
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `production` scope to a canonical scope string. */
+export function normalizeMaterialScope(scope) {
+  if (!scope) return 'not:printed/type'
+  return scopeFromMaterials(materialsFromScope(scope))
+}
+
+/** Ordered script style groups offered by Quick Review's style multiselect filter. */
+export const QUIZ_STYLES = ['cursive', 'unassessed', 'formal']
+
+/** Parse a `style` scope string into selected `QUIZ_STYLES` keys. */
+export function stylesFromScope(scope) {
+  if (!scope || scope === 'all') return [...QUIZ_STYLES]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...QUIZ_STYLES]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = new Set(terms.filter(t => t.startsWith('not:')).map(t => t.slice(4)))
+  const matched = QUIZ_STYLES.filter(key => !negatives.has(key) && (!positives.length || positives.includes(key)))
+  return matched.length ? matched : [...QUIZ_STYLES]
+}
+
+/** Serialize selected `QUIZ_STYLES` keys into a canonical `style` scope string (`''` for all, `not:<group>` for 1 excluded, or `<group>`). */
+export function scopeFromStyles(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_STYLES.filter(s => picked.has(s))
+  if (!ordered.length || ordered.length === QUIZ_STYLES.length) return ''
+  if (ordered.length === QUIZ_STYLES.length - 1) {
+    const excluded = QUIZ_STYLES.find(s => !picked.has(s))
+    return `not:${excluded}`
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `style` scope to a canonical scope string. */
+export function normalizeStyleScope(scope) {
+  if (!scope) return ''
+  return scopeFromStyles(stylesFromScope(scope))
+}
+
 /** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material, whether
- * it deals suspects alone, and whether it leaves out seal script. */
-export function roundAddress(key, production, suspects = false, excludeSeal = false) {
-  const query = [production && 'production=' + production, suspects && 'suspects=only', excludeSeal && 'group=not:seal'].filter(Boolean).join('&')
+ * it deals suspects alone, whether it shows small seal script (hidden by default), and its script style filter. */
+export function roundAddress(key, production, suspects = false, showSeal = false, style = '') {
+  const query = [production && 'production=' + production, style && 'style=' + style, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
   return '/review' + (key ? '/' + key.split(' ').join('-') : '') + (query ? '?' + query : '')
 }
 

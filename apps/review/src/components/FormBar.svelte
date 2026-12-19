@@ -8,10 +8,48 @@
   import IdsPick from './IdsPick.svelte'
   import StyleOptions from './StyleOptions.svelte'
   import { CROP_STYLES } from '../lib/cropStyle.js'
+  import { groupForms } from '../lib/formOffers.js'
+  import { isDescription } from '../lib/ids.js'
+  import { isFigure } from '../lib/mjFigures.js'
+  import { jiboStructureMap } from '../lib/kanaJibo.js'
+  import { composable, standing } from '../lib/structures.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { count = 0, forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
-    onconfirm = null, onassign, onstyle, onclear, onundo, ondismiss } = $props()
+  let { count = 0, confirmable = count, items = [], forms = [], grapheme = '', busy = false, error = '', done = null, style = $bindable(null),
+    onconfirm = null, onassign, onunknown = null, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
+  let structureOf = $state(new Map())
+  const requestedStructures = new Set()
+  let structureSeq = 0
+  const FORM_LIMIT = 10
+  const formGroups = $derived.by(() => {
+    const map = jiboStructureMap(forms)
+    if (!map.size) return null
+    return groupForms(forms.map(f => typeof f === 'string' ? { char: f } : f), { structureOf: map })
+  })
+  $effect(() => {
+    if (!count || !forms.length) return
+    const names = forms.map(f => typeof f === 'string' ? f : f.char).filter(composable)
+    const missing = names.filter(char => !requestedStructures.has(char))
+    if (!missing.length) return
+    for (const char of missing) requestedStructures.add(char)
+    const seq = ++structureSeq
+    standing(missing, structureOf).then(next => {
+      if (seq === structureSeq) structureOf = next
+    }).catch(() => {
+      for (const char of missing) requestedStructures.delete(char)
+    })
+  })
+  function chipCard(form) {
+    const char = typeof form === 'string' ? form : form.char
+    const lang = typeof form === 'string' ? '' : form.lang ?? ''
+    const script = typeof form === 'string' ? '' : form.script ?? ''
+    if (isDescription(char)) return { text: char, lang }
+    if (!composable(char)) return null
+    const stands = structureOf.get(char)
+    const text = form?.ids || (isFigure(char) ? '' : (stands?.part ?? stands)?.label ?? '')
+    const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
+    return { text, char, script, lang, meta }
+  }
 </script>
 
 <div class="form-bar" role="region" aria-label={t('bulk.label')}>
@@ -22,14 +60,14 @@
   {/if}
   {#if count}
     <b class="selection-count">{t('bulk.selected', { count })}</b>
-    {#if onconfirm}<button type="button" class="primary bulk-confirm" disabled={busy} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
-    <FormChips {forms} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
+    {#if onconfirm}<button type="button" class="bulk-confirm" class:primary={!target && confirmable > 0} disabled={busy || !confirmable} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
+    <FormChips {forms} groups={formGroups} limit={FORM_LIMIT} card={chipCard} unknown={onunknown ? { label: formGroups ? t('form.structureUnknown.short') : '', title: t('form.structureUnknown.title'), chosen: false, current: false } : null} {onunknown} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
     <div class="form-assign">
       <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
-      <button class="assign-searched" disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
+      <button class="assign-searched" class:primary={Boolean(target)} disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
     </div>
-    <IdsPick char={grapheme} disabled={busy} onuse={onassign} />
+    <IdsPick char={grapheme} {items} disabled={busy} onuse={onassign} />
     <button class="quiet" disabled={busy} onclick={onclear}>{t('bulk.clear')}</button>
     <div class="form-style" role="group" aria-label={t('style.label')}>
       <span class="form-style-label" aria-hidden="true">{t('style.label')}</span>
@@ -45,11 +83,12 @@
   .form-bar{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;
     background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px var(--shadow-menu);font-size:13px}
   .selection-count{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .bulk-confirm{white-space:nowrap;min-width:0;gap:7px;justify-content:center;padding:8px 14px;font-size:12px}
+  .bulk-confirm{display:inline-flex;align-items:center;white-space:nowrap;min-width:0;gap:7px;justify-content:center;padding:8px 14px;font-size:12px}
   .bulk-confirm span{font-size:13px}
+  .form-bar :global(.form-chips){flex:1 1 100%}
   .form-assign{display:flex;align-items:center;gap:8px;flex:1 1 280px;min-width:0}
   .form-assign :global(.character-search){flex:1;min-width:0}
-  .form-assign button{white-space:nowrap}
+  .form-assign button{white-space:nowrap;padding:10px 14px;gap:8px}
   .form-style{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;flex-basis:100%;min-width:0}
   .form-style-label{flex:none;font-size:12px;color:var(--muted)}
   .form-style button:not(.style-option){white-space:nowrap}

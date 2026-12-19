@@ -15,7 +15,7 @@ import pyarrow.dataset as ds
 from catalogue_schema import schema
 from export_cloudflare import Packs, encoded
 
-from glyph_atlas import box_relabel, export_lock, ngrams, style, tone, withdrawn
+from glyph_atlas import box_relabel, export_lock, ngrams, registry, style, tone, withdrawn
 from glyph_atlas.corpus import sources
 from glyph_atlas.corpus.api import PROXYABLE, CorpusAPI
 from glyph_atlas.corpus.details import DetailResolver, unit_label
@@ -25,9 +25,11 @@ from glyph_atlas.corpus.index import (
     _char_of_codepoint,
     _character_unit_row,
     _MetaCache,
+    _renderable_unit_row,
     _unit_row,
 )
 from glyph_atlas.credit_line import credit_line
+from glyph_atlas.damage import damage_fields
 from glyph_atlas.importers.codh_all import reading_place
 from glyph_atlas.review.media import MediaCache
 
@@ -74,6 +76,12 @@ def published_keys(path: Path) -> set[str]:
 def unit_ids(path: Path) -> set[str]:
     """Unit ids from a text file, one per line: the corpus units a site already holds."""
     return {line.strip() for line in path.read_text().splitlines() if line.strip()}
+
+
+def unread_character(row) -> bool:
+    """A drawable cut of one character that nobody has read: no character and no source label."""
+    return (_renderable_unit_row(row) and row.get("kind") == "char" and row.get("granularity") == "char"
+            and not row.get("unicode") and not row.get("text_source"))
 
 
 def held(db, skip=frozenset()):
@@ -329,9 +337,24 @@ def drop_stale(db, ids) -> int:
     return db.execute("DELETE FROM corpus_units WHERE id IN (SELECT id FROM stale_units)").rowcount
 
 
-def export(output, *, resume=False, published=None, corpora=None, skip=frozenset(), layout=None):
+def linked_page(page, document_id, linked):
+    """The whole-page context box of a page whose source links its holder's page image (`link_pages`), or None.
+
+    The page must name an HTTPS image and its size, since the box is the whole page in its pixels.
+    """
+    if not document_id or document_id.split(":", 1)[0] not in linked:
+        return None
+    url, width, height = (page or {}).get("image"), (page or {}).get("width"), (page or {}).get("height")
+    if not (isinstance(url, str) and url.startswith("https://") and width and height and width > 0 and height > 0):
+        return None
+    return {"x": 0, "y": 0, "w": int(width), "h": int(height)}
+
+
+def export(output, *, resume=False, published=None, corpora=None, skip=frozenset(), layout=None, unlabelled=False):
     """Export every unit corpus, or only those named in `corpora`, leaving out the ids in `skip`. Runs
-    read the characters the published layout in `layout` holds (`record_corpus_runs`).
+    read the characters the published layout in `layout` holds (`record_corpus_runs`). A cut with
+    neither a character nor a source label is exported only with `unlabelled`, as a glyph with no
+    character; without it such a cut is left out unless it records source damage.
 
     Every exported glyph has its crop (and, for page-backed boxes, its context window) cut from locally
     held images and packed under `/atlas/media/`; uncached remote images are skipped.
@@ -361,6 +384,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                    sorted(corpus_titles(found).items()))
     db.commit()
     existing = held(db, skip)
+    linked = registry.linked_sources()
     counts = Counter(json.loads((output / "progress.json").read_text()) if (output / "progress.json").exists() else {})
     for corpus in found:
         paths = corpus.parquet_files("units")
@@ -373,7 +397,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
         db.commit()
         columns = [c for c in ("id", "document_id", "page_id", "line_id", "seq", "box", "crop", "crop_sha256",
                    "kind", "granularity", "text_source", "unicode", "script", "method", "review", "active", "upstream",
-                   "style", "meta")
+                   "style", "meta", "role")
                    if c in dataset.schema.names]
         for batch in dataset.scanner(columns=columns, batch_size=2048, use_threads=False).to_batches():
             for row in batch.to_pylist():
@@ -385,12 +409,13 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                 if row["document_id"] in withdrawn.documents():
                     counts["withdrawn"] += 1
                     continue
-                if not _character_unit_row(row):
+                if not (_character_unit_row(row) or (unlabelled and unread_character(row))):
                     continue
                 char = _char_of_codepoint(row.get("unicode")) or row.get("text_source")
-                if not char:
+                damage = damage_fields(row.get("meta"))
+                if not char and not damage and not unlabelled:
                     continue
-                joined = _unit_row(corpus, context, row, char, row.get("unicode") or "")
+                joined = _unit_row(corpus, context, row, char or "", row.get("unicode") or "")
                 if joined.get("image_licence") not in PROXYABLE:
                     counts["licence-link-only"] += 1
                     continue
@@ -415,10 +440,13 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                 except (OSError, ValueError):
                     counts["unavailable"] += 1
                     continue
-                # Every page-backed crop gets a locally packed context cut; a pre-cut dataset has none.
-                context_box, context_image = None, None
-                spec = json.loads((media.directory / key[:2] / (key + ".json")).read_text())
-                if spec.get("box"):
+                # A page-backed crop's context is its holder's linked page image (`link_pages`) or a locally
+                # packed context cut; a pre-cut dataset has none.
+                context_box, context_image, basis = None, None, None
+                spec = media.descriptor(key)
+                if spec.get("box") and (linked_box := linked_page(page, joined.get("document_id"), linked)):
+                    context_image, context_box, basis = page["image"], linked_box, "page_photo"
+                elif spec.get("box"):
                     path = media.roots[spec["source"]] / spec["path"]
                     context_image = media.local(path, spec["box"], context=True)
                     context_key = context_image.rsplit("/", 1)[-1].removesuffix(".webp")
@@ -432,7 +460,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     from glyph_atlas.review.atlas import crop_bounds
                     with Image.open(path) as picture:
                         l, t, r, b = crop_bounds(picture, spec["box"], context=True)
-                    context_box = {"x": l, "y": t, "w": r-l, "h": b-t}
+                    context_box, basis = {"x": l, "y": t, "w": r-l, "h": b-t}, "derived_viewport"
                 source = {"corpus": corpus.name, **{k: joined.get(k) for k in
                     ("document_id", "page_id", "line_id", "title", "holder", "shelfmark", "image_service")},
                     "source_url": joined.get("canvas")}
@@ -441,9 +469,11 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
                     box=box, image=image, image_reason=None, crop_sha256=row.get("crop_sha256"),
                     source_crop=row.get("crop"), proxyable=True, licence=joined.get("image_licence"),
                     source=source, context_box=context_box, context_image=context_image,
-                    context_basis="derived_viewport" if context_box else None, crop_box=box,
+                    context_basis=basis, crop_box=box,
                     record_url=resolver._record_url(corpus, joined, box),
                     extra={"kind": "char", "method": joined.get("method"), "basis": "upstream_bbox" if box else "upstream_crop",
+                    **damage,
+                    **({"role": row["role"]} if row.get("role") else {}),
                     **({"script": row["script"]} if row.get("script") else {}),
                     **({"source_label_scope": scope} if (scope := label_scope(row)) else {}),
                         "review": joined.get("review") or "machine", "confirmed_by_human": False,
@@ -503,9 +533,11 @@ if __name__ == "__main__":
     parser.add_argument("--layout", type=Path, default=Path("work/atlas-v3/out"),
                         help="the published layout's local copies (mirror.sqlite, atlas.sqlite), whose reviewed "
                              "and form-decided characters the runs read (default: work/atlas-v3/out)")
+    parser.add_argument("--unlabelled", action="store_true",
+                        help="export cuts with neither a character nor a source label, as glyphs with no character")
     args = parser.parse_args()
     if not ((args.layout / "mirror.sqlite").exists() and (args.layout / "atlas.sqlite").exists()):
         parser.error(f"{args.layout} holds no mirror.sqlite and atlas.sqlite; the runs need the published layout's characters")
     export(args.output, resume=args.resume, corpora=args.corpora, layout=args.layout,
            published=published_keys(args.records_only) if args.records_only else None,
-           skip=unit_ids(args.skip) if args.skip else frozenset())
+           skip=unit_ids(args.skip) if args.skip else frozenset(), unlabelled=args.unlabelled)

@@ -16,10 +16,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from . import ids_folds
 from .han_components import BINARY, TERNARY, UNARY
 
 YAO_SPELLINGS: dict[str, str] = json.loads(
@@ -87,7 +89,9 @@ class Table:
     def unknown(self, text: str) -> list[str]:
         return [token for token in TOKEN.findall(text) if token not in YAO_SPELLINGS and self.identifier(token) is None]
 
-    def spelt(self, text: str) -> str:
+    def normalise_tokens(self, text: str) -> str:
+        """`text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
+        identifier (or its spelling when known only as a description), leaving encoded subtrees as written."""
         def written(found: re.Match[str]) -> str:
             if found.group() in YAO_SPELLINGS:
                 return YAO_SPELLINGS[found.group()]
@@ -96,7 +100,10 @@ class Table:
                 return found.group()
             return self.parts[key].spelling or f"&{key};"
 
-        return self.fold(TOKEN.sub(written, text))
+        return TOKEN.sub(written, text)
+
+    def spelt(self, text: str, extra: Mapping[str, str] | None = None) -> str:
+        return self.fold(self.normalise_tokens(text), extra=extra)
 
     def drawn(self, text: str, depth: int = 0) -> str | None:
         if depth > 8:
@@ -118,9 +125,10 @@ class Table:
         out = TOKEN.sub(written, text)
         return None if missing else out
 
-    def fold(self, text: str) -> str:
-        """`text` with every part of it that draws one named part written as that part; the whole text
-        is never replaced, and a text that is no one description is left as it is."""
+    def fold(self, text: str, extra: Mapping[str, str] | None = None) -> str:
+        """`text` with every part of it that draws one named part or curated lossless component written
+        as that part; the whole text is never replaced, and a text that is no one description is left as
+        it is."""
         units = UNIT.findall(text)
         at = 0
 
@@ -134,7 +142,11 @@ class Table:
             if not arity:
                 return unit
             node = unit + "".join(read(False) for _ in range(arity))
-            key = None if top else self.folded.get(node)
+            if top:
+                return node
+            if extra and (component := extra.get(node)) is not None:
+                return component
+            key = self.folded.get(node)
             return f"&{key};" if key else node
 
         try:
@@ -175,10 +187,16 @@ def identifier(name: str) -> str | None:
     return table().identifier(name)
 
 
+def normalise_tokens(text: str) -> str:
+    """`text` with every custom part token written as its `&X-NNNNN;` identifier, without folding encoded subtrees."""
+    return table().normalise_tokens(text)
+
+
 def spelt(text: str) -> str:
     """`text` in its one spelling: every part no code point names written as its identifier
-    (`⿱{88}龴` and `⿱⿵𠆢一龴` are `⿱&X-00087;龴`); one the table does not know stays as it was typed."""
-    return table().spelt(text)
+    (`⿱{88}龴` and `⿱⿵𠆢一龴` are `⿱&X-00087;龴`), and every curated lossless component subtree
+    folded (`⿱⿰口口命` is `⿱吅命`); anything the tables do not know stays as it was typed."""
+    return table().spelt(text, extra=ids_folds.table())
 
 
 def unknown(text: str) -> list[str]:

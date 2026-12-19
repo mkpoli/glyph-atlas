@@ -2,9 +2,11 @@
   // The crops the signed-in user has starred, newest first. Opening one steps through the page.
   import Glyph from '../components/Glyph.svelte'
   import ScriptText from '../components/ScriptText.svelte'
-  import { request } from '../lib/client.js'
+  import { character, request } from '../lib/client.js'
+  import { savedTile } from '../lib/galleryCounts.js'
   import { isFavourite } from '../lib/favourites.svelte.js'
   import { isUnassigned } from '../lib/identity.js'
+  import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import { t } from '../lib/i18n.svelte.js'
   import { useInspector } from '../lib/inspector.svelte.js'
   import { sessionStarted, useSession } from '../lib/session.svelte.js'
@@ -25,7 +27,14 @@
   }
   // Read again when another user signs in.
   $effect(() => { session.state.user?.id; load() })
-  const open = item => inspector.inspect(item.id, shown)
+  async function updateItem(id, result) {
+    if (!result) return
+    try {
+      const updated = await character(id)
+      items = items.map(item => item.id === id ? savedTile(item, updated) : item)
+    } catch { /* Keep the tile as shown if rereading fails. */ }
+  }
+  const open = item => inspector.inspect(item.id, shown, updateItem)
 </script>
 
 <section class="explore favourites">
@@ -36,7 +45,7 @@
   {:else}
     <div class="glyph-grid" aria-label={t('favourites.title')}>
       {#each shown as item, i (item.id)}
-        <button class="glyph-tile" class:corpus={item.origin === 'corpus'} onclick={() => open(item)} aria-label={t('explore.tile.inspect', { label: label(item) })}>
+        <button class="glyph-tile" class:corpus={item.origin === 'corpus'} use:showsCropContext={{ item }} onclick={() => open(item)} aria-label={t('explore.tile.inspect', { label: label(item) })}>
           <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{#if isUnassigned(item)}{label(item)}{:else}<ScriptText text={item.label} />{/if}</span></span>
           {#if item.image && (item.origin !== 'corpus' || item.proxyable)}<Glyph {item} eager={i < 24} />{:else}<span class="corpus-open"><b>{label(item)}</b><small>{t('character.image.unavailable')}</small></span>{/if}
           <span class="tile-footer"><span class="tile-arrow">↗</span></span>
