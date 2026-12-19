@@ -41,15 +41,22 @@
   }
   // A choice that is none of the suggestions was picked from the search.
   const picked = $derived(value && !candidates.includes(value) ? value : '')
+  // A joined crop's run so far, a suggestion or typed, which what is typed next joins.
+  const run = $derived(joined && !noneSelected ? value ?? '' : '')
   function pickOther(item) {
     query = ''
-    choose(joined ? picked + item.char : item.char, false)
+    choose(joined ? run + item.char : item.char, false)
   }
   function takeRun(text) {
-    const run = text.trim().normalize('NFC')
-    if (!run) return
+    const typed = text.replace(/\s+/g, '').normalize('NFC')
+    if (!typed) return
     query = ''
-    choose(picked + run, false)
+    choose(run + typed, false)
+  }
+  /** Backspace in the empty box takes back the last character of a joined crop's run. */
+  function eraseLast() {
+    const marks = [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(run)].map(part => part.segment)
+    choose(marks.length > 1 ? marks.slice(0, -1).join('') : null, false)
   }
   // Look-alikes are read only once the crop is called a wrong character.
   let alike = $state({ id: null, result: null })
@@ -136,8 +143,8 @@
     {#if loading || contextLoading}<p class="suggestions-loading" role="status">{t('suggestions.finding')}</p>
     {:else if !candidates.length && !picked}<p class="suggestions-empty">{t('suggestions.none')}</p>{/if}
     <div class="suggestion-end">
-      <div class="suggestion-pick"><CharacterSearch compact codePoints bind:value={query} label={joined && picked ? t('suggestions.pick.next') : t('corpus.chooseAnother')}
-        placeholder={joined && picked ? t('suggestions.pick.next') : t('search.placeholder')} onselect={pickOther} runs={joined} onsubmit={joined ? takeRun : null} /></div>
+      <div class="suggestion-pick"><CharacterSearch compact codePoints bind:value={query} label={run ? t('suggestions.pick.next') : t('corpus.chooseAnother')}
+        placeholder={run ? t('suggestions.pick.next') : t('search.placeholder')} onselect={pickOther} runs={joined} onsubmit={joined ? takeRun : null} onerase={run ? eraseLast : null} /></div>
       <button type="button" class="no-suggestion" class:chosen={noneSelected} aria-pressed={noneSelected} aria-keyshortcuts={NONE_KEY} {disabled} onclick={() => choose(null, true)}>{#if noneSelected}<span aria-hidden="true">✓ </span>{/if}{t('suggestions.noneOfThese')}<kbd aria-hidden="true">{NONE_KEY.toUpperCase()}</kbd></button>
     </div>
   </div>
