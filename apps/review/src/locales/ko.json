@@ -1886,7 +1886,7 @@
   "stemma.collation.skip.tip": "나중을 위해 미결로 둠.",
   "stemma.collation.style": "서체",
   "stemma.collation.style.tip": "활자나 필체의 서체가 다름(명조체, 해서 등); 어떤 표시와도 함께 쓸 수 있고 다시 누르면 해제.",
-  "stemma.collation.tab": "篇海 대교",
+  "stemma.collation.tab": "대교",
   "stemma.collation.tip.added": "정덕본에 새로 있고 성화본 이 자리에는 없는 표제자, 제자리 교체 포함.",
   "stemma.collation.tip.carve": "같은 자형이고 새김만 다름: 획이 이어지거나 끊어지거나, 닿거나 떨어지거나, 판목 마모.",
   "stemma.collation.tip.crop": "상자가 글자의 일부를 놓치거나 이웃 글자를 포함해 표제자를 비교할 수 없음.",

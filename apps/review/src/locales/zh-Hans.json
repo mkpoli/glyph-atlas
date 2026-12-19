@@ -1889,7 +1889,7 @@
   "stemma.collation.skip.tip": "暂不判，留待后看",
   "stemma.collation.style": "体异",
   "stemma.collation.style.tip": "书体不同（明体、楷体等）；可与任一标记并记，再按一次取消",
-  "stemma.collation.tab": "篇海校异",
+  "stemma.collation.tab": "校异",
   "stemma.collation.tip.added": "正德本新增之字头，成化本此处本无（含原位替代）",
   "stemma.collation.tip.carve": "字样相同，只是刻工之差：笔画连或断、相接与否、版面磨损",
   "stemma.collation.tip.crop": "框未包全字或含邻字，无从比较",

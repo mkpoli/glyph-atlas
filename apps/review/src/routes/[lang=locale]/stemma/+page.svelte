@@ -20,6 +20,9 @@
   let data = $state(null)
   let failed = $state(false)
   let activeTab = $state('editions')
+  // 篇海 carries its 成化本・正德本 collation as a second view beside its stemma.
+  const PIANHAI = 'pianhai'
+  let workView = $state('stemma')
   let currentWork = $state('guangyun')
   let workMetric = $state('structural')
   let workTreeAlgo = $state('nj')
@@ -45,11 +48,18 @@
     data ? Object.values(data.stage2).reduce((s, w) => s + w.n_aligned_chars * w.editions.length, 0) : 0,
   )
 
+  const workButtons = $derived(
+    multiWorks.some(w => w.work_id === PIANHAI)
+      ? multiWorks
+      : [...multiWorks, { work_id: PIANHAI, title: '改併五音類聚四聲篇海', editions: [] }],
+  )
   const wLex = $derived(data?.stage1.per_work[currentWork] ?? null)
   const wVis = $derived(data?.stage2[currentWork] ?? null)
   const wStr = $derived(data?.stage3[currentWork] ?? null)
   const rVal = $derived(wStr?.concordance?.mantel_combined_vs_visual ?? null)
   const edIds = $derived(wLex?.editions ?? [])
+  const hasStemma = $derived(Boolean(wLex && wStr))
+  const collationShown = $derived(currentWork === PIANHAI && (workView === 'collation' || !hasStemma))
 
   // A work whose glyphs could not be compared keeps its text measures; the glyph measures read as structural.
   const VISUAL_METRICS = new Set(['combined', 'dino', 'struct'])
@@ -190,14 +200,15 @@
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', activeTab)
-      if (activeTab === 'collation') {
-        for (const key of ['work', 'metric', 'pair']) url.searchParams.delete(key)
+      if (activeTab === 'editions' && collationShown) {
+        url.searchParams.set('work', PIANHAI)
+        url.searchParams.set('view', 'collation')
+        for (const key of ['metric', 'pair']) url.searchParams.delete(key)
         replaceState(url, {})
         rememberLastBrowse(url.pathname + url.search, p => delocalize(p).path)
         return
       }
-      url.searchParams.delete('filter')
-      url.searchParams.delete('head')
+      for (const key of ['view', 'filter', 'head']) url.searchParams.delete(key)
       url.searchParams.set('work', currentWork)
       url.searchParams.set('metric', workMetric)
       if (activeTab === 'editions' && edIds.length >= 2) {
@@ -213,6 +224,7 @@
 
   function selectWork(wid) {
     currentWork = wid
+    workView = 'stemma'
     pairA = 0
     pairB = 1
     syncUrl()
@@ -373,7 +385,8 @@
     const qWork = page.url.searchParams.get('work')
     const qMetric = page.url.searchParams.get('metric')
     const qPair = page.url.searchParams.get('pair')
-    if (qTab === 'editions' || qTab === 'crossbook' || qTab === 'collation') activeTab = qTab
+    if (qTab === 'editions' || qTab === 'crossbook') activeTab = qTab
+    if (page.url.searchParams.get('view') === 'collation') workView = 'collation'
     if (qMetric) workMetric = qMetric
 
     try {
@@ -381,7 +394,7 @@
       if (!res.ok) throw new Error(String(res.status))
       const loaded = await res.json()
       data = loaded
-      if (qWork && loaded.stage1.per_work[qWork]) currentWork = qWork
+      if (qWork && (loaded.stage1.per_work[qWork] || qWork === PIANHAI)) currentWork = qWork
       else if (loaded.stage1.per_work.guangyun) currentWork = 'guangyun'
       else currentWork = Object.keys(loaded.stage1.per_work)[0] ?? ''
       if (qPair && loaded.stage1.per_work[currentWork]) {
@@ -448,18 +461,10 @@
         class:active={activeTab === 'crossbook'}
         onclick={() => { activeTab = 'crossbook'; syncUrl() }}
       >跨書系譜 ({data ? `${data.stage1.works.length} / ${data.stage1.editions.length}` : '22 / 53'})</button>
-      <button
-        role="tab"
-        aria-selected={activeTab === 'collation'}
-        class:active={activeTab === 'collation'}
-        onclick={() => { activeTab = 'collation'; syncUrl() }}
-      >{t('stemma.collation.tab')}</button>
     </div>
   </header>
 
-  {#if activeTab === 'collation'}
-    <StemmaCollation />
-  {:else if failed}
+  {#if failed}
     <div class="error-message">Failed to load edition stemmatology data.</div>
   {:else if !data}
     <div class="stemma-loading">Loading stemmatology data…</div>
@@ -485,14 +490,26 @@
       {/if}
     </div>
 
-    {#if activeTab === 'editions' && wLex && wStr}
+    {#if activeTab === 'editions'}
       <div class="stemma-work-bar" role="group" aria-label="Dictionary works">
-        {#each multiWorks as w (w.work_id)}
+        {#each workButtons as w (w.work_id)}
           <button class:active={w.work_id === currentWork} onclick={() => selectWork(w.work_id)}>
-            {w.title}<span class="cnt">{w.editions.length}</span>
+            {w.title}{#if w.editions.length}<span class="cnt">{w.editions.length}</span>{/if}
           </button>
         {/each}
       </div>
+      {#if currentWork === PIANHAI}
+        <div class="stemma-subtabs" role="tablist">
+          {#if hasStemma}
+            <button role="tab" aria-selected={!collationShown} class:active={!collationShown} onclick={() => { workView = 'stemma'; syncUrl() }}>版本系譜</button>
+          {/if}
+          <button role="tab" aria-selected={collationShown} class:active={collationShown} onclick={() => { workView = 'collation'; syncUrl() }}>{t('stemma.collation.tab')}</button>
+        </div>
+      {/if}
+
+      {#if collationShown}
+        <StemmaCollation />
+      {:else if hasStemma}
 
       <section class="panel">
         <div class="panel-head">
@@ -881,6 +898,7 @@
           </table>
         </div>
       </section>
+      {/if}
     {:else if activeTab === 'crossbook' && cbAnalysis}
       <section class="panel">
         <div class="panel-head">
@@ -1075,6 +1093,10 @@
     color: var(--accent);
     font-weight: 500;
   }
+  .stemma-subtabs { display: flex; gap: 4px; margin: -4px 0 12px; border-bottom: 1px solid var(--line); }
+  .stemma-subtabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 12px; color: var(--muted); font-size: var(--ga-text-md); cursor: pointer; }
+  .stemma-subtabs button:hover { color: var(--ink); }
+  .stemma-subtabs button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
   .stemma-work-bar .cnt {
     font-family: var(--ga-font-mono);
     font-size: 10px;

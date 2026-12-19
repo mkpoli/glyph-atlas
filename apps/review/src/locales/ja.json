@@ -1886,7 +1886,7 @@
   "stemma.collation.skip.tip": "未判定のまま後回しにする",
   "stemma.collation.style": "書体",
   "stemma.collation.style.tip": "書体（明朝体・楷書体など）が異なる。どのラベルとも併用でき、もう一度押すと解除",
-  "stemma.collation.tab": "篇海校異",
+  "stemma.collation.tab": "校異",
   "stemma.collation.tip.added": "正徳本に新出で、成化本のここにはない見出し（同位置での置換を含む）",
   "stemma.collation.tip.carve": "字様は同じで刻り方のみ異なる。筆画の連続・切断、接触・分離、版木の摩耗",
   "stemma.collation.tip.crop": "枠が字の一部を欠くか隣の字を含み、比較できない",

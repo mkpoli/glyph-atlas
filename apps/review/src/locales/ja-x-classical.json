@@ -1877,7 +1877,7 @@
   "stemma.collation.skip.tip": "判を下さず後日に残す",
   "stemma.collation.style": "体異",
   "stemma.collation.style.tip": "書体の異なるもの（明体・楷体など）。いづれの標にも添へ得、再び押せば消ゆ",
-  "stemma.collation.tab": "篇海校異",
+  "stemma.collation.tab": "校異",
   "stemma.collation.tip.added": "正徳本に新たなる頭にして、成化本の此処に無きもの（原位の替へを含む）",
   "stemma.collation.tip.carve": "字様同じく、ただ刻の差のみ。筆画の連断、相接と相離、版の磨滅",
   "stemma.collation.tip.crop": "枠、字を全くせず或は隣字を含み、比べ得ず",
