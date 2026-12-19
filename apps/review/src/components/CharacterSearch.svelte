@@ -421,19 +421,22 @@
   {@const head = item.grapheme?.char ?? item.char}
   {@const headCode = item.grapheme?.code_point ?? item.code_point}
   {@const headScript = item.grapheme?.script ?? item.script}
+  <!-- A form the typed sequence describes exactly (⿱山敢 is 𭗐) stands for its grapheme's row, its head beside the count. -->
+  {@const spelled = item.spelled_by && item.char !== head}
+  {@const glyph = spelled ? { char: item.char, code_point: item.code_point, script: item.script } : { char: head, code_point: headCode, script: headScript }}
   <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
           bind:this={options[index]}
           aria-selected={index === active} class:active={index === active}
           onpointerenter={() => { active = index }} onclick={() => choose(index)}
-          title={[item.grapheme?.name ?? item.name, item.reason].filter(Boolean).join(' · ')}>
-    <ReferenceGlyph char={head} code_point={headCode} script={headScript} size="lg" />
+          title={[spelled ? item.name : item.grapheme?.name ?? item.name, item.reason].filter(Boolean).join(' · ')}>
+    <ReferenceGlyph {...glyph} size="lg" />
     <span class="candidate-body">
       <span class="candidate-line">
-        <b class="candidate-char"><ScriptText {...labelParts(head)} titled={false} /></b>
-        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{headCode}{/if}</span>
+        <b class="candidate-char"><ScriptText {...labelParts(glyph.char)} titled={false} /></b>
+        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{glyph.code_point}{/if}</span>
         {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
       </span>
-      <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}{#each foundForms.get(headCode) ?? [] as form (form.code_point)}<span class="candidate-form" title={form.name}>{' · '}<ReferenceGlyph char={form.char} code_point={form.code_point} script={form.script} size="sm" /> {form.code_point}</span>{/each}</span>
+      <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}{#if spelled}<span>{' · '}<ScriptText {...labelParts(head)} /> {headCode}</span>{/if}{#each (foundForms.get(headCode) ?? []).filter(form => form.char !== glyph.char) as form (form.code_point)}<span class="candidate-form" title={form.name}>{' · '}<ReferenceGlyph char={form.char} code_point={form.code_point} script={form.script} size="sm" /> {form.code_point}</span>{/each}</span>
     </span>
   </button></div>
 {/snippet}
