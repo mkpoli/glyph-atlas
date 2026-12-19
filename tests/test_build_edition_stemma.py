@@ -89,7 +89,7 @@ def _fixture(path: Path) -> None:
         CREATE TABLE pages(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, book INTEGER NOT NULL, rev INTEGER NOT NULL);
         CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE, head INTEGER);
         CREATE TABLE crops(id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, book INTEGER NOT NULL, char INTEGER,
-          state INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0);
+          state INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, cut INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE book_dates(book INTEGER NOT NULL, axis TEXT NOT NULL, start INTEGER, end INTEGER, label TEXT NOT NULL);
         """
     )
@@ -149,6 +149,12 @@ def test_build_from_a_database(tmp_path):
     assert pair["divergent"][0]["crop_a"] == es.public_id(req["jiyun-song"][pair["divergent"][0]["char"]])
     assert s3["concordance"]["mantel_combined_vs_visual"] is not None
 
+    # An edition without glyphs leaves the work out of the glyph comparison; it never reads as identical.
+    no_song = {cid: g for cid, g in glyphs.items() if cid not in set(req["jiyun-song"].values())}
+    partial = es.assemble(plan, atlas.editions, atlas.head_of, no_song)
+    assert "jiyun" not in partial["stage2"]
+    assert partial["stage3"]["jiyun"]["concordance"]["anomalies"] == []
+
     out = tmp_path / "edition-stemma.json"
     assert build.write_document({"generated_at": "2026-12-19T00:00:00Z", **doc}, out)
     first = out.read_bytes()
@@ -162,12 +168,20 @@ def test_glyph_cache_round_trip(tmp_path):
     cache = build.GlyphCache(path)
     dino = np.ones(768, np.float32) / np.sqrt(768)
     ink = np.linspace(0, 1, 4096, dtype=np.float32)
-    ink /= np.linalg.norm(ink)
-    cache.items["5:0"] = es.Glyph(dino, ink, "/atlas/media/a.webp")
-    cache.items["6:0"] = es.Glyph(dino, ink, "/atlas/media/b.webp")
-    cache.save({"5:0"})
+    cache.add("5:0:0", dino, ink, "/atlas/media/a.webp")
+    cache.add("6:0:0", dino, ink, "/atlas/media/b.webp")
+    cache.fail("7:0:0")
+    cache.prune({"5:0:0", "7:0:0"})
+    cache.save()
     again = build.GlyphCache(path)
-    assert set(again.items) == {"5:0"}
-    assert again.items["5:0"].image == "/atlas/media/a.webp"
-    assert float(np.dot(again.items["5:0"].ink, ink)) > 0.999
-    assert float(np.dot(again.items["5:0"].dino, dino)) > 0.999
+    assert set(again.items) == {"5:0:0"}
+    assert again.failed == {"7:0:0"}
+    assert again.items["5:0:0"].image == "/atlas/media/a.webp"
+    # A glyph reads the same fresh as from the cache, so a rebuild from the cache changes no distance.
+    assert np.array_equal(again.items["5:0:0"].ink, cache.items["5:0:0"].ink)
+    assert np.array_equal(again.items["5:0:0"].dino, cache.items["5:0:0"].dino)
+    # Nothing new: the file is left alone.
+    before = path.stat().st_mtime_ns
+    again.prune({"5:0:0", "7:0:0"})
+    again.save()
+    assert path.stat().st_mtime_ns == before

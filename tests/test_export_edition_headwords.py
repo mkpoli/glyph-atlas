@@ -152,3 +152,4 @@ def test_kangxi_nlk2_bunkyu_1863_metadata_consistency():
     info = edition_stemma.edition_registry(repo / "data/sources", {"kangxi-zidian-nlk2"})["kangxi-zidian-nlk2"]
     assert info.label == mod.EDITION_LABELS["kangxi-zidian-nlk2"]
     assert info.printing == nlk2["printing"]
+    assert info.dating == (1863, 1863, "1863")  # the stemma dates this copy by its own record

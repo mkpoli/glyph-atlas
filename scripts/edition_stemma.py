@@ -29,6 +29,7 @@ SLOT_MASK = (1 << PAGE_SHIFT) - 1
 MIN_UNIQUE_CHARS = 100  # editions below this are fragments and stay out of the cross-book matrices
 LOW_COVERAGE = 0.35  # share of the work's headword union under which an edition is marked partial
 VISUAL_SAMPLE = 80  # shared headwords compared glyph by glyph per work
+MIN_ALIGNED = 10  # fewer headwords with a glyph in every edition leave the work without a glyph comparison
 BOOTSTRAP_ITERS = 500
 PAIR_DIVERGENT, PAIR_SIMILAR = 8, 6
 
@@ -185,6 +186,7 @@ class EditionInfo:
     label: str
     holder: str
     printing: str
+    dating: tuple[int, int, str] | None = None  # (start, end, label) of the copy in data/sources
 
 
 def _source_copies(sources_dir: Path) -> list[tuple[str, str, dict[str, Any], dict[str, Any]]]:
@@ -233,8 +235,18 @@ def edition_registry(sources_dir: Path, book_bases: Iterable[str]) -> dict[str, 
         holder = str(copy.get("holder") or copy.get("of") or "")
         printing = str(copy.get("printing") or copy.get("edition") or "")
         label = EDITION_LABELS.get(ed) or (f"{printing}（{holder}）" if printing and holder else printing or holder or ed)
-        registry[ed] = EditionInfo(ed, work_id, work_title, family, label, holder, printing)
+        registry[ed] = EditionInfo(ed, work_id, work_title, family, label, holder, printing, copy_dating(copy))
     return registry
+
+
+def copy_dating(copy: dict[str, Any]) -> tuple[int, int, str] | None:
+    """The earliest dated entry of a copy's `dating` list, as (start, end, label)."""
+    spans = [(int(d["start"]), int(d.get("end") or d["start"])) for d in copy.get("dating") or []
+             if isinstance(d, dict) and d.get("start") is not None]
+    if not spans:
+        return None
+    start, end = min(spans)
+    return start, end, str(start) if start == end else f"{start}–{end}"
 
 
 def book_base(book_key: str) -> str:
@@ -825,7 +837,10 @@ def build_stage3(
             {"present": list(p), "absent": sorted(set(ids) - set(p)), "count": len(chs), "sample": sorted(chs)[:18]}
             for p, chs in sorted(splits.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:12]
         ]
-        parsimony, informative_count = compute_coverage_safe_parsimony(ids, {eid: set(counts[eid]) for eid in ids})
+        if n >= 3:
+            parsimony, informative_count = compute_coverage_safe_parsimony(ids, {eid: set(counts[eid]) for eid in ids})
+        else:  # two editions have no parsimony-informative headword; their set distance stands in
+            parsimony, informative_count = pw["jaccard"], 0
 
         vol_shifts = []
         for ch, eds in sorted(present.items()):
@@ -933,9 +948,9 @@ def build_stage2(
         n = len(ids)
         req = requests[wid]
         sample = sorted(set().union(*(req[eid].keys() for eid in ids)), key=lambda c: hashlib.sha1(c.encode("utf-8")).hexdigest())
-        aligned = [ch for ch in sample if all(req[eid].get(ch) in glyphs for eid in ids)]
-        chars = aligned if len(aligned) >= 10 else sample
-        if not chars:
+        # Only headwords with a glyph in every edition: a pair without glyphs must not read as identical.
+        chars = [ch for ch in sample if all(req[eid].get(ch) in glyphs for eid in ids)]
+        if len(chars) < MIN_ALIGNED:
             continue
         m = len(chars)
         dino = np.full((m, n, n), np.nan)
@@ -960,8 +975,6 @@ def build_stage2(
             np.fill_diagonal(mat, 0.0)
             return r4(mat.tolist())
 
-        if np.all(np.isnan(comb)):
-            continue
         dino_m, ink_m, comb_m = mean(dino), mean(ink), mean(comb)
         outgroup = pw.get("outgroup")
         nj_comb, up_comb = nj_tree(ids, comb_m, outgroup=outgroup), upgma_tree(ids, comb_m)
@@ -992,7 +1005,7 @@ def build_stage2(
                 pair_diffs[f"{ids[i]}|{ids[j]}"] = {"n_compared": len(scored), "divergent": scored[:PAIR_DIVERGENT],
                                                      "similar": scored[::-1][:PAIR_SIMILAR] if len(scored) > PAIR_DIVERGENT else []}
         out[wid] = {
-            "work_id": wid, "title": pw["title"], "editions": ids, "n_aligned_chars": len(aligned),
+            "work_id": wid, "title": pw["title"], "editions": ids, "n_aligned_chars": m,
             "dino_dist": dino_m, "struct_dist": ink_m, "combined_dist": comb_m,
             "nj_combined": nj_comb, "upgma_combined": up_comb,
             "nj_dino": nj_tree(ids, dino_m, outgroup=outgroup), "upgma_dino": upgma_tree(ids, dino_m),
