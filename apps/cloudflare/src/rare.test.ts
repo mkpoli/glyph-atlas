@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { rareMatches, rareOf, rareRecord, recordCode, recordId } from './rare';
+import { rareMatchRecords, rareMatches, rareOf, rareRecord, recordCode, recordId } from './rare';
 
 const real = globalThis.fetch;
 afterEach(() => { globalThis.fetch = real; });
@@ -73,6 +73,20 @@ describe('Rare Character Compendium codes', () => {
     expect(await rareMatches('⿰石解')).toEqual([]);
     globalThis.fetch = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
     expect(await rareMatches('⿰石解')).toEqual([]);
+  });
+
+  it('reads what each matched record is encoded as and the character it is a written form of', async () => {
+    answering([
+      { id: 8222, ids: '⿱山敢', encoded: '𭗐', relations: [{ character: '巖', relationship: 'homograph' }, { character: '嵌', relationship: 'erroneous' }] },
+      { id: 8223, ids: '⿱山敢', relations: [{ character: '巖', relationship: 'unifiable' }, { character: '嵌', relationship: 'similar' }] },
+      { id: 8224, ids: '⿱山敢', encoded: 'U+2D5D0', relations: [{ character: '⿱山甘', relationship: 'variant' }, { character: 7, relationship: 'variant' }] },
+      { id: 8222, ids: '⿱山敢' },
+    ]);
+    expect(await rareMatchRecords('⿱山敢')).toEqual([
+      { code: 'R+201E', encoded: '𭗐', formOf: '嵌' },
+      { code: 'R+201F', encoded: '巖' },
+      { code: 'R+2020' },
+    ]);
   });
 
   it('formats single and homograph rare fields cleanly', () => {

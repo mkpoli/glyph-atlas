@@ -18,7 +18,7 @@ import { hanInputComponentMatches, hanInputSearch, hasHanInputSyntax } from '../
 import { hira } from '../index';
 import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
-import { rareMatches, rareOf, rareRecord, recordId } from '../rare';
+import { rareMatchRecords, rareMatches, rareOf, rareRecord, recordId, type RareMatch } from '../rare';
 import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
 import { describedCard, extJCard } from './character';
 
@@ -175,6 +175,21 @@ function leadSpelled(items: Json[], spelled: string[]): Json[] {
     ...items.filter(item => !leading.has(item.code_point))];
 }
 
+// The cards a Compendium record files under an encoded character, at rank 0: the character it is a written
+// form of (嵌), then the record's own form under it, the character it is encoded as (𭗐) or its description
+// otherwise, carrying the record's code. A record encoded with no such relation is that character, coded.
+async function filedRecord(env: Env, index: NameIndex, ids: string, record: RareMatch | undefined, ctx?: ExecutionContext) {
+  if (!record) return null;
+  const [head, own] = await Promise.all([record.formOf, record.encoded].map(char =>
+    char ? hydrateGrouped(env, index, [cp(char)], 0, ctx).then(cards => cards[0] ?? null) : Promise.resolve(null)));
+  if (!head && !own) return null;
+  const rare = { rare: { code: record.code } };
+  const form = { ...(own ?? describedCard(ids).data), ...rare, rank: 0, spelled: true };
+  if (!head) return { record, items: [form] };
+  const grapheme = head.grapheme ?? { code_point: head.code_point, char: head.char };
+  return { record, items: [{ ...head, rank: 0 }, { ...form, grapheme }] };
+}
+
 async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {
   const unique = [...new Set(codes)];
   const held = unique.filter(code => index.occurrences.has(code));
@@ -247,20 +262,27 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   if (!found.length && idsCharacter(single)) {
     const parts = [...single.replace(IDS_STRIP, '')];
     const wanted = parts.length >= 2 ? componentTerm(parts.join('')) : null;
-    const [set, codes, local, remote] = await Promise.all([
+    const [set, records, local, remote] = await Promise.all([
       workingSet(),
-      rareMatches(single),
+      rareMatchRecords(single),
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
     // An encoded character the sequence describes (⿱山敢 is 𭗐) leads, then the sequence's own card.
     const built = [...new Set([...local.codes, ...remote.map(cp)])];
     const spelled = await spelledBy(env, single, built.slice(0, limit), ctx), leading = new Set(spelled);
-    const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(codes), rank: 0 };
-    const matchedCodes = [...spelled, ...built.filter(code => !leading.has(code))].slice(0, Math.max(0, limit - 1));
+    // A Compendium record that is an encoded character, or a written form of one, is no grapheme of its own.
+    const filed = await filedRecord(env, index, single, records.find(record => record.encoded || record.formOf), ctx);
+    const unfiled = records.filter(record => record.code !== filed?.record.code).map(record => record.code);
+    const taken = new Set(filed?.items.map(item => item.code_point));
+    const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(unfiled), rank: 0 };
+    const matchedCodes = [...spelled, ...built.filter(code => !leading.has(code))].filter(code => !taken.has(code))
+      .slice(0, Math.max(0, limit - 1 - taken.size));
     const matched = leadSpelled(matchedCodes.length ? await hydrateGrouped(env, index, matchedCodes, 7, ctx) : [], spelled);
     const at = matched.findIndex(found => found.rank !== 0);
-    const items = at < 0 ? [...matched, item] : [...matched.slice(0, at), item, ...matched.slice(at)];
+    // The described card stays while a record no character files stands behind it, or none files one.
+    const described = !filed || unfiled.length ? [item] : [];
+    const items = [...(filed?.items ?? []), ...(at < 0 ? [...matched, ...described] : [...matched.slice(0, at), ...described, ...matched.slice(at)])];
     return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.

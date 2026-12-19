@@ -41,17 +41,44 @@ export async function rareRecord(id: number, signal: AbortSignal = AbortSignal.t
   return ids && idsCharacter(ids) ? { id, code, ids } : null;
 }
 
-/** The Compendium record codes matching a description sequence, in the Compendium's order (up to `/api/match`'s
+// The relationships that make a record a written form of the encoded character it names: a variant, a
+// simplification or a miswriting of it. A homograph, or a likeness of sound, meaning or shape, does not.
+const FORM_OF = new Set(['variant', 'simplified', 'erroneous']);
+
+/** A record matching a description: its code, the character it is encoded as (a record `unifiable` with
+ *  a character is that character), and the character it is a written form of, if it says so. */
+export type RareMatch = { code: string; encoded?: string; formOf?: string };
+
+const single = (value: unknown) => typeof value === 'string' && [...value.normalize('NFC')].length === 1 ? value.normalize('NFC') : undefined;
+
+/** The Compendium records matching a description sequence, in the Compendium's order (up to `/api/match`'s
  *  server cap), or none when the text is not a valid description sequence or the Compendium does not answer. */
-export async function rareMatches(ids: string, signal: AbortSignal = AbortSignal.timeout(TIMEOUT)): Promise<string[]> {
+export async function rareMatchRecords(ids: string, signal: AbortSignal = AbortSignal.timeout(TIMEOUT)): Promise<RareMatch[]> {
   const query = compose(ids.trim());
   if (!query || !idsCharacter(query)) return [];
   const response = await fetch(`${RARE_ORIGIN}/api/match?ids=${encodeURIComponent(query)}`,
     { signal, headers: { accept: 'application/json' }, cf: EDGE_CACHE } as RequestInit).catch(() => null);
   if (!response?.ok) return [];
-  const rows = await response.json().catch(() => null) as { id?: unknown }[] | null;
+  type Row = { id?: unknown; encoded?: unknown; relations?: { character?: unknown; relationship?: unknown }[] };
+  const rows = await response.json().catch(() => null) as Row[] | null;
   if (!Array.isArray(rows)) return [];
-  return [...new Set(rows.flatMap(row => typeof row?.id === 'number' && Number.isSafeInteger(row.id) && row.id > 0 ? [recordCode(row.id)] : []))];
+  const found = new Map<string, RareMatch>();
+  for (const row of rows) {
+    if (typeof row?.id !== 'number' || !Number.isSafeInteger(row.id) || row.id <= 0) continue;
+    const code = recordCode(row.id);
+    if (found.has(code)) continue;
+    const relations = Array.isArray(row.relations) ? row.relations : [];
+    const named = (kinds: (kind: unknown) => boolean) => relations.map(r => kinds(r?.relationship) ? single(r?.character) : undefined).find(Boolean);
+    const encoded = single(row.encoded) ?? named(kind => kind === 'unifiable');
+    const formOf = named(kind => FORM_OF.has(String(kind)));
+    found.set(code, { code, ...(encoded ? { encoded } : {}), ...(formOf && formOf !== encoded ? { formOf } : {}) });
+  }
+  return [...found.values()];
+}
+
+/** The Compendium record codes matching a description sequence. */
+export async function rareMatches(ids: string, signal?: AbortSignal): Promise<string[]> {
+  return (await rareMatchRecords(ids, signal)).map(record => record.code);
 }
 
 /** The `rare` field of a search candidate: the primary record code, plus `codes` when homographs share the IDS. */
