@@ -11,6 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import StyleFilter from '../components/StyleFilter.svelte'
+  import UnknownFilter from '../components/UnknownFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
@@ -2391,17 +2392,12 @@
       </div>
     </div>
   </div>
-  {#if !flagged && !picked}
-    <div class="unknown-filter" role="group">
-      {#each UNKNOWN_LAYERS as layer (layer)}
-        {@const count = unknownTotals?.[layer]}
-        <button type="button" class:active={unknown === layer} aria-pressed={unknown === layer} onclick={() => toggleUnknown(layer)}>
-          <span class="unknown-mark" aria-hidden="true">？</span><span>{t(unknownLayerLabel(layer))}</span>{#if count != null}<small>{formatNumber(count)}</small>{/if}
-        </button>
-      {/each}
+  {#if !picked}
+    <div class="filter-strip">
+      {#if !unknown}<StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
+      {#if !flagged}<UnknownFilter counts={unknownTotals} value={unknown} onchange={layer => toggleUnknown(layer)} />{/if}
     </div>
   {/if}
-  {#if !picked && !unknown}<StyleFilter counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
@@ -2659,18 +2655,10 @@
   .collection-toolbar .filter-tabs button:not(:disabled):hover{color:var(--ink)}
   .filter-count{font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:500}
   .filter-tabs button.active .filter-count{color:var(--ink);opacity:.72}
-  .unknown-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 0 14px}
-  .unknown-filter button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:transparent;padding:6px 12px;font-size:12px;color:var(--muted);white-space:nowrap}
-  .unknown-filter button:hover{border-color:var(--accent);color:var(--ink)}
-  .unknown-filter button.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
-  .unknown-filter .unknown-mark{font-size:13px;font-weight:600;line-height:1}
-  .unknown-filter small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .unknown-filter button.active small{color:inherit;opacity:.75}
+  .filter-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 2px}
   @media(max-width:700px){
     .page-status .meta-button{padding:3px 8px;margin:-3px 0 -3px auto}
     .collection-toolbar .filter-tabs button{gap:4px;padding:6px 10px}
     .filter-count{font-size:9px}
-    .unknown-filter{gap:6px;padding-bottom:12px}
-    .unknown-filter button{padding:5px 10px;font-size:11px}
   }
 </style>

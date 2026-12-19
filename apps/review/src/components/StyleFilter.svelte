@@ -4,7 +4,7 @@
   import { FINE_STYLES, STYLE_GROUPS, STYLES_IN, parseStyleParam, toggleStyleGroup, toggleStyleParam } from '../lib/style.js'
   // `counts` holds the crops of each fine style, or of each style group where a listing counts by group,
   // `reviewed` how many are reviewed, and `flagged` how many need fixing.
-  let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {} } = $props()
+  let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {}, inline = false } = $props()
   const uid = $props.id()
   const allId = `${uid}-all`
   const selected = $derived(new Set(parseStyleParam(value)))
@@ -82,7 +82,7 @@
   </div>
 {/snippet}
 
-<nav class="style-filter" aria-label={t('styleFilter.label')}>
+<nav class="style-filter" class:inline aria-label={t('styleFilter.label')}>
   <button class:active={!selected.size} aria-pressed={!selected.size}
           interestfor={allId} aria-describedby={allId} style:anchor-name="--{allId}"
           onpointerenter={() => showTip(allId)} onpointerleave={() => scheduleHide(allId)}
@@ -110,6 +110,7 @@
 
 <style>
   .style-filter{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 2px}
+  .style-filter.inline{padding:0}
   button{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;flex-shrink:0;--interest-delay-start:.15s;interest-delay-start:var(--interest-delay-start);--interest-delay-end:.1s;interest-delay-end:var(--interest-delay-end)}
   .style-filter:has([interestfor]:is(:interest-source, .interest-source)) [interestfor]{--interest-delay-start:0s}
   small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
