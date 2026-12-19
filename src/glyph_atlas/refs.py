@@ -565,10 +565,19 @@ def substitutes(component: str) -> list[dict[str, Any]]:
     return found[:SUBSTITUTES_SHOWN]
 
 
+def _grid(grid: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """A UCV grid as `/layers/ids` answers it: each cell `{row, col, forms}`, a form `{text, kind, mj}`."""
+    if grid is None:
+        return None
+    return {"ucv": grid["ucv"], "rows": grid["rows"], "cols": grid["cols"],
+            "cells": [{"row": row, "col": col, "forms": [{"text": custom_parts.normalise_tokens(value), "kind": kind, "mj": mj}
+                                                         for value, kind, mj in forms]} for row, col, forms in grid["cells"]]}
+
+
 def ids_of(char: str) -> dict[str, Any]:
     """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形, its
-    UCV forms and the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
-    from . import structures, ucv_forms
+    UCV forms and grid, and the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
+    from . import structures, ucv_forms, ucv_grid
 
     sequences = ids_sequences(char)
     structure = structures.for_character(char)
@@ -579,6 +588,7 @@ def ids_of(char: str) -> dict[str, Any]:
                        for shape in structures.encoded_shapes(char, regional_shapes(char))],
             "structure": {"id": structure.id, "label": custom_parts.normalise_tokens(structure.label)} if structure else None,
             "ucv": list(ucv_forms.ucv_forms(char)),
+            "grid": _grid(ucv_grid.grid(char)),
             "substitutes": {part: found for part in parts if (found := substitutes(part))}}
 
 

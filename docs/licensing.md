@@ -69,7 +69,8 @@ through みんなで翻刻.
   public domain with `unknown` kept as the holder's terms. 東京大學東洋文化研究所's scan of the same
   printing is marked public domain on Wikimedia Commons.
 - Unicode data files and the IVD: Unicode License v3, notice and text in `LICENSES/Unicode-3.0.txt` and reproduced in
-  `ATTRIBUTION.md`.
+  `ATTRIBUTION.md`. `data/vocab/han-component-ucv-grid.tsv` and `data/vocab/han-component-ucv-figures.tsv` list IVD
+  sequences with the cell each figure was read into.
 - GlyphWiki glyphs: free for any use without attribution, per the site's licence page.
 - Parts no code point names (`data/vocab/custom-parts.tsv`, record `data/sources/ids-input-custom-parts.yaml`):
   ids-input's table of BabelStone's numbered parts (public domain), CHISE IDS entities and zi.tools stroke chains,

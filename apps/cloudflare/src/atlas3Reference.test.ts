@@ -50,9 +50,22 @@ describe('reference objects', () => {
       [`v3/reference/ids/${await referenceShard('姥', IDS_DIGITS)}.json.gz`]: { '姥': [['⿰女老'], null, ['st:0123456789abcdef0123456789abcdef', '⿰女老']] },
       [`v3/reference/ids/${await referenceShard('峰', IDS_DIGITS)}.json.gz`]: { '峰': [['⿰山夆'], null] } });
     expect(await characterIds(env, '姥')).toEqual({ sequences: ['⿰女老'], shapes: null,
-      structure: { id: 'st:0123456789abcdef0123456789abcdef', label: '⿰女老' }, ucv: [] });
-    expect(await characterIds(env, '峰')).toEqual({ sequences: ['⿰山夆'], shapes: null, structure: null, ucv: [] });
+      structure: { id: 'st:0123456789abcdef0123456789abcdef', label: '⿰女老' }, ucv: [], grid: null });
+    expect(await characterIds(env, '峰')).toEqual({ sequences: ['⿰山夆'], shapes: null, structure: null, ucv: [], grid: null });
     expect(await characterIds(env, 'constructor')).toBeNull();
+  });
+
+  it('read a UCV grid after the UCV forms, or after an empty list where there are none', async () => {
+    const tee = '\u6703\u{E0103}';
+    const { env } = bucket({
+      [`v3/reference/ids/${await referenceShard('獪', IDS_DIGITS)}.json.gz`]: { '獪': [['⿰犭會'], null, null, [],
+        ['188', ['亼', '丁'], ['會', '㑹'], [['亼', '會', [['獪', 'char', '']]], ['丁', '會', [[`⿰犭${tee}`, 'ids', '']]],
+          ['亼', '㑹', []], ['丁', '㑹', [['獪\u{E0100}', 'figure', 'MJ000000']]]]]] } });
+    expect((await characterIds(env, '獪'))?.grid).toEqual({ ucv: '188', rows: ['亼', '丁'], cols: ['會', '㑹'], cells: [
+      { row: '亼', col: '會', forms: [{ text: '獪', kind: 'char', mj: '' }] },
+      { row: '丁', col: '會', forms: [{ text: `⿰犭${tee}`, kind: 'ids', mj: '' }] },
+      { row: '亼', col: '㑹', forms: [] },
+      { row: '丁', col: '㑹', forms: [{ text: '獪\u{E0100}', kind: 'figure', mj: 'MJ000000' }] }] });
   });
 
   it('name the policy the structures were read under, or null before a load carries one', async () => {
