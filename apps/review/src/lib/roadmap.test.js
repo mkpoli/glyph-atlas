@@ -998,6 +998,7 @@ describe('roadmap stats', () => {
     expect(grouped.map(d => d.key)).toEqual(DIVISIONS.map(d => d.key))
     expect(grouped.find(d => d.key === 'jing').stages.map(s => s.key)).toEqual(['dictionaries', 'classics'])
     expect(grouped.find(d => d.key === 'shi').stages.map(s => s.key)).toEqual(['histories', 'geography', 'gazetteers', 'institutions'])
+    expect(STAGES.map(s => s.key).filter(k => grouped.find(d => d.key === 'shi').stages.some(s => s.key === k))).toEqual(['histories', 'geography', 'gazetteers', 'institutions'])
     expect(grouped.find(d => d.key === 'zi').stages.map(s => s.key)).toEqual(['calligraphy', 'technical', 'miscellanies'])
     expect(grouped.find(d => d.key === 'ji').stages.map(s => s.key)).toEqual(['collections'])
     expect(grouped.find(d => d.key === 'corpora').stages.map(s => s.key)).toEqual(['corpora'])

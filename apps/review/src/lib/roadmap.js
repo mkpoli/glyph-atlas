@@ -1044,14 +1044,14 @@ export const STAGES = [
   { key: 'geography', works: [
     { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [] },
   ] },
+  { key: 'gazetteers', works: [
+    { title: '震澤編', by: '蔡昇撰、王鏊修', volumes: '8卷', desc: '明弘治間修撰之蘇州太湖方志，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
+      { edition: '明弘治十八年（1505）蘇州知府林世遠刻本（臺圖04004）', holder: NCL, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
+  ] },
   { key: 'institutions', works: [
     { title: '通典', by: '杜佑', volumes: '200卷', desc: '唐杜佑撰，貞元十七年（801）成書，分食貨、選舉、職官、禮、樂、兵、刑、州郡、邊防九門，為典章制度通史之祖（《四庫總目》史部政書類）。', editions: [
       { edition: '北宋刻本', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' }] },
     { title: '文獻通考', by: '馬端臨', volumes: '348卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '宋末元初馬端臨編纂，三百四十八卷、二十四門，通考歷代典章制度與經籍。', editions: [] },
-  ] },
-  { key: 'gazetteers', works: [
-    { title: '震澤編', by: '蔡昇撰、王鏊修', volumes: '8卷', desc: '明弘治間修撰之蘇州太湖方志，弘治蘇州刻本為嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], credit: 'Syzygy', editions: [
-      { edition: '明弘治十八年（1505）蘇州知府林世遠刻本（臺圖04004）', holder: NCL, credit: 'Syzygy', brief: '弘治蘇州刊本代表，嘉靖蘇式刻本之先聲。', sources: ['#2033 (Syzygy)'], status: 'planned' }] },
   ] },
 ]
 
