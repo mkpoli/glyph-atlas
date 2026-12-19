@@ -1491,14 +1491,23 @@ def _json_object(text: str) -> dict[str, Any]:
     if text.startswith("```"):
         text = re.sub(r"^```[a-zA-Z0-9_-]*\s*", "", text)
         text = re.sub(r"\s*```$", "", text)
+    decoder = json.JSONDecoder()
     start = text.find("{")
-    end = text.rfind("}")
-    if start < 0 or end <= start:
-        raise ValueError("the answer holds no JSON object")
-    value = json.loads(text[start:end + 1])
-    if not isinstance(value, dict):
-        raise TypeError("the answer's JSON is not an object")
-    return value
+    error: ValueError | None = None
+    while start >= 0:
+        try:
+            value, _end = decoder.raw_decode(text, start)
+        except ValueError as exc:
+            if error is None:
+                error = exc
+            start = text.find("{", start + 1)
+            continue
+        if isinstance(value, dict):
+            return value
+        start = text.find("{", start + 1)
+    if error is not None:
+        raise error
+    raise ValueError("the answer holds no JSON object")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -7477,6 +7486,7 @@ SCREENSHOT_PER_HOUR = 0
 ROADMAP_STAGES = ("dictionaries", "calligraphy", "collections", "miscellanies", "medicine", "agriculture", "astronomy",
                   "mathematics", "engineering", "technical", "classics", "histories", "annals", "otherHistories",
                   "geography", "gazetteers", "institutions")
+ROADMAP_WRITE_TOOLS = frozenset({"submit_roadmap_iiif", "update_roadmap_submission", "edit_roadmap_entry", "delete_roadmap_submission"})
 # The heading the Roadmap page shows for each stage, so a reply names the one a reader will look for.
 ROADMAP_STAGE_LABELS = {
     "dictionaries": "小學類（字書・韻書・訓詁書）", "calligraphy": "法書與碑帖", "collections": "文集", "miscellanies": "雜著",
@@ -9315,6 +9325,7 @@ class Lookup:
         self.told = False
         self._library_told = False
         self.library_writes_succeeded: set[str] = set()
+        self.roadmap_writes_succeeded: set[str] = set()
         self.allow_screenshot = False
         self.allow_roadmap_submit = False
         self._roadmap_request = ""
@@ -9746,6 +9757,8 @@ class Lookup:
             # A fault in one tool must not end the turn: the caller still gets an answer.
             log.exception("lookup %s broke", name)
             return {"error": f"{name} failed ({type(error).__name__}); answer without it"}
+        if (name in ROADMAP_WRITE_TOOLS and isinstance(result, dict) and result.get("ok") is True):
+            self.roadmap_writes_succeeded.add(name)
         log.info("lookup %s", name)
         return result
 
@@ -10479,6 +10492,7 @@ class Lookup:
         self._roadmap_reply = reply
         self._roadmap_pages.clear()
         self.bookget_issues_created: list[int] = []
+        self.roadmap_writes_succeeded = set()
         self.compendium_writes_succeeded: set[str] = set()
         self.compendium_seen_codes: set[str] = set()
         self.reply_image_mxc = ""
@@ -14402,12 +14416,13 @@ class Bot:
         self.store.mark_handled(event_id, "remembered" if keep else "forgot")
 
     def _direct_write_handled(self) -> bool:
-        """Whether the last turn already completed a direct library write or queued a bookget/writing-fails issue."""
+        """Whether the last turn already completed a direct Roadmap/library write or queued a bookget/writing-fails issue."""
         return bool(
             self.lookup is not None
             and (
                 getattr(self.lookup, "bookget_issues_created", None)
                 or getattr(self.lookup, "library_writes_succeeded", None)
+                or getattr(self.lookup, "roadmap_writes_succeeded", None)
             )
         )
 
