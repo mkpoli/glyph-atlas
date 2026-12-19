@@ -9152,6 +9152,31 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
     assert "waitForTimeout=2500" in seen_urls[0]
 
 
+def test_screenshot_page_falls_back_to_the_viewport_when_the_page_is_too_tall(tmp_path, monkeypatch):
+    seen_urls = []
+
+    def fake_json(url, **_):
+        seen_urls.append(url)
+        tall = "screenshot.fullPage=true" in url
+        return {"status": "success", "data": {"screenshot": {
+            "url": "https://cdn.microlink.io/shot.png",
+            "width": 1147,
+            "height": 34870 if tall else 900,
+        }}}
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_json)
+    monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
+    store = fish_bot.Store(tmp_path / "shot.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli")
+    lookup.allow_screenshot = True
+    res = lookup.run("screenshot_page", {"url": "https://glyphatlas.org/zh-Hans/roadmap", "full_page": True})
+    assert res["ok"] is True and (res["width"], res["height"]) == (1147, 900)
+    assert "visible part" in res["note"]
+    assert len(seen_urls) == 2
+    assert "screenshot.fullPage=true" in seen_urls[0]
+    assert "screenshot.fullPage" not in seen_urls[1]
+
+
 def test_format_context_keeps_stable_prefix_with_ascending_open_issues():
     issues_v1 = [
         fish_bot.IssueRef(200, "Newer issue", (), "https://github.com/mkpoli/glyph-atlas/issues/200"),
