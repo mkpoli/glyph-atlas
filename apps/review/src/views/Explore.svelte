@@ -26,7 +26,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
-  import { sharedForms } from '../lib/bulkForms.js'
+  import { cardForms, sharedForms } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -1350,7 +1350,7 @@
   $effect(() => { if (!picked) cardStructInfo = { items: [], twins: [] } })
   // The forms the bar offers: those of the character last found in its search, while the search
   // still holds it, else the picked character's, else those of the grapheme every selected crop shares.
-  let bulkBasis = $state(''), bulkForms = $state(null)
+  let bulkBasis = $state(''), bulkForms = $state(null), pickedForms = $state(null)
   // The bar's search box empties when the bar closes, and its character goes with it.
   $effect(() => { if (!(selecting || bulkDone || bulkError || bulkReport.length)) bulkBasis = '' })
   const bulkFormsOf = $derived(bulkBasis ? bulkBasis : picked || !selecting ? '' : selectionChars(selectedItems).join('\n'))
@@ -1358,12 +1358,31 @@
     const key = bulkFormsOf
     bulkForms = null
     if (!key) return
-    let live = true
-    sharedForms(key.split('\n')).then(found => { if (live) bulkForms = found }, () => { if (live) bulkForms = null })
-    return () => { live = false }
+    let live = true, timer = null, attempts = 0
+    const read = () => sharedForms(key.split('\n')).then(found => {
+      if (!live) return
+      bulkForms = found
+      if (found?.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => { if (live) bulkForms = null })
+    read()
+    return () => { live = false; clearTimeout(timer) }
   })
-  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? cardTargets(picked) : [])
-  const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : cardStructInfo)
+  // On a character's page, the forms the card's bar adds (registered figures and regional shapes) are read too.
+  $effect(() => {
+    const card = picked
+    if (!card || !(selecting || bulkDone || bulkError || bulkReport.length)) { pickedForms = null; return }
+    let live = true, timer = null, attempts = 0
+    const read = () => cardForms(card).then(found => {
+      if (!live) return
+      pickedForms = found ? { code_point: card.code_point, ...found } : null
+      if (found?.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => { if (live) pickedForms = null })
+    read()
+    return () => { live = false; clearTimeout(timer) }
+  })
+  const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
+  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])
+  const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : picked ? pickedRead?.structures ?? cardStructInfo : cardStructInfo)
   const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
   let confirmedHere = $state(new Set())
