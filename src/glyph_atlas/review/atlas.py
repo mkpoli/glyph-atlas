@@ -199,7 +199,8 @@ def unread(unit: Unit) -> bool:
     return not transcription(unit) and not written_identity(unit)
 
 
-def character_group(unit: Unit) -> str:
+def character_group(unit: Unit, marks: bool = True) -> str:
+    """The Explore group of a unit's character; with `marks` off, an iteration mark goes by its script."""
     shown = written_identity(unit) or transcription(unit)
     if not shown:
         return SCRIPT_GROUPS.get(unit.script, "other")
@@ -210,7 +211,7 @@ def character_group(unit: Unit) -> str:
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
     # An iteration mark (踊り字) is of its own group, whichever script Unicode gives it.
-    if char in refs.ITERATION_MARKS:
+    if marks and char in refs.ITERATION_MARKS:
         return "odoriji"
     name = unicodedata.name(char, "") if char else ""
     if name.startswith(("HIRAGANA", "KATAKANA", "HENTAIGANA")):
@@ -1365,7 +1366,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         try:
             from .suggestions import infer, supports_script
             raw_script = unit.script.value if hasattr(unit.script, "value") else unit.script
-            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit)
+            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit, marks=False)
             if not supports_script(script):
                 return {"status": "unavailable", "candidates": [], "engines": [],
                         "revision": revision, "image_sha256": image_sha256}

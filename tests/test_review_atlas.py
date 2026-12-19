@@ -174,6 +174,11 @@ def test_character_group_follows_the_script_of_the_first_character():
                       '\U0003D000': 'seal', 'A': 'other'}
 
 
+def test_an_iteration_mark_goes_by_its_script_where_the_recognisers_are_chosen():
+    groups = {char: atlas_module.character_group(Unit(id=char, text_source=char), marks=False) for char in ('ゝ', 'ヽ', '\U00016FE0')}
+    assert groups == {'ゝ': 'kana', 'ヽ': 'kana', '\U00016FE0': 'tangut'}
+
+
 def test_an_unread_unit_is_grouped_by_the_script_it_was_filed_under():
     assert atlas_module.character_group(Unit(id='box', script='tangut')) == 'tangut'
     assert atlas_module.character_group(Unit(id='box', script='seal')) == 'seal'

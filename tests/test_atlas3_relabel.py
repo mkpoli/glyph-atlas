@@ -260,7 +260,7 @@ def test_a_crop_and_a_corpus_glyph_move_between_marks_of_one_script(marks, monke
                                                {"id": "hl:g1", "label": "〵", "other": "〱"}])
     db = sqlite3.connect(catalogue)
     assert db.execute("SELECT id, origin, character, category FROM units WHERE id IN ('ex:a1', 'hl:g1')").fetchall() == [
-        ("ex:a1", "local", "〱", "other")]
+        ("ex:a1", "local", "〱", "odoriji")]
     assert db.execute("SELECT id, character, object FROM corpus_units").fetchall() == [("hl:g1", "〱", PACK[1])]
     assert db.execute("SELECT graphemes FROM unit_ngrams").fetchall() == [("あ〱",)]
     run(publish, monkeypatch, catalogue)
