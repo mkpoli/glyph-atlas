@@ -354,7 +354,7 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
     here. The structure is named by `char`, or by `structure`, the id of one a claim has named before.
     With `replace` the reader's claims of the form's other structures are taken back in the same save,
     so the form moves. The response lists in `replaced` the structures of the claims taken back. The
-    Worker's `setStructure` does the same, reading a structure where this derives it.
+    Worker's `setStructure` does the same, deriving a written description where its shard has none.
     """
     signature = ledger.canonical(request)
     saved = ledger.previous(conn, key, signature)
