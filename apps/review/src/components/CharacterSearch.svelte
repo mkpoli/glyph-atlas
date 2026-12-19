@@ -115,7 +115,14 @@
     return [...found.values()].map(({ grapheme, ...card }) => withMore(card, grapheme))
   })
   const carded = $derived(Boolean(groupOf))
-  const visibleItems = $derived(graphemes ? dedupeGraphemeItems(items) : items)
+  // One row per grapheme, by its head, and under it a row for each form the query found in it that is not
+  // the head (𭗐 under 𫶔); the members the service adds after those it found (rank 8) get none.
+  const graphemeRows = list => dedupeGraphemeItems(list).flatMap(row => {
+    const key = row.grapheme?.code_point ?? row.code_point, seen = new Set([row.grapheme?.char ?? row.char])
+    const forms = list.filter(item => (item.grapheme?.code_point ?? item.code_point) === key && item.rank !== 8 && !seen.has(item.char) && seen.add(item.char))
+    return [row, ...forms.map(form => ({ ...form, form_row: true }))]
+  })
+  const visibleItems = $derived(graphemes ? graphemeRows(items) : items)
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
@@ -219,7 +226,7 @@
     if (loading || index < 0) return
     const item = (carded ? items : visibleItems)[index]
     if (!item) return
-    const picked = graphemes && item.grapheme ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
+    const picked = graphemes && item.grapheme && !item.form_row ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
     value = picked.char
     open = false
     onselect(picked)
@@ -425,6 +432,24 @@
   </button></div>
 {/snippet}
 
+{#snippet formRow(item, index)}
+  <div class="candidate-row candidate-form-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
+          bind:this={options[index]}
+          aria-selected={index === active} class:active={index === active}
+          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          title={[item.name, item.reason].filter(Boolean).join(' · ')}>
+    <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="md" />
+    <span class="candidate-body">
+      <span class="candidate-line">
+        <b class="candidate-char"><ScriptText {...labelParts(item.char)} titled={false} /></b>
+        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{item.code_point}{/if}</span>
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
+      </span>
+      <span class="candidate-counts">{rowCount(item)}</span>
+    </span>
+  </button></div>
+{/snippet}
+
 {#snippet unheldCards()}
   {#each unheld as group (group.key)}<div class="search-card"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>{/each}
 {/snippet}
@@ -471,8 +496,8 @@
           <details class="candidate-others"><summary>{t('search.others', { count: others.length })}</summary>{@render unheldCards()}</details>
         {:else}{@render unheldCards()}{/if}
       {:else if graphemes}
-        {#each visibleItems as item, index (item.grapheme?.code_point ?? item.code_point)}
-          {@render graphemeRow(item, index)}
+        {#each visibleItems as item, index (item.form_row ? `form:${item.code_point}` : item.grapheme?.code_point ?? item.code_point)}
+          {#if item.form_row}{@render formRow(item, index)}{:else}{@render graphemeRow(item, index)}{/if}
         {/each}
       {:else}
         {#each blocks as block (`${block.key}:${block.entries[0].index}`)}
@@ -518,5 +543,7 @@
   .candidate-others summary{cursor:pointer;padding:8px 6px;font-size:12px}
   .candidate-others .search-card{opacity:.8}
   .candidate-grapheme{margin:4px 6px;border:1px solid var(--line);border-radius:9px}
+  .candidate-form-row{margin-inline-start:30px;border-inline-start:2px solid var(--line)}
+  .candidate-form-row .candidate{min-height:40px;padding-block:6px}
   .candidate-grapheme-head{margin:0;padding:6px 10px 2px;font-size:12px;color:var(--muted)}
 </style>
