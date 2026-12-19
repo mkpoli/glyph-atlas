@@ -11618,3 +11618,31 @@ def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_p
     # 「能不能…收进书库」 asks for the library.
     lookup.begin_roadmap_turn(f"鱼 能不能把 {upload} 收进书库")
     assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
+
+
+def test_gunzip_keeps_what_decodes_from_a_capped_body():
+    """read_page caps the bytes it reads, so a long gzip page arrives cut off mid-stream."""
+    import gzip as gz
+    import random
+    rng = random.Random(0)
+    page = ("".join(rng.choice("天地玄黃宇宙洪荒abcdefghij ") for _ in range(400_000))).encode()
+    body = gz.compress(page)
+    assert len(body) > 200_000
+    head = fish_bot._gunzip(body[:200_000])
+    assert head and page.startswith(head)
+    assert fish_bot._gunzip(body) == page
+    assert fish_bot._gunzip(gz.compress(b"first ") + gz.compress(b"second")) == b"first second"
+    # Bad gzip stays an OSError, which read_page's fallbacks expect.
+    with pytest.raises(gz.BadGzipFile):
+        fish_bot._gunzip(b"\x1f\x8b" + b"not gzip at all" * 4)
+
+
+def test_a_tool_that_breaks_does_not_end_the_turn(tmp_path, monkeypatch):
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "broke.sqlite3"), owner="mkpoli")
+
+    def broken(name, args):
+        raise EOFError("Compressed file ended before the end-of-stream marker was reached")
+
+    monkeypatch.setattr(lookup, "_run", broken)
+    answer = lookup.run("read_page", {"url": "https://example.org/"})
+    assert answer == {"error": "read_page failed (EOFError); answer without it"}
