@@ -92,7 +92,10 @@
     let done = false
     try {
       if (picked) {
-        const head = await graphemeOf(picked)
+        // A form row is filed where the search found it: a Compendium record goes under the character it is
+        // a written form of (𭗐 under 嵌), whatever grapheme its code point has elsewhere.
+        const head = picked.form_row && picked.grapheme ? { char: picked.grapheme.char, code_point: picked.grapheme.code_point }
+          : await graphemeOf(picked)
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
         chosenChar = picked.char ?? head.char
         if (mine(head.code_point)) {
