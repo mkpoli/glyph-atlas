@@ -86,13 +86,15 @@ try {
     await browser.waitFor(`!document.querySelector('.structure-dialog')`)
     assert(await browser.evaluate('!!document.querySelector("dialog[open] .crop-form")'), 'closing the board closed the inspector')
   }
-  const shoot = async name => {
+  const shoot = async (name, scale = 1) => {
+    if (scale !== 1) await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: scale, mobile: false })
     for (const scheme of ['light', 'dark']) {
       await browser.setColorScheme(scheme)
       await Bun.sleep(400)
       await browser.screenshot(join(screenshots, `${name}-${scheme}.png`))
     }
     await browser.setColorScheme('light')
+    if (scale !== 1) await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
   }
   const own = '所'
   // The bar is read once its 構形 captions have come.
@@ -352,6 +354,7 @@ try {
   const trayCount = await browser.evaluate(`${trays}.length`)
   await browser.evaluate(`${board}.querySelector('.structure-composer .ids-use').click()`)
   await browser.waitFor(`!${board}.querySelector('.structure-composer')`, 20000)
+  await shoot('structure-equivalent-label', 2)
   assert(await browser.evaluate(`${trays}.length`) === trayCount, 'a regional spelling of a structure label added another tray')
   await shut()
   await browser.waitFor(barUnder(customLabel, own), 20000)
