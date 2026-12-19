@@ -2572,14 +2572,18 @@
     .deal-unit > .shuffle svg{width:18px;height:18px}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:column;align-items:center;gap:2px;padding:4px 9px}
   }
-  @media(max-width:900px){.collection-toolbar .toolbar-query :global(.character-search){flex-basis:170px}}
+  /* A narrow screen gives the search a row of its own: sharing one with the works and the deal left it
+     too narrow to type in. */
+  @media(max-width:1000px){
+    .collection-toolbar .toolbar-query :global(.character-search),
+    .collection-toolbar .toolbar-query :global(.character-search:has(.find-token)){flex:1 1 100%;min-width:0}
+  }
   /* A phone puts the scripts under the search as a grid of three, each count beside its name; the two
      toggles share a row, the size and the actions take the next, visibility switches wrap below, and the deal and the save show as icons;
      how far the image has come, or that it failed, still shows beside its icon. */
   @media(max-width:700px){
     .explore > .collection-toolbar{padding-top:12px}
     .toolbar-query{flex-wrap:wrap;gap:8px}
-    .collection-toolbar .toolbar-query :global(.character-search){flex:1 1 0;min-width:180px}
     .toolbar-query > .deal-unit{margin-left:auto}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
