@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { FINE_STYLES, fineStyleOf, formatStyleParam, matchesStyleFilter, parseStyleParam, styleParam, toggleStyleParam } from './style.js'
+import { FINE_STYLES, fineStyleOf, formatStyleParam, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleParam, styleWholeGroups, toggleStyleGroup, toggleStyleParam } from './style.js'
 
 describe('fine-grained multi-select style helpers', () => {
   it('parses single, comma-separated, and legacy alias values in canonical order', () => {
@@ -38,5 +38,24 @@ describe('fine-grained multi-select style helpers', () => {
     expect(matchesStyleFilter({ style: 'running' }, 'regular,ming')).toBe(false)
     expect(matchesStyleFilter({}, 'unassessed')).toBe(true)
     expect(matchesStyleFilter({}, 'running')).toBe(false)
+  })
+
+  it('toggles a style group as its fine styles, and names the groups a listing counted by group filters on', () => {
+    expect(toggleStyleGroup('', 'formal')).toBe('regular,ming,gothic,clerical,seal')
+    expect(toggleStyleGroup('regular', 'formal')).toBe('')
+    expect(toggleStyleGroup('', 'cursive')).toBe('running,cursive')
+    expect(toggleStyleGroup('running,cursive', 'formal', ['cursive', 'formal'])).toBe('')
+    expect(toggleStyleGroup('running,cursive', 'unassessed')).toBe('running,cursive,unassessed')
+    // A fine style an address names stands for its whole group.
+    expect(toggleStyleGroup('regular', 'cursive')).toBe('regular,ming,gothic,running,cursive,clerical,seal')
+    expect(toggleStyleGroup('regular', 'cursive', ['cursive', 'formal'])).toBe('')
+    expect(toggleStyleGroup('regular,running', 'cursive')).toBe('regular,ming,gothic,clerical,seal')
+    expect(styleGroupsOf('')).toBe('')
+    expect(styleGroupsOf('regular')).toBe('formal')
+    expect(styleGroupsOf('ming,running')).toBe('cursive,formal')
+    expect(styleGroupsOf('regular,cursive,unassessed')).toBe('')
+    expect(styleWholeGroups('regular')).toBe('regular,ming,gothic,clerical,seal')
+    expect(styleWholeGroups('running,unassessed')).toBe('running,cursive,unassessed')
+    expect(styleWholeGroups('')).toBe('')
   })
 })
