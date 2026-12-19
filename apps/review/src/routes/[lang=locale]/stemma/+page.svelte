@@ -51,8 +51,13 @@
   const rVal = $derived(wStr?.concordance?.mantel_combined_vs_visual ?? null)
   const edIds = $derived(wLex?.editions ?? [])
 
+  // A work whose glyphs could not be compared keeps its text measures; the glyph measures read as structural.
+  const VISUAL_METRICS = new Set(['combined', 'dino', 'struct'])
+  const shownMetric = $derived(!wVis && VISUAL_METRICS.has(workMetric) ? 'structural' : workMetric)
+
   const activeMatrix = $derived.by(() => {
-    if (!wLex || !wVis || !wStr) return []
+    if (!wLex || !wStr) return []
+    const workMetric = shownMetric
     if (workMetric === 'structural') return wStr.structural_combined
     if (workMetric === 'variant') return wStr.variant_sub_dist ?? wStr.structural_combined
     if (workMetric === 'order') return wStr.local_swap_rate
@@ -65,7 +70,8 @@
   })
 
   const activeTree = $derived.by(() => {
-    if (!wLex || !wVis || !wStr) return null
+    if (!wLex || !wStr) return null
+    const workMetric = shownMetric
     const nj = workTreeAlgo === 'nj'
     if (workMetric === 'structural') return nj ? wStr.nj_structural : wStr.upgma_structural
     if (workMetric === 'variant') return nj ? (wStr.nj_variant ?? wStr.nj_structural) : (wStr.upgma_variant ?? wStr.upgma_structural)
@@ -147,11 +153,21 @@
     void Promise.all(workers)
   })
 
+  // The crop's 字種 now: its grapheme code points, which the build compares; `char` may be the written form.
+  function labelOf(live) {
+    const code = live?.grapheme
+    if (typeof code === 'string' && /^(U\+[0-9A-F]{4,6}\s*)+$/i.test(code)) {
+      return code.trim().split(/\s+/).map(u => String.fromCodePoint(parseInt(u.slice(2), 16))).join('')
+    }
+    return live?.char ?? ''
+  }
+
   // `expected` is the headword the build compared; a crop relabelled since then shows its label now.
   function liveCropView(pid, fallbackImg, expected = '') {
     const live = pid ? liveCrops[pid] : null
     const checked = live?.state === 'checked'
-    const relabel = expected && live?.char && live.char !== expected ? live.char : ''
+    const now = labelOf(live)
+    const relabel = expected && now && now !== expected ? now : ''
     if (live?.revision > 0 && live.context_image && live.context_box && live.box) {
       const c = live.context_box
       const b = live.box
@@ -479,7 +495,7 @@
       {/if}
     </div>
 
-    {#if activeTab === 'editions' && wLex && wVis && wStr}
+    {#if activeTab === 'editions' && wLex && wStr}
       <div class="stemma-work-bar" role="group" aria-label="Dictionary works">
         {#each multiWorks as w (w.work_id)}
           <button class:active={w.work_id === currentWork} onclick={() => selectWork(w.work_id)}>
@@ -493,7 +509,7 @@
           <h2>
             {wLex.title}
             <span class="badge">
-              {edIds.length} editions · {formatNumber(wStr.informative_site_count)} parsimony sites · {wStr.critical_inversions.length} order inversions · {wVis.n_aligned_chars} visual headwords
+              {edIds.length} editions · {formatNumber(wStr.informative_site_count)} parsimony sites · {wStr.critical_inversions.length} order inversions{#if wVis} · {wVis.n_aligned_chars} visual headwords{/if}
             </span>
           </h2>
           <div class="controls">
@@ -503,9 +519,9 @@
                 <option value="variant">Orthographic Variant Substitutions (異體字替換 · Coverage-Immune)</option>
                 <option value="order">Headword Order Inversions (字頭顛倒 · Scan-Invariant)</option>
                 <option value="parsimony">Parsimony-Informative Splits (支序共有字頭 · Scan-Invariant)</option>
-                <option value="combined">Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
-                <option value="dino">Visual Style (DINOv3 ConvNeXt · Physical)</option>
-                <option value="struct">Structural Ink (覆刻・同版幾何 · Physical)</option>
+                <option value="combined" disabled={!wVis}>Visual Woodblock (0.7 DINOv3 + 0.3 Ink · Physical)</option>
+                <option value="dino" disabled={!wVis}>Visual Style (DINOv3 ConvNeXt · Physical)</option>
+                <option value="struct" disabled={!wVis}>Structural Ink (覆刻・同版幾何 · Physical)</option>
                 <option value="idf_cosine">Lexical IDF (字頭生僻字)</option>
                 <option value="overlap">Lexical Overlap (包含度)</option>
               </select>
@@ -739,7 +755,7 @@
             <div><strong>#{a + 1} {edMap[edIds[a]]?.label}</strong> vs <strong>#{b + 1} {edMap[edIds[b]]?.label}</strong></div>
             <div class="pair-stats">
               <span>Shared <strong>{formatNumber(wLex.shared[a][b])}</strong></span>
-              <span>Visual <strong>{wVis.combined_dist[a][b].toFixed(3)}</strong> (DINO {wVis.dino_dist[a][b].toFixed(3)} · Ink {wVis.struct_dist[a][b].toFixed(3)})</span>
+              {#if wVis}<span>Visual <strong>{wVis.combined_dist[a][b].toFixed(3)}</strong> (DINO {wVis.dino_dist[a][b].toFixed(3)} · Ink {wVis.struct_dist[a][b].toFixed(3)})</span>{/if}
               <span>Lexical IDF <strong>{wLex.idf_cosine[a][b].toFixed(3)}</strong></span>
             </div>
           </div>
