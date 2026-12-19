@@ -314,7 +314,8 @@ export const STAGES = [
     { title: '韻表', by: '葉秉敬', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明葉秉敬撰音韻表譜，條列聲韻配合。', editions: [] },
     { title: '聲表', by: '葉秉敬', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明葉秉敬撰聲母音韻表譜。', editions: [] },
     { title: '元韻譜', by: '喬中和', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明喬中和撰韻書，依音韻分部收字。', editions: [] },
-    { title: '從古正文', by: '黃諫', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明黃諫撰，據《說文》與古文考辨楷書正體。', editions: [] },
+    { title: '從古正文', by: '黃諫', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明黃諫撰，據《說文》與古文考辨楷書正體。', editions: [
+      { edition: '明嘉靖十五年（1536）李宗樞石疊山房刻本（五冊，善本書號A00032）', holder: NLC, href: commons('NLC892-412000000023-231023 從古正文 第1冊.pdf'), aliases: [commons('NLC892-412000000023-231024 從古正文 第2冊.pdf'), commons('NLC892-412000000023-230979 從古正文 第3冊.pdf'), commons('NLC892-412000000023-230980 從古正文 第4冊.pdf'), commons('NLC892-412000000023-230981 從古正文 第5冊.pdf')], volumes: '5冊', pageCount: 144, credit: 'allen', sources: ['#zh (玄晖allen, 2026-12-19)'], status: 'planned' }] },
     { title: '六書索隱', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，蒐輯古文奇字並依韻編次。', editions: [] },
     { title: '經子難字', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [] },
     { title: '轉注古音略', by: '楊慎', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，五卷，考釋漢字轉注與古音通假。', editions: [
@@ -1070,6 +1071,8 @@ export const STAGES = [
       { edition: '敦煌寫本 P.3382（佚名注）', holder: BNF, credit: 'Syzygy', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' },
       { edition: '敦煌寫本 P.3428（鄭玄注，與P.2674綴合）', holder: BNF, credit: 'Syzygy', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' },
       { edition: '敦煌寫本 P.3378＋S.6177（佚名注，綴合卷）', holder: BNF, credit: 'Syzygy', brief: 'S.6177藏British Library。', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' }] },
+    { title: '毛詩詁訓傳', by: '毛亨傳、鄭玄箋', volumes: '20卷', desc: '《詩經》漢毛亨傳、鄭玄箋本，附唐陸德明釋文。', credit: '千千结', editions: [
+      { edition: '宋刻本（十冊，索書號09585）', holder: NLC, href: commons('NLC892-412004001778-405144 毛詩 二十卷 宋刻本 第1冊.pdf'), aliases: [commons('NLC892-412004001778-405141 毛詩 二十卷 宋刻本 第2冊.pdf'), commons('NLC892-412004001778-405140 毛詩 二十卷 宋刻本 第3冊.pdf'), commons('NLC892-412004001778-405145 毛詩 二十卷 宋刻本 第4冊.pdf'), commons('NLC892-412004001778-405142 毛詩 二十卷 宋刻本 第5冊.pdf'), commons('NLC892-412004001778-405146 毛詩 二十卷 宋刻本 第6冊.pdf'), commons('NLC892-412004001778-405147 毛詩 二十卷 宋刻本 第7冊.pdf'), commons('NLC892-412004001778-405143 毛詩 二十卷 宋刻本 第8冊.pdf'), commons('NLC892-412004001778-405148 毛詩 二十卷 宋刻本 第9冊.pdf'), commons('NLC892-412004001778-405139 毛詩 二十卷 宋刻本 第10冊.pdf')], volumes: '10冊', pageCount: 337, credit: '千千结', brief: '國家珍貴古籍名錄00235；半葉十行，行十七字，小字雙行二十二字，白口，左右雙邊或四周雙邊。', sources: ['#zh (玄晖allen, 2026-12-19)', 'Reference ID: ac5b2313-d4bf-4323-9627-18f498d6bc88-毛诗诂训传 二十卷 宋 09585.zip'], status: 'planned' }] },
     { title: '論語', by: '孔子弟子及再傳弟子', volumes: '20篇', desc: '記孔子及其弟子言行，二十篇；四書之一。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《論語集解》（何晏集解，四部叢刊初編景長沙葉氏觀古堂藏日本正平刊本，二冊）', holder: '', href: commons('Sibu Congkan0037-何晏-論語-2-1.djvu'), aliases: [commons('Sibu Congkan0038-何晏-論語-2-2.djvu')], volumes: '2冊', pageCount: 378, credit: '千千结', status: 'planned' }] },
     { title: '孟子', by: '孟軻', volumes: '7篇', desc: '記孟子言行，七篇；四書之一。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
