@@ -25,7 +25,7 @@
 
   let { selecting = false, count = 0, confirmable = count, runs = 0, items = [], choices = [], structures = [], twins = [], cardChar = '',
     target = $bindable(''), style = $bindable(null), busy = false, error = '', done = null, report = [],
-    onconfirm, onapply, onapplyconfirm, onunknown = null, onfind = null, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
+    onconfirm, onblank = null, onapply, onapplyconfirm, onunknown = null, onfind = null, onselectall, onclear, onleave, onundo, onopen, ondismiss } = $props()
   const id = $props.id()
   let query = $state('')
   const VALID_SORTS = new Set(['crops', 'ids', 'structure'])
@@ -76,6 +76,7 @@
     <div class="bulk-row">
       <b class="bulk-count" role="status">{t('bulk.selected', { count })}</b>
       <button class="bulk-confirm" class:primary={!hasApply && confirmable > 0} disabled={!canConfirm} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>
+      {#if onblank}<button type="button" class="bulk-blank" disabled={busy || !count || runs > 0} title={runs ? t('bulk.apply.runs') : t('bulk.blank.about')} onclick={onblank}>{t('issue.blank.title')}</button>{/if}
       <div class="bulk-assign">
         <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
           oninput={() => { target = ''; onfind?.('') }} onselect={item => { target = item.char; query = item.char; onfind?.(item.char) }} />
@@ -148,7 +149,7 @@
   {#if done || groups.length}
     <div class="bulk-row bulk-result">
       {#if done}
-        <span class="bulk-done" role="status">{#if done.kind !== 'style'}{done.kind === 'confirm' ? t('bulk.confirmed', { count: done.count })
+        <span class="bulk-done" role="status">{#if done.kind !== 'style'}{done.kind === 'confirm' ? t('bulk.confirmed', { count: done.count }) : done.kind === 'blank' ? t('bulk.blanked', { count: done.count })
           : t('bulk.done', { count: done.count, char: done.char })}{#if done.kept}{' · '}{t('bulk.kept', { count: done.kept })}{/if}{/if}{#if done.styled?.length}{done.kind !== 'style' ? ' · ' : ''}{t('bulk.styled', { count: done.styled.length, style: t(`style.kind.${done.style}`) })}{/if}</span>
         <button disabled={busy} onclick={onundo}>{t('bulk.undo')}</button>
       {/if}

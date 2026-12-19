@@ -71,6 +71,32 @@ export function chosenCrops(tiles, runs, selected) {
   return [...seen.values()]
 }
 
+// "Not a character" marks each selected crop as no character at all (blank paper, a mark, noise), as a line
+// correction too, so the crops that changed since they were shown are reported and the rest are saved.
+
+/**
+ * What "Not a character" does with the tiles `items`: the crops to send, and the rest as `{ id, reason }`:
+ * `checked` (a person already confirmed it as a character) or `unavailable` (a corpus glyph whose image
+ * this site may not show).
+ */
+export function blankPlan(items) {
+  const crops = [], report = []
+  for (const item of items) {
+    if (item.origin === 'corpus' && !(item.proxyable && item.image)) report.push({ id: item.id, reason: 'unavailable' })
+    else if (item.state === 'checked') report.push({ id: item.id, reason: 'checked' })
+    else crops.push(item)
+  }
+  return { crops, report }
+}
+
+/** `crops` cut into batches that mark them as no character, with submission ids as `correctionBatches` gives them. */
+export const blankBatches = (crops, size) => correctionBatches('\u0002blank', crops, size)
+
+/** The correction a "Not a character" batch sends: each crop at its revision and pixels, as no character. */
+export function blankBody(batch) {
+  return { id: batch.id, line: true, crops: batch.crops.map(item => ({ id: item.id, revision: item.revision, issue: 'blank', ...cropPixels(item) })) }
+}
+
 /** `crops` cut into confirmation batches of `size`, with submission ids as `correctionBatches` gives them. */
 export const confirmationBatches = (crops, size) => correctionBatches('\u0001confirm', crops, size)
 

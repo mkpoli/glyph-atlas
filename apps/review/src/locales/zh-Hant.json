@@ -236,6 +236,8 @@
   "bulk.applyBothConfirm": "標為{char}·{style}並確認",
   "bulk.applyConfirm": "標為{char}並確認",
   "bulk.applyStyle": "設為{style}",
+  "bulk.blank.about": "將每個所選裁切標為不是字：空白紙張、污漬或雜點",
+  "bulk.blanked.other": "已將{count}個裁切標為不是字",
   "bulk.changed": "頁面載入後部分裁切已被修改，請重新載入後再試。",
   "bulk.character.label": "賦予所選裁切的字",
   "bulk.character.placeholder": "查找字…",

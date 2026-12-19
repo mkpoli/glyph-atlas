@@ -225,6 +225,8 @@
   "bulk.applyBothConfirm": "{char} · {style}(으)로 表示 및 確認",
   "bulk.applyConfirm": "{char}(으)로 表示 및 確認",
   "bulk.applyStyle": "{style}(으)로 指定",
+  "bulk.blank.about": "選擇한 各 크롭을 文字가 아님으로 標示: 白紙, 얼룩, 雜音",
+  "bulk.blanked.other": "{count}個를 文字가 아님으로 標示했습니다",
   "bulk.changed": "불러온 뒤 바뀐 크롭이 있습니다. 새로 고친 뒤 다시 해 보세요.",
   "bulk.character.label": "選擇한 크롭에 줄 글자",
   "bulk.character.placeholder": "글자 찾기…",

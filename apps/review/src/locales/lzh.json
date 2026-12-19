@@ -226,6 +226,8 @@
   "bulk.applyBothConfirm": "作{char}·{style}且定",
   "bulk.applyConfirm": "作{char}且定",
   "bulk.applyStyle": "作{style}",
+  "bulk.blank.about": "所選之截，各定為非字：素紙、墨漬或雜點",
+  "bulk.blanked.other": "已定{count}截為非字",
   "bulk.changed": "載後有截已改，請重載再試。",
   "bulk.character.label": "所予之字",
   "bulk.character.placeholder": "尋字…",
