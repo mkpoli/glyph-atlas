@@ -46,6 +46,10 @@ describe('fine-grained multi-select style helpers', () => {
     expect(toggleStyleGroup('', 'cursive')).toBe('running,cursive')
     expect(toggleStyleGroup('running,cursive', 'formal', ['cursive', 'formal'])).toBe('')
     expect(toggleStyleGroup('running,cursive', 'unassessed')).toBe('running,cursive,unassessed')
+    // A fine style an address names stands for its whole group.
+    expect(toggleStyleGroup('regular', 'cursive')).toBe('regular,ming,gothic,running,cursive,clerical,seal')
+    expect(toggleStyleGroup('regular', 'cursive', ['cursive', 'formal'])).toBe('')
+    expect(toggleStyleGroup('regular,running', 'cursive')).toBe('regular,ming,gothic,clerical,seal')
     expect(styleGroupsOf('')).toBe('')
     expect(styleGroupsOf('regular')).toBe('formal')
     expect(styleGroupsOf('ming,running')).toBe('cursive,formal')

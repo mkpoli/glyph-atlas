@@ -59,16 +59,16 @@ export function toggleStyleParam(current, style, available = FINE_STYLES) {
   if (!picked.size || (avail.length > 1 && avail.every(s => picked.has(s)))) return ''
   return formatStyleParam([...picked])
 }
-/** Toggle one style group's fine styles in a `style` parameter; picking every group available resets to '' (all). */
+/** Toggle one style group in a `style` parameter, as the whole groups it names (a fine style stands for its
+ *  group); picking every group available resets to '' (all). */
 export function toggleStyleGroup(current, group, available = STYLE_GROUPS) {
   if (!STYLES_IN[group]) return styleParam(current)
-  const members = STYLES_IN[group].filter(s => FINE_STYLE_SET.has(s))
-  const picked = new Set(parseStyleParam(current))
-  const on = members.some(s => picked.has(s))
-  for (const s of members) on ? picked.delete(s) : picked.add(s)
+  const picked = parseStyleParam(current)
+  const on = new Set(STYLE_GROUPS.filter(g => STYLES_IN[g].some(s => picked.includes(s))))
+  on.has(group) ? on.delete(group) : on.add(group)
   const avail = available.filter(g => STYLES_IN[g])
-  if (!picked.size || (avail.length > 1 && avail.every(g => STYLES_IN[g].some(s => picked.has(s))))) return ''
-  return formatStyleParam([...picked])
+  if (!on.size || (avail.length > 1 && avail.every(g => on.has(g)))) return ''
+  return formatStyleParam([...on].flatMap(g => STYLES_IN[g]))
 }
 /** The style groups a `style` parameter's fine styles fall in (`cursive,formal`), or '' for all of them: what a listing counted by group filters on. */
 export function styleGroupsOf(value) {
