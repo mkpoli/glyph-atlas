@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * A crop's surroundings open beside its tile after a short rest on a large screen; a quick pass loads
- * nothing, and leaving, Escape and narrower screens keep the preview closed.
+ * A crop's surroundings open beside its tile immediately on hover on a large screen; leaving, Escape,
+ * pointer-over and narrower screens keep the preview closed.
  *
  * Against the disposable dataset (needs a build of apps/review):
  *   bun apps/review/tools/crop-context-hover-check.mjs
@@ -27,24 +27,22 @@ try {
   browser = await Browser.launch({ width: 1440, height: 1000 })
   await browser.goto(service.base + '/en', { waitFor: 'document.querySelectorAll(".glyph-tile").length > 0', timeout: 60000 })
   await browser.send('Network.enable')
-  browser.listeners.push(message => { if (message.method === 'Network.requestWillBeSent') characterRequests.push(message.params.request.url) })
+  browser.listeners.push(message => {
+    if (message.method !== 'Network.requestWillBeSent') return
+    const url = message.params.request.url
+    if (new URL(url).pathname.startsWith('/atlas/characters/')) characterRequests.push(url)
+  })
   const ids = await browser.evaluate(`[...document.querySelectorAll('.glyph-tile[data-unit]')].slice(0, 4).map(el => el.dataset.unit)`)
-  assert(ids.length >= 2, 'the fixture has fewer than two crops')
-  const [first, second] = await Promise.all(ids.slice(0, 2).map(tilePoint))
+  assert(ids.length >= 1, 'the fixture has no crops')
+  const first = await tilePoint(ids[0])
 
-  // Quick pass: no preview and no record read.
-  await move(first.x, first.y); await sleep(150)
-  assert(!await browser.evaluate(tipOpen), 'the context preview opened before the dwell')
-  await move(10, 10); await sleep(250)
-  await move(second.x, second.y); await sleep(120)
-  await move(10, 10); await sleep(750)
-  assert(!await browser.evaluate(tipOpen), 'a quick pass left the context preview open')
-  assert(requestsTo(ids[1]) === 0, 'a quick pass read the crop record')
-
-  // A resting hover loads the record and context image, then places the preview beside the tile.
+  // Hovering starts loading the record at once, with no dwell delay.
+  const started = Date.now()
   await move(first.x, first.y)
+  while (requestsTo(ids[0]) === 0 && Date.now() - started < 400) await sleep(10)
+  assert(requestsTo(ids[0]) === 1, 'hover did not read the crop record immediately')
   await browser.waitFor(tipOpen, 5000)
-  assert(requestsTo(ids[0]) === 1, 'the resting hover did not load the crop record once')
+  assert(requestsTo(ids[0]) === 1, 'the hover did not load the crop record once')
   const placed = await browser.evaluate(`(() => {
     const t = document.querySelector('.crop-context-tip:popover-open'), r = t.getBoundingClientRect(), img = t.querySelector('img')
     return { loaded: img.complete && img.naturalWidth > 0, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
@@ -80,7 +78,7 @@ try {
   await move(narrow.x, narrow.y); await sleep(1500)
   assert(!await browser.evaluate(tipOpen), 'the preview opened on a narrow screen')
   assert(characterRequests.length === 0, 'the narrow screen read a crop record')
-  console.log('PASS crop context hover preview: dwell, placement, Escape, leave, narrow screen')
+  console.log('PASS crop context hover preview: immediate load, placement, Escape, leave, narrow screen')
 } finally {
   await browser?.close()
   await service.stop?.()
