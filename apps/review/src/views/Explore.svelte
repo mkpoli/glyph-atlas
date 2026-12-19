@@ -193,12 +193,19 @@
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
   const hidden = item => hideReviewed && !flagged && reviewed(item)
+  // A listing of the collection asks for the crops still to review alone while the reviewed ones are hidden, so
+  // it never reads pages of crops it would not show (`open`); the state it was read in stays with its rows, and
+  // a further page asks in that state.
+  const listState = () => flagged ? 'attention' : hideReviewed ? 'open' : 'all'
+  // Whether a listing found no crop at all, those it left out as reviewed counted.
+  const foundNone = result => result.total + (result.reviewed_count ?? 0) <= 0
   const unreviewed = list => list.filter(item => !hidden(item))
   function toggleReviewed() {
     hideReviewed = !hideReviewed
     remember('atlas.hideReviewed', hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
     showInAddress()
+    if (!picked && !flagged) load()
     // A crop or run no longer shown is no longer chosen, and a range starts again.
     const shown = new Set([...display, ...runTiles.filter(run => run.at < display.length)].map(item => item.id))
     selected = new Set([...selected].filter(id => shown.has(id))); anchor = null
@@ -544,7 +551,8 @@
   const roleHidden = $derived(listed.length - roleFiltered.length + dealtRuns.length - roleRuns.length)
   const baseDisplay = $derived(unreviewed(roleFiltered))
   // How many of the crops and runs loaded are reviewed: left out, or that could be.
-  const reviewedCount = $derived(flagged ? 0 : hideReviewed ? roleFiltered.length - baseDisplay.length + roleRuns.length - runTiles.length
+  const reviewedCount = $derived(flagged ? 0 : hideReviewed && !picked && data?.listed_state === 'open' && data.reviewed_count != null ? data.reviewed_count
+    : hideReviewed ? roleFiltered.length - baseDisplay.length + roleRuns.length - runTiles.length
     : roleFiltered.filter(reviewed).length + roleRuns.filter(reviewed).length)
   function groupOrder(item) {
     const group = visualGroup(item)
@@ -845,12 +853,14 @@
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
       const light = !append && !flagged && !data?.categories?.length, asOrder = ordered ? deal : null
-      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: flagged ? 'attention' : 'all',
+      const asState = append ? data?.listed_state ?? 'all' : listState()
+      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: asState,
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
         { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
       if (closed || id !== requestId) return
+      result.listed_state = asState
       // A key of a grapheme's member, in an address or a view kept from before a table joined the two, lists the
       // grapheme, which takes its place; a further page of the member's own crops is dealt again from the start.
       // A ranked listing whose publication changed since its last page starts again from the first.
@@ -1280,7 +1290,7 @@
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
       if (updated.origin !== 'corpus' && !structure && !form) {
-        const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
+        const summary = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
           reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
@@ -1448,7 +1458,7 @@
     const target = [...items, ...local, ...dealtRuns.flatMap(run => run.crops ?? [])].find(crop => crop.id === id)
     if (target?.origin !== 'corpus') {
       runsChanged()
-      const summary = await catalogue({ grapheme, document: work, q: query, group: filter, state: flagged ? 'attention' : 'all',
+      const summary = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 }).catch(() => null)
       if (summary && !closed) data = withSummary(data, summary, picked)
     }
@@ -1906,7 +1916,7 @@
   // glyphs) opens the grapheme's gallery, or the member's own, instead of an empty listing; under a script group, only when
   // the corpus holds the grapheme in that script.
   function openEmptyGrapheme(result) {
-    if (!grapheme || work || flagged || query || result.total > 0) return false
+    if (!grapheme || work || flagged || query || !foundNone(result)) return false
     if (filter !== 'all' && !graphemes.some(group => [group.key, group.grapheme].includes(grapheme) && group.corpus > 0)) return false
     const key = grapheme
     pick({ code_point: key, char: charOf(key) }, card => card.grapheme && card.grapheme.code_point !== key ? 'character' : 'grapheme')
@@ -1915,7 +1925,7 @@
   // A run with no crop opens its first character, and the others stay a tab away.
   function openSplit(result) {
     const term = run && runText(query)
-    if (!term || grapheme || work || filter !== 'all' || result.total > 0) return false
+    if (!term || grapheme || work || filter !== 'all' || !foundNone(result)) return false
     const parts = [...new Set([...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(term)].map(part => part.segment))]
     split = { term, parts, active: '' }
     openPart(parts[0])
@@ -2143,7 +2153,8 @@
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
     const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown)
-    const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged)
+    const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged
+      || Boolean(first) && !flagged && (first.result.listed_state ?? 'all') !== listState())
     // Show the last homepage shuffle on frame 1 for returning visitors while the fresh shuffle loads.
     if (needsLoad && !back?.partial && bare && !showWithheld && !items.length && !sample.length) {
       const cached = stored(HOME_PREVIEW_KEY, null)
@@ -2370,7 +2381,7 @@
   </div>
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
-  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && settled.total === 0) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && settled.total === 0}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
     onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}

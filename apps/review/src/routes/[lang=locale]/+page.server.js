@@ -26,6 +26,7 @@ export async function load({ fetch, params, url }) {
   const order = LISTING_ORDERS.includes(url.searchParams.get('order')) ? url.searchParams.get('order') : ''
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
+  const listedState = display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
   const explicitCode = keyText(q)
   const written = explicitCode ?? q
@@ -43,7 +44,9 @@ export async function load({ fetch, params, url }) {
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
-    sampled ? null : catalogue({ q, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: 'all', withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
+    // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
+    sampled ? null : catalogue({ q, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+      .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
     bare ? frequent('pair', { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).then(items => items.slice(0, KEPT)).catch(() => null) : null,

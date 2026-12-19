@@ -625,6 +625,17 @@ describe('the browse page', () => {
     expect(seen.length).toBe(18);
   });
 
+  it('list the crops still to review alone, a work’s reviewed corpus glyphs left out of its total and counted apart', async () => {
+    // One corpus glyph of the work is checked (state 3).
+    const { env } = await setup(db => db.exec(`UPDATE crops SET state=3 WHERE id=(SELECT min(id) FROM crops WHERE kind=1 AND book=3)`));
+    for (const path of ['/atlas?seed=5&document=codh:c', '/atlas?order=code&document=codh:c', '/atlas?seed=5&document=hk:b,codh:c']) {
+      const open = await get(env, `${path}&state=open&limit=96`), whole = await get(env, `${path}&state=all&limit=96`);
+      const reviewed = whole.items.filter((item: any) => ['checked', 'flagged', 'hard'].includes(item.state)).length;
+      expect(reviewed).toBeGreaterThan(0);
+      expect([path, open.items.length, open.reviewed_count, open.total]).toEqual([path, whole.items.length - reviewed, reviewed, whole.total - reviewed]);
+    }
+  });
+
   it('page through the crops character by character in code-point order, whatever the page size', async () => {
     const { env, db } = await setup();
     const labels = async (path: string, limit: number) => {
@@ -640,6 +651,20 @@ describe('the browse page', () => {
     expect((await labels('/atlas?order=code&seed=2', 3)).labels).toEqual(whole);
     expect(await labels('/atlas?order=code&group=kanji', 2)).toEqual({ labels: ['処', '所', '所', '所', '所', '所'], total: 6 });
     expect((await labels('/atlas?order=code&withheld=show', 4)).labels).toEqual([...whole.slice(0, 5), 'は', ...whole.slice(5, 7), 'ハ', ...whole.slice(7, 8), ...whole.slice(8, 13), '所', '𛂞']);
+    // The open crops alone, in the same order, with the reviewed ones the listing leaves out counted.
+    const states = async (path: string) => (await get(env, `${path}&limit=96`)).items.map((item: any) => item.state);
+    for (const path of ['/atlas?order=code&state=open', '/atlas?seed=5&state=open', '/atlas?order=code&document=codh:c&state=open', '/atlas?order=code&document=hk:b,codh:c&state=open']) {
+      const all = await states(path.replace('state=open', 'state=all')), shown = await states(path);
+      expect(shown.every((state: string) => state === 'pending' || state === 'seen')).toBe(true);
+      expect(shown.length).toBe(all.filter((state: string) => state === 'pending' || state === 'seen').length);
+      // The total leaves out the reviewed crops, as the listing does.
+      const open = await get(env, `${path}&limit=1`), whole = await get(env, `${path.replace('state=open', 'state=all')}&limit=1`);
+      expect([path, open.total]).toEqual([path, whole.total - open.reviewed_count]);
+      expect([path, (await get(env, `${path}&limit=1`)).reviewed_count]).toEqual([path, all.filter((state: string) => ['checked', 'flagged', 'hard'].includes(state)).length]);
+    }
+    const styled = '/atlas?order=code&document=codh:c&style=formal';
+    expect((await get(env, `${styled}&state=open&limit=1`)).reviewed_count).toBe((await states(`${styled}&state=all`)).filter((state: string) => ['checked', 'flagged', 'hard'].includes(state)).length);
+    expect((await labels('/atlas?order=code&state=open', 2)).labels.length).toBe((await states('/atlas?order=code&state=open')).length);
     // The listing says it is in code-point order; a state is still dealt from the seed.
     expect((await get(env, '/atlas?order=code&limit=2')).order).toBe('code');
     for (const path of ['/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])

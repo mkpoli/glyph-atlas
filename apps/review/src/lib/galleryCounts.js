@@ -33,7 +33,8 @@ export const withSummary = (data, summary, gallery) => ({ ...(data ?? {}), count
     ...(summary.styles !== undefined ? { styles: summary.styles } : {}),
     ...(summary.styles_reviewed !== undefined ? { styles_reviewed: summary.styles_reviewed } : {}),
     ...(summary.styles_flagged !== undefined ? { styles_flagged: summary.styles_flagged } : {}) }),
-  reported_count: summary.reported_count, withheld_count: summary.withheld_count })
+  reported_count: summary.reported_count, withheld_count: summary.withheld_count,
+  ...(summary.reviewed_count !== undefined ? { reviewed_count: summary.reviewed_count } : {}) })
 
 /** Whether a list of crops read a page at a time has no more to bring: its last page named no next one, or
  *  it holds as many as it may. Its count says nothing of it, as a save moves the count and not the pages. */
