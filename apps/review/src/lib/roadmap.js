@@ -1101,6 +1101,17 @@ export const STAGES = [
     { title: '千金翼方', by: '孫思邈', volumes: '30卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐孫思邈撰，三十卷，為《備急千金要方》之補編。', editions: [
       { edition: '明萬曆三十三年（1605）王肯堂刊本（二十四冊）', holder: NAJ, href: 'https://www.digital.archives.go.jp/file/1084107', volumes: '24冊', status: 'planned' },
       { edition: '明萬曆三十三年（1605）王肯堂刊本（NCL-06135）', holder: NCL, href: commons('NCL-06135 01 千金翼方.pdf'), aliases: [...Array.from({ length: 30 }, (_, i) => commons(`NCL-06135 ${String(i + 2).padStart(2, '0')} 千金翼方.pdf`))], pageCount: 1121, status: 'planned' }] },
+    { title: '外臺秘要方', by: '王燾', volumes: '40卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '唐王燾撰，四十卷，集唐以前醫方與醫論。', editions: [
+      { edition: '宋紹興兩浙東路茶鹽司刻本（四十卷，三十六冊，中華再造善本影印，ZHSY000202）', holder: ZHSY, href: commons('ZHSY000202 外臺秘要方四十卷 (唐)王燾 撰 宋紹興兩浙東路茶鹽司刻本.pdf'), volumes: '36冊', pageCount: 1543, status: 'planned' }] },
+    { title: '小兒藥證直訣', by: '錢乙撰，閻孝忠集', volumes: '3卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '宋錢乙撰、閻孝忠集，三卷附方，兒科診治專書。', editions: [
+      { edition: '清康熙刻本（三卷附方，天一閣藏）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0004768 錢氏小兒藥證直訣三卷附方 宋閻孝忠集 錢仲陽傳 劉跂撰 清康熙刻本.pdf'), pageCount: 167, status: 'planned' },
+      { edition: '清福建翻刻聚珍版叢書本（NCL-06151）', holder: NCL, href: commons('NCL-06151 小兒藥證直訣.pdf'), pageCount: 99, status: 'planned' }] },
+    { title: '婦人大全良方', by: '陳自明', volumes: '24卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '南宋陳自明撰，二十四卷，婦科方書。', editions: [
+      { edition: '《四庫全書》本（十冊）', holder: '浙江大學圖書館', href: commons('CADAL06045116 婦人大全良方·卷一.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:婦人大全良方' }], volumes: '10冊', pageCount: 2866, status: 'planned' }] },
+    { title: '洗冤集錄', by: '宋慈', volumes: '5卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '南宋宋慈撰，法醫檢驗專書。', editions: [
+      { edition: '元刻本（一冊，中華再造善本影印，ZHSY000600）', holder: ZHSY, href: commons('ZHSY000600 宋提刑洗冤集錄 一冊 宋宋慈撰 元刻本.pdf'), volumes: '1冊', pageCount: 45, status: 'planned' }] },
+    { title: '太平聖惠方', by: '王懷隱等', volumes: '100卷', credit: '千千结', sources: ['#2903 (千千结, 2026-12-20)'], desc: '北宋王懷隱等奉敕編修，一百卷，大型方書。', editions: [
+      { edition: '烏絲欄抄本（一百卷，六冊，NCL-06139）', holder: NCL, href: commons('NCL-06139 1 太平聖惠方.pdf'), aliases: [commons('NCL-06139 2 太平聖惠方.pdf'), commons('NCL-06139 3 太平聖惠方.pdf'), commons('NCL-06139 4 太平聖惠方.pdf'), commons('NCL-06139 5 太平聖惠方.pdf'), commons('NCL-06139 6 太平聖惠方.pdf')], volumes: '6冊', pageCount: 5209, status: 'planned' }] },
   ] },
   { key: 'agriculture', works: [
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
