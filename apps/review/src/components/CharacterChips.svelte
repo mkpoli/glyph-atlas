@@ -98,7 +98,10 @@
   const composedOf = $derived(composedList.join(''))
   // The forms shown when arranging 構形: the grapheme's 字体 and its related characters.
   const arrangeBoard = $derived(arrangeFormsOfCard(card))
-  const arrangeRead = (names, known) => standing(names, known, '', grapheme?.char || card?.char || '')
+  // The row and its board read as a crop's form bar does: a regional shape of the card's character stands
+  // under its 構形.
+  const shapedOf = $derived(/^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(card?.char ?? '') ? card.char : '')
+  const arrangeRead = (names, known) => standing(names, known, shapedOf, grapheme?.char || card?.char || '')
   const composedNames = $derived(composed.reduce((n, group) => n + group.chars.length, 0))
   function applyLiveStructures(liveKnown, liveOrder = null) {
     if (!liveKnown?.size) return
@@ -161,11 +164,11 @@
     onstructures?.({ items: composed, twins })
   })
   $effect(() => {
-    const chars = composedOf, char = cardChar, headChar = grapheme?.char || cardChar
+    const chars = composedOf, char = cardChar, headChar = grapheme?.char || cardChar, of = shapedOf
     void arrangedTimes
     if (!chars) { composed = []; twins = []; return }
     let live = true
-    cardStructures(char, chars, headChar).then(found => { if (live) { composed = found.items; twins = found.twins } }, () => { if (live) { composed = []; twins = [] } })
+    cardStructures(char, chars, headChar, of).then(found => { if (live) { composed = found.items; twins = found.twins } }, () => { if (live) { composed = []; twins = [] } })
     return () => { live = false }
   })
   // The words this character is cited as writing (decision 0004), each with the other spellings cited
