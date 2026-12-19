@@ -14,7 +14,8 @@ density cancel.
                             "box": {"x": x, "y": y, "w": w, "h": h}, "cut": cut}}, "reports": {...}}
 
 `scripts/atlas3/quiz_marks.py --cuts` loads the marks as suspects of basis `cut`; a mark holds while
-the crop keeps its label and box, and a crop cut again loses it (migration 0052).
+the crop keeps its label and box, and a crop cut again loses it (migration 0052). The command needs
+numpy, Pillow and page scans fetched from the pages' IIIF services.
 """
 from __future__ import annotations
 
@@ -260,9 +261,10 @@ def _fit(X: np.ndarray, y: np.ndarray, ridge: float = 1.0) -> tuple[np.ndarray, 
         gradient = X.T @ (weight * (p - y)) + ridge * beta
         hessian = (X * W[:, None]).T @ X + ridge * np.eye(X.shape[1])
         step = np.linalg.solve(hessian, gradient)
+        shift = float(np.sum(weight * (p - y)) / max(float(np.sum(W)), 1e-9))
         beta -= step
-        intercept -= float(np.sum(weight * (p - y)) / max(float(np.sum(W)), 1e-9))
-        if float(np.max(np.abs(step))) < 1e-7:
+        intercept -= shift
+        if max(float(np.max(np.abs(step))), abs(shift)) < 1e-7:
             break
     return beta, float(intercept)
 
