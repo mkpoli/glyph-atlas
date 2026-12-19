@@ -1,6 +1,7 @@
 // The forms the bulk bar offers off a character's page: those of the grapheme the selected crops share,
 // or of the character last found in its search, each with the 構形 its card files them under.
 import { cardTargets } from './cardTiers.js'
+import { afterWrite } from './client.js'
 import { graphemeOf } from './cropGraphemes.js'
 import { galleryCard } from './gallery.js'
 import { isDescription } from './ids.js'
@@ -10,15 +11,23 @@ import { cardStructures } from './structures.js'
 const NONE = { items: [], twins: [] }
 const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
 
+// A selection of more characters than this is taken as mixed unread: Select all on a dealt page holds
+// hundreds, and each would cost a card read.
+const MOST = 12
 const cards = new Map()
+afterWrite(() => cards.clear())
 /** The forms of the grapheme `chars` all belong to, as `{ char, targets, structures }`, or null when
- *  they belong to more than one, or to none the site knows. */
-export function sharedForms(chars) {
-  if (!chars.length || chars.some(char => !char || isDescription(char) || isFigure(char))) return Promise.resolve(null)
-  return Promise.all(chars.map(char => graphemeOf({ char }))).then(heads => {
-    const points = new Set(heads.map(head => head.code_point))
-    return points.size === 1 ? formsOf(heads[0].code_point) : null
-  })
+ *  they belong to more than one, or to none the site knows. Heads are read one by one, and the first
+ *  that differs ends the reading. */
+export async function sharedForms(chars) {
+  if (!chars.length || chars.length > MOST || chars.some(char => !char || isDescription(char) || isFigure(char))) return null
+  let point = null
+  for (const char of chars) {
+    const head = await graphemeOf({ char })
+    if (point && head.code_point !== point) return null
+    point = head.code_point
+  }
+  return formsOf(point)
 }
 
 function formsOf(codePoint) {

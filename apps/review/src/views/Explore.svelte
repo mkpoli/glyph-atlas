@@ -1297,9 +1297,11 @@
   let bulkDone = $state(null), bulkReport = $state([])
   let cardStructInfo = $state({ items: [], twins: [] })
   $effect(() => { if (!picked) cardStructInfo = { items: [], twins: [] } })
-  // The forms the bar offers: those of the character last found in its search, else the picked
-  // character's, else those of the grapheme every selected crop shares.
+  // The forms the bar offers: those of the character last found in its search, while the search
+  // still holds it, else the picked character's, else those of the grapheme every selected crop shares.
   let bulkBasis = $state(''), bulkForms = $state(null)
+  // The bar's search box empties when the bar closes, and its character goes with it.
+  $effect(() => { if (!(selecting || bulkDone || bulkError || bulkReport.length)) bulkBasis = '' })
   const bulkFormsOf = $derived(bulkBasis ? bulkBasis : picked || !selecting ? '' : selectionChars(selectedItems).join('\n'))
   $effect(() => {
     const key = bulkFormsOf
@@ -1323,7 +1325,7 @@
   const selectedItems = $derived(selecting && selected.size ? display.filter(item => selected.has(item.id) && selectable(item) && item.origin !== 'run') : [])
   const confirmable = $derived(selecting && selected.size ? confirmationPlan(chosenCrops(display, runsChosen, selected)).crops.length : 0)
   function startSelecting() { selecting = true; bulkError = '' }
-  function stopSelecting() { selecting = false; bulkBasis = ''; clearSelection() }
+  function stopSelecting() { selecting = false; clearSelection() }
   /** Toggle the tile at `index`, or with `range` take every tile from the last one toggled to it. */
   function choose(item, index, range = false) {
     if (!selectable(item)) return
