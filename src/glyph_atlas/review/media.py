@@ -204,7 +204,7 @@ class MediaCache:
                 picture.thumbnail(bounds, Image.Resampling.LANCZOS)
             buffer = io.BytesIO()
             if picture.mode == "1":
-                picture.save(buffer, format="WEBP", lossless=True, quality=100, method=6)
+                picture.save(buffer, format="WEBP", lossless=True, quality=100, method=4)
             else:
                 picture.save(buffer, format="WEBP", quality=spec.get("quality", 90), method=4)
             output.parent.mkdir(parents=True, exist_ok=True)
