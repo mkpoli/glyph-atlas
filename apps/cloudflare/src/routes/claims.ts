@@ -519,7 +519,8 @@ export const ownStructuresQuery = (owned: string) => `SELECT a.id,a.slot FROM as
 const STRUCTURE_ID = /^st:[0-9a-f]{32}$/;
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const UNSTRUCTURED = /[〾㇯]/u;
-/** The scheme, version and policy a reader-created 構形 is written under. */
+/** The scheme, version and policy a reader-written 構形 keeps when the structure tables cannot read
+ *  its description. */
 export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
@@ -550,6 +551,12 @@ async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: Exe
   if (input.label != null) {
     const raw = tools.text(input.label, FORM_TEXT_LONGEST, 'label', true)!;
     const label = customStructureLabel(raw, tools.fail);
+    const read = await structureSource(env, ctx);
+    if (read && !structureCanonMatches(read)) tools.fail(503, 'The structures are being loaded.');
+    if (read) {
+      const structure = await structureOfDescription(label, read);
+      if (structure) return { structure, source: read };
+    }
     return { structure: { id: await structureId(label, CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy), label }, source: CUSTOM_STRUCTURE };
   }
   const char = tools.text(input.char, FORM_TEXT_LONGEST, 'char', true)!;

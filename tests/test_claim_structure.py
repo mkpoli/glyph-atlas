@@ -142,16 +142,16 @@ def test_a_structure_folds_into_another_and_its_forms_join_that_group(dataset): 
     assert [group["chars"] for group in groups(client, "峰峯嵐")] == [["峰"], ["峯"], ["嵐"]]
 
 
-def test_a_reader_can_create_a_custom_structure_by_label(dataset):  # noqa: F811
+def test_a_reader_written_label_takes_the_canonical_structure(dataset):  # noqa: F811
     client = TestClient(create_app(dataset))
     custom = structures.custom("⿰木𡗗")
-    assert custom.scheme == structures.CUSTOM_SCHEME
-    assert custom.policy == structures.CUSTOM_POLICY
-    # Variation selectors are dropped when creating a custom structure.
+    assert custom.scheme == structures.SCHEME
+    assert custom.policy == structures.POLICY
+    # Variation selectors are dropped when reading the label.
     filed = file(client, "峯", label="⿰木\U000e0100𡗗", replace=True)
     assert filed["structures"] == [{"structure": custom.id, "label": "⿰木𡗗", "by": ["ann"]}]
     assert groups(client, "峯") == [{"id": custom.id, "label": "⿰木𡗗", "chars": ["峯"], "claimed": {"峯": ["ann"]}}]
-    # A structure can fold into a custom structure, and a custom structure can fold into another.
+    # A structure can fold into one named by a label, and one named by a label can fold into another.
     folded = fold(client, {"char": "峰"}, {"label": "⿰木𡗗"})
     assert folded == {"structure": BESIDE.id, "replaced": None, "folds_into": {"id": custom.id, "label": "⿰木𡗗", "by": ["ann"]}}
     another = structures.custom("⿱山丰")
@@ -161,3 +161,13 @@ def test_a_reader_can_create_a_custom_structure_by_label(dataset):  # noqa: F811
     file(client, "峯", label="〾⿻一乚", status=422)
     file(client, "峯", label="㇯鸟丶", status=422)
     file(client, "峯", label="⿰木", status=422)
+
+
+def test_a_label_and_its_expanded_or_regional_shapes_are_one_structure(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    target = structures.for_character("䁼")
+    for label in ("⿰目墨", "⿰目⿱黑土", "⿰目⿱黒土"):
+        filed = file(client, FORM, label=label, replace=True)
+        assert filed["structures"] == [{"structure": target.id, "label": target.label, "by": ["ann"]}]
+        derived = client.get("/layers/structures", params={"c": label, "derived": 1}).json()
+        assert derived["items"] == [{"id": target.id, "label": target.label, "chars": [label]}]

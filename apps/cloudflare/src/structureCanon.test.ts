@@ -29,4 +29,11 @@ describe('deriving a structure from a written description', () => {
     expect(await structureOfDescription('⿰山今', { ...SOURCE, policy: 'structure-v0' })).toBeNull();
     expect(await structureOfDescription('⿰山今', { ...SOURCE, version: '2026-01-01' })).toBeNull();
   });
+
+  it('reads an IDS, its expanded name and its regional component shape as one structure', async () => {
+    const one = { id: await structureId('⿰目墨', SOURCE.scheme, SOURCE.policy), label: '⿰目墨' };
+    expect(await structureOfDescription('⿰目墨', SOURCE)).toEqual(one);
+    expect(await structureOfDescription('⿰目⿱黑土', SOURCE)).toEqual(one);
+    expect(await structureOfDescription('⿰目⿱黒土', SOURCE)).toEqual(one);
+  });
 });

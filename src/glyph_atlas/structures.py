@@ -270,9 +270,11 @@ def _identity(label: str, *, scheme: str = SCHEME, policy: str = POLICY) -> str:
 
 
 def custom(sequence: str) -> Structure:
-    """A reader-created 構形 from a written IDS sequence: variation selectors are dropped,
-    compatibility ideographs, custom parts and curated lossless component folds are normalized, and
-    approximate or subtracting operators are refused. Matches the Worker's `customStructureLabel`."""
+    """The structure a reader-written IDS sequence names: variation selectors are dropped,
+    compatibility ideographs, custom parts and curated lossless component folds are normalized,
+    approximate or subtracting operators are refused, and the description is read canonically when
+    the structure tables know it. Only a description the tables cannot read keeps a custom-ids
+    identity. Matches the Worker's `customStructureLabel` and `namedStructure`."""
     cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence.strip()))
     named = representation.typed(cleaned)
     if named.scheme != "ids":
@@ -280,6 +282,10 @@ def custom(sequence: str) -> Structure:
     if set(named.value) & (han_component_variants.SKIPPED - {"？"}):
         raise ValueError("An approximate or subtracting description names no structure.")
     label = named.value
+    try:
+        return for_ids(label)
+    except ValueError:
+        pass
     return Structure(
         id=_identity(label, scheme=CUSTOM_SCHEME, policy=CUSTOM_POLICY),
         label=label,

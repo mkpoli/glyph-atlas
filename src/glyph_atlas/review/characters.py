@@ -1137,11 +1137,14 @@ def router(store: Store) -> APIRouter:
         return suggest(q, layer(), limit=limit)
 
     @api.get("/layers/structures")
-    def structures(c: str = "", of: str = "") -> dict[str, Any]:
+    def structures(c: str = "", of: str = "", derived: bool = False) -> dict[str, Any]:
         """The 構形 groups of the characters named, as the Worker answers it. A regional shape of `of`
-        has that character's 構形."""
+        has that character's 構形; with `derived`, what the descriptions derive is kept apart from
+        reader claims and folds."""
         if not written(c):
             raise HTTPException(422, "Name a character.")
+        if derived:
+            return refs.structure_groups(c, {}, None, of=of)
         return refs.structure_groups(c, store.claimed_structures(list(dict.fromkeys(written(c)))[:refs.STRUCTURE_CHARS]), store.folds_of,
                                      of=of)
 

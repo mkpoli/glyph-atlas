@@ -339,6 +339,20 @@ try {
   await browser.waitFor(under(customLabel, own), 20000)
   assert(JSON.stringify(filed(own)) === JSON.stringify([customLabel]), `${own} was not filed under custom ${customLabel}: ${filed(own)}`)
   await shoot('structure-custom-filed')
+  // A label whose regional component shape the IRG unifies resolves to the same 構形 and focuses
+  // the existing tray rather than adding another.
+  await browser.evaluate(`${board}.querySelector('.structure-create').click()`)
+  await browser.waitFor(`!!${board}.querySelector('.structure-composer .ids-field input')`, 20000)
+  await browser.evaluate(`(() => {
+    const field = ${board}.querySelector('.structure-composer .ids-field input')
+    field.value = '⿰户木'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await browser.waitFor(`!${board}.querySelector('.structure-composer .ids-use')?.disabled`, 20000)
+  const trayCount = await browser.evaluate(`${trays}.length`)
+  await browser.evaluate(`${board}.querySelector('.structure-composer .ids-use').click()`)
+  await browser.waitFor(`!${board}.querySelector('.structure-composer')`, 20000)
+  assert(await browser.evaluate(`${trays}.length`) === trayCount, 'a regional spelling of a structure label added another tray')
   await shut()
   await browser.waitFor(barUnder(customLabel, own), 20000)
   await open()
