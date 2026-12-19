@@ -1195,6 +1195,15 @@ def week_start(day: str) -> str:
     return (d - datetime.timedelta(days=d.weekday())).isoformat()
 
 
+def _gunzip(raw: bytes) -> bytes:
+    """A gzip response body as text bytes. Reads are capped, so a long page arrives cut off
+    mid-stream; what decodes up to the cut is kept."""
+    try:
+        return zlib.decompressobj(wbits=31).decompress(raw)
+    except zlib.error as error:
+        raise ValueError(f"the page's gzip body could not be read: {error}") from None
+
+
 def stamp(milliseconds: int) -> str:
     return datetime.datetime.fromtimestamp(milliseconds / 1000, JST).strftime("%Y-%m-%d %H:%M")
 
@@ -7769,7 +7778,7 @@ def _fetch_rendered_page(url: str, *, timeout: float = 25.0, limit: int = 500_00
             raw = resp.read(limit)
             headers = {k.lower(): v for k, v in resp.headers.items()}
             if headers.get("content-encoding", "").lower() == "gzip":
-                raw = gzip.decompress(raw)
+                raw = _gunzip(raw)
     except urllib.error.HTTPError as err:
         raise ModelError(f"browser reader answered {err.code} for {url}") from None
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as err:
@@ -7806,7 +7815,7 @@ def _fetch_page_text(url: str, *, timeout: float = 15.0, limit: int = 500_000) -
             raw = resp.read(limit)
             headers = {k.lower(): v for k, v in resp.headers.items()}
             if headers.get("content-encoding", "").lower() == "gzip":
-                raw = gzip.decompress(raw)
+                raw = _gunzip(raw)
             final_url = resp.geturl() if hasattr(resp, "geturl") else url
             return _html_to_page(raw, headers.get("content-type", ""), base_url=final_url)
     except urllib.error.HTTPError as err:
@@ -7836,7 +7845,7 @@ def _mediawiki_search(host: str, query: str, limit: int, *, timeout: float = 10.
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read(200_000)
         if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
-            raw = gzip.decompress(raw)
+            raw = _gunzip(raw)
     data = json.loads(raw.decode("utf-8", errors="replace"))
     hits = (data.get("query") or {}).get("search") or []
     results: list[dict[str, Any]] = []
@@ -7877,7 +7886,7 @@ def _archive_org_search(query: str, limit: int = 2, *, timeout: float = 8.0) -> 
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read(200_000)
         if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
-            raw = gzip.decompress(raw)
+            raw = _gunzip(raw)
     data = json.loads(raw.decode("utf-8", errors="replace"))
     docs = (data.get("response") or {}).get("docs") or []
     results: list[dict[str, Any]] = []
@@ -8396,7 +8405,7 @@ def _wikimedia_fetch(host: str, search: str, limit: int, *, timeout: float = 10.
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         raw = resp.read(400_000)
         if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
-            raw = gzip.decompress(raw)
+            raw = _gunzip(raw)
     data = json.loads(raw.decode("utf-8", errors="replace"))
     if isinstance(data.get("error"), dict):
         raise ModelError(str(data["error"].get("info") or data["error"].get("code") or "search refused")[:200])
@@ -8537,7 +8546,7 @@ def _site_get(url: str, *, timeout: float = LOOKUP_TIMEOUT, limit: int = 2_000_0
             raw = resp.read(limit)
             headers = {k.lower(): v for k, v in resp.headers.items()}
             if headers.get("content-encoding", "").lower() == "gzip":
-                raw = gzip.decompress(raw)
+                raw = _gunzip(raw)
             return int(resp.status), headers, raw
     except urllib.error.HTTPError as err:
         return int(err.code), {}, b""
@@ -9668,6 +9677,10 @@ class Lookup:
         except (ModelError, GitHubError, MatrixError, CompendiumError, LibraryError, subprocess.TimeoutExpired, OSError, TypeError, ValueError, KeyError, binascii.Error) as error:
             log.info("lookup %s failed: %s", name, error)
             return {"error": str(error)[:300]}
+        except Exception as error:
+            # A fault in one tool must not end the turn: the caller still gets an answer.
+            log.exception("lookup %s broke", name)
+            return {"error": f"{name} failed ({type(error).__name__}); answer without it"}
         log.info("lookup %s", name)
         return result
 
