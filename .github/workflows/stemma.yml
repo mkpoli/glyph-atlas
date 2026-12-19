@@ -71,12 +71,17 @@ jobs:
           rclone copyto r2:glyph-atlas/stemma/visual-cache.npz out/stemma/visual-cache.npz || true
 
       - name: Build
+        timeout-minutes: 75
         run: .venv/bin/python -u scripts/build_edition_stemma.py --source cloud --out out/stemma/edition-stemma.json --cache out/stemma/visual-cache.npz
+
+      # The cache is saved while glyphs are fetched, so a stopped build still hands its fetches to the next run.
+      - name: Upload the glyph cache
+        if: always() && env.DRY_RUN != 'true' && hashFiles('out/stemma/visual-cache.npz') != ''
+        run: rclone copyto --checksum out/stemma/visual-cache.npz r2:glyph-atlas/stemma/visual-cache.npz
 
       - name: Upload
         if: env.DRY_RUN != 'true'
         run: |
-          rclone copyto --checksum out/stemma/visual-cache.npz r2:glyph-atlas/stemma/visual-cache.npz
           rclone copyto --checksum --header-upload 'Content-Type: application/json' out/stemma/edition-stemma.json r2:glyph-atlas/stemma/edition-stemma.json
           python3 - out/stemma/edition-stemma.json <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, sys
