@@ -188,7 +188,9 @@ const CONTEXT_REACH = [3, 5] as const;
 const IIIF_CONTEXT_EDGE = 900;
 const IIIF_INFO_TTL = 86400;
 const IIIF_INFO_CAP = 256;
+const IIIF_INFO_FAIL_TTL = 30_000;
 const iiifInfoCache = new Map<string, Promise<{ width: number; height: number } | null>>();
+const iiifInfoFailed = new Map<string, number>();
 
 export function isPublicHttpsService(raw: unknown): raw is string {
   if (typeof raw !== 'string' || !raw.startsWith('https://')) return false;
@@ -205,6 +207,39 @@ export function isPublicHttpsService(raw: unknown): raw is string {
 
 const HOSTED_MEDIA_RE = /^\/atlas\/media\/[a-f0-9]{64}\.webp$/;
 const FULL_PAGE_EDGE = 3000;
+
+/** A crop's box in page pixels, which are the IIIF image service's pixels. A redrawn box replaces
+ *  the cut's; a record that lacks one falls back to its source-pixel box through `source_scale`. */
+function iiifBox(record: Json): Box | null {
+  if (validBox(record?.box)) return record.box;
+  if (!validBox(record?.crop_box)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  return { x: record.crop_box.x / s[0], y: record.crop_box.y / s[1],
+    w: record.crop_box.w / s[0], h: record.crop_box.h / s[1] };
+}
+
+/** The holder's direct IIIF Image API region URL for a crop, or null when its page has no public
+ *  IIIF image service. A page's box is in page pixels, which differ from the service's native pixels
+ *  when the page names a scaled image request, so the service's own dimensions scale it. The size is
+ *  the region's own width, valid in Image API 2 and 3 alike. */
+export async function iiifRegionFor(record: Json, page: Json | null): Promise<string | null> {
+  const src = record?.source;
+  const srcService = typeof src === 'object' && src ? src.image_service : null;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page?.service) ? page.service : null;
+  if (!service) return null;
+  const box = iiifBox(record);
+  if (!box) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  const native = pageW > 0 || pageH > 0 ? await fetchIiifSize(service) : null;
+  const scale = native
+    ? (pageW > 0 ? native.width / pageW : native.height / pageH)
+    : 1;
+  const [x, y, w, h] = [box.x, box.y, box.w, box.h].map(value => Math.round(value * scale));
+  if (![x, y, w, h].every(Number.isFinite) || x < 0 || y < 0 || w <= 0 || h <= 0) return null;
+  const base = service.replace(/\/+$/, '');
+  return `${base}/${x},${y},${w},${h}/${w},/0/default.jpg`;
+}
 
 /** Full-page photograph URL and source-pixel bounds for free panning in the crop viewer.
  *  Prefers the page bundle's hosted `page.photo`, falling back to its IIIF `service`. */
@@ -323,6 +358,9 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
   const base = service.replace(/\/+$/, '');
   const hit = iiifInfoCache.get(base);
   if (hit) return hit;
+  const failed = iiifInfoFailed.get(base);
+  if (failed && failed > Date.now()) return null;
+  if (failed) iiifInfoFailed.delete(base);
   const pending = (async () => {
     const cacheReq = new Request(`https://glyphatlas.org/_iiif_info/${encodeURIComponent(base)}`);
     const cache = typeof caches !== 'undefined' ? (caches as any).default : null;
@@ -350,7 +388,13 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
       return null;
     }
   })();
-  pending.then(dims => { if (!dims && iiifInfoCache.get(base) === pending) iiifInfoCache.delete(base); });
+  pending.then(dims => {
+    if (!dims) {
+      if (iiifInfoCache.get(base) === pending) iiifInfoCache.delete(base);
+      if (iiifInfoFailed.size >= IIIF_INFO_CAP) iiifInfoFailed.delete(iiifInfoFailed.keys().next().value!);
+      iiifInfoFailed.set(base, Date.now() + IIIF_INFO_FAIL_TTL);
+    }
+  });
   if (iiifInfoCache.size >= IIIF_INFO_CAP) iiifInfoCache.delete(iiifInfoCache.keys().next().value!);
   iiifInfoCache.set(base, pending);
   return pending;
@@ -446,6 +490,8 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   if (fullPage) {
     record = { ...record, ...fullPage };
   }
+  const region = await iiifRegionFor(record, effectivePage);
+  if (region) record = { ...record, iiif_region_url: region };
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
 }
 

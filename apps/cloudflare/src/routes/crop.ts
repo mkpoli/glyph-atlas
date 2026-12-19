@@ -497,7 +497,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
 // Part of the edge key of a crop's record: moves when the answer gains or changes a field.
-const CROP_SHAPE = 3;
+const CROP_SHAPE = 4;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;

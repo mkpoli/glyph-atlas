@@ -338,6 +338,7 @@
   "character.save.looksRight.next": "Looks right & next",
   "character.sourceCatalogue": "Catalogue record ↗",
   "character.sourceHonkoku": "Minna de Honkoku ↗",
+  "character.sourceIIIF": "IIIF region ↗",
   "character.sourceRights": "Source & rights ↗",
   "chips.alsoOther": "also writes another character",
   "chips.alsoWritten": "also written {char}",

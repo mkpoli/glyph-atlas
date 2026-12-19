@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
@@ -998,6 +998,37 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                 # What ainu-records measured on this box: `{flags, box}`, or None.
                 "geometry": geometry(unit)}
 
+    @lru_cache(maxsize=256)
+    def iiif_service_width(service: str) -> int | None:
+        """A IIIF service's native pixel width, briefly cached; None when it cannot be read."""
+        try:
+            described = images.info(service, pause=0.0, timeout=1.5, retries=1)
+        except Exception:
+            return None
+        width = described.get("width")
+        return width if isinstance(width, int) and width > 0 else None
+
+    def iiif_region_url(page: Any, box: Box | None) -> str | None:
+        """The holder's direct IIIF Image API region URL, in the page's own pixels."""
+        if page is None or box is None or box.w <= 0 or box.h <= 0 or box.x < 0 or box.y < 0:
+            return None
+        service = images.service_of(page.image or "")
+        if not service or not service.startswith("https://"):
+            return None
+        host = (urlsplit(service).hostname or "").lower()
+        if (not host or host == "localhost" or host.endswith((".local", ".internal"))
+                or host.replace(".", "").isdigit() or ":" in host):
+            return None
+        scale = 1.0
+        if page.width and page.width > 0:
+            width = iiif_service_width(service)
+            if width:
+                scale = width / page.width
+        x, y, w, h = (max(0, round(value * scale)) for value in (box.x, box.y, box.w, box.h))
+        if w <= 0 or h <= 0:
+            return None
+        return f"{service.rstrip('/')}/{x},{y},{w},{h}/{w},/0/default.jpg"
+
     def one(unit_id: str) -> tuple[Unit, int]:
         records = store.unit_snapshot(unit_id)
         if not records or not records[0][0].active:
@@ -1226,6 +1257,9 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                        "text": line.text if line else "", "source": document.title if document else "",
                        "page_number": page.seq + 1 if page else None,
                        "line": line.model_dump(mode="json") if line else None})
+        region = iiif_region_url(page, unit.box)
+        if region:
+            result["iiif_region_url"] = region
         source = image_source(unit)
         if source and media:
             result["context_image"] = media.local(source[0], source[1], context=True)
