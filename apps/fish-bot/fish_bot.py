@@ -61,7 +61,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -818,6 +818,8 @@ IMAGES_MEMORY = 4
 # chat for at most this many fetches, each one or two thumbnail timeouts.
 IMAGES_MEMORY_FETCHES = 6
 IMAGE_LINES = 12
+# How long the caller's own pictures still count when they ask about them.
+IMAGE_ATTACH_SECONDS = 600
 # continuwuity 26.9.1 scales a thumbnail only into fixed boxes: a request past 800x600 comes back as
 # the original (needed to read dense book scans and phonetic tables), while 640x480 and 320x240 fall
 # back when the original exceeds MAX_IMAGE_BYTES.
@@ -5798,6 +5800,7 @@ class DeepSeek(Model):
                     raise
                 last = error
                 if pictures:
+                    log.warning("DeepSeek %s answer unusable (%s); asking again without pictures", task, error)
                     pictures = []
                     user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
                                        bot_user_id=bot_user_id, stickers=stickers, sticker_mood=sticker_mood,
@@ -8147,7 +8150,7 @@ def _fetch_kokusho_manifest_detail(url: str, *, timeout: float = 15.0) -> dict[s
     return {
         "url": url,
         "title": label or f"Kokusho DB {biblio_id}",
-        "text": "\n".join(lines)[:MAX_PAGE_CHARS],
+        "text": "\n".join(lines)[:MAX_TOOL_RESULT],
         "manifest_url": manifest_url,
     }
 
@@ -14907,6 +14910,7 @@ class Bot:
         found: list[tuple[int, str]] = []
         seen_indices: set[int] = set()
         fetches_left = [fetches]
+        trig_sender = str(events[trigger]["sender"]) if trigger is not None and 0 <= trigger < len(events) else ""
 
         if reply_to and count > 0:
             ref_idx = next(
@@ -14936,22 +14940,27 @@ class Bot:
                     seen_indices.add(idx)
                     break
         elif stop_at_bot and trigger is not None and 0 <= trigger < len(events) and count > 0:
-            trig_sender = str(events[trigger]["sender"])
             trig_ts = int(_column(events[trigger], "ts") or 0)
-            for idx in range(trigger, max(-1, trigger - lines), -1):
-                row = events[idx]
-                if str(row["sender"]) == self.user_id and stop_at_bot and not _media(row):
+            # Walk past unrelated chatter and a bot reply to someone else: the caller's
+            # own recent pictures still belong to the question they are asking now.
+            for idx in range(trigger, -1, -1):
+                if len(found) >= count:
                     break
-                if str(row["sender"]) != trig_sender:
+                row = events[idx]
+                sender = str(row["sender"])
+                if sender == self.user_id:
+                    if _column(row, "reply_sender") == trig_sender:
+                        break
+                    continue
+                if sender != trig_sender:
                     continue
                 row_ts = int(_column(row, "ts") or 0)
-                if trig_ts and row_ts and trig_ts - row_ts > 120_000:
+                if trig_ts and row_ts and trig_ts - row_ts > IMAGE_ATTACH_SECONDS * 1000:
                     break
                 url = self._picture_for_row(row, fetches_left)
                 if url:
                     found.append((idx, url))
                     seen_indices.add(idx)
-                    break
 
         for index in range(len(events) - 1, max(-1, len(events) - 1 - lines), -1):
             if len(found) >= count:
@@ -14961,7 +14970,9 @@ class Bot:
             row = events[index]
             if row["sender"] == self.user_id:
                 if stop_at_bot and not _media(row):
-                    break
+                    replied = _column(row, "reply_sender")
+                    if not replied or replied == trig_sender:
+                        break
                 continue
             url = self._picture_for_row(row, fetches_left)
             if not url:
