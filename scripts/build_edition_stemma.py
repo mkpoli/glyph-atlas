@@ -3,7 +3,7 @@
 
 Reads every headword crop (`kind = 1`) of every dictionary edition, from the local mirror or from D1,
 and compares a sample of shared headwords glyph by glyph. Glyph vectors are cached by crop and
-revision, so a rebuild fetches and embeds only crops that are new or were redrawn since the last one.
+revision and cut, so a rebuild fetches and embeds only crops that are new or were redrawn since the last one.
 
   uv run python scripts/build_edition_stemma.py --source local
   python scripts/build_edition_stemma.py --source cloud --cache out/stemma/visual-cache.npz
@@ -41,7 +41,9 @@ DEFAULT_CACHE = REPO / "out/stemma/visual-cache.npz"
 SITE = "https://glyphatlas.org"
 MODEL = "convnext_tiny.dinov3_lvd1689m"
 USER_AGENT = "glyph-atlas-stemma/1 (+https://github.com/mkpoli/glyph-atlas)"
-SITE_RATE = 4.0  # requests a second to glyphatlas.org; the zone alerts on bots over 2,000 an hour
+SITE_RATE = 2.0  # requests a second to glyphatlas.org; this user agent is on the zone scraper watch's allow list
+MAX_FETCH = 2400  # glyphs fetched per run, two requests each; the rest wait for the next run
+SAVE_EVERY = 500  # fetched glyphs between cache saves, so a stopped run keeps its work
 CHUNK = 2000
 VOLUMES_PER_QUERY = 10  # Cloudflare's API takes 1,200 calls in 5 minutes per token
 
@@ -87,18 +89,18 @@ class Atlas:
         log(f"{len(registry)} editions in {sum(map(len, ed_books.values()))} volumes")
 
         crops: dict[int, list[tuple[int, int | None]]] = defaultdict(list)
-        self.revision: dict[int, int] = {}
+        self.version: dict[int, str] = {}  # crop id -> "revision:cut", which changes when its image does
         started = time.monotonic()
         volumes = [bid for bs in ed_books.values() for bid, _ in bs]
         for k in range(0, len(volumes), VOLUMES_PER_QUERY):
             group = volumes[k:k + VOLUMES_PER_QUERY]
             for r in reader.query(
-                "SELECT id, book, char, revision FROM crops WHERE book IN (SELECT value FROM json_each(?)) AND kind < 2 AND kind = 1",
+                "SELECT id, book, char, revision, cut FROM crops WHERE book IN (SELECT value FROM json_each(?)) AND kind < 2 AND kind = 1",
                 [json.dumps(group)],
             ):
                 cid = int(r["id"])
                 crops[int(r["book"])].append((cid, None if r["char"] is None else int(r["char"])))
-                self.revision[cid] = int(r["revision"])
+                self.version[cid] = f"{int(r['revision'])}:{int(r['cut'])}"
             if k // VOLUMES_PER_QUERY % 20 == 19:
                 log(f"  {k + len(group)} volumes read ({time.monotonic() - started:.0f} s)")
 
@@ -131,7 +133,12 @@ class Atlas:
             if not total:
                 continue
             stream.sort(key=lambda t: t[0])
-            witness = es.witness_of([d for bid, _ in books_ for d in dates.get(bid, [])])
+            info = registry[ed]
+            if info.dating:  # the copy's own dating in data/sources wins over the work-wide book dates
+                y0, y1, label = info.dating
+                witness = {"witness_year": y0, "witness_year_to": y1, "witness_label": label, "witness_kind": "witness"}
+            else:
+                witness = es.witness_of([d for bid, _ in books_ for d in dates.get(bid, [])])
             self.editions.append(es.EditionData(registry[ed], len(books_), [h for _, h in stream], total, witness))
         log(f"{sum(e.crops for e in self.editions):,} headword crops, {sum(len(e.stream) for e in self.editions):,} labelled")
 
@@ -218,19 +225,23 @@ class Site:
             if r.status_code == 200:
                 return r.content
             if r.status_code in (429, 500, 502, 503, 504):
-                time.sleep(float(r.headers.get("retry-after") or 2.0 ** (attempt + 2)))
+                after = r.headers.get("retry-after", "")
+                time.sleep(min(float(after), 120.0) if after.replace(".", "", 1).isdigit() else 2.0 ** (attempt + 2))
                 continue
             return None
         return None
 
-    def glyph_image(self, crop: int) -> tuple[Any, str, str] | None:
-        """(image as compared, its served URL, the crop's character now) for a crop."""
-        from PIL import Image
+    def glyph_image(self, crop: int) -> tuple[Any, str] | None:
+        """(image as compared, its served URL) for a crop, or None when the site has no usable image."""
+        from PIL import Image, UnidentifiedImageError
 
         raw = self.get(f"/atlas/characters/{es.public_id(crop)}", "application/json")
         if raw is None:
             return None
-        meta = json.loads(raw)
+        try:
+            meta = json.loads(raw)
+        except ValueError:
+            return None
         redrawn = (meta.get("revision") or 0) > 0 and meta.get("context_image") and meta.get("context_box") and meta.get("box")
         path = meta["context_image"] if redrawn else meta.get("image")
         if not path:
@@ -238,96 +249,162 @@ class Site:
         body = self.get(path, "image/webp,image/*")
         if body is None:
             return None
-        im = Image.open(io.BytesIO(body))
-        im.load()
+        try:
+            im = Image.open(io.BytesIO(body))
+            im.load()
+        except (UnidentifiedImageError, OSError):
+            return None
         if redrawn:
             cut = crop_box_from_context(im, meta["context_box"], meta["box"])
             if cut is None:
                 return None
             im = cut
-        return im, str(meta.get("image") or path), str(meta.get("char") or "")
+        return im, str(meta.get("image") or path)
+
+
+def stored(dino: Any, ink: Any, image: str) -> es.Glyph:
+    """A glyph as the cache keeps it (float16 vector, 8-bit ink map), so fresh and cached glyphs compare alike."""
+    import numpy as np
+
+    d = np.asarray(dino, np.float32).astype(np.float16)
+    peak = max(float(np.max(ink)), 1e-6)
+    q = np.round(np.asarray(ink, np.float32) / peak * 255).astype(np.uint8)
+    return glyph_from(d, q, image)
+
+
+def glyph_from(dino16: Any, ink8: Any, image: str) -> es.Glyph:
+    import numpy as np
+
+    ink = ink8.astype(np.float32)
+    norm = float(np.linalg.norm(ink))
+    return es.Glyph(dino16.astype(np.float32), ink / norm if norm > 1e-6 else ink, image)
 
 
 class GlyphCache:
-    """Glyph vectors by `crop:revision`, kept in one .npz between builds."""
+    """Glyph vectors by `crop:revision:cut`, kept in one .npz between builds, with the keys the site had no image for."""
 
     def __init__(self, path: Path | None):
         self.path = path
         self.items: dict[str, es.Glyph] = {}
+        self.raw: dict[str, tuple[Any, Any]] = {}
+        self.failed: set[str] = set()
+        self.dirty = False
         if path and path.exists():
             import numpy as np
 
             z = np.load(path, allow_pickle=False)
             for key, dino, ink, image in zip(z["keys"], z["dino"], z["ink"], z["image"]):
-                ink = ink.astype(np.float32)
-                norm = float(np.linalg.norm(ink))
-                self.items[str(key)] = es.Glyph(dino.astype(np.float32), ink / norm if norm > 1e-6 else ink, str(image))
+                self.raw[str(key)] = (dino, ink)
+                self.items[str(key)] = glyph_from(dino, ink, str(image))
+            if "failed" in z.files:
+                self.failed = {str(k) for k in z["failed"]}
 
-    def save(self, keep: set[str]) -> None:
+    def add(self, key: str, dino: Any, ink: Any, image: str) -> None:
         import numpy as np
 
-        if not self.path:
+        g = stored(dino, ink, image)
+        peak = max(float(np.max(ink)), 1e-6)
+        self.raw[key] = (np.asarray(dino, np.float32).astype(np.float16), np.round(np.asarray(ink, np.float32) / peak * 255).astype(np.uint8))
+        self.items[key] = g
+        self.dirty = True
+
+    def fail(self, key: str) -> None:
+        self.failed.add(key)
+        self.dirty = True
+
+    def prune(self, keep: set[str]) -> None:
+        for key in [k for k in self.items if k not in keep]:
+            del self.items[key], self.raw[key]
+            self.dirty = True
+        if self.failed - keep:
+            self.failed &= keep
+            self.dirty = True
+
+    def save(self) -> None:
+        """Write the cache when it changed; an unchanged cache keeps its file byte for byte."""
+        import numpy as np
+
+        if not self.path or not self.dirty:
             return
-        keys = sorted(k for k in self.items if k in keep)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        keys = sorted(self.items)
         buf = io.BytesIO()
         np.savez_compressed(
             buf,
-            keys=np.array(keys),
-            dino=np.stack([self.items[k].dino for k in keys]).astype(np.float16) if keys else np.zeros((0, 768), np.float16),
-            ink=np.stack([np.round(self.items[k].ink / max(float(self.items[k].ink.max()), 1e-6) * 255) for k in keys]).astype(np.uint8)
-            if keys else np.zeros((0, 4096), np.uint8),
-            image=np.array([self.items[k].image for k in keys]),
+            keys=np.array(keys, dtype=str),
+            dino=np.stack([self.raw[k][0] for k in keys]) if keys else np.zeros((0, 768), np.float16),
+            ink=np.stack([self.raw[k][1] for k in keys]) if keys else np.zeros((0, 4096), np.uint8),
+            image=np.array([self.items[k].image for k in keys], dtype=str),
+            failed=np.array(sorted(self.failed), dtype=str),
         )
-        self.path.write_bytes(buf.getvalue())
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_bytes(buf.getvalue())
+        tmp.replace(self.path)
+        self.dirty = False
 
 
-def glyphs_for(requests: dict[str, dict[str, dict[str, int]]], atlas: Atlas, cache: GlyphCache, site: Site, log=print) -> dict[int, es.Glyph]:
-    """Vectors for every requested crop: cached ones as they are, the rest fetched and embedded."""
-    wanted: dict[int, str] = {}
+def glyphs_for(requests: dict[str, dict[str, dict[str, int]]], atlas: Atlas, cache: GlyphCache, site: Site,
+               max_fetch: int = MAX_FETCH, log=print) -> dict[int, es.Glyph]:
+    """Vectors for every requested crop: cached ones as they are, up to `max_fetch` others fetched and embedded."""
+    wanted: set[int] = set()
     for per_ed in requests.values():
         for chars in per_ed.values():
-            for ch, cid in chars.items():
-                wanted[cid] = ch
-    key = {cid: f"{cid}:{atlas.revision.get(cid, 0)}" for cid in wanted}
-    missing = sorted(cid for cid in wanted if key[cid] not in cache.items)
-    log(f"{len(wanted):,} glyphs compared, {len(wanted) - len(missing):,} cached, {len(missing):,} to fetch")
+            wanted.update(chars.values())
+    key = {cid: f"{cid}:{atlas.version.get(cid, '0:0')}" for cid in wanted}
+    cache.prune(set(key.values()))
+    missing = sorted(cid for cid in wanted if key[cid] not in cache.items and key[cid] not in cache.failed)
+    log(f"{len(wanted):,} glyphs compared, {len(wanted) - len(missing):,} cached or without an image, {len(missing):,} to fetch")
+    if len(missing) > max_fetch:
+        log(f"  fetching {max_fetch:,} now; the rest wait for the next run")
+        missing = missing[:max_fetch]
     if missing:
         import numpy as np
         import timm
         import torch
 
-        fetched: dict[int, tuple[Any, Any, str]] = {}
-        done = [0]
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        model = timm.create_model(MODEL, pretrained=True, num_classes=0).to(device).eval()
+        transform = timm.data.create_transform(**timm.data.resolve_model_data_config(model), is_training=False)
         started = time.monotonic()
 
-        def one(cid: int) -> None:
-            done[0] += 1
-            if done[0] % 250 == 0:
-                log(f"  {done[0]:,} of {len(missing):,} fetched ({time.monotonic() - started:.0f} s)")
-            got = site.glyph_image(cid)
-            if got is None or got[2] != wanted[cid]:
-                return
-            normed = ink_normalize(got[0])
-            if normed is not None:
-                fetched[cid] = (normed[0], normed[1], got[1])
+        def one(cid: int) -> tuple[int, Any]:
+            try:
+                got = site.glyph_image(cid)
+                normed = ink_normalize(got[0]) if got else None
+            except Exception as exc:  # noqa: BLE001 -- one bad crop must not end the run
+                log(f"  crop {es.public_id(cid)}: {exc!r}")
+                return cid, None
+            return cid, (normed[0], normed[1], got[1]) if normed else None
 
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(one, missing))
-        log(f"  {len(fetched):,} usable of {len(missing):,}")
-        if fetched:
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            model = timm.create_model(MODEL, pretrained=True, num_classes=0).to(device).eval()
-            transform = timm.data.create_transform(**timm.data.resolve_model_data_config(model), is_training=False)
-            order = sorted(fetched)
+        def embed(batch: list[tuple[int, Any]]) -> None:
             with torch.no_grad():
-                for k in range(0, len(order), 64):
-                    chunk = order[k:k + 64]
-                    feats = model(torch.stack([transform(fetched[c][0]) for c in chunk]).to(device)).float().cpu().numpy()
-                    feats /= np.maximum(np.linalg.norm(feats, axis=1, keepdims=True), 1e-6)
-                    for c, vec in zip(chunk, feats):
-                        cache.items[key[c]] = es.Glyph(vec, fetched[c][1], fetched[c][2])
-    cache.save(set(key.values()))
+                feats = model(torch.stack([transform(v[0]) for _, v in batch]).to(device)).float().cpu().numpy()
+            feats /= np.maximum(np.linalg.norm(feats, axis=1, keepdims=True), 1e-6)
+            for (cid, v), vec in zip(batch, feats):
+                cache.add(key[cid], vec, v[1], v[2])
+
+        pending: list[tuple[int, Any]] = []
+        done = 0
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for cid, value in pool.map(one, missing):
+                done += 1
+                if value is None:
+                    cache.fail(key[cid])
+                else:
+                    pending.append((cid, value))
+                if len(pending) >= 64:
+                    embed(pending)
+                    pending = []
+                if done % SAVE_EVERY == 0:
+                    if pending:
+                        embed(pending)
+                        pending = []
+                    cache.save()
+                    log(f"  {done:,} of {len(missing):,} fetched ({time.monotonic() - started:.0f} s)")
+        if pending:
+            embed(pending)
+        log(f"  {len(missing) - sum(key[c] in cache.failed for c in missing):,} usable of {len(missing):,}")
+    cache.save()
     return {cid: cache.items[key[cid]] for cid in wanted if key[cid] in cache.items}
 
 
@@ -363,13 +440,14 @@ def main() -> None:
     ap.add_argument("--cache", type=Path, default=DEFAULT_CACHE, help="glyph vector cache (.npz)")
     ap.add_argument("--no-visual", action="store_true", help="skip the glyph comparison (stage 2)")
     ap.add_argument("--site", default=SITE)
+    ap.add_argument("--max-fetch", type=int, default=MAX_FETCH, help="glyphs fetched in one run")
     args = ap.parse_args()
 
     started = time.monotonic()
     reader = LocalReader(args.db) if args.source == "local" else cloud_reader()
     atlas = Atlas(reader, args.sources)
     build = es.plan(atlas.editions)
-    glyphs = {} if args.no_visual else glyphs_for(build.requests, atlas, GlyphCache(args.cache), Site(args.site))
+    glyphs = {} if args.no_visual else glyphs_for(build.requests, atlas, GlyphCache(args.cache), Site(args.site), args.max_fetch)
     doc = {
         "generated_at": dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         **es.assemble(build, atlas.editions, atlas.head_of, glyphs),
