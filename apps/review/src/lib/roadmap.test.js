@@ -388,6 +388,30 @@ describe('roadmap stats', () => {
     expect(mergedDict.works.filter(w => w.title === '番漢合時掌中珠').length).toBe(1)
   })
 
+  test('mergeSubmissions does not resurrect a removed row from its static backfill entry', () => {
+    const stages = STAGES.map(stage => ({
+      ...stage,
+      works: stage.works.map(work => ({
+        ...work,
+        editions: work.editions.filter(edition => edition.source !== 'jiyun-qing'),
+      })),
+    }))
+    const merged = mergeSubmissions(stages, [{
+      id: 'static-dictionaries-15-4',
+      title: '集韻',
+      edition: '清康熙四十五年（1706）揚州使院刊本',
+      holder: '國家圖書館（臺北）',
+      source_key: 'jiyun-qing',
+      source_url: 'https://commons.wikimedia.org/wiki/File:NCL-01074_01_集韻.pdf',
+      stage: 'dictionaries',
+      status: 'published',
+      credit: { name: '千千结', image: null },
+    }])
+    const jiyun = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '集韻')
+    expect(jiyun.editions.some(edition => edition.source === 'jiyun-qing')).toBe(false)
+    expect(jiyun.editions.filter(edition => edition.holder === '國家圖書館（臺北）')).toHaveLength(0)
+  })
+
   test('credits match attested proposals only', () => {
     const dictionaries = STAGES.find(s => s.key === 'dictionaries').works
     const qqjTitles = dictionaries.filter(w => w.credit === '千千结').map(w => w.title)

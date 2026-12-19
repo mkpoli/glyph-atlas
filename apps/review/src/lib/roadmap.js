@@ -208,8 +208,7 @@ export const STAGES = [
       { edition: '宋明州刻本（南宋初年刻本，十卷十冊，索書號863326-35）', holder: '上海圖書館', href: 'https://gj.library.sh.cn/org/info/shl?uri=http://data.library.sh.cn/gj/resource/instance/vdujma85yq9uqfll', volumes: '10冊', credit: 'allen', brief: '南宋中期修補印本，11行約20餘字，白口左右雙邊，版心下記刻工；虞山錢曾遵王、翁斌孫等遞藏。', sources: ['#2597 (allen, 2026-12-17)', 'Reference ID: 1b46fee3-1a53-42eb-847a-d83b4df14b44-集韵十卷 南宋初年刻本 863326-35.zip'], status: 'planned' },
       { edition: '清初錢曾述古堂影宋抄本（十卷十冊，索書號828866-75）', holder: '上海圖書館', volumes: '10冊', credit: 'allen', brief: '11行23字，黑格，17.7×24.6cm；欄外上方題「虞山錢遵王述古堂藏書」，結一廬、朱澂等遞藏。', sources: ['#zh (allen, 2026-12-17)', 'Reference ID: 7619863f-c751-455a-a74b-26c0530fb2b8-集韵十卷 清初抄本 828866-75.zip'], status: 'planned' },
       { edition: '清影宋抄本', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000003 集韻十卷 宋丁度等脩定 清影宋抄本.pdf'), source: 'jiyun-tianyige', credit: 'allen', status: 'published' },
-      { edition: '清康熙四十五年（1706）揚州使院刊本', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), source: 'jiyun-wul', credit: 'allen', brief: '曹寅揚州使院刻本，為清代以後最通行之本。', status: 'published' },
-      { edition: '清康熙四十五年（1706）揚州使院刊本', holder: NCL, href: commons('NCL-01074 01 集韻.pdf'), source: 'jiyun-qing', status: 'published' }] },
+      { edition: '清康熙四十五年（1706）揚州使院刊本（十卷，請求番號ホ04 00021）', holder: WUL, href: commons('WUL-ho04_00021 集韻 01.pdf'), source: 'jiyun-wul', credit: 'allen', brief: '曹寅揚州使院刻本，為清代以後最通行之本。', status: 'published' }] },
     { title: '集韻考正', by: '方成珪', volumes: '10卷', desc: '清道光間方成珪校勘《集韻》諸本訛脫而成之考訂專著。', sources: ['#2019 (千千结)', '#2479 (千千结, 2026-12-16)'], credit: '千千结', editions: [
       { edition: '清光緒五年刊本（十卷）', holder: '', credit: '千千结', sources: ['#2019 (千千结)', '#2479 (千千结, 2026-12-16)'], status: 'planned' }] },
     { title: '改併五音集韻', by: '韓道昭', volumes: '15卷', desc: '金崇慶元年（1212）成書的韻書，將《廣韻》206韻併為160韻，並依三十六字母次序重編韻目小韻。', credit: '千千结', editions: [
@@ -1471,6 +1470,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       }
       continue
     }
+    // Backfilled rows mirror the static catalogue; once the catalogue row is gone, do not bring it back.
+    if (isBackfill) continue
 
     const stage = byStage.get(item.stage) ?? byStage.get('dictionaries')
     if (!stage) continue
