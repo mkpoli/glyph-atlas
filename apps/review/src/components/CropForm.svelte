@@ -55,7 +55,8 @@
   $effect(() => {
     if (!picking || !asked || pickerGrid.char === asked) return
     const target = asked
-    listGrid(target).then(grid => { if (asked === target) pickerGrid = { char: target, grid } })
+    // A failed read (undefined) is not kept, so the picker opened again asks again.
+    listGrid(target).then(grid => { if (asked === target && grid !== undefined) pickerGrid = { char: target, grid } })
   })
   const grid = $derived(pickerGrid.char === asked ? pickerGrid.grid : null)
   const cellOf = (row, col) => grid?.cells.find(cell => cell.row === row && cell.col === col)?.forms ?? []
@@ -403,9 +404,9 @@
               {#each grid.cols as col (col)}
                 <div class="ucv-cell">
                   {#each cellOf(row, col) as form (form.text)}
-                    {@const selected = form.text === (typeof chosen === 'string' ? chosen : current)}
+                    {@const selected = typeof chosen === 'string' ? form.text === chosen : hasSelectedForm(crop) && form.text === own}
                     <button type="button" class="form-option" class:chosen={selected} aria-pressed={selected} {disabled} title={`${form.text}\nUCV ${grid.ucv} · ${row} · ${col}${form.mj ? ` · ${form.mj}` : ''}`}
-                      onclick={() => add({ char: form.text, code_point: null, script: 'han', lang: '' })}>
+                      onclick={() => form.text === chosen ? choose(form.text) : add({ char: form.text, code_point: null, script: 'han', lang: '' })}>
                       <FormText text={form.text} script="han" />{#if form.mj}<small>{form.mj}</small>{/if}
                     </button>
                   {/each}

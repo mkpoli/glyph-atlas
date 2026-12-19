@@ -51,7 +51,7 @@ export function listDerivedForms(char) {
 const grids = new Map()
 /** The UCV grid of `char` (曾 曽, 會 㑹), read when the form picker opens: `{ ucv, rows, cols, cells }`,
  *  each cell `{ row, col, forms }` and a form `{ text, kind, mj }`, its figures' font loaded first; null
- *  for a character with none. A failed read answers null and is asked again next time. */
+ *  for a character with none. A failed read answers undefined, is not kept, and is asked again next time. */
 export function listGrid(char) {
   if (!char || !HAN.test(char)) return Promise.resolve(null)
   if (!grids.has(char)) {
@@ -61,7 +61,7 @@ export function listGrid(char) {
       await Promise.all([...bases].map(text => drawFigure(text).catch(() => null)))
       return grid
     })
-    grids.set(char, read.catch(() => { grids.delete(char); return null }))
+    grids.set(char, read.catch(() => { grids.delete(char); return undefined }))
   }
   return grids.get(char)
 }
