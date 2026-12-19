@@ -450,7 +450,8 @@ describe('a character search', () => {
       const url = String(input);
       if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰氵骨')}`) return Response.json([{ id: 7, ids: '⿰氵骨' }]);
       if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿱氵骨')}`)
-        return Response.json([{ id: 8, ids: '⿱氵骨', relations: [{ character: '巖', relationship: 'homograph' }, { character: '候', relationship: 'erroneous' }] }]);
+        return Response.json([{ id: 8, ids: '⿱氵骨', relations: [{ character: '巖', relationship: 'homograph' }, { character: '候', relationship: 'erroneous' }] },
+          { id: 11, ids: '⿱氵骨', relations: [{ character: '巖', relationship: 'variant' }] }]);
       if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰石骨')}`)
         return Response.json([{ id: 9, ids: '⿰石骨', relations: [{ character: '時', relationship: 'homograph' }] }]);
       if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰氵⿵冖月')}`) return Response.json([{ id: 10, ids: '⿰氵⿵冖月', encoded: '滑' }]);
@@ -477,10 +478,12 @@ describe('a character search', () => {
       // homograph record keeps it a grapheme of its own
       expect((await suggest(newEnv, ask('⿰石骨', 8), ctx)).items).toMatchObject([{ char: '⿰石骨', rare: { code: 'R+0009' } }]);
       // A record that is a written form of an encoded character files under it: the character leads, the
-      // record's form follows in its grapheme, then the matching encoded characters
+      // record's form follows in its grapheme, then the matching encoded characters. Each record files: one
+      // under a character with no card of its own (巖) files under the bare character
       const filed = (await suggest(newEnv, ask('⿱氵骨', 8), ctx)).items;
-      expect(filed.map((i: { char: string }) => i.char)).toEqual(['候', '⿱氵骨', '滑']);
+      expect(filed.map((i: { char: string }) => i.char)).toEqual(['候', '⿱氵骨', '巖', '⿱氵骨', '滑']);
       expect(filed[1]).toMatchObject({ rank: 0, spelled: true, rare: { code: 'R+0008' }, grapheme: { char: filed[0].grapheme?.char ?? '候' } });
+      expect(filed[3]).toMatchObject({ rank: 0, spelled: true, rare: { code: 'R+000B' }, grapheme: { char: '巖' } });
       // Multi-clue intersection (component + stroke count)
       expect((await suggest(newEnv, ask('氵 13畫', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
       // Scoped input method code, component role, and Wiktionary meaning

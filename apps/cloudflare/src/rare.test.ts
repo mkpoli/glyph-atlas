@@ -80,12 +80,14 @@ describe('Rare Character Compendium codes', () => {
       { id: 8222, ids: '⿱山敢', encoded: '𭗐', relations: [{ character: '巖', relationship: 'homograph' }, { character: '嵌', relationship: 'erroneous' }] },
       { id: 8223, ids: '⿱山敢', relations: [{ character: '巖', relationship: 'unifiable' }, { character: '嵌', relationship: 'similar' }] },
       { id: 8224, ids: '⿱山敢', encoded: 'U+2D5D0', relations: [{ character: '⿱山甘', relationship: 'variant' }, { character: 7, relationship: 'variant' }] },
+      { id: 8225, ids: '⿱山敢', encoded: '\uE000', relations: [{ character: '巖', relationship: 'unifiable' }, { character: '嵌', relationship: 'variant' }] },
       { id: 8222, ids: '⿱山敢' },
     ]);
     expect(await rareMatchRecords('⿱山敢')).toEqual([
       { code: 'R+201E', encoded: '𭗐', formOf: '嵌' },
       { code: 'R+201F', encoded: '巖' },
       { code: 'R+2020' },
+      { code: 'R+2021', encoded: '巖' },
     ]);
   });
 

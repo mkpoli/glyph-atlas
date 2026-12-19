@@ -519,7 +519,7 @@
           <details class="candidate-others"><summary>{t('search.others', { count: others.length })}</summary>{@render unheldCards()}</details>
         {:else}{@render unheldCards()}{/if}
       {:else if graphemes}
-        {#each visibleItems as item, index (item.form_row ? `form:${item.code_point}` : item.grapheme?.code_point ?? item.code_point)}
+        {#each visibleItems as item, index (item.form_row ? `form:${item.grapheme?.code_point}:${item.code_point}` : item.grapheme?.code_point ?? item.code_point)}
           {#if item.form_row}{@render formRow(item, index)}{:else}{@render graphemeRow(item, index)}{/if}
         {/each}
       {:else}

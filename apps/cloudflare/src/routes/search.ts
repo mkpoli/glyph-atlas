@@ -175,19 +175,33 @@ function leadSpelled(items: Json[], spelled: string[]): Json[] {
     ...items.filter(item => !leading.has(item.code_point))];
 }
 
-// The cards a Compendium record files under an encoded character, at rank 0: the character it is a written
-// form of (嵌), then the record's own form under it, the character it is encoded as (𭗐) or its description
-// otherwise, carrying the record's code. A record encoded with no such relation is that character, coded.
-async function filedRecord(env: Env, index: NameIndex, ids: string, record: RareMatch | undefined, ctx?: ExecutionContext) {
-  if (!record) return null;
-  const [head, own] = await Promise.all([record.formOf, record.encoded].map(char =>
-    char ? hydrateGrouped(env, index, [cp(char)], 0, ctx).then(cards => cards[0] ?? null) : Promise.resolve(null)));
-  if (!head && !own) return null;
-  const rare = { rare: { code: record.code } };
-  const form = { ...(own ?? describedCard(ids).data), ...rare, rank: 0, spelled: true };
-  if (!head) return { record, items: [form] };
-  const grapheme = head.grapheme ?? { code_point: head.code_point, char: head.char };
-  return { record, items: [{ ...head, rank: 0 }, { ...form, grapheme }] };
+// A character's card for filing under, at rank 0: its own, or the bare character when the reference has no
+// card for it, so a record is never left a grapheme of its own for want of one.
+async function headCard(env: Env, char: string, ctx?: ExecutionContext): Promise<Json> {
+  const code = cp(char);
+  const card = (await cardsOf(env, [code], new Map(), ctx).catch(() => new Map<string, Json>())).get(code);
+  return { ...(card ?? { code_point: code, char, name: null, occurrence_count: 0, grapheme: { code_point: code, char, character_count: 1 } }), rank: 0 };
+}
+
+// The cards the Compendium records that are an encoded character, or a written form of one, file under it,
+// at rank 0: the character a record is a written form of (嵌), then the record's own form in its grapheme,
+// the character it is encoded as (𭗐) or its description otherwise, carrying the record's code. A record
+// encoded with no such relation is that character, coded. Each character leads once.
+async function filedRecords(env: Env, ids: string, described: Json, records: RareMatch[], ctx?: ExecutionContext) {
+  const filed = records.filter(record => record.encoded || record.formOf);
+  const cards = new Map(await Promise.all([...new Set(filed.flatMap(record => [record.formOf, record.encoded]).filter((c): c is string => !!c))]
+    .map(async char => [char, await headCard(env, char, ctx)] as const)));
+  const items: Json[] = [];
+  const add = (item: Json, key: string) => { if (!items.some(found => `${found.grapheme?.code_point}|${found.code_point}` === key)) items.push(item); };
+  for (const record of filed) {
+    const own = record.encoded ? cards.get(record.encoded)! : described;
+    const form = { ...own, rare: { code: record.code }, rank: 0, spelled: true };
+    if (!record.formOf) { add(form, `${own.grapheme?.code_point}|${own.code_point}`); continue; }
+    const head = cards.get(record.formOf)!, grapheme = head.grapheme ?? { code_point: head.code_point, char: head.char };
+    add(head, `${grapheme.code_point}|${head.code_point}`);
+    add({ ...form, grapheme }, `${grapheme.code_point}|${own.code_point}`);
+  }
+  return { codes: new Set(filed.map(record => record.code)), items };
 }
 
 async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {
@@ -272,17 +286,17 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
     const built = [...new Set([...local.codes, ...remote.map(cp)])];
     const spelled = await spelledBy(env, single, built.slice(0, limit), ctx), leading = new Set(spelled);
     // A Compendium record that is an encoded character, or a written form of one, is no grapheme of its own.
-    const filed = await filedRecord(env, index, single, records.find(record => record.encoded || record.formOf), ctx);
-    const unfiled = records.filter(record => record.code !== filed?.record.code).map(record => record.code);
-    const taken = new Set(filed?.items.map(item => item.code_point));
-    const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(unfiled), rank: 0 };
+    const card = { ...describedCard(single).data, ...irgOf(set, single) };
+    const filed = await filedRecords(env, single, card, records, ctx);
+    const unfiled = records.filter(record => !filed.codes.has(record.code)).map(record => record.code);
+    const taken = new Set(filed.items.map(item => item.code_point));
+    // The described card stays while a record no character files stands behind it, or none files one.
+    const described = !filed.items.length || unfiled.length ? [{ ...card, ...rareOf(unfiled), rank: 0 }] : [];
     const matchedCodes = [...spelled, ...built.filter(code => !leading.has(code))].filter(code => !taken.has(code))
-      .slice(0, Math.max(0, limit - 1 - taken.size));
+      .slice(0, Math.max(0, limit - described.length - filed.items.length));
     const matched = leadSpelled(matchedCodes.length ? await hydrateGrouped(env, index, matchedCodes, 7, ctx) : [], spelled);
     const at = matched.findIndex(found => found.rank !== 0);
-    // The described card stays while a record no character files stands behind it, or none files one.
-    const described = !filed || unfiled.length ? [item] : [];
-    const items = [...(filed?.items ?? []), ...(at < 0 ? [...matched, ...described] : [...matched.slice(0, at), ...described, ...matched.slice(at)])];
+    const items = [...filed.items, ...(at < 0 ? [...matched, ...described] : [...matched.slice(0, at), ...described, ...matched.slice(at)])];
     return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
   // A CJK Extension J ideograph (Unicode 17.0) not yet in the reference table has its own card.

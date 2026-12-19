@@ -49,7 +49,11 @@ const FORM_OF = new Set(['variant', 'simplified', 'erroneous']);
  *  a character is that character), and the character it is a written form of, if it says so. */
 export type RareMatch = { code: string; encoded?: string; formOf?: string };
 
-const single = (value: unknown) => typeof value === 'string' && [...value.normalize('NFC')].length === 1 ? value.normalize('NFC') : undefined;
+// One character of Unicode's own: no private use (the atlas's drawn forms live there) and no description character.
+const single = (value: unknown) => {
+  const text = typeof value === 'string' ? value.normalize('NFC') : '';
+  return [...text].length === 1 && !/[\p{Co}\u2FF0-\u2FFF\u31EF]/u.test(text) ? text : undefined;
+};
 
 /** The Compendium records matching a description sequence, in the Compendium's order (up to `/api/match`'s
  *  server cap), or none when the text is not a valid description sequence or the Compendium does not answer. */
@@ -69,8 +73,10 @@ export async function rareMatchRecords(ids: string, signal: AbortSignal = AbortS
     if (found.has(code)) continue;
     const relations = Array.isArray(row.relations) ? row.relations : [];
     const named = (kinds: (kind: unknown) => boolean) => relations.map(r => kinds(r?.relationship) ? single(r?.character) : undefined).find(Boolean);
-    const encoded = single(row.encoded) ?? named(kind => kind === 'unifiable');
-    const formOf = named(kind => FORM_OF.has(String(kind)));
+    // A record unifiable with a character is that character, and files nowhere else.
+    const unified = single(row.encoded) ? undefined : named(kind => kind === 'unifiable');
+    const encoded = single(row.encoded) ?? unified;
+    const formOf = unified ? undefined : named(kind => FORM_OF.has(String(kind)));
     found.set(code, { code, ...(encoded ? { encoded } : {}), ...(formOf && formOf !== encoded ? { formOf } : {}) });
   }
   return [...found.values()];
