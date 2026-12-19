@@ -14,7 +14,6 @@ import { gunzipSync } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fromUrl } from 'han-compose/loader'
 import { Composer } from 'han-compose/compose'
-import { grassShape } from 'han-compose/variants'
 import { composerBase } from '../src/lib/composer/base.js'
 
 const SPLIT = '艹\u{E0102}'
