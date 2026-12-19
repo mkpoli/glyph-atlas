@@ -4,7 +4,7 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -385,6 +385,15 @@
                                 {#if edition.brief}
                                   <p class="edition-brief">{edition.brief}</p>
                                 {/if}
+                                {#if edition.note}
+                                  {@const note = parseCommunityNote(edition.note)}
+                                  {#if note.text}
+                                    <p class="edition-note">{note.text}</p>
+                                  {/if}
+                                  {#if note.links.length}
+                                    <p class="edition-note-links">{#each note.links as link}<a class="edition-link" href={link.href} rel="noopener" target="_blank" title={link.href}>{link.label}<span aria-hidden="true"> ↗</span></a>{/each}</p>
+                                  {/if}
+                                {/if}
                                 {#if volumesOpen}
                                   <div class="volume-list" aria-busy={volState?.status === 'loading'}>
                                     {#if volState?.status === 'loading'}
@@ -547,6 +556,9 @@
   .edition-iiif { display: inline-block; margin-inline-start: 6px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 600; line-height: 1.3; text-decoration: none; vertical-align: 1px; white-space: nowrap; }
   .edition-iiif:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); text-decoration: none; }
   .edition-brief { margin: 3px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .edition-note { margin: 3px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+  .edition-note-links { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
+  .edition-note-links .edition-link { margin-inline-start: 0; }
   .edition a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
   .edition a:hover { text-decoration-color: currentColor; }
   .holder { width: 22%; color: var(--muted); }
