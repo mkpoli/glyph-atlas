@@ -150,6 +150,9 @@ for (const card of cards) {
   atlasDb.query('INSERT INTO graphemes(id,text,head) VALUES(?,?,?)').run(ids.get(card.char)!, card.char, head === card.char ? null : ids.get(head)!);
 }
 atlasDb.query('UPDATE graphemes SET head=? WHERE id=?').run(ids.get('春')!, ids.get('\u{3D307}')!);
+// Graphemes the reference table lacks, one its own head and one a member of it.
+atlasDb.query('INSERT INTO graphemes(id,text,head) VALUES(?,?,?)').run(9000, '？', null);
+atlasDb.query('INSERT INTO graphemes(id,text,head) VALUES(?,?,?)').run(9001, '〆', 9000);
 for (const [query, code, rank] of aliases) if (!code.includes(' '))
   atlasDb.query('INSERT OR IGNORE INTO names(text,code_point,rank) VALUES(?,?,?)').run(query, parseInt(code.slice(2), 16), rank);
 for (const [a, b, count] of substitutions) atlasDb.query('INSERT INTO component_variants(a,b,count) VALUES(?,?,?)').run(a, b, count);
@@ -344,6 +347,17 @@ describe('a character search', () => {
     }
     const outside = await suggest(newEnv, ask('\u{33480}', 8), ctx);
     expect(outside.items).toEqual([]);
+  });
+
+  it('finds a grapheme the reference table lacks, like ？, and keeps its catalogue head', async () => {
+    const found = await suggest(newEnv, ask('？', 8), ctx);
+    expect(found.items).toHaveLength(1);
+    expect(found.items[0]).toMatchObject({ char: '？', code_point: 'U+FF1F', script: 'symbol', kind: 'symbol',
+      grapheme: { code_point: 'U+FF1F', char: '？', is_self: true }, rank: 0 });
+    const member = await suggest(newEnv, ask('〆', 8), ctx);
+    expect(member.items).toHaveLength(1);
+    expect(member.items[0]).toMatchObject({ char: '〆', code_point: 'U+3006',
+      grapheme: { code_point: 'U+FF1F', char: '？', is_self: false }, rank: 0 });
   });
 
   it('finds the character a Rare Character Compendium code names by its record description', async () => {

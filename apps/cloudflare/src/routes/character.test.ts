@@ -277,7 +277,7 @@ describe('a character page', () => {
 
   it('gives a grapheme the reference table lacks, like ？, its own card and gallery', async () => {
     expect((await get('/layers/characters/U+FF1F')).status).toBe(404);
-    db.exec(`INSERT INTO graphemes(id,text,head) VALUES(620,'？',NULL);
+    db.exec(`INSERT INTO graphemes(id,text,head) VALUES(620,'？',NULL),(621,'?',620);
       INSERT INTO tally(gen,kind,char,family,book,production,state,style,quiz,decade,n) VALUES
         (5,0,620,-1,1,-1,1,4,1,1700,3),(5,1,620,-1,1,-1,1,4,1,1700,2)`);
     try {
@@ -290,7 +290,13 @@ describe('a character page', () => {
       expect([own.status, own.body.total]).toEqual([200, 3]);
       const glyphs = await get('/layers/candidates?code_point=U%2BFF1F&scope=grapheme');
       expect([glyphs.status, glyphs.body.glyphs]).toEqual([200, 2]);
-    } finally { db.exec('DELETE FROM graphemes WHERE id=620; DELETE FROM tally WHERE char=620') }
+      // A member the catalogue files under another head keeps that family.
+      const member = await get('/layers/characters/U+003F');
+      expect([member.status, member.body.char, member.body.grapheme.code_point, member.body.grapheme.char, member.body.grapheme.is_self])
+        .toEqual([200, '?', 'U+FF1F', '？', false]);
+      const family = await get('/layers/occurrences?code_point=U%2B003F&expand=grapheme');
+      expect([family.status, family.body.total]).toEqual([200, 3]);
+    } finally { db.exec('DELETE FROM graphemes WHERE id IN (620,621); DELETE FROM tally WHERE char=620') }
   });
 
   it('lists the described forms and figures the family\'s crops are claimed to have, counted by them', async () => {

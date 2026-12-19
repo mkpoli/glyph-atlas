@@ -20,7 +20,7 @@ import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
 import { rareMatchRecords, rareMatches, rareOf, rareRecord, recordId, type RareMatch } from '../rare';
 import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
-import { describedCard, extJCard } from './character';
+import { describedCard, extJCard, literalCard } from './character';
 
 type Json = any;
 const cp = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
@@ -75,6 +75,11 @@ async function cardsOf(env: Env, codes: string[], held: Map<string, Json>, ctx?:
     const card = await characterObject(env, code, ctx);
     if (card) cards.set(code, card.data);
   }));
+  for (const code of wanted) {
+    if (cards.has(code) || !heads.has(code)) continue;
+    const char = textOf(code), head = heads.get(code)!;
+    cards.set(code, literalCard(char, head === code ? char : textOf(head)).data);
+  }
   return cards;
 }
 
@@ -245,6 +250,15 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   }
   const index = await nameIndex(env, ctx) ?? { occurrences: new Map<string, number>(), named: () => [] };
   const single = literal(term);
+
+  // A character the reference table and name index lack but the catalogue holds as a grapheme
+  // (？, ?, punctuation, a symbol) answers as its card. The arithmetic and component parsers treat
+  // punctuation as loose input, so this stands before them.
+  if ([...single].length === 1 && !index.occurrences.has(cp(single))) {
+    const code = cp(single);
+    const card = (await cardsOf(env, [code], new Map(), ctx).catch(() => new Map<string, Json>())).get(code);
+    if (card) return { query: asked, items: [{ ...card, rank: 0 }], total: 1, more: 0, status: 'ok', corpus: { ready: true } };
+  }
 
   // Arithmetic composition (`氵+青`, `日*月`, `[木+目]`, Korean History DB & CBETA) resolves to
   // matching encoded characters (via native component index + han-input) and the derived IDS card.

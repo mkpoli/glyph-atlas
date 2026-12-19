@@ -119,12 +119,20 @@ function literalScript(value: string): string {
   return 'unknown';
 }
 
-/** The card of a character the reference table lacks but the catalogue holds as a grapheme of its
- *  own — ？, ?, a punctuation mark or a symbol: it is its own grapheme, in the shape the table's
- *  cards have. */
-export function literalCard(value: string) {
+/** The card of a character the reference table lacks but the catalogue holds as a grapheme — ？, ?,
+ *  a punctuation mark or a symbol: its own grapheme, in the shape the table's cards have, or the
+ *  family's when the catalogue files it under another head. */
+export function literalCard(value: string, familyHead = value) {
   const category = categoryOf(value), script = literalScript(value);
-  return ownGraphemeCard(value, script, category === 'kanji' ? 'han' : category === 'other' ? script : category);
+  const card = ownGraphemeCard(value, script, category === 'kanji' ? 'han' : category === 'other' ? script : category);
+  if (!familyHead || familyHead === value) return card;
+  const headCategory = categoryOf(familyHead), headScript = literalScript(familyHead);
+  const head = ownGraphemeCard(familyHead, headScript, headCategory === 'kanji' ? 'han' : headCategory === 'other' ? headScript : headCategory).data;
+  const grapheme = { ...head.grapheme, is_self: false, character_count: 2,
+    members: [{ code_point: head.code_point, char: familyHead }, { code_point: card.data.code_point, char: value }] };
+  const data = { ...card.data, grapheme };
+  const detail = { ...card.detail, grapheme, characters: [data], visual_analysis: { ...card.detail.visual_analysis, family: grapheme.code_point } };
+  return { data, detail };
 }
 
 /** A grapheme with its drawn forms (docs/decisions/0014-drawn-forms.md) after its characters and before
@@ -166,8 +174,10 @@ const withCandidates = (card: { data: Json; detail: Json }, irg: { irg?: unknown
 export type Card = { data: Json; detail: Json; object: CharacterObject | null };
 /** The card of a character the table does not hold (a description sequence, an old Hangul syllable), with
  *  its row of `graphemes`, which its gallery reads; none before a crop is written with it. */
-function ownCard(text: string, card: { data: Json; detail: Json }, id: number | null): Card {
-  return { ...card, object: id === null ? null : { grapheme: id, ...card, variants: [], variant_families: {}, derived: [], substitutions: [], writes: [], writers: [], ids: { [text]: id } } };
+function ownCard(text: string, card: { data: Json; detail: Json }, id: number | null, head: { id: number; text: string } | null = null): Card {
+  if (id === null) return { ...card, object: null };
+  const ids = { ...(head && head.text !== text ? { [head.text]: head.id } : {}), [text]: id };
+  return { ...card, object: { grapheme: head?.id ?? id, ...card, variants: [], variant_families: {}, derived: [], substitutions: [], writes: [], writers: [], ids } };
 }
 // A visual group's code and each sample's crop, as the reference object holds them, by the names a page
 // reads: the group's key, and each sample's public id with the address of its image.
@@ -220,9 +230,13 @@ export async function characterCard(env: Env, value: string, tools: CharacterToo
   if (head) return drawnCard(text, head, await row());
   if (tools.jamoSyllable(text)) return ownCard(text, jamoCard(text), await row());
   // A grapheme the reference table lacks — a source's ？, punctuation or a symbol — has its own card
-  // while the catalogue holds it, so its crops have a page and a gallery.
-  const id = await row();
-  if (id !== null) return ownCard(text, literalCard(text), id);
+  // while the catalogue holds it, under the head the catalogue files it under.
+  const held = await env.ATLAS.prepare(`SELECT g.id,h.id AS head,h.text AS head_text FROM graphemes g
+    LEFT JOIN graphemes h ON h.id=g.head WHERE g.text=?`).bind(text).first<{ id: number; head: number | null; head_text: string | null }>();
+  if (held) {
+    const family = held.head !== null && held.head !== held.id && held.head_text ? held.head_text : text;
+    return ownCard(text, literalCard(text, family), held.id, family !== text && held.head !== null ? { id: held.head, text: family } : null);
+  }
   throw new Problem(404, 'Character not found.');
 }
 const gid = (card: Card, char: string): number | null => card.object && Object.hasOwn(card.object.ids, char) ? card.object.ids[char] : null;
