@@ -632,10 +632,26 @@ describe('a form filed under a structure', () => {
     await expect(say('鑫')).rejects.toThrow('422 No structure is known for 鑫.');
     await expect(say('峰峯')).rejects.toThrow('422 Name one character or description.');
     await expect(say('⿰山')).rejects.toThrow('422 Name one character or description.');
-    await expect(say('⿰山今')).rejects.toThrow('422 No structure is known for ⿰山今.');
+    await expect(say('〾⿰山夆')).rejects.toThrow('422 No structure is known for 〾⿰山夆.');
     await expect(say('岑')).rejects.toThrow('503 The structures are being loaded.');
     await expect(setStructure(env, { id: crypto.randomUUID(), char: '峰' }, 'fm:' + '0'.repeat(32), 'reader', tools))
       .rejects.toThrow('404 No such form.');
+  });
+
+  it('derives a structure for a new description from its IDS', async () => {
+    const { env, db, tools, form, say } = await forms();
+    expect(await say('⿰山今')).toEqual({ id: form, structures: [
+      { structure: await structureId('⿰山今', SOURCE.scheme, SOURCE.policy), label: '⿰山今', by: ['reader'] }], replaced: [] });
+    const file = (name: string) => setStructure(env, { id: crypto.randomUUID(), char: name, replace: true }, name, 'reader', tools);
+    expect((await file('⿱自大')).structures).toEqual([
+      { structure: await structureId('⿱自犬', SOURCE.scheme, SOURCE.policy), label: '⿱自犬', by: ['reader'] }]);
+    expect((await file('⿱⿰亻匕木')).structures).toEqual([
+      { structure: await structureId('⿱化木', SOURCE.scheme, SOURCE.policy), label: '⿱化木', by: ['reader'] }]);
+    // The new description gets its canonical structure, and the structure row is written.
+    expect((await file('⿰户今')).structures).toEqual([
+      { structure: await structureId('⿰戶今', SOURCE.scheme, SOURCE.policy), label: '⿰戶今', by: ['reader'] }]);
+    expect(db.query('SELECT label FROM structures WHERE id=?').get(await structureId('⿰戶今', SOURCE.scheme, SOURCE.policy)))
+      .toEqual({ label: '⿰戶今' });
   });
 
   it('names a structure a claim has named by its id', async () => {

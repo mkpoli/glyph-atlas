@@ -1,7 +1,7 @@
 import { t, withText } from './i18n.svelte.js'
 import { productionLabel } from '../components/ProductionBadge.svelte'
 import { CROP_STYLES } from './cropStyle.js'
-import { formNames, structureState } from './cropForms.js'
+import { builtAs, formNames, structureState } from './cropForms.js'
 import { isGraphemeUnknown, UNRESOLVED } from './identity.js'
 import { datingLine } from './dating.js'
 
@@ -49,7 +49,8 @@ export function cropDetails(item) {
   const names = formNames(item.form)
   const written = names.length && names.join(' / ') !== item.label ? withText('written.detail', 'form', { form: names.join(' / ') }) : null
   const unknown = isGraphemeUnknown(item) ? t('grapheme.unknown')
-    : !names.length && structureState(item) === UNRESOLVED ? t('form.structureUnknown') : null
+    : !names.length && structureState(item) === UNRESOLVED ? t('form.structureUnknown')
+    : !names.length && builtAs(item).some(value => value.structure) ? t('form.structureOnly') : null
   const style = CROP_STYLES.includes(item.style) ? t(`style.kind.${item.style}`) : null
   return [unknown, written, style, productionLabel(item), state, origin,
     [work, page].filter(Boolean).join(' · ') || null, datingLine(item), typeof item.source === 'string' ? item.holder : (item.source?.holder ?? item.holder)]

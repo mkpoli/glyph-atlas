@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from 'bun:test'
 import { categoryOf } from './category'
-import { FORM_TEXT_LONGEST, anchoredForm, compatibility, drawnForm, drawnFormsOf, formProblem, isForm, standsFor, isSequence, representationId, structureKey, typed, written, type Representation } from './representation'
+import { FORM_TEXT_LONGEST, anchoredForm, compatibility, drawnForm, formText, drawnFormsOf, formProblem, isForm, standsFor, isSequence, representationId, structureKey, typed, written, type Representation } from './representation'
 
 test('a character or a description is a form a reviewer may type', () => {
   for (const value of ['𮟃', '還', 'が', '葛\u{E0100}', '⿺辶𦊷', '⿰氵⿱冖月', '⿲木木木', '⿱⿰口口⿰口口', '〾⿰木？', '⿰木', '⿰⺡骨'])
@@ -165,5 +165,16 @@ describe('isForm', () => {
   })
   it('refuses what names no form', () => {
     for (const text of ['', 'ab', ' ', '\u{E000}', '\u{F00FF}', null, undefined]) expect(isForm(text)).toBe(false)
+  })
+})
+
+describe('formText', () => {
+  it('reads a compatibility ideograph in a description as the form is stored', () => {
+    // 艹 U+FA5E is MJ030293, 艹 U+8279 U+E0104: the split grass head of 䕃 U+4543 U+E0103.
+    expect(formText('⿱\uFA5E隂')).toBe('⿱艹\u{E0104}隂')
+    expect(formText('⿱\uFA5E隂')).not.toBe('⿱艹隂')
+    // 說 U+F96F has no registered figure and is its unified ideograph; kana still composes.
+    expect(formText('⿰\uF96F木')).toBe('⿰說木')
+    expect(formText('か\u3099')).toBe('が')
   })
 })

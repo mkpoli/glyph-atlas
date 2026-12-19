@@ -62,11 +62,11 @@ try {
   assert(crop && renamed.startsWith('2'), `no crop could be renamed to 所: ${renamed}`)
   await browser.goto(`${service.base}/en/crop/${encodeURIComponent(crop)}`, { waitFor: ready, timeout: 90000 })
   await browser.waitFor(`${chips}.length >= 10 && !!document.querySelector('dialog[open] .form-arrange')`, 30000)
-  const barStanding = () => browser.evaluate(`${groups}.map(g => [g.querySelector('.form-group-label')?.textContent.trim() ?? '', [...g.querySelectorAll('.script-text')].map(s => s.textContent)])`)
+  const barStanding = () => browser.evaluate(`${groups}.map(g => [g.querySelector('.form-group-label')?.textContent.trim() ?? '', [...g.querySelectorAll('.form-chip[data-form]')].map(chip => chip.dataset.form)])`)
   // Each tray with the forms that stand in it, a tray folded into another after that one.
   const standing = () => browser.evaluate(`${trays}.filter(tray => !tray.inert).map(tray => [tray.querySelector('h3 .handle')?.textContent.trim() ?? '', [...tray.querySelectorAll(':scope > .tray-forms .token > [data-form]')].filter(chip => !chip.closest('[inert]')).map(chip => chip.dataset.form)])`)
   const under = (label, form) => `${trays}.some(tray => !tray.inert && (tray.querySelector('h3 .handle')?.textContent.trim() ?? '') === ${JSON.stringify(label)} && [...tray.querySelectorAll(':scope > .tray-forms .token > [data-form="' + CSS.escape(${JSON.stringify(form)}) + '"]')].some(chip => !chip.closest('[inert]'))) && !${board}.querySelector('[aria-busy="true"]') && !${board}.querySelector('[inert] .token, .token[inert]')`
-  const barUnder = (caption, form) => `${groups}.some(g => g.querySelector('.form-group-label')?.textContent.trim() === ${JSON.stringify(caption)} && [...g.querySelectorAll('.script-text')].some(s => s.textContent === ${JSON.stringify(form)}))`
+  const barUnder = (caption, form) => `${groups}.some(g => g.querySelector('.form-group-label')?.textContent.trim() === ${JSON.stringify(caption)} && [...g.querySelectorAll('.form-chip[data-form]')].some(chip => chip.dataset.form === ${JSON.stringify(form)}))`
   const chip = form => `[...${board}.querySelectorAll('.token > [data-form="' + CSS.escape(${JSON.stringify(form)}) + '"]')].find(chip => !chip.closest('[inert]'))`
   const tray = label => `${trays}.find(tray => !tray.inert && (tray.querySelector('h3 .handle')?.textContent.trim() ?? '') === ${JSON.stringify(label)})`
   const handle = label => `${tray(label)}.querySelector('h3 .handle')`
@@ -210,10 +210,13 @@ try {
   assert(filed(own).length === 0, `the filing was not taken back: ${filed(own)}`)
   assert(JSON.stringify(await standing()) === JSON.stringify(before), 'the board does not return to what the descriptions give')
   await shut()
-  assert(JSON.stringify(await barStanding()) === JSON.stringify(bar), 'the bar does not return to what the descriptions give')
+  // The bar is read again once the board closes; it settles a moment later.
+  let returned = false
+  for (let tries = 0; tries < 50 && !returned; tries++) { returned = JSON.stringify(await barStanding()) === JSON.stringify(bar); if (!returned) await Bun.sleep(200) }
+  assert(returned, `the bar does not return to what the descriptions give: ${JSON.stringify([await barStanding(), bar])}`)
   console.log('PASS a form put back where its description puts it has its filing taken back')
 
-  // A description typed in the picker, chosen and not saved, is filed too: it has no 構形 until then.
+  // A description typed in the picker takes its 構形 from its IDS as soon as it is chosen.
   const typed = '⿰戸今'
   await browser.evaluate('document.querySelector("dialog[open] .form-add").click()')
   await browser.waitFor('!!document.querySelector("dialog[open] .form-compose")')
@@ -225,6 +228,7 @@ try {
   await browser.waitFor(`[...${chips}].some(c => c.classList.contains('chosen') && c.textContent.includes(${JSON.stringify(typed)}))`, 20000)
   await open()
   assert(await browser.evaluate(`!!${chip(typed)}`), 'a typed description is not on the board')
+  assert(await browser.evaluate(under('⿰戶今', typed)), 'a typed description is not placed under its IDS-derived 構形')
   await browser.evaluate(`${chip(typed)}.click()`)
   await browser.evaluate(`${tray(from)}.click()`)
   await browser.waitFor(under(from, typed), 20000)

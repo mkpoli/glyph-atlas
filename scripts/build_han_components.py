@@ -22,6 +22,9 @@ component variations (IWDS `iwds.xml`): the entry's number, its list, its level 
 shapes it names (戶 户 戸), each a character or a description, with ⬚ for any component, and the
 characters it lists as encoded apart all the same (丷八).
 
+`data/vocab/han-component-ucv-unified.tsv`, one row per entry that lists characters in which the
+variation is unified (UCV 186 東 柬: 欄 煉 練). A level 2 entry holds only in such characters.
+
 Downloads are cached under `cache/components/`. IDS.TXT is not versioned upstream, so its own `File Date`
 header and the file's digest go into the table header; `--refresh` fetches everything again.
 """
@@ -155,6 +158,17 @@ def ucv_rows(text: str) -> list[tuple[str, str, str, str, str]]:
     return rows
 
 
+def ucv_unified(text: str) -> list[tuple[str, str]]:
+    """(entry, characters) for every entry of the IWDS file whose `<unified>` lists characters, in its
+    order; the file's marks (`$`, `*`, `…`) are dropped."""
+    rows = []
+    for entry in ET.fromstring(text).iter("entry"):
+        chars = re.sub(r"[\s*$#…,]", "", entry.findtext("unified") or "")
+        if chars:
+            rows.append((entry.get("id", ""), chars))
+    return rows
+
+
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
 
@@ -242,6 +256,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     (args.out / "han-component-ucv.tsv").write_text(
         "\n".join(ucv_lines + ["\t".join(row) for row in variations]) + "\n", encoding="utf-8"
+    )
+    listed = ucv_unified(iwds_path.read_text(encoding="utf-8"))
+    unified_lines = header(
+        "Characters in which the IRG unifies a component variation",
+        ["iwds"],
+        [
+            f"#   iwds: {IWDS_URL} sha256:{IWDS_SHA256[:16]}",
+            "# chars: the characters the entry lists as unified, one after another.",
+            "# columns: entry, chars",
+            f"# rows: {len(listed)}",
+            "entry\tchars",
+        ],
+    )
+    (args.out / "han-component-ucv-unified.tsv").write_text(
+        "\n".join(unified_lines + ["\t".join(row) for row in listed]) + "\n", encoding="utf-8"
     )
     print(f"{len(rows)} ideographs, {len(forms)} component forms, {len(variations)} variations -> {args.out}")
     return 0

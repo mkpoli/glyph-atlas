@@ -1,19 +1,28 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0"]
+# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0", "freetype-py==2.5.1", "numpy==2.3.5", "scipy==1.16.3"]
 # ///
 """Build the IVD regional Sans font index and compact regional WOFF2 chunks.
 
 Maps every Unicode IVD variation sequence to the native Sans font that already
-implements its glyph, across Noto Sans CJK 2.004 (JP, SC, TC, HK, KR) and
-Plangothic P1/P2, using ids-input's CC0 IVD same-glyph relations:
+implements its glyph, across Noto Sans CJK 2.004 (JP, SC, TC, HK, KR), Dotum
+(KR) and Plangothic P1/P2, using ids-input's CC0 IVD same-glyph relations:
 
   1. jp-ivs        Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
   2. jp-ivs-alias  Same-glyph as an Adobe-Japan1 IVS already in Atlas Sans Figures
   3. jp-char       Same-glyph as an encoded character already in Atlas Sans (JP)
-  4. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
-  5. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
+  4. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
                    (extracted into small WOFF2 chunks under apps/review/static/fonts/ivd-sans/)
+  5. dotum         Same-glyph as the Korean character in Dotum, where Noto Sans CJK KR only
+                   repeats the Japanese glyph
+  6. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
+
+A route is skipped when its glyph looks like the plain character in Noto Sans CJK JP while no
+witness says the sequence does: Noto draws its alias 交 E0101 with the Japanese crossing, while
+GlyphWiki's Korean 交 E0104 crosses high. Dotum draws the Korean relation in step 5; when no route
+remains, the sequence is marked `x`, and the site draws it from the Serif figure. Two glyphs look
+alike when their difference at 192 px, eroded twice, leaves fewer than 5 pixels: a moved stroke end
+is gone, a stroke added, removed or joined is not.
 
 Outputs:
   - data/vocab/ivd-regional-fonts.tsv   Human-readable index of all native/regional Sans matches
@@ -30,14 +39,19 @@ from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.freetypePen import FreeTypePen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTCollection, TTFont
+from scipy.ndimage import binary_erosion
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_CACHE = Path('/home/mkpoli/projects/Philology/glyph-atlas/cache/fonts')
 IVD_DATA = Path('/home/mkpoli/projects/Philology/ids-input/data/open-data/ivd')
 NOTO_TTC = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+# Google Fonts' Dotum (OFL 1.1), github.com/google/fonts/ofl/dotum.
+DOTUM = 'Dotum-Regular.ttf'
+DOTUM_SHA256 = '12f749ac462e547e3f4073227bb3b2b4c116062fc7546fbdadaa04e5e9f88b12'
 OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
 OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
 
@@ -47,6 +61,7 @@ FIRST_VS = 0xE0100
 REGIONAL_CHUNK_BASES = 120
 REGION_NAMES = {'J': 'JP', 'G': 'SC', 'T': 'TC', 'H': 'HK', 'K': 'KR'}
 REGION_ORDER = ('G', 'T', 'H', 'K')
+RASTER, ALIKE_PIXELS = 192, 5
 
 
 def find_font(name: str) -> Path:
@@ -68,7 +83,7 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
 
 def build_regional_woff2(path: Path, ttc_faces: dict[str, TTFont], glyph_sets: dict[str, object],
                          entries: list[tuple[int, int, str, str]], copyright_text: str):
-    """Build one WOFF2 chunk mapping `(base, selector)` -> regional Noto Sans CJK glyph."""
+    """Build one WOFF2 chunk mapping `(base, selector)` -> regional Sans glyph."""
     order = ['.notdef']
     glyf = {'.notdef': TTGlyphPen(None).glyph()}
     advances = {'.notdef': UPEM}
@@ -107,7 +122,7 @@ def build_regional_woff2(path: Path, ttc_faces: dict[str, TTFont], glyph_sets: d
     builder.setupNameTable({
         'familyName': FAMILY,
         'styleName': 'Regular',
-        'copyright': f'Noto Sans CJK 2.004: {copyright_text.strip()} (SIL OFL 1.1).',
+        'copyright': copyright_text.strip(),
         'licenseDescription': 'This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).',
         'licenseInfoURL': 'https://openfontlicense.org',
     })
@@ -130,7 +145,17 @@ def main():
     faces = {'J': ttc.fonts[0], 'K': ttc.fonts[1], 'G': ttc.fonts[2], 'T': ttc.fonts[3], 'H': ttc.fonts[4]}
     cmaps = {r: f.getBestCmap() for r, f in faces.items()}
     glyph_sets = {r: f.getGlyphSet() for r, f in faces.items()}
-    copyright_text = faces['J']['name'].getDebugName(0) or ''
+    dotum_path = find_font(DOTUM)
+    assert hashlib.sha256(dotum_path.read_bytes()).hexdigest() == DOTUM_SHA256
+    faces['D'] = TTFont(str(dotum_path), lazy=True)
+    cmaps['D'] = faces['D'].getBestCmap()
+    glyph_sets['D'] = faces['D'].getGlyphSet()
+    dotum_cmap = cmaps['D']
+    dotum_copyright = faces['D']['name'].getDebugName(0) or ''
+    copyright_text = (
+        f"Noto Sans CJK 2.004: {faces['J']['name'].getDebugName(0) or ''} (SIL OFL 1.1).\n"
+        f'Dotum: {dotum_copyright} (SIL OFL 1.1).'
+    )
 
     jp_uvs: dict[tuple[int, int], str] = {}
     for table in faces['J']['cmap'].tables:
@@ -162,10 +187,36 @@ def main():
                 same_seq[seq].add((other, witness))
                 same_seq[other].add((seq, witness))
 
+    rasters: dict[tuple[str, str], object] = {}
+
+    def raster(region: str, gname: str):
+        if (region, gname) not in rasters:
+            pen = FreeTypePen(glyph_sets[region])
+            glyph_sets[region][gname].draw(pen)
+            scale = RASTER / UPEM
+            rasters[(region, gname)] = pen.array(width=RASTER, height=RASTER,
+                                                 transform=(scale, 0, 0, scale, 0, -DESCENT * scale)) > 0.5
+        return rasters[(region, gname)]
+
+    def looks_plain(seq: str, base: int, seen: frozenset = frozenset()) -> bool:
+        """Whether a witness says `seq` looks like its plain character as Japan draws it."""
+        if any(cp == base and reg in ('', 'J') for cp, reg, _ in same_reg[seq]):
+            return True
+        return any(other not in seen and looks_plain(other, base, seen | {seq}) for other, _ in same_seq[seq])
+
+    def blind(seq: str, base: int, region: str, gname: str) -> bool:
+        """Whether the glyph `gname` cannot show `seq`: it looks like the plain character, and the
+        witnesses place the sequence only on other glyphs."""
+        if base not in cmaps['J'] or not (same_reg[seq] or same_seq[seq]) or looks_plain(seq, base):
+            return False
+        apart = raster(region, gname) ^ raster('J', cmaps['J'][base])
+        return int(binary_erosion(apart, iterations=2).sum()) < ALIKE_PIXELS
+
     tsv_rows: list[tuple[str, str, str, str, str, str, str, str]] = []
     # Runtime lookup entries for non-direct sequences: block -> { "HEX:selIdx": [code, target, regions] }
     runtime_maps: dict[str, dict[str, list[str]]] = defaultdict(dict)
     regional_entries: list[tuple[int, int, str, str, str, str]] = []  # (base, sel, reg, glyph, regions_label, seq_key)
+    dotum_keys: set[tuple[int, int]] = set()
     stats = Counter()
 
     def region_label_for(seq: str, fallback: str) -> str:
@@ -185,8 +236,12 @@ def main():
             blk = f'{base >> 10:02x}'
             key = f'{base:X}:{sel_idx}'
 
+            hidden = False
+
             # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
-            if (base, sel) in jp_uvs:
+            if (base, sel) in jp_uvs and blind(seq, base, 'J', jp_uvs[(base, sel)]):
+                hidden = True
+            elif (base, sel) in jp_uvs:
                 stats['jp-ivs'] += 1
                 tsv_rows.append((seq, text, 'jp-ivs', 'noto-sans-cjk', region_label_for(seq, 'JP'), seq, jp_uvs[(base, sel)], 'noto'))
                 continue
@@ -195,7 +250,9 @@ def main():
             aj1_hits = []
             for other, witness in sorted(same_seq[seq]):
                 ob, os_ = (int(x, 16) for x in other.split())
-                if (ob, os_) in jp_uvs:
+                if (ob, os_) in jp_uvs and blind(seq, base, 'J', jp_uvs[(ob, os_)]):
+                    hidden = True
+                elif (ob, os_) in jp_uvs:
                     # Prefer same base, then lowest selector, then noto witness
                     aj1_hits.append((0 if ob == base else 1, 0 if witness == 'noto' else 1, ob, os_, other, jp_uvs[(ob, os_)], witness))
             if aj1_hits:
@@ -211,6 +268,8 @@ def main():
             # 3. Same-glyph encoded char in Noto Sans CJK JP (Atlas Sans)
             jp_hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, cmaps['J'][cp], w)
                        for cp, reg, w in same_reg[seq] if reg == 'J' and cp in cmaps['J']]
+            hidden = hidden or any(blind(seq, base, 'J', hit[3]) for hit in jp_hits)
+            jp_hits = [hit for hit in jp_hits if not blind(seq, base, 'J', hit[3])]
             if jp_hits:
                 jp_hits.sort()
                 _, _, cp, gname, witness = jp_hits[0]
@@ -225,6 +284,8 @@ def main():
             for pref in REGION_ORDER:
                 hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, pref, cmaps[pref][cp], w)
                         for cp, reg, w in same_reg[seq] if reg == pref and cp in cmaps[pref]]
+                hidden = hidden or any(blind(seq, base, pref, hit[4]) for hit in hits)
+                hits = [hit for hit in hits if not blind(seq, base, pref, hit[4])]
                 if hits:
                     hits.sort()
                     reg_hit = hits[0]
@@ -237,7 +298,28 @@ def main():
                 regional_entries.append((base, sel, reg, gname, rlabel, key))
                 continue
 
-            # 5. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
+            # 5. Same-glyph encoded char in Dotum (Korean Sans)
+            dotum_hits = []
+            for cp, reg, witness in same_reg[seq]:
+                if reg != 'K' or cp not in dotum_cmap:
+                    continue
+                noto_k = cmaps['K'].get(cp)
+                if noto_k is not None and not blind(seq, base, 'K', noto_k):
+                    continue
+                gname = dotum_cmap[cp]
+                if blind(seq, base, 'D', gname):
+                    continue
+                dotum_hits.append((0 if cp == base else 1, 0 if witness == 'noto' else 1, cp, gname, witness))
+            if dotum_hits:
+                dotum_hits.sort()
+                _, _, cp, gname, witness = dotum_hits[0]
+                stats['dotum'] += 1
+                tsv_rows.append((seq, text, 'dotum', 'dotum', region_label_for(seq, 'KR'), f'U+{cp:04X}(KR)', gname, witness))
+                regional_entries.append((base, sel, 'D', gname, 'Dotum', key))
+                dotum_keys.add((base, sel))
+                continue
+
+            # 6. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
             pg_hits = [(0 if cp == base else 1, cp, w)
                        for cp, _reg, w in same_reg[seq] if cp in plangothic and cp not in cmaps['J']]
             if pg_hits:
@@ -248,13 +330,18 @@ def main():
                 runtime_maps[blk][key] = ['p', chr(cp), 'Plangothic']
                 continue
 
+            if hidden:
+                stats['looks-plain'] += 1
+                tsv_rows.append((seq, text, 'looks-plain', '', region_label_for(seq, ''), '', '', ''))
+                runtime_maps[blk][key] = ['x', '', '']
+                continue
             stats['unmapped'] += 1
 
     # Write data/vocab/ivd-regional-fonts.tsv
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
     with OUT_TSV.open('w', encoding='utf-8') as out:
         out.write('# IVD variation sequences implemented by native or regional Sans fonts\n')
-        out.write('# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
+        out.write('# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
         out.write('sequence\ttext\ttier\tfont\tregion\ttarget\tglyph\twitness\n')
         for row in tsv_rows:
             out.write('\t'.join(row) + '\n')
@@ -278,9 +365,10 @@ def main():
         woff_path = OUT_DIR / f'{chunk_name}.woff2'
         build_regional_woff2(woff_path, faces, glyph_sets, woff_entries, copyright_text)
         chunk_files.append([chunk_name, bases[0], bases[-1]])
-        for b, _s, _reg, _gname, rlabel, key in chunk_items:
+        for b, s, _reg, _gname, rlabel, key in chunk_items:
             blk = f'{b >> 10:02x}'
-            runtime_maps[blk][key] = ['r', chunk_name, rlabel]
+            kind = 'd' if (b, s) in dotum_keys else 'r'
+            runtime_maps[blk][key] = [kind, chunk_name, rlabel]
 
     # Write block-sharded runtime JSON maps
     for blk, entries in sorted(runtime_maps.items()):
@@ -291,7 +379,7 @@ def main():
 
     # Write index.json
     (OUT_DIR / 'index.json').write_text(json.dumps({
-        'source': 'Noto Sans CJK 2.004 (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
+        'source': 'Noto Sans CJK 2.004 (SIL OFL 1.1) + Dotum (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
         'family': FAMILY,
         'files': chunk_files,
         'blocks': sorted(runtime_maps),

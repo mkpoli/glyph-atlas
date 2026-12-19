@@ -24,7 +24,8 @@
   import { searchTags } from '../lib/irgCandidates.js'
   import { t } from '../lib/i18n.svelte.js'
   import { dedupeGraphemeItems } from '../lib/identity.js'
-  import { compatibility } from '$worker/representation.ts'
+  import { compatibility, isSequence } from '$worker/representation.ts'
+  import { idsCharacter } from '$worker/category.ts'
 
   let {
     value = $bindable(''),
@@ -57,6 +58,9 @@
     runs = false,
     onerase = null,
     lead = null,
+    // A box that can file under a grapheme nobody has made yet gives `oncreate`: the list then ends in a
+    // button that makes the typed character or description one, where no row is it already.
+    oncreate = null,
   } = $props()
 
   const listId = `candidates-${Math.random().toString(36).slice(2, 9)}`
@@ -115,7 +119,29 @@
     return [...found.values()].map(({ grapheme, ...card }) => withMore(card, grapheme))
   })
   const carded = $derived(Boolean(groupOf))
-  const visibleItems = $derived(graphemes ? dedupeGraphemeItems(items) : items)
+  // One row per grapheme, by its head, and under it a row for each form the query found in it that is not
+  // the head (𭗐 under 𫶔); the members the service adds after those it found (rank 8) get none.
+  const graphemeRows = list => dedupeGraphemeItems(list).flatMap(row => {
+    const key = row.grapheme?.code_point ?? row.code_point, seen = new Set([row.grapheme?.char ?? row.char])
+    const forms = list.filter(item => (item.grapheme?.code_point ?? item.code_point) === key && item.rank !== 8 && !seen.has(item.char) && seen.add(item.char))
+    return [row, ...forms.map(form => ({ ...form, form_row: true }))]
+  })
+  const visibleItems = $derived(graphemes ? graphemeRows(items) : items)
+  const typedText = $derived(value.trim())
+  const pointsOf = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+  // One character of at most four code points or a well-formed description, as the service files a new
+  // grapheme, written as it is stored: a compatibility ideograph or an unnormalised sequence is the
+  // character it stands for (docs/decisions/0013-finer-forms.md).
+  const graphemeText = text => Boolean(text) && text === text.normalize('NFC') && !/[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) && !/^\p{M}/u.test(text)
+    && (isSequence(text) ? idsCharacter(text) : [...text].length <= 4 && [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1)
+  // Made already: a named or attested row that is the text or holds it as a form, or an encoded character
+  // the typed description spells (⿱山敢 is 𭗐). A description the service only composes has no name and
+  // no occurrence.
+  const creatable = $derived(Boolean(oncreate) && Boolean(answer) && !loading && graphemeText(typedText)
+    && !items.some(item => item.spelled || (item.name || item.occurrence_count > 0) && (item.char === typedText || item.grapheme?.char === typedText)))
+  // The button is the last option the arrows reach.
+  const optionCount = $derived(visibleItems.length + (creatable ? 1 : 0))
+  function create() { const text = typedText; open = false; oncreate(text) }
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
@@ -189,7 +215,10 @@
       const result = await suggest(asked, limit, searchSignal())
       // The answer only lands if it is still the query on screen.
       if (closed || current !== generation || value !== asked) return
+      // The highlighted row stays the same row when the new page adds rows above it.
+      const was = visibleItems[active], keyOf = item => item && `${item.form_row ? 'form:' : ''}${item.code_point}`
       answer = result; items = result?.items ?? []
+      if (was) active = Math.max(0, visibleItems.findIndex(item => keyOf(item) === keyOf(was)))
     } catch {
       if (!closed && current === generation) failed = true
     } finally {
@@ -219,7 +248,7 @@
     if (loading || index < 0) return
     const item = (carded ? items : visibleItems)[index]
     if (!item) return
-    const picked = graphemes && item.grapheme ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
+    const picked = graphemes && item.grapheme && !item.form_row ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
     value = picked.char
     open = false
     onselect(picked)
@@ -246,8 +275,8 @@
       // The first arrow opens a closed list, and the page must not scroll while it does.
       event.preventDefault()
       if (!open) { open = true; if (visibleItems.length && active < 0) active = 0; return }
-      if (!visibleItems.length) return
-      active = (active + (event.key === 'ArrowDown' ? 1 : visibleItems.length - 1)) % visibleItems.length
+      if (!optionCount) return
+      active = (active + (event.key === 'ArrowDown' ? 1 : optionCount - 1) + (active < 0 && event.key === 'ArrowUp' ? 1 : 0)) % optionCount
       return
     }
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -260,6 +289,7 @@
         return
       }
       if (loading) return
+      if (creatable && open && active === visibleItems.length) { event.preventDefault(); create(); return }
       if (row) { event.preventDefault(); choose() }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
@@ -425,6 +455,24 @@
   </button></div>
 {/snippet}
 
+{#snippet formRow(item, index)}
+  <div class="candidate-row candidate-form-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
+          bind:this={options[index]}
+          aria-selected={index === active} class:active={index === active}
+          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          title={[item.name, item.reason].filter(Boolean).join(' · ')}>
+    <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="md" />
+    <span class="candidate-body">
+      <span class="candidate-line">
+        <b class="candidate-char"><ScriptText {...labelParts(item.char)} titled={false} /></b>
+        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{item.code_point}{/if}</span>
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
+      </span>
+      <span class="candidate-counts">{rowCount(item)}</span>
+    </span>
+  </button></div>
+{/snippet}
+
 {#snippet unheldCards()}
   {#each unheld as group (group.key)}<div class="search-card"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>{/each}
 {/snippet}
@@ -471,8 +519,8 @@
           <details class="candidate-others"><summary>{t('search.others', { count: others.length })}</summary>{@render unheldCards()}</details>
         {:else}{@render unheldCards()}{/if}
       {:else if graphemes}
-        {#each visibleItems as item, index (item.grapheme?.code_point ?? item.code_point)}
-          {@render graphemeRow(item, index)}
+        {#each visibleItems as item, index (item.form_row ? `form:${item.grapheme?.code_point}:${item.code_point}` : item.grapheme?.code_point ?? item.code_point)}
+          {#if item.form_row}{@render formRow(item, index)}{:else}{@render graphemeRow(item, index)}{/if}
         {/each}
       {:else}
         {#each blocks as block (`${block.key}:${block.entries[0].index}`)}
@@ -497,6 +545,13 @@
       {:else if answer?.more > 0}
         <p class="candidate-status">{t('search.narrowQuery')}</p>
       {/if}
+      {#if creatable}
+        <button type="button" class="candidate-create" id={`${listId}-${visibleItems.length}`} role="option"
+          aria-selected={active === visibleItems.length} class:active={active === visibleItems.length}
+          onpointerenter={() => { active = visibleItems.length }} onclick={create}>
+          <span aria-hidden="true">+</span> {t('grapheme.create')} <ReferenceGlyph char={typedText} code_point={pointsOf(typedText)} size="sm" />
+        </button>
+      {/if}
       </div>
     </div>
   {/if}
@@ -518,5 +573,12 @@
   .candidate-others summary{cursor:pointer;padding:8px 6px;font-size:12px}
   .candidate-others .search-card{opacity:.8}
   .candidate-grapheme{margin:4px 6px;border:1px solid var(--line);border-radius:9px}
+  .candidate-form-row{margin-inline-start:30px;border-inline-start:2px solid var(--line)}
+  .candidate-form-row .candidate{min-height:40px;padding-block:6px}
+  .candidate-create{position:sticky;bottom:-4px;z-index:1;display:flex;align-items:center;gap:6px;width:calc(100% + 8px);margin:2px -4px -4px;
+    padding:10px 14px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--surface);
+    font-size:.85rem;color:var(--accent);cursor:pointer;text-align:start}
+  .candidate-create:hover,.candidate-create.active{background:var(--accent-light)}
+  .candidate-create:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .candidate-grapheme-head{margin:0;padding:6px 10px 2px;font-size:12px;color:var(--muted)}
 </style>

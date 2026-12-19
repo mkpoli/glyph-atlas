@@ -15,7 +15,10 @@ import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveC
 import { canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
-import { FORM_TEXT_LONGEST, anchoredForm, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
+import { structureId } from '../structureId';
+import { structureCanonMatches, structureOfDescription } from '../structureCanon';
+import { FORM_TEXT_LONGEST, anchoredForm, formText, isSequence, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
+export { structureId };
 
 type Json = Record<string, any>;
 export type ClaimTools = {
@@ -461,9 +464,9 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
 }
 
 // A form's `has_structure` claims: the 構形 the form is filed under (docs/decisions/0012-structure-layer.md).
-// A structure is named by a character that has it, or by a description the reference load read (a
-// form's own, when a reviewer typed one), since the Worker reads structures and derives none; one a
-// claim has already named is also named by its id.
+// A structure is named by a character that has it, or by a description the reference load read or the
+// Worker derives from its IDS (a form's own, when a reviewer typed one); one a claim has already
+// named is also named by its id.
 export const structuresQuery = () => `SELECT c.status,c.members,c.claims FROM current_claims c
   WHERE c.subject=? AND c.predicate='has_structure' AND c.scope=''`;
 export { structureLabelsQuery };
@@ -513,11 +516,6 @@ export async function claimedStructures(env: Env, names: string[]): Promise<Map<
 export const ownStructuresQuery = (owned: string) => `SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure'
   AND a.scope='' AND (a.asserted_by=? OR a.asserted_by IN ${owned})
   AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') ORDER BY a.rowid DESC`;
-/** The id `glyph_atlas.structures` gives a label under a scheme and a policy. */
-export async function structureId(label: string, scheme: string, policy: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`structure\n${label}\n${scheme}\n${policy}`));
-  return 'st:' + [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32);
-}
 const STRUCTURE_ID = /^st:[0-9a-f]{32}$/;
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const UNSTRUCTURED = /[〾㇯]/u;
@@ -563,7 +561,15 @@ async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: Exe
   const source = read ?? tools.fail(503, 'The structures are being loaded.');
   // A regional shape is a spelling of its character's structure.
   if (of !== null && !(described?.shapes ?? []).some(one => one.text === char)) tools.fail(422, `${char} is no shape of ${of}.`);
-  const structure: { id: string; label: string } = described?.structure ?? tools.fail(422, `No structure is known for ${char}.`);
+  let structure: { id: string; label: string } | null = described?.structure ?? null;
+  if (!structure && of === null) {
+    const key = structureKey(char);
+    // A description absent from the shards when the bundled tables are from another reference load
+    // names no structure yet; the next load brings both together.
+    if (isSequence(key) && !structureCanonMatches(source)) tools.fail(503, 'The structures are being loaded.');
+    structure = await structureOfDescription(key, source);
+  }
+  if (!structure) tools.fail(422, `No structure is known for ${char}.`);
   // A shard and a policy from two loads would name a row its id does not describe.
   if (await structureId(structure.label, source.scheme, source.policy) !== structure.id) tools.fail(503, 'The structures are being loaded.');
   if (input.head !== true) return { structure, source };
@@ -611,7 +617,7 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   if (!exists && !representation) tools.fail(404, 'No such form.');
   const at = new Date().toISOString();
   if (dissociate) {
-    const rawForm = representation?.value ?? named.trim().normalize('NFC');
+    const rawForm = representation?.value ?? formText(named.trim());
     const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
     const plan: Plan = { statements: [], keys: [] };
     for (const claim of mine) {
@@ -1139,7 +1145,7 @@ export type FormLink = { a: string; b: string; by: string };
 
 /** Reads equivalence links touching any of `forms` (by indexed `form_a` and `form_b` lookups). */
 export async function formLinksOf(env: Env, forms: string[]): Promise<FormLink[]> {
-  const unique = [...new Set(forms.map(f => (f ?? '').trim().normalize('NFC')).filter(Boolean))];
+  const unique = [...new Set(forms.map(f => formText((f ?? '').trim())).filter(Boolean))];
   if (!unique.length) return [];
   const jsonList = JSON.stringify(unique);
   const rows = (await env.ATLAS.prepare(
@@ -1187,7 +1193,7 @@ export async function boardFormsOf(env: Env, grapheme: string): Promise<string[]
 /** Adds or removes an extra form on a grapheme's 構形 board (`POST /atlas/structures/forms`). */
 export async function setStructureBoardForm(env: Env, input: Json, actor: string, tools: ClaimTools) {
   const grapheme = typeof input.grapheme === 'string' ? input.grapheme.trim().normalize('NFC') : '';
-  const form = typeof input.form === 'string' ? input.form.trim().normalize('NFC') : '';
+  const form = typeof input.form === 'string' ? formText(input.form.trim()) : '';
   if (!grapheme || [...grapheme].length > 16) tools.fail(422, 'Name a grapheme.');
   if (!form || [...form].length > 64) tools.fail(422, 'Name a form.');
   const remove = Boolean(input.remove);
@@ -1234,7 +1240,7 @@ function parseSnapshot(raw: unknown, fail: ClaimTools['fail']): StructureSnapsho
     for (const item of obj.placements) {
       if (!item || typeof item !== 'object') continue;
       const p = item as Record<string, unknown>;
-      const form = typeof p.form === 'string' ? p.form.trim().normalize('NFC') : '';
+      const form = typeof p.form === 'string' ? formText(p.form.trim()) : '';
       if (!form || [...form].length > 64) continue;
       const structure = typeof p.structure === 'string' && STRUCTURE_ID_RE.test(p.structure) ? p.structure : null;
       const label = typeof p.label === 'string' ? p.label.trim().normalize('NFC').slice(0, 64) : undefined;
@@ -1282,7 +1288,7 @@ function parseSnapshot(raw: unknown, fail: ClaimTools['fail']): StructureSnapsho
     const seen = new Set<string>();
     for (const item of obj.added) {
       if (typeof item !== 'string' || added.length >= 64) continue;
-      const form = item.trim().normalize('NFC');
+      const form = formText(item.trim());
       if (form && [...form].length <= 64 && !seen.has(form)) { seen.add(form); added.push(form); }
     }
   }

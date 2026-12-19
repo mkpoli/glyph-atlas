@@ -98,7 +98,7 @@
       figInfo = found
       figLoading = false
       replace()
-      if (!found.sansFont && found.ids) {
+      if (!found.sansFont && !found.sansHidden && found.ids) {
         const cached = cachedFigureSansDrawing(found.ids)
         if (cached) { figSansDrawing = cached; replace(); return }
         resolveFigureSansDrawing(found.ids).then(url => {

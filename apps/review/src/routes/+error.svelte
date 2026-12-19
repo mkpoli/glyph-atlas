@@ -22,7 +22,7 @@
   const offered = $derived(status === 404 ? suggestion(path, kind) : null)
   const code = $derived(codeCells(status))
   const title = $derived(t(`error.${kind}.title`))
-  const retry = $derived(kind === 'server' || kind === 'offline')
+  const retry = $derived(kind === 'server' || kind === 'offline' || kind === 'load')
   const stamp = $derived(formatErrorStamp({ status, error: page.error, build: buildVersion }))
 
   // The crops dealt into the lit cells, by slot: `{ crop, key, dx, dy, r, delay, swap }`.

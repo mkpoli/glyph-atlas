@@ -791,7 +791,7 @@
   const trayAt = (x, y) => aim(document.elementsFromPoint(x, y).find(element => !grip.node.contains(element)))
   function idsTargetAt(x, y) {
     if (!held || !isDescription(held)) return null
-    const hit = document.elementsFromPoint(x, y).find(element => !grip.node.contains(element) && element.closest?.('[data-form]'))
+    const hit = document.elementsFromPoint(x, y).find(element => !grip.node.contains(element) && board?.contains(element) && element.closest?.('[data-form]'))
     const formEl = hit?.closest?.('[data-form]')
     const target = formEl?.dataset?.form
     if (!target || target === held || !isDescription(target) || areLinked(held, target)) return null
