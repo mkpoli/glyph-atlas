@@ -995,7 +995,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const excludeCategory = excludeGroup ? code('category', excludeGroup) : null;
   const wantedState = stateParam === 'attention' || stateParam === 'all' || stateParam === 'skipped' || stateParam === 'open' ? null : code('state', stateParam) ?? -2;
   // `open` lists the crops no one has reviewed yet: pending or seen, never checked, flagged or hard to read.
-  const open = stateParam === 'open' ? new Set(['pending', 'seen'].map(name => code('state', name)).filter((c): c is number => c !== undefined && c !== null)) : null;
+  const openStates = stateParam === 'open' ? new Set(['pending', 'seen'].map(name => code('state', name)).filter((c): c is number => c !== undefined && c !== null)) : null;
 
   // A reviewer's own recent skips are theirs: those crops count as `skipped`, and a round leaves them out.
   const own = review && reviewer
@@ -1020,7 +1020,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
   // The listing.
-  const filter: Filter = { chars: named, book, books, category, excludeCategory, styles, state: wantedState, states: open, withheld, productions, named: review };
+  const filter: Filter = { chars: named, book, books, category, excludeCategory, styles, state: wantedState, states: openStates, withheld, productions, named: review };
   const listedCount = (f: Filter) => cells.reduce((n, c) => n + (matches(f, c) ? c.n : 0), 0);
   // A page reads past the crops it leaves out, so a round's are those of its own characters.
   const inRound = members && new Set(members.ids);
@@ -1130,7 +1130,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
           ctx.waitUntil(caches.default.put(styleKey, Response.json(grouped, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })).catch(() => {}));
         }
         bookCorpusStyles = grouped;
-        glyphTotal += (filterStyles(filter) ?? STYLE_NAMES).reduce((sum, name) => sum + grouped.styles[name] - (open ? grouped.reviewed[name] : 0), 0);
+        glyphTotal += (filterStyles(filter) ?? STYLE_NAMES).reduce((sum, name) => sum + grouped.styles[name] - (openStates ? grouped.reviewed[name] : 0), 0);
       } else {
         bookCorpusStyles = null;
         glyphTotal += await glyphsOf(env, filter, inBook!, version);
@@ -1184,7 +1184,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // with a script or a state chosen the count is not known.
   let withheldCount: number | null = null;
   if (!review && !withheld && !rawGroup && (stateParam === 'all' || stateParam === 'open')) {
-    const withheldFilter: Filter = { chars: named, book, books, category: null, styles, state: null, withheld: true, productions, named: false };
+    const withheldFilter: Filter = { chars: named, book, books, category: null, styles, state: null, states: openStates, withheld: true, productions, named: false };
     let hidden = 0;
     for (const c of cells) if (c.quiz !== 1 && matches(withheldFilter, c)) hidden += c.n;
     withheldCount = hidden;
@@ -1216,7 +1216,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   }
   // Listing the open crops alone, the reviewed ones it leaves out, counted over the whole listing.
   let reviewedCount: number | null = null;
-  if (open) {
+  if (openStates) {
     const all: Filter = { ...filter, states: null };
     reviewedCount = 0;
     for (const c of cells) if (REVIEWED_STATES.has(stateOf.get(c.state) ?? '') && matches(all, c)) reviewedCount += c.n;
@@ -1247,7 +1247,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
     query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     categories: withCategories ? categories : [], documents: withDocuments ? facets.documents : [],
-    reported_count: reportedCount, withheld_count: withheldCount, ...(open ? { reviewed_count: reviewedCount } : {}), style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, styles_flagged: styleFlaggedCounts, items };
+    reported_count: reportedCount, withheld_count: withheldCount, ...(openStates ? { reviewed_count: reviewedCount } : {}), style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, styles_flagged: styleFlaggedCounts, items };
   if (listingKey && whole) ctx.waitUntil(caches.default.put(listingKey, Response.json(body, { headers: { 'cache-control': `public, max-age=${KEPT_SECONDS}` } })));
   return body;
 }

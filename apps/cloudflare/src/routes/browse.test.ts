@@ -625,6 +625,17 @@ describe('the browse page', () => {
     expect(seen.length).toBe(18);
   });
 
+  it('list the crops still to review alone, a work’s reviewed corpus glyphs left out of its total and counted apart', async () => {
+    // One corpus glyph of the work is checked (state 3).
+    const { env } = await setup(db => db.exec(`UPDATE crops SET state=3 WHERE id=(SELECT min(id) FROM crops WHERE kind=1 AND book=3)`));
+    for (const path of ['/atlas?seed=5&document=codh:c', '/atlas?order=code&document=codh:c', '/atlas?seed=5&document=hk:b,codh:c']) {
+      const open = await get(env, `${path}&state=open&limit=96`), whole = await get(env, `${path}&state=all&limit=96`);
+      const reviewed = whole.items.filter((item: any) => ['checked', 'flagged', 'hard'].includes(item.state)).length;
+      expect(reviewed).toBeGreaterThan(0);
+      expect([path, open.items.length, open.reviewed_count, open.total]).toEqual([path, whole.items.length - reviewed, reviewed, whole.total - reviewed]);
+    }
+  });
+
   it('page through the crops character by character in code-point order, whatever the page size', async () => {
     const { env, db } = await setup();
     const labels = async (path: string, limit: number) => {
