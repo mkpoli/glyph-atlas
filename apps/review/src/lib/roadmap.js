@@ -1243,6 +1243,13 @@ export const STAGES = [
       { edition: '南宋初期刊宋元遞修九行本（五冊，索書號201.2396 01509）', holder: NCL, href: commons('NCL-01509 北齊書.pdf'), volumes: '5冊', pageCount: 249, brief: '九行本。', status: 'planned' }] },
     { title: '梁書', by: '姚思廉', volumes: '56卷', desc: '唐姚思廉撰紀傳體正史，記南朝梁一代史事。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '宋刻宋元明遞修本（中華再造善本影印，ZHSY000099）', holder: '上海圖書館', href: commons('ZHSY000099 梁書五十六卷 (唐)姚思廉 撰 宋刻宋元明遞修本.pdf'), volumes: '10冊', pageCount: 1005, credit: '千千结', status: 'planned' }] },
+    { title: '陳書', by: '姚思廉', volumes: '36卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '唐姚思廉撰，三十六卷，紀傳體斷代史，二十四史之一，記南朝陳一朝。', editions: [
+      { edition: '宋蜀大字本（南宋前期刊宋元修，三十六卷，十六冊）', holder: '静嘉堂文庫', href: commons('SBL030 陳書.pdf'), volumes: '16冊', pageCount: 594, brief: '宋、元遞修。', status: 'planned' },
+      { edition: '宋刻宋元遞修本（三十六卷，十冊，中華再造善本影印，ZHSY000100）', holder: NLC, href: commons('ZHSY000100 陳書三十六卷 (唐)姚思廉 撰 宋刻宋元遞修本.pdf'), volumes: '10冊', pageCount: 588, status: 'planned' }] },
+    { title: '周書', by: '令狐德棻等', volumes: '50卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '唐令狐德棻等奉敕撰，五十卷，紀傳體斷代史，二十四史之一，記西魏、北周一朝。', editions: [
+      { edition: '宋蜀大字本（南宋前期刊宋元明遞修，五十卷，十冊）', holder: '静嘉堂文庫', href: commons('SBL033 周書.pdf'), volumes: '10冊', pageCount: 904, brief: '宋、元、明初至明嘉靖8–10年遞修。', status: 'planned' },
+      { edition: '宋刻宋元明遞修本（五十卷，二十四冊，中華再造善本影印，ZHSY000103）', holder: '北京大學圖書館', href: commons('ZHSY000103 周書五十卷 (唐)令狐德棻 撰 宋刻宋元明遞修本.pdf'), volumes: '24冊', pageCount: 984, status: 'planned' },
+      { edition: '元明遞修本（五十卷，四冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0006486 周書五十卷 唐令狐德棻等撰 宋南宋元明遞修本.pdf'), volumes: '4冊', pageCount: 344, status: 'planned' }] },
     { title: '隋書', by: '魏徵等', volumes: '85卷', desc: '唐魏徵等奉敕撰紀傳體正史，記隋代史事；志三十卷原為《五代史志》。', sources: ['#2801 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '元大德饒州路儒學刊元明遞修本（二十冊）', holder: '静嘉堂文庫', href: commons('SBL167 隋書.pdf'), volumes: '20冊', pageCount: 1760, credit: '千千结', brief: '元、明正德十年、嘉靖八年及十年遞修。', status: 'planned' }] },
     { title: '南史', by: '李延壽', volumes: '80卷', desc: '唐李延壽撰紀傳體正史，記南朝宋、齊、梁、陳四代史事。', sources: ['#2799 (千千结, 2026-12-19)'], credit: '千千结', editions: [
