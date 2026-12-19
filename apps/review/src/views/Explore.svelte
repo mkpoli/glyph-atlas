@@ -1133,10 +1133,11 @@
     catalogueRequest?.abort()
     if (picked || expand !== 'none' || structure || form) { picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0 }
     corpusAfter = null; localAfter = null; localAnswered = false
-    // A direct character search answers its own question, so it drops the grapheme, type and work filters
-    // rather than intersecting with them: with シ selected, searching ア used to answer nothing and
-    // say there was no such occurrence, when the filter was what excluded it.
-    if (value) { unknown = ''; grapheme = ''; filter = 'all'; applyWork('') }
+    // A direct character search answers its own question, so it drops the grapheme, unknown and script
+    // filters rather than intersecting with them: with シ selected, searching ア used to answer nothing
+    // and say there was no such occurrence, when the filter was what excluded it. A work stays, so a
+    // search under it lists the character's crops within that work.
+    if (value) { unknown = ''; grapheme = ''; filter = 'all' }
     clearTimeout(searchTimer)
     // Readings such as トモ ask the candidate index first. Scanning the crop catalogue for every
     // intermediate spelling only competes with the list the reader is trying to choose from.
@@ -1153,7 +1154,10 @@
     const term = value.trim()
     const explicitCode = keyText(term)
     const written = explicitCode ?? term
-    if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+    if (hasCharacterPage(written)) {
+      if (work) query = written
+      else return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+    }
     load()
   }
   function clearQuery() {
@@ -1161,6 +1165,26 @@
     clearTimeout(searchTimer); pickId += 1
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
+  }
+  /** Choosing a candidate while a work is selected narrows that work's listing, keeping its crops on
+   *  show instead of leaving for the character's gallery across every work. */
+  function searchInWork(item) {
+    choosing = false
+    clearTimeout(searchTimer)
+    query = item.char ?? ''; grapheme = ''; unknown = ''; filter = 'all'
+    load()
+  }
+  /** A work narrows the collection's listing. Leaving a character's gallery for it keeps the query that
+   *  opened the gallery, so that character is listed within the chosen work. */
+  function chooseWork(value) {
+    if (unknown) unknown = ''
+    applyWork(value)
+    if (!picked) { load(); return }
+    clearTimeout(searchTimer); pickId += 1
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
+    corpusAfter = null; localAfter = null; localAnswered = false
+    load()
   }
   /** The next page of corpus leads, kept on its own offset: it is paged by another service. */
   async function moreCorpus() {
@@ -2374,13 +2398,13 @@
     <!-- What to look through: a character, a work, a fresh deal, and the script. A row too narrow for
          them all puts the scripts on a line of their own. -->
     <div class="toolbar-query">
-      <CharacterSearch bind:value={query} oninput={seek} onselect={item => pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
+      <CharacterSearch bind:value={query} oninput={seek} onselect={item => work ? searchInWork(item) : pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
                        onform={form => pick({ code_point: codesOf(form), char: form })}
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={value => { if (unknown) unknown = ''; applyWork(value); if (picked || query) clearQuery(); else load() }} />
+      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={chooseWork} />
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
         <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
