@@ -47,7 +47,7 @@
   import { styleCrops, styleOf, unstyleCrops } from '../lib/cropStyle.js'
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
-  import { confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
+  import { blankBatches, blankBody, blankPlan, confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
   import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../lib/selection.js'
   import { dragSelect } from '../lib/dragSelect.js'
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
@@ -1629,6 +1629,45 @@
     if (stale.length) await refresh(stale)
     if (bulkStyle && outcome.saved.size && !bulkError) await styleBulk(Object.values(now), bulkStyle, bulkDone)
   }
+  // "Not a character": every selected crop marked as no character, through the same line corrections as
+  // "Looks right". Crops it could not mark are reported by reason; a pair or trigram is never sent.
+  async function blankSelected() {
+    if (bulkBusy || !selected.size || runsChosen.length) return
+    const chosen = display.filter(item => selected.has(item.id) && selectable(item))
+    const plan = blankPlan(chosen)
+    bulkBusy = true; bulkError = ''; bulkReport = []
+    let answered = [], kept = []
+    try {
+      ({ answered, kept } = await sendBatches(blankBatches(plan.crops, ROUND_MAX), batch => request('/atlas/corrections', blankBody(batch))))
+    } catch (e) {
+      answered = e.answered ?? []; kept = e.kept ?? []
+      bulkError = failure(e)
+    } finally {
+      bulkBusy = false
+    }
+    if (kept.length && !bulkError) bulkError = t('client.pausedKept')
+    // Every crop marked is reported (flagged) by the site, which is what was asked; only the rest are reported here.
+    const outcome = confirmationOutcome(answered), before = {}, after = {}, now = {}
+    for (const item of chosen) {
+      const saved = outcome.saved.get(item.id)
+      if (!saved) continue
+      before[item.id] = item
+      const next = now[item.id] = { ...item, state: saved.state, revision: saved.revision }
+      after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
+    }
+    bulkReport = formatReport([...plan.report, ...outcome.report.filter(entry => entry.reason !== 'flagged')], chosen)
+    if (outcome.saved.size) {
+      patch(after, now)
+      bulkDone = { kind: 'blank', batches: answered.map(({ item }) => item.id), count: outcome.saved.size, before }
+      runsChanged()
+      readGroupStats()
+    }
+    const handled = new Set([...answered.map(({ item }) => item), ...kept].flatMap(batch => batch.crops).map(item => item.id)
+      .concat(plan.report.map(entry => entry.id)))
+    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    const stale = outcome.report.filter(entry => entry.reason !== 'flagged').map(entry => entry.id)
+    if (stale.length) await refresh(stale)
+  }
   // A form written as an IDS or figure is claimed on each selected crop; when `confirm` is true, each
   // unreviewed crop is also confirmed as its own character, matching single-crop review and Quick Review.
   const withForms = marked => Object.fromEntries(marked.flatMap(({ crop }) => { const tile = tileById(crop.id); return tile ? [[crop.id, { ...tile, form: crop.form }]] : [] }))
@@ -2389,7 +2428,7 @@
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
   {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>

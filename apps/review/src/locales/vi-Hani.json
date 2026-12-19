@@ -226,6 +226,8 @@
   "bulk.applyBothConfirm": "打唒羅{char} · {style}吧確認",
   "bulk.applyConfirm": "打唒羅{char}吧確認",
   "bulk.applyStyle": "撻矯𡨸羅{style}",
+  "bulk.blank.about": "打唒曾塳割㐌𫾗羅空沛𡨸：紙𤽸，𤵖𪷪或擾",
+  "bulk.blanked.other": "㐌打唒{count}塳割羅空沛𡨸",
   "bulk.changed": "𣎏塳割㐌台對𢖕欺張載。唉載吏耒試吏。",
   "bulk.character.label": "𡨸檊朱各塳割㐌𫾗",
   "bulk.character.placeholder": "尋𡨸…",

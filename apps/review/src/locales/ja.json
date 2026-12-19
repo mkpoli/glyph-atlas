@@ -233,6 +233,8 @@
   "bulk.applyBothConfirm": "{char}・{style}にして確認",
   "bulk.applyConfirm": "{char}にして確認",
   "bulk.applyStyle": "{style}にする",
+  "bulk.blank.about": "選択した各切り出しを文字ではないとする（白紙、汚れ、ノイズなど）",
+  "bulk.blanked.other": "{count}件を文字ではないとしました",
   "bulk.changed": "読み込み後に変更された切り出しがあります。再読み込みしてやり直してください。",
   "bulk.character.label": "選択した切り出しに与える文字",
   "bulk.character.placeholder": "文字を検索…",

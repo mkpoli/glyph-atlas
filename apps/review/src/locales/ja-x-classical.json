@@ -225,6 +225,8 @@
   "bulk.applyBothConfirm": "{char}・{style}トシテ定ム",
   "bulk.applyConfirm": "{char}トシテ定ム",
   "bulk.applyStyle": "{style}トス",
+  "bulk.blank.about": "選ビタル截片ヲ各々字ニ非ズト定ム：白紙・汚點又ハ雜音",
+  "bulk.blanked.other": "{count}件ノ截片ヲ字ニ非ズト定メタリ",
   "bulk.changed": "讀込ミノ後ニ改メラレタル截片アリ。讀ミ直シテ再ビ試ミヨ。",
   "bulk.character.label": "選ビタルモノニ與フル字",
   "bulk.character.placeholder": "字ヲ尋ヌ…",

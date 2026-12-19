@@ -233,6 +233,8 @@
   "bulk.applyBothConfirm": "{char} · {style}(으)로 표시 및 확인",
   "bulk.applyConfirm": "{char}(으)로 표시 및 확인",
   "bulk.applyStyle": "{style}(으)로 지정",
+  "bulk.blank.about": "선택한 각 크롭을 글자 아님으로 표시: 빈 종이, 얼룩 또는 노이즈",
+  "bulk.blanked.other": "{count}개를 글자 아님으로 표시했습니다",
   "bulk.changed": "불러온 뒤 바뀐 크롭이 있습니다. 새로 고친 뒤 다시 해 보세요.",
   "bulk.character.label": "선택한 크롭에 줄 글자",
   "bulk.character.placeholder": "글자 찾기…",
