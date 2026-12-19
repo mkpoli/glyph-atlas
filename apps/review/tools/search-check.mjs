@@ -161,6 +161,21 @@ try {
   assert(ne > 0, `the fixture has ordinary い records; the count said ${ne}`)
   await browser.screenshot('/tmp/atlas-search-character.png')
 
+  // A phone gives the box a row of its own: sharing one with the work and the deal left its input
+  // too narrow to type in, especially sideways.
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await browser.setViewport(width, height)
+    await Bun.sleep(200)
+    const fit = await browser.evaluate(`(() => {
+      const box = document.querySelector('.collection-toolbar .character-search').getBoundingClientRect()
+      const input = document.querySelector('.collection-toolbar .find input').getBoundingClientRect()
+      return { sw: document.documentElement.scrollWidth, input: input.width, left: box.left, right: box.right }
+    })()`)
+    assert(fit.sw <= width && fit.left >= 0 && fit.right <= width,
+      `the phone search leaves the viewport at ${width}px: ${JSON.stringify(fit)}`)
+    assert(fit.input >= 220, `the phone search input is ${fit.input}px wide at ${width}px`)
+  }
+
   assert(errors.length === 0, `page errors: ${errors.join('; ')}`)
   console.log('search: the box finds 𪜈 by character and by U+2A708, clears the character filter, says zero plainly')
 } finally {
