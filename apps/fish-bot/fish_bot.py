@@ -5547,7 +5547,7 @@ class DeepSeek(Model):
         """Fallback chat turn using DeepSeek when Gemini is unavailable, with all free non-Gemini tools."""
         stickers = tuple(stickers)
         if lookup is not None:
-            # 珍字集覽 writes name the model that wrote them, which is DeepSeek while Gemini is down.
+            # 珍字集覽 writes name the model that answers this turn.
             lookup.model_label = _clean_agent_label(_agent_model_name(self.model))
         images = list(images)
         replied_thread = tuple(replied_thread)
@@ -5915,7 +5915,7 @@ class Gemini(Model):
         and about a minute before it answers; `on_step` runs before each lookup."""
         stickers = tuple(stickers)
         if lookup is not None:
-            # 珍字集覽 writes name the model that wrote them, which is DeepSeek while Gemini is down.
+            # 珍字集覽 writes name the model that answers this turn.
             lookup.model_label = _clean_agent_label(_agent_model_name(self.model))
         images = list(images)
         replied_thread = tuple(replied_thread)
