@@ -29,9 +29,10 @@ export async function load({ fetch, params, url }) {
   const withheldShown = display.withheld === 'show'
   const listedState = display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
+  // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)
   const written = explicitCode ?? q
-  const point = hasCharacterPage(written) ? pointOf(written) : null
+  const point = !work && hasCharacterPage(written) ? pointOf(written) : null
   if (point) {
     const target = explicitCode
       ? characterAddress(point, { style, ...display })
