@@ -376,3 +376,55 @@ def test_halves_whose_boxes_stand_out_of_order_are_one_mark(marks, monkeypatch):
     assert sorted(db.execute("SELECT first, size, graphemes FROM unit_ngrams WHERE first LIKE 'ex:k%'")) == [
         ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k2", 2, "〱く")]
     assert db.execute("SELECT id FROM runless").fetchall() == [("ex:k1",)]
+
+
+def written_line(tmp_path, monkeypatch, text, charless=()):
+    """A site holding one line of collected crops `text` with the runs an export wrote, a half two members; the
+    crops at `charless` have no character, as a glyph the aligner rejected stands by its label."""
+    monkeypatch.setenv("ATLAS3_DIR", str(tmp_path))
+    rows = []
+    for i, c in enumerate(text):
+        row = list((mark if c in "〳〴〵" else unit)(f"ex:k{i}", "hl:p3", {"x": 0, "y": 20 * i, "w": 10, "h": 10}, c))
+        if i in charless:
+            row[UNITS.index("character")] = None
+        rows.append(tuple(row))
+    write_source(tmp_path, "units", UNITS, rows)
+    write_source(tmp_path, "corpus_units", ("id", "character", "family", "visual_group", "shuffle", "object", "offset",
+                                            "size", "production", "named", "style", "document", "label"), [])
+    line = [f"ex:k{i}" for i in range(len(text))]
+    write_source(tmp_path, "unit_ngrams", ("first", "size", "second", "third", "text", "document", "vertical", "hand_order",
+                                           "shuffle", "graphemes"),
+                 [(line[i], size, line[i + 1], line[i + 2] if size == 3 else None, text[i:i + size], "book:a", 1, 1, 0,
+                   text[i:i + size]) for size in (2, 3) for i in range(len(text) - size + 1)])
+    for table, columns in (("media", ("key", "object", "offset", "size", "content_type")), ("pages", ("id", "document", "data")),
+                           ("document_dating", ("document", "axis", "kind", "start", "end", "precision", "label", "status")),
+                           ("characters", ("code_point", "character", "name", "head")), ("aliases", ("query", "code_point", "rank"))):
+        write_source(tmp_path, table, columns, [])
+    for name in ("build", "publish", "media_map", "run_answers", "relabel"):
+        sys.modules.pop(name, None)
+    importlib.import_module("build").main()
+    runs = sqlite3.connect(tmp_path / "out" / "atlas-runs.sqlite")
+    runs.execute(importlib.import_module("run_answers").RUN_TEXT)
+    runs.commit()
+    publish = importlib.import_module("publish")
+    remote = FakeD1(tmp_path)
+    monkeypatch.setattr(publish, "send", remote.send)
+    monkeypatch.setattr(publish, "query", remote.query)
+    monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
+    monkeypatch.setattr(publish, "answer", lambda: None)
+    refolded(tmp_path, monkeypatch)
+    run(publish, monkeypatch, tmp_path / "refold.sqlite")
+    back = {v: k for k, v in ids(tmp_path).items()}
+    return sorted((back[r["first"]], r["size"], r["graphemes"]) for r in remote.query(
+        "glyph-atlas-v3-runs", "SELECT first, size, graphemes FROM runs"))
+
+
+def test_two_marks_in_a_row_each_pass_over_their_lower_half(tmp_path, monkeypatch):
+    assert written_line(tmp_path, monkeypatch, "か〳〵〴〵く") == [
+        ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱〲"), ("ex:k1", 2, "〱〲"), ("ex:k1", 3, "〱〲く"), ("ex:k3", 2, "〲く")]
+
+
+def test_a_neighbour_with_no_character_keeps_its_runs_by_its_label(tmp_path, monkeypatch):
+    assert written_line(tmp_path, monkeypatch, "か〳〵く", charless=(0, 1, 2, 3)) == [
+        ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k1", 2, "〱く")]

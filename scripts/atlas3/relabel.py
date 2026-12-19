@@ -38,6 +38,7 @@ from build import OUT, PAGE
 from publish import SUSPECT, graphemes_of, logical_sql
 
 from glyph_atlas import production, refs
+from glyph_atlas.ngrams import fold as ngrams_fold
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
 
@@ -228,20 +229,21 @@ def ngrams(moved, mirror, atlas, runs):
 UPPER, LOWER = frozenset("〳〴"), "〵"
 
 
-def halves(moved, was, runs):
-    """The くの字点 cut as two moved crops that stand side by side in a run: (kept, passed, run) for each, the
-    lower half passed over after its upper half. On a line whose boxes stand out of the text's order the lower
-    half can come first: the upper half is then passed over, and the lower half is filed as the whole mark,
-    voiced when the upper half is (〴). `moved` gives that half the mark's grapheme."""
+def halves(moved, was, runs, reversed=False):
+    """The くの字点 cut as two crops that stand side by side in a run, the lower half a moved one: (kept, passed,
+    run) for each, the lower half passed over after its upper half. With `reversed` (a refold), on a line whose
+    boxes stand out of the text's order the lower half can come first: the upper half is then passed over, and
+    the lower half is filed as the whole mark, voiced when the upper half is (〴). `moved` gives that half the
+    mark's grapheme."""
     pairs, taken = [], set()
 
     def before(cid):
         return runs.execute("SELECT * FROM runs WHERE size=2 AND second=?", (cid,)).fetchone()
     for lower in sorted(c for c in moved if was.get(c) == LOWER):
-        if (run := before(lower)) and run["first"] in moved and was.get(run["first"]) in UPPER and run["first"] not in taken:
+        if (run := before(lower)) and was.get(run["first"]) in UPPER and run["first"] not in taken:
             pairs.append((run["first"], lower, run))
             taken |= {run["first"], lower}
-    for upper in sorted(c for c in moved if was.get(c) in UPPER and c not in taken):
+    for upper in sorted(c for c in moved if reversed and was.get(c) in UPPER and c not in taken):
         if (run := before(upper)) and run["first"] in moved and was.get(run["first"]) == LOWER and run["first"] not in taken:
             pairs.append((run["first"], upper, run))
             taken |= {run["first"], upper}
@@ -250,39 +252,55 @@ def halves(moved, was, runs):
 
 
 def over_halves(listed, pairs, moved, mirror, atlas, runs):
-    """`listed` with the runs about each pair of `halves` read as one mark, the second half in the run passed over
-    as `ngrams.adjacent_ngrams` indexes them, and the crops that start no run then."""
+    """`listed` with the runs about each pair of `halves` read as one mark, every passed half (the second of its
+    pair in the run) passed over as `ngrams.adjacent_ngrams` indexes them, and the crops that start no run then."""
     def name(cid):
         return cid and mirror.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()[0]
 
     def filed(cid):
         if cid in moved:
             return moved[cid]
-        return atlas.execute("SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char "
-                             "JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
-    added, gone, runless = [], set(), []
-    for upper, lower, pair in pairs:
-        before = runs.execute("SELECT first FROM runs WHERE size=2 AND second=?", (upper,)).fetchone()
-        after = runs.execute("SELECT second, third FROM runs WHERE first=? ORDER BY size DESC LIMIT 1", (lower,)).fetchone()
+        row = atlas.execute("SELECT g.text, h.text FROM crops c LEFT JOIN graphemes g ON g.id=c.char "
+                            "LEFT JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
+        if row and row[0]:
+            return row[0], row[1]
+        # A glyph with no character stands in its runs by its label.
+        label = entry_of(atlas, cid).get("label")
+        return (label, ngrams_fold(label)) if label else None
+
+    def step(cid, column):
+        other = "first" if column == "second" else "second"
+        row = runs.execute(f"SELECT {column} FROM runs WHERE size=2 AND {other}=?", (cid,)).fetchone()
+        return row and row[0]
+    passed = {p for _, p, _ in pairs}
+    added, gone, runless = {}, set(), []
+    for kept, half, pair in pairs:
         (book,) = atlas.execute("SELECT key FROM books WHERE id=?", (pair["book"],)).fetchone()
-        line = [before and before[0], upper, *(after or (None, None))]
+        prior = step(kept, "first")
+        while prior in passed:
+            prior = step(prior, "first")
+        line, at = [prior, kept], half
+        while len(line) < 4 and (at := step(at, "second")):
+            if at not in passed:
+                line.append(at)
+        line += [None] * (4 - len(line))
         for start in (0, 1):
             if line[start] is None:
                 continue
             gone.add(name(line[start]))
-            starts = len(added)
             for size in (2, 3):
                 members = line[start:start + size]
-                if None in members or len(members) < size or not all(chars := [filed(c) for c in members]):
+                if None in members or not all(chars := [filed(c) for c in members]):
                     break
-                added.append((size, "".join(c[1] for c in chars), "".join(c[0] for c in chars), pair["hand"],
-                              *[name(c) for c in members], *([None] * (3 - size)), book, 1))
-            if len(added) == starts:
+                added[(name(line[start]), size)] = (size, "".join(c[1] for c in chars), "".join(c[0] for c in chars), pair["hand"],
+                                                    *[name(c) for c in members], *([None] * (3 - size)), book, 1)
+            if not any(key[0] == name(line[start]) for key in added):
                 # A kept half that ends its line starts no run once the other half is passed over.
                 runless.append(name(line[start]))
-        gone.add(name(lower))
-        runless.append(name(lower))
-    return [r for r in listed if r[4] not in gone] + added, runless
+        gone.add(name(half))
+        runless.append(name(half))
+    starting = {first for first, _ in added}
+    return [r for r in listed if r[4] not in gone] + list(added.values()), [r for r in runless if r not in starting]
 
 
 def refolded(atlas, runs):
@@ -326,7 +344,7 @@ def main():
         rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
         was = {found[0]: item["label"] for item in json.loads(args.relabels.read_text(encoding="utf-8"))
                if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
-    pairs = halves(moved, was, runs)
+    pairs = halves(moved, was, runs, reversed=args.refold)
     listed, starts = ngrams(moved, mirror, atlas, runs)
     listed, runless = over_halves(listed, pairs, moved, mirror, atlas, runs)
     if args.refold:
