@@ -13,7 +13,9 @@ function fakeEnv(objects: Record<string, string>) {
       body: new ReadableStream({ start(c) { c.enqueue(bytes); c.close() } }),
     };
   };
-  return { MEDIA: { get: async (key: string) => make(key), head: async (key: string) => make(key) } } as unknown as Env;
+  const reads = { count: 0 };
+  const env = { MEDIA: { get: async (key: string) => { reads.count++; const o = make(key); return o && { ...o, arrayBuffer: () => new Response(o.body).arrayBuffer() } } } } as unknown as Env;
+  return Object.assign(env, { reads });
 }
 
 const req = (headers: Record<string, string> = {}) => new Request(`https://glyphatlas.org${STEMMA_PATH}`, { headers });
@@ -30,6 +32,12 @@ describe('stemmaRoute', () => {
   it('answers 304 to a matching etag', async () => {
     const env = fakeEnv({ 'stemma/edition-stemma.json': '{}' });
     const res = await stemmaRoute(env, req({ 'if-none-match': '"etag-stemma/edition-stemma.json"' }), STEMMA_PATH);
+    expect(res!.status).toBe(304);
+  });
+
+  it('matches weak and listed etags', async () => {
+    const env = fakeEnv({ 'stemma/edition-stemma.json': '{}' });
+    const res = await stemmaRoute(env, req({ 'if-none-match': 'W/"x", W/"etag-stemma/edition-stemma.json"' }), STEMMA_PATH);
     expect(res!.status).toBe(304);
   });
 
