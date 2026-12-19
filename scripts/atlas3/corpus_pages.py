@@ -11,8 +11,8 @@ published unit IDs through `out/mirror.sqlite` to emit:
 
 - `v3/corpus-pages/index.json.gz` — `{ bookKey: pageCount }` for `/atlas/books`
 - `v3/corpus-pages/map/<0..f>.json.gz` — FNV-1a sharded `{ pageKey: bookKey }` for `/atlas/pages/:key`
-- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs or hosted page
-  photographs (`/atlas/media/<sha256>.webp`), and unit boxes
+- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs, linked holder
+  page images, or hosted page photographs (`/atlas/media/<sha256>.webp`), and unit boxes
 """
 
 from __future__ import annotations
@@ -149,6 +149,21 @@ def _clean_box(box: Any) -> list[int] | None:
 def _hosted_photo(value: Any) -> str | None:
     if isinstance(value, str) and _HOSTED_PHOTO_RE.match(value):
         return value
+    return None
+
+
+def _linked_page_image(
+    image: Any,
+    width: int | None,
+    height: int | None,
+    linked: bool,
+    service: str | None,
+) -> str | None:
+    """The holder's own whole-page image URL for a source that links its pages (`link_pages`)."""
+    if not linked or service is not None or width is None or height is None:
+        return None
+    if isinstance(image, str) and image.startswith("https://"):
+        return image
     return None
 
 
@@ -303,6 +318,7 @@ def build(
     mirror = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
     unhosted_docs = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
     unhosted_srcs = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
+    linked_srcs = registry.linked_sources()
     img_root = images.images_root()
     url_to_sha = _load_image_index()
     resolver = CropResolver(corpus_root)
@@ -367,15 +383,19 @@ def build(
                 unhosted=unhosted_docs,
                 unhosted_source_ids=unhosted_srcs,
             )
-            can_host_photo = not opted_out and rights.get("licence") in PROXYABLE
+            linked = doc_id.split(":", 1)[0] in linked_srcs
+            can_host_photo = not opted_out and not linked and rights.get("licence") in PROXYABLE
             doc_pages.sort(key=lambda r: (r.get("seq") if isinstance(r.get("seq"), int) else 10**9, str(r["id"])))
             for idx, prow in enumerate(doc_pages):
                 pid = str(prow["id"])
                 seq = prow["seq"] if isinstance(prow.get("seq"), int) and prow["seq"] >= 0 else idx
                 img = prow.get("image")
                 service = images.service_of(str(img)) if img else None
+                width = int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None
+                height = int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None
+                link = _linked_page_image(img, width, height, linked, service)
                 photo: str | None = None
-                if service is None and not opted_out:
+                if service is None and not opted_out and not linked:
                     photo = _hosted_photo(prow.get("photo"))
                     if photo is None and can_host_photo:
                         path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)
@@ -410,14 +430,16 @@ def build(
                     "id": pid,
                     "seq": seq,
                     "page_number": seq + 1,
-                    "width": int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None,
-                    "height": int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None,
+                    "width": width,
+                    "height": height,
                     "service": service,
                     "source_url": str(prow["canvas"]) if prow.get("canvas") else None,
                     "units": packed_units,
                 }
                 if photo:
                     page_entry["photo"] = photo
+                if link:
+                    page_entry["link"] = link
                 built_pages.append(page_entry)
             if not built_pages:
                 continue
