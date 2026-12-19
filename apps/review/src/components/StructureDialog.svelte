@@ -22,7 +22,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { formatDateTime, t } from '../lib/i18n.svelte.js'
 
-  let { of = '', grapheme = '', initialOrder = [], forms = [], known: opened = new Map(), read, current = null, initialRename = null, close, changed = () => {}, onupdate = null } = $props()
+  let { of = '', grapheme = '', initialOrder = [], forms = [], known: opened = new Map(), read, current = null, close, changed = () => {}, onupdate = null } = $props()
   const id = $props.id()
   let dialog, board = $state(null)
   let known = $state(untrack(() => opened)), added = $state([]), query = $state('')
@@ -1166,18 +1166,8 @@
     if (!dialog.open) dialog.showModal()
     absorb(opened)
     loadHistory()
-    if (initialRename && me) {
-      const target = trays.find(tray => tray.id === initialRename)
-      if (target) startRename(target)
-    } else if (current) {
-      tick().then(() => chipOf(current)?.focus({ preventScroll: true }))
-    }
-    refresh(listed.map(form => form.char)).then(() => {
-      if (initialRename && me && !renaming) {
-        const target = trays.find(tray => tray.id === initialRename)
-        if (target) startRename(target)
-      }
-    }).catch(failure => { error = failure.message })
+    if (current) tick().then(() => chipOf(current)?.focus({ preventScroll: true }))
+    refresh(listed.map(form => form.char)).catch(failure => { error = failure.message })
   })
 </script>
 
