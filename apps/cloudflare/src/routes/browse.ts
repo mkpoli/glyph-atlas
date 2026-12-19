@@ -157,12 +157,6 @@ export const STYLE_GROUP_EXPR = 'CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN sty
 const STYLE_GROUP_INDEX: Record<StyleGroup, number> = { cursive: 0, unassessed: 1, formal: 2 };
 const STYLE_INDEX_GROUP: readonly StyleGroup[] = ['cursive', 'unassessed', 'formal'];
 const STYLE_GROUP_INDICES = [0, 1, 2] as const;
-function styleGroupParam(q: URLSearchParams): StyleGroup | null {
-  const value = q.get('style');
-  if (!value) return null;
-  if (!Object.hasOwn(STYLE_GROUPS, value)) throw new Problem(422, 'Invalid style.');
-  return value as StyleGroup;
-}
 /** Parse `/atlas` `style` query param: a single style group, comma-separated groups, `not:<group>`, or `all`. */
 export function styleGroupsParam(q: URLSearchParams): Set<StyleGroup> | null {
   const value = q.get('style');
@@ -318,24 +312,24 @@ const NO_POOL = { range: 2 ** 31, shards: 1, glyphs: 0, categories: {} };
 export async function gallery(env: Env, ctx: ExecutionContext, q: URLSearchParams, timing = new Timing()): Promise<Json> {
   const group = q.get('group') && q.get('group') !== 'all' ? q.get('group')! : null;
   if (group && !GALLERY_GROUPS.includes(group)) throw new Problem(400, 'Invalid group.');
-  const style = styleGroupParam(q);
+  const styles = styleGroupsParam(q);
   const limit = integer(q, 'limit', 24, 96), seed = integer(q, 'seed', 0, 2147483647);
   // A sample is the same for anyone who asks with the same group, style, size and seed in the same minute of a
   // publication (`keptFor`), so the edge keeps it, as it keeps a browse listing.
   const [stamps, { pub }] = await Promise.all([catalogueStamps(env), currentPointer(env)]);
   const span = keptFor(env, stamps, pub);
-  const keptKey = span === null ? null : new Request(`https://glyphatlas.org/layers/gallery/kept?${new URLSearchParams({ group: group ?? '', style: style ?? '', limit: String(limit),
+  const keptKey = span === null ? null : new Request(`https://glyphatlas.org/layers/gallery/kept?${new URLSearchParams({ group: group ?? '', style: styles ? [...styles].join(',') : '', limit: String(limit),
     seed: String(seed), v: span })}`);
   timing.step('stamps');
   const kept = keptKey ? await caches.default.match(keptKey) : undefined;
   if (kept) { timing.step('sample-hit'); return await kept.json(); }
   const name = group && WHOLE_GROUPS.includes(group) ? group : 'sample', pool = (await galleryIndex(env, pub))[name] ?? NO_POOL;
   const start = seed % pool.range, first = Math.floor(start * pool.shards / pool.range);
-  const wanted = (entry: SampleEntry) => (name !== 'sample' || !group || entry[2] === group) && (!style || !entry[4] || entry[4] === style);
+  const wanted = (entry: SampleEntry) => (name !== 'sample' || !group || entry[2] === group) && (!styles || !entry[4] || styles.has(entry[4]));
   // From the seed's point up through the shards and round to it again: the glyphs of the seed's own
   // shard below its point come last. A pool or group with no glyph reads no shard.
   const chosen: SampleEntry[] = [];
-  const any = pool.glyphs > 0 && (name !== 'sample' || !group || (pool.categories[group] ?? 0) > 0) && (!style || !pool.styles || (pool.styles[style] ?? 0) > 0);
+  const any = pool.glyphs > 0 && (name !== 'sample' || !group || (pool.categories[group] ?? 0) > 0) && (!styles || !pool.styles || [...styles].some(name => (pool.styles![name] ?? 0) > 0));
   for (let i = 0; any && i <= pool.shards && chosen.length < limit; i++) {
     const entries = await galleryShard(env, pub, name, (first + i) % pool.shards);
     for (const entry of entries) if (wanted(entry) && (i === 0 ? entry[1] >= start : i < pool.shards || entry[1] < start)) chosen.push(entry);
@@ -344,7 +338,7 @@ export async function gallery(env: Env, ctx: ExecutionContext, q: URLSearchParam
   timing.step('shards');
   // A mark is the review queue's: a glyph a round showed or found hard is pending, as its record says.
   const listed = await listingItems(env, page.map(e => e[0]), { given: new Map<number, Entry>(page.map(([crop, , , record]) => [crop, record])), timing });
-  const items = listed.filter(item => (!group || categoryOf(String(item.label ?? '')) === group) && (!style || styleGroupOfName(item.style) === style))
+  const items = listed.filter(item => (!group || categoryOf(String(item.label ?? '')) === group) && (!styles || styles.has(styleGroupOfName(item.style))))
     .map(item => item.state === 'seen' || item.state === 'hard' ? { ...item, state: 'pending' } : item);
   timing.step('items');
   const body = { status: 'ok', available: items.length, items };

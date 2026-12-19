@@ -847,6 +847,9 @@ describe('the browse page', () => {
     expect(formalSample.items[0].role).toBe('gloss');
     const cursiveSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive'));
     expect(cursiveSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 0))]);
+    // Several groups together, as Explore's style chips pick them.
+    const twoSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive,formal'));
+    expect(twoSample.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(c, 0)), publicId(crop(c, 6))].sort());
     await expect(gallery(env, ctx, new URLSearchParams('style=bogus'))).rejects.toMatchObject({ status: 422 });
   });
 
