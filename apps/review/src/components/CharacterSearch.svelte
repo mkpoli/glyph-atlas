@@ -116,6 +116,17 @@
   })
   const carded = $derived(Boolean(groupOf))
   const visibleItems = $derived(graphemes ? dedupeGraphemeItems(items) : items)
+  // The forms the query found in each grapheme a row shows by its head (𭗐 under 𫶔), the head itself aside.
+  const foundForms = $derived.by(() => {
+    const found = new Map()
+    if (!graphemes) return found
+    for (const item of items ?? []) {
+      const key = item.grapheme?.code_point ?? item.code_point, forms = found.get(key) ?? []
+      if (item.char === (item.grapheme?.char ?? item.char) || forms.some(form => form.char === item.char)) continue
+      found.set(key, [...forms, item])
+    }
+    return found
+  })
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
@@ -420,7 +431,7 @@
         <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{headCode}{/if}</span>
         {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
       </span>
-      <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}</span>
+      <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}{#each foundForms.get(headCode) ?? [] as form (form.code_point)}<span class="candidate-form" title={form.name}>{' · '}<ReferenceGlyph char={form.char} code_point={form.code_point} script={form.script} size="sm" /> {form.code_point}</span>{/each}</span>
     </span>
   </button></div>
 {/snippet}
