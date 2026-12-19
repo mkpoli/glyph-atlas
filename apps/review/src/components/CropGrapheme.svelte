@@ -155,7 +155,8 @@
   {#if searching}
     <div class="grapheme-picker" role="dialog" aria-label={t('grapheme.find')}>
       <div class="grapheme-picker-head">
-        <CharacterSearch compact codePoints autofocus graphemes bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
+        <CharacterSearch compact codePoints autofocus graphemes bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick}
+          oncreate={text => pick({ char: text, code_point: [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') })} />
         {#if graphemeHref && currentChip}
           <a class="grapheme-link" href={graphemeHref} title={currentChip.code_point}>
             <ScriptText {...labelParts(currentChip.char)} titled={false} />

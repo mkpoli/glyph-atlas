@@ -979,6 +979,7 @@
   "forms.usage.label": "쓰인 자형",
   "forms.wrongCharacter": "잘못된 글자…",
   "grapheme.change": "자소 변경",
+  "grapheme.create": "새 자소",
   "grapheme.disputed": "이견 있음",
   "grapheme.find": "다른 자소 찾기",
   "grapheme.readAs": "{char}, {grapheme}(으)로 읽음",

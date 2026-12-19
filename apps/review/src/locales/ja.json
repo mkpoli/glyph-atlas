@@ -979,6 +979,7 @@
   "forms.usage.label": "使われている字体",
   "forms.wrongCharacter": "文字違い…",
   "grapheme.change": "字種を変更",
+  "grapheme.create": "字種を作成",
   "grapheme.disputed": "異論あり",
   "grapheme.find": "別の字種を探す",
   "grapheme.readAs": "{char}を{grapheme}と読む",

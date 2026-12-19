@@ -167,10 +167,12 @@ async function spelledBy(env: Env, ids: string, codes: string[], ctx?: Execution
   });
 }
 
-// `items` with the characters a sequence spells moved to the front at rank 0; nothing is left out.
+// `items` with the characters a sequence spells moved to the front at rank 0 and marked `spelled`, so a
+// picker offers no new grapheme for the sequence; nothing is left out.
 function leadSpelled(items: Json[], spelled: string[]): Json[] {
   const leading = new Set(spelled);
-  return [...items.filter(item => leading.has(item.code_point)).map(item => ({ ...item, rank: 0 })), ...items.filter(item => !leading.has(item.code_point))];
+  return [...items.filter(item => leading.has(item.code_point)).map(item => ({ ...item, rank: 0, spelled: true })),
+    ...items.filter(item => !leading.has(item.code_point))];
 }
 
 async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {

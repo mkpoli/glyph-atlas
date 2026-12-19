@@ -962,6 +962,7 @@
   "forms.usage.label": "字樣㐌用",
   "forms.wrongCharacter": "差𡨸…",
   "grapheme.change": "對字位",
+  "grapheme.create": "造字位",
   "grapheme.disputed": "羣爭論",
   "grapheme.find": "尋字位恪",
   "grapheme.readAs": "{char}特讀羅{grapheme}",

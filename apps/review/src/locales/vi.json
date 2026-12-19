@@ -970,6 +970,7 @@
   "forms.usage.label": "Tự dạng đã dùng",
   "forms.wrongCharacter": "Sai chữ…",
   "grapheme.change": "Đổi tự vị",
+  "grapheme.create": "Tạo tự vị",
   "grapheme.disputed": "còn tranh luận",
   "grapheme.find": "Tìm tự vị khác",
   "grapheme.readAs": "{char} được đọc là {grapheme}",

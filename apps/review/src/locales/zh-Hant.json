@@ -982,6 +982,7 @@
   "forms.usage.label": "使用中的字樣",
   "forms.wrongCharacter": "錯字…",
   "grapheme.change": "更換字種",
+  "grapheme.create": "新增字種",
   "grapheme.disputed": "有爭議",
   "grapheme.find": "查找其他字種",
   "grapheme.readAs": "{char}讀作{grapheme}",

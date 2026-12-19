@@ -972,6 +972,7 @@
   "forms.usage.label": "所用諸體",
   "forms.wrongCharacter": "字誤…",
   "grapheme.change": "易字種",
+  "grapheme.create": "新字種",
   "grapheme.disputed": "有異議",
   "grapheme.find": "尋字種",
   "grapheme.readAs": "{char}讀爲{grapheme}",
