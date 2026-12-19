@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0"]
+# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0", "freetype-py==2.5.1", "numpy==2.3.5", "scipy==1.16.3"]
 # ///
 """Build the IVD regional Sans font index and compact regional WOFF2 chunks.
 
@@ -14,6 +14,13 @@ Plangothic P1/P2, using ids-input's CC0 IVD same-glyph relations:
   4. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
   5. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
                    (extracted into small WOFF2 chunks under apps/review/static/fonts/ivd-sans/)
+
+A route is skipped when its glyph looks like the plain character in Noto Sans CJK JP while no
+witness says the sequence does: 交 E0104 (MJ006469) is attested only as GlyphWiki's Korean 交, whose
+乂 crosses high, and Noto draws its alias 交 E0101 with the Japanese crossing. Two glyphs look alike
+when their difference at 192 px, eroded twice, leaves fewer than 5 pixels: a moved stroke end is
+gone, a stroke added, removed or joined is not. A sequence every route of which is skipped is marked
+`x`, and the site draws it from the Serif figure.
 
 Outputs:
   - data/vocab/ivd-regional-fonts.tsv   Human-readable index of all native/regional Sans matches
@@ -30,9 +37,11 @@ from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
+from fontTools.pens.freetypePen import FreeTypePen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTCollection, TTFont
+from scipy.ndimage import binary_erosion
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_CACHE = Path('/home/mkpoli/projects/Philology/glyph-atlas/cache/fonts')
@@ -47,6 +56,7 @@ FIRST_VS = 0xE0100
 REGIONAL_CHUNK_BASES = 120
 REGION_NAMES = {'J': 'JP', 'G': 'SC', 'T': 'TC', 'H': 'HK', 'K': 'KR'}
 REGION_ORDER = ('G', 'T', 'H', 'K')
+RASTER, ALIKE_PIXELS = 192, 5
 
 
 def find_font(name: str) -> Path:
@@ -162,6 +172,31 @@ def main():
                 same_seq[seq].add((other, witness))
                 same_seq[other].add((seq, witness))
 
+    rasters: dict[tuple[str, str], object] = {}
+
+    def raster(region: str, gname: str):
+        if (region, gname) not in rasters:
+            pen = FreeTypePen(glyph_sets[region])
+            glyph_sets[region][gname].draw(pen)
+            scale = RASTER / UPEM
+            rasters[(region, gname)] = pen.array(width=RASTER, height=RASTER,
+                                                 transform=(scale, 0, 0, scale, 0, -DESCENT * scale)) > 0.5
+        return rasters[(region, gname)]
+
+    def looks_plain(seq: str, base: int, seen: frozenset = frozenset()) -> bool:
+        """Whether a witness says `seq` looks like its plain character as Japan draws it."""
+        if any(cp == base and reg in ('', 'J') for cp, reg, _ in same_reg[seq]):
+            return True
+        return any(other not in seen and looks_plain(other, base, seen | {seq}) for other, _ in same_seq[seq])
+
+    def blind(seq: str, base: int, region: str, gname: str) -> bool:
+        """Whether the glyph `gname` cannot show `seq`: it looks like the plain character, and the
+        witnesses place the sequence only on other glyphs."""
+        if base not in cmaps['J'] or not (same_reg[seq] or same_seq[seq]) or looks_plain(seq, base):
+            return False
+        apart = raster(region, gname) ^ raster('J', cmaps['J'][base])
+        return int(binary_erosion(apart, iterations=2).sum()) < ALIKE_PIXELS
+
     tsv_rows: list[tuple[str, str, str, str, str, str, str, str]] = []
     # Runtime lookup entries for non-direct sequences: block -> { "HEX:selIdx": [code, target, regions] }
     runtime_maps: dict[str, dict[str, list[str]]] = defaultdict(dict)
@@ -185,8 +220,12 @@ def main():
             blk = f'{base >> 10:02x}'
             key = f'{base:X}:{sel_idx}'
 
+            hidden = False
+
             # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
-            if (base, sel) in jp_uvs:
+            if (base, sel) in jp_uvs and blind(seq, base, 'J', jp_uvs[(base, sel)]):
+                hidden = True
+            elif (base, sel) in jp_uvs:
                 stats['jp-ivs'] += 1
                 tsv_rows.append((seq, text, 'jp-ivs', 'noto-sans-cjk', region_label_for(seq, 'JP'), seq, jp_uvs[(base, sel)], 'noto'))
                 continue
@@ -195,7 +234,9 @@ def main():
             aj1_hits = []
             for other, witness in sorted(same_seq[seq]):
                 ob, os_ = (int(x, 16) for x in other.split())
-                if (ob, os_) in jp_uvs:
+                if (ob, os_) in jp_uvs and blind(seq, base, 'J', jp_uvs[(ob, os_)]):
+                    hidden = True
+                elif (ob, os_) in jp_uvs:
                     # Prefer same base, then lowest selector, then noto witness
                     aj1_hits.append((0 if ob == base else 1, 0 if witness == 'noto' else 1, ob, os_, other, jp_uvs[(ob, os_)], witness))
             if aj1_hits:
@@ -211,6 +252,8 @@ def main():
             # 3. Same-glyph encoded char in Noto Sans CJK JP (Atlas Sans)
             jp_hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, cmaps['J'][cp], w)
                        for cp, reg, w in same_reg[seq] if reg == 'J' and cp in cmaps['J']]
+            hidden = hidden or any(blind(seq, base, 'J', hit[3]) for hit in jp_hits)
+            jp_hits = [hit for hit in jp_hits if not blind(seq, base, 'J', hit[3])]
             if jp_hits:
                 jp_hits.sort()
                 _, _, cp, gname, witness = jp_hits[0]
@@ -225,6 +268,8 @@ def main():
             for pref in REGION_ORDER:
                 hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, pref, cmaps[pref][cp], w)
                         for cp, reg, w in same_reg[seq] if reg == pref and cp in cmaps[pref]]
+                hidden = hidden or any(blind(seq, base, pref, hit[4]) for hit in hits)
+                hits = [hit for hit in hits if not blind(seq, base, pref, hit[4])]
                 if hits:
                     hits.sort()
                     reg_hit = hits[0]
@@ -248,6 +293,11 @@ def main():
                 runtime_maps[blk][key] = ['p', chr(cp), 'Plangothic']
                 continue
 
+            if hidden:
+                stats['looks-plain'] += 1
+                tsv_rows.append((seq, text, 'looks-plain', '', region_label_for(seq, ''), '', '', ''))
+                runtime_maps[blk][key] = ['x', '', '']
+                continue
             stats['unmapped'] += 1
 
     # Write data/vocab/ivd-regional-fonts.tsv

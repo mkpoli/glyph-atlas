@@ -4,7 +4,9 @@
 //   1. Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
 //   2. IVD regional font index (`/fonts/ivd-sans/`): same-glyph AJ1 IVS in Atlas Sans Figures,
 //      encoded JP/Plangothic char in Atlas Sans, or non-JP regional glyph (SC/TC/HK/KR) in
-//      Atlas Sans Regional (Noto Sans CJK 2.004)
+//      Atlas Sans Regional (Noto Sans CJK 2.004). An entry `x` says every Sans glyph looks like the
+//      plain character while the sequence is attested in another shape (交 E0104): steps 1 to 3
+//      are skipped.
 //   3. Strict han-compose Sans composition from the sequence's IVD IDS (no placeholders/approximations)
 //   4. Serif fallback (MJ Figures or Atlas Serif Figures)
 import { TYPEFACE_VERSION } from '../../../cloudflare/src/typefaceVersions.ts'
@@ -149,7 +151,8 @@ export function resolveFigureSansDrawing(ids) {
 /**
  * Full rendering metadata for a registered IVD figure `text`: which fonts map it (`sansFont`,
  * `sansText`, `sansSource`, `mjFont`, `atlasSerifFont`), the effective `{ sans, serif }` font
- * families, its MJ id and IDS description when registered in Moji_Joho, and its GlyphWiki URLs.
+ * families, `sansHidden` where no Sans glyph shows its shape, its MJ id and IDS description when
+ * registered in Moji_Joho, and its GlyphWiki URLs.
  */
 export async function figureInfo(text) {
   const [base, selector] = [...text], code = base.codePointAt(0), index = selector.codePointAt(0) - FIRST
@@ -166,7 +169,9 @@ export async function figureInfo(text) {
   let sansText = text
   let sansSource = ''
 
-  const directSans = has(sansList)
+  // Every Sans glyph of the sequence looks like the plain character: the Serif figure stands in.
+  const sansHidden = regional?.kind === 'x'
+  const directSans = !sansHidden && has(sansList)
   const loadSansPromise = (async () => {
     if (directSans) {
       await load('sans', code)
@@ -175,7 +180,7 @@ export async function figureInfo(text) {
       sansSource = 'Atlas Sans'
       return
     }
-    if (!regional) return
+    if (!regional || sansHidden) return
     if (regional.kind === 'a') {
       const aliasCode = [...regional.target][0].codePointAt(0)
       await load('sans', aliasCode)
@@ -215,6 +220,7 @@ export async function figureInfo(text) {
     sansFont,
     sansText,
     sansSource,
+    sansHidden,
     mjFont,
     atlasSerifFont,
     mj: mjEntry?.mj ?? null,
