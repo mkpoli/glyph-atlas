@@ -1086,6 +1086,21 @@ export const STAGES = [
       { edition: '《注解傷寒論》（金成無己注，明汪濟川校，四部叢刊初編景上海涵芬樓藏明嘉靖乙巳刊本，四冊）', holder: '', href: commons('Sibu Congkan0370-張仲景-注解傷寒論-4-1.djvu'), aliases: [commons('Sibu Congkan0371-張仲景-注解傷寒論-4-2.djvu'), commons('Sibu Congkan0372-張仲景-注解傷寒論-4-3.djvu'), commons('Sibu Congkan0373-張仲景-注解傷寒論-4-4.djvu')], volumes: '4冊', pageCount: 629, credit: '千千结', status: 'planned' },
       { edition: '《金匱要略方論》（四部叢刊初編，二冊）', holder: '', href: commons('Sibu Congkan0368-張仲景-金匱要略方論-2-1.djvu'), aliases: [commons('Sibu Congkan0369-張仲景-金匱要略方論-2-2.djvu')], volumes: '2冊', pageCount: 264, credit: '千千结', status: 'planned' },
       { edition: '《傷寒論注解》元刊本（存七卷）', holder: '静嘉堂文庫', href: commons('SBL195 傷寒論注解.pdf'), volumes: '1冊', pageCount: 78, credit: '千千结', brief: '金成無己注解；缺卷一至三。', status: 'planned' }] },
+    { title: '難經', by: '秦越人（扁鵲）', volumes: '1卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '中醫經典，以問難形式論脈法、經絡、臟腑與針灸。', editions: [
+      { edition: '明初刊大字本（一卷，NCL-06244）', holder: NCL, href: commons('NCL-06244-0001 難經.pdf'), volumes: '1卷', pageCount: 41, status: 'planned' }] },
+    { title: '神農本草經', by: '舊題神農撰', volumes: '3卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '中國現存最早藥物學著作，分上中下三品，後世有多家輯本。', editions: [
+      { edition: '清乾隆六十年（1795）孫星衍抄校本（三卷，二冊）', holder: '馮平山圖書館', href: commons('FPSLRBO B17766692 神農本草經.三卷 册0001.pdf'), aliases: [commons('FPSLRBO B17766692 神農本草經.三卷 册0002.pdf')], volumes: '2冊', pageCount: 360, status: 'planned' },
+      { edition: '清孫星衍、孫馮翼輯江戶寫本（三卷）', holder: NDL, href: commons('NDL2535673 神農本草經3卷.pdf'), pageCount: 142, status: 'planned' }] },
+    { title: '本草經集注', by: '陶弘景', volumes: '7卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '南朝梁陶弘景整理《神農本草經》並增補；原書已佚，敦煌殘卷與後人輯本存世。', editions: [
+      { edition: '暫無公開掃描（敦煌殘卷及後人輯本）', holder: '', status: 'planned' }] },
+    { title: '新修本草', by: '蘇敬等', volumes: '54卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐顯慶間蘇敬等奉敕編修，中國第一部官修本草，存殘卷與後世輯本。', editions: [
+      { edition: '日本寫本殘卷（卷3–5、12、14–15、17–20，附記一卷，十一冊，NDL2558121）', holder: NDL, href: commons('NDL2558121 新修本草卷3-5,12,14,15,17-20附記1卷.(1).pdf'), status: 'planned' },
+      { edition: '清光緒十五年（1889）傅雲龍纂喜廬叢書刻本', holder: NDL, href: commons('NDL2557929 新修本草.(2).pdf'), pageCount: 54, status: 'planned' }] },
+    { title: '備急千金要方', by: '孫思邈', volumes: '30卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐孫思邈撰，三十卷，分科收方論醫。', editions: [
+      { edition: '元刻本（重刊孫真人備急千金要方，三十二冊，中華再造善本影印，ZHSY000616）', holder: ZHSY, href: commons('ZHSY000616 重刊孫真人備急千金要方 三十二冊 唐孫思邈撰 元刻本.pdf'), volumes: '32冊', pageCount: 1279, status: 'planned' }] },
+    { title: '千金翼方', by: '孫思邈', volumes: '30卷', credit: '千千结', sources: ['#2897 (千千结, 2026-12-20)'], desc: '唐孫思邈撰，三十卷，為《備急千金要方》之補編。', editions: [
+      { edition: '明萬曆三十三年（1605）王肯堂刊本（二十四冊）', holder: NAJ, href: 'https://www.digital.archives.go.jp/file/1084107', volumes: '24冊', status: 'planned' },
+      { edition: '明萬曆三十三年（1605）王肯堂刊本（NCL-06135）', holder: NCL, href: commons('NCL-06135 01 千金翼方.pdf'), aliases: [...Array.from({ length: 30 }, (_, i) => commons(`NCL-06135 ${String(i + 2).padStart(2, '0')} 千金翼方.pdf`))], pageCount: 1121, status: 'planned' }] },
   ] },
   { key: 'agriculture', works: [
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
