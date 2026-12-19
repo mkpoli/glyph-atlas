@@ -962,6 +962,18 @@ export const STAGES = [
       { edition: '四部叢刊初編景上海涵芬樓藏明刊本（四冊）', holder: '', href: commons('Sibu Congkan0468-段成式-唐段少卿酉陽雜俎-4-1.djvu'), aliases: [commons('Sibu Congkan0469-段成式-唐段少卿酉陽雜俎-4-2.djvu'), commons('Sibu Congkan0470-段成式-唐段少卿酉陽雜俎-4-3.djvu'), commons('Sibu Congkan0471-段成式-唐段少卿酉陽雜俎-4-4.djvu')], volumes: '4冊', pageCount: 654, credit: '千千结', status: 'planned' }] },
     { title: '草木子', by: '葉子奇', volumes: '4卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明初葉子奇撰筆記，四卷，雜記天文地理、草木蟲魚與元末明初史事。', editions: [] },
     { title: '吹劍錄', by: '俞文豹', volumes: '1卷（外集、續錄、三錄）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋俞文豹撰隨筆筆記，評論詩文史事與宋代名物風俗。', editions: [] },
+    { title: '老子', by: '河上公章句', volumes: '81章', desc: '道家經典，又名《道德經》，分道經、德經。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《老子道德經》河上公章句（四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋刊本，一冊）', holder: '', href: commons('Sibu Congkan0532-河上公-老子道德經-1-1.djvu'), volumes: '1冊', pageCount: 93, credit: '千千结', status: 'planned' }] },
+    { title: '列子', by: '張湛注', volumes: '8卷', desc: '舊題列禦寇撰道家典籍，又稱《沖虛至德真經》；晉張湛注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《沖虛至德真經》張湛注（四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏北宋刊本，一冊）', holder: '', href: commons('Sibu Congkan0533-張湛-沖虛至德真經-1-1.djvu'), volumes: '1冊', pageCount: 127, credit: '千千结', status: 'planned' }] },
+    { title: '荀子', by: '荀況撰、楊倞注', volumes: '20卷', desc: '戰國荀況撰儒家典籍，三十二篇；唐楊倞注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '楊倞注本（四部叢刊初編景上海涵芬樓藏黎氏景宋刊本，六冊）', holder: '', href: commons('Sibu Congkan0312-楊倞-荀子-6-1.djvu'), aliases: [commons('Sibu Congkan0313-楊倞-荀子-6-2.djvu'), commons('Sibu Congkan0314-楊倞-荀子-6-3.djvu'), commons('Sibu Congkan0315-楊倞-荀子-6-4.djvu'), commons('Sibu Congkan0316-楊倞-荀子-6-5.djvu'), commons('Sibu Congkan0317-楊倞-荀子-6-6.djvu')], volumes: '6冊', pageCount: 908, credit: '千千结', status: 'planned' }] },
+    { title: '墨子', by: '墨翟', volumes: '15卷', desc: '戰國墨翟及其後學著述，墨家典籍。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '明嘉靖癸丑唐堯臣刊本（四部叢刊初編景上海涵芬樓藏本，四冊）', holder: '', href: commons('Sibu Congkan0412-墨子-墨子-4-1.djvu'), aliases: [commons('Sibu Congkan0413-墨子-墨子-4-2.djvu'), commons('Sibu Congkan0414-墨子-墨子-4-3.djvu'), commons('Sibu Congkan0415-墨子-墨子-4-4.djvu')], volumes: '4冊', pageCount: 604, credit: '千千结', status: 'planned' }] },
+    { title: '韓非子', by: '韓非', volumes: '20卷', desc: '戰國韓非撰法家典籍。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '景宋鈔校本（四部叢刊初編景上海涵芬樓藏本，三冊）', holder: '', href: commons('Sibu Congkan0350-韓非-韓非子-3-1.djvu'), aliases: [commons('Sibu Congkan0351-韓非-韓非子-3-2.djvu'), commons('Sibu Congkan0352-韓非-韓非子-3-3.djvu')], volumes: '3冊', pageCount: 447, credit: '千千结', status: 'planned' }] },
+    { title: '孫子', by: '孫武', volumes: '13篇', desc: '春秋孫武撰兵書，又稱《孫子兵法》。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《孫子集注》（宋吉天保編，四部叢刊初編景江南圖書館藏明嘉靖乙卯刊本，四冊）', holder: '', href: commons('Sibu Congkan0339-吉天保-孫子集注-4-1.djvu'), aliases: [commons('Sibu Congkan0340-吉天保-孫子集注-4-2.djvu'), commons('Sibu Congkan0341-吉天保-孫子集注-4-3.djvu'), commons('Sibu Congkan0342-吉天保-孫子集注-4-4.djvu')], volumes: '4冊', pageCount: 728, credit: '千千结', status: 'planned' }] },
     { title: '管子', by: '舊題管仲', volumes: '24卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '戰國齊國稷下學者託名管仲所撰先秦諸子彙編，二十四卷，兼涉法政、經濟與名物。', editions: [] },
     { title: '淮南子', by: '劉安', volumes: '21卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)', '#2803 (千千结, 2026-12-19)'], desc: '西漢淮南王劉安招致賓客合撰，二十一卷，融匯道儒法陰陽諸家思想與古語奇字。', editions: [
       { edition: '《淮南鴻烈解》明萬曆八年（1580）茅一桂刻本（許慎、高誘注，四庫底本，中華再造善本影印，ZHSY100076）', holder: ZHSY, href: commons('ZHSY100076 淮南鴻烈解 漢劉安撰，漢許慎高誘注 明萬歴(曆)八年茅一桂刻本〔四庫底本〕.pdf'), pageCount: 489, credit: '千千结', sources: ['#2803 (千千结, 2026-12-19)'], status: 'planned' },
@@ -1025,6 +1037,22 @@ export const STAGES = [
       { edition: '敦煌寫本 P.3382（佚名注）', holder: BNF, credit: 'Syzygy', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' },
       { edition: '敦煌寫本 P.3428（鄭玄注，與P.2674綴合）', holder: BNF, credit: 'Syzygy', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' },
       { edition: '敦煌寫本 P.3378＋S.6177（佚名注，綴合卷）', holder: BNF, credit: 'Syzygy', brief: 'S.6177藏British Library。', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' }] },
+    { title: '論語', by: '孔子弟子及再傳弟子', volumes: '20篇', desc: '記孔子及其弟子言行，二十篇；四書之一。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《論語集解》（何晏集解，四部叢刊初編景長沙葉氏觀古堂藏日本正平刊本，二冊）', holder: '', href: commons('Sibu Congkan0037-何晏-論語-2-1.djvu'), aliases: [commons('Sibu Congkan0038-何晏-論語-2-2.djvu')], volumes: '2冊', pageCount: 378, credit: '千千结', status: 'planned' }] },
+    { title: '孟子', by: '孟軻', volumes: '7篇', desc: '記孟子言行，七篇；四書之一。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '趙岐注本（四部叢刊初編景清內府藏宋刊大字本，三冊）', holder: '', href: commons('Sibu Congkan0039-趙岐-孟子-3-1.djvu'), aliases: [commons('Sibu Congkan0040-趙岐-孟子-3-2.djvu'), commons('Sibu Congkan0041-趙岐-孟子-3-3.djvu')], volumes: '3冊', pageCount: 502, credit: '千千结', status: 'planned' }] },
+    { title: '大學', by: '朱熹章句', volumes: '1卷', desc: '本為《禮記》一篇，宋朱熹分經傳、作章句，列為四書之首。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《大學章句》一卷或問一卷（明正統十二年（1447）司禮監刊本）', holder: NCL, href: commons('NCL-00788-0001 大學章句.pdf'), pageCount: 75, credit: '千千结', status: 'planned' },
+      { edition: '《大學章句》（元至正十六年（1356）翠巖精舍刊本，元王侗箋注）', holder: NCL, href: commons('NCL-00774 大學章句.pdf'), pageCount: 58, credit: '千千结', status: 'planned' }] },
+    { title: '中庸', by: '朱熹章句', volumes: '1卷', desc: '本為《禮記》一篇，宋朱熹作章句，列入四書。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《中庸章句》一卷或問一卷（明正統十二年（1447）司禮監刊本）', holder: NCL, href: commons('NCL-00788-0002 中庸章句.pdf'), pageCount: 117, credit: '千千结', status: 'planned' },
+      { edition: '《中庸章句》（元至正十六年（1356）翠巖精舍刊本，元王侗箋注）', holder: NCL, href: commons('NCL-00781 中庸章句.pdf'), pageCount: 89, credit: '千千结', status: 'planned' }] },
+    { title: '禮記', by: '戴聖編、鄭玄注', volumes: '49篇', desc: '西漢戴聖編秦漢以前儒家禮論，四十九篇；漢鄭玄注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《纂圖互註禮記》（鄭玄注，陸德明音義，四部叢刊初編景上海涵芬樓藏宋刊本，五冊）', holder: '', href: commons('Sibu Congkan0020-鄭玄-纂圖互註禮記-5-1.djvu'), aliases: [commons('Sibu Congkan0021-鄭玄-纂圖互註禮記-5-2.djvu'), commons('Sibu Congkan0022-鄭玄-纂圖互註禮記-5-3.djvu'), commons('Sibu Congkan0023-鄭玄-纂圖互註禮記-5-4.djvu'), commons('Sibu Congkan0024-鄭玄-纂圖互註禮記-5-5.djvu')], volumes: '5冊', pageCount: 647, credit: '千千结', status: 'planned' }] },
+    { title: '春秋公羊傳', by: '何休解詁', volumes: '11卷', desc: '闡釋《春秋》經義之傳，舊題公羊高傳；漢何休解詁。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '《春秋公羊經傳解詁》（陸德明音義，四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋建安餘氏刊本，三冊）', holder: '', href: commons('Sibu Congkan0031-何休-春秋公羊經傳解詁-3-1.djvu'), aliases: [commons('Sibu Congkan0032-何休-春秋公羊經傳解詁-3-2.djvu'), commons('Sibu Congkan0033-何休-春秋公羊經傳解詁-3-3.djvu')], volumes: '3冊', pageCount: 419, credit: '千千结', status: 'planned' }] },
+    { title: '春秋穀梁傳', by: '范甯集解', volumes: '12卷', desc: '闡釋《春秋》經義之傳，舊題穀梁赤傳；晉范甯集解。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '范甯集解本（陸德明音義，四部叢刊初編景常熟瞿氏鐵琴銅劍樓藏宋建安餘氏刊本，二冊）', holder: '', href: commons('Sibu Congkan0034-范甯-春秋穀梁傳-2-1.djvu'), aliases: [commons('Sibu Congkan0035-范甯-春秋穀梁傳-2-2.djvu')], volumes: '2冊', pageCount: 336, credit: '千千结', status: 'planned' }] },
     { title: '春秋地名考略', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '清高士奇撰，十四卷，考訂《春秋》經傳地名，文瀾閣四庫寫本存錄館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文瀾閣四庫全書本（卷6–8）', holder: NDL, href: commons('NDL3191995 文瀾閣四庫全書零本 經部 春秋地名考略卷6-8.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '韶舞九成樂補', volumes: '1卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '元余載撰，一卷，論古樂舞制，文瀾閣四庫寫本存錄館閣楷書樣本。', editions: [
