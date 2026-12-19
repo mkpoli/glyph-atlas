@@ -229,3 +229,33 @@ def test_resume_checks_queued_images_even_without_a_media_table(layout, monkeypa
     ends = {}
     publish.verify_media_packs(ends)
     assert not ends
+
+
+def test_a_publish_sends_the_packs_it_serves_from_and_leaves_the_rest(layout, monkeypatch, tmp_path, capsys):  # noqa: F811
+    from test_atlas3_publish import ids, media_url
+
+    root, publish, remote = layout
+    export = tmp_path / "export"
+    (export / "packs").mkdir(parents=True)
+    path = catalogue(export / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    publish.media_map.merge([(KEY, A, 0, 9, "image/webp")])
+    publish.media_map.send(lambda *args: None)
+    remote.packs[A] = 9
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+        # KEY is mapped already, so its copy in B is never served; the new key is served from C.
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (KEY, B))
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (key, C))
+    for obj in (B, C):
+        (export / obj).write_bytes(b"w" * 9)
+    run(publish, monkeypatch, path, "--dry-run")
+    assert not getattr(remote, "sent_packs", [])
+    assert "1 packs beside the catalogue" in capsys.readouterr().out
+    run(publish, monkeypatch, path)
+    assert remote.sent_packs == [C] and B not in remote.packs
+    assert "ex:new" in ids(root)
+    # Published again, nothing is missing from R2, so nothing goes up.
+    remote.sent_packs = []
+    run(publish, monkeypatch, path)
+    assert remote.sent_packs == []

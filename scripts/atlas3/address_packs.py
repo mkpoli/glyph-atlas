@@ -7,11 +7,8 @@ holds packs of earlier publications under such numbers, so an upload under the e
 put new bytes under rows the site still reads. Each pack the catalogue's `media` and `corpus_units`
 rows name moves to `packs/<its SHA-256>.bin` beside the catalogue, and the rows follow. The rows change,
 and each move is recorded in `addressed`, in one transaction before any file moves, so a run stopped
-between the two finishes the moves on the next. Then
-
-    rclone copy <export>/packs r2:glyph-atlas/packs --immutable
-
-uploads them, before `publish.py` names them in the image key map and the page bundles.
+between the two finishes the moves on the next. `publish.py` then uploads the packs it serves from and
+names them in the image key map and the page bundles.
 """
 
 from __future__ import annotations

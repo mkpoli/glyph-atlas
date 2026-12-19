@@ -230,6 +230,8 @@ def validate_catalogue_images(src, catalogue_dir, tables, media_placed, publishe
                 continue
             with pack_path.open("rb") as pack:
                 for row_id, offset, size in entries:
+                    # A new or moved record is served from its pack, so the pack goes up with the publication.
+                    media_map.require_range(ends, obj, offset, size)
                     pack.seek(offset)
                     record = json.loads(pack.read(size))
                     if record.get("proxyable") is False:
@@ -731,25 +733,61 @@ def send(database, file, stamp):
     return applied(database, stamp)
 
 
+def r2_pack_lengths():
+    """The length of each pack R2 holds under `packs/`, from one listing."""
+    listing = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
+                              "--format", "ps", "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
+    if listing.returncode:
+        sys.exit(f"cannot verify image packs in R2: {listing.stderr.strip() or 'rclone lsf failed'}")
+    lengths = {}
+    for line in listing.stdout.splitlines():
+        name, _, size = line.rpartition(" ")
+        if size.isdecimal():
+            lengths[f"packs/{name}"] = int(size)
+    return lengths
+
+
 def verify_media_packs(ends):
     """Check that R2 holds the byte ranges the image map will serve. One listing covers a whole catalogue."""
     ends = ends.copy()
     media_map.queued_ranges(ends)
     if not ends:
         return
-    listing = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
-                              "--format", "ps", "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
-    if listing.returncode:
-        sys.exit(f"cannot verify image packs in R2: {listing.stderr.strip() or 'rclone lsf failed'}")
-    missing = set(ends)
-    for line in listing.stdout.splitlines():
-        name, _, size = line.rpartition(" ")
-        obj = f"packs/{name}"
-        if obj in ends and size.isdecimal() and int(size) >= ends[obj]:
-            missing.discard(obj)
+    held = r2_pack_lengths()
+    missing = {obj for obj, end in ends.items() if held.get(obj, -1) < end}
     if missing:
         sys.exit(f"{len(missing)} image packs missing or too short in R2, for example {', '.join(sorted(missing)[:5])}. "
                  "Upload the complete packs before publishing.")
+
+
+def unused_catalogue_packs(ends, catalogue_dir):
+    """The packs beside a catalogue that the publication serves nothing from: a page exported again
+    packs images the map already serves from their first pack."""
+    folder = catalogue_dir / "packs" if catalogue_dir is not None else None
+    if folder is None or not folder.is_dir():
+        return []
+    return sorted(p for p in folder.glob("*.bin") if f"packs/{p.name}" not in ends)
+
+
+def send_catalogue_packs(ends, catalogue_dir):
+    """Upload the packs beside a catalogue that the publication serves from and R2 lacks, and no other:
+    an unused pack would sit in the bucket with nothing pointing at it. Returns how many were sent."""
+    if catalogue_dir is None:
+        return 0
+    beside = {obj: end for obj, end in ends.items() if (catalogue_dir / obj).is_file()}
+    if not beside:
+        return 0
+    held = r2_pack_lengths()
+    todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
+    if not todo:
+        return 0
+    names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
+    done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
+                           "--immutable", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
+    if done.returncode:
+        sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
+    print(f"sent {len(todo)} packs the publication serves from", flush=True)
+    return len(todo)
 
 
 def upload(files, prefix=BUNDLE_PREFIX):
@@ -1724,7 +1762,11 @@ def main():
         sys.exit("a withdrawal catalogue (withdraw.py) holds withdrawn units alone and is published without "
                  "--replacements; nothing published")
     pack_ends = validate_catalogue_images(src, catalogue.parent if catalogue else None, tables, media, published_place)
+    if unused := unused_catalogue_packs(pack_ends, catalogue.parent if catalogue else None):
+        print(f"{len(unused)} packs beside the catalogue ({sum(p.stat().st_size for p in unused) / 1e9:.2f} GB) hold only images "
+              "the map serves from other packs; they stay local", flush=True)
     if not dry:
+        send_catalogue_packs(pack_ends, catalogue.parent if catalogue else None)
         verify_media_packs(pack_ends)
     # A live crop with another box or image on its own page is re-cut: it keeps its id and its cut
     # moves on, so claims and reviews made on the old cut stay with it.

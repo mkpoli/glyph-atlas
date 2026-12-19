@@ -189,9 +189,10 @@ The exporters number their packs (`pack-10001.bin`, `corpus-0001.bin`), names th
 already holds for earlier publications. Before a catalogue's packs go up, `address_packs.py
 <catalogue.sqlite>` (count only with `--dry-run`) moves each pack its `media` and `corpus_units` rows
 name to `packs/<SHA-256>.bin` beside it and points the rows there, in one transaction recorded in
-`addressed` before any file moves, so a stopped run finishes on the next. Then
-`rclone copy <export>/packs r2:glyph-atlas/packs --immutable` uploads them, and `publish.py` names them.
-An export resumed later reads its packs, so `packs/` stays beside it.
+`addressed` before any file moves, so a stopped run finishes on the next. `publish.py` uploads only the
+packs it serves an image or a new record from. A pack holding only images the map already serves from
+another pack stays local, and the dry run counts those. An export resumed later reads its packs, so
+`packs/` stays beside it.
 
 One publish runs at a time. The first build's bundles went to R2 with
 `rclone copy out/pages r2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
@@ -237,11 +238,7 @@ The two catalogues publish independently.
 
 For a historical numbered pack such as `corpus-0001.bin`, include `pack_sha256` in each binding
 using the lowercase SHA-256 of the entire original published pack. New packs already have
-content addresses. Skip `address_packs.py` and upload the new packs before publishing archive records.
-
-```sh
-rclone copy planned/packs r2:glyph-atlas/packs --immutable
-```
+content addresses, so skip `address_packs.py`; the publication uploads them.
 
 Refresh derived page indexes after both publications. A later full export should carry the same roles.
 
