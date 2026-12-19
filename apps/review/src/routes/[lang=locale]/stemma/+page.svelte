@@ -3,6 +3,7 @@
   import { page } from '$app/state'
   import { replaceState } from '$app/navigation'
   import Seo from '$components/Seo.svelte'
+  import StemmaCollation from '$components/StemmaCollation.svelte'
   import { t, localize, delocalize, formatNumber } from '$lib/i18n.svelte.js'
   import { rememberLastBrowse } from '$lib/cropReturn.js'
   import { isSequence } from '$worker/representation.ts'
@@ -180,6 +181,14 @@
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', activeTab)
+      if (activeTab === 'collation') {
+        for (const key of ['work', 'metric', 'pair']) url.searchParams.delete(key)
+        replaceState(url, {})
+        rememberLastBrowse(url.pathname + url.search, p => delocalize(p).path)
+        return
+      }
+      url.searchParams.delete('filter')
+      url.searchParams.delete('head')
       url.searchParams.set('work', currentWork)
       url.searchParams.set('metric', workMetric)
       if (activeTab === 'editions' && edIds.length >= 2) {
@@ -355,7 +364,7 @@
     const qWork = page.url.searchParams.get('work')
     const qMetric = page.url.searchParams.get('metric')
     const qPair = page.url.searchParams.get('pair')
-    if (qTab === 'editions' || qTab === 'crossbook') activeTab = qTab
+    if (qTab === 'editions' || qTab === 'crossbook' || qTab === 'collation') activeTab = qTab
     if (qMetric) workMetric = qMetric
 
     try {
@@ -430,10 +439,18 @@
         class:active={activeTab === 'crossbook'}
         onclick={() => { activeTab = 'crossbook'; syncUrl() }}
       >跨書系譜 ({data ? `${data.stage1.works.length} / ${data.stage1.editions.length}` : '22 / 53'})</button>
+      <button
+        role="tab"
+        aria-selected={activeTab === 'collation'}
+        class:active={activeTab === 'collation'}
+        onclick={() => { activeTab = 'collation'; syncUrl() }}
+      >{t('stemma.collation.tab')}</button>
     </div>
   </header>
 
-  {#if failed}
+  {#if activeTab === 'collation'}
+    <StemmaCollation />
+  {:else if failed}
     <div class="error-message">Failed to load edition stemmatology data.</div>
   {:else if !data}
     <div class="stemma-loading">Loading stemmatology data…</div>
