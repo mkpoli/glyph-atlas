@@ -439,7 +439,10 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
    follows, since marks change the counts. Suspects and shape orders computed later go in with
    `quiz_marks.py --suspects <files> --shapes <quiz-shapes.json>`, which replaces each table it is given
    by crop through the mirror: without `--send` it only reports the difference from the local copy, and
-   `--send` delivers it. `aliases.py` (counts only without `--send`) maps every text
+   `--send` delivers it. `quiz_marks.py --cuts <quiz-cuts.json>` adds the cut doubts a box and its
+   page scan give (`atlas review cut-suspects`), under the same precedence as the other doubts; apply
+   `migrations-atlas/0052_suspect_cut.sql` to glyph-atlas-v3 and the local copy before loading them,
+   so a crop cut again drops its doubt. `aliases.py` (counts only without `--send`) maps every text
    id in the mirror, and every source of `unit_redirects` followed to the first text id the mirror has,
    to its integer crop id, and uploads the map as `v3/aliases/<first three hex digits of the text id's
    SHA-256>.json.gz`, read by `aliasCrop` in the Worker. A redirect cycle stops it with examples; a

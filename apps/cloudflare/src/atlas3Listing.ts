@@ -268,12 +268,14 @@ export type Suspect = { p: number; reads_as: string | null; label: string; box: 
 // A mark holds while the crop keeps the label and box the classifier was shown; a crop relabelled,
 // re-cut or redrawn since is no longer what it judged. A mark from the crop's neighbours (`form`)
 // names no box: it is given on a first cut, the table drops it when the crop is cut again, and a box a
-// reviewer has redrawn (`box_pending`) hides it until then.
+// reviewer has redrawn (`box_pending`) hides it until then. A doubt about the cut itself (`cut`,
+// `atlas review cut-suspects`) is given on the current box and hides while a redrawn box is pending.
 export function suspectOf(mark: Suspect | null | undefined, item: Json): Json | null {
   if (!mark || mark.label !== item.label) return null;
   if (mark.basis === 'form') return item.box_pending ? null : { p: mark.p, reads_as: mark.reads_as, basis: 'form' };
   const a = mark.box, b = item.box ?? null;
   const same = a === null || b === null ? a === b : ['x', 'y', 'w', 'h'].every(k => Math.abs(Number(a[k]) - Number(b[k])) < 1e-6);
+  if (mark.basis === 'cut') return item.box_pending || !same ? null : { p: mark.p, reads_as: mark.reads_as, basis: 'cut' };
   return same ? { p: mark.p, reads_as: mark.reads_as } : null;
 }
 /** Each crop's suspect mark (as `suspectOf` holds it against the item) and shape order. */
