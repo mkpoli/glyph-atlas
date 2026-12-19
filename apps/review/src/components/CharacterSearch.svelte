@@ -235,7 +235,7 @@
       if (closed || current !== generation || value !== asked) return
       // The highlighted row stays the same row when the new page adds rows above it.
       const was = visibleItems[active], keyOf = item => item && `${item.form_row ? 'form:' : ''}${item.code_point}`
-      answer = result; items = result?.items ?? []
+      answer = result; items = result?.items ?? []; formAt = -1
       if (was) active = Math.max(0, visibleItems.findIndex(item => keyOf(item) === keyOf(was)))
     } catch {
       if (!closed && current === generation) failed = true
@@ -290,11 +290,13 @@
       return
     }
     // Right from the end of the text steps along the highlighted grapheme's forms, left steps back to the row.
+    // The row the arrows stand on keeps its place, so the arrows go on from it when they leave the strip.
     const head = open && !carded && active >= 0 ? headOf[active] : -1, strip = head >= 0 ? strips[head] : null
-    if (event.key === 'ArrowRight' && strip?.forms.length && (formAt >= 0 || input?.selectionStart === value.length)) {
-      event.preventDefault(); active = head; formAt = Math.min(formAt + 1, strip.forms.length - 1); return
+    const plain = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+    if (plain && event.key === 'ArrowRight' && strip?.forms.length && (formAt >= 0 || input?.selectionStart === value.length)) {
+      event.preventDefault(); formAt = Math.min(formAt + 1, strip.forms.length - 1); return
     }
-    if (event.key === 'ArrowLeft' && strip && formAt >= 0) { event.preventDefault(); formAt -= 1; return }
+    if (plain && event.key === 'ArrowLeft' && strip && formAt >= 0) { event.preventDefault(); formAt -= 1; return }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       // The first arrow opens a closed list, and the page must not scroll while it does.
       event.preventDefault()
@@ -308,14 +310,14 @@
       const row = open && active >= 0 && (carded ? items[active] : visibleItems[active])
       if (runs) {
         event.preventDefault()
-        if (row) choose(undefined, formAt)
+        if (row) choose(formAt >= 0 ? headOf[active] : undefined, formAt)
         else if (isRun(value)) { const typed = value; reset(); onsubmit?.(typed) }
         else if (loading) entered = true
         return
       }
       if (loading) return
       if (creatable && open && active === visibleItems.length) { event.preventDefault(); create(); return }
-      if (row) { event.preventDefault(); choose(undefined, formAt) }
+      if (row) { event.preventDefault(); choose(formAt >= 0 ? headOf[active] : undefined, formAt) }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
     }
@@ -358,9 +360,9 @@
 
   // Keep the highlighted row visible when the arrow keys walk past the bottom of the list.
   $effect(() => {
-    const index = active
+    const index = active, at = formAt
     if (!open || index < 0) return
-    options[index]?.scrollIntoView({ block: 'nearest' })
+    ;(at >= 0 ? document.getElementById(`${listId}-${headOf[index]}-${at}`) : options[index])?.scrollIntoView({ block: 'nearest' })
   })
 
   /** The part of the window the list may fill: the visible viewport, less any panel between it and
@@ -503,9 +505,10 @@
     <div class="candidate-forms" role="group" aria-label={t('explore.grapheme.forms', { count: visibleItems[index].grapheme.character_count })}>
       {#each strips[index].forms as form, at (form.code_point)}
         <button type="button" class="candidate-form" id={`${listId}-${index}-${at}`} role="option" tabindex="-1"
-                aria-selected={index === active && at === formAt} class:active={index === active && at === formAt}
+                aria-selected={index === headOf[active] && at === formAt} class:active={index === headOf[active] && at === formAt}
                 title={`${form.char} ${form.code_point}`} aria-label={`${form.char} ${form.code_point}`}
-                onpointerenter={() => { active = index; formAt = at }} onclick={() => choose(index, at)}>
+                onpointerenter={() => { if (headOf[active] !== index) active = index; formAt = at }}
+                onpointerleave={() => { formAt = -1 }} onclick={() => choose(index, at)}>
           <ReferenceGlyph char={form.char} code_point={form.code_point} size="md" />
         </button>
       {/each}
@@ -525,7 +528,7 @@
     <input bind:this={input} aria-label={label} bind:value placeholder={placeholder}
            autocomplete="off" spellcheck="false" role="combobox" aria-expanded={open}
            aria-controls={listId} aria-autocomplete="list" aria-busy={loading}
-           aria-activedescendant={open && !carded && active >= 0 ? `${listId}-${active}${formAt >= 0 ? `-${formAt}` : ''}` : undefined}
+           aria-activedescendant={open && !carded && active >= 0 ? (formAt >= 0 ? `${listId}-${headOf[active]}-${formAt}` : `${listId}-${active}`) : undefined}
            oncompositionstart={() => { composing = true; reset() }}
            oncompositionend={e => { composing = false; typed(e.currentTarget.value) }}
            oninput={e => { if (!composing && !e.isComposing) typed(e.currentTarget.value) }}
