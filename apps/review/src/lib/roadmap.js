@@ -431,6 +431,8 @@ export const STAGES = [
     { title: '蜀方言', by: '張慎儀', volumes: '2卷', desc: '清末張慎儀輯錄四川方言俗語並考其古籍淵源。', credit: '千千结', editions: [
       { edition: '清刻本（二卷）', holder: NLC, status: 'planned' }] },
     { title: '吳下方言考', by: '胡文英', volumes: '12卷', desc: '清乾隆間胡文英輯錄吳地方言俗語並溯其古籍出處，具體底本待核。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [] },
+    { title: '越諺', by: '范寅', volumes: '3卷（附賸語2卷）', desc: '清范寅輯錄紹興方言俗語、謠諺與名物詞彙。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '清光緒八年（1882）谷應山房刻本（三冊）', holder: NLC, href: commons('NLC892-312002085662-327820 越諺 三卷，賸語二卷 第1冊.pdf'), aliases: [commons('NLC892-312002085662-327821 越諺 三卷，賸語二卷 第2冊.pdf'), commons('NLC892-312002085662-327822 越諺 三卷，賸語二卷 第3冊.pdf')], volumes: '3冊', pageCount: 189, credit: '千千结', status: 'planned' }] },
     { title: '新方言', by: '章太炎', volumes: '11卷', desc: '清末章太炎撰，以古音訓詁考證當代各地方言詞語本字，具體底本待核。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [] },
     { title: '釋名', by: '劉熙', volumes: '8卷（27篇）', desc: '東漢末劉熙撰聲訓專著，以同音或近音字推求事物得名之由。', editions: [
       { edition: '明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善09257，與善07310同版）', holder: NLC, href: commons('NLC892-411999013576-39730 釋名 第1冊.pdf'), credit: 'Syzygy', brief: '明嘉靖翻宋本二系之一，Commons掃描（1524刻本，卷一至四）即國圖07310，與09257同版；二系互為覆刻，底本待定。', sources: ['#1838 (Syzygy)'], status: 'planned' },
@@ -948,7 +950,14 @@ export const STAGES = [
     { title: '夢溪筆談', by: '沈括', volumes: '26卷（附補筆談、續筆談）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北宋沈括撰筆記體雜著，涵蓋典制、象數、曆法、工藝與醫藥名物。', editions: [] },
     { title: '農政全書', by: '徐光啟', volumes: '60卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明徐光啟撰、陳子龍等編定，六十卷，集古代農學、水利、田制與草木物產之大成。', editions: [
       { edition: '清道光二十三年（1843）上海曙海樓刊本', holder: '', href: commons('CADAL01021326 農政全書.djvu'), credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], status: 'planned' }] },
+    { title: '三農紀', by: '張宗法', volumes: '10卷', desc: '清乾隆間張宗法撰農書，收入《續修四庫全書》子部農家類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '九冊本（CADAL，版本未詳）', holder: '', href: commons('CADAL02092581 三農紀（一）.djvu'), aliases: [commons('CADAL02092582 三農紀（二）.djvu'), commons('CADAL02092583 三農紀（三）.djvu'), commons('CADAL02092584 三農紀（四）.djvu'), commons('CADAL02092585 三農紀（五）.djvu'), commons('CADAL02092586 三農紀（六）.djvu'), commons('CADAL02092587 三農紀（七）.djvu'), commons('CADAL02092588 三農紀（八）.djvu'), commons('CADAL02092589 三農紀（九）.djvu')], volumes: '9冊', pageCount: 1020, credit: '千千结', status: 'planned' },
+      { edition: '《續修四庫全書》第975冊影印清乾隆刻本', holder: '上海古籍出版社', href: commons('續修四庫全書第0975冊.pdf'), credit: '千千结', brief: '同冊另收農書十一種。', status: 'planned' }] },
     { title: '北夢瑣言', by: '孫光憲', volumes: '20卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '五代孫光憲撰筆記，二十卷，記錄唐代與五代朝野軼聞掌故。', editions: [] },
+    { title: '酉陽雜俎', by: '段成式', volumes: '前集20卷、續集10卷', desc: '唐段成式撰筆記，記仙佛鬼怪、動植物產與異聞雜事。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '明萬曆間新都汪士賢校刊本（二十卷，四冊，NCL-08569）', holder: NCL, href: commons('NCL-08569 酉陽雜俎.pdf'), volumes: '4冊', pageCount: 255, credit: '千千结', status: 'planned' },
+      { edition: '明末虞山毛氏汲古閣刊《津逮秘書》本（二十卷，續集存八卷，六冊，NCL-08570）', holder: NCL, href: commons('NCL-08570 酉陽雜俎.pdf'), volumes: '6冊', pageCount: 427, credit: '千千结', brief: '缺續集卷九、卷十。', status: 'planned' },
+      { edition: '四部叢刊初編景上海涵芬樓藏明刊本（四冊）', holder: '', href: commons('Sibu Congkan0468-段成式-唐段少卿酉陽雜俎-4-1.djvu'), aliases: [commons('Sibu Congkan0469-段成式-唐段少卿酉陽雜俎-4-2.djvu'), commons('Sibu Congkan0470-段成式-唐段少卿酉陽雜俎-4-3.djvu'), commons('Sibu Congkan0471-段成式-唐段少卿酉陽雜俎-4-4.djvu')], volumes: '4冊', pageCount: 654, credit: '千千结', status: 'planned' }] },
     { title: '草木子', by: '葉子奇', volumes: '4卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '明初葉子奇撰筆記，四卷，雜記天文地理、草木蟲魚與元末明初史事。', editions: [] },
     { title: '吹劍錄', by: '俞文豹', volumes: '1卷（外集、續錄、三錄）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '南宋俞文豹撰隨筆筆記，評論詩文史事與宋代名物風俗。', editions: [] },
     { title: '管子', by: '舊題管仲', volumes: '24卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '戰國齊國稷下學者託名管仲所撰先秦諸子彙編，二十四卷，兼涉法政、經濟與名物。', editions: [] },
@@ -1069,6 +1078,9 @@ export const STAGES = [
       { edition: '清文廷式抄本《經世大典集本》（不分卷）', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
     { title: '路史', by: '羅泌', volumes: '47卷', desc: '南宋羅泌撰上古史，分前紀、後紀、國名紀、發揮、餘論五部分。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [] },
     { title: '蠻書', by: '樊綽', volumes: '10卷', desc: '唐樊綽撰，記南詔及雲南史地風俗，又名《雲南志》。', sources: ['#2731 (千千结, 2026-12-18)'], credit: '千千结', editions: [] },
+    { title: '逸周書', by: '孔晁注', volumes: '10卷', desc: '本名《周書》，彙錄周代誥誓辭命，晉孔晁注；四庫入史部別史類。', sources: ['#2802 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '清盧氏抱經堂刊本（十卷，二冊，NCL-02034）', holder: NCL, href: commons('NCL-02034 逸周書.pdf'), volumes: '2冊', pageCount: 199, credit: '千千结', brief: '有朱筆批校。', status: 'planned' },
+      { edition: '清抱經堂刊本（二冊，請求番号285-0071）', holder: NAJ, href: commons('NAJDA-285-0071 逸周書1.pdf'), iiif: 'https://www.digital.archives.go.jp/api/iiif/4260437/manifest.json', aliases: ['https://www.digital.archives.go.jp/api/iiif/4260438/manifest.json', commons('NAJDA-285-0071 逸周書2.pdf')], volumes: '2冊', pageCount: 185, brief: '昌平坂學問所舊藏。', status: 'planned' }] },
     { title: '通志', by: '鄭樵', volumes: '200卷', desc: '南宋鄭樵撰紀傳體通史，紹興三十一年（1161）成書；二十略為其精華。', sources: ['#2729 (千千结, 2026-12-18)'], credit: '千千结', editions: [
       { edition: '元至治間福州三山郡學刊明萬曆修本（一百十八冊，請求番号285-0080）', holder: NAJ, href: naj(1075264), volumes: '118冊', credit: '千千结', brief: '缺卷五十八、五十九、九十三。', sources: ['#2729 (千千结, 2026-12-18)'], status: 'planned' }] },
     { title: '舊五代史', by: '薛居正等', volumes: '150卷（存卷1–2）', credit: 'Syzygy', desc: '北宋薛居正等奉敕撰五代紀傳體正史，清乾隆間自《永樂大典》輯佚成書，文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
