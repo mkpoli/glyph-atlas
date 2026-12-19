@@ -344,9 +344,8 @@
   }
   function opLabel(entry) {
     if (entry.action === 'baseline') return t('structure.baseline')
-    const key = `structure.op.${entry.action}`
-    const translated = t(key)
-    return translated === key ? entry.action : translated
+    const translated = t(`structure.op.${entry.action}`)
+    return translated === `structure.op.${entry.action}` ? entry.action : translated
   }
   function opDetail(entry) {
     if (entry.action === 'baseline') return ''
