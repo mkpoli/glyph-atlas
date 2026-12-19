@@ -184,7 +184,7 @@
   "books.back": "諸書",
   "books.editions.one": "{count}本",
   "books.editions.other": "{count}本",
-  "books.empty": "書未ダ無シ",
+  "books.empty": "尚無書",
   "books.explore": "觀字形",
   "books.export": "索引",
   "books.export.all": "全書索引",
