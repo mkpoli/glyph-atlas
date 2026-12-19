@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { expandOdoriji, hasOdoriji, odorijiVariants } from './odoriji';
+import { expandOdoriji, foldKunoji, hasOdoriji, odorijiVariants } from './odoriji';
 
 const chars = (s: string) => [...s];
 
@@ -43,15 +43,15 @@ describe('bidirectional 踊り字 association', () => {
     expect(odorijiVariants(chars('部分〻〻'))).toEqual(['部分部分', '部分々々']);
   });
 
-  it('associates multi-character くの字点 both ways (つれづれ ↔ つれ〲 / つれ〴〵, つれつれ ↔ つれ〱 / つれ〳〵)', () => {
-    expect(odorijiVariants(chars('つれづれ'))).toEqual(['つれ〲', 'つれ〴〵']);
-    expect(odorijiVariants(chars('つれ〲'))).toEqual(['つれづれ', 'つれ〴〵']);
+  it('associates multi-character くの字点 both ways (つれづれ ↔ つれ〲, つれつれ ↔ つれ〱), the halves 〳〵 and 〴〵 as the whole mark', () => {
+    expect(odorijiVariants(chars('つれづれ'))).toEqual(['つれ〲']);
+    expect(odorijiVariants(chars('つれ〲'))).toEqual(['つれづれ']);
     expect(odorijiVariants(chars('つれ〴〵'))).toEqual(['つれづれ', 'つれ〲']);
-    expect(odorijiVariants(chars('つれつれ'))).toEqual(['つれ〱', 'つれ〳〵']);
-    expect(odorijiVariants(chars('つれ〱'))).toEqual(['つれつれ', 'つれ〳〵']);
+    expect(odorijiVariants(chars('つれつれ'))).toEqual(['つれ〱']);
+    expect(odorijiVariants(chars('つれ〱'))).toEqual(['つれつれ']);
     expect(odorijiVariants(chars('つれ〳〵'))).toEqual(['つれつれ', 'つれ〱']);
-    expect(odorijiVariants(chars('きり〲す'))).toEqual(['きりぎりす', 'きり〴〵す']);
-    expect(odorijiVariants(chars('きりぎりす'))).toEqual(['きり〲す', 'きり〴〵す']);
+    expect(odorijiVariants(chars('きり〲す'))).toEqual(['きりぎりす']);
+    expect(odorijiVariants(chars('きりぎりす'))).toEqual(['きり〲す']);
     // Three-character くの字点 works symmetrically even with prefixes/suffixes.
     expect(odorijiVariants(chars('かきくかきくけ'))).toContain('かきく〱け');
     expect(odorijiVariants(chars('かきく〱け'))).toContain('かきくかきくけ');
@@ -80,5 +80,6 @@ describe('bidirectional 踊り字 association', () => {
     expect(hasOdoriji(chars('かヽ'))).toBe(true);
     expect(hasOdoriji(chars('かか'))).toBe(false);
     expect(expandOdoriji(chars('つれ〴〵'))).toEqual([chars('つれづれ')]);
+    expect(foldKunoji(chars('むら〳〵か〵〴'))).toEqual(chars('むら〱か〱〲'));
   });
 });

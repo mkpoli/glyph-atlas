@@ -161,6 +161,16 @@ def from_code_points(code_points: Iterable[str]) -> str:
     return "".join(to_char(code_point) for code_point in code_points)
 
 
+#: The halves of the vertical くの字点 (〳〵, voiced 〴〵), each written as the whole mark.
+KUNOJI_HALVES = {"〳": "〱", "〴": "〲", "〵": "〱"}
+
+
+def fold_kunoji(text: str) -> str:
+    """The くの字点 as one mark: 〳〵 and a lone 〳 or 〵 are 〱, 〴〵 and 〴 are 〲."""
+    text = text.replace("〳〵", "〱").replace("〴〵", "〲")
+    return "".join(KUNOJI_HALVES.get(char, char) for char in text)
+
+
 def to_hiragana(text: str) -> str:
     """Katakana mapped through hiragana; other characters are unchanged."""
     return "".join(

@@ -305,7 +305,8 @@ def identity_text(value: str) -> str:
     else is kept literally, so `A` is the letter and `1` is the digit rather than U+000A and U+0001.
     NFC then makes one character of either spelling of a voiced kana, so が, U+304C and か + U+3099
     are one value without any of them being re-encoded. A compatibility ideograph is the exception
-    NFC would get wrong: U+FA10 is not U+585A, so it is kept.
+    NFC would get wrong: U+FA10 is not U+585A, so it is kept. The halves of a くの字点 are the whole
+    mark (`refs.fold_kunoji`).
 
     The notation is recognised before any case folding: upper-casing first would turn the `u` of
     `u+2a708` into a `U`, which is harmless, but it would also rewrite the hex digits of a literal
@@ -318,10 +319,10 @@ def identity_text(value: str) -> str:
             # Base 16 explicitly: `base=0` reads only `0x`-prefixed literals and raises on `2A708`,
             # which would make every `U+XXXX` query match nothing at all.
             text = "".join(chr(int(point[2:], 16)) for point in points)  # noqa: FURB166
-            return _compose(text)
+            return refs.fold_kunoji(_compose(text))
         except ValueError:
-            return _compose(term)
-    return _compose(term)
+            return refs.fold_kunoji(_compose(term))
+    return refs.fold_kunoji(_compose(term))
 
 
 def search_term(q: str) -> str:
