@@ -587,4 +587,16 @@ describe('a run typed with the halves of a くの字点', () => {
     expect(runCharacters('つれ〴〵')).toEqual(['つ', 'れ', '〲']);
     expect(runCharacters('むら〳〵')).toEqual(['む', 'ら', '〱']);
   });
+  it('finds the crops filed under the whole mark, and no run of the two halves', async () => {
+    // The fixture's し as a 〲 cut as one crop: its runs read ん〲, as runs.py indexes a 〴〵 pair.
+    const f = fixture();
+    f.atlas.exec(`UPDATE graphemes SET text='〲' WHERE id=2`);
+    f.runsDb.exec(`UPDATE runs SET graphemes=replace(graphemes,'し','〲'); DELETE FROM run_stats;
+      INSERT INTO run_stats SELECT size,graphemes,count(*),count(*) FROM runs GROUP BY size,graphemes`);
+    const found = async (text: string) => (await (await ask(f.newEnv, '/atlas/runs?text=' + encodeURIComponent(text))).json())
+      .items.map((i: Json) => i.crops.map((c: Json) => c.source_id));
+    const whole = await found('ん〲');
+    expect(whole.length).toBe(4);
+    expect(await found('ん〴〵')).toEqual(whole);
+  });
 });

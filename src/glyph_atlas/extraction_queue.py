@@ -38,7 +38,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from . import align, images, tables, withdrawn
+from . import align, images, refs, tables, withdrawn
 from .schema import PAGE_SCOPE, Classification, ReviewState, UnitKind
 
 POLICY = "single-character-lattice-v6"
@@ -697,7 +697,7 @@ class Engine:
                 if reason:
                     reasons[reason] += 1
                     continue
-                label = unicodedata.normalize("NFC", unit.text_source)
+                label = refs.fold_kunoji(unicodedata.normalize("NFC", unit.text_source))
                 extraction_meta = {
                     "policy": POLICY, "gate": LATTICE, "cut": placement.kind,
                     "probability": round(placement.probability, 4), "source_unit_id": unit.id,
