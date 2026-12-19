@@ -25,16 +25,16 @@
 #   unihan: https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip sha256:4c93ea9c1f636451
 #   unicode-ucd: https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt sha256:0736451de439ae7b
 #   unicode-ucd: https://www.unicode.org/Public/18.0.0/ucd/SealSources.txt sha256:05ba2c220c4f34a0
-#   wikidata: P5475 query at https://query.wikidata.org/sparql, fetched 2026-12-17, sha256:9eccf03163d9ffca
+#   wikidata: P5475 query at https://query.wikidata.org/sparql, fetched 2026-12-19, sha256:2b1fc10593977b5f
 #   cjkvi-variants: https://raw.githubusercontent.com/cjkvi/cjkvi-variants/e4f1da248c9737a243f9930b5dc497cef5d5ae16/… (20 files)
 #   yitizi: https://raw.githubusercontent.com/nk2028/yitizi/60e232c40d6076af07679151c008349363e699ae/data/… (ytenx/JihThex.csv, ytenx/ThaJihThex.csv, yitizi.txt)
 #   opencc: https://raw.githubusercontent.com/BYVoid/OpenCC/2939943bd6f4d459b46d7fdcf07a885ab3f01761/data/dictionary/… (TSCharacters.txt, STCharacters.txt, JPShinjitaiCharacters.txt, TWVariants.txt, HKVariants.txt, SealVariants.txt)
 #   mj-shrink-map: https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json sha256:275b57ecd5929edb; figures from data/vocab/mj-kanji.tsv
 #   hng-basic-data: https://raw.githubusercontent.com/chise/hng-basic-data/e2174a30844b8100c34af1c0dbe1e301f186883e/all_table_v.5.0_2019-01-15.csv, columns 文字, 異体字, 統合ID
-#   han-variants: local:blocks (moedict-variants, cbeta, tongyong-guifan, iwds, glyphwiki, joyokanjihyo, rcc, doon, mj-kanji, chd, xinhua12, mcpdict, hdic, kip-sutian, classical-dicts)
+#   han-variants: https://github.com/mkpoli/han-variants/archive/a39f8cfda7a44a7bbb3688cbf866831a7da06a6b.tar.gz (moedict-variants, cbeta, tongyong-guifan, iwds, glyphwiki, joyokanjihyo, rcc, doon, mj-kanji, chd, xinhua12, mcpdict, hdic, kip-sutian, classical-dicts)
 # symmetric relations keep a before b in code point order; a directed row reads "b is the <relation> of a".
 # columns: a, b, relation, source, detail
-# rows: unihan 10350, unicode-ucd 12549, wikidata 58926, cjkvi-variants 53630, yitizi 6608, opencc 5738, mj-shrink-map 27950, hng-basic-data 549, moedict-variants 24623, cbeta 5426, tongyong-guifan 3484, iwds 1289, glyphwiki 752, joyokanjihyo 81, rcc 230, doon 189, mj-kanji 166, chd 56590, xinhua12 3857, mcpdict 38309, hdic 2560, kip-sutian 391, classical-dicts 4374
+# rows: unihan 10350, unicode-ucd 12549, wikidata 58926, cjkvi-variants 53630, yitizi 6608, opencc 5738, mj-shrink-map 27950, hng-basic-data 549, moedict-variants 24623, cbeta 5426, tongyong-guifan 3484, iwds 1289, glyphwiki 752, joyokanjihyo 81, rcc 231, doon 189, mj-kanji 166, chd 56590, xinhua12 3857, mcpdict 38309, hdic 2560, kip-sutian 391, classical-dicts 4374
 a	b	relation	source	detail
 □	☐	variant	mcpdict	
 ⺀	冫	variant	glyphwiki	
@@ -10299,7 +10299,7 @@ a	b	relation	source	detail
 㧎	砑	variant	moedict-variants	B02944-003
 㧎	砑	variant	chd	
 㧎	砑	variant	mcpdict	
-㧏	掆	variant	wikidata	Q109748359; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109784094; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+㧏	掆	variant	wikidata	Q109748359; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109784094; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
 㧏	掆	variant	mcpdict	
 㧐	㩳	variant	wikidata	Q109784095; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109784295; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 㧐	㩳	variant	mcpdict	
@@ -20573,7 +20573,7 @@ a	b	relation	source	detail
 䀣	𦣥	variant	chd	漢語俗字叢考
 䀣	𽦞	small-seal	unicode-ucd	𽦞→䀣 kSEAL_MCJK
 䀥	䁻	variant	mcpdict	
-䀥	礫	variant	wikidata	Q109755704; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109788385; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+䀥	礫	variant	wikidata	Q109755704; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109788385; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
 䀧	晎	reduction	mj-shrink-map	MJ002820: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䀨	睰	variant	chd	疑難字考釋與研究
 䀨	聒	reduction	mj-shrink-map	MJ002821: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -36028,7 +36028,7 @@ a	b	relation	source	detail
 䦁	𨧜	variant	mcpdict	
 䦃	斫	specialized-semantic	wikidata	Q109793544; P248 Q10427532
 䦃	櫡	specialized-semantic	wikidata	Q109793544; P248 Q10427532
-䦃	鐯	variant	wikidata	Q109765399; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109793544; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+䦃	鐯	variant	wikidata	Q109765399; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109793544; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 䦃	鐯	variant	mcpdict	
 䦅	鐥	variant	wikidata	Q109765389; P248 Q55686705; P282 Q185614 | Q109793546; P248 Q55686705; P282 Q178528
 䦅	鐥	variant	mcpdict	
@@ -36199,7 +36199,7 @@ a	b	relation	source	detail
 䦚	闊	reduction	mj-shrink-map	MJ005259: 法務省告示582号別表第四, 表 一, 順位 第1順位
 䦚	𫔜	variant	wikidata	Q109793570; P248 Q130335703 | Q109900987; P248 Q130335703
 䦚	𫔜	variant	chd	漢語俗字叢考
-䦛	䦶	variant	wikidata	Q109793571; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109793603; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+䦛	䦶	variant	wikidata	Q109793571; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109793603; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 䦛	䦶	variant	mcpdict	
 䦛	䦶	simplified	unihan	䦛→䦶 kSimplifiedVariant | 䦶→䦛 kTraditionalVariant
 䦛	䦶	simplified	cjkvi-variants	䦛→䦶 cjkvi/simplified | 䦛→䦶 hydzd/simplified | 䦶→䦛 cjkvi/traditional
@@ -44234,7 +44234,7 @@ a	b	relation	source	detail
 䶬	𪚟	variant	mcpdict	
 䶬	𱌿	variant	wikidata	Q109795634; P248 Q10427532 | Q109980851; P248 Q10427532
 䶬	𿉬	small-seal	unicode-ucd	𿉬→䶬 kSEAL_MCJK
-䶮	龑	variant	wikidata	Q109771084; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109795636; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+䶮	龑	variant	wikidata	Q109771084; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109795636; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 䶮	龑	variant	mcpdict	
 䶯	龝	reduction	mj-shrink-map	MJ006287: 法務省告示582号別表第四, 表 二, 順位 第1順位
 䶯	𡤞	variant	wikidata	Q109795637; P248 Q55686705 Q55686683 | Q109810935; P248 Q55686705 Q55686683
@@ -44931,7 +44931,7 @@ a	b	relation	source	detail
 並	竝	variant	moedict-variants	A00018-003 | moe:a00018-003
 並	竝	variant	cbeta	CB00278
 並	竝	variant	mcpdict	
-並	竝	variant	classical-dicts	
+並	竝	variant	classical-dicts	洪武正韻:古作
 並	竝	shuowen	opencc	SealVariants
 並	竝	reduction	mj-shrink-map	MJ006340: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 並	並	variant	cjkvi-variants	並→並 hydzd/variant
@@ -45593,7 +45593,7 @@ a	b	relation	source	detail
 乗	乘	variant	mcpdict	
 乗	乘	simplified	cjkvi-variants	乗→乘 cjkvi/simplified
 乗	乘	simplified	tongyong-guifan	
-乗	乘	simplified	chd	U+4E57
+乗	乘	simplified	chd	
 乗	乘	simplified	xinhua12	
 乗	椉	variant	cjkvi-variants	乗→椉 jisx0212/variant
 乗	椉	variant	classical-dicts	洪武正韻:古作
@@ -45821,13 +45821,13 @@ a	b	relation	source	detail
 买	買	variant	mcpdict	
 乱	亂	overlap	yitizi	ytenx/JihThex.csv 乱亂
 乱	亂	semantic	unihan	乱→亂 kSemanticVariant<kMatthews,kMeyerWempe | 亂→乱 kSemanticVariant<kMatthews,kMeyerWempe
-乱	亂	variant	wikidata	Q12174422; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857 | Q12174425; P248 Q10427532 Q14941454 Q63443408 Q115296982; P282 Q185614 Q1055887
+乱	亂	variant	wikidata	Q12174422; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857 | Q12174425; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887
 乱	亂	variant	cjkvi-variants	乱→亂 jisx0212/variant | 乱→亂 jisx0213/variant | 乱→亂 joyo/variant | 乱→亂 koseki/variant | 亂→乱 hydzd/variant | 亂→乱 twedu/variant
 乱	亂	variant	hng-basic-data	00121 | 00121b | 00121c
 乱	亂	variant	moedict-variants	A00045-001 | moe:a00045-001
 乱	亂	variant	cbeta	CB07455
 乱	亂	variant	mcpdict	
-乱	亂	variant	hdic	新撰字鏡:亦作
+乱	亂	variant	hdic	新修玉篇:俗作 | 新撰字鏡:亦作
 乱	釠	variant	hdic	新修玉篇:俗作
 乱	韻	variant	hdic	新修玉篇:俗作
 乱	𰀟	variant	chd	中華字海
@@ -45882,7 +45882,7 @@ a	b	relation	source	detail
 乾	亁	variant	cjkvi-variants	乾→亁 dypytz/variant | 乾→亁 hydzd/variant | 乾→亁 koseki/variant | 乾→亁 twedu/variant
 乾	亁	variant	moedict-variants	
 乾	亁	variant	mcpdict	
-乾	干	specialized-semantic	wikidata	Q12174424; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+乾	干	specialized-semantic	wikidata	Q12174424; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 乾	干	variant	cjkvi-variants	乾→干 twedu/variant
 乾	干	variant	moedict-variants	A00044-034
 乾	干	variant	mcpdict	
@@ -45986,7 +45986,7 @@ a	b	relation	source	detail
 亂	乱	simplified	yitizi	ytenx/JihThex.csv
 亂	乱	simplified	opencc	STCharacters | TSCharacters
 亂	乱	simplified	tongyong-guifan	
-亂	乱	simplified	chd	U+4E71
+亂	乱	simplified	chd	
 亂	乱	simplified	xinhua12	
 亂	乱	shinjitai	unihan	乱→亂 kJapaneseOldVariant | 亂→乱 kJapaneseNewVariant
 亂	乱	shinjitai	cjkvi-variants	乱󠄀→亂󠄀 jp-old-style
@@ -46139,7 +46139,7 @@ a	b	relation	source	detail
 予	余	variant	classical-dicts	洪武正韻:亦作
 予	舍	borrowed	cjkvi-variants	予→舍 hydcd/borrowed 5303
 予	豫	variant	cjkvi-variants	予→豫 jisx0212/variant | 予→豫 jisx0213/variant | 予→豫 joyo/variant | 予→豫 koseki/variant
-予	豫	simplified	chd	U+4E88 | 繁簡關係(二簡字)
+予	豫	simplified	chd	繁簡關係(二簡字)
 予	预	simplified	chd	繁簡關係(二簡字)
 予	鼠	borrowed	cjkvi-variants	予→鼠 hydcd/borrowed 5304
 予	𱑷	variant	mcpdict	
@@ -46147,7 +46147,7 @@ a	b	relation	source	detail
 争	撑	variant	cjkvi-variants	撑→争 sawndip/variant
 争	爭	overlap	yitizi	ytenx/JihThex.csv 争爭
 争	爭	semantic	unihan	争→爭 kSemanticVariant<kMatthews | 爭→争 kSemanticVariant<kMatthews
-争	爭	variant	wikidata	Q109753696; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q54881846; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+争	爭	variant	wikidata	Q109753696; P248 Q14941454 Q63443408 Q115296982 Q10427532; P282 Q185614 Q1055887 | Q54881846; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
 争	爭	variant	cjkvi-variants	争→爭 jinmei2/variant | 争→爭 jisx0212/variant | 争→爭 jisx0213/variant | 争→爭 joyo/variant | 争→爭 koseki/variant | 争→爭 ucs-scs/variant | 爭→争 hydzd/variant | 爭→争 twedu/variant
 争	爭	variant	hng-basic-data	07028
 争	爭	variant	moedict-variants	A02468-001 | moe:A02468-001
@@ -46496,7 +46496,7 @@ a	b	relation	source	detail
 亜	亞	variant	moedict-variants	A00057-001
 亜	亞	variant	mcpdict	
 亜	亞	simplified	yitizi	ytenx/JihThex.csv
-亜	亞	simplified	chd	U+4E9C | 韓國人名
+亜	亞	simplified	chd	韓國人名
 亝	斉	equivalent	yitizi	ytenx/JihThex.csv
 亝	斉	variant	cjkvi-variants	斉→亝 jisx0212/variant
 亝	斉	variant	mcpdict	
@@ -48095,7 +48095,7 @@ a	b	relation	source	detail
 会	曼	variant	cjkvi-variants	曼→会 sawndip/variant
 会	會	overlap	yitizi	ytenx/JihThex.csv 会會
 会	會	semantic	unihan	会→會 kSemanticVariant<kMatthews,kMeyerWempe | 會→会 kSemanticVariant<kMatthews,kMeyerWempe
-会	會	variant	wikidata	Q109749583; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q1055887 Q185614 | Q54552708; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+会	會	variant	wikidata	Q109749583; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q54552708; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
 会	會	variant	cjkvi-variants	会→會 jisx0212/variant | 会→會 jisx0213/variant | 会→會 joyo/variant | 会→會 koseki/variant | 會→会 twedu/variant
 会	會	variant	hng-basic-data	04667 | 04667b
 会	會	variant	moedict-variants	A01840-001 | moe:a01840-001
@@ -49177,19 +49177,19 @@ a	b	relation	source	detail
 來	来	equivalent	yitizi	yitizi.txt 來来
 來	来	overlap	yitizi	ytenx/JihThex.csv 來来
 來	来	semantic	unihan	來→来 kSemanticVariant<kMeyerWempe | 来→來 kSemanticVariant<kMeyerWempe
-來	来	variant	wikidata	Q109737335; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q54553342; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+來	来	variant	wikidata	Q109737335; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q54553342; P248 Q14941454 Q115296982 Q10427532 Q63443408; P282 Q1147857 Q178528
 來	来	variant	cjkvi-variants	來→来 twedu/variant | 来→來 jinmei2/variant | 来→來 jisx0212/variant | 来→來 jisx0213/variant | 来→來 joyo/variant | 来→來 koseki/variant
 來	来	variant	hng-basic-data	00282 | 00282b
 來	来	variant	moedict-variants	A00138-001 | moe:a00138-001
 來	来	variant	cbeta	CB08074
 來	来	variant	mcpdict	
-來	来	variant	hdic	
+來	来	variant	hdic	新修玉篇:俗作
 來	来	simplified	unihan	來→来 kSimplifiedVariant | 来→來 kTraditionalVariant
 來	来	simplified	cjkvi-variants	來→来 cjkvi/simplified | 來→来 hydzd/simplified | 来→來 cjkvi/traditional
 來	来	simplified	yitizi	ytenx/JihThex.csv
 來	来	simplified	opencc	STCharacters | TSCharacters
 來	来	simplified	tongyong-guifan	
-來	来	simplified	chd	U+6765 | 韓國人名
+來	来	simplified	chd	韓國人名
 來	来	simplified	xinhua12	
 來	来	shinjitai	unihan	來→来 kJapaneseNewVariant | 来→來 kJapaneseOldVariant
 來	来	shinjitai	cjkvi-variants	来󠄀→來󠄀 jp-old-style
@@ -51085,7 +51085,7 @@ a	b	relation	source	detail
 倽	啥	variant	cjkvi-variants	啥→倽 hydzd/variant
 倽	啥	variant	chd	
 倽	啥	variant	mcpdict	
-倾	傾	variant	wikidata	Q109737600; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55406210; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+倾	傾	variant	wikidata	Q109737600; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q55406210; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 倾	傾	variant	mcpdict	
 倿	倭	reduction	mj-shrink-map	MJ006884: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 倿	接	reduction	mj-shrink-map	MJ006884: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -54255,7 +54255,7 @@ a	b	relation	source	detail
 兘	始	variant	mcpdict	
 兘	始	reduction	mj-shrink-map	MJ007247: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ007247: 辞書類等による関連字
 兙	尅	reduction	mj-shrink-map	MJ007248: 法務省告示582号別表第四, 表 二, 順位 第1順位
-党	黨	specialized-semantic	wikidata	Q54918638; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+党	黨	specialized-semantic	wikidata	Q54918638; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 党	黨	variant	cjkvi-variants	党→黨 jisx0212/variant | 党→黨 jisx0213/variant | 党→黨 joyo/variant | 党→黨 koseki/variant | 黨→党 hydzd/variant | 黨→党 twedu/variant
 党	黨	variant	hng-basic-data	14730
 党	黨	variant	moedict-variants	A04780-001
@@ -55943,7 +55943,7 @@ a	b	relation	source	detail
 凐	𠗃	variant	mcpdict	
 凑	湊	overlap	yitizi	ytenx/JihThex.csv 凑湊
 凑	湊	semantic	unihan	凑→湊 kSemanticVariant<kMatthews,kMeyerWempe | 湊→凑 kSemanticVariant<kMatthews,kMeyerWempe
-凑	湊	variant	wikidata	Q109738073; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752574; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+凑	湊	variant	wikidata	Q109738073; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109752574; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 凑	湊	variant	cjkvi-variants	凑→湊 dypytz/variant | 湊→凑 hydzd/variant | 湊→凑 jisx0212/variant | 湊→凑 koseki/variant | 湊→凑 twedu/variant
 凑	湊	variant	moedict-variants	A02254-001 | moe:a02254-001
 凑	湊	variant	cbeta	CB15071
@@ -58007,7 +58007,7 @@ a	b	relation	source	detail
 剣	剱	variant	mcpdict	
 剣	剱	shinjitai	chd	
 剣	劍	equivalent	yitizi	ytenx/JihThex.csv
-剣	劍	variant	wikidata	Q109738305; P248 Q115296982 Q10427532; P282 Q875368 Q1055887 | Q55407964; P248 Q10427532 Q115296982; P282 Q906019 Q1147857 Q1439720
+剣	劍	variant	wikidata	Q109738305; P248 Q115296982 Q10427532; P282 Q875368 Q1055887 | Q55407964; P248 Q115296982 Q10427532; P282 Q1147857 Q1439720 Q906019
 剣	劍	variant	cjkvi-variants	剣→劍 jinmei2/variant | 剣→劍 jisx0212/variant | 剣→劍 jisx0213/variant | 剣→劍 joyo/variant | 剣→劍 koseki/variant | 劍→剣 hydzd/variant | 劍→剣 twedu/variant
 剣	劍	variant	hng-basic-data	00843 | 00843b | 00843c
 剣	劍	variant	moedict-variants	A00377-001
@@ -58042,7 +58042,7 @@ a	b	relation	source	detail
 剥	𨭂	variant	wikidata	Q109738261; P248 Q55686705 | Q109870727; P248 Q55686705
 剦	閹	overlap	yitizi	ytenx/JihThex.csv 剦閹
 剦	閹	semantic	unihan	剦→閹 kSemanticVariant<kLau,kMatthews,kMeyerWempe | 閹→剦 kSemanticVariant<kLau,kMatthews,kMeyerWempe
-剦	閹	variant	wikidata	Q109738262; P248 Q22001375 Q63443408 | Q109765798; P248 Q63443408 Q22001375
+剦	閹	variant	wikidata	Q109738262; P248 Q63443408 Q22001375 | Q109765798; P248 Q63443408 Q22001375
 剦	閹	variant	cjkvi-variants	閹→剦 jisx0212/variant | 閹→剦 koseki/variant
 剦	閹	variant	chd	
 剦	閹	variant	mcpdict	
@@ -59180,7 +59180,7 @@ a	b	relation	source	detail
 効	效	variant	mcpdict	
 効	效	simplified	cjkvi-variants	効→效 cjkvi/simplified
 効	效	simplified	tongyong-guifan	
-効	效	simplified	chd	U+52B9 | 韓國人名
+効	效	simplified	chd	韓國人名
 効	效	simplified	xinhua12	
 効	𰋶	variant	chd	大正大藏經
 劺	敄	variant	cjkvi-variants	劺→敄 hydzd/variant
@@ -59307,7 +59307,7 @@ a	b	relation	source	detail
 勅	敕	variant	mcpdict	
 勅	敕	simplified	cjkvi-variants	勅→敕 cjkvi/simplified
 勅	敕	simplified	tongyong-guifan	
-勅	敕	simplified	chd	U+52C5
+勅	敕	simplified	chd	
 勅	敕	simplified	xinhua12	
 勅	陟	borrowed	cjkvi-variants	勅→陟 hydcd/borrowed 5290
 勅	𮰍	variant	mcpdict	
@@ -59995,7 +59995,7 @@ a	b	relation	source	detail
 勵	励	simplified	yitizi	ytenx/JihThex.csv
 勵	励	simplified	opencc	STCharacters | TSCharacters
 勵	励	simplified	tongyong-guifan	
-勵	励	simplified	chd	U+52B1
+勵	励	simplified	chd	
 勵	励	simplified	xinhua12	
 勵	励	shinjitai	unihan	励→勵 kJapaneseOldVariant | 勵→励 kJapaneseNewVariant
 勵	励	shinjitai	cjkvi-variants	励󠄀→勵󠄀 jp-old-style
@@ -60930,7 +60930,7 @@ a	b	relation	source	detail
 區	区	simplified	yitizi	ytenx/JihThex.csv
 區	区	simplified	opencc	STCharacters | TSCharacters
 區	区	simplified	tongyong-guifan	
-區	区	simplified	chd	U+533A
+區	区	simplified	chd	
 區	区	simplified	xinhua12	
 區	区	shinjitai	unihan	区→區 kJapaneseOldVariant | 區→区 kJapaneseNewVariant
 區	区	shinjitai	cjkvi-variants	区󠄀→區󠄀 jp-old-style
@@ -63136,7 +63136,7 @@ a	b	relation	source	detail
 參	参	simplified	yitizi	ytenx/JihThex.csv
 參	参	simplified	opencc	STCharacters | TSCharacters
 參	参	simplified	tongyong-guifan	
-參	参	simplified	chd	U+53C2
+參	参	simplified	chd	
 參	参	simplified	xinhua12	
 參	参	shinjitai	unihan	参→參 kJapaneseOldVariant | 參→参 kJapaneseNewVariant
 參	参	shinjitai	cjkvi-variants	参󠄀→參󠄀 jp-old-style
@@ -63389,7 +63389,7 @@ a	b	relation	source	detail
 収	收	variant	cbeta	CB01495
 収	收	variant	mcpdict	
 収	收	variant	hdic	新修玉篇:俗作
-収	收	simplified	chd	U+53CE
+収	收	simplified	chd	
 収	收	simplified	xinhua12	
 収	𠬞	variant	mj-kanji	
 収	𠬞	non-cognate	cjkvi-variants	収→𠬞 cjkvi/non-cognate
@@ -63921,7 +63921,7 @@ a	b	relation	source	detail
 只	衹	regional	opencc	HKVariants HK (self first)
 只	軹	variant	cjkvi-variants	只→軹 hydzd/variant
 只	軹	variant	chd	
-只	隻	specialized-semantic	wikidata	Q109738729; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+只	隻	specialized-semantic	wikidata	Q109738729; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 只	隻	variant	cjkvi-variants	隻→只 twedu/variant
 只	隻	variant	moedict-variants	A04449-005
 只	隻	variant	mcpdict	
@@ -64169,7 +64169,7 @@ a	b	relation	source	detail
 叶	旪	variant	classical-dicts	康熙字典:亦作
 叶	業	variant	rcc	R+1A16
 叶	汁	borrowed	cjkvi-variants	叶→汁 hydcd/borrowed 5329
-叶	葉	specialized-semantic	wikidata	Q3594950; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+叶	葉	specialized-semantic	wikidata	Q3594950; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 叶	葉	variant	cjkvi-variants	葉→叶 twedu/variant
 叶	葉	variant	moedict-variants	A03525-008
 叶	葉	variant	mcpdict	
@@ -64186,7 +64186,7 @@ a	b	relation	source	detail
 号	號	variant	cjkvi-variants	号→號 jisx0212/variant | 号→號 jisx0213/variant | 号→號 joyo/variant | 号→號 koseki/variant | 號→号 hydzd/variant | 號→号 twedu/variant
 号	號	variant	hng-basic-data	10276 | 10276b | 10276c
 号	號	variant	moedict-variants	A03612-001 | moe:a03612-001
-号	號	variant	cbeta	CB00561
+号	號	variant	cbeta	CB00561 | CB30904
 号	號	variant	mcpdict	
 号	號	variant	classical-dicts	
 号	𠳯	variant	cjkvi-variants	号→𠳯 koseki/variant
@@ -64530,7 +64530,7 @@ a	b	relation	source	detail
 吖	呵	variant	cjkvi-variants	吖→呵 sawndip/variant
 吖	哑	variant	cjkvi-variants	吖→哑 sawndip/variant
 吖	𮤴	variant	wikidata	Q109738788; P248 Q137285673; P282 Q923677 | Q109966215; P248 Q137285673; P282 Q923677
-吗	嗎	variant	wikidata	Q109738789; P248 Q10427532 Q63443408; P282 Q178528 Q906019 | Q109739353; P248 Q10427532 Q63443408; P282 Q185614
+吗	嗎	variant	wikidata	Q109738789; P248 Q63443408 Q10427532; P282 Q906019 Q178528 | Q109739353; P248 Q10427532 Q63443408; P282 Q185614
 吗	嗎	variant	mcpdict	
 吗	庅	variant	cjkvi-variants	庅→吗 sawndip/variant
 吘	吽	reduction	mj-shrink-map	MJ008078: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -65369,7 +65369,7 @@ a	b	relation	source	detail
 呗	唄	variant	mcpdict	
 员	員	variant	wikidata	Q109738879; P248 Q10427532 | Q54872666; P248 Q10427532
 员	員	variant	mcpdict	
-呙	咼	variant	wikidata	Q109738880; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 Q906019 | Q109738990; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+呙	咼	variant	wikidata	Q109738880; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 Q906019 | Q109738990; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 呙	咼	variant	mcpdict	
 呚	畋	reduction	mj-shrink-map	MJ008146: 法務省告示582号別表第四, 表 二, 順位 第1順位
 呚	𢼤	variant	cjkvi-variants	𢼤→呚 koseki/variant
@@ -65379,7 +65379,7 @@ a	b	relation	source	detail
 呚	𦧉	variant	moedict-variants	C11243-001
 呚	𦧉	variant	chd	
 呚	𦧉	variant	mcpdict	
-呛	嗆	variant	wikidata	Q109738882; P248 Q10427532 Q63443408; P282 Q178528 Q906019 | Q109739344; P248 Q10427532 Q63443408; P282 Q185614
+呛	嗆	variant	wikidata	Q109738882; P248 Q63443408 Q10427532; P282 Q178528 Q906019 | Q109739344; P248 Q10427532 Q63443408; P282 Q185614
 呛	嗆	variant	mcpdict	
 呜	嗚	variant	wikidata	Q109738883; P248 Q10427532 Q14941454; P282 Q178528 Q906019 | Q109739366; P248 Q10427532 Q63443408; P282 Q185614
 呜	嗚	variant	mcpdict	
@@ -68154,7 +68154,7 @@ a	b	relation	source	detail
 啪	㕷	specialized-semantic	wikidata	Q109739237; P248 Q10427532
 啫	嗜	variant	cbeta	CB00065
 啫	𨑒	variant	cjkvi-variants	𨑒→啫 sawndip/variant
-啬	嗇	variant	wikidata	Q109739239; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 Q906019 | Q109739345; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+啬	嗇	variant	wikidata	Q109739239; P248 Q63443408 Q10427532 Q14941454; P282 Q906019 Q178528 | Q109739345; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 啬	嗇	variant	mcpdict	
 啭	囀	variant	wikidata	Q109739240; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 Q906019 | Q109739639; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 啭	囀	variant	mcpdict	
@@ -69072,7 +69072,7 @@ a	b	relation	source	detail
 喽	嘍	variant	mcpdict	
 喽	酒	variant	cjkvi-variants	喽→酒 sawndip/variant
 喽	𠸳	variant	cjkvi-variants	喽→𠸳 sawndip/variant
-喾	嚳	variant	wikidata	Q109739333; P248 Q10427532 Q63443408; P282 Q178528 Q906019 | Q109739624; P248 Q10427532 Q63443408; P282 Q185614
+喾	嚳	variant	wikidata	Q109739333; P248 Q63443408 Q10427532; P282 Q178528 Q906019 | Q109739624; P248 Q10427532 Q63443408; P282 Q185614
 喾	嚳	variant	mcpdict	
 喿	參	specialized-semantic	wikidata	Q109739336; P248 Q10427532
 喿	噪	overlap	yitizi	ytenx/JihThex.csv 喿噪 | ytenx/JihThex.csv 喿噪譟
@@ -70016,7 +70016,7 @@ a	b	relation	source	detail
 嘗	嚐	variant	tongyong-guifan	
 嘗	嚐	variant	chd	
 嘗	尚	borrowed	cjkvi-variants	嘗→尚 hydcd/borrowed 5307
-嘗	尝	specialized-semantic	wikidata	Q109739444; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+嘗	尝	specialized-semantic	wikidata	Q109739444; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 嘗	尝	variant	mcpdict	
 嘗	尝	simplified	unihan	嘗→尝 kSimplifiedVariant | 尝→嘗 kTraditionalVariant
 嘗	尝	simplified	cjkvi-variants	嘗→尝 cjkvi/simplified | 嘗→尝 hydzd/simplified | 尝→嘗 cjkvi/traditional
@@ -71856,7 +71856,7 @@ a	b	relation	source	detail
 囑	嘱	simplified	yitizi	ytenx/JihThex.csv
 囑	嘱	simplified	opencc	STCharacters | TSCharacters
 囑	嘱	simplified	tongyong-guifan	
-囑	嘱	simplified	chd	U+5631
+囑	嘱	simplified	chd	
 囑	嘱	simplified	xinhua12	
 囑	嘱	shinjitai	unihan	嘱→囑 kJapaneseOldVariant | 囑→嘱 kJapaneseNewVariant
 囑	嘱	shinjitai	cjkvi-variants	嘱󠄀→囑󠄀 jp-old-style
@@ -71902,7 +71902,7 @@ a	b	relation	source	detail
 囗	國	specialized-semantic	wikidata	Q56433578; P248 Q55686705
 囗	國	variant	cjkvi-variants	國→囗 hydzd/variant
 囗	國	variant	chd	
-囗	圍	specialized-semantic	wikidata	Q56433578; P248 Q55686705 Q10427532
+囗	圍	specialized-semantic	wikidata	Q56433578; P248 Q10427532 Q55686705
 囗	圍	variant	cjkvi-variants	圍→囗 hydzd/variant
 囗	圍	variant	chd	
 囗	圍	variant	classical-dicts	洪武正韻:古作
@@ -72546,7 +72546,7 @@ a	b	relation	source	detail
 國	国	simplified	yitizi	ytenx/JihThex.csv
 國	国	simplified	opencc	STCharacters | TSCharacters
 國	国	simplified	tongyong-guifan	
-國	国	simplified	chd	U+56FD | 韓國人名
+國	国	simplified	chd	韓國人名
 國	国	simplified	xinhua12	
 國	国	shinjitai	unihan	国→國 kJapaneseOldVariant | 國→国 kJapaneseNewVariant
 國	国	shinjitai	cjkvi-variants	国󠄀→國󠄀 jp-old-style
@@ -73235,7 +73235,7 @@ a	b	relation	source	detail
 坁	𿢓	small-seal	unicode-ucd	𿢓→坁 kSEAL_MCJK
 坂	岅	variant	cjkvi-variants	坂→岅 dypytz/variant | 坂→岅 koseki/variant
 坂	板	variant	cjkvi-variants	板→坂 sawndip/variant
-坂	阪	variant	wikidata	Q54875044; P248 Q10427532 Q14941454 | Q55852161; P248 Q14941454 Q10427532
+坂	阪	variant	wikidata	Q54875044; P248 Q10427532 Q14941454 | Q55852161; P248 Q10427532 Q14941454
 坂	阪	variant	cjkvi-variants	坂→阪 dypytz/variant/1956 | 坂→阪 jisx0212/variant | 坂→阪 jisx0213/variant | 坂→阪 koseki/variant | 阪→坂 hydzd/variant | 阪→坂 twedu/variant
 坂	阪	variant	hng-basic-data	01672
 坂	阪	variant	moedict-variants	moe:a04406-001_1
@@ -74518,7 +74518,7 @@ a	b	relation	source	detail
 垨	守	variant	mcpdict	
 垨	守	reduction	mj-shrink-map	MJ009031: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 垩	堊	equivalent	yitizi	ytenx/JihThex.csv
-垩	堊	specialized-semantic	wikidata	Q109739924; P248 Q14941454 Q10427532; P282 Q178528
+垩	堊	specialized-semantic	wikidata	Q109739924; P248 Q10427532 Q14941454; P282 Q178528
 垩	堊	variant	cjkvi-variants	堊→垩 twedu/variant
 垩	堊	variant	moedict-variants	A00777-005
 垩	堊	variant	mcpdict	
@@ -76951,7 +76951,7 @@ a	b	relation	source	detail
 墠	𥑲	variant	cbeta	CB34338 | CB34338
 墠	𥑲	variant	chd	
 墠	𥑲	variant	mcpdict	
-墠	𫮃	variant	wikidata	Q109740349; P248 Q63443408 Q14941454; P282 Q185614 | Q109945890; P248 Q14941454 Q63443408; P282 Q178528
+墠	𫮃	variant	wikidata	Q109740349; P248 Q14941454 Q63443408; P282 Q185614 | Q109945890; P248 Q14941454 Q63443408; P282 Q178528
 墠	𫮃	variant	mcpdict	
 墠	𫮃	simplified	unihan	墠→𫮃 kSimplifiedVariant | 𫮃→墠 kTraditionalVariant
 墠	𫮃	simplified	cjkvi-variants	墠→𫮃 cjkvi/simplified | 𫮃→墠 cjkvi/traditional
@@ -77094,7 +77094,7 @@ a	b	relation	source	detail
 墮	堕	simplified	yitizi	ytenx/JihThex.csv
 墮	堕	simplified	opencc	STCharacters | TSCharacters
 墮	堕	simplified	tongyong-guifan	
-墮	堕	simplified	chd	U+5815
+墮	堕	simplified	chd	
 墮	堕	simplified	xinhua12	
 墮	堕	shinjitai	unihan	堕→墮 kJapaneseOldVariant | 墮→堕 kJapaneseNewVariant
 墮	堕	shinjitai	cjkvi-variants	堕󠄀→墮󠄀 jp-old-style
@@ -77249,7 +77249,7 @@ a	b	relation	source	detail
 墶	垯	simplified	xinhua12	
 墶	𡐿	variant	wikidata	Q109740374; P248 Q1138917 | Q109808555; P248 Q1138917
 墶	𡐿	spoofing	unihan	墶→𡐿 kSpoofingVariant | 𡐿→墶 kSpoofingVariant
-墶	𭖟	variant	wikidata	Q109740374; P248 Q137285673; P282 Q185614 Q923677 | Q109957917; P248 Q137285673; P282 Q178528 Q923677
+墶	𭖟	variant	wikidata	Q109740374; P248 Q137285673; P282 Q185614 Q923677 | Q109957917; P248 Q137285673; P282 Q923677 Q178528
 墶	𱀷	variant	wikidata	Q109740374; P248 Q137285673; P282 Q923677 | Q109979978; P248 Q137285673; P282 Q923677
 墷	樺	reduction	mj-shrink-map	MJ009318: 法務省告示582号別表第四, 表 二, 順位 第1順位
 墷	𰉪	variant	wikidata	Q109740375; P248 Q55686705 Q63443408; P282 Q185614 | Q109972677; P248 Q55686705 Q63443408; P282 Q178528
@@ -78138,7 +78138,7 @@ a	b	relation	source	detail
 壹	一	specialized-semantic	unihan	壹→一 kSpecializedSemanticVariant
 壹	一	specialized-semantic	wikidata	Q109740454; P248 Q10427532
 壹	壱	simplified	yitizi	yitizi.txt
-壹	壱	simplified	chd	U+58F1
+壹	壱	simplified	chd	
 壹	壱	shinjitai	unihan	壱→壹 kJapaneseOldVariant | 壹→壱 kJapaneseNewVariant
 壹	壱	shinjitai	cjkvi-variants	壱󠄀→壹󠄀 jp-old-style
 壹	壱	shinjitai	opencc	JPShinjitaiCharacters
@@ -78333,7 +78333,7 @@ a	b	relation	source	detail
 壽	夀	variant	mcpdict	
 壽	寿	overlap	yitizi	ytenx/JihThex.csv 壽夀寿
 壽	寿	semantic	unihan	壽→寿 kSemanticVariant<kFenn | 寿→壽 kSemanticVariant<kFenn
-壽	寿	variant	wikidata	Q109740458; P248 Q63443408 Q115296982 Q10427532 Q14941454; P282 Q185614 Q1055887 | Q55408011; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+壽	寿	variant	wikidata	Q109740458; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q55408011; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
 壽	寿	variant	cjkvi-variants	壽→寿 koseki/variant | 壽→寿 twedu/variant | 寿→壽 jinmei2/variant | 寿→壽 jisx0212/variant | 寿→壽 jisx0213/variant | 寿→壽 joyo/variant | 寿→壽 koseki/variant
 壽	寿	variant	hng-basic-data	01913 | 01913b
 壽	寿	variant	moedict-variants	A00836-014
@@ -78343,7 +78343,7 @@ a	b	relation	source	detail
 壽	寿	simplified	yitizi	ytenx/JihThex.csv
 壽	寿	simplified	opencc	STCharacters | TSCharacters
 壽	寿	simplified	tongyong-guifan	
-壽	寿	simplified	chd	U+5BFF | 韓國人名
+壽	寿	simplified	chd	韓國人名
 壽	寿	simplified	xinhua12	
 壽	寿	shinjitai	unihan	壽→寿 kJapaneseNewVariant | 寿→壽 kJapaneseOldVariant
 壽	寿	shinjitai	cjkvi-variants	寿󠄀→壽󠄀 jp-old-style
@@ -80038,7 +80038,7 @@ a	b	relation	source	detail
 奧	奥	simplified	unihan	奥→奧 kTraditionalVariant | 奧→奥 kSimplifiedVariant
 奧	奥	simplified	yitizi	ytenx/JihThex.csv
 奧	奥	simplified	opencc	STCharacters | TSCharacters
-奧	奥	simplified	chd	U+5965
+奧	奥	simplified	chd	
 奧	奥	shinjitai	unihan	奥→奧 kJapaneseOldVariant | 奧→奥 kJapaneseNewVariant
 奧	奥	shinjitai	cjkvi-variants	奥󠄀→奧󠄀 jp-old-style
 奧	奥	shinjitai	opencc	JPShinjitaiCharacters
@@ -80199,7 +80199,7 @@ a	b	relation	source	detail
 奬	奖	simplified	chd	
 奬	奖	simplified	xinhua12	
 奬	奨	simplified	unihan	奨→奬 kTraditionalVariant | 奬→奨 kSimplifiedVariant
-奬	奨	simplified	chd	U+5968
+奬	奨	simplified	chd	
 奬	奨	shinjitai	unihan	奨→奬 kJapaneseOldVariant | 奬→奨 kJapaneseNewVariant
 奬	奨	shinjitai	cjkvi-variants	奨󠄀→奬󠄀 jp-old-style
 奬	奨	shinjitai	opencc	JPShinjitaiCharacters
@@ -82222,9 +82222,9 @@ a	b	relation	source	detail
 媆	嫩	specialized-semantic	wikidata	Q109740984; P248 Q10427532
 媆	嫩	variant	cjkvi-variants	嫩→媆 hydzd/variant | 嫩→媆 koseki/variant | 嫩→媆 twedu/variant
 媆	嫩	variant	moedict-variants	A00965-006
-媆	嫩	variant	chd	U+5AE9
+媆	嫩	variant	chd	
 媆	嫩	variant	mcpdict	
-媆	嫩	variant	classical-dicts	洪武正韻:俗作
+媆	嫩	variant	classical-dicts	洪武正韻:俗作 | 說文解字:俗作
 媆	嫩	reduction	mj-shrink-map	MJ009829: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ009829: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ009829: 辞書類等による関連字
 媆	嫰	specialized-semantic	unihan	媆→嫰 kSpecializedSemanticVariant<kFenn
 媆	嫰	variant	cjkvi-variants	媆→嫰 hydzd/variant
@@ -83545,7 +83545,7 @@ a	b	relation	source	detail
 嬾	懶	variant	cjkvi-variants	嬾→懶 twedu/variant
 嬾	懶	variant	moedict-variants	B00723-003
 嬾	懶	variant	chd	
-嬾	𰌙	variant	wikidata	Q109741183; P248 Q63443408 Q55686705; P282 Q185614 | Q109974607; P248 Q55686705 Q63443408; P282 Q178528
+嬾	𰌙	variant	wikidata	Q109741183; P248 Q55686705 Q63443408; P282 Q185614 | Q109974607; P248 Q55686705 Q63443408; P282 Q178528
 嬾	𰌙	variant	mcpdict	
 嬾	𰌙	simplified	unihan	嬾→𰌙 kSimplifiedVariant | 𰌙→嬾 kTraditionalVariant
 嬾	𱞫	variant	mcpdict	
@@ -84229,7 +84229,7 @@ a	b	relation	source	detail
 學	学	simplified	yitizi	ytenx/JihThex.csv
 學	学	simplified	opencc	STCharacters | TSCharacters
 學	学	simplified	tongyong-guifan	
-學	学	simplified	chd	U+5B66 | 韓國人名
+學	学	simplified	chd	韓國人名
 學	学	simplified	xinhua12	
 學	学	shinjitai	unihan	学→學 kJapaneseOldVariant | 學→学 kJapaneseNewVariant
 學	学	shinjitai	cjkvi-variants	学󠄀→學󠄀 jp-old-style
@@ -84804,7 +84804,7 @@ a	b	relation	source	detail
 宝	寳	shinjitai	chd	
 宝	寶	overlap	yitizi	ytenx/JihThex.csv 宝寚寳寶
 宝	寶	semantic	unihan	宝→寶 kSemanticVariant<kMeyerWempe | 寶→宝 kSemanticVariant<kMeyerWempe
-宝	寶	variant	wikidata	Q109741380; P248 Q14941454 Q63443408 Q10427532; P282 Q185614 | Q54918686; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+宝	寶	variant	wikidata	Q109741380; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q54918686; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 宝	寶	variant	cjkvi-variants	宝→寶 jisx0212/variant | 宝→寶 jisx0213/variant | 宝→寶 joyo/variant | 宝→寶 koseki/variant | 寶→宝 twedu/variant
 宝	寶	variant	hng-basic-data	02407 | 02407b
 宝	寶	variant	moedict-variants	A01056-001 | moe:a01056-001
@@ -86161,7 +86161,7 @@ a	b	relation	source	detail
 寫	写	simplified	yitizi	ytenx/JihThex.csv
 寫	写	simplified	opencc	STCharacters | TSCharacters
 寫	写	simplified	tongyong-guifan	
-寫	写	simplified	chd	U+5199
+寫	写	simplified	chd	
 寫	写	simplified	xinhua12	
 寫	写	shinjitai	unihan	写→寫 kJapaneseOldVariant | 寫→写 kJapaneseNewVariant
 寫	写	shinjitai	cjkvi-variants	写󠄀→寫󠄀 jp-old-style
@@ -86319,7 +86319,7 @@ a	b	relation	source	detail
 寶	宝	simplified	yitizi	ytenx/JihThex.csv
 寶	宝	simplified	opencc	STCharacters | TSCharacters
 寶	宝	simplified	tongyong-guifan	
-寶	宝	simplified	chd	U+5B9D | 漢越語研究 | 韓國人名
+寶	宝	simplified	chd	漢越語研究 | 韓國人名
 寶	宝	simplified	xinhua12	
 寶	宝	shinjitai	unihan	宝→寶 kJapaneseOldVariant | 寶→宝 kJapaneseNewVariant
 寶	宝	shinjitai	cjkvi-variants	宝󠄀→寶󠄀 jp-old-style
@@ -86569,7 +86569,7 @@ a	b	relation	source	detail
 将	將	variant	cjkvi-variants	将→將 jinmei2/variant | 将→將 jisx0212/variant | 将→將 jisx0213/variant | 将→將 joyo/variant | 将→將 koseki/variant | 将→將 ucs-scs/variant | 將→将 koseki/variant | 將→将 twedu/variant
 将	將	variant	hng-basic-data	02425 | 02425b
 将	將	variant	moedict-variants	A01063-001 | moe:a01063-001
-将	將	variant	cbeta	CB18827
+将	將	variant	cbeta	CB18827 | CB31588
 将	將	variant	mcpdict	
 将	將	reduction	mj-shrink-map	MJ010268: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 将	𤕭	overlap	yitizi	ytenx/JihThex.csv 将將𤕭 | ytenx/JihThex.csv 将𤕭
@@ -86583,7 +86583,7 @@ a	b	relation	source	detail
 將	将	simplified	yitizi	ytenx/JihThex.csv
 將	将	simplified	opencc	STCharacters | TSCharacters
 將	将	simplified	tongyong-guifan	
-將	将	simplified	chd	U+5C06 | 韓國人名
+將	将	simplified	chd	韓國人名
 將	将	simplified	xinhua12	
 將	将	shinjitai	unihan	将→將 kJapaneseOldVariant | 將→将 kJapaneseNewVariant
 將	将	shinjitai	cjkvi-variants	将󠄁→將󠄀 jp-old-style
@@ -86778,7 +86778,7 @@ a	b	relation	source	detail
 對	对	simplified	chd	
 對	对	simplified	xinhua12	
 對	対	simplified	yitizi	yitizi.txt
-對	対	simplified	chd	U+5BFE
+對	対	simplified	chd	
 對	対	shinjitai	unihan	対→對 kJapaneseOldVariant | 對→対 kJapaneseNewVariant
 對	対	shinjitai	cjkvi-variants	対󠄀→對󠄀 jp-old-style
 對	対	shinjitai	opencc	JPShinjitaiCharacters
@@ -86933,7 +86933,7 @@ a	b	relation	source	detail
 尔	爾	equivalent	yitizi	ytenx/JihThex.csv
 尔	爾	overlap	yitizi	ytenx/JihThex.csv 尒尔爾
 尔	爾	semantic	unihan	尔→爾 kSemanticVariant<kMatthews | 爾→尔 kSemanticVariant<kMatthews
-尔	爾	variant	wikidata	Q109741417; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753714; P248 Q10427532 Q63443408 Q14941454; P282 Q185614
+尔	爾	variant	wikidata	Q109741417; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753714; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 尔	爾	variant	cjkvi-variants	爾→尔 hydzd/variant | 爾→尔 koseki/variant | 爾→尔 twedu/variant
 尔	爾	variant	moedict-variants	A02477-010
 尔	爾	variant	cbeta	CB31333
@@ -87374,7 +87374,7 @@ a	b	relation	source	detail
 尵	𡯺	variant	moedict-variants	C02624-001
 尵	𡯺	variant	chd	
 尵	𡯺	variant	mcpdict	
-尵	𪨇	variant	wikidata	Q109741451; P248 Q55686705 Q63443408; P282 Q185614 | Q109891230; P248 Q55686705 Q63443408; P282 Q178528
+尵	𪨇	variant	wikidata	Q109741451; P248 Q63443408 Q55686705; P282 Q185614 | Q109891230; P248 Q55686705 Q63443408; P282 Q178528
 尵	𪨇	variant	mcpdict	
 尵	𪨇	simplified	chd	
 尵	𫵒	variant	wikidata	Q109741451; P248 Q10427532 | Q109946591; P248 Q10427532
@@ -87695,7 +87695,7 @@ a	b	relation	source	detail
 屆	届	simplified	yitizi	ytenx/JihThex.csv
 屆	届	simplified	opencc	STCharacters | TSCharacters
 屆	届	simplified	tongyong-guifan	
-屆	届	simplified	chd	U+5C4A
+屆	届	simplified	chd	
 屆	届	simplified	xinhua12	
 屆	届	shinjitai	unihan	屆→届 kJapaneseNewVariant | 届→屆 kJapaneseOldVariant
 屆	届	shinjitai	cjkvi-variants	届󠄀→屆󠄀 jp-old-style
@@ -88062,7 +88062,7 @@ a	b	relation	source	detail
 属	屬	variant	cbeta	CB06473
 属	屬	variant	mcpdict	
 属	屬	variant	hdic	宋本玉篇:俗作
-属	屬	variant	classical-dicts	
+属	屬	variant	classical-dicts	五音集韻:俗作
 属	𡱆	overlap	yitizi	ytenx/JihThex.csv 属屬𡱆
 属	𡱆	semantic	unihan	属→𡱆 kSemanticVariant<kFenn | 𡱆→属 kSemanticVariant<kFenn
 属	𡱆	variant	wikidata	Q109812661; P248 Q63443408 | Q54901579; P248 Q63443408
@@ -88279,7 +88279,7 @@ a	b	relation	source	detail
 屬	属	simplified	yitizi	ytenx/JihThex.csv
 屬	属	simplified	opencc	STCharacters | TSCharacters
 屬	属	simplified	tongyong-guifan	
-屬	属	simplified	chd	U+5C5E
+屬	属	simplified	chd	
 屬	属	simplified	xinhua12	
 屬	属	shinjitai	unihan	属→屬 kJapaneseOldVariant | 屬→属 kJapaneseNewVariant
 屬	属	shinjitai	cjkvi-variants	属󠄀→屬󠄀 jp-old-style
@@ -88636,7 +88636,7 @@ a	b	relation	source	detail
 岙	嶴	variant	mcpdict	
 岙	𱖎	variant	mcpdict	
 岙	𱜓	variant	mcpdict	
-岚	嵐	variant	wikidata	Q55381147; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q55664936; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+岚	嵐	variant	wikidata	Q55381147; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q55664936; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 岚	嵐	variant	mcpdict	
 岛	島	variant	wikidata	Q109741560; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54875006; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 岛	島	variant	mcpdict	
@@ -89492,7 +89492,7 @@ a	b	relation	source	detail
 峽	峡	simplified	yitizi	ytenx/JihThex.csv
 峽	峡	simplified	opencc	STCharacters | TSCharacters
 峽	峡	simplified	tongyong-guifan	
-峽	峡	simplified	chd	U+5CE1
+峽	峡	simplified	chd	
 峽	峡	simplified	xinhua12	
 峽	峡	shinjitai	unihan	峡→峽 kJapaneseOldVariant | 峽→峡 kJapaneseNewVariant
 峽	峡	shinjitai	cjkvi-variants	峡󠄀→峽󠄀 jp-old-style
@@ -90109,6 +90109,7 @@ a	b	relation	source	detail
 嵌	豃	variant	classical-dicts	康熙字典:或作
 嵌	𭅜	variant	wikidata	Q109741758; P248 Q137916925 | Q109956551; P248 Q137916925
 嵌	𭗌	variant	wikidata	Q109741758; P248 Q137916925 | Q109957969; P248 Q137916925
+嵌	𭗐	variant	rcc	R+201E
 嵌	𮄈	variant	wikidata	Q109741758; P248 Q137916925 | Q109962860; P248 Q137916925
 嵌	𮢞	variant	wikidata	Q109741758; P248 Q137916925 | Q109966035; P248 Q137916925
 嵌	𾪙	small-seal	unicode-ucd	𾪙→嵌 kSEAL_MCJK
@@ -90456,7 +90457,7 @@ a	b	relation	source	detail
 嵽	𡻜	variant	chd	
 嵽	𡼄	variant	cjkvi-variants	嵽→𡼄 hydzd/variant
 嵽	𡼄	variant	chd	
-嵽	𫶇	variant	wikidata	Q109741811; P248 Q14941454 Q63443408; P282 Q185614 | Q109946667; P248 Q14941454 Q63443408; P282 Q178528
+嵽	𫶇	variant	wikidata	Q109741811; P248 Q14941454 Q63443408; P282 Q185614 | Q109946667; P248 Q63443408 Q14941454; P282 Q178528
 嵽	𫶇	variant	mcpdict	
 嵽	𫶇	simplified	unihan	嵽→𫶇 kSimplifiedVariant | 𫶇→嵽 kTraditionalVariant
 嵽	𫶇	simplified	cjkvi-variants	嵽→𫶇 cjkvi/simplified | 𫶇→嵽 cjkvi/traditional
@@ -90969,7 +90970,7 @@ a	b	relation	source	detail
 嶽	岳	simplified	cjkvi-variants	嶽→岳 cjkvi/simplified
 嶽	岳	simplified	opencc	STCharacters (also itself) | TSCharacters
 嶽	岳	simplified	tongyong-guifan	
-嶽	岳	simplified	chd	U+5CB3
+嶽	岳	simplified	chd	
 嶽	岳	simplified	xinhua12	
 嶽	岳	shinjitai	unihan	岳→嶽 kJapaneseOldVariant | 嶽→岳 kJapaneseNewVariant
 嶽	岳	shinjitai	cjkvi-variants	岳󠄀→嶽󠄀 jp-old-style
@@ -94332,12 +94333,12 @@ a	b	relation	source	detail
 廂	𫷭	variant	wikidata	Q109742195; P248 Q137120432 | Q109946821; P248 Q137120432
 廂	𾫟	small-seal	unicode-ucd	𾫟→廂 kSEAL_MCJK
 廃	廢	equivalent	yitizi	ytenx/JihThex.csv
-廃	廢	variant	wikidata	Q109742230; P248 Q115296982 Q10427532; P282 Q1055887 | Q55414131; P248 Q115296982 Q10427532; P282 Q1147857
+廃	廢	variant	wikidata	Q109742230; P248 Q10427532 Q115296982; P282 Q1055887 | Q55414131; P248 Q115296982 Q10427532; P282 Q1147857
 廃	廢	variant	cjkvi-variants	廃→廢 jisx0212/variant | 廃→廢 jisx0213/variant | 廃→廢 joyo/variant | 廃→廢 koseki/variant | 廢→廃 twedu/variant
 廃	廢	variant	hng-basic-data	02992 | 02992b
 廃	廢	variant	moedict-variants	A01226-001
 廃	廢	variant	mcpdict	
-廃	廢	simplified	chd	U+5EC3
+廃	廢	simplified	chd	
 廄	厩	simplified	unihan	厩→廄 kTraditionalVariant | 廄→厩 kSimplifiedVariant
 廄	厩	simplified	cjkvi-variants	廄→厩 cjkvi/simplified
 廄	厩	simplified	yitizi	ytenx/JihThex.csv
@@ -95896,7 +95897,7 @@ a	b	relation	source	detail
 強	强	equivalent	yitizi	ytenx/JihThex.csv
 強	强	overlap	yitizi	ytenx/JihThex.csv 強强彊
 強	强	semantic	unihan	強→强 kSemanticVariant<kLau,kMatthews | 强→強 kSemanticVariant<kLau,kMatthews
-強	强	variant	wikidata	Q109742324; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54552824; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+強	强	variant	wikidata	Q109742324; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54552824; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 強	强	variant	cjkvi-variants	強→强 koseki/variant | 強→强 twedu/variant | 強→强 ucs-scs/variant | 强→強 dypytz/variant | 强→強 hydzd/variant
 強	强	variant	moedict-variants	A01258-001 | moe:a01258-001
 強	强	variant	cbeta	CB34135
@@ -96333,7 +96334,7 @@ a	b	relation	source	detail
 彔	𢑗	variant	mcpdict	
 彔	𬺷	variant	wikidata	Q109742354; P248 Q837315 | Q109955621; P248 Q837315
 彔	𾏒	small-seal	unicode-ucd	𾏒→彔 kSEAL_MCJK
-录	彔	specialized-semantic	wikidata	Q109742355; P248 Q55686705 Q10427532; P282 Q906019 Q56271416
+录	彔	specialized-semantic	wikidata	Q109742355; P248 Q10427532 Q55686705; P282 Q906019 Q56271416
 录	彔	reduction	mj-shrink-map	MJ011232: JIS包摂規準・UCS統合規則 | MJ011232: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ057475: JIS包摂規準・UCS統合規則 | MJ057475: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 录	錄	equivalent	yitizi	ytenx/JihThex.csv
 录	錄	specialized-semantic	wikidata	Q109742355; P248 Q10427532 Q63443408; P282 Q906019
@@ -97105,7 +97106,7 @@ a	b	relation	source	detail
 徑	径	simplified	yitizi	ytenx/JihThex.csv
 徑	径	simplified	opencc	STCharacters | TSCharacters
 徑	径	simplified	tongyong-guifan	
-徑	径	simplified	chd	U+5F84
+徑	径	simplified	chd	
 徑	径	simplified	xinhua12	
 徑	径	shinjitai	unihan	径→徑 kJapaneseOldVariant | 徑→径 kJapaneseNewVariant
 徑	径	shinjitai	cjkvi-variants	径󠄀→徑󠄀 jp-old-style
@@ -97196,7 +97197,7 @@ a	b	relation	source	detail
 徔	從	variant	wikidata	Q109742420; P248 Q1639000 | Q109742431; P248 Q1639000
 徔	從	variant	cbeta	CB34067
 徕	徠	equivalent	yitizi	yitizi.txt 徕徠
-徕	徠	variant	wikidata	Q109742421; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109742433; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+徕	徠	variant	wikidata	Q109742421; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109742433; P248 Q14941454 Q10427532 Q63443408; P282 Q185614
 徕	徠	variant	mcpdict	
 得	㝵	specialized-semantic	wikidata	Q54882180; P248 Q10427532
 得	㝶	specialized-semantic	wikidata	Q54882180; P248 Q10427532
@@ -98424,7 +98425,7 @@ a	b	relation	source	detail
 怀	懷	reduction	mj-shrink-map	MJ011440: 法務省告示582号別表第四, 表 一, 順位 第2順位
 态	態	variant	wikidata	Q109746746; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54901585; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
 态	態	variant	mcpdict	
-怂	慫	variant	wikidata	Q109746747; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747206; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
+怂	慫	variant	wikidata	Q109746747; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747206; P248 Q63443408 Q125475452 Q10427532 Q14941454; P282 Q185614
 怂	慫	variant	mcpdict	
 怃	憮	variant	wikidata	Q109746748; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747298; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
 怃	憮	variant	mcpdict	
@@ -99380,7 +99381,7 @@ a	b	relation	source	detail
 恶	惡	specialized-semantic	wikidata	Q109746902; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528
 恶	惡	variant	wikidata	Q109747035; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
 恶	惡	variant	mcpdict	
-恸	慟	variant	wikidata	Q109746904; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747184; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
+恸	慟	variant	wikidata	Q109746904; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747184; P248 Q63443408 Q125475452 Q10427532 Q14941454; P282 Q185614
 恸	慟	variant	mcpdict	
 恸	憅	variant	mcpdict	
 恹	懨	variant	wikidata	Q109746905; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747388; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -99873,7 +99874,7 @@ a	b	relation	source	detail
 悪	惡	variant	hng-basic-data	03367 | 03367b
 悪	惡	variant	moedict-variants	A01382-002
 悪	惡	variant	mcpdict	
-悪	惡	simplified	chd	U+60AA
+悪	惡	simplified	chd	
 悪	𢙣	overlap	yitizi	ytenx/ThaJihThex.csv 悪惡𢙣 | ytenx/ThaJihThex.csv 悪𢙣
 悪	𢙣	variant	cjkvi-variants	悪→𢙣 cjkvi/variant
 悪	𢙣	variant	chd	
@@ -99885,14 +99886,14 @@ a	b	relation	source	detail
 悫	愨	variant	mcpdict	
 悫	慤	equivalent	yitizi	ytenx/JihThex.csv
 悫	慤	overlap	yitizi	ytenx/ThaJihThex.csv 悫愨慤𢡱
-悫	慤	variant	wikidata	Q109746964; P248 Q125475452 Q14941454 Q63443408; P282 Q178528 | Q109747189; P248 Q125475452 Q14941454 Q63443408; P282 Q185614
+悫	慤	variant	wikidata	Q109746964; P248 Q125475452 Q14941454 Q63443408; P282 Q178528 | Q109747189; P248 Q63443408 Q125475452 Q14941454; P282 Q185614
 悫	慤	variant	mcpdict	
 悫	𢡱	overlap	yitizi	ytenx/ThaJihThex.csv 悫愨慤𢡱 | ytenx/ThaJihThex.csv 悫𢡱
 悫	𢡱	variant	mcpdict	
-悬	懸	variant	wikidata	Q109746965; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55414426; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
+悬	懸	variant	wikidata	Q109746965; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55414426; P248 Q63443408 Q125475452 Q10427532 Q14941454; P282 Q185614
 悬	懸	variant	mcpdict	
 悬	𱤛	variant	mcpdict	
-悭	慳	variant	wikidata	Q109746966; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747232; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
+悭	慳	variant	wikidata	Q109746966; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747232; P248 Q63443408 Q125475452 Q10427532 Q14941454; P282 Q185614
 悭	慳	variant	mcpdict	
 悮	悞	reduction	mj-shrink-map	MJ011607: JIS包摂規準・UCS統合規則 | MJ011607: 法務省告示582号別表第四, 表 一, 順位 第1順位
 悮	誤	variant	wikidata	Q109746967; P248 Q10427532 | Q54911550; P248 Q10427532
@@ -100479,7 +100480,7 @@ a	b	relation	source	detail
 惨	慘	variant	mcpdict	
 惩	懲	overlap	yitizi	ytenx/JihThex.csv 惩懲
 惩	懲	semantic	unihan	惩→懲 kSemanticVariant<kMatthews | 懲→惩 kSemanticVariant<kMatthews
-惩	懲	variant	wikidata	Q109747050; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55414422; P248 Q10427532 Q14941454 Q63443408 Q125475452; P282 Q185614
+惩	懲	variant	wikidata	Q109747050; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55414422; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
 惩	懲	variant	cjkvi-variants	懲→惩 koseki/variant | 懲→惩 twedu/variant
 惩	懲	variant	moedict-variants	A01456-003
 惩	懲	variant	mcpdict	
@@ -100518,7 +100519,7 @@ a	b	relation	source	detail
 惬	愜	variant	wikidata	Q109747053; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747110; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
 惬	愜	variant	mcpdict	
 惭	慙	variant	mcpdict	
-惭	慚	variant	wikidata	Q109747054; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747179; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
+惭	慚	variant	wikidata	Q109747054; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747179; P248 Q63443408 Q125475452 Q10427532 Q14941454; P282 Q185614
 惭	慚	variant	mcpdict	
 惮	憚	variant	wikidata	Q109747055; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747277; P248 Q125475452 Q10427532 Q14941454 Q63443408; P282 Q185614
 惮	憚	variant	cjkvi-variants	憚→惮 jisx0213/variant | 憚→惮 twedu/variant
@@ -100579,7 +100580,7 @@ a	b	relation	source	detail
 惱	恼	simplified	chd	
 惱	恼	simplified	xinhua12	
 惱	悩	simplified	yitizi	yitizi.txt
-惱	悩	simplified	chd	U+60A9
+惱	悩	simplified	chd	
 惱	悩	shinjitai	unihan	悩→惱 kJapaneseOldVariant | 惱→悩 kJapaneseNewVariant
 惱	悩	shinjitai	cjkvi-variants	悩󠄀→惱󠄀 jp-old-style
 惱	悩	shinjitai	opencc	JPShinjitaiCharacters
@@ -101423,7 +101424,7 @@ a	b	relation	source	detail
 愼	慎	variant	mcpdict	
 愼	慎	variant	classical-dicts	集韻:或作
 愼	慎	simplified	cjkvi-variants	愼→慎 cjkvi/simplified | 慎→愼 cjkvi/traditional
-愼	慎	simplified	chd	U+614E
+愼	慎	simplified	chd	
 愼	慎	shinjitai	unihan	愼→慎 kJapaneseNewVariant | 慎→愼 kJapaneseOldVariant
 愼	慎	shinjitai	opencc	JPShinjitaiCharacters
 愼	慎	reduction	mj-shrink-map	MJ011784: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ011785: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -101685,7 +101686,7 @@ a	b	relation	source	detail
 慘	惨	simplified	yitizi	ytenx/JihThex.csv
 慘	惨	simplified	opencc	STCharacters | TSCharacters
 慘	惨	simplified	tongyong-guifan	
-慘	惨	simplified	chd	U+60E8
+慘	惨	simplified	chd	
 慘	惨	simplified	xinhua12	
 慘	惨	shinjitai	unihan	惨→慘 kJapaneseOldVariant | 慘→惨 kJapaneseNewVariant
 慘	惨	shinjitai	cjkvi-variants	惨󠄀→慘󠄀 jp-old-style
@@ -101898,7 +101899,7 @@ a	b	relation	source	detail
 慬	懄	variant	mcpdict	
 慬	矜	borrowed	cjkvi-variants	慬→矜 hydcd/borrowed 5315
 慭	憖	equivalent	yitizi	ytenx/JihThex.csv
-慭	憖	variant	wikidata	Q109747213; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747273; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+慭	憖	variant	wikidata	Q109747213; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109747273; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 慭	憖	variant	cjkvi-variants	憖→慭 hydzd/variant | 憖→慭 koseki/variant | 憖→慭 twedu/variant
 慭	憖	variant	moedict-variants	B01197-001
 慭	憖	variant	mcpdict	
@@ -102093,7 +102094,7 @@ a	b	relation	source	detail
 慽	𾼨	small-seal	unicode-ucd	𾼨→慽 kSEAL_MCJK
 慾	欲	overlap	yitizi	ytenx/JihThex.csv 慾欲
 慾	欲	semantic	unihan	慾→欲 kSemanticVariant<kMeyerWempe | 欲→慾 kSemanticVariant<kMeyerWempe
-慾	欲	specialized-semantic	wikidata	Q109747246; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+慾	欲	specialized-semantic	wikidata	Q109747246; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 慾	欲	variant	cjkvi-variants	欲→慾 dypytz/variant | 欲→慾 twedu/variant
 慾	欲	variant	moedict-variants	A02055-002
 慾	欲	variant	mcpdict	
@@ -103632,7 +103633,7 @@ a	b	relation	source	detail
 戀	恋	simplified	yitizi	ytenx/JihThex.csv
 戀	恋	simplified	opencc	STCharacters | TSCharacters
 戀	恋	simplified	tongyong-guifan	
-戀	恋	simplified	chd	U+604B
+戀	恋	simplified	chd	
 戀	恋	simplified	xinhua12	
 戀	恋	shinjitai	unihan	恋→戀 kJapaneseOldVariant | 戀→恋 kJapaneseNewVariant
 戀	恋	shinjitai	cjkvi-variants	恋󠄀→戀󠄀 jp-old-style
@@ -103910,7 +103911,7 @@ a	b	relation	source	detail
 或	𢦙	variant	chd	
 或	𢦙	variant	mcpdict	
 或	𿕭	small-seal	unicode-ucd	𿕭→或 kSEAL_MCJK
-戗	戧	variant	wikidata	Q109747945; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109747963; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+戗	戧	variant	wikidata	Q109747945; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109747963; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 戗	戧	variant	cjkvi-variants	戧→戗 hydzd/variant
 戗	戧	variant	mcpdict	
 战	戦	variant	mcpdict	
@@ -106517,7 +106518,7 @@ a	b	relation	source	detail
 拜	𲯞	variant	mcpdict	
 拜	𿌝	small-seal	unicode-ucd	𿌝→拜 kSEAL_MCJK
 拞	抵	reduction	mj-shrink-map	MJ012290: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ012290: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ012290: 辞書類等による関連字
-拟	擬	variant	wikidata	Q109748169; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765792; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+拟	擬	variant	wikidata	Q109748169; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765792; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 拟	擬	variant	cjkvi-variants	擬→拟 koseki/variant | 擬→拟 twedu/variant
 拟	擬	variant	moedict-variants	A01695-001
 拟	擬	variant	mcpdict	
@@ -106526,7 +106527,7 @@ a	b	relation	source	detail
 拟	𱭱	variant	mcpdict	
 拠	据	variant	mcpdict	
 拠	據	equivalent	yitizi	ytenx/JihThex.csv
-拠	據	variant	wikidata	Q109748785; P248 Q10427532 Q115296982; P282 Q1055887 | Q55414574; P248 Q115296982 Q10427532; P282 Q1147857
+拠	據	variant	wikidata	Q109748785; P248 Q115296982 Q10427532; P282 Q1055887 | Q55414574; P248 Q115296982 Q10427532; P282 Q1147857
 拠	據	variant	cjkvi-variants	拠→據 jisx0212/variant | 拠→據 jisx0213/variant | 拠→據 joyo/variant | 拠→據 koseki/variant | 據→拠 hydzd/variant | 據→拠 twedu/variant
 拠	據	variant	hng-basic-data	04106
 拠	據	variant	moedict-variants	moe:a01681-001_1
@@ -106549,7 +106550,7 @@ a	b	relation	source	detail
 拤	𰦯	specialized-semantic	wikidata	Q109748174; P248 Q137285673; P282 Q923677
 拤	𱞊	variant	mcpdict	
 拥	掤	specialized-semantic	wikidata	Q109748175; P248 Q10427532
-拥	擁	variant	wikidata	Q109748175; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765790; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+拥	擁	variant	wikidata	Q109748175; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765790; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 拥	擁	variant	mcpdict	
 拥	𠯹	variant	cjkvi-variants	𠯹→拥 sawndip/variant
 拥	𢱤	variant	cjkvi-variants	拥→𢱤 sawndip/variant
@@ -107391,7 +107392,7 @@ a	b	relation	source	detail
 挾	挟	simplified	yitizi	ytenx/JihThex.csv
 挾	挟	simplified	opencc	STCharacters | TSCharacters
 挾	挟	simplified	tongyong-guifan	
-挾	挟	simplified	chd	U+631F
+挾	挟	simplified	chd	
 挾	挟	simplified	xinhua12	
 挾	挟	shinjitai	unihan	挟→挾 kJapaneseOldVariant | 挾→挟 kJapaneseNewVariant
 挾	挟	shinjitai	cjkvi-variants	挟󠄀→挾󠄀 jp-old-style
@@ -107707,7 +107708,7 @@ a	b	relation	source	detail
 捞	撈	variant	mcpdict	
 捞	撓	variant	cjkvi-variants	撓→捞 sawndip/variant
 捞	𫺘	variant	cjkvi-variants	𫺘→捞 sawndip/variant
-损	損	variant	wikidata	Q109748315; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54901581; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+损	損	variant	wikidata	Q109748315; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54901581; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 损	損	variant	mcpdict	
 捠	搒	variant	cjkvi-variants	搒→捠 sawndip/variant
 捡	撿	variant	wikidata	Q109748318; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748753; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -108542,7 +108543,7 @@ a	b	relation	source	detail
 掲	揭	variant	moedict-variants	A01627-004 | moe:A01627-004
 掲	揭	variant	cbeta	CB34942
 掲	揭	variant	mcpdict	
-掳	擄	variant	wikidata	Q109748411; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748758; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+掳	擄	variant	wikidata	Q109748411; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109748758; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 掳	擄	variant	cjkvi-variants	擄→掳 hydzd/variant
 掳	擄	variant	mcpdict	
 掳	虏	simplified	chd	繁簡關係(二簡字)
@@ -110693,7 +110694,7 @@ a	b	relation	source	detail
 撂	𰔛	variant	wikidata	Q109748666; P248 Q131782202 | Q109976104; P248 Q131782202
 撂	𰩪	variant	wikidata	Q109748666; P248 Q137285673; P282 Q923677 | Q109978184; P248 Q137285673; P282 Q923677
 撃	擊	equivalent	yitizi	ytenx/JihThex.csv
-撃	擊	variant	wikidata	Q109748764; P248 Q10427532 Q115296982; P282 Q1055887 | Q55414722; P248 Q115296982 Q10427532; P282 Q1147857
+撃	擊	variant	wikidata	Q109748764; P248 Q115296982 Q10427532; P282 Q1055887 | Q55414722; P248 Q115296982 Q10427532; P282 Q1147857
 撃	擊	variant	cjkvi-variants	撃→擊 jinmei2/variant | 撃→擊 jisx0212/variant | 撃→擊 jisx0213/variant | 撃→擊 joyo/variant | 撃→擊 koseki/variant | 撃→擊 ucs-scs/variant | 擊→撃 twedu/variant
 撃	擊	variant	hng-basic-data	04087
 撃	擊	variant	moedict-variants	A01690-001 | moe:a01690-001
@@ -111232,7 +111233,7 @@ a	b	relation	source	detail
 撰	𥲻	variant	chd	
 撱	橢	variant	classical-dicts	集韻:或作
 撱	橢	reduction	mj-shrink-map	MJ012793: 法務省告示582号別表第四, 表 二, 順位 第1順位
-撲	扑	specialized-semantic	wikidata	Q55765788; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+撲	扑	specialized-semantic	wikidata	Q55765788; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 撲	扑	simplified	unihan	扑→撲 kTraditionalVariant | 撲→扑 kSimplifiedVariant
 撲	扑	simplified	cjkvi-variants	扑→撲 cjkvi/traditional | 撲→扑 cjkvi/simplified | 撲→扑 hydzd/simplified
 撲	扑	simplified	yitizi	ytenx/JihThex.csv
@@ -111678,7 +111679,7 @@ a	b	relation	source	detail
 擔	担	simplified	yitizi	ytenx/JihThex.csv
 擔	担	simplified	opencc	STCharacters | TSCharacters
 擔	担	simplified	tongyong-guifan	
-擔	担	simplified	chd	U+62C5
+擔	担	simplified	chd	
 擔	担	simplified	xinhua12	
 擔	担	shinjitai	unihan	担→擔 kJapaneseOldVariant | 擔→担 kJapaneseNewVariant
 擔	担	shinjitai	cjkvi-variants	担󠄀→擔󠄀 jp-old-style
@@ -112691,7 +112692,7 @@ a	b	relation	source	detail
 收	収	shinjitai	cjkvi-variants	収󠄀→收󠄀 jp-old-style
 收	収	shinjitai	opencc	JPShinjitaiCharacters
 收	収	shinjitai	joyokanjihyo	
-收	収	shinjitai	chd	U+53CE
+收	収	shinjitai	chd	
 收	収	reduction	mj-shrink-map	MJ012950: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 收	敊	specialized-semantic	wikidata	Q109749040; P248 Q10427532
 收	敊	variant	cjkvi-variants	收→敊 hydzd/variant | 收→敊 twedu/variant
@@ -112959,7 +112960,7 @@ a	b	relation	source	detail
 敌	𢼤	variant	iwds	
 敍	叙	simplified	cjkvi-variants	敍→叙 cjkvi/simplified
 敍	叙	simplified	tongyong-guifan	
-敍	叙	simplified	chd	U+53D9 | 韓國人名
+敍	叙	simplified	chd	韓國人名
 敍	叙	simplified	xinhua12	
 敍	叙	shinjitai	unihan	叙→敍 kJapaneseOldVariant | 敍→叙 kJapaneseNewVariant
 敍	叙	shinjitai	cjkvi-variants	叙󠄀→敍󠄀 jp-old-style
@@ -113246,7 +113247,7 @@ a	b	relation	source	detail
 教	𲁯	variant	mcpdict	
 教	𽥠	small-seal	unicode-ucd	𽥠→教 kSEAL_MCJK
 敚	敓	shuowen	opencc	SealVariants
-敛	斂	variant	wikidata	Q109749079; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109749125; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+敛	斂	variant	wikidata	Q109749079; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109749125; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 敛	斂	variant	mcpdict	
 敛	歛	variant	mcpdict	
 敜	捻	reduction	mj-shrink-map	MJ012988: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -113731,7 +113732,7 @@ a	b	relation	source	detail
 數	数	simplified	yitizi	ytenx/JihThex.csv
 數	数	simplified	opencc	STCharacters | TSCharacters
 數	数	simplified	tongyong-guifan	
-數	数	simplified	chd	U+6570
+數	数	simplified	chd	
 數	数	simplified	xinhua12	
 數	数	shinjitai	unihan	数→數 kJapaneseOldVariant | 數→数 kJapaneseNewVariant
 數	数	shinjitai	cjkvi-variants	数󠄀→數󠄀 jp-old-style
@@ -114019,7 +114020,7 @@ a	b	relation	source	detail
 斉	齊	variant	moedict-variants	A04794-005 | moe:a04794-005
 斉	齊	variant	cbeta	CB18832
 斉	齊	variant	mcpdict	
-斉	齊	variant	hdic	
+斉	齊	variant	hdic	新修玉篇:俗作
 斉	齐	variant	chd	
 斉	齐	variant	mcpdict	
 斉	𠫸	variant	chd	
@@ -114670,7 +114671,7 @@ a	b	relation	source	detail
 斷	断	simplified	yitizi	ytenx/JihThex.csv
 斷	断	simplified	opencc	STCharacters | TSCharacters
 斷	断	simplified	tongyong-guifan	
-斷	断	simplified	chd	U+65AD
+斷	断	simplified	chd	
 斷	断	simplified	xinhua12	
 斷	断	shinjitai	unihan	断→斷 kJapaneseOldVariant | 斷→断 kJapaneseNewVariant
 斷	断	shinjitai	cjkvi-variants	断󠄀→斷󠄀 jp-old-style
@@ -116452,7 +116453,7 @@ a	b	relation	source	detail
 昽	龙	simplified	chd	繁簡關係(二簡字、曚昽)
 昽	𬊊	variant	cjkvi-variants	昽→𬊊 sawndip/variant
 显	顕	variant	mcpdict	
-显	顯	variant	wikidata	Q109749370; P248 Q63443408 Q14941454; P282 Q178528 | Q109766557; P248 Q14941454 Q63443408; P282 Q185614
+显	顯	variant	wikidata	Q109749370; P248 Q14941454 Q63443408; P282 Q178528 | Q109766557; P248 Q14941454 Q63443408; P282 Q185614
 显	顯	variant	cbeta	CB32252
 显	顯	variant	mcpdict	
 昿	広	substitute	cjkvi-variants	昿→広 jp/borrowed 文脈依存・拡張新字体
@@ -116767,7 +116768,7 @@ a	b	relation	source	detail
 晝	昼	simplified	yitizi	ytenx/JihThex.csv
 晝	昼	simplified	opencc	STCharacters | TSCharacters
 晝	昼	simplified	tongyong-guifan	
-晝	昼	simplified	chd	U+663C
+晝	昼	simplified	chd	
 晝	昼	simplified	xinhua12	
 晝	昼	shinjitai	unihan	昼→晝 kJapaneseOldVariant | 晝→昼 kJapaneseNewVariant
 晝	昼	shinjitai	cjkvi-variants	昼󠄀→晝󠄀 jp-old-style
@@ -117112,7 +117113,7 @@ a	b	relation	source	detail
 暀	𣈧	shuowen	opencc	SealVariants
 暀	𥆜	variant	chd	龍龕手鏡研究
 暁	曉	equivalent	yitizi	ytenx/JihThex.csv
-暁	曉	variant	wikidata	Q109749517; P248 Q115296982 Q10427532; P282 Q1055887 | Q55765810; P248 Q115296982 Q10427532; P282 Q1147857
+暁	曉	variant	wikidata	Q109749517; P248 Q115296982 Q10427532; P282 Q1055887 | Q55765810; P248 Q10427532 Q115296982; P282 Q1147857
 暁	曉	variant	cjkvi-variants	暁→曉 jinmei2/variant | 暁→曉 jisx0212/variant | 暁→曉 jisx0213/variant | 暁→曉 joyo/variant | 暁→曉 koseki/variant | 曉→暁 hydzd/variant | 曉→暁 twedu/variant
 暁	曉	variant	moedict-variants	A01823-001
 暁	曉	variant	cbeta	CB30610
@@ -117429,7 +117430,7 @@ a	b	relation	source	detail
 暥	晏	reduction	mj-shrink-map	MJ013375: 法務省告示582号別表第四, 表 二, 順位 第2順位
 暥	暍	reduction	mj-shrink-map	MJ013375: 法務省告示582号別表第四, 表 二, 順位 第1順位
 暦	曆	equivalent	yitizi	ytenx/JihThex.csv
-暦	曆	variant	wikidata	Q109749514; P248 Q115296982 Q10427532; P282 Q1055887 | Q55765812; P248 Q115296982 Q10427532; P282 Q1147857
+暦	曆	variant	wikidata	Q109749514; P248 Q115296982 Q10427532; P282 Q1055887 | Q55765812; P248 Q10427532 Q115296982; P282 Q1147857
 暦	曆	variant	cjkvi-variants	暦→曆 cjkvi/variant | 暦→曆 jinmei2/variant | 暦→曆 jisx0213/variant | 暦→曆 joyo/variant | 暦→曆 koseki/variant | 曆→暦 twedu/variant
 暦	曆	variant	hng-basic-data	04620
 暦	曆	variant	moedict-variants	A01822-001 | moe:a01822-001
@@ -118334,7 +118335,7 @@ a	b	relation	source	detail
 會	会	simplified	yitizi	ytenx/JihThex.csv
 會	会	simplified	opencc	STCharacters | TSCharacters
 會	会	simplified	tongyong-guifan	
-會	会	simplified	chd	U+4F1A | 韓國人名
+會	会	simplified	chd	韓國人名
 會	会	simplified	xinhua12	
 會	会	shinjitai	unihan	会→會 kJapaneseOldVariant | 會→会 kJapaneseNewVariant
 會	会	shinjitai	cjkvi-variants	会󠄀→會󠄀 jp-old-style
@@ -118965,7 +118966,7 @@ a	b	relation	source	detail
 朧	矓	specialized-semantic	unihan	朧→矓 kSpecializedSemanticVariant
 朧	矓	variant	cjkvi-variants	朧→矓 hydzd/variant
 朧	矓	variant	chd	
-朧	胧	variant	wikidata	Q109749620; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109758444; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+朧	胧	variant	wikidata	Q109749620; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109758444; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 朧	胧	variant	mcpdict	
 朧	胧	simplified	unihan	朧→胧 kSimplifiedVariant | 胧→朧 kTraditionalVariant
 朧	胧	simplified	cjkvi-variants	朧→胧 cjkvi/simplified | 朧→胧 hydzd/simplified | 胧→朧 cjkvi/traditional
@@ -119171,7 +119172,7 @@ a	b	relation	source	detail
 朶	朵	specialized-semantic	unihan	朶→朵 kSpecializedSemanticVariant<kMeyerWempe
 朶	朵	simplified	cjkvi-variants	朶→朵 cjkvi/simplified
 朶	朵	simplified	tongyong-guifan	
-朶	朵	simplified	chd	U+6735
+朶	朵	simplified	chd	
 朶	朵	simplified	xinhua12	
 朶	𣎾	variant	cjkvi-variants	朶→𣎾 koseki/variant
 朶	𣎾	variant	chd	
@@ -119207,7 +119208,7 @@ a	b	relation	source	detail
 机	榿	variant	chd	
 机	機	overlap	yitizi	ytenx/JihThex.csv 机機
 机	機	semantic	unihan	机→機 kSemanticVariant<kLau,kMatthews,kMeyerWempe | 機→机 kSemanticVariant<kLau,kMatthews,kMeyerWempe
-机	機	specialized-semantic	wikidata	Q54911411; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+机	機	specialized-semantic	wikidata	Q54911411; P248 Q14941454 Q10427532 Q63443408; P282 Q178528
 机	機	variant	cjkvi-variants	機→机 twedu/variant
 机	機	variant	moedict-variants	A02031-003
 机	機	variant	mcpdict	
@@ -119585,7 +119586,7 @@ a	b	relation	source	detail
 杠	𾃃	small-seal	unicode-ucd	𾃃→杠 kSEAL_MCJK
 条	條	overlap	yitizi	ytenx/JihThex.csv 条條 | ytenx/JihThex.csv 条條糶
 条	條	semantic	unihan	条→條 kSemanticVariant<kMeyerWempe | 條→条 kSemanticVariant<kMeyerWempe
-条	條	variant	wikidata	Q109750168; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q54901450; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+条	條	variant	wikidata	Q109750168; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q54901450; P248 Q10427532 Q63443408 Q14941454; P282 Q178528
 条	條	variant	cjkvi-variants	条→條 jinmei2/variant | 条→條 jisx0212/variant | 条→條 jisx0213/variant | 条→條 joyo/variant | 条→條 koseki/variant | 條→条 twedu/variant
 条	條	variant	hng-basic-data	04984
 条	條	variant	moedict-variants	A01949-002 | moe:a01949-002
@@ -119612,7 +119613,7 @@ a	b	relation	source	detail
 杨	楊	variant	wikidata	Q109749692; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750528; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 杨	楊	variant	mcpdict	
 杨	𣓾	simplified	chd	繁簡關係(二簡字)
-杩	榪	variant	wikidata	Q109749693; P248 Q14941454 Q63443408; P282 Q178528 | Q109750642; P248 Q14941454 Q63443408; P282 Q185614
+杩	榪	variant	wikidata	Q109749693; P248 Q63443408 Q14941454; P282 Q178528 | Q109750642; P248 Q14941454 Q63443408; P282 Q185614
 杩	榪	variant	mcpdict	
 杪	秒	variant	cjkvi-variants	秒→杪 hydzd/variant
 杪	秒	variant	chd	
@@ -120128,7 +120129,7 @@ a	b	relation	source	detail
 枝	𣏽	variant	mcpdict	
 枝	𱣀	variant	mcpdict	
 枝	𾁕	small-seal	unicode-ucd	𾁕→枝 kSEAL_MCJK
-枞	樅	variant	wikidata	Q109749749; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750748; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+枞	樅	variant	wikidata	Q109749749; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109750748; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 枞	樅	variant	cjkvi-variants	樅→枞 koseki/variant | 樅→枞 twedu/variant
 枞	樅	variant	moedict-variants	A02017-001
 枞	樅	variant	mcpdict	
@@ -120162,7 +120163,7 @@ a	b	relation	source	detail
 枦	櫨	variant	cjkvi-variants	櫨→枦 koseki/variant
 枦	櫨	variant	chd	
 枦	櫨	reduction	mj-shrink-map	MJ013712: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-枧	梘	variant	wikidata	Q109749758; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750159; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+枧	梘	variant	wikidata	Q109749758; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750159; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 枧	梘	variant	mcpdict	
 枨	棖	variant	wikidata	Q109749759; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750278; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 枨	棖	variant	mcpdict	
@@ -122143,7 +122144,7 @@ a	b	relation	source	detail
 條	条	simplified	yitizi	ytenx/JihThex.csv
 條	条	simplified	opencc	STCharacters | TSCharacters
 條	条	simplified	tongyong-guifan	
-條	条	simplified	chd	U+6761
+條	条	simplified	chd	
 條	条	simplified	xinhua12	
 條	条	shinjitai	unihan	条→條 kJapaneseOldVariant | 條→条 kJapaneseNewVariant
 條	条	shinjitai	cjkvi-variants	条󠄀→條󠄀 jp-old-style
@@ -122441,7 +122442,7 @@ a	b	relation	source	detail
 梼	檮	variant	mcpdict	
 梾	棶	variant	wikidata	Q109750233; P248 Q14941454 Q63443408; P282 Q178528 | Q109750342; P248 Q14941454 Q63443408; P282 Q185614
 梾	棶	variant	mcpdict	
-梿	槤	variant	wikidata	Q109750234; P248 Q14941454 Q63443408; P282 Q178528 | Q109750708; P248 Q14941454 Q63443408; P282 Q185614
+梿	槤	variant	wikidata	Q109750234; P248 Q14941454 Q63443408; P282 Q178528 | Q109750708; P248 Q63443408 Q14941454; P282 Q185614
 梿	槤	variant	mcpdict	
 检	検	variant	mcpdict	
 检	檢	variant	wikidata	Q109750237; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750917; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -123899,7 +123900,7 @@ a	b	relation	source	detail
 榇	櫬	variant	mcpdict	
 榈	櫚	variant	wikidata	Q109750605; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750981; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 榈	櫚	variant	mcpdict	
-榉	櫸	variant	wikidata	Q109750606; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109751012; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+榉	櫸	variant	wikidata	Q109750606; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109751012; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 榉	櫸	variant	cjkvi-variants	櫸→榉 hydzd/variant
 榉	櫸	variant	mcpdict	
 榌	𱢿	variant	mcpdict	
@@ -125036,7 +125037,7 @@ a	b	relation	source	detail
 樓	楼	simplified	yitizi	ytenx/JihThex.csv
 樓	楼	simplified	opencc	STCharacters | TSCharacters
 樓	楼	simplified	tongyong-guifan	
-樓	楼	simplified	chd	U+697C
+樓	楼	simplified	chd	
 樓	楼	simplified	xinhua12	
 樓	楼	shinjitai	unihan	楼→樓 kJapaneseOldVariant | 樓→楼 kJapaneseNewVariant
 樓	楼	shinjitai	cjkvi-variants	楼󠄀→樓󠄀 jp-old-style
@@ -125167,7 +125168,7 @@ a	b	relation	source	detail
 樞	枢	simplified	yitizi	ytenx/JihThex.csv
 樞	枢	simplified	opencc	STCharacters | TSCharacters
 樞	枢	simplified	tongyong-guifan	
-樞	枢	simplified	chd	U+67A2
+樞	枢	simplified	chd	
 樞	枢	simplified	xinhua12	
 樞	枢	shinjitai	unihan	枢→樞 kJapaneseOldVariant | 樞→枢 kJapaneseNewVariant
 樞	枢	shinjitai	cjkvi-variants	枢󠄀→樞󠄀 jp-old-style
@@ -125953,12 +125954,12 @@ a	b	relation	source	detail
 橶	𣛔	variant	wikidata	Q109750868; P248 Q10427532 | Q109822203; P248 Q10427532
 橷	𣘛	variant	wikidata	Q109750869; P248 Q10427532 | Q109821961; P248 Q10427532
 橷	𣘛	variant	cjkvi-variants	橷→𣘛 cjkvi/variant
-橹	櫓	variant	wikidata	Q109750871; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750972; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+橹	櫓	variant	wikidata	Q109750871; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109750972; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 橹	櫓	variant	mcpdict	
 橺	𱣤	variant	mcpdict	
 橺	𱣤	simplified	unihan	橺→𱣤 kSimplifiedVariant | 𱣤→橺 kTraditionalVariant
 橺	𱣤	simplified	chd	
-橼	櫞	variant	wikidata	Q109750874; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109750985; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+橼	櫞	variant	wikidata	Q109750874; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109750985; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 橼	櫞	variant	mcpdict	
 橽	撻	reduction	mj-shrink-map	MJ014550: 法務省告示582号別表第四, 表 二, 順位 第1順位
 橾	操	reduction	mj-shrink-map	MJ014551: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ014551: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
@@ -127899,7 +127900,7 @@ a	b	relation	source	detail
 歐	欧	simplified	yitizi	ytenx/JihThex.csv
 歐	欧	simplified	opencc	STCharacters | TSCharacters
 歐	欧	simplified	tongyong-guifan	
-歐	欧	simplified	chd	U+6B27
+歐	欧	simplified	chd	
 歐	欧	simplified	xinhua12	
 歐	欧	shinjitai	unihan	欧→歐 kJapaneseOldVariant | 歐→欧 kJapaneseNewVariant
 歐	欧	shinjitai	cjkvi-variants	欧󠄀→歐󠄀 jp-old-style
@@ -128883,7 +128884,7 @@ a	b	relation	source	detail
 殘	残	simplified	yitizi	ytenx/JihThex.csv
 殘	残	simplified	opencc	STCharacters | TSCharacters
 殘	残	simplified	tongyong-guifan	
-殘	残	simplified	chd	U+6B8B
+殘	残	simplified	chd	
 殘	残	simplified	xinhua12	
 殘	残	shinjitai	unihan	残→殘 kJapaneseOldVariant | 殘→残 kJapaneseNewVariant
 殘	残	shinjitai	cjkvi-variants	残󠄀→殘󠄀 jp-old-style
@@ -129431,7 +129432,7 @@ a	b	relation	source	detail
 殻	壳	simplified	xinhua12	
 殻	殼	equivalent	yitizi	ytenx/JihThex.csv
 殻	殼	specialized-semantic	unihan	殻→殼 kSpecializedSemanticVariant<kFenn
-殻	殼	variant	wikidata	Q109751468; P248 Q115296982 Q10427532; P282 Q1055887 | Q55765856; P248 Q115296982 Q10427532; P282 Q1147857
+殻	殼	variant	wikidata	Q109751468; P248 Q115296982 Q10427532; P282 Q1055887 | Q55765856; P248 Q10427532 Q115296982; P282 Q1147857
 殻	殼	variant	cjkvi-variants	殻→殼 hydzd/variant | 殻→殼 jisx0212/variant | 殻→殼 jisx0213/variant | 殻→殼 joyo/variant | 殻→殼 koseki/variant | 殻→殼 ucs-scs/variant | 殼→殻 twedu/variant
 殻	殼	variant	moedict-variants	A02092-003 | moe:a02092-003
 殻	殼	variant	cbeta	CB15051
@@ -129620,7 +129621,7 @@ a	b	relation	source	detail
 毆	殴	simplified	yitizi	ytenx/JihThex.csv
 毆	殴	simplified	opencc	STCharacters | TSCharacters
 毆	殴	simplified	tongyong-guifan	
-毆	殴	simplified	chd	U+6BB4
+毆	殴	simplified	chd	
 毆	殴	simplified	xinhua12	
 毆	殴	shinjitai	unihan	殴→毆 kJapaneseOldVariant | 毆→殴 kJapaneseNewVariant
 毆	殴	shinjitai	cjkvi-variants	殴󠄀→毆󠄀 jp-old-style
@@ -133477,7 +133478,7 @@ a	b	relation	source	detail
 浂	泆	reduction	mj-shrink-map	MJ015331: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ015331: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 浂	灌	simplified	chd	繁簡關係(二簡字)
 浂	盥	simplified	chd	繁簡關係(二簡字)
-浃	浹	variant	wikidata	Q109752280; P248 Q10427532 Q63443408 Q14941454; P282 Q178528 | Q109752346; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+浃	浹	variant	wikidata	Q109752280; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752346; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 浃	浹	variant	cjkvi-variants	浹→浃 hydzd/variant | 浹→浃 koseki/variant | 浹→浃 twedu/variant
 浃	浹	variant	moedict-variants	B02110-001
 浃	浹	variant	mcpdict	
@@ -133529,7 +133530,7 @@ a	b	relation	source	detail
 浑	渾	variant	mcpdict	
 浒	滸	variant	wikidata	Q109752301; P248 Q14941454 Q63443408; P282 Q178528 | Q109752763; P248 Q14941454 Q63443408; P282 Q185614
 浒	滸	variant	mcpdict	
-浓	濃	variant	wikidata	Q109752305; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765925; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+浓	濃	variant	wikidata	Q109752305; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765925; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 浓	濃	variant	mcpdict	
 浔	潯	variant	wikidata	Q109752306; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752920; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 浔	潯	variant	mcpdict	
@@ -134165,7 +134166,7 @@ a	b	relation	source	detail
 涟	漣	variant	mcpdict	
 涠	潿	variant	wikidata	Q109752388; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752942; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 涠	潿	variant	mcpdict	
-涡	渦	variant	wikidata	Q109752389; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765897; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+涡	渦	variant	wikidata	Q109752389; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765897; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 涡	渦	variant	mcpdict	
 涢	溳	equivalent	yitizi	ytenx/JihThex.csv
 涢	溳	variant	wikidata	Q109752390; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752689; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -135011,7 +135012,7 @@ a	b	relation	source	detail
 淺	浅	simplified	yitizi	ytenx/JihThex.csv
 淺	浅	simplified	opencc	STCharacters | TSCharacters
 淺	浅	simplified	tongyong-guifan	
-淺	浅	simplified	chd	U+6D45
+淺	浅	simplified	chd	
 淺	浅	simplified	xinhua12	
 淺	浅	shinjitai	unihan	浅→淺 kJapaneseOldVariant | 淺→浅 kJapaneseNewVariant
 淺	浅	shinjitai	cjkvi-variants	浅󠄀→淺󠄀 jp-old-style
@@ -135158,7 +135159,7 @@ a	b	relation	source	detail
 渎	瀆	variant	mcpdict	
 渏	漪	variant	wikidata	Q109752511; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752821; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 渏	漪	variant	cbeta	CB06355
-渐	漸	variant	wikidata	Q109752512; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q55765918; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+渐	漸	variant	wikidata	Q109752512; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765918; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 渐	漸	variant	mcpdict	
 渑	澠	variant	wikidata	Q109752513; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109752988; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 渑	澠	variant	mcpdict	
@@ -136832,7 +136833,7 @@ a	b	relation	source	detail
 滣	漘	reduction	mj-shrink-map	MJ015771: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ015771: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ015771: 辞書類等による関連字
 滤	濾	variant	wikidata	Q109752741; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753089; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 滤	濾	variant	mcpdict	
-滥	濫	variant	wikidata	Q109752742; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q55765926; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+滥	濫	variant	wikidata	Q109752742; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765926; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 滥	濫	variant	mcpdict	
 滦	灤	variant	wikidata	Q109752743; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753200; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 滦	灤	variant	cjkvi-variants	灤→滦 twedu/variant
@@ -136844,7 +136845,7 @@ a	b	relation	source	detail
 滨	濱	variant	mcpdict	
 滨	濵	variant	mcpdict	
 滨	𱨺	variant	mcpdict	
-滩	灘	variant	wikidata	Q109752746; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753187; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+滩	灘	variant	wikidata	Q109752746; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753187; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 滩	灘	variant	cjkvi-variants	灘→滩 twedu/variant
 滩	灘	variant	moedict-variants	A02380-003
 滩	灘	variant	mcpdict	
@@ -137914,7 +137915,7 @@ a	b	relation	source	detail
 潚	𿀈	small-seal	unicode-ucd	𿀈→潚 kSEAL_MCJK
 潛	潜	overlap	yitizi	ytenx/JihThex.csv 潛潜
 潛	潜	semantic	unihan	潛→潜 kSemanticVariant<kMatthews | 潜→潛 kSemanticVariant<kMatthews
-潛	潜	variant	wikidata	Q55765919; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q72336125; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+潛	潜	variant	wikidata	Q55765919; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q72336125; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 潛	潜	variant	cjkvi-variants	潛→潜 hydzd/variant [潛=出] | 潛→潜 twedu/variant | 潜→潛 dypytz/variant | 潜→潛 jisx0212/variant | 潜→潛 jisx0213/variant | 潜→潛 joyo/variant | 潜→潛 koseki/variant
 潛	潜	variant	hng-basic-data	06548
 潛	潜	variant	moedict-variants	A02333-001 | moe:a02333-001
@@ -137925,7 +137926,7 @@ a	b	relation	source	detail
 潛	潜	simplified	yitizi	ytenx/JihThex.csv
 潛	潜	simplified	opencc	STCharacters | TSCharacters
 潛	潜	simplified	tongyong-guifan	
-潛	潜	simplified	chd	U+6F5C | 韓國人名
+潛	潜	simplified	chd	韓國人名
 潛	潜	simplified	xinhua12	
 潛	潜	shinjitai	unihan	潛→潜 kJapaneseNewVariant | 潜→潛 kJapaneseOldVariant
 潛	潜	shinjitai	cjkvi-variants	潜󠄀→潛󠄀 jp-old-style
@@ -139032,7 +139033,7 @@ a	b	relation	source	detail
 濕	湿	simplified	yitizi	ytenx/JihThex.csv
 濕	湿	simplified	opencc	TSCharacters
 濕	湿	simplified	tongyong-guifan	
-濕	湿	simplified	chd	U+6E7F
+濕	湿	simplified	chd	
 濕	湿	simplified	xinhua12	
 濕	湿	shinjitai	unihan	湿→濕 kJapaneseOldVariant | 濕→湿 kJapaneseNewVariant
 濕	湿	shinjitai	cjkvi-variants	湿󠄀→濕󠄀 jp-old-style
@@ -139913,7 +139914,7 @@ a	b	relation	source	detail
 瀧	泷	simplified	chd	
 瀧	泷	simplified	xinhua12	
 瀧	滝	simplified	yitizi	yitizi.txt
-瀧	滝	simplified	chd	U+6EDD
+瀧	滝	simplified	chd	
 瀧	滝	shinjitai	unihan	滝→瀧 kJapaneseOldVariant | 瀧→滝 kJapaneseNewVariant
 瀧	滝	shinjitai	cjkvi-variants	滝󠄀→瀧󠄀 jp-old-style
 瀧	滝	shinjitai	opencc	JPShinjitaiCharacters
@@ -140433,7 +140434,7 @@ a	b	relation	source	detail
 灣	湾	simplified	yitizi	ytenx/JihThex.csv
 灣	湾	simplified	opencc	STCharacters | TSCharacters
 灣	湾	simplified	tongyong-guifan	
-灣	湾	simplified	chd	U+6E7E
+灣	湾	simplified	chd	
 灣	湾	simplified	xinhua12	
 灣	湾	shinjitai	unihan	湾→灣 kJapaneseOldVariant | 灣→湾 kJapaneseNewVariant
 灣	湾	shinjitai	cjkvi-variants	湾󠄀→灣󠄀 jp-old-style
@@ -140596,7 +140597,7 @@ a	b	relation	source	detail
 灵	霛	variant	cjkvi-variants	灵→霛 jisx0212/variant
 灵	靈	overlap	yitizi	ytenx/JihThex.csv 灵靈
 灵	靈	semantic	unihan	灵→靈 kSemanticVariant<kFenn | 靈→灵 kSemanticVariant<kFenn
-灵	靈	variant	wikidata	Q109753218; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109766206; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+灵	靈	variant	wikidata	Q109753218; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109766206; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 灵	靈	variant	cjkvi-variants	靈→灵 hydzd/variant | 靈→灵 jisx0212/variant | 靈→灵 twedu/variant
 灵	靈	variant	moedict-variants	A04497-004 | moe:a04497-004
 灵	靈	variant	cbeta	CB06411
@@ -141407,7 +141408,7 @@ a	b	relation	source	detail
 烁	爍	variant	wikidata	Q109753299; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753663; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 烁	爍	variant	mcpdict	
 烂	燗	variant	mcpdict	
-烂	爛	variant	wikidata	Q109753300; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753677; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+烂	爛	variant	wikidata	Q109753300; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753677; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 烂	爛	variant	mcpdict	
 烂	爤	simplified	chd	
 烂	𱬅	variant	mcpdict	
@@ -143897,7 +143898,7 @@ a	b	relation	source	detail
 燈	灯	simplified	yitizi	ytenx/JihThex.csv
 燈	灯	simplified	opencc	STCharacters | TSCharacters
 燈	灯	simplified	tongyong-guifan	
-燈	灯	simplified	chd	U+706F
+燈	灯	simplified	chd	
 燈	灯	simplified	xinhua12	
 燈	灯	shinjitai	unihan	灯→燈 kJapaneseOldVariant | 燈→灯 kJapaneseNewVariant
 燈	灯	shinjitai	cjkvi-variants	灯󠄀→燈󠄀 jp-old-style
@@ -144685,7 +144686,7 @@ a	b	relation	source	detail
 爐	炉	simplified	yitizi	ytenx/JihThex.csv
 爐	炉	simplified	opencc	STCharacters | TSCharacters
 爐	炉	simplified	tongyong-guifan	
-爐	炉	simplified	chd	U+7089
+爐	炉	simplified	chd	
 爐	炉	simplified	xinhua12	
 爐	炉	shinjitai	unihan	炉→爐 kJapaneseOldVariant | 爐→炉 kJapaneseNewVariant
 爐	炉	shinjitai	cjkvi-variants	炉󠄀→爐󠄀 jp-old-style
@@ -145004,7 +145005,7 @@ a	b	relation	source	detail
 爭	争	simplified	unihan	争→爭 kTraditionalVariant | 爭→争 kSimplifiedVariant
 爭	争	simplified	yitizi	ytenx/JihThex.csv
 爭	争	simplified	opencc	STCharacters | TSCharacters
-爭	争	simplified	chd	U+4E89
+爭	争	simplified	chd	
 爭	争	shinjitai	unihan	争→爭 kJapaneseOldVariant | 爭→争 kJapaneseNewVariant
 爭	争	shinjitai	cjkvi-variants	争󠄀→爭󠄀 jp-old-style
 爭	争	shinjitai	opencc	JPShinjitaiCharacters
@@ -145204,7 +145205,7 @@ a	b	relation	source	detail
 父	𠇑	variant	cjkvi-variants	父→𠇑 hydzd/variant
 父	𠇑	variant	chd	
 父	𽢎	small-seal	unicode-ucd	𽢎→父 kSEAL_MCJK
-爷	爺	variant	wikidata	Q109753706; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753709; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+爷	爺	variant	wikidata	Q109753706; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109753709; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 爷	爺	variant	mcpdict	
 爸	𤕕	variant	wikidata	Q109834543; P248 Q10427532 | Q59661907; P248 Q10427532
 爸	𤕕	variant	cjkvi-variants	爸→𤕕 hydzd/variant | 爸→𤕕 koseki/variant | 爸→𤕕 twedu/variant
@@ -145485,7 +145486,7 @@ a	b	relation	source	detail
 牌	𤗋	variant	cbeta	CB17336 | CB17336
 牌	𤗋	variant	chd	
 牌	𤗋	variant	mcpdict	
-牍	牘	variant	wikidata	Q109753730; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753742; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+牍	牘	variant	wikidata	Q109753730; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109753742; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 牍	牘	variant	mcpdict	
 牎	囪	specialized-semantic	wikidata	Q109753731; P248 Q10427532
 牎	牕	overlap	yitizi	ytenx/ThaJihThex.csv 牎牕
@@ -145917,7 +145918,7 @@ a	b	relation	source	detail
 牴	𰠩	variant	wikidata	Q109753775; P248 Q137916925 | Q109977454; P248 Q137916925
 牴	𳁝	variant	mcpdict	
 牴	𽍣	small-seal	unicode-ucd	𽍣→牴 kSEAL_MCJK
-牵	牽	variant	wikidata	Q109753776; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753784; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+牵	牽	variant	wikidata	Q109753776; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109753784; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 牵	牽	variant	mcpdict	
 牶	𢍕	variant	chd	漢語俗字叢考
 牷	𽍙	small-seal	unicode-ucd	𽍙→牷 kSEAL_MCJK
@@ -145945,7 +145946,7 @@ a	b	relation	source	detail
 特	𭷅	variant	cbeta	CB13731 | CB13731
 特	𽍀	small-seal	unicode-ucd	𽍀→特 kSEAL_MCJK
 牺	犠	variant	mcpdict	
-牺	犧	variant	wikidata	Q109753781; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109753830; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+牺	犧	variant	wikidata	Q109753781; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109753830; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 牺	犧	variant	cjkvi-variants	犧→牺 twedu/variant
 牺	犧	variant	moedict-variants	A02506-004
 牺	犧	variant	mcpdict	
@@ -147167,7 +147168,7 @@ a	b	relation	source	detail
 狹	狭	simplified	yitizi	ytenx/JihThex.csv
 狹	狭	simplified	opencc	STCharacters | TSCharacters
 狹	狭	simplified	tongyong-guifan	
-狹	狭	simplified	chd	U+72ED
+狹	狭	simplified	chd	
 狹	狭	simplified	xinhua12	
 狹	狭	shinjitai	unihan	狭→狹 kJapaneseOldVariant | 狹→狭 kJapaneseNewVariant
 狹	狭	shinjitai	cjkvi-variants	狭󠄀→狹󠄀 jp-old-style
@@ -148176,7 +148177,7 @@ a	b	relation	source	detail
 獨	独	simplified	yitizi	ytenx/JihThex.csv
 獨	独	simplified	opencc	STCharacters | TSCharacters
 獨	独	simplified	tongyong-guifan	
-獨	独	simplified	chd	U+72EC
+獨	独	simplified	chd	
 獨	独	simplified	xinhua12	
 獨	独	shinjitai	unihan	独→獨 kJapaneseOldVariant | 獨→独 kJapaneseNewVariant
 獨	独	shinjitai	cjkvi-variants	独󠄀→獨󠄀 jp-old-style
@@ -148446,7 +148447,7 @@ a	b	relation	source	detail
 獸	獣	shinjitai	cjkvi-variants	獣󠄀→獸󠄀 jp-old-style
 獸	獣	shinjitai	opencc	JPShinjitaiCharacters
 獸	獣	shinjitai	joyokanjihyo	
-獸	獣	shinjitai	chd	U+7363
+獸	獣	shinjitai	chd	
 獸	獣	reduction	mj-shrink-map	MJ017098: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ040909: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ040909: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 獸	𤢚	variant	wikidata	Q109754052; P248 Q10427532 | Q109835968; P248 Q10427532
 獸	𤢚	variant	cjkvi-variants	獸→𤢚 hydzd/variant | 獸→𤢚 koseki/variant | 獸→𤢚 twedu/variant
@@ -148488,7 +148489,7 @@ a	b	relation	source	detail
 獻	献	simplified	yitizi	ytenx/JihThex.csv
 獻	献	simplified	opencc	STCharacters | TSCharacters
 獻	献	simplified	tongyong-guifan	
-獻	献	simplified	chd	U+732E
+獻	献	simplified	chd	
 獻	献	simplified	xinhua12	
 獻	献	shinjitai	unihan	献→獻 kJapaneseOldVariant | 獻→献 kJapaneseNewVariant
 獻	献	shinjitai	cjkvi-variants	献󠄀→獻󠄀 jp-old-style
@@ -150593,7 +150594,7 @@ a	b	relation	source	detail
 璍	𮴔	variant	wikidata	Q109754357; P248 Q63443408; P282 Q185614 | Q122605704; P248 Q63443408; P282 Q178528
 璍	𮴔	variant	mcpdict	
 璍	𮴔	simplified	unihan	璍→𮴔 kSimplifiedVariant | 𮴔→璍 kTraditionalVariant
-璎	瓔	variant	wikidata	Q109754358; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754432; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+璎	瓔	variant	wikidata	Q109754358; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109754432; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 璎	瓔	variant	mcpdict	
 璏	衞	borrowed	cjkvi-variants	璏→衞 hydcd/borrowed 5324
 璏	𽂩	small-seal	unicode-ucd	𽂩→璏 kSEAL_MCJK
@@ -152935,7 +152936,7 @@ a	b	relation	source	detail
 畫	画	simplified	yitizi	ytenx/JihThex.csv
 畫	画	simplified	opencc	STCharacters | TSCharacters
 畫	画	simplified	tongyong-guifan	
-畫	画	simplified	chd	U+753B
+畫	画	simplified	chd	
 畫	画	simplified	xinhua12	
 畫	画	shinjitai	unihan	画→畫 kJapaneseOldVariant | 畫→画 kJapaneseNewVariant
 畫	画	shinjitai	cjkvi-variants	画󠄀→畫󠄀 jp-old-style
@@ -153457,7 +153458,7 @@ a	b	relation	source	detail
 疋	𤴓	variant	moedict-variants	A02657-002
 疋	𤴓	variant	mcpdict	
 疋	𤴓	non-cognate	cjkvi-variants	疋→𤴓 cjkvi/non-cognate
-疋	𤴔	variant	wikidata	Q109754701; P248 Q130335703 Q10427532; P1552 Q11387126 | Q109838661; P248 Q130335703 Q10427532
+疋	𤴔	variant	wikidata	Q109754701; P248 Q10427532 Q130335703; P1552 Q11387126 | Q109838661; P248 Q130335703 Q10427532
 疋	𨑜	variant	cjkvi-variants	疋→𨑜 cjkvi/variant
 疋	𲒉	variant	mcpdict	
 疋	𽙇	small-seal	unicode-ucd	𽙇→疋 kSEAL_MCJK
@@ -155467,7 +155468,7 @@ a	b	relation	source	detail
 癡	痴	simplified	cjkvi-variants	癡→痴 cjkvi/simplified
 癡	痴	simplified	opencc	STCharacters | TSCharacters
 癡	痴	simplified	tongyong-guifan	
-癡	痴	simplified	chd	U+75F4 | 韓國人名
+癡	痴	simplified	chd	韓國人名
 癡	痴	simplified	xinhua12	
 癡	痴	shinjitai	unihan	痴→癡 kJapaneseOldVariant | 癡→痴 kJapaneseNewVariant
 癡	痴	shinjitai	cjkvi-variants	痴󠄀→癡󠄀 jp-old-style
@@ -155770,7 +155771,7 @@ a	b	relation	source	detail
 発	發	variant	hng-basic-data	07707 | 07707b | 07707c
 発	發	variant	cbeta	CB18795
 発	發	variant	mcpdict	
-発	發	simplified	chd	U+767A
+発	發	simplified	chd	
 登	豋	overlap	yitizi	ytenx/JihThex.csv 登豋
 登	豋	semantic	unihan	登→豋 kSemanticVariant<kFenn | 豋→登 kSemanticVariant<kFenn
 登	豋	variant	mcpdict	
@@ -155964,7 +155965,7 @@ a	b	relation	source	detail
 皃	貌	variant	moedict-variants	A03925-003
 皃	貌	variant	mcpdict	
 皃	貌	variant	classical-dicts	洪武正韻:亦作
-皃	貌	simplified	chd	U+8C8C | 繁簡關係(二簡字)
+皃	貌	simplified	chd	繁簡關係(二簡字)
 皃	貌	reduction	mj-shrink-map	MJ017992: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 皃	貎	overlap	yitizi	ytenx/JihThex.csv 皃貎
 皃	貎	semantic	unihan	皃→貎 kSemanticVariant<kMatthews | 貎→皃 kSemanticVariant<kMatthews
@@ -156869,7 +156870,7 @@ a	b	relation	source	detail
 盗	盜	variant	cbeta	CB32024
 盗	盜	variant	iwds	
 盗	盜	variant	mcpdict	
-盘	盤	variant	wikidata	Q109755048; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765992; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+盘	盤	variant	wikidata	Q109755048; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55765992; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 盘	盤	variant	mcpdict	
 盘	𱲋	variant	mcpdict	
 盙	簠	overlap	yitizi	ytenx/JihThex.csv 盙簠
@@ -156899,7 +156900,7 @@ a	b	relation	source	detail
 盜	盗	simplified	unihan	盗→盜 kTraditionalVariant | 盜→盗 kSimplifiedVariant
 盜	盗	simplified	yitizi	ytenx/JihThex.csv
 盜	盗	simplified	opencc	STCharacters | TSCharacters
-盜	盗	simplified	chd	U+76D7
+盜	盗	simplified	chd	
 盜	盗	shinjitai	unihan	盗→盜 kJapaneseOldVariant | 盜→盗 kJapaneseNewVariant
 盜	盗	shinjitai	cjkvi-variants	盗󠄀→盜󠄀 jp-old-style
 盜	盗	shinjitai	opencc	JPShinjitaiCharacters
@@ -157029,7 +157030,7 @@ a	b	relation	source	detail
 盠	𥂼	variant	chd	
 盠	𥂼	variant	mcpdict	
 盡	䀆	shuowen	opencc	SealVariants
-盡	尽	specialized-semantic	wikidata	Q109755057; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887
+盡	尽	specialized-semantic	wikidata	Q109755057; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q1055887 Q185614
 盡	尽	simplified	unihan	尽→盡 kTraditionalVariant | 盡→尽 kSimplifiedVariant
 盡	尽	simplified	cjkvi-variants	尽→盡 cjkvi/traditional | 盡→尽 cjkvi/simplified | 盡→尽 hydzd/simplified
 盡	尽	simplified	yitizi	ytenx/JihThex.csv
@@ -157879,9 +157880,9 @@ a	b	relation	source	detail
 眞	真	variant	hng-basic-data	07827 | 07827b
 眞	真	variant	moedict-variants	A02768-003
 眞	真	variant	mcpdict	
-眞	真	variant	classical-dicts	洪武正韻:俗作
+眞	真	variant	classical-dicts	五音集韻:俗作 | 洪武正韻:俗作
 眞	真	simplified	opencc	TSCharacters
-眞	真	simplified	chd	U+771F | 韓國人名
+眞	真	simplified	chd	韓國人名
 眞	真	shinjitai	unihan	眞→真 kJapaneseNewVariant | 真→眞 kJapaneseOldVariant
 眞	真	shinjitai	cjkvi-variants	真󠄀→眞󠄀 jp-old-style
 眞	真	shinjitai	opencc	JPShinjitaiCharacters
@@ -158404,7 +158405,7 @@ a	b	relation	source	detail
 睏	困	simplified	tongyong-guifan	
 睏	困	simplified	chd	
 睏	困	simplified	xinhua12	
-睐	睞	variant	wikidata	Q109755181; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755197; P248 Q14941454 Q10427532 Q63443408; P282 Q185614
+睐	睞	variant	wikidata	Q109755181; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755197; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 睐	睞	variant	mcpdict	
 睑	瞼	variant	wikidata	Q109755182; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755298; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 睑	瞼	variant	mcpdict	
@@ -160107,7 +160108,7 @@ a	b	relation	source	detail
 矵	砌	variant	mcpdict	
 矵	砌	reduction	mj-shrink-map	MJ018415: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ018415: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ018415: 辞書類等による関連字
 矶	矹	variant	cjkvi-variants	矶→矹 cjkvi/variant
-矶	磯	variant	wikidata	Q109755359; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755625; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+矶	磯	variant	wikidata	Q109755359; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755625; P248 Q63443408 Q14941454 Q10427532; P282 Q185614
 矶	磯	variant	mcpdict	
 矸	𥒀	variant	chd	疑難字續考
 矹	屼	reduction	mj-shrink-map	MJ018418: 法務省告示582号別表第四, 表 二, 順位 第1順位
@@ -160283,10 +160284,10 @@ a	b	relation	source	detail
 砕	碎	variant	moedict-variants	A02842-001 | moe:a02842-001
 砕	碎	variant	cbeta	CB18859
 砕	碎	variant	mcpdict	
-砕	碎	simplified	chd	U+7815 | 繁簡關係(二簡字)
-砖	磚	variant	wikidata	Q109755397; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755601; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+砕	碎	simplified	chd	繁簡關係(二簡字)
+砖	磚	variant	wikidata	Q109755397; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755601; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 砖	磚	variant	mcpdict	
-砗	硨	variant	wikidata	Q109755398; P248 Q14941454 Q63443408; P282 Q178528 | Q109755483; P248 Q14941454 Q63443408; P282 Q185614
+砗	硨	variant	wikidata	Q109755398; P248 Q63443408 Q14941454; P282 Q178528 | Q109755483; P248 Q14941454 Q63443408; P282 Q185614
 砗	硨	variant	mcpdict	
 砘	𥑯	variant	chd	漢語俗字叢考
 砘	𲴍	variant	mcpdict	
@@ -160736,7 +160737,7 @@ a	b	relation	source	detail
 硗	磽	variant	mcpdict	
 硘	𬒅	variant	wikidata	Q109755466; P248 Q22001375 | Q109951545; P248 Q22001375
 硘	𬒅	variant	mcpdict	
-硙	磑	variant	wikidata	Q109755467; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755592; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+硙	磑	variant	wikidata	Q109755467; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755592; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 硙	磑	variant	mcpdict	
 硚	礄	equivalent	yitizi	ytenx/JihThex.csv
 硚	礄	variant	wikidata	Q109755468; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755663; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
@@ -161132,9 +161133,9 @@ a	b	relation	source	detail
 碙	𥐻	simplified	opencc	STCharacters | TSCharacters (self first)
 碙	𥐻	simplified	chd	
 碚	培	reduction	mj-shrink-map	MJ018570: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-碛	磧	variant	wikidata	Q109755535; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755617; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+碛	磧	variant	wikidata	Q109755535; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755617; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 碛	磧	variant	mcpdict	
-碜	磣	variant	wikidata	Q109755536; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755613; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+碜	磣	variant	wikidata	Q109755536; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755613; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 碜	磣	variant	mcpdict	
 碝	礝	variant	wikidata	Q109755537; P248 Q10427532 | Q109755690; P248 Q10427532
 碝	礝	variant	cjkvi-variants	碝→礝 hydzd/variant | 碝→礝 koseki/variant | 礝→碝 twedu/variant
@@ -161608,7 +161609,7 @@ a	b	relation	source	detail
 磗	磚	variant	wikidata	Q109755598; P248 Q1639000 | Q109755601; P248 Q1639000
 磘	𥕬	variant	cjkvi-variants	磘→𥕬 cjkvi/variant
 磘	𥕬	variant	iwds	
-磙	𥕦	variant	wikidata	Q109755600; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109841217; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+磙	𥕦	variant	wikidata	Q109755600; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109841217; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 磙	𥕦	variant	cjkvi-variants	磙→𥕦 cjkvi/variant
 磙	𥕦	variant	iwds	
 磙	𥕦	variant	mcpdict	
@@ -162647,11 +162648,11 @@ a	b	relation	source	detail
 祕	秘	variant	moedict-variants	A02885-003
 祕	秘	variant	mcpdict	
 祕	秘	variant	hdic	新修玉篇:俗作
-祕	秘	variant	classical-dicts	
+祕	秘	variant	classical-dicts	五音集韻:俗作
 祕	秘	simplified	cjkvi-variants	祕→秘 cjkvi/simplified
 祕	秘	simplified	opencc	STCharacters | TSCharacters
 祕	秘	simplified	tongyong-guifan	
-祕	秘	simplified	chd	U+79D8 | 韓國人名
+祕	秘	simplified	chd	韓國人名
 祕	秘	simplified	xinhua12	
 祕	秘	shinjitai	unihan	祕→秘 kJapaneseNewVariant | 秘→祕 kJapaneseOldVariant
 祕	秘	shinjitai	cjkvi-variants	秘󠄀→祕󠄀 jp-old-style
@@ -163018,7 +163019,7 @@ a	b	relation	source	detail
 祶	禘	variant	chd	
 祶	禘	variant	mcpdict	
 祶	禘	reduction	mj-shrink-map	MJ018854: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ018854: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ018854: 辞書類等による関連字
-祷	禱	variant	wikidata	Q109755788; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755870; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+祷	禱	variant	wikidata	Q109755788; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109755870; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 祷	禱	variant	cjkvi-variants	祷→禱 jinmei1/variant | 祷→禱 jisx0212/variant | 祷→禱 jisx0213/variant | 禱→祷 hyogai/variant | 禱→祷 koseki/variant | 禱→祷 twedu/variant
 祷	禱	variant	hng-basic-data	08167
 祷	禱	variant	moedict-variants	A02907-002
@@ -163458,7 +163459,7 @@ a	b	relation	source	detail
 禪	禅	simplified	yitizi	ytenx/JihThex.csv
 禪	禅	simplified	opencc	STCharacters | TSCharacters
 禪	禅	simplified	tongyong-guifan	
-禪	禅	simplified	chd	U+7985
+禪	禅	simplified	chd	
 禪	禅	simplified	xinhua12	
 禪	禅	shinjitai	unihan	禅→禪 kJapaneseOldVariant | 禪→禅 kJapaneseNewVariant
 禪	禅	shinjitai	cjkvi-variants	禅󠄀→禪󠄀 jp-old-style
@@ -163496,7 +163497,7 @@ a	b	relation	source	detail
 禮	礼	simplified	yitizi	ytenx/JihThex.csv
 禮	礼	simplified	opencc	STCharacters | TSCharacters
 禮	礼	simplified	tongyong-guifan	
-禮	礼	simplified	chd	U+793C | 韓國人名
+禮	礼	simplified	chd	韓國人名
 禮	礼	simplified	xinhua12	
 禮	礼	shinjitai	unihan	礼→禮 kJapaneseOldVariant | 禮→礼 kJapaneseNewVariant
 禮	礼	shinjitai	cjkvi-variants	礼󠄀→禮󠄀 jp-old-style
@@ -164371,7 +164372,7 @@ a	b	relation	source	detail
 移	𱵈	variant	mcpdict	
 移	𱶃	variant	mcpdict	
 移	𾏶	small-seal	unicode-ucd	𾏶→移 kSEAL_MCJK
-秽	穢	variant	wikidata	Q109755976; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756093; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+秽	穢	variant	wikidata	Q109755976; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756093; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 秽	穢	variant	mcpdict	
 秽	𱶧	variant	mcpdict	
 秾	穠	variant	wikidata	Q109755977; P248 Q14941454 Q63443408; P282 Q178528 | Q109756091; P248 Q14941454 Q63443408; P282 Q185614
@@ -164771,7 +164772,7 @@ a	b	relation	source	detail
 稢	稶	variant	moedict-variants	C09109-001
 稢	稶	variant	chd	韓國人名
 稢	稶	variant	mcpdict	
-稣	穌	variant	wikidata	Q109756025; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756070; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+稣	穌	variant	wikidata	Q109756025; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109756070; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 稣	穌	variant	mcpdict	
 稣	苏	variant	mcpdict	
 稤	𮇪	variant	wikidata	Q109756026; P248 Q137916925 | Q109963589; P248 Q137916925
@@ -164904,7 +164905,7 @@ a	b	relation	source	detail
 稱	称	simplified	yitizi	ytenx/JihThex.csv
 稱	称	simplified	opencc	STCharacters | TSCharacters
 稱	称	simplified	tongyong-guifan	
-稱	称	simplified	chd	U+79F0
+稱	称	simplified	chd	
 稱	称	simplified	xinhua12	
 稱	称	shinjitai	unihan	称→稱 kJapaneseOldVariant | 稱→称 kJapaneseNewVariant
 稱	称	shinjitai	cjkvi-variants	称󠄀→稱󠄁 jp-old-style
@@ -165039,7 +165040,7 @@ a	b	relation	source	detail
 稺	𥣔	variant	chd	
 稺	𾏜	small-seal	unicode-ucd	𾏜→稺 kSEAL_MCJK
 稻	稲	simplified	yitizi	ytenx/JihThex.csv
-稻	稲	simplified	chd	U+7A32
+稻	稲	simplified	chd	
 稻	稲	shinjitai	unihan	稲→稻 kJapaneseOldVariant | 稻→稲 kJapaneseNewVariant
 稻	稲	shinjitai	cjkvi-variants	稲󠄀→稻󠄀 jp-old-style
 稻	稲	shinjitai	opencc	JPShinjitaiCharacters
@@ -165695,7 +165696,7 @@ a	b	relation	source	detail
 穩	稳	simplified	chd	韓國人名
 穩	稳	simplified	xinhua12	
 穩	穏	simplified	yitizi	yitizi.txt
-穩	穏	simplified	chd	U+7A4F
+穩	穏	simplified	chd	
 穩	穏	shinjitai	unihan	穏→穩 kJapaneseOldVariant | 穩→穏 kJapaneseNewVariant
 穩	穏	shinjitai	cjkvi-variants	穏󠄀→穩󠄀 jp-old-style
 穩	穏	shinjitai	opencc	JPShinjitaiCharacters
@@ -165877,7 +165878,7 @@ a	b	relation	source	detail
 究	𰩞	variant	wikidata	Q109978170; P248 Q55686705 | Q54872994; P248 Q55686705
 究	𲝕	variant	mcpdict	
 究	𾔯	small-seal	unicode-ucd	𾔯→究 kSEAL_MCJK
-穷	窮	variant	wikidata	Q109756115; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55766032; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+穷	窮	variant	wikidata	Q109756115; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55766032; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 穷	窮	variant	cbeta	CB07216
 穷	窮	variant	mcpdict	
 穷	窮	reduction	mj-shrink-map	MJ019207: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -166487,7 +166488,7 @@ a	b	relation	source	detail
 窬	𥦹	variant	chd	
 窬	𥦹	variant	mcpdict	
 窬	𾔡	small-seal	unicode-ucd	𾔡→窬 kSEAL_MCJK
-窭	窶	variant	wikidata	Q109756177; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756187; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+窭	窶	variant	wikidata	Q109756177; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756187; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 窭	窶	variant	mcpdict	
 窮	䠻	specialized-semantic	wikidata	Q55766032; P248 Q10427532
 窮	穷	simplified	unihan	穷→窮 kTraditionalVariant | 窮→穷 kSimplifiedVariant
@@ -166896,7 +166897,7 @@ a	b	relation	source	detail
 竊	窃	simplified	yitizi	ytenx/JihThex.csv
 竊	窃	simplified	opencc	STCharacters | TSCharacters
 竊	窃	simplified	tongyong-guifan	
-竊	窃	simplified	chd	U+7A83
+竊	窃	simplified	chd	
 竊	窃	simplified	xinhua12	
 竊	窃	shinjitai	unihan	窃→竊 kJapaneseOldVariant | 竊→窃 kJapaneseNewVariant
 竊	窃	shinjitai	cjkvi-variants	窃󠄀→竊󠄀 jp-old-style
@@ -167022,11 +167023,11 @@ a	b	relation	source	detail
 竜	能	variant	chd	
 竜	龍	equivalent	yitizi	ytenx/JihThex.csv
 竜	龍	specialized-semantic	unihan	竜→龍 kSpecializedSemanticVariant
-竜	龍	variant	wikidata	Q55765767; P248 Q55502741 Q115296982 Q10427532; P282 Q906019 Q1147857 | Q56598286; P248 Q55502741 Q115296982 Q10427532; P282 Q1055887
+竜	龍	variant	wikidata	Q55765767; P248 Q55502741 Q115296982 Q10427532; P282 Q906019 Q1147857 | Q56598286; P248 Q115296982 Q55502741 Q10427532; P282 Q1055887
 竜	龍	variant	cjkvi-variants	竜→龍 jinmei2/variant | 竜→龍 jisx0212/variant | 竜→龍 jisx0213/variant | 竜→龍 joyo/variant | 竜→龍 koseki/variant | 龍→竜 hydzd/variant | 龍→竜 twedu/variant
 竜	龍	variant	hng-basic-data	14876 | 14876b
 竜	龍	variant	moedict-variants	A04806-005 | moe:a04806-005
-竜	龍	variant	cbeta	CB31394
+竜	龍	variant	cbeta	CB15983 | CB31394
 竜	龍	variant	mcpdict	
 竜	龒	variant	cjkvi-variants	竜→龒 jisx0212/variant
 竜	龒	variant	mcpdict	
@@ -167038,7 +167039,7 @@ a	b	relation	source	detail
 竝	並	shinjitai	cjkvi-variants	並󠄀→竝󠄀 jp-old-style
 竝	並	shinjitai	opencc	JPShinjitaiCharacters
 竝	並	shinjitai	joyokanjihyo	
-竝	並	shinjitai	chd	U+4E26 | 韓國人名
+竝	並	shinjitai	chd	韓國人名
 竝	並	reduction	mj-shrink-map	MJ019328: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 竝	并	simplified	cjkvi-variants	竝→并 cjkvi/simplified
 竝	并	simplified	tongyong-guifan	
@@ -168738,7 +168739,7 @@ a	b	relation	source	detail
 箥	簸	variant	chd	漢語俗字叢考
 箦	簀	variant	wikidata	Q109756460; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756577; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 箦	簀	variant	mcpdict	
-箧	篋	variant	wikidata	Q109756461; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109756506; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+箧	篋	variant	wikidata	Q109756461; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756506; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 箧	篋	variant	cjkvi-variants	篋→箧 hydzd/variant
 箧	篋	variant	mcpdict	
 箧	𱷶	variant	mcpdict	
@@ -168896,7 +168897,7 @@ a	b	relation	source	detail
 箿	葺	reduction	mj-shrink-map	MJ019575: 法務省告示582号別表第四, 表 二, 順位 第1順位
 箿	𥮪	variant	chd	漢語俗字叢考
 節	卩	specialized-semantic	unihan	節→卩 kSpecializedSemanticVariant<kFenn
-節	节	variant	wikidata	Q109759716; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54881767; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+節	节	variant	wikidata	Q109759716; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54881767; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 節	节	variant	mcpdict	
 節	节	simplified	unihan	節→节 kSimplifiedVariant | 节→節 kTraditionalVariant
 節	节	simplified	cjkvi-variants	節→节 cjkvi/simplified | 節→节 hydzd/simplified | 节→節 cjkvi/traditional
@@ -169199,7 +169200,7 @@ a	b	relation	source	detail
 篞	𮆐	variant	wikidata	Q109756528; P248 Q1094562 | Q109963304; P248 Q1094562
 篠	筱	specialized-semantic	wikidata	Q109756530; P248 Q10427532
 篠	筱	simplified	opencc	STCharacters (also itself)
-篠	筱	simplified	chd	U+7BE0
+篠	筱	simplified	chd	
 篠	筱	simplified	xinhua12	
 篠	筱	shuowen	opencc	SealVariants
 篠	筿	simplified	cjkvi-variants	筿→篠 cjkvi/traditional | 篠→筿 cjkvi/simplified
@@ -169361,7 +169362,7 @@ a	b	relation	source	detail
 篰	𲶂	variant	mcpdict	
 篰	𽴡	small-seal	unicode-ucd	𽴡→篰 kSEAL_MCJK
 篱	杝	reduction	mj-shrink-map	MJ019632: 法務省告示582号別表第四, 表 一, 順位 第2順位
-篱	籬	specialized-semantic	wikidata	Q109756554; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+篱	籬	specialized-semantic	wikidata	Q109756554; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 篱	籬	variant	cjkvi-variants	籬→篱 hydzd/variant
 篱	籬	variant	mcpdict	
 篱	籬	reduction	mj-shrink-map	MJ019632: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -170059,7 +170060,7 @@ a	b	relation	source	detail
 簷	檐	specialized-semantic	wikidata	Q109756645; P248 Q10427532
 簷	檐	simplified	cjkvi-variants	簷→檐 cjkvi/simplified
 簷	檐	simplified	tongyong-guifan	
-簷	檐	simplified	chd	U+6A90
+簷	檐	simplified	chd	
 簷	檐	simplified	xinhua12	
 簷	檐	shuowen	opencc	SealVariants
 簷	檐	reduction	mj-shrink-map	MJ019713: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -170801,7 +170802,7 @@ a	b	relation	source	detail
 粋	粹	variant	hng-basic-data	08679
 粋	粹	variant	moedict-variants	A03065-001
 粋	粹	variant	mcpdict	
-粋	粹	simplified	chd	U+7C8B | 繁簡關係(二簡字)
+粋	粹	simplified	chd	繁簡關係(二簡字)
 粌	矧	reduction	mj-shrink-map	MJ019823: 法務省告示582号別表第四, 表 二, 順位 第1順位
 粎	釈	reduction	mj-shrink-map	MJ019825: 法務省告示582号別表第四, 表 二, 順位 第1順位
 粑	𩚥	variant	wikidata	Q109756770; P248 Q10427532 | Q109874485; P248 Q10427532
@@ -170913,13 +170914,13 @@ a	b	relation	source	detail
 粚	黐	reduction	mj-shrink-map	MJ019839: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ019839: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ019839: 辞書類等による関連字
 粛	肃	variant	mcpdict	
 粛	肅	equivalent	yitizi	ytenx/JihThex.csv
-粛	肅	variant	wikidata	Q109758096; P248 Q115296982 Q10427532; P282 Q1055887 | Q55814512; P248 Q10427532 Q115296982; P282 Q1147857
+粛	肅	variant	wikidata	Q109758096; P248 Q115296982 Q10427532; P282 Q1055887 | Q55814512; P248 Q115296982 Q10427532; P282 Q1147857
 粛	肅	variant	cjkvi-variants	粛→肅 jisx0212/variant | 粛→肅 jisx0213/variant | 粛→肅 joyo/variant | 粛→肅 koseki/variant | 肅→粛 hydzd/variant | 肅→粛 twedu/variant
 粛	肅	variant	hng-basic-data	09344
 粛	肅	variant	moedict-variants	A03286-002 | moe:a03286-002
 粛	肅	variant	cbeta	CB34282
 粛	肅	variant	mcpdict	
-粛	肅	simplified	chd	U+7C9B
+粛	肅	simplified	chd	
 粜	糶	variant	wikidata	Q109756783; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109756880; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 粜	糶	variant	cjkvi-variants	糶→粜 hydzd/variant | 糶→粜 koseki/variant | 糶→粜 twedu/variant
 粜	糶	variant	moedict-variants	B03327-001 | moe:b03327-001
@@ -173449,7 +173450,7 @@ a	b	relation	source	detail
 絍	𫟃	simplified	cjkvi-variants	絍→𫟃 cjkvi/simplified | 𫟃→絍 cjkvi/traditional
 絍	𫟃	simplified	opencc	STCharacters | TSCharacters (self first)
 絍	𫟃	simplified	chd	
-絎	绗	variant	wikidata	Q109756978; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757434; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+絎	绗	variant	wikidata	Q109756978; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757434; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 絎	绗	variant	mcpdict	
 絎	绗	simplified	unihan	絎→绗 kSimplifiedVariant | 绗→絎 kTraditionalVariant
 絎	绗	simplified	cjkvi-variants	絎→绗 cjkvi/simplified | 絎→绗 hydzd/simplified | 绗→絎 cjkvi/traditional
@@ -173468,7 +173469,7 @@ a	b	relation	source	detail
 絏	袣	variant	chd	
 結	揭	specialized-semantic	unihan	結→揭 kSpecializedSemanticVariant<kFenn
 結	紒	specialized-semantic	wikidata	Q54879483; P248 Q10427532
-結	结	variant	wikidata	Q109757430; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q54879483; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+結	结	variant	wikidata	Q109757430; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54879483; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 結	结	variant	mcpdict	
 結	结	simplified	unihan	結→结 kSimplifiedVariant | 结→結 kTraditionalVariant
 結	结	simplified	cjkvi-variants	結→结 cjkvi/simplified | 結→结 hydzd/simplified | 结→結 cjkvi/traditional
@@ -173531,7 +173532,7 @@ a	b	relation	source	detail
 絕	絶	shinjitai	chd	itaiji | 韓國人名
 絕	絶	reduction	mj-shrink-map	MJ020072: JIS包摂規準・UCS統合規則 | MJ020072: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ020072: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 絕	绝	equivalent	yitizi	ytenx/JihThex.csv
-絕	绝	variant	wikidata	Q109757440; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55753032; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+絕	绝	variant	wikidata	Q109757440; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q55753032; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 絕	绝	variant	mcpdict	
 絕	绝	simplified	unihan	絕→绝 kSimplifiedVariant | 绝→絕 kTraditionalVariant
 絕	绝	simplified	yitizi	ytenx/JihThex.csv
@@ -173884,7 +173885,7 @@ a	b	relation	source	detail
 絧	𫄡	simplified	cjkvi-variants	絧→𫄡 cjkvi/simplified | 𫄡→絧 cjkvi/traditional
 絧	𫄡	simplified	opencc	STCharacters | TSCharacters (self first)
 絧	𫄡	simplified	chd	
-絨	绒	variant	wikidata	Q109757004; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757429; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+絨	绒	variant	wikidata	Q109757004; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757429; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 絨	绒	variant	mcpdict	
 絨	绒	simplified	unihan	絨→绒 kSimplifiedVariant | 绒→絨 kTraditionalVariant
 絨	绒	simplified	cjkvi-variants	絨→绒 cjkvi/simplified | 絨→绒 hydzd/simplified | 绒→絨 cjkvi/traditional
@@ -173961,7 +173962,7 @@ a	b	relation	source	detail
 絯	𰬓	variant	mcpdict	
 絯	𰬓	simplified	unihan	絯→𰬓 kSimplifiedVariant | 𰬓→絯 kTraditionalVariant
 絯	𰬓	simplified	chd	
-絰	绖	variant	wikidata	Q109757013; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757433; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+絰	绖	variant	wikidata	Q109757013; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757433; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 絰	绖	variant	mcpdict	
 絰	绖	simplified	unihan	絰→绖 kSimplifiedVariant | 绖→絰 kTraditionalVariant
 絰	绖	simplified	cjkvi-variants	絰→绖 cjkvi/simplified | 絰→绖 hydzd/simplified | 绖→絰 cjkvi/traditional
@@ -174177,7 +174178,7 @@ a	b	relation	source	detail
 綀	𦈌	simplified	chd	
 綀	𰫺	variant	wikidata	Q109757029; P248 Q137285673; P282 Q923677 | Q109978349; P248 Q137285673; P282 Q923677
 綀	𿜭	small-seal	unicode-ucd	𿜭→綀 kSEAL_MCJK
-綁	绑	variant	wikidata	Q109757030; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757428; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+綁	绑	variant	wikidata	Q109757030; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757428; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 綁	绑	variant	mcpdict	
 綁	绑	simplified	unihan	綁→绑 kSimplifiedVariant | 绑→綁 kTraditionalVariant
 綁	绑	simplified	cjkvi-variants	綁→绑 cjkvi/simplified | 綁→绑 hydzd/simplified | 绑→綁 cjkvi/traditional
@@ -174500,7 +174501,7 @@ a	b	relation	source	detail
 継	繼	variant	cbeta	CB07622
 継	繼	variant	mcpdict	
 継	繼	variant	classical-dicts	廣韻:俗作
-継	繼	simplified	chd	U+7D99
+継	繼	simplified	chd	
 継	继	variant	mcpdict	
 続	續	equivalent	yitizi	ytenx/JihThex.csv
 続	續	variant	wikidata	Q109757356; P248 Q115296982 Q10427532; P282 Q1055887 | Q54881903; P248 Q115296982 Q10427532; P282 Q1147857
@@ -176342,7 +176343,7 @@ a	b	relation	source	detail
 縣	县	simplified	chd	
 縣	县	simplified	xinhua12	
 縣	県	simplified	yitizi	yitizi.txt
-縣	県	simplified	chd	U+770C
+縣	県	simplified	chd	
 縣	県	shinjitai	unihan	県→縣 kJapaneseOldVariant | 縣→県 kJapaneseNewVariant
 縣	県	shinjitai	cjkvi-variants	県󠄀→縣󠄀 jp-old-style
 縣	県	shinjitai	opencc	JPShinjitaiCharacters
@@ -176451,7 +176452,7 @@ a	b	relation	source	detail
 縭	離	borrowed	cjkvi-variants	縭→離 hydcd/borrowed 5322
 縭	𮉞	variant	wikidata	Q109757211; P248 Q10427532 | Q109964043; P248 Q10427532
 縭	𿛌	small-seal	unicode-ucd	𿛌→縭 kSEAL_MCJK
-縮	缩	variant	wikidata	Q109757722; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54911921; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+縮	缩	variant	wikidata	Q109757722; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q54911921; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 縮	缩	variant	mcpdict	
 縮	缩	simplified	unihan	縮→缩 kSimplifiedVariant | 缩→縮 kTraditionalVariant
 縮	缩	simplified	cjkvi-variants	縮→缩 cjkvi/simplified | 縮→缩 hydzd/simplified | 缩→縮 cjkvi/traditional
@@ -177258,7 +177259,7 @@ a	b	relation	source	detail
 繙	𬙆	simplified	cjkvi-variants	繙→𬙆 cjkvi/variant-simplified | 𬙆→繙 cjkvi/traditional
 繙	𬙆	simplified	chd	
 繙	𿙅	small-seal	unicode-ucd	𿙅→繙 kSEAL_MCJK
-繚	缭	variant	wikidata	Q109757277; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757726; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+繚	缭	variant	wikidata	Q109757277; P248 Q14941454 Q63443408 Q10427532; P282 Q185614 | Q109757726; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 繚	缭	variant	mcpdict	
 繚	缭	simplified	unihan	繚→缭 kSimplifiedVariant | 缭→繚 kTraditionalVariant
 繚	缭	simplified	cjkvi-variants	繚→缭 cjkvi/simplified | 繚→缭 hydzd/simplified | 缭→繚 cjkvi/traditional
@@ -177294,7 +177295,7 @@ a	b	relation	source	detail
 繝	𦅘	variant	iwds	
 繝	𦅘	variant	mj-kanji	
 繝	𦅘	variant	chd	itaiji
-繞	绕	variant	wikidata	Q109757282; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757432; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+繞	绕	variant	wikidata	Q109757282; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109757432; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 繞	绕	variant	mcpdict	
 繞	绕	simplified	unihan	繞→绕 kSimplifiedVariant | 绕→繞 kTraditionalVariant
 繞	绕	simplified	cjkvi-variants	繞→绕 cjkvi/simplified | 繞→绕 hydzd/simplified | 绕→繞 cjkvi/traditional
@@ -178168,7 +178169,7 @@ a	b	relation	source	detail
 绔	袴	variant	mcpdict	
 绔	裤	variant	mcpdict	
 绔	褲	equivalent	yitizi	ytenx/JihThex.csv
-绔	褲	variant	wikidata	Q109757431; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109762241; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+绔	褲	variant	wikidata	Q109757431; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109762241; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 绔	褲	variant	mcpdict	
 绚	𱺆	variant	mcpdict	
 绦	𮶃	semantic	unihan	绦→𮶃 kSemanticVariant | 𮶃→绦 kSemanticVariant
@@ -178274,7 +178275,7 @@ a	b	relation	source	detail
 缹	𤈣	variant	chd	
 缹	𤈣	variant	mcpdict	
 缺	欠	simplified	yitizi	yitizi.txt
-缺	欠	simplified	chd	U+6B20
+缺	欠	simplified	chd	
 缺	欠	shinjitai	unihan	欠→缺 kJapaneseOldVariant | 缺→欠 kJapaneseNewVariant
 缺	欠	shinjitai	cjkvi-variants	欠󠄀→缺󠄀 jp-old-style
 缺	欠	shinjitai	opencc	JPShinjitaiCharacters
@@ -178338,7 +178339,7 @@ a	b	relation	source	detail
 缽	鉢	variant	mcpdict	
 缽	鉢	reduction	mj-shrink-map	MJ020506: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ020506: 辞書類等による関連字
 缽	钵	equivalent	yitizi	ytenx/JihThex.csv
-缽	钵	variant	wikidata	Q109757742; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765533; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+缽	钵	variant	wikidata	Q109757742; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765533; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 缽	钵	variant	mcpdict	
 缽	钵	simplified	unihan	缽→钵 kSimplifiedVariant | 钵→缽 kTraditionalVariant
 缽	钵	simplified	cjkvi-variants	缽→钵 cjkvi/simplified
@@ -178634,7 +178635,7 @@ a	b	relation	source	detail
 罏	𿖿	small-seal	unicode-ucd	𿖿→罏 kSEAL_MCJK
 罐	缶	specialized-semantic	wikidata	Q109757761; P248 Q10427532
 罐	缶	simplified	yitizi	yitizi.txt
-罐	缶	simplified	chd	U+7F36
+罐	缶	simplified	chd	
 罐	缶	shinjitai	unihan	缶→罐 kJapaneseOldVariant | 罐→缶 kJapaneseNewVariant
 罐	缶	shinjitai	cjkvi-variants	缶󠄀→罐󠄀 jp-old-style
 罐	缶	shinjitai	opencc	JPShinjitaiCharacters
@@ -179505,7 +179506,7 @@ a	b	relation	source	detail
 罿	𦌜	variant	mcpdict	
 羀	𾗞	small-seal	unicode-ucd	𾗞→羀 kSEAL_MCJK
 羁	羇	variant	mcpdict	
-羁	羈	variant	wikidata	Q109757816; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109757824; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+羁	羈	variant	wikidata	Q109757816; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109757824; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 羁	羈	variant	mcpdict	
 羁	覉	variant	mcpdict	
 羁	覊	variant	mcpdict	
@@ -180621,7 +180622,7 @@ a	b	relation	source	detail
 翙	翽	variant	wikidata	Q109757907; P248 Q14941454 Q63443408; P282 Q178528 | Q109757950; P248 Q14941454 Q63443408; P282 Q185614
 翙	翽	variant	mcpdict	
 翚	翬	equivalent	yitizi	ytenx/JihThex.csv
-翚	翬	variant	wikidata	Q109757909; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109757931; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+翚	翬	variant	wikidata	Q109757909; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109757931; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
 翚	翬	variant	mcpdict	
 翛	倏	specialized-semantic	wikidata	Q109757910; P248 Q10427532
 翛	脩	variant	classical-dicts	洪武正韻:亦作
@@ -180941,7 +180942,7 @@ a	b	relation	source	detail
 翻	飜	variant	moedict-variants	A03249-002 | moe:a03249-002
 翻	飜	variant	cbeta	CB00549
 翻	飜	variant	mcpdict	
-翻	飜	variant	hdic	
+翻	飜	variant	hdic	宋本玉篇:亦作
 翻	飜	variant	classical-dicts	
 翻	𢑵	variant	wikidata	Q109815676; P248 Q10427532 | Q55814832; P248 Q10427532
 翻	𢑵	variant	cjkvi-variants	翻→𢑵 hydzd/variant | 翻→𢑵 koseki/variant | 翻→𢑵 twedu/variant
@@ -181757,7 +181758,7 @@ a	b	relation	source	detail
 聋	聾	variant	mcpdict	
 职	職	variant	wikidata	Q109758034; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54901458; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 职	職	variant	mcpdict	
-聍	聹	variant	wikidata	Q109758035; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109758082; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+聍	聹	variant	wikidata	Q109758035; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109758082; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 聍	聹	variant	mcpdict	
 聎	眺	reduction	mj-shrink-map	MJ020837: 法務省告示582号別表第四, 表 二, 順位 第1順位
 聎	𦖅	variant	wikidata	Q109758037; P248 Q10427532 | Q109845820; P248 Q10427532
@@ -181816,7 +181817,7 @@ a	b	relation	source	detail
 联	聨	reduction	mj-shrink-map	MJ020842: 法務省告示582号別表第四, 表 一, 順位 第2順位
 联	聫	variant	mcpdict	
 联	聮	variant	mcpdict	
-联	聯	variant	wikidata	Q109758044; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109758072; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+联	聯	variant	wikidata	Q109758044; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109758072; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 联	聯	variant	cbeta	CB06402
 联	聯	variant	mcpdict	
 联	聯	reduction	mj-shrink-map	MJ020842: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -182227,7 +182228,7 @@ a	b	relation	source	detail
 聲	声	simplified	yitizi	ytenx/JihThex.csv
 聲	声	simplified	opencc	STCharacters | TSCharacters
 聲	声	simplified	tongyong-guifan	
-聲	声	simplified	chd	U+58F0
+聲	声	simplified	chd	
 聲	声	simplified	xinhua12	
 聲	声	shinjitai	unihan	声→聲 kJapaneseOldVariant | 聲→声 kJapaneseNewVariant
 聲	声	shinjitai	cjkvi-variants	声󠄀→聲󠄀 jp-old-style
@@ -184066,7 +184067,7 @@ a	b	relation	source	detail
 脅	胁	simplified	xinhua12	
 脅	脇	equivalent	yitizi	ytenx/JihThex.csv
 脅	脇	semantic	unihan	脅→脇 kSemanticVariant<kMatthews | 脇→脅 kSemanticVariant<kMatthews
-脅	脇	variant	wikidata	Q55814845; P248 Q115296982 Q10427532; P282 Q1055887 | Q55852005; P248 Q115296982 Q10427532; P282 Q1147857
+脅	脇	variant	wikidata	Q55814845; P248 Q115296982 Q10427532; P282 Q1055887 | Q55852005; P248 Q10427532 Q115296982; P282 Q1147857
 脅	脇	variant	cjkvi-variants	脅→脇 dypytz/variant | 脅→脇 hydzd/variant | 脅→脇 twedu/variant
 脅	脇	variant	moedict-variants	A03322-001 | moe:a03322-001
 脅	脇	variant	cbeta	CB00169
@@ -184119,7 +184120,7 @@ a	b	relation	source	detail
 脇	𦚰	variant	chd	
 脈	脉	overlap	yitizi	ytenx/JihThex.csv 䘑脈脉衇 | ytenx/JihThex.csv 脈脉衇
 脈	脉	semantic	unihan	脈→脉 kSemanticVariant<kLau,kMatthews,kMeyerWempe | 脉→脈 kSemanticVariant<kLau,kMatthews,kMeyerWempe
-脈	脉	variant	wikidata	Q109758588; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54884486; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+脈	脉	variant	wikidata	Q109758588; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q54884486; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 脈	脉	variant	cjkvi-variants	脈→脉 jisx0212/variant | 脈→脉 jisx0213/variant | 脈→脉 koseki/variant | 脈→脉 twedu/variant | 脉→脈 dypytz/variant | 脉→脈 hydzd/variant
 脈	脉	variant	moedict-variants	A03328-001 | moe:a03328-001
 脈	脉	variant	cbeta	CB00160 | CB32604
@@ -185616,7 +185617,7 @@ a	b	relation	source	detail
 膽	胆	simplified	opencc	STCharacters | TSCharacters
 膽	胆	simplified	tongyong-guifan	
 膽	胆	simplified	rcc	R+06B6
-膽	胆	simplified	chd	U+80C6
+膽	胆	simplified	chd	
 膽	胆	simplified	xinhua12	
 膽	胆	shinjitai	unihan	胆→膽 kJapaneseOldVariant | 膽→胆 kJapaneseNewVariant
 膽	胆	shinjitai	cjkvi-variants	胆󠄀→膽󠄀 jp-old-style
@@ -186778,7 +186779,7 @@ a	b	relation	source	detail
 與	与	simplified	yitizi	ytenx/JihThex.csv
 與	与	simplified	opencc	STCharacters | TSCharacters
 與	与	simplified	tongyong-guifan	
-與	与	simplified	chd	U+4E0E
+與	与	simplified	chd	
 與	与	simplified	xinhua12	
 與	与	shinjitai	unihan	与→與 kJapaneseOldVariant | 與→与 kJapaneseNewVariant
 與	与	shinjitai	cjkvi-variants	与󠄀→與󠄀 jp-old-style
@@ -186952,7 +186953,7 @@ a	b	relation	source	detail
 舊	旧	simplified	yitizi	ytenx/JihThex.csv
 舊	旧	simplified	opencc	STCharacters | TSCharacters
 舊	旧	simplified	tongyong-guifan	
-舊	旧	simplified	chd	U+65E7
+舊	旧	simplified	chd	
 舊	旧	simplified	xinhua12	
 舊	旧	shinjitai	unihan	旧→舊 kJapaneseOldVariant | 舊→旧 kJapaneseNewVariant
 舊	旧	shinjitai	cjkvi-variants	旧󠄀→舊󠄀 jp-old-style
@@ -187912,7 +187913,7 @@ a	b	relation	source	detail
 艹	艹	variant	mcpdict	
 艹	艹	reduction	mj-shrink-map	MJ030293: JIS包摂規準・UCS統合規則
 艺	蓺	variant	mcpdict	
-艺	藝	variant	wikidata	Q109759696; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760971; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+艺	藝	variant	wikidata	Q109759696; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109760971; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 艺	藝	variant	mcpdict	
 艺	𦫴	non-cognate	cjkvi-variants	艺→𦫴 cjkvi/non-cognate
 艺	𮲐	variant	mcpdict	
@@ -189618,14 +189619,14 @@ a	b	relation	source	detail
 荗	𦮠	variant	iwds	
 荗	𦮠	variant	chd	
 荘	莊	equivalent	yitizi	ytenx/JihThex.csv
-荘	莊	variant	wikidata	Q109760332; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q1055887 Q185614 | Q55814585; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+荘	莊	variant	wikidata	Q109760332; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q55814585; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
 荘	莊	variant	cjkvi-variants	荘→莊 jinmei2/variant | 荘→莊 jisx0212/variant | 荘→莊 jisx0213/variant | 荘→莊 joyo/variant | 荘→莊 koseki/variant | 荘→莊 ucs-scs/variant | 莊→荘 twedu/variant
 荘	莊	variant	hng-basic-data	09869 | 09869b | 09869c
 荘	莊	variant	moedict-variants	A03488-004
 荘	莊	variant	mcpdict	
 荙	薘	variant	wikidata	Q109760279; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760896; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荙	薘	variant	mcpdict	
-荚	莢	variant	wikidata	Q109760281; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760361; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+荚	莢	variant	wikidata	Q109760281; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760361; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荚	莢	variant	mcpdict	
 荛	蕘	variant	wikidata	Q109760282; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760828; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荛	蕘	variant	mcpdict	
@@ -189667,7 +189668,7 @@ a	b	relation	source	detail
 荫	蔭	variant	mcpdict	
 荬	蕒	variant	wikidata	Q109760299; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760822; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荬	蕒	variant	mcpdict	
-荭	葒	variant	wikidata	Q109760300; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760551; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+荭	葒	variant	wikidata	Q109760300; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760551; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荭	葒	variant	mcpdict	
 荮	葤	variant	wikidata	Q109760301; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760570; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 荮	葤	variant	mcpdict	
@@ -189846,7 +189847,7 @@ a	b	relation	source	detail
 莊	庄	simplified	xinhua12	
 莊	庄	shinjitai	opencc	JPShinjitaiCharacters (self first)
 莊	荘	simplified	cjkvi-variants	荘→莊 cjkvi/traditional | 莊→荘 cjkvi/simplified
-莊	荘	simplified	chd	U+8358
+莊	荘	simplified	chd	
 莊	荘	shinjitai	unihan	荘→莊 kJapaneseOldVariant | 莊→荘 kJapaneseNewVariant
 莊	荘	shinjitai	cjkvi-variants	荘󠄀→莊󠄀 jp-old-style
 莊	荘	shinjitai	opencc	JPShinjitaiCharacters
@@ -189988,7 +189989,7 @@ a	b	relation	source	detail
 莖	茎	simplified	yitizi	ytenx/JihThex.csv
 莖	茎	simplified	opencc	STCharacters | TSCharacters
 莖	茎	simplified	tongyong-guifan	
-莖	茎	simplified	chd	U+830E
+莖	茎	simplified	chd	
 莖	茎	simplified	xinhua12	
 莖	茎	shinjitai	unihan	茎→莖 kJapaneseOldVariant | 莖→茎 kJapaneseNewVariant
 莖	茎	shinjitai	cjkvi-variants	茎󠄀→莖󠄀 jp-old-style
@@ -191287,7 +191288,7 @@ a	b	relation	source	detail
 萢	𫮤	variant	cjkvi-variants	萢→𫮤 cjkvi/variant
 萤	蛍	variant	mcpdict	
 萤	蛍	reduction	mj-shrink-map	MJ022246: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ022246: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-萤	螢	variant	wikidata	Q109760501; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761556; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+萤	螢	variant	wikidata	Q109760501; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761556; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 萤	螢	variant	mcpdict	
 萤	螢	reduction	mj-shrink-map	MJ022246: 法務省告示582号別表第四, 表 一, 順位 第2順位 | MJ022246: 辞書類等による関連字
 营	営	reduction	mj-shrink-map	MJ022247: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ022247: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ022247: 辞書類等による関連字
@@ -191322,7 +191323,7 @@ a	b	relation	source	detail
 萬	万	simplified	yitizi	ytenx/JihThex.csv
 萬	万	simplified	opencc	STCharacters (also itself) | TSCharacters
 萬	万	simplified	tongyong-guifan	
-萬	万	simplified	chd	U+4E07 | 韓國人名
+萬	万	simplified	chd	韓國人名
 萬	万	simplified	xinhua12	
 萬	万	shinjitai	unihan	万→萬 kJapaneseOldVariant | 萬→万 kJapaneseNewVariant
 萬	万	shinjitai	cjkvi-variants	万󠄀→萬󠄀 jp-old-style
@@ -192151,7 +192152,7 @@ a	b	relation	source	detail
 蒅	𰘏	variant	wikidata	Q109760606; P248 Q137285673; P282 Q923677 | Q109976393; P248 Q137285673; P282 Q923677
 蒇	蕆	variant	wikidata	Q109760608; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760808; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蒇	蕆	variant	mcpdict	
-蒉	蕢	variant	wikidata	Q109760610; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109760840; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+蒉	蕢	variant	wikidata	Q109760610; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760840; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蒉	蕢	variant	mcpdict	
 蒋	蔣	variant	wikidata	Q109760612; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109760772; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蒋	蔣	variant	cjkvi-variants	蒋→蔣 jisx0212/variant | 蒋→蔣 jisx0213/variant | 蒋→蔣 ucs-scs/variant | 蔣→蒋 hyogai/variant | 蔣→蒋 koseki/variant
@@ -193954,7 +193955,7 @@ a	b	relation	source	detail
 蕰	藴	borrowed	cjkvi-variants	蕰→藴 hydcd/borrowed 5320
 蕰	蘊	reduction	mj-shrink-map	MJ022854: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 3 | MJ022854: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 4 | MJ022855: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ022855: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 3
 蕰	醖	borrowed	cjkvi-variants	蕰→醖 hydcd/borrowed 5320
-蕲	蘄	variant	wikidata	Q109760856; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761016; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+蕲	蘄	variant	wikidata	Q109760856; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761016; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蕲	蘄	variant	mcpdict	
 蕳	簡	specialized-semantic	wikidata	Q109760857; P248 Q10427532
 蕳	菅	reduction	mj-shrink-map	MJ022856: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ022857: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -194929,7 +194930,7 @@ a	b	relation	source	detail
 藝	艺	simplified	xinhua12	
 藝	芸	specialized-semantic	wikidata	Q109760971; P248 Q10427532; P282 Q1055887
 藝	芸	simplified	yitizi	yitizi.txt
-藝	芸	simplified	chd	U+82B8 | 漢越語研究 | 韓國人名
+藝	芸	simplified	chd	漢越語研究 | 韓國人名
 藝	芸	shinjitai	unihan	芸→藝 kJapaneseOldVariant | 藝→芸 kJapaneseNewVariant
 藝	芸	shinjitai	cjkvi-variants	芸󠄀→藝󠄀 jp-old-style
 藝	芸	shinjitai	opencc	JPShinjitaiCharacters
@@ -196186,7 +196187,7 @@ a	b	relation	source	detail
 號	号	simplified	yitizi	ytenx/JihThex.csv
 號	号	simplified	opencc	STCharacters | TSCharacters
 號	号	simplified	tongyong-guifan	
-號	号	simplified	chd	U+53F7 | 韓國人名
+號	号	simplified	chd	韓國人名
 號	号	simplified	xinhua12	
 號	号	shinjitai	unihan	号→號 kJapaneseOldVariant | 號→号 kJapaneseNewVariant
 號	号	shinjitai	cjkvi-variants	号󠄀→號󠄀 jp-old-style
@@ -196495,7 +196496,7 @@ a	b	relation	source	detail
 虭	蛁	variant	chd	
 虭	蛁	variant	mcpdict	
 虭	蛁	reduction	mj-shrink-map	MJ023316: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ023316: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-虮	蟣	specialized-semantic	wikidata	Q109761126; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+虮	蟣	specialized-semantic	wikidata	Q109761126; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
 虮	蟣	variant	cjkvi-variants	蟣→虮 hydzd/variant | 蟣→虮 twedu/variant
 虮	蟣	variant	moedict-variants	B04403-002
 虮	蟣	variant	mcpdict	
@@ -197172,7 +197173,7 @@ a	b	relation	source	detail
 蚫	鮑	reduction	mj-shrink-map	MJ023380: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 蚫	𧉩	variant	cjkvi-variants	𧉩→蚫 sawndip/variant
 蚫	𮕂	variant	wikidata	Q109761188; P248 Q135457562; P282 Q82772 | Q109965009; P248 Q135457562; P282 Q82772
-蚬	蜆	variant	wikidata	Q109761189; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761284; P248 Q14941454 Q63443408 Q10427532; P282 Q185614
+蚬	蜆	variant	wikidata	Q109761189; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761284; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蚬	蜆	variant	mcpdict	
 蚮	蛾	reduction	mj-shrink-map	MJ023383: 法務省告示582号別表第四, 表 二, 順位 第1順位
 蚮	蟘	variant	chd	疑難字考釋與研究
@@ -197403,11 +197404,11 @@ a	b	relation	source	detail
 蛍	螢	variant	mcpdict	
 蛍	𬠰	variant	mcpdict	
 蛍	𬠰	simplified	chd	
-蛎	蠣	variant	wikidata	Q109761223; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109761910; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+蛎	蠣	variant	wikidata	Q109761223; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761910; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蛎	蠣	variant	cjkvi-variants	蛎→蠣 jisx0212/variant | 蛎→蠣 jisx0213/variant | 蠣→蛎 koseki/variant
 蛎	蠣	variant	mcpdict	
 蛏	蛵	variant	cjkvi-variants	蛏→蛵 cjkvi/variant
-蛏	蟶	variant	wikidata	Q109761224; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109761800; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+蛏	蟶	variant	wikidata	Q109761224; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109761800; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 蛏	蟶	variant	mcpdict	
 蛐	蚰	reduction	mj-shrink-map	MJ023416: 法務省告示582号別表第四, 表 二, 順位 第1順位
 蛐	蛔	variant	chd	可洪音義研究
@@ -198899,7 +198900,7 @@ a	b	relation	source	detail
 蝯	猿	specialized-semantic	wikidata	Q109761411; P248 Q10427532
 蝯	猿	simplified	cjkvi-variants	蝯→猿 cjkvi/simplified
 蝯	猿	simplified	tongyong-guifan	
-蝯	猿	simplified	chd	U+733F
+蝯	猿	simplified	chd	
 蝯	猿	simplified	xinhua12	
 蝯	猿	reduction	mj-shrink-map	MJ023597: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ023597: 辞書類等による関連字
 蝯	𤝌	variant	cjkvi-variants	蝯→𤝌 koseki/variant
@@ -199130,7 +199131,7 @@ a	b	relation	source	detail
 螘	蟻	specialized-semantic	wikidata	Q109761528; P248 Q10427532
 螘	蟻	variant	cjkvi-variants	螘→蟻 twedu/variant | 蟻→螘 hydzd/variant | 蟻→螘 jisx0212/variant | 蟻→螘 twedu/variant
 螘	蟻	variant	moedict-variants	A03684-001 | B04351-001
-螘	蟻	variant	chd	U+87FB
+螘	蟻	variant	chd	
 螘	蟻	variant	mcpdict	
 螘	蟻	reduction	mj-shrink-map	MJ023643: 辞書類等による関連字
 螘	豈	variant	classical-dicts	洪武正韻:亦作
@@ -200002,7 +200003,7 @@ a	b	relation	source	detail
 蟲	虫	simplified	yitizi	ytenx/JihThex.csv
 蟲	虫	simplified	opencc	STCharacters (also itself) | TSCharacters
 蟲	虫	simplified	tongyong-guifan	
-蟲	虫	simplified	chd	U+866B | 韓國人名
+蟲	虫	simplified	chd	韓國人名
 蟲	虫	simplified	xinhua12	
 蟲	虫	shinjitai	unihan	虫→蟲 kJapaneseOldVariant | 蟲→虫 kJapaneseNewVariant
 蟲	虫	shinjitai	cjkvi-variants	虫󠄀→蟲󠄀 jp-old-style
@@ -200745,7 +200746,7 @@ a	b	relation	source	detail
 蠶	蚕	simplified	yitizi	ytenx/JihThex.csv
 蠶	蚕	simplified	opencc	STCharacters | TSCharacters
 蠶	蚕	simplified	tongyong-guifan	
-蠶	蚕	simplified	chd	U+8695
+蠶	蚕	simplified	chd	
 蠶	蚕	simplified	xinhua12	
 蠶	蚕	shinjitai	unihan	蚕→蠶 kJapaneseOldVariant | 蠶→蚕 kJapaneseNewVariant
 蠶	蚕	shinjitai	cjkvi-variants	蚕󠄀→蠶󠄀 jp-old-style
@@ -200837,7 +200838,7 @@ a	b	relation	source	detail
 蠻	蛮	simplified	yitizi	ytenx/JihThex.csv
 蠻	蛮	simplified	opencc	STCharacters | TSCharacters
 蠻	蛮	simplified	tongyong-guifan	
-蠻	蛮	simplified	chd	U+86EE
+蠻	蛮	simplified	chd	
 蠻	蛮	simplified	xinhua12	
 蠻	蛮	shinjitai	unihan	蛮→蠻 kJapaneseOldVariant | 蠻→蛮 kJapaneseNewVariant
 蠻	蛮	shinjitai	cjkvi-variants	蛮󠄀→蠻󠄀 jp-old-style
@@ -201214,7 +201215,7 @@ a	b	relation	source	detail
 衞	衛	shinjitai	cjkvi-variants	衛󠄀→衞󠄀 jp-old-style
 衞	衛	shinjitai	opencc	JPShinjitaiCharacters
 衞	衛	shinjitai	joyokanjihyo	
-衞	衛	shinjitai	chd	U+885B
+衞	衛	shinjitai	chd	
 衞	衛	reduction	mj-shrink-map	MJ023883: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 衞	𫟘	variant	cjkvi-variants	衞→𫟘 koseki/variant
 衞	𫟘	variant	chd	
@@ -202469,7 +202470,7 @@ a	b	relation	source	detail
 裡	𥚃	variant	wikidata	Q109762155; P248 Q10427532 | Q109841597; P248 Q10427532
 裡	𥚃	variant	cbeta	CB28937 | CB28937
 裡	𫟚	variant	wikidata	Q109762155; P248 Q10427532 | Q109914988; P248 Q10427532
-裢	褳	variant	wikidata	Q109762156; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109762242; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+裢	褳	variant	wikidata	Q109762156; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109762242; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 裢	褳	variant	mcpdict	
 裣	襝	variant	wikidata	Q109762157; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109762286; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 裣	襝	variant	mcpdict	
@@ -203179,7 +203180,7 @@ a	b	relation	source	detail
 襂	𰴂	simplified	chd	
 襃	褒	simplified	cjkvi-variants	襃→褒 cjkvi/simplified
 襃	褒	simplified	tongyong-guifan	
-襃	褒	simplified	chd	U+8912
+襃	褒	simplified	chd	
 襃	褒	simplified	xinhua12	
 襃	褒	shinjitai	unihan	褒→襃 kJapaneseOldVariant | 襃→褒 kJapaneseNewVariant
 襃	褒	shinjitai	cjkvi-variants	褒󠄀→襃󠄀 jp-old-style
@@ -203953,11 +203954,11 @@ a	b	relation	source	detail
 覇	霸	variant	cjkvi-variants	覇→霸 jisx0212/variant | 覇→霸 jisx0213/variant | 覇→霸 joyo/variant | 覇→霸 koseki/variant | 霸→覇 dypytz/variant | 霸→覇 hydzd/variant | 霸→覇 twedu/variant
 覇	霸	variant	hng-basic-data	13078
 覇	霸	variant	moedict-variants	A04491-009 | moe:a04491-003
-覇	霸	variant	cbeta	CB06173
+覇	霸	variant	cbeta	CB00649 | CB06173
 覇	霸	variant	mcpdict	
 覇	霸	simplified	cjkvi-variants	覇→霸 cjkvi/simplified
 覇	霸	simplified	tongyong-guifan	
-覇	霸	simplified	chd	U+8987 | 韓國人名 | 龍龕手鏡研究
+覇	霸	simplified	chd	韓國人名 | 龍龕手鏡研究
 覇	霸	simplified	xinhua12	
 覇	𧟲	variant	cjkvi-variants	覇→𧟲 koseki/variant
 覇	𧟲	variant	chd	
@@ -204169,7 +204170,7 @@ a	b	relation	source	detail
 覕	𾣟	small-seal	unicode-ucd	𾣟→覕 kSEAL_MCJK
 視	眂	specialized-semantic	wikidata	Q54911867; P248 Q10427532
 視	眎	specialized-semantic	wikidata	Q54911867; P248 Q10427532
-視	视	variant	wikidata	Q109762400; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q54911867; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+視	视	variant	wikidata	Q109762400; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54911867; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 視	视	variant	mcpdict	
 視	视	simplified	unihan	視→视 kSimplifiedVariant | 视→視 kTraditionalVariant
 視	视	simplified	cjkvi-variants	視→视 cjkvi/simplified | 視→视 hydzd/simplified | 视→視 cjkvi/traditional
@@ -204274,7 +204275,7 @@ a	b	relation	source	detail
 覚	覺	variant	moedict-variants	A03774-004 | moe:a03774-004
 覚	覺	variant	cbeta	CB18828
 覚	覺	variant	mcpdict	
-覚	覺	simplified	chd	U+899A
+覚	覺	simplified	chd	
 覚	觉	variant	mcpdict	
 覚	觉	simplified	chd	
 覛	覓	specialized-semantic	wikidata	Q109762355; P248 Q10427532
@@ -205248,13 +205249,13 @@ a	b	relation	source	detail
 觷	𰴣	simplified	chd	
 觷	𽳥	small-seal	unicode-ucd	𽳥→觷 kSEAL_MCJK
 觸	觕	specialized-semantic	wikidata	Q109762452; P248 Q10427532
-觸	触	specialized-semantic	wikidata	Q109762452; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887
+觸	触	specialized-semantic	wikidata	Q109762452; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q1055887 Q185614
 觸	触	simplified	unihan	触→觸 kTraditionalVariant | 觸→触 kSimplifiedVariant
 觸	触	simplified	cjkvi-variants	触→觸 cjkvi/traditional | 觸→触 cjkvi/simplified | 觸→触 hydzd/simplified
 觸	触	simplified	yitizi	ytenx/JihThex.csv
 觸	触	simplified	opencc	STCharacters | TSCharacters
 觸	触	simplified	tongyong-guifan	
-觸	触	simplified	chd	U+89E6
+觸	触	simplified	chd	
 觸	触	simplified	xinhua12	
 觸	触	shinjitai	unihan	触→觸 kJapaneseOldVariant | 觸→触 kJapaneseNewVariant
 觸	触	shinjitai	cjkvi-variants	触󠄀→觸󠄀 jp-old-style
@@ -205398,7 +205399,7 @@ a	b	relation	source	detail
 訁	讠	simplified	yitizi	ytenx/JihThex.csv
 訁	讠	simplified	opencc	STCharacters | TSCharacters
 訁	讠	simplified	chd	
-訂	订	variant	wikidata	Q109762909; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814865; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+訂	订	variant	wikidata	Q109762909; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q55814865; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 訂	订	variant	mcpdict	
 訂	订	simplified	unihan	訂→订 kSimplifiedVariant | 订→訂 kTraditionalVariant
 訂	订	simplified	cjkvi-variants	訂→订 cjkvi/simplified | 訂→订 hydzd/simplified | 订→訂 cjkvi/traditional
@@ -205778,7 +205779,7 @@ a	b	relation	source	detail
 訛	譌	variant	cjkvi-variants	訛→譌 dypytz/variant | 訛→譌 hydzd/variant | 訛→譌 jisx0213/variant | 訛→譌 koseki/variant | 訛→譌 twedu/variant
 訛	譌	variant	moedict-variants	A03801-002
 訛	譌	variant	tongyong-guifan	
-訛	譌	variant	chd	U+8A1B
+訛	譌	variant	chd	
 訛	譌	variant	mcpdict	
 訛	譌	shuowen	opencc	SealVariants
 訛	議	borrowed	cjkvi-variants	訛→議 hydcd/borrowed 5321
@@ -206218,7 +206219,7 @@ a	b	relation	source	detail
 証	證	variant	hng-basic-data	11155
 証	證	variant	moedict-variants	A03885-002
 証	證	variant	mcpdict	
-証	證	simplified	chd	U+8A3C
+証	證	simplified	chd	
 証	证	variant	mcpdict	
 証	证	simplified	opencc	STCharacters | TSCharacters
 証	证	simplified	chd	
@@ -206468,7 +206469,7 @@ a	b	relation	source	detail
 詏	𬣦	simplified	unihan	詏→𬣦 kSimplifiedVariant | 𬣦→詏 kTraditionalVariant
 詏	𬣦	simplified	cjkvi-variants	詏→𬣦 cjkvi/simplified | 𬣦→詏 cjkvi/traditional
 詏	𬣦	simplified	chd	
-詐	诈	variant	wikidata	Q109762954; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814633; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+詐	诈	variant	wikidata	Q109762954; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814633; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 詐	诈	variant	mcpdict	
 詐	诈	simplified	unihan	詐→诈 kSimplifiedVariant | 诈→詐 kTraditionalVariant
 詐	诈	simplified	cjkvi-variants	詐→诈 cjkvi/simplified | 詐→诈 hydzd/simplified | 诈→詐 cjkvi/traditional
@@ -207274,7 +207275,7 @@ a	b	relation	source	detail
 誈	誣	variant	chd	
 誈	誣	variant	mcpdict	
 誈	誣	reduction	mj-shrink-map	MJ024489: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ024489: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ024489: 辞書類等による関連字
-誉	譽	variant	wikidata	Q109762870; P248 Q10427532 Q14941454 Q115296982 Q63443408; P282 Q1055887 Q185614 | Q55814640; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+誉	譽	variant	wikidata	Q109762870; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q55814640; P248 Q10427532 Q115296982 Q14941454 Q63443408; P282 Q1147857 Q178528
 誉	譽	variant	cjkvi-variants	誉→譽 jisx0212/variant | 誉→譽 jisx0213/variant | 誉→譽 joyo/variant | 誉→譽 koseki/variant
 誉	譽	variant	hng-basic-data	11205
 誉	譽	variant	cbeta	CB29975
@@ -207311,7 +207312,7 @@ a	b	relation	source	detail
 誌	𰵧	simplified	unihan	誌→𰵧 kSimplifiedVariant | 𰵧→誌 kTraditionalVariant
 誌	𰵧	simplified	chd	
 誌	𽞫	small-seal	unicode-ucd	𽞫→誌 kSEAL_MCJK
-認	认	variant	wikidata	Q109762911; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54918645; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+認	认	variant	wikidata	Q109762911; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q54918645; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 認	认	variant	mcpdict	
 認	认	simplified	unihan	認→认 kSimplifiedVariant | 认→認 kTraditionalVariant
 認	认	simplified	cjkvi-variants	認→认 cjkvi/simplified | 認→认 hydzd/simplified | 认→認 cjkvi/traditional
@@ -208500,7 +208501,7 @@ a	b	relation	source	detail
 諤	讍	variant	moedict-variants	B04696-001
 諤	讍	variant	chd	
 諤	讍	variant	mcpdict	
-諤	谔	variant	wikidata	Q109762705; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109763063; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+諤	谔	variant	wikidata	Q109762705; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109763063; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 諤	谔	variant	mcpdict	
 諤	谔	simplified	unihan	諤→谔 kSimplifiedVariant | 谔→諤 kTraditionalVariant
 諤	谔	simplified	cjkvi-variants	諤→谔 cjkvi/simplified | 諤→谔 hydzd/simplified | 谔→諤 cjkvi/traditional
@@ -208869,7 +208870,7 @@ a	b	relation	source	detail
 諾	諾	variant	mcpdict	
 諾	𭊡	variant	wikidata	Q109956999; P248 Q837315 | Q55814647; P248 Q837315
 諾	𽚔	small-seal	unicode-ucd	𽚔→諾 kSEAL_MCJK
-謀	谋	variant	wikidata	Q109763052; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814648; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+謀	谋	variant	wikidata	Q109763052; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q55814648; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 謀	谋	variant	mcpdict	
 謀	谋	simplified	unihan	謀→谋 kSimplifiedVariant | 谋→謀 kTraditionalVariant
 謀	谋	simplified	cjkvi-variants	謀→谋 cjkvi/simplified | 謀→谋 hydzd/simplified | 谋→謀 cjkvi/traditional
@@ -210381,7 +210382,7 @@ a	b	relation	source	detail
 譽	誉	simplified	yitizi	ytenx/JihThex.csv
 譽	誉	simplified	opencc	STCharacters | TSCharacters
 譽	誉	simplified	tongyong-guifan	
-譽	誉	simplified	chd	U+8A89
+譽	誉	simplified	chd	
 譽	誉	simplified	xinhua12	
 譽	誉	shinjitai	unihan	誉→譽 kJapaneseOldVariant | 譽→誉 kJapaneseNewVariant
 譽	誉	shinjitai	cjkvi-variants	誉󠄀→譽󠄀 jp-old-style
@@ -212183,7 +212184,7 @@ a	b	relation	source	detail
 貌	狠	specialized-semantic	wikidata	Q55851976; P248 Q10427532
 貌	皀	specialized-semantic	wikidata	Q55851976; P248 Q10427532
 貌	皃	specialized-semantic	wikidata	Q55851976; P248 Q10427532
-貌	皃	shinjitai	chd	U+8C8C | 繁簡關係(二簡字)
+貌	皃	shinjitai	chd	繁簡關係(二簡字)
 貌	邈	variant	cjkvi-variants	邈→貌 hydzd/variant
 貌	邈	variant	chd	
 貌	𤽓	variant	wikidata	Q109839344; P248 Q10427532 | Q55851976; P248 Q10427532
@@ -212760,7 +212761,7 @@ a	b	relation	source	detail
 貳	二	specialized-semantic	wikidata	Q109763278; P248 Q10427532
 貳	弍	specialized-semantic	unihan	貳→弍 kSpecializedSemanticVariant
 貳	弐	simplified	yitizi	yitizi.txt
-貳	弐	simplified	chd	U+5F10
+貳	弐	simplified	chd	
 貳	弐	shinjitai	unihan	弐→貳 kJapaneseOldVariant | 貳→弐 kJapaneseNewVariant
 貳	弐	shinjitai	cjkvi-variants	弐󠄀→貳󠄀 jp-old-style
 貳	弐	shinjitai	opencc	JPShinjitaiCharacters
@@ -213168,7 +213169,7 @@ a	b	relation	source	detail
 資	𪗒	variant	chd	
 資	𪗒	variant	mcpdict	
 資	𪶻	variant	wikidata	Q109896558; P248 Q137120432 | Q54901361; P248 Q137120432
-賈	贾	variant	wikidata	Q109763306; P248 Q14941454 Q63443408 Q10427532; P282 Q185614 | Q109763437; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+賈	贾	variant	wikidata	Q109763306; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109763437; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 賈	贾	variant	mcpdict	
 賈	贾	simplified	unihan	賈→贾 kSimplifiedVariant | 贾→賈 kTraditionalVariant
 賈	贾	simplified	cjkvi-variants	賈→贾 cjkvi/simplified | 賈→贾 hydzd/simplified | 贾→賈 cjkvi/traditional
@@ -213441,7 +213442,7 @@ a	b	relation	source	detail
 賛	贊	variant	cbeta	CB18838
 賛	贊	variant	tongyong-guifan	
 賛	贊	variant	mcpdict	
-賛	贊	variant	classical-dicts	
+賛	贊	variant	classical-dicts	洪武正韻:俗作
 賛	赞	variant	mcpdict	
 賛	赞	simplified	cjkvi-variants	賛→赞 cjkvi/simplified
 賛	赞	simplified	chd	
@@ -213450,7 +213451,7 @@ a	b	relation	source	detail
 賛	𰷣	variant	mcpdict	
 賛	𰷣	simplified	unihan	賛→𰷣 kSimplifiedVariant | 𰷣→賛 kTraditionalVariant
 賛	𰷣	simplified	chd	
-賜	赐	variant	wikidata	Q109763455; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814663; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+賜	赐	variant	wikidata	Q109763455; P248 Q14941454 Q10427532 Q63443408; P282 Q178528 | Q55814663; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 賜	赐	variant	cjkvi-variants	賜→赐 hydzd/variant
 賜	赐	variant	mcpdict	
 賜	赐	simplified	unihan	賜→赐 kSimplifiedVariant | 赐→賜 kTraditionalVariant
@@ -213836,7 +213837,7 @@ a	b	relation	source	detail
 賲	𲃄	simplified	chd	
 賳	哉	reduction	mj-shrink-map	MJ025095: 法務省告示582号別表第四, 表 二, 順位 第2順位
 賳	戝	reduction	mj-shrink-map	MJ025095: 法務省告示582号別表第四, 表 二, 順位 第1順位
-賴	赖	variant	wikidata	Q109763357; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109763462; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+賴	赖	variant	wikidata	Q109763357; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109763462; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 賴	赖	variant	mcpdict	
 賴	赖	simplified	unihan	賴→赖 kSimplifiedVariant | 赖→賴 kTraditionalVariant
 賴	赖	simplified	cjkvi-variants	賴→赖 cjkvi/simplified | 賴→赖 hydzd/simplified | 赖→賴 cjkvi/traditional
@@ -213977,7 +213978,7 @@ a	b	relation	source	detail
 賻	赙	simplified	chd	
 賻	赙	simplified	xinhua12	
 賻	𾈰	small-seal	unicode-ucd	𾈰→賻 kSEAL_MCJK
-購	购	variant	wikidata	Q109763418; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814668; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+購	购	variant	wikidata	Q109763418; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q55814668; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 購	购	variant	mcpdict	
 購	购	simplified	unihan	購→购 kSimplifiedVariant | 购→購 kTraditionalVariant
 購	购	simplified	cjkvi-variants	購→购 cjkvi/simplified | 購→购 hydzd/simplified | 购→購 cjkvi/traditional
@@ -214231,7 +214232,7 @@ a	b	relation	source	detail
 贋	雁	variant	chd	
 贋	鴈	variant	cjkvi-variants	贋→鴈 hydzd/variant
 贋	鴈	variant	chd	
-贍	赡	variant	wikidata	Q109763386; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109763473; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+贍	赡	variant	wikidata	Q109763386; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109763473; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 贍	赡	variant	mcpdict	
 贍	赡	simplified	unihan	贍→赡 kSimplifiedVariant | 赡→贍 kTraditionalVariant
 贍	赡	simplified	cjkvi-variants	贍→赡 cjkvi/simplified | 贍→赡 hydzd/simplified | 赡→贍 cjkvi/traditional
@@ -215930,7 +215931,7 @@ a	b	relation	source	detail
 跴	踹	overlap	yitizi	ytenx/JihThex.csv 跴踹
 跴	踹	semantic	unihan	跴→踹 kSemanticVariant<kMatthews | 踹→跴 kSemanticVariant<kMatthews
 跴	踹	variant	mcpdict	
-践	踐	variant	wikidata	Q109763717; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q55814995; P248 Q63443408 Q115296982 Q10427532 Q14941454; P282 Q178528 Q1147857
+践	踐	variant	wikidata	Q109763717; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q55814995; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
 践	踐	variant	cjkvi-variants	践→踐 jisx0212/variant | 践→踐 jisx0213/variant | 践→踐 joyo/variant | 践→踐 koseki/variant
 践	踐	variant	hng-basic-data	11569
 践	踐	variant	mcpdict	
@@ -215943,7 +215944,7 @@ a	b	relation	source	detail
 跸	蹕	variant	mcpdict	
 跹	躚	variant	wikidata	Q109763634; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109763864; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 跹	躚	variant	mcpdict	
-跻	躋	variant	wikidata	Q109763636; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109763848; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+跻	躋	variant	wikidata	Q109763636; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109763848; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 跻	躋	variant	mcpdict	
 跼	局	simplified	cjkvi-variants	跼→局 cjkvi/simplified
 跼	局	simplified	tongyong-guifan	
@@ -216029,7 +216030,7 @@ a	b	relation	source	detail
 踊	䞻	specialized-semantic	wikidata	Q55814997; P248 Q10427532
 踊	踴	overlap	yitizi	ytenx/JihThex.csv 踊踴
 踊	踴	semantic	unihan	踊→踴 kSemanticVariant<kLau,kMatthews | 踴→踊 kSemanticVariant<kLau,kMatthews
-踊	踴	specialized-semantic	wikidata	Q55814997; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+踊	踴	specialized-semantic	wikidata	Q55814997; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 踊	踴	variant	cjkvi-variants	踊→踴 hydzd/variant | 踊→踴 jisx0212/variant | 踊→踴 jisx0213/variant | 踊→踴 koseki/variant | 踊→踴 twedu/variant | 踴→踊 twedu/variant
 踊	踴	variant	hng-basic-data	11565
 踊	踴	variant	moedict-variants	A04029-002 | B04903-002
@@ -216098,7 +216099,7 @@ a	b	relation	source	detail
 踐	践	simplified	yitizi	ytenx/JihThex.csv
 踐	践	simplified	opencc	STCharacters | TSCharacters
 踐	践	simplified	tongyong-guifan	
-踐	践	simplified	chd	U+8DF5
+踐	践	simplified	chd	
 踐	践	simplified	xinhua12	
 踐	践	shinjitai	unihan	践→踐 kJapaneseOldVariant | 踐→践 kJapaneseNewVariant
 踐	践	shinjitai	cjkvi-variants	践󠄀→踐󠄀 jp-old-style
@@ -216312,7 +216313,7 @@ a	b	relation	source	detail
 踫	𨂝	variant	moedict-variants	A04020-001 | C14017-001
 踫	𨂝	variant	chd	
 踫	𨂝	variant	mcpdict	
-踬	躓	variant	wikidata	Q109763746; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109763857; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+踬	躓	variant	wikidata	Q109763746; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109763857; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 踬	躓	variant	mcpdict	
 踯	躑	variant	wikidata	Q109763750; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109763855; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 踯	躑	variant	mcpdict	
@@ -217967,7 +217968,7 @@ a	b	relation	source	detail
 軌	軓	variant	moedict-variants	A04064-009
 軌	軓	variant	chd	
 軌	軓	variant	mcpdict	
-軌	轨	variant	wikidata	Q109764085; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55815000; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+軌	轨	variant	wikidata	Q109764085; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55815000; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 軌	轨	variant	mcpdict	
 軌	轨	simplified	unihan	軌→轨 kSimplifiedVariant | 轨→軌 kTraditionalVariant
 軌	轨	simplified	cjkvi-variants	軌→轨 cjkvi/simplified | 軌→轨 hydzd/simplified | 轨→軌 cjkvi/traditional
@@ -218096,7 +218097,7 @@ a	b	relation	source	detail
 軑	𲄳	variant	mcpdict	
 軑	𿪼	small-seal	unicode-ucd	𿪼→軑 kSEAL_MCJK
 軒	䡓	specialized-semantic	wikidata	Q55815001; P248 Q10427532
-軒	轩	variant	wikidata	Q109764086; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55815001; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+軒	轩	variant	wikidata	Q109764086; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55815001; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 軒	轩	variant	mcpdict	
 軒	轩	simplified	unihan	軒→轩 kSimplifiedVariant | 轩→軒 kTraditionalVariant
 軒	轩	simplified	cjkvi-variants	軒→轩 cjkvi/simplified | 軒→轩 hydzd/simplified | 轩→軒 cjkvi/traditional
@@ -220327,7 +220328,7 @@ a	b	relation	source	detail
 辞	辤	variant	mcpdict	
 辞	辭	overlap	yitizi	ytenx/JihThex.csv 辞辤辭
 辞	辭	semantic	unihan	辞→辭 kSemanticVariant<kMatthews | 辭→辞 kSemanticVariant<kMatthews
-辞	辭	variant	wikidata	Q109764156; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q54879809; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q178528 Q1147857
+辞	辭	variant	wikidata	Q109764156; P248 Q115296982 Q10427532 Q14941454 Q63443408; P282 Q185614 Q1055887 | Q54879809; P248 Q14941454 Q63443408 Q115296982 Q10427532; P282 Q1147857 Q178528
 辞	辭	variant	cjkvi-variants	辞→辭 jisx0212/variant | 辞→辭 jisx0213/variant | 辞→辭 joyo/variant | 辞→辭 koseki/variant | 辭→辞 hydzd/variant | 辭→辞 twedu/variant
 辞	辭	variant	hng-basic-data	11914 | 11914b | 11914c
 辞	辭	variant	moedict-variants	A04107-004 | moe:a04107-004
@@ -220517,7 +220518,7 @@ a	b	relation	source	detail
 辭	辞	simplified	yitizi	ytenx/JihThex.csv
 辭	辞	simplified	opencc	STCharacters | TSCharacters
 辭	辞	simplified	tongyong-guifan	
-辭	辞	simplified	chd	U+8F9E
+辭	辞	simplified	chd	
 辭	辞	simplified	xinhua12	
 辭	辞	shinjitai	unihan	辞→辭 kJapaneseOldVariant | 辭→辞 kJapaneseNewVariant
 辭	辞	shinjitai	cjkvi-variants	辞󠄀→辭󠄀 jp-old-style
@@ -220921,7 +220922,7 @@ a	b	relation	source	detail
 过	過	variant	mcpdict	
 过	過	reduction	mj-shrink-map	MJ025783: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ025783: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ025783: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ025783: 辞書類等による関連字
 过	𲅒	variant	mcpdict	
-迈	邁	variant	wikidata	Q109764183; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q109764373; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+迈	邁	variant	wikidata	Q109764183; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109764373; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 迈	邁	variant	cbeta	CB06126
 迈	邁	variant	mcpdict	
 迈	𰇥	variant	wikidata	Q109764183; P248 Q137285673; P282 Q923677 | Q109972504; P248 Q137285673; P282 Q923677
@@ -221060,7 +221061,7 @@ a	b	relation	source	detail
 远	遠	variant	mcpdict	
 远	𨑫	variant	chd	疑難字考釋與研究
 远	𮷣	variant	mcpdict	
-违	違	variant	wikidata	Q109764204; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814906; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+违	違	variant	wikidata	Q109764204; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q55814906; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 违	違	variant	mcpdict	
 连	連	variant	wikidata	Q109764205; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54884676; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 连	連	variant	mcpdict	
@@ -222395,7 +222396,7 @@ a	b	relation	source	detail
 違	𮞒	variant	wikidata	Q109965699; P248 Q10427532 | Q55814906; P248 Q10427532
 違	𽔤	small-seal	unicode-ucd	𽔤→違 kSEAL_MCJK
 遖	𳅂	variant	mcpdict	
-遗	遺	variant	wikidata	Q109764331; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54911374; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+遗	遺	variant	wikidata	Q109764331; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q54911374; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 遗	遺	variant	mcpdict	
 遘	𢔵	variant	wikidata	Q109764332; P248 Q10427532 | Q109815912; P248 Q10427532
 遘	𢔵	variant	cjkvi-variants	遘→𢔵 hydzd/variant | 遘→𢔵 koseki/variant | 遘→𢔵 twedu/variant
@@ -224976,7 +224977,7 @@ a	b	relation	source	detail
 酔	醉	variant	moedict-variants	A04241-001 | moe:a04241-001
 酔	醉	variant	cbeta	CB15213
 酔	醉	variant	mcpdict	
-酔	醉	simplified	chd	U+9154 | 繁簡關係(二簡字)
+酔	醉	simplified	chd	繁簡關係(二簡字)
 酕	毦	reduction	mj-shrink-map	MJ026452: 法務省告示582号別表第四, 表 二, 順位 第2順位
 酕	酥	reduction	mj-shrink-map	MJ026452: 法務省告示582号別表第四, 表 二, 順位 第1順位
 酖	鴆	overlap	yitizi	ytenx/JihThex.csv 酖鴆
@@ -225697,7 +225698,7 @@ a	b	relation	source	detail
 醫	医	simplified	yitizi	ytenx/JihThex.csv
 醫	医	simplified	opencc	STCharacters | TSCharacters
 醫	医	simplified	tongyong-guifan	
-醫	医	simplified	chd	U+533B
+醫	医	simplified	chd	
 醫	医	simplified	xinhua12	
 醫	医	shinjitai	unihan	医→醫 kJapaneseOldVariant | 醫→医 kJapaneseNewVariant
 醫	医	shinjitai	cjkvi-variants	医󠄀→醫󠄀 jp-old-style
@@ -226109,7 +226110,7 @@ a	b	relation	source	detail
 釋	𨤟	variant	cjkvi-variants	釋→𨤟 cjkvi/variant
 釋	𮇸	variant	wikidata	Q109764728; P248 Q837315 | Q109963629; P248 Q837315
 釋	𽌹	small-seal	unicode-ucd	𽌹→釋 kSEAL_MCJK
-里	裏	specialized-semantic	wikidata	Q54553343; P248 Q63443408 Q14941454; P282 Q178528
+里	裏	specialized-semantic	wikidata	Q54553343; P248 Q14941454 Q63443408; P282 Q178528
 里	裡	specialized-semantic	wikidata	Q54553343; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 Q906019
 里	里	variant	mcpdict	
 里	𠡏	variant	cjkvi-variants	𠡏→里 sawndip/variant
@@ -226294,7 +226295,7 @@ a	b	relation	source	detail
 釓	釚	variant	classical-dicts	康熙字典:亦作
 釓	釚	reduction	mj-shrink-map	MJ026598: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ026598: 辞書類等による関連字
 釓	釻	variant	cjkvi-variants	釓→釻 jisx0212/variant
-釓	钆	variant	wikidata	Q109764736; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109765486; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+釓	钆	variant	wikidata	Q109764736; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765486; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 釓	钆	variant	mcpdict	
 釓	钆	simplified	unihan	釓→钆 kSimplifiedVariant | 钆→釓 kTraditionalVariant
 釓	钆	simplified	cjkvi-variants	釓→钆 cjkvi/simplified | 釓→钆 hydzd/simplified | 钆→釓 cjkvi/traditional
@@ -227047,7 +227048,7 @@ a	b	relation	source	detail
 鈐	𨥩	variant	chd	
 鈐	𨥩	variant	mcpdict	
 鈐	𿧙	small-seal	unicode-ucd	𿧙→鈐 kSEAL_MCJK
-鈑	钣	variant	wikidata	Q109764799; P248 Q63443408 Q14941454; P282 Q185614 | Q109765515; P248 Q14941454 Q63443408; P282 Q178528
+鈑	钣	variant	wikidata	Q109764799; P248 Q14941454 Q63443408; P282 Q185614 | Q109765515; P248 Q14941454 Q63443408; P282 Q178528
 鈑	钣	variant	mcpdict	
 鈑	钣	simplified	unihan	鈑→钣 kSimplifiedVariant | 钣→鈑 kTraditionalVariant
 鈑	钣	simplified	cjkvi-variants	鈑→钣 cjkvi/simplified | 钣→鈑 cjkvi/traditional
@@ -227585,7 +227586,7 @@ a	b	relation	source	detail
 鉄	鐵	variant	hng-basic-data	12654
 鉄	鐵	variant	moedict-variants	A04354-003
 鉄	鐵	variant	mcpdict	
-鉄	鐵	simplified	chd	U+9244 | 韓國人名
+鉄	鐵	simplified	chd	韓國人名
 鉄	铁	variant	mcpdict	
 鉄	铁	simplified	chd	
 鉅	巨	simplified	cjkvi-variants	鉅→巨 cjkvi/simplified
@@ -228061,7 +228062,7 @@ a	b	relation	source	detail
 鉪	釱	reduction	mj-shrink-map	MJ026776: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ026776: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ026776: 辞書類等による関連字
 鉫	跏	reduction	mj-shrink-map	MJ026777: 法務省告示582号別表第四, 表 二, 順位 第1順位
 鉫	鋤	reduction	mj-shrink-map	MJ026777: 法務省告示582号別表第四, 表 二, 順位 第2順位
-鉬	钼	variant	wikidata	Q109764893; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765540; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+鉬	钼	variant	wikidata	Q109764893; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765540; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 鉬	钼	variant	mcpdict	
 鉬	钼	simplified	unihan	鉬→钼 kSimplifiedVariant | 钼→鉬 kTraditionalVariant
 鉬	钼	simplified	cjkvi-variants	鉬→钼 cjkvi/simplified | 鉬→钼 hydzd/simplified | 钼→鉬 cjkvi/traditional
@@ -228272,7 +228273,7 @@ a	b	relation	source	detail
 銂	𫟻	simplified	cjkvi-variants	銂→𫟻 cjkvi/simplified | 𫟻→銂 cjkvi/traditional
 銂	𫟻	simplified	opencc	STCharacters | TSCharacters (self first)
 銂	𫟻	simplified	chd	
-銃	铳	variant	wikidata	Q109765595; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814740; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+銃	铳	variant	wikidata	Q109765595; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814740; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 銃	铳	variant	mcpdict	
 銃	铳	simplified	unihan	銃→铳 kSimplifiedVariant | 铳→銃 kTraditionalVariant
 銃	铳	simplified	cjkvi-variants	銃→铳 cjkvi/simplified | 銃→铳 hydzd/simplified | 铳→銃 cjkvi/traditional
@@ -228493,7 +228494,7 @@ a	b	relation	source	detail
 銕	𨦘	variant	cjkvi-variants	銕→𨦘 hydzd/variant
 銕	𨦘	variant	chd	
 銕	𿦅	small-seal	unicode-ucd	𿦅→銕 kSEAL_MCJK
-銖	铢	variant	wikidata	Q109764939; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765578; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
+銖	铢	variant	wikidata	Q109764939; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765578; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 銖	铢	variant	mcpdict	
 銖	铢	simplified	unihan	銖→铢 kSimplifiedVariant | 铢→銖 kTraditionalVariant
 銖	铢	simplified	cjkvi-variants	銖→铢 cjkvi/simplified | 銖→铢 hydzd/simplified | 铢→銖 cjkvi/traditional
@@ -229492,7 +229493,7 @@ a	b	relation	source	detail
 鋯	𨧥	variant	cjkvi-variants	鋯→𨧥 koseki/variant
 鋯	𨧥	variant	chd	
 鋯	𳀪	variant	mcpdict	
-鋰	锂	variant	wikidata	Q109765061; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765613; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+鋰	锂	variant	wikidata	Q109765061; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765613; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 鋰	锂	variant	mcpdict	
 鋰	锂	simplified	unihan	鋰→锂 kSimplifiedVariant | 锂→鋰 kTraditionalVariant
 鋰	锂	simplified	cjkvi-variants	鋰→锂 cjkvi/simplified | 鋰→锂 hydzd/simplified | 锂→鋰 cjkvi/traditional
@@ -229537,7 +229538,7 @@ a	b	relation	source	detail
 鋶	锍	simplified	xinhua12	
 鋷	銸	specialized-semantic	wikidata	Q109765070; P248 Q10427532
 鋸	鐻	borrowed	cjkvi-variants	鋸→鐻 hydcd/borrowed 5304
-鋸	锯	variant	wikidata	Q109765072; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765659; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鋸	锯	variant	wikidata	Q109765072; P248 Q14941454 Q10427532 Q63443408; P282 Q185614 | Q109765659; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 鋸	锯	variant	mcpdict	
 鋸	锯	simplified	unihan	鋸→锯 kSimplifiedVariant | 锯→鋸 kTraditionalVariant
 鋸	锯	simplified	cjkvi-variants	鋸→锯 cjkvi/simplified | 鋸→锯 hydzd/simplified | 锯→鋸 cjkvi/traditional
@@ -229785,7 +229786,7 @@ a	b	relation	source	detail
 錔	𰾓	simplified	unihan	錔→𰾓 kSimplifiedVariant | 𰾓→錔 kTraditionalVariant
 錔	𰾓	simplified	chd	
 錔	𿨺	small-seal	unicode-ucd	𿨺→錔 kSEAL_MCJK
-錕	锟	variant	wikidata	Q109765110; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765643; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+錕	锟	variant	wikidata	Q109765110; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765643; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 錕	锟	variant	mcpdict	
 錕	锟	simplified	unihan	錕→锟 kSimplifiedVariant | 锟→錕 kTraditionalVariant
 錕	锟	simplified	cjkvi-variants	錕→锟 cjkvi/simplified | 錕→锟 hydzd/simplified | 锟→錕 cjkvi/traditional
@@ -230083,7 +230084,7 @@ a	b	relation	source	detail
 錫	鍚	variant	moedict-variants	A04313-004
 錫	鍚	variant	chd	5200号通達
 錫	鍚	variant	mcpdict	
-錫	锡	variant	wikidata	Q109765132; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765645; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+錫	锡	variant	wikidata	Q109765132; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765645; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 錫	锡	variant	mcpdict	
 錫	锡	simplified	unihan	錫→锡 kSimplifiedVariant | 锡→錫 kTraditionalVariant
 錫	锡	simplified	cjkvi-variants	錫→锡 cjkvi/simplified | 錫→锡 hydzd/simplified | 锡→錫 cjkvi/traditional
@@ -230235,7 +230236,7 @@ a	b	relation	source	detail
 鍀	锝	simplified	chd	
 鍀	锝	simplified	xinhua12	
 鍁	鍩	variant	chd	疑難字考釋與研究
-鍁	锨	variant	wikidata	Q109765154; P248 Q14941454 Q63443408; P282 Q185614 | Q109765652; P248 Q14941454 Q63443408; P282 Q178528
+鍁	锨	variant	wikidata	Q109765154; P248 Q63443408 Q14941454; P282 Q185614 | Q109765652; P248 Q14941454 Q63443408; P282 Q178528
 鍁	锨	variant	mcpdict	
 鍁	锨	simplified	unihan	鍁→锨 kSimplifiedVariant | 锨→鍁 kTraditionalVariant
 鍁	锨	simplified	cjkvi-variants	鍁→锨 cjkvi/simplified | 鍁→锨 hydzd/simplified | 锨→鍁 cjkvi/traditional
@@ -231294,7 +231295,7 @@ a	b	relation	source	detail
 鎠	𮢟	variant	wikidata	Q109765250; P248 Q10427532 | Q109966036; P248 Q10427532
 鎠	𮣒	variant	wikidata	Q109765250; P248 Q837315 | Q109966094; P248 Q837315
 鎠	𮣓	variant	wikidata	Q109765250; P248 Q837315 | Q109966095; P248 Q837315
-鎡	镃	variant	wikidata	Q109765251; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765679; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鎡	镃	variant	wikidata	Q109765251; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765679; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
 鎡	镃	variant	mcpdict	
 鎡	镃	simplified	unihan	鎡→镃 kSimplifiedVariant | 镃→鎡 kTraditionalVariant
 鎡	镃	simplified	cjkvi-variants	鎡→镃 cjkvi/simplified | 鎡→镃 hydzd/simplified | 镃→鎡 cjkvi/traditional
@@ -231429,7 +231430,7 @@ a	b	relation	source	detail
 鎬	镐	simplified	xinhua12	
 鎬	𿦪	small-seal	unicode-ucd	𿦪→鎬 kSEAL_MCJK
 鎭	鎮	equivalent	yitizi	ytenx/JihThex.csv
-鎭	鎮	variant	wikidata	Q109765263; P248 Q115296982 Q10427532; P282 Q1055887 | Q55814751; P248 Q115296982 Q10427532; P282 Q1147857
+鎭	鎮	variant	wikidata	Q109765263; P248 Q10427532 Q115296982; P282 Q1055887 | Q55814751; P248 Q115296982 Q10427532; P282 Q1147857
 鎭	鎮	variant	cjkvi-variants	鎭→鎮 ucs-scs/variant | 鎮→鎭 hydzd/variant | 鎮→鎭 jinmei2/variant | 鎮→鎭 jisx0212/variant | 鎮→鎭 jisx0213/variant | 鎮→鎭 joyo/variant | 鎮→鎭 koseki/variant | 鎮→鎭 twedu/variant
 鎭	鎮	variant	hng-basic-data	12587
 鎭	鎮	variant	moedict-variants	A04335-002
@@ -233742,7 +233743,7 @@ a	b	relation	source	detail
 長	镸	variant	mcpdict	
 長	镸	variant	classical-dicts	洪武正韻:古作
 長	镸	shinjitai	chd	
-長	长	variant	wikidata	Q3595024; P248 Q14941454 Q63443408 Q10427532; P282 Q178528 | Q54553223; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+長	长	variant	wikidata	Q3595024; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q54553223; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 長	长	variant	mcpdict	
 長	长	simplified	unihan	長→长 kSimplifiedVariant | 长→長 kTraditionalVariant
 長	长	simplified	cjkvi-variants	長→长 cjkvi/simplified | 長→长 hydzd/simplified | 长→長 cjkvi/traditional
@@ -235403,7 +235404,7 @@ a	b	relation	source	detail
 闤	𨷤	variant	mcpdict	
 闤	𨷤	shuowen	opencc	SealVariants
 闥	闧	variant	wikidata	Q109765842; P248 Q22001375 | Q109765844; P248 Q22001375
-闥	闼	variant	wikidata	Q109765842; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765865; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+闥	闼	variant	wikidata	Q109765842; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109765865; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
 闥	闼	variant	cjkvi-variants	闥→闼 twedu/variant
 闥	闼	variant	mcpdict	
 闥	闼	simplified	unihan	闥→闼 kSimplifiedVariant | 闼→闥 kTraditionalVariant
@@ -237047,7 +237048,7 @@ a	b	relation	source	detail
 隨	随	simplified	yitizi	ytenx/JihThex.csv
 隨	随	simplified	opencc	STCharacters | TSCharacters
 隨	随	simplified	tongyong-guifan	
-隨	随	simplified	chd	U+968F
+隨	随	simplified	chd	
 隨	随	simplified	xinhua12	
 隨	随	shinjitai	unihan	随→隨 kJapaneseOldVariant | 隨→随 kJapaneseNewVariant
 隨	随	shinjitai	cjkvi-variants	随󠄀→隨󠄀 jp-old-style
@@ -237177,7 +237178,7 @@ a	b	relation	source	detail
 隱	隠	shinjitai	cjkvi-variants	隠󠄀→隱󠄀 jp-old-style
 隱	隠	shinjitai	opencc	JPShinjitaiCharacters
 隱	隠	shinjitai	joyokanjihyo	
-隱	隠	shinjitai	chd	U+96A0
+隱	隠	shinjitai	chd	
 隱	隠	reduction	mj-shrink-map	MJ027698: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 隱	𠂣	variant	cjkvi-variants	隱→𠂣 hydzd/variant
 隱	𠂣	variant	chd	
@@ -237737,7 +237738,7 @@ a	b	relation	source	detail
 雙	双	simplified	yitizi	ytenx/JihThex.csv
 雙	双	simplified	opencc	STCharacters | TSCharacters
 雙	双	simplified	tongyong-guifan	
-雙	双	simplified	chd	U+53CC | 韓國人名
+雙	双	simplified	chd	韓國人名
 雙	双	simplified	xinhua12	
 雙	双	shinjitai	unihan	双→雙 kJapaneseOldVariant | 雙→双 kJapaneseNewVariant
 雙	双	shinjitai	cjkvi-variants	双󠄀→雙󠄀 jp-old-style
@@ -237817,7 +237818,7 @@ a	b	relation	source	detail
 雛	𪄞	variant	chd	
 雛	𬷰	variant	wikidata	Q109766095; P248 Q135457562; P282 Q82772 | Q109955170; P248 Q135457562; P282 Q82772
 雛	𽩘	small-seal	unicode-ucd	𽩘→雛 kSEAL_MCJK
-雜	杂	specialized-semantic	wikidata	Q109766096; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
+雜	杂	specialized-semantic	wikidata	Q109766096; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
 雜	杂	simplified	unihan	杂→雜 kTraditionalVariant | 雜→杂 kSimplifiedVariant
 雜	杂	simplified	cjkvi-variants	杂→雜 cjkvi/traditional | 雜→杂 cjkvi/simplified | 雜→杂 hydzd/simplified
 雜	杂	simplified	yitizi	ytenx/JihThex.csv
@@ -238865,7 +238866,7 @@ a	b	relation	source	detail
 霸	覇	shinjitai	cjkvi-variants	覇󠄀→霸󠄀 jp-old-style
 霸	覇	shinjitai	opencc	JPShinjitaiCharacters
 霸	覇	shinjitai	joyokanjihyo	
-霸	覇	shinjitai	chd	U+8987 | 韓國人名 | 龍龕手鏡研究
+霸	覇	shinjitai	chd	韓國人名 | 龍龕手鏡研究
 霸	覇	reduction	mj-shrink-map	MJ027866: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 霸	魄	variant	cjkvi-variants	魄→霸 hydzd/variant
 霸	魄	variant	chd	
@@ -241341,7 +241342,7 @@ a	b	relation	source	detail
 頄	𬱓	simplified	unihan	頄→𬱓 kSimplifiedVariant | 𬱓→頄 kTraditionalVariant
 頄	𬱓	simplified	cjkvi-variants	頄→𬱓 cjkvi/simplified | 𬱓→頄 cjkvi/traditional
 頄	𬱓	simplified	chd	
-項	项	variant	wikidata	Q109766567; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814984; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+項	项	variant	wikidata	Q109766567; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814984; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 項	项	variant	mcpdict	
 項	项	simplified	unihan	項→项 kSimplifiedVariant | 项→項 kTraditionalVariant
 項	项	simplified	cjkvi-variants	項→项 cjkvi/simplified | 項→项 hydzd/simplified | 项→項 cjkvi/traditional
@@ -241386,7 +241387,7 @@ a	b	relation	source	detail
 須	湏	shinjitai	chd	5200号通達
 須	頮	variant	classical-dicts	集韻:古作
 須	须	equivalent	yitizi	ytenx/JihThex.csv
-須	须	specialized-semantic	wikidata	Q55842039; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+須	须	specialized-semantic	wikidata	Q55842039; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 須	须	variant	mcpdict	
 須	须	simplified	unihan	須→须 kSimplifiedVariant | 须→須 kTraditionalVariant
 須	须	simplified	cjkvi-variants	須→须 cjkvi/simplified | 須→须 hydzd/simplified | 须→須 cjkvi/traditional
@@ -241454,7 +241455,7 @@ a	b	relation	source	detail
 頋	頋	variant	mcpdict	
 頋	頋	variant	glyphwiki	
 頋	頋	variant	mcpdict	
-頌	颂	variant	wikidata	Q109766454; P248 Q14941454 Q63443408 Q10427532; P282 Q185614 | Q109766576; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+頌	颂	variant	wikidata	Q109766454; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109766576; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 頌	颂	variant	mcpdict	
 頌	颂	simplified	unihan	頌→颂 kSimplifiedVariant | 颂→頌 kTraditionalVariant
 頌	颂	simplified	cjkvi-variants	頌→颂 cjkvi/simplified | 頌→颂 hydzd/simplified | 颂→頌 cjkvi/traditional
@@ -241525,7 +241526,7 @@ a	b	relation	source	detail
 預	𩕓	variant	cjkvi-variants	預→𩕓 hydzd/variant | 預→𩕓 koseki/variant
 預	𩕓	variant	chd	
 預	𾦤	small-seal	unicode-ucd	𾦤→預 kSEAL_MCJK
-頑	顽	variant	wikidata	Q109766571; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814985; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+頑	顽	variant	wikidata	Q109766571; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814985; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 頑	顽	variant	mcpdict	
 頑	顽	simplified	unihan	頑→顽 kSimplifiedVariant | 顽→頑 kTraditionalVariant
 頑	顽	simplified	cjkvi-variants	頑→顽 cjkvi/simplified | 頑→顽 hydzd/simplified | 顽→頑 cjkvi/traditional
@@ -241537,7 +241538,7 @@ a	b	relation	source	detail
 頑	䪲	variant	chd	
 頑	𾥮	small-seal	unicode-ucd	𾥮→頑 kSEAL_MCJK
 頒	䫞	specialized-semantic	wikidata	Q55814986; P248 Q10427532
-頒	颁	variant	wikidata	Q109766575; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814986; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+頒	颁	variant	wikidata	Q109766575; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814986; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 頒	颁	variant	mcpdict	
 頒	颁	simplified	unihan	頒→颁 kSimplifiedVariant | 颁→頒 kTraditionalVariant
 頒	颁	simplified	cjkvi-variants	頒→颁 cjkvi/simplified | 頒→颁 hydzd/simplified | 颁→頒 cjkvi/traditional
@@ -242139,7 +242140,7 @@ a	b	relation	source	detail
 頺	頽	reduction	mj-shrink-map	MJ028221: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ028221: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ028221: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ028221: 辞書類等による関連字
 頻	顰	variant	cjkvi-variants	顰→頻 hydzd/variant
 頻	顰	variant	chd	
-頻	频	variant	wikidata	Q109766592; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814987; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+頻	频	variant	wikidata	Q109766592; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814987; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 頻	频	variant	mcpdict	
 頻	频	simplified	unihan	頻→频 kSimplifiedVariant | 频→頻 kTraditionalVariant
 頻	频	simplified	cjkvi-variants	頻→频 cjkvi/simplified | 頻→频 hydzd/simplified | 频→頻 cjkvi/traditional
@@ -242740,7 +242741,7 @@ a	b	relation	source	detail
 顦	𱂻	simplified	unihan	顦→𱂻 kSimplifiedVariant | 𱂻→顦 kTraditionalVariant
 顦	𱂻	simplified	chd	
 顦	𾦜	small-seal	unicode-ucd	𾦜→顦 kSEAL_MCJK
-顧	顾	variant	wikidata	Q109766572; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814991; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+顧	顾	variant	wikidata	Q109766572; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q55814991; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 顧	顾	variant	mcpdict	
 顧	顾	simplified	unihan	顧→顾 kSimplifiedVariant | 顾→顧 kTraditionalVariant
 顧	顾	simplified	cjkvi-variants	顧→顾 cjkvi/simplified | 顧→顾 hydzd/simplified | 顾→顧 cjkvi/traditional
@@ -243501,7 +243502,7 @@ a	b	relation	source	detail
 飈	飊	overlap	yitizi	ytenx/ThaJihThex.csv 飆飇飈飊
 飈	飊	variant	mcpdict	
 飈	飙	simplified	xinhua12	
-飈	飚	variant	wikidata	Q109766650; P248 Q10427532 Q63443408; P282 Q185614 | Q109766669; P248 Q63443408 Q10427532; P282 Q178528
+飈	飚	variant	wikidata	Q109766650; P248 Q10427532 Q63443408; P282 Q185614 | Q109766669; P248 Q10427532 Q63443408; P282 Q178528
 飈	飚	variant	mcpdict	
 飈	飚	simplified	unihan	飈→飚 kSimplifiedVariant | 飚→飈 kTraditionalVariant
 飈	飚	simplified	cjkvi-variants	飈→飚 cjkvi/simplified | 飚→飈 cjkvi/traditional
@@ -243596,7 +243597,7 @@ a	b	relation	source	detail
 飛	𿉮	small-seal	unicode-ucd	𿉮→飛 kSEAL_MCJK
 飜	翻	simplified	cjkvi-variants	飜→翻 cjkvi/simplified
 飜	翻	simplified	tongyong-guifan	
-飜	翻	simplified	chd	U+7FFB | 韓國人名
+飜	翻	simplified	chd	韓國人名
 飜	翻	simplified	xinhua12	
 飜	翻	shinjitai	unihan	翻→飜 kJapaneseOldVariant | 飜→翻 kJapaneseNewVariant
 飜	翻	shinjitai	cjkvi-variants	翻󠄀→飜󠄀 jp-old-style
@@ -243681,7 +243682,7 @@ a	b	relation	source	detail
 飢	饑	variant	mcpdict	
 飢	饑	borrowed	cjkvi-variants	飢→饑 hydcd/borrowed 5318 | 饑→飢 hydcd/borrowed 5312
 飢	饥	equivalent	yitizi	ytenx/JihThex.csv
-飢	饥	specialized-semantic	wikidata	Q55814992; P248 Q63443408 Q10427532 Q14941454; P282 Q185614
+飢	饥	specialized-semantic	wikidata	Q55814992; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 飢	饥	variant	mcpdict	
 飢	饥	simplified	unihan	飢→饥 kSimplifiedVariant | 饥→飢 kTraditionalVariant
 飢	饥	simplified	cjkvi-variants	飢→饥 cjkvi/simplified | 饥→飢 cjkvi/traditional
@@ -243743,7 +243744,7 @@ a	b	relation	source	detail
 飤	飼	variant	cjkvi-variants	飼→飤 dypytz/variant | 飼→飤 hydzd/variant
 飤	飼	variant	cbeta	CB00493
 飤	飼	variant	tongyong-guifan	
-飤	飼	variant	chd	U+98FC
+飤	飼	variant	chd	
 飤	飼	variant	mcpdict	
 飤	飼	reduction	mj-shrink-map	MJ028347: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ028347: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ028347: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ028347: 辞書類等による関連字 | MJ028348: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ028348: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ028348: 辞書類等による関連字
 飤	饲	simplified	cjkvi-variants	飤→饲 cjkvi/simplified
@@ -244705,14 +244706,14 @@ a	b	relation	source	detail
 餘	余	simplified	yitizi	ytenx/JihThex.csv
 餘	余	simplified	opencc	STCharacters (also itself) | TSCharacters
 餘	余	simplified	tongyong-guifan	
-餘	余	simplified	chd	U+4F59
+餘	余	simplified	chd	
 餘	余	simplified	xinhua12	
 餘	余	shinjitai	unihan	余→餘 kJapaneseOldVariant | 餘→余 kJapaneseNewVariant
 餘	余	shinjitai	cjkvi-variants	余󠄀→餘󠄀 jp-old-style
 餘	余	shinjitai	opencc	JPShinjitaiCharacters
 餘	余	reduction	mj-shrink-map	MJ028432: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ028432: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ028433: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 餘	馀	equivalent	yitizi	ytenx/JihThex.csv
-餘	馀	variant	wikidata	Q109768900; P248 Q10427532 Q55686705 Q63443408; P282 Q178528 | Q56242319; P248 Q10427532 Q55686705 Q63443408; P282 Q185614
+餘	馀	variant	wikidata	Q109768900; P248 Q10427532 Q55686705 Q63443408; P282 Q178528 | Q56242319; P248 Q63443408 Q10427532 Q55686705; P282 Q185614
 餘	馀	variant	mcpdict	
 餘	馀	simplified	unihan	餘→馀 kSimplifiedVariant | 馀→餘 kTraditionalVariant
 餘	馀	simplified	yitizi	ytenx/JihThex.csv
@@ -244774,7 +244775,7 @@ a	b	relation	source	detail
 餝	饰	variant	mcpdict	
 餝	𩜓	variant	cjkvi-variants	餝→𩜓 koseki/variant
 餝	𩜓	variant	chd	
-餞	饯	variant	wikidata	Q109768777; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109768874; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+餞	饯	variant	wikidata	Q109768777; P248 Q14941454 Q63443408 Q10427532; P282 Q185614 | Q109768874; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 餞	饯	variant	mcpdict	
 餞	饯	simplified	unihan	餞→饯 kSimplifiedVariant | 饯→餞 kTraditionalVariant
 餞	饯	simplified	cjkvi-variants	餞→饯 cjkvi/simplified | 餞→饯 hydzd/simplified | 饯→餞 cjkvi/traditional
@@ -246621,7 +246622,7 @@ a	b	relation	source	detail
 駓	𬳵	simplified	xinhua12	
 駓	𾮼	small-seal	unicode-ucd	𾮼→駓 kSEAL_MCJK
 駔	驡	variant	chd	疑難字續考
-駔	驵	variant	wikidata	Q109768993; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109769178; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+駔	驵	variant	wikidata	Q109768993; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109769178; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 駔	驵	variant	mcpdict	
 駔	驵	simplified	unihan	駔→驵 kSimplifiedVariant | 驵→駔 kTraditionalVariant
 駔	驵	simplified	cjkvi-variants	駔→驵 cjkvi/simplified | 駔→驵 hydzd/simplified | 驵→駔 cjkvi/traditional
@@ -246633,7 +246634,7 @@ a	b	relation	source	detail
 駔	𤖛	variant	chd	漢語俗字叢考
 駔	𪓐	borrowed	cjkvi-variants	𪓐→駔 hydcd/borrowed 5302
 駔	𾰐	small-seal	unicode-ucd	𾰐→駔 kSEAL_MCJK
-駕	驾	variant	wikidata	Q109768994; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109769187; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+駕	驾	variant	wikidata	Q109768994; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109769187; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 駕	驾	variant	mcpdict	
 駕	驾	simplified	unihan	駕→驾 kSimplifiedVariant | 驾→駕 kTraditionalVariant
 駕	驾	simplified	cjkvi-variants	駕→驾 cjkvi/simplified | 駕→驾 hydzd/simplified | 驾→駕 cjkvi/traditional
@@ -249062,7 +249063,7 @@ a	b	relation	source	detail
 體	体	simplified	yitizi	ytenx/JihThex.csv
 體	体	simplified	opencc	STCharacters | TSCharacters
 體	体	simplified	tongyong-guifan	
-體	体	simplified	chd	U+4F53 | 漢越語研究
+體	体	simplified	chd	漢越語研究
 體	体	simplified	xinhua12	
 體	体	shinjitai	unihan	体→體 kJapaneseOldVariant | 體→体 kJapaneseNewVariant
 體	体	shinjitai	cjkvi-variants	体󠄀→體󠄀 jp-old-style
@@ -250451,7 +250452,7 @@ a	b	relation	source	detail
 鬵	𱆔	variant	wikidata	Q109769824; P248 Q10427532 | Q109980357; P248 Q10427532
 鬵	𽡋	small-seal	unicode-ucd	𽡋→鬵 kSEAL_MCJK
 鬶	鬹	equivalent	yitizi	ytenx/JihThex.csv
-鬶	鬹	variant	wikidata	Q109769825; P248 Q14941454 Q63443408; P282 Q178528 | Q109769828; P248 Q14941454 Q63443408; P282 Q185614
+鬶	鬹	variant	wikidata	Q109769825; P248 Q14941454 Q63443408; P282 Q178528 | Q109769828; P248 Q63443408 Q14941454; P282 Q185614
 鬶	鬹	variant	mcpdict	
 鬷	𩰷	variant	wikidata	Q109769826; P248 Q10427532 | Q109880123; P248 Q10427532
 鬷	𩰷	variant	cjkvi-variants	鬷→𩰷 hydzd/variant | 鬷→𩰷 twedu/variant
@@ -251465,7 +251466,7 @@ a	b	relation	source	detail
 鮂	𱇠	simplified	unihan	鮂→𱇠 kSimplifiedVariant | 𱇠→鮂 kTraditionalVariant
 鮂	𱇠	simplified	chd	
 鮃	魾	specialized-semantic	wikidata	Q109769908; P248 Q10427532
-鮃	鲆	variant	wikidata	Q109769908; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770213; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鮃	鲆	variant	wikidata	Q109769908; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770213; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
 鮃	鲆	variant	mcpdict	
 鮃	鲆	simplified	unihan	鮃→鲆 kSimplifiedVariant | 鲆→鮃 kTraditionalVariant
 鮃	鲆	simplified	cjkvi-variants	鮃→鲆 cjkvi/simplified | 鮃→鲆 hydzd/simplified | 鲆→鮃 cjkvi/traditional
@@ -252096,7 +252097,7 @@ a	b	relation	source	detail
 鮹	𱇯	simplified	chd	
 鮺	鮓	specialized-semantic	wikidata	Q109769972; P248 Q10427532
 鮺	鮓	reduction	mj-shrink-map	MJ029163: 法務省告示582号別表第四, 表 一, 順位 第1順位
-鮺	鲝	variant	wikidata	Q109769972; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770237; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鮺	鲝	variant	wikidata	Q109769972; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770237; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 鮺	鲝	variant	mcpdict	
 鮺	鲝	simplified	unihan	鮺→鲝 kSimplifiedVariant | 鲝→鮺 kTraditionalVariant
 鮺	鲝	simplified	cjkvi-variants	鮺→鲝 cjkvi/simplified | 鮺→鲝 hydzd/simplified | 鲝→鮺 cjkvi/traditional
@@ -252288,7 +252289,7 @@ a	b	relation	source	detail
 鯈	𱇱	simplified	unihan	鯈→𱇱 kSimplifiedVariant | 𱇱→鯈 kTraditionalVariant
 鯈	𱇱	simplified	chd	
 鯈	𿈌	small-seal	unicode-ucd	𿈌→鯈 kSEAL_MCJK
-鯉	鲤	variant	wikidata	Q109769987; P248 Q14941454 Q63443408 Q10427532; P282 Q185614 | Q109770244; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鯉	鲤	variant	wikidata	Q109769987; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770244; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 鯉	鲤	variant	mcpdict	
 鯉	鲤	simplified	unihan	鯉→鲤 kSimplifiedVariant | 鲤→鯉 kTraditionalVariant
 鯉	鲤	simplified	cjkvi-variants	鯉→鲤 cjkvi/simplified | 鯉→鲤 hydzd/simplified | 鲤→鯉 cjkvi/traditional
@@ -253380,7 +253381,7 @@ a	b	relation	source	detail
 鰲	𪓾	variant	cjkvi-variants	鰲→𪓾 hydzd/variant
 鰲	𪓾	variant	chd	
 鰳	勒	reduction	mj-shrink-map	MJ029320: 法務省告示582号別表第四, 表 二, 順位 第1順位
-鰳	鳓	variant	wikidata	Q109770126; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770294; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鰳	鳓	variant	wikidata	Q109770126; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770294; P248 Q14941454 Q63443408 Q10427532; P282 Q178528
 鰳	鳓	variant	mcpdict	
 鰳	鳓	simplified	unihan	鰳→鳓 kSimplifiedVariant | 鳓→鰳 kTraditionalVariant
 鰳	鳓	simplified	cjkvi-variants	鰳→鳓 cjkvi/simplified | 鰳→鳓 hydzd/simplified | 鳓→鰳 cjkvi/traditional
@@ -255509,7 +255510,7 @@ a	b	relation	source	detail
 鴺	𱉩	simplified	chd	
 鴺	𽬐	small-seal	unicode-ucd	𽬐→鴺 kSEAL_MCJK
 鴻	䲨	specialized-semantic	wikidata	Q109770413; P248 Q10427532
-鴻	鸿	variant	wikidata	Q109770413; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109770697; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
+鴻	鸿	variant	wikidata	Q109770413; P248 Q63443408 Q10427532 Q14941454; P282 Q185614 | Q109770697; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 鴻	鸿	variant	mcpdict	
 鴻	鸿	simplified	unihan	鴻→鸿 kSimplifiedVariant | 鸿→鴻 kTraditionalVariant
 鴻	鸿	simplified	cjkvi-variants	鴻→鸿 cjkvi/simplified | 鴻→鸿 hydzd/simplified | 鸿→鴻 cjkvi/traditional
@@ -258591,7 +258592,7 @@ a	b	relation	source	detail
 鸗	𫛟	simplified	cjkvi-variants	鸗→𫛟 cjkvi/simplified | 𫛟→鸗 cjkvi/traditional
 鸗	𫛟	simplified	opencc	STCharacters | TSCharacters (self first)
 鸗	𫛟	simplified	chd	
-鸘	鹴	variant	wikidata	Q109770652; P248 Q14941454 Q63443408; P282 Q185614 | Q109770751; P248 Q14941454 Q63443408; P282 Q178528
+鸘	鹴	variant	wikidata	Q109770652; P248 Q63443408 Q14941454; P282 Q185614 | Q109770751; P248 Q14941454 Q63443408; P282 Q178528
 鸘	鹴	variant	mcpdict	
 鸘	鹴	simplified	unihan	鸘→鹴 kSimplifiedVariant | 鹴→鸘 kTraditionalVariant
 鸘	鹴	simplified	cjkvi-variants	鸘→鹴 cjkvi/simplified | 鹴→鸘 cjkvi/traditional
@@ -259381,7 +259382,7 @@ a	b	relation	source	detail
 麥	麦	simplified	yitizi	ytenx/JihThex.csv
 麥	麦	simplified	opencc	STCharacters | TSCharacters
 麥	麦	simplified	tongyong-guifan	
-麥	麦	simplified	chd	U+9EA6
+麥	麦	simplified	chd	
 麥	麦	simplified	xinhua12	
 麥	麦	shinjitai	unihan	麥→麦 kJapaneseNewVariant | 麦→麥 kJapaneseOldVariant
 麥	麦	shinjitai	cjkvi-variants	麦󠄀→麥󠄀 jp-old-style
@@ -260237,7 +260238,7 @@ a	b	relation	source	detail
 點	点	simplified	yitizi	ytenx/JihThex.csv
 點	点	simplified	opencc	STCharacters | TSCharacters
 點	点	simplified	tongyong-guifan	
-點	点	simplified	chd	U+70B9 | 韓國人名
+點	点	simplified	chd	韓國人名
 點	点	simplified	xinhua12	
 點	点	shinjitai	unihan	点→點 kJapaneseOldVariant | 點→点 kJapaneseNewVariant
 點	点	shinjitai	cjkvi-variants	点󠄀→點󠄀 jp-old-style
@@ -260367,7 +260368,7 @@ a	b	relation	source	detail
 黨	党	simplified	yitizi	ytenx/JihThex.csv
 黨	党	simplified	opencc	STCharacters (also itself) | TSCharacters
 黨	党	simplified	tongyong-guifan	
-黨	党	simplified	chd	U+515A
+黨	党	simplified	chd	
 黨	党	simplified	xinhua12	
 黨	党	shinjitai	unihan	党→黨 kJapaneseOldVariant | 黨→党 kJapaneseNewVariant
 黨	党	shinjitai	cjkvi-variants	党󠄀→黨󠄀 jp-old-style
@@ -260617,7 +260618,7 @@ a	b	relation	source	detail
 黽	黾	variant	cjkvi-variants	黽→黾 twedu/variant
 黽	黾	variant	moedict-variants	B06261-004
 黽	黾	simplified	chd	
-黾	黽	specialized-semantic	wikidata	Q109770893; P248 Q63443408 Q10427532 Q14941454; P282 Q178528
+黾	黽	specialized-semantic	wikidata	Q109770893; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
 黾	黽	reduction	mj-shrink-map	MJ029953: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ029953: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ029953: 辞書類等による関連字
 黾	龜	specialized-semantic	wikidata	Q109770893; P248 Q10427532
 黾	龜	variant	mcpdict	
@@ -261575,7 +261576,7 @@ a	b	relation	source	detail
 齋	斎	shinjitai	cjkvi-variants	斎󠄀→齋󠄀 jp-old-style
 齋	斎	shinjitai	opencc	JPShinjitaiCharacters
 齋	斎	shinjitai	joyokanjihyo	
-齋	斎	shinjitai	chd	U+658E
+齋	斎	shinjitai	chd	
 齋	斎	reduction	mj-shrink-map	MJ030060: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 齋	齊	specialized-semantic	unihan	齋→齊 kSpecializedSemanticVariant<kFenn
 齋	𠆈	variant	cjkvi-variants	齋→𠆈 hydzd/variant

@@ -12970,7 +12970,7 @@ U+64BC	撼	CJK UNIFIED IDEOGRAPH-64BC		han	Lo	1.1	CJK Unified Ideographs			U+64B
 U+64BD	撽	CJK UNIFIED IDEOGRAPH-64BD		han	Lo	1.1	CJK Unified Ideographs			U+64BD	
 U+64BE	撾	CJK UNIFIED IDEOGRAPH-64BE		han	Lo	1.1	CJK Unified Ideographs			U+64BE	
 U+64BF	撿	CJK UNIFIED IDEOGRAPH-64BF		han	Lo	1.1	CJK Unified Ideographs			U+64BF	
-U+64C0	擀	CJK UNIFIED IDEOGRAPH-64C0		han	Lo	1.1	CJK Unified Ideographs			U+634D	
+U+64C0	擀	CJK UNIFIED IDEOGRAPH-64C0		han	Lo	1.1	CJK Unified Ideographs			U+64C0	
 U+64C1	擁	CJK UNIFIED IDEOGRAPH-64C1		han	Lo	1.1	CJK Unified Ideographs			U+64C1	
 U+64C2	擂	CJK UNIFIED IDEOGRAPH-64C2		han	Lo	1.1	CJK Unified Ideographs			U+64C2	
 U+64C3	擃	CJK UNIFIED IDEOGRAPH-64C3		han	Lo	1.1	CJK Unified Ideographs			U+64C3	
@@ -25096,7 +25096,7 @@ U+941A	鐚	CJK UNIFIED IDEOGRAPH-941A		han	Lo	1.1	CJK Unified Ideographs			U+930
 U+941B	鐛	CJK UNIFIED IDEOGRAPH-941B		han	Lo	1.1	CJK Unified Ideographs			U+941B	
 U+941C	鐜	CJK UNIFIED IDEOGRAPH-941C		han	Lo	1.1	CJK Unified Ideographs			U+9413	
 U+941D	鐝	CJK UNIFIED IDEOGRAPH-941D		han	Lo	1.1	CJK Unified Ideographs			U+941D	
-U+941E	鐞	CJK UNIFIED IDEOGRAPH-941E		han	Lo	1.1	CJK Unified Ideographs			U+941E	
+U+941E	鐞	CJK UNIFIED IDEOGRAPH-941E		han	Lo	1.1	CJK Unified Ideographs			U+8028	
 U+941F	鐟	CJK UNIFIED IDEOGRAPH-941F		han	Lo	1.1	CJK Unified Ideographs			U+941F	
 U+9420	鐠	CJK UNIFIED IDEOGRAPH-9420		han	Lo	1.1	CJK Unified Ideographs			U+9420	
 U+9421	鐡	CJK UNIFIED IDEOGRAPH-9421		han	Lo	1.1	CJK Unified Ideographs			U+9421	
@@ -25202,7 +25202,7 @@ U+9484	钄	CJK UNIFIED IDEOGRAPH-9484		han	Lo	1.1	CJK Unified Ideographs			U+948
 U+9485	钅	CJK UNIFIED IDEOGRAPH-9485		han	Lo	1.1	CJK Unified Ideographs			U+9485	
 U+9486	钆	CJK UNIFIED IDEOGRAPH-9486		han	Lo	1.1	CJK Unified Ideographs			U+91D3	
 U+9487	钇	CJK UNIFIED IDEOGRAPH-9487		han	Lo	1.1	CJK Unified Ideographs			U+91D4	
-U+9488	针	CJK UNIFIED IDEOGRAPH-9488		han	Lo	1.1	CJK Unified Ideographs			U+9488	
+U+9488	针	CJK UNIFIED IDEOGRAPH-9488		han	Lo	1.1	CJK Unified Ideographs			U+91DD	
 U+9489	钉	CJK UNIFIED IDEOGRAPH-9489		han	Lo	1.1	CJK Unified Ideographs			U+91D8	
 U+948A	钊	CJK UNIFIED IDEOGRAPH-948A		han	Lo	1.1	CJK Unified Ideographs			U+91D7	
 U+948B	钋	CJK UNIFIED IDEOGRAPH-948B		han	Lo	1.1	CJK Unified Ideographs			U+91D9	
@@ -62393,7 +62393,7 @@ U+23CE3	𣳣	CJK UNIFIED IDEOGRAPH-23CE3		han	Lo	3.1	CJK Unified Ideographs Exte
 U+23CE4	𣳤	CJK UNIFIED IDEOGRAPH-23CE4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23CC4	
 U+23CE5	𣳥	CJK UNIFIED IDEOGRAPH-23CE5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6E21	
 U+23CE6	𣳦	CJK UNIFIED IDEOGRAPH-23CE6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23CE6	
-U+23CE7	𣳧	CJK UNIFIED IDEOGRAPH-23CE7		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23CE7	
+U+23CE7	𣳧	CJK UNIFIED IDEOGRAPH-23CE7		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6D8E	
 U+23CE8	𣳨	CJK UNIFIED IDEOGRAPH-23CE8		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5806	
 U+23CE9	𣳩	CJK UNIFIED IDEOGRAPH-23CE9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23CE9	
 U+23CEA	𣳪	CJK UNIFIED IDEOGRAPH-23CEA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+3CCF	
@@ -62571,10 +62571,10 @@ U+23D95	𣶕	CJK UNIFIED IDEOGRAPH-23D95		han	Lo	3.1	CJK Unified Ideographs Exte
 U+23D96	𣶖	CJK UNIFIED IDEOGRAPH-23D96		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D96	
 U+23D97	𣶗	CJK UNIFIED IDEOGRAPH-23D97		han	Lo	3.1	CJK Unified Ideographs Extension B			U+98F2	
 U+23D98	𣶘	CJK UNIFIED IDEOGRAPH-23D98		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D98	
-U+23D99	𣶙	CJK UNIFIED IDEOGRAPH-23D99		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D99	
-U+23D9A	𣶚	CJK UNIFIED IDEOGRAPH-23D9A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D9A	
-U+23D9B	𣶛	CJK UNIFIED IDEOGRAPH-23D9B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D9B	
-U+23D9C	𣶜	CJK UNIFIED IDEOGRAPH-23D9C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D9C	
+U+23D99	𣶙	CJK UNIFIED IDEOGRAPH-23D99		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6D8E	
+U+23D9A	𣶚	CJK UNIFIED IDEOGRAPH-23D9A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6D8E	
+U+23D9B	𣶛	CJK UNIFIED IDEOGRAPH-23D9B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6D8E	
+U+23D9C	𣶜	CJK UNIFIED IDEOGRAPH-23D9C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6D8E	
 U+23D9D	𣶝	CJK UNIFIED IDEOGRAPH-23D9D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D9D	
 U+23D9E	𣶞	CJK UNIFIED IDEOGRAPH-23D9E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23D9E	
 U+23D9F	𣶟	CJK UNIFIED IDEOGRAPH-23D9F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6EC4	
@@ -65054,7 +65054,7 @@ U+24748	𤝈	CJK UNIFIED IDEOGRAPH-24748		han	Lo	3.1	CJK Unified Ideographs Exte
 U+24749	𤝉	CJK UNIFIED IDEOGRAPH-24749		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24749	
 U+2474A	𤝊	CJK UNIFIED IDEOGRAPH-2474A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+731D	
 U+2474B	𤝋	CJK UNIFIED IDEOGRAPH-2474B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2474B	
-U+2474C	𤝌	CJK UNIFIED IDEOGRAPH-2474C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2474C	
+U+2474C	𤝌	CJK UNIFIED IDEOGRAPH-2474C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+733F	
 U+2474D	𤝍	CJK UNIFIED IDEOGRAPH-2474D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2474D	
 U+2474E	𤝎	CJK UNIFIED IDEOGRAPH-2474E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2474E	
 U+2474F	𤝏	CJK UNIFIED IDEOGRAPH-2474F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2474F	
@@ -128195,8 +128195,8 @@ U+3E92E	𾤮	SMALL SEAL CHARACTER-3E92E		seal	Lo	18.0	Seal			U+98F2
 U+3E92F	𾤯	SMALL SEAL CHARACTER-3E92F		seal	Lo	18.0	Seal			U+6B60	
 U+3E930	𾤰	SMALL SEAL CHARACTER-3E930		seal	Lo	18.0	Seal			U+5437	
 U+3E931	𾤱	SMALL SEAL CHARACTER-3E931		seal	Lo	18.0	Seal			U+6D8E	
-U+3E932	𾤲	SMALL SEAL CHARACTER-3E932		seal	Lo	18.0	Seal			U+23D9A	
-U+3E933	𾤳	SMALL SEAL CHARACTER-3E933		seal	Lo	18.0	Seal			U+23D99	
+U+3E932	𾤲	SMALL SEAL CHARACTER-3E932		seal	Lo	18.0	Seal			U+6D8E	
+U+3E933	𾤳	SMALL SEAL CHARACTER-3E933		seal	Lo	18.0	Seal			U+6D8E	
 U+3E934	𾤴	SMALL SEAL CHARACTER-3E934		seal	Lo	18.0	Seal			U+7FA8	
 U+3E935	𾤵	SMALL SEAL CHARACTER-3E935		seal	Lo	18.0	Seal			U+20A57	
 U+3E936	𾤶	SMALL SEAL CHARACTER-3E936		seal	Lo	18.0	Seal			U+76D7	
