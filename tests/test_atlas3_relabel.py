@@ -339,3 +339,40 @@ def test_the_marks_published_under_another_category_are_filed_by_their_script(la
     db.execute("UPDATE crops SET category=(SELECT code FROM codes WHERE field='category' AND key='kanji') WHERE id=?", (ids(root)["ex:a1"],))
     db.commit()
     assert listed("again.sqlite").execute("SELECT count(*) FROM units").fetchone() == (0,)
+
+
+def refolded(root, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["relabel.py", "--refold", str(root / "refold.sqlite")])
+    importlib.import_module("relabel").main()
+    return sqlite3.connect(root / "refold.sqlite")
+
+
+def test_a_refold_writes_the_runs_of_a_kunojiten_again_and_moves_no_crop(marks, monkeypatch):
+    root, publish, remote = marks
+    db = refolded(root, monkeypatch)
+    assert sorted(db.execute("SELECT first, size, graphemes, text FROM unit_ngrams WHERE first LIKE 'ex:k%'")) == [
+        ("ex:k0", 2, "か〱", "か〳"), ("ex:k0", 3, "か〱く", "か〳く"), ("ex:k1", 2, "〱く", "〳く")]
+    assert db.execute("SELECT id FROM runless").fetchall() == [("ex:k2",)]
+    assert dict(db.execute("SELECT id, character FROM units WHERE id IN ('ex:k1', 'ex:k2')")) == {"ex:k1": "〳", "ex:k2": "〵"}
+    run(publish, monkeypatch, root / "refold.sqlite")
+    known = ids(root)
+    keys = {r["graphemes"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM run_stats")}
+    assert {"か〱", "か〱く", "〱く"} <= keys and not any(set(k) & set("〳〴〵") for k in keys)
+    assert remote.query("glyph-atlas-v3-runs", f"SELECT count(*) AS n FROM runs WHERE first={known['ex:k2']}") == [{"n": 0}]
+    assert grapheme(remote, known["ex:k1"]) == "〳" and grapheme(remote, known["ex:k2"]) == "〵"
+
+
+def test_halves_whose_boxes_stand_out_of_order_are_one_mark(marks, monkeypatch):
+    root, _, _ = marks
+    known = ids(root)
+    upper, lower = known["ex:k1"], known["ex:k2"]
+    # The line's boxes run か〵〳く: the lower half comes first.
+    runs = sqlite3.connect(root / "out" / "atlas-runs.sqlite")
+    for column in ("first", "second", "third"):
+        runs.execute(f"UPDATE runs SET {column}=CASE {column} WHEN ? THEN ? WHEN ? THEN ? ELSE {column} END", (upper, lower, lower, upper))
+    runs.execute("UPDATE runs SET graphemes=replace(replace(replace(graphemes, '〳', '#'), '〵', '〳'), '#', '〵')")
+    runs.commit()
+    db = refolded(root, monkeypatch)
+    assert sorted(db.execute("SELECT first, size, graphemes FROM unit_ngrams WHERE first LIKE 'ex:k%'")) == [
+        ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k2", 2, "〱く")]
+    assert db.execute("SELECT id FROM runless").fetchall() == [("ex:k1",)]

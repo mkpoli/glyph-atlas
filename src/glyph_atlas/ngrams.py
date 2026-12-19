@@ -315,7 +315,8 @@ def _unheld_before(box: Place, found: list[Glyph], held: set[int]) -> int:
 @cache
 def fold(character: str) -> str:
     """A character as a run's `graphemes` spell it: its family head's character, when the character
-    layer holds both, else the character itself."""
+    layer holds both, else the character itself. A half of a くの字点 is the whole mark (`refs.fold_kunoji`)."""
+    character = refs.fold_kunoji(character)
     row = refs.character(" ".join(refs.to_code_points(character)))
     if row is None:
         return character
