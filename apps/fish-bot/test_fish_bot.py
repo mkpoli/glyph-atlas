@@ -10120,6 +10120,16 @@ def test_submit_roadmap_iiif_forwards_freeform_edition_and_note(tmp_path, monkey
         "url": "https://dl.ndl.go.jp/api/iiif/2574204/manifest.json",
         "edition": "写本 #2915",
     })
+    lookup.run("submit_roadmap_iiif", {
+        "url": "https://dl.ndl.go.jp/api/iiif/2574205/manifest.json",
+        "edition": "写本（7冊）",
+        "note": "注" * 1000,
+        "extra_urls": ["https://dl.ndl.go.jp/api/iiif/2574206/manifest.json"],
+    })
+    assert len(writes[-1]["note"]) <= 1000
+    assert writes[-1]["note"].endswith(
+        "Additional volumes (2 total): https://dl.ndl.go.jp/api/iiif/2574206/manifest.json"
+    )
 
 
 def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, monkeypatch):

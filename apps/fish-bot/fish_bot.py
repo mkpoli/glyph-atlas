@@ -10592,7 +10592,12 @@ class Lookup:
         combined_note = note.strip()
         if extra:
             vol_line = f"Additional volumes ({len(extra) + 1} total): {', '.join(extra)}"
-            combined_note = (f"{combined_note}\n{vol_line}" if combined_note else vol_line)[:1000]
+            if combined_note:
+                room = max(0, 1000 - len(vol_line) - 1)
+                combined_note = f"{combined_note[:room].rstrip()}\n{vol_line}"
+            else:
+                combined_note = vol_line
+            combined_note = combined_note[:1000]
         if combined_note:
             payload["note"] = combined_note
         s_status, created = _roadmap_post(self.roadmap_endpoint, "/api/roadmap/submissions",
