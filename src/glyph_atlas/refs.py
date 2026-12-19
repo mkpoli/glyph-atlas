@@ -163,6 +163,9 @@ def from_code_points(code_points: Iterable[str]) -> str:
 
 #: The halves of the vertical くの字点 (〳〵, voiced 〴〵), each written as the whole mark.
 KUNOJI_HALVES = {"〳": "〱", "〴": "〲", "〵": "〱"}
+#: Every iteration mark (踊り字), the halves of a くの字点 with them: the `odoriji` category, as the Worker's
+#: `odoriji.ts` lists them.
+ITERATION_MARKS = frozenset("ゝゞヽヾ々〻〃\U00016FE3〱〲〳〴〵\U00016FE0\U00016FE1")
 
 
 def fold_kunoji(text: str) -> str:

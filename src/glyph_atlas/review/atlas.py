@@ -209,6 +209,9 @@ def character_group(unit: Unit) -> str:
         return "kanji"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
+    # An iteration mark (踊り字) is of its own group, whichever script Unicode gives it.
+    if char in refs.ITERATION_MARKS:
+        return "odoriji"
     name = unicodedata.name(char, "") if char else ""
     if name.startswith(("HIRAGANA", "KATAKANA", "HENTAIGANA")):
         return "kana"
@@ -1055,7 +1058,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def catalogue(
         character: str | None = None,
         q: str | None = None,
-        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "not:seal"] = "all",
+        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "odoriji", "not:seal"] = "all",
         state: Literal["all", "pending", "seen", "checked", "flagged", "hard", "skipped", "attention"] = "all",
         reviewer: str | None = Query(default=None, max_length=128),
         purpose: Literal["browse", "review"] = "browse",
@@ -1178,7 +1181,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         generation = (file_stamp(store.path), file_stamp(Path(str(store.path) + "-wal")),
                       file_stamp(production_metadata.OVERRIDES))
         units, all_states, *_ = catalogue_snapshot(generation)
-        order = ("all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "other")
+        order = ("all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "odoriji", "other")
         empty_scope = lambda: {"total": 0, "pending": 0, "seen": 0, "checked": 0, "flagged": 0, "hard": 0, "withheld": 0}
         buckets = {name: empty_scope() for name in order}
         for u, _ in units:
