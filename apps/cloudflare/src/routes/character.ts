@@ -15,7 +15,7 @@ import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publication
 import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
-import { idsCharacter, isExtJ, isHan, isSeal } from '../category';
+import { categoryOf, idsCharacter, isExtJ, isGugyeol, isHan, isSeal } from '../category';
 import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, type Day, type Format } from '../citation';
 import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
@@ -80,21 +80,51 @@ export function extJCard(value: string) {
   return { data, detail };
 }
 
-/** The card of a character Unicode lacks, written as an ideographic description sequence: it has no
- * entry in the character table and is its own grapheme, in the shape the table's cards have. */
-export function describedCard(value: string) {
+/** The card of a character the reference table lacks, held as its own grapheme: in the shape the
+ *  table's cards have. */
+function ownGraphemeCard(value: string, script: string, kind: string) {
   const code_point = cp(value), url = '/layers/characters/' + code_point;
-  const self = { code_point, char: value, name: null, script: 'han' };
+  const self = { code_point, char: value, name: null, script };
   const grapheme = { ...self, label: value, members: [{ code_point, char: value }], character_count: 1, relation: 'self',
     evidence: [], url: '/layers/graphemes/' + code_point, is_self: true, occurrence_count: 0 };
   const data = { ...self, age: null, block: null, readings: [], reading: null, jibo: [], ligature: null, occurrence_count: 0,
-    url, grapheme, default_scope: 'character', kind: 'han',
+    url, grapheme, default_scope: 'character', kind,
     candidates: { status: 'ok', known: false, glyphs: 0, lines: 0, pages: 0, total: 0, sources: [],
       counts_kind: 'source_transcription_classes', requires_family_scope: false, source_glyphs: 0, family_glyphs: 0, imported: 0 } };
   const detail = { ...data, alias: null, category: null, confusables: [], characters: [data], derived: [], expansions: [],
     visual_analysis: { status: 'not_analyzed', family: code_point, model_revision: null, sample_count: 0, assigned_count: 0,
       unassigned_count: 0, groups: [] } };
   return { data, detail };
+}
+
+/** The card of a character Unicode lacks, written as an ideographic description sequence: it has no
+ * entry in the character table and is its own grapheme, in the shape the table's cards have. */
+export function describedCard(value: string) {
+  return ownGraphemeCard(value, 'han', 'han');
+}
+
+/** The script a character the reference table lacks is drawn as: its own code point's script, the
+ *  marks and symbols of the kana blocks answering `symbol`, as the table labels them. */
+function literalScript(value: string): string {
+  const first = [...value][0] ?? '';
+  if (isHan(first)) return 'han';
+  if (isGugyeol(first)) return 'gugyeol';
+  if (isSeal(first)) return 'seal';
+  if (/\p{Script=Hiragana}/u.test(first)) return 'hiragana';
+  if (/\p{Script=Katakana}/u.test(first)) return 'katakana';
+  if (/\p{Script=Hangul}/u.test(first)) return 'hangul';
+  if (/\p{Script=Tangut}/u.test(first)) return 'tangut';
+  if (/\p{Script=Latin}/u.test(first)) return 'latin';
+  if (/[\p{Symbol}\p{Punctuation}]/u.test(first)) return 'symbol';
+  return 'unknown';
+}
+
+/** The card of a character the reference table lacks but the catalogue holds as a grapheme of its
+ *  own — ？, ?, a punctuation mark or a symbol: it is its own grapheme, in the shape the table's
+ *  cards have. */
+export function literalCard(value: string) {
+  const category = categoryOf(value), script = literalScript(value);
+  return ownGraphemeCard(value, script, category === 'kanji' ? 'han' : category === 'other' ? script : category);
 }
 
 /** A grapheme with its drawn forms (docs/decisions/0014-drawn-forms.md) after its characters and before
@@ -189,6 +219,10 @@ export async function characterCard(env: Env, value: string, tools: CharacterToo
   const drawn = drawnForm(text), head = drawn ? await characterObject(env, cp(drawn.for), ctx) : null;
   if (head) return drawnCard(text, head, await row());
   if (tools.jamoSyllable(text)) return ownCard(text, jamoCard(text), await row());
+  // A grapheme the reference table lacks — a source's ？, punctuation or a symbol — has its own card
+  // while the catalogue holds it, so its crops have a page and a gallery.
+  const id = await row();
+  if (id !== null) return ownCard(text, literalCard(text), id);
   throw new Problem(404, 'Character not found.');
 }
 const gid = (card: Card, char: string): number | null => card.object && Object.hasOwn(card.object.ids, char) ? card.object.ids[char] : null;

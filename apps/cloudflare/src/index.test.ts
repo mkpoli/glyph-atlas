@@ -2,7 +2,7 @@ import { categoryOf } from './category';
 import { describe, it, expect } from 'bun:test';
 import { canonical, literal, hira, single, jamoSyllable, wroteLately, markWriter } from './index';
 import { unified, writtenCharacter } from './input';
-import { describedCard, extJCard, jamoCard, substitutionKey } from './routes/character';
+import { describedCard, extJCard, jamoCard, literalCard, substitutionKey } from './routes/character';
 import { dealable, validBatch, validRound } from './routes/review';
 import { ROUND_MAX } from './rounds';
 import { held } from './held';
@@ -184,6 +184,14 @@ describe('a character Unicode lacks, written as an ideographic description seque
     expect(data.grapheme.members).toEqual([{ code_point: 'U+2FF0 U+4EBB U+80C3', char: '⿰亻胃' }]);
     expect(detail.characters).toEqual([data]);
     expect(detail.visual_analysis.family).toBe('U+2FF0 U+4EBB U+80C3');
+  });
+  it('gives a grapheme the reference table lacks, like ？, a card of its own', () => {
+    const { data, detail } = literalCard('？');
+    expect([data.code_point, data.char, data.script, data.kind]).toEqual(['U+FF1F', '？', 'symbol', 'symbol']);
+    expect(data.grapheme).toMatchObject({ code_point: 'U+FF1F', char: '？', label: '？',
+      members: [{ code_point: 'U+FF1F', char: '？' }], character_count: 1, relation: 'self', is_self: true });
+    expect(detail.characters).toEqual([data]);
+    expect(detail.visual_analysis.family).toBe('U+FF1F');
   });
   it('synthesizes a CJK Extension J card', () => {
     const { data, detail } = extJCard('𲴳');

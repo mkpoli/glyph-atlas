@@ -275,6 +275,24 @@ describe('a character page', () => {
     expect((await get('/layers/characters/' + encodeURIComponent('⿰木木'))).body.irg).toBeUndefined();
   });
 
+  it('gives a grapheme the reference table lacks, like ？, its own card and gallery', async () => {
+    expect((await get('/layers/characters/U+FF1F')).status).toBe(404);
+    db.exec(`INSERT INTO graphemes(id,text,head) VALUES(620,'？',NULL);
+      INSERT INTO tally(gen,kind,char,family,book,production,state,style,quiz,decade,n) VALUES
+        (5,0,620,-1,1,-1,1,4,1,1700,3),(5,1,620,-1,1,-1,1,4,1,1700,2)`);
+    try {
+      edge.clear();
+      const { status, body } = await get('/layers/characters/U+FF1F');
+      expect(status).toBe(200);
+      expect([body.char, body.script, body.kind, body.grapheme.code_point]).toEqual(['？', 'symbol', 'symbol', 'U+FF1F']);
+      expect([body.grapheme.count, body.grapheme.corpus_count]).toEqual([3, 2]);
+      const own = await get('/layers/occurrences?code_point=U%2BFF1F&expand=grapheme');
+      expect([own.status, own.body.total]).toEqual([200, 3]);
+      const glyphs = await get('/layers/candidates?code_point=U%2BFF1F&scope=grapheme');
+      expect([glyphs.status, glyphs.body.glyphs]).toEqual([200, 2]);
+    } finally { db.exec('DELETE FROM graphemes WHERE id=620; DELETE FROM tally WHERE char=620') }
+  });
+
   it('lists the described forms and figures the family\'s crops are claimed to have, counted by them', async () => {
     const forms: Record<string, [string, string, string]> = {};
     const named = (digit: string, scheme: string, value: string) => {
