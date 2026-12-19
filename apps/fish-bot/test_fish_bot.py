@@ -4912,6 +4912,15 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     mod_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
     assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 5 Helium"}
 
+    # A turn answered by DeepSeek while Gemini is down names DeepSeek.
+    assert fish_bot._agent_model_name("deepseek-flash") == "DeepSeek Flash"
+    lookup.model_label = fish_bot._agent_model_name("deepseek-flash")
+    assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": False})
+    ds_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
+    assert ds_args["agent"] == {"harness": "大肥魚", "model": "DeepSeek Flash"}
+    assert compendium.agent["model"] == "Gemini 5 Helium"
+    lookup.model_label = ""
+
     # Read-only tools without an agent property are left untouched.
     assert "result" in lookup.run("rare_get_record", {"record": "9"})
     get_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
@@ -11646,3 +11655,14 @@ def test_a_tool_that_breaks_does_not_end_the_turn(tmp_path, monkeypatch):
     monkeypatch.setattr(lookup, "_run", broken)
     answer = lookup.run("read_page", {"url": "https://example.org/"})
     assert answer == {"error": "read_page failed (EOFError); answer without it"}
+
+
+def test_each_model_names_itself_on_the_lookup_for_its_turn(tmp_path):
+    class Says(fish_bot.DeepSeek):
+        def _post(self, body, *, timeout=None, kind="chat"):
+            return {"choices": [{"message": {"role": "assistant",
+                                             "content": '{"say": "好", "react": null, "sticker": null, "issue": false}'}}]}
+
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "label.sqlite3"), owner="mkpoli")
+    Says("key").act("中文", "", [message_row("魚")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
+    assert lookup.model_label == "DeepSeek Flash"

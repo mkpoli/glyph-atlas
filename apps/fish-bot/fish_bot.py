@@ -5546,6 +5546,9 @@ class DeepSeek(Model):
             gemini_depleted: bool = False) -> Act:
         """Fallback chat turn using DeepSeek when Gemini is unavailable, with all free non-Gemini tools."""
         stickers = tuple(stickers)
+        if lookup is not None:
+            # 珍字集覽 writes name the model that answers this turn.
+            lookup.model_label = _clean_agent_label(_agent_model_name(self.model))
         images = list(images)
         replied_thread = tuple(replied_thread)
         user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
@@ -5911,6 +5914,9 @@ class Gemini(Model):
         """One chat turn in 大肥魚's voice. With tools, the model may look things up for a few rounds
         and about a minute before it answers; `on_step` runs before each lookup."""
         stickers = tuple(stickers)
+        if lookup is not None:
+            # 珍字集覽 writes name the model that answers this turn.
+            lookup.model_label = _clean_agent_label(_agent_model_name(self.model))
         images = list(images)
         replied_thread = tuple(replied_thread)
         user = format_chat(room_name, room_topic, events, names, task=task, trigger=trigger,
@@ -6835,6 +6841,9 @@ def _clean_agent_label(text: str, limit: int = 80) -> str:
     return "".join(out).strip()
 
 
+MODEL_NAME_CASE = {"Deepseek": "DeepSeek", "Gpt": "GPT", "Glm": "GLM"}
+
+
 def _agent_model_name(model: str) -> str:
     """Turn a lowercase hyphenated model id such as 'gemini-4-hydrogen' into 'Gemini 4 Hydrogen'."""
     slug = " ".join(model.split()).strip()
@@ -6843,7 +6852,8 @@ def _agent_model_name(model: str) -> str:
     if not slug:
         return ""
     if re.fullmatch(r"[a-z0-9][a-z0-9.-]*", slug):
-        return " ".join(part[0].upper() + part[1:] if part[0].isalpha() else part for part in slug.split("-") if part)
+        words = (part[0].upper() + part[1:] if part[0].isalpha() else part for part in slug.split("-") if part)
+        return " ".join(MODEL_NAME_CASE.get(word, word) for word in words)
     return slug
 
 
@@ -9265,6 +9275,7 @@ class Lookup:
         self.bookget_issues_created: list[int] = []
         self.compendium_writes_succeeded: set[str] = set()
         self.compendium_seen_codes: set[str] = set()
+        self.model_label = ""
         self.reply_image_mxc: str = ""
         self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
@@ -9713,7 +9724,10 @@ class Lookup:
             dedupe_args = {key: value for key, value in args.items() if key != "agent"}
             key = hashlib.sha256(f"{name} {json.dumps(dedupe_args, ensure_ascii=False, sort_keys=True)}".encode()).hexdigest()
             if self.compendium.agent and self.compendium.takes_agent(name):
-                args = {**args, "agent": dict(self.compendium.agent)}
+                agent = dict(self.compendium.agent)
+                if self.model_label:
+                    agent["model"] = self.model_label
+                args = {**args, "agent": agent}
             written = json.dumps(args, ensure_ascii=False, sort_keys=True)
             if name in COMPENDIUM_DEDUPE_TOOLS:
                 done = self.store.compendium_done(key, now_ms() - COMPENDIUM_REPEAT_HOURS * 3_600_000)
