@@ -64,10 +64,6 @@ GUGYEOL = ((0xF67E, 0xF77C),)
 TANGUT = ((0x16FE0, 0x16FE0), (0x17000, 0x18AFF), (0x18D00, 0x18D20), (0x18D80, 0x18DF2))
 # Small seal is the Seal block of Unicode 18.0, one range.
 SEAL = ((0x3D000, 0x3FC3F),)
-# The iteration marks (踊り字) are a category of their own, each its own code point, before the script they are of.
-ODORIJI = tuple((ord(c), ord(c)) for c in sorted(refs.ITERATION_MARKS))
-
-
 # A published corpus row, in the order `corpus_upsert` takes it.
 CORPUS_COLUMNS = ("id", "character", "family", "visual_group", "shuffle", "object", "offset", "size", "production",
                   "style", "document")
@@ -140,8 +136,8 @@ def category_of(label: str | None) -> str:
     # A drawn form is of the category of the grapheme it writes.
     if label and (drawn := drawn_forms.drawn(label)):
         return category_of(drawn.written_for)
-    if label and label[0] in refs.ITERATION_MARKS:
-        return "odoriji"
+    if label and (category := refs.ITERATION_MARK_CATEGORIES.get(label[0])):
+        return category
     if any(a <= point <= b for a, b in KANA):
         return "kana"
     if any(a <= point <= b for a, b in HAN):

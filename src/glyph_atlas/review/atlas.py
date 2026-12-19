@@ -199,8 +199,7 @@ def unread(unit: Unit) -> bool:
     return not transcription(unit) and not written_identity(unit)
 
 
-def character_group(unit: Unit, marks: bool = True) -> str:
-    """The Explore group of a unit's character; with `marks` off, an iteration mark goes by its script."""
+def character_group(unit: Unit) -> str:
     shown = written_identity(unit) or transcription(unit)
     if not shown:
         return SCRIPT_GROUPS.get(unit.script, "other")
@@ -210,9 +209,9 @@ def character_group(unit: Unit, marks: bool = True) -> str:
         return "kanji"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
-    # An iteration mark (踊り字) is of its own group, whichever script Unicode gives it.
-    if marks and char in refs.ITERATION_MARKS:
-        return "odoriji"
+    # An iteration mark (踊り字) takes the group of its script.
+    if char in refs.ITERATION_MARK_CATEGORIES:
+        return refs.ITERATION_MARK_CATEGORIES[char]
     name = unicodedata.name(char, "") if char else ""
     if name.startswith(("HIRAGANA", "KATAKANA", "HENTAIGANA")):
         return "kana"
@@ -1059,7 +1058,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def catalogue(
         character: str | None = None,
         q: str | None = None,
-        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "odoriji", "not:seal"] = "all",
+        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "not:seal"] = "all",
         state: Literal["all", "pending", "seen", "checked", "flagged", "hard", "skipped", "attention"] = "all",
         reviewer: str | None = Query(default=None, max_length=128),
         purpose: Literal["browse", "review"] = "browse",
@@ -1182,7 +1181,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         generation = (file_stamp(store.path), file_stamp(Path(str(store.path) + "-wal")),
                       file_stamp(production_metadata.OVERRIDES))
         units, all_states, *_ = catalogue_snapshot(generation)
-        order = ("all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "odoriji", "other")
+        order = ("all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "other")
         empty_scope = lambda: {"total": 0, "pending": 0, "seen": 0, "checked": 0, "flagged": 0, "hard": 0, "withheld": 0}
         buckets = {name: empty_scope() for name in order}
         for u, _ in units:
@@ -1366,7 +1365,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         try:
             from .suggestions import infer, supports_script
             raw_script = unit.script.value if hasattr(unit.script, "value") else unit.script
-            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit, marks=False)
+            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit)
             if not supports_script(script):
                 return {"status": "unavailable", "candidates": [], "engines": [],
                         "revision": revision, "image_sha256": image_sha256}
