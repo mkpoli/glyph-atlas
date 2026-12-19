@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, workCharsQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -626,7 +626,7 @@ describe('the browse page', () => {
   });
 
   it('page through the crops character by character in code-point order, whatever the page size', async () => {
-    const { env } = await setup();
+    const { env, db } = await setup();
     const labels = async (path: string, limit: number) => {
       const { seen, body } = await every(env, path, limit);
       const all = (await get(env, `${path}&limit=96`)).items;
@@ -640,11 +640,21 @@ describe('the browse page', () => {
     expect((await labels('/atlas?order=code&seed=2', 3)).labels).toEqual(whole);
     expect(await labels('/atlas?order=code&group=kanji', 2)).toEqual({ labels: ['処', '所', '所', '所', '所', '所'], total: 6 });
     expect((await labels('/atlas?order=code&withheld=show', 4)).labels).toEqual([...whole.slice(0, 5), 'は', ...whole.slice(5, 7), 'ハ', ...whole.slice(7, 8), ...whole.slice(8, 13), '所', '𛂞']);
-    // The listing says it is in code-point order; a work with corpus glyphs, or a state, is still dealt from the seed.
+    // The listing says it is in code-point order; a state is still dealt from the seed.
     expect((await get(env, '/atlas?order=code&limit=2')).order).toBe('code');
-    for (const path of ['/atlas?order=code&document=codh:c&seed=5&limit=60', '/atlas?order=code&document=hk:b,codh:c&seed=5&limit=60',
-      '/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
+    for (const path of ['/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
       expect((await get(env, path)).order).toBeUndefined();
+    // A work with corpus glyphs lists them too, counted from its own index range, alone or with another work.
+    const byPoint = (x: string, y: string) => x.codePointAt(0)! - y.codePointAt(0)!;
+    for (const work of ['codh:c', 'hk:b,codh:c']) {
+      // The same crops as dealt from the seed, and the same total but for the crops with no character.
+      const seed = await get(env, `/atlas?seed=5&document=${work}&limit=60`), dealt = seed.items.filter((item: any) => item.label).map((item: any) => item.label);
+      const total = seed.total - seed.items.filter((item: any) => !item.label).length;
+      for (const limit of [1, 3, 60]) expect(await labels(`/atlas?order=code&document=${work}`, limit)).toEqual({ labels: [...dealt].sort(byPoint), total });
+      expect((await get(env, `/atlas?order=code&document=${work}&limit=60`)).order).toBe('code');
+    }
+    expect((await labels('/atlas?order=code&document=codh:c&style=formal', 2)).labels)
+      .toEqual((await get(env, '/atlas?seed=5&document=codh:c&style=formal&limit=60')).items.filter((item: any) => item.label).map((item: any) => item.label).sort(byPoint));
     // A work, or a few, lists its own crops in the order, those of each character from every work together.
     const inWork = (await get(env, '/atlas?seed=5&document=hk:b&limit=60')).items.map((item: any) => item.label).sort();
     for (const limit of [1, 2, 60]) {
@@ -654,9 +664,16 @@ describe('the browse page', () => {
       expect(await labels('/atlas?order=code&document=hk:*', limit)).toEqual(await labels('/atlas?order=code', limit));
     }
     // A cursor of an order a work is no longer listed in says the order moved.
-    expect(await get(env, '/atlas?order=code&document=codh:c&limit=5&cursor=u.306f')).toMatchObject({ moved: true, items: [] });
-    expect(await get(env, '/atlas?order=code&document=codh:c&limit=5&cursor=r0000abcd.306f.1.' + publicId(1))).toMatchObject({ moved: true });
+    expect(await get(env, '/atlas?order=code&state=pending&limit=5&cursor=u.306f')).toMatchObject({ moved: true, items: [] });
+    expect(await get(env, '/atlas?order=code&state=pending&limit=5&cursor=r0000abcd.306f.1.' + publicId(1))).toMatchObject({ moved: true });
     expect((await labels('/atlas?order=most&document=hk:b', 2)).labels).toEqual((await labels('/atlas?order=most&document=hk:b', 60)).labels);
+    // Ranked by a work's own counts, a cursor says the order moved once a relabel changes them.
+    const ranked = await get(env, '/atlas?order=most&document=codh:c&limit=1');
+    expect(ranked.order).toBe('most');
+    expect(await get(env, `/atlas?order=most&document=codh:c&limit=1&cursor=${ranked.next}`)).not.toHaveProperty('moved');
+    // Corpus C's four crops of one character become crops of a character it had one of.
+    db.run('UPDATE crops SET char=(SELECT max(char) FROM crops WHERE book=3 AND kind=1) WHERE book=3 AND kind=1 AND char=(SELECT min(char) FROM crops WHERE book=3 AND kind=1)');
+    expect(await get(env, `/atlas?order=most&document=codh:c&limit=1&cursor=${ranked.next}`)).toMatchObject({ moved: true, items: [] });
     expect((await labels('/atlas?order=code&document=hk:b&group=kanji', 2)).labels.every((label: string) => /\p{Script=Han}/u.test(label))).toBe(true);
     await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
   });
@@ -1327,7 +1344,7 @@ describe('a listing ends where the index does', () => {
     expect((await codePage(env, lost, browse, [], [1], codeCursorOf(middle.next), 60, new Set())).ids).toEqual(whole.slice(5));
   });
 
-  it('count a character by its cells and the signed reviews since, and work the order out again for a writer', () => {
+  it('count a character by its cells and the signed reviews since, and work the order out again for a writer', async () => {
     const cell = (char: number, n: number, state = 0) => ({ char, book: 1, production: 1, category: 2, style: null, state, quiz: 1, n });
     const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
     const chars = new Map([[1, { text: '所' }], [2, { text: '処' }], [3, { text: '𠀀' }]]);
@@ -1341,8 +1358,18 @@ describe('a listing ends where the index does', () => {
     expect(ranked.map(({ text, n, head, total }) => [text, n, head, total])).toEqual([['𠀀', 2, '𠀀', 2], ['所', 4, '所', 4]]);
     let worked = 0;
     const work = () => (worked++, order);
-    for (const lag of ['60', '60', '0', '0']) codeOrderKept({ CATALOGUE_LAG: lag } as unknown as Env, 'kx', work, 1e12);
+    for (const lag of ['60', '60', '0', '0']) await codeOrderKept({ CATALOGUE_LAG: lag } as unknown as Env, 'kx', work, 1e12);
     expect(worked).toBe(3);
+  });
+
+  it('count a work\'s characters from its own index range', async () => {
+    const { db } = await setup();
+    for (const style of [null, 'cursive'] as const) {
+      const sql = workCharsQuery({ chars: null, book: 3, category: null, style, state: null, withheld: false, productions: null, named: false }, 3);
+      const plan = (db.query(`EXPLAIN QUERY PLAN ${sql.sql}`).all(...sql.values) as { detail: string }[]).map(row => row.detail).join(' ');
+      expect(plan).toContain('USING COVERING INDEX crop_book_style (book=?');
+      expect(plan).not.toMatch(/SCAN crops(?! USING)/);
+    }
   });
 
   it('read the characters of a style together within that style', async () => {
