@@ -279,6 +279,7 @@ def test_ancientdoc_categories_are_wired() -> None:
     sources = sorted(Path("data/sources").glob("ancientdoc-*.yaml"))
     assert len(sources) == 14
     known = {entry["name"] for entry in KNOWN}
+    genres = {entry["id"] for entry in yaml.safe_load(Path("data/vocab/genre.yaml").read_text(encoding="utf-8"))}
     short_ids: list[str] = []
     for path in sources:
         source = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -291,6 +292,8 @@ def test_ancientdoc_categories_are_wired() -> None:
         assert UNIT_ID_PREFIXES[source["prefix"] + ":"] == source_id
         assert source["category"]
         assert source["works"]
+        for genre in source.get("genre") or []:
+            assert genre in genres
         for work in source["works"].values():
             assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", work["short_id"])
             short_ids.append(work["short_id"])
