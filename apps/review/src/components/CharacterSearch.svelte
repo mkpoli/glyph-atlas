@@ -53,7 +53,7 @@
     onimage = null,
     // A box that takes characters as typed (what a joined crop reads): Enter submits them to `onsubmit` at
     // once, and the rows wait for the arrows. Latin letters are a reading to search by: Enter on them takes
-    // the first row, once the search answers. Backspace in the empty box goes to `onerase`.
+    // the first row, once the search answers, and never the letters. Backspace in the empty box goes to `onerase`.
     runs = false,
     onerase = null,
     lead = null,
@@ -161,7 +161,8 @@
         const result = await suggest(text, limit, searchSignal())
         if (closed || current !== generation) return
         answer = result; items = result?.items ?? []; active = visibleItems.length && !isRun(text) ? 0 : -1
-        if (entered) { entered = false; loading = false; enter() }
+        // A reading the reader pressed Enter on takes its first row; a reading with none is not text to keep.
+        if (entered) { entered = false; loading = false; if (open && active >= 0) choose() }
       } catch {
         if (!closed && current === generation) { failed = true; items = [] }
       } finally {
@@ -251,20 +252,22 @@
     }
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const row = open && active >= 0 && (carded ? items[active] : visibleItems[active])
-      if (!row && isRun(value) && onsubmit) { event.preventDefault(); clearTimeout(timer); pending?.abort(); generation += 1; loading = false; onsubmit(value); return }
-      if (loading) { if (runs) { event.preventDefault(); entered = true }; return }
-      if (enter()) event.preventDefault()
+      if (runs) {
+        event.preventDefault()
+        if (row) choose()
+        else if (isRun(value)) { const typed = value; reset(); onsubmit?.(typed) }
+        else if (loading) entered = true
+        return
+      }
+      if (loading) return
+      if (row) { event.preventDefault(); choose() }
+      else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
     }
-    if (event.key === 'Escape') { if (open) { event.preventDefault(); open = false } }
+    if (event.key === 'Escape') { entered = false; if (open) { event.preventDefault(); open = false } }
     if (event.key === 'Backspace' && token && !value) { event.preventDefault(); ontokenclear() }
-    else if (event.key === 'Backspace' && onerase && !value) { event.preventDefault(); onerase() }
-  }
-  /** Enter on what the box holds: the highlighted row, or else the text to `onsubmit`. */
-  function enter() {
-    if (open && active >= 0 && (carded ? items[active] : visibleItems[active])) { choose(); return true }
-    if (onsubmit) { onsubmit(value); return true }
-    return false
+    // A held Backspace that empties the box stops there; it does not go on into the run.
+    else if (event.key === 'Backspace' && onerase && !value) { event.preventDefault(); if (!event.repeat) onerase() }
   }
 
   const browsing = $derived(open && Boolean(browse) && !value.trim())
@@ -295,7 +298,7 @@
   function blurred() {
     // A tap on a row has to land before the list closes, so the close waits one turn. Focus moving
     // into the list (a Tab into the browse panel) keeps it open.
-    setTimeout(() => { if (!root?.contains(document.activeElement)) open = false }, 120)
+    setTimeout(() => { if (!root?.contains(document.activeElement)) { open = false; entered = false } }, 120)
   }
 
   // Keep the highlighted row visible when the arrow keys walk past the bottom of the list.

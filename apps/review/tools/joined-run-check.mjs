@@ -49,6 +49,8 @@ try {
   await browser.key('Enter')
   await browser.waitFor(`${pickedText} === '卅三'`, 3000)
   assert(await browser.evaluate(`document.querySelector('${box}').value`) === '', 'the box keeps the run it took')
+  await Bun.sleep(600)
+  assert(!await browser.evaluate(`!!document.querySelector('dialog[open] .suggestion-pick .candidate-list')`), 'the rows stay open under the emptied box')
   console.log('PASS Enter takes a typed run before the search answers')
 
   // A character typed after the run is added to it.
@@ -70,6 +72,13 @@ try {
   await browser.key('Enter')
   await browser.waitFor(`${pickedText} === '三'`, 5000)
   console.log('PASS Enter takes one typed character before the search answers')
+
+  // Latin letters are a reading: Enter on one that finds nothing keeps the run as it was.
+  await browser.send('Input.insertText', { text: 'qxq' })
+  await browser.key('Enter')
+  await Bun.sleep(1500)
+  assert(await browser.evaluate(pickedText) === '三', 'Enter on a reading put its letters into the run')
+  console.log('PASS Enter on a reading never adds its letters')
 
   assert(!errors.length, `page errors: ${errors.join('; ')}`)
 } finally {
