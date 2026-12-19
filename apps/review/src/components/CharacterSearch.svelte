@@ -24,7 +24,8 @@
   import { searchTags } from '../lib/irgCandidates.js'
   import { t } from '../lib/i18n.svelte.js'
   import { dedupeGraphemeItems } from '../lib/identity.js'
-  import { compatibility } from '$worker/representation.ts'
+  import { compatibility, isSequence } from '$worker/representation.ts'
+  import { idsCharacter } from '$worker/category.ts'
 
   let {
     value = $bindable(''),
@@ -57,6 +58,9 @@
     runs = false,
     onerase = null,
     lead = null,
+    // A box that can file under a grapheme nobody has made yet gives `oncreate`: the list then ends in a
+    // button that makes the typed character or description one, where no row is it already.
+    oncreate = null,
   } = $props()
 
   const listId = `candidates-${Math.random().toString(36).slice(2, 9)}`
@@ -123,6 +127,14 @@
     return [row, ...forms.map(form => ({ ...form, form_row: true }))]
   })
   const visibleItems = $derived(graphemes ? graphemeRows(items) : items)
+  const typedText = $derived(value.trim())
+  const pointsOf = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+  const graphemeText = text => Boolean(text) && !/[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) && !/^\p{M}/u.test(text)
+    && (isSequence(text) ? idsCharacter(text) : [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1)
+  // Made already: a named or attested row whose grapheme is the text or holds it as a form. A description
+  // the service only composes (⿱山敢) has no name and no occurrence.
+  const creatable = $derived(Boolean(oncreate) && Boolean(answer) && !loading && graphemeText(typedText)
+    && !items.some(item => (item.name || item.occurrence_count > 0) && (item.char === typedText || item.grapheme?.char === typedText)))
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
@@ -523,6 +535,11 @@
         <p class="candidate-status">{t('search.narrowQuery')}</p>
       {/if}
       </div>
+      {#if creatable}
+        <button type="button" class="candidate-create" onclick={() => { const text = typedText; open = false; oncreate(text) }}>
+          <span aria-hidden="true">+</span> {t('grapheme.create')} <ReferenceGlyph char={typedText} code_point={pointsOf(typedText)} size="sm" />
+        </button>
+      {/if}
     </div>
   {/if}
 </div>
@@ -545,5 +562,10 @@
   .candidate-grapheme{margin:4px 6px;border:1px solid var(--line);border-radius:9px}
   .candidate-form-row{margin-inline-start:30px;border-inline-start:2px solid var(--line)}
   .candidate-form-row .candidate{min-height:40px;padding-block:6px}
+  .candidate-create{position:sticky;bottom:-4px;z-index:1;display:flex;align-items:center;gap:6px;width:calc(100% + 8px);margin:2px -4px -4px;
+    padding:10px 14px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--surface);
+    font-size:.85rem;color:var(--accent);cursor:pointer;text-align:start}
+  .candidate-create:hover{background:var(--accent-light)}
+  .candidate-create:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .candidate-grapheme-head{margin:0;padding:6px 10px 2px;font-size:12px;color:var(--muted)}
 </style>

@@ -970,6 +970,7 @@
   "forms.usage.label": "쓰인 字形",
   "forms.wrongCharacter": "文字 誤謬…",
   "grapheme.change": "字素 바꾸기",
+  "grapheme.create": "새 字素",
   "grapheme.disputed": "異見 있음",
   "grapheme.find": "다른 字素 찾기",
   "grapheme.readAs": "{char}, {grapheme}(으)로 읽음",

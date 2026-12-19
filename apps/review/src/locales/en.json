@@ -1006,6 +1006,7 @@
   "forms.usage.label": "Forms in use",
   "forms.wrongCharacter": "Wrong character…",
   "grapheme.change": "Change grapheme",
+  "grapheme.create": "New grapheme",
   "grapheme.disputed": "disputed",
   "grapheme.find": "Find another grapheme",
   "grapheme.readAs": "{char} read as {grapheme}",
