@@ -219,22 +219,16 @@ def tokens_of(line: Line, policy: str = "align-v1") -> list[Token]:
     parsed = koji.parse(line.text_raw)
     tokens: list[Token] = []
     columns: dict[int, int] = {}
-    upper = None
     for char in parsed.chars:
         if char.role in {"ruby", "ruby-left", "note", "okurigana", "kaeriten", "cancelled", "inserted"}:
-            continue
-        if char.text == "〵" and upper is not None and upper.end == char.start:
-            # 〳〵 and 〴〵 are the two halves of one くの字点, written 〱 and 〲.
-            upper.end = char.end
-            upper = None
             continue
         column = None
         for element in char.path:
             column = columns.get(element)
             if column is not None:
                 break
+        # Each half of a くの字点 (〳, 〴, 〵) is filed as the whole mark; a line cut before keeps one unit per character.
         token = _token_of(refs.fold_kunoji(char.text), char.start, char.end, char.role, column, policy)
-        upper = token if char.text in ("〳", "〴") else None
         if tokens and tokens[-1].kind is UnitKind.VOICING_MARK and tokens[-1].end == char.start:
             # A combining mark belongs to the character it follows.
             base = tokens[-1]

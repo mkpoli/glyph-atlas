@@ -580,3 +580,11 @@ describe('a grapheme claim files a crop’s runs', () => {
     expect(runPage(crops)).toBeNull();
   });
 });
+
+describe('a run typed with the halves of a くの字点', () => {
+  it('reads each half as the whole mark', async () => {
+    const { runCharacters } = await import('./runs');
+    expect(runCharacters('つれ〴〵')).toEqual(['つ', 'れ', '〲']);
+    expect(runCharacters('むら〳〵')).toEqual(['む', 'ら', '〱']);
+  });
+});
