@@ -225,6 +225,16 @@ into another candidate, `touching` for ambiguous components and `unclear` for
 insufficient ink. Faint or detached strokes can still be missed. An unflagged box
 still needs independent validation before publication.
 
+For ruled columns, pass `--trim-rules` to propose narrower boxes where a thin vertical
+line continues above and below the crop and a blank column separates it from the glyph.
+The `rule` flag in `review.jsonl` covers these trims and margins stopped by ruling
+lines. Check the original scan for faint strokes or vertical components before accepting a trim.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py predictions.jsonl cache/images work/ruled --trim-rules
+uv run python models/benchmark/dictionary.py references.jsonl work/ruled/predictions.jsonl
+```
+
 ### Visible ink in dictionary cuts
 
 Use the same traced pages for both baseline cutters and each candidate. Freeze the
