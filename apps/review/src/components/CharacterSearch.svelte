@@ -127,6 +127,24 @@
     return [row, ...forms.map(form => ({ ...form, form_row: true }))]
   })
   const visibleItems = $derived(graphemes ? graphemeRows(items) : items)
+  // Each grapheme row also shows the grapheme's other forms, each one a pick: every member but the head
+  // and the forms that have a row of their own. A long family shows its first few.
+  const STRIP = 12
+  const stripOf = (item, shown) => {
+    if (!graphemes || item.form_row || !item.grapheme?.members?.length) return { forms: [], more: 0 }
+    const rest = item.grapheme.members.filter(member => member?.char && !shown.has(member.char))
+    return { forms: rest.slice(0, STRIP), more: Math.max(0, rest.length - STRIP) }
+  }
+  // A form the list shows anywhere, as a head or a row (𭗐 filed under 嵌), is in no strip.
+  const strips = $derived.by(() => {
+    const shown = new Set(visibleItems.flatMap(item => [item.char, item.form_row ? null : item.grapheme?.char]).filter(Boolean))
+    return visibleItems.map(item => stripOf(item, shown))
+  })
+  // The grapheme row each row belongs to; a group's strip follows its last row.
+  const headOf = $derived(visibleItems.reduce((heads, item, index) => [...heads, item.form_row ? heads[index - 1] ?? index : index], []))
+  // Which of the highlighted row's forms the arrows stand on, or -1 for the row itself.
+  let formAt = $state(-1)
+  const stripPick = (index, at) => ({ ...strips[index].forms[at], form_row: true, grapheme: visibleItems[index].grapheme })
   const typedText = $derived(value.trim())
   const pointsOf = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
   // One character of at most four code points or a well-formed description, as the service files a new
@@ -186,7 +204,7 @@
       try {
         const result = await suggest(text, limit, searchSignal())
         if (closed || current !== generation) return
-        answer = result; items = result?.items ?? []; active = visibleItems.length && !isRun(text) ? 0 : -1
+        answer = result; items = result?.items ?? []; formAt = -1; active = visibleItems.length && !isRun(text) ? 0 : -1
         // A reading the reader pressed Enter on takes its first row; a reading with none is not text to keep.
         if (entered) { entered = false; loading = false; if (open && active >= 0) choose() }
       } catch {
@@ -244,9 +262,9 @@
   // Enter in the box opens the first candidate, with or without cards: トモ still opens 𪜈. Over cards it is the
   // first candidate a card shows, unless every candidate is folded away.
   const shownFirst = $derived(cards.length ? Math.max(0, items.findIndex(item => groupOf(item))) : 0)
-  function choose(index = carded ? shownFirst : active) {
+  function choose(index = carded ? shownFirst : active, at = -1) {
     if (loading || index < 0) return
-    const item = (carded ? items : visibleItems)[index]
+    const item = at >= 0 && strips[index]?.forms[at] ? stripPick(index, at) : (carded ? items : visibleItems)[index]
     if (!item) return
     const picked = graphemes && item.grapheme && !item.form_row ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
     value = picked.char
@@ -271,11 +289,18 @@
       buttons[event.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
       return
     }
+    // Right from the end of the text steps along the highlighted grapheme's forms, left steps back to the row.
+    const head = open && !carded && active >= 0 ? headOf[active] : -1, strip = head >= 0 ? strips[head] : null
+    if (event.key === 'ArrowRight' && strip?.forms.length && (formAt >= 0 || input?.selectionStart === value.length)) {
+      event.preventDefault(); active = head; formAt = Math.min(formAt + 1, strip.forms.length - 1); return
+    }
+    if (event.key === 'ArrowLeft' && strip && formAt >= 0) { event.preventDefault(); formAt -= 1; return }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       // The first arrow opens a closed list, and the page must not scroll while it does.
       event.preventDefault()
       if (!open) { open = true; if (visibleItems.length && active < 0) active = 0; return }
       if (!optionCount) return
+      formAt = -1
       active = (active + (event.key === 'ArrowDown' ? 1 : optionCount - 1) + (active < 0 && event.key === 'ArrowUp' ? 1 : 0)) % optionCount
       return
     }
@@ -283,14 +308,14 @@
       const row = open && active >= 0 && (carded ? items[active] : visibleItems[active])
       if (runs) {
         event.preventDefault()
-        if (row) choose()
+        if (row) choose(undefined, formAt)
         else if (isRun(value)) { const typed = value; reset(); onsubmit?.(typed) }
         else if (loading) entered = true
         return
       }
       if (loading) return
       if (creatable && open && active === visibleItems.length) { event.preventDefault(); create(); return }
-      if (row) { event.preventDefault(); choose() }
+      if (row) { event.preventDefault(); choose(undefined, formAt) }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
     }
@@ -418,7 +443,7 @@
   <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
           bind:this={options[index]}
           aria-selected={index === active} class:active={index === active}
-          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
           title={[item.name, item.reason].filter(Boolean).join(' · ')}>
     <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="lg" />
     <span class="candidate-body">
@@ -441,7 +466,7 @@
   <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
           bind:this={options[index]}
           aria-selected={index === active} class:active={index === active}
-          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
           title={[item.grapheme?.name ?? item.name, item.reason].filter(Boolean).join(' · ')}>
     <ReferenceGlyph char={head} code_point={headCode} script={headScript} size="lg" />
     <span class="candidate-body">
@@ -459,7 +484,7 @@
   <div class="candidate-row candidate-form-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
           bind:this={options[index]}
           aria-selected={index === active} class:active={index === active}
-          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
           title={[item.name, item.reason].filter(Boolean).join(' · ')}>
     <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="md" />
     <span class="candidate-body">
@@ -473,6 +498,22 @@
   </button></div>
 {/snippet}
 
+{#snippet formStrip(index)}
+  {#if strips[index]?.forms.length}
+    <div class="candidate-forms" role="group" aria-label={t('explore.grapheme.forms', { count: visibleItems[index].grapheme.character_count })}>
+      {#each strips[index].forms as form, at (form.code_point)}
+        <button type="button" class="candidate-form" id={`${listId}-${index}-${at}`} role="option" tabindex="-1"
+                aria-selected={index === active && at === formAt} class:active={index === active && at === formAt}
+                title={`${form.char} ${form.code_point}`} aria-label={`${form.char} ${form.code_point}`}
+                onpointerenter={() => { active = index; formAt = at }} onclick={() => choose(index, at)}>
+          <ReferenceGlyph char={form.char} code_point={form.code_point} size="md" />
+        </button>
+      {/each}
+      {#if strips[index].more}<span class="candidate-forms-more">+{strips[index].more}</span>{/if}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet unheldCards()}
   {#each unheld as group (group.key)}<div class="search-card"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>{/each}
 {/snippet}
@@ -484,7 +525,7 @@
     <input bind:this={input} aria-label={label} bind:value placeholder={placeholder}
            autocomplete="off" spellcheck="false" role="combobox" aria-expanded={open}
            aria-controls={listId} aria-autocomplete="list" aria-busy={loading}
-           aria-activedescendant={open && !carded && active >= 0 ? `${listId}-${active}` : undefined}
+           aria-activedescendant={open && !carded && active >= 0 ? `${listId}-${active}${formAt >= 0 ? `-${formAt}` : ''}` : undefined}
            oncompositionstart={() => { composing = true; reset() }}
            oncompositionend={e => { composing = false; typed(e.currentTarget.value) }}
            oninput={e => { if (!composing && !e.isComposing) typed(e.currentTarget.value) }}
@@ -521,6 +562,7 @@
       {:else if graphemes}
         {#each visibleItems as item, index (item.form_row ? `form:${item.grapheme?.code_point}:${item.code_point}` : item.grapheme?.code_point ?? item.code_point)}
           {#if item.form_row}{@render formRow(item, index)}{:else}{@render graphemeRow(item, index)}{/if}
+          {#if !visibleItems[index + 1]?.form_row}{@render formStrip(headOf[index])}{/if}
         {/each}
       {:else}
         {#each blocks as block (`${block.key}:${block.entries[0].index}`)}
@@ -574,6 +616,10 @@
   .candidate-others .search-card{opacity:.8}
   .candidate-grapheme{margin:4px 6px;border:1px solid var(--line);border-radius:9px}
   .candidate-form-row{margin-inline-start:30px;border-inline-start:2px solid var(--line)}
+  .candidate-forms{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 12px 4px 30px;padding:2px 0 2px 8px;border-inline-start:2px solid var(--line)}
+  .candidate-form{display:grid;place-items:center;min-width:32px;min-height:32px;padding:2px;border:1px solid transparent;border-radius:6px;background:none;color:inherit;cursor:pointer}
+  .candidate-form:hover,.candidate-form.active{background:var(--accent-light);border-color:var(--accent)}
+  .candidate-forms-more{padding-inline:6px;color:var(--muted);font-size:12px}
   .candidate-form-row .candidate{min-height:40px;padding-block:6px}
   .candidate-create{position:sticky;bottom:-4px;z-index:1;display:flex;align-items:center;gap:6px;width:calc(100% + 8px);margin:2px -4px -4px;
     padding:10px 14px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--surface);
