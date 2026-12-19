@@ -2367,8 +2367,8 @@
     <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
   {/if}
   <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
-    canMarquee: () => reviewer && !choosing && !loading && !bulkBusy,
-    canPaint: () => reviewer && selecting && !choosing && !loading && !bulkBusy,
+    canMarquee: () => reviewer && !choosing && !(loading && !growing) && !bulkBusy,
+    canPaint: () => reviewer && selecting && !choosing && !(loading && !growing) && !bulkBusy,
     tileSelector: '.glyph-tile, .run-tile',
     idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
     canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
@@ -2492,7 +2492,8 @@
   @media(hover:none){.tile-select{opacity:.85}}
   /* A selected tile is ringed and washed over its image, and its box is filled and ticked, so the state
      does not rest on colour alone. The focus ring stays outside the tile, so a focused tile shows both. */
-  .selecting :global(.glyph-tile){-webkit-touch-callout:none;user-select:none}
+  .glyph-grid :global(:is(.glyph-tile, .run-tile)){user-select:none}
+  .selecting :global(.glyph-tile){-webkit-touch-callout:none}
   :global(.glyph-tile.selected){background:var(--accent-light)}
   :global(.glyph-tile.selected)::before{content:'';position:absolute;inset:0;z-index:4;pointer-events:none;border:3px solid var(--accent-solid);
     box-shadow:inset 0 0 0 1px var(--surface);background:var(--accent-wash)}
