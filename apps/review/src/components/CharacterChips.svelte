@@ -23,7 +23,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { page } from '$app/state'
   import { t, withText, formatNumber, localize } from '../lib/i18n.svelte.js'
-  import { characterAddress, formAddress, graphemeAddress, slug, structureAddress } from '../lib/addresses.js'
+  import { characterAddress, formAddress, graphemeAddress, slug } from '../lib/addresses.js'
   import { roundAddress } from '../lib/reviewRounds.js'
   import { runAddress } from '../lib/ngrams.js'
   import { originTitle } from '../lib/origin.js'
@@ -34,7 +34,7 @@
   import { groupByJibo } from '../lib/kanaJibo.js'
   // `narrowed` is the style group, order and years the gallery is shown with, which the pages of the
   // grapheme and of its forms keep.
-  let { card = null, expand = $bindable('none'), structure = null, form = null, narrowed = {}, onreview = null, onstructures = null } = $props()
+  let { card = null, expand = $bindable('none'), structure = null, form = null, narrowed = {}, onreview = null, onstructures = null, onstructure = null } = $props()
   // The page is the grapheme's or the one character's, and the chip of it is marked rather than linked.
   const whole = $derived(expand === 'grapheme')
   const { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described } = $derived(cardTiers(card))
@@ -109,11 +109,14 @@
     composed = groupsFromStanding(liveKnown, names, liveOrder)
   }
   // The last answer stays until the next one arrives, so the rows below do not jump while it loads.
-  // A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.
-  let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0), arrangeRenameId = $state(null)
+  // A structure chip filters the gallery to that structure; choosing the active one again shows the
+  // whole gallery. A signed-in reader opens the 構形 to arrange them, and the row is read again once they have.
+  let composed = $state([]), twins = $state([]), arranging = $state(false), arrangedTimes = $state(0)
   let structureDialog = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
-  async function openArrange(renameId = null) {
-    arrangeRenameId = typeof renameId === 'string' ? renameId : null
+  function selectStructure(choice) {
+    onstructure?.(structure?.id === choice.id ? null : choice)
+  }
+  async function openArrange() {
     if (loadingArrange) return
     if (arranging && structureDialog) return
     arrangeFailed = false
@@ -190,7 +193,7 @@
 {/snippet}
 
 {#snippet layoutNode(part, s)}
-  <span class="layout" aria-current={structure?.id === part.id ? 'page' : undefined}>{#if structure?.id === part.id}<IdsLabel text={part.label} />{:else}<a class="structure-link" href={localize(structureAddress(part.id, grapheme?.code_point))}><IdsLabel text={part.label} /></a>{/if}{@render sharing(part.chars, s)}{#each part.children ?? [] as child (child.id)}{@render layoutNode(child, s)}{/each}</span>
+  <span class="layout" class:current={structure?.id === part.id}><button type="button" class="structure-select" aria-pressed={structure?.id === part.id} onclick={() => selectStructure({ id: part.id, label: part.label })}><IdsLabel text={part.label} /></button>{@render sharing(part.chars, s)}{#each part.children ?? [] as child (child.id)}{@render layoutNode(child, s)}{/each}</span>
 {/snippet}
 
 {#snippet sharing(names, group)}
@@ -235,7 +238,7 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure" aria-current={structure?.id === s.id ? 'page' : undefined}>{#if structure?.id === s.id}<IdsLabel text={s.label} />{:else}<a class="structure-link" href={localize(structureAddress(s.id, grapheme?.code_point))}><IdsLabel text={s.label} /></a>{/if}{@render sharing(own, s)}{#each folded as part (part.id)}{@render layoutNode(part, s)}{/each}{#if signedInUser()}<button type="button" class="structure-rename-btn" aria-label={t('structure.renameFolder', { structure: s.label })} title={t('structure.rename')} onclick={() => openArrange(s.id)}>✎</button>{/if}</span>
+            <span class="variant structure" class:active={structure?.id === s.id}><button type="button" class="structure-select" aria-pressed={structure?.id === s.id} onclick={() => selectStructure({ id: s.id, label: s.label })}><IdsLabel text={s.label} /></button>{@render sharing(own, s)}{#each folded as part (part.id)}{@render layoutNode(part, s)}{/each}</span>
           {/each}
           {@render arrangeControls()}
         </div>
@@ -246,7 +249,7 @@
         <span class="layer-label">{t('chips.jibo')}</span>
         <div class="variant-chips">
           {#each kanaGroups.filter(g => g.label) as group (group.id)}
-            <span class="variant structure" aria-current={structure?.id === group.id ? 'page' : undefined}>{#if structure?.id === group.id}<ScriptText text={group.label} script="han" lang="zh" titled={false} />{:else}<a class="structure-link" href={localize(structureAddress(group.id, grapheme?.code_point))}><ScriptText text={group.label} script="han" lang="zh" titled={false} /></a>{/if}<span class="sharing">{#each group.items as m (m.code_point)}<ScriptText text={m.char} script={m.script} titled={false} />{/each}</span></span>
+            <span class="variant structure" class:active={structure?.id === group.id}><button type="button" class="structure-select" aria-pressed={structure?.id === group.id} onclick={() => selectStructure({ id: group.id, label: group.label })}><ScriptText text={group.label} script="han" lang="zh" titled={false} /></button><span class="sharing">{#each group.items as m (m.code_point)}<ScriptText text={m.char} script={m.script} titled={false} />{/each}</span></span>
           {/each}
           {#if !composed.length}{@render arrangeControls()}{/if}
         </div>
@@ -254,7 +257,7 @@
     {/if}
     {#if arranging && structureDialog}
       {@const StructureDialog = structureDialog}
-      <StructureDialog of={card.char} grapheme={arrangeBoard.grapheme || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeBoard.forms} read={arrangeRead} current={card.char} initialRename={arrangeRenameId} close={() => { arranging = false; arrangeRenameId = null }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
+      <StructureDialog of={card.char} grapheme={arrangeBoard.grapheme || card.char} initialOrder={composed.map(s => s.id)} forms={arrangeBoard.forms} read={arrangeRead} current={card.char} close={() => { arranging = false }} onupdate={applyLiveStructures} changed={() => arrangedTimes++} />
     {/if}
     <div class="layer-row">
       <div class="layer-label forms-label">
@@ -425,16 +428,13 @@
   .derived[open] summary{margin-bottom:6px}
   .variant small{font-size:11px;color:var(--muted)}
   .variant.structure{font-size:15px}
-  .structure-link{color:inherit;text-decoration:none}
-  .structure-link:hover,.structure-link:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+  .structure-select{border:0;background:transparent;color:inherit;padding:0;font:inherit;line-height:inherit;cursor:pointer;text-align:left}
+  .structure-select:hover,.structure-select:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+  .structure-select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:3px}
   .layout{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
-  .layout[aria-current]{color:var(--accent);font-weight:500}
+  .layout.current{color:var(--accent);font-weight:500}
   .variant.structure:hover{border-color:var(--line)}
-  .variant.structure[aria-current]:hover{border-color:var(--accent)}
-  .structure-rename-btn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-left:2px;padding:0;border:0;border-radius:4px;
-    background:transparent;color:var(--muted);font-size:12px;line-height:1;opacity:.55;cursor:pointer}
-  .variant.structure:hover .structure-rename-btn,.structure-rename-btn:focus-visible{opacity:1}
-  .structure-rename-btn:hover{color:var(--accent);background:var(--accent-light)}
+  .variant.structure.active:hover{border-color:var(--accent)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
   .arrange:not(:disabled):hover{color:var(--ink)}
   .arrange:disabled{opacity:.6;cursor:wait}

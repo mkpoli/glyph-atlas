@@ -280,8 +280,9 @@
     layout: layout === 'grid' ? 'grid' : '',
     ink: ink === 'bw' ? 'bw' : '',
   })
+  const structureGrapheme = () => graphemeOf(picked)?.code_point || picked?.code_point || ''
   const shownAddress = () => structure
-    ? structureAddress(structure.id, picked?.code_point, displayOptions())
+    ? structureAddress(structure.id, structureGrapheme(), displayOptions())
     : form
       ? formAddress(form.id, form.grapheme, displayOptions(), form.form)
       : picked?.code_point
@@ -808,7 +809,7 @@
     try {
       if (picked && structure) {
         if (append) return
-        const found = await structureDetail(structure.id, picked.code_point || '')
+        const found = await structureDetail(structure.id, structureGrapheme())
         if (closed || id !== requestId) return
         const rows = (found.items ?? []).filter(item => item.origin !== 'corpus').map(item => ({ ...item, origin: 'collection' }))
         const corp = (found.items ?? []).filter(item => item.origin === 'corpus').map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
@@ -1217,6 +1218,12 @@
       } catch { if (!closed && current === pickId) picked = { ...bare, ...item } }
     }
     if (!closed && current === pickId) { readingPick = 0; if (!picked) picked = { ...bare, ...item }; if (!expansionWillLoad) load() }
+  }
+  // Choosing a structure filters the gallery to it; choosing it again returns to the whole gallery.
+  function chooseStructure(next) {
+    structure = next ? { id: next.id, label: next.label } : null
+    if (structure) form = null
+    load()
   }
   // Whether a choice waits for its card: nothing is picked yet, and no search is on show.
   const picking = () => readingPick !== 0 && readingPick === pickId
@@ -2406,7 +2413,7 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} {form} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
+    <CharacterChips card={picked} bind:expand {structure} {form} onstructure={chooseStructure} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
     {#if !structure && !form && (styled || style)}<StyleFilter counts={styles} reviewed={stylesReviewed} flagged={stylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
