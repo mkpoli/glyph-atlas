@@ -96,8 +96,8 @@ works:
     work: 詩譚
   増修詩話總龜:
     short_id: zengxiushihuazonggui
-    title: 増修詩話總龜（AncientDoc 哈佛藏刻本）
-    work: 増修詩話總龜
+    title: 增修詩話總龜（AncientDoc 哈佛藏刻本）
+    work: 增修詩話總龜
 notes:
   - "Category 诗文评类 (211 pages across 20 books) from ByteDance/AncientDoc (CC0-1.0)."
   - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
