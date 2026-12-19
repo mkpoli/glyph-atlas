@@ -39,7 +39,7 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
@@ -1736,6 +1736,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       credit: creditName || undefined,
       creditImage,
       pageCount: item.page_count ?? null,
+      note: item.note || undefined,
       submittedAt,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
@@ -1767,6 +1768,26 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
   }
 
   return arrangeHistories(cloned)
+}
+
+/** Split a community note into readable text and links for generated volume-URL lines. */
+export function parseCommunityNote(raw) {
+  const lines = String(raw ?? '').trim().split(/\r?\n/)
+  const kept = []
+  const links = []
+  for (const line of lines) {
+    const match = line.match(/^(?:Additional volumes \((\d+) total\)|(\d+) volumes?):\s*(.+)$/)
+    if (match) {
+      const urls = match[3].split(/,\s*/).map(url => url.trim()).filter(Boolean)
+      if (urls.length && urls.every(url => /^https?:\/\//i.test(url))) {
+        const start = match[1] ? 2 : 1
+        urls.forEach((href, index) => links.push({ label: String(start + index), href }))
+        continue
+      }
+    }
+    kept.push(line)
+  }
+  return { text: kept.join('\n').trim(), links }
 }
 
 /** How many rows stand at each status; a work with no edition chosen is one planned row. */

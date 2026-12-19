@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
@@ -335,6 +335,41 @@ describe('roadmap stats', () => {
     expect(corpora).toBeTruthy()
     expect(corpora.works.some(w => w.editions.some(e => e.source === 'codh'))).toBe(true)
     expect(corpora.works.some(w => w.editions.some(e => e.source === 'hng'))).toBe(true)
+  })
+
+  test('mergeSubmissions keeps community notes visible on the edition and parseCommunityNote lists volume links', () => {
+    const note = '菅原為長；請求記号 せ-29；和装，印記「和学講談所」「温故堂文庫」；NDL書誌ID 000007295216\n10 volumes: https://www.digital.archives.go.jp/api/iiif/1/manifest.json, https://www.digital.archives.go.jp/api/iiif/2/manifest.json'
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'proposal-notes-1',
+      title: '字鏡集',
+      edition: '写本（20巻4冊）',
+      holder: '国立国会図書館',
+      note,
+      source_url: 'https://dl.ndl.go.jp/pid/2609442',
+      manifest_url: 'https://dl.ndl.go.jp/api/iiif/2574204/manifest.json',
+      page_count: 583,
+      stage: 'dictionaries',
+      status: 'planned',
+      credit: { name: 'allen', image: null },
+    }])
+    const work = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '字鏡集')
+    const edition = work.editions.find(e => e.edition === '写本（20巻4冊）')
+    expect(edition.note).toBe(note)
+
+    const parsed = parseCommunityNote(note)
+    expect(parsed.text).toBe('菅原為長；請求記号 せ-29；和装，印記「和学講談所」「温故堂文庫」；NDL書誌ID 000007295216')
+    expect(parsed.links).toEqual([
+      { label: '1', href: 'https://www.digital.archives.go.jp/api/iiif/1/manifest.json' },
+      { label: '2', href: 'https://www.digital.archives.go.jp/api/iiif/2/manifest.json' },
+    ])
+    expect(parseCommunityNote('Note\nAdditional volumes (2 total): javascript:alert(1)')).toEqual({
+      text: 'Note\nAdditional volumes (2 total): javascript:alert(1)',
+      links: [],
+    })
+    expect(parseCommunityNote('Additional volumes (3 total): https://example.org/2, https://example.org/3').links).toEqual([
+      { label: '2', href: 'https://example.org/2' },
+      { label: '3', href: 'https://example.org/3' },
+    ])
   })
 
   test('mergeSubmissions hydrates static contributor handles with linked accounts', () => {
@@ -2091,4 +2126,3 @@ describe('正史 order (#2853)', () => {
     expect(zhengshiRank('通志')).toBe(ZHENGSHI_ORDER.length)
   })
 })
-
