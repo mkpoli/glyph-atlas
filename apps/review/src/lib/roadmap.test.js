@@ -2060,6 +2060,19 @@ describe('roadmap stats', () => {
     const jiyun12357 = dicts.find(w => w.title === '集韻').editions.find(e => e.source === 'jiyun-song')
     expect(jiyun12357.sources.some(s => s.includes('d846bf5f-0805-4ecf-87cb-141a37998ea0'))).toBe(true)
   })
+
+  test('lists the Wenzhou Library 六書故 copy alongside the NLC scan (#2213)', () => {
+    const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '六書故')
+    expect(work.editions).toHaveLength(2)
+    const wenzhou = work.editions.find(e => e.holder === '溫州市圖書館')
+    expect(wenzhou).toMatchObject({
+      edition: '清影元抄本（二十冊，善000080，帶補配）',
+      volumes: '20冊',
+      status: 'planned',
+    })
+    expect(wenzhou.sources.some(s => s.includes('5d62bc9e-75da-4c6b-bbaf-fe967cd5b4b1'))).toBe(true)
+    expect(work.editions.some(e => e.holder === '中國國家圖書館')).toBe(true)
+  })
 })
 
 describe('正史 order (#2853)', () => {
