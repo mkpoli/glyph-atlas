@@ -236,7 +236,7 @@
   "bulk.dismiss": "닫기",
   "bulk.done.other": "{count}個를 {char}(으)로 고쳤습니다",
   "bulk.groupByStructure": "構形別 묶기",
-  "bulk.hint": "클릭·탭 또는 Space로 追加·除去, Shift로 範圍 選擇, 方向키로 移動, Esc로 終了",
+  "bulk.hint": "클릭·탭 또는 Space로 追加·除去, Shift로 範圍 選擇, 方向키로 移動, 오른쪽 클릭으로 열기, Esc로 終了",
   "bulk.kept.other": "{count}個는 이미 그 글자로 確認되어 있었습니다",
   "bulk.label": "選擇한 크롭",
   "bulk.leave": "完了",

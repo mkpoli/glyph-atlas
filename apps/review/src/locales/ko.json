@@ -244,7 +244,7 @@
   "bulk.dismiss": "닫기",
   "bulk.done.other": "{count}개를 {char}(으)로 고쳤습니다",
   "bulk.groupByStructure": "구성별 묶기",
-  "bulk.hint": "클릭·탭 또는 Space로 추가·제거, Shift로 범위 선택, 방향키로 이동, Esc로 종료",
+  "bulk.hint": "클릭·탭 또는 Space로 추가·제거, Shift로 범위 선택, 방향키로 이동, 오른쪽 클릭으로 열기, Esc로 종료",
   "bulk.kept.other": "{count}개는 이미 그 글자로 확인되어 있었습니다",
   "bulk.label": "선택한 크롭",
   "bulk.leave": "완료",

@@ -247,7 +247,7 @@
   "bulk.done.one": "{count} crop marked as {char}",
   "bulk.done.other": "{count} crops marked as {char}",
   "bulk.groupByStructure": "Group by structure",
-  "bulk.hint": "Click, tap or Space adds or removes a tile, Shift takes a range, the arrow keys move, Esc leaves.",
+  "bulk.hint": "Click, tap or Space adds or removes a tile, Shift takes a range, the arrow keys move, a right click opens one, Esc leaves.",
   "bulk.kept.one": "{count} was already checked as that character",
   "bulk.kept.other": "{count} were already checked as that character",
   "bulk.label": "Selected crops",

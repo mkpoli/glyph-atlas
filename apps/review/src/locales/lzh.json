@@ -237,7 +237,7 @@
   "bulk.dismiss": "閉",
   "bulk.done.other": "{count}改作{char}",
   "bulk.groupByStructure": "以構分組",
-  "bulk.hint": "點按、輕觸或Space增減，Shift取區間，方向鍵移，Esc出",
+  "bulk.hint": "點按、輕觸或Space增減，Shift取區間，方向鍵移，右擊開之，Esc出",
   "bulk.kept.other": "{count}已定為此字",
   "bulk.label": "所選",
   "bulk.leave": "畢",
