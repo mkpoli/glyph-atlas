@@ -11,7 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import StyleFilter from '../components/StyleFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
-  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleParam, styleRank } from '../lib/style.js'
+  import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleParam, styleRank } from '../lib/style.js'
   import { isUnassigned, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
@@ -841,7 +841,7 @@
       // A further page continues from the cursor the last one handed back. A view still without the
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
       const light = !append && !flagged && !data?.categories?.length, asOrder = ordered ? deal : null
-      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: style || null, state: flagged ? 'attention' : 'all',
+      const result = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: flagged ? 'attention' : 'all',
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
         facets: light ? 'counts' : null },
         // The rows of a page the server rendered without them are its first screen.
@@ -942,7 +942,7 @@
   function requestSample(limit = 60) {
     // A listing in code-point order is the collection's crops alone.
     const sampled = !query && !picked && !grapheme && !work && !ordered
-    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, style) : null
+    const pending = flagged ? request('/atlas/corpus/reviews?state=flagged') : sampled ? layerGallery(limit, seed, filter, styleGroupsOf(style)) : null
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
