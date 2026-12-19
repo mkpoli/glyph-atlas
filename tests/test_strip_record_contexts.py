@@ -49,6 +49,14 @@ def test_strip_record_rewrites_only_a_hosted_page_with_a_packed_context(strip):
     assert strip.strip_record({**original, "image": "https://example.org/i.jpg"}, {"p1"}) == (None, "image_not_hosted")
 
 
+def test_a_short_record_read_fails_loudly(strip, tmp_path):
+    (tmp_path / "packs").mkdir()
+    (tmp_path / "packs" / "old.bin").write_bytes(b"{}")
+    reader = strip.PackReader(tmp_path)
+    with pytest.raises(RuntimeError, match="short record read"):
+        reader.read("packs/old.bin", 0, 10)
+
+
 def test_it_writes_record_packs_and_a_record_places_batch_per_batch(strip, tmp_path):
     out = strip.OUT
     (out / "pages").mkdir(parents=True)
@@ -67,8 +75,11 @@ def test_it_writes_record_packs_and_a_record_places_batch_per_batch(strip, tmp_p
     corpus_pages = out / "corpus-pages" / "books"
     corpus_pages.mkdir(parents=True)
     corpus_pages.joinpath("book.json.gz").write_bytes(gzip.compress(json.dumps({"pages": [
-        {"id": "p1", "photo": url("f")}, {"id": "p2", "photo": url("e")},
+        {"id": "p1", "photo": url("f"), "width": 100, "height": 100},
+        {"id": "p2", "photo": url("e"), "width": 100, "height": 100},
+        {"id": "p3", "photo": url("d")},
     ]}).encode()))
+    assert strip.hosted_page_ids(out / "corpus-pages") == {"p1", "p2"}
     packs = tmp_path / "records"
     (packs / "packs").mkdir(parents=True)
     (packs / "packs" / "old.bin").write_bytes(pack)

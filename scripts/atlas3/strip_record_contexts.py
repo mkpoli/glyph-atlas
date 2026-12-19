@@ -1,8 +1,8 @@
 """Drop per-crop context cutouts from corpus records whose page has a hosted photograph.
 
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/strip_record_contexts.py <output> --packs <dir>
-    python3 scripts/atlas3/publish.py <output>/batch-0001/records.sqlite --dry-run
-    python3 scripts/atlas3/publish.py <output>/batch-0001/records.sqlite
+    for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite" --dry-run; done
+    for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite"; done
 
 Each live corpus glyph whose record names a packed context cutout and whose source page carries a
 hosted `photo` in `out/corpus-pages` is written again without `context_image` and `context_box`, with
@@ -53,7 +53,9 @@ def hosted_page_ids(corpus_pages: Path) -> set[str]:
     for path in sorted((corpus_pages / "books").glob("*.json.gz")):
         book = json.loads(gzip.decompress(path.read_bytes()))
         for page in book.get("pages") or []:
-            if isinstance(page, dict) and isinstance(page.get("id"), str) and media_key(page.get("photo")) is not None:
+            if (isinstance(page, dict) and isinstance(page.get("id"), str) and media_key(page.get("photo")) is not None
+                    and _number(page.get("width")) and _number(page.get("height"))
+                    and page["width"] > 0 and page["height"] > 0):
                 pages.add(page["id"])
     return pages
 
@@ -124,7 +126,10 @@ class PackReader:
         if obj not in self._maps:
             handle = path.open("rb")
             self._maps[obj] = mmap.mmap(handle.fileno(), 0, prot=mmap.PROT_READ)
-        return self._maps[obj][offset:offset + size]
+        raw = self._maps[obj][offset:offset + size]
+        if len(raw) != size:
+            raise RuntimeError(f"short record read in {obj}@{offset}: expected {size}, got {len(raw)}")
+        return raw
 
     def close(self) -> None:
         for mapping in self._maps.values():

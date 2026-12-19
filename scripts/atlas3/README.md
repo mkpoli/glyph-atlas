@@ -391,15 +391,16 @@ and names batches of `records.sqlite` (`record_places`) for `publish.py`:
 ```sh
 python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder> --list
 python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder>
-python3 scripts/atlas3/publish.py <output>/batch-0001/records.sqlite --dry-run
-python3 scripts/atlas3/publish.py <output>/batch-0001/records.sqlite
+for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite" --dry-run; done
+for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite"; done
 python3 scripts/atlas3/reclaim_context_packs.py plan --work <output>/reclaim --apply \
   --records-dir <records-folder> --dead-keys-file <output>/context-keys.txt
 ```
 
-Put the new record packs (from `<output>/batch-NNNN/packs/`) into `<records-folder>/packs/` too: the
-live records name them now, and `plan` and `prune` read every live record. The plan verifies every
-listed key is named by no live bundle or record before it is compacted.
+Run every batch's dry run before its real publish. Put all the new record packs (from
+`<output>/batch-NNNN/packs/`) into `<records-folder>/packs/` too: the live records name them now, and
+`plan` and `prune` read every live record. The plan verifies every listed key is named by no live
+bundle or record before it is compacted.
 
 ## Cutover
 
