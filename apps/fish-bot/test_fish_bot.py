@@ -8984,6 +8984,8 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
     assert "search several library holdings" in fish_bot.PERSONA_CORE
     assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
+    assert "community submission `note` is not shown" in fish_bot.PERSONA_PROMPT
+    assert "a work's `desc` introduces the work itself" in fish_bot.PERSONA_PROMPT
     assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
     assert "NO copyright or license gate" in fish_bot.PERSONA_CORE
 
@@ -10947,6 +10949,29 @@ def test_edition_verification_matches_simplified_and_cjk_era_years_from_kokusho(
     lookup.begin_roadmap_turn(url2)
     lookup._roadmap_pages[url2] = ["Label: 倭名類聚抄\nDate: 慶安1"]
     assert lookup._edition_unverified_parts(url2, [], "庆安元年", {"title": "倭名類聚抄"}) == []
+
+
+def test_edition_verification_folds_simplified_traditional_and_japanese_forms(tmp_path):
+    pairs = (
+        ("清光緒二十九年五洲同文書局石印本（《二十四史》本）",
+         "清光绪二十九年五洲同文书局石印本（《二十四史》本）"),
+        ("清鈔本", "清抄本"),
+        ("承應二年刊本", "承応二年刊本"),
+        ("経済雑誌社刊本", "經濟雜誌社刊本"),
+        ("民國國學圖書館傳抄本", "民国国学图书馆传抄本"),
+        ("峯", "峰"),
+    )
+    for left, right in pairs:
+        assert fish_bot._fold_cjk(left) == fish_bot._fold_cjk(right)
+
+    lookup = fish_bot.Lookup(None, None, fish_bot.Store(tmp_path / "fold.db"), owner="mkpoli", memory=False)
+    url = "https://commons.wikimedia.org/wiki/File:NLC892-0122-205476_%E5%A5%87%E5%AD%97%E9%9F%BB.pdf"
+    lookup.begin_roadmap_turn("加奇字韻")
+    lookup._roadmap_pages[url] = ["清光绪二十九年五洲同文书局石印本"]
+    assert lookup._edition_unverified_parts(url, [], "清光緒二十九年五洲同文書局石印本", {"title": "奇字韻"}) == []
+    lookup._roadmap_pages[url] = ["承応二年刊本"]
+    assert lookup._edition_unverified_parts(url, [], "承應二年刊本", {"title": "奇字韻"}) == []
+
 
 def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatch):
     bot, _, store = make_bot(tmp_path)

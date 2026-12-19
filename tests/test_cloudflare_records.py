@@ -179,7 +179,7 @@ def test_the_migration_and_the_publication_scripts_agree_on_a_label_category(scr
     migration = Path("apps/cloudflare/migrations/0006_corpus_rounds.sql").read_text()
     case = re.search(r"CASE\n[\s\S]*?END", migration).group(0)
     db = sqlite3.connect(":memory:")
-    # The iteration marks (ゝ, 々) have a category of their own, which the migration's ranges predate.
+    # The iteration marks (ゝ, 々, 〱) take a category their script does not give them in the migration's ranges.
     marks = cloudflare_schema.refs.ITERATION_MARKS
     rows = [row for row in db.execute(f"WITH RECURSIVE n(c) AS (SELECT 0 UNION ALL SELECT c+1 FROM n WHERE c<1114111) "
                                       f"SELECT c,{case} FROM n WHERE {case}!='other'") if chr(row[0]) not in marks]
@@ -191,10 +191,12 @@ def test_the_migration_and_the_publication_scripts_agree_on_a_label_category(scr
     assert rows == expected
     assert [cloudflare_schema.category_of(v) for v in ("ア", "𛀁", "仮", "々", "〆", "𗀀", "\U00018B00", "\U0003D000", "\U0003FC3F",
                                                            "\U0003FC40", "A", "")] == \
-        ["kana", "kana", "kanji", "odoriji", "other", "tangut", "other", "seal", "seal", "other", "other", "other"]
-    # Every iteration mark is of its own category, whichever script Unicode gives it.
+        ["kana", "kana", "kanji", "kanji", "other", "tangut", "other", "seal", "seal", "other", "other", "other"]
+    # Every iteration mark is filed under its script: kana marks kana, ideographic marks kanji.
     marks = "ゝゞヽヾ々〻〃〱〲〳〴〵\U00016FE0\U00016FE1\U00016FE3"
-    assert {cloudflare_schema.category_of(v) for v in marks} == {"odoriji"}
+    assert [cloudflare_schema.category_of(v) for v in marks] == [
+        "kana", "kana", "kana", "kana", "kanji", "kanji", "kanji", "kana", "kana", "kana", "kana", "kana",
+        "tangut", "other", "kanji"]
 
 
 def test_a_well_formed_description_sequence_is_kanji(scripts):

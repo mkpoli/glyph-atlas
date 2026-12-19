@@ -13,7 +13,7 @@
   const point = $derived(isSingle(written) ? [...written][0]?.codePointAt(0) ?? 0 : 0)
   const hentaigana = $derived(point >= 0x1B002 && point <= 0x1B11E)
   const own = $derived(scriptInfo(written).key)
-  const KNOWN = ['hiragana', 'katakana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal', 'odoriji', 'symbol', 'mixed', 'unknown']
+  const KNOWN = ['hiragana', 'katakana', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal', 'symbol', 'mixed', 'unknown']
   const key = $derived(own !== 'unknown' ? own : KNOWN.includes(scriptInfo(written, script).key) ? scriptInfo(written, script).key : 'unknown')
   const name = $derived(hentaigana ? t('script.hentaigana') : t(`script.${key}`))
   const charPoint = $derived(pointOf(written))
