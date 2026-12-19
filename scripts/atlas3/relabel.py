@@ -18,7 +18,9 @@ character is neither Han nor kana nor, for a mark of no script, of the old one's
 category and 字母 are the new character's; outside Han and kana the crop keeps its category. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
-revision. A run started by a crop in a reviewer's style is left as it is, and listed. Every file but the catalogue is only read here.
+revision. A run started by a crop in a reviewer's style is left as it is, and listed. A くの字点 cut as its two halves (〳〵, 〴〵)
+and moved as two crops is one mark in the runs: the runs about it pass over the lower half, which the catalogue names in
+`runless`, so the publisher drops the runs it started. Every file but the catalogue is only read here.
 """
 import argparse
 import gzip
@@ -217,6 +219,50 @@ def ngrams(moved, mirror, atlas, runs):
     return out, [(name(first), first) for first in firsts if first not in moved]
 
 
+# The halves of a くの字点 written as two characters: an upper half (〳, or 〴 voiced) and the lower half both share.
+UPPER, LOWER = frozenset("〳〴"), "〵"
+
+
+def over_halves(listed, moved, was, mirror, atlas, runs):
+    """`listed` with the runs about each くの字点 whose two halves are two moved crops read as one mark, the lower
+    half passed over as `ngrams.adjacent_ngrams` indexes them, and those lower halves, which start no run."""
+    def name(cid):
+        return cid and mirror.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()[0]
+
+    def filed(cid):
+        if cid in moved:
+            return moved[cid]
+        return atlas.execute("SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char "
+                             "JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
+    added, gone, runless = [], set(), []
+    for lower in sorted(c for c in moved if was.get(c) == LOWER):
+        pair = runs.execute("SELECT * FROM runs WHERE size=2 AND second=?", (lower,)).fetchone()
+        if not pair or was.get(pair["first"]) not in UPPER:
+            continue
+        upper = pair["first"]
+        before = runs.execute("SELECT first FROM runs WHERE size=2 AND second=?", (upper,)).fetchone()
+        after = runs.execute("SELECT second, third FROM runs WHERE first=? ORDER BY size DESC LIMIT 1", (lower,)).fetchone()
+        (book,) = atlas.execute("SELECT key FROM books WHERE id=?", (pair["book"],)).fetchone()
+        line = [before and before[0], upper, *(after or (None, None))]
+        for start in (0, 1):
+            if line[start] is None:
+                continue
+            gone.add(name(line[start]))
+            starts = len(added)
+            for size in (2, 3):
+                members = line[start:start + size]
+                if None in members or len(members) < size or not all(chars := [filed(c) for c in members]):
+                    break
+                added.append((size, "".join(c[1] for c in chars), "".join(c[0] for c in chars), pair["hand"],
+                              *[name(c) for c in members], *([None] * (3 - size)), book, 1))
+            if len(added) == starts:
+                # An upper half that ends its line starts no run once its lower half is passed over.
+                runless.append(name(line[start]))
+        gone.add(name(lower))
+        runless.append(name(lower))
+    return [r for r in listed if r[4] not in gone] + added, runless
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("relabels", type=Path)
@@ -229,6 +275,9 @@ def main():
     atlas.row_factory = runs.row_factory = sqlite3.Row
     rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
     listed, starts = ngrams(moved, mirror, atlas, runs)
+    was = {found[0]: item["label"] for item in json.loads(args.relabels.read_text(encoding="utf-8"))
+           if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
+    listed, runless = over_halves(listed, moved, was, mirror, atlas, runs)
     # A crop in a reviewer's style is listed nowhere, so the runs it starts keep their text until an export publishes them.
     late = {text for text, first in starts if styled(atlas, first)}
     listed = [r for r in listed if r[4] not in late]
@@ -249,8 +298,11 @@ def main():
         db.execute(f"CREATE TABLE corpus_units({','.join(CORPUS)})")
         db.executemany(f"INSERT INTO corpus_units VALUES({','.join('?' * len(CORPUS))})", corpus)
     db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", listed)
+    if runless:
+        db.execute("CREATE TABLE runless(id)")
+        db.executemany("INSERT INTO runless VALUES(?)", [(t,) for t in runless])
     db.commit()
-    print(f"{len(moved)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs -> {args.output}", flush=True)
+    print(f"{len(moved)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs, {len(runless)} halves of a くの字点 that start no run -> {args.output}", flush=True)
     for text in sorted(late):
         print(f"runs left as they are: {text} starts them and has a reviewer's style", flush=True)
     for text, why in sorted(left.items()):

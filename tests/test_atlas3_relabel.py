@@ -196,6 +196,13 @@ def mark(id, page, box, character):
     return tuple(row)
 
 
+def halves_runs():
+    """The runs of か〳〵く as an export wrote them, the halves two members."""
+    line = [f"ex:k{i}" for i in range(4)]
+    return [(line[i], size, line[i + 1], line[i + 2] if size == 3 else None, "か〳〵く"[i:i + size], "book:a", 1, 1, 0,
+             "か〳〵く"[i:i + size]) for size in (2, 3) for i in range(4 - size + 1)]
+
+
 @pytest.fixture
 def marks(tmp_path, monkeypatch):
     monkeypatch.setenv("ATLAS3_DIR", str(tmp_path))
@@ -203,13 +210,16 @@ def marks(tmp_path, monkeypatch):
         mark("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "〳"),
         unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "あ"),
         mark("ex:b1", "hl:p2", {"x": 0, "y": 0, "w": 10, "h": 10}, "〱"),
+        # か〳〵く down one column, the くの字点 cut as its two halves.
+        *[(unit if c in "かく" else mark)(f"ex:k{i}", "hl:p3", {"x": 0, "y": 20 * i, "w": 10, "h": 10}, c) for i, c in enumerate("か〳〵く")],
     ])
     write_source(tmp_path, "corpus_units", ("id", "character", "family", "visual_group", "shuffle", "object", "offset",
                                             "size", "production", "named", "style", "document", "label"),
                  [("hl:g1", "〵", "〵", None, 7, PACK[1], 0, 100, "printed", 0, "running", "hl:b", "〵")])
     write_source(tmp_path, "media", ("key", "object", "offset", "size", "content_type"), [])
     write_source(tmp_path, "unit_ngrams", ("first", "size", "second", "third", "text", "document", "vertical", "hand_order",
-                                           "shuffle", "graphemes"), [("ex:a2", 2, "ex:a1", None, "あ〳", "book:a", 1, 1, 0, "あ〳")])
+                                           "shuffle", "graphemes"), [("ex:a2", 2, "ex:a1", None, "あ〳", "book:a", 1, 1, 0, "あ〳"),
+                                                                     *halves_runs()])
     write_source(tmp_path, "pages", ("id", "document", "data"), [])
     write_source(tmp_path, "document_dating", ("document", "axis", "kind", "start", "end", "precision", "label", "status"), [])
     write_source(tmp_path, "characters", ("code_point", "character", "name", "head"), [])
@@ -264,3 +274,35 @@ def test_a_kana_is_not_moved_to_a_mark(marks, monkeypatch, capsys):
     catalogue = relabelled(root, monkeypatch, [{"id": "ex:a2", "label": "あ", "other": "〱"}])
     assert sqlite3.connect(catalogue).execute("SELECT count(*) FROM units WHERE id='ex:a2' AND character='〱'").fetchone() == (0,)
     assert "left out: ex:a2: 〱 is neither Han nor kana nor of あ's Unicode category" in capsys.readouterr().out
+
+
+def test_a_kunojiten_cut_as_its_two_halves_runs_as_one_mark(marks, monkeypatch):
+    root, publish, remote = marks
+    catalogue = relabelled(root, monkeypatch, [{"id": "ex:k1", "label": "〳", "other": "〱"},
+                                               {"id": "ex:k2", "label": "〵", "other": "〱"}])
+    db = sqlite3.connect(catalogue)
+    assert sorted(db.execute("SELECT first, size, graphemes FROM unit_ngrams")) == [
+        ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k1", 2, "〱く")]
+    assert db.execute("SELECT id FROM runless").fetchall() == [("ex:k2",)]
+    run(publish, monkeypatch, catalogue)
+    known = ids(root)
+    halves = {r["graphemes"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM run_stats")}
+    assert {"か〱", "か〱く", "〱く"} <= halves and not halves & {"〱〱", "か〱〱", "〱〱く", "〳〵", "〵く"}
+    assert remote.query("glyph-atlas-v3-runs", f"SELECT count(*) AS n FROM runs WHERE first={known['ex:k2']}") == [{"n": 0}]
+    assert grapheme(remote, known["ex:k1"]) == grapheme(remote, known["ex:k2"]) == "〱"
+
+
+def test_an_upper_half_that_ends_its_line_starts_no_run(marks, monkeypatch):
+    root, publish, remote = marks
+    # か〳 then 〵 alone at the foot: drop the lower half's run to く, so the pair ends the line.
+    known = ids(root)
+    for runs in (sqlite3.connect(root / "out" / "atlas-runs.sqlite"), remote.dbs["glyph-atlas-v3-runs"]):
+        runs.execute("DELETE FROM runs WHERE first IN (?, ?) AND size=3 OR first=? AND second=?",
+                     (known["ex:k1"], known["ex:k2"], known["ex:k2"], known["ex:k3"]))
+        runs.commit()
+    catalogue = relabelled(root, monkeypatch, [{"id": "ex:k1", "label": "〳", "other": "〱"},
+                                               {"id": "ex:k2", "label": "〵", "other": "〱"}])
+    assert sorted(sqlite3.connect(catalogue).execute("SELECT id FROM runless")) == [("ex:k1",), ("ex:k2",)]
+    run(publish, monkeypatch, catalogue)
+    left = remote.query("glyph-atlas-v3-runs", f"SELECT count(*) AS n FROM runs WHERE first IN ({known['ex:k1']}, {known['ex:k2']})")
+    assert left == [{"n": 0}]
