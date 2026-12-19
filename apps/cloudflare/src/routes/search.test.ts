@@ -130,7 +130,7 @@ const substitutions: [string, string, number][] = [['氵', '水', 40], ['月', '
 type Row = [string, number, number, number, number, number];
 let seed = 7;
 const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-const rows: Row[] = [['氵', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x9AB0, 1, 1]];
+const rows: Row[] = [['氵', 0, 3, 0x6ED1, 1, 1], ['水', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x9AB0, 1, 1]];
 for (let point = 0x4E00; point < 0x4E00 + 5000; point++) {
   const tier = Math.floor(random() * 3), size = 2 + Math.floor(random() * 12);
   for (const c of ['一', '口', '木', '水', '𠂉']) {
@@ -474,6 +474,9 @@ describe('a character search', () => {
       expect((await suggest(newEnv, ask('u6ed1', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
       // An encoded character a typed or composed IDS sequence describes leads; the sequence's own card stays
       expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rank: 0, rare: { code: 'R+0007' } }]);
+      // The canonical reading of the IDS finds the same character though the components are written
+      // in their unified shapes rather than the description's own.
+      expect((await suggest(newEnv, ask('⿰水骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰水骨', rank: 0 }]);
       // A Compendium record encoded as a character is that character, coded; it is no grapheme of its own
       expect((await suggest(newEnv, ask('⿰氵⿵冖月', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true, rare: { code: 'R+000A' } }]);
       expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rare: { code: 'R+0007' } }]);
@@ -616,6 +619,30 @@ describe("the IDS editor's structure", () => {
       { id: await structureId('⿰戶今', 'babelstone-ids', 'structure-v1'), label: '⿰戶今', chars: ['⿰户今'] },
       { id: await structureId('⿱化木', 'babelstone-ids', 'structure-v1'), label: '⿱化木', chars: ['⿱⿰亻匕木'] },
       { id: await structureId('⿱自犬', 'babelstone-ids', 'structure-v1'), label: '⿱自犬', chars: ['⿱自大'] }] });
+  });
+
+  it('derives one structure for an IDS, its expanded name and its regional component shape', async () => {
+    const one = { id: await structureId('⿰目墨', 'babelstone-ids', 'structure-v1'), label: '⿰目墨' };
+    for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) {
+      expect(await structuresOf(newEnv, ctx, 'https://new.test', label, '', '', true)).toEqual({
+        items: [{ ...one, chars: [label] }],
+      });
+    }
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿹&X-00047;山', '', '', true)).toEqual({
+      items: [{ id: await structureId('⿹{47}山', 'babelstone-ids', 'structure-v1'), label: '⿹&X-00047;山', chars: ['⿹&X-00047;山'] }],
+    });
+    // A derived label keeps its own structure instead of standing under its layout head.
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰辵禺', '', '', true)).toEqual({
+      items: [{ id: await structureId('⿰辵禺', 'babelstone-ids', 'structure-v1'), label: '⿰辵禺', chars: ['⿰辵禺'] }],
+    });
+    // A custom-ids row written before the canonical identity keeps its id for the label.
+    const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    const at = '2026-12-06T00:00:00Z';
+    atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'custom-ids','1','custom-v1','u',?)")
+      .run(legacy, '⿰木𡗗', at);
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰木𡗗', '', '', true)).toEqual({
+      items: [{ id: legacy, label: '⿰木𡗗', chars: ['⿰木𡗗'] }],
+    });
   });
 
   it('normalises BabelStone numbered parts in sequences, shapes and structure labels to &X-NNNNN;', async () => {

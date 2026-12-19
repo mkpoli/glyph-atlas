@@ -550,7 +550,8 @@
   async function applyRename(tray, rawSequence) {
     if (busy || !me) return
     error = ''
-    const created = await customStructure(rawSequence)
+    let created
+    try { created = await customStructure(rawSequence) } catch (failure) { error = failure.message || t('layers.readError'); return }
     if (created.problem) {
       error = created.problem === 'unstructured' ? t('structure.unstructured') : t('structure.invalid')
       return
@@ -1095,7 +1096,8 @@
   async function createStructure(sequence) {
     error = ''
     notice = ''
-    const created = await customStructure(sequence)
+    let created
+    try { created = await customStructure(sequence) } catch (failure) { error = failure.message || t('layers.readError'); return }
     if (created.problem) {
       error = created.problem === 'unstructured' ? t('structure.unstructured') : t('structure.invalid')
       return

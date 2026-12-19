@@ -9,7 +9,7 @@ import { characterObject, characterIds, componentMatches, familyCards, familySum
 import { structureCanonMatches, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
 import { compatibility, isSequence, structureKey, written } from '../representation';
-import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, standingOf, structureOrderOf } from './claims';
+import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructureByLabel, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -158,13 +158,21 @@ const normaliseCodePoint = (term: string) => {
 const IDS_STRIP = /[⿰-⿿㇯〾？?]/gu;
 const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
 
-// The characters among `codes` that `ids` describes exactly, by a description sequence or a regional
-// shape of their own: ⿱山敢 is 𭗐 U+2D5D0.
+// The characters among `codes` that `ids` describes, by a description sequence or a regional shape
+// of their own (⿱山敢 is 𭗐 U+2D5D0), or whose structure the sequence names once its components and
+// named parts are read canonically (⿰水骨 is 滑, whose description is ⿰氵骨).
 async function spelledBy(env: Env, ids: string, codes: string[], ctx?: ExecutionContext): Promise<string[]> {
-  const described = await Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null)));
+  const [described, source] = await Promise.all([
+    Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null))),
+    structureSource(env, ctx).catch(() => null),
+  ]);
+  const canonical = source && structureCanonMatches(source)
+    ? await structureOfDescription(ids, source).catch(() => null)
+    : null;
   return codes.filter((_, i) => {
     const found = described[i];
-    return !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids));
+    return !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids)
+      || (canonical !== null && found.structure?.id === canonical.id));
   });
 }
 
@@ -425,10 +433,23 @@ type Group = { id: string; label: string; chars: string[]; claimed?: Record<stri
  *  structures, the others with who says so and, for one that is folded, where it stands (`head`). What the descriptions give is kept at the edge by the
  *  catalogue version; the claims and folds are read each time, and an answer that could not read
  *  them gives the descriptions' alone. */
-export async function structuresOf(env: Env, ctx: ExecutionContext, origin: string, chars: string, of = '', grapheme = '') {
+export async function structuresOf(env: Env, ctx: ExecutionContext, origin: string, chars: string, of = '', grapheme = '', derivedOnly = false) {
   const baseNamed = [...new Set(written(chars))].slice(0, STRUCTURE_CHARS);
   if (!baseNamed.length) throw new Problem(422, 'Name a character.');
   const shaped = [...new Set(written(of))].filter(char => [...char].length === 1).slice(0, STRUCTURE_CHARS);
+  if (derivedOnly) {
+    const found = await derivedStructures(env, ctx, origin, baseNamed, shaped);
+    const groups = new Map<string, Group>();
+    for (const name of baseNamed) {
+      let structure = found[name];
+      if (!structure) continue;
+      structure = await legacyStructureByLabel(env, structure.label, structure.id) ?? structure;
+      const group = groups.get(structure.id) ?? { id: structure.id, label: normaliseParts(structure.label), chars: [] };
+      group.chars.push(name);
+      groups.set(structure.id, group);
+    }
+    return { items: [...groups.values()] };
+  }
   const orderKey = grapheme.trim() || shaped[0] || '';
   const unread = <T>(empty: T) => (error: unknown) => { console.log(JSON.stringify({ event: 'structure_claims_unread', message: String(error) })); return empty };
   const added = orderKey ? await boardFormsOf(env, orderKey).catch(() => [] as string[]) : [];

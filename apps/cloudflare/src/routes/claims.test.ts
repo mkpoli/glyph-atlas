@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  boardFormsOf, CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, recordStructureHistory, restoreStructureHistory, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureHistoryOf, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  boardFormsOf, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, recordStructureHistory, restoreStructureHistory, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureHistoryOf, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -807,19 +807,19 @@ describe('a form filed under a structure', () => {
     expect(db.query("SELECT count(*) AS n FROM assertions WHERE predicate='folds_into'").get()).toEqual({ n: 1 });
   });
 
-  it('files a form and folds structures under a reader-created custom 構形 label', async () => {
+  it('files a form and folds structures under a reader-written 構形 label', async () => {
     const { db, env, tools, form, fold, beside } = await forms();
-    const customId = await structureId('⿰木𡗗', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
-    // Variation selectors are stripped when creating a custom structure.
+    const customId = await structureId('⿰木𡗗', SOURCE.scheme, SOURCE.policy);
+    // Variation selectors are stripped when reading a label.
     const filed = await setStructure(env, { id: crypto.randomUUID(), label: '⿰木\u{E0100}𡗗', replace: true }, form, 'reader', tools);
     expect(filed.structures).toEqual([{ structure: customId, label: '⿰木𡗗', by: ['reader'] }]);
     expect(db.query('SELECT id,label,scheme,version,policy FROM structures WHERE id=?').get(customId)).toEqual({
-      id: customId, label: '⿰木𡗗', scheme: CUSTOM_STRUCTURE.scheme, version: CUSTOM_STRUCTURE.version, policy: CUSTOM_STRUCTURE.policy,
+      id: customId, label: '⿰木𡗗', scheme: SOURCE.scheme, version: SOURCE.version, policy: SOURCE.policy,
     });
-    // Folding an existing structure into a custom structure, and a custom structure into an existing one.
+    // Folding an existing structure into one named by a label, and one named by a label into an existing one.
     const intoCustom = await fold({ char: '峰' }, { label: '⿰木𡗗' });
     expect(intoCustom).toEqual({ structure: beside, folds_into: { id: customId, label: '⿰木𡗗', by: ['reader'] }, replaced: null });
-    const anotherId = await structureId('⿱山丰', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const anotherId = await structureId('⿱山丰', SOURCE.scheme, SOURCE.policy);
     const fromCustom = await fold({ label: '⿱山丰' }, { char: '峰' });
     expect(fromCustom).toEqual({ structure: anotherId, folds_into: { id: customId, label: '⿰木𡗗', by: ['reader'] }, replaced: null });
     // Invalid, non-IDS, approximate, and subtracting labels are refused.
@@ -833,6 +833,27 @@ describe('a form filed under a structure', () => {
       .rejects.toThrow('422 This description is missing a component.');
   });
 
+  it('reads an expanded or regional IDS label as the one canonical structure', async () => {
+    const { db, env, tools, form } = await forms();
+    const target = await structureId('⿰目墨', SOURCE.scheme, SOURCE.policy);
+    for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) {
+      const filed = await setStructure(env, { id: crypto.randomUUID(), label, replace: true }, form, 'reader', tools);
+      expect(filed.structures).toEqual([{ structure: target, label: '⿰目墨', by: ['reader'] }]);
+    }
+    expect(db.query('SELECT count(*) AS n FROM structures').get()).toEqual({ n: 1 });
+  });
+
+  it('keeps an older custom-ids row with the same label so its claims stay addressable', async () => {
+    const { db, env, tools, form } = await forms();
+    const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    db.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+      + "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')").run(legacy, '⿰木𡗗');
+    const filed = await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', replace: true }, form, 'reader', tools);
+    expect(filed.structures).toEqual([{ structure: legacy, label: '⿰木𡗗', by: ['reader'] }]);
+    expect((await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', remove: true }, form, 'reader', tools)).structures)
+      .toEqual([]);
+  });
+
   it('is written through the claim route', async () => {
     const { env, form, post, beside } = await forms();
     const answer = await post(`/atlas/forms/${form}/structure`, { id: crypto.randomUUID(), char: '峰' }) as any;
@@ -842,8 +863,8 @@ describe('a form filed under a structure', () => {
 
   it('moves and clears multiple forms atomically through /atlas/structures/batch', async () => {
     const { env, post } = await forms();
-    const firstId = await structureId('⿰木𡗗', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
-    const renamedId = await structureId('⿱山丰', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const firstId = await structureId('⿰木𡗗', SOURCE.scheme, SOURCE.policy);
+    const renamedId = await structureId('⿱山丰', SOURCE.scheme, SOURCE.policy);
     const moveId = crypto.randomUUID();
     const moved = await post('/atlas/structures/batch', {
       id: moveId,

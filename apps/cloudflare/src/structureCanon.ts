@@ -6,6 +6,7 @@ import { arity } from './idsOperators';
 import { formProblem, isSequence } from './representation';
 import { STRUCTURE_CANON_BASE64, STRUCTURE_CANON_META } from './structureCanonData';
 import { structureId } from './structureId';
+import { CUSTOM_PART_NAMES } from './customPartsData';
 
 type Tree = string | { op: string; parts: Tree[] };
 export type StructureSource = { scheme: string; version: string; policy: string };
@@ -39,6 +40,16 @@ const PASSES = 8, SPELLINGS = 64;
 const key = (char: string, position: string | null) => `${char}\0${position ?? ''}`;
 
 let loading: Promise<Compiled> | null = null;
+let babelParts: Map<string, string> | null = null;
+
+// The BabelStone number of each custom part identifier that has one: &X-00018; is {18}.
+function babelstoneParts(sequence: string): string {
+  if (!sequence.includes('&X-')) return sequence;
+  babelParts ??= new Map(Object.entries(CUSTOM_PART_NAMES)
+    .filter(([name]) => /^\{\d+\}$/.test(name))
+    .map(([name, key]) => [key, name]));
+  return sequence.replace(/&X-\d{5};/g, token => babelParts!.get(token.slice(1, -1)) ?? token);
+}
 
 function decode(bytes: Uint8Array): Promise<string> {
   return new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).text();
@@ -192,7 +203,7 @@ export async function structureOfDescription(sequence: string, source: Structure
   let data: Compiled;
   try { data = await compiled(); } catch { return null; }
   try {
-    const label = text(canonical(parseTree(normalized), data));
+    const label = text(canonical(parseTree(babelstoneParts(normalized)), data));
     const mapped = data.mapped[label];
     if (mapped) return { id: await structureId(mapped, source.scheme, source.policy), label: mapped };
     return { id: await structureId(label, source.scheme, source.policy), label };

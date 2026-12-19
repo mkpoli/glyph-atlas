@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from . import han_component_variants, han_components, refs, representation
+from . import custom_parts, han_component_variants, han_components, refs, representation
 from .representation import Representation, described, is_sequence
 
 #: The IDS source the derivation reads, its file date, and the canonicalization policy.
@@ -91,6 +91,25 @@ SPELLINGS = 64
 #: The variation selectors a written description may carry after a component; a structure has no
 #: stroke design, so they are dropped.
 SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+
+
+@cache
+def _babelstone_parts() -> dict[str, str]:
+    """The BabelStone number of each custom part identifier that has one: `&X-00018;` is `{18}`."""
+    found: dict[str, str] = {}
+    for key, part in custom_parts.table().parts.items():
+        for name in part.names:
+            if name.startswith("{") and name.endswith("}") and name[1:-1].isdigit():
+                found[f"&{key};"] = name
+                break
+    return found
+
+
+def _babelstone_parts_in(sequence: str) -> str:
+    """`sequence` with each custom-part identifier the BabelStone descriptions write as a number
+    written that way (⿰&X-00018;卩 is ⿰{18}卩), so the canonical tables read it as one tree."""
+    parts = _babelstone_parts()
+    return re.sub(r"&X-[0-9]{5};", lambda found: parts.get(found.group(), found.group()), sequence)
 
 
 @dataclass(frozen=True)
@@ -270,9 +289,11 @@ def _identity(label: str, *, scheme: str = SCHEME, policy: str = POLICY) -> str:
 
 
 def custom(sequence: str) -> Structure:
-    """A reader-created 構形 from a written IDS sequence: variation selectors are dropped,
-    compatibility ideographs, custom parts and curated lossless component folds are normalized, and
-    approximate or subtracting operators are refused. Matches the Worker's `customStructureLabel`."""
+    """The structure a reader-written IDS sequence names: variation selectors are dropped,
+    compatibility ideographs, custom parts and curated lossless component folds are normalized,
+    approximate or subtracting operators are refused, and the description is read canonically when
+    the structure tables know it. Only a description the tables cannot read keeps a custom-ids
+    identity. Matches the Worker's `customStructureLabel` and `namedStructure`."""
     cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence.strip()))
     named = representation.typed(cleaned)
     if named.scheme != "ids":
@@ -280,6 +301,10 @@ def custom(sequence: str) -> Structure:
     if set(named.value) & (han_component_variants.SKIPPED - {"？"}):
         raise ValueError("An approximate or subtracting description names no structure.")
     label = named.value
+    try:
+        return for_ids(label)
+    except ValueError:
+        pass
     return Structure(
         id=_identity(label, scheme=CUSTOM_SCHEME, policy=CUSTOM_POLICY),
         label=label,
@@ -489,7 +514,7 @@ def for_ids(sequence: str) -> Structure:
         raise ValueError("Not a well-formed ideographic description sequence.")
     if set(sequence) & (han_component_variants.SKIPPED - {"？"}):
         raise ValueError("An approximate or subtracting description names no structure.")
-    written = from_tree(han_component_variants.parse(SELECTORS.sub("", sequence)))
+    written = from_tree(han_component_variants.parse(_babelstone_parts_in(SELECTORS.sub("", sequence))))
     owners, spellings = _labels()
     if (owner := next(iter(owners.get(written.label, ())), None)) and owner in _joined():
         return for_character(owner) or written

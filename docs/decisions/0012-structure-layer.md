@@ -172,6 +172,14 @@ encoded apart share a structure when only a unified component separates them (�
   (`export_character_variants.py --described`); a description typed since the last load is derived
   from its IDS by the Worker as it would be by the local review service, so it joins its structure
   before the next load.
+- A reader-written IDS label is read as the structure it derives (`structures.custom`, the Worker's
+  `namedStructure`); only a description the tables cannot read keeps a `custom-ids` row. A label,
+  its expanded parts and a regional component shape therefore name one 構形 (`⿰目墨`,
+  `⿰目⿱黑土`, `⿰目⿱黒土`), and a custom-part identifier reads as the BabelStone number the
+  tables use (`⿰&X-00018;卩` is 即's `⿰{18}卩`). IDS search compares the same canonical structure,
+  so any of them leads the encoded character 䁼. Where a reader-written label already has a
+  `custom-ids` row and no canonical row stands yet, that row keeps its id so its claims and folds
+  stay addressable.
 - The correspondence link and the 構形 row in the picker follow.
 
 ## References
