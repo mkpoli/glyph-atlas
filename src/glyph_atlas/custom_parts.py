@@ -29,6 +29,7 @@ YAO_SPELLINGS: dict[str, str] = json.loads(
 )
 
 TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "custom-parts.tsv"
+UCV_TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "ucv-parts.tsv"
 #: One part no code point names, in ids-input's grammar (src/core/custom.js): a number of up to four
 #: digits, an entity, a stroke chain.
 TOKEN = re.compile(r"\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,44}\)")
@@ -164,15 +165,18 @@ def _split(text: str) -> tuple[str, ...]:
 def table() -> Table:
     parts: dict[str, Part] = {}
     retired: dict[str, str] = {}
-    for line in TABLE.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#"):
+    for path in (TABLE, UCV_TABLE):
+        if not path.exists():
             continue
-        key, names, draws, approximate, editorial, description, spelling, folds, gone = line.split("\t")
-        if gone:
-            retired[key] = "" if gone == "withdrawn" else gone
-        else:
-            parts[key] = Part(key, _split(names), _split(draws), _split(approximate), editorial == "1", description,
-                              spelling, _split(folds))
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            key, names, draws, approximate, editorial, description, spelling, folds, gone = line.split("\t")
+            if gone:
+                retired[key] = "" if gone == "withdrawn" else gone
+            else:
+                parts[key] = Part(key, _split(names), _split(draws), _split(approximate), editorial == "1", description,
+                                  spelling, _split(folds))
     return Table(parts, retired)
 
 

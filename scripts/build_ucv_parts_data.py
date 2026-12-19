@@ -15,12 +15,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUTLINES = ROOT / "apps" / "review" / "src" / "lib" / "ucvOutlines.json.gz"
 FORMS = ROOT / "data" / "vocab" / "han-component-ucv-ids.json.gz"
+TABLE = ROOT / "data" / "vocab" / "ucv-parts.tsv"
 OUT = ROOT / "apps" / "cloudflare" / "src" / "ucvPartsData.ts"
 
 
-def main() -> int:
-    outlines = json.load(gzip.open(OUTLINES, "rt", encoding="utf-8"))["records"]
-    forms = json.load(gzip.open(FORMS, "rt", encoding="utf-8"))["forms"]
+def part_names() -> dict[str, str]:
+    with gzip.open(OUTLINES, "rt", encoding="utf-8") as source:
+        outlines = json.load(source)["records"]
+    with gzip.open(FORMS, "rt", encoding="utf-8") as source:
+        forms = json.load(source)["forms"]
     names = {name: name[1:-1] for name in outlines}
     for rows in forms.values():
         for text in (write for _, write in rows):
@@ -30,7 +33,18 @@ def main() -> int:
                 glyph = f"&GW-{reference[1:-1].lower()};"
                 if glyph in outlines:
                     names[reference] = reference[1:-1]
-    ordered = dict(sorted(names.items()))
+    return dict(sorted(names.items()))
+
+
+def main() -> int:
+    ordered = part_names()
+    TABLE.write_text(
+        "# UCV GlyphWiki references; see scripts/build_ucv_parts_data.py.\n"
+        "# columns: id, names, draws, approximate, editorial, description, spelling, folds, retired\n"
+        + "\n".join(f"{key}\t{name}\t\t\t\t\t\t\t" for name, key in ordered.items())
+        + "\n",
+        encoding="utf-8",
+    )
     OUT.write_text(
         "// Written from ids-input's UCV outlines by scripts/build_ucv_parts_data.py; edit neither here.\n"
         "/** The GlyphWiki references the IRG UCV and NUCV forms name, each with its reference as a part key. */\n"

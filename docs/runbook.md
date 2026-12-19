@@ -14,6 +14,9 @@ python scripts/build_kanji_equivalents.py    # data/vocab/kanji-equivalents.tsv 
 python scripts/build_mj_kanji_table.py       # data/vocab/mj-kanji.tsv (58,862 rows, 58,859 with a code point)
 python scripts/build_kanji_variants.py       # data/vocab/kanji-variants.tsv (176,296 rows; needs mj-kanji.tsv)
 python scripts/build_han_components.py       # data/vocab/han-ids.tsv (97,680 rows), han-component-forms.tsv (567 rows), han-component-ucv.tsv (613 rows), han-component-ucv-unified.tsv (284 rows)
+# data/vocab/han-component-ucv-ids.json.gz and apps/review/src/lib/ucvOutlines.json.gz come from ids-input's UCV engine and outlines at the commit in data/sources/ids-input-ucv-forms.yaml
+python scripts/build_ucv_parts_data.py       # data/vocab/ucv-parts.tsv, apps/cloudflare/src/ucvPartsData.ts (UCV parts and the known &GW-…; names)
+python scripts/build_regional_outlines.py    # apps/review/src/lib/hostOutlines.json.gz, with the UCV outlines merged from ucvOutlines.json.gz
 python scripts/build_structure_canon.py      # apps/cloudflare/src/structureCanonData.ts
 ```
 

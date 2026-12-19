@@ -18,7 +18,7 @@ import unicodedata
 from functools import cache
 from pathlib import Path as FilePath
 
-from . import custom_parts, han_components
+from . import han_components
 from .han_component_variants import FLATTENING, Tree, parse, text
 from .han_component_variants import SKIPPED as UNCOMPOSED
 
@@ -305,4 +305,11 @@ def _ids_input_forms() -> dict[str, list[list[str]]]:
 def ucv_forms(char: str) -> tuple[dict[str, str], ...]:
     """`char`'s UCV forms as `{"text", "ucv", "was", "became"}`: the described form, the entry, and
     the shape changed and what it became; the forms are ids-input's UCV choices in its order."""
-    return tuple({"text": text, "ucv": entry, "was": "", "became": ""} for entry, text in _ids_input_forms().get(char, ()))
+    seen: set[str] = set()
+    forms = []
+    for entry, written in _ids_input_forms().get(char, ()):
+        if written in seen:
+            continue
+        seen.add(written)
+        forms.append({"text": written, "ucv": entry, "was": "", "became": ""})
+    return tuple(forms)

@@ -85,8 +85,9 @@ export const isLetter = char => {
 }
 export const arity = char => ARITY.get(char) ?? 0
 
-/** Whether `text` is written as a description, which starts with an operator. */
-export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text)))
+/** Whether `text` is written as a description: it starts with an operator, or is a known named part
+ *  on its own. */
+export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text)) || namedPart(text))
 
 /**
  * A description as a tree: a component is its text (with its selector), a node `{ op, parts }`.

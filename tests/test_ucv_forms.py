@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from glyph_atlas import custom_parts, ucv_forms
+from glyph_atlas import custom_parts, han_components, representation, ucv_forms
 
 
 def texts(char: str) -> set[str]:
@@ -22,21 +22,42 @@ def test_ids_input_forms_are_served():
 
 def test_every_form_names_a_drawn_part():
     root = Path(__file__).resolve().parents[1]
-    data = json.load(gzip.open(root / "data/vocab/han-component-ucv-ids.json.gz", "rt", encoding="utf-8"))
-    outlines = json.load(gzip.open(root / "apps/review/src/lib/hostOutlines.json.gz", "rt", encoding="utf-8"))
+    with gzip.open(root / "data/vocab/han-component-ucv-ids.json.gz", "rt", encoding="utf-8") as source:
+        data = json.load(source)
+    with gzip.open(root / "apps/review/src/lib/hostOutlines.json.gz", "rt", encoding="utf-8") as source:
+        outlines = json.load(source)
     assert data["source"]["project"] == "ids-input"
-    assert data["source"]["commit"]
+    assert data["source"]["commit"] == "a0eab3e814a8018ddfb41d1df767b4cea673ea4a"
     for char, forms in data["forms"].items():
         assert forms, char
         for _, text in forms:
             for reference in re.findall(r"&GW-[^;]+;", text):
                 assert reference in outlines["records"], (char, text, reference)
-            # Other named parts are the site's custom parts; they must all be known.
-            remainder = re.sub(r"&(?:GW-[^;]+|CDP-8DC1);", "", text)
-            assert custom_parts.unknown(remainder) == [], (char, text, custom_parts.unknown(remainder))
+            assert custom_parts.unknown(text) == [], (char, text, custom_parts.unknown(text))
 
 
 def test_forms_are_unique_per_character():
-    for char in ("乗", "害", "侮", "鬼"):
-        forms = [form["text"] for form in ucv_forms.ucv_forms(char)]
-        assert len(forms) == len(set(forms))
+    root = Path(__file__).resolve().parents[1]
+    with gzip.open(root / "data/vocab/han-component-ucv-ids.json.gz", "rt", encoding="utf-8") as source:
+        data = json.load(source)
+    for char, forms in data["forms"].items():
+        assert len(forms) == len({text for _, text in forms}), char
+
+
+def test_every_form_entry_is_unifiable():
+    rows = {row[0]: row for row in han_components.read_rows("han-component-ucv.tsv")}
+    root = Path(__file__).resolve().parents[1]
+    with gzip.open(root / "data/vocab/han-component-ucv-ids.json.gz", "rt", encoding="utf-8") as source:
+        data = json.load(source)
+    for forms in data["forms"].values():
+        for entry, _ in forms:
+            entries = rows.get(entry)
+            assert entries, entry
+            assert entries[1] == "unifiable", (entry, entries[1])
+
+
+def test_a_ucv_glyph_reference_is_a_form():
+    # The ids-input forms can be one named shape, not only a description with operators.
+    assert representation.typed("&GW-u5eff-03;").scheme == "ids"
+    assert representation.typed("⿻禾&GW-u5eff-03;").scheme == "ids"
+    assert representation.typed("&CDP-8DC1;").scheme == "ids"

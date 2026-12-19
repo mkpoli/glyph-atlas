@@ -1,5 +1,6 @@
 """Build host outline records (`apps/review/src/lib/hostOutlines.json.gz`) for regional IDS forms
-whose shape differs from han-compose's default Noto Sans CJK JP glyph.
+whose shape differs from han-compose's default Noto Sans CJK JP glyph, and include the GlyphWiki
+outlines ids-input uses for IRG UCV and NUCV forms.
 
 Two sources, both in Noto Sans CJK Regular (SIL OFL 1.1) so stroke weight and metrics match the site:
 1. Regional Noto Sans CJK faces (KR, SC, TC, HK) from NotoSansCJK-Regular.ttc for every non-J
@@ -340,13 +341,16 @@ def build_host_outlines(babelstone_bytes: bytes) -> dict[str, str]:
         records.update(ucv.get("records", {}))
         # The UCV forms name a few CHISE components by &CDP-…; their outlines are filed by the
         # GlyphWiki name the UCV list gives them.
-        for reference, glyph in (("&CDP-8DC1;", "&GW-cdp-8dc1;"),):
-            if glyph in records:
+        from build_ucv_parts_data import part_names
+
+        for reference in part_names():
+            glyph = f"&GW-{reference[1:-1].lower()};"
+            if reference.startswith("&CDP-") and glyph in records:
                 records[reference] = records[glyph]
 
     payload = {
         "license": "SIL OFL 1.1; GlyphWiki data and article licence",
-        "source": "Noto Sans CJK Regular (JP/KR/SC/TC/HK); GlyphWiki glyphs of the IRG UCV and NUCV forms",
+        "source": "Noto Sans CJK Regular (JP/KR/SC/TC/HK); GlyphWiki glyphs of the IRG UCV and NUCV forms via ids-input at a0eab3e814a8018ddfb41d1df767b4cea673ea4a",
         "records": dict(sorted(records.items())),
         "forms": dict(sorted(forms.items())),
     }
