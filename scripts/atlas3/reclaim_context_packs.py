@@ -760,6 +760,16 @@ def record_reader(args) -> Callable[[str, int, int], bytes] | None:
 def _cmd_plan(args) -> int:
     out, work = Path(args.out), Path(args.work)
     dead, counts = audit(out / "atlas.sqlite", out / "pages", record_reader(args))
+    extra = read_keys(Path(args.dead_keys_file)) if args.dead_keys_file else set()
+    if extra:
+        reader = record_reader(args)
+        if reader is None:
+            sys.exit("--dead-keys-file needs --records-dir to check the corpus records")
+        still_named = named_in(out / "atlas.sqlite", out / "pages", reader, extra)
+        extra -= still_named
+        print(f"extra dead keys {len(extra)} of {len(extra) + len(still_named)}; "
+              f"still named by a live bundle or record {len(still_named)}")
+        dead |= extra
     sizes = read_pack_sizes(Path(args.pack_sizes).read_text()) if args.pack_sizes else list_pack_sizes(args.remote)
     usage = pack_usage(iter_shards(out / "media"), dead, sizes)
     gone, compact = choose_packs(usage, min_waste_ratio=args.min_waste_ratio, min_waste_bytes=args.min_waste_bytes)
@@ -1018,6 +1028,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--remote", default=remote)
     p.add_argument("--min-waste-ratio", type=float, default=DEFAULT_MIN_WASTE_RATIO)
     p.add_argument("--min-waste-bytes", type=int, default=DEFAULT_MIN_WASTE_BYTES)
+    p.add_argument("--dead-keys-file", help="context keys a rewritten corpus record no longer names; "
+                   "checked against live bundles and `--records-dir` before they are planned")
 
     p = stage("compact", _cmd_compact, "Copy what survives in the chosen packs into new packs.")
     p.add_argument("--media-dir", default=str(HERE / "out" / "media"), help="The image map shards to read.")

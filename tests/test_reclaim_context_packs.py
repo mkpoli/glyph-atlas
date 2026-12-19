@@ -87,7 +87,7 @@ class Store:
 
     def args(self, **more) -> argparse.Namespace:
         base = {"out": str(self.out), "work": str(self.work), "apply": True, "records_dir": None, "pack_sizes": None,
-                "min_waste_ratio": 0.3, "min_waste_bytes": 500, "remote": "r2:none"}
+                "min_waste_ratio": 0.3, "min_waste_bytes": 500, "remote": "r2:none", "dead_keys_file": None}
         return argparse.Namespace(**(base | more))
 
     # Site
@@ -196,6 +196,26 @@ def test_only_packs_holding_dead_keys_are_chosen(reclaim, tmp_path):
     dead, compact = reclaim.choose_packs(usage, min_waste_ratio=0.3, min_waste_bytes=500)
     assert [s.obj for s in dead] == ["packs/alldead.bin"] and [s.obj for s in compact] == ["packs/mixed.bin"]
     assert reclaim.choose_packs(usage, min_waste_ratio=0.95, min_waste_bytes=500)[1] == []
+
+
+def test_plan_takes_dead_keys_no_live_bundle_or_record_names(reclaim, tmp_path):
+    store = Store(reclaim, tmp_path)
+    store.pack("packs/mixed.bin", {"1": b"x" * 100, "a": b"y" * 1000})
+    store.pack("packs/clean.bin", {"b": b"y" * 1000})
+    store.page(1, 1, IIIF, [crop(0, "1", None), crop(1, "b", "b", pack="packs/clean.bin")])
+    keys = tmp_path / "keys.txt"
+    keys.write_text(key("a") + "\n" + key("b") + "\n")
+    sizes = tmp_path / "sizes.txt"
+    sizes.write_text("".join(f"{name.removeprefix('packs/')} {len(blob)}\n" for name, blob in store.bucket.items()))
+    records = tmp_path / "records"
+    records.mkdir()
+    assert reclaim._cmd_plan(store.args(apply=True, pack_sizes=str(sizes), records_dir=str(records),
+                                        dead_keys_file=str(keys))) == 0
+    plan = json.loads((store.work / "plan.json").read_text())
+    assert plan["compact"] == ["packs/mixed.bin"] and plan["dead"] == []
+    assert (store.work / "dead-keys.txt").read_text().split() == [key("a")]
+    with pytest.raises(SystemExit, match="--records-dir"):
+        reclaim._cmd_plan(store.args(apply=False, pack_sizes=str(sizes), dead_keys_file=str(keys)))
 
 
 def test_retired_pack_waits_for_the_prune_the_hold_and_every_pointer(reclaim):
