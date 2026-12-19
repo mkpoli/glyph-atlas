@@ -258,3 +258,31 @@ by the fewest visible foreign pixels and then cut ID. The pixel totals and issue
 the selected geometric matches. Inspect clipped, merged and unmatched boxes separately.
 Even a single disputed pixel can change the result. Preserve the frozen trace when
 documenting uncertain boundaries.
+
+### Stroke ownership proposals
+
+Use `--strokes` for densely spaced characters with overlapping boxes. This experimental
+pass estimates the typical character size from 內文, then compares connected ink at
+two contrast levels. It extends boxes toward short stroke tips and proposes masks for
+neighboring ink and suspected separator circles. Unknown cuts compete for ink
+but cannot trigger a mask in another crop. Scans without 內文 retain their
+original boxes. The contrast and scale thresholds were developed on one scan
+of the 澤存堂本廣韻 (2-007). Test other layouts independently.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py predictions.jsonl cache/images work/strokes --strokes
+uv run python models/benchmark/dictionary.py references.jsonl work/strokes/predictions.jsonl --ink traces --opaque
+uv run python models/benchmark/dictionary.py references.jsonl work/strokes/predictions.jsonl --ink traces --alpha work/strokes/visibility
+uv run python models/benchmark/dictionary.py references.jsonl work/strokes/unflagged.jsonl --ink traces --opaque
+```
+
+The scores compare all boxes with and without masks, then unflagged changes alone.
+The visibility arrays belong only to `predictions.jsonl` and start from opaque
+source scans. Existing crop transparency is outside the input format. `mask`
+flags a transparency change, `circle` flags a suspected separator and
+`hidden_pixels` in the review log counts all proposed transparent pixels.
+The scorer counts only traced target pixels hidden on matched cuts.
+In this mode, `neighbor` flags growth into another box, `touching` flags contested
+ink or strokes reaching the search limit, and `unclear` flags weak evidence or
+an excessive mask. `unflagged.jsonl` keeps the original bounds for every flag. Inspect the difference
+between scores before using a mask, since touching strokes can lose ink.

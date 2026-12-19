@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from dictionary import Scan, read_scans
+import numpy as np
+from dictionary import Scan, plane_path, read_scans
 from PIL import Image
 
 from glyph_atlas.dictionary_ink import propose
@@ -46,7 +47,44 @@ def refine(scan: Scan, page: Image.Image) -> tuple[Scan, list[dict]]:
     return Scan.model_validate(result.model_dump()), audit
 
 
-def run(source: Path, images: Path, output: Path) -> None:
+def refine_strokes(scan: Scan, page: Image.Image, directory: Path) -> tuple[Scan, list[dict]]:
+    """Save optional masks in exactly the order consumed by the ink scorer."""
+    from dictionary_strokes import proposals
+
+    result = scan.model_copy(deep=True)
+    masks = {}
+    audit = []
+    for index, box, hidden, flags in proposals(scan, page):
+        cut = result.cuts[index]
+        if hidden.any():
+            flags.add("mask")
+            masks[index] = hidden
+        audit.append(
+            {
+                "page": scan.page,
+                "id": cut.id,
+                "role": cut.role,
+                "was": cut.box,
+                "box": box,
+                "flags": sorted(flags),
+                "hidden_pixels": int(hidden.sum()),
+            }
+        )
+        cut.box = box
+    result = Scan.model_validate(result.model_dump())
+    directory.mkdir(exist_ok=True)
+    sizes = [(r - x) * (b - y) for x, y, r, b in (c.box for c in result.cuts)]
+    alpha = np.full(sum(sizes), 255, dtype=np.uint8)
+    offset = 0
+    for index, size in enumerate(sizes):
+        if index in masks:
+            alpha[offset : offset + size][masks[index].ravel()] = 0
+        offset += size
+    np.save(plane_path(directory, result), alpha)
+    return result, audit
+
+
+def run(source: Path, images: Path, output: Path, *, strokes: bool = False) -> None:
     """Use original scans from the sha256/first-two-digit cache layout."""
     if output.exists():
         raise FileExistsError(output)
@@ -54,11 +92,11 @@ def run(source: Path, images: Path, output: Path) -> None:
     with TemporaryDirectory(dir=output.parent) as folder:
         stage = Path(folder) / "staged"
         stage.mkdir()
-        _write(source, images, stage)
+        _write(source, images, stage, strokes)
         stage.rename(output)
 
 
-def _write(source: Path, images: Path, output: Path) -> None:
+def _write(source: Path, images: Path, output: Path, strokes: bool) -> None:
     scans = read_scans(source)
     with (
         (output / "predictions.jsonl").open("x", encoding="utf-8") as predictions,
@@ -74,7 +112,10 @@ def _write(source: Path, images: Path, output: Path) -> None:
                     raise ValueError(f"wrong image digest for {scan.page}")
                 file.seek(0)
                 with Image.open(file) as page:
-                    updated, changes = refine(scan, page)
+                    if strokes:
+                        updated, changes = refine_strokes(scan, page, output / "visibility")
+                    else:
+                        updated, changes = refine(scan, page)
             print(updated.model_dump_json(), file=predictions)
             flagged = {row["id"] for row in changes if row["flags"]}
             for cut, previous in zip(updated.cuts, scan.cuts, strict=True):
@@ -90,5 +131,10 @@ if __name__ == "__main__":
     parser.add_argument("predictions", type=Path)
     parser.add_argument("images", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--strokes",
+        action="store_true",
+        help="Propose bounds and optional visibility masks using stroke ownership",
+    )
     args = parser.parse_args()
-    run(args.predictions, args.images, args.output)
+    run(args.predictions, args.images, args.output, strokes=args.strokes)
