@@ -19,6 +19,10 @@ export const kanaFolded = text => text.replace(/[\u30A1-\u30F6]/g, c => String.f
 export const writtenLabel = item => isUnassigned(item) ? 'Unassigned'
   : item?.written_character ?? item?.label ?? item?.char ?? ''
 
+/** The characters selected crops are filed under or written as, one per crop: the grapheme a crop
+ *  claims, else its written character. A crop with neither reads as '' and leaves the selection unshared. */
+export const selectionChars = items => [...new Set(items.map(item => graphemeChar(item) ?? (isUnassigned(item) ? '' : writtenLabel(item))))]
+
 export function visualGroup(item) {
   if (item?.visual_group?.id) return { id: item.visual_group.id,
     label: item.visual_group.label ?? 'Similar forms' }
