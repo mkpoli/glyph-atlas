@@ -144,7 +144,6 @@ def repack_record(
     page_cache: dict[tuple[str | None, str], Path | None],
     size_cache: dict[Path, tuple[int, int]],
     page_meta: PageMeta | None = None,
-    *,
     omit_context: bool = False,
 ) -> tuple[dict | None, str]:
     """Return `(rewritten_record, status)` for one published corpus record.
@@ -160,7 +159,8 @@ def repack_record(
         return None, "non_proxyable"
     ext_image = is_external(record.get("image"))
     # A linked page image (`link_pages`) is the holder's to serve, not an image to pack.
-    ext_context = is_external(record.get("context_image")) and not registry.is_linked_page_context(record)
+    linked = registry.is_linked_page_context(record)
+    ext_context = is_external(record.get("context_image")) and not linked
     if not ext_image and not ext_context:
         return None, "hosted"
 
@@ -219,8 +219,8 @@ def repack_record(
         new["image_unavailable_reason"] = None
         new.update(tone.crop_tone(rendered))
 
-    if not ext_context:
-        pass  # a hosted or linked context stays as it is
+    if linked:
+        pass  # the holder's page image stays the context
     elif omit_context:
         # Context and full-page pan are derived from `v3/corpus-pages/` (hosted `page.photo` or IIIF `service`).
         new["context_image"] = None

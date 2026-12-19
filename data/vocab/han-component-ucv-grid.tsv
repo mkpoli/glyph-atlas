@@ -1,0 +1,22 @@
+# The grid a UCV entry's shapes are offered in: rows by what stands over the box (曾: 丷, 八, 八 with one bar or two; 會: 一 apart, 一 on the box's middle stroke, crossing it, none), columns by the box; see src/glyph_atlas/ucv_grid.py.
+# source ivd: Ideographic Variation Database, IVD_Sequences.txt 2026-08-03 (Unicode, https://www.unicode.org/ivd/data/2026-08-03/); the Moji_Joho figures of 曾 會 㑹, read by eye from IPAmj Mincho 006.01 and Jigmo 20250912
+# part: what writes the component in the cell, a Moji_Joho figure or an encoded character; empty where neither has that shape (曾 U+66FE U+E0104 has 八 with two bars only as Hanyo-Denshi TK01039940, which MJ Figures does not draw).
+# columns: entry, row, col, part, mj
+# rows: 16
+entry	row	col	part	mj
+187	丷	曾	曾󠄂	MJ013502
+187	八	曾	曾󠄃	MJ013503
+187	八+一	曾	曾󠄁	MJ013501
+187	八+二	曾		
+187	丷	曽	曽	
+187	八	曽		
+187	八+一	曽		
+187	八+二	曽		
+188	亼	會	會	
+188	丁	會	會󠄃	MJ013512
+188	十	會		
+188	𠆢	會	會󠄂	MJ059330
+188	亼	㑹	㑹󠄁	MJ013511
+188	丁	㑹	㑹󠄀	MJ000089
+188	十	㑹	㑹󠄂	MJ057674
+188	𠆢	㑹		

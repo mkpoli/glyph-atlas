@@ -38,10 +38,13 @@ export function matchesVisualGroup(item, group) {
 
 
 const SCRIPT_NAMES = { hiragana: 'Hiragana', hentaigana: 'Hiragana', katakana: 'Katakana',
-  han: 'Kanji', kanji: 'Kanji', hangul: 'Hangul', gugyeol: 'Gugyeol', tangut: 'Tangut', seal: 'Small seal', latin: 'Latin', symbol: 'Symbol', mixed: 'Mixed', unknown: 'Unknown' }
+  han: 'Kanji', kanji: 'Kanji', hangul: 'Hangul', gugyeol: 'Gugyeol', tangut: 'Tangut', seal: 'Small seal', odoriji: 'Iteration mark', latin: 'Latin', symbol: 'Symbol', mixed: 'Mixed', unknown: 'Unknown' }
 
 // ー belongs to Unicode's Common script and to `symbol` in the character table; it is coloured as katakana.
 const KATAKANA_MARKS = new Set(['ー'])
+// The iteration marks (踊り字) are coloured and named as a group of their own, whichever script Unicode gives them.
+const TANGUT_MARK = '\u{16FE0}'
+const ITERATION_MARKS = new Set([...'ゝゞヽヾ々〻〃〱〲〳〴〵', '\u{16FE3}', TANGUT_MARK, '\u{16FE1}'])
 export function scriptInfo(text, stated = '') {
   if (text && [...text].every(char => KATAKANA_MARKS.has(char))) return { key: 'katakana', label: SCRIPT_NAMES.katakana }
   if (isDescription(text) || isPart(text) || isTianComponent(text)) return { key: 'kanji', label: SCRIPT_NAMES.kanji }
@@ -54,6 +57,7 @@ export function scriptInfo(text, stated = '') {
   const kinds = new Set([...text ?? ''].filter(char => !/[\p{Mark}\s]/u.test(char)
     && !(char.codePointAt(0) >= 0xE0100 && char.codePointAt(0) <= 0xE01EF)).map(char => {
     const cp = char.codePointAt(0)
+    if (ITERATION_MARKS.has(char)) return 'odoriji'
     if (KATAKANA_MARKS.has(char)) return 'katakana'
     if (/\p{Script=Hiragana}/u.test(char) || (cp >= 0x1B001 && cp <= 0x1B11F) || cp === 0x1B123) return 'hiragana'
     if (/\p{Script=Katakana}/u.test(char) || cp === 0x2A708 || cp === 0x1B000 || (cp >= 0x1B120 && cp <= 0x1B122)
@@ -67,6 +71,8 @@ export function scriptInfo(text, stated = '') {
     if (/[\p{Symbol}\p{Punctuation}]/u.test(char)) return 'symbol'
     return 'unknown'
   }))
+  // A mark written in a word (人々, かゝ) is of the word's script; marks alone are 踊り字.
+  if (kinds.size > 1) kinds.delete('odoriji')
   const key = kinds.size > 1 ? 'mixed' : [...kinds][0] ?? 'unknown'
   return { key, label: SCRIPT_NAMES[key] }
 }
@@ -145,11 +151,13 @@ export function graphemeSuggestions({ result = null, contextResult = null, label
   const skip = new Set([label, ...exclude].filter(Boolean))
   const seen = new Set()
   const out = []
-  const tangut = script === 'tangut' || ((!script || script === 'unknown') && Boolean(label) && scriptInfo(label).key === 'tangut')
+  // The Tangut iteration mark is a Tangut character for the recognisers, though it is filed as 踊り字.
+  const isTangut = (text, stated = '') => text === TANGUT_MARK || scriptInfo(text, stated).key === 'tangut'
+  const tangut = script === 'tangut' || ((!script || script === 'unknown') && Boolean(label) && isTangut(label))
   for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
     const text = cand?.text
     if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
-    if (tangut && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
+    if (tangut && !isTangut(text, cand.script ?? '')) continue
     seen.add(text)
     out.push({ text, script: cand.script ?? '' })
   }
