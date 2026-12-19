@@ -26,7 +26,7 @@ import { join, extname } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 const SRC = join(ROOT, 'src')
 const LOCALES_DIR = join(ROOT, 'src/locales')
-/** Catalogues written by a script from another catalogue: their gaps close when the script runs. */
+/** Catalogues written by a script from another catalogue: their gaps close once the script's inputs cover them. */
 const GENERATED = new Map([['vi-Hani', 'scripts/build_vi_hani.py']])
 const PLURAL_SUFFIXES = ['zero', 'one', 'two', 'few', 'many', 'other']
 
@@ -177,7 +177,7 @@ for (const file of readdirSync(LOCALES_DIR)) {
   }
   const lacking = enKeys.filter(key => !(key in messages) && !unselected(key))
   if (lacking.length && GENERATED.has(tag)) {
-    console.log(`${tag}: lacks ${lacking.length} en.json keys; rebuild it with ${GENERATED.get(tag)}`)
+    console.log(`${tag}: lacks ${lacking.length} en.json keys; add the words its table lacks and rebuild it with ${GENERATED.get(tag)}`)
   } else if (lacking.length) {
     failed = true
     console.error(`${tag}.json lacks ${lacking.length} en.json keys, shown in English:`)
