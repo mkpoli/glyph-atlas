@@ -335,6 +335,7 @@
   "character.save.looksRight.next": "没有问题 · 下一个",
   "character.sourceCatalogue": "馆藏书目 ↗",
   "character.sourceHonkoku": "みんなで翻刻 ↗",
+  "character.sourceIIIF": "IIIF区域 ↗",
   "character.sourceRights": "来源与版权 ↗",
   "chips.alsoOther": "也用于别的字",
   "chips.alsoWritten": "也写作{char}",

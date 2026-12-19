@@ -335,6 +335,7 @@
   "character.save.looksRight.next": "沒有問題 · 下一個",
   "character.sourceCatalogue": "館藏書目 ↗",
   "character.sourceHonkoku": "みんなで翻刻 ↗",
+  "character.sourceIIIF": "IIIF區域 ↗",
   "character.sourceRights": "來源與版權 ↗",
   "chips.alsoOther": "也用於別的字",
   "chips.alsoWritten": "也寫作{char}",
