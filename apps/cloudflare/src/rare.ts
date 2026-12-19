@@ -3,7 +3,7 @@
 // 6441. Records are read from the Compendium's public endpoints (`/api/records?q=` by code, `/api/match?ids=`
 // by description sequence); nothing of them is stored here.
 import { idsCharacter } from './category';
-import { compose } from './input';
+import { compose } from './compose';
 
 export const RARE_ORIGIN = 'https://rare.glyphatlas.org';
 // A slow or absent Compendium leaves the search to its other answers.
