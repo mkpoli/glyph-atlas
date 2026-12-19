@@ -157,6 +157,16 @@ const normaliseCodePoint = (term: string) => {
 const IDS_STRIP = /[⿰-⿿㇯〾？?]/gu;
 const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
 
+// The characters among `codes` that `ids` describes exactly, by a description sequence or a regional
+// shape of their own: ⿱山敢 is 𭗐 U+2D5D0.
+async function spelledBy(env: Env, ids: string, codes: string[], ctx?: ExecutionContext): Promise<string[]> {
+  const described = await Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null)));
+  return codes.filter((_, i) => {
+    const found = described[i];
+    return !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids));
+  });
+}
+
 async function hydrateGrouped(env: Env, index: NameIndex, codes: string[], rank: number, ctx?: ExecutionContext): Promise<Json[]> {
   const unique = [...new Set(codes)];
   const held = unique.filter(code => index.occurrences.has(code));
@@ -210,8 +220,9 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
         hanInputSearch(term, limit + 1),
       ]);
       const mergedCodes = [...new Set([...local.codes, ...remote.chars.map(cp)])].slice(0, limit);
-      const items = await hydrateGrouped(env, index, mergedCodes, 7, ctx);
-      if (formula.ids && idsCharacter(formula.ids) && !items.some(it => it.char === formula.ids)) {
+      const [items, spelled] = await Promise.all([hydrateGrouped(env, index, mergedCodes, 7, ctx),
+        formula.ids ? spelledBy(env, formula.ids, mergedCodes, ctx) : Promise.resolve([] as string[])]);
+      if (formula.ids && idsCharacter(formula.ids) && !spelled.length && !items.some(it => it.char === formula.ids)) {
         const [set, rareCodes] = await Promise.all([workingSet(), rareMatches(formula.ids)]);
         items.push({ ...describedCard(formula.ids).data, ...irgOf(set, formula.ids), ...rareOf(rareCodes), rank: items.length ? 8 : 0 });
       }
@@ -233,8 +244,19 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
-    const item = { ...describedCard(single).data, ...irgOf(set, single), ...rareOf(codes), rank: 0 };
-    const matchedCodes = [...new Set([...local.codes, ...remote.map(cp)])].slice(0, Math.max(0, limit - 1));
+    const built = [...new Set([...local.codes, ...remote.map(cp)])];
+    const spelled = await spelledBy(env, single, built, ctx);
+    const rare = rareOf(codes);
+    if (spelled.length) {
+      // The sequence is an encoded character's own: that character leads, with the records naming it.
+      const leading = new Set(spelled), ordered = [...spelled, ...built.filter(code => !leading.has(code))].slice(0, limit);
+      const items = (await hydrateGrouped(env, index, ordered, 7, ctx))
+        .map((item: Json) => leading.has(item.code_point) ? { ...item, ...rare, rank: 0 } : item)
+        .sort((a: Json, b: Json) => a.rank - b.rank);
+      return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };
+    }
+    const item = { ...describedCard(single).data, ...irgOf(set, single), ...rare, rank: 0 };
+    const matchedCodes = built.slice(0, Math.max(0, limit - 1));
     const matched = matchedCodes.length ? await hydrateGrouped(env, index, matchedCodes, 7, ctx) : [];
     const items = [item, ...matched];
     return { query: asked, items, total: items.length, more: local.more ? 1 : 0, status: 'ok', corpus: { ready: true } };

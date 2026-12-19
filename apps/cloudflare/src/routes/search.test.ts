@@ -458,10 +458,12 @@ describe('a character search', () => {
     try {
       // Bare code point without `+`
       expect((await suggest(newEnv, ask('u6ed1', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
-      // IDS sequence keeps the described card first and appends matching encoded characters
-      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰氵骨', '滑']);
-      // Arithmetic composition finds matching encoded characters and appends the derived IDS
-      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑', '⿰氵骨']);
+      // An IDS sequence an encoded character is described by is that character, whether typed or composed
+      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0 }]);
+      expect((await suggest(newEnv, ask('⿰氵⿵冖月', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿰氵⿵冖月']);
+      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      // Any other IDS sequence keeps the described card first and appends matching encoded characters
+      expect((await suggest(newEnv, ask('⿱氵骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['⿱氵骨', '滑']);
       // Multi-clue intersection (component + stroke count)
       expect((await suggest(newEnv, ask('氵 13畫', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
       // Scoped input method code, component role, and Wiktionary meaning
