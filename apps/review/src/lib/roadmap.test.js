@@ -1629,17 +1629,14 @@ describe('roadmap stats', () => {
     })
   })
 
-  test('書學正韻 uses the Nanjing Library NLC 古籍平台 scan (id=1401372, #2339)', () => {
+  test('書學正韻 lists the 再造善本 copy and not the Nanjing Library one (#2339)', () => {
     const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '書學正韻')
-    const ed = work.editions.find(e => e.edition === '元刻明修本（十六冊）')
-    expect(ed).toMatchObject({
-      holder: '南京圖書館',
-      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan',
-      volumes: '16冊',
-      credit: 'allen',
+    expect(work.editions.some(e => e.holder === '南京圖書館')).toBe(false)
+    expect(work.editions[0]).toMatchObject({
+      href: 'https://commons.wikimedia.org/wiki/File:ZHSY000538_%E6%9B%B8%E5%AD%B8%E6%AD%A3%E9%9F%BB_%E4%BA%8C%E5%8D%81%E5%9B%9B%E5%86%8A_%E5%85%83%E6%A5%8A%E6%A1%93%E6%92%B0_%E5%85%83%E5%88%BB%E6%98%8E%E4%BF%AE%E6%9C%AC.pdf',
+      volumes: '24冊',
       status: 'planned',
     })
-    expect(ed.brief).toContain('27.7×19.1cm')
 
     const fangyan = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '方言')
     expect(fangyan.editions[0]).toMatchObject({
