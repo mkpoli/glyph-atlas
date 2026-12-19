@@ -641,6 +641,8 @@ export const STAGES = [
       { edition: '西貢 Rey, Curiol & Cie 鉛印本（1895–1896，二卷）', holder: '', href: commons('Đại_Nam_quấc_âm_tự_vị_1.pdf'), source: 'dainam-quac-am-tu-vi', status: 'published' }] },
     { title: '通俗編', by: '翟灝', volumes: '38卷', desc: '清乾隆間翟灝撰，三十八卷，分類考釋歷代俗語成語與方言用字出處。', credit: 'Syzygy', editions: [
       { edition: '清乾隆間無不宜齋刻本（三十八卷，六冊）', holder: NLC, href: archive('nlc-892-002314803-402606'), iiif: 'https://iiif.archive.org/iiif/nlc-892-002314803-402606/manifest.json', pageCount: 124, volumes: '6冊', links: [{ label: '一', href: archive('nlc-892-002314803-402606') }, { label: '二', href: archive('nlc-892-002314803-402605') }, { label: '三', href: archive('nlc-892-002314803-402602') }, { label: '四', href: archive('nlc-892-002314803-402607') }, { label: '五', href: archive('nlc-892-002314803-402603') }, { label: '六', href: archive('nlc-892-002314803-402604') }], credit: 'Syzygy', status: 'planned' }] },
+    { title: '漢書古字類', by: '郭夢星', volumes: '1卷', desc: '清郭夢星輯，彙錄《漢書》顏師古注所見古字異體並引諸家音釋。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '清末刻本（一卷一冊，NCPSSD-70042200）', holder: '中國社會科學院圖書館', href: commons('NCPSSD-70042200 漢書古字類一卷 第一册.pdf'), volumes: '1冊', pageCount: 26, source: 'hanshu-guzilei', status: 'published' }] },
     { title: '同文千字文', by: '汪以成輯', desc: '明代輯錄多體古文與篆隸字形之《千字文》字學本。', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], editions: [
       { edition: '明萬曆十年（1582）刊本', holder: NDL, href: 'https://ndlsearch.ndl.go.jp/books/R100000002-I000007537078', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], status: 'planned' }] },
   ] },
@@ -1015,6 +1017,11 @@ export const STAGES = [
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', holder: NLC, href: commons('WDL3020-1 毛詩講義卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
   ] },
   { key: 'histories', works: [
+    { title: '漢書', by: '班固撰、顏師古注', volumes: '100卷', desc: '東漢班固撰紀傳體斷代史，記西漢一代史事；唐顏師古注。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '上野本《揚雄傳》（卷五十七，初唐寫本，國寶）', holder: '京都国立博物館', href: 'https://emuseum.nich.go.jp/detail?langId=ja&webView=&content_base_id=101356&content_part_id=0', iiif: 'https://emuseum.nich.go.jp/iiifapi/101356000/manifest.json', volumes: '1卷', pageCount: 57, credit: '千千结', brief: '顏師古注本，尾題「楊雄傳第五十七」，天曆二年（948）藤原良佐奧書；館藏番號B甲1113，HNG H14。', status: 'planned' }] },
+    { title: '後漢書', by: '范曄撰、李賢注', volumes: '120卷', desc: '南朝宋范曄撰紀傳體斷代史，記東漢史事；唐李賢注紀傳，志三十卷取晉司馬彪《續漢書》，梁劉昭注。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '宋慶元四年（1198）建安黃善夫刻本（國寶，六十冊）', holder: '国立歴史民俗博物館', volumes: '60冊', credit: '千千结', brief: '國寶「宋版後漢書（慶元刊本）」，古典研究會叢書影印（汲古書院，1999–2000）。HNG H31《後漢書光武帝紀》為慶元四年南宋版。', sources: ['#2796 (千千结, 2026-12-19)', 'CiNii BA42093453'], status: 'planned' },
+      { edition: '宋慶元四年（1198）建安黃善夫刻本（中華再造善本影印，ZHSY000093）', holder: '北京大學圖書館', href: commons('ZHSY000093 後漢書九十卷志三十卷 (南朝宋)范曄(西晉)司馬彪 撰(唐)李賢(南朝梁)劉昭 注 宋慶元四年建安黃善夫刻本.pdf'), volumes: '60冊', pageCount: 2732, credit: '千千结', status: 'planned' }] },
     { title: '三國志', by: '陳壽撰、裴松之注', volumes: '65卷', desc: '西晉陳壽撰紀傳體史書，記魏、蜀、吳三國史事，南朝宋裴松之作注，為「前四史」之一。', credit: 'Syzygy', editions: [
       { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', brief: '嘉靖以後以宋元舊版修補印行，後經馮夢禎在南京國子監任內校刊；哈佛藏本（DRS 18213008）第一葉見刻工吳廷。', sources: ['#1882 (Syzygy)', '#2439 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '明萬曆間北京國子監刻本（北監本）', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
