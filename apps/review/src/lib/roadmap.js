@@ -1117,6 +1117,9 @@ export const STAGES = [
       { edition: '宋元重修刻本', holder: NLC, href: commons('NLC892-412004000655-405423 營造法式 三十四卷 宋元重修刻本.pdf'), pageCount: 39, credit: '千千结', brief: '存三十九頁。', status: 'planned' }] },
   ] },
   { key: 'technical', works: [
+    { title: '河防通議', by: '瞻思（沙克什）', volumes: '2卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '元瞻思（沙克什）編，二卷，分河議、制度等門類記黃河河防與水利制度。', editions: [
+      { edition: '清傳鈔四庫全書本（二卷，二冊，索書號210.531 03972）', holder: NCL, href: commons('NCL-03972 河防通議.pdf'), volumes: '2冊', pageCount: 65, brief: '8行21字，小字雙行，雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '民國間抄本（二卷，一冊，地721/465）', holder: NLC, href: commons('NLC403-312001072391-26448 河防通議 卷一.pdf'), aliases: [commons('NLC403-312001072391-16267 河防通議 卷二.pdf')], volumes: '1冊', pageCount: 53, status: 'planned' }] },
     { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
       { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: 'allen', status: 'planned' }] },
   ] },
@@ -1306,6 +1309,23 @@ export const STAGES = [
       { edition: '清彭氏知聖道齋抄本（一卷，善08103）', holder: NLC, href: commons('NLC892-411999014806-116353 島夷志略.pdf'), pageCount: 47, brief: '清彭元瑞校；10行24字，黑格，白口，四周單邊。', status: 'planned' },
       { edition: '民國二十五年（1936）北平文殿閣書莊本（島夷志略校注，藤田豐八校注）', holder: '國立臺灣大學圖書館', href: commons('NTUL-9900013369 島夷志略校注.pdf'), pageCount: 186, status: 'planned' },
       { edition: '《國學文庫》本（島夷志略校注，藤田豐八校注，文殿閣書店）', holder: NLC, href: commons('NLC511-01052849-74154 國學文庫·島夷志略校注.pdf'), pageCount: 182, status: 'planned' }] },
+    { title: '徐霞客遊記', by: '徐弘祖', volumes: '不分卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '明徐弘祖撰，記其遍遊山川的行程與地理觀察。', editions: [
+      { edition: '清嘉慶十三年（1808）江陰葉廷甲水心齋刻本（地800/785.2）', holder: NLC, href: commons('NLC403-312001066878-5128 徐霞客遊記 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:徐霞客遊記' }], brief: '國圖分卷掃描。', status: 'planned' },
+      { edition: '清鮑氏知不足齋抄本（五冊，善本書號11031）', holder: NLC, href: commons('NLC892-411999019309-38764 徐霞客遊記 第1冊.pdf'), aliases: [commons('NLC892-411999019309-38765 徐霞客遊記 第2冊.pdf'), commons('NLC892-411999019309-38766 徐霞客遊記 第3冊.pdf'), commons('NLC892-411999019309-38805 徐霞客遊記 第4冊.pdf'), commons('NLC892-411999019309-38806 徐霞客遊記 第5冊.pdf')], volumes: '5冊', pageCount: 467, brief: '清鮑廷博校，吳騫、唐翰題跋；10行23或24字，黑格，黑口，左右雙邊。', status: 'planned' },
+      { edition: '清鮑氏知不足齋抄本（中華再造善本影印，ZHSY100244）', holder: ZHSY, href: commons('ZHSY100244 徐霞客遊記 明徐弘祖撰 清鮑氏知不足齋抄本.pdf'), pageCount: 450, status: 'planned' }] },
+    { title: '讀史方輿紀要', by: '顧祖禹', volumes: '130卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '清顧祖禹撰，一百三十卷，附輿圖要覽四卷，按地域考訂古今地理沿革與形勢。', editions: [
+      { edition: '清嘉慶刻本（一百三十卷，附輿圖要覽四卷，四十八冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0002090 讀史方輿紀要一百三十卷輿圖要覽四卷 清顧祖禹輯著 清彭元瑞校定 清龍萬育校刊 清嘉慶刻本.pdf'), volumes: '48冊', pageCount: 5191, brief: '清彭元瑞校定，清龍萬育校刊。', status: 'planned' },
+      { edition: '清錦裏龍萬育刻本（一百三十卷，附輿圖要覽，六十四冊，索書號地88/822.4）', holder: NLC, href: commons('NLC403-312001054604-15902 讀史方輿紀要 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:讀史方輿紀要' }], volumes: '64冊', brief: '國圖分卷掃描。', status: 'planned' }] },
+    { title: '天下郡國利病書', by: '顧炎武', volumes: '120卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '清顧炎武撰，一百二十卷，輯錄明代各省郡國利病、賦役、水利與邊防資料。', editions: [
+      { edition: '清光緒五年（1879）蜀南桐花書屋薛氏家塾刻本（一百二十卷，五十四冊，索書號地88/8226.2）', holder: NLC, href: commons('NLC403-312001057452-1411 天下郡國利病書 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:天下郡國利病書' }], volumes: '54冊', brief: '國圖分卷掃描。', status: 'planned' }] },
+    { title: '海國圖志', by: '魏源', volumes: '100卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '清魏源撰，一百卷，採輯中外資料記世界各國地理、政制、海防與貿易。', editions: [
+      { edition: '清光緒二年（1876）平慶涇固道署重刊本（一百卷，二十四冊）', holder: WUL, href: commons('WUL-ru01 03176 海國圖志 01.pdf'), aliases: [...Array.from({ length: 23 }, (_, i) => commons(`WUL-ru01 03176 海國圖志 ${String(i + 2).padStart(2, '0')}.pdf`))], volumes: '24冊', pageCount: 2461, brief: '早稻田大學圖書館藏。', status: 'planned' },
+      { edition: '清光緒刻本（一百卷，首一卷，二十四冊）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0018877 海國圖志一百卷首 清魏源撰 清光緒刻本.pdf'), volumes: '24冊', pageCount: 2378, status: 'planned' }] },
+    { title: '越絕書', by: '舊題袁康撰', volumes: '15卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '舊題漢袁康撰，十五卷，記吳越史地、人物與傳說。', editions: [
+      { edition: '明嘉靖二十四年（1545）孔天胤刊本（十五卷，二冊，索書號204.21 02107）', holder: NCL, href: commons('NCL-02107 越絕書.pdf'), volumes: '2冊', pageCount: 147, brief: '9行16字，左右雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '明嘉靖三十三年（1554）張佳胤雙柏堂刊本（十五卷，二冊，索書號204.21 02111）', holder: NCL, href: commons('NCL-02111 越絕書.pdf'), volumes: '2冊', pageCount: 159, brief: '8行17字，雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '明萬曆十四年（1586）馮念祖臥龍山房刊本（十五卷，二冊，索書號204.21 02112）', holder: NCL, href: commons('NCL-02112 越絕書.pdf'), volumes: '2冊', pageCount: 170, brief: '8行17字，左右雙欄，白口，單魚尾。', status: 'planned' },
+      { edition: '明嘉靖刻本（十五卷）', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0000147 越絕書十五卷 漢袁康撰 明嘉靖刻本.pdf'), pageCount: 129, status: 'planned' }] },
     { title: '水經注', by: '酈道元', volumes: '40卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '北魏酈道元為《水經》作注，四十卷，詳記全國水道地理、古地名與碑刻文獻。', editions: [
       { edition: '四部叢刊初編景上海涵芬樓藏武英殿聚珍版本（十二冊）', holder: '', href: commons('Sibu Congkan0289-酈道元-水經注-12-01.djvu'), aliases: [commons('Sibu Congkan0290-酈道元-水經注-12-02.djvu'), commons('Sibu Congkan0291-酈道元-水經注-12-03.djvu'), commons('Sibu Congkan0292-酈道元-水經注-12-04.djvu'), commons('Sibu Congkan0293-酈道元-水經注-12-05.djvu'), commons('Sibu Congkan0294-酈道元-水經注-12-06.djvu'), commons('Sibu Congkan0295-酈道元-水經注-12-07.djvu'), commons('Sibu Congkan0296-酈道元-水經注-12-08.djvu'), commons('Sibu Congkan0297-酈道元-水經注-12-09.djvu'), commons('Sibu Congkan0298-酈道元-水經注-12-10.djvu'), commons('Sibu Congkan0299-酈道元-水經注-12-11.djvu'), commons('Sibu Congkan0300-酈道元-水經注-12-12.djvu')], volumes: '12冊', pageCount: 2130, credit: '千千结', sources: ['#zh (千千结, 2026-12-19)'], status: 'planned' }] },
     { title: '嘉慶重修一統志', by: '穆彰阿等', volumes: '560卷', credit: '千千结', sources: ['#zh (千千结, 2026-12-20)'], desc: '清穆彰阿等奉敕重修，五百六十卷，清代官修全國總志。', editions: [
