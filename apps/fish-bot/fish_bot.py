@@ -12918,16 +12918,22 @@ MILESTONE_ROOM = "#atlas:glyphatlas.org"
 GLYPHATLAS_BIRTH_DATE = datetime.date(2026, 9, 11)
 
 
-def _latest_date_milestone(days: int) -> int:
-    """Return the highest reached day milestone (every 100 days or 365-day anniversary), or 0."""
-    if days < 100:
+def _latest_day_milestone(days: int) -> int:
+    """Return the highest reached 100-day milestone (100, 200, ...), or 0."""
+    return (days // 100) * 100 if days >= 100 else 0
+
+
+def _completed_years(today: datetime.date, birth: datetime.date = GLYPHATLAS_BIRTH_DATE) -> int:
+    """Return full calendar years elapsed since `birth` (leap-year exact)."""
+    if today < birth:
         return 0
-    return max((days // 100) * 100, (days // 365) * 365)
+    return today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
 
 
 def _format_date_milestone(
-    days: int,
+    days: int = 0,
     *,
+    years: int = 0,
     crops: int | None = None,
     books: int | None = None,
     characters: int | None = None,
@@ -12956,8 +12962,7 @@ def _format_date_milestone(
     ko_tail = f" 現在 {', '.join(ko_stats)}를 記錄하고 있습니다." if ko_stats else ""
     ja_tail = f"現在{'・'.join(ja_stats)}を収録しています。" if ja_stats else ""
     en_tail = f"—now at {', '.join(en_stats)}" if en_stats else ""
-    if days % 365 == 0:
-        years = days // 365
+    if years > 0:
         zh = f"恭喜字形大圖譜建站滿{years}週年啦（自2026年9月11日首次提交起）{zh_tail}，感謝一路陪伴與參與的老師和朋友～ https://glyphatlas.org/zh-Hant"
         ko = f"恭喜！字形大圖譜가 2026年 9月 11日 첫 커밋 以來 {years}周年을 맞이하였습니다!{ko_tail} 함께해 주신 모든 분들께 感謝드립니다. https://glyphatlas.org/ko"
         ja = f"字形大図譜が2026年9月11日の初回コミットから{years}周年を迎えました！おめでとうございます！{ja_tail}ご協力くださった皆さまに感謝いたします。 https://glyphatlas.org/ja"
@@ -14271,10 +14276,11 @@ class Bot:
         total: int | None = None
         try:
             stats = _site_json(f"{base}/atlas/groups/stats", timeout=10.0)
+            groups = stats.get("groups") if isinstance(stats, dict) else None
             all_group = next(
-                (g for g in (stats.get("groups") or []) if isinstance(g, dict) and g.get("group") == "all"),
+                (g for g in groups if isinstance(g, dict) and g.get("group") == "all"),
                 None,
-            )
+            ) if isinstance(groups, list) else None
             raw_total = all_group.get("total") if isinstance(all_group, dict) else None
             if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
                 total = raw_total
@@ -14313,9 +14319,10 @@ class Bot:
                 self.state.save_milestone("glyphatlas_crops", reached)
                 log.info("announced glyphatlas_crops milestone %d (total=%d) in %s", reached, total, room_id)
 
-        elapsed_days = (self._clock().date() - GLYPHATLAS_BIRTH_DATE).days
+        today = self._clock().date()
+        elapsed_days = (today - GLYPHATLAS_BIRTH_DATE).days
         if elapsed_days >= 0:
-            day_reached = _latest_date_milestone(elapsed_days)
+            day_reached = _latest_day_milestone(elapsed_days)
             last_day = self.state.load_milestone("glyphatlas_days")
             if last_day is None:
                 self.state.save_milestone("glyphatlas_days", day_reached)
@@ -14326,6 +14333,18 @@ class Bot:
                 self._post(room_id, text, f"fish-milestone-days-{day_reached}")
                 self.state.save_milestone("glyphatlas_days", day_reached)
                 log.info("announced glyphatlas_days milestone %d (elapsed=%d) in %s", day_reached, elapsed_days, room_id)
+
+            years_reached = _completed_years(today)
+            last_years = self.state.load_milestone("glyphatlas_years")
+            if last_years is None:
+                self.state.save_milestone("glyphatlas_years", years_reached)
+                log.info("seeded glyphatlas_years milestone at %d", years_reached)
+            elif years_reached > last_years:
+                b_cnt, c_cnt = _load_extras()
+                text = _format_date_milestone(years=years_reached, crops=total, books=b_cnt, characters=c_cnt)
+                self._post(room_id, text, f"fish-milestone-years-{years_reached}")
+                self.state.save_milestone("glyphatlas_years", years_reached)
+                log.info("announced glyphatlas_years milestone %d in %s", years_reached, room_id)
 
     def catch_up(self) -> None:
         """Answer what she missed in one room, once she can again and that room is still."""

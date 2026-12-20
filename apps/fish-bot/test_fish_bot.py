@@ -7102,13 +7102,15 @@ def test_crop_milestone_seeding_announcement_and_dedupe(tmp_path, monkeypatch):
 
 
 def test_date_milestone_seeding_announcement_and_anniversary(tmp_path, monkeypatch):
-    assert fish_bot._latest_date_milestone(99) == 0
-    assert fish_bot._latest_date_milestone(100) == 100
-    assert fish_bot._latest_date_milestone(199) == 100
-    assert fish_bot._latest_date_milestone(200) == 200
-    assert fish_bot._latest_date_milestone(364) == 300
-    assert fish_bot._latest_date_milestone(365) == 365
-    assert fish_bot._latest_date_milestone(400) == 400
+    assert fish_bot._latest_day_milestone(99) == 0
+    assert fish_bot._latest_day_milestone(100) == 100
+    assert fish_bot._latest_day_milestone(199) == 100
+    assert fish_bot._latest_day_milestone(200) == 200
+    assert fish_bot._completed_years(fish_bot.datetime.date(2027, 9, 10)) == 0
+    assert fish_bot._completed_years(fish_bot.datetime.date(2027, 9, 11)) == 1
+    # 2028 is a leap year: 2nd anniversary is 2028-09-11, not 2028-09-10
+    assert fish_bot._completed_years(fish_bot.datetime.date(2028, 9, 10)) == 1
+    assert fish_bot._completed_years(fish_bot.datetime.date(2028, 9, 11)) == 2
 
     msg_200 = fish_bot._format_date_milestone(200, crops=6_000_000, books=3000, characters=80000)
     assert "恭喜字形大圖譜建站滿200天" in msg_200
@@ -7116,7 +7118,7 @@ def test_date_milestone_seeding_announcement_and_anniversary(tmp_path, monkeypat
     assert "200 days" in msg_200
     assert len(msg_200) < 1800
 
-    msg_1y = fish_bot._format_date_milestone(365, crops=8_000_000)
+    msg_1y = fish_bot._format_date_milestone(years=1, crops=8_000_000)
     assert "滿1週年" in msg_1y
     assert "1周年" in msg_1y
     assert "1 year" in msg_1y
@@ -7145,27 +7147,32 @@ def test_date_milestone_seeding_announcement_and_anniversary(tmp_path, monkeypat
         else ({"total": 2851} if "/atlas/books" in url else {"characters": 76873})
     ))
 
-    # First run on day 100 seeds at 100 without posting
+    # First run on day 100 seeds days=100 and years=0 without posting
     bot.milestones()
     assert state.load_milestone("glyphatlas_days") == 100
+    assert state.load_milestone("glyphatlas_years") == 0
     assert matrix.sent == []
 
-    # Crossing day 200 posts 4-language celebration
+    # Crossing day 200 posts 4-language celebration; repeat does not re-post
     current_day["d"] = fish_bot.GLYPHATLAS_BIRTH_DATE + fish_bot.datetime.timedelta(days=200)
     bot._milestones_due = 0.0
     bot.milestones()
     assert len(matrix.sent) == 1
     assert "滿200天" in matrix.sent[0][1]["body"]
     assert state.load_milestone("glyphatlas_days") == 200
+    bot._milestones_due = 0.0
+    bot.milestones()
+    assert len(matrix.sent) == 1
 
-    # Crossing day 365 posts 1-year anniversary even if stats fetch fails
-    monkeypatch.setattr(fish_bot, "_site_json", lambda *_a, **_kw: (_ for _ in ()).throw(OSError("timeout")))
-    current_day["d"] = fish_bot.GLYPHATLAS_BIRTH_DATE + fish_bot.datetime.timedelta(days=365)
+    # Malformed stats payload (None / {"groups": 1}) does not block 1-year anniversary on 2027-09-11
+    monkeypatch.setattr(fish_bot, "_site_json", lambda *_a, **_kw: {"groups": 1})
+    state.save_milestone("glyphatlas_days", 300)
+    current_day["d"] = fish_bot.datetime.date(2027, 9, 11)
     bot._milestones_due = 0.0
     bot.milestones()
     assert len(matrix.sent) == 2
     assert "滿1週年" in matrix.sent[1][1]["body"]
-    assert state.load_milestone("glyphatlas_days") == 365
+    assert state.load_milestone("glyphatlas_years") == 1
 
 
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
