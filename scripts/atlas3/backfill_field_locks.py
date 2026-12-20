@@ -671,18 +671,25 @@ def apply_locks(db: sqlite3.Connection, locks: list[FieldLock]) -> int:
     return written
 
 
-def write_sql(path: Path, locks: list[FieldLock]) -> None:
+SQL_BATCH_ROWS = 250
+
+
+def write_sql(path: Path, locks: list[FieldLock], *, batch_rows: int = SQL_BATCH_ROWS) -> None:
     lines = ["-- Field locks reconstructed by scripts/atlas3/backfill_field_locks.py.",
              "-- Apply apps/cloudflare/migrations-atlas/0053_field_provenance.sql first.", ""]
-    for lock in sorted(locks, key=lambda item: (item.crop, int(item.field))):
-        values = (
-            lock.crop, int(lock.field), lock.cut, lock.revision,
-            sql_literal(lock.value), sql_literal(lock.actor), sql_literal(lock.submission), lock.at,
-        )
+    ordered = sorted(locks, key=lambda item: (item.crop, int(item.field)))
+    for start in range(0, len(ordered), batch_rows):
+        tuples = []
+        for lock in ordered[start:start + batch_rows]:
+            values = (
+                lock.crop, int(lock.field), lock.cut, lock.revision,
+                sql_literal(lock.value), sql_literal(lock.actor), sql_literal(lock.submission), lock.at,
+            )
+            tuples.append("(" + ",".join(str(value) for value in values) + ")")
         lines.append(
             "INSERT OR IGNORE INTO crop_field_locks"
-            "(crop,field,cut,revision,verified_value,actor,submission,at) VALUES("
-            + ",".join(str(value) for value in values) + ");"
+            "(crop,field,cut,revision,verified_value,actor,submission,at) VALUES\n  "
+            + ",\n  ".join(tuples) + ";"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

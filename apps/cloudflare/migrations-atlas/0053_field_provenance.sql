@@ -28,7 +28,6 @@ CREATE TABLE pipeline_runs (
   finished_at INTEGER,
   UNIQUE (model_version, recipe_hash, code_commit)
 );
-CREATE INDEX pipeline_run_model ON pipeline_runs(model_version);
 
 ALTER TABLE crops ADD COLUMN bbox_run INTEGER;
 ALTER TABLE crops ADD COLUMN grapheme_run INTEGER;
@@ -67,4 +66,3 @@ CREATE TABLE field_lock_audit (
   reason TEXT,
   at INTEGER NOT NULL
 );
-CREATE INDEX field_lock_audit_crop ON field_lock_audit(crop, id);
