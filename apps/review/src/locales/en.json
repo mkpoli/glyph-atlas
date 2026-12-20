@@ -2248,5 +2248,12 @@
   "word.probable": "probable form",
   "written.detail": "Written {form}",
   "ziLink.aria": "Look up {char} on zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "Verified fields",
+  "locks.bbox": "Box",
+  "locks.grapheme": "Grapheme",
+  "locks.form": "Form",
+  "locks.style": "Style",
+  "locks.verifiedTip": "Verified by a human; protected from automated overwrites",
+  "locks.releaseField": "Release {field} lock"
 }

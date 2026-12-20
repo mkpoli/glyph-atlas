@@ -2198,5 +2198,12 @@
   "word.probable": "字形待考",
   "written.detail": "字形：{form}",
   "ziLink.aria": "在zi.tools查詢{char}",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "人工確認欄位",
+  "locks.bbox": "切字框",
+  "locks.grapheme": "字位",
+  "locks.form": "字形",
+  "locks.style": "書體",
+  "locks.verifiedTip": "已由人工確認，自動更新不會覆寫",
+  "locks.releaseField": "解除「{field}」鎖定"
 }

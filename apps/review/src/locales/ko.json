@@ -2195,5 +2195,12 @@
   "word.probable": "자형 추정",
   "written.detail": "자형 {form}",
   "ziLink.aria": "zi.tools에서 {char} 찾아보기",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "확인된 항목",
+  "locks.bbox": "자르기 영역",
+  "locks.grapheme": "자소",
+  "locks.form": "자형",
+  "locks.style": "서체",
+  "locks.verifiedTip": "사람이 확인하여 자동 갱신 시 덮어쓰지 않습니다",
+  "locks.releaseField": "{field} 잠금 해제"
 }

@@ -2195,5 +2195,12 @@
   "word.probable": "字形は推定",
   "written.detail": "字形：{form}",
   "ziLink.aria": "zi.toolsで{char}を検索",
-  "ziLink.text": "zi.tools↗"
+  "ziLink.text": "zi.tools↗",
+  "locks.label": "確認済みフィールド",
+  "locks.bbox": "切り出し枠",
+  "locks.grapheme": "字位",
+  "locks.form": "字形",
+  "locks.style": "書体",
+  "locks.verifiedTip": "人手で確認済みのため自動更新で上書きされません",
+  "locks.releaseField": "「{field}」のロックを解除"
 }

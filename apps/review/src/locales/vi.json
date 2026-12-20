@@ -2179,5 +2179,12 @@
   "word.probable": "dạng chữ suy đoán",
   "written.detail": "Viết là {form}",
   "ziLink.aria": "Tra {char} trên zi.tools",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "Trường đã xác nhận",
+  "locks.bbox": "Khung cắt",
+  "locks.grapheme": "Tự vị",
+  "locks.form": "Tự hình",
+  "locks.style": "Thư thể",
+  "locks.verifiedTip": "Đã được người xác nhận; tránh ghi đè tự động",
+  "locks.releaseField": "Mở khóa {field}"
 }

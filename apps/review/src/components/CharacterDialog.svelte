@@ -13,6 +13,7 @@
   import CropTitle from './CropTitle.svelte'
   import CropGrapheme from './CropGrapheme.svelte'
   import ReviewState from './ReviewState.svelte'
+  import FieldLocks from './FieldLocks.svelte'
   import { formSaved, setForm } from '../lib/cropForms.js'
   import { characterNamed, namingReview } from '../lib/formChoice.js'
   import ZiLink from './ZiLink.svelte'
@@ -537,6 +538,7 @@
             </button>
           {/if}
         </div>
+        <FieldLocks item={data} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />
         {#if data.source_damage}<SourceDamage damage={data.source_damage} cause={damageCause(data)} />{/if}
         {#if !data.needs_segmentation}<CropGrapheme item={data} {naming} disabled={busy || !fresh || !Object.hasOwn(data, 'grapheme_claim')} working={value => busy = value} saved={fieldSaved} suggestions={titleSuggestions} />{/if}
         {#if data.source_label != null && (data.needs_segmentation || isUnassigned(data) || (data.written_character ?? data.label) !== data.source_label)}<p class="corpus-source-label">{#if data.needs_segmentation}<span>{t('corpus.characterCount', { count: data.character_count })} · </span>{/if}{t('corpus.sourceLabel', { source: data.source?.corpus === 'codh-full' ? 'CODH' : (data.source?.corpus || t('corpus.genericName')) })} <b lang="ja">{data.source_label}</b> <ZiLink character={data.source_label} compact />{#if !isUnassigned(data) && (data.written_character ?? data.label) !== data.source_label}<span> → <b lang="ja">{data.written_character ?? data.label}</b> · {t('corpus.atlasCorrection')}</span>{/if}</p>{/if}
