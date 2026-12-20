@@ -395,3 +395,28 @@ each appended mask against the ownership plane separately. Count a mark
 once if the mask contains every pixel of a single reference mark and no
 other labelled ink. Report the count against both proposals and all reference
 marks for the edition, including marks outside this search.
+
+### Trim printed rules at crop edges
+
+```sh
+uv run --extra marks python models/benchmark/trim_frames.py predictions.jsonl cache/images trimmed --alpha visibility --protect protected.jsonl
+```
+
+Use the stroke recovery input format and original RGB or grayscale page scans.
+Use `--opaque` in place of `--alpha visibility` for cuts without visibility masks.
+Read the revised `trimmed/predictions.jsonl` together with its visibility planes.
+The original directory remains available for comparison and rollback.
+
+The pass proposes smaller boxes for headwords and glosses where a straight
+rule continues outside the crop. It checks for a gap before the character,
+local thickening, coloured marks and faint ink. It copies the retained
+rectangle of the original visibility mask exactly.
+
+Each line of `trimmed/changes.jsonl` gives the page, ID, previous and proposed
+bounds (`was`, `box`), sampled paper brightness (`paper`) and minimum run length
+in pixels (`run`). Compare proposals on the original scans. A stroke printed
+directly over a rule can be indistinguishable from the rule itself.
+
+The detector skips crops narrower or shorter than 10 pixels and crops whose
+longer side exceeds half the run length. Curved, broken and touching rules
+can remain. An unchanged box still needs the usual completeness checks.
