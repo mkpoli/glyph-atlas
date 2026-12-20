@@ -51,7 +51,7 @@
   import { isDescription } from '../lib/ids.js'
   import { isFigure } from '../lib/mjFigures.js'
   import { blankBatches, blankBody, blankPlan, confirmationBatches, confirmationBody, confirmationOutcome, chosenCrops, confirmationPlan, correctionBatches, describedOutcome, restoredCrops, sendBatches, sendEach } from '../lib/corrections.js'
-  import { arrowTarget, sectionChosen, toggled, withRange, withSection } from '../lib/selection.js'
+  import { arrowTarget, sectionChosen, toggled, withRange, withSection, rememberedRows } from '../lib/selection.js'
   import { dragSelect } from '../lib/dragSelect.js'
   import { ROUND_MAX } from '../../../cloudflare/src/rounds.ts'
   import { character as layerCharacter, occurrences, candidates as layerCandidates, gallery as layerGallery, decades, bookGallery as layerBooks } from '../lib/layers.js'
@@ -177,7 +177,6 @@
     roleLoads = 0
     roles = value
     bookAutoLoads = new Map()
-    clearSelection()
     showInAddress()
   }
   function applyWork(nextWork) {
@@ -226,11 +225,9 @@
     hideReviewed = !hideReviewed
     remember('atlas.hideReviewed', hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
-    showInAddress()
     if (!picked && !flagged) load()
-    // A crop or run no longer shown is no longer chosen, and a range starts again.
-    const shown = new Set([...display, ...runTiles.filter(run => run.at < display.length)].map(item => item.id))
-    selected = new Set([...selected].filter(id => shown.has(id))); anchor = null
+    else showInAddress()
+    anchor = null
   }
   // How many withheld crops the view leaves out: a picked character's from its gallery, else the listing's.
   const withheldCount = $derived(picked ? localWithheld : data?.withheld_count ?? null)
@@ -396,11 +393,12 @@
     clearTimeout(searchTimer); pickId += 1; catalogueRequest?.abort()
     unknown = next
     if (next) {
+      if (picked || query.trim()) clearSelection()
       choosing = false; split = null; visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       query = ''; grapheme = ''; filter = 'all'; style = ''; applyWork('')
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
     }
-    showInAddress(); load()
+    load()
   }
   // The catalogue's own array, which a further page keeps, so paging does not gather them again.
   const wholeCategories = $derived(data?.categories ?? [])
@@ -824,7 +822,7 @@
       if (!picked) style = styleWholeGroups(style)
       roleLoads = 0
       if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
-      showInAddress(); clearSelection()
+      showInAddress()
     }
     const id = ++requestId; loading = true; error = ''; growing = append
     try {
@@ -1107,7 +1105,7 @@
   async function scatter(key) {
     scatteredFor = key; scattered = []; openRunId = null; runOpener = null
     // The places are numbered by slot, so a new deal's runs must not inherit the old ones' selection.
-    if ([...selected].some(id => id.startsWith('run:'))) selected = new Set([...selected].filter(id => !id.startsWith('run:')))
+    if ([...selected].some(id => id.startsWith('run:'))) setSelection(new Set([...selected].filter(id => !id.startsWith('run:'))))
     const random = seeded(key ^ 0x5bd1e995)
     try {
       // Each run keeps its place among its kind's counts, which its tile names.
@@ -1163,9 +1161,10 @@
     // intermediate spelling only competes with the list the reader is trying to choose from.
     choosing = Boolean(value.trim()) && !hasCharacterPage(value.trim()) && !/^(U\+[0-9a-f]{4,6})(\s+U\+[0-9a-f]{4,6})*$/i.test(value.trim())
     // The character that was on show is gone as soon as typing starts, and the address says so.
+    clearSelection()
     showInAddress()
     // The candidate list draws no gallery, so nothing chosen in it is left to act on.
-    if (choosing) { loading = false; clearSelection(); return }
+    if (choosing) { loading = false; return }
     // Typing one code point at a time would otherwise search the intermediate text, and a
     // supplementary character arrives as two UTF-16 units while it is being entered.
     searchTimer = setTimeout(() => { submitQuery(value) }, 220)
@@ -1183,6 +1182,7 @@
   function clearQuery() {
     choosing = false
     clearTimeout(searchTimer); pickId += 1
+    clearSelection()
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
   }
@@ -1191,6 +1191,7 @@
   function searchInWork(item) {
     choosing = false
     clearTimeout(searchTimer); pickId += 1
+    clearSelection()
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
     corpusAfter = null; localAfter = null; localAnswered = false
@@ -1211,7 +1212,7 @@
       const term = query.trim()
       const explicitCode = keyText(term)
       const written = explicitCode ?? term
-      if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+      if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme', null, '', { keepSelection: true })
     }
     if (!picked) { load(); return }
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
@@ -1245,13 +1246,14 @@
   // `of` is whether it is chosen as a character or as a grapheme, or says so for the card; `scope` is a
   // character address's, and `years` the range an address narrows it to. A grapheme is shown by its head's
   // card, whichever member names it.
-  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false } = {}) {
+  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false, keepSelection = false } = {}) {
     let expansionWillLoad = false
     // Any choice but one of the run's tabs leaves the run.
     if (!splitting) split = null
     splitting = false
     choosing = false
     clearTimeout(searchTimer)
+    if (!keepSelection) clearSelection()
     requestId += 1; bookAutoLoads = new Map(); booksRead += 1
     const current = readingPick = ++pickId
     picked = null; structure = null; form = null
@@ -1310,7 +1312,7 @@
     const left = tiles()
     left[Math.min(at, left.length - 1)]?.focus()
   }
-  const tileById = id => [...local, ...corpus, ...items, ...sample, ...scattered.flatMap(run => run?.crops ?? [])].find(row => row.id === id)
+  const tileById = id => [...local, ...corpus, ...items, ...sample, ...scattered.flatMap(run => run?.crops ?? [])].find(row => row.id === id) ?? selectedRecords.get(id)
   // A save that moves a crop moves counts: between characters or graphemes the tiles', the card's and the
   // open gallery's, between style groups the gallery's alone. They are read again once a burst of saves is
   // over and no page is on its way, and the crops on show stay.
@@ -1400,7 +1402,7 @@
   // click, a tap or Space toggles a tile, Shift takes the range from the last one in display order, the
   // arrow keys move between tiles, and Esc leaves the mode.
   const reviewer = $derived(Boolean(session.state.user && !session.state.user.anonymous))
-  let selecting = $state(false), selected = $state(new Set()), anchor = null, bulkTarget = $state(''), bulkStyle = $state(null), bulkBusy = $state(false), bulkError = $state('')
+  let selecting = $state(false), selected = $state(new Set()), selectedRecords = $state(new Map()), anchor = null, bulkTarget = $state(''), bulkStyle = $state(null), bulkBusy = $state(false), bulkError = $state('')
   // The last batch save, with its undo, and the crops it could not save, by reason.
   let bulkDone = $state(null), bulkReport = $state([])
   let cardStructInfo = $state({ items: [], twins: [] })
@@ -1446,11 +1448,26 @@
   /** A corpus glyph whose image this site may not show cannot be judged from the grid. A pair or trigram
    * is chosen whole, as the crops of the place its tile shows; one whose place could not be read has none. */
   const selectable = item => item.origin === 'run' ? Boolean(item.crops?.length) : item.origin !== 'corpus' || Boolean(item.proxyable && item.image)
+  const galleryRows = () => new Map([...display, ...runTiles].map(item => [item.id, item]))
+  /** Choose `next`, keeping each chosen tile's row so a filter that hides it does not forget the choice. */
+  function setSelection(next, rows = null) {
+    selected = next instanceof Set ? next : new Set(next)
+    selectedRecords = rememberedRows(selected, selectedRecords, rows ?? (selected.size ? galleryRows() : new Map()))
+  }
+  // A row that stays selected and is read again takes the newer record; hidden rows keep the one they had.
+  $effect(() => {
+    if (!selected.size) return
+    const rows = galleryRows()
+    untrack(() => {
+      if ([...selected].every(id => !rows.has(id) || selectedRecords.get(id) === rows.get(id))) return
+      selectedRecords = rememberedRows(selected, selectedRecords, rows)
+    })
+  })
   /** Whether every crop of a run's place is confirmed. */
   const runChecked = run => Boolean(run.crops?.length) && run.crops.every(crop => crop.state === 'checked')
-  const runsChosen = $derived(runTiles.filter(run => selected.has(run.id) && selectable(run)))
-  const selectedItems = $derived(selecting && selected.size ? display.filter(item => selected.has(item.id) && selectable(item) && item.origin !== 'run') : [])
-  const confirmable = $derived(selecting && selected.size ? confirmationPlan(chosenCrops(display, runsChosen, selected)).crops.length : 0)
+  const runsChosen = $derived(selecting && selected.size ? [...selectedRecords.values()].filter(item => item.origin === 'run' && selected.has(item.id) && selectable(item)) : [])
+  const selectedItems = $derived(selecting && selected.size ? [...selectedRecords.values()].filter(item => item.origin !== 'run' && selected.has(item.id) && selectable(item)) : [])
+  const confirmable = $derived(selecting && selected.size ? confirmationPlan(chosenCrops(selectedItems, runsChosen, selected)).crops.length : 0)
   let selectAnchor = $state(null), toggleHidden = $state(false)
   $effect(() => {
     if (!selectAnchor) { toggleHidden = false; return }
@@ -1465,10 +1482,10 @@
     if (!selectable(item)) return
     if (!selecting) startSelecting()
     // A run stands outside the tiles' order, so it is taken alone and leaves the range's start where it was.
-    if (item.origin === 'run') { selected = toggled(selected, item.id); bulkError = ''; return }
+    if (item.origin === 'run') { setSelection(toggled(selected, item.id)); bulkError = ''; return }
     // The range's start is kept by id: a reviewed crop leaving the gallery moves the tiles after it.
     const from = range && anchor != null ? tiles.findIndex(tile => tile.id === anchor) : -1
-    selected = from >= 0 ? withRange(selected, tiles, from, index, selectable) : toggled(selected, item.id)
+    setSelection(from >= 0 ? withRange(selected, tiles, from, index, selectable) : toggled(selected, item.id))
     anchor = item.id; bulkError = ''
   }
   // A long press, or a key the selection handled, can be followed by a click the tile must not act on
@@ -1507,8 +1524,8 @@
       if (swallow || press) { event.preventDefault(); return }
       if (selecting && open) { event.preventDefault(); open(event) }
     } })
-  function clearSelection() { selected = new Set(); anchor = null; bulkError = '' }
-  function selectShown() { selected = new Set([...tiles, ...runTiles.filter(run => run.at < tiles.length)].filter(selectable).map(tile => tile.id)); bulkError = '' }
+  function clearSelection() { setSelection(new Set()); anchor = null; bulkError = '' }
+  function selectShown() { setSelection(new Set([...selected, ...[...tiles, ...runTiles.filter(run => run.at < tiles.length)].filter(selectable).map(tile => tile.id)])); bulkError = '' }
   // Grouped by book, a heading's box takes the crops under it that nobody has reviewed, of those on the page.
   const sectionTiles = section => section.tiles.filter(([, i]) => i < reach).map(([item]) => item)
   const sectionOffered = tiles => tiles.filter(item => selectable(item) && !reviewed(item) && !lostImages.has(item.image))
@@ -1516,12 +1533,12 @@
   let lostImages = $state(new Set())
   function lose(item) {
     lostImages = new Set(lostImages).add(item.image)
-    if (selected.has(item.id)) selected = new Set([...selected].filter(id => id !== item.id))
+    if (selected.has(item.id)) setSelection(new Set([...selected].filter(id => id !== item.id)))
   }
   function chooseSection(tiles, offered) {
     if (!offered.length && sectionChosen(selected, tiles, offered) === 'none') return
     if (!selecting) startSelecting()
-    selected = withSection(selected, tiles, offered); anchor = null; bulkError = ''
+    setSelection(withSection(selected, tiles, offered)); anchor = null; bulkError = ''
   }
   const tileId = tile => tile?.dataset.unit ?? tile?.dataset.corpus
   /** Focus the tile at `index` of the tiles shown, scrolled into view. */
@@ -1596,7 +1613,7 @@
   async function refresh(ids) {
     const change = {}, current = {}
     await Promise.all(ids.map(async id => {
-      const tile = display.find(item => item.id === id) ?? runTiles.flatMap(run => run.crops ?? []).find(item => item.id === id)
+      const tile = tileById(id)
       try {
         // A crop's own record names neither its book's key nor its list, which place the tile.
         const now = { document: tile?.document, origin: tile?.origin, ...await character(id) }
@@ -1612,10 +1629,10 @@
    * Give `crops` the style chosen in the bar, after the character or form the same Apply gave them (`done`, then
    * held with the style for Undo). A crop just corrected is named with no revision and styled as it stands.
    */
-  /** Keep selected tiles that remain visible in the gallery; drop any that left display or were refused. */
+  /** Drop refused or removed tiles; tiles a filter hides from the gallery stay chosen. */
   function pruneSelection(drop = []) {
-    const shown = new Set(display.map(item => item.id)), dropped = new Set(drop)
-    selected = new Set([...selected].filter(id => shown.has(id) && !dropped.has(id)))
+    const dropped = new Set(drop)
+    if ([...selected].some(id => dropped.has(id))) setSelection(new Set([...selected].filter(id => !dropped.has(id))))
     anchor = null
   }
   async function styleBulk(crops, style, done = null) {
@@ -1643,9 +1660,9 @@
   async function applyBulk(confirmForm = false) {
     const target = bulkTarget, style = bulkStyle
     if ((!target && !style) || bulkBusy) return
-    if (!target) { bulkError = ''; bulkReport = []; return styleBulk(display.filter(item => selected.has(item.id) && selectable(item)), style) }
+    if (!target) { bulkError = ''; bulkReport = []; return styleBulk(selectedItems, style) }
     if (isDescription(target) || isFigure(target)) return describeBulk(target, style, { confirm: confirmForm })
-    const chosen = display.filter(item => selected.has(item.id) && selectable(item))
+    const chosen = selectedItems
     // A tile a person already checked as the character has nothing to change; every other one is sent,
     // and one already written as the character is confirmed.
     const crops = chosen.filter(item => !(writtenAs(item) === target && item.state === 'checked'))
@@ -1690,7 +1707,7 @@
     // The style goes to the crops corrected and to those that were already the character.
     const styling = chosen.filter(item => item.id in before || !crops.includes(item)).map(item => item.id in before ? { ...item, revision: null } : item)
     // Keep tiles that remain visible in the gallery selected until the user clears manually; drop refused or hidden ones.
-    pruneSelection(refused)
+    pruneSelection([...refused, ...Object.keys(after).filter(id => after[id] == null)])
     if (refused.length) await refresh(refused)
     if (style && !bulkError) await styleBulk(styling, style, bulkDone)
   }
@@ -1712,7 +1729,7 @@
   }
   async function confirmSelected() {
     if (bulkBusy || !selected.size) return
-    const runs = runsChosen, chosen = chosenCrops(display, runs, selected)
+    const runs = runsChosen, chosen = chosenCrops(selectedItems, runs, selected)
     const plan = confirmationPlan(chosen)
     bulkBusy = true; bulkError = ''; bulkReport = []
     let answered = [], kept = []
@@ -1747,7 +1764,7 @@
     for (const run of runs) if (run.crops.every(crop => handled.has(crop.id))) handled.add(run.id)
     // A run chosen whose place is gone, or could not be read, has nothing left to send.
     const gone = id => id.startsWith('run:') && !runs.some(run => run.id === id)
-    selected = new Set([...selected].filter(id => !handled.has(id) && !gone(id))); anchor = null
+    setSelection(new Set([...selected].filter(id => !handled.has(id) && !gone(id)))); anchor = null
     const stale = outcome.report.filter(entry => entry.reason !== 'flagged').map(entry => entry.id)
     if (stale.length) await refresh(stale)
     if (bulkStyle && outcome.saved.size && !bulkError) await styleBulk(Object.values(now), bulkStyle, bulkDone)
@@ -1756,7 +1773,7 @@
   // "Looks right". Crops it could not mark are reported by reason; a pair or trigram is never sent.
   async function blankSelected() {
     if (bulkBusy || !selected.size || runsChosen.length) return
-    const chosen = display.filter(item => selected.has(item.id) && selectable(item))
+    const chosen = selectedItems
     const plan = blankPlan(chosen)
     bulkBusy = true; bulkError = ''; bulkReport = []
     let answered = [], kept = []
@@ -1787,7 +1804,7 @@
     }
     const handled = new Set([...answered.map(({ item }) => item), ...kept].flatMap(batch => batch.crops).map(item => item.id)
       .concat(plan.report.map(entry => entry.id)))
-    selected = new Set([...selected].filter(id => !handled.has(id))); anchor = null
+    setSelection(new Set([...selected].filter(id => !handled.has(id)))); anchor = null
     const stale = outcome.report.filter(entry => entry.reason !== 'flagged').map(entry => entry.id)
     if (stale.length) await refresh(stale)
   }
@@ -1795,7 +1812,7 @@
   // unreviewed crop is also confirmed as its own character, matching single-crop review and Quick Review.
   const withForms = marked => Object.fromEntries(marked.flatMap(({ crop }) => { const tile = tileById(crop.id); return tile ? [[crop.id, { ...tile, form: crop.form }]] : [] }))
   async function describeBulk(target, style = null, { confirm = false } = {}) {
-    const chosen = display.filter(item => selected.has(item.id) && selectable(item))
+    const chosen = selectedItems
     if (!chosen.length) return
     let marked = [], kept = [], answered = [], confirmKept = [], reconciled = null, stillMarked = [], created = null
     const before = {}, after = {}, now = {}
@@ -1936,7 +1953,7 @@
   }
   async function markStructureUnknownBulk() {
     if (bulkBusy) return
-    const chosen = display.filter(item => selected.has(item.id) && selectable(item) && item.origin !== 'run')
+    const chosen = selectedItems
     if (!chosen.length) return
     bulkBusy = true; bulkError = ''; bulkReport = []
     const entries = [], after = {}, now = {}, label = t('form.structureUnknown')
@@ -1961,7 +1978,7 @@
         bulkDone = { kind: 'structures', entries, char: label, count: entries.length }
         moved('totals')
       }
-      pruneSelection()
+      pruneSelection(Object.keys(after).filter(id => after[id] == null))
     } finally {
       bulkBusy = false
     }
@@ -2116,7 +2133,7 @@
     if (unknown) return
     const moved = value !== deal
     deal = value
-    if (moved) { clearSelection(); showInAddress() }
+    if (moved) showInAddress()
     load()
   }
   // The gallery as one image: every crop it holds so far, in the columns it shows them in, over a
@@ -2183,7 +2200,6 @@
       if (nextRoles.join() !== roles.join()) {
         roles = nextRoles
         roleLoads = 0
-        clearSelection()
       }
     }
     let withheldChanged = false
@@ -2215,6 +2231,7 @@
       const unk = UNKNOWN_LAYERS.includes(wanted.get('unknown') ?? '') ? wanted.get('unknown') : ''
       if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
+      if ((picked && q !== (picked.char ?? '')) || (!picked && q !== query.trim())) clearSelection()
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
       split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; unknown = unk; load()
@@ -2240,7 +2257,8 @@
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
-    charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, roles, scrollY })
+    charRunsFor: charRuns?.char === charRunsFor ? charRunsFor : '', confirmedHere, showWithheld, hideReviewed, roles,
+    selecting, selected: [...selected], selectedRecords: [...selectedRecords], scrollY })
   beforeNavigate(navigation => {
     if (!addressed) return
     const state = picking() ? null : display.length && (!loading && !previewing || growing) ? capture() : picked ? null : { seed, showWithheld, partial: true }
@@ -2260,6 +2278,9 @@
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
     runKind = back.runKind; homeRuns = back.homeRuns; scattered = back.scattered; scatteredFor = back.scatteredFor;
     charRuns = back.charRuns; charRunsFor = back.charRunsFor; confirmedHere = back.confirmedHere; if (back.roles) roles = back.roles; if (back.hideReviewed !== undefined) hideReviewed = back.hideReviewed;
+    selecting = back.selecting ?? false
+    if (back.selected) setSelection(new Set(back.selected), new Map(back.selectedRecords ?? []))
+    else clearSelection()
     loading = false; reach = untrack(() => display.length)
   }
   const kept = untrack(() => addressed) ? keptView() : null
@@ -2279,7 +2300,7 @@
     // Reads the view had on their way answer for what it showed before.
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
-    restore(view); clearSelection(); shownExpand = expand
+    restore(view); shownExpand = expand
     if (!flagged && data && !summarized(data)) readSummary()
     tick().then(() => scrollTo(0, view.scrollY))
   })
@@ -2571,14 +2592,14 @@
     canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
     getSelected: () => selected,
     onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
-    onApply: next => { selected = next; bulkError = '' },
+    onApply: next => { setSelection(next); bulkError = '' },
   })}>
     {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
     {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
   </div>
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
-  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={clearQuery}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#snippet selectToggle(floating)}<button type="button" class="select-toggle" class:select-float={floating} tabindex={floating ? -1 : undefined} aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/snippet}
   <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
   {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
