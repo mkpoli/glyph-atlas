@@ -11668,8 +11668,11 @@ def test_parse_tool_arguments_tolerates_raw_newlines_and_trailing_json(tmp_path)
     # Trailing extra object or junk after a valid object.
     parsed2 = fish_bot._parse_tool_arguments('{"text": "魚"}\n{"text": "餘"}')
     assert parsed2 == {"text": "魚"}
-    # Truly truncated JSON returns an actionable error through Lookup.run.
+    # Truncated outer JSON containing a complete nested object must NOT execute the nested object.
     lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "args.sqlite3"), owner="mkpoli")
+    res_nested = lookup.run("characters", '{"meta": {"text": "nested"}, "text": "unterminated')
+    assert "error" in res_nested and "invalid tool arguments JSON" in res_nested["error"]
+    # Truly truncated JSON returns an actionable error through Lookup.run.
     res = lookup.run("characters", '{"text": "unterminated')
     assert "error" in res and "invalid tool arguments JSON" in res["error"]
 
@@ -11721,6 +11724,10 @@ def test_read_page_host_timeout_breaker_fails_fast_and_resets_per_turn(tmp_path,
     r_ok = lookup.run("read_page", {"url": "https://fast.example/ok"})
     assert r_ok["title"] == "OK"
     assert len(calls) == 3
+
+    # A 404 whose URL path contains "timeout" must NOT trip the host timeout breaker.
+    assert not fish_bot._is_timeout_error(fish_bot.ModelError("https://example.org/timeout-a answered 404"))
+    assert fish_bot._is_timeout_error(fish_bot.ModelError("could not reach https://example.org/: <urlopen error timed out>"))
 
     # A new turn resets the per-host timeout counter.
     lookup.begin_roadmap_turn("new turn")

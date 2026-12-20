@@ -1522,17 +1522,17 @@ def _parse_tool_arguments(arguments: Any) -> dict[str, Any]:
         try:
             parsed = json.loads(arguments, strict=False)
         except json.JSONDecodeError:
-            decoder = json.JSONDecoder(strict=False)
-            start = arguments.find("{")
-            while start >= 0:
+            # Only decode from the outermost leading '{' (never scan into nested
+            # objects of a truncated outer payload, which could execute a tool
+            # with an inner sub-object's fields).
+            stripped = arguments.lstrip()
+            if stripped.startswith("{"):
                 try:
-                    value, _end = decoder.raw_decode(arguments, start)
+                    value, _end = json.JSONDecoder(strict=False).raw_decode(stripped, 0)
                 except ValueError:
-                    start = arguments.find("{", start + 1)
-                    continue
+                    value = None
                 if isinstance(value, dict):
                     return value
-                start = arguments.find("{", start + 1)
             raise ValueError(
                 f"invalid tool arguments JSON ({first_err}); retry with valid, compact JSON"
             ) from None
@@ -7566,8 +7566,8 @@ def _normalize_roadmap_stage(stage: str) -> str:
 def _is_timeout_error(error: BaseException) -> bool:
     if isinstance(error, TimeoutError):
         return True
-    msg = str(error).lower()
-    return "timed out" in msg or "timeout" in msg
+    msg = re.sub(r"https?://\S+", "", str(error)).lower()
+    return "timed out" in msg or "timeout" in msg or "answered 408" in msg or "answered 504" in msg
 WRITING_FAILS_REPO = "mkpoli/writing-fails"
 WRITING_FAIL_KINDS = ("Direction", "Layout", "Flipped", "Assembly", "Look-alike", "Typo", "Wording", "Unfamiliar", "Translation", "Conversion", "Damage")
 ROADMAP_OPEN_RIGHTS = (
@@ -10232,6 +10232,8 @@ class Lookup:
                                     if nlc_id:
                                         mirrors = _free_web_search(f"site:commons.wikimedia.org {nlc_id}", count=5)
                                         if mirrors:
+                                            if host and _is_timeout_error(primary_err):
+                                                self._host_timeouts[host] = self._host_timeouts.get(host, 0) + 1
                                             return {
                                                 "url": url,
                                                 "error": str(primary_err),
