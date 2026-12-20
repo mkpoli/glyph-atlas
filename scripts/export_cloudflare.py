@@ -405,7 +405,8 @@ def freeze(dataset: Path, frozen: Path, pages: set[str] | None = None) -> None:
         shutil.copy2(path, frozen / path.name)
 
 
-def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None):
+def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
+           provenance: dict[str, str] | None = None):
     output.mkdir(parents=True, exist_ok=resume)
     lock = export_lock.hold(output)  # noqa: F841 -- held while the export writes
     frozen = output / "source"
@@ -608,6 +609,10 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 "collection": collection.status(Path("work").resolve()), "review_epoch": store.review_epoch()}
         for key, value in meta.items():
             db.execute("INSERT OR REPLACE INTO metadata VALUES (?,?)", (key, encoded(public_status(value))))
+        if provenance:
+            db.execute("CREATE TABLE IF NOT EXISTS provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
+            for stage, version in sorted(provenance.items()):
+                db.execute("INSERT OR REPLACE INTO provenance VALUES (?,?)", (stage, version))
         db.commit()
     packs.close()
     with (output / "catalogue.sql").open("w") as handle:
@@ -625,8 +630,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--pages", type=Path, help="a file of page ids, one a line: export the crops of these pages alone")
+    parser.add_argument("--cutter-version", default=None, help="optional cutter provenance version stamped in the catalogue")
+    parser.add_argument("--ocr-version", default=None, help="optional OCR provenance version stamped in the catalogue")
+    parser.add_argument("--style-version", default=None, help="optional style provenance version stamped in the catalogue")
     args = parser.parse_args()
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:
         parser.error(f"{args.pages} names no page")
-    export(args.dataset, args.output, resume=args.resume, pages=pages)
+    provenance = {k: v for k, v in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version)) if v}
+    export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance or None)

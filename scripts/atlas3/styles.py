@@ -33,6 +33,7 @@ import pyarrow.dataset as ds
 
 from glyph_atlas import style
 from glyph_atlas.corpus import sources
+from glyph_atlas.field_locks import Field, field_writable_sql
 
 
 class Refused(ValueError):
@@ -114,33 +115,63 @@ def layout_styles(documents: set[str], mirror, atlas) -> list[int]:
     return sorted(found)
 
 
+def locked_styles(documents: set[str], mirror, atlas) -> list[int]:
+    """Crops of the confirmed documents blocked by a style field lock or standing negative verdict."""
+    if atlas.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crop_field_locks'").fetchone() is None:
+        return []
+    books = [row[0] for document in sorted(documents)
+             if (row := mirror.execute("SELECT id FROM books WHERE key=?", (document,)).fetchone())]
+    found: set[int] = set()
+    guard = field_writable_sql("c", Field.STYLE)
+    for i in range(0, len(books), 500):
+        chunk = books[i:i + 500]
+        marks = ",".join("?" * len(chunk))
+        found.update(r[0] for r in atlas.execute(
+            f"SELECT c.id FROM crops c WHERE c.book IN ({marks}) AND c.kind<2 AND NOT {guard}",
+            chunk,
+        ))
+    return sorted(found)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path, help="the catalogue to write")
     parser.add_argument("--review", type=Path, action="append", default=[],
                         help="a dataset directory whose review.sqlite may hold styles given to single crops; "
                              "by default every work/*/review.sqlite")
+    parser.add_argument("--style-version", default="document-styles",
+                        help="style provenance version recorded in the catalogue (default: document-styles)")
+    parser.add_argument("--force-override-human", action="store_true",
+                        help="allow publishing styles over human-locked crops")
     args = parser.parse_args()
     if args.output.exists():
         sys.exit(f"{args.output} exists; the styles are written into a new file")
     confirmed = style.confirmed()
     documents = set(confirmed)
     reviews = args.review or sorted(path.parent for path in Path("work").glob("*/review.sqlite"))
-    if crops := unit_styles(reviews):
-        raise Refused(f"{len(crops)} crops have a style of their own, e.g. {crops[0]}; publish them instead")
-    if pages := page_styles(documents):
-        raise Refused(f"{len(pages)} pages state a style of their own, e.g. {min(pages)}")
-    corpus_styles(documents)
+    if not args.force_override_human:
+        if crops := unit_styles(reviews):
+            raise Refused(f"{len(crops)} crops have a style of their own, e.g. {crops[0]}; publish them instead")
+        if pages := page_styles(documents):
+            raise Refused(f"{len(pages)} pages state a style of their own, e.g. {min(pages)}")
+        corpus_styles(documents)
     from build import OUT
-    own = layout_styles(documents, sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True),
-                        sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True))
-    if own:
-        raise Refused(f"{len(own)} crops of the layout have a style a review gave them, e.g. crop {own[0]}; publish them instead")
+    mirror = sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)
+    atlas = sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True)
+    skipped_locked = [] if args.force_override_human else locked_styles(documents, mirror, atlas)
+    if not args.force_override_human:
+        own = layout_styles(documents, mirror, atlas)
+        unprotected_own = sorted(set(own) - set(skipped_locked))
+        if unprotected_own:
+            raise Refused(f"{len(unprotected_own)} crops of the layout have a style a review gave them, e.g. crop {unprotected_own[0]}; publish them instead")
     db = sqlite3.connect(args.output)
     db.execute("CREATE TABLE book_styles(document TEXT PRIMARY KEY, style TEXT NOT NULL)")
     db.executemany("INSERT INTO book_styles VALUES(?,?)", book_styles(confirmed))
+    db.execute("CREATE TABLE provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
+    db.execute("INSERT INTO provenance VALUES('style', ?)", (args.style_version,))
     db.commit()
-    print({"documents": len(documents)})
+    print({"documents": len(documents), "skipped_locked": len(skipped_locked),
+           "force_override_human": args.force_override_human})
 
 
 if __name__ == "__main__":
