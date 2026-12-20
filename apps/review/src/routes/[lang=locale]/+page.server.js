@@ -29,9 +29,10 @@ export async function load({ fetch, params, url }) {
   const withheldShown = display.withheld === 'show'
   const listedState = display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
+  // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)
   const written = explicitCode ?? q
-  const point = hasCharacterPage(written) ? pointOf(written) : null
+  const point = !work && hasCharacterPage(written) ? pointOf(written) : null
   if (point) {
     const target = explicitCode
       ? characterAddress(point, { style, ...display })
@@ -48,7 +49,7 @@ export async function load({ fetch, params, url }) {
     // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
     unknown ? unknownListing({ layer: unknown, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : sampled ? null : catalogue({ q, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
@@ -58,8 +59,8 @@ export async function load({ fetch, params, url }) {
   // A key of a grapheme's member leads to the grapheme, which the listing names.
   const named = grapheme && result?.head
   if (named && named !== grapheme) {
-    const [path, query] = collectionAddress({ q, grapheme: named, work, group, style: listed, order, ...display }).split('?')
+    const [path, query] = collectionAddress({ q: written, grapheme: named, work, group, style: listed, order, ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, order, q, grapheme, work, group, style: listed, unknown, withheldShown, collection, result, runs, groupStats } }
+  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, withheldShown, collection, result, runs, groupStats } }
 }
