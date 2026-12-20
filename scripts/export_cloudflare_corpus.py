@@ -517,7 +517,7 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
         db.commit()
     if provenance:
         from glyph_atlas.field_locks import write_catalogue_provenance
-        write_catalogue_provenance(db, provenance)
+        write_catalogue_provenance(db, provenance, preserve_existing=resume)
         db.commit()
     db.close()
     print(encoded({"complete": True, "counts": dict(counts)}), flush=True)
@@ -557,9 +557,16 @@ if __name__ == "__main__":
         )
         for stage, ver in (
             ("cutter", args.cutter_version), ("ocr", args.ocr_version),
-            ("form", args.form_version), ("style", args.style_version),
+            ("style", args.style_version),
         )
     }
+    if args.form_version:
+        provenance["form"] = default_stage_version(
+            "form",
+            tool="export-cloudflare-corpus",
+            version=args.form_version,
+            source="scripts/export_cloudflare_corpus.py",
+        )
     export(args.output, resume=args.resume, corpora=args.corpora, layout=args.layout,
            published=published_keys(args.records_only) if args.records_only else None,
            skip=unit_ids(args.skip) if args.skip else frozenset(), unlabelled=args.unlabelled,

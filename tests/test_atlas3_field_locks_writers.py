@@ -384,7 +384,36 @@ def test_default_stage_version_and_publish_stamping(tmp_path, monkeypatch):
     assert live_prov0[Field.BBOX].version == cutter.version
     assert live_prov0[Field.GRAPHEME].version == ocr.version
     assert live_prov0[Field.STYLE].version == style.version
+
+    # 1) take_row preserves provenance columns when readback row omits them, and updates when present.
+    live.execute(publish.REVIEWER_STYLES)
+    bare_row = {c: live.execute(f"SELECT {c} FROM crops WHERE id=?", (new_cid,)).fetchone()[0] for c in publish.CROP_COLS}
+    publish.take_row(live, new_cid, bare_row, None)
+    assert field_states(live, new_cid)[Field.BBOX].version == cutter.version
+    full_row = live.execute("SELECT * FROM crops WHERE id=?", (new_cid,)).fetchone()
+    publish.take_row(live, new_cid, full_row, None)
+    assert field_states(live, new_cid)[Field.GRAPHEME].version == ocr.version
+
+    # 2) Unstamped catalogue overwriting char resets grapheme_run to legacy (NULL).
+    m.atlas.commit()
     m.atlas.close()
     m.ids.close()
     m.runs.close()
+    m_unstamped = publish.Mirror(force_override_human=False)
+    m_unstamped.crop(
+        {"id": new_cid, "kind": 0, "book": 1, "char": 2, "style": 0, "state": 0, "quiz": 1, "shuffle": 0, "cut": 0, "revision": 0},
+        {"id": "c-new", "box": [0, 0, 10, 10]},
+        catalogue_revision=0,
+        review_columns=True,
+    )
+    assert field_states(m_unstamped.atlas, new_cid)[Field.GRAPHEME].version == "legacy"
+
+    # 3) preserve_existing=True keeps earlier provenance on resume.
+    newer_ocr = default_stage_version("ocr", tool="relabel", version="newer-v2", code_commit="def5678")
+    write_catalogue_provenance(cat, [newer_ocr], preserve_existing=True)
+    assert read_catalogue_provenance(cat)["ocr"].version == ocr.version
+
+    m_unstamped.atlas.close()
+    m_unstamped.ids.close()
+    m_unstamped.runs.close()
     live.close()

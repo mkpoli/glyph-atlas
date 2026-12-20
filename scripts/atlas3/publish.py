@@ -979,11 +979,19 @@ class Mirror:
             self.head += stamp_upsert_sql(stamp)
 
     def _stage_stamp(self, stage):
-        """Return ``(column, local_run_id, d1_subquery)`` for ``stage``, or ``None`` if unstamped."""
+        """Return ``(column, local_run_id, d1_expr)`` for ``stage``, or ``None`` if schema lacks locks.
+
+        When the catalogue carries no stamp for ``stage``, returns ``(column, None, "NULL")`` so an
+        unstamped automated overwrite resets the field's provenance to ``legacy`` instead of falsely
+        crediting a previous model run.
+        """
+        if not self.has_locks:
+            return None
+        col = STAGE_RUN_COLUMNS[stage]
         stamp = self.stage_stamps.get(stage)
         if stamp is None:
-            return None
-        return STAGE_RUN_COLUMNS[stage], self.stage_runs[stage], run_id_subquery(stamp)
+            return col, None, "NULL"
+        return col, self.stage_runs[stage], run_id_subquery(stamp)
 
     def _override_audit_sql(self, cid, fields, *, reason="force-override-human", condition=None):
         """Audit rows and lock deletion for an explicit `--force-override-human` batch write."""
@@ -1113,14 +1121,21 @@ class Mirror:
         page_changed = False
         if old is None:
             if self.stage_stamps:
-                extra_cols = tuple(STAGE_RUN_COLUMNS[s] for s in sorted(self.stage_stamps))
+                populated = {
+                    "cutter": True,
+                    "ocr": row.get("char") is not None,
+                    "form": row.get("form") is not None or row.get("cluster") is not None,
+                    "style": row.get("style") is not None,
+                }
+                active_stages = [s for s in sorted(self.stage_stamps) if populated.get(s)]
+                extra_cols = tuple(STAGE_RUN_COLUMNS[s] for s in active_stages)
                 all_cols = CROP_COLS + extra_cols
                 local_vals = tuple(row[c] for c in CROP_COLS) + tuple(
-                    self.stage_runs[s] for s in sorted(self.stage_stamps)
+                    self.stage_runs[s] for s in active_stages
                 )
                 d1_vals = ",".join(
                     [lit(row[c]) for c in CROP_COLS]
-                    + [run_id_subquery(self.stage_stamps[s]) for s in sorted(self.stage_stamps)]
+                    + [run_id_subquery(self.stage_stamps[s]) for s in active_stages]
                 )
                 self.page_sql[pid].append(f"INSERT INTO crops({','.join(all_cols)}) VALUES({d1_vals});")
                 self.atlas.execute(
@@ -1580,8 +1595,17 @@ def take_row(atlas, cid, row, counted):
     if row is None:
         atlas.execute("DELETE FROM crops WHERE id=?", (cid,))
     else:
-        atlas.execute(f"INSERT OR REPLACE INTO crops({','.join(CROP_COLS)}) VALUES({','.join('?' * len(CROP_COLS))})",
-                      [row[c] for c in CROP_COLS])
+        row_keys = set(row.keys()) if hasattr(row, "keys") else set()
+        prov_cols = tuple(
+            c for c in ("bbox_run", "grapheme_run", "form_run", "style_run") if c in row_keys
+        )
+        cols = CROP_COLS + prov_cols
+        updates = ",".join(f"{c}=excluded.{c}" for c in cols[1:])
+        atlas.execute(
+            f"INSERT INTO crops({','.join(cols)}) VALUES({','.join('?' * len(cols))}) "
+            f"ON CONFLICT(id) DO UPDATE SET {updates}",
+            [row[c] for c in cols],
+        )
 
 
 # Rows of `absorbing`, and graphemes, one query reads.

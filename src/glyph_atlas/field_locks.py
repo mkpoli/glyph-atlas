@@ -593,6 +593,8 @@ def default_stage_version(
 def write_catalogue_provenance(
     conn: sqlite3.Connection,
     stamps: Sequence[ProvenanceStamp] | Mapping[str, str | ProvenanceStamp],
+    *,
+    preserve_existing: bool = False,
 ) -> None:
     """Write stage provenance stamps into a catalogue SQLite's ``provenance`` table."""
     items: list[ProvenanceStamp] = []
@@ -625,9 +627,10 @@ def write_catalogue_provenance(
     ):
         if col not in cols:
             conn.execute(f"ALTER TABLE provenance ADD COLUMN {col} {ddl}")
+    verb = "INSERT OR IGNORE" if preserve_existing else "INSERT OR REPLACE"
     for item in items:
         conn.execute(
-            """INSERT OR REPLACE INTO provenance
+            f"""{verb} INTO provenance
                (stage, version, artifact_sha256, recipe_hash, code_commit, source)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (item.stage, item.version, item.artifact_sha256, item.recipe_hash,

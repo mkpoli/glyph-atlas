@@ -611,7 +611,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             db.execute("INSERT OR REPLACE INTO metadata VALUES (?,?)", (key, encoded(public_status(value))))
         if provenance:
             from glyph_atlas.field_locks import write_catalogue_provenance
-            write_catalogue_provenance(db, provenance)
+            write_catalogue_provenance(db, provenance, preserve_existing=resume)
         db.commit()
     packs.close()
     with (output / "catalogue.sql").open("w") as handle:
