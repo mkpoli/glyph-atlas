@@ -12338,7 +12338,11 @@ def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_p
     for blocked in (
         f"鱼，不是加到文献库 {upload}",
         f"鱼，不要放进文獻庫 {upload}",
+        f"鱼，不要把 {upload} 加到文献库",
+        f"fish don't add {upload} to the library",
         f"fish National Diet Library scan {upload}",
+        f"fish Kyoto Library scan {upload}",
+        f"fish Toronto Library scan {upload}",
     ):
         lookup.begin_roadmap_turn(blocked)
         assert "error" in lookup.run("lib_create_record", {"title": "广韵", "note": upload})

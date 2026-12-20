@@ -500,7 +500,7 @@ UPLOAD_REFERENCE = re.compile(
 _LIBRARY_NAMED = re.compile(
     r"文[獻献][學学]?[書书]?[庫库]|書庫|书库|philology[\s._-]*library"
     r"|(?:加到|收到|收進|收进|放到|放進|放进|存入|錄入|录入|登記進|登记进)\s*(?:the\s+)?library\b"
-    r"|(?:(?:add|put|register|catalogue|catalog|save|record|file|upload)\b[^.!?\n]{0,24}\b(?:to|into|in)\s+|(?:to|into)\s+)(?:the\s+)?library\b",
+    r"|\b(?:(?:add|put|register|catalogue|catalog|save|record|file|upload)\b[^.!?\n]{0,24}\b(?:to|into|in)\s+|(?:to|into)\s+)(?:the\s+)?library\b",
     re.IGNORECASE,
 )
 _ROADMAP_NAMED = re.compile(r"roadmap|raodmap|路線圖|路线图|(?<![A-Za-z])rm(?![A-Za-z])", re.IGNORECASE)
@@ -513,7 +513,8 @@ _LIBRARY_REFUSED = re.compile(
 
 def _library_asked(request: str) -> bool:
     """Whether a caller's lines ask for 文献学書庫 by name, and do not turn it down."""
-    return bool(_LIBRARY_NAMED.search(request)) and not _LIBRARY_REFUSED.search(request)
+    normalized = UPLOAD_REFERENCE.sub(" ", request)
+    return bool(_LIBRARY_NAMED.search(normalized)) and not _LIBRARY_REFUSED.search(normalized)
 _RCC_WRITE_CODE_PAIR_RE = re.compile(
     r"(?:開了一?條新記錄|开了一?条新记录|開了新記錄|开了新记录|開了一?個新條目|开了一?个新条目|"
     r"新建[了為为]|新立[了為为]|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
