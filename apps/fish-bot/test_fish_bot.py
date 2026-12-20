@@ -6958,6 +6958,31 @@ def test_http_402_breaker_persists_across_restarts_and_clears_on_recovery(tmp_pa
     state.forget()
     assert not state_path.exists()
 
+    # Malformed persisted breaker fields must not crash Bot startup
+    state_path.write_text(json.dumps({
+        "since": "s_bad",
+        "breakers": {"Gemini": {"until": "invalid", "streak": "bad", "depleted": True}},
+    }), encoding="utf-8")
+    gemini_bad = paid_gemini("key")
+    fish_bot.Bot(cfg, store, FakeMatrix(), gemini_bad, FakeGitHub(), fish_bot.State(state_path))
+    assert gemini_bad.breaker_open() is False
+    assert gemini_bad._consecutive_402 == 0
+
+    # Expired deadline preserves streak without opening breaker; far-future deadline clamps to 3600s
+    monkeypatch.setattr(fish_bot.time, "time", lambda: 1000.0)
+    monkeypatch.setattr(fish_bot.time, "monotonic", lambda: 50.0)
+    gemini_exp = paid_gemini("key")
+    gemini_exp.restore_breaker(until_epoch=900.0, streak=3, depleted=True)
+    assert gemini_exp.breaker_open() is False
+    assert gemini_exp._consecutive_402 == 3
+    gemini_exp.restore_breaker(until_epoch=999999.0, streak=4, depleted=True)
+    assert gemini_exp._breaker_until == 3650.0
+
+    # Persistence write failures must not break _send recovery
+    gemini_exp._on_breaker_change = lambda *_a: (_ for _ in ()).throw(OSError("disk full"))
+    assert gemini_exp._send({"x": 3}) == {"ok": True}
+    assert gemini_exp._consecutive_402 == 0
+
 
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
     assert ".zip archive" in fish_bot.PERSONA_CORE

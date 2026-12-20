@@ -5215,8 +5215,17 @@ class Model:
 
     def restore_breaker(self, *, until_epoch: float, streak: int, depleted: bool) -> None:
         """Restore persisted 402 circuit-breaker state after a restart."""
-        remaining = min(3600.0, max(0.0, float(until_epoch) - time.time()))
-        self._consecutive_402 = max(0, int(streak))
+        try:
+            until_val = float(until_epoch)
+            streak_val = max(0, int(streak))
+        except (TypeError, ValueError):
+            log.warning("ignoring malformed %s breaker state: until=%r streak=%r",
+                        self.name, until_epoch, streak)
+            return
+        if not math.isfinite(until_val):
+            until_val = 0.0
+        remaining = min(3600.0, max(0.0, until_val - time.time()))
+        self._consecutive_402 = streak_val
         self._depleted = bool(depleted)
         if remaining > 0.0:
             self._breaker_until = time.monotonic() + remaining
@@ -13222,8 +13231,8 @@ class Bot:
             saved = self.state.load_breaker(model.name)
             if saved is not None:
                 model.restore_breaker(
-                    until_epoch=float(saved.get("until") or 0.0),
-                    streak=int(saved.get("streak") or 0),
+                    until_epoch=saved.get("until") or 0.0,
+                    streak=saved.get("streak") or 0,
                     depleted=bool(saved.get("depleted")),
                 )
             model._on_breaker_change = (
