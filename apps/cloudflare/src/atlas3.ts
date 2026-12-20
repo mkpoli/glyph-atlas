@@ -49,7 +49,7 @@ export const holdsBundle = (page: number, rev: number) => held.has(bundleKey(pag
 const ENTRIES_PER_PAGE = 2;
 const entryEdge = (page: number, rev: number, slot: number) => new Request(`https://glyphatlas.org/_entries/${page}-${rev}/${slot}`);
 const BUNDLES_HELD = 64, BUNDLE_EDGE_SECONDS = 86400;
-const held = new Map<string, Bundle | null>();
+const held = new Map<string, Bundle>();
 /** Where the bundles a call read came from: the isolate, the edge, or R2. */
 export type BundleSources = { held: number; edge: number; r2: number };
 export async function bundle(env: Env, page: number, rev: number, sources?: BundleSources): Promise<Bundle | null> {
@@ -64,20 +64,19 @@ export async function bundle(env: Env, page: number, rev: number, sources?: Bund
   const edge = new Request(`https://glyphatlas.org/_bundles/${key}`);
   let bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null);
   if (sources) sources[bytes ? 'edge' : 'r2']++;
-  let value: Bundle | null = null;
+  const fetched = !bytes;
   if (!bytes) {
     const object = await env.MEDIA.get(key);
-    if (object) {
-      bytes = await new Response(object.body).arrayBuffer();
-      await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${BUNDLE_EDGE_SECONDS}, immutable` } }))
-        .catch(() => {});
-    }
+    if (!object) return null;
+    bytes = await new Response(object.body).arrayBuffer();
   }
-  if (bytes) {
-    // Bundles are stored gzipped and served with that encoding; the binding hands back the stored bytes.
-    const body = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
-    value = { key: body.key, book: body.book, rev: body.rev, page: body.page ?? null,
-      bySlot: new Map((body.crops as Entry[]).map(entry => [entry.slot, entry])) };
+  // A missing or unreadable revision must remain retryable on the next page load.
+  const body = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as Json;
+  const value: Bundle = { key: body.key, book: body.book, rev: body.rev, page: body.page ?? null,
+    bySlot: new Map((body.crops as Entry[]).map(entry => [entry.slot, entry])) };
+  if (fetched) {
+    await caches.default.put(edge, new Response(bytes, { headers: { 'cache-control': `public, max-age=${BUNDLE_EDGE_SECONDS}, immutable` } }))
+      .catch(() => {});
   }
   held.delete(key);
   held.set(key, value);

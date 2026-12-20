@@ -10,7 +10,7 @@ from PIL import Image
 
 from glyph_atlas import images
 from glyph_atlas.review.media import MediaCache
-from glyph_atlas.schema import Page
+from glyph_atlas.schema import Box, Page
 
 SCHEMA = "\n".join(p.read_text() for p in sorted(Path("apps/cloudflare/migrations").glob("*.sql")))
 
@@ -152,3 +152,80 @@ def test_a_page_keeps_no_photograph_unless_every_condition_holds(scripts, scan):
     # Opted-out or uncached pages are ineligible, so the exporter retains per-crop context cutouts for them.
     assert export.PagePhotos(media, packs, unhosted={"doc"}, unhosted_sources=set()).eligible(scan, book()) is False
     assert hosted.eligible(served_uncached, book()) is False
+
+
+def test_hosted_precut_uses_page_coordinates_even_when_resuming(scripts, scan):
+    export, _ = scripts
+    cut = {"context": False, "crop_editable": False, "image_size": [25, 30], "tone": "#fff"}
+    box = Box(x=361, y=284, w=50, h=60)
+    export.anchor_precut(cut, scan, box)
+    assert cut == {
+        "context": True, "crop_editable": True, "context_basis": "page_photo",
+        "context_box": None, "context_image": None, "source_scale": [1, 1],
+        "crop_box": box.model_dump(), "image_size": [25, 30], "tone": "#fff",
+    }
+    moved = Box(x=3, y=7, w=50, h=60)
+    export.anchor_precut(cut, scan, moved)
+    assert cut["crop_box"] == moved.model_dump()
+
+
+@pytest.mark.parametrize("box", [None, (-1, 4, 8, 9), (5, 7, 0, 1), (403, 4, 9, 9), (4, 336, 4, 9)])
+def test_missing_or_invalid_placement_clears_stale_context(scripts, scan, box):
+    export, _ = scripts
+    cut = {"context": True, "crop_box": {"x": 5}, "context_basis": "page_photo", "crop_editable": True}
+    export.anchor_precut(cut, scan, Box(**dict(zip("xywh", box, strict=True))) if box else None)
+    assert not cut["context"] and not cut["crop_editable"]
+    assert "crop_box" not in cut and "context_basis" not in cut
+
+
+def test_export_keeps_separate_thumbnail_anchored_only_while_hosting_scan(scripts, scan, tmp_path, monkeypatch):
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Document, Licence, Rights, Unit
+
+    export, _ = scripts
+    source, output = tmp_path / "source", tmp_path / "output"
+    source.mkdir()
+    file = tmp_path / "thumbnail.png"
+    Image.new("RGB", (50, 60), "black").save(file)
+    thumb = images.register(file, "https://example.org/thumbnail.png")
+    doc = Document(id="doc", title="Book", image_rights=Rights(licence=Licence.PUBLIC_DOMAIN, attribution="Holder"))
+    box = Box(x=40, y=60, w=50, h=60)
+    unit = Unit(id="doc:u", document_id=doc.id, page_id=scan.id, box=box, text_source="山",
+                crop=thumb.url, crop_sha256=thumb.sha256)
+    fallback = unit.model_copy(update={"id": "doc:missing", "crop_sha256": "a" * 64})
+    for name, rows, model in [("documents", [doc], Document), ("pages", [scan], Page),
+                              ("units", [unit, fallback], Unit)]:
+        tables.write(source / f"{name}.parquet", rows, model)
+
+    class PackedRecords(Exception):
+        pass
+
+    def stop_before_ocr(db, media):
+        raise PackedRecords
+
+    opted_out = set()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(export.registry, "unhosted_documents", lambda: opted_out)
+    monkeypatch.setattr(export.registry, "unhosted_sources", lambda: set())
+    monkeypatch.setattr(export.corpus_source, "connect", lambda api: None)
+    monkeypatch.setattr(export, "read_crops", stop_before_ocr)
+
+    def run():
+        with pytest.raises(PackedRecords):
+            export.export(source, output, resume=output.exists())
+        with sqlite3.connect(output / "catalogue.sqlite") as db:
+            return {k: json.loads(v) for k, v in db.execute("SELECT id, data FROM units")}
+
+    items = run()
+    item = items[unit.id]
+    assert item["crop_box"] == box.model_dump() and item["source_scale"] == [1, 1]
+    assert item["context_basis"] == "page_photo" and item["crop_editable"]
+    assert items[fallback.id]["source_scale"] == pytest.approx([239 / 411, 200 / 344])
+    with sqlite3.connect(output / "catalogue.sqlite") as db:
+        db.execute("UPDATE units SET data=json_remove(data, '$.crop_box', '$.context_basis') WHERE id=?", (unit.id,))
+    assert run() == items
+    opted_out.add(doc.id)
+    unhosted = run()[unit.id]
+    assert unhosted["image"] == item["image"]
+    assert not unhosted["context"] and not unhosted["crop_editable"]
+    assert "context_basis" not in unhosted and "crop_box" not in unhosted

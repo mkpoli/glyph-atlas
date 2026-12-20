@@ -29,7 +29,7 @@
   import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
     rangeToken, reorderSiblings, replaceAt, samePath, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
-  import { lookupChar, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
+  import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
   import { componentVariantForms, figuresFor, grassForm, grassIVS, grassShape, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
@@ -118,8 +118,9 @@
       if (!typed && initial) {
         read(initial).then(found => {
           if (seq !== startSeq || rev !== draftRev || draft) return
-          const first = found?.sequences?.[0] ? parse(found.sequences[0], { open: true }) : null
-          const next = first && !first.problem && first.tree ? found.sequences[0] : variants(found).find(v => v.tree)?.text
+          const picked = pickOwnIds(found, { char: initial })
+          const first = picked ? parse(picked, { open: true }) : null
+          const next = first && !first.problem && first.tree ? picked : variants(found).find(v => v.tree)?.text
           if (next) reset(next)
         })
       }

@@ -2,7 +2,6 @@
 
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/pack_corpus_images.py <folder> --books hng: --list
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/pack_corpus_images.py <folder> --books hng: --packs <dir>
-    rclone copy <folder>/packs r2:glyph-atlas/packs --immutable
     python3 scripts/atlas3/publish.py <folder>/records.sqlite --dry-run
     python3 scripts/atlas3/publish.py <folder>/records.sqlite
 
@@ -32,7 +31,7 @@ from urllib.parse import urlparse
 import pyarrow.dataset as ds
 from PIL import Image
 
-from glyph_atlas import images, tone
+from glyph_atlas import images, registry, tone
 from glyph_atlas.corpus.crops import CropResolver
 from glyph_atlas.review.atlas import crop_bounds
 from glyph_atlas.review.media import MediaCache
@@ -145,6 +144,7 @@ def repack_record(
     page_cache: dict[tuple[str | None, str], Path | None],
     size_cache: dict[Path, tuple[int, int]],
     page_meta: PageMeta | None = None,
+    omit_context: bool = False,
 ) -> tuple[dict | None, str]:
     """Return `(rewritten_record, status)` for one published corpus record.
 
@@ -158,7 +158,9 @@ def repack_record(
     if record.get("proxyable") is False:
         return None, "non_proxyable"
     ext_image = is_external(record.get("image"))
-    ext_context = is_external(record.get("context_image"))
+    # A linked page image (`link_pages`) is the holder's to serve, not an image to pack.
+    linked = registry.is_linked_page_context(record)
+    ext_context = is_external(record.get("context_image")) and not linked
     if not ext_image and not ext_context:
         return None, "hosted"
 
@@ -217,12 +219,20 @@ def repack_record(
         new["image_unavailable_reason"] = None
         new.update(tone.crop_tone(rendered))
 
-    context_url = media.local(page_path, coords, context=True)
-    pack_key(context_url)
-    l, t, r, b = crop_bounds(SimpleNamespace(width=width, height=height), coords, context=True)
-    new["context_image"] = context_url
-    new["context_box"] = {"x": l, "y": t, "w": r - l, "h": b - t}
-    new["context_basis"] = "derived_viewport"
+    if linked:
+        pass  # the holder's page image stays the context
+    elif omit_context:
+        # Context and full-page pan are derived from `v3/corpus-pages/` (hosted `page.photo` or IIIF `service`).
+        new["context_image"] = None
+        new["context_box"] = None
+        new["context_basis"] = "page_photo"
+    else:
+        context_url = media.local(page_path, coords, context=True)
+        pack_key(context_url)
+        l, t, r, b = crop_bounds(SimpleNamespace(width=width, height=height), coords, context=True)
+        new["context_image"] = context_url
+        new["context_box"] = {"x": l, "y": t, "w": r - l, "h": b - t}
+        new["context_basis"] = "derived_viewport"
 
     return new, "rewritten"
 
@@ -236,6 +246,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--list", action="store_true", help="name the packs the records are in, and write nothing")
     parser.add_argument("--corpus-root", type=Path, default=Path("work"),
                         help="corpus root directory for resolving local files (default: work)")
+    parser.add_argument("--omit-context", action="store_true",
+                        help="skip packing per-crop 960x1280 context cutouts (use only when v3/corpus-pages hosts the book's pages)")
     args = parser.parse_args(argv)
 
     found = placed(args.books)
@@ -286,6 +298,7 @@ def main(argv: list[str] | None = None) -> None:
                         page_cache=page_cache,
                         size_cache=size_cache,
                         page_meta=page_meta,
+                        omit_context=args.omit_context,
                     )
                     if status.startswith("uncached:"):
                         counts["uncached"] += 1

@@ -46,7 +46,7 @@ def _make_atlas_out(tmp_path: Path, pages: dict[int, tuple[int, list[dict]]],
             gzip.compress(json.dumps({"key": f"p:{pid}", "rev": rev, "crops": entries}).encode())
         )
         for entry in entries:
-            cid = (pid << 14) | int(entry["slot"])
+            cid = (pid << 24) | int(entry["slot"])
             mdb.execute("INSERT OR REPLACE INTO ids VALUES(?, ?)", (entry["id"], cid))
     for i in range(pending):
         mdb.execute("INSERT INTO pending VALUES(?)", (i + 1,))
@@ -57,7 +57,7 @@ def _make_atlas_out(tmp_path: Path, pages: dict[int, tuple[int, list[dict]]],
 
 def test_encode_bin_shard_is_deterministic_and_preserves_53bit_ids():
     big_id = (1 << 52) + 42
-    cid1 = (1024 << 14) | 1
+    cid1 = (1 << 24) | 1
     entries = {
         big_id: ([(cid1, 0.9124)], []),
         cid1: ([(big_id, 0.9124)], [(big_id, 0.500)]),
@@ -74,11 +74,11 @@ def test_encode_bin_shard_is_deterministic_and_preserves_53bit_ids():
 
 
 def test_snapshot_respects_lock_and_pending_and_tracks_changes(tmp_path):
-    cid0 = (1024 << 14) | 0
-    cid1 = (1024 << 14) | 1
-    cid2 = (1024 << 14) | 2
+    cid0 = (1 << 24) | 0
+    cid1 = (1 << 24) | 1
+    cid2 = (1 << 24) | 2
     pages = {
-        1024: (1, [
+        1: (1, [
             {"slot": 0, "id": "ex:0", "image": "/atlas/media/aaa.webp"},
             {"slot": 1, "id": "ex:1", "image": "/atlas/media/bbb.webp"},
         ]),
@@ -101,6 +101,10 @@ def test_snapshot_respects_lock_and_pending_and_tracks_changes(tmp_path):
     _make_atlas_out(tmp_path, pages, [(cid0, 0, 1), (cid1, 0, 2)], {1: "字", 2: "宇"}, pending=0)
     s1 = similar_sync.snapshot(store, atlas_out, encoder=enc, now=100.0)
     assert s1 == {"live": 2, "changed_pages": 1, "added": 2, "updated_label": 0, "recut": 0, "revived": 0, "retired": 0}
+    db = similar_sync.open_inventory(store)
+    assert db.execute("SELECT page_id, image_key FROM crops WHERE crop_id=?", (cid0,)).fetchone() == (1, "aaa")
+    assert similar_sync._get_meta(db, "last_live_count") == "2"
+    db.close()
 
     # Mark both embedded so we can test relabel vs recut vs retire
     db = similar_sync.open_inventory(store)
@@ -111,7 +115,7 @@ def test_snapshot_respects_lock_and_pending_and_tracks_changes(tmp_path):
 
     # Relabel cid0 (no recut), recut cid1 (new image key), add cid2
     pages2 = {
-        1024: (2, [
+        1: (2, [
             {"slot": 0, "id": "ex:0", "image": "/atlas/media/aaa.webp"},
             {"slot": 1, "id": "ex:1", "image": "/atlas/media/bbb_recut.webp"},
             {"slot": 2, "id": "ex:2", "image": "/atlas/media/ccc.webp"},
@@ -134,11 +138,25 @@ def test_snapshot_respects_lock_and_pending_and_tracks_changes(tmp_path):
     assert s3["retired"] == 1 and s3["changed_pages"] == 0
 
 
+def test_snapshot_refuses_inventory_with_wrong_page_ids(tmp_path):
+    cid = (1 << 24) | 0
+    pages = {1: (1, [{"slot": 0, "id": "ex:0", "image": "/atlas/media/aaa.webp"}])}
+    atlas_out = _make_atlas_out(tmp_path, pages, [(cid, 0, None)], {})
+    store = tmp_path / "store"
+    similar_sync.snapshot(store, atlas_out, encoder="e" * 64, now=100.0)
+    db = similar_sync.open_inventory(store)
+    db.execute("UPDATE crops SET page_id=1024 WHERE crop_id=?", (cid,))
+    db.commit()
+    db.close()
+    with pytest.raises(ValueError, match="rebuild the store"):
+        similar_sync.snapshot(store, atlas_out, encoder="e" * 64, now=200.0)
+
+
 def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monkeypatch):
-    cids = [(1024 << 14) | i for i in range(6)]
+    cids = [(1 << 24) | i for i in range(6)]
     enc = "a" * 64
     pages = {
-        1024: (1, [{"slot": i, "id": f"ex:{i}", "image": f"/atlas/media/k{i}.webp"} for i in range(5)]),
+        1: (1, [{"slot": i, "id": f"ex:{i}", "image": f"/atlas/media/k{i}.webp"} for i in range(5)]),
     }
     atlas_out = _make_atlas_out(
         tmp_path, pages,
@@ -178,7 +196,7 @@ def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monke
 
     # Add a 6th crop very close to cids[0] (angle 0.01) and run incremental neighbours
     pages2 = {
-        1024: (2, [{"slot": i, "id": f"ex:{i}", "image": f"/atlas/media/k{i}.webp"} for i in range(6)]),
+        1: (2, [{"slot": i, "id": f"ex:{i}", "image": f"/atlas/media/k{i}.webp"} for i in range(6)]),
     }
     _make_atlas_out(
         tmp_path, pages2,
@@ -217,3 +235,11 @@ def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monke
     db.close()
     with pytest.raises(RuntimeError, match="gallery shrank"):
         similar_sync.publish(store, k=2, force=True, now=2300.0)
+
+    # Low coverage (<40% of live crops) refuses to publish even on an initial base
+    db = similar_sync.open_inventory(store)
+    db.execute("INSERT OR REPLACE INTO meta(key, value) VALUES('last_live_count', '1000')")
+    db.commit()
+    db.close()
+    with pytest.raises(RuntimeError, match="covers <40%"):
+        similar_sync.publish(store, k=2, force=True, now=2400.0)

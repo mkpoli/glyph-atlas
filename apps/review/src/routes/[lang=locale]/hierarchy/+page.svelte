@@ -21,43 +21,43 @@
       id: 'utsu',
       pair: '欝 (U+6B1D) / 鬱 (U+9B31)',
       links: [
-        { label: '鬱', path: '/grapheme/U+9B31' },
-        { label: '欝', path: '/character/U+6B1D' },
+        { label: '鬱', path: '/grapheme/' + encodeURIComponent('鬱') },
+        { label: '欝', path: '/form/' + encodeURIComponent('欝') },
       ],
     },
     {
       id: 'to',
       pair: '戶 (U+6236) / 户 (U+6237) / 戸 (U+6238)',
-      links: [{ label: '戸', path: '/grapheme/U+6238' }],
+      links: [{ label: '戸', path: '/grapheme/' + encodeURIComponent('戸') }],
     },
     {
       id: 'mergers',
       pair: '后 / 後 · 弁 / 辨瓣辯 · 郁 / 鬱',
       links: [
-        { label: '后', path: '/grapheme/U+540E' },
-        { label: '後', path: '/grapheme/U+5F8C' },
-        { label: '弁', path: '/grapheme/U+5F01' },
+        { label: '后', path: '/grapheme/' + encodeURIComponent('后') },
+        { label: '後', path: '/grapheme/' + encodeURIComponent('後') },
+        { label: '弁', path: '/grapheme/' + encodeURIComponent('弁') },
       ],
     },
     {
       id: 'compat',
       pair: '說 (U+F96F, U+F9A1) · 突 (U+FA55 → U+7A81 U+E0103)',
       links: [
-        { label: '說', path: '/grapheme/U+8AAA' },
-        { label: '突', path: '/grapheme/U+7A81' },
+        { label: '說', path: '/grapheme/' + encodeURIComponent('說') },
+        { label: '突', path: '/grapheme/' + encodeURIComponent('突') },
       ],
     },
     {
       id: 'unencoded',
       pair: '⿰月兊 · U+F0000 (事)',
-      links: [{ label: '事', path: '/grapheme/U+4E8B' }],
+      links: [{ label: '事', path: '/grapheme/' + encodeURIComponent('事') }],
     },
     {
       id: 'kanaSeal',
       pair: 'ね / ネ / 𛂔 / 𛄧 · 春 / 萅 / 𽌇',
       links: [
-        { label: 'ね', path: '/grapheme/U+306D' },
-        { label: '春', path: '/grapheme/U+6625' },
+        { label: 'ね', path: '/grapheme/' + encodeURIComponent('ね') },
+        { label: '春', path: '/grapheme/' + encodeURIComponent('春') },
       ],
     },
   ]

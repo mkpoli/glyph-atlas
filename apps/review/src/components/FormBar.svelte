@@ -1,7 +1,8 @@
 <script>
   // The bar over a round's selection: how many crops are chosen, the forms of the round's grapheme to
   // mark them as, any other character found by search, a form written as an ideographic description
-  // sequence instead, and the result of the last marking with its undo.
+  // sequence instead, and the result of the last marking with its undo. `onassign` is given the form, and
+  // `true` where it is one of the chips, which names the character its chip stands for.
   import { graphemeLabel } from '$worker/graphemeLabel.ts'
   import FormChips from './FormChips.svelte'
   import CharacterSearch from './CharacterSearch.svelte'
@@ -10,6 +11,7 @@
   import { CROP_STYLES } from '../lib/cropStyle.js'
   import { groupForms } from '../lib/formOffers.js'
   import { isDescription } from '../lib/ids.js'
+  import { isFigure } from '../lib/mjFigures.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { composable, standing } from '../lib/structures.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -45,7 +47,7 @@
     if (isDescription(char)) return { text: char, lang }
     if (!composable(char)) return null
     const stands = structureOf.get(char)
-    const text = (stands?.part ?? stands)?.label ?? ''
+    const text = form?.ids || (isFigure(char) ? '' : (stands?.part ?? stands)?.label ?? '')
     const meta = [form?.mj, form?.regions].filter(Boolean).join(' · ')
     return { text, char, script, lang, meta }
   }
@@ -60,7 +62,7 @@
   {#if count}
     <b class="selection-count">{t('bulk.selected', { count })}</b>
     {#if onconfirm}<button type="button" class="bulk-confirm" class:primary={!target && confirmable > 0} disabled={busy || !confirmable} onclick={onconfirm} title={t('bulk.looksRight.about')}><span aria-hidden="true">✓</span> {t('bulk.looksRight')}</button>{/if}
-    <FormChips {forms} groups={formGroups} limit={FORM_LIMIT} card={chipCard} unknown={onunknown ? { label: formGroups ? t('form.structureUnknown.short') : '', title: t('form.structureUnknown.title'), chosen: false, current: false } : null} {onunknown} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={onassign} />
+    <FormChips {forms} groups={formGroups} limit={FORM_LIMIT} card={chipCard} unknown={onunknown ? { label: formGroups ? t('form.structureUnknown.short') : '', title: t('form.structureUnknown.title'), chosen: false, current: false } : null} {onunknown} disabled={busy} label={t('quiz.forms.label', { char: graphemeLabel(grapheme) })} title={char => t('bulk.apply', { char })} onchoose={char => onassign(char, true)} />
     <div class="form-assign">
       <CharacterSearch compact bind:value={query} label={t('bulk.character.label')} placeholder={t('bulk.character.placeholder')}
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />

@@ -51,7 +51,6 @@ ALLOWED_HOST_SUFFIXES = (
     "kokusho.nijl.ac.jp",
     "nijl.ac.jp",
     "archive.org",
-    "wikimedia.org",
     "hathitrust.org",
     "bnf.fr",
     "nypl.org",
@@ -87,7 +86,8 @@ ALLOWED_HOST_SUFFIXES = (
     "umich.edu",
     "ucla.edu",
 )
-IGNORED_FILENAMES = frozenset({"bookget.log", "urls.txt", "manifest.json", ".DS_Store"})
+IGNORED_FILENAMES = frozenset({"bookget.log", "urls.txt", "manifest.json", "catalog.txt", ".DS_Store"})
+VOLUME_PAGES_RE = re.compile(r"\b\d+/\d+\s+volume,\s+(\d+)\s+pages\b")
 HTTP_ONLY_HOSTS = frozenset({"read.nlc.cn"})
 MIN_FREE_GB = 10
 
@@ -102,9 +102,12 @@ class Config:
     concurrent: int = 4
     sleep_seconds: int = 3
     retries: int = 3
-    timeout_minutes: int = 240
-    stale_minutes: int = 300
+    # One run works on one issue for at most this long per URL; a slow source is continued by later runs.
+    timeout_minutes: int = 180
+    stale_minutes: int = 420
     min_free_gb: int = MIN_FREE_GB
+    max_stall_retries: int = 3
+    stall_cooldown_minutes: int = 30
 
 
 def status_labels(base: str) -> tuple[str, ...]:
@@ -132,7 +135,8 @@ class Hub:
             "--limit", "20", "--json", "number,title,body,comments,url,labels,updatedAt",
         ])
         items = json.loads(raw or "[]")
-        return sorted(items, key=lambda it: int(it["number"]))
+        # Least recently touched first, so issues that are continued take turns.
+        return sorted(items, key=lambda it: (str(it.get("updatedAt") or ""), int(it["number"])))
 
     def transition(self, repo: str, number: int, *, add: str, remove: tuple[str, ...]) -> None:
         args = ["issue", "edit", str(number), "-R", repo, "--add-label", add]
@@ -293,6 +297,19 @@ def run_bookget(config: Config, urls: list[str], dest: Path, log_path: Path) -> 
         url_file.unlink(missing_ok=True)
 
 
+def _expected_pages_from_log(log_path: Path, offset: int) -> int:
+    """Sum declared page counts from bookget volume headers written since `offset`."""
+    if not log_path.exists():
+        return 0
+    try:
+        with log_path.open("rb") as fh:
+            fh.seek(offset)
+            chunk = fh.read().decode("utf-8", errors="ignore")
+    except OSError:
+        return 0
+    return sum(int(m.group(1)) for m in VOLUME_PAGES_RE.finditer(chunk))
+
+
 def _issue_label_names(issue: dict[str, Any]) -> set[str]:
     names: set[str] = set()
     for item in issue.get("labels") or []:
@@ -326,7 +343,69 @@ class BookgetWorker:
             remove = tuple(lbl for lbl in all_status if lbl != target)
         self.hub.transition(self.config.repo, number, add=target, remove=remove)
 
+    def _retries_path(self) -> Path:
+        return self.config.state_dir / "retries.json"
+
+    def _load_retries(self) -> dict[str, dict[str, Any]]:
+        path = self._retries_path()
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _save_retries(self, data: dict[str, dict[str, Any]]) -> None:
+        path = self._retries_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(tmp, path)
+
+    def _clear_retry(self, number: int) -> None:
+        data = self._load_retries()
+        if data.pop(str(number), None) is not None:
+            with contextlib.suppress(OSError):
+                self._save_retries(data)
+
+    def _stall_count(self, number: int) -> int:
+        entry = self._load_retries().get(str(number))
+        if not isinstance(entry, dict):
+            return 0
+        try:
+            return max(0, int(entry.get("stalls") or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    def _record_stall(self, number: int, *, now: float | None = None) -> tuple[int, int] | None:
+        data = self._load_retries()
+        entry = data.get(str(number))
+        prev = 0
+        if isinstance(entry, dict):
+            with contextlib.suppress(TypeError, ValueError):
+                prev = max(0, int(entry.get("stalls") or 0))
+        stalls = prev + 1
+        wait_min = self.config.stall_cooldown_minutes * stalls
+        retry_after = (time.time() if now is None else now) + wait_min * 60
+        data[str(number)] = {"stalls": stalls, "retry_after": retry_after}
+        try:
+            self._save_retries(data)
+        except OSError:
+            log.warning("could not persist stall retry state for #%s; failing instead of looping", number)
+            return None
+        return stalls, wait_min
+
+    def _is_cooling_down(self, number: int, *, now: float | None = None) -> bool:
+        entry = self._load_retries().get(str(number))
+        if not isinstance(entry, dict):
+            return False
+        try:
+            retry_after = float(entry.get("retry_after") or 0.0)
+        except (TypeError, ValueError):
+            return False
+        return retry_after > (time.time() if now is None else now)
+
     def _fail(self, number: int, reason: str, known_labels: set[str] | None = None) -> str:
+        self._clear_retry(number)
         with contextlib.suppress(Exception):
             self._transition(number, f"{self.config.label}-failed", known_labels)
         with contextlib.suppress(Exception):
@@ -362,27 +441,42 @@ class BookgetWorker:
             total_new_files = 0
             total_new_bytes = 0
             succeeded = 0
+            unfinished_new_files = 0
+            unfinished_existing_files = 0
             failed_details: list[str] = []
 
             for idx, url in enumerate(urls, start=1):
                 url_dest = dest / f"url-{idx}"
                 before = snapshot_files(url_dest)
+                log_offset = log_path.stat().st_size if log_path.exists() else 0
                 rc = self.runner(self.config, [url], url_dest, log_path)
                 after = snapshot_files(url_dest)
                 added = {p: sz for p, sz in after.items() if p not in before or before[p] != sz}
-                if rc == 0 and added:
+                total_new_files += len(added)
+                total_new_bytes += sum(added.values())
+                expected_pages = _expected_pages_from_log(log_path, log_offset)
+                host = urllib.parse.urlsplit(url).hostname or "source"
+                # A continued run may find every counted page already saved; without a count only new files prove a download.
+                if rc == 0 and (len(after) >= expected_pages if expected_pages > 0 else bool(added)):
                     succeeded += 1
-                    total_new_files += len(added)
-                    total_new_bytes += sum(added.values())
+                    continue
+                unfinished_new_files += len(added)
+                unfinished_existing_files += len(after)
+                if rc == 0 and after and expected_pages > 0:
+                    failed_details.append(f"URL {idx} ({host}): incomplete ({len(after)}/{expected_pages} pages)")
                 else:
                     reason = "timed out" if rc == 124 else (f"exit {rc}" if rc != 0 else "no new files downloaded")
-                    host = urllib.parse.urlsplit(url).hostname or "source"
+                    if expected_pages > 0 and after:
+                        reason += f" ({len(after)}/{expected_pages} pages)"
+                    elif added:
+                        reason += f" ({len(added)} partial file(s))"
                     failed_details.append(f"URL {idx} ({host}): {reason}")
 
             elapsed = int(time.monotonic() - started)
             size_mb = total_new_bytes / (1024 * 1024)
 
             if succeeded == len(urls):
+                self._clear_retry(number)
                 self._transition(number, f"{label}-done", known)
                 self.hub.comment(
                     self.config.repo,
@@ -393,6 +487,29 @@ class BookgetWorker:
                 return "done"
 
             summary = "; ".join(failed_details[:5])
+            if unfinished_new_files:
+                # bookget skips pages it already saved, so an unfinished URL that got somewhere is worth another run.
+                self._clear_retry(number)
+                self._transition(number, label, known)
+                self.hub.comment(
+                    self.config.repo,
+                    number,
+                    f"bookget worker: download continues on the next run ({succeeded}/{len(urls)} URL(s) complete, "
+                    f"{total_new_files} new file(s), {size_mb:.1f} MB in {elapsed}s). So far: {summary}.",
+                )
+                return "continuing"
+            if unfinished_existing_files and self._stall_count(number) < self.config.max_stall_retries:
+                recorded = self._record_stall(number)
+                if recorded is not None:
+                    stalls, wait_min = recorded
+                    self._transition(number, label, known)
+                    self.hub.comment(
+                        self.config.repo,
+                        number,
+                        f"bookget worker: temporary stall ({succeeded}/{len(urls)} URL(s) complete, 0 new file(s) in {elapsed}s); "
+                        f"will retry ({stalls}/{self.config.max_stall_retries}) after {wait_min}m cooldown. So far: {summary}.",
+                    )
+                    return "continuing"
             return self._fail(
                 number,
                 f"download incomplete ({succeeded}/{len(urls)} URL(s) succeeded, {total_new_files} new file(s), {size_mb:.1f} MB in {elapsed}s). "
@@ -431,12 +548,13 @@ class BookgetWorker:
     def once(self) -> int:
         self.recover_stale_working()
         issues = self.hub.labelled(self.config.repo, self.config.label)
-        processed = 0
-        for issue in issues:
+        now = time.time()
+        ready = [it for it in issues if not self._is_cooling_down(int(it["number"]), now=now)]
+        # One issue a run keeps the run inside the service's time limit; the timer starts the next.
+        for issue in ready[:1]:
             status = self.process_issue(issue)
             log.info("%s#%s: %s", self.config.repo, issue["number"], status)
-            processed += 1
-        return processed
+        return min(len(ready), 1)
 
 
 def main(argv: list[str] | None = None) -> int:

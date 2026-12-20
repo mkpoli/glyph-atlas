@@ -1,0 +1,95 @@
+# Curated lossless IDS component folds for written forms (字體).
+#
+# Each row maps an exact, unambiguous IDS subtree to the single encoded CJK
+# ideograph that represents the identical visual component when nested inside a
+# larger IDS (e.g. ⿱⿰口口命 -> ⿱吅命). The top-level IDS itself is never
+# replaced, and subtrees whose children carry variation selectors never match.
+#
+# Admission criteria (all required):
+# 1. Unambiguous 1-to-1 IDS in BabelStone IDS (no regional divergence, no other
+#    character shares the description).
+# 2. No IRG UCV Level-1 split or stroke-level design loss (e.g. ⿰十十 vs 艹,
+#    ⿱口口 vs 呂, ⿱可可 vs 哥, and ⿰亻匕 vs 化 are deliberately excluded).
+# 3. No collision with data/vocab/custom-parts.tsv folds.
+#
+# Run `uv run scripts/build_ids_folds.py` after editing to update
+# apps/cloudflare/src/idsFoldsData.ts.
+#
+# columns: sequence, component, note
+sequence	component	note
+⿰口口	吅	two 口 side-by-side (e.g. ⿱⿰口口命 -> ⿱吅命)
+⿱口吅	品	three 口 (also folds ⿱口⿰口口 bottom-up)
+⿱吅吅	㗊	four 口 (also folds ⿱⿰口口⿰口口 bottom-up)
+⿰木木	林	two 木 side-by-side
+⿱木林	森	three 木 (also folds ⿱木⿰木木 bottom-up)
+⿰人人	从	two 人 side-by-side
+⿱人从	众	three 人 (also folds ⿱人⿰人人 bottom-up)
+⿱从从	𠈌	four 人 (also folds ⿱⿰人人⿰人人 bottom-up)
+⿰又又	双	two 又 side-by-side
+⿱又双	叒	three 又 (also folds ⿱又⿰又又 bottom-up)
+⿱双双	叕	four 又 (also folds ⿱⿰又又⿰又又 bottom-up)
+⿰火火	炏	two 火 side-by-side
+⿱火火	炎	two 火 stacked
+⿱火炏	焱	three 火 (also folds ⿱火⿰火火 bottom-up)
+⿰水水	沝	two 水 side-by-side
+⿱水沝	淼	three 水 (also folds ⿱水⿰水水 bottom-up)
+⿱土土	圭	two 土 stacked
+⿱土⿰土土	垚	three 土 (keeps ⿰土土 unfolded standalone)
+⿰日日	昍	two 日 side-by-side
+⿱日昍	晶	three 日 (also folds ⿱日⿰日日 bottom-up)
+⿰月月	朋	two 月 side-by-side
+⿱夕夕	多	two 夕 stacked
+⿰目目	䀠	two 目 side-by-side
+⿰虫虫	䖵	two 虫 side-by-side
+⿱虫䖵	蟲	three 虫 (also folds ⿱虫⿰虫虫 bottom-up)
+⿰幺幺	𢆶	two plain 幺 side-by-side (varied 幺 with IVS/&VR-…; stays unfolded)
+⿰厶厶	厸	two 厶 side-by-side
+⿱厶厸	厽	three 厶 (also folds ⿱厶⿰厶厶 bottom-up)
+⿰干干	幵	two 干 side-by-side
+⿰弓弓	弜	two 弓 side-by-side
+⿰山山	屾	two 山 side-by-side
+⿱田田	畕	two 田 stacked
+⿰朿朿	棘	two 朿 side-by-side
+⿱朿朿	棗	two 朿 stacked
+⿱戈戈	戔	two 戈 stacked
+⿰貝貝	賏	two 貝 side-by-side
+⿱貝賏	贔	three 貝 (also folds ⿱貝⿰貝貝 bottom-up)
+⿰石石	砳	two 石 side-by-side
+⿱石砳	磊	three 石 (also folds ⿱石⿰石石 bottom-up)
+⿰耳耳	聑	two 耳 side-by-side
+⿱耳聑	聶	three 耳 (also folds ⿱耳⿰耳耳 bottom-up)
+⿰隹隹	雔	two 隹 side-by-side
+⿱隹雔	雥	three 隹 (also folds ⿱隹⿰隹隹 bottom-up)
+⿰禾禾	秝	two 禾 side-by-side
+⿰立立	竝	two 立 side-by-side
+⿰夫夫	㚘	two 夫 side-by-side
+⿰瓜瓜	㼌	two 瓜 side-by-side
+⿰百百	皕	two 百 side-by-side
+⿰子子	孖	two 子 side-by-side
+⿱子孖	孨	three 子 (also folds ⿱子⿰子子 bottom-up)
+⿰女女	奻	two 女 side-by-side
+⿱女奻	姦	three 女 (also folds ⿱女⿰女女 bottom-up)
+⿰吉吉	喆	two 吉 side-by-side
+⿰斤斤	斦	two 斤 side-by-side
+⿰豕豕	豩	two 豕 side-by-side
+⿰虎虎	虤	two 虎 side-by-side
+⿰見見	覞	two 見 side-by-side
+⿰至至	臸	two 至 side-by-side
+⿰生生	甡	two 生 side-by-side
+⿰犬犬	㹜	two 犬 side-by-side
+⿱犬㹜	猋	three 犬 (also folds ⿱犬⿰犬犬 bottom-up)
+⿰毛毛	㲎	two 毛 side-by-side
+⿱毛㲎	毳	three 毛 (also folds ⿱毛⿰毛毛 bottom-up)
+⿰白白	㿟	two 白 side-by-side
+⿱白㿟	皛	three 白 (also folds ⿱白⿰白白 bottom-up)
+⿰車車	䡛	two 車 side-by-side
+⿱車䡛	轟	three 車 (also folds ⿱車⿰車車 bottom-up)
+⿱刀⿰刀刀	刕	three 刀 (keeps ⿰刀刀 unfolded standalone)
+⿱力⿰力力	劦	three 力 (keeps ⿰力力 unfolded standalone)
+⿱止⿰止止	歮	three 止 (keeps ⿰止止 unfolded standalone)
+⿱心⿰心心	惢	three 心 (keeps ⿰心心 unfolded standalone)
+⿵大丶	太	大 over 丶 (BabelStone IDS for 太)
+⿱大丶	太	大 over 丶 (e.g. ⿳吅⿱大丶吅 -> ⿳吅太吅; ⿻大丶 stays unfolded)
+⿺大丶	犬	大 with upper-right 丶 (BabelStone IDS for 犬)
+⿴囗丨	𫩏	connected double mouth (BabelStone IDS for 𫩏; distinct from 吅)
+⿴口丨	𫩏	connected double mouth (e.g. ⿳吅太⿴口丨 -> ⿳吅太𫩏; ⿻口丨 is 中 and stays unfolded)

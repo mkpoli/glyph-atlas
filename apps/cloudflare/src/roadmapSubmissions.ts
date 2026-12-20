@@ -16,10 +16,19 @@ export const ROADMAP_STAGES = [
   'calligraphy',
   'collections',
   'miscellanies',
+  'medicine',
+  'agriculture',
+  'astronomy',
+  'mathematics',
+  'engineering',
   'technical',
   'classics',
   'histories',
+  'annals',
+  'otherHistories',
+  'geography',
   'gazetteers',
+  'institutions',
 ] as const;
 
 /** Known contributor handles on the static Roadmap linked to their Glyph Atlas account IDs. */

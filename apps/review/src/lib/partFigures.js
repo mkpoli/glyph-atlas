@@ -3,11 +3,15 @@
 import { grassIVS, grassShape, variationSequences } from 'han-compose/variants'
 import { isNode, partAt, write } from './ids.js'
 import { composerBase } from './composer/base.js'
-import { figuresOf } from './mjFigures.js'
+import { figuresOf, isFigure } from './mjFigures.js'
 import { shortTian, longTian } from './tian.js'
 
 export { grassIVS, grassShape }
 const SELECTOR = /^[\u{E0100}-\u{E01EF}]$/u
+
+/** What a part became, as a title names it: a figure by its sequence, since a title draws it as the bare
+ *  character. */
+export const partName = part => isFigure(part) ? [...part].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase()).join(' ') : part
 
 /** Every character in the current export with the variation sequences it draws. */
 export const variationSequenceMap = () => variationSequences(composerBase())

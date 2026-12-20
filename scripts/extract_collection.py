@@ -5,7 +5,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from glyph_atlas import tables
-from glyph_atlas.extraction_queue import Engine, Queue, load_char_counts, publish_completed, run
+from glyph_atlas.extraction_queue import DEFAULT_MAX_LINES, Engine, Queue, load_char_counts, publish_completed, run
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--root",type=Path,default=Path("work/character-extraction"))
@@ -19,7 +19,7 @@ parser.add_argument("--seed",action="store_true")
 parser.add_argument("--status",action="store_true")
 parser.add_argument("--pages",type=int,default=3)
 parser.add_argument("--seconds",type=int,default=600)
-parser.add_argument("--max-lines",type=int,default=64)
+parser.add_argument("--max-lines",type=int,default=DEFAULT_MAX_LINES)
 parser.add_argument("--supplement-every",type=int,default=2,
                     help="take a supplement of a page completed under an earlier policy every N pages; 0 never")
 args = parser.parse_args()

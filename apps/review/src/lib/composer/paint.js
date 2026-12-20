@@ -1,3 +1,5 @@
+import { compose } from '../../../../cloudflare/src/compose.ts'
+
 // Descriptions the site holds no drawing of (`loadDrawing` in `ids.js` answers null), drawn in the
 // browser by han-compose, so a form derived for a character page or typed after the last drawing run
 // is drawn where it is shown. Each is drawn once a page, as an SVG in the 1000-unit box the stored
@@ -21,14 +23,14 @@ const loadRenderer = () => renderer ??= Promise.all([
   .catch(error => { renderer = null; throw error })
 
 /** The browser's drawing of the description `text`: its URL, null where it cannot be drawn, undefined until known. */
-export const paintedDrawing = text => painted.get(text.normalize('NFC'))
+export const paintedDrawing = text => painted.get(compose(text))
 
 /** The browser's strict drawing of `text` (no empty slots or approximate operators): URL, null, or undefined. */
-export const paintedStrictDrawing = text => paintedStrict.get(text.normalize('NFC'))
+export const paintedStrictDrawing = text => paintedStrict.get(compose(text))
 
 /** Draws the description `text` once, answering its URL or null. */
 export function paintDrawing(text) {
-  text = text.normalize('NFC')
+  text = compose(text)
   if (painted.has(text)) return Promise.resolve(painted.get(text))
   if (typeof Worker === 'undefined') return Promise.resolve(null)
   // A part no code point names with no drawing is an empty slot (`parts.js`), drawn as the editor's placeholder.
@@ -51,7 +53,7 @@ export function paintDrawing(text) {
  * where falling back to the Serif font is preferable to an incomplete composition.
  */
 export function paintStrictDrawing(text) {
-  text = text.normalize('NFC')
+  text = compose(text)
   if (paintedStrict.has(text)) return Promise.resolve(paintedStrict.get(text))
   if (typeof Worker === 'undefined') return Promise.resolve(null)
   if (!paintingStrict.has(text)) paintingStrict.set(text, loadRenderer().then(async ({ drawingSvg, composerPainter, composerText }) => {

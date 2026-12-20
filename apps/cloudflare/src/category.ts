@@ -1,3 +1,4 @@
+import { ITERATION_MARK_CATEGORIES } from './odoriji';
 import { drawnForm, formProblem, isSequence } from './representation';
 
 // A label's category is its first character's script, as the migrations and publication scripts compute it.
@@ -12,7 +13,8 @@ export const isHan=(value:string)=>{const first=[...value][0]??'';return /\p{Scr
 export const idsCharacter = (value: string) => isSequence(value) && formProblem(value) === null;
 // A drawn form (docs/decisions/0014-drawn-forms.md) is of the category of the grapheme it writes: its
 // private-use code point has no script.
-export const categoryOf=(value:string):string=>{const first=[...value][0]??'';if(idsCharacter(value))return 'kanji';const drawn=drawnForm(value);if(drawn)return categoryOf(drawn.for);return /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(first)?'kana':isHan(first)?'kanji':/\p{Script=Hangul}/u.test(first)?'hangul':/\p{Script=Tangut}/u.test(first)?'tangut':isSeal(first)?'seal':isGugyeol(first)?'gugyeol':'other'};
+// An iteration mark (踊り字) takes the category of its script: kana marks kana, ideographic marks kanji.
+export const categoryOf=(value:string):string=>{const first=[...value][0]??'';if(idsCharacter(value))return 'kanji';const drawn=drawnForm(value);if(drawn)return categoryOf(drawn.for);const mark=ITERATION_MARK_CATEGORIES.get(first);if(mark)return mark;return /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(first)?'kana':isHan(first)?'kanji':/\p{Script=Hangul}/u.test(first)?'hangul':/\p{Script=Tangut}/u.test(first)?'tangut':isSeal(first)?'seal':isGugyeol(first)?'gugyeol':'other'};
 
 /** The statements that give gallery copies whose glyph a decision has moved to `character` its new
  * category. A copy is never removed here, so undoing the decision files it back. */

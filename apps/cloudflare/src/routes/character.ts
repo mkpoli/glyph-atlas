@@ -8,7 +8,7 @@
 import { codeNames, cropOf, publicId } from '../atlas3';
 import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, flaggedStateCodes, galleryPage, phasesOf,
   rangeCountQuery, reviewedStateCodes, sourceWhere, styleLookup, type Cell, type Filed, type FiledAt, type FineStyle, type GalleryQuery, type Phase, type Source, type StyleLookup } from '../atlas3Gallery';
-import { listingItems } from '../atlas3Listing';
+import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
 import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publicationKey } from '../atlas3Stamps';
@@ -20,9 +20,11 @@ import { CITE_TTL, CITE_TYPES, FORMATS, bibtex, characterEntry, csl, hayagriva, 
 import { normaliseParts } from '../customParts';
 import { yearOptions, type YearOptions } from '../dating';
 import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../graphemeTotals';
+import { figureForms, partsOf } from '../partFigures';
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
 import { WRITERS, WRITER_SOURCES } from '../writtenWithData';
 import { GRAPHEME_IDS_VARIANTS } from '../graphemeIdsVariantsData';
+import { encodedOfDescription } from '../structureCanon';
 import { irgOf, workingSet } from '../irgWorkingSet';
 
 type Json = any;
@@ -157,6 +159,22 @@ async function namedGroups(env: Env, detail: Json): Promise<Json> {
     ...(group.anchors ? { anchors: group.anchors.map(sample(false)) } : {}) }));
   return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: named } };
 }
+async function withGroupPendingPreviews(env: Env, detail: Json, ctx?: ExecutionContext): Promise<Json> {
+  const groups: Json[] = detail?.visual_analysis?.groups ?? [];
+  if (!groups.length) return detail;
+  const repIds = groups.flatMap(g => (g.representatives ?? []).map((r: Json) => typeof r.id === 'string' ? cropOf(r.id) : null))
+    .filter((id: number | null): id is number => id !== null);
+  if (!repIds.length) return detail;
+  const pending = await pendingPreviewsFor(env, repIds, ctx);
+  if (!pending.size) return detail;
+  const enriched = groups.map(group => group.representatives
+    ? { ...group, representatives: group.representatives.map((r: Json) => {
+        const crop = typeof r.id === 'string' ? cropOf(r.id) : null;
+        return crop !== null && pending.has(crop) ? { ...r, ...pending.get(crop) } : r;
+      }) }
+    : group);
+  return { ...detail, visual_analysis: { ...detail.visual_analysis, groups: enriched } };
+}
 /** A character's card, by code point or the character itself; 404 when no card has it and it is
  *  neither a description sequence nor an old Hangul syllable. One reference object. */
 export async function characterCard(env: Env, value: string, tools: CharacterTools, ctx?: ExecutionContext): Promise<Card> {
@@ -231,6 +249,11 @@ async function familyOf(env: Env, card: Card): Promise<{ head: number | null; me
 const VARIANTS_SHOWN = 32;
 // The tier of predictions, as its own source id: the citation comes from the export's metadata.
 const DERIVED_IDS = 'derived-ids';
+// The forms made by writing a part as a registered figure, as a source id of their own.
+const PART_FIGURES = 'part-figures';
+const PART_FIGURES_CITATION = 'Registered figures of a part (derived, not attested): variation sequences of the Unicode Ideographic Variation Database that Noto Sans CJK JP draws, put in a character\'s BabelStone IDS; Unicode License v3, BabelStone IDS PD';
+// The rule the answers of `variantsOf` are kept under: raised when they change for the same catalogue.
+const VARIANTS_SHAPE = 2;
 // A pair any source calls simplified is kept apart even where another lists it as a plain variant
 // (refs.KEPT_APART): cjkvi pairs 干 with 乾 and 幹, which four sources give as simplifications.
 const KEPT_APART = new Set(['simplified']);
@@ -253,7 +276,8 @@ export function writtenVariants(object: CharacterObject | null, char: string): s
     .sort((a, b) => b.sources - a.sources || byCodePoint(a.other, b.other)).slice(0, VARIANTS_SHOWN);
   return [char, ...widening.map(v => v.other)];
 }
-type Substitution = { was: string; became: string; count: number; pairs: { a: string; b: string; sources: string[] }[] };
+// A substitution of a component, with its count of contexts; a part written as a registered figure has none.
+type Substitution = { was: string; became: string; count?: number; pairs: { a: string; b: string; sources: string[] }[] };
 // A substitution's own spelling, as refs._substitution writes it: the side of fewer code points
 // first, then the smaller by code point.
 export function substitutionKey(left: string, right: string): [string, string] {
@@ -289,6 +313,21 @@ function derivedOf(object: CharacterObject) {
   }
   return [...listed.values()].map(entry => ({ ...entry, sources: [...entry.sources].sort() }));
 }
+// The derived forms that write a part of the character as a registered figure, the largest parts first.
+// A character described in several ways takes the forms of each. The card stands without them when its
+// descriptions cannot be read.
+async function figuresOf(env: Env, ctx: ExecutionContext, char: string) {
+  if ([...char].length !== 1) return [];
+  try { return await readFigures(env, ctx, char) }
+  catch (error) { console.log(JSON.stringify({ event: 'part_figures_unread', message: String(error) })); return [] }
+}
+async function readFigures(env: Env, ctx: ExecutionContext, char: string) {
+  const sequences = (await characterIds(env, char, ctx))?.sequences ?? [];
+  const parts = [...new Set(sequences.flatMap(partsOf))];
+  const described = new Map(await Promise.all(parts.map(async part => [part, (await characterIds(env, part, ctx))?.sequences[0]] as const)));
+  return figureForms(sequences, part => described.get(part))
+    .map(form => ({ char: form.char, code_point: null, encoded: false, routes: [form.route.map(made => ({ ...made, pairs: [] }))], sources: [PART_FIGURES] }));
+}
 const sum = (cells: Cell[] | undefined, kind: number) => (cells ?? []).filter(c => c.kind === kind).reduce((n, c) => n + c.n, 0);
 /** The forms a family's crops carry that no character card holds: shapes Unicode lacks, written as an
  *  IDS, and registered figures, written as a variation sequence (突󠄃), each with the family's crops and
@@ -310,11 +349,16 @@ async function carriedForms(env: Env, card: Card, rows: Json[], claimed: Claimed
         .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number }>()).results;
     })()
     : [];
-  // A form already on the card as a member or a static variant is not listed twice.
+  // A form already on the card as a member or a static variant is not listed twice, and an IDS form
+  // that unambiguously spells an encoded character already on the card collapses into it.
   const known = new Set([...(card.detail.grapheme?.members ?? []).map((m: Json) => m.char), ...rows.map(r => r.char)]);
-  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number }[] = carried
-    .filter(row => !known.has(row.value))
-    .map(({ value, ...row }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count }))
+  const resolved = await Promise.all(carried.map(async row => ({
+    row,
+    encoded: row.scheme === 'ids' ? await encodedOfDescription(row.value) : null,
+  })));
+  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number }[] = resolved
+    .filter(({ row, encoded }) => !known.has(row.value) && !(encoded !== null && known.has(encoded)))
+    .map(({ row: { value, ...row } }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count }))
     .sort((a, b) => (b.count + b.corpus_count) - (a.count + a.corpus_count) || (a.char < b.char ? -1 : a.char > b.char ? 1 : 0));
   const seen = new Set([...known, ...listed.map(row => row.char)]);
   for (const ids of curated) {
@@ -351,9 +395,9 @@ function relatedTo(object: CharacterObject | null, char: string) {
  *  own. Each row counts the character's crops here and in the corpus. */
 async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card: Card, version: string, claimed: Claimed, includeDerived = true) {
   const char = card.detail.char, object = card.object;
-  return edge(ctx, new Request(`${origin}/layers/variants?c=${encodeURIComponent(char)}&v=${encodeURIComponent(`${TOTALS_SHAPE}:${version}`)}${includeDerived ? '' : '&d=0'}`), async () => {
+  return edge(ctx, new Request(`${origin}/layers/variants?c=${encodeURIComponent(char)}&v=${encodeURIComponent(`${VARIANTS_SHAPE}:${TOTALS_SHAPE}:${version}`)}${includeDerived ? '' : '&d=0'}`), async () => {
     const { shown, related } = relatedTo(object, char), byChar = new Set(related);
-    const derived = includeDerived && object ? derivedOf(object) : [];
+    const derived = includeDerived && object ? [...await figuresOf(env, ctx, char), ...derivedOf(object)] : [];
     const chars = [...shown.map(entry => entry.char), ...derived.filter(entry => entry.encoded).map(entry => entry.char)];
     const ids = new Map(chars.flatMap(c => { const id = card.object && Object.hasOwn(card.object.ids, c) ? card.object.ids[c] : null; return id === null ? [] : [[c, id] as const] }));
     // Characters of another script the site's table gives as writing this grapheme (事: ヿ), and for
@@ -374,9 +418,17 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     if (writeIds.size) for (const row of (await env.ATLAS.prepare(writeFamiliesQuery()).bind(JSON.stringify([...writeIds.keys()])).all<{ id: number; text: string; head: number }>()).results)
       writeFamilies.get(row.head)?.set(row.id, row.text);
     const members = [...writeFamilies.values()].flatMap(family => [...family.keys()]);
-    const [counts, filed, claims] = await Promise.all([characterCounts(env, [...ids.values(), ...members]), filedCounts(env, members),
-      members.length ? claimed() : []]);
-    const count = (c: string, kind: number) => ids.has(c) ? sum(counts.get(ids.get(c)!), kind) : 0;
+    const [counts, filed, claims, { finerByChar }] = await Promise.all([
+      characterCounts(env, [...ids.values(), ...members]),
+      filedCounts(env, members),
+      members.length ? claimed() : [],
+      finerCountsByChar(env, ids),
+    ]);
+    const count = (c: string, kind: number) => {
+      if (!ids.has(c)) return 0;
+      const finer = finerByChar.get(c);
+      return Math.max(0, sum(counts.get(ids.get(c)!), kind) - (kind === 0 ? finer?.count ?? 0 : finer?.corpus_count ?? 0));
+    };
     const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
@@ -390,7 +442,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     // The grapheme a character of another script also writes is cited on its own card too.
     for (const w of lends) for (const relation of w.relations) used.add(relation.source);
     for (const entry of predicted) for (const source of entry.sources) used.add(source);
-    if (predicted.length) used.add(DERIVED_IDS);
+    if (predicted.some(entry => !entry.sources.includes(PART_FIGURES))) used.add(DERIVED_IDS);
     const writes = written.map(c => { const id = idOf(c);
       return { char: c, code_point: cp(c), ...(id === null ? { count: 0, corpus_count: 0 } : familyTotal(familyRows(cp(c), writeFamilies.get(id)!, counts, filed, claims), cp(c))) } });
     // A character of another script has its own grapheme too, so it is a shared form.
@@ -399,7 +451,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     const own = !(object?.writes ?? []).some(([, mine]) => mine === 0);
     return { items: rows.filter(row => row.widens), related: rows.filter(row => !row.widens), derived: predicted, forms,
       total: byChar.size + lent.length, writes, writers, own,
-      sources: Object.fromEntries([...used].sort().map(source => [source, cited[source] ?? WRITER_SOURCES[source] ?? source])) };
+      sources: Object.fromEntries([...used].sort().map(source => [source, cited[source] ?? (source === PART_FIGURES ? PART_FIGURES_CITATION : WRITER_SOURCES[source]) ?? source])) };
   });
 }
 
@@ -455,11 +507,67 @@ export async function graphemeForms(env: Env, ctx: ExecutionContext, url: URL, v
   return { ...known, forms };
 }
 
+/** Finer forms (`ids`/`ivs`) carried by crops of each member character, grouped by `(grapheme, form)`
+ *  along `carried_form_grapheme`. Used to exclude finer-form crops from their encoded character's form
+ *  count while the grapheme total keeps every crop of the family. */
+export const memberCarriedFormsQuery = () => `SELECT c.grapheme,r.scheme,r.value,sum(k.kind=0) AS count,sum(k.kind=1) AS corpus_count
+  FROM carried_forms c CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id
+  JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
+  WHERE c.grapheme IN (SELECT value FROM json_each(?1)) AND k.kind<2 AND k.char=c.grapheme AND c.cut=k.cut+(v.x IS NOT NULL)
+  GROUP BY c.grapheme,c.form`;
+/** Crops of one encoded character that currently carry a finer form (`ids`/`ivs`), along
+ *  `carried_form_grapheme`. Used by `galleryOf` in `character` scope so an encoded form's gallery
+ *  excludes crops belonging to a finer form (matching its exclusive form count). */
+export const finerFormCropsQuery = () => `SELECT k.id,k.char,k.family,k.kind,k.book,k.production,k.category,k.shuffle,k.style,k.state,k.quiz,k.visual_group,
+  coalesce((k.year-CASE WHEN k.year<0 THEN 9 ELSE 0 END)/10*10,-1) AS decade,r.scheme,r.value
+  FROM carried_forms c CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id
+  JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
+  WHERE c.grapheme=?1 AND k.kind<2 AND k.char=?1 AND c.cut=k.cut+(v.x IS NOT NULL)`;
+export async function finerFormCropsOf(env: Env, charId: number, char: string): Promise<Filed[]> {
+  const rows = (await env.ATLAS.prepare(finerFormCropsQuery()).bind(charId)
+    .all<Omit<Filed, 'grapheme'> & { scheme: string; value: string }>()).results;
+  if (!rows.length) return [];
+  const encodedByValue = new Map<string, string | null>();
+  for (const row of rows) {
+    if (row.scheme === 'ids' && !encodedByValue.has(row.value)) {
+      encodedByValue.set(row.value, await encodedOfDescription(row.value));
+    }
+  }
+  const grapheme = cp(char);
+  return rows
+    .filter(row => !(row.scheme === 'ids' && encodedByValue.get(row.value) === char))
+    .map(({ scheme: _scheme, value: _value, ...rest }) => ({ ...rest, grapheme }));
+}
+/** Finer-form (`ids`/`ivs`) crop counts per encoded character, excluding IDS forms that canonicalize
+ *  back to the character itself. */
+export async function finerCountsByChar(env: Env, ids: Map<string, number>): Promise<{
+  finerByChar: Map<string, { count: number; corpus_count: number }>;
+  hasFiner: boolean;
+}> {
+  const finerByChar = new Map<string, { count: number; corpus_count: number }>();
+  if (!ids.size) return { finerByChar, hasFiner: false };
+  const charById = new Map([...ids.entries()].map(([char, id]) => [id, char]));
+  const memberCarried = (await env.ATLAS.prepare(memberCarriedFormsQuery()).bind(JSON.stringify([...ids.values()]))
+    .all<{ grapheme: number; scheme: string; value: string; count: number; corpus_count: number }>()).results;
+  let hasFiner = false;
+  for (const row of memberCarried) {
+    const char = charById.get(row.grapheme);
+    if (!char) continue;
+    if (row.scheme === 'ids' && await encodedOfDescription(row.value) === char) continue;
+    if (row.count > 0 || row.corpus_count > 0) hasFiner = true;
+    const cur = finerByChar.get(char) ?? { count: 0, corpus_count: 0 };
+    cur.count += row.count;
+    cur.corpus_count += row.corpus_count;
+    finerByChar.set(char, cur);
+  }
+  return { finerByChar, hasFiner };
+}
 /** A family's own forms (the card's `grapheme.members`), by character, each with the crops filed under
- *  it here and the corpus glyphs recorded for it, and the family's totals: the 字体 row states each
- *  form's images, the 字種 row the grapheme's (`graphemeTotals.ts`), of the members its gallery reads.
- *  `sole` is the form whose page shows the gallery the grapheme's does, if one holds every crop of it.
- *  A member the card's object names has an id already; the rest are looked up in `graphemes`. */
+ *  it here and the corpus glyphs recorded for it (excluding crops that carry a distinct finer IDS/IVS
+ *  form), and the family's totals: the 字体 row states each form's own images, the 字種 row the
+ *  grapheme's (`graphemeTotals.ts`), of the members its gallery reads. `sole` is the form whose page
+ *  shows the gallery the grapheme's does, if one holds every crop of it. A member the card's object
+ *  names has an id already; the rest are looked up in `graphemes`. */
 async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card: Card, version: string, claimed: Claimed) {
   const members: { char: string; code_point: string }[] = card.detail.grapheme?.members ?? [];
   if (!members.length) return null;
@@ -471,17 +579,28 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
       missing.length ? env.ATLAS.prepare(graphemeIdsQuery()).bind(JSON.stringify(missing)).all<{ id: number; text: string }>().then(r => r.results) : [],
       familyOf(env, card), claimed()]);
     for (const row of rest) ids.set(row.text, row.id);
-    const [counts, filed] = await Promise.all([characterCounts(env, [...ids.values(), ...family.members]), filedCounts(env, family.members)]);
+    const [counts, filed, { finerByChar, hasFiner }] = await Promise.all([
+      characterCounts(env, [...ids.values(), ...family.members]),
+      filedCounts(env, family.members),
+      finerCountsByChar(env, ids),
+    ]);
     const count = (char: string, kind: number) => ids.has(char) ? sum(counts.get(ids.get(char)!), kind) : 0;
-    const forms = Object.fromEntries(members.map(({ char }) => [char, { count: count(char, 0), corpus_count: count(char, 1) }]));
+    const forms = Object.fromEntries(members.map(({ char }) => {
+      const finer = finerByChar.get(char);
+      return [char, {
+        count: Math.max(0, count(char, 0) - (finer?.count ?? 0)),
+        corpus_count: Math.max(0, count(char, 1) - (finer?.corpus_count ?? 0)),
+      }];
+    }));
     const key = cp(card.data.grapheme?.char ?? card.data.char);
     const rows = familyRows(key, family.texts, counts, filed, claims), total = familyTotal(rows, key);
-    const held = soleForms(rows.values()).get(key), sole = held ? cp(held) : !total.count && !total.corpus_count && members.length === 1 ? members[0].code_point : null;
+    const held = hasFiner ? undefined : soleForms(rows.values()).get(key);
+    const sole = held ? cp(held) : !total.count && !total.corpus_count && members.length === 1 ? members[0].code_point : null;
     return { forms, total, sole };
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 3;
+const TOTALS_SHAPE = 5;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {
@@ -574,10 +693,48 @@ async function stateCode(env: Env, name: string | null): Promise<number | null> 
   return row?.code ?? -1;
 }
 // The books dated on the composed axis, by `book_date_axis`, with the year a time axis places them at
-// (a date with only an end at that end). Every gallery on the axis reads this list.
+// (a date with only an end at that end). `book_dates` is read-only between publications/imports
+// (`publicationKey`), so cached reads hold the map in Cloudflare's edge cache (24h) and isolate memory.
+let composedSeq = 0;
+const composedHeld = new WeakMap<D1Database, { pub: string; map: Map<number, number>; seq: number }>();
 export const composedQuery = () => `SELECT book,coalesce(start,end) AS year FROM book_dates WHERE axis='composed' AND coalesce(start,end) IS NOT NULL`;
-async function composedYears(env: Env): Promise<Map<number, number>> {
-  return new Map((await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results.map(r => [r.book, r.year]));
+export async function composedYears(env: Env, pubKey?: string): Promise<Map<number, number>> {
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  const seq = keep ? ++composedSeq : 0;
+  let resolvedPub = pubKey;
+  if (keep && !resolvedPub) {
+    try { resolvedPub = publicationKey(await catalogueStamps(env)); } catch { resolvedPub = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedPub);
+  if (!canCache) {
+    return new Map((await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results.map(r => [r.book, r.year]));
+  }
+  const mem = composedHeld.get(env.ATLAS);
+  if (mem && mem.pub === resolvedPub) return mem.map;
+
+  const remember = (map: Map<number, number>) => {
+    if (seq > (composedHeld.get(env.ATLAS)?.seq ?? 0)) {
+      composedHeld.set(env.ATLAS, { pub: resolvedPub!, map, seq });
+    }
+    return map;
+  };
+  const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+  const edgeReq = new Request(`https://glyphatlas.org/_composed_years/${encodeURIComponent(resolvedPub!)}`);
+  const kept = edgeCache
+    ? await edgeCache.match(edgeReq).then(hit => hit ? hit.json() as Promise<unknown> : null).catch(() => null)
+    : null;
+  if (Array.isArray(kept) && kept.every(e => Array.isArray(e) && e.length === 2 && Number.isSafeInteger(e[0]) && Number.isSafeInteger(e[1]))) {
+    const map = new Map(kept as [number, number][]);
+    if (map.size === kept.length) return remember(map);
+  }
+
+  const rows = (await env.ATLAS.prepare(composedQuery()).all<{ book: number; year: number }>()).results;
+  const map = remember(new Map(rows.map(r => [r.book, r.year])));
+  if (edgeCache) {
+    await edgeCache.put(edgeReq, Response.json([...map.entries()], { headers: { 'cache-control': 'public, max-age=86400' } })).catch(() => {});
+  }
+  return map;
 }
 // Counts by fine style from cells, the withheld, reviewed and needing-fixing apart.
 type StyleCounts = Record<FineStyle, number>;
@@ -634,7 +791,10 @@ async function galleryOf(env: Env, card: Card, scope: Scope, filedOnly = false):
     return { sources: sources.length ? [sources] : [], chars, filed: members, away: claims.away.filter(r => !filedOnly || r.char === null), here };
   }
   const own = gid(card, card.data.char);
-  return own === null || filedOnly ? NONE : { ...NONE, sources: [[{ by: 'char', key: own }]], chars: [own] };
+  if (own === null || filedOnly) return NONE;
+  const finer = await finerFormCropsOf(env, own, card.data.char);
+  const except = finer.map(r => r.id);
+  return { ...NONE, sources: [[{ by: 'char', key: own, ...(except.length ? { except } : {}) }]], chars: [own], away: finer };
 }
 async function cellsOf(env: Env, g: Gallery, kind: 0 | 1): Promise<Cell[]> {
   return (await allCells(env, g)).filter(cell => cell.kind === kind);
@@ -1170,12 +1330,13 @@ export async function characterPage(env: Env, ctx: ExecutionContext, url: URL, v
   // its pointer did is the last one's.
   const counted = `${(await currentPointer(env)).pub}:${version}`;
   const includeDerived = url.searchParams.get('derived') !== '0';
-  const [variants, words, usage] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
-    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed)]);
+  const [variants, words, usage, enrichedDetail] = await Promise.all([variantsOf(env, ctx, url.origin, card, counted, claimed, includeDerived),
+    wordsOf(env, ctx, url.origin, detail.char, pubVersion), familyUsage(env, ctx, url.origin, card, counted, claimed),
+    withGroupPendingPreviews(env, detail, ctx)]);
   // A card with no `members` keeps none: an empty list would read as a family with no forms.
-  const listed = detail.grapheme?.members;
+  const listed = enrichedDetail.grapheme?.members;
   const members = listed && usage ? listed.map((member: Json) => ({ ...member, ...(usage.forms[member.char] ?? {}) })) : listed;
-  return { ...detail, ...(listed && usage ? { grapheme: { ...detail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: detail.code_point };
+  return { ...enrichedDetail, ...(listed && usage ? { grapheme: { ...enrichedDetail.grapheme, members, ...usage.total, sole: usage.sole } } : {}), variants, words, query: enrichedDetail.code_point };
 }
 
 const CITABLE_CHARACTER = /^U\+[0-9A-Fa-f]{4,6}(-U\+[0-9A-Fa-f]{4,6})*$/;
