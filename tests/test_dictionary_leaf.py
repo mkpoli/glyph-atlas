@@ -181,3 +181,45 @@ def test_split_view_uses_scan_pixels_and_ignores_contact_only():
 def test_split_view_requires_two_nonempty_sides(width, split):
     with pytest.raises(ValueError, match="split"):
         split_candidates(detector(), Image.new("L", (width, 100)), width=100, split=split)
+
+
+def test_split_view_keeps_rounded_tile_fragments_separate_from_whole_glyphs():
+    model = detector(
+        [[84, 30, 100, 66, 0.99]],
+        [[34, 30, 66, 66, 0.7]],
+        [[0, 30, 16, 66, 0.98]],
+    )
+    view = split_candidates(model, Image.new("L", (402, 100)), width=200)
+    assert view.area == Box(x=101, y=0, w=201, h=100)
+    assert [c.origin for c in view.candidates] == [(50, 0), (0, 0), (100, 0)]
+    # At this scale the left tile ends at 201.5. Its source box spans the split by one pixel.
+    assert view.crossings == (0, 1)
+    whole, partial, other = view.candidates
+    assert whole.kind == "gloss" and partial.kind == other.kind == "seam"
+    assert partial.box.x + partial.box.w == view.split + 1
+
+
+def test_strip_boundary_fragments_do_not_set_character_scale():
+    model = detector([[2, 6, 13, 16, 0.9], [39, 30, 66, 57, 0.9], [84, 70, 96, 82, 0.9]])
+    view = split_candidates(model, Image.new("L", (200, 100)), width=100)
+    assert [c.kind for c in view.candidates] == ["gloss", "seam", "seam"]
+    assert view.crossings == (0,)
+
+
+def test_strip_at_scan_edge_preserves_real_page_margin():
+    model = detector([[1, 6, 13, 16, 0.9], [84, 70, 96, 82, 0.9]])
+    view = split_candidates(model, Image.new("L", (200, 100)), width=100, split=5)
+    assert [c.kind for c in view.candidates] == ["gloss", "seam"]
+    assert view.crossings == (0,)
+
+
+@pytest.mark.parametrize("margin", [-1, float("nan"), float("inf")])
+def test_invalid_frame_margin(margin):
+    with pytest.raises(ValueError, match="frame margin"):
+        candidates(
+            detector(),
+            Image.new("L", (200, 100)),
+            Box(x=50, y=0, w=100, h=100),
+            width=100,
+            frame_margin=margin,
+        )
