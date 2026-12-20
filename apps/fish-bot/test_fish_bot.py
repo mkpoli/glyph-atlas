@@ -6984,6 +6984,75 @@ def test_http_402_breaker_persists_across_restarts_and_clears_on_recovery(tmp_pa
     assert gemini_exp._consecutive_402 == 0
 
 
+def test_crop_milestone_seeding_announcement_and_dedupe(tmp_path, monkeypatch):
+    msg = fish_bot._format_crop_milestone(6_000_000, 6_012_345, books=3000, characters=80000)
+    assert "恭喜字形大圖譜突破600萬張字形切圖" in msg
+    assert "字形大図譜" in msg
+    assert "Glyph Atlas has crossed 6,000,000 glyph crops" in msg
+    assert "6,012,345" in msg
+    assert len(msg) < 1800
+
+    state_path = tmp_path / "state.json"
+    state = fish_bot.State(state_path)
+    cfg = fish_bot.Config(
+        user_id=USER,
+        display_name="Big Fat Fish",
+        roadmap_endpoint="https://glyphatlas.org",
+    )
+    bot, matrix, _store = make_bot(tmp_path, config=cfg)
+    bot.state = state
+    atlas_room = "!atlas:example"
+    bot.active_rooms = {atlas_room}
+    bot._aliases[fish_bot.MILESTONE_ROOM] = atlas_room
+
+    current_total = {"n": 5_265_151}
+
+    def fake_site_json(url, timeout=10.0):
+        if url.endswith("/atlas/groups/stats"):
+            return {"groups": [{"group": "all", "total": current_total["n"]}]}
+        if "/atlas/books" in url:
+            return {"total": 2851}
+        if url.endswith("/layers/summary"):
+            return {"characters": 76873}
+        raise AssertionError(f"unexpected url: {url}")
+
+    monkeypatch.setattr(fish_bot, "_site_json", fake_site_json)
+
+    # First check seeds at 5,000,000 without posting
+    bot.milestones()
+    assert state.load_milestone("glyphatlas_crops") == 5_000_000
+    assert matrix.sent == []
+
+    # Same milestone band does not post
+    bot._milestones_due = 0.0
+    current_total["n"] = 5_999_999
+    bot.milestones()
+    assert matrix.sent == []
+
+    # Crossing 6,000,000 posts 4-language celebration and updates state
+    bot._milestones_due = 0.0
+    current_total["n"] = 6_012_345
+    bot.milestones()
+    assert len(matrix.sent) == 1
+    room_id, content, key = matrix.sent[0]
+    assert room_id == atlas_room
+    assert key.startswith("fish-milestone-crops-6000000")
+    assert "恭喜" in content["body"] and "600萬" in content["body"] and "6,012,345" in content["body"]
+    assert state.load_milestone("glyphatlas_crops") == 6_000_000
+
+    # Subsequent check in 6M band does not re-post
+    bot._milestones_due = 0.0
+    current_total["n"] = 6_050_000
+    bot.milestones()
+    assert len(matrix.sent) == 1
+
+    # State.forget() preserves milestones
+    state.save("s_tok")
+    state.forget()
+    assert state.load() is None
+    assert state.load_milestone("glyphatlas_crops") == 6_000_000
+
+
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
     assert ".zip archive" in fish_bot.PERSONA_CORE
     assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
