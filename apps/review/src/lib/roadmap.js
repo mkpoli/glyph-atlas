@@ -573,7 +573,8 @@ export const STAGES = [
     { title: '通志·六書略', by: '鄭樵', volumes: '5卷', desc: '南宋鄭樵《通志》二十略之一，論六書與文字構造；別出單行。', sources: ['#2729 (千千结, 2026-12-18)'], credit: '千千结', editions: [
       { edition: '享保十六年（1731）京師刊本《通志六書略七音略》（一冊）', holder: '東北大学附属図書館', href: 'https://touda.tohoku.ac.jp/portal/item/10050020000421', iiif: 'https://touda.tohoku.ac.jp/collection/iiif/metadata/10050020000421/manifest.json', volumes: '1冊', credit: '千千结', brief: '六書略、七音略合刊，25丁＋7丁；題簽作「上」。', sources: ['#2729 (千千结, 2026-12-18)'], status: 'planned' }] },
     { title: '六書故', by: '戴侗', volumes: '33卷', desc: '宋末元初戴侗撰，依九類（數、天文、地理、人、動物、植物、工事、雜、疑）重編《說文》並參引鐘鼎古文。', editions: [
-      { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' }] },
+      { edition: '六書故三十三卷刻本', holder: NLC, href: commons('NLC892-412004000220-141165 六書故 六書通釋 第1冊.pdf'), status: 'planned' },
+      { edition: '清影元抄本（二十冊，善000080，帶補配）', holder: '溫州市圖書館', volumes: '20冊', credit: 'Syzygy', brief: '（宋）戴侗撰、（元）戴隆校；7行17字，小字雙行17字，白口，左右雙邊。', sources: ['#2213 (玄晖allen, Syzygy, 2026-12-12)', 'Reference ID: 5d62bc9e-75da-4c6b-bbaf-fe967cd5b4b1-六书故三十三卷六书通释一卷 清影元抄本 温州市图书馆 善000080.zip'], status: 'planned' }] },
     { title: '六書統', by: '楊桓', volumes: '20卷', desc: '元大德間楊桓撰，依六書分類統攝古文、大篆、小篆字形。', credit: '千千结', editions: [
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（善本書號03294，十六冊）', holder: NLC, href: commons('NLC892-412004000216-117813 六書統 第1冊.pdf'), credit: 'allen', sources: ['#1855 (玄晖allen)', '#1905 (玄晖allen)'], status: 'planned' },
       { edition: '元至大元年（1308）江浙行省儒學刻元明遞修本（二十卷）', holder: '南京圖書館', href: commons('NJlib-0112127-0001_六書統二十卷.pdf'), credit: 'allen', brief: '與國圖藏本同屬至大刻元明遞修本，可據補缺葉。', sources: ['#1892 (玄晖allen)'], status: 'planned' },
