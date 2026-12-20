@@ -91,6 +91,25 @@ def plane_path(folder: Path, scan: Scan) -> Path:
     return folder / f"{key}.npy"
 
 
+def load_alpha(alpha: Path, prediction: Scan) -> dict[str, np.ndarray]:
+    """Read visibility in crop order without requiring a reference trace."""
+    masks = {}
+    data = np.load(plane_path(alpha, prediction), allow_pickle=False)
+    if data.dtype != np.uint8 or data.ndim != 1:
+        raise ValueError(f"expected flat uint8 alpha for {prediction.page}")
+    offset = 0
+    for cut in prediction.cuts:
+        x, y, r, b = cut.box
+        end = offset + (b - y) * (r - x)
+        if end > data.size:
+            raise ValueError(f"missing alpha for {prediction.page} cut {cut.id}")
+        masks[cut.id] = data[offset:end].reshape(b - y, r - x)
+        offset = end
+    if offset != data.size:
+        raise ValueError(f"unused alpha for {prediction.page}")
+    return masks
+
+
 @dataclass
 class Ink:
     owners: np.ndarray
@@ -114,21 +133,7 @@ class Ink:
             own = owners[y:b, x:r] == i
             if own.sum() != sizes[i] or not all(a.any() for a in (own[0], own[-1], own[:, 0], own[:, -1])):
                 raise ValueError(f"ink extent differs for {reference.page} cut {cut.id}")
-        masks = {}
-        if alpha is not None:
-            data = np.load(plane_path(alpha, prediction), allow_pickle=False)
-            if data.dtype != np.uint8 or data.ndim != 1:
-                raise ValueError(f"expected flat uint8 alpha for {prediction.page}")
-            offset = 0
-            for cut in prediction.cuts:
-                x, y, r, b = cut.box
-                end = offset + (b - y) * (r - x)
-                if end > data.size:
-                    raise ValueError(f"missing alpha for {prediction.page} cut {cut.id}")
-                masks[cut.id] = data[offset:end].reshape(b - y, r - x)
-                offset = end
-            if offset != data.size:
-                raise ValueError(f"unused alpha for {prediction.page}")
+        masks = load_alpha(alpha, prediction) if alpha is not None else {}
         return cls(owners, masks)
 
     def loss(self, cut: Cut, index: int) -> tuple[int, int]:

@@ -14,11 +14,14 @@
   import Glyph from './Glyph.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import ScriptText from './ScriptText.svelte'
+  import ZiLink from './ZiLink.svelte'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
   import { decomposable, lookupChar, pickOwnIds, unencoded } from '../lib/decompose.js'
   import { cachedFigureSansDrawing, figureInfo, isVariantSequence, resolveFigureSansDrawing } from '../lib/figures.js'
   import { formCrops } from '../lib/forms.js'
+  import { getFontSource, onFontSourceChange } from '../lib/fontSource.js'
+  import { drawnHeads } from '../lib/grassHeads.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { ids as readIds } from '../lib/layers.js'
   import { isSeal } from '../lib/cardTiers.js'
@@ -42,7 +45,22 @@
       ? (figInfo?.ids || text || ownIds)
       : (canReadOwn ? (ownIds || (ownLoading ? '' : text)) : text)
   )
-  const shown = $derived(rawText ? (/[{&#]/.test(rawText) ? normaliseParts(rawText) : rawText) : '')
+  // A character's own sequence is written with the grass heads its glyph draws in the site's face
+  // (`grassHeads.js`); a reader's own fonts are not described.
+  let fontSource = $state(getFontSource())
+  let typeface = $state(typeof document === 'undefined' || document.documentElement.dataset.typeface !== 'serif' ? 'sans' : 'serif')
+  $effect(() => onFontSourceChange(next => { fontSource = next }))
+  $effect(() => {
+    const root = document.documentElement
+    const read = () => { typeface = root.dataset.typeface === 'serif' ? 'serif' : 'sans' }
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-typeface'] })
+    return () => observer.disconnect()
+  })
+  const face = $derived(fontSource === 'web' ? typeface : '')
+  const written = $derived(char && !figure && rawText ? drawnHeads(char, rawText, face) : rawText)
+  const shown = $derived(written ? (/[{&#]/.test(written) ? normaliseParts(written) : written) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
   const size = $derived(tree ? boxSize(tree) : null)
   // A part's side in pixels: smaller the more parts stand beside or over each other.
@@ -189,6 +207,7 @@
     <div class="char-line">
       <span class="encoded-char" lang={lang || 'ja'}><ScriptText text={char} {script} {lang} titled={false} /></span>
       {#if codePoint}<span class="char-meta">{codePoint}{#if shownMeta} · {shownMeta}{/if}</span>{/if}
+      <ZiLink character={char} compact />
       <CopyValue value={char} />
     </div>
   {/if}
@@ -243,7 +262,7 @@
   {#if tree}
     <div class="line">
       <span class="sequence" role="img" aria-label={shown} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
-      <CopyValue value={shown} />
+      <span class="line-actions"><ZiLink character={shown} compact /><CopyValue value={shown} /></span>
     </div>
     <div class="boxes" aria-hidden="true" lang={lang || 'ja'} style:--unit="{unit}px">{@render box(tree, [])}</div>
   {/if}
@@ -287,7 +306,8 @@
   .figure-crop-skeleton{width:40px;height:40px;border-radius:6px;background:var(--surface-subtle);border:1px solid var(--line)}
   .figure-crops-empty{font-size:11px;line-height:1.3;color:var(--muted)}
   .line{display:flex;align-items:flex-start;gap:8px}
-  .line :global(.copy-value){opacity:1;margin:1px -4px 0 auto}
+  .line-actions{display:inline-flex;align-items:center;gap:6px;margin:1px -4px 0 auto;flex-shrink:0}
+  .line :global(.copy-value){opacity:1}
   .card-actions{display:flex;padding-top:8px;border-top:1px solid var(--line)}
   .compose-from{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;
     border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-subtle);color:var(--ink);

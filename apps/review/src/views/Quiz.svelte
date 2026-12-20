@@ -103,6 +103,11 @@
   onMount(readSessionCombo)
   let roundId = $state(crypto.randomUUID()), requestId = 0, closed = false
   let roundSeed = randomSeed()
+  let roundOrder = $state(stored('atlas.quiz.round-order', 'random') === 'unicode' ? 'unicode' : 'random')
+  function setRoundOrder(value) {
+    roundOrder = value === 'unicode' ? 'unicode' : 'random'
+    remember('atlas.quiz.round-order', roundOrder)
+  }
   // The grapheme's character, and what the round is named by.
   const graphemeChar = $derived(grapheme ? graphemeText(grapheme) : ''), graphemeName = $derived(graphemeLabel(graphemeChar))
   // Already-confirmed and already-seen crops of the current grapheme, for comparison against the
@@ -214,7 +219,7 @@
   const settled = $derived(items.every(i => skipped[i.id] || failed[i.id] || (loaded[i.id] && !failed[i.id])))
   const ready = $derived(items.length > 0 && settled && remaining.length > 0)
   const exhausted = $derived(items.length > 0 && settled && !remaining.length)
-  const rounds = $derived(roundGraphemes(data?.categories ?? []))
+  const rounds = $derived(roundGraphemes(data?.categories ?? [], roundOrder))
   const categories = $derived(rounds.filter(c => c.pending > 0 && (!search || c.members.some(m => m.label.includes(search)))))
 
   // Whether moving on would record something: a crop seen, or a crop skipped after it was seen.
@@ -333,7 +338,7 @@
       // A grapheme whose count promised crops that cannot be dealt gives way to the next one.
       const seed = dealt ?? randomSeed(), available = roundGraphemes(summary.categories).filter(c => c.pending > 0)
       const round = await dealtRound(available, named,
-        left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope && r.styleScope === style), randomSeed()),
+        left => nextGrapheme(left, scope === production ? grapheme : '', history.filter(r => r.production === scope && r.styleScope === style), randomSeed(), roundOrder),
         key => firstCrops(cursor => catalogue({ purpose: 'review', production: scope, grapheme: key, state: 'pending', limit: ROUND_BATCH, seed,
           ...suspectsParam(only), ...sealParam(seal), ...styleQueryParam(style), ...(cursor ? { cursor } : {}) }), away), () => closed || id !== requestId)
       if (closed || id !== requestId) return
@@ -613,13 +618,13 @@
     return failure
   }
   /** Mark the selection as `form`: a character by correction alone, a description claimed on each
-   *  crop first. A form of the bar names the character its chip stands for (`barNames`): a member itself,
+   *  crop first. A chip of the bar (`chip`) names the character it stands for (`barNames`): a member itself,
    *  a member's figure or regional shape that member, a variant outside the grapheme none, which is
    *  claimed with the crops' own character kept. */
-  async function markSelection(form) {
+  async function markSelection(form, chip = false) {
     if (saving || loading || step !== 'select') return
     const chosen = markable.map(id => items.find(i => i.id === id)).filter(i => i && selectable(i.id)), style = formStyle
-    const named = barNames?.has(form) ? barNames.get(form) : undefined
+    const named = chip && barNames?.has(form) ? barNames.get(form) : undefined
     const beforeCount = formStack.length
     if (named !== undefined && !(named === form && !isDescription(form) && !isFigure(form))) {
       const failure = await markClaimed(form, chosen, named)
@@ -1211,7 +1216,7 @@
       if (index >= 0 && ordered[index] && !control) { e.preventDefault(); toggle(ordered[index].id) }
       // 1–0 mark the selection as the grapheme's forms, in the bar's order.
       const pick = barForms['1234567890'.indexOf(e.key)], form = typeof pick === 'string' ? pick : pick?.char
-      if (/^[0-9]$/.test(e.key) && form && markable.length) { e.preventDefault(); markSelection(form) }
+      if (/^[0-9]$/.test(e.key) && form && markable.length) { e.preventDefault(); markSelection(form, true) }
       if (e.key === 'Escape') clearSelection()
       return
     }
@@ -1348,6 +1353,12 @@
   <div class="review-options">
     <MaterialFilter value={production} disabled={saving || loadingMore} onchange={scope => load({ scope, target: grapheme })} />
     <QuizStyleFilter value={styleScope} disabled={saving || loading || selection.length > 0 || step !== 'select'} onchange={changeStyle} />
+    <label class="review-order">{t('quiz.order.label')}
+      <select value={roundOrder} disabled={saving || loading} onchange={event => setRoundOrder(event.currentTarget.value)}>
+        <option value="random">{t('quiz.order.random')}</option>
+        <option value="unicode">{t('quiz.order.unicode')}</option>
+      </select>
+    </label>
     <Switch class="seal-toggle" size="sm" checked={showSeal} disabled={saving || loading || selection.length > 0 || step !== 'select'} onclick={toggleShowSeal}>{t('quiz.sealToggle.show')}</Switch>
   </div>
   {#if history.length > 1}
@@ -1488,6 +1499,11 @@
   .update-notice button{white-space:nowrap;background:transparent;color:inherit;border-color:currentColor;font-size:12px}
   .quiz-heading-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .review-options{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin:0 0 20px}
+  .review-order{display:inline-flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+  .review-order select{padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+  .review-order select:hover:not(:disabled){border-color:var(--line-strong)}
+  .review-order select:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
+  .review-order select:disabled{opacity:.55;cursor:not-allowed}
   /* Scoped to this view on purpose: the skipped state is the round's own, and the tile keeps the
      size and position it had so declining a crop does not reflow the grid under the reader. */
   .quiz-production{display:flex;gap:6px;min-width:0;padding:0 12px 4px}
