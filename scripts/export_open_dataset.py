@@ -415,6 +415,14 @@ def parquet_schema() -> pa.Schema:
         pa.field("rights_url", pa.string()),
         pa.field("image_sha256", pa.string()),
         pa.field("url", pa.string()),
+        pa.field("bbox_status", pa.string()),
+        pa.field("grapheme_status", pa.string()),
+        pa.field("form_status", pa.string()),
+        pa.field("style_status", pa.string()),
+        pa.field("bbox_version", pa.string()),
+        pa.field("grapheme_version", pa.string()),
+        pa.field("form_version", pa.string()),
+        pa.field("style_version", pa.string()),
     ]
     hf_features = {
         "image": {"_type": "Image"},
@@ -444,6 +452,14 @@ def parquet_schema() -> pa.Schema:
         "rights_url": {"dtype": "string", "_type": "Value"},
         "image_sha256": {"dtype": "string", "_type": "Value"},
         "url": {"dtype": "string", "_type": "Value"},
+        "bbox_status": {"dtype": "string", "_type": "Value"},
+        "grapheme_status": {"dtype": "string", "_type": "Value"},
+        "form_status": {"dtype": "string", "_type": "Value"},
+        "style_status": {"dtype": "string", "_type": "Value"},
+        "bbox_version": {"dtype": "string", "_type": "Value"},
+        "grapheme_version": {"dtype": "string", "_type": "Value"},
+        "form_version": {"dtype": "string", "_type": "Value"},
+        "style_version": {"dtype": "string", "_type": "Value"},
     }
     metadata = {b"huggingface": json.dumps({"info": {"features": hf_features}}).encode("utf-8")}
     return pa.schema(fields, metadata=metadata)
@@ -614,8 +630,21 @@ def collect_records(
             for r in con.execute("SELECT id, key, rev FROM pages")
         }
 
-        query = """
-            SELECT c.id, c.book, g.text AS char, c.production, c.state, c.quiz, c.year, c.cut, c.flags
+        crop_cols = {row[1] for row in con.execute("PRAGMA table_info(crops)").fetchall()}
+        has_provenance = {"bbox_run", "grapheme_run", "form_run", "style_run"} <= crop_cols
+        run_versions: dict[int, str] = {}
+        locked_fields: dict[int, set[int]] = defaultdict(set)
+        if has_provenance:
+            for r in con.execute(
+                "SELECT pr.id, mv.version FROM pipeline_runs pr JOIN model_versions mv ON mv.id = pr.model_version"
+            ).fetchall():
+                run_versions[int(r[0])] = str(r[1])
+            for r in con.execute("SELECT crop, field FROM crop_field_locks").fetchall():
+                locked_fields[int(r[0])].add(int(r[1]))
+
+        prov_select = ", c.bbox_run, c.grapheme_run, c.form_run, c.style_run" if has_provenance else ""
+        query = f"""
+            SELECT c.id, c.book, g.text AS char, c.production, c.state, c.quiz, c.year, c.cut, c.flags{prov_select}
             FROM crops c
             LEFT JOIN graphemes g ON g.id = c.char
             WHERE c.category = ?
@@ -668,6 +697,7 @@ def collect_records(
 
         page_id = cid >> PAGE_SHIFT
         slot = cid & SLOT_MASK
+        crop_locks = locked_fields.get(cid, set())
         by_page[page_id].append({
             "crop_id": cid,
             "slot": slot,
@@ -677,6 +707,14 @@ def collect_records(
             "state": state,
             "year": int(row["year"]) if row["year"] is not None else None,
             "recut": cut > 0,
+            "bbox_status": "human_verified" if 0 in crop_locks else "machine_predicted",
+            "grapheme_status": "human_verified" if 1 in crop_locks else "machine_predicted",
+            "form_status": "human_verified" if 2 in crop_locks else "machine_predicted",
+            "style_status": "human_verified" if 3 in crop_locks else "machine_predicted",
+            "bbox_version": run_versions.get(row["bbox_run"], "legacy") if has_provenance and row["bbox_run"] is not None else "legacy",
+            "grapheme_version": run_versions.get(row["grapheme_run"], "legacy") if has_provenance and row["grapheme_run"] is not None else "legacy",
+            "form_version": run_versions.get(row["form_run"], "legacy") if has_provenance and row["form_run"] is not None else "legacy",
+            "style_version": run_versions.get(row["style_run"], "legacy") if has_provenance and row["style_run"] is not None else "legacy",
         })
 
     records: list[dict[str, Any]] = []
@@ -736,6 +774,14 @@ def collect_records(
                 "rights_url": entry.get("rights_url") or page_meta.get("rights_url"),
                 "image_sha256": entry.get("image_sha256"),
                 "url": f"{origin}/crop/{pid}",
+                "bbox_status": item["bbox_status"],
+                "grapheme_status": item["grapheme_status"],
+                "form_status": item["form_status"],
+                "style_status": item["style_status"],
+                "bbox_version": item["bbox_version"],
+                "grapheme_version": item["grapheme_version"],
+                "form_version": item["form_version"],
+                "style_version": item["style_version"],
                 "_entry": entry,
                 "_recut": item["recut"],
             })
@@ -840,6 +886,8 @@ def export_dataset(
         "box_x", "box_y", "box_w", "box_h", "image_w", "image_h",
         "production", "year", "state", "licence", "holder", "holder_terms",
         "attribution", "rights_url", "image_sha256", "url",
+        "bbox_status", "grapheme_status", "form_status", "style_status",
+        "bbox_version", "grapheme_version", "form_version", "style_version",
     ]
     tsv_writer = csv.DictWriter(tsv_buf, fieldnames=tsv_columns, delimiter="\t", lineterminator="\n")
     tsv_writer.writeheader()
@@ -961,7 +1009,7 @@ def export_dataset(
             )
             content_sha256 = hashlib.sha256(tsv_buf.getvalue().encode("utf-8")).hexdigest()
             manifest: dict[str, Any] = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "script": script,
                 "title": SCRIPT_METADATA.get(script, {}).get("title", script.capitalize()),
                 "version": version,
