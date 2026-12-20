@@ -228,13 +228,7 @@ class GlossGap:
     alternatives: tuple[int, ...]
 
 
-def gloss_gaps(page: Image.Image, observations: list[Candidate], *, columns: list[Box]) -> list[GlossGap]:
-    """Propose missing characters in double-lane glosses on a ruled dictionary scan.
-
-    Supply the body columns in scan pixels, one rectangle per full-width headword column.
-    The right lane reads first and can have an unpaired last character. Only primary detections
-    establish rows. Other observations remain available as alternatives for the same cell.
-    """
+def _scan_boxes(page: Image.Image, observations: list[Candidate], columns: list[Box]) -> np.ndarray:
     for i, col in enumerate(columns):
         if not (0 <= col.x < col.x + col.w <= page.width and 0 <= col.y < col.y + col.h <= page.height):
             raise ValueError("expected a column inside the scan")
@@ -243,11 +237,24 @@ def gloss_gaps(page: Image.Image, observations: list[Candidate], *, columns: lis
             for c in columns[:i]
         ):
             raise ValueError("body columns must not overlap")
-    if not columns or not observations:
-        return []
-    boxes = np.array([(c.box.x, c.box.y, c.box.w, c.box.h) for c in observations])
+    boxes = np.array([(c.box.x, c.box.y, c.box.w, c.box.h) for c in observations], dtype=np.int64).reshape(
+        -1, 4
+    )
     if (boxes[:, 2:] <= 0).any():
         raise ValueError("expected positive candidate dimensions")
+    return boxes
+
+
+def gloss_gaps(page: Image.Image, observations: list[Candidate], *, columns: list[Box]) -> list[GlossGap]:
+    """Propose missing characters in double-lane glosses on a ruled dictionary scan.
+
+    Supply the body columns in scan pixels, one rectangle per full-width headword column.
+    The right lane reads first and can have an unpaired last character. Only primary detections
+    establish rows. Other observations remain available as alternatives for the same cell.
+    """
+    boxes = _scan_boxes(page, observations, columns)
+    if not columns or not observations:
+        return []
     x, y = (boxes[:, :2] + boxes[:, 2:] / 2).T
     primary = np.array([c.kind in ("headword", "gloss") for c in observations])
     gloss = np.array([c.kind == "gloss" for c in observations])
@@ -304,4 +311,59 @@ def gloss_gaps(page: Image.Image, observations: list[Candidate], *, columns: lis
             nearby = np.flatnonzero(~primary & (overlap >= 0.5 * width * height))
             box = Box(x=left, y=top, w=width, h=height)
             gaps.append(GlossGap(box, int(i), tuple(nearby.tolist())))
+    return gaps
+
+
+@dataclass(frozen=True)
+class RowGap:
+    """Full-width review area between text rows. All indices refer to the input observations."""
+
+    box: Box
+    above: int
+    below: int
+    overlaps: tuple[int, ...]
+
+
+def row_gaps(page: Image.Image, observations: list[Candidate], *, columns: list[Box]) -> list[RowGap]:
+    """Locate ink between rows when both gloss lanes lack a primary detection.
+
+    Supply non-overlapping body columns in scan pixels. Each gap may contain several
+    characters, a headword or part of an adjacent cut. Review it as a single region
+    before assigning roles. Overlaps include detections centred in another column.
+    """
+    boxes = _scan_boxes(page, observations, columns)
+    if not columns or not observations:
+        return []
+    x, y = (boxes[:, :2] + boxes[:, 2:] / 2).T
+    right, bottom = (boxes[:, :2] + boxes[:, 2:]).T
+    primary = np.array([c.kind in ("headword", "gloss") for c in observations])
+    gloss = np.array([c.kind == "gloss" for c in observations])
+    pixels = np.asarray(page.convert("L"))
+    gaps = []
+    for col in columns:
+        end = col.x + col.w
+        local = primary & (x >= col.x) & (x < end) & (y >= col.y) & (y < col.y + col.h)
+        small = local & gloss & (boxes[:, 2] >= col.w * 0.30) & (boxes[:, 2] <= col.w * 0.67)
+        if col.w < 16 or small.sum() < 3:
+            continue
+        height = np.median(boxes[small, 3])
+        if height < 8:
+            continue
+        # The two lanes can be staggered. Track the union of all occupied intervals
+        # so a short nested box never moves the lower edge of a row upwards.
+        indices = sorted(np.flatnonzero(local).tolist(), key=lambda i: boxes[i, 1])
+        above = indices[0]
+        for below in indices[1:]:
+            top, stop = int(bottom[above]), int(boxes[below, 1])
+            if stop - top >= 0.68 * height:
+                patch = pixels[top:stop, col.x : end]
+                paper = np.percentile(patch, 80)
+                dx, dy = round(col.w * 0.10), round((stop - top) * 0.12)
+                interior = patch[dy:-dy, dx:-dx]
+                if paper >= 80 and (interior < 0.70 * paper).mean() >= 0.018:
+                    overlap = (boxes[:, 0] < end) & (right > col.x) & (boxes[:, 1] < stop) & (bottom > top)
+                    box = Box(x=col.x, y=top, w=col.w, h=stop - top)
+                    gaps.append(RowGap(box, above, below, tuple(np.flatnonzero(overlap).tolist())))
+            if bottom[below] > bottom[above]:
+                above = below
     return gaps
