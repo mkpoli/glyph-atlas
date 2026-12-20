@@ -467,8 +467,9 @@
   .variant small{font-size:11px;color:var(--muted)}
   .variant.structure{font-size:15px}
   .structure-select{border:0;background:transparent;color:inherit;padding:0;font:inherit;line-height:inherit;cursor:pointer;text-align:left;text-decoration:none}
-  .structure-select:focus-visible{outline:none}
-  .variant.structure:has(.structure-select:focus-visible){outline:3px solid var(--focus-ring);outline-offset:3px}
+  .variant.structure > .structure-select:focus-visible{outline:none}
+  .variant.structure:has(> .structure-select:focus-visible){outline:3px solid var(--focus-ring);outline-offset:3px}
+  .layout > .structure-select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:3px}
   .layout{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
   .layout.current{color:var(--accent);font-weight:500}
   .variant.structure:hover{border-color:var(--line-strong)}
