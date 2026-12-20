@@ -5,6 +5,7 @@
 // opened, so a list of books never reads a bundle.
 import { bookCounts } from '../atlas3Answers';
 import { exportBook, type ExportFormat } from '../bookExport';
+import { triageBook } from '../bookTriage';
 import { Problem } from '../busy';
 import { corpusBookPages, corpusPageIndex, mixedCounts } from '../corpusPages';
 import { integer, text } from '../input';
@@ -199,7 +200,7 @@ function parseExportFormat(raw: string | null): ExportFormat {
   throw new Problem(422, 'Unsupported export format. Use tsv or json.');
 }
 
-/** `/atlas/books`, `/atlas/books/{key}`, and `/atlas/books/{key}/export`, or null for another path. */
+/** `/atlas/books`, `/atlas/books/{key}`, `/atlas/books/{key}/export`, and `/atlas/books/{key}/triage`, or null for another path. */
 export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Promise<Response | null> {
   if (url.pathname === '/atlas/books' || url.pathname === '/atlas/books/') {
     const { books } = await index(env, ctx);
@@ -212,6 +213,12 @@ export async function booksRoute(env: Env, url: URL, ctx?: ExecutionContext): Pr
     try { key = decodeURIComponent(rest.slice(0, -'/export'.length)); } catch { throw new Problem(404, 'No such book.'); }
     if (!key || key.includes('/') || withdrawn(key)) throw new Problem(404, 'No such book.');
     return exportBook(env, url, key, parseExportFormat(url.searchParams.get('format')), ctx);
+  }
+  if (rest.endsWith('/triage')) {
+    let key: string;
+    try { key = decodeURIComponent(rest.slice(0, -'/triage'.length)); } catch { throw new Problem(404, 'No such book.'); }
+    if (!key || key.includes('/') || withdrawn(key)) throw new Problem(404, 'No such book.');
+    return triageBook(env, url, key);
   }
   let key: string;
   try { key = decodeURIComponent(rest); } catch { throw new Problem(404, 'No such book.'); }

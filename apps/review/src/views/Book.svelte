@@ -121,6 +121,7 @@
           {/if}
           {#if book.box_count > 0}
             <a class="export-link" href={localize('/') + '?' + new URLSearchParams({ work: book.id })}>{t('books.explore')} ↗</a>
+            <a class="export-link" href={localize('/books/' + encodeURIComponent(book.id) + '/triage')}>{t('books.triage')} ↗</a>
           {/if}
           {#if zipError}<span class="export-error" role="alert">{zipError}</span>{/if}
         </div>
