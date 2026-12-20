@@ -35,11 +35,11 @@ HOOK_EXPECTED = {
 # rounded cubic split points for the notch and tangent join.
 HOOK_LANDMARKS = {
     0x4E08: ((241, 490), (308, 465), (100, 315), (146, 265), (294, 436), (248, 374), (329, 370)),
-    0x6587: ((281, 597), (348, 597), (140, 340), (186, 290), (320, 568), (289, 395), (384, 389)),
-    0x6286: ((525, 580), (589, 580), (399, 339), (438, 295), (565, 551), (502, 405), (587, 383)),
-    0x6590: ((316, 244), (381, 244), (205, 124), (241, 84), (369, 231), (318, 152), (438, 144)),
-    0x7D0B: ((545, 576), (609, 576), (470, 360), (510, 319), (585, 547), (522, 405), (607, 387)),
-    0x868A: ((565, 589), (629, 589), (465, 355), (504, 312), (599, 560), (542, 404), (622, 383)),
+    0x6587: ((300, 597), (326, 597), (180, 385), (218, 343), (316, 627), (267, 438), (384, 389)),
+    0x6286: ((545, 580), (571, 580), (425, 390), (459, 350), (561, 610), (493, 434), (587, 383)),
+    0x6590: ((340, 244), (366, 244), (245, 150), (275, 118), (356, 274), (299, 169), (440, 143)),
+    0x7D0B: ((560, 576), (586, 576), (480, 400), (515, 362), (576, 606), (519, 413), (607, 387)),
+    0x868A: ((585, 589), (611, 589), (485, 398), (520, 360), (601, 619), (536, 426), (622, 383)),
     0x4EA4: ((359, 412), (426, 387), (200, 255), (246, 204), (402, 358), (348, 284), (427, 298)),
     0x6821: ((565, 394), (626, 371), (427, 257), (470, 210), (602, 342), (551, 272), (617, 295)),
     0x7D5E: ((566, 401), (627, 378), (433, 268), (476, 221), (603, 349), (551, 277), (617, 296)),
@@ -420,18 +420,27 @@ def test_contours_are_simple_and_separate(base):
 
 @pytest.mark.parametrize("base,bar_bottom", [(0x6587, 597), (0x6286, 580),
                                              (0x6590, 244), (0x7D0B, 576), (0x868A, 589)])
-def test_wen_head_joins_bar_across_a_solid_span(base, bar_bottom):
+def test_wen_head_joins_bar_across_a_narrow_solid_span(base, bar_bottom):
     face = hook_face(base)
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
     left, right, *_ = HOOK_LANDMARKS[base]
     assert face["glyf"][name].numberOfContours == WEN_BASES[base]
     assert left[1] == right[1] == bar_bottom
-    assert right[0] - left[0] >= 60
-    # A band of filled ink crosses the seam: no floating head, point contact,
-    # overlap cancellation, or slit between the bar and the returning arm.
-    for x in range(left[0], left[0] + 32, 4):
+    # Measure the actual unioned outline just below the bar, rather than the
+    # buried cap: a narrow neck avoids a block of ink beneath the attachment.
+    spans = [(a, b) for a, b in normal_cross_sections(face, name, (0, bar_bottom-0.25), (1, 0))
+             if a < left[0] < b]
+    assert len(spans) == 1
+    a, b = spans[0]
+    assert 16 <= b-a <= 26
+    center = (a+b)/2
+    # A finite band crosses the seam without point contact or cancellation.
+    for dx in (-4, 0, 4):
         for dy in (-3, -1, 0, 1, 3):
-            assert inside(face, name, (x, bar_bottom + dy))
+            assert inside(face, name, (center+dx, bar_bottom+dy))
+    # White space directly beside the neck keeps the bar contact tapered.
+    assert not inside(face, name, (a-5, bar_bottom-1))
+    assert not inside(face, name, (b+5, bar_bottom-1))
 
 
 @pytest.mark.parametrize("base,min_reach,min_drop", [
