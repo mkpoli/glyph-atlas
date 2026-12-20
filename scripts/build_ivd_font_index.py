@@ -6,7 +6,7 @@
 
 Maps every Unicode IVD variation sequence to the native Sans font that already
 implements its glyph, across Noto Sans CJK 2.004 (JP, SC, TC, HK, KR), Dotum
-(KR), a custom Noto Sans cut of 丈, and Plangothic P1/P2, using ids-input's CC0
+(KR), custom Noto Sans returning-hook cuts, and Plangothic P1/P2, using ids-input's CC0
 IVD same-glyph relations:
 
   1. jp-ivs        Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
@@ -14,7 +14,7 @@ IVD same-glyph relations:
   3. jp-char       Same-glyph as an encoded character already in Atlas Sans (JP)
   4. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
                    (extracted into small WOFF2 chunks under apps/review/static/fonts/ivd-sans/)
-  5. noto-cut      Editorial Noto Sans CJK JP cut of Korean 丈 with a returning head;
+  5. noto-cut      Editorial Noto Sans CJK JP returning heads for 丈 / 文 / 交 / 父 families;
                    covering entry referenced from Nanum Gothic, drawn in Noto Sans contours
   6. dotum         Same-glyph as the Korean character in Dotum, where Noto Sans CJK KR only
                    repeats the Japanese glyph
@@ -22,7 +22,7 @@ IVD same-glyph relations:
 
 A route is skipped when its glyph looks like the plain character in Noto Sans CJK JP while no
 witness says the sequence does: Noto draws its alias 交 E0101 with the Japanese crossing, while
-GlyphWiki's Korean 交 E0104 crosses high. Dotum draws the Korean relation in step 6; when no route
+GlyphWiki's Korean 交 E0104 crosses high. The editorial cut draws the Korean returning head in step 5; when no route
 remains, the sequence is marked `x`, and the site draws it from the Serif figure. Two glyphs look
 alike when their difference at 192 px, eroded twice, leaves fewer than 5 pixels: a moved stroke end
 is gone, a stroke added, removed or joined is not.
@@ -38,6 +38,7 @@ import gzip
 import hashlib
 import json
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
@@ -57,8 +58,86 @@ NOTO_TTC = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
 # Google Fonts' Dotum (OFL 1.1), github.com/google/fonts/ofl/dotum.
 DOTUM = 'Dotum-Regular.ttf'
 DOTUM_SHA256 = '12f749ac462e547e3f4073227bb3b2b4c116062fc7546fbdadaa04e5e9f88b12'
-HOOK_BASE = 0x4E08
-HOOK_GLYPH = 'noto-cut-hook'
+
+
+@dataclass(frozen=True)
+class HookCut:
+    """Version-specific Noto curves and editorial entry landmarks, in font units."""
+    selectors: tuple[int, ...]
+    inner: tuple
+    outer: tuple
+    head: tuple
+    terminal: tuple
+    inner_t: float = 0.45
+    outer_t: float = 0.4
+    shoulder_inset: tuple[int, int] = (24, 29)
+    entry_controls: tuple | None = None
+
+    @property
+    def shoulder(self):
+        right = self.head[1]
+        return tuple(right[i] - self.shoulder_inset[i] for i in (0, 1))
+
+
+# Inner runs from the crossing to the entry; outer runs back to the crossing.
+# Head pairs are left/right; terminal pairs are tip/heel. All other
+# contours and the lower portions of these exact source cubics remain intact.
+HOOK_CUTS = {
+    0x4E08: HookCut((0xE0101, 0xE0103),
+        ((457, 187), (369, 272), (310, 384), (274, 526)),
+        ((203, 508), (247, 349), (310, 226), (404, 132)),
+        ((241, 490), (308, 465)), ((100, 315), (146, 265)), 0.6, 0.3,
+        shoulder_inset=(14, 29),
+        entry_controls=(((211, 419), (163, 362)), ((187, 297), (225, 338)), (304, 412))),
+    0x6587: HookCut((0xE0101, 0xE0103),
+        ((498, 246), (403, 343), (331, 461), (281, 597)),
+        ((199, 597), (256, 437), (334, 300), (438, 190)),
+        ((281, 515), (348, 490)), ((140, 340), (186, 290)), 0.45, 0.45, (14, 29)),
+    0x6286: HookCut((0xE0100,),
+        ((656, 244), (597, 339), (556, 453), (528, 580)),
+        ((454, 580), (488, 426), (536, 291), (606, 181)),
+        ((525, 498), (589, 474)), ((399, 339), (438, 295))),
+    0x6590: HookCut((0xE0103,),
+        ((502, 108), (427, 146), (364, 191), (316, 244)),
+        ((231, 244), (282, 177), (348, 121), (425, 74)),
+        ((316, 207), (381, 183)), ((205, 124), (241, 84)), 0.3, 0.5, (12, 13)),
+    0x7D0B: HookCut((0xE0101, 0xE0103),
+        ((676, 250), (618, 345), (575, 455), (545, 576)),
+        ((471, 576), (508, 426), (558, 293), (628, 183)),
+        ((545, 494), (609, 470)), ((470, 360), (510, 319))),
+    0x868A: HookCut((0xE0101, 0xE0103),
+        ((691, 236), (632, 336), (592, 456), (565, 589)),
+        ((496, 589), (528, 426), (576, 285), (646, 170)),
+        ((565, 507), (629, 483)), ((465, 355), (504, 312))),
+    0x4EA4: HookCut((0xE0101, 0xE0104),
+        ((502, 207), (440, 269), (392, 343), (359, 428)),
+        ((288, 406), (327, 309), (379, 226), (444, 157)),
+        ((359, 412), (426, 387)), ((240, 290), (280, 245)), 0.45, 0.35),
+    0x6821: HookCut((0xE0101, 0xE0103),
+        ((671, 210), (627, 270), (591, 338), (565, 410)),
+        ((500, 392), (531, 304), (573, 222), (625, 152)),
+        ((565, 394), (626, 371)), ((463, 288), (500, 247))),
+    0x7D5E: HookCut((0xE0101, 0xE0103),
+        ((673, 206), (627, 269), (591, 340), (566, 417)),
+        ((502, 399), (532, 307), (574, 223), (626, 150)),
+        ((566, 401), (627, 378)), ((469, 299), (506, 258))),
+    0x8F03: HookCut((0xE0101, 0xE0103),
+        ((712, 207), (670, 272), (638, 345), (615, 423)),
+        ((550, 407), (579, 311), (618, 223), (667, 148)),
+        ((615, 407), (675, 385)), ((508, 300), (544, 259))),
+    0x7236: HookCut((0xE0101, 0xE0103),
+        ((502, 254), (429, 337), (372, 434), (333, 543)),
+        ((259, 521), (305, 396), (366, 288), (445, 197)),
+        ((333, 524), (400, 499)), ((207, 360), (251, 312)), 0.45, 0.35),
+    0x91DC: HookCut((0xE0100, 0xE0103),
+        ((499, 589), (446, 623), (402, 660), (367, 701)),
+        ((305, 670), (342, 627), (387, 587), (437, 551)),
+        ((367, 680), (429, 657)), ((269, 579), (307, 543)), 0.25, 0.5, (12, 13)),
+}
+
+
+def hook_glyph_name(base: int) -> str:
+    return 'noto-cut-hook' if base == 0x4E08 else f'noto-cut-hook-{base:04X}'
 OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
 OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
 
@@ -88,69 +167,122 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
     return pen.glyph(dropImpliedOnCurves=True), round(font['hmtx'][name][0] * scale)
 
 
-def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[TTFont, object]:
-    """Reshape the entry of Noto Sans CJK 2.004's 丈 into a returning head.
-
-    The covering Korean entry follows Nanum Gothic's 丈, with Noto Sans 之
-    and 入 as weight references.
-    All outline coordinates are an editorial adaptation of Noto Sans CJK JP;
-    Nanum Gothic, Dotum and Noto Serif supply no contours. The lowered covering
-    head carries a shorter diagonal branch; both lower edges retain Noto's
-    original curves through the crossing.
-    """
-    name = jp.getBestCmap()[HOOK_BASE]
-    recording = RecordingPen()
-    jp_glyphs[name].draw(recording)
-    # Guard the two source curves before reshaping this version-specific cut.
-    inner = ((457, 187), (369, 272), (310, 384), (274, 526))
-    outer = ((203, 508), (247, 349), (310, 226), (404, 132))
-    expected = [
-        ('curveTo', inner[1:]),
-        ('lineTo', (outer[0],)),
-        ('curveTo', outer[1:]),
-    ]
-    if recording.value[6:9] != expected or jp['head'].unitsPerEm != UPEM:
-        raise ValueError('The custom 丈 cut requires the Noto Sans CJK 2.004 source outline')
-
-    # Lower the covering head and let the diagonal branch from its right edge.
-    # Keep the original lower curves through the crossing by exact subdivision.
-    inner_lower, _ = splitCubicAtT(*inner, 0.6)
-    _, outer_lower = splitCubicAtT(*outer, 0.3)
+def hook_entry(cut: HookCut):
+    """Retain exact lower cubics and join the branch along the inner tangent."""
+    inner_lower, _ = splitCubicAtT(*cut.inner, cut.inner_t)
+    _, outer_lower = splitCubicAtT(*cut.outer, cut.outer_t)
     join = inner_lower[-1]
-    tangent_control = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i])
-                            for i in (0, 1))
-    # The 72-unit slanted head leads a down-left stroke with a 68-unit terminal.
-    # Both branch junctions are explicit, sharp vertices. The inner transition
-    # shares the original curve's tangent at the subdivision point.
-    replacement = [
+    tangent = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i]) for i in (0, 1))
+    left, right = cut.head
+    tip, heel = cut.terminal
+    shoulder = cut.shoulder
+    notch = outer_lower[0]
+    def between(a, b, x, y):
+        return (a[0] + x * (b[0] - a[0]), a[1] + y * (b[1] - a[1]))
+    # Preserve the approved 丈 outline exactly; narrower and shallower entries
+    # use the same proportions within their own component's available space.
+    if cut.entry_controls is not None:
+        top_controls, bottom_controls, shoulder_control = cut.entry_controls
+    else:
+        top_controls = (between(left, tip, .21, .40), between(left, tip, .55, .73))
+        bottom_controls = (between(heel, notch, .40, .29), between(heel, notch, .78, .67))
+        shoulder_control = between(shoulder, tangent, .5, .5)
+    return [
         ('curveTo', inner_lower[1:]),
-        ('curveTo', (tangent_control, (304, 412), (294, 436))),
-        ('lineTo', ((308, 465),)),
-        ('lineTo', ((241, 490),)),
-        ('curveTo', ((211, 419), (163, 362), (100, 315))),
-        ('lineTo', ((146, 265),)),
-        ('curveTo', ((187, 297), (225, 338), outer_lower[0])),
+        ('curveTo', (tangent, shoulder_control, shoulder)),
+        ('lineTo', (right,)), ('lineTo', (left,)),
+        ('curveTo', (*top_controls, tip)), ('lineTo', (heel,)),
+        ('curveTo', (*bottom_controls, notch)),
         ('curveTo', outer_lower[1:]),
     ]
-    recording.value[6:9] = replacement
-    tt_pen = TTGlyphPen(None)
-    recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
-    glyph = tt_pen.glyph(dropImpliedOnCurves=True)
 
+
+def cut_hook_outline(recording: RecordingPen, cut: HookCut):
+    """Open a bar-connected entry, or replace a free entry, without boolean rounding."""
+    contours = []
+    for operation in recording.value:
+        if operation[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(operation)
+    def locate(curve):
+        matches = [(ci, i) for ci, contour in enumerate(contours)
+                   for i, (op, points) in enumerate(contour)
+                   if op == 'curveTo' and points == curve[1:]
+                   and contour[i - 1][1][-1] == curve[0]]
+        if len(matches) != 1:
+            raise ValueError('The hook cut requires the Noto Sans CJK 2.004 source outline')
+        return matches[0]
+    ic, ii = locate(cut.inner)
+    oc, oi = locate(cut.outer)
+    replacement = hook_entry(cut)
+    if ic == oc:
+        # Rotate a closed contour to the inner crossing endpoint, then walk
+        # the replacement and the untouched remainder back to that endpoint.
+        contour = contours[ic]
+        edges = contour[1:-1]
+        if edges[-1][1][-1] != contour[0][1][-1]:
+            edges = edges + [('lineTo', contour[0][1])]
+        inner_i, outer_i = ii - 1, oi - 1
+        between = (outer_i - inner_i) % len(edges)
+        bridge = [edges[(inner_i + j) % len(edges)] for j in range(1, between)]
+        if bridge != [('lineTo', (cut.outer[0],))]:
+            raise ValueError('Unexpected free-entry connector')
+        remainder = []
+        i = (outer_i + 1) % len(edges)
+        while i != inner_i:
+            remainder.append(edges[i])
+            i = (i + 1) % len(edges)
+        # 丈 has no contour-boundary crossing: retain its original order.
+        if ii < oi:
+            contour[ii:oi + 1] = replacement
+        else:
+            contours[ic] = [('moveTo', (cut.inner[0],)), *replacement, *remainder, ('closePath', ())]
+    else:
+        # The 文 hole joins the bar underside. Removing the old attachment
+        # merges the hole and outer contour into one simple closed contour.
+        hole = contours[ic]
+        edges = hole[1:-1]
+        if edges[-1][1][-1] != hole[0][1][-1]:
+            edges = edges + [('lineTo', hole[0][1])]
+        inner_i = ii - 1
+        rest = edges[inner_i + 1:] + edges[:inner_i]
+        if rest[0][0] != 'lineTo' or contours[oc][oi - 1] != ('lineTo', (cut.outer[0],)):
+            raise ValueError('Unexpected bar-connected entry')
+        contours[oc][oi - 1:oi + 1] = rest + replacement
+        contours[ic] = []
+    recording.value = [operation for contour in contours for operation in contour]
+
+
+def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[TTFont, object]:
+    """Native Sans returning entries for 丈 and the 文 / 交 / 父 families.
+
+    All contours derive from Noto Sans CJK JP 2.004. Dotum, Nanum Gothic and
+    Noto Serif are visual references only. The covering head and shorter branch
+    share sharp junctions and tangent-continuous joins into the original sweep.
+    """
+    if jp['head'].unitsPerEm != UPEM:
+        raise ValueError('The custom cuts require a 1000-unit Noto Sans CJK source')
+    cmap, glyf, metrics = {}, {'.notdef': TTGlyphPen(None).glyph()}, {'.notdef': (UPEM, 0)}
+    for base, cut in HOOK_CUTS.items():
+        source_name = jp.getBestCmap()[base]
+        recording = RecordingPen()
+        jp_glyphs[source_name].draw(recording)
+        cut_hook_outline(recording, cut)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = hook_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
     builder = FontBuilder(UPEM, isTTF=True)
-    builder.setupGlyphOrder(['.notdef', HOOK_GLYPH])
-    builder.setupCharacterMap({HOOK_BASE: HOOK_GLYPH})
-    builder.setupGlyf({'.notdef': TTGlyphPen(None).glyph(), HOOK_GLYPH: glyph})
-    builder.setupHorizontalMetrics({
-        '.notdef': (UPEM, 0),
-        # The TrueType glyph set offsets a glyph by `lsb - xMin`; keep the outline in place.
-        HOOK_GLYPH: (jp['hmtx'][jp.getBestCmap()[HOOK_BASE]][0], glyph.xMin),
-    })
+    builder.setupGlyphOrder(list(glyf))
+    builder.setupCharacterMap(cmap)
+    builder.setupGlyf(glyf)
+    builder.setupHorizontalMetrics(metrics)
     builder.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
     builder.setupNameTable({
-        'familyName': 'Atlas Sans Noto Hook',
-        'styleName': 'Regular',
-        'copyright': copyright_text,
+        'familyName': 'Atlas Sans Noto Hook', 'styleName': 'Regular', 'copyright': copyright_text,
     })
     builder.setupOS2(usWeightClass=400, sTypoAscender=ASCENT, sTypoDescender=DESCENT,
                      sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=-DESCENT)
@@ -207,6 +339,11 @@ def build_regional_woff2(path: Path, ttc_faces: dict[str, TTFont], glyph_sets: d
     builder.setupOS2(usWeightClass=400, sTypoAscender=ASCENT, sTypoDescender=DESCENT,
                      sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=-DESCENT)
     builder.setupPost(keepGlyphNames=False)
+    if path.exists():
+        with TTFont(path, recalcTimestamp=False) as previous:
+            builder.font['head'].created = previous['head'].created
+            builder.font['head'].modified = previous['head'].modified
+        builder.font.recalcTimestamp = False
     builder.font.flavor = 'woff2'
     path.parent.mkdir(parents=True, exist_ok=True)
     builder.save(path)
@@ -376,15 +513,15 @@ def main():
                 regional_entries.append((base, sel, reg, gname, rlabel, key))
                 continue
 
-            # 5. Custom Noto Sans cut of Korean 丈 (the Noto Sans faces lack the hook)
-            if base == HOOK_BASE:
-                kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K')
+            # 5. Registered native Noto Sans returning-hook cuts with a Korean witness
+            if base in HOOK_CUTS and sel in HOOK_CUTS[base].selectors:
+                kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K' and _cp == base)
                 if kr_witnesses:
                     witness = kr_witnesses[0]
                     stats['noto-cut'] += 1
                     tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
-                                     f'U+{base:04X}(KR)', HOOK_GLYPH, witness))
-                    regional_entries.append((base, sel, 'N', HOOK_GLYPH, 'Noto Sans cut', key))
+                                     f'U+{base:04X}(KR)', hook_glyph_name(base), witness))
+                    regional_entries.append((base, sel, 'N', hook_glyph_name(base), 'Noto Sans cut', key))
                     custom_keys.add((base, sel))
                     continue
 
@@ -436,10 +573,8 @@ def main():
         for row in tsv_rows:
             out.write('\t'.join(row) + '\n')
 
-    # Clean old files in OUT_DIR
+    # Retain existing chunk epochs during rebuild; remove obsolete shards below.
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    for old in [*OUT_DIR.glob('*.woff2'), *OUT_DIR.glob('*.json')]:
-        old.unlink()
 
     # Build regional WOFF2 chunks grouped by base code point
     by_base: dict[int, list[tuple[int, int, str, str, str, str]]] = defaultdict(list)
@@ -474,6 +609,12 @@ def main():
         'files': chunk_files,
         'blocks': sorted(runtime_maps),
     }, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
+
+    expected_files = {'index.json', *(f'{name}.woff2' for name, _, _ in chunk_files),
+                      *(f'map-{blk}.json' for blk in runtime_maps)}
+    for old in [*OUT_DIR.glob('*.woff2'), *OUT_DIR.glob('*.json')]:
+        if old.name not in expected_files:
+            old.unlink()
 
     woff_bytes = sum(p.stat().st_size for p in OUT_DIR.glob('*.woff2'))
     json_bytes = sum(p.stat().st_size for p in OUT_DIR.glob('*.json'))

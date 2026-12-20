@@ -1,11 +1,14 @@
-"""Regression checks for the shipped Korean 丈 Sans cut and its IVD mappings."""
-from pathlib import Path
+"""Regression checks for shipped Korean Sans cuts and their IVD mappings."""
+import json
+from collections import Counter
+from functools import cache
+from io import BytesIO
 from math import hypot
-
-from fontTools.misc.bezierTools import solveQuadratic
-from fontTools.pens.basePen import BasePen
+from pathlib import Path
 
 import pytest
+from fontTools.misc.bezierTools import solveQuadratic
+from fontTools.pens.basePen import BasePen
 from fontTools.pens.pointInsidePen import PointInsidePen
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
@@ -18,12 +21,49 @@ def hook_font():
         yield font
 
 
-def variants(font):
+HOOK_EXPECTED = {
+    0x4E08: (0xE0101, 0xE0103), 0x6587: (0xE0101, 0xE0103),
+    0x6286: (0xE0100,), 0x6590: (0xE0103,),
+    0x7D0B: (0xE0101, 0xE0103), 0x868A: (0xE0101, 0xE0103),
+    0x4EA4: (0xE0101, 0xE0104), 0x6821: (0xE0101, 0xE0103),
+    0x7D5E: (0xE0101, 0xE0103), 0x8F03: (0xE0101, 0xE0103),
+    0x7236: (0xE0101, 0xE0103), 0x91DC: (0xE0100, 0xE0103),
+}
+
+# Explicit on-curve landmarks computed from the cut recipes, including the
+# rounded cubic split points for the notch and tangent join.
+HOOK_LANDMARKS = {
+    0x4E08: ((241, 490), (308, 465), (100, 315), (146, 265), (294, 436), (248, 374), (329, 370)),
+    0x6587: ((281, 515), (348, 490), (140, 340), (186, 290), (334, 461), (289, 395), (384, 389)),
+    0x6286: ((525, 498), (589, 474), (399, 339), (438, 295), (565, 445), (502, 405), (587, 383)),
+    0x6590: ((316, 207), (381, 183), (205, 124), (241, 84), (369, 170), (318, 152), (438, 144)),
+    0x7D0B: ((545, 494), (609, 470), (470, 360), (510, 319), (585, 441), (522, 405), (607, 387)),
+    0x868A: ((565, 507), (629, 483), (465, 355), (504, 312), (605, 454), (542, 404), (622, 383)),
+    0x4EA4: ((359, 412), (426, 387), (240, 290), (280, 245), (402, 358), (334, 309), (427, 298)),
+    0x6821: ((565, 394), (626, 371), (463, 288), (500, 247), (602, 342), (542, 290), (617, 295)),
+    0x7D5E: ((566, 401), (627, 378), (469, 299), (506, 258), (603, 349), (544, 293), (617, 296)),
+    0x8F03: ((615, 407), (675, 385), (508, 300), (544, 259), (651, 356), (590, 296), (661, 299)),
+    0x7236: ((333, 524), (400, 499), (207, 360), (251, 312), (376, 470), (313, 396), (413, 374)),
+    0x91DC: ((367, 680), (429, 657), (269, 579), (307, 543), (417, 644), (366, 608), (461, 615)),
+}
+
+
+@cache
+def hook_face(base):
+    root = Path(__file__).resolve().parents[1]
+    block = f"{base >> 10:02x}"
+    mapping = json.loads((root / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
+    entry = mapping[f"{base:X}:{HOOK_EXPECTED[base][0] - 0xE0100}"]
+    assert entry[0] == "h" and entry[2] == "Noto Sans cut"
+    return TTFont(BytesIO((root / f"apps/review/static/fonts/ivd-sans/{entry[1]}.woff2").read_bytes()))
+
+
+def variants(font, base=0x4E08):
     return {
         selector: glyph
         for table in font["cmap"].tables if table.format == 14
         for selector, pairs in table.uvsDict.items()
-        for base, glyph in pairs if base == 0x4E08
+        for code, glyph in pairs if code == base
     }
 
 
@@ -38,6 +78,84 @@ def test_both_selectors_share_a_distinct_sans_cut(hook_font):
     names = variants(hook_font)
     assert names[0xE0101] == names[0xE0103]
     assert names[0xE0103] != hook_font.getBestCmap()[0x4E08]
+
+
+@pytest.mark.parametrize("base,selectors", HOOK_EXPECTED.items(), ids=[f"U+{base:04X}" for base in HOOK_EXPECTED])
+def test_all_registered_hook_cuts_are_shipped_and_indexed(base, selectors):
+    face = hook_face(base)
+    names = variants(face, base)
+    assert set(selectors).issubset(names)
+    plain = face.getBestCmap()[base]
+    assert len({names[selector] for selector in selectors}) == 1
+    cut_name = names[selectors[0]]
+    assert cut_name != plain
+    for selector in selectors:
+        assert names[selector] == cut_name
+
+    block = f"{base >> 10:02x}"
+    mapping = json.loads((Path(__file__).resolve().parents[1] / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
+    for selector in selectors:
+        entry = mapping[f"{base:X}:{selector - 0xE0100}"]
+        assert entry[0] == "h" and entry[2] == "Noto Sans cut"
+
+    rows = (Path(__file__).resolve().parents[1] / "data/vocab/ivd-regional-fonts.tsv").read_text().splitlines()
+    keyed = {row[0]: row for line in rows if line and not line.startswith("#")
+             for row in [line.split("\t")]}
+    for selector in selectors:
+        row = keyed[f"{base:04X} {selector:05X}"]
+        assert row[2:4] == ["noto-cut", "noto-sans"]
+        assert "KR" in row[4].split("/")
+        assert row[5] == f"U+{base:04X}(KR)"
+    notice = face["name"].getDebugName(0)
+    assert "Noto Sans CJK" in notice and "Noto Serif" not in notice
+
+
+
+@pytest.mark.parametrize("base", HOOK_EXPECTED, ids=lambda base: f"U+{base:04X}")
+def test_hook_cut_preserves_advance_bounds_and_unedited_contours(base):
+    face = hook_face(base)
+    plain = face.getBestCmap()[base]
+    revised = variants(face, base)[HOOK_EXPECTED[base][0]]
+    plain_glyph, cut_glyph = (face["glyf"][name] for name in (plain, revised))
+    plain_bounds = (plain_glyph.xMin, plain_glyph.yMin, plain_glyph.xMax, plain_glyph.yMax)
+    cut_bounds = (cut_glyph.xMin, cut_glyph.yMin, cut_glyph.xMax, cut_glyph.yMax)
+    assert face["hmtx"][revised] == (1000, cut_glyph.xMin)
+    assert face["hmtx"][plain] == (1000, plain_glyph.xMin)
+    assert cut_bounds == plain_bounds
+    changed_component = base in {0x6587, 0x6286, 0x6590, 0x7D0B, 0x868A}
+    assert cut_glyph.numberOfContours == plain_glyph.numberOfContours - int(changed_component)
+
+
+@pytest.mark.parametrize("base", HOOK_EXPECTED, ids=lambda base: f"U+{base:04X}")
+def test_hook_vertices_and_join_landmarks_match_independent_recipes(base):
+    left, right, tip, heel, shoulder, notch, join = HOOK_LANDMARKS[base]
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    coordinates, _, flags = face["glyf"][name].getCoordinates(face["glyf"])
+    on_curve = {tuple(point) for point, flag in zip(coordinates, flags) if flag & 1}
+    landmarks = [tuple(map(round, point)) for point in (left, right, tip, heel)]
+    assert all(point in on_curve for point in landmarks)
+    assert shoulder in on_curve
+    assert notch in on_curve
+
+    def sharp(point):
+        index = next(i for i, (xy, flag) in enumerate(zip(coordinates, flags))
+                     if flag & 1 and tuple(xy) == point)
+        before = coordinates[index - 1]
+        after = coordinates[(index + 1) % len(coordinates)]
+        a = tuple(coordinates[index][axis] - before[axis] for axis in (0, 1))
+        b = tuple(after[axis] - coordinates[index][axis] for axis in (0, 1))
+        return sum(x * y for x, y in zip(a, b)) / (hypot(*a) * hypot(*b))
+
+    assert sharp(shoulder) < 0.7
+    assert sharp(notch) < 0.7
+    assert join in on_curve
+    i = next(i for i, (point, flag) in enumerate(zip(coordinates, flags))
+             if flag & 1 and tuple(point) == join)
+    incoming = tuple(coordinates[i][axis] - coordinates[i - 1][axis] for axis in (0, 1))
+    outgoing = tuple(coordinates[i + 1][axis] - coordinates[i][axis] for axis in (0, 1))
+    cosine = sum(a * b for a, b in zip(incoming, outgoing)) / (hypot(*incoming) * hypot(*outgoing))
+    assert cosine > 0.995
 
 
 def test_cut_preserves_plain_advance_alignment_and_ink_bounds(hook_font):
@@ -190,3 +308,117 @@ def test_lowered_covering_head_and_inset_terminal(hook_font):
                 if flag & 1 and 95 <= x <= 150 and 260 <= y <= 320]
     assert len(terminal) == 2
     assert 65 <= hypot(*(a-b for a, b in zip(*terminal))) <= 72
+
+
+# Original Noto entry endpoints: inner crossing/head, outer head/crossing.
+SOURCE_ENTRIES = {
+    0x4E08: ((457, 187), (274, 526), (203, 508), (404, 132)),
+    0x6587: ((498, 246), (281, 597), (199, 597), (438, 190)),
+    0x6286: ((656, 244), (528, 580), (454, 580), (606, 181)),
+    0x6590: ((502, 108), (316, 244), (231, 244), (425, 74)),
+    0x7D0B: ((676, 250), (545, 576), (471, 576), (628, 183)),
+    0x868A: ((691, 236), (565, 589), (496, 589), (646, 170)),
+    0x4EA4: ((502, 207), (359, 428), (288, 406), (444, 157)),
+    0x6821: ((671, 210), (565, 410), (500, 392), (625, 152)),
+    0x7D5E: ((673, 206), (566, 417), (502, 399), (626, 150)),
+    0x8F03: ((712, 207), (615, 423), (550, 407), (667, 148)),
+    0x7236: ((502, 254), (333, 543), (259, 521), (445, 197)),
+    0x91DC: ((499, 589), (367, 701), (305, 670), (437, 551)),
+}
+
+
+def outline_segments(face, name):
+    pen = RecordingPen()
+    face.getGlyphSet()[name].draw(pen)
+    previous = start = None
+    for operation, points in pen.value:
+        if operation == "moveTo":
+            previous = start = points[0]
+        elif operation == "closePath":
+            if previous != start:
+                yield "lineTo", previous, (start,)
+        else:
+            yield operation, previous, points
+            previous = points[-1]
+
+
+@pytest.mark.parametrize("base", HOOK_EXPECTED, ids=lambda base: f"U+{base:04X}")
+def test_surrounding_strokes_and_lower_sweeps_are_unchanged(base):
+    face = hook_face(base)
+    plain = face.getBestCmap()[base]
+    revised = variants(face, base)[HOOK_EXPECTED[base][0]]
+    inner_low, inner_head, outer_head, outer_low = SOURCE_ENTRIES[base]
+    edited_curves = {frozenset((inner_low, inner_head)), frozenset((outer_head, outer_low))}
+    expected = Counter()
+    for operation, start, points in outline_segments(face, plain):
+        endpoints = frozenset((start, points[-1]))
+        if operation == "qCurveTo" and endpoints in edited_curves:
+            continue
+        if operation == "lineTo" and endpoints & {inner_head, outer_head}:
+            continue
+        expected[operation, start, points] += 1
+    actual = Counter(outline_segments(face, revised))
+    assert not expected - actual
+
+
+class FlattenedContours(BasePen):
+    """Sample the shipped quadratic outlines for intersection regressions."""
+    def __init__(self, glyphs):
+        super().__init__(glyphs)
+        self.contours = []
+
+    def _moveTo(self, point):
+        self.contours.append([point])
+
+    def _lineTo(self, point):
+        self.contours[-1].append(point)
+
+    def _qCurveToOne(self, control, end):
+        start = self._getCurrentPoint()
+        for step in range(1, 13):
+            t = step / 12
+            self.contours[-1].append(tuple(
+                (1-t)**2 * start[a] + 2*(1-t)*t * control[a] + t*t * end[a]
+                for a in (0, 1)
+            ))
+
+    def _closePath(self):
+        if self.contours[-1][-1] == self.contours[-1][0]:
+            self.contours[-1].pop()
+
+
+def intersect(a, b, c, d):
+    if any(max(a[i], b[i]) < min(c[i], d[i]) or max(c[i], d[i]) < min(a[i], b[i])
+           for i in (0, 1)):
+        return False
+    def cross(p, q, r):
+        return (q[0]-p[0])*(r[1]-p[1]) - (q[1]-p[1])*(r[0]-p[0])
+    return cross(a, b, c) * cross(a, b, d) <= 0 and cross(c, d, a) * cross(c, d, b) <= 0
+
+
+@pytest.mark.parametrize("base", HOOK_EXPECTED, ids=lambda base: f"U+{base:04X}")
+def test_contours_are_simple_and_separate(base):
+    face = hook_face(base)
+    pen = FlattenedContours(face.getGlyphSet())
+    face.getGlyphSet()[variants(face, base)[HOOK_EXPECTED[base][0]]].draw(pen)
+    edges = []
+    for contour, points in enumerate(pen.contours):
+        pairs = list(zip(points, points[1:] + points[:1]))
+        assert abs(sum(a[0]*b[1] - b[0]*a[1] for a, b in pairs)) > 1
+        edges.extend((contour, i, len(pairs), a, b) for i, (a, b) in enumerate(pairs) if a != b)
+    for index, (ci, i, count, a, b) in enumerate(edges):
+        for cj, j, _, c, d in edges[index + 1:]:
+            if ci == cj and (j - i == 1 or j - i == count - 1):
+                continue
+            assert not intersect(a, b, c, d), "Self-intersection or collision with a surrounding contour"
+
+
+@pytest.mark.parametrize("base,bar_bottom", [(0x4E08, 572), (0x6587, 597), (0x6286, 580),
+                                             (0x6590, 244), (0x7D0B, 576), (0x868A, 589)])
+def test_covering_head_has_open_clearance_below_bar(base, bar_bottom):
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    left, right, *_ = HOOK_LANDMARKS[base]
+    for x in range(left[0] - 10, right[0] + 11, 10):
+        for y in range(left[1] + 5, bar_bottom - 4, 5):
+            assert not inside(face, name, (x, y))
