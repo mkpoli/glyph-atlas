@@ -170,6 +170,55 @@ KEEP = object()
 PUBLISHER, FLAG_MAX = "publish", 96
 # The rows a flag writes about its crop, which the read-back takes from D1.
 FLAG_TABLES = ("corpus_rows", "corpus_flags", "reviews", "events")
+
+
+def take_keyed(atlas, database, table, ids_, mapped=None):
+    """D1 id -> local id for rows of a table keyed by `key` (`actors`, `submissions`): a key the local copy
+    holds keeps its id; one it lacks goes in under its own with the columns both hold, the columns in
+    `mapped` through their map (a submission's actor)."""
+    ids_ = sorted({i for i in ids_ if i is not None})
+    if not ids_:
+        return {}
+    rows = query(database, f"SELECT * FROM {table} WHERE id IN ({','.join(map(str, ids_))})")
+    keys = sorted({r["key"] for r in rows})
+    local = dict(atlas.execute(f"SELECT key, id FROM {table} WHERE key IN ({','.join(lit(k) for k in keys)})")) if keys else {}
+    cols = [c[1] for c in atlas.execute(f"PRAGMA table_info({table})") if c[1] != "id"]
+    out = {}
+    for r in rows:
+        if r["key"] in local:
+            out[r["id"]] = local[r["key"]]
+        else:
+            values = [mapped[c].get(r[c], r[c]) if mapped and c in mapped else r.get(c) for c in cols]
+            cur = atlas.execute(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})", values)
+            local[r["key"]] = out[r["id"]] = cur.lastrowid
+    return out
+
+
+def take_events(atlas, database, rows):
+    """Insert D1's event rows into the local copy under the local copy's own ids, the actors and
+    submissions they name mapped by key (those the local copy lacks go in first) and an undo's `reverses`
+    moved to the event's new local id. D1 and the local copy number their rows separately, so a D1 id can
+    be one the local copy gave another crop."""
+    if not rows:
+        return
+    submissions = sorted({r["submission"] for r in rows})
+    sub_actors = {r["id"]: r["actor"] for r in query(
+        database, f"SELECT id, actor FROM submissions WHERE id IN ({','.join(map(str, submissions))})")} if submissions else {}
+    actors = take_keyed(atlas, database, "actors", {r["actor"] for r in rows} | set(sub_actors.values()))
+    subs = take_keyed(atlas, database, "submissions", submissions, {"actor": actors})
+    cols = [c[1] for c in atlas.execute("PRAGMA table_info(events)") if c[1] != "id"]
+    new_ids, reverses = {}, {}
+    for r in sorted(rows, key=lambda row: row["id"]):
+        values = [actors.get(r["actor"], r["actor"]) if c == "actor" else
+                  subs.get(r["submission"], r["submission"]) if c == "submission" else
+                  None if c == "reverses" else r.get(c) for c in cols]
+        cur = atlas.execute(f"INSERT INTO events({','.join(cols)}) VALUES({','.join('?' * len(cols))})", values)
+        new_ids[r["id"]] = cur.lastrowid
+        if r.get("reverses") is not None:
+            reverses[cur.lastrowid] = r["reverses"]
+    for new, old in reverses.items():
+        if old in new_ids:
+            atlas.execute("UPDATE events SET reverses=? WHERE id=?", (new_ids[old], new))
 # A crop facts load (crop_facts.py) names its run in `pending` with this prefix.
 FACTS_RUN = "crop-facts/"
 # A withdrawn crop's bundle entry: retired, with no record.
@@ -1443,8 +1492,7 @@ def deliver(m, run):
                     take_row(m.atlas, cid, found.get(cid), logical.get(cid))
             # A flagged glyph's corpus row, finding, overlay and events as D1 holds them: a flag D1 refused
             # (a round or a review wrote about the glyph first) leaves D1's rows.
-            # Every flagged crop's local rows go before any of D1's come in: D1 numbers the events it took
-            # otherwise than the local replay did, so one chunk's events can hold the ids of another's.
+            # Every flagged crop's local rows go before any of D1's come in.
             for i in range(0, len(flagged), 200):
                 for table in FLAG_TABLES:
                     m.atlas.execute(f"DELETE FROM {table} WHERE crop IN ({','.join(map(str, flagged[i:i + 200]))})")
@@ -1452,12 +1500,14 @@ def deliver(m, run):
                 ids, chunk = flagged[i:i + 200], ",".join(map(str, flagged[i:i + 200]))
                 for table in FLAG_TABLES:
                     found = query(database, f"SELECT * FROM {table} WHERE crop IN ({chunk})")
-                    cols = [c[1] for c in m.atlas.execute(f"PRAGMA table_info({table})")]
-                    m.atlas.executemany(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
-                                        [[r.get(c) for c in cols] for r in found])
                     if table == "events":
                         # Flagged by this publish: D1 holds the event it wrote, at its time.
                         d1_mine = {r["crop"] for r in found if r["at"] == sent["at"]}
+                        take_events(m.atlas, database, found)
+                        continue
+                    cols = [c[1] for c in m.atlas.execute(f"PRAGMA table_info({table})")]
+                    m.atlas.executemany(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
+                                        [[r.get(c) for c in cols] for r in found])
                 for cid in ids:
                     if cid in d1_mine:
                         # Flagged: its revision moved on in D1 by the flag, which is no newer review.

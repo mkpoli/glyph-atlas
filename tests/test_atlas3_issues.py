@@ -129,3 +129,29 @@ def test_a_crop_a_round_showed_and_left_is_flagged(layout, monkeypatch, tmp_path
     run(publish, monkeypatch, write(tmp_path, "i", [{"id": "ex:a1", "character": "あ", "issue": "crop"}]))
     assert (crops(remote)[a1]["state"], crops(remote)[a1]["revision"]) == (code(remote, "state", "flagged"), 2)
     assert remote.query("glyph-atlas-v3", "SELECT was_state FROM events") == [{"was_state": code(remote, "state", "seen")}]
+
+
+def test_flag_events_are_read_back_under_the_local_copys_own_ids(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    site = remote.dbs["glyph-atlas-v3"]
+    a1, a2 = ids(root)["ex:a1"], ids(root)["ex:a2"]
+    # D1 and the local copy have numbered their actors, submissions and events separately: the local
+    # copy holds another crop's event under id 1000, which is the id D1 gives this publish's flag; D1's
+    # actor and submission numbers have moved past the local copy's.
+    local.execute("INSERT INTO events(id, crop, revision, cut, gen, actor, submission, at, kind) VALUES(1000, ?, 1, 0, 0, 1, 1, 0, 1)", (a2,))
+    local.commit()
+    site.execute("INSERT INTO events(id, crop, revision, cut, gen, actor, submission, at, kind) VALUES(999, ?, 1, 0, 0, 1, 1, 0, 1)", (a2,))
+    site.execute("INSERT INTO actors(id, key, user, via, at) VALUES(665, 'publish', NULL, 'publish', 0)")
+    site.execute("INSERT INTO actors(id, key, user, via, at) VALUES(666, 'reviewer', NULL, 'site', 0)")
+    site.execute("INSERT INTO submissions(id, key, actor, request, response, at) VALUES(777, 'site:1', 666, '{}', '{}', 0)")
+    site.commit()
+    run(publish, monkeypatch, write(tmp_path, "i", [{"id": "ex:a1", "character": "あ", "issue": "crop"}]))
+    actor = dict(local.execute("SELECT key, id FROM actors"))
+    events = local.execute("SELECT id, crop, actor, submission, state FROM events ORDER BY id").fetchall()
+    assert len(events) == 2
+    assert events[0][0] == 1000 and events[0][1] == a2
+    assert events[1][1] == a1 and events[1][2] == actor["publish"] and events[1][4] == code(remote, "state", "flagged")
+    key = local.execute("SELECT key FROM submissions WHERE id=?", (events[1][3],)).fetchone()[0]
+    assert key.startswith("publish:") and key.endswith(":issue:0")
+    assert local.execute("SELECT count(*) FROM actors WHERE key='publish'").fetchone() == (1,)
