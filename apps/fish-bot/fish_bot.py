@@ -14225,7 +14225,7 @@ class Bot:
             None,
         )
         total = all_group.get("total") if isinstance(all_group, dict) else None
-        if isinstance(total, bool) or not isinstance(total, int) or total < CROP_MILESTONE_STEP:
+        if isinstance(total, bool) or not isinstance(total, int) or total < 0:
             return
         reached = (total // CROP_MILESTONE_STEP) * CROP_MILESTONE_STEP
         last = self.state.load_milestone("glyphatlas_crops")
@@ -14233,7 +14233,7 @@ class Bot:
             self.state.save_milestone("glyphatlas_crops", reached)
             log.info("seeded glyphatlas_crops milestone at %d (total=%d)", reached, total)
             return
-        if reached <= last:
+        if reached < CROP_MILESTONE_STEP or reached <= last:
             return
         books: int | None = None
         characters: int | None = None

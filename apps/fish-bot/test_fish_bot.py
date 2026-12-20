@@ -7046,11 +7046,59 @@ def test_crop_milestone_seeding_announcement_and_dedupe(tmp_path, monkeypatch):
     bot.milestones()
     assert len(matrix.sent) == 1
 
+    # 30-minute throttle skips an immediate follow-up even if total crosses 7M
+    current_total["n"] = 7_000_001
+    bot.milestones()
+    assert len(matrix.sent) == 1
+
+    # Failed send preserves the previous milestone so a later check retries
+    def fail_send(*_args, **_kwargs):
+        raise fish_bot.MatrixError(500, "temporary error")
+
+    orig_send = matrix.send
+    matrix.send = fail_send
+    bot._milestones_due = 0.0
+    with pytest.raises(fish_bot.MatrixError):
+        bot.milestones()
+    assert state.load_milestone("glyphatlas_crops") == 6_000_000
+
+    # Recovery succeeds on retry and persists 7,000,000
+    matrix.send = orig_send
+    bot._milestones_due = 0.0
+    bot.milestones()
+    assert len(matrix.sent) == 2
+    assert state.load_milestone("glyphatlas_crops") == 7_000_000
+
+    # Restarting with the same state file does not re-announce 7,000,000
+    bot2, matrix2, _store2 = make_bot(tmp_path / "restart", config=cfg)
+    bot2.state = fish_bot.State(state_path)
+    bot2.active_rooms = {atlas_room}
+    bot2._aliases[fish_bot.MILESTONE_ROOM] = atlas_room
+    bot2.milestones()
+    assert matrix2.sent == []
+
+    # Starting below 1M seeds 0 and announces the first 1M crossing
+    state_sub = fish_bot.State(tmp_path / "state_sub.json")
+    bot3, matrix3, _store3 = make_bot(tmp_path / "sub1m", config=cfg)
+    bot3.state = state_sub
+    bot3.active_rooms = {atlas_room}
+    bot3._aliases[fish_bot.MILESTONE_ROOM] = atlas_room
+    current_total["n"] = 999_999
+    bot3.milestones()
+    assert state_sub.load_milestone("glyphatlas_crops") == 0
+    assert matrix3.sent == []
+    bot3._milestones_due = 0.0
+    current_total["n"] = 1_000_000
+    bot3.milestones()
+    assert len(matrix3.sent) == 1
+    assert "100萬" in matrix3.sent[0][1]["body"]
+    assert state_sub.load_milestone("glyphatlas_crops") == 1_000_000
+
     # State.forget() preserves milestones
     state.save("s_tok")
     state.forget()
     assert state.load() is None
-    assert state.load_milestone("glyphatlas_crops") == 6_000_000
+    assert state.load_milestone("glyphatlas_crops") == 7_000_000
 
 
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
