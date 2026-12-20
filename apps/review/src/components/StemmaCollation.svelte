@@ -150,7 +150,7 @@
       retry = !status || status === 429 || status >= 500
       // A newer answer to the same pair made meanwhile goes in its place.
       if (retry && synced === user && wk === workKey) for (const answer of batch) if (!pending.has(answer.pair)) pending.set(answer.pair, answer)
-      saveFailed = retry
+      if (wk === workKey) saveFailed = retry
     } finally {
       saving -= 1
       if (synced === user && wk === workKey) keepOutbox(wk)
@@ -353,9 +353,15 @@
 
   async function loadCollation(qHead = null) {
     const seq = ++loadSeq
-    if (pending.size) await flush()
+    const prevWork = workKey
+    if (pending.size) {
+      keepOutbox(prevWork)
+      await flush()
+    }
+    if (seq !== loadSeq || closed) return
     clearTimeout(tallyTimer); clearTimeout(pagesTimer); clearTimeout(flushTimer)
-    data = null; failed = false; tallies = {}; addedPairs = new Set(); history = []; onServer = new Set(); syncedWork = null
+    pending.clear()
+    data = null; failed = false; saveFailed = false; tallies = {}; addedPairs = new Set(); history = []; onServer = new Set(); syncedWork = null
     const wk = useCurated ? 'pianhai' : `${leftEd}|${rightEd}`
     workKey = wk
     try {
@@ -370,12 +376,10 @@
         loaded = alignEditions(leftStream, rightStream)
       }
       const addedRes = await addedPromise
+      const addedBody = addedRes?.ok ? await addedRes.json().catch(() => null) : null
       if (seq !== loadSeq || closed) return
       data = loaded
-      if (addedRes?.ok) {
-        const body = await addedRes.json().catch(() => null)
-        if (Array.isArray(body?.pairs)) addedPairs = new Set(body.pairs)
-      }
+      if (Array.isArray(addedBody?.pairs)) addedPairs = new Set(addedBody.pairs)
     } catch {
       if (seq === loadSeq) failed = true
       return

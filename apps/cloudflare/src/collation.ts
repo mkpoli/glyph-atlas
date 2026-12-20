@@ -34,9 +34,9 @@ type Row = { label: string | null; style: number; wrong: string | null };
 // One pair's answers, read by the primary key's (work, pair) prefix: as many rows as people answered it.
 export const PAIR_SQL = 'SELECT label, style, wrong FROM collation_answers WHERE work = ?1 AND pair = ?2';
 export const MINE_PAIR_SQL = 'SELECT label, style, wrong, updated_at FROM collation_answers WHERE work = ?1 AND pair = ?2 AND user_id = ?3';
-// A user's answers, by `idx_collation_answers_user`. The `+` keeps the planner off the primary key's
-// `work` prefix, which would read every answer to the work.
-export const MINE_SQL = 'SELECT pair, label, style, wrong, updated_at FROM collation_answers WHERE user_id = ?1 AND +work = ?2 LIMIT ?3';
+// A user's answers, by `idx_collation_answers_user(user_id, work)`. `INDEXED BY` keeps the planner
+// off the primary key's `work` prefix while using both index columns.
+export const MINE_SQL = 'SELECT pair, label, style, wrong, updated_at FROM collation_answers INDEXED BY idx_collation_answers_user WHERE user_id = ?1 AND work = ?2 LIMIT ?3';
 // Distinct pairs given a label (e.g. `added`), read by covering index `idx_collation_answers_work_label`.
 export const ADDED_SQL = 'SELECT DISTINCT pair FROM collation_answers WHERE work = ?1 AND label = ?2 AND label IS NOT NULL LIMIT ?3';
 // An answer replaces only an older one, so a save that arrives late never undoes a newer answer, and

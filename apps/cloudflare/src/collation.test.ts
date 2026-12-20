@@ -107,10 +107,9 @@ describe('collation answers', () => {
       expect(detail).not.toContain('TEMP B-TREE');
       expect(detail).not.toMatch(/SCAN collation_answers(?! USING)/);
     }
-    // A user's answers are read by the user index; without it they would be read out of every answer
-    // to the work, which is what the test would see.
-    expect(plan(db, MINE_SQL, 'u', WORK, 10)).toContain('idx_collation_answers_user');
-    expect(plan(makeDb(false).db, MINE_SQL, 'u', WORK, 10)).toMatch(/SCAN collation_answers/);
+    // A user's answers are read by both columns of the user index; without it the query refuses to run.
+    expect(plan(db, MINE_SQL, 'u', WORK, 10)).toContain('idx_collation_answers_user (user_id=? AND work=?)');
+    expect(() => plan(makeDb(false).db, MINE_SQL, 'u', WORK, 10)).toThrow(/no such index/);
     expect(plan(db, ADDED_SQL, WORK, 'added', 10)).toContain('COVERING INDEX idx_collation_answers_work_label');
     expect(plan(makeDb(false).db, ADDED_SQL, WORK, 'added', 10)).toContain('PRIMARY KEY (work=?)');
     expect(plan(db, 'DELETE FROM collation_answers WHERE user_id=?', 'u')).toContain('idx_collation_answers_user');
