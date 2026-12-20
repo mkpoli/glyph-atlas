@@ -418,7 +418,7 @@ def main() -> None:
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115
     fcntl.flock(lock, fcntl.LOCK_EX)
 
-    mirror = sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)
+    mirror = sqlite3.connect(OUT / "mirror.sqlite")
     if has_table(mirror, "pending") and mirror.execute("SELECT 1 FROM pending").fetchone():
         sys.exit("a publish is unfinished; finish it with publish.py first")
     build = mirror.execute("SELECT value FROM meta WHERE key='build'").fetchone()[0]
