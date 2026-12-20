@@ -114,10 +114,15 @@ from run_answers import RUN_TEXT, Answers, pending, uploaded
 
 from glyph_atlas import registry
 from glyph_atlas.field_locks import (
+    STAGE_RUN_COLUMNS,
     Field,
     cut_writable_sql,
     encode_lock_value,
     field_writable_sql,
+    read_catalogue_provenance,
+    register_pipeline_run,
+    run_id_subquery,
+    stamp_upsert_sql,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -952,6 +957,41 @@ class Mirror:
             ).fetchone()
             is not None
         )
+        self.stage_stamps = {}
+        self.stage_runs = {}
+
+    def load_provenance(self, src):
+        """Load stage provenance stamps from a catalogue, registering them in local atlas and D1 SQL."""
+        if not self.has_locks:
+            return
+        stamps = read_catalogue_provenance(src)
+        for stage, stamp in sorted(stamps.items()):
+            self.stage_stamps[stage] = stamp
+            self.stage_runs[stage] = register_pipeline_run(
+                self.atlas,
+                stage=stamp.stage,
+                version=stamp.version,
+                recipe_hash=stamp.recipe_hash,
+                code_commit=stamp.code_commit,
+                artifact_sha256=stamp.artifact_sha256,
+                source=stamp.source,
+            )
+            self.head += stamp_upsert_sql(stamp)
+
+    def _stage_stamp(self, stage):
+        """Return ``(column, local_run_id, d1_expr)`` for ``stage``, or ``None`` if schema lacks locks.
+
+        When the catalogue carries no stamp for ``stage``, returns ``(column, None, "NULL")`` so an
+        unstamped automated overwrite resets the field's provenance to ``legacy`` instead of falsely
+        crediting a previous model run.
+        """
+        if not self.has_locks:
+            return None
+        col = STAGE_RUN_COLUMNS[stage]
+        stamp = self.stage_stamps.get(stage)
+        if stamp is None:
+            return col, None, "NULL"
+        return col, self.stage_runs[stage], run_id_subquery(stamp)
 
     def _override_audit_sql(self, cid, fields, *, reason="force-override-human", condition=None):
         """Audit rows and lock deletion for an explicit `--force-override-human` batch write."""
@@ -1080,7 +1120,30 @@ class Mirror:
         changed = []
         page_changed = False
         if old is None:
-            self.emit("crops", CROP_COLS, tuple(row[c] for c in CROP_COLS), page=pid)
+            if self.stage_stamps:
+                populated = {
+                    "cutter": True,
+                    "ocr": row.get("char") is not None,
+                    "form": row.get("form") is not None or row.get("cluster") is not None,
+                    "style": row.get("style") is not None,
+                }
+                active_stages = [s for s in sorted(self.stage_stamps) if populated.get(s)]
+                extra_cols = tuple(STAGE_RUN_COLUMNS[s] for s in active_stages)
+                all_cols = CROP_COLS + extra_cols
+                local_vals = tuple(row[c] for c in CROP_COLS) + tuple(
+                    self.stage_runs[s] for s in active_stages
+                )
+                d1_vals = ",".join(
+                    [lit(row[c]) for c in CROP_COLS]
+                    + [run_id_subquery(self.stage_stamps[s]) for s in active_stages]
+                )
+                self.page_sql[pid].append(f"INSERT INTO crops({','.join(all_cols)}) VALUES({d1_vals});")
+                self.atlas.execute(
+                    f"INSERT INTO crops({','.join(all_cols)}) VALUES({','.join('?' * len(all_cols))})",
+                    local_vals,
+                )
+            else:
+                self.emit("crops", CROP_COLS, tuple(row[c] for c in CROP_COLS), page=pid)
             if restored:
                 # A crop put back keeps the events of its earlier life. Its revision is a new one, above every
                 # revision it had: the catalogue's, every event's and the one it was retired at (its retired
@@ -1122,7 +1185,13 @@ class Mirror:
             own = [c for c in changed if c not in REVIEW_OWNED and c != "cut" and not (c == "category" and with_char)]
             reviewed = [c for c in changed if c in REVIEW_OWNED]
             if own:
-                self.page_sql[pid].append(f"UPDATE crops SET {','.join(f'{c}={lit(row[c])}' for c in own)} WHERE id={cid};")
+                own_sets = [f"{c}={lit(row[c])}" for c in own]
+                if ("form" in own or "cluster" in own) and (form_stamp := self._stage_stamp("form")):
+                    col, run_id, subq = form_stamp
+                    own_sets.append(f"{col}={subq}")
+                    row[col] = run_id
+                    changed.append(col)
+                self.page_sql[pid].append(f"UPDATE crops SET {','.join(own_sets)} WHERE id={cid};")
             # A change to a field a review decides (char, state, kind, quiz, flags) or to the cut moves the
             # crop's revision on with a boundary (visible_change); a style, a document's fact, does not. A new
             # cut always applies, as the bundle carries it, and leaves the store's revision as it is; a
@@ -1141,8 +1210,14 @@ class Mirror:
                         row["cut"] = old["cut"]
                         self.skipped_locked.append((cid, bundle.get("id"), "recut"))
                     else:
+                        cut_sets = {"cut": str(row["cut"])}
+                        if cutter_stamp := self._stage_stamp("cutter"):
+                            col, run_id, subq = cutter_stamp
+                            cut_sets[col] = subq
+                            row[col] = run_id
+                            changed.append(col)
                         cut_where = f"FROM crops c WHERE c.id={cid} AND {cut_writable_sql('c')}"
-                        self.page_sql[pid] += visible_change({"cut": str(row["cut"])}, cut_where)
+                        self.page_sql[pid] += visible_change(cut_sets, cut_where)
                         base += 1
                         self.guarded.append(cid)
                 else:
@@ -1152,7 +1227,13 @@ class Mirror:
                             reason="force-recut",
                             condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
                         )
-                    self.page_sql[pid] += visible_change({"cut": str(row["cut"])}, f"FROM crops c WHERE c.id={cid}")
+                    cut_sets = {"cut": str(row["cut"])}
+                    if not settling_redraw and (cutter_stamp := self._stage_stamp("cutter")):
+                        col, run_id, subq = cutter_stamp
+                        cut_sets[col] = subq
+                        row[col] = run_id
+                        changed.append(col)
+                    self.page_sql[pid] += visible_change(cut_sets, f"FROM crops c WHERE c.id={cid}")
                     base += 1
                     self.guarded.append(cid)
             decided = [c for c in reviewed if c != "style"]
@@ -1162,6 +1243,11 @@ class Mirror:
             if speaks and decided:
                 sets = {c: lit(row[c]) for c in decided} | ({"category": lit(row["category"])} if with_char else {})
                 decided_guard = ""
+                if "char" in decided and (ocr_stamp := self._stage_stamp("ocr")):
+                    col, run_id, subq = ocr_stamp
+                    sets[col] = subq
+                    row[col] = run_id
+                    changed.append(col)
                 if self.has_locks and "char" in decided:
                     if self.force_override_human:
                         self.page_sql[pid] += self._override_audit_sql(
@@ -1183,6 +1269,12 @@ class Mirror:
                         f"WHERE id={cid} AND revision={base} ON CONFLICT(crop) DO UPDATE SET revision=excluded.revision,at=excluded.at;")
                 if decided:
                     decided_guard = ""
+                    decided_sets = [f"{c}={lit(row[c])}" for c in decided]
+                    if "char" in decided and (ocr_stamp := self._stage_stamp("ocr")):
+                        col, run_id, subq = ocr_stamp
+                        decided_sets.append(f"{col}={subq}")
+                        row[col] = run_id
+                        changed.append(col)
                     if self.has_locks and "char" in decided:
                         if self.force_override_human:
                             self.page_sql[pid] += self._override_audit_sql(
@@ -1191,7 +1283,7 @@ class Mirror:
                             )
                         else:
                             decided_guard = f" AND {field_writable_sql('crops', Field.GRAPHEME)}"
-                    self.page_sql[pid].append(f"UPDATE crops SET {','.join(f'{c}={lit(row[c])}' for c in decided)} "
+                    self.page_sql[pid].append(f"UPDATE crops SET {','.join(decided_sets)} "
                                               f"WHERE id={cid} AND revision={base}{decided_guard};")
                 self.guarded.append(cid)
             if speaks and ("style" in reviewed or marked):
@@ -1201,19 +1293,24 @@ class Mirror:
                 # the reviewer may have taken theirs back since; it is read back again either way. No page changes, and
                 # no revision guard: what a reviewer decided about the style is OWN_STYLE, and a re-cut or a mark
                 # reset sent before it moves the revision.
+                style_stamp = self._stage_stamp("style")
+                style_set = f"style={lit(row['style'])}" + (f",{style_stamp[0]}={style_stamp[2]}" if style_stamp else "")
+                if style_stamp and "style" in reviewed:
+                    row[style_stamp[0]] = style_stamp[1]
+                    changed.append(style_stamp[0])
                 if self.has_locks and self.force_override_human:
                     self.style_rows += self._override_audit_sql(
                         cid, (Field.STYLE,), reason="force-style",
                         condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.style IS NOT {lit(row['style'])})",
                     )
                     self.style_rows.append(
-                        f"UPDATE crops AS c SET style={lit(row['style'])} WHERE c.id={cid} "
+                        f"UPDATE crops AS c SET {style_set} WHERE c.id={cid} "
                         f"AND c.style IS NOT {lit(row['style'])};"
                     )
                 else:
                     style_lock = f" AND {field_writable_sql('c', Field.STYLE)}" if self.has_locks else ""
                     self.style_rows.append(
-                        f"UPDATE crops AS c SET style={lit(row['style'])} WHERE c.id={cid} "
+                        f"UPDATE crops AS c SET {style_set} WHERE c.id={cid} "
                         f"AND NOT {OWN_STYLE}{style_lock} AND c.style IS NOT {lit(row['style'])};"
                     )
                 if not self.guarded or self.guarded[-1] != cid:
@@ -1243,6 +1340,10 @@ class Mirror:
                     self.atlas.execute("UPDATE form_bases SET char=? WHERE crop=?", (upstream, cid))
                     # An unreviewed glyph takes the new character a revision on, so no view from before stands. It
                     # has no review to protect, so no event records it, and `bumps` keeps the store's count.
+                    ocr_stamp = self._stage_stamp("ocr")
+                    corpus_char_set = f"char={lit(upstream)},revision=revision+1,bumps=bumps+1" + (
+                        f",{ocr_stamp[0]}={ocr_stamp[2]}" if ocr_stamp else ""
+                    )
                     if self.has_locks and self.force_override_human:
                         self.page_sql[pid] += self._override_audit_sql(
                             cid, (Field.GRAPHEME,), reason="force-corpus-char",
@@ -1252,13 +1353,13 @@ class Mirror:
                             ),
                         )
                         self.page_sql[pid].append(
-                            f"UPDATE crops SET char={lit(upstream)},revision=revision+1,bumps=bumps+1 WHERE id IN "
+                            f"UPDATE crops SET {corpus_char_set} WHERE id IN "
                             f"(SELECT c.id FROM crops c WHERE c.id={cid} "
                             f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}));"
                         )
                     else:
                         corpus_guard = f" AND {field_writable_sql('c', Field.GRAPHEME)}" if self.has_locks else ""
-                        self.page_sql[pid].append(f"UPDATE crops SET char={lit(upstream)},revision=revision+1,bumps=bumps+1 WHERE id IN "
+                        self.page_sql[pid].append(f"UPDATE crops SET {corpus_char_set} WHERE id IN "
                                                   f"(SELECT c.id FROM crops c WHERE c.id={cid} AND {LOGICAL}=0 "
                                                   f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}){corpus_guard});")
                     self.guarded.append(cid)
@@ -1268,6 +1369,9 @@ class Mirror:
                     changed.append("char")
                     row["revision"], row["bumps"] = old["revision"] + 1, old["bumps"] + 1
                     changed += ["revision", "bumps"]
+                    if ocr_stamp := self._stage_stamp("ocr"):
+                        row[ocr_stamp[0]] = ocr_stamp[1]
+                        changed.append(ocr_stamp[0])
                 else:
                     row["char"] = old["char"]
             if "char" in changed:
@@ -1491,8 +1595,17 @@ def take_row(atlas, cid, row, counted):
     if row is None:
         atlas.execute("DELETE FROM crops WHERE id=?", (cid,))
     else:
-        atlas.execute(f"INSERT OR REPLACE INTO crops({','.join(CROP_COLS)}) VALUES({','.join('?' * len(CROP_COLS))})",
-                      [row[c] for c in CROP_COLS])
+        row_keys = set(row.keys()) if hasattr(row, "keys") else set()
+        prov_cols = tuple(
+            c for c in ("bbox_run", "grapheme_run", "form_run", "style_run") if c in row_keys
+        )
+        cols = CROP_COLS + prov_cols
+        updates = ",".join(f"{c}=excluded.{c}" for c in cols[1:])
+        atlas.execute(
+            f"INSERT INTO crops({','.join(cols)}) VALUES({','.join('?' * len(cols))}) "
+            f"ON CONFLICT(id) DO UPDATE SET {updates}",
+            [row[c] for c in cols],
+        )
 
 
 # Rows of `absorbing`, and graphemes, one query reads.
@@ -1874,6 +1987,7 @@ def main():
     src = sqlite3.connect(f"file:{catalogue}?mode=ro", uri=True) if catalogue else sqlite3.connect(":memory:")
     src.row_factory = sqlite3.Row
     tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    m.load_provenance(src)
     # A styles catalogue (styles.py) changes up to every crop of a book on an approved count; it carries
     # nothing else, so nothing reaches D1 before its count is checked.
     if "book_styles" in tables and tables - {"book_styles", "provenance"}:
@@ -2602,7 +2716,13 @@ def main():
             # Its crops a reviewer gave a style keep theirs; the book's is what taking it back returns to.
             # Combined into chunked UPDATE ... FROM statements so `reviews` is scanned once per chunk, not once per book.
             based_pairs.append((book[0], code))
-            m.atlas.executemany("UPDATE crops SET style=? WHERE id=?", [(code, c["id"]) for c in found])
+            if book_style_stamp := m._stage_stamp("style"):
+                m.atlas.executemany(
+                    f"UPDATE crops SET style=?, {book_style_stamp[0]}=? WHERE id=?",
+                    [(code, book_style_stamp[1], c["id"]) for c in found],
+                )
+            else:
+                m.atlas.executemany("UPDATE crops SET style=? WHERE id=?", [(code, c["id"]) for c in found])
             m.guarded += [c["id"] for c in found]
             n += len(found)
     style_sql, gen, tally_rows = [], "(SELECT gen FROM generation WHERE id=0)", 0
@@ -2630,7 +2750,9 @@ def main():
                 f"{tally} {gen},{TALLY_CELL},-count(*) {changing} GROUP BY {TALLY_CELL} ON CONFLICT DO UPDATE SET n=n+excluded.n;",
                 f"{tally} {gen},{restyle_cell},count(*) {changing} GROUP BY {TALLY_CELL} ON CONFLICT DO UPDATE SET n=n+excluded.n;",
                 # A book's style is a fact about the document, not a review's: no revision moves.
-                f"UPDATE crops SET style={code} WHERE id IN (SELECT c.id {changing});"])
+                f"UPDATE crops SET style={code}"
+                + (f",{book_style_stamp[0]}={book_style_stamp[2]}" if (book_style_stamp := m._stage_stamp("style")) else "")
+                + f" WHERE id IN (SELECT c.id {changing});"])
     if based_pairs:
         based_sql = []
         for i in range(0, len(based_pairs), RESTYLE):

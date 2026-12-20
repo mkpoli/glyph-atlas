@@ -257,6 +257,34 @@ def written_for(conn: sqlite3.Connection, form: str) -> list[dict]:
     return found
 
 
+def finer_form_crops(conn: sqlite3.Connection, boxes: Mapping[str, str | None],
+                     char_of: Mapping[str, str] | None = None) -> set[str]:
+    """The crop ids in `boxes` that currently carry a distinct finer `ids`/`ivs` form (excluding
+    IDS descriptions that unambiguously spell the crop's own encoded character)."""
+    from .. import structures
+
+    if not boxes:
+        return set()
+    rows = conn.execute(
+        "SELECT c.subject,c.crop_version,r.scheme,r.value FROM current_claims c "
+        "JOIN forms f ON f.id=c.object JOIN representations r ON r.id=f.anchor "
+        "WHERE c.subject IN (SELECT value FROM json_each(?)) AND c.predicate='has_form' AND c.scope='' AND c.slot='' "
+        "AND r.scheme IN ('ids','ivs') AND c.status IN ('asserted','accepted','adjudicated')",
+        (json.dumps(list(boxes)),)).fetchall()
+    out: set[str] = set()
+    for row in rows:
+        subject = row["subject"]
+        box = boxes.get(subject)
+        if box is None or not (row["crop_version"] or "").endswith("@" + box):
+            continue
+        if row["scheme"] == "ids":
+            encoded = structures.encoded_for_ids(row["value"])
+            if encoded and (char_of is None or char_of.get(subject) == encoded):
+                continue
+        out.add(subject)
+    return out
+
+
 def carried_forms(conn: sqlite3.Connection, boxes: Mapping[str, str | None]) -> list[dict]:
     """The described forms and registered figures these crops are claimed to have, the most used first.
 

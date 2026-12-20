@@ -9,7 +9,7 @@ import { currentPointer } from '../atlas3Answers';
 import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
-import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
+import { carriedFormsQuery, finerFormCropsQuery, memberCarriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
   wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
@@ -301,6 +301,19 @@ describe('a character page', () => {
     claim(PAGE_A, 2, '旹'); claim(PAGE_B, 1, '⿰日寺'); claim(PAGE_B, 2, '⿰目寺', 'disputed'); claim(PAGE_B, 3, '⿰目寺', 'asserted', -1);
     const found = await listed();
     expect(found.forms).toEqual([row('⿰木木', 2), row('⿰目寺', 1), row('時\u{E0101}', 0, 1)]);
+    // Encoded member 時 excludes crops carrying distinct finer forms (2 ⿰木木 + 1 ⿰目寺 in collection, 1 時󠄁 in corpus)
+    // while keeping ⿰日寺 (which spells 時 itself); the grapheme total keeps every crop.
+    const cardNow = (await get('/layers/characters/U+6642')).body;
+    const shiMember = cardNow.grapheme.members.find((m: any) => m.char === '時');
+    expect([shiMember.count, shiMember.corpus_count]).toEqual([2, 1]);
+    expect([cardNow.grapheme.count, cardNow.grapheme.corpus_count]).toEqual([7, 2]);
+    // Character-scope gallery for 時 excludes finer-form crops; grapheme scope includes them.
+    const charOcc = (await get('/layers/occurrences?code_point=U%2B6642')).body;
+    expect(charOcc.items.map((i: any) => i.id)).not.toContain(publicId(cropId(PAGE_A, 0)));
+    expect(charOcc.items.map((i: any) => i.id)).not.toContain(publicId(cropId(PAGE_A, 1)));
+    expect(charOcc.items.map((i: any) => i.id)).toContain(publicId(cropId(PAGE_B, 1)));
+    const graphOcc = (await get('/layers/occurrences?code_point=U%2B6642&scope=grapheme')).body;
+    expect(graphOcc.items.map((i: any) => i.id)).toContain(publicId(cropId(PAGE_A, 0)));
     // The derived form is one of the family's 字体 by the crop that has it, and derived no more.
     expect(found.derived).toEqual([]);
     // Taken back on its crop, it is derived again.
@@ -983,7 +996,9 @@ describe('every query of the character routes', () => {
       [visualQuery(), [1], 'crop_visual'], [composedQuery(), [], 'book_date_axis'], [graphemeIdsQuery(), ['["時"]'], 'sqlite_autoindex_graphemes'], [writeFamiliesQuery(), ['[302]'], 'grapheme_head'],
       [corpusFormsQuery(), ['[1]'], 'INTEGER PRIMARY KEY'], [datingQuery(), ['["a"]'], 'PRIMARY KEY'], [cropSlotsQuery(), ['[1]', 'has_form'], 'current_claim_crop'],
       [wordSpellingsQuery(), ['時'], 'word_spelling_spelling'], [productionsQuery(), ['printed', 8, 'printed/'], 'SCAN productions'],
-      [carriedFormsQuery(), ['[300,301,302]', '[]', '[1]'], 'carried_form_grapheme']] as [string, unknown[], string][]) {
+      [carriedFormsQuery(), ['[300,301,302]', '[]', '[1]'], 'carried_form_grapheme'],
+      [memberCarriedFormsQuery(), ['[300,301,302]'], 'carried_form_grapheme'],
+      [finerFormCropsQuery(), [300], 'carried_form_grapheme']] as [string, unknown[], string][]) {
       const found = plan(sql, values);
       expect(found).toContain(index);
       // The productions are a few dozen rows; every other table is read by key or index.

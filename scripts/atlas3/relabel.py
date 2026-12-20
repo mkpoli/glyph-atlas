@@ -38,7 +38,12 @@ from build import OUT, PAGE
 from publish import SUSPECT, graphemes_of, logical_sql
 
 from glyph_atlas import production, refs
-from glyph_atlas.field_locks import Field, field_writable_sql
+from glyph_atlas.field_locks import (
+    Field,
+    default_stage_version,
+    field_writable_sql,
+    write_catalogue_provenance,
+)
 from glyph_atlas.ngrams import fold as ngrams_fold
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
@@ -421,9 +426,17 @@ def main():
     if runless:
         db.execute("CREATE TABLE runless(id)")
         db.executemany("INSERT INTO runless VALUES(?)", [(t,) for t in runless])
-    if args.ocr_version:
-        db.execute("CREATE TABLE provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
-        db.execute("INSERT INTO provenance VALUES('ocr', ?)", (args.ocr_version,))
+    if not args.refold:
+        stamp = default_stage_version(
+            "ocr",
+            tool="relabel",
+            version=args.ocr_version,
+            recipe={"force_override_human": args.force_override_human},
+            source="scripts/atlas3/relabel.py",
+        )
+        write_catalogue_provenance(db, [stamp])
+    elif args.ocr_version:
+        write_catalogue_provenance(db, [default_stage_version("ocr", tool="relabel", version=args.ocr_version, source="scripts/atlas3/relabel.py")])
     db.commit()
     done = f"{len(moved)} crops whose runs spelt a half" if args.refold else f"{len(moved)} crops relabelled"
     print(f"{done} ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs, {len(runless)} halves of a くの字点 that start no run -> {args.output}", flush=True)

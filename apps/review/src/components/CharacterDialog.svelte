@@ -13,6 +13,8 @@
   import CropTitle from './CropTitle.svelte'
   import CropGrapheme from './CropGrapheme.svelte'
   import ReviewState from './ReviewState.svelte'
+  import FieldLocks from './FieldLocks.svelte'
+  import FieldProvenance from './FieldProvenance.svelte'
   import { formSaved, setForm } from '../lib/cropForms.js'
   import { characterNamed, namingReview } from '../lib/formChoice.js'
   import ZiLink from './ZiLink.svelte'
@@ -525,7 +527,7 @@
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
         <CropNeighbors item={data} cropBox={drawn} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
-        <div class="credit-beside"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
+        <div class="credit-beside"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
@@ -537,6 +539,7 @@
             </button>
           {/if}
         </div>
+        <FieldLocks item={data} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />
         {#if data.source_damage}<SourceDamage damage={data.source_damage} cause={damageCause(data)} />{/if}
         {#if !data.needs_segmentation}<CropGrapheme item={data} {naming} disabled={busy || !fresh || !Object.hasOwn(data, 'grapheme_claim')} working={value => busy = value} saved={fieldSaved} suggestions={titleSuggestions} />{/if}
         {#if data.source_label != null && (data.needs_segmentation || isUnassigned(data) || (data.written_character ?? data.label) !== data.source_label)}<p class="corpus-source-label">{#if data.needs_segmentation}<span>{t('corpus.characterCount', { count: data.character_count })} · </span>{/if}{t('corpus.sourceLabel', { source: data.source?.corpus === 'codh-full' ? 'CODH' : (data.source?.corpus || t('corpus.genericName')) })} <b lang="ja">{data.source_label}</b> <ZiLink character={data.source_label} compact />{#if !isUnassigned(data) && (data.written_character ?? data.label) !== data.source_label}<span> → <b lang="ja">{data.written_character ?? data.label}</b> · {t('corpus.atlasCorrection')}</span>{/if}</p>{/if}
@@ -550,7 +553,7 @@
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>
-      <div class="credit-after"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
+      <div class="credit-after"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}
   </div>
   <footer class="inspector-savebar">

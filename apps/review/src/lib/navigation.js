@@ -6,7 +6,6 @@ export const SECONDARY_NAV_GROUPS = [
     id: 'research',
     labelKey: 'nav.group.research',
     items: [
-      { path: '/stemma', labelKey: 'stemma.title' },
       { path: '/datasets', labelKey: 'datasets.title' },
       { path: '/hierarchy', labelKey: 'hierarchy.title' },
     ],
@@ -15,10 +14,8 @@ export const SECONDARY_NAV_GROUPS = [
     id: 'community',
     labelKey: 'nav.group.community',
     items: [
+      { path: '/history', labelKey: 'nav.history' },
       { path: '/ranking', labelKey: 'ranking.title' },
-      { path: '/favourites', labelKey: 'favourites.title' },
-      { path: '/timeline', labelKey: 'timeline.title' },
-      { path: '/changelog', labelKey: 'changelog.title' },
     ],
   },
   {
@@ -36,7 +33,10 @@ export const SECONDARY_NAV_GROUPS = [
 
 export const SECONDARY_NAV_ITEMS = SECONDARY_NAV_GROUPS.flatMap(group => group.items)
 
+const ABOUT_SUBVIEWS = ['/timeline', '/changelog']
+
 /** True when `path` belongs to any page inside the secondary navigation groups. */
 export function isSecondarySection(path) {
   return SECONDARY_NAV_ITEMS.some(item => path === item.path || path.startsWith(`${item.path}/`))
+    || ABOUT_SUBVIEWS.some(sub => path === sub || path.startsWith(`${sub}/`))
 }

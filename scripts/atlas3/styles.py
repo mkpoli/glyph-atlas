@@ -33,7 +33,12 @@ import pyarrow.dataset as ds
 
 from glyph_atlas import style
 from glyph_atlas.corpus import sources
-from glyph_atlas.field_locks import Field, field_writable_sql
+from glyph_atlas.field_locks import (
+    Field,
+    default_stage_version,
+    field_writable_sql,
+    write_catalogue_provenance,
+)
 
 
 class Refused(ValueError):
@@ -139,8 +144,8 @@ def main() -> None:
     parser.add_argument("--review", type=Path, action="append", default=[],
                         help="a dataset directory whose review.sqlite may hold styles given to single crops; "
                              "by default every work/*/review.sqlite")
-    parser.add_argument("--style-version", default="document-styles",
-                        help="style provenance version recorded in the catalogue (default: document-styles)")
+    parser.add_argument("--style-version", default=None,
+                        help="style provenance version recorded in the catalogue (default: document-styles@YYYY-MM-DD-<git-sha>)")
     parser.add_argument("--force-override-human", action="store_true",
                         help="allow publishing styles over human-locked crops")
     args = parser.parse_args()
@@ -167,8 +172,14 @@ def main() -> None:
     db = sqlite3.connect(args.output)
     db.execute("CREATE TABLE book_styles(document TEXT PRIMARY KEY, style TEXT NOT NULL)")
     db.executemany("INSERT INTO book_styles VALUES(?,?)", book_styles(confirmed))
-    db.execute("CREATE TABLE provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
-    db.execute("INSERT INTO provenance VALUES('style', ?)", (args.style_version,))
+    stamp = default_stage_version(
+        "style",
+        tool="document-styles",
+        version=args.style_version,
+        recipe={"force_override_human": args.force_override_human},
+        source="scripts/atlas3/styles.py",
+    )
+    write_catalogue_provenance(db, [stamp])
     db.commit()
     print({"documents": len(documents), "skipped_locked": len(skipped_locked),
            "force_override_human": args.force_override_human})

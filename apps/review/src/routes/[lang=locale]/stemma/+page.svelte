@@ -59,7 +59,8 @@
   const rVal = $derived(wStr?.concordance?.mantel_combined_vs_visual ?? null)
   const edIds = $derived(wLex?.editions ?? [])
   const hasStemma = $derived(Boolean(wLex && wStr))
-  const collationShown = $derived(currentWork === PIANHAI && (workView === 'collation' || !hasStemma))
+  const hasCollation = $derived(edIds.length >= 2 || currentWork === PIANHAI)
+  const collationShown = $derived(hasCollation && (workView === 'collation' || !hasStemma))
 
   // A work whose glyphs could not be compared keeps its text measures; the glyph measures read as structural.
   const VISUAL_METRICS = new Set(['combined', 'dino', 'struct'])
@@ -201,14 +202,14 @@
       const url = new URL(window.location.href)
       url.searchParams.set('tab', activeTab)
       if (activeTab === 'editions' && collationShown) {
-        url.searchParams.set('work', PIANHAI)
+        url.searchParams.set('work', currentWork)
         url.searchParams.set('view', 'collation')
         for (const key of ['metric', 'pair']) url.searchParams.delete(key)
         replaceState(url, {})
         rememberLastBrowse(url.pathname + url.search, p => delocalize(p).path)
         return
       }
-      for (const key of ['view', 'filter', 'head']) url.searchParams.delete(key)
+      for (const key of ['view', 'filter', 'head', 'left', 'right']) url.searchParams.delete(key)
       url.searchParams.set('work', currentWork)
       url.searchParams.set('metric', workMetric)
       if (activeTab === 'editions' && edIds.length >= 2) {
@@ -224,7 +225,6 @@
 
   function selectWork(wid) {
     currentWork = wid
-    workView = 'stemma'
     pairA = 0
     pairB = 1
     syncUrl()
@@ -394,7 +394,10 @@
       if (!res.ok) throw new Error(String(res.status))
       const loaded = await res.json()
       data = loaded
+      const qLeft = page.url.searchParams.get('left')
+      const workFromLeft = qLeft ? Object.entries(loaded.stage1.per_work).find(([, w]) => (w.editions ?? []).includes(qLeft))?.[0] : null
       if (qWork && (loaded.stage1.per_work[qWork] || qWork === PIANHAI)) currentWork = qWork
+      else if (workFromLeft) currentWork = workFromLeft
       else if (loaded.stage1.per_work.guangyun) currentWork = 'guangyun'
       else currentWork = Object.keys(loaded.stage1.per_work)[0] ?? ''
       if (qPair && loaded.stage1.per_work[currentWork]) {
@@ -498,7 +501,7 @@
           </button>
         {/each}
       </div>
-      {#if currentWork === PIANHAI}
+      {#if hasCollation}
         <div class="stemma-subtabs" role="tablist">
           {#if hasStemma}
             <button role="tab" aria-selected={!collationShown} class:active={!collationShown} onclick={() => { workView = 'stemma'; syncUrl() }}>版本系譜</button>
@@ -508,7 +511,9 @@
       {/if}
 
       {#if collationShown}
-        <StemmaCollation />
+        {#key currentWork}
+          <StemmaCollation work={currentWork} editions={edIds.map(id => ({ id, label: edMap[id]?.label ?? id }))} />
+        {/key}
       {:else if hasStemma}
 
       <section class="panel">

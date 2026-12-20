@@ -516,9 +516,8 @@ def export(output, *, resume=False, published=None, corpora=None, skip=frozenset
         counts["runs-keyed-by-the-layout"] += rekeyed
         db.commit()
     if provenance:
-        db.execute("CREATE TABLE IF NOT EXISTS provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
-        for stage, version in sorted(provenance.items()):
-            db.execute("INSERT OR REPLACE INTO provenance VALUES (?,?)", (stage, version))
+        from glyph_atlas.field_locks import write_catalogue_provenance
+        write_catalogue_provenance(db, provenance, preserve_existing=resume)
         db.commit()
     db.close()
     print(encoded({"complete": True, "counts": dict(counts)}), flush=True)
@@ -548,11 +547,27 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not ((args.layout / "mirror.sqlite").exists() and (args.layout / "atlas.sqlite").exists()):
         parser.error(f"{args.layout} holds no mirror.sqlite and atlas.sqlite; the runs need the published layout's characters")
-    provenance = {k: v for k, v in (
-        ("cutter", args.cutter_version), ("ocr", args.ocr_version),
-        ("form", args.form_version), ("style", args.style_version),
-    ) if v}
+    from glyph_atlas.field_locks import default_stage_version
+    provenance = {
+        stage: default_stage_version(
+            stage,
+            tool="export-cloudflare-corpus",
+            version=ver,
+            source="scripts/export_cloudflare_corpus.py",
+        )
+        for stage, ver in (
+            ("cutter", args.cutter_version), ("ocr", args.ocr_version),
+            ("style", args.style_version),
+        )
+    }
+    if args.form_version:
+        provenance["form"] = default_stage_version(
+            "form",
+            tool="export-cloudflare-corpus",
+            version=args.form_version,
+            source="scripts/export_cloudflare_corpus.py",
+        )
     export(args.output, resume=args.resume, corpora=args.corpora, layout=args.layout,
            published=published_keys(args.records_only) if args.records_only else None,
            skip=unit_ids(args.skip) if args.skip else frozenset(), unlabelled=args.unlabelled,
-           provenance=provenance or None)
+           provenance=provenance)

@@ -364,16 +364,18 @@ const routes = {
       }
       if(path==='/api/collation/pair'){
         const me=await viewer(env,request);
-        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null),200,{'cache-control':'private, no-store'})}
+        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null,q.get('work')),200,{'cache-control':'private, no-store'})}
         catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
       }
       if(path==='/api/collation/mine'){
         const me=await viewer(env,request);
         if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
-        return json(await mineAnswers(env,me.id),200,{'cache-control':'private, no-store'});
+        try{return json(await mineAnswers(env,me.id,q.get('work')),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
       }
       if(path==='/api/collation/added'){
-        return json(await addedPairs(env),200,{'cache-control':'public, max-age=60'});
+        try{return json(await addedPairs(env,q.get('work')),200,{'cache-control':'public, max-age=60'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
@@ -389,9 +391,10 @@ const routes = {
       if(cropped)return cropped;
       const books=await booksRoute(env,url,ctx);
       if(books)return books;
-      if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'));
-      if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url));
-      if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url));
+      const PUBLIC_CACHE={'cache-control':'public, max-age=60, s-maxage=300, stale-while-revalidate=600'};
+      if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'),200,PUBLIC_CACHE);
+      if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url),200,PUBLIC_CACHE);
+      if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url),200,PUBLIC_CACHE);
       const read=await claimRead(env,url,claimTools,ctx);
       if(read)return read instanceof Response?read:json(read);
       if(path==='/atlas/reviews'||path==='/atlas/reviews.json')return json(await reviewsPage(env,q),200,
@@ -436,7 +439,7 @@ const routes = {
 
       if(path==='/layers/word-choices')return json({items:await wordChoices(env,text(q.get('q')??'',128,'reading')??'',[...(q.get('c')??'')].slice(0,4))});
       if(path==='/layers/suggest')return json(await suggest(env,q,ctx));
-      if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''));
+      if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''),200,PUBLIC_CACHE);
       if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||'',q.get('grapheme')||'',q.get('derived')==='1'));
       const structureMatch=path.match(/^\/layers\/structures\/([^/]+)$/);
       if(structureMatch)return json(await structurePage(env,ctx,url,decodeURIComponent(structureMatch[1]),q.get('grapheme')||null,characterTools));
@@ -447,10 +450,10 @@ const routes = {
       if(path==='/layers/candidates'){const found=await corpusOccurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q,ctx);
         return json({...found,glyphs:found.total,glyph_items:found.items,retry:false})}
       if(path==='/layers/gallery'){const timing=new Timing();const body=await browse.gallery(env,ctx,q,timing);return json(body,200,{'server-timing':timing.header()})}
-      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools));
+      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools),200,PUBLIC_CACHE);
       if(path==='/layers/books')return json(await bookGallery(env,ctx,url,characterTools));
-      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools));
-      if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'));
+      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools),200,PUBLIC_CACHE);
+      if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'),200,PUBLIC_CACHE);
       const formed=path.match(/^\/layers\/graphemes\/([^/]+)\/forms$/);
       if(formed)return json(await graphemeForms(env,ctx,url,decodeURIComponent(formed[1]),characterTools));
       if(path==='/layers/graphemes'||path==='/layers/ligatures')return json(await cards(env,path.endsWith('ligatures')?'ligatures':'graphemes',q,ctx));
