@@ -299,3 +299,92 @@ def test_crop_facts_corpus_follow_guards_grapheme_locks(tmp_path, monkeypatch):
     groups_forced, _ = facts.groups(defer_crops=True, force_override_human=True)
     sql_forced = "\n".join(stmt for group in groups_forced for stmt in group)
     assert "corpus_follow" in sql_forced and "crop_field_locks" not in sql_forced
+
+
+def test_default_stage_version_and_publish_stamping(tmp_path, monkeypatch):
+    from glyph_atlas.field_locks import (
+        default_stage_version,
+        field_states,
+        read_catalogue_provenance,
+        write_catalogue_provenance,
+    )
+
+    weights = tmp_path / "weights.pt"
+    weights.write_bytes(b"fake-model-weights")
+    cutter = default_stage_version(
+        "cutter", tool="yolo-dict", model_path=weights, code_commit="abc1234", date="2026-12-20"
+    )
+    ocr = default_stage_version(
+        "ocr", tool="relabel", code_commit="abc1234", date="2026-12-20", recipe={"k": 1}
+    )
+    style = default_stage_version("style", tool="document-styles", version="custom-v1", code_commit="abc1234")
+    assert cutter.version.startswith("yolo-dict@2026-12-20-") and len(cutter.artifact_sha256) == 64
+    assert ocr.version == "relabel@2026-12-20-abc1234" and ocr.recipe_hash
+    assert style.version == "custom-v1" and style.code_commit == "abc1234"
+
+    cat = sqlite3.connect(":memory:")
+    write_catalogue_provenance(cat, [cutter, ocr, style])
+    loaded = read_catalogue_provenance(cat)
+    assert loaded == {"cutter": cutter, "ocr": ocr, "style": style}
+
+    _out, atlas, _mirror, (cid0, _cid1, _cid2) = _setup_layout(tmp_path, monkeypatch)
+    live = sqlite3.connect(":memory:")
+    live.row_factory = sqlite3.Row
+    atlas.backup(live)
+    atlas.close()
+    m = publish.Mirror(force_override_human=False)
+    m.load_provenance(cat)
+
+    # New crop gets all stamped runs in both local atlas and D1 SQL.
+    new_cid = publish.PAGE + 10
+    m.crop(
+        {"id": new_cid, "kind": 0, "book": 1, "char": 1, "style": 0, "state": 0, "quiz": 1, "shuffle": 0, "cut": 0, "revision": 0},
+        {"id": "c-new", "box": [0, 0, 10, 10]},
+        catalogue_revision=0,
+        review_columns=True,
+    )
+    prov = field_states(m.atlas, new_cid)
+    assert prov[Field.BBOX].version == cutter.version
+    assert prov[Field.GRAPHEME].version == ocr.version
+    assert prov[Field.STYLE].version == style.version
+    assert prov[Field.FORM].version == "legacy"
+
+    # Existing crop recut stamps bbox_run, relabel stamps grapheme_run, style stamps style_run.
+    m.crop(
+        {"id": cid0, "kind": 0, "book": 1, "char": 2, "style": 1, "state": 0, "cut": 1, "revision": 0},
+        {"id": "c0", "box": [1, 1, 10, 10]},
+        catalogue_revision=0,
+        review_columns=True,
+    )
+    prov0 = field_states(m.atlas, cid0)
+    assert prov0[Field.BBOX].version == cutter.version
+    assert prov0[Field.GRAPHEME].version == ocr.version
+    assert prov0[Field.STYLE].version == style.version
+
+    # Settling a human redraw must NOT overwrite bbox_run with the automated cutter stamp.
+    m.atlas.execute("UPDATE crops SET bbox_run=NULL WHERE id=?", (cid0,))
+    m.crop(
+        {"id": cid0, "kind": 0, "book": 1, "char": 2, "style": 1, "state": 0, "cut": 2, "revision": 0},
+        {"id": "c0", "box": [2, 2, 10, 10]},
+        catalogue_revision=0,
+        review_columns=True,
+        settling_redraw=True,
+    )
+    assert field_states(m.atlas, cid0)[Field.BBOX].version == "legacy"
+
+    # Verify D1 SQL (head + page_sql + style_rows) executes cleanly on an independent database.
+    for stmt in m.head + m.page_sql[1] + m.style_rows:
+        live.execute(stmt)
+    live.commit()
+    live_prov = field_states(live, new_cid)
+    assert live_prov[Field.BBOX].version == cutter.version
+    assert live_prov[Field.GRAPHEME].version == ocr.version
+    assert live_prov[Field.STYLE].version == style.version
+    live_prov0 = field_states(live, cid0)
+    assert live_prov0[Field.BBOX].version == cutter.version
+    assert live_prov0[Field.GRAPHEME].version == ocr.version
+    assert live_prov0[Field.STYLE].version == style.version
+    m.atlas.close()
+    m.ids.close()
+    m.runs.close()
+    live.close()

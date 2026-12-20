@@ -725,21 +725,27 @@ def write_sql(path: Path, locks: list[FieldLock], *, batch_rows: int = SQL_BATCH
             )
             tuples.append("(" + ",".join(str(value) for value in values) + ")")
         vals = ",\n  ".join(tuples)
+        cte = (
+            "WITH v(crop,field,cut,revision,verified_value,actor,submission,at) AS (VALUES\n  "
+            + vals + "\n)\n"
+        )
         guard = (
-            "FROM (VALUES\n  " + vals + "\n) AS v(crop,field,cut,revision,verified_value,actor,submission,at) "
+            "FROM v "
             "JOIN crops c ON c.id=v.crop "
             "LEFT JOIN reviews r ON r.crop=c.id "
             "WHERE c.revision=v.revision AND (c.cut+(r.x IS NOT NULL))=v.cut"
         )
         lines.append(
-            f"INSERT INTO {AUDIT_TABLE}"
+            cte
+            + f"INSERT INTO {AUDIT_TABLE}"
             "(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
             "SELECT v.crop,v.field,'backfill',NULL,v.cut,NULL,v.verified_value,v.actor,v.submission,'backfill',v.at "
             + guard
             + f" AND NOT EXISTS (SELECT 1 FROM {LOCK_TABLE} l WHERE l.crop=v.crop AND l.field=v.field);"
         )
         lines.append(
-            f"INSERT OR IGNORE INTO {LOCK_TABLE}"
+            cte
+            + f"INSERT OR IGNORE INTO {LOCK_TABLE}"
             "(crop,field,cut,revision,verified_value,actor,submission,at) "
             "SELECT v.crop,v.field,v.cut,v.revision,v.verified_value,v.actor,v.submission,v.at "
             + guard + ";"

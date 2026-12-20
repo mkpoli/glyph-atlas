@@ -610,9 +610,8 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
         for key, value in meta.items():
             db.execute("INSERT OR REPLACE INTO metadata VALUES (?,?)", (key, encoded(public_status(value))))
         if provenance:
-            db.execute("CREATE TABLE IF NOT EXISTS provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
-            for stage, version in sorted(provenance.items()):
-                db.execute("INSERT OR REPLACE INTO provenance VALUES (?,?)", (stage, version))
+            from glyph_atlas.field_locks import write_catalogue_provenance
+            write_catalogue_provenance(db, provenance)
         db.commit()
     packs.close()
     with (output / "catalogue.sql").open("w") as handle:
@@ -637,5 +636,14 @@ if __name__ == "__main__":
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:
         parser.error(f"{args.pages} names no page")
-    provenance = {k: v for k, v in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version)) if v}
-    export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance or None)
+    from glyph_atlas.field_locks import default_stage_version
+    provenance = {
+        stage: default_stage_version(
+            stage,
+            tool="export-cloudflare",
+            version=ver,
+            source="scripts/export_cloudflare.py",
+        )
+        for stage, ver in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version))
+    }
+    export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance)

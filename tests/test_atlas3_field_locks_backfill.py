@@ -232,3 +232,21 @@ def test_cli_is_a_dry_run_unless_apply_or_sql_is_given(tmp_path, capsys):
     db = sqlite3.connect(path)
     assert db.execute("SELECT count(*) FROM crop_field_locks").fetchone()[0] == 4
     db.close()
+
+
+def test_generated_sql_executes_cleanly_in_sqlite_and_is_idempotent(tmp_path):
+    path = tmp_path / "atlas.sqlite"
+    db = setup_basic(path)
+    db.close()
+    sql_path = tmp_path / "locks.sql"
+    assert module.main([str(path), "--sql", str(sql_path)]) == 0
+    sql = sql_path.read_text(encoding="utf-8")
+    db = sqlite3.connect(path)
+    db.executescript(sql)
+    assert db.execute("SELECT count(*) FROM crop_field_locks").fetchone()[0] == 4
+    assert db.execute("SELECT count(*) FROM field_lock_audit WHERE action='backfill'").fetchone()[0] == 4
+    # Re-executing the same SQL is a no-op.
+    db.executescript(sql)
+    assert db.execute("SELECT count(*) FROM crop_field_locks").fetchone()[0] == 4
+    assert db.execute("SELECT count(*) FROM field_lock_audit WHERE action='backfill'").fetchone()[0] == 4
+    db.close()

@@ -12,12 +12,17 @@ guards in ``apps/cloudflare/src/fieldLocks.ts``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
+import subprocess
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import IntEnum, StrEnum
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 
@@ -468,3 +473,226 @@ def settle_redraw_locks(
             at=now,
         )
     return RedrawResult(bbox=bbox, invalidated=invalidated, created=created)
+
+
+STAGE_RUN_COLUMNS: dict[str, str] = {
+    "cutter": "bbox_run",
+    "ocr": "grapheme_run",
+    "form": "form_run",
+    "style": "style_run",
+}
+
+
+@dataclass(frozen=True)
+class ProvenanceStamp:
+    """Version and reproducibility metadata for one automated pipeline stage."""
+
+    stage: str
+    version: str
+    artifact_sha256: str = ""
+    recipe_hash: str = ""
+    code_commit: str = ""
+    source: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.stage not in STAGES:
+            raise ValueError(f"unknown stage {self.stage!r}")
+        if not self.version:
+            raise ValueError("version must not be empty")
+
+
+@lru_cache(maxsize=4)
+def git_commit(repo: Path | None = None) -> str:
+    """Short git commit SHA of the checkout, with ``-dirty`` if tracked files are modified."""
+    cwd = str(repo) if repo is not None else str(Path(__file__).resolve().parents[2])
+    try:
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "--short=10", "HEAD"],
+            cwd=cwd,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        if not sha:
+            return ""
+        dirty = subprocess.check_output(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=cwd,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        return f"{sha}-dirty" if dirty else sha
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def file_sha256(path: Path | str | None) -> str:
+    """SHA-256 hex digest of an artifact file, or empty string when absent."""
+    if path is None:
+        return ""
+    target = Path(path)
+    if not target.is_file():
+        return ""
+    digest = hashlib.sha256()
+    with target.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def recipe_hash(params: Mapping[str, Any] | None) -> str:
+    """Short deterministic SHA-256 prefix over canonical JSON of pipeline parameters."""
+    if not params:
+        return ""
+    cleaned = {
+        str(k): (str(v) if isinstance(v, Path) else v)
+        for k, v in params.items()
+        if v is not None
+    }
+    if not cleaned:
+        return ""
+    payload = json.dumps(cleaned, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def default_stage_version(
+    stage: str,
+    *,
+    tool: str,
+    version: str | None = None,
+    model_path: Path | str | None = None,
+    code_commit: str | None = None,
+    date: str | None = None,
+    recipe: Mapping[str, Any] | None = None,
+    source: str | None = None,
+) -> ProvenanceStamp:
+    """Build a provenance stamp, deriving ``<tool>@<YYYY-MM-DD>-<hash>`` when ``version`` is omitted."""
+    if stage not in STAGES:
+        raise ValueError(f"unknown stage {stage!r}")
+    commit = git_commit() if code_commit is None else code_commit
+    sha = file_sha256(model_path) if model_path is not None else ""
+    if version:
+        resolved_version = version
+    else:
+        day = date or datetime.now(UTC).strftime("%Y-%m-%d")
+        if sha:
+            resolved_version = f"{tool}@{day}-{sha[:8]}"
+        elif commit:
+            resolved_version = f"{tool}@{day}-{commit}"
+        else:
+            resolved_version = f"{tool}@{day}"
+    return ProvenanceStamp(
+        stage=stage,
+        version=resolved_version,
+        artifact_sha256=sha,
+        recipe_hash=recipe_hash(recipe),
+        code_commit=commit,
+        source=source,
+    )
+
+
+def write_catalogue_provenance(
+    conn: sqlite3.Connection,
+    stamps: Sequence[ProvenanceStamp] | Mapping[str, str | ProvenanceStamp],
+) -> None:
+    """Write stage provenance stamps into a catalogue SQLite's ``provenance`` table."""
+    items: list[ProvenanceStamp] = []
+    if isinstance(stamps, Mapping):
+        for stage, value in sorted(stamps.items()):
+            if isinstance(value, ProvenanceStamp):
+                items.append(value)
+            elif value:
+                items.append(ProvenanceStamp(stage=stage, version=str(value)))
+    else:
+        items = list(stamps)
+    if not items:
+        return
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS provenance(
+             stage TEXT PRIMARY KEY,
+             version TEXT NOT NULL,
+             artifact_sha256 TEXT NOT NULL DEFAULT '',
+             recipe_hash TEXT NOT NULL DEFAULT '',
+             code_commit TEXT NOT NULL DEFAULT '',
+             source TEXT
+           )"""
+    )
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(provenance)")}
+    for col, ddl in (
+        ("artifact_sha256", "TEXT NOT NULL DEFAULT ''"),
+        ("recipe_hash", "TEXT NOT NULL DEFAULT ''"),
+        ("code_commit", "TEXT NOT NULL DEFAULT ''"),
+        ("source", "TEXT"),
+    ):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE provenance ADD COLUMN {col} {ddl}")
+    for item in items:
+        conn.execute(
+            """INSERT OR REPLACE INTO provenance
+               (stage, version, artifact_sha256, recipe_hash, code_commit, source)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (item.stage, item.version, item.artifact_sha256, item.recipe_hash,
+             item.code_commit, item.source),
+        )
+
+
+def read_catalogue_provenance(conn: sqlite3.Connection) -> dict[str, ProvenanceStamp]:
+    """Read stage provenance stamps from a catalogue SQLite, supporting both 2-col and 6-col schemas."""
+    exists = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='provenance'"
+    ).fetchone()
+    if exists is None:
+        return {}
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(provenance)")}
+    has_ext = {"artifact_sha256", "recipe_hash", "code_commit", "source"} <= cols
+    if has_ext:
+        rows = conn.execute(
+            "SELECT stage, version, artifact_sha256, recipe_hash, code_commit, source FROM provenance"
+        ).fetchall()
+    else:
+        rows = [(r[0], r[1], "", "", "", None) for r in conn.execute("SELECT stage, version FROM provenance").fetchall()]
+    stamps: dict[str, ProvenanceStamp] = {}
+    for stage, version, sha, rhash, commit, source in rows:
+        if stage in STAGES and version:
+            stamps[stage] = ProvenanceStamp(
+                stage=stage,
+                version=version,
+                artifact_sha256=sha or "",
+                recipe_hash=rhash or "",
+                code_commit=commit or "",
+                source=source,
+            )
+    return stamps
+
+
+def _sql_str(value: str | None) -> str:
+    if value is None:
+        return "NULL"
+    return "'" + value.replace("'", "''") + "'"
+
+
+def stamp_upsert_sql(stamp: ProvenanceStamp, *, started_at: int | None = None) -> list[str]:
+    """Idempotent D1/SQLite statements that register ``model_versions`` and ``pipeline_runs`` for ``stamp``."""
+    at = _now_ms() if started_at is None else started_at
+    return [
+        (
+            "INSERT OR IGNORE INTO model_versions(stage,version,artifact_sha256,created_at) "
+            f"VALUES({_sql_str(stamp.stage)},{_sql_str(stamp.version)},{_sql_str(stamp.artifact_sha256)},{at});"
+        ),
+        (
+            "INSERT OR IGNORE INTO pipeline_runs(model_version,recipe_hash,code_commit,source,started_at) "
+            f"SELECT id,{_sql_str(stamp.recipe_hash)},{_sql_str(stamp.code_commit)},{_sql_str(stamp.source)},{at} "
+            f"FROM model_versions WHERE stage={_sql_str(stamp.stage)} "
+            f"AND version={_sql_str(stamp.version)} AND artifact_sha256={_sql_str(stamp.artifact_sha256)};"
+        ),
+    ]
+
+
+def run_id_subquery(stamp: ProvenanceStamp) -> str:
+    """Scalar SQL subquery resolving ``stamp`` to its local/remote ``pipeline_runs.id``."""
+    return (
+        "(SELECT r.id FROM pipeline_runs r JOIN model_versions m ON m.id=r.model_version "
+        f"WHERE m.stage={_sql_str(stamp.stage)} AND m.version={_sql_str(stamp.version)} "
+        f"AND m.artifact_sha256={_sql_str(stamp.artifact_sha256)} "
+        f"AND r.recipe_hash={_sql_str(stamp.recipe_hash)} "
+        f"AND r.code_commit={_sql_str(stamp.code_commit)})"
+    )
