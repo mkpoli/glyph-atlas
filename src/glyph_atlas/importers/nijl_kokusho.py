@@ -35,6 +35,17 @@ SOURCE_FILE = SOURCES / f"{SOURCE}.yaml"
 PREFIX = "nijl-kokusho"
 METHOD = "ndlkotenocr-v3"
 _BID_REPO = re.compile(r"^(?P<bid>\d+)_text$")
+_CATALOG_CARD_URI = re.compile(r"[-_]00000\.(?:tif|tiff|jp2|jpg|jpeg|png)(?:/|$)", re.IGNORECASE)
+_CATALOG_CARD_DIMENSIONS = frozenset({(3307, 4677), (2480, 3508), (1654, 2339)})
+
+
+def is_catalog_card(image_url: str, width: int, height: int) -> bool:
+    """Return True for NIJL's modern A4 library catalog card prepended to Kokusho IIIF items."""
+    if (width, height) in _CATALOG_CARD_DIMENSIONS:
+        return True
+    if width > 0 and height > 0 and width < height and _CATALOG_CARD_URI.search(image_url):
+        return True
+    return False
 
 
 def source_file() -> dict[str, Any]:
@@ -207,19 +218,24 @@ def import_book(
     json_dir = repo_dir / "kotenocr3bid" / bid / "json"
     pages: list[Page] = []
     lines: list[Line] = []
-    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0)
+    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0, catalog_cards_skipped=0)
 
     if not json_dir.is_dir():
         return doc, pages, lines, counts
 
-    for seq, json_path in enumerate(sorted(json_dir.glob("*.json"))):
+    for json_path in sorted(json_dir.glob("*.json")):
         payload = json.loads(json_path.read_text(encoding="utf-8"))
         imginfo = payload.get("imginfo") or {}
         img_name = str(imginfo.get("img_name") or f"{json_path.stem}.jpg")
         width = int(imginfo.get("img_width") or 0)
         height = int(imginfo.get("img_height") or 0)
-        image_url = corresp.get(img_name)
-        if not image_url:
+        corresp_url = corresp.get(img_name)
+        if is_catalog_card(corresp_url or "", width, height):
+            counts["catalog_cards_skipped"] += 1
+            continue
+        if corresp_url:
+            image_url = corresp_url
+        else:
             counts["missing_corresp"] += 1
             image_url = f"file:{bid}/{img_name}"
 
@@ -228,7 +244,7 @@ def import_book(
             Page(
                 id=page_id,
                 document_id=doc_id,
-                seq=seq,
+                seq=len(pages),
                 image=image_url,
                 width=width if width > 0 else 1,
                 height=height if height > 0 else 1,
@@ -295,7 +311,7 @@ def import_all(
     documents: list[Document] = []
     pages: list[Page] = []
     lines: list[Line] = []
-    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0)
+    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0, catalog_cards_skipped=0)
 
     for bid in selected:
         repo_dir = ensure_repo(bid, cache, offline=offline, raw=raw)
