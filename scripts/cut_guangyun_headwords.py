@@ -22,8 +22,7 @@ copy marked `anchored`, only in a column where a headword was read), and its hal
 out: at least `CONFIRM` of its headwords judged, and `AGREED` of those read. Detected boxes that
 fail any of these checks are kept unlabelled with the candidate character and reason recorded in
 metadata rather than dropped (keep every cut / 寧濫毋缺). Labelled cuts take the character as
-printed from the table, with the editors' correction kept beside it, and an IDS for a headword
-Unicode lacks.
+printed from the table, retaining the editors' corrections and any IDS used for the printed form.
 
 An opening whose leaves the readers do not bear out is tried as the leaves next to them, as far
 as the copy's `search` reaches, and read as those the readers read most of; the openings after it
@@ -103,7 +102,7 @@ def readers(classifier: Classifier, second: Recognizer):
         def reads(char: str, box: Box) -> bool | None:
             key = (box.x, box.y, box.w, box.h)
             if key not in top or len(char) != 1:
-                return None  # a box too small to judge, or a headword Unicode lacks
+                return None  # a box too small to judge, or a multi-character label
             glyph = Glyph(char)
             if agrees(glyph, top[key][:1], codes):
                 return True
