@@ -104,16 +104,16 @@ def test_sql_groups_apply_and_prune_old_runs() -> None:
     migration = (ROOT / "apps" / "cloudflare" / "migrations-atlas" / "0053_style_queue.sql").read_text(encoding="utf-8")
     db.executescript(migration)
 
-    # Seed an old run
+    # Seed an old run (column order: run, rank, crop, cut, revision, input_style, reason, predicted, predicted_alt, confidence, margin)
     db.execute("INSERT INTO style_runs VALUES('style-old', 'b1', 'm0', 'ready', 1)")
-    db.execute("INSERT INTO style_queue VALUES('style-old', 999, 0, 0, 2, 1, 'unassessed', 'regular', 'ming', 0.6, 0.2)")
+    db.execute("INSERT INTO style_queue VALUES('style-old', 1, 999, 0, 0, 2, 'unassessed', 'regular', 'ming', 0.6, 0.2)")
 
     rows = [
         {"crop": 100, "cut": 0, "revision": 1, "input_style": 4, "rank": 1, "reason": "disagree", "predicted": "cursive", "predicted_alt": "running", "confidence": 0.91, "margin": 0.82},
         {"crop": 200, "cut": 2, "revision": 0, "input_style": 2, "rank": 2, "reason": "unassessed", "predicted": "ming", "predicted_alt": "regular", "confidence": 0.55, "margin": 0.10},
     ]
-    groups, est_writes = style_queue.build_sql_groups("style-new", "b1", "v3/styles/b1/style-new/manifest.json", 123456, rows)
-    assert est_writes == 2 * 2 + 3
+    groups, new_rows = style_queue.build_sql_groups("style-new", "b1", "v3/styles/b1/style-new/manifest.json", 123456, rows)
+    assert new_rows == 2
     for g in groups:
         db.executescript("\n".join(g))
 
@@ -123,3 +123,10 @@ def test_sql_groups_apply_and_prune_old_runs() -> None:
         (100, 1, "cursive"),
         (200, 2, "ming"),
     ]
+    # Confirm zero secondary indexes on style_queue
+    assert db.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='style_queue' AND sql IS NOT NULL").fetchall() == []
+    # Confirm run digest changes when cut/revision/confidence changes (prevents stale SQL reuse)
+    d1 = style_queue.compute_run_digest("b1", ["v0.7"], rows, {}, max_queue=20000, max_per_book=100, max_confidence=0.85)
+    rows_changed = [{**rows[0], "revision": 2}, rows[1]]
+    d2 = style_queue.compute_run_digest("b1", ["v0.7"], rows_changed, {}, max_queue=20000, max_per_book=100, max_confidence=0.85)
+    assert d1 != d2

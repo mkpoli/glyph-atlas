@@ -42,9 +42,9 @@ function setup() {
     UPDATE crops SET style=7 WHERE id=${ids[4]};`);
 
   const insertQueue = db.prepare(`INSERT INTO style_queue
-    (run,crop,cut,revision,input_style,rank,reason,predicted,predicted_alt,confidence,margin)
-    VALUES('style-run-1',?,0,0,2,?,'unassessed','regular','ming',0.62,0.24)`);
-  for (const [idx, id] of ids.entries()) insertQueue.run(id, idx + 1);
+    (run,rank,crop,cut,revision,input_style,reason,predicted,predicted_alt,confidence,margin)
+    VALUES('style-run-1',?,?,0,0,2,'unassessed','regular','ming',0.62,0.24)`);
+  for (const [idx, id] of ids.entries()) insertQueue.run(idx + 1, id);
 
   const objects = new Map<string, Uint8Array>([
     ['v3/pub/p/facets.json.gz', gzipSync(JSON.stringify({ pub: 'p', cells: [], chars: {} }))],
@@ -59,7 +59,7 @@ function setup() {
 }
 
 describe('style active-learning queue', () => {
-  it('uses style_queue_rank without temp B-trees or table scans, and fails when the index is dropped', () => {
+  it('uses the single clustered PRIMARY KEY(run, rank, crop) with zero secondary indexes and no temp B-tree', () => {
     const { db } = setup();
     const explain = (sql: string, params: unknown[]) => {
       const stmt = db.prepare(`EXPLAIN QUERY PLAN ${sql}`);
@@ -70,21 +70,23 @@ describe('style active-learning queue', () => {
       }
     };
 
+    // Confirm zero secondary indexes on style_queue.
+    const secondary = db.query("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='style_queue' AND sql IS NOT NULL").all();
+    expect(secondary).toEqual([]);
+
     const firstPlan = explain(styleQueuePageQuery(false), ['style-run-1', 48]);
-    expect(firstPlan).toContain('USING INDEX style_queue_rank');
+    expect(firstPlan).toContain('USING PRIMARY KEY');
     expect(firstPlan).not.toContain('TEMP B-TREE');
     expect(firstPlan).not.toMatch(/SCAN style_queue(?! USING)/);
 
     const nextPlan = explain(styleQueuePageQuery(true), ['style-run-1', 10, 12345, 48]);
-    expect(nextPlan).toContain('USING INDEX style_queue_rank');
+    expect(nextPlan).toContain('USING PRIMARY KEY');
     expect(nextPlan).not.toContain('TEMP B-TREE');
     expect(nextPlan).not.toMatch(/SCAN style_queue(?! USING)/);
 
-    // Proof that the cost test detects a missing index.
-    db.exec('DROP INDEX style_queue_rank');
-    const unindexedSql = styleQueuePageQuery(false).replace(' INDEXED BY style_queue_rank', '');
-    const degradedPlan = explain(unindexedSql, ['style-run-1', 48]);
-    expect(degradedPlan).toContain('TEMP B-TREE');
+    // Proof that ordering by a non-PK order without an index triggers TEMP B-TREE.
+    const unsortedPlan = explain(styleQueuePageQuery(false).replace('ORDER BY q.rank, q.crop', 'ORDER BY q.crop, q.rank'), ['style-run-1', 48]);
+    expect(unsortedPlan).toContain('TEMP B-TREE');
   });
 
   it('serves live-valid candidates in rank order, skips stale rows, and advances the cursor', async () => {
@@ -112,19 +114,18 @@ describe('style active-learning queue', () => {
     await expect(styleQueueListing(env, ctx, new URL('https://x/atlas/style-queue?cursor=bad'))).rejects.toThrow('Invalid cursor.');
   });
 
-  it('removes accepted crops from style_queue atomically when /atlas/styles carries queue_run', async () => {
-    const { db, env, ids } = setup();
+  it('suppresses accepted crops automatically after /atlas/styles increments revision (zero extra queue delete writes)', async () => {
+    const { env, ids } = setup();
     const res = await setStyles(env, {
       id: '11111111-1111-4111-8111-111111111111',
       style: 'regular',
-      queue_run: 'style-run-1',
       crops: [{ id: publicId(ids[0]), revision: 0 }],
     }, 'reviewer-1');
     expect(res.crops).toHaveLength(1);
     expect(res.refused).toHaveLength(0);
 
-    const remaining = db.query('SELECT crop FROM style_queue WHERE run=? ORDER BY rank').all('style-run-1') as { crop: number }[];
-    expect(remaining.map(r => r.crop)).not.toContain(ids[0]);
-    expect(remaining.map(r => r.crop)).toContain(ids[1]);
+    const nextView = await styleQueueListing(env, ctx, new URL('https://x/atlas/style-queue?limit=2'));
+    expect(nextView.items.map((item: any) => item.id)).toEqual([publicId(ids[1]), publicId(ids[5])]);
+    expect(nextView.skipped_stale).toBe(4);
   });
 });

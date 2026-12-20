@@ -66,19 +66,16 @@ export async function styleQueue({ limit = STYLE_BATCH, cursor = null, run = nul
 
 /**
  * Give `crops` the style, or with 'unassessed' the one each inherits, a batch at a time. A crop with no
- * revision is styled as it stands. When `queueRun` is given, accepted crops are removed from that active
- * style queue run in the same transaction. Answers `{ styled, refused, kept }`.
+ * revision is styled as it stands. Answers `{ styled, refused, kept }`.
  */
-export async function styleCrops(crops, style, { queueRun = null } = {}) {
+export async function styleCrops(crops, style) {
   const styled = [], refused = [], kept = []
   for (let from = 0; from < crops.length; from += STYLE_BATCH) {
     const part = crops.slice(from, from + STYLE_BATCH), key = batchKey(part, style)
     let result
     try {
-      const payload = { id: batchId(key), style,
-        crops: part.map(crop => crop.revision == null ? { id: crop.id } : { id: crop.id, revision: crop.revision }) }
-      if (queueRun) payload.queue_run = queueRun
-      result = await request('/atlas/styles', payload)
+      result = await request('/atlas/styles', { id: batchId(key), style,
+        crops: part.map(crop => crop.revision == null ? { id: crop.id } : { id: crop.id, revision: crop.revision }) })
     } catch (error) {
       if (error?.kept) { kept.push(...part); continue }
       // A refusal saved nothing; a server error may have saved some crops, which a retry with the same id answers.

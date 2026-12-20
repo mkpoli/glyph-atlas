@@ -288,6 +288,67 @@ def write_r2_evidence(
     return manifest_path, total_bytes
 
 
+def compute_run_digest(
+    build: str,
+    models: list[str],
+    queue_rows: list[dict],
+    r2_pages: dict[int, dict[int, dict]],
+    *,
+    max_queue: int,
+    max_per_book: int,
+    max_confidence: float | None,
+) -> str:
+    """Hash the complete canonical snapshot (config, models, R2 evidence, and full queue rows)
+    so distinct cuts/revisions/probabilities never collide on the same run ID."""
+    h = hashlib.sha256()
+    h.update(compact({
+        "build": build,
+        "models": sorted(set(models)),
+        "max_queue": max_queue,
+        "max_per_book": max_per_book,
+        "max_confidence": max_confidence,
+        "queue": [
+            (
+                r["rank"], r["crop"], r["cut"], r["revision"], r["input_style"],
+                r["reason"], r["predicted"], r["predicted_alt"], r["confidence"], r["margin"],
+            )
+            for r in queue_rows
+        ],
+    }).encode("utf-8"))
+    for page in sorted(r2_pages):
+        h.update(f"\n{page}:".encode("utf-8"))
+        h.update(compact({str(s): r2_pages[page][s] for s in sorted(r2_pages[page])}).encode("utf-8"))
+    return h.hexdigest()[:12]
+
+
+def measure_local_queue_bytes(queue_rows: list[dict]) -> int:
+    """Measure exact SQLite allocated bytes for `style_queue` (single WITHOUT ROWID B-tree)."""
+    mem = sqlite3.connect(":memory:")
+    mem.execute(
+        """CREATE TABLE style_queue(
+          run TEXT NOT NULL, rank INTEGER NOT NULL, crop INTEGER NOT NULL,
+          cut INTEGER NOT NULL, revision INTEGER NOT NULL, input_style INTEGER,
+          reason TEXT NOT NULL, predicted TEXT, predicted_alt TEXT,
+          confidence REAL, margin REAL,
+          PRIMARY KEY(run, rank, crop)
+        ) WITHOUT ROWID"""
+    )
+    mem.executemany(
+        "INSERT INTO style_queue VALUES('style-measure',?,?,?,?,?,?,?,?,?,?)",
+        [
+            (
+                r["rank"], r["crop"], r["cut"], r["revision"], r["input_style"],
+                r["reason"], r["predicted"], r["predicted_alt"], r["confidence"], r["margin"],
+            )
+            for r in queue_rows
+        ],
+    )
+    page_count = mem.execute("PRAGMA page_count").fetchone()[0]
+    page_size = mem.execute("PRAGMA page_size").fetchone()[0]
+    mem.close()
+    return int(page_count * page_size)
+
+
 def build_sql_groups(
     run_id: str,
     build: str,
@@ -299,9 +360,16 @@ def build_sql_groups(
 ) -> tuple[list[list[str]], int]:
     """Build SQL statement groups for staging, populating, activating, and optionally pruning old runs.
 
-    Returns `(groups, estimated_row_writes)` where each `style_queue` insert/delete counts as 2 B-tree
-    writes (PRIMARY KEY + `style_queue_rank`).
+    With `PRIMARY KEY(run, rank, crop) WITHOUT ROWID` and zero secondary indexes, each `style_queue`
+    insert or delete is 1 B-tree write. Validates crop uniqueness offline before emitting SQL.
+    Returns `(groups, new_candidate_writes)`.
     """
+    seen_crops: set[int] = set()
+    for r in queue_rows:
+        if r["crop"] in seen_crops:
+            raise ValueError(f"duplicate crop {r['crop']} in style_queue batch")
+        seen_crops.add(r["crop"])
+
     groups: list[list[str]] = []
     # 1. Stage run header
     groups.append([
@@ -314,9 +382,9 @@ def build_sql_groups(
     # 2. Insert sparse queue rows in bounded groups (respecting 90 KB statement limit via load_history.built)
     row_stmts = [
         (
-            "INSERT INTO style_queue(run, crop, cut, revision, input_style, rank, reason, predicted, predicted_alt, confidence, margin) "
-            f"VALUES ({lit(run_id)}, {lit(r['crop'])}, {lit(r['cut'])}, {lit(r['revision'])}, "
-            f"{lit(r['input_style'])}, {lit(r['rank'])}, {lit(r['reason'])}, {lit(r['predicted'])}, "
+            "INSERT INTO style_queue(run, rank, crop, cut, revision, input_style, reason, predicted, predicted_alt, confidence, margin) "
+            f"VALUES ({lit(run_id)}, {lit(r['rank'])}, {lit(r['crop'])}, {lit(r['cut'])}, {lit(r['revision'])}, "
+            f"{lit(r['input_style'])}, {lit(r['reason'])}, {lit(r['predicted'])}, "
             f"{lit(r['predicted_alt'])}, {lit(r['confidence'])}, {lit(r['margin'])});"
         )
         for r in queue_rows
@@ -337,9 +405,7 @@ def build_sql_groups(
         finalize.append(f"DELETE FROM style_runs WHERE id <> {lit(run_id)};")
     groups.append(finalize)
 
-    # 2 B-tree entries per style_queue row (PK + style_queue_rank) + 3 metadata writes
-    estimated_writes = len(queue_rows) * 2 + 3
-    return groups, estimated_writes
+    return groups, len(queue_rows)
 
 
 def format_report(
@@ -347,22 +413,27 @@ def format_report(
     build: str,
     stats: dict[str, int],
     r2_bytes: int,
-    d1_writes: int,
+    d1_queue_bytes: int,
+    new_rows: int,
     old_queue_rows: int,
+    old_run_rows: int,
     parts_count: int | None,
 ) -> str:
-    total_writes = d1_writes + old_queue_rows * 2
+    # Single WITHOUT ROWID B-tree on style_queue: N new + M deleted + 2*R deleted run headers
+    # + 4 run/site metadata writes + 2*P import stamps (estimated under D1's index-aware accounting).
+    p = parts_count if isinstance(parts_count, int) else 1
+    total_writes = new_rows + old_queue_rows + 2 * old_run_rows + 4 + 2 * p
     pct_monthly = (total_writes / D1_MONTHLY_INCLUDED_WRITES) * 100
     lines = [
         f"style-queue run: {run_id} (build {build})",
         f"predictions read: {stats.get('predictions_read', 0):,}",
         f"resolved to R2 evidence: {stats.get('resolved_to_r2', 0):,} crops across {stats.get('r2_pages', 0):,} page objects ({r2_bytes / 1024:.1f} KiB gzipped)",
-        f"queued for D1 style_queue: {stats.get('queued_for_d1', 0):,} sparse candidates",
+        f"queued for D1 style_queue: {stats.get('queued_for_d1', 0):,} sparse candidates (measured local SQLite table: {d1_queue_bytes / 1024:.1f} KiB, 1 B-tree, 0 secondary indexes)",
         f"dropped high-confidence agreeing: {stats.get('dropped_high_confidence_agree', 0):,}",
         f"capped by --max-per-book: {stats.get('capped_by_per_book', 0):,}",
         f"capped by --max-queue: {stats.get('capped_by_max_queue', 0):,}",
         f"missing from mirror/crops: {stats.get('missing_from_mirror', 0) + stats.get('missing_from_crops', 0):,}",
-        f"estimated D1 row writes: ~{total_writes:,} ({pct_monthly:.4f}% of 50M monthly included writes; prune={old_queue_rows:,} old rows)",
+        f"estimated D1 row writes: ~{total_writes:,} (N={new_rows:,} + M={old_queue_rows:,} + 2*R={2 * old_run_rows:,} + 4 + 2*P={2 * p}; {pct_monthly:.4f}% of 50M monthly included writes)",
         f"SQL parts: {parts_count if parts_count is not None else 'existing'}",
     ]
     return "\n".join(lines) + "\n"
@@ -380,11 +451,14 @@ def main() -> None:
     parser.add_argument("--max-confidence", type=float, default=0.85, help="drop agreeing crops above this confidence (default: 0.85)")
     parser.add_argument("--run-id", type=str, default=None, help="explicit run id (default: content-hashed style-<digest>)")
     parser.add_argument("--no-prune", action="store_true", help="keep previous runs in D1 style_queue instead of pruning them")
-    parser.add_argument("--send", action="store_true", help="apply SQL parts to glyph-atlas-v3 (R2 upload stays separate via rclone/wrangler)")
+    parser.add_argument("--r2-uploaded", action="store_true", help="confirm R2 evidence objects and manifest are uploaded before --send activates D1")
+    parser.add_argument("--send", action="store_true", help="apply SQL parts to glyph-atlas-v3 (requires --r2-uploaded)")
     args = parser.parse_args()
 
     if args.max_queue < 0:
         parser.error("--max-queue must be non-negative")
+    if args.send and not args.r2_uploaded:
+        parser.error("--send requires --r2-uploaded after uploading the R2 evidence directory and manifest")
 
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -425,19 +499,41 @@ def main() -> None:
     )
 
     models = [str(p.get("model") or "") for p in predictions if p.get("model")]
-    digest = hashlib.sha256(
-        compact({"build": build, "queue": [(r["crop"], r["rank"], r["predicted"]) for r in queue_rows]}).encode()
-    ).hexdigest()[:12]
+    digest = compute_run_digest(
+        build,
+        models,
+        queue_rows,
+        r2_pages,
+        max_queue=args.max_queue,
+        max_per_book=args.max_per_book,
+        max_confidence=args.max_confidence,
+    )
     run_id = args.run_id or f"style-{digest}"
     manifest_key = f"v3/styles/{build}/{run_id}/manifest.json"
-    _, r2_bytes = write_r2_evidence(EVIDENCE_OUT, build, run_id, r2_pages, models=models, stats=stats)
+
+    # Refuse conflicting reuse of an explicit run_id against a different snapshot.
+    existing_manifest = EVIDENCE_OUT / build / run_id / "manifest.json"
+    if existing_manifest.exists():
+        prev = json.loads(existing_manifest.read_text(encoding="utf-8"))
+        if prev.get("digest") and prev["digest"] != digest:
+            sys.exit(f"run {run_id} already exists with different snapshot digest {prev['digest']} != {digest}; choose a new --run-id")
+
+    manifest_path, r2_bytes = write_r2_evidence(EVIDENCE_OUT, build, run_id, r2_pages, models=models, stats=stats)
+    manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest_obj["digest"] = digest
+    manifest_path.write_text(json.dumps(manifest_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     old_rows = (
         atlas.execute("SELECT count(*) FROM style_queue WHERE run <> ?", (run_id,)).fetchone()[0]
         if has_table(atlas, "style_queue") and not args.no_prune
         else 0
     )
-    groups, d1_writes = build_sql_groups(
+    old_runs = (
+        atlas.execute("SELECT count(*) FROM style_runs WHERE id <> ?", (run_id,)).fetchone()[0]
+        if has_table(atlas, "style_runs") and not args.no_prune
+        else 0
+    )
+    groups, new_rows = build_sql_groups(
         run_id,
         build,
         manifest_key,
@@ -447,7 +543,8 @@ def main() -> None:
     )
     run_dir = RUNS / run_id
     parts_count = built(run_dir, "rows", groups)
-    report = format_report(run_id, build, stats, r2_bytes, d1_writes, old_rows, parts_count)
+    d1_queue_bytes = measure_local_queue_bytes(queue_rows)
+    report = format_report(run_id, build, stats, r2_bytes, d1_queue_bytes, new_rows, old_rows, old_runs, parts_count)
     (OUT / "style-queue-report.txt").write_text(report, encoding="utf-8")
     print(report, end="", flush=True)
 

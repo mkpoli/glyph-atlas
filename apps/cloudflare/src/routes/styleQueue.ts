@@ -1,7 +1,8 @@
-// Active-learning style review queue (`GET /atlas/style-queue`). Reads a bounded slice of the
-// sparse D1 `style_queue` table in offline-computed rank order via `style_queue_rank`, validates
-// each candidate against live `crops` (`cut`, `revision`, `style`), and returns serialized crop
-// cards with model prediction metadata. Full probability vectors stay in R2.
+// Active-learning style review queue (`GET /atlas/style-queue`). Reads a bounded, adaptive slice
+// of the single-B-tree `style_queue` table in offline-computed rank order via its clustered
+// `PRIMARY KEY(run, rank, crop) WITHOUT ROWID`, validates each candidate against live `crops`
+// (`cut`, `revision`, `style`), and returns serialized crop cards with model prediction metadata.
+// Full probability vectors stay in R2.
 import { publicId } from '../atlas3';
 import { listingItems } from '../atlas3Listing';
 import { Problem } from '../busy';
@@ -51,25 +52,25 @@ export function parseStyleQueueCursor(raw: string | null): { rank: number; crop:
 
 export const formatStyleQueueCursor = (rank: number, crop: number) => `${rank}:${crop}`;
 
-/** Keyset scan over `style_queue` using `style_queue_rank(run, rank, crop)` with PK joins to `crops`/`reviews`. */
+/** Keyset scan directly over `style_queue`'s clustered `PRIMARY KEY(run, rank, crop) WITHOUT ROWID`. */
 export const styleQueuePageQuery = (after: boolean) => `SELECT
   q.crop, q.cut, q.revision, q.input_style, q.rank, q.reason, q.predicted, q.predicted_alt, q.confidence, q.margin,
   c.cut AS live_cut, c.revision AS live_revision, c.style AS live_style, (r.x IS NOT NULL) AS has_review_box
-  FROM style_queue q INDEXED BY style_queue_rank
+  FROM style_queue q
   LEFT JOIN crops c ON c.id = q.crop
   LEFT JOIN reviews r ON r.crop = q.crop
   WHERE q.run = ?1${after ? ' AND (q.rank > ?2 OR (q.rank = ?2 AND q.crop > ?3))' : ''}
   ORDER BY q.rank, q.crop
   LIMIT ${after ? '?4' : '?2'}`;
 
-/** Serve one page of active-learning style review candidates. */
+/** Serve one page of active-learning style review candidates with adaptive read windowing. */
 export async function styleQueueListing(env: Env, ctx: ExecutionContext, url: URL): Promise<Json> {
   const q = url.searchParams;
   for (const key of q.keys()) {
     if (!ALLOWED_PARAMS.has(key)) throw new Problem(422, `Unsupported filter: ${key}.`);
   }
   const limit = integer(q, 'limit', STYLE_QUEUE_LIMIT_DEFAULT, STYLE_QUEUE_LIMIT_MAX);
-  const cursor = parseStyleQueueCursor(q.get('cursor'));
+  let cursor = parseStyleQueueCursor(q.get('cursor'));
   const requestedRun = q.get('run')?.trim() || null;
 
   const activeRunId = requestedRun
@@ -90,37 +91,52 @@ export async function styleQueueListing(env: Env, ctx: ExecutionContext, url: UR
     return { run: runRow.id, build: runRow.build, manifest: runRow.manifest, stale_build: true, items: [], next: null, has_more: false, examined: 0, skipped_stale: 0 };
   }
 
-  const scanLimit = Math.min(STYLE_QUEUE_SCAN_MAX, Math.max(limit * 4, limit + 1));
-  const stmt = cursor
-    ? env.ATLAS.prepare(styleQueuePageQuery(true)).bind(runRow.id, cursor.rank, cursor.crop, scanLimit + 1)
-    : env.ATLAS.prepare(styleQueuePageQuery(false)).bind(runRow.id, scanLimit + 1);
-  const fetched = (await stmt.all<QueueCandidate>()).results;
-  const moreInScan = fetched.length > scanLimit;
-  const window = fetched.slice(0, scanLimit);
-
+  // Adaptive scan: start small (limit + small headroom) to avoid over-reading on fresh queues,
+  // expanding only if stale rows leave the page short, strictly bounded by STYLE_QUEUE_SCAN_MAX.
   const valid: QueueCandidate[] = [];
   let examined = 0;
   let skippedStale = 0;
   let lastExamined: QueueCandidate | null = null;
-  let stoppedEarly = false;
+  let hasMore = false;
 
-  for (const row of window) {
-    examined++;
-    lastExamined = row;
-    const effectiveCut = row.live_cut === null ? null : row.live_cut + (row.has_review_box ? 1 : 0);
-    const liveValid = row.live_cut !== null
-      && effectiveCut === row.cut
-      && row.live_revision === row.revision
-      && row.live_style === row.input_style;
-    if (!liveValid) {
-      skippedStale++;
-      continue;
-    }
-    valid.push(row);
-    if (valid.length >= limit) {
-      stoppedEarly = examined < window.length;
+  while (valid.length < limit && examined < STYLE_QUEUE_SCAN_MAX) {
+    const remainingBudget = STYLE_QUEUE_SCAN_MAX - examined;
+    const needed = limit - valid.length;
+    const batchSize = Math.min(remainingBudget, needed + Math.min(16, needed));
+    const stmt = cursor
+      ? env.ATLAS.prepare(styleQueuePageQuery(true)).bind(runRow.id, cursor.rank, cursor.crop, batchSize + 1)
+      : env.ATLAS.prepare(styleQueuePageQuery(false)).bind(runRow.id, batchSize + 1);
+    const fetched = (await stmt.all<QueueCandidate>()).results;
+    const moreInBatch = fetched.length > batchSize;
+    const window = fetched.slice(0, batchSize);
+    if (!window.length) {
+      hasMore = false;
       break;
     }
+
+    let stoppedEarly = false;
+    for (let i = 0; i < window.length; i++) {
+      const row = window[i];
+      examined++;
+      lastExamined = row;
+      cursor = { rank: row.rank, crop: row.crop };
+      const effectiveCut = row.live_cut === null ? null : row.live_cut + (row.has_review_box ? 1 : 0);
+      const liveValid = row.live_cut !== null
+        && effectiveCut === row.cut
+        && row.live_revision === row.revision
+        && row.live_style === row.input_style;
+      if (!liveValid) {
+        skippedStale++;
+        continue;
+      }
+      valid.push(row);
+      if (valid.length >= limit) {
+        stoppedEarly = i + 1 < window.length;
+        break;
+      }
+    }
+    hasMore = stoppedEarly || moreInBatch;
+    if (!moreInBatch) break;
   }
 
   const ids = valid.map(row => row.crop);
@@ -144,7 +160,6 @@ export async function styleQueueListing(env: Env, ctx: ExecutionContext, url: UR
     };
   });
 
-  const hasMore = stoppedEarly || moreInScan;
   const next = hasMore && lastExamined ? formatStyleQueueCursor(lastExamined.rank, lastExamined.crop) : null;
   return {
     run: runRow.id,
