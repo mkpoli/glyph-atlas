@@ -76,8 +76,11 @@ them maps is drawn as its character.
 
 Atlas Sans also draws IVD sequences in another region's shape from the regional index
 (`scripts/build_ivd_font_index.py`): Noto Sans CJK SC, TC, HK and KR supply the Chinese and Korean
-forms. 丈 E0101 and E0103 use a custom Noto Sans cut: Noto Sans CJK JP's outline with the left-top
-returning hook cut from Noto Serif CJK KR 2.002's Korean 丈, the only Noto design with that hook. Dotum
+forms. 丈 E0101 and E0103 use an editorial Noto Sans CJK JP cut with a returning stroke head,
+referenced structurally from Dotum's Korean 丈 (Version 2.21, The Gulim and Dotum Project Authors;
+[Google Fonts](https://github.com/google/fonts/tree/main/ofl/dotum)). Its continuous Sans contour
+uses a 73-unit entry cap and a 65-unit diagonal terminal, with tangent-matched Bézier joins into
+the original lower sweep; the 1000-unit advance, sidebearing and ink bounds are preserved. Dotum
 supplies the other Korean forms where Noto Sans CJK KR only repeats the Japanese glyph. An alias
 that still looks like the plain character is left to the Serif figure.
 
@@ -115,8 +118,6 @@ An upload writes 179 R2 objects.
 
 - Noto Sans CJK JP (© 2014-2021 Adobe) and Noto Serif CJK JP (© 2017-2024 Adobe): SIL Open Font
   License 1.1, with the Reserved Font Name `Source`, which neither family name uses.
-- Noto Serif CJK KR 2.002 (© 2017-2023 Adobe): SIL Open Font License 1.1, with the Reserved Font
-  Name `Source`, which the family name does not use; it supplies 丈's hook in the regional index.
 - Plangothic P1 and P2: Copyright (c) 2024 Fitzgerald P. Köeingsegg, SIL Open Font License 1.1, no
   Reserved Font Name declared.
 - Jigmo, Jigmo2 and Jigmo3: Koichi Kamichi, from the GlyphWiki contributors' glyphs, CC0 1.0.
