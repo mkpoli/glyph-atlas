@@ -13873,8 +13873,10 @@ class Bot:
                 handled_direct = self._direct_write_handled()
                 if act is not None and partner and (act.pr or (act.issue and not handled_direct)):
                     self._to_desk(room_id, event_id, body, sender, draft=act.pr)
-                elif act is not None and act.feedback and not handled_direct:
-                    self._notice(room_id, event_id, body, after_chat=bool(act.say))
+                elif act is not None and not handled_direct and self._should_notice(
+                    room_id, body, act, allow_followup=partner
+                ):
+                    self._notice(room_id, event_id, body, direct=partner, after_chat=bool(act.say))
             except ModelError as error:
                 log.info("not followed in %s: %s", room_id, error)
                 if partner and not turned:
@@ -14020,10 +14022,13 @@ class Bot:
         self.store.finish_deferred(event_ids, "caught-up")
         log.info("caught up on %s missed calls in %s", len(rows), room_id)
         handled_direct = self._direct_write_handled()
+        catchup_prompt = str(newest["body"])[:MAX_PROMPT]
         if act is not None and (act.pr or (act.issue and not handled_direct)):
-            self._to_desk(room_id, event_id, str(newest["body"])[:MAX_PROMPT], sender, draft=act.pr)
-        elif act is not None and act.feedback and not handled_direct:
-            self._notice(room_id, event_id, str(newest["body"])[:MAX_PROMPT])
+            self._to_desk(room_id, event_id, catchup_prompt, sender, draft=act.pr)
+        elif act is not None and not handled_direct and self._should_notice(
+            room_id, catchup_prompt, act, allow_followup=True
+        ):
+            self._notice(room_id, event_id, catchup_prompt, direct=True, after_chat=bool(act.say))
 
     def _left_out(self) -> set[str]:
         """The senders memory skips: the bridges and bots, and whoever asked to be forgotten."""
@@ -14400,6 +14405,20 @@ class Bot:
             )
         )
 
+    def _should_notice(self, room_id: str, prompt: str, act: Act, *, allow_followup: bool = False) -> bool:
+        """Whether a completed turn should hand feedback to the issue desk."""
+        if act.feedback:
+            return True
+        if act.say and PROMISED_NOTE_RE.search(" ".join(act.say)):
+            return True
+        if allow_followup and _REF_ID_RE.search(prompt):
+            return True
+        return bool(
+            allow_followup
+            and FOLLOWUP_ISSUE_RE.search(prompt)
+            and self.store.recent_room_issue(room_id, now_ms() - 3_600_000) is not None
+        )
+
     def chat(self, room_id: str, event_id: str, call: Call, sender: str = "") -> None:
         """Answer a call as 大肥魚, and hand the discussion to the issue desk when that was the ask,
         within the desk's own limits."""
@@ -14408,19 +14427,13 @@ class Bot:
         handled_direct = self._direct_write_handled()
         if act is not None and (act.pr or (act.issue and not handled_direct)):
             self._to_desk(room_id, event_id, call.prompt, sender, draft=act.pr)
-        elif act is not None and not handled_direct and (
-            act.feedback
-            or bool(_REF_ID_RE.search(call.prompt))
-            or (act.say and PROMISED_NOTE_RE.search(" ".join(act.say)))
-            or (
-                bool(FOLLOWUP_ISSUE_RE.search(call.prompt))
-                and self.store.recent_room_issue(room_id, now_ms() - 3_600_000) is not None
-            )
+        elif act is not None and not handled_direct and self._should_notice(
+            room_id, call.prompt, act, allow_followup=True
         ):
             self._notice(room_id, event_id, call.prompt, direct=True)
 
     def _notice(self, room_id: str, event_id: str, prompt: str, *, direct: bool = False,
-                after_chat: bool = False) -> None:
+                after_chat: bool | None = None) -> None:
         """Hand feedback to the issue desk: silent unless an issue is opened, commented, or closed.
         Direct calls to the bot with feedback bypass the unasked-feedback per-room and interval cooldowns
         so follow-up remarks right after an issue is filed are appended instead of silently dropped."""
@@ -14432,7 +14445,8 @@ class Bot:
             times = [at for at in read["times"] if now - at < 86_400_000]
             last = read["rooms"].get(room_id, 0)
             filed = self.store.last_issue_at()
-            promised = self._last_say.pop(room_id, "") if (direct or after_chat) else ""
+            replied = direct if after_chat is None else after_chat
+            promised = self._last_say.pop(room_id, "") if replied else ""
             has_ref_id = bool(_REF_ID_RE.search(prompt))
             promised_note = bool(promised and PROMISED_NOTE_RE.search(promised))
             recent_followup = bool(direct and self.store.recent_room_issue(room_id, now - 3_600_000) is not None)
@@ -14448,7 +14462,7 @@ class Bot:
             self.store.set_setting("feedback-read", json.dumps(read))
             self.deliver(room_id, everything=True)
             full_prompt = f"{prompt}\n(Your chat reply just promised: {promised})"[:MAX_PROMPT] if promised else prompt
-            self._after_chat_event = event_id if (after_chat or promised_note or bool(promised)) else ""
+            self._after_chat_event = event_id if (replied or promised_note or bool(promised)) else ""
             try:
                 with self.gemini.purse.unasked("feedback"):
                     self._answer(room_id, event_id, Call(mode="noticed", prompt=full_prompt), quiet=True)
