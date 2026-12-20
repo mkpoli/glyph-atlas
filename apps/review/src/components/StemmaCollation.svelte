@@ -7,7 +7,7 @@
   import { useSession } from '$lib/session.svelte.js'
   import { pageRecord } from '$lib/pages.js'
   import { placeBeside } from '$lib/popoverPlace.js'
-  import { BATCH, CATEGORIES, FILTERS, answered, applyAction, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '$lib/collation.js'
+  import { BATCH, CATEGORIES, FILTERS, answered, applyAction, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '$lib/collation.js'
 
   // The 篇海 collation: the headwords of the 成化 and 正德 printings, one pair at a time
   // (`scripts/build_pianhai_collation.py`). An account's answers are recorded on the site; a reader who
@@ -23,6 +23,7 @@
   // The pairs never change once loaded, and a filter's list is replaced whole, so neither is made deeply reactive.
   let data = $state.raw(null), failed = $state(false)
   let answers = $state({})
+  let addedPairs = $state.raw(new Set())
   let filter = $state('todo'), index = $state(0), view = $state.raw([])
   let tallies = $state({}), records = $state({})
   let saving = $state(0), saveFailed = $state(false)
@@ -40,12 +41,13 @@
   const mine = $derived(current ? answers[current.id] ?? null : null)
   const tally = $derived(current ? tallies[current.id] ?? null : null)
   const counted = $derived(progress(answers))
+  const counts = $derived(filterCounts(items, answers, addedPairs))
   const labelOf = id => t(`stemma.collation.label.${id}`)
   const sideName = side => t(side === 'c' ? 'stemma.collation.chenghua' : 'stemma.collation.zhengde')
 
   function rebuild(keep = true) {
     const was = view[index]?.id
-    view = items.filter(item => inFilter(filter, item, answers[item.id]))
+    view = items.filter(item => inFilter(filter, item, answers[item.id], addedPairs))
     const at = keep && was ? view.findIndex(item => item.id === was) : -1
     index = at >= 0 ? at : 0
   }
@@ -98,8 +100,31 @@
       const result = await request('/api/collation/answers', { answers: batch }, keepalive ? { keepalive: true } : {})
       saveFailed = false
       for (const answer of batch) onServer.add(answer.pair)
-      if (result?.tally && batch.length === 1) tallies[batch[0].pair] = result.tally
-      else for (const answer of batch) delete tallies[answer.pair]
+      if (result?.tally && batch.length === 1) {
+        const pair = batch[0].pair
+        tallies[pair] = result.tally
+        const hasAdded = Boolean(result.tally.labels?.added)
+        if (hasAdded !== addedPairs.has(pair)) {
+          const next = new Set(addedPairs)
+          if (hasAdded) next.add(pair)
+          else next.delete(pair)
+          addedPairs = next
+          if (filter === 'added') rebuild()
+        }
+      } else {
+        for (const answer of batch) delete tallies[answer.pair]
+        if (batch.some(a => a.label === 'added' || addedPairs.has(a.pair))) {
+          fetch('/api/collation/added', { headers: { accept: 'application/json' }, cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(body => {
+              if (!closed && Array.isArray(body?.pairs)) {
+                addedPairs = new Set(body.pairs)
+                if (filter === 'added') rebuild()
+              }
+            })
+            .catch(() => {})
+        }
+      }
     } catch (error) {
       const status = error?.status ?? 0
       retry = !status || status === 429 || status >= 500
@@ -177,7 +202,7 @@
       if (signedIn) keepOutbox()
       else remember(STORE, Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
     } else record(step.prev ? { ...step.prev, at: Date.now() } : { pair: step.pair, label: null, style: false, wrong: null, at: Date.now() })
-    view = items.filter(item => inFilter(filter, item, answers[item.id]))
+    view = items.filter(item => inFilter(filter, item, answers[item.id], addedPairs))
     const at = view.findIndex(item => item.id === step.pair)
     index = at >= 0 ? at : 0
     syncUrl()
@@ -300,9 +325,16 @@
     const qFilter = page.url.searchParams.get('filter'), qHead = page.url.searchParams.get('head')
     if (FILTERS.includes(qFilter)) filter = qFilter
     try {
-      const response = await fetch('/data/pianhai-collation.json', { headers: { accept: 'application/json' } })
+      const [response, addedRes] = await Promise.all([
+        fetch('/data/pianhai-collation.json', { headers: { accept: 'application/json' } }),
+        fetch('/api/collation/added', { headers: { accept: 'application/json' } }).catch(() => null),
+      ])
       if (!response.ok) throw new Error(String(response.status))
       data = await response.json()
+      if (addedRes?.ok) {
+        const body = await addedRes.json().catch(() => null)
+        if (Array.isArray(body?.pairs)) addedPairs = new Set(body.pairs)
+      }
     } catch { failed = true; return }
     answers = stored(STORE, {})
     rebuild()
@@ -355,7 +387,7 @@
   <div class="bar">
     <div class="filters" role="tablist" aria-label={t('stemma.collation.tab')}>
       {#each FILTERS as f (f)}
-        <button role="tab" aria-selected={filter === f} class:active={filter === f} data-tip={t(`stemma.collation.filter.${f}.tip`)} onclick={() => choose(f)}>{t(`stemma.collation.filter.${f}`)}</button>
+        <button role="tab" aria-selected={filter === f} class:active={filter === f} data-tip={t(`stemma.collation.filter.${f}.tip`)} onclick={() => choose(f)}>{t(`stemma.collation.filter.${f}`)}{#if data}<span class="cnt">{formatNumber(counts[f])}</span>{/if}</button>
       {/each}
     </div>
     <div class="progress" aria-hidden="true"><i style:width={items.length ? `${(100 * counted.done) / items.length}%` : '0'}></i></div>
@@ -381,7 +413,7 @@
       {#if score != null}<span data-tip={t('stemma.collation.score.tip')}>{Math.round(score * 100)}%</span>{/if}
       {#if current.shift != null}<span class="tag" data-tip={t('stemma.collation.shift.tip')}>{t('stemma.collation.shift', { n: `${current.shift > 0 ? '+' : ''}${current.shift}` })}</span>{/if}
       {#if current.cls === 'same-char-diff-structure'}<span class="tag" data-tip={t('stemma.collation.sameChar.tip')}>{t('stemma.collation.sameChar')}</span>{/if}
-      {#if current.ucv?.length}<span class="tag" data-tip={`IRG N2978 UCV ${current.ucv.join(', ')}`}>UCV {current.ucv.join(' ')}</span>{/if}
+      {#if current.ucv?.length}<span class="tag" data-tip={t('stemma.collation.ucvMatch.tip', { n: current.ucv.join(', ') })}>{t('stemma.collation.ucvMatch', { n: current.ucv.join(' ') })}</span>{/if}
       {#if current.cls === 'grp'}<span class="tag" data-tip={t('stemma.collation.group.tip')}>{t('stemma.collation.group', { group: current.group })}</span>{/if}
       {#if current.cls === 'add'}<span class="tag" data-tip={t('stemma.collation.add.tip')}>{t('stemma.collation.add')}</span>{/if}
       <span class="ids">{current.ch.join('+') || '—'} · {current.zh.join('+')}</span>
@@ -507,6 +539,15 @@
     margin-bottom: 16px;
   }
   .filters { display: flex; flex-wrap: wrap; gap: 2px; }
+  .filters button { display: inline-flex; align-items: baseline; gap: 5px; }
+  .filters .cnt {
+    font-family: var(--ga-font-mono);
+    font-size: 10px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    opacity: .72;
+  }
+  .filters button.active .cnt { opacity: .9; }
   .filters button, .sign-in, .nav button {
     border: 0;
     background: transparent;

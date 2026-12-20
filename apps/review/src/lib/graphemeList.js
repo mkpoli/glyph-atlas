@@ -1,11 +1,46 @@
 import { categoryOf } from '../../../cloudflare/src/category.ts'
-import { gatherGraphemes } from './graphemeGroups.js'
+import { byCodePoint, gatherGraphemes } from './graphemeGroups.js'
 
-export const SCRIPT_GROUPS = ['all', 'kanji', 'kana', 'hangul', 'gugyeol', 'tangut', 'seal', 'odoriji']
+export const SCRIPT_GROUPS = ['all', 'kanji', 'kana', 'hangul', 'gugyeol', 'tangut', 'seal']
 export const LENGTH_PRESETS = ['all', '2-', '10-', '5-9', '4', '3', '2', '1']
+export const SORTS = ['crops', 'forms', 'code']
 export const ORDERS = ['desc', 'asc']
 export const PER_OPTIONS = [25, 50, 100]
 export const DEFAULT_PER = 50
+export const DEFAULT_SORT = 'crops'
+export const SAMPLE_CROP_LIMIT = 12
+
+/** Picks a new shuffle seed distinct from `current` when possible. */
+export function pickNextSeed(current, pick) {
+  let next = pick()
+  for (let attempt = 0; attempt < 8 && next === current; attempt++) {
+    next = pick()
+  }
+  return next
+}
+
+/**
+ * Selects up to `limit` unique renderable crops from `items`, optionally shuffling them
+ * with Fisher-Yates (used for corpus fallback pools that do not accept a server seed).
+ */
+export function sampleRandomCrops(items, limit = SAMPLE_CROP_LIMIT, { shuffle = false, rng = Math.random } = {}) {
+  const seen = new Set()
+  const pool = []
+  for (const item of items ?? []) {
+    if (!item?.id || !item.image) continue
+    if (item.origin === 'corpus' && !item.proxyable) continue
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    pool.push(item)
+  }
+  if (shuffle && pool.length > 1) {
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    }
+  }
+  return pool.slice(0, Math.max(0, limit))
+}
 
 const EXACT_LENGTH = /^[1-9]\d{0,2}$/
 
@@ -31,35 +66,48 @@ export function parseGraphemeListParams(searchParams) {
   const group = SCRIPT_GROUPS.includes(rawGroup) ? rawGroup : 'all'
   const rawLength = get('length')
   const length = isValidLength(rawLength) ? rawLength : 'all'
+  const rawSort = get('sort')
+  const sort = SORTS.includes(rawSort) ? rawSort : DEFAULT_SORT
   const rawOrder = get('order')
-  const order = ORDERS.includes(rawOrder) ? rawOrder : 'desc'
+  const order = sort === 'code' ? 'asc' : ORDERS.includes(rawOrder) ? rawOrder : 'desc'
   const rawPer = Number(get('per'))
   const per = PER_OPTIONS.includes(rawPer) ? rawPer : DEFAULT_PER
   const rawPage = Number(get('page'))
   const page = Number.isSafeInteger(rawPage) && rawPage >= 1 ? rawPage : 1
-  return { group, length, order, per, page }
+  return { group, length, sort, order, per, page }
 }
 
 /** Builds a clean relative URL for `/graphemes`, omitting default parameter values. */
-export function graphemeListHref(basePath, { group = 'all', length = 'all', order = 'desc', per = DEFAULT_PER, page = 1 } = {}) {
+export function graphemeListHref(basePath, { group = 'all', length = 'all', sort = DEFAULT_SORT, order, per = DEFAULT_PER, page = 1 } = {}) {
   const query = new URLSearchParams()
+  const normalizedSort = SORTS.includes(sort) ? sort : DEFAULT_SORT
+  const normalizedOrder = normalizedSort === 'code' ? 'asc' : ORDERS.includes(order) ? order : 'desc'
   if (group && group !== 'all' && SCRIPT_GROUPS.includes(group)) query.set('group', group)
   if (length && length !== 'all' && isValidLength(length)) query.set('length', length)
-  if (order && order !== 'desc' && ORDERS.includes(order)) query.set('order', order)
+  if (normalizedSort !== DEFAULT_SORT) query.set('sort', normalizedSort)
+  if (normalizedSort !== 'code' && normalizedOrder !== 'desc') query.set('order', normalizedOrder)
   if (per && per !== DEFAULT_PER && PER_OPTIONS.includes(per)) query.set('per', String(per))
   if (Number.isSafeInteger(page) && page > 1) query.set('page', String(page))
   return basePath + (query.size ? `?${query}` : '')
 }
 
+/** The order kept when switching sort controls: Unicode has no direction, and leaving it returns to most first. */
+export function sortOrderAfterChange(from, to, order) {
+  if (to === 'code') return 'asc'
+  if (from === 'code') return 'desc'
+  return ORDERS.includes(order) ? order : 'desc'
+}
+
 /**
  * Groups `/atlas/graphemes/counts` rows into graphemes, computes length bucket counts within the
- * active script group, filters by member-character count, sorts by member count (then crop count
- * descending, then grapheme key), and returns the requested page slice.
+ * active script group, filters by member-character count, sorts by crop count, member-character count
+ * (forms), or Unicode code point, and returns the requested page slice.
  */
 export function buildGraphemePage(counts, params = {}) {
   const group = SCRIPT_GROUPS.includes(params.group) ? params.group : 'all'
   const length = isValidLength(params.length ?? 'all') ? (params.length ?? 'all') : 'all'
-  const order = ORDERS.includes(params.order) ? params.order : 'desc'
+  const sort = SORTS.includes(params.sort) ? params.sort : DEFAULT_SORT
+  const order = sort === 'code' ? 'asc' : ORDERS.includes(params.order) ? params.order : 'desc'
   const per = PER_OPTIONS.includes(params.per) ? params.per : DEFAULT_PER
   const requestedPage = Number.isSafeInteger(params.page) && params.page >= 1 ? params.page : 1
 
@@ -89,11 +137,19 @@ export function buildGraphemePage(counts, params = {}) {
   }
 
   const filtered = length === 'all' ? allGroups : allGroups.filter(item => matchesLength(item.members.length, length))
-  const dir = order === 'asc' ? -1 : 1
-  filtered.sort((a, b) =>
-    dir * (b.members.length - a.members.length)
-    || (b.count - a.count)
-    || a.key.localeCompare(b.key))
+  const byKey = (a, b) => byCodePoint(a.char, b.char) || byCodePoint(a.key, b.key)
+  if (sort === 'code') {
+    filtered.sort(byKey)
+  } else {
+    const dir = order === 'asc' ? -1 : 1
+    const primary = sort === 'forms'
+      ? (a, b) => b.members.length - a.members.length
+      : (a, b) => b.count - a.count
+    const secondary = sort === 'forms'
+      ? (a, b) => b.count - a.count
+      : (a, b) => b.members.length - a.members.length
+    filtered.sort((a, b) => dir * primary(a, b) || secondary(a, b) || byKey(a, b))
+  }
 
   const total = filtered.length
   const pages = Math.max(1, Math.ceil(total / per))

@@ -383,6 +383,25 @@ and `new-packs.json`. `switch` rewrites each affected bundle once and writes one
 `record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
 pack any shard key or bundle pointer still names.
 
+Corpus records written before their page had a hosted photograph still hold their own context
+cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
+writes those records again without the cutouts (the Worker derives the context from the page photo)
+and names batches of `records.sqlite` (`record_places`) for `publish.py`:
+
+```sh
+python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder> --list
+python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder>
+for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite" --dry-run; done
+for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite"; done
+python3 scripts/atlas3/reclaim_context_packs.py plan --work <output>/reclaim --apply \
+  --records-dir <records-folder> --dead-keys-file <output>/context-keys.txt
+```
+
+Run every batch's dry run before its real publish. Put all the new record packs (from
+`<output>/batch-NNNN/packs/`) into `<records-folder>/packs/` too: the live records name them now, and
+`plan` and `prune` read every live record. The plan verifies every listed key is named by no live
+bundle or record before it is compacted.
+
 ## Cutover
 
 The site moves to the new layout in one window; the old database stays untouched, so going back is
@@ -439,7 +458,10 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
    follows, since marks change the counts. Suspects and shape orders computed later go in with
    `quiz_marks.py --suspects <files> --shapes <quiz-shapes.json>`, which replaces each table it is given
    by crop through the mirror: without `--send` it only reports the difference from the local copy, and
-   `--send` delivers it. `aliases.py` (counts only without `--send`) maps every text
+   `--send` delivers it. `quiz_marks.py --cuts <quiz-cuts.json>` adds the cut doubts a box and its
+   page scan give (`atlas review cut-suspects`), under the same precedence as the other doubts; apply
+   `migrations-atlas/0053_suspect_cut.sql` to glyph-atlas-v3 and the local copy before loading them,
+   so a crop cut again drops its doubt. `aliases.py` (counts only without `--send`) maps every text
    id in the mirror, and every source of `unit_redirects` followed to the first text id the mirror has,
    to its integer crop id, and uploads the map as `v3/aliases/<first three hex digits of the text id's
    SHA-256>.json.gz`, read by `aliasCrop` in the Worker. A redirect cycle stops it with examples; a

@@ -298,3 +298,126 @@ def test_build_emits_iiif_hosted_non_iiif_and_plain_corpus_pages(
     assert content_type == "image/webp"
     pack_bytes = (pack_dir / obj).read_bytes()[offset : offset + size]
     assert pack_bytes[:4] == b"RIFF" and pack_bytes[8:12] == b"WEBP"
+
+
+def test_build_links_a_holders_page_image_for_a_linked_source(tmp_path: Path, monkeypatch, corpus_pages_mod):
+    monkeypatch.setenv("GLYPH_ATLAS_CACHE", str(tmp_path / "cache"))
+
+    # The page is in our local image cache, yet a linked source still hosts only the link.
+    scan_file = tmp_path / "guji_p1.png"
+    Image.new("RGB", (320, 240), "white").save(scan_file)
+    held = images.register(scan_file, "https://blob.open-guji.example/sha256/aa/p1.png")
+
+    corpus_root = tmp_path / "work"
+    cdir = corpus_root / "open-guji"
+    cdir.mkdir(parents=True)
+    _write_parquet(
+        cdir / "documents.parquet",
+        [
+            {
+                "id": "open-guji:linked-book",
+                "title": "Linked Book",
+                "holder": "Holder",
+                "shelfmark": None,
+                "production": "woodblock",
+                "image_rights": json.dumps({"licence": "PD", "attribution": "Holder"}),
+            }
+        ],
+    )
+    direct_photo = "/atlas/media/" + "b" * 64 + ".webp"
+    _write_parquet(
+        cdir / "pages.parquet",
+        [
+            {
+                "id": "open-guji:linked-book:p1",
+                "document_id": "open-guji:linked-book",
+                "seq": 0,
+                "canvas": "https://data.openguji.example/canvas/1",
+                "image": held.url,
+                "width": 320,
+                "height": 240,
+                "sha256": held.sha256,
+                "photo": direct_photo,
+            },
+            {
+                "id": "open-guji:linked-book:p2",
+                "document_id": "open-guji:linked-book",
+                "seq": 1,
+                "canvas": None,
+                "image": "http://blob.open-guji.example/sha256/bb/p2.png",
+                "width": 320,
+                "height": 240,
+                "sha256": None,
+                "photo": None,
+            },
+            {
+                "id": "open-guji:linked-book:p3",
+                "document_id": "open-guji:linked-book",
+                "seq": 2,
+                "canvas": None,
+                "image": "https://blob.open-guji.example/sha256/cc/p3.png",
+                "width": None,
+                "height": None,
+                "sha256": None,
+                "photo": None,
+            },
+        ],
+    )
+    _write_parquet(cdir / "units.parquet", [])
+
+    atlas_path, mirror_path = _make_atlas_and_mirror(
+        tmp_path,
+        [(1, "open-guji:linked-book", "Linked Book")],
+        {},
+    )
+    out_dir = tmp_path / "out" / "corpus-pages"
+    stats = corpus_pages_mod.build(corpus_root, atlas_path, mirror_path, out_dir)
+
+    assert stats == {"books": 1, "pages": 3, "units": 0, "hosted_photos": 0, "packed_photos": 0}
+    pages = _read_gz_json(out_dir / "books" / "open-guji:linked-book.json.gz")["pages"]
+    assert pages[0]["service"] is None
+    assert pages[0]["link"] == held.url
+    assert "photo" not in pages[0]
+    for page in pages[1:]:
+        assert page["service"] is None
+        assert "link" not in page
+        assert "photo" not in page
+
+
+def test_build_skips_null_typed_document_id_units(
+    tmp_path: Path, monkeypatch, corpus_pages_mod
+):
+    monkeypatch.setenv("GLYPH_ATLAS_CACHE", str(tmp_path / "cache"))
+    corpus_root = tmp_path / "work"
+    cdir = corpus_root / "null-doc-corpus"
+    cdir.mkdir(parents=True)
+
+    _write_parquet(
+        cdir / "pages.parquet",
+        [
+            {
+                "id": "demo:book:p1",
+                "document_id": "demo:book",
+                "seq": 0,
+                "canvas": None,
+                "image": None,
+                "width": 100,
+                "height": 100,
+                "sha256": None,
+                "photo": None,
+            }
+        ],
+    )
+    _write_parquet(
+        cdir / "units.parquet",
+        [{"id": "u1", "document_id": None, "page_id": "demo:book:p1"}],
+    )
+
+    atlas_path, mirror_path = _make_atlas_and_mirror(
+        tmp_path,
+        [(1, "demo:book", "Demo Book")],
+        {"u1": 1},
+    )
+    out_dir = tmp_path / "out" / "corpus-pages"
+    stats = corpus_pages_mod.build(corpus_root, atlas_path, mirror_path, out_dir)
+    assert stats == {"books": 1, "pages": 1, "units": 0, "hosted_photos": 0, "packed_photos": 0}

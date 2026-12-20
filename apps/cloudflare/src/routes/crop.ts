@@ -369,9 +369,11 @@ async function line(env: Env, ctx: ExecutionContext, url: URL, id: number, name:
 // record), a page carries its book's dates and its page on みんなで翻刻. A page is named by its key.
 const PAGE_IMAGE = 3000;
 // Part of the edge key of a page's answer: moves when the answer gains or changes a field.
-const PAGE_SHAPE = 10;
+const PAGE_SHAPE = 11;
 // A hosted photo is named by its path among the site's images and by nothing else.
 const hostedPhoto = (photo: unknown) => typeof photo === 'string' && /^\/atlas\/media\/[a-f0-9]{64}\.webp$/.test(photo) ? photo : null;
+// A linked holder page image is an HTTPS URL served by the holder, not by this site.
+const linkedPageImage = (link: unknown) => typeof link === 'string' && /^https:\/\//i.test(link) ? link : null;
 function photoRequest(service: string, width: unknown, height: unknown) {
   const [w, h] = [Number(width), Number(height)];
   // A page whose size is not recorded can only be asked for as a box to fit, which level 2 services answer.
@@ -380,9 +382,9 @@ function photoRequest(service: string, width: unknown, height: unknown) {
   return `${service}/full/${w >= h ? `${side},` : `,${side}`}/0/default.jpg`;
 }
 export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): Json {
-  const { crops: _, service, photo, page_number, document, title, ...rest } = record;
+  const { crops: _, service, photo, link, page_number, document, title, ...rest } = record;
   const honkoku = honkokuPage({ page_number }, document);
-  const imageUrl = hostedPhoto(photo) ?? (service ? photoRequest(service, record.width, record.height) : null);
+  const imageUrl = hostedPhoto(photo) ?? (service ? photoRequest(service, record.width, record.height) : linkedPageImage(link));
   const pageW = Number(record.width), pageH = Number(record.height);
   const fallbackPageBox = imageUrl && pageW > 0 && pageH > 0 ? { x: 0, y: 0, w: pageW, h: pageH } : null;
   return { ...rest, document_id: document, document_title: title, seq: page_number - 1, service: service ?? null,
@@ -470,6 +472,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
     height: cp.height,
     service: cp.service,
     photo: hostedPhoto(cp.photo),
+    link: linkedPageImage(cp.link),
     source_url: cp.source_url,
     previous,
     next,
@@ -494,7 +497,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
 // Part of the edge key of a crop's record: moves when the answer gains or changes a field.
-const CROP_SHAPE = 3;
+const CROP_SHAPE = 4;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;

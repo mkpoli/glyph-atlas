@@ -553,6 +553,26 @@ def review_corpus_suspects(
     typer.echo(json.dumps(result, ensure_ascii=False))
 
 
+@review_app.command("cut-suspects")
+def review_cut_suspects(
+    out: Annotated[Path, typer.Argument(help="marks file to write (quiz-cuts.json)")],
+    book: Annotated[list[str], typer.Option(help="book key or integer id to score; repeat for several")],
+    atlas: Annotated[Path, typer.Option(help="local copy of the site's database")] = Path("work/atlas-v3/out/atlas.sqlite"),
+    mirror: Annotated[Path, typer.Option(help="v3 migration mirror mapping source ids to crops")] = Path("work/atlas-v3/out/mirror.sqlite"),
+    pages: Annotated[Path, typer.Option(help="page bundles of the local copy of the site")] = Path("work/atlas-v3/out/pages"),
+    scans: Annotated[Path, typer.Option(help="cache of page scans fetched from their IIIF services")] = Path("cache/cut-suspects/pages"),
+    workers: Annotated[int, typer.Option(help="page scans read at once")] = 3,
+) -> None:
+    """Mark the pending crops whose box likely cuts the writing wrong, and the cuts flagged or confirmed on the site."""
+    from .review import cut_suspects
+
+    result = cut_suspects.run(book, atlas=atlas, mirror=mirror, pages=pages, scans=scans, workers=workers)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n")
+    typer.echo(json.dumps({"books": result["books"], "reports": result["reports"], "suspects": len(result["suspects"])},
+                          ensure_ascii=False))
+
+
 @review_app.command("catalogue-suspects")
 def review_catalogue_suspects(
     catalogues: Annotated[list[Path], typer.Argument(help="sealed publications' atlas.sqlite files")],

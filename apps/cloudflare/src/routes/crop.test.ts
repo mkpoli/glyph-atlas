@@ -130,6 +130,8 @@ function setup() {
       visual: { candidates: [{ text: '一', score: 0.9, engine: 0 }], votes: [] },
       context: { line_id: 'l', anchor: 1, source_text: '一', candidates: [['一', 0, '', '二']] } } }))],
   ]);
+  edge.set(`https://glyphatlas.org/_iiif_info/${encodeURIComponent('https://x.org/iiif/p')}`,
+    Response.json({ width: 400, height: 400 }));
   const alias = (t: string) => `v3/aliases/${createHash('sha256').update(t).digest('hex').slice(0, 3)}.json.gz`;
   const shards = new Map<string, Record<string, number>>();
   for (const [t, id] of [[text.a, a], [text.r, r], [text.glyph, glyph]] as const) shards.set(alias(t), { ...shards.get(alias(t)), [t]: id });
@@ -169,6 +171,7 @@ describe('a crop\'s record', () => {
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',
       page_box: { x: 0, y: 0, w: 400, h: 400 },
+      iiif_region_url: 'https://x.org/iiif/p/10,10,20,30/20,/0/default.jpg',
       dating: { witness: { kind: 'copied', start: 1790, end: 1790, precision: 'year', qualifier: null, uncertain: false, text: '寛政二年',
         label: '1790', status: 'single', calendar: 'japanese', source: 'src', hutime: 'q' } },
       dates: [{ id: 'd1', kind: 'copied', of: 'witness', text: '寛政二年', start: 1790, end: 1790, precision: 'year', qualifier: null,
@@ -538,6 +541,33 @@ describe('a crop\'s record', () => {
     });
   });
 
+  it('exposes the holder\'s IIIF Image API region in page pixels, not the cached source pixels', async () => {
+    const { iiifRegionFor } = await import('../cropRecords');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'https://iiif.example/p' }))
+      .toBe('https://iiif.example/p/10,20,30,40/30,/0/default.jpg');
+    expect(await iiifRegionFor({
+      box: { x: 100, y: 200, w: 300, h: 400 },
+      crop_box: { x: 50, y: 100, w: 150, h: 200 },
+      source_scale: [0.5, 0.5],
+    }, { service: 'https://iiif.example/p' })).toBe('https://iiif.example/p/100,200,300,400/300,/0/default.jpg');
+    expect(await iiifRegionFor({
+      crop_box: { x: 50, y: 100, w: 150, h: 200 },
+      source_scale: [0.5, 0.5],
+    }, { service: 'https://iiif.example/p' })).toBe('https://iiif.example/p/100,200,300,400/300,/0/default.jpg');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 }, source: { image_service: 'https://iiif.example/c' } }, null))
+      .toBe('https://iiif.example/c/10,20,30,40/30,/0/default.jpg');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'http://127.0.0.1/iiif' })).toBeNull();
+    expect(await iiifRegionFor({ box: { x: 0, y: 0, w: 0, h: 10 } }, { service: 'https://iiif.example/p' })).toBeNull();
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'https://iiif.example/p/' }))
+      .toBe('https://iiif.example/p/10,20,30,40/30,/0/default.jpg');
+    edge.set(`https://glyphatlas.org/_iiif_info/${encodeURIComponent('https://iiif.example/large')}`,
+      Response.json({ width: 1600, height: 1200 }));
+    expect(await iiifRegionFor(
+      { box: { x: 50, y: 100, w: 25, h: 40 } },
+      { service: 'https://iiif.example/large', width: 800, height: 600 },
+    )).toBe('https://iiif.example/large/100,200,50,80/50,/0/default.jpg');
+  });
+
   it('derives page_photo context and page_image for corpus crops from v3/corpus-pages hosted photo', async () => {
     const { db, objects, get } = setup();
     const corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);
@@ -750,6 +780,12 @@ describe('a source page', () => {
     expect(pageView({ ...facts, width: 1200, height: 2000, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/,2000/0/default.jpg');
     expect(pageView({ ...facts, width: null, height: null, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/!3000,3000/0/default.jpg');
     expect(pageView({ ...facts, photo: 'https://elsewhere.example/p.jpg' }, []).image_url).toBeNull();
+    // A linked holder page image is shown when neither our copy nor a service exists, and only over HTTPS.
+    const linked = 'https://blob.open-guji.example/sha256/aa/page.png';
+    expect(pageView({ ...facts, service: null, link: linked }, []).image_url).toBe(linked);
+    expect(pageView({ ...facts, photo, service: null, link: linked }, []).image_url).toBe(photo);
+    expect(pageView({ ...facts, service: 'https://x.org/iiif/p', link: linked }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
+    expect(pageView({ ...facts, service: null, link: 'http://blob.open-guji.example/page.png' }, []).image_url).toBeNull();
   });
   it('says where the page can be opened at its source, and when its book was made', async () => {
     const { get, pageKey, book } = setup();
@@ -955,6 +991,65 @@ describe('a source page', () => {
     expect(await badRes.json()).toMatchObject({
       id: badPhotoKey,
       document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+    });
+  });
+  it('serves a corpus page whose holder image is linked, and rejects a non-HTTPS link', async () => {
+    const { get, objects } = setup();
+    const linkedKey = 'open-guji:linked:p1', badLinkKey = 'open-guji:linked:p2';
+    const link = 'https://blob.open-guji.example/sha256/aa/page.png';
+    for (const key of [linkedKey, badLinkKey]) {
+      const shard = corpusPageShard(key);
+      const prev = objects.has(corpusMapKey(shard))
+        ? JSON.parse(Bun.gunzipSync(objects.get(corpusMapKey(shard))!).toString())
+        : {};
+      objects.set(corpusMapKey(shard), gzipSync(JSON.stringify({ ...prev, [key]: 'open-guji:linked' })));
+    }
+    objects.set(corpusBookKey('open-guji:linked'), gzipSync(JSON.stringify({
+      document: 'open-guji:linked',
+      title: 'Linked Holder Page',
+      holder: 'Holder',
+      licence: 'PD',
+      pages: [{
+        id: linkedKey,
+        seq: 0,
+        page_number: 1,
+        width: 2801,
+        height: 2343,
+        service: null,
+        link,
+        source_url: 'https://data.openguji.example/canvas/1',
+        units: [],
+      }, {
+        id: badLinkKey,
+        seq: 1,
+        page_number: 2,
+        width: 2801,
+        height: 2343,
+        service: null,
+        link: 'http://blob.open-guji.example/sha256/bb/page.png',
+        source_url: null,
+        units: [],
+      }],
+    })));
+
+    const linkedRes = await get(`/atlas/pages/${encodeURIComponent(linkedKey)}`);
+    expect(linkedRes.status).toBe(200);
+    expect(await linkedRes.json()).toMatchObject({
+      id: linkedKey,
+      document_id: 'open-guji:linked',
+      service: null,
+      image_url: link,
+      source_url: 'https://data.openguji.example/canvas/1',
+      next: badLinkKey,
+    });
+
+    const badRes = await get(`/atlas/pages/${encodeURIComponent(badLinkKey)}`);
+    expect(badRes.status).toBe(200);
+    expect(await badRes.json()).toMatchObject({
+      id: badLinkKey,
+      document_id: 'open-guji:linked',
       service: null,
       image_url: null,
     });

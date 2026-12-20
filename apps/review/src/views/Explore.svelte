@@ -11,6 +11,7 @@
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
   import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import StyleFilter from '../components/StyleFilter.svelte'
+  import UnknownFilter from '../components/UnknownFilter.svelte'
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
@@ -26,7 +27,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
-  import { sharedForms } from '../lib/bulkForms.js'
+  import { cardForms, sharedForms } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -1130,10 +1131,11 @@
     catalogueRequest?.abort()
     if (picked || expand !== 'none' || structure || form) { picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0 }
     corpusAfter = null; localAfter = null; localAnswered = false
-    // A direct character search answers its own question, so it drops the grapheme, type and work filters
-    // rather than intersecting with them: with シ selected, searching ア used to answer nothing and
-    // say there was no such occurrence, when the filter was what excluded it.
-    if (value) { unknown = ''; grapheme = ''; filter = 'all'; applyWork('') }
+    // A direct character search answers its own question, so it drops the grapheme, unknown and script
+    // filters rather than intersecting with them: with シ selected, searching ア used to answer nothing
+    // and say there was no such occurrence, when the filter was what excluded it. A work stays, so a
+    // search under it lists the character's crops within that work.
+    if (value) { unknown = ''; grapheme = ''; filter = 'all' }
     clearTimeout(searchTimer)
     // Readings such as トモ ask the candidate index first. Scanning the crop catalogue for every
     // intermediate spelling only competes with the list the reader is trying to choose from.
@@ -1150,7 +1152,10 @@
     const term = value.trim()
     const explicitCode = keyText(term)
     const written = explicitCode ?? term
-    if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+    if (hasCharacterPage(written)) {
+      if (work) query = written
+      else return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+    }
     load()
   }
   function clearQuery() {
@@ -1158,6 +1163,39 @@
     clearTimeout(searchTimer); pickId += 1
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
+  }
+  /** Choosing a candidate or form while a work is selected narrows that work's listing, keeping its
+   *  crops on show instead of leaving for the character's gallery across every work. */
+  function searchInWork(item) {
+    choosing = false
+    clearTimeout(searchTimer); pickId += 1
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
+    corpusAfter = null; localAfter = null; localAnswered = false
+    query = item.char ?? ''; grapheme = ''; unknown = ''; filter = 'all'
+    load()
+  }
+  /** A work narrows the collection's listing. Leaving a character's or grapheme's gallery for a work
+   *  keeps the query that opened the gallery, so that character is listed within the chosen work.
+   *  Clearing the work filter while a single character is searched opens its gallery across all works,
+   *  matching a reload of the address. */
+  function chooseWork(value) {
+    if (!value && !work && picked) return
+    if (unknown) unknown = ''
+    choosing = false
+    clearTimeout(searchTimer); pickId += 1
+    applyWork(value)
+    if (!value && !picked) {
+      const term = query.trim()
+      const explicitCode = keyText(term)
+      const written = explicitCode ?? term
+      if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+    }
+    if (!picked) { load(); return }
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
+    corpusAfter = null; localAfter = null; localAnswered = false
+    load()
   }
   /** The next page of corpus leads, kept on its own offset: it is paged by another service. */
   async function moreCorpus() {
@@ -1347,7 +1385,7 @@
   $effect(() => { if (!picked) cardStructInfo = { items: [], twins: [] } })
   // The forms the bar offers: those of the character last found in its search, while the search
   // still holds it, else the picked character's, else those of the grapheme every selected crop shares.
-  let bulkBasis = $state(''), bulkForms = $state(null)
+  let bulkBasis = $state(''), bulkForms = $state(null), pickedForms = $state(null)
   // The bar's search box empties when the bar closes, and its character goes with it.
   $effect(() => { if (!(selecting || bulkDone || bulkError || bulkReport.length)) bulkBasis = '' })
   const bulkFormsOf = $derived(bulkBasis ? bulkBasis : picked || !selecting ? '' : selectionChars(selectedItems).join('\n'))
@@ -1355,12 +1393,31 @@
     const key = bulkFormsOf
     bulkForms = null
     if (!key) return
-    let live = true
-    sharedForms(key.split('\n')).then(found => { if (live) bulkForms = found }, () => { if (live) bulkForms = null })
-    return () => { live = false }
+    let live = true, timer = null, attempts = 0
+    const read = () => sharedForms(key.split('\n')).then(found => {
+      if (!live) return
+      bulkForms = found
+      if (found?.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => { if (live) bulkForms = null })
+    read()
+    return () => { live = false; clearTimeout(timer) }
   })
-  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? cardTargets(picked) : [])
-  const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : cardStructInfo)
+  // On a character's page, the forms the card's bar adds (registered figures and regional shapes) are read too.
+  $effect(() => {
+    const card = picked
+    if (!card || !(selecting || bulkDone || bulkError || bulkReport.length)) { pickedForms = null; return }
+    let live = true, timer = null, attempts = 0
+    const read = () => cardForms(card).then(found => {
+      if (!live) return
+      pickedForms = found ? { code_point: card.code_point, ...found } : null
+      if (found?.retry && attempts < 2) { attempts += 1; timer = setTimeout(read, 1500 * attempts) }
+    }, () => { if (live) pickedForms = null })
+    read()
+    return () => { live = false; clearTimeout(timer) }
+  })
+  const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
+  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])
+  const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : picked ? pickedRead?.structures ?? cardStructInfo : cardStructInfo)
   const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
   let confirmedHere = $state(new Set())
@@ -2012,6 +2069,7 @@
   }
   function select(value) { split = null; grapheme = value; unknown = ''; load() }
   function openGrapheme(key) {
+    if (work) { query = ''; select(key); return }
     const group = graphemeByKey.get(key), { gallery, of } = group ? tileOpens(group, countsCorpus) : {}
     if (gallery) pick({ code_point: gallery, char: charOf(gallery) }, of)
     else select(key)
@@ -2382,27 +2440,27 @@
       <!-- A grid draws a slice at a time; another order or kind starts it again from the first. -->
       {#if counting}{#if NgramGridComponent}{#key unit + '|' + work}<NgramGridComponent kind={unit} {runs} failed={runsFailed} onretry={loadRuns} {work} />{/key}{/if}
       {:else if GraphemeGridComponent && !graphemesLoading}{#key order}<GraphemeGridComponent groups={graphemes} value={grapheme} onchoose={key => { close(); openGrapheme(key) }}
-                    onform={form => { close(); pick({ code_point: codesOf(form), char: form }) }} />{/key}
+                    onform={form => { close(); work ? searchInWork({ char: form }) : pick({ code_point: codesOf(form), char: form }) }} />{/key}
       {:else}<div class="category-options browse-skeleton" aria-busy="true"><span class="visually-hidden" role="status">{t('common.loading')}</span>{#each { length: 30 } as _, i (i)}<span class="shimmer" aria-hidden="true"></span>{/each}</div>{/if}
     {/snippet}
     {#snippet runLead()}{#key run}<RunCandidate text={run} />{/key}{/snippet}
     <!-- What to look through: a character, a work, a fresh deal, and the script. A row too narrow for
          them all puts the scripts on a line of their own. -->
     <div class="toolbar-query">
-      <CharacterSearch bind:value={query} oninput={seek} onselect={item => pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
-                       onform={form => pick({ code_point: codesOf(form), char: form })}
+      <CharacterSearch bind:value={query} oninput={seek} onselect={item => work ? searchInWork(item) : pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
+                       onform={form => work ? searchInWork({ char: form }) : pick({ code_point: codesOf(form), char: form })}
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={value => { if (unknown) unknown = ''; applyWork(value); if (picked || query) clearQuery(); else load() }} />
+      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={chooseWork} />
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
         <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
         {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
       </div>
       <div class="filter-tabs" aria-label={t('explore.filter.label')}>
-        {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')], ['odoriji', () => t('explore.filter.odoriji')]] as [value, text]}
+        {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
           {@const entry = groupMap.get(value)}
           {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
           <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
@@ -2413,17 +2471,12 @@
       </div>
     </div>
   </div>
-  {#if !flagged && !picked}
-    <div class="unknown-filter" role="group">
-      {#each UNKNOWN_LAYERS as layer (layer)}
-        {@const count = unknownTotals?.[layer]}
-        <button type="button" class:active={unknown === layer} aria-pressed={unknown === layer} onclick={() => toggleUnknown(layer)}>
-          <span class="unknown-mark" aria-hidden="true">？</span><span>{t(unknownLayerLabel(layer))}</span>{#if count != null}<small>{formatNumber(count)}</small>{/if}
-        </button>
-      {/each}
+  {#if !picked}
+    <div class="filter-strip">
+      {#if !unknown}<StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
+      {#if !flagged}<UnknownFilter counts={unknownTotals} value={unknown} onchange={layer => toggleUnknown(layer)} />{/if}
     </div>
   {/if}
-  {#if !picked && !unknown}<StyleFilter counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
@@ -2572,14 +2625,18 @@
     .deal-unit > .shuffle svg{width:18px;height:18px}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:column;align-items:center;gap:2px;padding:4px 9px}
   }
-  @media(max-width:900px){.collection-toolbar .toolbar-query :global(.character-search){flex-basis:170px}}
+  /* A narrow screen gives the search a row of its own: sharing one with the works and the deal left it
+     too narrow to type in. */
+  @media(max-width:1000px){
+    .collection-toolbar .toolbar-query :global(.character-search),
+    .collection-toolbar .toolbar-query :global(.character-search:has(.find-token)){flex:1 1 100%;min-width:0}
+  }
   /* A phone puts the scripts under the search as a grid of three, each count beside its name; the two
      toggles share a row, the size and the actions take the next, visibility switches wrap below, and the deal and the save show as icons;
      how far the image has come, or that it failed, still shows beside its icon. */
   @media(max-width:700px){
     .explore > .collection-toolbar{padding-top:12px}
     .toolbar-query{flex-wrap:wrap;gap:8px}
-    .collection-toolbar .toolbar-query :global(.character-search){flex:1 1 0;min-width:180px}
     .toolbar-query > .deal-unit{margin-left:auto}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
@@ -2681,18 +2738,10 @@
   .collection-toolbar .filter-tabs button:not(:disabled):hover{color:var(--ink)}
   .filter-count{font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:500}
   .filter-tabs button.active .filter-count{color:var(--ink);opacity:.72}
-  .unknown-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 0 14px}
-  .unknown-filter button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:transparent;padding:6px 12px;font-size:12px;color:var(--muted);white-space:nowrap}
-  .unknown-filter button:hover{border-color:var(--accent);color:var(--ink)}
-  .unknown-filter button.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
-  .unknown-filter .unknown-mark{font-size:13px;font-weight:600;line-height:1}
-  .unknown-filter small{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
-  .unknown-filter button.active small{color:inherit;opacity:.75}
+  .filter-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 2px}
   @media(max-width:700px){
     .page-status .meta-button{padding:3px 8px;margin:-3px 0 -3px auto}
     .collection-toolbar .filter-tabs button{gap:4px;padding:6px 10px}
     .filter-count{font-size:9px}
-    .unknown-filter{gap:6px;padding-bottom:12px}
-    .unknown-filter button{padding:5px 10px;font-size:11px}
   }
 </style>

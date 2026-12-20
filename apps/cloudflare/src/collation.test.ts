@@ -5,16 +5,17 @@ import worker from './index';
 import { join } from 'node:path';
 import PAIRS from './collationPairs.json';
 import {
-  CollationError, MAX_ANSWERS, MINE_PAIR_SQL, MINE_SQL, PAIR_SQL, UPSERT_SQL, WORK,
-  mineAnswers, pairAnswers, parseAnswer, saveAnswers, tally,
+  ADDED_SQL, CollationError, MAX_ANSWERS, MINE_PAIR_SQL, MINE_SQL, PAIR_SQL, UPSERT_SQL, WORK,
+  addedPairs, mineAnswers, pairAnswers, parseAnswer, saveAnswers, tally,
 } from './collation';
 
 const [A, B] = PAIRS as string[];
 
 function makeDb(index = true) {
   const db = new Database(':memory:');
-  let sql = readFileSync(join(import.meta.dir, '../migrations-atlas/0050_collation_answers.sql'), 'utf8');
-  if (!index) sql = sql.replace(/CREATE INDEX[^;]+;/, '');
+  let sql = readFileSync(join(import.meta.dir, '../migrations-atlas/0050_collation_answers.sql'), 'utf8')
+    + '\n' + readFileSync(join(import.meta.dir, '../migrations-atlas/0052_collation_answers_label_index.sql'), 'utf8');
+  if (!index) sql = sql.replace(/CREATE INDEX[^;]+;/g, '');
   db.exec(sql);
   const statement = (query: string, args: unknown[] = []) => ({
     bind: (...values: unknown[]) => statement(query, values),
@@ -68,11 +69,25 @@ describe('collation answers', () => {
     expect(tally([{ label: null, style: 1, wrong: 'z' }])).toEqual({ labels: {}, style: 1, wrong: { c: 0, z: 1 }, total: 0 });
   });
 
+  test('addedPairs lists distinct pairs currently labelled added', async () => {
+    const { env } = makeDb();
+    await saveAnswers(env, 'u1', { answers: [{ pair: A, label: 'added', at: 100 }, { pair: B, label: 'added', at: 100 }] }, 1000);
+    await saveAnswers(env, 'u2', { answers: [{ pair: A, label: 'added', at: 200 }] }, 1000);
+    expect((await addedPairs(env)).pairs.sort()).toEqual([A, B].sort());
+    // Changing away from `added` or clearing removes a pair once no user marks it `added`.
+    await saveAnswers(env, 'u1', { answers: [{ pair: B, label: 'repl', at: 300 }] }, 1000);
+    expect((await addedPairs(env)).pairs).toEqual([A]);
+    await saveAnswers(env, 'u1', { answers: [{ pair: A, label: null, at: 400 }] }, 1000);
+    expect((await addedPairs(env)).pairs).toEqual([A]);
+    await saveAnswers(env, 'u2', { answers: [{ pair: A, label: null, at: 500 }] }, 1000);
+    expect((await addedPairs(env)).pairs).toEqual([]);
+  });
+
   test('every query reads by an index, with no temporary B-tree', () => {
     const plan = (db: Database, sql: string, ...args: unknown[]) =>
       (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as any[])) as { detail: string }[]).map(r => r.detail).join(' | ');
     const { db } = makeDb();
-    for (const [sql, args] of [[PAIR_SQL, [WORK, A]], [MINE_PAIR_SQL, [WORK, A, 'u']], [MINE_SQL, ['u', WORK, 10]]] as const) {
+    for (const [sql, args] of [[PAIR_SQL, [WORK, A]], [MINE_PAIR_SQL, [WORK, A, 'u']], [MINE_SQL, ['u', WORK, 10]], [ADDED_SQL, [WORK, 'added', 10]]] as const) {
       const detail = plan(db, sql, ...args);
       expect(detail).toMatch(/SEARCH collation_answers USING (PRIMARY KEY|INDEX idx_collation_answers_user|COVERING INDEX)/);
       expect(detail).not.toContain('TEMP B-TREE');
@@ -82,6 +97,8 @@ describe('collation answers', () => {
     // to the work, which is what the test would see.
     expect(plan(db, MINE_SQL, 'u', WORK, 10)).toContain('idx_collation_answers_user');
     expect(plan(makeDb(false).db, MINE_SQL, 'u', WORK, 10)).toMatch(/SCAN collation_answers/);
+    expect(plan(db, ADDED_SQL, WORK, 'added', 10)).toContain('COVERING INDEX idx_collation_answers_work_label');
+    expect(plan(makeDb(false).db, ADDED_SQL, WORK, 'added', 10)).toContain('PRIMARY KEY (work=?)');
     expect(plan(db, 'DELETE FROM collation_answers WHERE user_id=?', 'u')).toContain('idx_collation_answers_user');
     expect(UPSERT_SQL).toContain('WHERE excluded.updated_at > collation_answers.updated_at');
   });
@@ -126,6 +143,10 @@ describe('collation routes', () => {
     expect((await send('/api/auth/sign-in/anonymous', 'POST', {})).status).toBe(200);
     expect((await send('/api/collation/answers', 'POST', { answers: [{ pair: A, label: 'none' }] })).status).toBe(401);
     expect(await (await send('/api/collation/mine')).json()).toEqual({ answers: [] });
+    const addedRes = await send('/api/collation/added');
+    expect(addedRes.status).toBe(200);
+    expect(addedRes.headers.get('cache-control')).toBe('public, max-age=60');
+    expect(await addedRes.json()).toEqual({ pairs: [] });
     expect(atlas.query('SELECT COUNT(*) AS n FROM collation_answers').get()).toEqual({ n: 0 });
   });
 });

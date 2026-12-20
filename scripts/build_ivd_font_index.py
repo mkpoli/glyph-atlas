@@ -1,25 +1,28 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0", "freetype-py==2.5.1", "numpy==2.3.5", "scipy==1.16.3"]
+# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0", "freetype-py==2.5.1", "numpy==2.3.5", "scipy==1.16.3", "skia-pathops==0.9.2"]
 # ///
 """Build the IVD regional Sans font index and compact regional WOFF2 chunks.
 
 Maps every Unicode IVD variation sequence to the native Sans font that already
 implements its glyph, across Noto Sans CJK 2.004 (JP, SC, TC, HK, KR), Dotum
-(KR) and Plangothic P1/P2, using ids-input's CC0 IVD same-glyph relations:
+(KR), a custom Noto Sans cut of 丈, and Plangothic P1/P2, using ids-input's CC0
+IVD same-glyph relations:
 
   1. jp-ivs        Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
   2. jp-ivs-alias  Same-glyph as an Adobe-Japan1 IVS already in Atlas Sans Figures
   3. jp-char       Same-glyph as an encoded character already in Atlas Sans (JP)
   4. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
                    (extracted into small WOFF2 chunks under apps/review/static/fonts/ivd-sans/)
-  5. dotum         Same-glyph as the Korean character in Dotum, where Noto Sans CJK KR only
+  5. noto-cut      Same-glyph as the Korean character in Noto Serif CJK KR; only 丈, whose
+                   returning hook the Noto Sans faces lack, cut into Noto Sans CJK JP
+  6. dotum         Same-glyph as the Korean character in Dotum, where Noto Sans CJK KR only
                    repeats the Japanese glyph
-  6. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
+  7. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
 
 A route is skipped when its glyph looks like the plain character in Noto Sans CJK JP while no
 witness says the sequence does: Noto draws its alias 交 E0101 with the Japanese crossing, while
-GlyphWiki's Korean 交 E0104 crosses high. Dotum draws the Korean relation in step 5; when no route
+GlyphWiki's Korean 交 E0104 crosses high. Dotum draws the Korean relation in step 6; when no route
 remains, the sequence is marked `x`, and the site draws it from the Serif figure. Two glyphs look
 alike when their difference at 192 px, eroded twice, leaves fewer than 5 pixels: a moved stroke end
 is gone, a stroke added, removed or joined is not.
@@ -37,6 +40,7 @@ import json
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import pathops
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.freetypePen import FreeTypePen
@@ -49,9 +53,17 @@ ROOT = Path(__file__).resolve().parents[1]
 MAIN_CACHE = Path('/home/mkpoli/projects/Philology/glyph-atlas/cache/fonts')
 IVD_DATA = Path('/home/mkpoli/projects/Philology/ids-input/data/open-data/ivd')
 NOTO_TTC = Path('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+NOTO_SERIF_TTC = Path('/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc')
 # Google Fonts' Dotum (OFL 1.1), github.com/google/fonts/ofl/dotum.
 DOTUM = 'Dotum-Regular.ttf'
 DOTUM_SHA256 = '12f749ac462e547e3f4073227bb3b2b4c116062fc7546fbdadaa04e5e9f88b12'
+# The returning hook of the Korean 丈: Noto Serif CJK KR's left-falling stroke, down to
+# its tail at y=377. This polygon keeps the tail below y=500 at x<=280, where the
+# Serif main stroke starts around x=287, and widens to x=340 for the hook itself.
+NOTO_SERIF_KR = 1
+HOOK_BASE = 0x4E08
+HOOK_CLIP = ((140, 330), (280, 330), (280, 500), (340, 500), (340, 575), (140, 575))
+HOOK_GLYPH = 'noto-cut-hook'
 OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
 OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
 
@@ -79,6 +91,56 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
     to = TransformPen(pen, (scale, 0, 0, scale, 0, 0)) if scale != 1 else pen
     glyph_set[name].draw(Cu2QuPen(to, 0.5, reverse_direction=True) if cubic else to)
     return pen.glyph(dropImpliedOnCurves=True), round(font['hmtx'][name][0] * scale)
+
+
+def custom_noto_hook_face(jp: TTFont, jp_glyphs, serif_kr: TTFont, serif_kr_glyphs,
+                          copyright_text: str) -> tuple[TTFont, object]:
+    """Noto Sans CJK JP's 丈 with Noto Serif CJK KR's returning hook, as a small TTF face."""
+
+    def glyph_path(glyphs, name):
+        path = pathops.Path()
+        glyphs[name].draw(path.getPen())
+        return path
+
+    def polygon(points):
+        path = pathops.Path()
+        path.moveTo(*points[0])
+        for point in points[1:]:
+            path.lineTo(*point)
+        path.close()
+        return path
+
+    base = glyph_path(jp_glyphs, jp.getBestCmap()[HOOK_BASE])
+    serif = glyph_path(serif_kr_glyphs, serif_kr.getBestCmap()[HOOK_BASE])
+    hook = pathops.Path()
+    pathops.intersection([serif], [polygon(HOOK_CLIP)], hook.getPen())
+    combined = pathops.Path()
+    pathops.union([base, hook], combined.getPen())
+
+    tt_pen = TTGlyphPen(None)
+    combined.draw(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+    glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+
+    builder = FontBuilder(UPEM, isTTF=True)
+    builder.setupGlyphOrder(['.notdef', HOOK_GLYPH])
+    builder.setupCharacterMap({HOOK_BASE: HOOK_GLYPH})
+    builder.setupGlyf({'.notdef': TTGlyphPen(None).glyph(), HOOK_GLYPH: glyph})
+    builder.setupHorizontalMetrics({
+        '.notdef': (UPEM, 0),
+        # The TrueType glyph set offsets a glyph by `lsb - xMin`; keep the outline in place.
+        HOOK_GLYPH: (jp['hmtx'][jp.getBestCmap()[HOOK_BASE]][0], glyph.xMin),
+    })
+    builder.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
+    builder.setupNameTable({
+        'familyName': 'Atlas Sans Noto Hook',
+        'styleName': 'Regular',
+        'copyright': copyright_text,
+    })
+    builder.setupOS2(usWeightClass=400, sTypoAscender=ASCENT, sTypoDescender=DESCENT,
+                     sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=-DESCENT)
+    builder.setupPost(keepGlyphNames=False)
+    font = builder.font
+    return font, font.getGlyphSet()
 
 
 def build_regional_woff2(path: Path, ttc_faces: dict[str, TTFont], glyph_sets: dict[str, object],
@@ -145,6 +207,8 @@ def main():
     faces = {'J': ttc.fonts[0], 'K': ttc.fonts[1], 'G': ttc.fonts[2], 'T': ttc.fonts[3], 'H': ttc.fonts[4]}
     cmaps = {r: f.getBestCmap() for r, f in faces.items()}
     glyph_sets = {r: f.getGlyphSet() for r, f in faces.items()}
+    serif = TTCollection(str(NOTO_SERIF_TTC))
+    serif_kr = serif.fonts[NOTO_SERIF_KR]
     dotum_path = find_font(DOTUM)
     assert hashlib.sha256(dotum_path.read_bytes()).hexdigest() == DOTUM_SHA256
     faces['D'] = TTFont(str(dotum_path), lazy=True)
@@ -152,8 +216,18 @@ def main():
     glyph_sets['D'] = faces['D'].getGlyphSet()
     dotum_cmap = cmaps['D']
     dotum_copyright = faces['D']['name'].getDebugName(0) or ''
+    serif_version = (serif_kr['name'].getDebugName(5) or '').split(';', 1)[0].removeprefix('Version ')
+    serif_copyright = serif_kr['name'].getDebugName(0) or ''
+    hook_copyright = (
+        f"Noto Sans CJK 2.004: {faces['J']['name'].getDebugName(0) or ''} (SIL OFL 1.1).\n"
+        f"Noto Serif CJK KR {serif_version}: {serif_copyright} (SIL OFL 1.1)."
+    )
+    faces['N'], glyph_sets['N'] = custom_noto_hook_face(
+        faces['J'], glyph_sets['J'], serif_kr, serif_kr.getGlyphSet(), hook_copyright,
+    )
     copyright_text = (
         f"Noto Sans CJK 2.004: {faces['J']['name'].getDebugName(0) or ''} (SIL OFL 1.1).\n"
+        f"Noto Serif CJK KR {serif_version}: {serif_copyright} (SIL OFL 1.1).\n"
         f'Dotum: {dotum_copyright} (SIL OFL 1.1).'
     )
 
@@ -217,6 +291,7 @@ def main():
     runtime_maps: dict[str, dict[str, list[str]]] = defaultdict(dict)
     regional_entries: list[tuple[int, int, str, str, str, str]] = []  # (base, sel, reg, glyph, regions_label, seq_key)
     dotum_keys: set[tuple[int, int]] = set()
+    custom_keys: set[tuple[int, int]] = set()
     stats = Counter()
 
     def region_label_for(seq: str, fallback: str) -> str:
@@ -298,7 +373,19 @@ def main():
                 regional_entries.append((base, sel, reg, gname, rlabel, key))
                 continue
 
-            # 5. Same-glyph encoded char in Dotum (Korean Sans)
+            # 5. Custom Noto Sans cut of Korean 丈 (the Noto Sans faces lack the hook)
+            if base == HOOK_BASE:
+                kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K')
+                if kr_witnesses:
+                    witness = kr_witnesses[0]
+                    stats['noto-cut'] += 1
+                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
+                                     f'U+{base:04X}(KR)', HOOK_GLYPH, witness))
+                    regional_entries.append((base, sel, 'N', HOOK_GLYPH, 'Noto Sans cut', key))
+                    custom_keys.add((base, sel))
+                    continue
+
+            # 6. Same-glyph encoded char in Dotum (Korean Sans)
             dotum_hits = []
             for cp, reg, witness in same_reg[seq]:
                 if reg != 'K' or cp not in dotum_cmap:
@@ -319,7 +406,7 @@ def main():
                 dotum_keys.add((base, sel))
                 continue
 
-            # 6. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
+            # 7. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
             pg_hits = [(0 if cp == base else 1, cp, w)
                        for cp, _reg, w in same_reg[seq] if cp in plangothic and cp not in cmaps['J']]
             if pg_hits:
@@ -341,7 +428,7 @@ def main():
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
     with OUT_TSV.open('w', encoding='utf-8') as out:
         out.write('# IVD variation sequences implemented by native or regional Sans fonts\n')
-        out.write('# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
+        out.write(f'# Sources: Unicode IVD 2026-08-03, ids-input ivd-ids (CC0), Noto Sans CJK 2.004 (OFL 1.1), Noto Serif CJK KR {serif_version} (OFL 1.1), Dotum (OFL 1.1), Plangothic V2.9.5795 (OFL 1.1)\n')
         out.write('sequence\ttext\ttier\tfont\tregion\ttarget\tglyph\twitness\n')
         for row in tsv_rows:
             out.write('\t'.join(row) + '\n')
@@ -367,7 +454,7 @@ def main():
         chunk_files.append([chunk_name, bases[0], bases[-1]])
         for b, s, _reg, _gname, rlabel, key in chunk_items:
             blk = f'{b >> 10:02x}'
-            kind = 'd' if (b, s) in dotum_keys else 'r'
+            kind = 'h' if (b, s) in custom_keys else 'd' if (b, s) in dotum_keys else 'r'
             runtime_maps[blk][key] = [kind, chunk_name, rlabel]
 
     # Write block-sharded runtime JSON maps
@@ -379,7 +466,7 @@ def main():
 
     # Write index.json
     (OUT_DIR / 'index.json').write_text(json.dumps({
-        'source': 'Noto Sans CJK 2.004 (SIL OFL 1.1) + Dotum (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
+        'source': f'Noto Sans CJK 2.004 (SIL OFL 1.1) + Noto Serif CJK KR {serif_version} (SIL OFL 1.1) + Dotum (SIL OFL 1.1) + Plangothic V2.9.5795 (SIL OFL 1.1) via ids-input IVD same-glyph index (CC0)',
         'family': FAMILY,
         'files': chunk_files,
         'blocks': sorted(runtime_maps),

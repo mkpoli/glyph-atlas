@@ -1,6 +1,6 @@
 """Write the catalogue that files published collected crops under the category their character is of now.
 
-    python3 scripts/atlas3/recategorise.py odoriji <catalogue.sqlite>
+    python3 scripts/atlas3/recategorise.py kana <catalogue.sqlite>
     python3 scripts/atlas3/publish.py <catalogue.sqlite> --dry-run
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
 
