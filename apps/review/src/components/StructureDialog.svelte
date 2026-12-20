@@ -408,6 +408,7 @@
     said = [...new Set([item(), labelOf(stood)])].filter(Boolean).join(' · ')
     await tick()
     focus()
+    return saved && refreshed && !disputed
   }
 
   function place(char, tray) {
@@ -732,8 +733,8 @@
     said = t('structure.link', { a, b })
     try {
       await setFormLink(a, b, { grapheme: orderKey })
-      if (targetTray) await place(fromChar, targetTray)
-      else { changed(known); logOp('link', `${a} ↔ ${b}`, baseline) }
+      const logged = targetTray ? await place(fromChar, targetTray) : false
+      if (!logged) { changed(known); logOp('link', `${a} ↔ ${b}`, baseline) }
     } catch (failure) {
       formLinks = prevLinks
       justLinked = null
