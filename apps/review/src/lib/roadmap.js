@@ -1617,7 +1617,23 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       }
     } else if (ov.target_type === 'edition') {
       const edIdx = matchEditionIdx(found.work.editions, ov.edition_match)
-      if (edIdx === -1) continue
+      if (edIdx === -1) {
+        const matchStr = String(ov.edition_match || '').trim()
+        const isOpenPlaceholder = !matchStr || matchStr === '(版本待定)' || matchStr === '版本待定'
+        if (ov.op === 'patch' && found.work.editions.length === 0 && isOpenPlaceholder) {
+          const created = {
+            edition: patch.edition || '',
+            holder: patch.holder ?? '',
+            status: patch.status || 'planned',
+          }
+          for (const key of ['href', 'iiif', 'brief', 'volumes', 'credit']) {
+            if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
+          }
+          if (!created.credit && found.work.credit) created.credit = found.work.credit
+          if (created.edition || created.href || created.iiif) found.work.editions.push(created)
+        }
+        continue
+      }
       if (ov.op === 'delete') {
         found.work.editions.splice(edIdx, 1)
       } else if (ov.op === 'patch') {
