@@ -7978,6 +7978,68 @@ def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch)
     assert r3["ok"] is True
     assert "Additional volumes (3 total):" in calls[-1][1]["note"]
     assert "3438235" in calls[-1][1]["note"]
+
+
+def test_search_chat_cross_room_and_twitter_read_page(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.set_room("!zh:example", "中文", "")
+    store.set_room("!ja:example", "日本語", "")
+    store.set_display_name("!ja:example", "@tg:example", "まっくぽち")
+    store.set_display_name("!zh:example", "@qq_zhu:example", "渚")
+    store.add_event("$ja1", "!ja:example", "@tg:example", now - 30_000,
+                    "https://x.com/rion_amia/status/2134543400846410143", "m.text", backfilled=False)
+    store.add_event("$ja2", "!ja:example", "@tg:example", now - 20_000,
+                    "入珍", "m.text", backfilled=False)
+    store.add_event("$zh1", "!zh:example", "@qq_zhu:example", now - 5_000,
+                    "大肥鱼，把⿰馬キ加入到珍中", "m.text", backfilled=False)
+
+    class StubGemini:
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(StubGemini(), None, store, owner="mkpoli", rooms=lambda: ["!zh:example", "!ja:example"])
+    lookup.here = "!zh:example"
+
+    # Automatic cross-room fallback when current room has 0 matches.
+    res_fallback = lookup.run("search_chat", {"query": "rion_amia"})
+    assert res_fallback["total_matches"] == 1
+    assert res_fallback.get("cross_room_fallback") is True
+    assert res_fallback["messages"][0]["room"] == "日本語"
+    assert "2134543400846410143" in res_fallback["messages"][0]["body"]
+
+    # Explicit all_rooms=True browse finds recent posts across sibling rooms.
+    res_all = lookup.run("search_chat", {"all_rooms": True, "hours": 1})
+    assert res_all["total_matches"] == 3
+    assert any(m.get("room") == "日本語" and "2134543400846410143" in m["body"] for m in res_all["messages"])
+
+    # read_page resolves X/Twitter status URLs via api.fxtwitter.com and returns text + image URLs.
+    class FakeResp:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def read(self, _n=-1):
+            return json.dumps({
+                "tweet": {
+                    "url": "https://x.com/rion_amia/status/2134543400846410143",
+                    "created_at": "2026-12-20 14:56",
+                    "text": "⿰馬キ馬\n出典：『海國兵談』\nhttps://dl.ndl.go.jp/pid/2575503/1/25?page=right",
+                    "author": {"name": "璃音", "screen_name": "rion_amia"},
+                    "media": {"photos": [{"url": "https://pbs.twimg.com/media/sample.jpg"}]},
+                }
+            }).encode()
+
+    seen_urls = []
+    def fake_urlopen(req, timeout=12.0):
+        seen_urls.append(req.full_url)
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    page = lookup.run("read_page", {"url": "https://fixupx.com/rion_amia/status/2134543400846410143"})
+    assert seen_urls == ["https://api.fxtwitter.com/status/2134543400846410143"]
+    assert "海國兵談" in page["text"]
+    assert "https://pbs.twimg.com/media/sample.jpg" in page["images"]
 def test_recent_chat_overview_spans_24h_and_orders_rooms(tmp_path):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
     now = fish_bot.now_ms()
