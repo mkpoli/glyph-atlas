@@ -187,7 +187,7 @@ def test_worker_reports_partial_files_on_timeout_and_rejects_incomplete_exit_zer
         log_path.write_text("2026/12/15 12:45:03  1/10 volume, 84 pages \n", encoding="utf-8")
         return 124
 
-    cfg1 = bw.Config(out_dir=tmp_path / "out1", state_dir=tmp_path / "state1", min_free_gb=0)
+    cfg1 = bw.Config(out_dir=tmp_path / "out1", state_dir=tmp_path / "state1", min_free_gb=0, max_stall_retries=0)
     w1 = bw.BookgetWorker(cfg1, hub=hub1, runner=timeout_runner, resolver=fake_public_dns)
     # A run that saved pages before timing out is queued again, since bookget skips saved pages.
     assert w1.process_issue(timeout_issue) == "continuing"
@@ -255,7 +255,7 @@ def test_worker_reports_partial_files_on_timeout_and_rejects_incomplete_exit_zer
         )
         return 0
 
-    cfg2 = bw.Config(out_dir=tmp_path / "out2", state_dir=tmp_path / "state2", min_free_gb=0)
+    cfg2 = bw.Config(out_dir=tmp_path / "out2", state_dir=tmp_path / "state2", min_free_gb=0, max_stall_retries=0)
     w2 = bw.BookgetWorker(cfg2, hub=hub2, runner=partial_exit_zero_runner, resolver=fake_public_dns)
     assert w2.process_issue(partial_issue) == "continuing"
     assert hub2.labels_by_issue[2337] == {"bookget"}
@@ -292,3 +292,86 @@ def test_worker_takes_one_issue_a_run_least_recently_touched_first(tmp_path: Pat
     worker = bw.BookgetWorker(cfg, hub=hub, runner=runner, resolver=fake_public_dns)
     assert worker.once() == 1
     assert seen == ["2339"]
+
+
+def test_extract_urls_ignores_wikimedia_comments():
+    issue = {
+        "body": "https://guji.nlc.cn/resource/resourceDetail?id=1402677&type=ziyuan",
+        "comments": [
+            {"body": "Fallback on Commons: https://commons.wikimedia.org/wiki/File:ZHSY000538.pdf"},
+        ],
+    }
+    urls = bw.extract_urls(issue, resolver=fake_public_dns)
+    assert urls == ["https://guji.nlc.cn/resource/resourceDetail?id=1402677&type=ziyuan"]
+
+
+def test_worker_retries_partial_stall_with_cooldown_and_yields_queue(tmp_path: Path):
+    stalled = {
+        "number": 2901,
+        "title": "bookget: 鮑氏國策",
+        "body": "https://guji.nlc.cn/resource/resourceDetail?id=1402677&type=ziyuan",
+        "comments": [],
+        "labels": [{"name": "bookget"}],
+        "updatedAt": "2026-12-20T01:00:00Z",
+    }
+    other = {
+        "number": 3000,
+        "title": "bookget: 楝亭五種",
+        "body": "https://guji.nlc.cn/resource/resourceDetail?id=9999999&type=ziyuan",
+        "comments": [],
+        "labels": [{"name": "bookget"}],
+        "updatedAt": "2026-12-20T02:00:00Z",
+    }
+    hub = FakeHub([stalled, other])
+    phase = {"2901": "partial"}
+    ran: list[int] = []
+
+    def runner(cfg, urls, dest, log_path):
+        dest.mkdir(parents=True, exist_ok=True)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        if "1402677" in urls[0]:
+            ran.append(2901)
+            if phase["2901"] == "partial":
+                for i in range(5):
+                    (dest / f"{i:04d}.jpg").write_bytes(b"img")
+                log_path.write_text("2026/12/20 02:00:00  1/2 volume, 20 pages \n", encoding="utf-8")
+                return 0
+            # Simulated NLC 404 stall: 0 new files
+            log_path.write_text("获取目录结构失败: 服务器返回错误状态码: 404\n", encoding="utf-8")
+            return 0
+        ran.append(3000)
+        (dest / "0001.jpg").write_bytes(b"ok")
+        return 0
+
+    cfg = bw.Config(
+        out_dir=tmp_path / "out",
+        state_dir=tmp_path / "state",
+        min_free_gb=0,
+        max_stall_retries=2,
+        stall_cooldown_minutes=30,
+    )
+    worker = bw.BookgetWorker(cfg, hub=hub, runner=runner, resolver=fake_public_dns)
+
+    # Run 1: partial download makes progress (5/20 pages) -> continuing, no cooldown
+    assert worker.process_issue(stalled) == "continuing"
+    assert hub.labels_by_issue[2901] == {"bookget"}
+
+    # Run 2: NLC 404 stall (0 new files, 5 existing) -> retry 1/2 with 30m cooldown
+    phase["2901"] = "stall"
+    assert worker.process_issue(stalled) == "continuing"
+    assert hub.labels_by_issue[2901] == {"bookget"}
+    assert "retry (1/2) after 30m cooldown" in hub.comments[-1][1]
+
+    # While 2901 is cooling down, once() skips it and runs #3000 instead
+    assert worker.once() == 1
+    assert ran[-1] == 3000
+    assert hub.labels_by_issue[3000] == {"bookget-done"}
+
+    # Run 3 (after cooldown): stall 2/2 with 60m cooldown
+    assert worker.process_issue(stalled) == "continuing"
+    assert "retry (2/2) after 60m cooldown" in hub.comments[-1][1]
+
+    # Run 4: retries exhausted -> bookget-failed and retry state cleared
+    assert worker.process_issue(stalled) == "failed"
+    assert hub.labels_by_issue[2901] == {"bookget-failed"}
+    assert worker._stall_count(2901) == 0
