@@ -110,8 +110,20 @@
           addedPairs = next
           if (filter === 'added') rebuild()
         }
+      } else {
+        for (const answer of batch) delete tallies[answer.pair]
+        if (batch.some(a => a.label === 'added' || addedPairs.has(a.pair))) {
+          fetch('/api/collation/added', { headers: { accept: 'application/json' }, cache: 'no-store' })
+            .then(r => r.ok ? r.json() : null)
+            .then(body => {
+              if (!closed && Array.isArray(body?.pairs)) {
+                addedPairs = new Set(body.pairs)
+                if (filter === 'added') rebuild()
+              }
+            })
+            .catch(() => {})
+        }
       }
-      else for (const answer of batch) delete tallies[answer.pair]
     } catch (error) {
       const status = error?.status ?? 0
       retry = !status || status === 429 || status >= 500
