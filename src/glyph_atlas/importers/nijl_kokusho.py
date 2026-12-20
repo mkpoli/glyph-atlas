@@ -6,8 +6,9 @@ one 国書データベース item:
 - `kotenocr3bid/<BID>/json/<NNNNN>.json`: `{imginfo: {img_width, img_height, img_name}, contents: [[x1, y1, x2, y2, text], ...]}`
 - `kotenocr3bid/corresp_<BID>.csv`: maps `<BID>/<NNNNN>.jpg` to the Kokusho IIIF image URI.
 
-One repository becomes one `Document` (`nijl-kokusho:<BID>`), each page JSON becomes one `Page`
-(`nijl-kokusho:<BID>:<stem>`), and each OCR line becomes one `Line` (`nijl-kokusho:<BID>:<stem>:<seq>`).
+One repository becomes one `Document` (`nijl-kokusho:<BID>`), each historical page JSON becomes one
+`Page` (`nijl-kokusho:<BID>:<stem>`) — skipping NIJL's prepended A4 library catalog card when
+identified — and each OCR line becomes one `Line` (`nijl-kokusho:<BID>:<stem>:<seq>`).
 Degenerate boxes (`x2 <= x1` or `y2 <= y1`) keep `box=None` and preserve the raw coordinates in `meta`.
 """
 
@@ -35,17 +36,19 @@ SOURCE_FILE = SOURCES / f"{SOURCE}.yaml"
 PREFIX = "nijl-kokusho"
 METHOD = "ndlkotenocr-v3"
 _BID_REPO = re.compile(r"^(?P<bid>\d+)_text$")
-_CATALOG_CARD_URI = re.compile(r"[-_]00000\.(?:tif|tiff|jp2|jpg|jpeg|png)(?:/|$)", re.IGNORECASE)
-_CATALOG_CARD_DIMENSIONS = frozenset({(3307, 4677), (2480, 3508), (1654, 2339)})
+_CATALOG_CARD_URI = re.compile(r"[-_]00000\.(?:tif|tiff|jp2|jpg|jpeg|png)(?:[/?#]|$)", re.IGNORECASE)
+_A4_ASPECT_MIN = 0.68
+_A4_ASPECT_MAX = 0.74
 
 
-def is_catalog_card(image_url: str, width: int, height: int) -> bool:
-    """Return True for NIJL's modern A4 library catalog card prepended to Kokusho IIIF items."""
-    if (width, height) in _CATALOG_CARD_DIMENSIONS:
-        return True
-    if width > 0 and height > 0 and width < height and _CATALOG_CARD_URI.search(image_url):
-        return True
-    return False
+def is_catalog_card(image_url: str, width: int, height: int, *, page_index: int = 0) -> bool:
+    """Return True for NIJL's prepended portrait-A4 frame-00000 library catalog card."""
+    if page_index != 0 or width <= 0 or height <= 0:
+        return False
+    if not _CATALOG_CARD_URI.search(image_url):
+        return False
+    aspect = width / height
+    return _A4_ASPECT_MIN <= aspect <= _A4_ASPECT_MAX
 
 
 def source_file() -> dict[str, Any]:
@@ -223,14 +226,14 @@ def import_book(
     if not json_dir.is_dir():
         return doc, pages, lines, counts
 
-    for json_path in sorted(json_dir.glob("*.json")):
+    for page_index, json_path in enumerate(sorted(json_dir.glob("*.json"))):
         payload = json.loads(json_path.read_text(encoding="utf-8"))
         imginfo = payload.get("imginfo") or {}
         img_name = str(imginfo.get("img_name") or f"{json_path.stem}.jpg")
         width = int(imginfo.get("img_width") or 0)
         height = int(imginfo.get("img_height") or 0)
         corresp_url = corresp.get(img_name)
-        if is_catalog_card(corresp_url or "", width, height):
+        if is_catalog_card(corresp_url or "", width, height, page_index=page_index):
             counts["catalog_cards_skipped"] += 1
             continue
         if corresp_url:
