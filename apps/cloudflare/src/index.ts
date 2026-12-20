@@ -399,7 +399,7 @@ const routes = {
       if(read)return read instanceof Response?read:json(read);
       if(path==='/atlas/reviews'||path==='/atlas/reviews.json')return json(await reviewsPage(env,q),200,
         path.endsWith('.json')?{'content-disposition':'attachment; filename="atlas-character-reviews.json"'}:{});
-      if(path==='/atlas/merges'||path==='/atlas/merges.json')return json(await listActiveMerges(env),200,
+      if(path==='/atlas/merges'||path==='/atlas/merges.json')return json(await listActiveMerges(env,q),200,
         path.endsWith('.json')?{'content-disposition':'attachment; filename="atlas-crop-merges.json"'}:{});
       const cited=path.match(/^\/atlas\/cite\/([^/]+)\/([^/]+)$/);
       if(cited&&(cited[1]==='grapheme'||cited[1]==='form'))return await citeCharacter(env,ctx,url,cited[1],cited[2],characterTools,OPEN);

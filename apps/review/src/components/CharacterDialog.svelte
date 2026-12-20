@@ -584,7 +584,12 @@
     error = ''
     const targetMerge = lastMerge
     try {
-      await undoMerge(targetMerge.id)
+      const res = await undoMerge(targetMerge.id)
+      const refused = res?.results?.find(item => item?.refused)
+      if (refused) {
+        error = refused.refused
+        return
+      }
       for (const restoredId of targetMerge.merged ?? []) forgetCrop(restoredId)
       forgetCrop(data.id)
       lastMerge = null

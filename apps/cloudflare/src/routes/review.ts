@@ -64,7 +64,7 @@ export const MARKED = (e: string) => `(${e}.kind IN (3,4) OR (${e}.kind=5 AND co
 export const PUBLISHED = 8;
 // Events the store never counts: marks, the publication's own (a re-cut clearing a mark, kind 7, and its
 // changes, kind 8), and a style a reviewer gave a crop here (STYLE_KIND), which the review export leaves out.
-export const UNCOUNTED = (e: string) => `(${e}.kind IN (7,${PUBLISHED},${STYLE_KIND},${KIND.merge}) OR ${MARKED(e)})`;
+export const UNCOUNTED = (e: string) => `(${e}.kind IN (7,${PUBLISHED},${STYLE_KIND},${KIND.merge}) OR (${e}.kind=5 AND (SELECT k.kind FROM events k WHERE k.id=${e}.reverses)=${KIND.merge}) OR ${MARKED(e)})`;
 // Only events up to the crop's revision count, so a statement that writes an event before moving the crop
 // on (followCorpus) reads the same count on either side of it.
 export const LOGICAL = (c: string) => `coalesce((SELECT a.revision+(SELECT count(*) FROM events e WHERE e.crop=a.crop AND e.revision>a.at
@@ -977,7 +977,7 @@ export async function revert(env: Env, submission: Submission, actor: number, by
   const restoreMergeStatements: D1PreparedStatement[] = [];
   const tallyCell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
   for (const m of activeMerges) {
-    const snap = JSON.parse(m.snapshot) as { crop?: Json; review?: Json | null; merge_revision?: number };
+    const snap = JSON.parse(m.snapshot) as { crop?: Json; review?: Json | null; merge_revision?: number; was_issue?: number | null; repointed_merges?: number[] };
     if (!snap?.crop || typeof snap.crop !== 'object') continue;
     const nextRev = (typeof snap.merge_revision === 'number' ? snap.merge_revision : Number(snap.crop.revision ?? 0) + 1) + 1;
     const restoredCrop: Json = { ...snap.crop, revision: nextRev };
@@ -994,16 +994,23 @@ export async function revert(env: Env, submission: Submission, actor: number, by
       );
     }
     restoreMergeStatements.push(
-      env.ATLAS.prepare(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,shown,reverses)
-        SELECT c.id,?2,c.cut,${GEN},?3,?4,?5,?6,c.char,c.state,c.char,
+      env.ATLAS.prepare(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,reverses)
+        SELECT c.id,?2,c.cut,${GEN},?3,?4,?5,?6,c.char,c.state,?7,c.char,
           (SELECT id FROM events WHERE submission=?4 AND crop=c.id AND kind=${KIND.merge} ORDER BY id DESC LIMIT 1)
-        FROM crops c WHERE c.id=?1`).bind(m.absorbed, nextRev, actor, submission.id, at, KIND.undo),
+        FROM crops c WHERE c.id=?1`).bind(m.absorbed, nextRev, actor, submission.id, at, KIND.undo, snap.was_issue ?? null),
       env.ATLAS.prepare(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)
         SELECT ${GEN},${tallyCell},1 FROM crops c WHERE c.id=?
         ON CONFLICT DO UPDATE SET n=n+excluded.n`).bind(m.absorbed),
       env.ATLAS.prepare(`INSERT INTO touched(crop,gen) VALUES (?,${GEN}) ${LISTED}`).bind(m.absorbed),
       env.ATLAS.prepare('UPDATE crop_merges SET undone=1 WHERE id=?').bind(m.id),
     );
+    if (Array.isArray(snap.repointed_merges) && snap.repointed_merges.length) {
+      const marks = snap.repointed_merges.map(() => '?').join(',');
+      restoreMergeStatements.push(
+        env.ATLAS.prepare(`UPDATE crop_merges SET target=? WHERE undone=0 AND id IN (${marks})`)
+          .bind(m.absorbed, ...snap.repointed_merges),
+      );
+    }
   }
   const shownOrSkipped = complete ? (await env.ATLAS.prepare(`SELECT crop FROM seen WHERE submission=?1
     UNION SELECT crop FROM skips WHERE submission=?1`).bind(submission.id).all<{ crop: number }>()).results
@@ -1213,14 +1220,22 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
   const pageBounds = needsPageBounds ? await pageBoundsFor(env, targetRow) : null;
   const box = redrawnBox(candidateBox, current, pageBounds);
 
-  // Capture full D1 snapshots of each absorbed crop for exact undo.
+  // Capture full D1 snapshots of each absorbed crop (and any prior merges pointing to them) for exact undo.
   const sourceMarks = sourceIds.map(() => '?').join(',');
-  const [snapCrops, snapReviews] = await env.ATLAS.batch<Json>([
+  const [snapCrops, snapReviews, priorPointing] = await env.ATLAS.batch<Json>([
     env.ATLAS.prepare(`SELECT * FROM crops WHERE id IN (${sourceMarks})`).bind(...sourceIds),
     env.ATLAS.prepare(`SELECT * FROM reviews WHERE crop IN (${sourceMarks})`).bind(...sourceIds),
+    env.ATLAS.prepare(`SELECT id,target FROM crop_merges WHERE undone=0 AND target IN (${sourceMarks})`).bind(...sourceIds),
   ]);
   const cropSnapById = new Map<number, Json>(snapCrops.results.map(r => [Number(r.id), r]));
   const reviewSnapById = new Map<number, Json>(snapReviews.results.map(r => [Number(r.crop), r]));
+  const repointedBySource = new Map<number, number[]>();
+  for (const row of priorPointing.results) {
+    const t = Number(row.target);
+    const list = repointedBySource.get(t) ?? [];
+    list.push(Number(row.id));
+    repointedBySource.set(t, list);
+  }
   for (const src of sourceRows) {
     if (!cropSnapById.has(src.id)) throw new Problem(409, 'One of the selected crops changed. Reload and try again.');
   }
@@ -1252,13 +1267,12 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
     ...(renamed ? { issue: 'character', character: written } : {}),
     box,
     note,
-    merged_from: mergedFromSourceIds,
   };
 
   const reviewer = actorOf(env, user);
   reviewer.catch(() => {});
   const priors = await priorBaselines(env, targetRow.kind === 0 && targetRow.anchored === null ? [targetRow.id] : []);
-  const evidence = await captureReviews(env, [{ row: targetRow, change: targetChange, answer: syntheticAnswer, kept: null }],
+  const evidence = await captureReviews(env, [{ row: targetRow, change: targetChange, answer: syntheticAnswer, kept: null, mergedFrom: mergedFromSourceIds }],
     { id, ...syntheticAnswer }, publicId(targetRow.id), user, at, priors);
   const actor = await actorFor(env, user, reviewer);
 
@@ -1289,24 +1303,35 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
   const tallyCell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
   const retireStatements: D1PreparedStatement[] = [];
   for (const src of sourceRows) {
+    const repointed = repointedBySource.get(src.id) ?? [];
     const snap = JSON.stringify({
       crop: cropSnapById.get(src.id),
       review: reviewSnapById.get(src.id) ?? null,
       merge_revision: src.revision + 1,
+      was_issue: issueCode(src.data.issue ?? null),
       source_id: src.sourceId,
       target_source_id: targetRow.sourceId,
+      ...(repointed.length ? { repointed_merges: repointed } : {}),
     });
     retireStatements.push(
-      // Optimistic concurrency guard: if the absorbed crop moved, revision evaluates to NULL and aborts the batch.
+      // Optimistic concurrency guard: always emits 1 row so if the absorbed crop was deleted or moved
+      // concurrently, revision evaluates to NULL and fails NOT NULL, rolling back the entire batch.
       env.ATLAS.prepare(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,shown)
-        SELECT c.id,(SELECT x.revision+1 FROM crops x WHERE x.id=c.id AND x.revision=?2 AND x.cut=?3
-          AND (?4 IS NULL OR (SELECT rev FROM pages WHERE id=c.id>>24)=?4)),
-          c.cut,${GEN},?5,(SELECT id FROM submissions WHERE key=?6),?7,${KIND.merge},c.char,c.state,c.char
-        FROM crops c WHERE c.id=?1`)
+        SELECT ?1,
+          (SELECT x.revision+1 FROM crops x WHERE x.id=?1 AND x.revision=?2 AND x.cut=?3
+            AND (?4 IS NULL OR (SELECT rev FROM pages WHERE id=x.id>>24)=?4)),
+          (SELECT x.cut FROM crops x WHERE x.id=?1),
+          ${GEN},?5,(SELECT id FROM submissions WHERE key=?6),?7,${KIND.merge},
+          (SELECT x.char FROM crops x WHERE x.id=?1),
+          (SELECT x.state FROM crops x WHERE x.id=?1),
+          (SELECT x.char FROM crops x WHERE x.id=?1)`)
         .bind(src.id, src.revision, src.cut, src.kind === 0 ? src.pageRevision : null, actor, key, at),
       env.ATLAS.prepare(`INSERT INTO crop_merges(absorbed,target,submission,actor,at,undone,snapshot)
         VALUES (?1,?2,(SELECT id FROM submissions WHERE key=?3),?4,?5,0,?6)`)
         .bind(src.id, targetRow.id, key, actor, at, snap),
+      ...(repointed.length ? [
+        env.ATLAS.prepare('UPDATE crop_merges SET target=?1 WHERE target=?2 AND undone=0').bind(targetRow.id, src.id),
+      ] : []),
       env.ATLAS.prepare(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)
         SELECT ${GEN},${tallyCell},-1 FROM crops c WHERE c.id=?
         ON CONFLICT DO UPDATE SET n=n+excluded.n`).bind(src.id),
@@ -1341,18 +1366,24 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
   return { ...responsePayload, ...(refreshed ? { crop: await inspected(env, refreshed) } : {}) };
 }
 
-/** Active (non-undone) site crop merges, for publication and export tools. */
-export async function listActiveMerges(env: Env): Promise<Json> {
+const MERGE_PAGE = 200;
+/** Active (non-undone) site crop merges, cursor-paginated by id for publication and export tools. */
+export async function listActiveMerges(env: Env, q?: URLSearchParams): Promise<Json> {
+  const afterRaw = q?.get('after');
+  const after = afterRaw == null || afterRaw === '' ? 0 : Number(afterRaw);
+  if (!Number.isSafeInteger(after) || after < 0) throw new Problem(422, 'Invalid cursor.');
   let rows: { id: number; absorbed: number; target: number; at: number; snapshot: string }[] = [];
   try {
-    rows = (await env.ATLAS.prepare('SELECT id,absorbed,target,at,snapshot FROM crop_merges WHERE undone=0 ORDER BY id ASC')
-      .all<{ id: number; absorbed: number; target: number; at: number; snapshot: string }>()).results;
+    rows = (await env.ATLAS.prepare('SELECT id,absorbed,target,at,snapshot FROM crop_merges WHERE undone=0 AND id>?1 ORDER BY id ASC LIMIT ?2')
+      .bind(after, MERGE_PAGE + 1).all<{ id: number; absorbed: number; target: number; at: number; snapshot: string }>()).results;
   } catch (error) {
     if (!String(error).includes('no such table')) throw error;
   }
+  const page = rows.slice(0, MERGE_PAGE);
+  const next = rows.length > MERGE_PAGE ? String(page[page.length - 1].id) : null;
   return {
     version: 1,
-    merges: rows.map(row => {
+    merges: page.map(row => {
       let snap: Json = {};
       try { snap = JSON.parse(row.snapshot); } catch { /* ignore */ }
       return {
@@ -1366,6 +1397,7 @@ export async function listActiveMerges(env: Env): Promise<Json> {
         at: new Date(row.at).toISOString(),
       };
     }),
+    next,
   };
 }
 

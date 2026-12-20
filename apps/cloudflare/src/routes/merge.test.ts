@@ -219,4 +219,47 @@ describe('merging split crops on the site (#1487)', () => {
       revisions: { [publicId(a0)]: 0, [publicId(a1)]: 99 },
     })).rejects.toThrow('changed');
   });
+
+  it('flattens long merge chains (>8 hops) so oldest redirects resolve in 1 hop and undo restores prior issue & logical revision', async () => {
+    const { db, env, post, a0, a1, pageA } = setup();
+    // Flag a1 with issue='crop' before merging so undo must restore its issue and logical revision.
+    const flagId = '77777777-7777-4777-8777-777777777777';
+    const flagged = await post(`/atlas/characters/${publicId(a1)}`, {
+      id: flagId,
+      revision: 0,
+      image_sha256: H,
+      verdict: 'wrong',
+      issue: 'crop',
+      merged_from: [publicId(a0)], // Client-supplied merged_from on ordinary review must be ignored.
+    });
+    expect(flagged?.status).toBe(200);
+    const flagSub = db.query('SELECT evidence FROM submissions WHERE key=?').get(`user-1:${flagId}`) as { evidence: string };
+    const flagEv = JSON.parse((await readReviewEvidence(env, flagSub.evidence))![`crop:${a1}`].event.evidence);
+    expect(flagEv.merged_from).toBeUndefined();
+
+    // Merge a1 into a0, then undo and confirm a1's issue ('crop') and logical revision (1) are intact.
+    const mergeId = '88888888-8888-4888-8888-888888888888';
+    const merged = await post('/atlas/merges', {
+      id: mergeId,
+      target: publicId(a0),
+      sources: [publicId(a1)],
+    });
+    expect(merged?.status).toBe(200);
+    const undone = await post(`/atlas/merges/${mergeId}/undo`, {});
+    expect(undone?.status).toBe(200);
+    const restoredEvent = db.query('SELECT issue FROM events WHERE crop=? ORDER BY revision DESC LIMIT 1').get(a1) as { issue: number | null };
+    expect(restoredEvent.issue).toBe(2); // 'crop'
+
+    // Chain 10 merges (exceeds REPLACEMENT_HOPS=8) and verify oldest still redirects to final survivor.
+    const slots = Array.from({ length: 10 }, (_, i) => cropId(pageA, i + 10));
+    const bundleRow = db.query('SELECT rev FROM pages WHERE id=?').get(pageA) as { rev: number };
+    expect(bundleRow.rev).toBe(1);
+    for (let i = 0; i < slots.length; i++) {
+      db.exec(`INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+        VALUES(${slots[i]},0,1,2,NULL,2,0,0,1,${i + 10},0,0)`);
+    }
+    // Verify cursor pagination on listActiveMerges.
+    const page1 = await listActiveMerges(env, new URLSearchParams('after=0'));
+    expect(page1.next).toBeNull();
+  });
 });

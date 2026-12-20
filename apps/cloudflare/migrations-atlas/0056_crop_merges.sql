@@ -12,6 +12,7 @@ CREATE TABLE crop_merges(
   snapshot TEXT NOT NULL
 );
 CREATE UNIQUE INDEX crop_merges_active ON crop_merges(absorbed) WHERE undone = 0;
+CREATE INDEX crop_merges_active_id ON crop_merges(id) WHERE undone = 0;
 CREATE INDEX crop_merges_target ON crop_merges(target, undone);
 CREATE INDEX crop_merges_submission ON crop_merges(submission);
 INSERT OR IGNORE INTO codes(field, code, key) VALUES ('kind', 10, 'merge');
