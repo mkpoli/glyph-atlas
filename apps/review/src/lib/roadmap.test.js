@@ -684,11 +684,15 @@ describe('roadmap stats', () => {
     expect(kangxiNlc).toMatchObject({
       edition: '清康熙五十五年（1716）內府刻本（A02130，故宮同版，巳集上缺第百十三葉）',
       holder: '中國國家圖書館',
-      href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824',
+      href: 'https://commons.wikimedia.org/wiki/File:NLC892-412000002824-15244_%E5%BA%B7%E7%86%99%E5%AD%97%E5%85%B8%E5%8D%81%E4%BA%8C%E9%9B%86_%E7%AC%AC1%E5%86%8A.pdf',
+      volumes: '38冊',
       credit: 'Syzygy',
       status: 'planned',
     })
+    expect(kangxiNlc.aliases).toHaveLength(38)
+    expect(kangxiNlc.aliases).toContain('http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=412000002824')
     expect(kangxiNlc.sources).toContain('#2311 (玄晖allen, 2026-12-15)')
+    expect(kangxiNlc.sources).toContain('#2310 (玄晖allen, 2026-12-18)')
     expect(kangxiNlc.edition).not.toMatch(/#\d+/)
 
     const dedupedKangxi = mergeSubmissions(STAGES, [{
