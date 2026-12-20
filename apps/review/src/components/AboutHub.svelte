@@ -262,44 +262,48 @@
   </header>
 
   <section class="about-overview">
-    <blockquote class="about-epigraph">
-      <div class="epigraph-source" lang="lzh">
-        <p>夫文字之盛，自生民以來，倉頡造字，四海異俗，各有其書。或圓或方，或繁或簡，非一人所生，亦非一邦之物也。其形萬變，其用殊異，因時易制，古今遞襲，更替不斷，正俗互引，紛然莫可殫紀，何其宏富焉！</p>
-        <p>欲格其實，窮其義，究其源，明其道者，必先遍覽其跡，博攷其體，參稽古今，互證異同，然後庶幾得察其幽微，尋其脈絡矣。今盍盡集天下萬世之所書，旁搜衆證，網羅古今，比勘校讎，以爲廣觀乎？</p>
-      </div>
-      {#if locale() !== 'lzh'}
-        <div class="epigraph-translation">
-          <p>{t('about.epigraph.p1')}</p>
-          <p>{t('about.epigraph.p2')}</p>
+    <div class="about-lead">
+      <blockquote class="about-epigraph">
+        <div class="epigraph-source" lang="lzh">
+          <p>夫文字之盛，自生民以來，倉頡造字，四海異俗，各有其書。或圓或方，或繁或簡，非一人所生，亦非一邦之物也。其形萬變，其用殊異，因時易制，古今遞襲，更替不斷，正俗互引，紛然莫可殫紀，何其宏富焉！</p>
+          <p>欲格其實，窮其義，究其源，明其道者，必先遍覽其跡，博攷其體，參稽古今，互證異同，然後庶幾得察其幽微，尋其脈絡矣。今盍盡集天下萬世之所書，旁搜衆證，網羅古今，比勘校讎，以爲廣觀乎？</p>
         </div>
-      {/if}
-    </blockquote>
+        {#if locale() !== 'lzh'}
+          <div class="epigraph-translation">
+            <p>{t('about.epigraph.p1')}</p>
+            <p>{t('about.epigraph.p2')}</p>
+          </div>
+        {/if}
+      </blockquote>
 
-    <div class="about-grid">
-      <section>
-        <h2>{t('about.records.title')}</h2>
-        <p>{t('about.records.body')}</p>
-      </section>
-      <section>
-        <h2>{t('about.licensing.title')}</h2>
-        <p>{dataLicence[0]}<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener" target="_blank"><LinkMark name="cc" />CC BY-SA 4.0</a>{dataLicence[1]} · {t('footer.images')}</p>
-        <p>{codeLicence[0]}<a href={`${REPO}/blob/main/LICENSE`} rel="noopener" target="_blank"><LinkMark name="code" />MIT</a>{codeLicence[1]}</p>
-      </section>
+      <div class="about-side">
+        <div class="about-grid">
+          <section>
+            <h2>{t('about.records.title')}</h2>
+            <p>{t('about.records.body')}</p>
+          </section>
+          <section>
+            <h2>{t('about.licensing.title')}</h2>
+            <p>{dataLicence[0]}<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noopener" target="_blank"><LinkMark name="cc" />CC BY-SA 4.0</a>{dataLicence[1]} · {t('footer.images')}</p>
+            <p>{codeLicence[0]}<a href={`${REPO}/blob/main/LICENSE`} rel="noopener" target="_blank"><LinkMark name="code" />MIT</a>{codeLicence[1]}</p>
+          </section>
+        </div>
+
+        <ul class="about-links">
+          <li><a href={localize('/stemma')}>{t('stemma.title')}</a></li>
+          <li><a href={localize('/hierarchy')}>{t('hierarchy.title')}</a></li>
+          <li><a href={localize('/datasets')}>{t('datasets.title')}</a></li>
+          <li><a href={`${localize('/datasets')}#api`}>{t('datasets.api.title')}</a></li>
+          <li><a href={localize('/ranking')}>{t('ranking.title')}</a></li>
+          <li><a href={localize('/blog')}>{t('blog.title')}</a></li>
+          <li><a href={localize('/roadmap')}>{t('roadmap.title')}</a></li>
+          <li><a href={localize('/design')}>{t('nav.design')}</a></li>
+          <li><a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a></li>
+          <li><a href={localize('/contact')}>{t('contact.title')}</a></li>
+          <li><a href={REPO} rel="noopener" target="_blank"><LinkMark name="github" />GitHub ↗</a></li>
+        </ul>
+      </div>
     </div>
-
-    <ul class="about-links">
-      <li><a href={localize('/stemma')}>{t('stemma.title')}</a></li>
-      <li><a href={localize('/hierarchy')}>{t('hierarchy.title')}</a></li>
-      <li><a href={localize('/datasets')}>{t('datasets.title')}</a></li>
-      <li><a href={`${localize('/datasets')}#api`}>{t('datasets.api.title')}</a></li>
-      <li><a href={localize('/ranking')}>{t('ranking.title')}</a></li>
-      <li><a href={localize('/blog')}>{t('blog.title')}</a></li>
-      <li><a href={localize('/roadmap')}>{t('roadmap.title')}</a></li>
-      <li><a href={localize('/design')}>{t('nav.design')}</a></li>
-      <li><a href={localize('/privacy')}><LinkMark name="privacy" />{t('footer.privacy')}</a></li>
-      <li><a href={localize('/contact')}>{t('contact.title')}</a></li>
-      <li><a href={REPO} rel="noopener" target="_blank"><LinkMark name="github" />GitHub ↗</a></li>
-    </ul>
   </section>
 
   {#if !failed}
@@ -564,12 +568,14 @@
   .hub-jump button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 500; }
   .hub-jump button:hover { color: var(--ink); border-color: var(--line-strong); }
   .about-overview { padding: 26px 0 28px; border-bottom: 1px solid var(--line); }
-  .about-epigraph { margin: 0 0 22px; padding: 18px 22px; border-inline-start: 3px solid var(--line-strong); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .about-lead { display: grid; grid-template-columns: minmax(0, 62ch) minmax(280px, 1fr); gap: 22px 44px; align-items: start; }
+  .about-epigraph { margin: 0; max-width: 62ch; padding: 18px 22px; border-inline-start: 3px solid var(--line-strong); background: var(--surface); border-radius: 0 10px 10px 0; }
+  .about-side { display: flex; flex-direction: column; gap: 20px; }
   .epigraph-source { font-family: var(--char-font); font-size: 15.5px; line-height: 1.9; color: var(--ink); }
   .epigraph-translation { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.75; color: var(--muted); }
   .about-epigraph p { margin: 0; }
   .about-epigraph p + p { margin-top: 10px; }
-  .about-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 36px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.68; }
+  .about-grid { display: flex; flex-direction: column; gap: 18px; font-size: 13.5px; line-height: 1.68; }
   .about-grid h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
   .about-grid p { margin: 0; color: var(--muted); }
   .about-grid p + p { margin-top: 8px; }
@@ -578,7 +584,7 @@
   .about-links a { display: inline-flex; align-items: center; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; text-decoration: none; font-size: 12.5px; font-weight: 500; }
   .about-links a:hover { border-color: var(--line-hover); }
   .chronicle-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
-  @media (max-width: 720px) { .about-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .about-lead { grid-template-columns: 1fr; } }
   .timeline-page {
     /* One hue for each kind of milestone, here and on the chart. */
     --kind-corpora: var(--accent);
