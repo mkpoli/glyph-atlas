@@ -66,3 +66,5 @@ CREATE TABLE field_lock_audit (
   reason TEXT,
   at INTEGER NOT NULL
 );
+-- Partial index covering only explicit lock releases (0 rows at backfill; lets undo replay seek by crop).
+CREATE INDEX field_lock_audit_release ON field_lock_audit(crop, field, at) WHERE action = 'release';

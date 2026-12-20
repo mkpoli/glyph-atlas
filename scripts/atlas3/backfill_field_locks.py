@@ -35,10 +35,12 @@ from pathlib import Path
 from typing import Any
 
 from glyph_atlas.field_locks import (
+    AUDIT_TABLE,
     FIELD_NAMES,
     LOCK_TABLE,
     Field,
     FieldLock,
+    LockAction,
     encode_lock_value,
     insert_lock,
 )
@@ -379,8 +381,12 @@ def backfill(
     # --- Human form decisions against the effective forms row ------------------------------------
     fg_cols = columns(db, "form_glyphs")
     fc_cols = columns(db, "form_clusters")
+    fd_cols = columns(db, "form_decisions")
     glyph_style_col = "g.style" if "style" in fg_cols else "NULL"
     cluster_style_col = "fc.style" if "style" in fc_cols else "NULL"
+    decision_style_col = "d.style" if "style" in fd_cols else "NULL"
+    cluster_decision_style_col = "cf.style" if "style" in fd_cols else "NULL"
+    fd_cluster_style_col = "fd.style" if "style" in fd_cols else "NULL"
     decision_counts = db.execute(
         "SELECT actor,count(*) AS n FROM form_decisions GROUP BY actor").fetchall()
     human_form_actors: set[str] = set()
@@ -392,11 +398,13 @@ def backfill(
         f"""SELECT g.crop AS crop,g.form AS form,g.issue AS issue,g.character AS character,
                    g.decision AS decision,g.carried AS carried,{glyph_style_col} AS glyph_style,
                    d.actor AS decision_actor,d.at AS decision_at,d.id AS decision_id,
+                   {decision_style_col} AS decision_style,
                    c.cut AS cut,c.revision AS revision,c.char AS char_id,
                    gr.text AS char_text,c.style AS crop_style_code,k.key AS style_key,
                    fc.form AS cluster_form,fc.issue AS cluster_issue,fc.character AS cluster_character,
                    {cluster_style_col} AS cluster_style,fc.decision AS cluster_decision,
-                   cf.actor AS cluster_actor,cf.at AS cluster_at,cf.id AS cluster_decision_id
+                   cf.actor AS cluster_actor,cf.at AS cluster_at,cf.id AS cluster_decision_id,
+                   {cluster_decision_style_col} AS cluster_decision_style
             FROM form_glyphs g
             JOIN crops c ON c.id=g.crop
             LEFT JOIN form_decisions d ON d.id=g.decision
@@ -421,14 +429,14 @@ def backfill(
                 add(crop, Field.GRAPHEME, Evidence(
                     encode_lock_value(r["char_text"]), int(r["cut"]), int(r["revision"]),
                     decision_actor, f"form:{r['decision_id']}", decision_at, "form_decision"))
-            if r["glyph_style"] is not None:
+            if r["glyph_style"] is not None and r["decision_style"] is not None:
                 if r["style_key"] == r["glyph_style"]:
                     add(crop, Field.STYLE, Evidence(
                         encode_lock_value(r["glyph_style"]), int(r["cut"]), int(r["revision"]),
                         decision_actor, f"form:{r['decision_id']}", decision_at, "form_decision"))
                 else:
                     report.skipped["style:form_decision_not_effective"] += 1
-        if r["glyph_style"] is None and r["cluster_style"] is not None:
+        if r["glyph_style"] is None and r["cluster_style"] is not None and r["cluster_decision_style"] is not None:
             cluster_actor = r["cluster_actor"]
             if cluster_actor is not None:
                 cluster_kind = classify_key(cluster_actor, weight=0)
@@ -448,7 +456,8 @@ def backfill(
                        gr.text AS char_text,k.key AS style_key,
                        fc.form AS form,fc.issue AS issue,fc.character AS character,
                        {cluster_style_col} AS cluster_style,fc.decision AS decision,
-                       fd.actor AS actor,fd.at AS decision_at,fd.id AS decision_id
+                       fd.actor AS actor,fd.at AS decision_at,fd.id AS decision_id,
+                       {fd_cluster_style_col} AS decision_style
                 FROM form_clusters fc JOIN form_decisions fd ON fd.id=fc.decision
                 JOIN crops c ON c.cluster=fc.id
                 LEFT JOIN graphemes gr ON gr.id=c.char
@@ -469,7 +478,7 @@ def backfill(
                 add(crop, Field.GRAPHEME, Evidence(
                     encode_lock_value(r["char_text"]), int(r["cut"]), int(r["revision"]),
                     r["actor"], f"form:{r['decision_id']}", at, "form_decision"))
-            if r["cluster_style"] is not None:
+            if r["cluster_style"] is not None and r["decision_style"] is not None:
                 if r["style_key"] == r["cluster_style"]:
                     add(crop, Field.STYLE, Evidence(
                         encode_lock_value(r["cluster_style"]), int(r["cut"]), int(r["revision"]),
@@ -495,11 +504,13 @@ def backfill(
 
     claim_rows = db.execute(
         """SELECT cc.subject AS subject,cc.predicate AS predicate,cc.crop AS crop,cc.cut AS cut,
-                  cc.status AS status,cc.object AS object,cc.claims AS claims,cc.at AS at,
+                  cc.status AS status,cc.object AS object,cc.supporting AS supporting,cc.claims AS claims,cc.at AS at,
                   c.cut AS crop_cut,c.revision AS revision,gr.text AS char_text,
+                  (rv.x IS NOT NULL) AS has_pending_box,
                   CASE WHEN fg.crop IS NOT NULL THEN 1 ELSE 0 END AS has_row,
                   fg.form AS glyph_form,fc.form AS cluster_form
            FROM current_claims cc JOIN crops c ON c.id=cc.crop
+           LEFT JOIN reviews rv ON rv.crop=c.id
            LEFT JOIN graphemes gr ON gr.id=c.char
            LEFT JOIN form_glyphs fg ON fg.crop=c.id
            LEFT JOIN form_clusters fc ON fc.id=COALESCE(fg.cluster,c.cluster)
@@ -512,11 +523,23 @@ def backfill(
             claims = json.loads(r["claims"])
         except (TypeError, ValueError):
             claims = []
+        try:
+            supporting_ids = set(json.loads(r["supporting"] or "[]"))
+        except (TypeError, ValueError):
+            supporting_ids = set()
         standing = [c for c in claims if isinstance(c, dict) and c.get("standing")]
         if not standing:
             continue
+        if supporting_ids:
+            matching = [c for c in standing if c.get("claim") in supporting_ids
+                        or any(isinstance(m, dict) and m.get("assertion") in supporting_ids
+                               for m in (c.get("members") or []))]
+        else:
+            matching = [c for c in standing if not c.get("members")
+                        or any(isinstance(m, dict) and m.get("object") == r["object"]
+                               for m in (c.get("members") or []))]
         human_claims = []
-        for claim in standing:
+        for claim in matching:
             actor = claim.get("asserted_by")
             kind = actor_kind(actor, actors_by_key.get(actor))
             if kind == "ambiguous" and actor in explicit:
@@ -533,7 +556,8 @@ def backfill(
         submission = claim.get("claim")
         crop = int(r["crop"])
         cut = int(r["cut"])
-        if cut != int(r["crop_cut"]):
+        effective_cut = int(r["crop_cut"]) + (1 if r["has_pending_box"] else 0)
+        if cut != effective_cut:
             report.skipped[f"{'grapheme' if r['predicate'] == 'has_grapheme' else 'form'}:claim_cut_changed"] += 1
             continue
         if r["predicate"] == "has_grapheme":
@@ -542,7 +566,7 @@ def backfill(
                 report.skipped["grapheme:claim_value_changed"] += 1
                 continue
             add(crop, Field.GRAPHEME, Evidence(
-                encode_lock_value(value), int(r["crop_cut"]), int(r["revision"]), actor,
+                encode_lock_value(value), effective_cut, int(r["revision"]), actor,
                 submission, at, "claim"))
         else:
             text = form_text(str(r["object"]))
@@ -554,7 +578,7 @@ def backfill(
                 report.skipped["form:claim_value_changed"] += 1
                 continue
             add(crop, Field.FORM, Evidence(
-                encode_lock_value(text), int(r["crop_cut"]), int(r["revision"]), actor,
+                encode_lock_value(text), effective_cut, int(r["revision"]), actor,
                 submission, at, "claim"))
 
     # --- Validate the compact review evidence against current rows and boxes ----------------------
@@ -666,7 +690,21 @@ def apply_locks(db: sqlite3.Connection, locks: list[FieldLock]) -> int:
     written = 0
     with db:
         for lock in locks:
+            live = db.execute(
+                "SELECT c.cut + (r.x IS NOT NULL) AS eff_cut, c.revision "
+                "FROM crops c LEFT JOIN reviews r ON r.crop=c.id WHERE c.id=?",
+                (lock.crop,),
+            ).fetchone()
+            if live is None or int(live[0]) != lock.cut or int(live[1]) != lock.revision:
+                continue
             if insert_lock(db, lock):
+                db.execute(
+                    f"INSERT INTO {AUDIT_TABLE}"
+                    "(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (lock.crop, int(lock.field), str(LockAction.BACKFILL), None, lock.cut,
+                     None, lock.value, lock.actor, lock.submission, "backfill", lock.at),
+                )
                 written += 1
     return written
 
@@ -686,10 +724,25 @@ def write_sql(path: Path, locks: list[FieldLock], *, batch_rows: int = SQL_BATCH
                 sql_literal(lock.value), sql_literal(lock.actor), sql_literal(lock.submission), lock.at,
             )
             tuples.append("(" + ",".join(str(value) for value in values) + ")")
+        vals = ",\n  ".join(tuples)
+        guard = (
+            "FROM (VALUES\n  " + vals + "\n) AS v(crop,field,cut,revision,verified_value,actor,submission,at) "
+            "JOIN crops c ON c.id=v.crop "
+            "LEFT JOIN reviews r ON r.crop=c.id "
+            "WHERE c.revision=v.revision AND (c.cut+(r.x IS NOT NULL))=v.cut"
+        )
         lines.append(
-            "INSERT OR IGNORE INTO crop_field_locks"
-            "(crop,field,cut,revision,verified_value,actor,submission,at) VALUES\n  "
-            + ",\n  ".join(tuples) + ";"
+            f"INSERT INTO {AUDIT_TABLE}"
+            "(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+            "SELECT v.crop,v.field,'backfill',NULL,v.cut,NULL,v.verified_value,v.actor,v.submission,'backfill',v.at "
+            + guard
+            + f" AND NOT EXISTS (SELECT 1 FROM {LOCK_TABLE} l WHERE l.crop=v.crop AND l.field=v.field);"
+        )
+        lines.append(
+            f"INSERT OR IGNORE INTO {LOCK_TABLE}"
+            "(crop,field,cut,revision,verified_value,actor,submission,at) "
+            "SELECT v.crop,v.field,v.cut,v.revision,v.verified_value,v.actor,v.submission,v.at "
+            + guard + ";"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
