@@ -288,8 +288,44 @@ protection file has one JSON object per line, for example
 `{"page":"book:7","id":"crop-12"}`. Include reviewed or otherwise locked crops.
 Protected crops retain their visibility and can supply evidence for adjacent cuts.
 
-The fresh output directory contains the visibility planes and `changes.jsonl`.
+The fresh output directory contains the visibility planes, the same ordered
+predictions in `predictions.jsonl` and `changes.jsonl`.
 Each change gives the page, crop ID and an `owners` mapping from the other crop's
 ID to zero-based row-major pixel offsets in the changed crop. Use the original
 predictions with either set of visibility planes. Compare complete and isolated
 scores separately, since a misplaced box can still lead to incorrect attribution.
+
+### Recover clipped strokes
+
+This optional trial follows connected ink across a crop edge. An extension needs
+a single interior claim and enough contrast to distinguish the stroke from the
+paper. A component touching an existing transparency mask is ineligible. The
+input rectangle retains its visibility byte for byte. Only the accepted stroke
+pixels are visible outside it.
+
+The trial checks for broken page rules parallel to the crop edges. A long,
+straight line of ink on both sides of a proposed tip blocks the connected
+stroke, even if small gaps separate it from the rule. Faint, short, slanted or curved
+rules can escape this check. Dense aligned text can prevent a genuine extension.
+
+```sh
+uv run --extra marks python models/benchmark/recover_ink.py predictions.jsonl cache/images expanded --alpha visibility --protect protected.jsonl
+uv run python models/benchmark/dictionary.py references.jsonl expanded/predictions.jsonl --ink traces --alpha expanded
+```
+
+Use the same inputs and protection file format as the shared ink pass. Use
+`--opaque` only for inputs without masks. Pair the revised boxes in
+`expanded/predictions.jsonl` with the new planes. Each line of
+`expanded/changes.jsonl` records the page, crop ID, old and new boxes (`was`,
+`box`), and zero-based row-major offsets of newly visible pixels (`added`)
+within the new box.
+
+Keep proposals separate from published cuts. Faint connections, nearby rules
+and strokes touching a neighbour can mislead the ownership check. Compare
+complete and isolated cuts and inspect changed pixels on the original scans.
+
+The trial uses two contrast windows. Thin cuts, marks and headings can block a
+claim, and a proposed pixel cannot lie inside any other input box. The pass
+also checks each protruding piece for weak contrast, rejects red extensions and
+looks for enclosed loops near the boundary. Broken circles can still escape
+these checks. A veto can leave a real stroke clipped.
