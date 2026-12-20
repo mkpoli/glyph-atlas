@@ -18,10 +18,11 @@ the 简体字, and 壺壷壶. One of the same 構形 as the head (`glyph_atlas.s
 a near-identical glyph, and is not added.
 
 When a grapheme's base label has fewer than 3 characters, the most frequent attested member forms from
-`data/vocab/grapheme-label-counts.tsv` (same grapheme, single NFC code point, non-seal, non-PUA, bundled
-font coverage, distinct 構形 from characters already in the label) supplement it up to 3 characters, placed
-before any trailing 简体字. A grapheme keeps its head as its key, address and place in a list: the label is
-what it is shown as.
+`data/vocab/grapheme-label-counts.tsv` (same grapheme, single NFC code point, covered by bundled or
+system fonts — including registered drawn forms and Small Seal) supplement it up to 3 characters, placed
+before any trailing 简体字. Non-seal forms with a distinct 構形 fill first, then non-seal forms sharing a
+構形, then Small Seal forms. A grapheme keeps its head as its key, address and place in a list: the label
+is what it is shown as.
 
     uv run scripts/build_grapheme_labels.py [--unihan cache/variants/18.0.0/Unihan.zip] [--fetch-counts | --counts counts.json]
 
@@ -40,6 +41,7 @@ import unicodedata
 import urllib.request
 import zipfile
 from collections import defaultdict
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -50,6 +52,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VARIANTS = ROOT / "data" / "vocab" / "kanji-variants.tsv"
 TONGYONG = ROOT / "data" / "vocab" / "tongyong-guifan.tsv"
 COUNTS = ROOT / "data" / "vocab" / "grapheme-label-counts.tsv"
+DRAWN_FORMS = ROOT / "data" / "vocab" / "drawn-forms.yaml"
 UNIHAN = ROOT / "data" / "sources" / "unihan.yaml"
 LABELS = ROOT / "apps" / "cloudflare" / "src" / "graphemeLabels.json"
 SIMPLIFIED_LABELS = ROOT / "apps" / "cloudflare" / "src" / "graphemeLabelSimplified.json"
@@ -93,13 +96,27 @@ def label_clusters(text: str) -> list[str]:
     return out
 
 
+@cache
+def drawn_form_chars() -> frozenset[str]:
+    """Registered drawn-form characters from `data/vocab/drawn-forms.yaml` (rendered in the site's drawn-forms font)."""
+    if not DRAWN_FORMS.exists():
+        return frozenset()
+    data = yaml.safe_load(DRAWN_FORMS.read_text(encoding="utf-8")) or {}
+    return frozenset(refs.to_char(cp) for cp in (data.get("forms") or {}) if refs.to_char(cp))
+
+
+def is_small_seal(char: str) -> bool:
+    """Whether `char` is a Small Seal character (U+3D000–U+3FFFF, rendered in Sealie)."""
+    return len(char) == 1 and 0x3D000 <= ord(char) <= 0x3FFFF
+
+
 def is_eligible_supplement(char: str) -> bool:
-    """Whether `char` can supplement a grapheme label (single NFC non-seal non-PUA covered character)."""
+    """Whether `char` can supplement a grapheme label (single NFC covered character, including Small Seal and registered drawn forms)."""
     if len(char) != 1 or unicodedata.normalize("NFC", char) != char:
         return False
     cp = ord(char)
-    # Exclude small seal (separate script, drawn in Sealie) and Private Use Areas.
-    if 0x3D000 <= cp <= 0x3FFFF or 0xE000 <= cp <= 0xF8FF or cp >= 0xF0000:
+    # Exclude unregistered Private Use Areas (keep registered drawn forms that ship in the site's own font).
+    if (0xE000 <= cp <= 0xF8FF or cp >= 0xF0000) and char not in drawn_form_chars():
         return False
     # Exclude historic kana outside the bundled GenZuiSans-Kana cmap so labels never fall back to code points.
     if 0x1AFF0 <= cp <= 0x1B1FF and not any(lo <= cp <= hi for lo, hi in BUNDLED_KANA_RANGES):
@@ -256,20 +273,27 @@ def build_labels(counts: dict[str, list[tuple[str, int]]] | None = None) -> tupl
         need = TARGET_SIZE - len(base_clusters) - (1 if tail else 0)
         supplements: list[str] = []
         if need > 0 and head in freq:
-            for cand, n in freq[head]:
+            eligible = [
+                cand
+                for cand, n in freq[head]
+                if n > 0 and cand not in used_chars and is_eligible_supplement(cand) and grapheme(cand) == head
+            ]
+            # Fill in three passes: non-seal with distinct 構形, non-seal with shared 構形, then Small Seal.
+            for allow_seal, require_distinct_struct in ((False, True), (False, False), (True, False)):
+                for cand in eligible:
+                    if len(supplements) >= need:
+                        break
+                    if cand in used_chars or is_small_seal(cand) != allow_seal:
+                        continue
+                    s = structures.for_character(cand)
+                    if require_distinct_struct and s and s in used_structs:
+                        continue
+                    supplements.append(cand)
+                    used_chars.add(cand)
+                    if s:
+                        used_structs.add(s)
                 if len(supplements) >= need:
                     break
-                if n <= 0 or cand in used_chars or not is_eligible_supplement(cand):
-                    continue
-                if grapheme(cand) != head:
-                    continue
-                s = structures.for_character(cand)
-                if s and s in used_structs:
-                    continue
-                supplements.append(cand)
-                used_chars.add(cand)
-                if s:
-                    used_structs.add(s)
 
         final_clusters = [*base_clusters, *supplements, *([tail] if tail else [])]
         label = "".join(final_clusters)
