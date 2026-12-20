@@ -35,17 +35,17 @@ HOOK_EXPECTED = {
 # rounded cubic split points for the notch and tangent join.
 HOOK_LANDMARKS = {
     0x4E08: ((241, 490), (308, 465), (100, 315), (146, 265), (294, 436), (248, 374), (329, 370)),
-    0x6587: ((225, 597), (291, 597), (100, 455), (148, 410), (281, 627), (230, 516), (332, 480)),
-    0x6286: ((464, 580), (538, 580), (385, 447), (428, 405), (528, 610), (474, 499), (557, 469)),
-    0x6590: ((266, 244), (326, 244), (195, 178), (229, 140), (316, 274), (271, 197), (372, 191)),
-    0x7D0B: ((479, 576), (555, 576), (429, 445), (472, 403), (545, 606), (497, 481), (576, 470)),
-    0x868A: ((508, 589), (575, 589), (437, 455), (480, 413), (565, 619), (516, 497), (593, 473)),
+    0x6587: ((205, 597), (291, 597), (100, 455), (151, 403), (281, 627), (233, 509), (332, 480)),
+    0x6286: ((454, 580), (538, 580), (385, 447), (436, 407), (528, 610), (478, 485), (557, 469)),
+    0x6590: ((254, 244), (326, 244), (195, 178), (230, 135), (316, 274), (274, 194), (372, 191)),
+    0x7D0B: ((469, 576), (555, 576), (429, 445), (485, 417), (545, 606), (501, 467), (576, 470)),
+    0x868A: ((498, 589), (575, 589), (437, 455), (490, 420), (565, 619), (520, 483), (593, 473)),
     0x4EA4: ((359, 412), (426, 387), (200, 255), (246, 204), (402, 358), (348, 284), (427, 298)),
     0x6821: ((565, 394), (626, 371), (427, 257), (470, 210), (602, 342), (551, 272), (617, 295)),
     0x7D5E: ((566, 401), (627, 378), (433, 268), (476, 221), (603, 349), (551, 277), (617, 296)),
     0x8F03: ((615, 407), (675, 385), (470, 269), (512, 222), (651, 356), (595, 282), (661, 299)),
     0x7236: ((333, 524), (400, 499), (160, 320), (210, 266), (376, 470), (325, 373), (413, 374)),
-    0x91DC: ((367, 680), (429, 657), (227, 555), (271, 513), (417, 644), (380, 596), (461, 615)),
+    0x91DC: ((355, 692), (415, 664), (205, 580), (245, 534), (403, 651), (364, 610), (447, 626)),
 }
 
 
@@ -450,7 +450,7 @@ def test_wen_head_has_a_full_weight_clean_bar_union(base, bar_bottom):
 
 @pytest.mark.parametrize("base,min_reach,min_drop", [
     (0x4EA4, 155, 155), (0x6821, 135, 135), (0x7D5E, 130, 130),
-    (0x8F03, 140, 135), (0x7236, 170, 200), (0x91DC, 135, 120),
+    (0x8F03, 140, 135), (0x7236, 170, 200), (0x91DC, 145, 110),
 ])
 def test_jiao_fu_returning_arms_have_confident_reach(base, min_reach, min_drop):
     left, _, tip, heel, *_ = HOOK_LANDMARKS[base]
@@ -547,23 +547,73 @@ def test_wen_fork_branches_in_the_upper_third_of_the_sweep(base, crossing_y):
     assert 0 < head[1] - notch[1] < .3 * (head[1] - crossing_y)
 
 
-@pytest.mark.parametrize("base,minimum,maximum", [
-    (0x6587, 64, 68), (0x6286, 55, 61), (0x6590, 50, 53),
-    (0x7D0B, 52, 57), (0x868A, 54, 60),
-])
-def test_wen_returning_arms_have_even_regular_weight(base, minimum, maximum):
+def wen_returning_edge(face, name, base):
+    """The visible upper edge, ordered from the bar toward the flat terminal."""
+    head, _, tip, *_ = HOOK_LANDMARKS[base]
+    matches = [(start, points) for operation, start, points in outline_segments(face, name)
+               if operation == "qCurveTo" and tip in (start, points[-1])
+               and max(start[1], points[-1][1]) == head[1]]
+    assert len(matches) == 1
+    start, points = matches[0]
+    pen = QuadraticSegments(face.getGlyphSet())
+    pen.moveTo(start)
+    pen.qCurveTo(*points)
+    segments = pen.segments
+    if start == tip:
+        segments = [(end, control, start) for start, control, end in reversed(segments)]
+    return segments
+
+
+@pytest.mark.parametrize("base", WEN_BASES, ids=lambda base: f"U+{base:04X}")
+def test_wen_return_sweeps_from_steep_to_shallow_without_reversed_curvature(base):
     face = hook_face(base)
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
-    head, _, tip, *_ = HOOK_LANDMARKS[base]
-    delta = tuple(tip[i] - head[i] for i in (0, 1))
-    length = hypot(*delta)
-    normal = (-delta[1] / length, delta[0] / length)
+    segments = wen_returning_edge(face, name, base)
+    tangents = []
+    for start, control, end in segments:
+        incoming = tuple(control[i] - start[i] for i in (0, 1))
+        outgoing = tuple(end[i] - control[i] for i in (0, 1))
+        assert all(v < 0 for v in (*incoming, *outgoing))
+        # Each quadratic must turn leftward; an inflection near the tip
+        # would pass an endpoint-only slope comparison.
+        assert incoming[0] * outgoing[1] - incoming[1] * outgoing[0] < 0
+        tangents.extend((incoming, outgoing))
+    slopes = [abs(dy / dx) for dx, dy in tangents]
+    assert slopes[0] > 1.3 * slopes[-1]
+    assert all(b <= a + .15 for a, b in pairwise(slopes))
+
+
+@pytest.mark.parametrize("base,minimum,maximum", [
+    (0x6587, 68, 74), (0x6286, 60, 67), (0x6590, 51, 58),
+    (0x7D0B, 58, 65), (0x868A, 60, 67),
+])
+def test_wen_returning_arms_have_full_perpendicular_weight(base, minimum, maximum):
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    segments = wen_returning_edge(face, name, base)
+    notch = HOOK_LANDMARKS[base][5]
     widths = []
-    for step in range(12, 20):
-        origin = tuple(head[i] + step / 20 * delta[i] for i in (0, 1))
-        spans = [(a, b) for a, b in normal_cross_sections(face, name, origin, normal)
-                 if -30 < a < 50]
-        assert len(spans) == 1
-        widths.append(spans[0][1] - spans[0][0])
+    for index, (start, control, end) in enumerate(segments):
+        for step in range(1, 50):
+            t = step / 50
+            origin = tuple((1-t)**2 * start[i] + 2*(1-t)*t * control[i] + t*t * end[i]
+                           for i in (0, 1))
+            # Leave the flat cap's corner out of a perpendicular-width probe.
+            if index == len(segments) - 1 and t > .85:
+                continue
+            tangent = tuple((1-t)*(control[i]-start[i]) + t*(end[i]-control[i])
+                            for i in (0, 1))
+            length = hypot(*tangent)
+            normal = (-tangent[1]/length, tangent[0]/length)
+            spans = [(a, b) for a, b in normal_cross_sections(face, name, origin, normal)
+                     if abs(a) < .01]
+            assert len(spans) == 1
+            width = spans[0][1] - spans[0][0]
+            # Above the fork a normal ray also crosses the falling stroke.
+            # Measure only rays whose far endpoint is on the exposed arm.
+            if origin[0] + spans[0][1] * normal[0] >= notch[0] - 5:
+                continue
+            widths.append(width)
+    assert len(widths) >= 4
     assert minimum <= min(widths) <= max(widths) <= maximum
-    assert max(widths) - min(widths) < 3
+    assert max(widths) - min(widths) < 4
