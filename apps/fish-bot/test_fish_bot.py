@@ -6895,6 +6895,70 @@ def test_http_402_opens_circuit_breaker_and_bot_bypasses_gemini(tmp_path, monkey
     assert len(bot.deepseek.calls) == 1
 
 
+def test_http_402_breaker_persists_across_restarts_and_clears_on_recovery(tmp_path, monkeypatch):
+    monkeypatch.setattr(fish_bot, "_require_service", lambda: None)
+    state_path = tmp_path / "state.json"
+    state = fish_bot.State(state_path)
+    state.save("s_tok_1")
+
+    cfg = fish_bot.Config(user_id=USER, display_name="Big Fat Fish")
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    gemini1 = paid_gemini("key")
+    fish_bot.Bot(cfg, store, FakeMatrix(), gemini1, FakeGitHub(), state)
+
+    def raise_402(_req, timeout=None):
+        raise fish_bot.urllib.error.HTTPError(
+            gemini1.url, 402, "Payment Required", {}, io.BytesIO(b'{"error":"credits depleted"}')
+        )
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", raise_402)
+    with pytest.raises(fish_bot.SpendError):
+        gemini1._send({"x": 1})
+
+    # Sync token is preserved alongside persisted breaker state
+    assert state.load() == "s_tok_1"
+    saved = state.load_breaker("Gemini")
+    assert saved is not None and saved["streak"] == 1 and saved["depleted"] is True
+    assert saved["until"] > fish_bot.time.time()
+
+    # Saving a newer sync token preserves breaker state
+    state.save("s_tok_2")
+    assert state.load() == "s_tok_2"
+    assert state.load_breaker("Gemini") is not None
+
+    # Simulating a service restart restores the open breaker and streak
+    gemini2 = paid_gemini("key")
+    fish_bot.Bot(cfg, store, FakeMatrix(), gemini2, FakeGitHub(), fish_bot.State(state_path))
+    assert gemini2.breaker_open() is True
+    assert gemini2._consecutive_402 == 1
+    assert gemini2._depleted is True
+
+    # Forgetting the sync token keeps active breaker state intact
+    state.forget()
+    assert state.load() is None
+    assert state.load_breaker("Gemini") is not None
+
+    # A subsequent HTTP 200 clears breaker state both in memory and on disk
+    class OkResp:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            return False
+        def read(self):
+            return b'{"ok": true}'
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", lambda _req, timeout=None: OkResp())
+    assert gemini2._send({"x": 2}) == {"ok": True}
+    assert gemini2.breaker_open() is False
+    assert gemini2._consecutive_402 == 0
+    assert gemini2._depleted is False
+    assert state.load_breaker("Gemini") is None
+
+    # Forgetting when no breakers remain unlinks state.json
+    state.forget()
+    assert not state_path.exists()
+
+
 def test_persona_core_distinguishes_chat_limits_from_maintainer_ingestion_and_matches_script():
     assert ".zip archive" in fish_bot.PERSONA_CORE
     assert "Simplified Chinese when the caller wrote Simplified" in fish_bot.PERSONA_CORE
