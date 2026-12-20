@@ -378,6 +378,37 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   };
 }
 
+const NPM_DISPLAY_ACT_RE = /^Display\/(image|record)\/([A-Za-z0-9_-]+)$/i;
+
+/** Recognize institutional rare-book viewer URLs that do not expose a public IIIF manifest
+ *  (e.g. Taiwan National Palace Museum's rarebooks-maps.npm.edu.tw dynamic viewer). */
+export function parseKnownCatalogSubmission(rawUrl: string): ParsedIiifManifest | null {
+  let u: URL;
+  try {
+    u = validatePublicHttpsUrl(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  const host = u.hostname.toLowerCase();
+  if (host === 'rarebooks-maps.npm.edu.tw' && /^\/index\.php\/?$/i.test(u.pathname)) {
+    const act = (u.searchParams.get('act') ?? '').trim();
+    const match = NPM_DISPLAY_ACT_RE.exec(act);
+    if (!match) return null;
+    const cleanUrl = `https://rarebooks-maps.npm.edu.tw/index.php?act=Display/${match[1].toLowerCase()}/${match[2]}`;
+    return {
+      manifest_url: cleanUrl,
+      canonical_url: canonicalizeManifestUrl(cleanUrl),
+      source_url: cleanUrl,
+      title: '國立故宮博物院古籍善本',
+      holder: '國立故宮博物院',
+      rights: null,
+      page_count: 0,
+      iiif_version: 3,
+    };
+  }
+  return null;
+}
+
 // #2235: match the accession across all volumes, including percent-encoded Commons filenames.
 function checkWithdrawnSource(url: string) {
   let decoded: string;
@@ -387,7 +418,7 @@ function checkWithdrawnSource(url: string) {
   }
 }
 
-/** Resolve and validate an IIIF manifest URL (or direct QQ/Matrix/PDF file URL) without writing to the database. */
+/** Resolve and validate an IIIF manifest URL (or direct QQ/Matrix/PDF/known-catalog URL) without writing to the database. */
 export async function previewRoadmapSubmission(
   env: Env,
   rawUrl: unknown,
@@ -396,7 +427,7 @@ export async function previewRoadmapSubmission(
   const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL, library page URL, or direct file URL.');
   checkWithdrawnSource(url);
-  const direct = parseDirectFileSubmission(url);
+  const direct = parseDirectFileSubmission(url) ?? parseKnownCatalogSubmission(url);
   if (direct) {
     const duplicate = await findDuplicate(env, direct);
     return { ...direct, duplicate };
