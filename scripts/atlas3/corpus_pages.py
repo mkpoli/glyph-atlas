@@ -11,8 +11,8 @@ published unit IDs through `out/mirror.sqlite` to emit:
 
 - `v3/corpus-pages/index.json.gz` — `{ bookKey: pageCount }` for `/atlas/books`
 - `v3/corpus-pages/map/<0..f>.json.gz` — FNV-1a sharded `{ pageKey: bookKey }` for `/atlas/pages/:key`
-- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs or hosted page
-  photographs (`/atlas/media/<sha256>.webp`), and unit boxes
+- `v3/corpus-pages/books/<bookKey>.json.gz` — per-book page list, IIIF service URLs, linked holder
+  page images, or hosted page photographs (`/atlas/media/<sha256>.webp`), and unit boxes
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ import pyarrow.parquet as pq
 from glyph_atlas import images, registry
 from glyph_atlas.corpus.api import PROXYABLE
 from glyph_atlas.corpus.crops import CropResolver
+from glyph_atlas.damage import damage_fields
 from glyph_atlas.review.media import MediaCache
 
 REPO = Path(__file__).resolve().parents[2]
@@ -69,14 +70,31 @@ def _parquet_files(directory: Path, stem: str) -> list[Path]:
     return sorted(directory.glob(f"{stem}*.parquet")) + sorted(directory.glob(f"{stem}/*.parquet"))
 
 
-def _read_parquet_rows(files: list[Path], wanted_cols: list[str]) -> list[dict[str, Any]]:
+def _iter_parquet_batches(
+    files: list[Path],
+    wanted_cols: list[str],
+    *,
+    filter_expr: ds.Expression | None = None,
+    batch_size: int = 8192,
+):
     if not files:
-        return []
+        return
     dataset = ds.dataset([str(p) for p in files], format="parquet")
     cols = [c for c in wanted_cols if c in dataset.schema.names]
     if not cols:
-        return []
-    return dataset.to_table(columns=cols).to_pylist()
+        return
+    for batch in dataset.to_batches(columns=cols, filter=filter_expr, batch_size=batch_size):
+        yield batch.to_pylist()
+
+
+def _read_parquet_rows(files: list[Path], wanted_cols: list[str]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for batch in _iter_parquet_batches(files, wanted_cols, batch_size=4096):
+        for row in batch:
+            if "meta" in row:
+                row.update(damage_fields(row.pop("meta")))
+            rows.append(row)
+    return rows
 
 
 def _load_corpus_only_books(atlas_path: Path) -> dict[str, str | None]:
@@ -141,6 +159,21 @@ def _clean_box(box: Any) -> list[int] | None:
 def _hosted_photo(value: Any) -> str | None:
     if isinstance(value, str) and _HOSTED_PHOTO_RE.match(value):
         return value
+    return None
+
+
+def _linked_page_image(
+    image: Any,
+    width: int | None,
+    height: int | None,
+    linked: bool,
+    service: str | None,
+) -> str | None:
+    """The holder's own whole-page image URL for a source that links its pages (`link_pages`)."""
+    if not linked or service is not None or width is None or height is None:
+        return None
+    if isinstance(image, str) and image.startswith("https://"):
+        return image
     return None
 
 
@@ -295,6 +328,7 @@ def build(
     mirror = sqlite3.connect(f"file:{mirror_path}?mode=ro", uri=True)
     unhosted_docs = registry.unhosted_documents() if unhosted is None else frozenset(unhosted)
     unhosted_srcs = registry.unhosted_sources() if unhosted_sources is None else frozenset(unhosted_sources)
+    linked_srcs = registry.linked_sources()
     img_root = images.images_root()
     url_to_sha = _load_image_index()
     resolver = CropResolver(corpus_root)
@@ -302,7 +336,8 @@ def build(
     registered_photo_keys: set[str] = set()
 
     # Candidate directories per bookKey: pick the directory with the most published units in mirror.sqlite.
-    best_book: dict[str, tuple[int, dict[str, Any]]] = {}
+    # Store compressed JSON + lightweight page refs so large runs stay within bounded memory.
+    best_book: dict[str, tuple[int, int, list[tuple[str, str | None]], bytes]] = {}
 
     for entry in sorted(corpus_root.iterdir()):
         if not entry.is_dir():
@@ -336,18 +371,51 @@ def build(
                     docs_by_id[drow["id"]] = drow
 
         ufiles = _parquet_files(entry, "units")
-        units_by_page: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        all_unit_ids: list[str] = []
+        units_by_page: dict[str, list[tuple[int, str, list[Any]]]] = defaultdict(list)
         if ufiles:
-            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box"]):
-                doc_id = urow.get("document_id")
-                pid = urow.get("page_id")
-                uid = urow.get("id")
-                if doc_id in pages_by_doc and pid and uid:
-                    units_by_page[pid].append(urow)
-                    all_unit_ids.append(uid)
-
-        cid_map = _lookup_crop_ids(mirror, all_unit_ids) if all_unit_ids else {}
+            unit_dataset = ds.dataset([str(p) for p in ufiles], format="parquet")
+            doc_field = (
+                unit_dataset.schema.field("document_id")
+                if "document_id" in unit_dataset.schema.names
+                else None
+            )
+            unit_filter = (
+                ds.field("document_id").isin(list(pages_by_doc))
+                if doc_field is not None
+                and (pa.types.is_string(doc_field.type) or pa.types.is_large_string(doc_field.type))
+                else None
+            )
+            for batch in _iter_parquet_batches(
+                ufiles,
+                ["id", "document_id", "page_id", "line_id", "seq", "box", "role", "meta"],
+                filter_expr=unit_filter,
+            ):
+                candidates = [
+                    urow
+                    for urow in batch
+                    if urow.get("document_id") in pages_by_doc and urow.get("page_id") and urow.get("id")
+                ]
+                if not candidates:
+                    continue
+                cid_map = _lookup_crop_ids(mirror, [urow["id"] for urow in candidates])
+                if not cid_map:
+                    continue
+                for urow in candidates:
+                    uid = urow["id"]
+                    cid = cid_map.get(uid)
+                    if cid is None:
+                        continue
+                    box = _clean_box(urow.get("box"))
+                    line_id = urow.get("line_id") or None
+                    dmg = damage_fields(urow.get("meta")).get("source_damage") if "meta" in urow else None
+                    packed: list[Any] = [cid, *(box or [None] * 4), line_id]
+                    if urow.get("role") or dmg:
+                        packed.append(urow.get("role"))
+                    if dmg:
+                        packed.append(dmg)
+                    seq_val = urow.get("seq")
+                    sort_seq = seq_val if isinstance(seq_val, int) else 10**9
+                    units_by_page[urow["page_id"]].append((sort_seq, str(uid), packed))
 
         for doc_id, doc_pages in pages_by_doc.items():
             matched_units = 0
@@ -359,15 +427,19 @@ def build(
                 unhosted=unhosted_docs,
                 unhosted_source_ids=unhosted_srcs,
             )
-            can_host_photo = not opted_out and rights.get("licence") in PROXYABLE
+            linked = doc_id.split(":", 1)[0] in linked_srcs
+            can_host_photo = not opted_out and not linked and rights.get("licence") in PROXYABLE
             doc_pages.sort(key=lambda r: (r.get("seq") if isinstance(r.get("seq"), int) else 10**9, str(r["id"])))
             for idx, prow in enumerate(doc_pages):
                 pid = str(prow["id"])
                 seq = prow["seq"] if isinstance(prow.get("seq"), int) and prow["seq"] >= 0 else idx
                 img = prow.get("image")
                 service = images.service_of(str(img)) if img else None
+                width = int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None
+                height = int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None
+                link = _linked_page_image(img, width, height, linked, service)
                 photo: str | None = None
-                if service is None and not opted_out:
+                if service is None and not opted_out and not linked:
                     photo = _hosted_photo(prow.get("photo"))
                     if photo is None and can_host_photo:
                         path = _page_file(prow, entry.name, resolver, url_to_sha, img_root)
@@ -383,45 +455,37 @@ def build(
                             )
                             registered_photo_keys.add(photo.rsplit("/", 1)[-1].removesuffix(".webp"))
                 raw_units = units_by_page.get(pid, [])
-                raw_units.sort(key=lambda u: (u.get("seq") if isinstance(u.get("seq"), int) else 10**9, str(u["id"])))
-                packed_units: list[list[Any]] = []
-                for u in raw_units:
-                    cid = cid_map.get(u["id"])
-                    if cid is None:
-                        continue
-                    matched_units += 1
-                    box = _clean_box(u.get("box"))
-                    line_id = u.get("line_id") or None
-                    if box:
-                        packed_units.append([cid, box[0], box[1], box[2], box[3], line_id])
-                    else:
-                        packed_units.append([cid, None, None, None, None, line_id])
+                raw_units.sort(key=lambda item: (item[0], item[1]))
+                packed_units = [item[2] for item in raw_units]
+                matched_units += len(packed_units)
                 page_entry: dict[str, Any] = {
                     "id": pid,
                     "seq": seq,
                     "page_number": seq + 1,
-                    "width": int(prow["width"]) if isinstance(prow.get("width"), (int, float)) and prow["width"] > 0 else None,
-                    "height": int(prow["height"]) if isinstance(prow.get("height"), (int, float)) and prow["height"] > 0 else None,
+                    "width": width,
+                    "height": height,
                     "service": service,
                     "source_url": str(prow["canvas"]) if prow.get("canvas") else None,
                     "units": packed_units,
                 }
                 if photo:
                     page_entry["photo"] = photo
+                if link:
+                    page_entry["link"] = link
                 built_pages.append(page_entry)
             if not built_pages:
                 continue
             prev = best_book.get(doc_id)
-            if prev is None or matched_units > prev[0] or (matched_units == prev[0] and len(built_pages) > len(prev[1]["pages"])):
-                best_book[doc_id] = (
-                    matched_units,
-                    {
-                        "document": doc_id,
-                        "title": corpus_books.get(doc_id) or (doc_meta.get("title") if doc_meta else None),
-                        **rights,
-                        "pages": built_pages,
-                    },
-                )
+            if prev is None or matched_units > prev[0] or (matched_units == prev[0] and len(built_pages) > prev[1]):
+                payload = {
+                    "document": doc_id,
+                    "title": corpus_books.get(doc_id) or (doc_meta.get("title") if doc_meta else None),
+                    **rights,
+                    "pages": built_pages,
+                }
+                page_refs = [(p["id"], p.get("photo")) for p in built_pages]
+                blob = gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+                best_book[doc_id] = (matched_units, len(built_pages), page_refs, blob)
 
     mirror.close()
 
@@ -440,22 +504,20 @@ def build(
     pack_keys: list[str] = []
 
     for doc_id in sorted(best_book):
-        matched_units, payload = best_book[doc_id]
+        matched_units, page_count, page_refs, blob = best_book[doc_id]
         if "/" in doc_id:
             continue
-        index[doc_id] = len(payload["pages"])
-        total_pages += len(payload["pages"])
+        index[doc_id] = page_count
+        total_pages += page_count
         total_units += matched_units
-        for p in payload["pages"]:
-            shards[fnv1a_shard(p["id"])][p["id"]] = doc_id
-            if photo_url := p.get("photo"):
+        for pid, photo_url in page_refs:
+            shards[fnv1a_shard(pid)][pid] = doc_id
+            if photo_url:
                 hosted_photos += 1
                 key = photo_url.rsplit("/", 1)[-1].removesuffix(".webp")
                 if key in registered_photo_keys:
                     pack_keys.append(key)
-        (books_dir / f"{doc_id}.json.gz").write_bytes(
-            gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-        )
+        (books_dir / f"{doc_id}.json.gz").write_bytes(blob)
 
     (out_dir / "index.json.gz").write_bytes(
         gzip.compress(json.dumps(index, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))

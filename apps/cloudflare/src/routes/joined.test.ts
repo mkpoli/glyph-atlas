@@ -75,14 +75,14 @@ describe('a grapheme\'s old key, once a load files it under another', () => {
 
   it('is cited by the new head, five minutes and an hour after the load at the latest', async () => {
     const cited = async () => (await get(`/atlas/cite/grapheme/${OLD}`))[0].URL;
-    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${OLD}`);
+    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${encodeURIComponent('国')}`);
     heads(); cards(); after(60);
     // Made in the five minutes of the old card, the citation is kept as long as any other.
-    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${OLD}`);
+    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${encodeURIComponent('国')}`);
     after(301);
-    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${OLD}`);
+    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${encodeURIComponent('国')}`);
     after(3600);
-    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${NEW}`);
+    expect(await cited()).toBe(`https://glyphatlas.org/grapheme/${encodeURIComponent('國')}`);
   });
 
   it('is the new head\'s in a claim filed under it, from the load on', async () => {

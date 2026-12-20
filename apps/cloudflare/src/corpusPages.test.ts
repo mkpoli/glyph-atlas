@@ -23,7 +23,7 @@ function makeEnv(objects: Map<string, Uint8Array>): Env {
 }
 
 describe('corpusPages', () => {
-  it('reads corpus index and preserves IIIF, hosted photo, and plain non-IIIF page entries', async () => {
+  it('reads corpus index and preserves IIIF, hosted photo, linked image, and plain non-IIIF page entries', async () => {
     const photo = `/atlas/media/${'b'.repeat(64)}.webp`;
     const objects = new Map<string, Uint8Array>([
       [corpusIndexKey(), gzipSync(JSON.stringify({ 'nlc:demo': 3 }))],
@@ -62,6 +62,7 @@ describe('corpusPages', () => {
             width: 1200,
             height: 1800,
             service: null,
+            link: 'https://blob.open-guji.example/p3.png',
             source_url: null,
             units: [],
           },
@@ -79,6 +80,7 @@ describe('corpusPages', () => {
     expect(book?.pages[1].photo).toBe(photo);
     expect(book?.pages[2].service).toBeNull();
     expect(book?.pages[2].photo).toBeUndefined();
+    expect(book?.pages[2].link).toBe('https://blob.open-guji.example/p3.png');
 
     const found = await corpusPageByKey(env, 'nlc:demo:p2');
     expect(found).not.toBeNull();

@@ -2,10 +2,18 @@ import { describe, expect, it, jest, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: (key, values = {}) => `${key} ${values.count ?? ''}`.trim() }))
 mock.module('../src/lib/busy.svelte.js', () => ({ isReload: () => false }))
+mock.module('../src/lib/client.js', () => ({ afterWrite: () => {} }))
 const { afterBurst, countsMoved, latest, listDone, owed, savedTile, withSummary } = await import('../src/lib/galleryCounts.js')
 const { matchesLabel } = await import('../src/lib/layers.js')
 
 describe('a save', () => {
+  it('applies an explicit clear without changing the source evidence or gallery counts', () => {
+    const tile = { id: 'a', label: '仮', state: 'pending', source_damage: { cause: 'insect' }, insect_damage: true }
+    const next = savedTile(tile, { insect_damage: false })
+    expect(next.insect_damage).toBe(false)
+    expect(next.source_damage).toEqual(tile.source_damage)
+    expect(countsMoved(tile, next)).toBeNull()
+  })
   const claim = grapheme => ({ grapheme_claim: { status: 'asserted', values: [{ grapheme }] } })
   const named = { id: 'b', label: 'は', written_character: null, identity_basis: 'normalized_transcription', identity_status: 'unassigned' }
   it('moves the totals when it changes a crop\'s character or its grapheme, and nothing when it confirms it', () => {
@@ -24,6 +32,18 @@ describe('a save', () => {
     expect(countsMoved(record, { ...record, state: 'checked' })).toBe(null)
     // A tile states no claim, so confirming a claimed crop from one is no change.
     expect(countsMoved(tile, savedTile(tile, { ...record, state: 'checked' }))).toBe(null)
+  })
+  it('moves them when an unknown grapheme, structure or form state changes', () => {
+    const tile = { id: 'a', label: '仮', state: 'pending' }
+    const unknownGrapheme = { ...tile, grapheme_claim: { status: 'asserted', values: [{ state: 'unresolved' }] } }
+    const structureOnly = { ...tile, structure: { status: 'asserted', values: [{ structure: 'st:x', label: '⿰口口' }] } }
+    const formUnknown = { ...tile, form: { status: 'asserted', values: [{ state: 'unresolved' }] } }
+    expect(countsMoved(tile, unknownGrapheme)).toBe('totals')
+    expect(countsMoved(unknownGrapheme, { ...unknownGrapheme, grapheme_claim: null })).toBe('totals')
+    expect(countsMoved(tile, structureOnly)).toBe('totals')
+    expect(countsMoved(structureOnly, { ...structureOnly, structure: null })).toBe('totals')
+    expect(countsMoved(tile, formUnknown)).toBe('totals')
+    expect(countsMoved(formUnknown, { ...formUnknown, form: { status: 'asserted', values: [{ form: 'fm:y', text: '仮' }] } })).toBe('totals')
   })
   it('and its undo move them, the tile back as it was naming no character of its own', () => {
     const tile = { id: 'a', label: '仮', state: 'pending' }, corrected = { ...tile, label: '仮', written_character: '假', state: 'checked' }

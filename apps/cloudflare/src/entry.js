@@ -4,37 +4,44 @@ import site from '../../review/.svelte-kit/cloudflare/_worker.js';
 import worker from './index.ts';
 import { providers, viewer } from './auth.ts';
 import { formsAvailable } from './routes/forms.ts';
-import { catalogueVersion } from './atlas3Stamps.ts';
+import { catalogueVersion, publicationVersion } from './atlas3Stamps.ts';
 import { hourly } from './accounts.ts';
 import { grantAwards } from './awards.ts';
 import { writesPaused } from './freeze.ts';
 import { receiveMail } from './contact.ts';
 import { limited } from './rateLimit.ts';
 import { refreshStandings } from './routes/ranking.ts';
+import { repairAssetCache } from './assetCache.ts';
 
 // Expose the API worker and server helpers to SvelteKit without bundling apps/cloudflare
 // (and its better-auth / zod / kysely dependency tree) a second time inside apps/review.
-globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, catalogueVersion };
+globalThis.__GLYPH_ATLAS_API__ = { worker, viewer, providers, formsAvailable, catalogueVersion, publicationVersion };
 
 // The OAuth calls another server makes (the Matrix homeserver exchanging a sign-in code) post forms
 // with no Origin, which the site's cross-site form check refuses; they go to the API directly.
 const SERVER_TO_SERVER = /^\/api\/auth\/oauth2\/(token|revoke|introspect)$/;
 
-// Hot read-only binary and health endpoints that have no SvelteKit page logic or CSRF check;
+// Hot read-only binary, health, and public API endpoints that have no SvelteKit page logic or CSRF check;
 // routing them straight to the API worker avoids SvelteKit router + handle hook CPU on every
-// crop tile, font chunk, avatar, and health check.
-const DIRECT_GET = /^\/(?:atlas\/(?:media|fonts)\/|api\/avatars\/|health$)/;
+// crop tile, font chunk, avatar, public API call, and health check.
+const DIRECT_GET = /^\/(?:atlas\/(?:media|fonts)\/|api\/(?:avatars|v1)\/|health$)/;
+const PUBLIC_API = /^\/api\/v1\//;
 
 function bypassSite(request) {
   const { pathname } = new URL(request.url);
   if (SERVER_TO_SERVER.test(pathname)) return true;
+  if (PUBLIC_API.test(pathname)) return true;
   return (request.method === 'GET' || request.method === 'HEAD') && DIRECT_GET.test(pathname);
 }
 
 export default {
   // An address that asks too much is refused before the site or the API reads anything (`rateLimit.ts`).
-  fetch: async (request, env, ctx) => await limited(request, env)
-    ?? (bypassSite(request) ? worker.fetch(request, env, ctx) : site.fetch(request, env, ctx)),
+  fetch: async (request, env, ctx) => {
+    const refused = await limited(request, env);
+    if (refused) return refused;
+    const response = bypassSite(request) ? await worker.fetch(request, env, ctx) : await site.fetch(request, env, ctx);
+    return repairAssetCache(request, response);
+  },
   scheduled: async (_controller, env) => {
     await hourly(env);
     if (!writesPaused(env)) {

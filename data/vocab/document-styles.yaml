@@ -9571,3 +9571,4909 @@ documents:
         model: "glyph-style/v0.6"
         crops: 16
         suggested: regular
+  "hdic-tsj:3438197":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "zihui-edo:15":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zihui-edo:36":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hongwu-zhengyun-commons:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hongwu-zhengyun-commons:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hdic-ktb:1245850":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "zihui-edo:9":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-jin:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk:22":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "longkan-shanghai:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:32":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:22":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hdic-ktb:1243028":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "leipian-naj:16":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:4":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-yuan:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:40":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:12":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-wul:15":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hongwu-zhengyun-commons:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:24":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-quanbu:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hdic-ktb:1243013":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "leipian-guangxu:32":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:7":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-guangxu:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:17":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:17":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hdic-ktb:1243049":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "yupian-ming:22":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hdic-ktb:1243024":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "yupian-jin:26":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:34":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-naj:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:28":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:24":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-qing:40":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:17":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-jin:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-quanbu:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:29":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:3836376A35A3C383C1E86796DA3E69C5":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "kangxi-zidian-wul:16":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-zhsy:33":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "longkan-goryeo:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:27":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-qing:32":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:18":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-nlk:20":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-wul:8":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zhengzitong-hyl:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:25":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:37":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:05C12C1392AE1F0D1AD6F99ED3486472":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-qing:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:24":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-zhsy:42":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:23":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-zhsy:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:27":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:20":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-wul:33":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-zhsy:21":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:37":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-zhsy:38":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:14":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:14":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-guangxu:31":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-jin:30":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:239F16507B94D88F42F83B0615910D97":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-naj:25":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:11":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:28":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-ming:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-quanbu:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:26":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:11":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zihui-edo:25":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:3799D737C2709CD9728A9F539232DE90":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-naj:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:25":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:31C548D85DFE738DAF288CCE68DB3DA2":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-zhsy:27":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:15":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:3B3DAF14835D9AD5C06C16BF75FA0543":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 13
+        suggested: cursive
+  "leipian-zhsy:41":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:25":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:10":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-ming:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:15":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:36":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:14":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-guangxu:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:41":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:32":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:30":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yunhui-zhsy:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:36":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-naj:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-quanbu:17":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yunhui-zhsy:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:2EDAF89849FBDBEA0055EB4A378CE2C5":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 10
+        suggested: cursive
+  "yunhui-zhsy:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-wul:27":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-jin:29":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:2ddbc7b2e81f2615ea3078338220192c":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 14
+        suggested: cursive
+  "yunhui-zhsy:26":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ming:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:0957638CE37223C61AFD3ED8404358D4":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 13
+        suggested: cursive
+  "kangxi-zidian-nlk:14":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:0D753BBFA099948C2D2BF32EE06CF4FE":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:3460CF872EF18894301B85096E1D18FA":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "leipian-guangxu:33":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-yuan:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:3B6F727B0E0CA5F176FDC11A90B4A662":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 9
+        suggested: cursive
+  "hl:12A6D87A7532F95B3F324DEF58A9D79E":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "yupian-quanbu:22":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:324e0ee5b4801663fc29079b0dc1003d":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 7
+        suggested: running
+  "leipian-qing:30":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:01b8b30272c02b6bc164fb67aadc30e1":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:236E4789BDA600F81BE1482E419227AD":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 12
+        suggested: regular
+  "hl:14F198969E28A26D2DABC69B6CBE3D67":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:2A673FC41213E86B9FBCC57C10523FA4":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 6
+        suggested: cursive
+  "hl:29F9DD6B056862E4FD818C1C7DC58B64":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-naj:42":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-ming:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 13
+        suggested: ming
+  "leipian-qing:29":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk:5":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:00162F621DFAA7FC1B891A303BBF0D48":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:07e2f609dcf4c149ecb825fd4a56f53f":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-15
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 15
+        suggested: cursive
+  "yupian-quanbu:15":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:0506645A2BEB7B5FA51386C096C0FBF4":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 8
+        suggested: running
+  "hl:2f82aef39cb56ead3fdad6193ac09224":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:2F903AAF7FF2FB19032504DA79EC8788":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 14
+        suggested: running
+  "leipian-qing:28":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:0C4BE2EC28F3302C369C5A15EFDDE8FF":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "yunhui-zhsy:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ncl-yuansha:15":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 6
+        suggested: ming
+  "leipian-qing:39":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:12AB8A51E30ED100EF5BF0BAE4EE038A":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "kangxi-zidian-nlk:31":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk:10":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:1e68b16ca6da95c8bfc525bcd62a269f":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:05459F71BCC7022E278EEEB64F151B4A":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "kangxi-zidian-nlk2:17":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:055d8caa40b043866aca3b67a5604f0e":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 11
+        suggested: cursive
+  "hl:32399C08071CC4F9BEACC53997F08325":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-qing:31":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:1A228EBE6AE39DA9C36206AB36044806":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "yupian-jin:27":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:16":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:29":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 11
+        suggested: ming
+  "zihui-edo:11":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-naj:37":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-naj:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk:32":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zihui-edo:31":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "peixi-nlc:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:24":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-ncl-yuansha:26":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 4
+        suggested: regular
+  "hl:3F32CB1D86A952359B218194D16CD1B5":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-naj:21":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zihui-edo:19":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-zecuntang:16":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:24":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:7":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:9":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 11
+        suggested: ming
+  "kangxi-zidian-nlk2:28":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zihui-edo:4":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-nlk2:27":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zihui-edo:20":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zihui-edo:8":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-yuan:16":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:18":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-naj:8":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-quanbu:18":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:37":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-qing:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-qing:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:242f1093c6bb9b29745c36bd75a0b67c":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:3":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:11d5458277f06f5f02efa51c2238a3db":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: cursive
+  "hl:186AE1BEA6AA98F1039EF4DADA26EA87":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "yupian-ncl-yuansha:28":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: ming
+  "yupian-ncl-yuansha:6":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 4
+        suggested: ming
+  "hl:16ee85ec89f2a6218444887fa9e51f63":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 12
+        suggested: cursive
+  "hl:1D0C0B360849AD8A50725342A50434BF":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 8
+        suggested: cursive
+  "hl:1BD0FC7FDB6C05574552B1E6BD1653B5":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 6
+        suggested: cursive
+  "hl:1492099a46f11379b5c2184a932b967a":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "leipian-guangxu:11":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:24":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 10
+        suggested: ming
+  "wuyin-jiyun-ming:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:003CA20A2638758762B67DAEF14BAF79":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:27C0D53D9CE2E2505B45769037418DC8":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:035d5dcf20242d101b1693fc1a0680f1":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 15
+        suggested: cursive
+  "hl:02450F63DF50442EFF44E383A78C3E09":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:0876e5f597a0c10aaa2b15f42a14e6e9":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "yupian-quanbu:21":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:41":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:0D054FC2763D35197AE86531CD2A200F":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-naj:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:14":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:127CF53B59DDBD36833FA3C428628384":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:38":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-ncl-yuansha:14":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: ming
+  "hl:07FB051DF89768AA375E61308368867B":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: running
+  "hl:33323DDEB1B3641ACDF435D0050BB870":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 9
+        suggested: running
+  "hl:0F70E61A1CB0F546234E8F85B1862D48":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:169308C70698989AF3F30F7A9516236B":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:2e07863db4578d67a7ecf24674e3c61f":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 10
+        suggested: running
+  "hl:05B9BAA14A2B0F880FF3B1F2043B3B6D":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: cursive
+  "hl:3DC21F6FB947B169CD4FA7A880F1346B":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: cursive
+  "hl:280B423B8CFA26AA73315842C263E6AB":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:1a3a4c8f8a7cf8e35f8a408887eeed43":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:0ebdb82144fc99b1f7e0e190554a1dfb":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 11
+        suggested: cursive
+  "hl:0d40dde85a2f1e67bd52d424444b3380":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 12
+        suggested: cursive
+  "hl:1AF7DBA03799D13F90C1DEC81F928365":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:31fd5bea89deb1691a435232976b0a2e":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:341cecc6dce6eb25c3d87272f3ffba62":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:28B065AB535387FE8EA1CAD790D09F15":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:3fb83c1312b90edc4f51d831e9ce65f2":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 4
+        suggested: running
+  "hl:30603a12f8844b6b6276514644e06f66":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 4
+        suggested: running
+  "hl:3344C7DFC5C6AB5DF0FD5FAFBDDD934C":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: cursive
+  "nom-ocr-data:dai-nam-quoc-su-dien-ca":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "nom-ocr-data:nu-tac-dien-am":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "wuyin-jiyun-npm-chenghua:10":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:15":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:co-chau-phat-ban-hanh":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:tam-thap-nhat-dieu-tu-luong":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "wuyin-jiyun-npm-chenghua:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:11":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:buom-hoa-tan-truyen":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:1":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:co-chau-phap-van-ngu-luc":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:bao-xich-tien-ngam":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:phan-boi-chau-tieu-su":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:lac-thien-quoc-am":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "pianhai-npm-jin:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:29":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:39":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:30":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:32":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:14":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:15":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:28":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:42":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:17":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "wuyin-jiyun-npm-chenghua:5":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:22":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:27":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:14":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:thach-sanh-tan-truyen":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "leipian-npm:31":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:16":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:35":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yupian-quanbu:25":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-npm:38":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:3C8F5B20E7BBD743886F8ED8129A655B":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-naj:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yunhui-zhsy:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:09948C7DA23AE502F0255DAE1C1BF5A8":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 6
+        suggested: cursive
+  "yunhui-zhsy:16":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:41f7790d2e9efd5a07bfe611d1690ef5":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 11
+        suggested: running
+  "hl:10c026e4ec01b00e505cd9ff01a43927":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 7
+        suggested: running
+  "kangxi-zidian-nlk:13":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:28C3E9DB9DFDB67B4963B3196CAC4874":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 9
+        suggested: running
+  "yupian-zecuntang:30":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:270C2FAC6121DD27B37A49DBA3C6036A":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "kangxi-zidian-nlk:27":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-zhsy:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:2d5c66227efb28290cef3a40a30beb46":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: regular
+  "leipian-qing:41":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "zhengzitong-hyl:6":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 11
+        suggested: regular
+  "hl:3AFA3926EE1E92EB7C31C1DDFB2E370B":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:1F7112407BBDC2C4D764937D9A638215":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 10
+        suggested: cursive
+  "leipian-qing:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:0C7F8357900E82F8AFC2CF568080A355":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 8
+        suggested: running
+  "hl:1dd5fd542d655fe4a891555d918d71fc":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "yupian-zecuntang:29":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:05f0bef099686737f9b016aca0ba9f02":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:233E190DC748D66EFFAF962781AC9CED":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "kangxi-zidian-nlk2:12":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 15
+        suggested: ming
+  "hl:1509a15e0f7fade9a385b769cc07b74d":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:36":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 14
+        suggested: ming
+  "hl:1b97c39fe4b73ece0d78722854b365c3":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:16ED9C2AC6B4EC923E5A77DBBD0F53BA":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 4
+        suggested: cursive
+  "hl:46e9d5d44b2651a74f1c9d1e883dc8fa":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:4458253d78356d4e5c263329fb4fd25d":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:30c0ac4a9bfe6d533543bd527657b069":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 14
+        suggested: regular
+  "kangxi-zidian-nlk2:8":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:1856635AAD32D20D219E50AA01F842C3":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 8
+        suggested: running
+  "hl:005225C7E1EADD21E639113E6AEAA17A":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:13D076DD1407FC837D9F4EEC6DB0484E":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-guangxu:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:11937C0C53AD5F07346DEC7033F7F162":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:24":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:47589C737E439DFF8FC42A81B91B34F7":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: cursive
+  "hl:17FA106153B01AB9CB99B51DC50B6530":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 10
+        suggested: cursive
+  "kangxi-zidian-nlk2:10":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:177D247C0056AD1BA570734CAD78F0FE":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 10
+        suggested: running
+  "hl:380BBDB2B975D2EBA4C1B0B889EFC4C4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:3F5C9F89E4048374C9267C1F588D2570":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "hl:164DE06078105C75B828865C2A451F44":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "leipian-guangxu:42":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:410F6E98D25CB2AAA37EFC92C08BBE89":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "kangxi-zidian-nlk2:34":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yunhui-zhsy:29":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk:7":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "hl:048B497F8676A48077ED374BB7D67B56":
+    style: mixed
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: running
+  "zihui-edo:27":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "yupian-quanbu:28":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk2:11":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 13
+        suggested: ming
+  "hl:3C1CCE60D696D93E3AC748AD95A1E045":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 6
+        suggested: regular
+  "kangxi-zidian-nlk2:22":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-nlk:2":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: ming
+  "zhengzitong-hyl:20":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-naj:26":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "yunhui-zhsy:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:21":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:22304AF305CD009EBEE9BB7E4E89FC6B":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 9
+        suggested: cursive
+  "hl:0CB804A3027DED70E71C204965980963":
+    style: cursive
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: running
+  "hl:33376974232BC26501D2EC73DD67BEE3":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 4
+        suggested: running
+  "leipian-naj:36":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "hl:2FA7A293779881BC02DC33D9E5F3309F":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 5
+        suggested: regular
+  "hl:2131196AC8464411317FA4496B0C2459":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 13
+        suggested: running
+  "hl:24A99058EC52C8CB17C1627D13A8AF0F":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 14
+        suggested: cursive
+  "hl:0dff17090bba0faa54da69927a6d2d67":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: cursive
+  "hl:2E229291CF0FD81714AA31CF8FFD46D9":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 8
+        suggested: cursive
+  "hl:0c16ee7ed0a0e9cee0d9849497ee0a91":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 8
+        suggested: running
+  "yupian-ming:14":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-16
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 01701fbf84fc1da2283449ba7d5a049b62ed2a43d8683d89dee560724968fe3c
+        model: "glyph-style/v0.6"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:chieu-quan-tan-truyen":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:cu-tran-lac-dao-phu":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: ming
+  "hl:010302ABCD81F13CE4D9AB75F97D796F":
+    style: running
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: running
+  "pianhai-npm-chenghua:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "nom-ocr-data:huong-son-quan-the-am":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: ming
+  "yupian-jin-nlc:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:9":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:15":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:34":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:17":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:13":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:8":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:11":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:7":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:12":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:25":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:18":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:26":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:24":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:25":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:11":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:22":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:23":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:5":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:36":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:1":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:6":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:30":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:40":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:28":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:10":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:26":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:24":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:21":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:14":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:2":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:29":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:3":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:27":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-jin-nlc:16":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:41":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yunhui-zhsy:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "yupian-ming:4":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-npm:33":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "leipian-guangxu:20":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular
+  "kangxi-zidian-nlk:35":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: ming
+  "kangxi-zidian-wul:31":
+    style: ming
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: ming
+  "leipian-qing:19":
+    style: regular
+    evidence:
+      - source: reviewer
+        reviewed: 2026-12-17
+        note: "confirmed from glyph-style batch contact sheet"
+      - source: style-teacher
+        checkpoint_sha256: 1a1e6c54deb02458983225f6c87c70831e7eaf5d3b60bba84a8d964374d7a0e4
+        model: "glyph-style/v0.7"
+        crops: 16
+        suggested: regular

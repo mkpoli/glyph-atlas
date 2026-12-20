@@ -221,3 +221,113 @@ def test_detect_red_boxes_keeps_all_mixed_boxes_and_rejects_diagonal_stroke() ->
     slash = Image.new("RGB", (300, 300), (250, 248, 240))
     ImageDraw.Draw(slash).line([40, 40, 160, 160], fill=(220, 20, 20), width=4)
     assert irg_ws2024.detect_red_boxes(slash) == []
+
+
+def test_detect_red_boxes_ignores_warm_sepia_parchment_patches() -> None:
+    # Warm sepia paper patches (R=210, G=165, B=110) must not trigger false boxes, while a real
+    # red box on the same sepia page is still detected cleanly.
+    img = Image.new("RGB", (500, 400), (225, 195, 145))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([40, 40, 120, 120], outline=(210, 165, 110), width=5)
+    draw.rectangle([260, 140, 350, 230], outline=(215, 30, 30), width=4)
+    boxes = irg_ws2024.detect_red_boxes(img)
+    assert len(boxes) == 1
+    x, y, w, h = boxes[0]
+    assert 255 <= x <= 275 and 135 <= y <= 155 and 70 <= w <= 95 and 70 <= h <= 95
+
+
+def test_detect_red_boxes_downscales_by_pixel_budget_with_per_axis_rescaling(monkeypatch) -> None:
+    monkeypatch.setattr(irg_ws2024, "MAX_DETECT_PIXELS", 20_000)
+    img = Image.new("RGB", (800, 100), (250, 248, 240))
+    ImageDraw.Draw(img).rectangle([400, 10, 480, 90], outline=(220, 20, 20), width=6)
+    boxes = irg_ws2024.detect_red_boxes(img)
+    assert len(boxes) == 1
+    x, y, w, h = boxes[0]
+    assert 395 <= x <= 420 and 5 <= y <= 25 and 55 <= w <= 85 and 55 <= h <= 85
+
+
+def test_multibox_evidence_keeps_cuts_unlabelled(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "irg-ws2024"
+    tsv_path = _build_fixture(cache)
+    # Overwrite evidence 1 with a 2-box multi-character sheet.
+    _make_boxed_image(
+        cache / irg_ws2024.EVIDENCE_DIR / "gz-evidence" / "GZ-3932501.jpg",
+        (400, 240),
+        [(30, 40, 80, 90), (220, 40, 80, 90)],
+    )
+    out = tmp_path / "work" / "irg-ws2024"
+    counts = irg_ws2024.import_all(out, cache=cache, tsv_path=tsv_path, serials={"00001"}, offline=True)
+    assert counts["units"] == 2
+    assert counts["ambiguous_multi_box"] == 2
+    assert counts["unidentified"] == 2
+    units = list(tables.read(out / "units.parquet", Unit))
+    for u in units:
+        assert u.classification == Classification.UNIDENTIFIED
+        assert u.text_source is None
+        assert u.unicode is None
+        assert u.meta["ambiguous_multi_box"] is True
+        assert u.upstream["candidate_ids"] == "⿰㐅丂"
+
+
+def test_select_matching_boxes_thresholds() -> None:
+    assert irg_ws2024.select_matching_boxes([0.76, 0.72]) == {0, 1}
+    assert irg_ws2024.select_matching_boxes([0.52, 0.15, 0.48]) == {0, 2}
+    assert irg_ws2024.select_matching_boxes([0.36, 0.16, 0.02]) == {0}
+    assert irg_ws2024.select_matching_boxes([0.36, 0.28, 0.10]) == set()
+    assert irg_ws2024.select_matching_boxes([0.25, 0.05]) == set()
+
+
+def test_multibox_disambiguated_by_reference_glyph(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "irg-ws2024"
+    tsv_path = _build_fixture(cache)
+    # Build a 2-box evidence page: box 0 contains a '+' cross, box 1 contains an 'O' ring.
+    ev_path = cache / irg_ws2024.EVIDENCE_DIR / "gz-evidence" / "GZ-3932501.jpg"
+    img = Image.new("RGB", (400, 240), (250, 248, 240))
+    draw = ImageDraw.Draw(img)
+    # Box 0: '+' glyph
+    draw.rectangle([30, 40, 110, 120], outline=(220, 20, 20), width=4)
+    draw.line([70, 52, 70, 108], fill=(15, 15, 15), width=8)
+    draw.line([42, 80, 98, 80], fill=(15, 15, 15), width=8)
+    # Box 1: 'O' ring
+    draw.rectangle([220, 40, 300, 120], outline=(220, 20, 20), width=4)
+    draw.ellipse([232, 52, 288, 108], outline=(15, 15, 15), width=8)
+    img.save(ev_path, format="PNG")
+
+    # Cache a '+' reference glyph PNG for GZ-3932501.
+    ref_path = cache / irg_ws2024.BITMAPS_DIR / "GZ-3932501.png"
+    ref_path.parent.mkdir(parents=True, exist_ok=True)
+    ref = Image.new("RGB", (100, 100), (255, 255, 255))
+    rdraw = ImageDraw.Draw(ref)
+    rdraw.line([50, 15, 50, 85], fill=(0, 0, 0), width=10)
+    rdraw.line([15, 50, 85, 50], fill=(0, 0, 0), width=10)
+    ref.save(ref_path, format="PNG")
+
+    out = tmp_path / "work" / "irg-ws2024"
+    counts = irg_ws2024.import_all(out, cache=cache, tsv_path=tsv_path, serials={"00001"}, offline=True)
+    assert counts["units"] == 2
+    assert counts["ref_disambiguated"] == 1
+    assert counts["ambiguous_multi_box"] == 1
+
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    matched = units["irg-ws2024:00001:GZ-3932501:e0:p0:b0"]
+    assert matched.classification == Classification.UNENCODED
+    assert matched.text_source == "⿰㐅丂"
+    assert matched.meta["box_method"] == "red_box_ref"
+    assert matched.meta["ref_ncc"] >= 0.45
+
+    unmatched = units["irg-ws2024:00001:GZ-3932501:e0:p0:b1"]
+    assert unmatched.classification == Classification.UNIDENTIFIED
+    assert unmatched.text_source is None
+    assert unmatched.meta["ambiguous_multi_box"] is True
+    assert unmatched.upstream["candidate_ids"] == "⿰㐅丂"
+
+
+def test_reference_glyph_handles_transparent_png_and_sparse_stroke(tmp_path: Path) -> None:
+    # Black single horizontal stroke (<5% ink) on transparent black background.
+    ref_path = tmp_path / "sparse.png"
+    rgba = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    ImageDraw.Draw(rgba).line([16, 64, 112, 64], fill=(0, 0, 0, 255), width=3)
+    rgba.save(ref_path, format="PNG")
+    loaded = irg_ws2024.load_reference_glyph(ref_path)
+    assert loaded is not None
+    assert irg_ws2024._ink_ncc_vector(loaded) is not None

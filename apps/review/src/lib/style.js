@@ -59,5 +59,32 @@ export function toggleStyleParam(current, style, available = FINE_STYLES) {
   if (!picked.size || (avail.length > 1 && avail.every(s => picked.has(s)))) return ''
   return formatStyleParam([...picked])
 }
+/** Toggle one style group in a `style` parameter, as the whole groups it names (a fine style stands for its
+ *  group); picking every group available resets to '' (all). */
+export function toggleStyleGroup(current, group, available = STYLE_GROUPS) {
+  if (!STYLES_IN[group]) return styleParam(current)
+  const picked = parseStyleParam(current)
+  const on = new Set(STYLE_GROUPS.filter(g => STYLES_IN[g].some(s => picked.includes(s))))
+  on.has(group) ? on.delete(group) : on.add(group)
+  const avail = available.filter(g => STYLES_IN[g])
+  if (!on.size || (avail.length > 1 && avail.every(g => on.has(g)))) return ''
+  return formatStyleParam([...on].flatMap(g => STYLES_IN[g]))
+}
+/** The style groups a `style` parameter's fine styles fall in (`cursive,formal`), or '' for all of them: what a listing counted by group filters on. */
+export function styleGroupsOf(value) {
+  const picked = parseStyleParam(value)
+  const groups = STYLE_GROUPS.filter(g => STYLES_IN[g].some(s => picked.includes(s)))
+  return !groups.length || groups.length === STYLE_GROUPS.length ? '' : groups.join(',')
+}
+/** A `style` parameter widened to the whole groups its fine styles fall in: what a listing counted by group shows. */
+export function styleWholeGroups(value) {
+  const groups = styleGroupsOf(value)
+  return groups ? formatStyleParam(groups.split(',').flatMap(g => STYLES_IN[g])) : ''
+}
 /** Normalized fine-style parameter an address may name (`ming,regular`), or '' for all of them. */
 export const styleParam = value => formatStyleParam(parseStyleParam(value))
+/** Whether `item` matches a URL `style` filter (empty means all styles match). */
+export function matchesStyleFilter(item, value) {
+  const wanted = parseStyleParam(value)
+  return !wanted.length || wanted.includes(fineStyleOf(item))
+}

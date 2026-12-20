@@ -1,0 +1,96 @@
+# Daily rebuild of /stemma's data from D1 into R2 `stemma/edition-stemma.json` (served at
+# /atlas/stemma/editions.json). Glyph vectors are cached in R2 `stemma/visual-cache.npz`, so a run
+# fetches and embeds only headwords that are new or were redrawn since the last one.
+#
+# Required repository secrets (shared with publish-atlas-index.yml):
+#   - R2_ACCOUNT_ID                Cloudflare account ID
+#   - CLOUDFLARE_API_TOKEN         API token with D1 Read permission on glyph-atlas-v3
+#   - R2_MEDIA_ACCESS_KEY_ID       R2 S3 access key for the `glyph-atlas` bucket
+#   - R2_MEDIA_SECRET_ACCESS_KEY   R2 S3 secret key for the `glyph-atlas` bucket
+name: stemma
+
+on:
+  schedule:
+    - cron: '41 3 * * *'   # 12:41 JST, daily
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build without uploading to R2
+        type: boolean
+        default: false
+
+concurrency:
+  group: stemma
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DRY_RUN: ${{ github.event_name == 'schedule' && 'false' || inputs.dry_run }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      RCLONE_CONFIG_R2_TYPE: s3
+      RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+      RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
+      RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_MEDIA_SECRET_ACCESS_KEY }}
+      RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
+      RCLONE_CONFIG_R2_ACL: private
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install Python environment (CPU torch)
+        run: |
+          uv venv --python 3.13 .venv
+          uv pip install --python .venv --torch-backend cpu torch timm numpy httpx pyyaml pillow pyarrow
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-convnext_tiny.dinov3_lvd1689m
+
+      - name: Install rclone
+        run: |
+          if ! command -v rclone >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rclone
+          fi
+
+      - name: Fetch the last build and its glyph cache
+        run: |
+          mkdir -p out/stemma
+          rclone copyto r2:glyph-atlas/stemma/edition-stemma.json out/stemma/edition-stemma.json || true
+          rclone copyto r2:glyph-atlas/stemma/visual-cache.npz out/stemma/visual-cache.npz || true
+
+      - name: Build
+        timeout-minutes: 75
+        run: |
+          .venv/bin/python -u scripts/build_edition_stemma.py --source cloud --out out/stemma/edition-stemma.json --cache out/stemma/visual-cache.npz
+          .venv/bin/python -u scripts/build_collation_editions.py --source cloud --out-dir out/stemma/editions
+
+      # The cache is saved while glyphs are fetched, so a stopped build still hands its fetches to the next run.
+      - name: Upload the glyph cache
+        if: always() && env.DRY_RUN != 'true' && hashFiles('out/stemma/visual-cache.npz') != ''
+        run: rclone copyto --checksum out/stemma/visual-cache.npz r2:glyph-atlas/stemma/visual-cache.npz
+
+      - name: Upload
+        if: env.DRY_RUN != 'true'
+        run: |
+          rclone copyto --checksum --header-upload 'Content-Type: application/json' out/stemma/edition-stemma.json r2:glyph-atlas/stemma/edition-stemma.json
+          rclone copy --checksum --header-upload 'Content-Type: application/json' out/stemma/editions r2:glyph-atlas/stemma/editions
+          python3 - out/stemma/edition-stemma.json <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          d = json.load(open(sys.argv[1], encoding="utf-8"))
+          s1 = d["stage1"]
+          print(f"### Edition stemma `{d['generated_at']}`")
+          print(f"- {len(s1['works'])} works, {len(s1['editions'])} editions, {sum(e['crops'] for e in s1['editions']):,} headword crops")
+          print(f"- {len(d['stage3'])} multi-edition works, {len(d['stage2'])} compared by glyph")
+          PY

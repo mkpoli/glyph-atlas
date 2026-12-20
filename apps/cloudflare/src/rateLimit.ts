@@ -9,7 +9,7 @@
 // and send the pass. A counted request costs about 35 ms of CPU, its D1 rows and three to five R2 reads.
 // In front of this, an edge rule refuses an address over 300 requests in 10 seconds for 10 seconds.
 import { addressKey } from './reverse';
-import { OPEN, opened } from './open';
+import { openHeaders } from './open';
 
 /** Counted requests one address may make in PERIOD seconds. The `REQUESTS` binding in `wrangler.jsonc` repeats both. */
 export const LIMIT = 900;
@@ -135,6 +135,7 @@ export async function limited(request: Request, env: Env, store: Store = edge): 
     return null;
   }
   if (seconds === null) return null;
-  return Response.json({ detail: 'Too many requests from this address. Try again later.', code: 'rate_limited' },
-    { status: 429, headers: { ...(opened(path) ? OPEN : {}), 'retry-after': String(seconds), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  const headers = { ...openHeaders(path), 'retry-after': String(seconds), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+  if (request.method === 'HEAD') return new Response(null, { status: 429, headers: { 'content-type': 'application/json', ...headers } });
+  return Response.json({ detail: 'Too many requests from this address. Try again later.', code: 'rate_limited' }, { status: 429, headers });
 }

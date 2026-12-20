@@ -4,7 +4,7 @@ prefix: nom-ocr
 name: 越南漢喃古籍OCR語料庫（Aerbote88/nom-ocr-data）
 publisher: Albert Errickson (Hugging Face Datasets / Digitizing Vietnam)
 holder: National Library of Vietnam / Vietnamese Nôm Preservation Foundation (VNPF) / Columbia University Libraries
-kind: ocr-corpus
+kind: character-dataset
 url: https://huggingface.co/datasets/Aerbote88/nom-ocr-data
 revision: huggingface-2026-12
 licence: CC-BY-4.0

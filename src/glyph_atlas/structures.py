@@ -39,7 +39,7 @@ from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
-from . import han_component_variants, han_components, refs, representation
+from . import custom_parts, han_component_variants, han_components, refs, representation
 from .representation import Representation, described, is_sequence
 
 #: The IDS source the derivation reads, its file date, and the canonicalization policy.
@@ -91,6 +91,25 @@ SPELLINGS = 64
 #: The variation selectors a written description may carry after a component; a structure has no
 #: stroke design, so they are dropped.
 SELECTORS = re.compile("[\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+
+
+@cache
+def _babelstone_parts() -> dict[str, str]:
+    """The BabelStone number of each custom part identifier that has one: `&X-00018;` is `{18}`."""
+    found: dict[str, str] = {}
+    for key, part in custom_parts.table().parts.items():
+        for name in part.names:
+            if name.startswith("{") and name.endswith("}") and name[1:-1].isdigit():
+                found[f"&{key};"] = name
+                break
+    return found
+
+
+def _babelstone_parts_in(sequence: str) -> str:
+    """`sequence` with each custom-part identifier the BabelStone descriptions write as a number
+    written that way (⿰&X-00018;卩 is ⿰{18}卩), so the canonical tables read it as one tree."""
+    parts = _babelstone_parts()
+    return re.sub(r"&X-[0-9]{5};", lambda found: parts.get(found.group(), found.group()), sequence)
 
 
 @dataclass(frozen=True)
@@ -270,9 +289,11 @@ def _identity(label: str, *, scheme: str = SCHEME, policy: str = POLICY) -> str:
 
 
 def custom(sequence: str) -> Structure:
-    """A reader-created 構形 from a written IDS sequence: variation selectors are dropped,
-    compatibility ideographs and custom parts are normalized, and approximate or subtracting
-    operators are refused. Matches the Worker's `customStructureLabel`."""
+    """The structure a reader-written IDS sequence names: variation selectors are dropped,
+    compatibility ideographs, custom parts and curated lossless component folds are normalized,
+    approximate or subtracting operators are refused, and the description is read canonically when
+    the structure tables know it. Only a description the tables cannot read keeps a custom-ids
+    identity. Matches the Worker's `customStructureLabel` and `namedStructure`."""
     cleaned = SELECTORS.sub("", unicodedata.normalize("NFC", sequence.strip()))
     named = representation.typed(cleaned)
     if named.scheme != "ids":
@@ -280,6 +301,10 @@ def custom(sequence: str) -> Structure:
     if set(named.value) & (han_component_variants.SKIPPED - {"？"}):
         raise ValueError("An approximate or subtracting description names no structure.")
     label = named.value
+    try:
+        return for_ids(label)
+    except ValueError:
+        pass
     return Structure(
         id=_identity(label, scheme=CUSTOM_SCHEME, policy=CUSTOM_POLICY),
         label=label,
@@ -489,7 +514,7 @@ def for_ids(sequence: str) -> Structure:
         raise ValueError("Not a well-formed ideographic description sequence.")
     if set(sequence) & (han_component_variants.SKIPPED - {"？"}):
         raise ValueError("An approximate or subtracting description names no structure.")
-    written = from_tree(han_component_variants.parse(SELECTORS.sub("", sequence)))
+    written = from_tree(han_component_variants.parse(_babelstone_parts_in(SELECTORS.sub("", sequence))))
     owners, spellings = _labels()
     if (owner := next(iter(owners.get(written.label, ())), None)) and owner in _joined():
         return for_character(owner) or written
@@ -506,6 +531,97 @@ def for_name(name: str) -> Structure | None:
         except ValueError:
             return None
     return for_character(name[:1]) if name else None
+
+
+@cache
+def _primary_descriptions() -> tuple[dict[str, str], frozenset[str]]:
+    """Unambiguous primary BabelStone descriptions (`description -> char`) and the set of characters
+    that have more than one regional description. Used to fold exact IDS spellings to their encoded
+    character without collapsing distinct regional shapes (e.g. `⿰目⿱黑土` → `䁼`, while `⿰目⿱黒土`
+    and `墨`'s regional shapes `⿱黑土` / `⿱黒土` stay described)."""
+    raw = refs.descriptions().raw
+    counts: dict[str, int] = {}
+    first_of: dict[str, str] = {}
+    multi: set[str] = set()
+    for char, entries in raw.items():
+        if len(entries) > 1:
+            multi.add(char)
+        if entries:
+            primary = entries[0].split("(")[0]
+            counts[primary] = counts.get(primary, 0) + 1
+            first_of[primary] = char
+    return {desc: char for desc, char in first_of.items() if counts[desc] == 1}, frozenset(multi)
+
+
+def encoded_for_ids(sequence: str) -> str | None:
+    """The encoded character `sequence` spells using only unambiguous primary component descriptions
+    (no UCV or regional folding), or None when it names no single encoded character, carries a
+    variation selector, or is itself one of a multi-shape character's regional shapes.
+
+    `⿰目墨` and `⿰目⿱黑土` both return `䁼`; `⿰目⿱黒土` returns None.
+    """
+    normalized = unicodedata.normalize("NFC", sequence)
+    if not is_sequence(normalized) or SELECTORS.search(normalized):
+        return None
+    if not described(normalized) or set(normalized) & (han_component_variants.SKIPPED - {"？"}):
+        return None
+    primary, multi = _primary_descriptions()
+    raw = _babelstone_parts_in(normalized)
+    try:
+        tree = han_component_variants.parse(raw)
+    except ValueError:
+        return None
+
+    def fold(node: Tree) -> Tree:
+        if isinstance(node, str):
+            return node
+        op, parts = node
+        folded = tuple(fold(part) for part in parts)
+        spelled = text((op, folded))
+        return primary.get(spelled, (op, folded))
+
+    result = fold(tree)
+    if not isinstance(result, str) or len(result) != 1:
+        return None
+    if result in multi and primary.get(raw) == result:
+        return None
+    return result
+
+
+def canon_data() -> dict[str, Any]:
+    """The tables the Worker reads to derive a written description's structure as `for_ids` does.
+
+    `mapped` holds the canonical descriptions whose structure is that of a character they name
+    (`⿱自大`, which is 臭's `⿱自犬`), each with the structure it names, so that the Worker need not
+    know the 異体字 graph."""
+    owners, spellings = _labels()
+    joined = _joined()
+    mapped: dict[str, list[str]] = {}
+    candidates = set(spellings) | {label for label, chars in owners.items() if chars and chars[0] in joined}
+    for label in sorted(candidates):
+        if label in owners and owners[label] and owners[label][0] in joined:
+            found = for_character(owners[label][0])
+        else:
+            found = for_character(spellings[label])
+        if found:
+            mapped[label] = [found.id, found.label]
+    named = dict(refs.descriptions().named)
+    primary, multi = _primary_descriptions()
+    non_primary = sorted(k for k, v in named.items() if primary.get(k) != v)
+    primary_only = {k: v for k, v in primary.items() if named.get(k) != v}
+    return {
+        "scheme": SCHEME,
+        "version": VERSION,
+        "policy": POLICY,
+        "folds": [[form, position, char] for (form, position), char in _folds().items()],
+        "ucv": [[shape, text(head)] for shape, head in _unified().items()],
+        "writings": [[char, position, list(forms)] for (char, position), forms in _writings().items()],
+        "named": named,
+        "mapped": mapped,
+        "nonPrimary": non_primary,
+        "primaryOnly": primary_only,
+        "multiChars": "".join(sorted(multi)),
+    }
 
 
 def for_shape(name: str, of: str) -> Structure | None:

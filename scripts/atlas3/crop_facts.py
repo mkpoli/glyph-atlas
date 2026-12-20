@@ -92,6 +92,8 @@ from publish import (
     upload,
 )
 
+from glyph_atlas.field_locks import Field, field_writable_sql
+
 FORMS_PREFIX = "v3/forms/"
 MANIFEST = "manifest.json.gz"
 # A family's index object holds per cluster its first HEAD and last TAIL glyphs.
@@ -657,7 +659,7 @@ class Facts:
                     k["form"] is not None or (k["issue"] is not None and k["issue"] != "mixed"))
         return sorted(crop for crop, was in before.items() if after(crop) != was)
 
-    def groups(self, defer_crops=False):
+    def groups(self, defer_crops=False, *, force_override_human=False):
         """The statements that turn the local copy's tables into these, in groups; per table the statements,
         their bytes and the rows they change."""
         groups, written = [], {}
@@ -692,8 +694,13 @@ class Facts:
         follow = self.follows()
         # Unreviewed: the store counts none of its revisions, a publication's changes being no review. D1 has
         # migration 0016 before this load runs (the release applies it first).
+        lock_guard = (
+            f" AND {field_writable_sql('c', Field.GRAPHEME)}"
+            if not force_override_human and has(self.atlas, "crop_field_locks")
+            else ""
+        )
         out = [f"INSERT OR IGNORE INTO corpus_follow(crop) SELECT c.id FROM crops c WHERE c.id IN "
-               f"({','.join(map(str, follow[i:i + CLUSTER_IDS]))}) AND c.kind = 1 AND {LOGICAL} = 0;"
+               f"({','.join(map(str, follow[i:i + CLUSTER_IDS]))}) AND c.kind = 1 AND {LOGICAL} = 0{lock_guard};"
                for i in range(0, len(follow), CLUSTER_IDS)]
         tables.append(("corpus_follow", out, len(follow)))
         for table, out, rows in tables:
@@ -868,6 +875,8 @@ def main():
     parser.add_argument("--defer-crops", action="store_true", help="leave cluster updates to fill.py with family and priority")
     parser.add_argument("--missing-tiles", type=int, default=0, metavar="N",
                         help="send even when up to N clustered glyphs have no pixels on disk (default 0)")
+    parser.add_argument("--force-override-human", action="store_true",
+                        help="allow corpus follow moves even on crops with a grapheme field lock")
     args = parser.parse_args()
     dry = not args.send
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115 -- held until the process exits
@@ -918,7 +927,7 @@ def main():
     if args.votes:
         facts.votes()
     facts.forms(args.clusters, args.corpus_root, not dry, args.workers, args.missing_tiles, live_styles=live_styles)
-    groups, written = facts.groups(args.defer_crops)
+    groups, written = facts.groups(args.defer_crops, force_override_human=args.force_override_human)
     digest = hashlib.sha256(b"defer-crops" if args.defer_crops else b"")
     for g in groups:
         digest.update("\n".join(g).encode())

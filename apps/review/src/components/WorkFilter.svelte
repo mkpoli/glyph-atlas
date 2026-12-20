@@ -1,3 +1,7 @@
+<script module>
+  let cachedHierarchy = null
+</script>
+
 <script>
   // Which work the grid shows: every work, or one. The list is the catalogue's own count of crops per
   // work, so a work with nothing to show is not offered. `count` is the number each row shows. A chosen
@@ -6,30 +10,47 @@
   // round, or put in order of title, and the choice is kept for the next visit. The search and how far
   // the list was scrolled outlast the menu, so reopening it picks up where the last search left off.
   // A work whose crops are all reviewed carries a tick, and a chosen volume can step to the one before or after it in its edition.
+  // Until the list and its grouping are in, the menu shows placeholder rows; a list that failed to come offers a retry.
+  import { onMount } from 'svelte'
   import { t, locale } from '../lib/i18n.svelte.js'
   import { number } from '../lib/client.js'
+  import { loadLazyComponent, reloadIfOutdated } from '../lib/lazyComponent.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
-  let { works = [], value = '', onchange = () => {} } = $props()
+  let { works = [], value = '', loading = false, failed = false, onretry = null, onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
   let named = $state(null), scrolled = 0, restoring = false
   // Load bookHierarchy (and its roadmap stage catalogue) only when the menu is opened or a work is active.
-  let hierarchy = $state.raw(null)
+  let hierarchy = $state.raw(cachedHierarchy)
   let hierarchyFailed = $state(false)
   let hierarchyLoad = null
-  function preloadHierarchy() {
+  let reloadAllowed = false
+  let alive = true
+  onMount(() => () => { alive = false })
+  function preloadHierarchy({ allowReload = false } = {}) {
+    if (allowReload) reloadAllowed = true
     if (hierarchy || hierarchyLoad) return
     hierarchyFailed = false
-    hierarchyLoad = import('../lib/bookHierarchy.js').then(mod => {
-      hierarchy = mod
+    hierarchyLoad = loadLazyComponent(() => import('../lib/bookHierarchy.js'), {
+      onOutdated: () => (reloadAllowed && alive ? reloadIfOutdated({ reload: () => { if (alive) window.location.reload() } }) : false),
+    }).then(mod => {
+      if (mod) {
+        cachedHierarchy = mod
+        if (alive) hierarchy = mod
+      }
     }).catch(() => {
+      if (alive) hierarchyFailed = true
+    }).finally(() => {
       hierarchyLoad = null
-      hierarchyFailed = true
+      reloadAllowed = false
     })
   }
   $effect(() => {
-    if (open || value) preloadHierarchy()
+    if (open || value) preloadHierarchy({ allowReload: open })
   })
+  // Until the works and their grouping are in, the menu shows rows of these widths (percent of the row).
+  const SKELETON = [58, 44, 66, 38, 52, 47, 61]
+  const pending = $derived(open && !(failed && !works.length) && (loading && !works.length || !hierarchy && !hierarchyFailed))
   const ORDERS = ['count', 'title']
   const KEPT = 'explore.works.order'
   let order = $state('count'), reversed = $state(false)
@@ -48,6 +69,10 @@
     : works)
   const sortBooks = $derived((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(a.title, b.title) : b.count - a.count)
     || titles.compare(a.title, b.title) || a.key.localeCompare(b.key))
+  const fallbackWorks = $derived(hierarchyFailed
+    ? [...filtered].sort((a, b) => (reversed ? -1 : 1) * (order === 'title' ? titles.compare(name(a), name(b)) : (size(b) ?? 0) - (size(a) ?? 0))
+      || titles.compare(name(a), name(b)) || a.id.localeCompare(b.id))
+    : [])
   const allGenres = $derived(hierarchy && (open || value) ? hierarchy.groupGenreHierarchy(works, { countOf: size, sortBooks }) : [])
   const genres = $derived(query && hierarchy ? hierarchy.groupGenreHierarchy(filtered, { countOf: size, sortBooks }) : allGenres)
   const chosen = $derived(
@@ -149,7 +174,7 @@
 
   function toggle() {
     if (open) close()
-    else { preloadHierarchy(); open = true; queueMicrotask(() => field?.focus()) }
+    else { open = true; preloadHierarchy({ allowReload: true }); queueMicrotask(() => field?.focus()) }
   }
 
   function outside(event) {
@@ -163,7 +188,7 @@
 <div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
   <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')}
           title={chosen ? rowTitle(chosenNode, chosen.title ?? chosen.id) : undefined}
-          onpointerenter={preloadHierarchy} onfocus={preloadHierarchy} onclick={toggle}>
+          onpointerenter={() => preloadHierarchy()} onfocus={() => preloadHierarchy()} onclick={toggle}>
     <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span>
     {#if chosenProgress}
       <i class="work-pill" class:done={chosenProgress.state === 'done'} class:progress={chosenProgress.state === 'progress'}
@@ -265,12 +290,22 @@
           </li>
         {/if}
       {/snippet}
-      <ul class="work-list" bind:this={list} aria-busy={open && !hierarchy && !hierarchyFailed}
+      <ul class="work-list" bind:this={list} aria-busy={pending}
           onwheel={() => { restoring = false }}
           onpointerdown={() => { restoring = false }}
           onscroll={e => { if (!restoring) scrolled = e.currentTarget.scrollTop }}>
         <li><button class:chosen={!value} onclick={() => choose(null)}>{t('explore.works.all')}</button></li>
-        {#if hierarchy}
+        {#if failed && !works.length}
+          <li class="work-load-error" role="alert">
+            <span>{t('explore.works.failed')}</span>
+            {#if onretry}<button type="button" class="quiet-link" onclick={onretry}>{t('common.retry')}</button>{/if}
+          </li>
+        {:else if pending}
+          <li class="visually-hidden" role="status">{t('common.loading')}</li>
+          {#each SKELETON as width, i (i)}
+            <li class="work-skeleton" aria-hidden="true"><span class="shimmer" style:inline-size="{width}%"></span><span class="shimmer"></span></li>
+          {/each}
+        {:else if hierarchy}
           {#each genres as genre (genre.key)}
             <li class="work-genre-item">
               <details class="work-genre" open={Boolean(query) || genres.length === 1 || genreHasValue(genre)}>
@@ -309,7 +344,11 @@
             <li class="work-none">{t('explore.works.none')}</li>
           {/each}
         {:else if hierarchyFailed}
-          {#each filtered as work (work.id)}
+          <li class="work-load-error" role="alert">
+            <span>{t('explore.works.groupsFailed')}</span>
+            <button type="button" class="quiet-link" onclick={() => preloadHierarchy({ allowReload: true })}>{t('common.retry')}</button>
+          </li>
+          {#each fallbackWorks as work (work.id)}
             <li><button class:chosen={work.id === value} onclick={() => choose(work)} title={rowTitle(work)}>
               <span lang="ja">{name(work)}</span>{@render rowMeta(work, size(work))}
             </button></li>
@@ -369,7 +408,7 @@
   }
   .work-genre-item{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
   .work-genre-books{list-style:none;margin:0;padding:2px 0 2px 10px}
-  .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px;user-select:none}
+  .work-summary{list-style:none;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:13px}
   .work-summary::-webkit-details-marker{display:none}
   .work-summary:hover,.work-summary.chosen-row{background:var(--accent-light);color:var(--accent)}
   .work-menu .work-pick{width:auto;flex:none;padding:2px 6px;border:1px solid var(--line);border-radius:4px;font-size:10px;color:var(--muted);background:var(--surface)}
@@ -385,6 +424,11 @@
   .work-volumes-direct{padding-left:18px}
   .work-volumes button{padding:5px 10px;font-size:12px}
   .work-none{padding:10px;font-size:12px;color:var(--muted)}
+  .work-skeleton{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px}
+  .work-skeleton span{display:block;block-size:10px;border-radius:999px}
+  .work-skeleton span+span{flex:none;inline-size:40px}
+  .work-load-error{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;padding:6px 10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .work-menu .work-load-error button{width:auto;flex:none;padding:2px 6px;font-size:12px;color:var(--accent)}
   @media(prefers-reduced-motion:no-preference){
     .work-summary::before{transition:transform .16s ease}
     @supports(interpolate-size:allow-keywords){

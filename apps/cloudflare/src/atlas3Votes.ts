@@ -13,6 +13,9 @@ const votesObject = heldShards<Record<string, StoredVotes>>();
 export const votesKey = (build: string, page: number) => `v3/votes/${build}/${page}.json.gz`;
 const CONTEXT_ENGINE = 'Nearby transcription';
 const EDITION_ENGINE = 'Same-lineage edition';
+// Visual recognisers trained only on Japanese Han/kana have no classes for these scripts.
+const CJK_ONLY_ENGINES = new Set(['NDLkotenOCR', 'Atlas classifier', 'Atlas visual form', 'Separated symbol OCR']);
+const NON_CJK_VISUAL_SCRIPTS = new Set(['tangut', 'hangul', 'gugyeol', 'seal']);
 
 // The layout's build id (`codes` field 'build'); an isolate reads it again after BUILD_HELD milliseconds.
 const BUILD_HELD = 60_000;
@@ -34,15 +37,29 @@ export async function cropVotes(env: Env, id: number, cut: number, ctx?: Executi
 }
 
 // What the suggestions routes answer from a crop's readings (null for none) and the engines its
-// `models` code names, as votes.py's `restore`.
-export function restoreVotes(engines: { name: string }[] | null, found: StoredVotes | null) {
+// `models` code names, as votes.py's `restore`. CJK/kana-only visual engines are omitted when the
+// crop's script lies outside their alphabets, while transcription context and edition hints remain.
+export function restoreVotes(engines: { name: string }[] | null, found: StoredVotes | null, script?: string | null) {
   const unavailable = { status: 'unavailable', candidates: [] as Json[] };
   const out: { visual: Json; context: Json; edition?: Json } = { visual: unavailable, context: { ...unavailable, basis: 'transcription' } };
   if (found?.visual && engines) {
     const names = engines.map(e => e.name);
     const named = (items: Json[]) => items.map(c => typeof c.engine === 'number' ? { ...c, engine: names[c.engine] } : c);
-    out.visual = { ...found.visual, status: 'ready', engines, verified: false,
-      candidates: named(found.visual.candidates), votes: named(found.visual.votes) };
+    const allCandidates = named(found.visual.candidates ?? []);
+    const allVotes = named(found.visual.votes ?? []);
+    if (script && NON_CJK_VISUAL_SCRIPTS.has(script)) {
+      const keptEngines = engines.filter(e => !CJK_ONLY_ENGINES.has(e.name));
+      const keptCandidates = allCandidates.filter(c => !CJK_ONLY_ENGINES.has(c.engine) && c.basis !== 'symbol-parts');
+      const keptVotes = allVotes.filter(v => !CJK_ONLY_ENGINES.has(v.engine));
+      if (keptEngines.length || keptCandidates.length || keptVotes.length) {
+        const { symbol_partition: _dropped, ...rest } = found.visual;
+        out.visual = { ...rest, status: 'ready', engines: keptEngines, verified: false,
+          candidates: keptCandidates, votes: keptVotes };
+      }
+    } else {
+      out.visual = { ...found.visual, status: 'ready', engines, verified: false,
+        candidates: allCandidates, votes: allVotes };
+    }
   }
   if (found?.context) out.context = { ...found.context, status: 'ready', basis: 'transcription',
     candidates: found.context.candidates.map(([text, offset, before, after]: Json[]) =>

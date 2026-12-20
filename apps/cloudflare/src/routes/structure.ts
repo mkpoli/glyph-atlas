@@ -6,6 +6,7 @@ import { listingItems } from '../atlas3Listing';
 import { Problem } from '../busy';
 import { canonicalJibo, jiboOf, kanaForJibo } from '../kanaJibo';
 import { graphemeForms, type CharacterTools } from './character';
+import { boardFormsOf } from './claims';
 import { STRUCTURE_CHARS, structuresOf } from './search';
 
 const CROP_LIMIT = 500;
@@ -77,6 +78,7 @@ async function resolveFromGrapheme(
     ...found.members.map(m => m.char),
     ...found.variants.map(v => v.char),
     ...found.forms.map(f => f.char),
+    ...await boardFormsOf(env, found.head).catch(() => []),
   ])];
   if (!candidates.length) return null;
   const groups = new Map<string, StructureGroup>();

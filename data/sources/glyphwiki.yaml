@@ -1,0 +1,10 @@
+id: glyphwiki
+name: GlyphWiki（グリフウィキ）
+publisher: GlyphWiki contributors
+kind: reference-table
+url: https://glyphwiki.org/
+licence: GlyphWiki-License
+licence_evidence: https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9
+attribution: GlyphWiki contributors
+notes:
+  - Encoded variant relations imported via han-variants.
