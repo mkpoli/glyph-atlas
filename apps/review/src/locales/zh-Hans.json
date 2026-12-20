@@ -1859,7 +1859,7 @@
   "stemma.collation.empty": "无",
   "stemma.collation.failed": "未能载入",
   "stemma.collation.filter.added": "增字",
-  "stemma.collation.filter.added.tip": "正德本新增335头：原位替换129组、纯新增202头",
+  "stemma.collation.filter.added.tip": "正德本新增字头，含原位替换、纯新增及校异中标为增字者",
   "stemma.collation.filter.all": "全部",
   "stemma.collation.filter.all.tip": "全部候选，含已标记者",
   "stemma.collation.filter.done": "已校",

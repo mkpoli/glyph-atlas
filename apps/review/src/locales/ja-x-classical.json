@@ -1856,7 +1856,7 @@
   "stemma.collation.empty": "此処に無し",
   "stemma.collation.failed": "対を載せ得ず",
   "stemma.collation.filter.added": "増字",
-  "stemma.collation.filter.added.tip": "正徳本に新たなる頭335。原位にて替へし129組、純増202頭",
+  "stemma.collation.filter.added.tip": "正徳本に新たなる頭。原位にて替へしもの、純増、及び校異にて増字と標せしもの",
   "stemma.collation.filter.all": "全部",
   "stemma.collation.filter.all.tip": "既判をも含む全部",
   "stemma.collation.filter.done": "既校",

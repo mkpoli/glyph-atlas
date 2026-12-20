@@ -23,6 +23,7 @@
   // The pairs never change once loaded, and a filter's list is replaced whole, so neither is made deeply reactive.
   let data = $state.raw(null), failed = $state(false)
   let answers = $state({})
+  let addedPairs = $state.raw(new Set())
   let filter = $state('todo'), index = $state(0), view = $state.raw([])
   let tallies = $state({}), records = $state({})
   let saving = $state(0), saveFailed = $state(false)
@@ -45,7 +46,7 @@
 
   function rebuild(keep = true) {
     const was = view[index]?.id
-    view = items.filter(item => inFilter(filter, item, answers[item.id]))
+    view = items.filter(item => inFilter(filter, item, answers[item.id], addedPairs))
     const at = keep && was ? view.findIndex(item => item.id === was) : -1
     index = at >= 0 ? at : 0
   }
@@ -98,7 +99,18 @@
       const result = await request('/api/collation/answers', { answers: batch }, keepalive ? { keepalive: true } : {})
       saveFailed = false
       for (const answer of batch) onServer.add(answer.pair)
-      if (result?.tally && batch.length === 1) tallies[batch[0].pair] = result.tally
+      if (result?.tally && batch.length === 1) {
+        const pair = batch[0].pair
+        tallies[pair] = result.tally
+        const hasAdded = Boolean(result.tally.labels?.added)
+        if (hasAdded !== addedPairs.has(pair)) {
+          const next = new Set(addedPairs)
+          if (hasAdded) next.add(pair)
+          else next.delete(pair)
+          addedPairs = next
+          if (filter === 'added') rebuild()
+        }
+      }
       else for (const answer of batch) delete tallies[answer.pair]
     } catch (error) {
       const status = error?.status ?? 0
@@ -177,7 +189,7 @@
       if (signedIn) keepOutbox()
       else remember(STORE, Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
     } else record(step.prev ? { ...step.prev, at: Date.now() } : { pair: step.pair, label: null, style: false, wrong: null, at: Date.now() })
-    view = items.filter(item => inFilter(filter, item, answers[item.id]))
+    view = items.filter(item => inFilter(filter, item, answers[item.id], addedPairs))
     const at = view.findIndex(item => item.id === step.pair)
     index = at >= 0 ? at : 0
     syncUrl()
@@ -300,9 +312,16 @@
     const qFilter = page.url.searchParams.get('filter'), qHead = page.url.searchParams.get('head')
     if (FILTERS.includes(qFilter)) filter = qFilter
     try {
-      const response = await fetch('/data/pianhai-collation.json', { headers: { accept: 'application/json' } })
+      const [response, addedRes] = await Promise.all([
+        fetch('/data/pianhai-collation.json', { headers: { accept: 'application/json' } }),
+        fetch('/api/collation/added', { headers: { accept: 'application/json' } }).catch(() => null),
+      ])
       if (!response.ok) throw new Error(String(response.status))
       data = await response.json()
+      if (addedRes?.ok) {
+        const body = await addedRes.json().catch(() => null)
+        if (Array.isArray(body?.pairs)) addedPairs = new Set(body.pairs)
+      }
     } catch { failed = true; return }
     answers = stored(STORE, {})
     rebuild()

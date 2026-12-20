@@ -1856,7 +1856,7 @@
   "stemma.collation.empty": "何もありません",
   "stemma.collation.failed": "対を読み込めませんでした",
   "stemma.collation.filter.added": "増字",
-  "stemma.collation.filter.added.tip": "正徳本に新出の見出し。同位置での置換129組、新規202頭",
+  "stemma.collation.filter.added.tip": "正徳本に新出の見出し。同位置での置換、新規追加、校異で増字と標したものを含む",
   "stemma.collation.filter.all": "すべて",
   "stemma.collation.filter.all.tip": "解答済みを含む全対",
   "stemma.collation.filter.done": "済み",

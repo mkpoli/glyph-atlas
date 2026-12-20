@@ -1842,7 +1842,7 @@
   "stemma.collation.empty": "Trống",
   "stemma.collation.failed": "Không tải được các cặp",
   "stemma.collation.filter.added": "Thêm",
-  "stemma.collation.filter.added.tip": "Đầu mục mới ở bản Chính Đức: 129 nhóm thay tại chỗ, 202 đầu mục thêm mới",
+  "stemma.collation.filter.added.tip": "Đầu mục mới ở bản Chính Đức: thay tại chỗ, thêm mới và các cặp được đánh dấu thêm khi hiệu khám",
   "stemma.collation.filter.all": "Tất cả",
   "stemma.collation.filter.all.tip": "Mọi cặp, kể cả đã trả lời",
   "stemma.collation.filter.done": "Đã trả lời",
