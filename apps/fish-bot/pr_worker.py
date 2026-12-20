@@ -142,7 +142,7 @@ class Config:
     claude_home: Path = dataclasses.field(default_factory=lambda: Path("~/.claude").expanduser())
     claude_model: str = "claude-opus-5-5"
     agy: Path | None = None
-    agy_model: str = "gemini-4-hydrogen-high"
+    agy_model: str = "gemini-helium-high"
     backends: tuple[str, ...] = ("codex",)
     notify_room: str = ""
     network: bool = True

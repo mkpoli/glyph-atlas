@@ -713,7 +713,7 @@ def test_local_mode_config_commands_effort_and_dependency_links(tmp_path):
         f'codex = "{codex}"\n'
         f'claude = "{claude}"\n'
         f'agy = "{agy}"\n'
-        'agy_model = "gemini-4-hydrogen-high"\n'
+        'agy_model = "gemini-helium-high"\n'
         f'browsers = "{browsers}"\n'
         '[[repos]]\n'
         'name = "mkpoli/glyph-atlas"\n'
@@ -724,7 +724,7 @@ def test_local_mode_config_commands_effort_and_dependency_links(tmp_path):
     assert cfg.sandbox is False
     assert cfg.backends == ("codex", "claude", "agy")
     assert cfg.agy == agy
-    assert cfg.agy_model == "gemini-4-hydrogen-high"
+    assert cfg.agy_model == "gemini-helium-high"
     # Local mode keeps full effort even on roadmap issues
     assert w.effort_for_issue(cfg, {"title": "Add 字貫提要 to roadmap", "labels": [{"name": "enhancement"}]}) == "high"
 
@@ -735,7 +735,7 @@ def test_local_mode_config_commands_effort_and_dependency_links(tmp_path):
     claude_cmd = w.local_claude_cmd(cfg, wt, "fix it")
     assert claude_cmd[0] == str(claude.resolve()) and "--permission-mode" in claude_cmd and "--disallowedTools" not in claude_cmd
     agy_cmd = w.local_agy_cmd(cfg, wt, "fix it")
-    assert agy_cmd[0] == str(agy.resolve()) and "--model" in agy_cmd and "gemini-4-hydrogen-high" in agy_cmd
+    assert agy_cmd[0] == str(agy.resolve()) and "--model" in agy_cmd and "gemini-helium-high" in agy_cmd
     env = w.local_env(cfg)
     assert env["PLAYWRIGHT_BROWSERS_PATH"] == str(browsers)
 
