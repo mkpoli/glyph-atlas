@@ -1166,21 +1166,34 @@
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
   }
-  /** Choosing a candidate while a work is selected narrows that work's listing, keeping its crops on
-   *  show instead of leaving for the character's gallery across every work. */
+  /** Choosing a candidate or form while a work is selected narrows that work's listing, keeping its
+   *  crops on show instead of leaving for the character's gallery across every work. */
   function searchInWork(item) {
     choosing = false
-    clearTimeout(searchTimer)
+    clearTimeout(searchTimer); pickId += 1
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
+    corpusAfter = null; localAfter = null; localAnswered = false
     query = item.char ?? ''; grapheme = ''; unknown = ''; filter = 'all'
     load()
   }
-  /** A work narrows the collection's listing. Leaving a character's gallery for it keeps the query that
-   *  opened the gallery, so that character is listed within the chosen work. */
+  /** A work narrows the collection's listing. Leaving a character's or grapheme's gallery for a work
+   *  keeps the query that opened the gallery, so that character is listed within the chosen work.
+   *  Clearing the work filter while a single character is searched opens its gallery across all works,
+   *  matching a reload of the address. */
   function chooseWork(value) {
+    if (!value && !work && picked) return
     if (unknown) unknown = ''
-    applyWork(value)
-    if (!picked) { load(); return }
+    choosing = false
     clearTimeout(searchTimer); pickId += 1
+    applyWork(value)
+    if (!value && !picked) {
+      const term = query.trim()
+      const explicitCode = keyText(term)
+      const written = explicitCode ?? term
+      if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+    }
+    if (!picked) { load(); return }
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
     corpusAfter = null; localAfter = null; localAnswered = false
@@ -2024,6 +2037,7 @@
   }
   function select(value) { split = null; grapheme = value; unknown = ''; load() }
   function openGrapheme(key) {
+    if (work) { query = ''; select(key); return }
     const group = graphemeByKey.get(key), { gallery, of } = group ? tileOpens(group, countsCorpus) : {}
     if (gallery) pick({ code_point: gallery, char: charOf(gallery) }, of)
     else select(key)
@@ -2391,7 +2405,7 @@
       <!-- A grid draws a slice at a time; another order or kind starts it again from the first. -->
       {#if counting}{#if NgramGridComponent}{#key unit + '|' + work}<NgramGridComponent kind={unit} {runs} failed={runsFailed} onretry={loadRuns} {work} />{/key}{/if}
       {:else if GraphemeGridComponent && !graphemesLoading}{#key order}<GraphemeGridComponent groups={graphemes} value={grapheme} onchoose={key => { close(); openGrapheme(key) }}
-                    onform={form => { close(); pick({ code_point: codesOf(form), char: form }) }} />{/key}
+                    onform={form => { close(); work ? searchInWork({ char: form }) : pick({ code_point: codesOf(form), char: form }) }} />{/key}
       {:else}<div class="category-options browse-skeleton" aria-busy="true"><span class="visually-hidden" role="status">{t('common.loading')}</span>{#each { length: 30 } as _, i (i)}<span class="shimmer" aria-hidden="true"></span>{/each}</div>{/if}
     {/snippet}
     {#snippet runLead()}{#key run}<RunCandidate text={run} />{/key}{/snippet}
@@ -2399,7 +2413,7 @@
          them all puts the scripts on a line of their own. -->
     <div class="toolbar-query">
       <CharacterSearch bind:value={query} oninput={seek} onselect={item => work ? searchInWork(item) : pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
-                       onform={form => pick({ code_point: codesOf(form), char: form })}
+                       onform={form => work ? searchInWork({ char: form }) : pick({ code_point: codesOf(form), char: form })}
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
