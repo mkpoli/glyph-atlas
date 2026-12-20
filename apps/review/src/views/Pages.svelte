@@ -172,7 +172,6 @@
     adding = false
     entryPopupId = null
     merging = true
-    lastMerge = null
     if (selectedUnit && isMergeableUnit(selectedUnit)) {
       mergeIds = [selectedUnit.id]
       mergeCharacter = effectiveChar(selectedUnit)
@@ -669,16 +668,16 @@
     if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
     else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; if (adding) cancelMerging(); e.preventDefault() }
     else if ((e.key === 'm' || e.key === 'M') && editing && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleMerging(); e.preventDefault() }
-    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false; showFrames = true } e.preventDefault() } }
+    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false; cancelMerging(); showFrames = true } e.preventDefault() } }
     else if ((e.key === 'f' || e.key === 'F') && !editing && !e.ctrlKey && !e.metaKey && !e.altKey) { showFrames = !showFrames; e.preventDefault() }
-    else if (editing && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    else if (editing && !merging && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const step = e.shiftKey ? 10 : 2
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
       updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
       e.preventDefault()
     }
-    else if (editing && !busy && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit) {
+    else if (editing && !merging && !busy && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit) {
       if (isManualCrop(selectedUnit)) removeManualUnit(selectedUnit)
       else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })
       e.preventDefault()
