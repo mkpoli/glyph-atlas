@@ -1,0 +1,63 @@
+id: ancientdoc-pulu
+corpus: ancientdoc-pulu
+prefix: ad-pl
+name: AncientDoc古籍語料・譜錄類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 谱录类
+genre:
+  - catalogue
+works:
+  文房十二友:
+    short_id: wenfangshieryou
+    title: 文房十二友（AncientDoc 哈佛藏刻本）
+    work: 文房十二友
+  文房圖贊:
+    short_id: wenfangtuzan
+    title: 文房圖贊（AncientDoc 哈佛藏刻本）
+    work: 文房圖贊
+  曹氏墨林:
+    short_id: caoshimolin
+    title: 曹氏墨林（AncientDoc 哈佛藏刻本）
+    work: 曹氏墨林
+  方氏墨谱:
+    short_id: fangshimopu
+    title: 方氏墨譜（AncientDoc 哈佛藏刻本）
+    work: 方氏墨譜
+  酒名记:
+    short_id: jiumingji
+    title: 酒名記（AncientDoc 哈佛藏刻本）
+    work: 酒名記
+  茶具圖贊:
+    short_id: chajutuzan
+    title: 茶具圖贊（AncientDoc 哈佛藏刻本）
+    work: 茶具圖贊
+  食谱:
+    short_id: shipu
+    title: 食譜（AncientDoc 哈佛藏刻本）
+    work: 食譜
+  砚谱:
+    short_id: yanpu
+    title: 硯譜（AncientDoc 哈佛藏刻本）
+    work: 硯譜
+  花史左编:
+    short_id: huashizuobian
+    title: 花史左編（AncientDoc 哈佛藏刻本）
+    work: 花史左編
+  香乘:
+    short_id: xiangcheng
+    title: 香乘（AncientDoc 哈佛藏刻本）
+    work: 香乘
+notes:
+  - "Category 谱录类 (151 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."
