@@ -16,6 +16,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 import unicodedata
+import uuid
 
 from .. import custom_parts, refs, representation
 from ..structures import Structure
@@ -459,15 +460,26 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
         "SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure' AND a.scope='' AND a.asserted_by=? "
         "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "
         "ORDER BY a.rowid DESC", (form, actor)).fetchall()
+    live = conn.execute(
+        "SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure' AND a.scope='' "
+        "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "
+        "ORDER BY a.rowid DESC", (form,)).fetchall() if replace and not remove else []
     own = next((row for row in mine if row["slot"] == structure), None)
-    others = [row for row in mine if row["slot"] != structure] if replace and not remove else []
+    others = [row for row in live if row["slot"] != structure] if replace and not remove else []
     held = any(value["structure"] == structure for value in structures_of(conn, form))
     if remove and own is None:
         raise LedgerError(409, "You have not said this form has this structure.")
     again = own is not None and not (held and not remove)
-    for i, claim in enumerate(([own] if again else []) + others):
-        ledger.act(conn, key=f"{key}/retract/{i}", actor=actor, request={"target": claim["id"], "action": "retract"},
-                   target=claim["id"], action="retract", reason="cleared" if remove else "replaced",
+    if others:
+        for claim in others:
+            identity = (mint or (lambda: f"{prefix}:{uuid.uuid4()}"))()
+            conn.execute("INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason) VALUES(?,?,?,?,?,?,?)",
+                         (identity, f"{key}/retract", claim["id"], "retract", actor, at, "replaced"))
+        ledger.resolve(conn, [(form, "has_structure", "", slot) for slot in sorted({row["slot"] for row in others})],
+                       lambda _unit: None)
+    if again:
+        ledger.act(conn, key=f"{key}/retract/own", actor=actor, request={"target": own["id"], "action": "retract"},
+                   target=own["id"], action="retract", reason="cleared" if remove else "replaced",
                    version_of=lambda _unit: None, prefix=prefix, at=at, mint=mint)
     if not remove and (own is None or again):
         if named is not None:
@@ -545,16 +557,29 @@ def set_fold(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping
             raise LedgerError(409, "That structure already stands under this one.")
         if derived is None and conn.execute("SELECT 1 FROM structures WHERE id=?", (subject,)).fetchone() is None:
             raise LedgerError(422, "No claim has named this structure.")
-        # The reader's fold as it stands is not made again.
-        if own is not None and own["object"] == head:
-            own = None
+        live_folds = conn.execute(
+            "SELECT a.id,a.object FROM assertions a WHERE a.subject=? AND a.predicate='folds_into' AND a.scope='' AND a.slot='' "
+            "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "
+            "ORDER BY a.rowid DESC", (subject,)).fetchall()
+        conflicting = [row for row in live_folds if row["object"] != head]
+        if own is not None and own["object"] == head and not conflicting:
+            replaced_fold = None
         else:
-            for one in (derived, built):
-                if one is not None:
-                    ensure_structure(conn, one, actor=actor, at=at)
-            ledger.write_claims(conn, key=f"{key}/claim", actor=actor, request=request, subject=subject, predicate="folds_into",
-                                claims=[Claim(object=head)], objects={head: "structure"}, method=METHOD, prefix=prefix, at=at, mint=mint)
-    response = {"submission": key, "subject": subject, "replaced": own["object"] if own is not None else None}
+            if conflicting:
+                for claim in conflicting:
+                    identity = (mint or (lambda: f"{prefix}:{uuid.uuid4()}"))()
+                    conn.execute("INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason) VALUES(?,?,?,?,?,?,?)",
+                                 (identity, f"{key}/retract", claim["id"], "retract", actor, at, "replaced"))
+                ledger.resolve(conn, [(subject, "folds_into", "", "")], lambda _unit: None)
+            if own is None or own["object"] != head:
+                for one in (derived, built):
+                    if one is not None:
+                        ensure_structure(conn, one, actor=actor, at=at)
+                ledger.write_claims(conn, key=f"{key}/claim", actor=actor, request=request, subject=subject, predicate="folds_into",
+                                    claims=[Claim(object=head)], objects={head: "structure"}, method=METHOD, prefix=prefix, at=at, mint=mint)
+            replaced_fold = own["object"] if (own is not None and own["object"] != head) else (conflicting[0]["object"] if conflicting else None)
+    response = {"submission": key, "subject": subject,
+                "replaced": (own["object"] if own is not None else None) if remove else replaced_fold}
     conn.execute("INSERT INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)",
                  (key, actor, signature, ledger.canonical(response), at))
     return response

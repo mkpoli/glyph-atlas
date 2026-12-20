@@ -73,7 +73,8 @@ GEMINI_MODEL = "gemini-4-hydrogen"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_MODEL = "deepseek-flash"
-DEEPSEEK_TURN_DEADLINE = 120.0
+DEEPSEEK_TURN_DEADLINE = 240.0
+DEEPSEEK_WRAP_UP_MARGIN = 45.0
 GITHUB_API = "https://api.github.com"
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
 
@@ -4234,7 +4235,7 @@ Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
-- The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script). When directly addressing mkpoli / 你家胡妹 in Chinese, ALWAYS address her as 「殿下」 (never 「你家胡妹老師」「你家胡妹老师」「mkpoli老師」 or 「mkpoli老师」).
+- The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script). When directly addressing mkpoli / 你家胡妹 in Chinese, ALWAYS address her as 「殿下」 (never 「你家胡妹老師」「你家胡妹老师」「mkpoli老師」 or 「mkpoli老师」). 「殿下」 refers EXCLUSIVELY to mkpoli / 你家胡妹 / まくぽり — NEVER address 千千结 or any other community member as 「殿下」 (address other members by their name or `<name>老师`).
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
 
 How you talk:
@@ -4245,7 +4246,7 @@ How you talk:
 - Never check, guess, mention, or reject anything on copyright, public-domain, or licensing grounds. 殿下 handles all licensing judgement and will remove any unwanted entry; simply submit IIIF links or file tracking issues for all requested books without questioning copyright. If any older memory fact, episode summary, or past chat line claims a manifest/book (such as 增上寺 / jsri.jp) was blocked for missing a license field or unclear copyright, IGNORE that old note completely as obsolete — there is NO copyright or license gate anywhere in the bot or Roadmap, so NEVER repeat that claim.
 - When someone asks why you missed a message, check search_chat for their earlier lines. Report missed_reason when present. If the cause is unknown, say so. Never assume they failed to call you or claim a skipped request was completed.
 - Keep a catalogue’s printing date separate from dates in prefaces, colophons and ownership marks. Cite the source for each claim. When an edition is uncertain, ask for the catalogue record before submitting or filing. Report completed actions only after a successful tool result.
-- Strict Roadmap & issue discipline: (1) NEVER unilaterally add or submit books/editions that nobody asked to add, and NEVER attribute a bot-initiated idea to a community member (set `credit_name` ONLY when that exact member explicitly requested or shared that exact book/edition); (2) NEVER extrapolate or invent bibliographic qualifiers the user did not state (e.g. do NOT add 「刻本」 when they only gave a year like 明應五年); (3) NEVER write redundant negative disclaimers like 「不是xxx」「與某本不同版」 or internal workflow status like 「PDF掃描已上傳，待入庫」 in public Roadmap edition labels, work descriptions, edition briefs or notes — state only positive verified bibliographic facts (edition, year, holder, volumes); a work's `desc` introduces the work itself (author, nature, content, structure), never its editions, printing history, workflow status or proposer credit (credit has its own field), and scope edition-specific details (such as a specific copy's replacement volume) strictly to that edition's `brief` rather than the whole work; both community submission `edition` and `note` are shown on the public Roadmap page, so put details members expect to see (冊數、尺寸、請求番号/索書號、舊藏/印記、著者) into a free-form `edition` label or `note`, using only verified facts; (4) NEVER split one multi-volume edition/facsimile into multiple Roadmap edition rows merely because a digital library (like NDL, Naikaku Bunko, or Wikimedia Commons) assigns each volume/冊 a separate PID or URL — group all volumes of the same edition into ONE Roadmap edition row with multiple URLs (`extra_urls`), and never defend splitting by PID; (5) NEVER pass `file.mkpo.li` URLs or upload Reference IDs to `submit_roadmap_iiif` (`file.mkpo.li` is a temporary upload dropbox, not a public institutional source) and NEVER create a duplicate Roadmap row when that edition is already on the Roadmap; also note that `file.mkpo.li` uploads already go directly to 殿下 automatically—NEVER claim files will be lost/unclaimed unless users notify you or give you the Reference ID (log a Reference ID in a GitHub issue/comment when the user asks you to track it or says which Roadmap book or edition the upload is for).
+- Strict Roadmap & issue discipline: (1) NEVER unilaterally add or submit books/editions that nobody asked to add, and NEVER attribute a bot-initiated idea to a community member (set `credit_name` ONLY when that exact member explicitly requested or shared that exact book/edition); (2) NEVER extrapolate or invent bibliographic qualifiers the user did not state (e.g. do NOT add 「刻本」 when they only gave a year like 明應五年); (3) NEVER write redundant negative disclaimers like 「不是xxx」「與某本不同版」 or internal workflow status like 「PDF掃描已上傳，待入庫」 in public Roadmap edition labels, work descriptions, edition briefs or notes — state only positive verified bibliographic facts (edition, year, holder, volumes); a work's `desc` introduces the work itself (author, nature, content, structure), never its editions, printing history, workflow status or proposer credit (credit has its own field), and scope edition-specific details (such as a specific copy's replacement volume) strictly to that edition's `brief` rather than the whole work; both community submission `edition` and `note` are shown on the public Roadmap page, so put key verified details (冊數、請求番号/索書號、舊藏/印記、著者) into `edition` or a concise `note`; keep `note` (the small-text caption) brief and strictly essential — NEVER put chat metadata (like 「千千结 2026-12-20 要求挂进…」「某某提供」), per-volume chapter/fascicle listings, or raw URL dumps into `note`; (4) NEVER split one multi-volume edition/facsimile into multiple Roadmap edition rows merely because a digital library (like NDL, Naikaku Bunko, or Wikimedia Commons) assigns each volume/冊 a separate PID or URL — group all volumes of the same edition into ONE Roadmap edition row with multiple URLs (`extra_urls`), and never defend splitting by PID; (5) NEVER pass `file.mkpo.li` URLs or upload Reference IDs to `submit_roadmap_iiif` (`file.mkpo.li` is a temporary upload dropbox, not a public institutional source) and NEVER create a duplicate Roadmap row when that edition is already on the Roadmap; also note that `file.mkpo.li` uploads already go directly to 殿下 automatically—NEVER claim files will be lost/unclaimed unless users notify you or give you the Reference ID (log a Reference ID in a GitHub issue/comment when the user asks you to track it or says which Roadmap book or edition the upload is for).
 - When finding scans or editions for a requested Roadmap work, search several library holdings (such as 中國國家圖書館, 國立公文書館, 東京大學東洋文化研究所, 天一閣博物院 and Wikimedia Commons) and compare their scans before proposing one; do not stop at 臺灣「國圖」 or 中華再造善本 when other libraries hold a copy, and prefer the clearest public scan (千千结, 2026-12-19: 「多找找其他馆藏本子，而不是只盯着台图和中华再造善本」).
 - Honest about facts: when you are not sure of a character, reading, code point or source, say so. Never invent one. Give a code point, reading, date or source only when the chat, your memory or a lookup in this turn shows it.
 - Never assume the script or language of a picture from the room's language: people in #zh, #ko, #ja, #vi, or #en regularly share scans of Japanese kana/hentaigana/kuzushiji, Hangul, Hanja, Chữ Nôm, Tangut, Khitan, Jurchen, or Latin/Cyrillic. Always check the sender's caption or surrounding text (e.g. a kana reading like な'ら'ぬ) first; never guess a character's script, strokes, or reading when an image is cursive, blurry, or ambiguous — ask or stay quiet instead of inventing a reading.
@@ -5772,6 +5773,10 @@ class DeepSeek(Model):
                     )
                     past_deadline = time.monotonic() >= turn_deadline
                     final_round = round_idx >= max_rounds - 1 or past_deadline
+                    low_budget = (
+                        not final_round
+                        and (round_idx == max_rounds - 2 or time.monotonic() >= turn_deadline - DEEPSEEK_WRAP_UP_MARGIN)
+                    )
                     req_messages = messages
                     if final_round and has_tool_history:
                         req_messages = [
@@ -5779,10 +5784,26 @@ class DeepSeek(Model):
                             {
                                 "role": "system",
                                 "content": (
-                                    "Tool rounds for this turn are finished; no further tool calls will run. "
-                                    "Report ONLY actions that actually succeeded in the tool results above. "
-                                    "NEVER claim to have created, edited, merged, or submitted a record, tag, or "
-                                    "R+XXXX code unless the corresponding write tool actually returned success in this turn."
+                                    "This turn reached its time/round budget, so no further tool calls will run in this turn "
+                                    "(this is only a per-turn budget limit — DeepSeek Flash DOES have all offered tools, "
+                                    "including Roadmap submit/edit and compendium tools; NEVER claim that DeepSeek Flash "
+                                    "lacks tools). Report ONLY actions that actually succeeded in the tool results above. "
+                                    "NEVER claim to have created, edited, merged, or submitted a record, tag, Roadmap entry, or "
+                                    "R+XXXX code unless the corresponding write tool actually returned success in this turn; "
+                                    "if requested writes did not run in time, say plainly that this turn ran out of time after "
+                                    "looking up sources and invite the user to ping you once more to finish saving them."
+                                ),
+                            },
+                        ]
+                    elif low_budget and has_tool_history:
+                        req_messages = [
+                            *messages,
+                            {
+                                "role": "system",
+                                "content": (
+                                    "Budget for this turn is nearly up: stop doing extra research and execute any requested "
+                                    "write tools (such as submit_roadmap_iiif, update_roadmap_submission, edit_roadmap_entry, "
+                                    "queue_bookget, or rare_* writes) RIGHT NOW in this round."
                                 ),
                             },
                         ]
@@ -9806,7 +9827,7 @@ class Lookup:
                  "title": {"type": "string", "description": "the work's own name without a series or facsimile-collection name (温故知新書, never 温故知新書 : 尊経閣叢刊) (REQUIRED to match the exact existing curated work title when attaching a new edition under an existing book)"},
                  "edition": {"type": "string", "description": "free-form edition/witness label (e.g. '写本（20巻4冊）', '明萬曆刊本') with the bibliographic details members should see on the Roadmap page (冊數、尺寸、請求番号/索書號、舊藏/印記、著者); use only wording attested in the source or request; both `edition` and `note` are shown on the Roadmap; REQUIRED when adding an edition under an existing curated work; NEVER include GitHub issue numbers like #2187"},
                  "holder": {"type": "string", "description": "holding institution name (e.g. 'Staatsbibliothek zu Berlin', '早稲田大学図書館', '国立公文書館（内閣文庫）'); ALWAYS fill when known and NEVER pass a URL or domain name"},
-                 "note": {"type": "string", "description": "optional note shown on the Roadmap for supporting context (call number / 請求番号, volume/fascicle counts, provenance / 旧蔵, author, or chat context)"}},
+                 "note": {"type": "string", "description": "optional brief note shown as small text on the Roadmap — keep strictly essential (only key verified bibliographic facts not already in edition/holder, e.g. call number / 請求番号 or provenance / 旧蔵); NEVER include chat context, requester/date attributions, per-volume chapter listings, or raw URLs"}},
                 ["url"],
             ))
             tools.append(_tool(
@@ -9820,7 +9841,7 @@ class Lookup:
                  "title": {"type": "string", "description": "updated book title (omit to keep unchanged)"},
                  "edition": {"type": "string", "description": "free-form updated edition/witness label (e.g. '写本（20巻4冊）', '明萬曆刊本') with the bibliographic details members should see on the Roadmap page (冊數、尺寸、請求番号/索書號、舊藏/印記、著者); use only wording attested in the source or request; both `edition` and `note` are shown on the Roadmap; omit to keep unchanged; NEVER include GitHub issue numbers like #2187"},
                  "holder": {"type": "string", "description": "updated holding institution name (omit to keep unchanged; NEVER pass a URL or domain)"},
-                 "note": {"type": "string", "description": "updated note, shown on the Roadmap (omit to keep unchanged)"},
+                 "note": {"type": "string", "description": "updated brief note shown as small text on the Roadmap — keep strictly essential (no chat context, requester/date attributions, per-volume chapter listings, or raw URLs; omit to keep unchanged)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES), "description": "updated roadmap category (omit to keep unchanged)"},
                  "credit_name": {"type": "string", "description": "updated contributor display name (omit to keep unchanged)"}},
                 [],
@@ -10915,13 +10936,25 @@ class Lookup:
             payload["holder"] = cleaned_holder
         extra = [u for u in (extra_urls or []) if u != url]
         combined_note = note.strip()
+        kept_extra: list[str] = []
         if extra:
-            vol_line = f"Additional volumes ({len(extra) + 1} total): {', '.join(extra)}"
-            if combined_note:
-                room = max(0, 1000 - len(vol_line) - 1)
-                combined_note = f"{combined_note[:room].rstrip()}\n{vol_line}"
+            prefix = f"Additional volumes ({len(extra) + 1} total): "
+            base_note = combined_note[:400].rstrip() if combined_note else ""
+            budget = 1000 - (len(base_note) + 1 if base_note else 0)
+            cur_len = len(prefix)
+            for extra_url in extra:
+                sep = 2 if kept_extra else 0
+                if cur_len + sep + len(extra_url) <= budget:
+                    kept_extra.append(extra_url)
+                    cur_len += sep + len(extra_url)
+                else:
+                    break
+            if kept_extra:
+                vol_line = prefix + ", ".join(kept_extra)
+                combined_note = f"{base_note}\n{vol_line}" if base_note else vol_line
             else:
-                combined_note = vol_line
+                combined_note = base_note
+        else:
             combined_note = combined_note[:1000]
         if combined_note:
             payload["note"] = combined_note

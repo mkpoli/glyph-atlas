@@ -413,7 +413,7 @@
 
   function place(char, tray) {
     if (innerOf(char) === tray.id && !proposedHere(char)) return
-    if (mineOf(char) && home.get(char) === tray.id) return takeOut(char)
+    if (mineOf(char) && home.get(char) === tray.id && (known.get(char)?.by?.length ?? 0) <= 1) return takeOut(char)
     return commit(char, tray.id, () => { known = new Map([...known, [char, standsIn(tray.id, [me])]]); landed = tray.id }, () => setStructure(char, tray.target), { action: 'place', summary: `${char} → ${tray.label}` })
   }
   function takeOut(char) {

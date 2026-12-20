@@ -26,6 +26,7 @@ One run writes `<out>/<revision>/`:
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import itertools
 import json
@@ -248,7 +249,18 @@ class Encoder:
         self.torch = torch
 
     def __call__(self, pixels: np.ndarray) -> np.ndarray:
-        return self.classify(pixels)[0]
+        """The L2-normalised penultimate features, without running the classification head."""
+        from .classify import MEAN, STD
+
+        torch = self.torch
+        with torch.inference_mode():
+            x = torch.from_numpy(pixels).cuda().float().div_(255).sub_(MEAN).div_(STD)
+            x = x[:, None].expand(-1, 3, -1, -1)
+            use_bf16 = torch.cuda.is_bf16_supported()
+            with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
+                pooled = self.model.forward_features(x)
+                features = self.model.forward_head(pooled, pre_logits=True)
+            return torch.nn.functional.normalize(features.float(), dim=1).cpu().numpy()
 
     def classify(self, pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The features, and the calibrated class probabilities the classifier's head gives them."""
@@ -272,16 +284,27 @@ def _embed(jobs: list[tuple[str, list[tuple[str, dict]]]], encoder, *, size: int
     at a time."""
     pending_ids: list[str] = []
     pending: list[np.ndarray] = []
-    with ProcessPoolExecutor(workers, mp_context=get_context("fork")) as pool:
-        for ids, arrays in _bounded_map(pool, partial(_crops, size=size), jobs, ahead=4 * workers):
+    if workers <= 0:
+        stream = (_crops(job, size=size) for job in jobs)
+        for ids, arrays in stream:
             if arrays is None:
                 continue
             pending_ids.extend(ids)
             pending.append(arrays)
             if len(pending_ids) >= batch:
-                pixels = np.concatenate(pending)
-                yield pending_ids, encoder(pixels)
+                yield pending_ids, encoder(np.concatenate(pending))
                 pending_ids, pending = [], []
+    else:
+        # `spawn` avoids copy-on-write page faults over gigabytes of parent dicts across workers.
+        with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
+            for ids, arrays in _bounded_map(pool, partial(_crops, size=size), jobs, ahead=4 * workers):
+                if arrays is None:
+                    continue
+                pending_ids.extend(ids)
+                pending.append(arrays)
+                if len(pending_ids) >= batch:
+                    yield pending_ids, encoder(np.concatenate(pending))
+                    pending_ids, pending = [], []
     if pending_ids:
         yield pending_ids, encoder(np.concatenate(pending))
 
@@ -334,6 +357,55 @@ def _kmeans(x, k: int, seed: int):
     return labels, c
 
 
+def _fingerprint(path: Path, box: tuple[int, int, int, int] | None, encoder_digest: str,
+                 stats: dict[str, tuple[int, int]]) -> str:
+    """What an embedding depends on, matching `similar.fingerprint` so caches share vectors."""
+    key = str(path)
+    cached = stats.get(key)
+    if cached is None:
+        st = os.stat(key)
+        cached = (st.st_size, st.st_mtime_ns)
+        stats[key] = cached
+    raw = json.dumps([key, cached[0], cached[1], box, None, encoder_digest])
+    return hashlib.sha256(raw.encode()).hexdigest()[:24]
+
+
+def _reuse_from_cache(directory: Path, vectors_name: str, wanted: dict[str, str],
+                      write_batch) -> set[str]:
+    """Copy matching `(id, fingerprint)` vectors from `directory` via `write_batch(ids, vectors)`.
+
+    Scans `units.parquet` in bounded record batches so large caches (such as `similar/current`)
+    never materialise all rows in RAM.
+    """
+    units_path, vectors_path = directory / "units.parquet", directory / vectors_name
+    if not wanted or not units_path.is_file() or not vectors_path.is_file():
+        return set()
+    pf = pq.ParquetFile(units_path)
+    if "fingerprint" not in pf.schema_arrow.names:
+        return set()
+    source = np.load(vectors_path, mmap_mode="r")
+    if source.ndim != 2 or source.shape[0] != pf.metadata.num_rows:
+        return set()
+    reused: set[str] = set()
+    offset = 0
+    for record_batch in pf.iter_batches(batch_size=65536, columns=["id", "fingerprint"]):
+        b_ids = record_batch.column(0).to_pylist()
+        b_prints = record_batch.column(1).to_pylist()
+        matched_ids: list[str] = []
+        matched_rows: list[int] = []
+        for local_i, (identity, fp) in enumerate(zip(b_ids, b_prints, strict=True)):
+            if wanted.get(identity) == fp and identity not in reused:
+                reused.add(identity)
+                matched_ids.append(identity)
+                matched_rows.append(offset + local_i)
+        offset += len(b_ids)
+        for start in range(0, len(matched_rows), 4096):
+            chunk_rows = matched_rows[start:start + 4096]
+            chunk_ids = matched_ids[start:start + 4096]
+            write_batch(chunk_ids, np.asarray(source[chunk_rows], dtype=np.float16))
+    return reused
+
+
 def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: Path | None = None) -> dict:
     """Embed, cluster and publish one revision. `root` is the corpus root holding `CORPORA`."""
     from .form_quality import Admission
@@ -356,6 +428,7 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
         corpus_of_unit[glyph["id"]] = glyph["corpus"]
         located[glyph["id"]] = found
 
+    checkpoint_digest = _digest(checkpoint)
     corpora = _corpora(root)
     # The glyphs whose pixels are on disk are an input too: a page harvested since the last run
     # brings its glyphs into a new revision.
@@ -365,7 +438,7 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
                             for corpus in corpora},
               "admission": admission.inputs,
               "located": hashlib.sha256("\n".join(sorted(located)).encode()).hexdigest(),
-              "checkpoint": _digest(checkpoint),
+              "checkpoint": checkpoint_digest,
               "vocab": _digest(Path(refs.__file__).parents[2] / "data/vocab/characters.tsv"),
               "variants": _digest(refs.VOCAB / refs.VARIANTS_TSV),
               "method": METHOD, "max_clusters": MAX_CLUSTERS, "min_family_units": MIN_FAMILY_UNITS}
@@ -376,25 +449,76 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
         _point_current(out, revision)
         return {k: v for k, v in json.loads((target / "manifest.json").read_text()).items() if k != "inputs"}
 
+    staging = out / f".{revision}.partial"
+    # What an interrupted run of the same revision left behind is incomplete by construction.
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+
     ids: list[str] = []
-    vectors: list[np.ndarray] = []
+    raw_path = staging / ".raw_embeddings.npy"
+    raw_memmap = None
+    written = 0
+    total_located = len(located)
+    reused_count = 0
+    embedded_count = 0
+
+    def _write_raw(batch_ids: list[str], batch_vectors: np.ndarray) -> None:
+        nonlocal raw_memmap, written
+        if not batch_ids:
+            return
+        if raw_memmap is None:
+            raw_memmap = np.lib.format.open_memmap(
+                raw_path, mode="w+", dtype=np.float16, shape=(total_located, batch_vectors.shape[1]))
+        end = written + len(batch_ids)
+        raw_memmap[written:end] = batch_vectors.astype(np.float16, copy=False)
+        ids.extend(batch_ids)
+        written = end
+
+    stat_cache: dict[str, tuple[int, int]] = {}
+    fingerprints = {identity: _fingerprint(path, box, checkpoint_digest, stat_cache)
+                    for identity, (path, box) in located.items()}
+    del stat_cache
+
     if located:
         import torch
 
-        encoder = Encoder(checkpoint)
-        for batch_ids, batch_vectors in _embed(_file_jobs(located), encoder, size=encoder.size, workers=workers):
-            ids.extend(batch_ids)
-            vectors.append(batch_vectors.astype(np.float16))
-    matrix = np.concatenate(vectors) if vectors else np.empty((0, 0), dtype=np.float16)
+        remaining = dict(fingerprints)
+        for cache_dir, vectors_name in ((out / "current", "embeddings.npy"),
+                                        (root / "similar" / "current", "vectors.npy")):
+            if not remaining:
+                break
+            hit = _reuse_from_cache(cache_dir, vectors_name, remaining, _write_raw)
+            reused_count += len(hit)
+            for identity in hit:
+                remaining.pop(identity, None)
 
-    rows = {"id": [], "family": [], "cluster": [], "similarity": [], "rank": []}
+        missing_jobs = _file_jobs({identity: located[identity] for identity in remaining})
+        del located, remaining
+        gc.collect()
+
+        if missing_jobs:
+            encoder = Encoder(checkpoint)
+            for batch_ids, batch_vectors in _embed(missing_jobs, encoder, size=encoder.size, workers=workers):
+                _write_raw(batch_ids, batch_vectors)
+                embedded_count += len(batch_ids)
+            del encoder
+        del missing_jobs
+    else:
+        del located
+
+    if raw_memmap is not None:
+        raw_memmap.flush()
+
+    rows = {"id": [], "family": [], "cluster": [], "similarity": [], "rank": [], "fingerprint": []}
     order: list[int] = []
     published = {}
     by_family: dict[str, list[int]] = defaultdict(list)
     for index, identity in enumerate(ids):
         by_family[family_of_unit[identity]].append(index)
     for family, indexes in sorted(by_family.items()):
-        x = torch.as_tensor(matrix[indexes], device="cuda").float()
+        # Sort by glyph id so seeded k-means is independent of cache/embedding arrival order.
+        indexes.sort(key=ids.__getitem__)
+        x = torch.as_tensor(np.asarray(raw_memmap[indexes]), device="cuda").float()
         x = torch.nn.functional.normalize(x, dim=1)
         k = cluster_count(len(indexes))
         labels, centres = _kmeans(x, k, seed=int(hashlib.sha256(family.encode()).hexdigest()[:8], 16))
@@ -408,12 +532,15 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
             members = [ids[indexes[i]] for i in ranked]
             cluster_id = f"{family}:{hashlib.sha256(members[0].encode()).hexdigest()[:10]}"
             for rank, i in enumerate(ranked):
-                order.append(indexes[i])
-                rows["id"].append(ids[indexes[i]])
+                row_idx = indexes[i]
+                order.append(row_idx)
+                identity = ids[row_idx]
+                rows["id"].append(identity)
                 rows["family"].append(family)
                 rows["cluster"].append(cluster_id)
                 rows["similarity"].append(round(float(similarity[i]), 5))
                 rows["rank"].append(rank)
+                rows["fingerprint"].append(fingerprints[identity])
             clusters.append({"id": cluster_id, "count": len(members),
                              "coherence": round(float(similarity[local].mean()), 5),
                              "representatives": members[:REPRESENTATIVES]})
@@ -424,12 +551,21 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
         published[family] = {"family": family, "char": info["char"], "label": info["label"],
                              "members": info["members"], "count": len(indexes), "clusters": clusters}
 
-    staging = out / f".{revision}.partial"
-    # What an interrupted run of the same revision left behind is incomplete by construction.
-    shutil.rmtree(staging, ignore_errors=True)
-    staging.mkdir(parents=True)
     pq.write_table(pa.table(rows), staging / "units.parquet")
-    np.save(staging / "embeddings.npy", matrix[order], allow_pickle=False)
+    if raw_memmap is not None and order:
+        final_memmap = np.lib.format.open_memmap(
+            staging / "embeddings.npy", mode="w+", dtype=np.float16,
+            shape=(len(order), raw_memmap.shape[1]))
+        for start in range(0, len(order), 4096):
+            chunk = order[start:start + 4096]
+            final_memmap[start:start + len(chunk)] = raw_memmap[chunk]
+        final_memmap.flush()
+        del final_memmap
+    else:
+        np.save(staging / "embeddings.npy", np.empty((0, 0), dtype=np.float16), allow_pickle=False)
+    if raw_memmap is not None:
+        del raw_memmap
+    raw_path.unlink(missing_ok=True)
     (staging / "clusters.json").write_text(json.dumps(
         {"revision": revision, "method": METHOD, "families": published}, ensure_ascii=False, indent=1) + "\n")
     by_corpus = defaultdict(int)
@@ -437,6 +573,7 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
         by_corpus[corpus_of_unit[identity]] += 1
     summary = {"revision": revision, "families": len(published), "units": len(ids),
                "clusters": sum(len(f["clusters"]) for f in published.values()),
+               "reused": reused_count, "embedded": embedded_count,
                "by_corpus": dict(sorted(by_corpus.items())), "unheld": dict(sorted(unheld.items()))}
     (staging / "quality.json").write_text(json.dumps(admission.report(), ensure_ascii=False, indent=1) + "\n")
     (staging / "manifest.json").write_text(json.dumps({**summary, "inputs": inputs}, indent=1) + "\n")
