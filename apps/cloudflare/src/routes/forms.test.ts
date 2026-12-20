@@ -9,6 +9,7 @@ import { pendingReviewRowsQuery } from '../atlas3Listing';
 import { LOGICAL } from './review';
 import { DRAWN } from '../drawnFormsData';
 import { drawnHeads } from '../forms';
+import { drawnForms } from '../representation';
 import { FOLLOW_BATCH, describedClaimsQuery, clusterGlyphsQuery, clusterQuery, familyClustersQuery, familyGlyphsQuery, followCorpus, followStatements, formCropsQuery, formCropsSampleQuery, formLookupByValueQuery,
   formsRoute, glyphFamiliesQuery, listFollowQuery, memberDatesQuery, memberRowsQuery, recountQuery, stateQuery } from './forms';
 
@@ -518,19 +519,20 @@ it('a drawn form\'s row of graphemes is filed under the grapheme it writes, once
   const db = new Database(':memory:');
   db.exec('CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE, head INTEGER)');
   const run = () => drawnHeads().map(sql => db.prepare(sql).run().changes);
+  const expected = (changed = new Set<string>()) => drawnForms().map(char => changed.has(char) ? 1 : 0);
   const insert = db.prepare('INSERT INTO graphemes(id,text,head) VALUES(?,?,?)');
   // No row of the form, or none of its grapheme: nothing is written.
-  expect(run()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected());
   insert.run(1, '\u{F0000}', null);
-  expect(run()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected());
   // 事 heads its own family here; a member's head is followed to it.
   insert.run(7, '事', 7);
   insert.run(2, '\u{F0001}', null);
-  expect(run()).toEqual([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected(new Set(['\u{F0000}', '\u{F0001}'])));
   expect(db.query('SELECT text,head FROM graphemes WHERE id IN (1,2) ORDER BY id').all()).toEqual([{ text: '\u{F0000}', head: 7 }, { text: '\u{F0001}', head: 7 }]);
-  expect(run()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected());
   // A head whose own row names none is its own head.
   db.exec('UPDATE graphemes SET head=NULL WHERE id IN (1,7)');
-  expect(run()).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected(new Set(['\u{F0000}'])));
   expect(db.query('SELECT head FROM graphemes WHERE id=1').get()).toEqual({ head: 7 });
 });
