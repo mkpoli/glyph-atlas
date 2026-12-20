@@ -1149,6 +1149,13 @@ export const STAGES = [
       { edition: '《叢書集成初編》本（民國二十四至二十六年商務印書館排印，與《農說》《沈氏農書》合刊）', holder: '', href: commons('叢書集成初編1468 農說 沈氏農書 耒耜經.djvu'), pageCount: 49, status: 'planned' }] },
     { title: '四時纂要', by: '韓鄂', volumes: '5卷', credit: '千千结', sources: ['#2910 (千千结, 2026-12-20)'], desc: '唐韓鄂撰，五卷，按月記農事。', editions: [
       { edition: '明萬曆十八年（1590）朝鮮刻本（二冊，CADAL02092565–02092566）', holder: '北京大學圖書館', href: commons('CADAL02092565 四時纂要（一）.djvu'), aliases: [commons('CADAL02092566 四時纂要（二）.djvu')], volumes: '2冊', pageCount: 179, brief: '農家類；收入《續修四庫全書》第975冊。', status: 'planned' }] },
+    { title: '欽定授時通考', by: '鄂爾泰、張廷玉等', volumes: '78卷', credit: '千千结', sources: ['#2978 (千千结, 2026-12-20)'], desc: '清乾隆七年（1742）勅修大型官修農書，分天時、土宜、穀種、功作、勸課、蓄聚、農餘、蠶桑八門。', editions: [
+      { edition: '清乾隆初（1736–1755）江西撫署刊、清末江西書局修補印本（七十八卷，二十四冊，NCL-22070）', holder: NCL, href: commons('NCL-22070 1 欽定授時通考.pdf'), aliases: [commons('NCL-22070 2 欽定授時通考.pdf')], volumes: '24冊', pageCount: 1750, brief: '索書號213.82 22070；維基共享收兩冊PDF。', status: 'planned' }] },
+    { title: '植物名實圖考', by: '吳其濬', volumes: '38卷', credit: '千千结', sources: ['#2978 (千千结, 2026-12-20)'], desc: '清道光間吳其濬撰植物圖譜，著錄植物千七百餘種並附工筆插圖。', editions: [
+      { edition: '十六冊本（CADAL02095434–02095449）', holder: '北京大學圖書館', href: commons('CADAL02095434 植物名實圖考（一）.djvu'), aliases: [commons('CADAL02095435 植物名實圖考（二）.djvu'), commons('CADAL02095436 植物名實圖考（三）.djvu'), commons('CADAL02095437 植物名實圖考（四）.djvu'), commons('CADAL02095438 植物名實圖考（五）.djvu'), commons('CADAL02095439 植物名實圖考（六）.djvu'), commons('CADAL02095440 植物名實圖考（七）.djvu'), commons('CADAL02095441 植物名實圖考（八）.djvu'), commons('CADAL02095442 植物名實圖考（九）.djvu'), commons('CADAL02095443 植物名實圖考（十）.djvu'), commons('CADAL02095444 植物名實圖考（十一）.djvu'), commons('CADAL02095445 植物名實圖考（十二）.djvu'), commons('CADAL02095446 植物名實圖考（十三）.djvu'), commons('CADAL02095447 植物名實圖考（十四）.djvu'), commons('CADAL02095448 植物名實圖考（十五）.djvu'), commons('CADAL02095449 植物名實圖考（十六）.djvu')], volumes: '16冊', status: 'planned' },
+      { edition: '民國二十五年（1936）上海商務印書館影印本（附《植物名實圖考長編》，CADAL09000977起）', holder: '武漢大學圖書館', href: commons('CADAL09000977 植物名實圖考·（一）.djvu'), volumes: '18冊', status: 'planned' }] },
+    { title: '補農書', by: '沈氏撰，張履祥補', volumes: '2卷', credit: '千千结', sources: ['#2978 (千千结, 2026-12-20)'], desc: '明末沈氏《農書》與清初張履祥續補合編，詳記杭嘉湖地區農桑經營。', editions: [
+      { edition: '清光緒二十三年（1897）然藜閣刊本', holder: '京都大學附屬圖書館', brief: '目前僅見館藏書目著錄，尚無線上圖像。', status: 'planned' }] },
   ] },
   { key: 'astronomy', works: [
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
