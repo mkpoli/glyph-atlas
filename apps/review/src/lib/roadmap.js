@@ -478,7 +478,9 @@ export const STAGES = [
       { edition: '宮內廳書陵部藏古寫本（請求番号 405・10）', holder: '宮内庁書陵部', href: 'https://shoryobu.kunaicho.go.jp/Toshoryo/Detail/1000075050000', brief: '書陵部藏405・10（國書DB 100231873），表頁為正文、裏頁為後人批注，擬分開標記。', sources: ['#2052'], status: 'planned' }] },
     { title: '四分律名義標釋', volumes: '40卷', desc: '明代釋弘贊輯釋《四分律》名相與字義之專書。', credit: '小隹', editions: [] },
     { title: '新譯大方廣佛華嚴經音義', by: '釋慧苑', credit: '千千结', sources: ['#2231 (千千结)'], desc: '唐釋慧苑撰，二卷，專釋實叉難陀新譯八十卷《華嚴經》字音詞義。', editions: [] },
-    { title: '紹興重雕大藏音', by: '柳豫', credit: '千千结', sources: ['#2231 (千千结)'], desc: '南宋柳豫編，隨藏經逐卷音釋佛典難字。', editions: [] },
+    { title: '紹興重雕大藏音', by: '柳豫', credit: '千千结', sources: ['#2231 (千千结)'], desc: '南宋柳豫編，隨藏經逐卷音釋佛典難字。', editions: [
+      { edition: '明永樂刻正德遞修嘉靖補刻萬曆續刻永樂南藏本', holder: '山東省圖書館', href: 'https://dzj.sdlib.cn/#/homeDetails/1-6246/0508010410', credit: 'allen', brief: '山東省圖書館明代大藏經數據庫收錄。', sources: ['#2961 (allen, 2026-12-20)'], status: 'planned' },
+      { edition: '明永樂十九年至正統五年刻萬曆續刻永樂北藏本', holder: '山東省圖書館', href: 'https://dzj.sdlib.cn/#/homeDetails/2-6128/0508010511', credit: 'allen', brief: '山東省圖書館明代大藏經數據庫收錄。', sources: ['#2961 (allen, 2026-12-20)'], status: 'planned' }] },
     { title: '說文解字', by: '許慎', volumes: '15卷（540部）', desc: '東漢永元十二年（100）許慎撰，中國首部按部首系統分析小篆字形與本義之字書，今通行北宋徐鉉校定大徐本。', credit: 'Kushim Jiang', editions: [
       { edition: '同治十二年（1873）番禺陳昌治校刊本', holder: '京都大学人文科学研究所', book: '說文解字', source: 'codh-tensho:TE00039', credit: 'mkpoli', brief: '陳昌治一篆一行本，據孫星衍平津館本改刻，為近代最便檢閱之大徐本。', status: 'published' },
       { edition: '同治十二年（1873）番禺陳昌治校刊本（十五卷）', holder: NLC, href: commons('NLC892-312002098744-312888 說文解字 十五卷 第1冊.pdf'), credit: 'allen', status: 'planned' },
@@ -1429,6 +1431,7 @@ function normalizeUrl(raw) {
   if (!raw) return ''
   try {
     const u = new URL(raw)
+    const hashRoute = u.hash.startsWith('#/') ? u.hash.replace(/\/+$/, '') : ''
     u.hash = ''
     const host = u.hostname.toLowerCase().replace(/^www\./, '')
     if (host === 'dl.ndl.go.jp') {
@@ -1438,7 +1441,7 @@ function normalizeUrl(raw) {
     if (host === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/Special:FilePath/')) {
       return `https://commons.wikimedia.org/wiki/File:${u.pathname.slice('/wiki/Special:FilePath/'.length)}`
     }
-    return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search
+    return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search + hashRoute
   } catch {
     return String(raw).trim().replace(/\/+$/, '')
   }
