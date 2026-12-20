@@ -1089,6 +1089,17 @@ def test_a_crop_only_record_has_no_context_and_no_grab_to_adjust(scaled: Path):
     assert client.get(body["context_image"]).status_code == 200
 
 
+def test_a_iiif_page_reports_the_holders_region_in_service_pixels(scaled: Path, monkeypatch):
+    from glyph_atlas import images
+
+    monkeypatch.setattr(images, "info", lambda service, **_: {"width": 1600, "height": 1200, "version": 2})
+    pages = list(tables.read(scaled / "pages.parquet", Page))
+    pages[0].image = "https://iiif.example/iiif/2/scaled"
+    tables.write(scaled / "pages.parquet", pages, Page)
+    body = TestClient(create_app(scaled)).get("/atlas/characters/" + f"{LINE}:u0").json()
+    assert body["iiif_region_url"] == "https://iiif.example/iiif/2/scaled/200,200,400,400/400,/0/default.jpg"
+
+
 def test_an_exported_review_says_whether_it_still_stands(searched: Path):
     """Currentness is about the identity and the box a review recorded.
 

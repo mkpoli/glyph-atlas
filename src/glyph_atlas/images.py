@@ -158,6 +158,8 @@ def info(
     pause: float | None = None,
     clock: Callable[[], float] | None = None,
     sleeper: Callable[[float], None] | None = None,
+    timeout: float = 30.0,
+    retries: int = 5,
 ) -> dict:
     """Read `info.json` of a service: `width`, `height`, `version` (1, 2 or 3), `tiles` and `sizes`.
 
@@ -170,7 +172,8 @@ def info(
     url = f"{base}/info.json"
     with tempfile.TemporaryDirectory(prefix="kuzushiji-info-") as scratch:
         path = Path(scratch) / "info.json"
-        net.download(url, path, expected="json", client=client, pause=pause, clock=clock, sleeper=sleeper)
+        net.download(url, path, expected="json", client=client, pause=pause, clock=clock, sleeper=sleeper,
+                     timeout=timeout, retries=retries)
         document = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(document, dict):
         raise ImageError(f"{url}: info.json is not a JSON object")
