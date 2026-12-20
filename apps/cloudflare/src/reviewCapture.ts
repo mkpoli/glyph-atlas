@@ -7,6 +7,20 @@ import type { Current, CropChange } from './routes/review';
 type Json = Record<string, any>;
 const codePoints = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
 const INTERNAL = new Set(['slot', 'record_place', 'image_place', 'context_image_place']);
+// Fields of a bundle record that say where its bytes are stored or how the crop's surroundings are drawn
+// (`_STORAGE`, `_CUT_STORAGE` in src/glyph_atlas/review/cloudflare_import.py). Reorganising storage rewrites
+// them and no reviewer sees a difference, so two records that differ only there are one publication.
+const STORAGE = new Set(['context_image', 'context_box', 'context_basis']);
+const CUT_STORAGE = new Set(['image_place', 'context_image', 'context_box', 'context_image_place']);
+const without = (record: Json, fields: Set<string>) => Object.fromEntries(Object.entries(record).filter(([key]) => !fields.has(key)));
+export function publicationView(character: Json): Json {
+  const view = without(character, STORAGE);
+  for (const field of ['cuts', 'encodings']) {
+    if (Array.isArray(view[field])) view[field] = view[field].map((item: unknown) =>
+      item && typeof item === 'object' && !Array.isArray(item) ? without(item as Json, CUT_STORAGE) : item);
+  }
+  return view;
+}
 
 /** `kept` is the issue a batch confirmation leaves the crop flagged with. */
 export type ReviewedInput = { row: Current; change: CropChange; answer: Json; kept?: string | null };
@@ -27,7 +41,7 @@ export function baseline(row: Current, found: Baselines): Json {
   if (legacy) return legacy;
   const prior = found.prior.get(row.id);
   const { revision: _revision, ...before } = prior?.character ?? {};
-  const same = prior && JSON.stringify(before) === JSON.stringify(character);
+  const same = prior && JSON.stringify(publicationView(before)) === JSON.stringify(publicationView(character));
   return { character: { ...character, revision: same ? prior.character.revision : row.logicalRevision } };
 }
 

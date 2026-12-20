@@ -3,7 +3,11 @@ import { categoryOf, isExtJ, isHan, refiled } from './category';
 
 describe('categoryOf', () => {
   it('files Tangut as its own script and leaves Khitan, which Unicode places between its blocks, out', () => {
-    expect(['𗀀', '𘴀', '\u{16FE0}', '\u{18B00}'].map(categoryOf)).toEqual(['tangut', 'tangut', 'tangut', 'other']);
+    expect(['𗀀', '𘴀', '\u{18B00}'].map(categoryOf)).toEqual(['tangut', 'tangut', 'other']);
+  });
+  it('files every iteration mark under its script, kana or kanji', () => {
+    expect(['ゝ', 'ヾ', '々', '〻', '〃', '〱', '〲', '〳〵', '〴', '\u{16FE0}', '\u{16FE1}', 'あ', '人'].map(categoryOf))
+      .toEqual(['kana', 'kana', 'kanji', 'kanji', 'kanji', 'kana', 'kana', 'kana', 'kana', 'tangut', 'other', 'kana', 'kanji']);
   });
   it('files small seal as its own script, apart from the Han characters', () => {
     expect(['\u{3D000}', '\u{3FC3F}', '\u{3FC40}', '\u{33480}', '說'].map(categoryOf)).toEqual(['seal', 'seal', 'other', 'other', 'kanji']);

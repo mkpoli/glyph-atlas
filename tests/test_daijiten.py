@@ -66,7 +66,7 @@ def _build_clone(clone: Path) -> Path:
 @pytest.fixture
 def imported(tmp_path: Path) -> tuple[dict[str, int], dict[str, Unit], dict[str, Document], Path]:
     clone = _build_clone(tmp_path / "clone")
-    counts = daijiten.import_all(tmp_path / "out", clone=clone)
+    counts = daijiten.import_all(tmp_path / "out", clone=clone, use_unihan=False)
     units = {unit.id: unit for unit in tables.read(tmp_path / "out" / "units.parquet", Unit)}
     documents = {doc.id: doc for doc in tables.read(tmp_path / "out" / "documents.parquet", Document)}
     return counts, units, documents, clone
@@ -209,3 +209,27 @@ def test_import_pages_from_ndl_manifest(tmp_path: Path) -> None:
     assert pages[0].image == "https://dl.ndl.go.jp/api/iiif/950498/R0000001/full/full/0/default.jpg"
     assert (pages[0].width, pages[0].height) == (3973, 2757)
     assert pages[0].meta["iiif_service"] == "https://dl.ndl.go.jp/api/iiif/950498/R0000001"
+
+
+def test_resolve_missing_ucs_via_unihan_morohashi(tmp_path: Path) -> None:
+    clone = _build_clone(tmp_path / "clone")
+    unihan = tmp_path / "Unihan_DictionaryIndices.txt"
+    unihan.write_text(
+        "U+20004\tkMorohashi\t00017\n"
+        "U+20005\tkMorohashi\t00099\n"
+        "U+20006\tkMorohashi\t00099\n"  # ambiguous: must be excluded
+        "U+20007\tkMorohashi\t00017'\n",  # prime variant: must be excluded
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    counts = daijiten.import_all(out, clone=clone, unihan=unihan, use_unihan=True)
+    assert counts["resolved_morohashi"] == 1
+    assert counts["unencoded"] == 0
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    resolved = units["daijiten:00012"]
+    assert (resolved.unicode, resolved.text_source, resolved.classification) == (
+        "U+20004",
+        "\U00020004",
+        Classification.IDENTIFIED,
+    )
+    assert resolved.upstream["ucs_source"] == "unihan-kMorohashi"

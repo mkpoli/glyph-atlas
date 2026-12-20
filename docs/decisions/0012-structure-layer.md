@@ -143,11 +143,13 @@ encoded apart share a structure when only a unified component separates them (�
 - The `structures` table is immutable. A canonicalization change makes new ids and leaves claims as
   they were written.
 - The site reads each character's structure from its IDS reference shards, which hold every
-  described character, and derives none. A reader files a form under a structure
+  described character; the Worker derives a description absent from the shards from its IDS with the
+  same tables (`scripts/build_structure_canon.py`), so a form added or typed takes its structure at
+  once. A reader files a form under a structure
   (`POST /atlas/forms/<form>/structure`): the form is named by its id or by its written value, so a
   description nobody has chosen for a crop is filed like any other, and the structure by a character
-  that has it, a description the shards hold, a regional shape of a character, or its id once a
-  claim has named it. The structure's row is written with its first claim. The site's database is
+  that has it, a description the shards hold or the Worker derives, a regional shape of a character,
+  or its id once a claim has named it. The structure's row is written with its first claim. The site's database is
   the ledger, so no publication carries structure rows to it.
 - Where forms are grouped (`/layers/structures`, the inspector's form bar), a form stands under the
   structure readers filed it under, the one most of them name, and under its derived one with no
@@ -167,8 +169,17 @@ encoded apart share a structure when only a unified component separates them (�
 - A description the site names a character or a form by (a corpus character Unicode lacks, a form
   a reviewer typed: `⿰月兊`) has its structure in the same shards, under its own text, so it joins
   the characters built as it is (脫, 脱). The reference load reads the list of them
-  (`export_character_variants.py --described`); a description typed since the last load has no
-  structure on the site until the next one, as it has no drawing.
+  (`export_character_variants.py --described`); a description typed since the last load is derived
+  from its IDS by the Worker as it would be by the local review service, so it joins its structure
+  before the next load.
+- A reader-written IDS label is read as the structure it derives (`structures.custom`, the Worker's
+  `namedStructure`); only a description the tables cannot read keeps a `custom-ids` row. A label,
+  its expanded parts and a regional component shape therefore name one 構形 (`⿰目墨`,
+  `⿰目⿱黑土`, `⿰目⿱黒土`), and a custom-part identifier reads as the BabelStone number the
+  tables use (`⿰&X-00018;卩` is 即's `⿰{18}卩`). IDS search compares the same canonical structure,
+  so any of them leads the encoded character 䁼. Where a reader-written label already has a
+  `custom-ids` row and no canonical row stands yet, that row keeps its id so its claims and folds
+  stay addressable.
 - The correspondence link and the 構形 row in the picker follow.
 
 ## References

@@ -31,7 +31,9 @@ form with both is `⿺辶󠄁禺󠄁`: 辶 `U+8FB6 U+E0101` (Adobe-Japan1, CID+1
 
 A described form or a registered figure is one of a 字種's 字体 while a crop of it carries the form: the claim
 on the crop says so, and the card, the form bar and the bulk targets list it with the crops that have it
-(`carried_forms`, migration 0020).
+(`carried_forms`, migration 0020). The form bar, the card's forms row, the structure board and the bulk
+targets also offer every registered figure and regional shape the character layer gives the grapheme,
+whether or not a crop carries it, counting its crops where it has them.
 
 A CJK compatibility ideograph is a code point that stands for a unified ideograph, and normalisation
 writes the unified ideograph in its place. It is no form, and is written as what it stands for:

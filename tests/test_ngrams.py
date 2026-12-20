@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-from glyph_atlas import tables
+from glyph_atlas import ngrams, tables
 from glyph_atlas.ngrams import Glyph, Run, adjacent_ngrams, ngram_statements
 from glyph_atlas.review.store import Store
 from glyph_atlas.schema import Box, Line, Unit, UnitKind
@@ -224,6 +224,11 @@ def test_a_run_is_folded_to_its_members_graphemes():
     assert db.execute("SELECT text,graphemes FROM unit_ngrams WHERE first='a'").fetchone() == ("んし", "んし")
 
 
+def test_a_half_of_a_kunojiten_is_spelt_as_the_whole_mark():
+    # A glyph with no character keys its runs by its label: the halves fold as the characters they stand for.
+    assert [ngrams.fold(c) for c in "〳〴〵"] == ["〱", "〲", "〱"]
+
+
 def test_a_republication_leaves_the_runs_it_already_holds_unwritten():
     db = site([(i, "local", c, "book") for i, c in zip("abcd", "申候也之")])
     runs = [Run(("a", "b"), True), Run(("a", "b", "c"), True), Run(("b", "c"), True), Run(("c", "d"), False)]
@@ -240,3 +245,29 @@ def test_a_republication_leaves_the_runs_it_already_holds_unwritten():
     assert db.execute("SELECT * FROM unit_ngrams ORDER BY first,size").fetchall()[:3] == held[:3]
     assert db.execute("SELECT first,vertical FROM unit_ngrams ORDER BY first,size").fetchall() == [
         ("a", 1), ("a", 1), ("b", 1), ("c", 1)]
+
+
+def test_a_kunojiten_cut_as_its_two_halves_runs_as_one_mark():
+    halves = {2: "〴", 3: "〵"}
+    units = [unit(seq, text_source=halves.get(seq, "x"), kind=UnitKind.ITERATION_MARK if seq in halves else UnitKind.CHAR)
+             for seq in range(5)]
+    assert ids(adjacent_ngrams(units)) == [
+        ("L1:0", "L1:1"), ("L1:0", "L1:1", "L1:2"), ("L1:1", "L1:2"), ("L1:1", "L1:2", "L1:4"), ("L1:2", "L1:4")]
+
+
+def test_a_lower_half_on_its_own_is_a_mark_of_its_run():
+    units = [unit(0, text_source="か"), unit(1, text_source="〵", kind=UnitKind.ITERATION_MARK), unit(2, text_source="く")]
+    assert ids(adjacent_ngrams(units)) == [("L1:0", "L1:1"), ("L1:0", "L1:1", "L1:2"), ("L1:1", "L1:2")]
+
+
+def test_a_transcribed_voiced_kunojiten_cut_as_two_crops_runs_as_tsure_and_the_mark():
+    from glyph_atlas import align, refs
+
+    line = Line(id="hl:l", page_id="hl:p", seq=0, box=Box(x=0, y=0, w=40, h=200), text_raw="つれ〴〵", text="つれ〴〵")
+    tokens = align.tokens_of(line)
+    units = [unit(seq, line="hl:l", text_source=t.text, unicode=t.unicode, kind=t.kind) for seq, t in enumerate(tokens)]
+    by_id = {u.id: refs.to_char(u.unicode) for u in units}
+    runs = {"".join(by_id[i] for i in run.units) for run in adjacent_ngrams(units)}
+    assert "つれ〲" in runs and "れ〲" in runs
+    assert not any("〱" in text for text in runs)
+    assert [u.text_source for u in units] == ["つ", "れ", "〴", "〵"]

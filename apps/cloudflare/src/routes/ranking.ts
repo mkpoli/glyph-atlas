@@ -30,14 +30,15 @@ export type StandingRow = {
   claims: number;
   rulings: number;
   documents: number;
+  collations: number;
   streak: number;
   total: number;
 };
 
-export const RANKING_KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'streak'] as const;
+export const RANKING_KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'collations', 'streak'] as const;
 export type RankingKind = typeof RANKING_KINDS[number];
 
-const KIND_COLUMN: Record<RankingKind, keyof Pick<StandingRow, 'total' | 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings' | 'documents' | 'streak'>> = {
+const KIND_COLUMN: Record<RankingKind, keyof Pick<StandingRow, 'total' | 'reviews' | 'written_forms' | 'form_decisions' | 'claims' | 'rulings' | 'documents' | 'collations' | 'streak'>> = {
   all: 'total',
   reviews: 'reviews',
   written_forms: 'written_forms',
@@ -45,6 +46,7 @@ const KIND_COLUMN: Record<RankingKind, keyof Pick<StandingRow, 'total' | 'review
   claims: 'claims',
   rulings: 'rulings',
   documents: 'documents',
+  collations: 'collations',
   streak: 'streak',
 };
 
@@ -87,7 +89,7 @@ export const standingsSourceQuery = () => `WITH work(actor,reviews,written_forms
     FROM work w LEFT JOIN actors a ON a.key=w.actor)
   SELECT key,user,min(actor) AS actor,
     sum(reviews) AS reviews,sum(written_forms) AS written_forms,sum(form_decisions) AS form_decisions,
-    sum(claims) AS claims,sum(rulings) AS rulings,0 AS documents,0 AS streak,
+    sum(claims) AS claims,sum(rulings) AS rulings,0 AS documents,0 AS collations,0 AS streak,
     sum(reviews+written_forms+form_decisions+claims+rulings) AS total
   FROM who GROUP BY key HAVING total>0 ORDER BY total DESC,key`;
 
@@ -95,12 +97,17 @@ export const standingsSourceQuery = () => `WITH work(actor,reviews,written_forms
 export const documentCountsQuery = () =>
   `SELECT submitted_by AS user, count(*) AS documents FROM roadmap_submissions WHERE submitted_by IS NOT NULL AND status<>'rejected' GROUP BY submitted_by`;
 
+/** Separate query for active collation answers (excluding cleared and skipped rows), read by covering index. */
+export const collationCountsQuery = () =>
+  `SELECT user_id AS user, count(*) AS collations FROM collation_answers WHERE label IS NOT NULL AND label<>'skip' GROUP BY user_id`;
+
 function mergeStandingsExtras(
   rows: StandingRow[],
   docRows: { user: string; documents: number }[],
+  collationRows: { user: string; collations: number }[],
   streaks: Map<string, number>,
 ): StandingRow[] {
-  const byKey = new Map(rows.map(r => [r.key, { ...r, documents: r.documents ?? 0, streak: (r.user ? streaks.get(r.user) ?? 0 : 0) }]));
+  const byKey = new Map(rows.map(r => [r.key, { ...r, documents: r.documents ?? 0, collations: r.collations ?? 0, streak: (r.user ? streaks.get(r.user) ?? 0 : 0) }]));
   for (const d of docRows) {
     if (!d.user || d.documents <= 0) continue;
     const prev = byKey.get(d.user);
@@ -111,7 +118,21 @@ function mergeStandingsExtras(
       byKey.set(d.user, {
         key: d.user, user: d.user, actor: d.user,
         reviews: 0, written_forms: 0, form_decisions: 0, claims: 0, rulings: 0,
-        documents: d.documents, streak: streaks.get(d.user) ?? 0, total: d.documents,
+        documents: d.documents, collations: 0, streak: streaks.get(d.user) ?? 0, total: d.documents,
+      });
+    }
+  }
+  for (const c of collationRows) {
+    if (!c.user || c.collations <= 0) continue;
+    const prev = byKey.get(c.user);
+    if (prev) {
+      prev.collations += c.collations;
+      prev.total += c.collations;
+    } else {
+      byKey.set(c.user, {
+        key: c.user, user: c.user, actor: c.user,
+        reviews: 0, written_forms: 0, form_decisions: 0, claims: 0, rulings: 0,
+        documents: 0, collations: c.collations, streak: streaks.get(c.user) ?? 0, total: c.collations,
       });
     }
   }
@@ -125,15 +146,16 @@ export const rankingQuery = () => `${standingsSourceQuery()} LIMIT ${LIMIT}`;
 export const standingsQuery = (kind: RankingKind = 'all', limit = LIMIT) => {
   const col = KIND_COLUMN[kind];
   const filter = kind === 'all' ? '' : ` WHERE ${col}>0`;
-  return `SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,streak,total FROM standings${filter} ORDER BY ${col} DESC,key LIMIT ${limit}`;
+  return `SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,collations,streak,total FROM standings${filter} ORDER BY ${col} DESC,key LIMIT ${limit}`;
 };
 
 /** Indexed rank-position queries for one contributor on `standings`. */
 export const standingPlaceQueries = (kind: RankingKind = 'all') => {
   const col = KIND_COLUMN[kind];
+  const filter = kind === 'all' ? '' : `${col}>0 AND `;
   return {
     ahead: `SELECT count(*) AS n FROM standings WHERE ${col}>?`,
-    tied: `SELECT count(*) AS n FROM standings WHERE ${col}=? AND key<?`,
+    tied: `SELECT EXISTS(SELECT 1 FROM standings WHERE ${filter}${col}=? AND key<>?) AS n`,
   };
 };
 
@@ -143,6 +165,7 @@ function standingChanged(prev: StandingRow | undefined, next: StandingRow): bool
     || prev.reviews !== next.reviews || prev.written_forms !== next.written_forms
     || prev.form_decisions !== next.form_decisions || prev.claims !== next.claims
     || prev.rulings !== next.rulings || (prev.documents ?? 0) !== next.documents
+    || (prev.collations ?? 0) !== next.collations
     || (prev.streak ?? 0) !== next.streak || prev.total !== next.total;
 }
 
@@ -152,17 +175,19 @@ function standingChanged(prev: StandingRow | undefined, next: StandingRow): bool
  */
 export async function refreshStandings(env: Env, now = new Date().toISOString()): Promise<{ upserted: number; deleted: number; total: number }> {
   const nowMs = Date.parse(now);
-  const [[computedResult, docResult, existingResult], streaks] = await Promise.all([
+  const [[computedResult, docResult, collationResult, existingResult], streaks] = await Promise.all([
     env.ATLAS.batch([
       env.ATLAS.prepare(standingsSourceQuery()),
       env.ATLAS.prepare(documentCountsQuery()),
-      env.ATLAS.prepare('SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,streak,total FROM standings'),
+      env.ATLAS.prepare(collationCountsQuery()),
+      env.ATLAS.prepare('SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,collations,streak,total FROM standings'),
     ]),
     computeStreaksByUser(env, Number.isNaN(nowMs) ? Date.now() : nowMs),
   ]);
   const computed = mergeStandingsExtras(
     computedResult.results as StandingRow[],
     docResult.results as { user: string; documents: number }[],
+    collationResult.results as { user: string; collations: number }[],
     streaks,
   );
   const existing = new Map((existingResult.results as StandingRow[]).map(row => [row.key, row]));
@@ -171,18 +196,18 @@ export async function refreshStandings(env: Env, now = new Date().toISOString())
   const toUpsert = computed.filter(row => standingChanged(existing.get(row.key), row));
   const toDelete = [...existing.keys()].filter(key => !computedKeys.has(key));
 
-  const upsertSql = `INSERT INTO standings(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,streak,total,updated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+  const upsertSql = `INSERT INTO standings(key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,collations,streak,total,updated_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(key) DO UPDATE SET user=excluded.user,actor=excluded.actor,
       reviews=excluded.reviews,written_forms=excluded.written_forms,form_decisions=excluded.form_decisions,
-      claims=excluded.claims,rulings=excluded.rulings,documents=excluded.documents,streak=excluded.streak,
+      claims=excluded.claims,rulings=excluded.rulings,documents=excluded.documents,collations=excluded.collations,streak=excluded.streak,
       total=excluded.total,updated_at=excluded.updated_at`;
   for (let i = 0; i < toUpsert.length; i += BATCH_SIZE) {
     const chunk = toUpsert.slice(i, i + BATCH_SIZE);
     await env.ATLAS.batch(chunk.map(row =>
       env.ATLAS.prepare(upsertSql).bind(
         row.key, row.user ?? null, row.actor,
-        row.reviews, row.written_forms, row.form_decisions, row.claims, row.rulings, row.documents, row.streak, row.total, now,
+        row.reviews, row.written_forms, row.form_decisions, row.claims, row.rulings, row.documents, row.collations, row.streak, row.total, now,
       )));
   }
 
@@ -200,9 +225,9 @@ export async function refreshStandings(env: Env, now = new Date().toISOString())
 
 /** A ranked row as the page shows it: a signed-in user by name, an anonymous user by its generated name,
  *  and an id nobody holds by nothing, since an old reviewer id is all it takes to claim one. */
-export function rankingRow(row: Json, place: number): Json {
+export function rankingRow(row: Json, place: number, tied = false): Json {
   const named = Boolean(row.user) && !row.anonymous;
-  return { place, total: row.total, user: row.user ?? null, anonymous: !named,
+  return { place, ...(tied ? { tied: true } : {}), total: row.total, user: row.user ?? null, anonymous: !named,
     name: row.user ? row.name : null, image: named ? row.image : null,
     ...(row.reviews > 0 ? { reviews: row.reviews } : {}),
     ...(row.written_forms > 0 ? { written_forms: row.written_forms } : {}),
@@ -210,6 +235,7 @@ export function rankingRow(row: Json, place: number): Json {
     ...(row.claims > 0 ? { claims: row.claims } : {}),
     ...(row.rulings > 0 ? { rulings: row.rulings } : {}),
     ...(row.documents > 0 ? { documents: row.documents } : {}),
+    ...(row.collations > 0 ? { collations: row.collations } : {}),
     ...(row.badge ? { badge: row.badge } : {}),
     ...(row.streak > 0 ? { streak: row.streak } : {}) };
 }
@@ -223,16 +249,18 @@ export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<
   if (stamp) {
     rows = (await env.ATLAS.prepare(standingsQuery(kind, FETCH_LIMIT)).all<StandingRow>()).results;
   } else {
-    const [[liveRes, docRes], streaks] = await Promise.all([
+    const [[liveRes, docRes, collationRes], streaks] = await Promise.all([
       env.ATLAS.batch([
         env.ATLAS.prepare(standingsSourceQuery()),
         env.ATLAS.prepare(documentCountsQuery()),
+        env.ATLAS.prepare(collationCountsQuery()),
       ]),
       computeStreaksByUser(env),
     ]);
     const live = mergeStandingsExtras(
       liveRes.results as StandingRow[],
       docRes.results as { user: string; documents: number }[],
+      collationRes.results as { user: string; collations: number }[],
       streaks,
     );
     rows = live
@@ -241,17 +269,28 @@ export async function rankingRows(env: Env, kind: RankingKind = 'all'): Promise<
       .slice(0, FETCH_LIMIT);
   }
   const hidden = await hiddenFromRanking(env, rows.map(row => row.user));
-  const visible = rows.filter(row => !row.user || !hidden.has(row.user)).slice(0, LIMIT);
+  const allVisible = rows.filter(row => !row.user || !hidden.has(row.user));
+  const visible = allVisible.slice(0, LIMIT);
+  const scoreCounts = new Map<number, number>();
+  for (const row of allVisible) scoreCounts.set(row[col], (scoreCounts.get(row[col]) ?? 0) + 1);
   const visibleUsers = visible.map(row => row.user);
   const [named, badgeAllowed] = await Promise.all([
     people(env, visibleUsers),
     publicBadgeUsers(env, visibleUsers),
   ]);
   const badges = badgeAllowed.size ? await topBadgesForUsers(env, badgeAllowed.keys(), badgeAllowed) : new Map<string, string>();
+  let place = 0;
+  let prevScore: number | null = null;
   return visible.map((row, i) => {
+    const score = row[col];
+    if (score !== prevScore) {
+      place = i + 1;
+      prevScore = score;
+    }
+    const tied = (scoreCounts.get(score) ?? 0) > 1;
     const person = row.user ? named.get(row.user) : undefined;
     const badge = row.user ? badges.get(row.user) ?? null : null;
-    return rankingRow({ ...row, total: row[col], name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0, badge }, i + 1);
+    return rankingRow({ ...row, total: score, name: person?.name ?? null, image: person?.image ?? null, anonymous: person?.anonymous ? 1 : 0, badge }, place, tied);
   });
 }
 
@@ -266,40 +305,43 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
 
   if (stamp) {
     const row = await env.ATLAS.prepare(
-      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,streak,total FROM standings WHERE user=?',
+      'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,collations,streak,total FROM standings WHERE user=?',
     ).bind(userId).first<StandingRow>();
     if (!row || row[col] <= 0) {
       return {
         kind, place: null, total: 0,
         reviews: row?.reviews ?? 0, written_forms: row?.written_forms ?? 0,
         form_decisions: row?.form_decisions ?? 0, claims: row?.claims ?? 0,
-        rulings: row?.rulings ?? 0, documents: row?.documents ?? 0, streak: row?.streak ?? 0, all_total: row?.total ?? 0, hidden,
+        rulings: row?.rulings ?? 0, documents: row?.documents ?? 0, collations: row?.collations ?? 0, streak: row?.streak ?? 0, all_total: row?.total ?? 0, hidden,
       };
     }
     const queries = standingPlaceQueries(kind);
-    const [ahead, tied] = await env.ATLAS.batch<{ n: number }>([
+    const [ahead, tiedResult] = await env.ATLAS.batch<{ n: number }>([
       env.ATLAS.prepare(queries.ahead).bind(row[col]),
       env.ATLAS.prepare(queries.tied).bind(row[col], row.key),
     ]);
-    const place = (ahead.results[0]?.n ?? 0) + (tied.results[0]?.n ?? 0) + 1;
+    const place = (ahead.results[0]?.n ?? 0) + 1;
+    const tied = Boolean(tiedResult.results[0]?.n);
     return {
-      kind, place, total: row[col],
+      kind, place, ...(tied ? { tied: true } : {}), total: row[col],
       reviews: row.reviews, written_forms: row.written_forms,
       form_decisions: row.form_decisions, claims: row.claims,
-      rulings: row.rulings, documents: row.documents, streak: row.streak ?? 0, all_total: row.total, hidden,
+      rulings: row.rulings, documents: row.documents, collations: row.collations ?? 0, streak: row.streak ?? 0, all_total: row.total, hidden,
     };
   }
 
-  const [[liveRes, docRes], streaks] = await Promise.all([
+  const [[liveRes, docRes, collationRes], streaks] = await Promise.all([
     env.ATLAS.batch([
       env.ATLAS.prepare(standingsSourceQuery()),
       env.ATLAS.prepare(documentCountsQuery()),
+      env.ATLAS.prepare(collationCountsQuery()),
     ]),
     computeStreaksByUser(env),
   ]);
   const live = mergeStandingsExtras(
     liveRes.results as StandingRow[],
     docRes.results as { user: string; documents: number }[],
+    collationRes.results as { user: string; collations: number }[],
     streaks,
   );
   const mine = live.find(row => row.user === userId);
@@ -308,18 +350,17 @@ export async function rankingMe(env: Env, userId: string, kind: RankingKind = 'a
       kind, place: null, total: 0,
       reviews: mine?.reviews ?? 0, written_forms: mine?.written_forms ?? 0,
       form_decisions: mine?.form_decisions ?? 0, claims: mine?.claims ?? 0,
-      rulings: mine?.rulings ?? 0, documents: mine?.documents ?? 0, streak: mine?.streak ?? 0, all_total: mine?.total ?? 0, hidden,
+      rulings: mine?.rulings ?? 0, documents: mine?.documents ?? 0, collations: mine?.collations ?? 0, streak: mine?.streak ?? 0, all_total: mine?.total ?? 0, hidden,
     };
   }
-  const ranked = live
-    .filter(row => row[col] > 0)
-    .sort((a, b) => (b[col] - a[col]) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const place = ranked.findIndex(row => row.key === mine.key) + 1;
+  const ranked = live.filter(row => row[col] > 0);
+  const place = ranked.filter(row => row[col] > mine[col]).length + 1;
+  const tied = ranked.some(row => row[col] === mine[col] && row.key !== mine.key);
   return {
-    kind, place: place > 0 ? place : null, total: mine[col],
+    kind, place, ...(tied ? { tied: true } : {}), total: mine[col],
     reviews: mine.reviews, written_forms: mine.written_forms,
     form_decisions: mine.form_decisions, claims: mine.claims,
-    rulings: mine.rulings, documents: mine.documents, streak: mine.streak ?? 0, all_total: mine.total, hidden,
+    rulings: mine.rulings, documents: mine.documents, collations: mine.collations ?? 0, streak: mine.streak ?? 0, all_total: mine.total, hidden,
   };
 }
 

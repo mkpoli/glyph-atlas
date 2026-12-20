@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 from PIL import Image
@@ -122,13 +122,120 @@ def crops_from_bundle(bundle_crops: Sequence[dict[str, Any]]) -> list[CropItem]:
     return out
 
 
+def _sort_vertical_line_crops_warichu(crops: list[CropItem], line_width: float) -> list[CropItem]:
+    """Sort crops in a vertical line top-to-bottom, ordering double-column warichū right-column then left-column."""
+    if len(crops) < 2 or line_width <= 0:
+        return sorted(crops, key=lambda c: c.cy)
+    # Use the 75th-percentile character width (capped by line_width) so skewed/wide OCR line boxes
+    # do not misclassify normal kanji as narrow, and warichū-heavy lines still estimate full-char width.
+    col_w = min(line_width, float(np.percentile([c.w for c in crops], 75)))
+    narrow_max = 0.78 * col_w
+    by_y = sorted(crops, key=lambda c: c.cy)
+    out: list[CropItem] = []
+    i = 0
+    n = len(by_y)
+    while i < n:
+        c = by_y[i]
+        # Check if `c` starts a narrow double-column warichū cluster (y-overlapping narrow crops).
+        if c.w <= narrow_max:
+            j = i + 1
+            cluster = [c]
+            max_y2 = c.y + c.h
+            while j < n and by_y[j].w <= narrow_max and by_y[j].y <= max_y2 + 0.55 * col_w:
+                cluster.append(by_y[j])
+                max_y2 = max(max_y2, by_y[j].y + by_y[j].h)
+                j += 1
+            if len(cluster) >= 2:
+                xs = [k.cx for k in cluster]
+                if max(xs) - min(xs) >= 0.35 * col_w:
+                    mid_x = (min(xs) + max(xs)) / 2.0
+                    right = sorted([k for k in cluster if k.cx >= mid_x], key=lambda k: k.cy)
+                    left = sorted([k for k in cluster if k.cx < mid_x], key=lambda k: k.cy)
+                    if right and left:
+                        r_y1, r_y2 = min(k.y for k in right), max(k.y + k.h for k in right)
+                        l_y1, l_y2 = min(k.y for k in left), max(k.y + k.h for k in left)
+                        if min(r_y2, l_y2) > max(r_y1, l_y1):
+                            out.extend(right)
+                            out.extend(left)
+                            i = j
+                            continue
+        out.append(c)
+        i += 1
+    return out
+
+
+def koji_line_text(raw_text: str) -> str:
+    """Extract clean reading-order Han/kana text (main + 割書 columns) from みんなで翻刻 koji markup."""
+    from . import koji
+
+    parsed = koji.parse(raw_text)
+    return "".join(
+        ch.text for ch in parsed.chars if ch.role in ("main", "warigaki") and is_han_or_kana(ch.text)
+    )
+
+
+def enrich_lines_with_honkoku_koji(
+    ocr_lines: Sequence[OcrLine],
+    honkoku_lines: Sequence[dict[str, Any]],
+) -> list[OcrLine]:
+    """Replace `OcrLine.text` with human-transcribed `koji` reading-order text when boxes overlap.
+
+    Especially improves 割註 (`《割書：於保｜加倍》`, `(《割書：和地な｜らんか》)`) where line OCR
+    often scrambles or drops double-column inline annotations.
+    """
+    if not honkoku_lines:
+        return list(ocr_lines)
+    out: list[OcrLine] = []
+    for ln in ocr_lines:
+        best_text: str | None = None
+        best_ov = 0.0
+        for hl in honkoku_lines:
+            hb = hl.get("box") or hl.get("bbox")
+            raw = hl.get("text_raw") or hl.get("text") or ""
+            if not hb or not raw:
+                continue
+            if isinstance(hb, dict):
+                hx1, hy1, hw, hh = float(hb["x"]), float(hb["y"]), float(hb["w"]), float(hb["h"])
+            elif isinstance(hb, (list, tuple)) and len(hb) >= 4:
+                hx1, hy1, hw, hh = float(hb[0]), float(hb[1]), float(hb[2]), float(hb[3])
+            else:
+                continue
+            hx2, hy2 = hx1 + hw, hy1 + hh
+            ix1, iy1 = max(ln.x1, hx1), max(ln.y1, hy1)
+            ix2, iy2 = min(ln.x2, hx2), min(ln.y2, hy2)
+            if ix2 <= ix1 or iy2 <= iy1:
+                continue
+            inter = (ix2 - ix1) * (iy2 - iy1)
+            ov = inter / max(1.0, min(ln.width * ln.height, hw * hh))
+            if ov >= 0.45 and ov > best_ov:
+                clean = koji_line_text(str(raw))
+                if clean:
+                    best_ov = ov
+                    best_text = clean
+        if best_text is not None:
+            out.append(
+                OcrLine(
+                    x1=ln.x1,
+                    y1=ln.y1,
+                    x2=ln.x2,
+                    y2=ln.y2,
+                    text=best_text,
+                    vertical=ln.vertical,
+                    confidence=max(ln.confidence, 0.99),
+                )
+            )
+        else:
+            out.append(ln)
+    return out
+
+
 def assign_crops_to_lines(
     crops: Sequence[CropItem],
     lines: Sequence[OcrLine],
     *,
     min_cross_ratio: float = 0.52,
 ) -> dict[int, list[CropItem]]:
-    """Assign each crop to its best-matching OCR line, excluding tiny ruby/interlinear crops."""
+    """Assign each crop to its best-matching OCR line, preserving warichū and narrow kana."""
     line_crops: dict[int, list[CropItem]] = {i: [] for i in range(len(lines))}
     for crop in crops:
         best_idx: int | None = None
@@ -144,8 +251,13 @@ def assign_crops_to_lines(
             cross_dim = crop.w if line.vertical else crop.h
             along_dim = crop.h if line.vertical else crop.w
             line_cross = line.width if line.vertical else line.height
-            # Exclude tiny furigana/ruby boxes (small in both dimensions) while keeping thin main-line kana like し/り.
-            if line_cross > 0 and cross_dim < min_cross_ratio * line_cross and along_dim < min_cross_ratio * line_cross:
+            # Exclude only tiny stray specks (small in both dimensions) sitting outside the line core;
+            # keep warichū half-size glyphs (typically 0.35–0.55 * line_cross) inside the line box.
+            inside_core = (
+                (line.x1 <= crop.cx <= line.x2) if line.vertical else (line.y1 <= crop.cy <= line.y2)
+            )
+            ratio_gate = 0.30 if inside_core else min_cross_ratio
+            if line_cross > 0 and cross_dim < ratio_gate * line_cross and along_dim < ratio_gate * line_cross:
                 continue
             dist = abs(crop.cx - (line.x1 + line.x2) / 2.0) if line.vertical else abs(crop.cy - (line.y1 + line.y2) / 2.0)
             if dist < best_dist:
@@ -156,12 +268,16 @@ def assign_crops_to_lines(
 
     for idx, line in enumerate(lines):
         if len(line_crops[idx]) >= 3:
-            # Guard against stray small fragments compared to the line's own median glyph size.
+            # Guard only against tiny sub-glyph specks (small in both dimensions),
+            # keeping narrow full-height kana (く, し, り, い), thin 一, and half-size warichū glyphs.
             med_cross = median(c.w if line.vertical else c.h for c in line_crops[idx])
             line_crops[idx] = [
-                c for c in line_crops[idx] if (c.w if line.vertical else c.h) >= 0.45 * med_cross
+                c for c in line_crops[idx] if max(c.w, c.h) >= 0.32 * med_cross
             ]
-        line_crops[idx].sort(key=lambda c: c.cy if line.vertical else c.cx)
+        if line.vertical:
+            line_crops[idx] = _sort_vertical_line_crops_warichu(line_crops[idx], line.width)
+        else:
+            line_crops[idx].sort(key=lambda c: c.cx)
     return line_crops
 
 
@@ -326,8 +442,9 @@ def run_ndlocr_lite_batch(
     *,
     ndlocr_bin: str = "ndlocr-lite",
     cache_dir: Path | None = None,
+    batch_size: int = 25,
 ) -> dict[Path, list[OcrLine]]:
-    """Run `ndlocr-lite` over a batch of page images and return parsed lines per image path."""
+    """Run `ndlocr-lite` in bounded chunks over page images and return parsed lines per image path."""
     if not image_paths:
         return {}
     unique_paths = list(dict.fromkeys(Path(p).resolve() for p in image_paths))
@@ -345,14 +462,16 @@ def run_ndlocr_lite_batch(
     else:
         missing = unique_paths
 
-    if missing:
+    chunk_sz = max(1, batch_size)
+    for start in range(0, len(missing), chunk_sz):
+        chunk = missing[start : start + chunk_sz]
         with tempfile.TemporaryDirectory(prefix="ndlocr-batch-") as tmp:
             tmp_path = Path(tmp)
             in_dir = tmp_path / "imgs"
             out_dir = cache_dir if cache_dir is not None else tmp_path / "out"
             in_dir.mkdir(parents=True, exist_ok=True)
             out_dir.mkdir(parents=True, exist_ok=True)
-            for p in missing:
+            for p in chunk:
                 link = in_dir / p.name
                 if not link.exists():
                     os.symlink(p, link)
@@ -360,7 +479,7 @@ def run_ndlocr_lite_batch(
                 [ndlocr_bin, "--sourcedir", str(in_dir), "--output", str(out_dir)],
                 check=True,
             )
-            for p in missing:
+            for p in chunk:
                 jf = out_dir / f"{p.stem}.json"
                 if jf.exists():
                     results[p] = parse_ndlocr_json(json.loads(jf.read_text(encoding="utf-8")))
@@ -436,3 +555,162 @@ class RapidCropRecognizer:
             cid: ((txt or "").strip(), float(sc))
             for cid, txt, sc in zip(valid_ids, txts, scores)
         }
+
+
+class AtlasCropClassifier:
+    """Single-crop recognizer backed by Glyph Atlas's local ConvNeXt ONNX classifier."""
+
+    def __init__(self, model_path: Path | None = None) -> None:
+        from . import classify
+
+        path = model_path or Path(__file__).resolve().parents[2] / "models/classifier/artifacts/classifier.onnx"
+        self._clf = classify.Classifier(path)
+
+    def recognize_crops(
+        self,
+        image: Image.Image,
+        crops: Sequence[CropItem],
+        *,
+        pad: int = 4,
+    ) -> dict[str, tuple[str, float]]:
+        if not crops:
+            return {}
+        rgb = image.convert("RGB")
+        iw, ih = rgb.size
+        patches: list[Image.Image] = []
+        valid_ids: list[str] = []
+        for c in crops:
+            x1 = max(0, int(c.x) - pad)
+            y1 = max(0, int(c.y) - pad)
+            x2 = min(iw, int(c.x + c.w) + pad)
+            y2 = min(ih, int(c.y + c.h) + pad)
+            if x2 <= x1 or y2 <= y1:
+                continue
+            patches.append(rgb.crop((x1, y1, x2, y2)))
+            valid_ids.append(c.id)
+        if not patches:
+            return {}
+        out: dict[str, tuple[str, float]] = {}
+        probs = self._clf.probabilities_many(patches)
+        classes = self._clf.classes
+        other = self._clf.other
+        for cid, row in zip(valid_ids, probs):
+            # Pick highest-probability class excluding the abstention class ("other").
+            order = np.argsort(row)[::-1]
+            for idx in order[:3]:
+                cp = classes[int(idx)]
+                if cp == other:
+                    continue
+                try:
+                    ch = chr(int(cp.removeprefix("U+"), 16))
+                    out[cid] = (ch, float(row[int(idx)]))
+                    break
+                except ValueError:
+                    continue
+        return out
+
+
+class EnsembleCropRecognizer:
+    """Combine multiple single-crop recognizers, preferring Han/kana consensus over non-CJK noise."""
+
+    def __init__(self, recognizers: Sequence[Any]) -> None:
+        self._recognizers = list(recognizers)
+
+    def recognize_crops(
+        self,
+        image: Image.Image,
+        crops: Sequence[CropItem],
+        *,
+        pad: int = 4,
+    ) -> dict[str, tuple[str, float]]:
+        all_preds = [r.recognize_crops(image, crops, pad=pad) for r in self._recognizers]
+        merged: dict[str, tuple[str, float]] = {}
+        for c in crops:
+            cands = [p[c.id] for p in all_preds if c.id in p and p[c.id][0]]
+            if not cands:
+                continue
+            cjk = [(t, s) for t, s in cands if is_han_or_kana(t)]
+            if cjk:
+                # Boost consensus when two recognizers agree on the same Han/kana glyph.
+                scores_by_ch: dict[str, list[float]] = {}
+                for t, s in cjk:
+                    scores_by_ch.setdefault(t, []).append(s)
+                best_ch, best_sc = max(
+                    ((ch, min(0.999, max(ss) + 0.08 * (len(ss) - 1))) for ch, ss in scores_by_ch.items()),
+                    key=lambda kv: kv[1],
+                )
+                merged[c.id] = (best_ch, best_sc)
+            else:
+                merged[c.id] = max(cands, key=lambda kv: kv[1])
+        return merged
+
+
+class PaddleOCRVLRecognizer:
+    """Region/page OCR and spotting backed by `PaddlePaddle/PaddleOCR-VL-1.8` via Transformers."""
+
+    PROMPTS: ClassVar[dict[str, str]] = {
+        "ocr": "OCR:",
+        "table": "Table Recognition:",
+        "spotting": "Spotting:",
+        "seal": "Seal Recognition:",
+    }
+
+    def __init__(
+        self,
+        model_path: str | None = None,
+        *,
+        device: str = "cuda",
+    ) -> None:
+        import torch
+        from transformers import AutoModelForImageTextToText, AutoProcessor
+
+        repo = model_path or os.environ.get("PADDLEOCR_VL_MODEL", "PaddlePaddle/PaddleOCR-VL-1.8")
+        use_cuda = device == "cuda" and torch.cuda.is_available()
+        dtype = torch.bfloat16 if (use_cuda and torch.cuda.is_bf16_supported()) else torch.float32
+        self._device = "cuda" if use_cuda else "cpu"
+        self._model = AutoModelForImageTextToText.from_pretrained(repo, dtype=dtype).to(self._device).eval()
+        self._processor = AutoProcessor.from_pretrained(repo)
+
+    def recognize_image(
+        self,
+        image: Image.Image,
+        *,
+        task: str = "ocr",
+        max_new_tokens: int = 1024,
+    ) -> str:
+        import torch
+
+        rgb = image.convert("RGB")
+        if task == "spotting" and rgb.width < 1500 and rgb.height < 1500:
+            rgb = rgb.resize((rgb.width * 2, rgb.height * 2), Image.Resampling.LANCZOS)
+        max_pixels = (2048 if task == "spotting" else 1280) * 28 * 28
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image", "image": rgb},
+                    {"type": "text", "text": self.PROMPTS[task]},
+                ],
+            }
+        ]
+        inputs = self._processor.apply_chat_template(
+            messages,
+            add_generation_prompt=True,
+            tokenize=True,
+            return_dict=True,
+            return_tensors="pt",
+            processor_kwargs={
+                "images_kwargs": {
+                    "size": {
+                        "shortest_edge": self._processor.image_processor.size["shortest_edge"],
+                        "longest_edge": max_pixels,
+                    }
+                }
+            },
+        ).to(self._model.device)
+        with torch.inference_mode():
+            outputs = self._model.generate(**inputs, max_new_tokens=max_new_tokens)
+        gen = outputs[0, inputs["input_ids"].shape[-1] :].tolist()
+        if gen[-1:] == [self._processor.tokenizer.eos_token_id]:
+            gen.pop()
+        return self._processor.decode(gen)

@@ -14,6 +14,7 @@
   // Every change can be undone, a hundred steps back.
   import { tick, untrack } from 'svelte'
   import { isFigure } from '../lib/mjFigures.js'
+  import { idsCard } from '../lib/idsCard.js'
   import { selectYao, yaoOccurrences } from 'han-compose/yao-occurrences'
   import { yaoFamily } from 'han-compose/yao-catalogue'
   import { rateFormsFor } from 'han-compose/rate-forms'
@@ -25,10 +26,10 @@
   import FigureText from './FigureText.svelte'
   import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
-  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
+  import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
     rangeToken, reorderSiblings, replaceAt, samePath, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
-  import { lookupChar, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
+  import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
   import { componentVariantForms, figuresFor, grassForm, grassIVS, grassShape, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
@@ -94,7 +95,6 @@
     if (typeof part !== 'string') return []
     const c = lookupChar(part)
     const sequences = variantMap.get(c)
-    if (!sequences?.length) return []
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
   const isVaried = part => typeof part === 'string' && part !== lookupChar(part)
@@ -118,8 +118,9 @@
       if (!typed && initial) {
         read(initial).then(found => {
           if (seq !== startSeq || rev !== draftRev || draft) return
-          const first = found?.sequences?.[0] ? parse(found.sequences[0], { open: true }) : null
-          const next = first && !first.problem && first.tree ? found.sequences[0] : variants(found).find(v => v.tree)?.text
+          const picked = pickOwnIds(found, { char: initial })
+          const first = picked ? parse(picked, { open: true }) : null
+          const next = first && !first.problem && first.tree ? picked : variants(found).find(v => v.tree)?.text
           if (next) reset(next)
         })
       }
@@ -278,8 +279,11 @@
     const next = swapParts(tree, from, to)
     if (next !== tree) change(next, to)
   }
-  // The descriptions a component can be split into, those the editor can read.
-  const splits = $derived(typeof picked === 'string' ? sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem) : [])
+  // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
+  const pickedFigureIds = $derived(typeof picked === 'string' && isFigure(picked) ? figures[lookupChar(picked)]?.find(f => f.char === picked)?.ids ?? '' : '')
+  const splits = $derived(typeof picked === 'string'
+    ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
+    : [])
   const pickedSwaps = $derived(typeof picked === 'string' ? swaps[lookupChar(picked) || picked] ?? [] : [])
   const rateToken = $derived(chosen === null ? whole : text(picked))
   const yaoSites = $derived(yaoOccurrences(rateToken))
@@ -613,11 +617,11 @@
 </script>
 
 {#snippet named(key, part)}
-  {@const [before, after] = t(key, { part: '\u0000' }).split('\u0000')}{before}{#if isPart(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}{after}
+  {@const [before, after] = t(key, { part: '\u0000' }).split('\u0000')}{before}{#if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}{after}
 {/snippet}
 
 {#snippet sequenceInline(sequence)}
-  {#each tokens(normaliseParts(sequence)) as token, i (i)}{#if isPart(token)}<ScriptText text={token} script="han" titled={false} />{:else}{token}{/if}{/each}
+  {#each tokens(normaliseParts(sequence)) as token, i (i)}{#if isPart(token) || isTianComponent(token)}<ScriptText text={token} script="han" titled={false} />{:else}{token}{/if}{/each}
 {/snippet}
 
 {#snippet box(part, path, parent)}
@@ -661,7 +665,7 @@
       aria-label={parent ? t('form.ids.part', { part: label, n: parent.n, name: name(parent.op) }) : label}
       onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
       onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if yao}<svg class="ids-yao-glyph" viewBox={yao.viewBox} aria-hidden="true"><path d={yao.d} /></svg>{:else if isPart(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
+      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if yao}<svg class="ids-yao-glyph" viewBox={yao.viewBox} aria-hidden="true"><path d={yao.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
     {#if partForms.length}
       {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
       <button type="button" class="ids-forms-toggle" class:varied={isVaried(part)} {disabled}
@@ -752,7 +756,8 @@
           {@const label = [point(form.char), form.mj].filter(Boolean).join(' · ')}
           <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
             aria-checked={variantPart === form.char} title={label} aria-label={`${form.char} ${label}`}
-            onclick={() => pickVariant(form.char)}><FigureText text={form.char} /></button>
+            {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
+            onclick={() => pickVariant(form.char)}>{#if isTianComponent(form.char)}<ScriptText text={form.char} titled={false} />{:else}<FigureText text={form.char} />{/if}</button>
         {/each}
       </div>
     {/if}
@@ -854,10 +859,11 @@
         <div class="ids-options">
           {#each figured as figure (figure.char)}
             <button type="button" class="ids-swap ids-figure" {disabled} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
-              onclick={() => place(figure.char)}><FigureText text={figure.char} /></button>
+              {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
+              onclick={() => place(figure.char)}>{#if isTianComponent(figure.char)}<ScriptText text={figure.char} titled={false} />{:else}<FigureText text={figure.char} />{/if}</button>
           {/each}
           {#each pickedSwaps as item (item.char)}
-            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
+            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
           {/each}
           {#each splits as sequence (sequence)}
             <button type="button" class="ids-swap ids-split" {disabled} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>

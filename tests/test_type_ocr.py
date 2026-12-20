@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from glyph_atlas.type_ocr import (
     CropItem,
+    EnsembleCropRecognizer,
     OcrLine,
     align_page_crops,
     assign_crops_to_lines,
+    enrich_lines_with_honkoku_koji,
     is_han_or_kana,
+    koji_line_text,
     parse_ndlocr_json,
 )
 
@@ -88,12 +91,32 @@ def test_align_page_crops_falls_back_to_single_crop_for_uncovered_diagram_and_ke
     assert preds["diag_hi"].source == "single"
 
 
-def test_assign_crops_to_lines_excludes_narrow_ruby_crops():
-    line = OcrLine(x1=100, y1=100, x2=160, y2=400, text="豐橋", vertical=True, confidence=0.95)
-    main_crop = CropItem(id="main", x=105, y=110, w=50, h=50)
-    ruby_crop = CropItem(id="ruby", x=158, y=115, w=18, h=18)
-    assigned = assign_crops_to_lines([main_crop, ruby_crop], [line])
-    assert [c.id for c in assigned[0]] == ["main"]
+def test_assign_crops_to_lines_excludes_narrow_ruby_crops_but_keeps_full_height_kana():
+    line = OcrLine(x1=100, y1=100, x2=160, y2=450, text="多く古層", vertical=True, confidence=0.95)
+    crops = [
+        CropItem(id="c0", x=105, y=110, w=52, h=52),
+        CropItem(id="ku", x=118, y=180, w=21, h=50),  # narrow full-height く -> MUST KEEP
+        CropItem(id="c2", x=105, y=250, w=52, h=52),
+        CropItem(id="c3", x=105, y=320, w=52, h=52),
+        CropItem(id="ruby", x=158, y=115, w=18, h=18),  # tiny ruby in both dims -> exclude
+    ]
+    assigned = assign_crops_to_lines(crops, [line])
+    assert [c.id for c in assigned[0]] == ["c0", "ku", "c2", "c3"]
+
+
+def test_ensemble_crop_recognizer_prefers_cjk_over_punctuation_noise():
+    from PIL import Image
+
+    class _Stub:
+        def __init__(self, preds):
+            self._preds = preds
+
+        def recognize_crops(self, image, crops, *, pad=4):
+            return self._preds
+
+    ens = EnsembleCropRecognizer([_Stub({"c0": ("<", 0.91)}), _Stub({"c0": ("く", 0.84)})])
+    res = ens.recognize_crops(Image.new("RGB", (64, 64), (255, 255, 255)), [CropItem("c0", 4, 4, 20, 50)])
+    assert res["c0"] == ("く", 0.84)
 
 
 def test_parse_ndlocr_json_extracts_lines():
@@ -114,3 +137,37 @@ def test_parse_ndlocr_json_extracts_lines():
     assert (lines[0].x1, lines[0].y1, lines[0].x2, lines[0].y2) == (1556.0, 523.0, 1624.0, 2346.0)
     assert lines[0].vertical is True
     assert lines[0].text == "豐橋市は愛知縣の管内に屬し"
+
+
+def test_koji_line_text_and_enrich_lines_preserve_warichu_reading_order():
+    assert koji_line_text("壁《割書：於保｜加倍》と記載せり") == "壁於保加倍と記載せり"
+    assert koji_line_text("和太(《割書：和地な｜らんか》)渥美") == "和太和地ならんか渥美"
+
+    ocr = [OcrLine(x1=2315, y1=600, x2=2395, y2=2400, text="壁加於倍保と記載せり", vertical=True, confidence=0.9)]
+    hl = [{"box": {"x": 2310, "y": 590, "w": 90, "h": 1820}, "text_raw": "壁《割書：於保｜加倍》と記載せり"}]
+    enriched = enrich_lines_with_honkoku_koji(ocr, hl)
+    assert enriched[0].text == "壁於保加倍と記載せり"
+    assert enriched[0].confidence >= 0.99
+
+    # Also supports honkoku-lines jsonl.gz `bbox: [x, y, w, h]` + `text` schema.
+    hl_bbox = [{"bbox": [2310, 590, 90, 1820], "text": "壁《割書：於保｜加倍》と記載せり"}]
+    enriched_bbox = enrich_lines_with_honkoku_koji(ocr, hl_bbox)
+    assert enriched_bbox[0].text == "壁於保加倍と記載せり"
+    assert enriched_bbox[0].confidence >= 0.99
+
+
+def test_sort_vertical_line_crops_warichu_handles_wide_skewed_line():
+    from glyph_atlas.type_ocr import _sort_vertical_line_crops_warichu
+
+    # Normal kanji are w=58 inside a skewed line box of line_width=116; warichū chars are w=34.
+    crops = [
+        CropItem(id="k1", x=2700, y=1900, w=58, h=58),
+        CropItem(id="k2", x=2700, y=1965, w=58, h=58),
+        CropItem(id="w_rt", x=2722, y=2030, w=36, h=33),  # 和 (right top)
+        CropItem(id="w_lt", x=2692, y=2029, w=32, h=35),  # 無 (left top)
+        CropItem(id="w_rb", x=2722, y=2064, w=36, h=35),  # 多 (right bottom)
+        CropItem(id="w_lb", x=2692, y=2062, w=33, h=36),  # 都 (left bottom)
+        CropItem(id="k3", x=2700, y=2115, w=58, h=58),
+    ]
+    ordered = [c.id for c in _sort_vertical_line_crops_warichu(crops, line_width=116.0)]
+    assert ordered == ["k1", "k2", "w_rt", "w_rb", "w_lt", "w_lb", "k3"]

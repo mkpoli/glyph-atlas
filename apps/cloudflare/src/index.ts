@@ -9,6 +9,7 @@ import { cropParam, movedPathResponse } from './atlas3Crops';
 import { drawingFile } from './drawings';
 import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
+import { stemmaRoute } from './stemma';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
 import { han2idsModelFile } from './han2idsModels';
@@ -20,14 +21,15 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
-import { createRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
+import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
+import { CollationError, addedPairs, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
 import { changelogRoute } from './changelog';
 import { PreferencesError, getPreferences, markNotificationsSeen, updatePreferences } from './preferences';
 import { flagCorpus, flaggedCorpus, reject, reviewerActors, reviewers, submissions } from './routes/admin';
-import { history } from './routes/history';
+import { historyRoute } from './routes/history';
 import { reviewsPage } from './routes/reviews';
 import { listingItems } from './atlas3Listing';
 import { StaleCrop, staleResponse } from './atlas3Crops';
@@ -42,12 +44,15 @@ import { cropRoute } from './routes/crop';
 import { booksRoute } from './routes/books';
 import { runsRoute } from './routes/runs';
 import { Timing } from './timing';
-import { OPEN, opened } from './open';
+import { OPEN, opened, openHeaders } from './open';
 import { sendContact } from './contact';
 import { communityCounts } from './community';
 import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
+import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
+import { unknownCounts, unknownListing } from './routes/unknown';
+import { styleQueueListing } from './routes/styleQueue';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -92,6 +97,9 @@ const routes = {
   async fetch(request:Request,env:Env,ctx:ExecutionContext):Promise<Response>{
     const url=new URL(request.url),path=url.pathname,q=url.searchParams;
     try{
+      // Public read-only v1 API: handles its own OPTIONS preflight, rate limits, and API_PAUSED kill switch.
+      const v1=await apiV1Route(env,request,url,characterTools,ctx);
+      if(v1)return v1;
       // Another site asking before it reads the composer's export; this writes nothing, so it is answered under the freeze too.
       if(request.method==='OPTIONS'&&path.startsWith('/atlas/composer/'))return composerPreflight();
       // The write freeze: one check before any route, so no write is reached while it holds.
@@ -143,19 +151,36 @@ const routes = {
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
       const roadmapPatchMatch=request.method==='PATCH'?path.match(/^\/api\/roadmap\/submissions\/([^/]+)$/):null;
-      if(roadmapPatchMatch){
+      const roadmapDeleteSubMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/submissions\/([^/]+)$/):null;
+      const roadmapOverrideCreate=request.method==='POST'&&path==='/api/roadmap/overrides';
+      const roadmapOverrideDeleteMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/overrides\/([^/]+)$/):null;
+      if(roadmapPatchMatch||roadmapDeleteSubMatch||roadmapOverrideCreate||roadmapOverrideDeleteMatch){
         const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
+        let actor='bot';
         if(!bot){
           const origin=request.headers.get('origin');
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the roadmap page on this site.');
           const me=await viewer(env,request,true);
-          if(!me?.admin)throw new Problem(403,'Only an admin or the roadmap bot can edit roadmap submissions.');
+          if(!me?.admin)throw new Problem(403,'Only an admin or the roadmap bot can edit roadmap entries.');
+          actor=me.name||me.id;
         }
         const {success}=await env.CLAIMS.limit({key:`iiif:${addressKey(request.headers.get('cf-connecting-ip'))}`});
         if(!success)throw new Problem(429,'Too many IIIF requests at once. Wait a minute and try again.');
         try{
-          const input=await body(request);
-          return json({item:await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input)},200,{'cache-control':'private, no-store'});
+          if(roadmapPatchMatch){
+            const input=await body(request);
+            return json({item:await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input)},200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapDeleteSubMatch){
+            return json(await deleteRoadmapSubmission(env,decodeURIComponent(roadmapDeleteSubMatch[1])),200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapOverrideCreate){
+            const input=await body(request);
+            return json({override:await createRoadmapOverride(env,input,actor)},201,{'cache-control':'private, no-store'});
+          }
+          if(roadmapOverrideDeleteMatch){
+            return json(await deleteRoadmapOverride(env,decodeURIComponent(roadmapOverrideDeleteMatch[1])),200,{'cache-control':'private, no-store'});
+          }
         }
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
@@ -221,6 +246,17 @@ const routes = {
           try{return json(await toggleRoadmapVote(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
           catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
         }
+        if(path==='/api/collation/answers'){
+          // Answers count for the people who gave them, so only an account records one; a reader who
+          // has not signed in plays on with the answers kept in the browser.
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to answer.');
+          if(me.anonymous)throw new Problem(401,'Sign in to record answers.');
+          const {success}=await env.CLAIMS.limit({key:`collation:${me.id}`});
+          if(!success)throw new Problem(429,'Too many answers at once. Wait a minute and try again.');
+          try{return json(await saveAnswers(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
         const pageCropped=await pageCropsRoute(env,request,path,me.id);
         if(pageCropped)return pageCropped;
@@ -281,6 +317,9 @@ const routes = {
       // A round leaves out what its reviewer skipped lately, so it reads who is asking.
       if(path==='/atlas'){const timing=new Timing();const body=await browse.catalogue(env,ctx,url,q.get('purpose')==='review'?(await viewer(env,request))?.id??null:null,timing);
         return json(body,200,{'server-timing':timing.header()})}
+      if(path==='/atlas/unknown/counts')return json(await unknownCounts(env));
+      if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
+      if(path==='/atlas/style-queue')return json(await styleQueueListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
@@ -307,11 +346,12 @@ const routes = {
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
       }
       if(path==='/api/roadmap/submissions'){
-        const [items, accounts] = await Promise.all([
+        const [items, accounts, overrides] = await Promise.all([
           listRoadmapSubmissions(env, integer(q, 'limit', 100, 200)),
           listRoadmapCreditAccounts(env),
+          listRoadmapOverrides(env),
         ]);
-        return json({ items, accounts }, 200, { 'cache-control': 'no-cache' });
+        return json({ items, accounts, overrides }, 200, { 'cache-control': 'no-cache' });
       }
       if(path==='/api/roadmap/submissions/mine'){
         const me=await viewer(env,request);
@@ -322,9 +362,24 @@ const routes = {
         const me=await viewer(env,request);
         return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/collation/pair'){
+        const me=await viewer(env,request);
+        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null,q.get('work')),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/collation/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
+        try{return json(await mineAnswers(env,me.id,q.get('work')),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/collation/added'){
+        try{return json(await addedPairs(env,q.get('work')),200,{'cache-control':'public, max-age=60'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
-      if(path==='/atlas/history')return json(await history(env,q,(await viewer(env,request))?.id??null,{text,integer}));
+      if(path==='/atlas/history')return await historyRoute(env,url,(await viewer(env,request))?.id??null,{text,integer},ctx);
       const run=await runsRoute(env,ctx,url);
       if(run)return run;
       if(path==='/atlas/graphemes/counts'){
@@ -336,9 +391,10 @@ const routes = {
       if(cropped)return cropped;
       const books=await booksRoute(env,url,ctx);
       if(books)return books;
-      if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'));
-      if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url));
-      if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url));
+      const PUBLIC_CACHE={'cache-control':'public, max-age=60, s-maxage=300, stale-while-revalidate=600'};
+      if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'),200,PUBLIC_CACHE);
+      if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url),200,PUBLIC_CACHE);
+      if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url),200,PUBLIC_CACHE);
       const read=await claimRead(env,url,claimTools,ctx);
       if(read)return read instanceof Response?read:json(read);
       if(path==='/atlas/reviews'||path==='/atlas/reviews.json')return json(await reviewsPage(env,q),200,
@@ -358,6 +414,8 @@ const routes = {
       }
       const dataset=await datasetsRoute(env,request,path);
       if(dataset)return dataset;
+      const stemma=await stemmaRoute(env,request,path);
+      if(stemma)return stemma;
       if(path.startsWith('/atlas/fonts/')){
         const file=await typefaceFile(env,path.slice('/atlas/fonts/'.length),request,ctx);
         if(!file)throw new Problem(404,'No such font file.');
@@ -381,8 +439,8 @@ const routes = {
 
       if(path==='/layers/word-choices')return json({items:await wordChoices(env,text(q.get('q')??'',128,'reading')??'',[...(q.get('c')??'')].slice(0,4))});
       if(path==='/layers/suggest')return json(await suggest(env,q,ctx));
-      if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''));
-      if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||''));
+      if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''),200,PUBLIC_CACHE);
+      if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||'',q.get('grapheme')||'',q.get('derived')==='1'));
       const structureMatch=path.match(/^\/layers\/structures\/([^/]+)$/);
       if(structureMatch)return json(await structurePage(env,ctx,url,decodeURIComponent(structureMatch[1]),q.get('grapheme')||null,characterTools));
       if(path==='/layers/search'){const found=await suggest(env,q,ctx);return json({...found,results:found.items,match:found.items[0]||null})}
@@ -392,10 +450,10 @@ const routes = {
       if(path==='/layers/candidates'){const found=await corpusOccurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q,ctx);
         return json({...found,glyphs:found.total,glyph_items:found.items,retry:false})}
       if(path==='/layers/gallery'){const timing=new Timing();const body=await browse.gallery(env,ctx,q,timing);return json(body,200,{'server-timing':timing.header()})}
-      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools));
+      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools),200,PUBLIC_CACHE);
       if(path==='/layers/books')return json(await bookGallery(env,ctx,url,characterTools));
-      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools));
-      if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'));
+      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools),200,PUBLIC_CACHE);
+      if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'),200,PUBLIC_CACHE);
       const formed=path.match(/^\/layers\/graphemes\/([^/]+)\/forms$/);
       if(formed)return json(await graphemeForms(env,ctx,url,decodeURIComponent(formed[1]),characterTools));
       if(path==='/layers/graphemes'||path==='/layers/ligatures')return json(await cards(env,path.endsWith('ligatures')?'ligatures':'graphemes',q,ctx));
@@ -405,10 +463,13 @@ const routes = {
         if(formed)return formed instanceof Response?formed:json(formed)}
       throw new Problem(404,'Unknown endpoint.');
     }catch(error){
-      const open=opened(path)?OPEN:{};
+      const open=openHeaders(path);
       if(error instanceof StorageUnavailable)console.error(JSON.stringify({event:'storage_unavailable',path,where:error.where,...described(error.cause)}));
-      if(error instanceof Problem)return json({detail:error.message,...error.extra},error.status,
-        error.extra.code==='busy'?{...open,'retry-after':String(RETRY_AFTER)}:open);
+      if(error instanceof Problem){
+        const headers=error.extra.code==='busy'?{...open,'retry-after':String(RETRY_AFTER)}:open;
+        if(request.method==='HEAD')return new Response(null,{status:error.status,headers:{'content-type':'application/json',...headers}});
+        return json({detail:error.message,...error.extra},error.status,headers);
+      }
       throw error;
     }
   },
@@ -431,13 +492,19 @@ export default {
     // A read is tried again while D1 is busy; a write is answered at once, and the browser keeps it
     // until the database is back.
     const read=request.method==='GET'||request.method==='HEAD';
-    const scoped=wroteLately(request.headers.get('cookie'))?{...env,CATALOGUE_LAG:'0' as string} as Env:env;
+    const isPublicApi=new URL(request.url).pathname.startsWith('/api/v1/');
+    const scoped=!isPublicApi&&wroteLately(request.headers.get('cookie'))?{...env,CATALOGUE_LAG:'0' as string} as Env:env;
     const outcome=await retried(()=>routes.fetch(request,scoped,ctx),read?READ_BUDGET:0);
-    if('value' in outcome)return read?outcome.value:markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
-    const path=new URL(request.url).pathname,open=opened(path)?OPEN:{};
+    if('value' in outcome)return read||isPublicApi?outcome.value:markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
+    const path=new URL(request.url).pathname,open=openHeaders(path);
     const busy=transient(outcome.error);
     console.error(JSON.stringify({event:'request_failed',path,method:request.method,busy,attempts:outcome.attempts,...described(outcome.error)}));
-    if(busy)return json({detail:'The database is updating. Try again in a moment.',code:'busy'},503,{...open,'retry-after':String(RETRY_AFTER)});
+    if(busy){
+      const headers={...open,'retry-after':String(RETRY_AFTER)};
+      if(request.method==='HEAD')return new Response(null,{status:503,headers:{'content-type':'application/json',...headers}});
+      return json({detail:'The database is updating. Try again in a moment.',code:'busy'},503,headers);
+    }
+    if(request.method==='HEAD')return new Response(null,{status:500,headers:{'content-type':'application/json',...open}});
     return json({detail:'The request could not be completed.',code:'failed'},500,open);
   },
 } satisfies ExportedHandler<Env>;

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { cropId, publicId } from '../atlas3';
+import { bundleKey, cropId, publicId } from '../atlas3';
+import { mixedCountsQuery } from '../corpusPages';
 import { currentPointer } from '../atlas3Answers';
 import { bookExportCropsQuery, compareNatural, exportVersion, extractPageNumber } from '../bookExport';
+import { bookTriageCropsQuery, triageFamiliesQuery, TRIAGE_MAX_CROPS } from '../bookTriage';
 import { booksRoute, bookSays } from './books';
 
 // The answer's pointer is held for a minute, and each setup publishes a pointer of its own.
@@ -169,6 +171,40 @@ describe('the public books', () => {
     const { status, body } = await get(await setup(), '/atlas/books/codh%3Ac');
     expect(status).toBe(200);
     expect(body).toMatchObject({ id: 'codh:c', page_count: 0, box_count: 1, has_pages: false, pages: [] });
+  });
+
+  it('counts a mixed book’s corpus cuts on their scans exactly once', async () => {
+    const id = cropId(1040, 0);
+    const place = ['packs/test', 1, 2];
+    const item = { id, cut: 0, rev: 1, place };
+    const chunk = (rev: number, location: (string | number)[]) => gzipSync(JSON.stringify({
+      key: 'corpus:hk:a:0', rev, book: 1, page: null, crops: [{ slot: 0, id: 'old', record_place: location }],
+    }));
+    const env = await setup([
+      ['v3/mixed-pages/hk:a.json.gz', gzipSync(JSON.stringify({
+        document: 'hk:a', pages: { 'hk:a:10': [item, item, { ...item, id: cropId(100, 0) }] },
+      }))],
+      [bundleKey(1040, 2), chunk(2, place)],
+      [bundleKey(1040, 3), chunk(3, ['packs/replacement', 1, 2])],
+    ]);
+    await env.ATLAS.prepare("INSERT INTO pages(id,key,book,rev) VALUES(1040,'corpus:hk:a:0',1,1)").run();
+    await env.ATLAS.prepare('INSERT INTO crops(id,kind,book,state,quiz,shuffle) VALUES(?,1,1,0,1,91)').bind(id).run();
+    const { body } = await get(env, '/atlas/books/hk:a');
+    expect(body.pages.map((page: any) => page.units)).toEqual([3, 2]);
+    expect(body.box_count).toBe(5);
+    await env.ATLAS.prepare('UPDATE pages SET rev=4 WHERE id=1040').run();
+    const missing = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk:a'));
+    expect(missing!.headers.get('cache-control')).toBe('no-store');
+    // A sibling changed in revision 2. Only revision 3 replaced this record.
+    await env.ATLAS.prepare('UPDATE pages SET rev=2 WHERE id=1040').run();
+    expect((await get(env, '/atlas/books/hk:a')).body.pages[1].units).toBe(2);
+    await env.ATLAS.prepare('UPDATE pages SET rev=3 WHERE id=1040').run();
+    expect((await get(env, '/atlas/books/hk:a')).body.pages[1].units).toBe(1);
+    const plan = (await env.ATLAS.prepare('EXPLAIN QUERY PLAN ' + mixedCountsQuery()).bind(JSON.stringify([id]), 1)
+      .all<{ detail: string }>()).results.map(r => r.detail).join(' ');
+    expect(plan).toContain('SEARCH c USING INTEGER PRIMARY KEY');
+    expect(plan).toContain('SEARCH pg USING INTEGER PRIMARY KEY');
+    expect(plan).not.toContain('TEMP B-TREE');
   });
 
   it('serves real IIIF pages for corpus-only books when v3/corpus-pages exists in R2', async () => {
@@ -527,9 +563,9 @@ describe('per-book index export', () => {
   });
 
   it('narrows book export edge cache key to gen:import:event:decision and caches across submission/undo/ledger writes', async () => {
-    expect(exportVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
-    expect(exportVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
-    expect(exportVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(exportVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:99:88:77:7:9')).toBe('1:2:3:7');
+    expect(exportVersion('1:2:3:4:5:6:8:0')).toBe('1:2:3:8');
     expect(exportVersion('custom-key')).toBe('custom-key');
 
     const { db, env } = setupExport();
@@ -572,5 +608,96 @@ describe('per-book index export', () => {
     } finally {
       (globalThis as any).caches = prevCaches;
     }
+  });
+});
+
+describe('book triage', () => {
+  it('uses indexed plans without temp B-trees for triage crops and family lookups', () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+
+    const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${bookTriageCropsQuery()}`).all(1) as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(cropsPlan).toMatch(/SEARCH c USING (?:COVERING )?INDEX crop_book/);
+    expect(cropsPlan).not.toContain('TEMP B-TREE');
+    expect(cropsPlan).not.toMatch(/SCAN c\b(?! USING)/);
+
+    const famPlan = (db.query(`EXPLAIN QUERY PLAN ${triageFamiliesQuery()}`).all('[1,2]') as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(famPlan).toContain('USING INDEX grapheme_head');
+    expect(famPlan).not.toContain('TEMP B-TREE');
+    db.close();
+  });
+
+  it('sorts pending crops by label frequency, held suspect score, and reading order with families', async () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:triage','Triage Book');
+      INSERT INTO pages(id,key,book,rev) VALUES(300,'hk:triage:2',1,1),(301,'hk:triage:10',1,1);
+      INSERT INTO graphemes(id,text,head) VALUES(1,'王',1),(2,'玉',1),(3,'一',3);
+      INSERT INTO codes(field,code,key) VALUES('state',0,'pending'),('state',1,'checked');`);
+    const c1 = cropId(300, 0), c2 = cropId(300, 1), c3 = cropId(301, 0), c4 = cropId(301, 1);
+    db.exec(`INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES
+      (${c1},0,1,3,0,1,${c1}),
+      (${c2},0,1,1,0,1,${c2}),
+      (${c3},0,1,1,0,1,${c3}),
+      (${c4},0,1,1,1,1,${c4});`);
+    db.exec(`INSERT INTO suspects(crop,p,reads_as,label,box,basis) VALUES
+      (${c1},0.92,NULL,'一','{"x":0,"y":0,"w":1,"h":1}','cut'),
+      (${c2},0.65,NULL,'王','{"x":0,"y":0,"w":1,"h":1}','cut'),
+      (${c3},0.99,NULL,'王','{"x":0,"y":0,"w":1,"h":1}','cut');
+      INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${c3},1,0,1,0,2,2,3,3);`);
+
+    const makeBundle = (pageKey: string, slots: [number, string][]) => gzipSync(JSON.stringify({
+      key: pageKey, book: 1, rev: 1,
+      page: { id: pageKey, book: 'hk:triage', title: 'Triage Book', width: 1000, height: 1500 },
+      crops: slots.map(([slot, ch]) => ({
+        slot, id: `${pageKey}:${slot}`, character: ch, label: ch, image: `/atlas/media/${'a'.repeat(64)}.webp`,
+        box: { x: 0, y: 0, w: 1, h: 1 },
+      })),
+    }));
+    const objects = new Map<string, Uint8Array>([
+      [bundleKey(300, 1), makeBundle('hk:triage:2', [[0, '一'], [1, '王']])],
+      [bundleKey(301, 1), makeBundle('hk:triage:10', [[0, '王'], [1, '王']])],
+    ]);
+    const env = {
+      ATLAS: d1(db),
+      MEDIA: { get: async (key: string) => { const bytes = objects.get(key); return bytes ? { body: new Response(bytes).body } : null; } },
+    } as unknown as Env;
+
+    // Label sort: 王 (2 pending) before 一 (1 pending); checked c4 excluded.
+    const byLabel = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=label'));
+    expect(byLabel?.status).toBe(200);
+    expect(byLabel?.headers.get('cache-control')).toBe('no-store');
+    expect(byLabel?.headers.get('x-robots-tag')).toBe('noindex');
+    const labelBody = await byLabel!.json() as any;
+    expect(labelBody.total).toBe(3);
+    expect(labelBody.suspect_count).toBe(2); // c3 has a pending redrawn box so its cut doubt is hidden
+    expect(labelBody.items.map((i: any) => i.id)).toEqual([publicId(c2), publicId(c3), publicId(c1)]);
+    expect(labelBody.families['王']).toEqual(['王', '玉']);
+    expect(labelBody.families['一']).toBeUndefined();
+
+    // Suspect sort: c1 (0.92) > c2 (0.65) > c3 (hidden pending redraw).
+    const bySuspect = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=suspect'));
+    const suspectBody = await bySuspect!.json() as any;
+    expect(suspectBody.items.map((i: any) => i.id)).toEqual([publicId(c1), publicId(c2), publicId(c3)]);
+    expect(suspectBody.items[0].suspect).toEqual({ p: 0.92, reads_as: null, basis: 'cut' });
+    expect(suspectBody.items[1].suspect).toEqual({ p: 0.65, reads_as: null, basis: 'cut' });
+    expect(suspectBody.items[2].suspect).toBeNull();
+
+    // Reading sort: p.2 (c1, c2) before p.10 (c3).
+    const byReading = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=reading'));
+    const readingBody = await byReading!.json() as any;
+    expect(readingBody.items.map((i: any) => i.id)).toEqual([publicId(c1), publicId(c2), publicId(c3)]);
+    expect(readingBody.items.map((i: any) => i.page_number)).toEqual([2, 2, 10]);
+
+    // Validation & bounds
+    await expect(booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=bad'))).rejects.toMatchObject({ status: 422 });
+    await expect(booksRoute(env, new URL(`https://glyphatlas.org/atlas/books/hk%3Atriage/triage?offset=${TRIAGE_MAX_CROPS + 1}`))).rejects.toMatchObject({ status: 404 });
+    db.close();
   });
 });

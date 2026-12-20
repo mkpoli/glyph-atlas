@@ -17,6 +17,8 @@ export const family = (codePoint, order = 'shape', options) =>
   request('/atlas/forms/families/' + encodeURIComponent(codePoint) + '?' + new URLSearchParams({ order }), undefined, options)
 export const formGlyphs = (id, options) =>
   request('/atlas/forms/form/' + encodeURIComponent(id), undefined, options)
+export const formCrops = (value, limit = 6, options) =>
+  request('/atlas/forms/crops?' + new URLSearchParams({ value, limit: String(limit) }), undefined, options)
 export const members = (cluster, offset = 0, limit = 120, order = 'typical') =>
   request('/atlas/forms/clusters/' + cluster.split('/').map(encodeURIComponent).join('/') + '?' + new URLSearchParams({ offset, limit, order }))
 export const decide = decision => request('/atlas/forms/decisions', decision)

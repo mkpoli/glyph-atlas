@@ -286,3 +286,11 @@ def test_a_character_is_accepted_on_its_own_margin_when_its_neighbour_is_in_doub
 def test_the_margin_scope_is_part_of_the_hash_only_when_set():
     assert run().fingerprint() == run(margin_scope=None).fingerprint()
     assert run().fingerprint() != run(margin_scope="character").fingerprint()
+
+
+def test_each_half_of_a_kunojiten_keeps_its_text_and_stands_for_the_whole_mark():
+    tokens = align.tokens_of(line("むら〳〵か〴"))
+    assert [t.text for t in tokens] == ["む", "ら", "〳", "〵", "か", "〴"]
+    assert [(t.start, t.end) for t in tokens[2:4]] == [(2, 3), (3, 4)]
+    assert [t.unicode for t in tokens[2:]] == ["U+3031", "U+3031", "U+304B", "U+3032"]
+    assert tokens[2].kind == tokens[3].kind

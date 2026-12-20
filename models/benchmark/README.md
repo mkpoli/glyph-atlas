@@ -248,3 +248,72 @@ Review `circle` for a proposed trim above a 字頭, `neighbor` for a blocked ext
 into another candidate, `touching` for ambiguous components and `unclear` for
 insufficient ink. Faint or detached strokes can still be missed. An unflagged box
 still needs independent validation before publication.
+
+For ruled columns, pass `--trim-rules` to propose narrower boxes where a thin vertical
+line continues above and below the crop and a blank column separates it from the glyph.
+The `rule` flag in `review.jsonl` covers these trims and margins stopped by ruling
+lines. Check the original scan for faint strokes or vertical components before accepting a trim.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py predictions.jsonl cache/images work/ruled --trim-rules
+uv run python models/benchmark/dictionary.py references.jsonl work/ruled/predictions.jsonl
+```
+
+### Visible ink in dictionary cuts
+
+Use the same traced pages for both baseline cutters and each candidate. Freeze the
+traces before examining predictions. Keep development and previously inspected pages
+separate from whole works held out of training and tuning.
+
+```sh
+uv run python models/benchmark/dictionary.py references.jsonl baseline.jsonl --ink traces --opaque
+uv run python models/benchmark/dictionary.py references.jsonl proposed.jsonl --ink traces --alpha visibility
+```
+
+Save each array with `np.save(plane_path(directory, scan), array)` using
+`plane_path` and `read_scans` from `dictionary.py`. The filename binds the array to
+the scan metadata and its ordered cuts. Include empty pages in both inputs.
+
+| Directory | Scan | Array |
+| --- | --- | --- |
+| `traces` | Reference | Integer array of shape `(height, width)`. Each traced pixel holds the one-based position of its cut, including headings and marks. Zero denotes background or excluded material. Each cut must tightly bound all its pixels. |
+| `visibility` | Prediction | Flat `uint8` array. Concatenate the row-major alpha bytes of **every** crop in order, including other roles. Use 255 throughout an opaque crop. For a page without crops save an empty array. |
+
+The original `roles` scores measure box coverage. The following stricter scores
+use the same role checks, geometric exclusions and denominators.
+
+| Score | Required for one credit |
+| --- | --- |
+| `complete` | Every traced target pixel remains fully opaque. |
+| `isolated` | A complete crop contains no visible pixel traced to another cut. |
+
+For duplicates, credit the crop with the fewest dimmed target pixels, breaking ties
+by the fewest visible foreign pixels and then cut ID. The pixel totals and issue IDs describe only
+the selected geometric matches. Inspect clipped, merged and unmatched boxes separately.
+Even a single disputed pixel can change the result. Preserve the frozen trace when
+documenting uncertain boundaries.
+
+### Shared ink in overlapping crops
+
+Use the `marks` extra for this optional pass. It reads original scans from the
+image cache and estimates which character owns a connected stroke. A proposal
+can hide peripheral ink only where a second crop keeps the same scan pixels
+fully opaque. A competing claim from another crop's interior blocks the proposal.
+Pages without gloss crops pass through unchanged. The pass leaves partially
+transparent pixels alone.
+
+```sh
+uv run --extra marks python models/benchmark/shared_ink.py predictions.jsonl cache/images trial --alpha visibility --protect protected.jsonl
+uv run python models/benchmark/dictionary.py references.jsonl predictions.jsonl --ink traces --alpha trial
+```
+
+Use `--opaque` in place of `--alpha visibility` for unmasked inputs. The optional
+protection file has one JSON object per line, for example
+`{"page":"book:7","id":"crop-12"}`. Include reviewed or otherwise locked crops.
+Protected crops retain their visibility and can supply evidence for adjacent cuts.
+
+The fresh output directory contains the visibility planes and `changes.jsonl`.
+Each change gives the page, crop ID and an `owners` mapping from the other crop's
+ID to zero-based row-major pixel offsets in the changed crop. Use the original
+predictions with either set of visibility planes. Compare complete and isolated
+scores separately, since a misplaced box can still lead to incorrect attribution.

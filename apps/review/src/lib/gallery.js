@@ -68,6 +68,8 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
     const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
     return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
+      localStylesReviewed: found.styles_reviewed?.local ?? null, corpusStylesReviewed: found.styles_reviewed?.corpus ?? null,
+      localStylesFlagged: found.styles_flagged?.local ?? null, corpusStylesFlagged: found.styles_flagged?.corpus ?? null,
       local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, withheldShown, corpus, corpusTotal: found.listed.corpus,
       corpusAfter: null, corpusFault: null, analysis: card.visual_analysis ?? null, familyTotal: null, unassignedCount: null, books, booksAfter: found.next }
   }
@@ -88,6 +90,10 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
     styled: Boolean(found.style_groups),
     localStyles: found.styles ?? null,
     corpusStyles: leads.fault ? {} : leads.styles ?? null,
+    localStylesReviewed: found.styles_reviewed ?? null,
+    corpusStylesReviewed: leads.fault ? {} : leads.styles_reviewed ?? null,
+    localStylesFlagged: found.styles_flagged ?? null,
+    corpusStylesFlagged: leads.fault ? {} : leads.styles_flagged ?? null,
     local: found.items.map(item => ({ ...item, origin: 'collection' })),
     localAfter: found.next ?? null,
     total: found.counts.total,

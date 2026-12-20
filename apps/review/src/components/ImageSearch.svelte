@@ -18,17 +18,19 @@
   import { offered, installed, download, remove, storage, load, embed, candidatesOf, search, downloadSize, supported, RUNTIME_VERSION } from '../lib/imageSearch.js'
 
   // `given` is `{ file, key }`: an image the search box was given, opened each time `key` changes, so a
-  // second image goes to the panel already open. `inspect` opens a crop in the inspector.
-  let { given = null, onclose = () => {}, inspect } = $props()
+  // second image goes to the panel already open. `inspect` opens a crop in the inspector; `onpick`
+  // opens a recognized character or IDS in Explore.
+  let { given = null, onclose = () => {}, inspect, onpick = null } = $props()
 
   let info = $state(null), infoFailed = $state(false), kept = $state(null), persisted = $state(false)
   let progress = $state(null), downloadError = $state(''), aborter = null
   let image = $state(null), imageError = $state(''), box = $state(null), stage = $state(null), stageSize = $state({ width: 0, height: 0 })
   let preview = $state(null), running = $state(false), runError = $state(''), result = $state(null), searchedBox = $state(null)
+  let han2idsBusy = $state(false), han2idsProgress = $state(null), han2idsResult = $state(null), han2idsError = $state(''), han2idsBox = $state(null)
   let chosen = $state(0), tab = $state('candidates'), dragOver = $state(false), picker = $state(null)
-  // The decoded image, kept as a bitmap: only the boxed part is ever drawn to a canvas. `opening` and
-  // `runs` count the images opened and the searches started, so a slower, older one never lands last.
-  let bitmap = null, opening = 0, runs = 0, querying = null
+  // The decoded image, kept as a bitmap: only the boxed part is ever drawn to a canvas. `opening`,
+  // `runs` and `han2idsRuns` count opened images and started searches so older ones never land last.
+  let bitmap = null, opening = 0, runs = 0, han2idsRuns = 0, querying = null
 
   const megabytes = bytes => t('imageSearch.megabytes', { size: formatNumber(Math.max(1, Math.round(bytes / 1e6))) })
   const size = $derived(downloadSize(info))
@@ -37,6 +39,7 @@
   const outdated = $derived(Boolean(kept && info?.model && (kept.version !== info.model.version || kept.runtime !== RUNTIME_VERSION)))
   const offerable = $derived(Boolean(info?.model && info?.runtime && info?.ready))
   const usable = $derived(Boolean(kept && info?.ready && !outdated))
+  const canOpen = $derived(supported())
 
   // Counts removals, so a refresh that read the cache before one never brings the removed model back.
   let removals = 0
@@ -72,10 +75,11 @@
   // -- the image -------------------------------------------------------------------------------------
 
   async function open(file) {
-    if (!usable || !file) return
+    if (!canOpen || !file) return
     const ticket = ++opening
-    querying?.abort(); runs++
+    querying?.abort(); runs++; han2idsRuns++
     imageError = ''; result = null; runError = ''; preview = null; searchedBox = null
+    han2idsBusy = false; han2idsProgress = null; han2idsResult = null; han2idsError = ''; han2idsBox = null
     if (!file.type?.startsWith('image/')) { imageError = t('imageSearch.image.notImage'); return }
     try {
       // The photo's own pixel values, as Pillow reads them: no colour-profile conversion. Its
@@ -112,14 +116,14 @@
   function pasted(event) {
     if (typing(event.composedPath?.()[0] ?? event.target)) return
     const found = [...(event.clipboardData?.items ?? [])].find(item => item.kind === 'file' && item.type.startsWith('image/'))
-    if (!found || !usable) return
+    if (!found || !canOpen) return
     event.preventDefault()
     open(found.getAsFile())
   }
 
   function dropped(event) {
     event.preventDefault(); dragOver = false
-    if (!usable) return
+    if (!canOpen) return
     const found = [...(event.dataTransfer?.files ?? [])].find(f => f.type.startsWith('image/'))
     if (found) open(found); else imageError = t('imageSearch.image.notImage')
   }
@@ -152,8 +156,44 @@
     edit(next, event.shiftKey ? 'resize' : 'move')
   }
   const changed = $derived(Boolean(box && (!searchedBox || ['x', 'y', 'w', 'h'].some(k => box[k] !== searchedBox[k]))))
+  const han2idsChanged = $derived(Boolean(box && (!han2idsBox || ['x', 'y', 'w', 'h'].some(k => box[k] !== han2idsBox[k]))))
 
   // -- the search ------------------------------------------------------------------------------------
+
+  async function runHan2ids() {
+    if (!canOpen || !box || !bitmap || han2idsBusy) return
+    const ticket = ++han2idsRuns, asked = { ...box }
+    han2idsBusy = true; han2idsProgress = 0; han2idsError = ''
+    try {
+      const { pixels, width, height } = boxed(asked)
+      const { detectBoxedPixels } = await import('../lib/han2ids.js')
+      const reading = await detectBoxedPixels(pixels, width, height, {
+        binarize: true,
+        onProgress: fraction => {
+          if (ticket === han2idsRuns && han2idsBusy) han2idsProgress = Math.round(fraction * 100)
+        },
+      })
+      if (ticket !== han2idsRuns) return
+      han2idsBox = asked
+      han2idsResult = reading
+    } catch {
+      if (ticket !== han2idsRuns) return
+      han2idsResult = null
+      han2idsError = t('suggestions.han2ids.failed')
+    } finally {
+      if (ticket === han2idsRuns) { han2idsBusy = false; han2idsProgress = null }
+    }
+  }
+
+  function codePointsOf(text) {
+    return [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+  }
+
+  function pickIds(ids) {
+    if (!onpick || !ids) return
+    const matched = han2idsResult?.items?.find(item => item.char === ids)
+    onpick(matched ?? { char: ids, code_point: codePointsOf(ids) })
+  }
 
   async function run() {
     if (!usable || !box || !bitmap || running) return
@@ -200,18 +240,18 @@
     inspect(item.id, shown)
   }
 
-  // An image the search box was given opens once the kept model is known to be usable.
+  // An image the search box was given opens once image search is supported.
   let openedKey = null
   $effect(() => {
     const request = given
-    if (!usable || !request?.file || request.key === openedKey) return
+    if (!canOpen || !request?.file || request.key === openedKey) return
     openedKey = request.key
     untrack(() => open(request.file))
   })
 
   onMount(() => {
     refresh()
-    return () => { aborter?.abort(); querying?.abort(); bitmap?.close(); if (image?.url) URL.revokeObjectURL(image.url) }
+    return () => { aborter?.abort(); querying?.abort(); han2idsRuns++; bitmap?.close(); if (image?.url) URL.revokeObjectURL(image.url) }
   })
 </script>
 
@@ -250,15 +290,15 @@
       </div>
     {/if}
     {#if downloadError}<p class="model-error" role="alert">{downloadError}</p>{/if}
-    {#if !usable && imageError}<p class="model-error" role="alert">{imageError}</p>{/if}
+    {#if !canOpen && imageError}<p class="model-error" role="alert">{imageError}</p>{/if}
   </div>
 
-  {#if usable}
+  {#if canOpen}
     {#if !image}
       <div class="image-drop">
         <p>{t('imageSearch.image.prompt')}</p>
         <button type="button" onclick={() => picker?.click()}>{t('imageSearch.image.choose')}</button>
-        <p class="model-privacy">{t('imageSearch.privacy')}</p>
+        {#if kept}<p class="model-privacy">{t('imageSearch.privacy')}</p>{/if}
       </div>
     {:else}
       <div class="image-work">
@@ -266,22 +306,57 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
           <div class="image-stage" bind:this={stage} tabindex="0" role="application" aria-label={t('imageSearch.box.label')} aria-describedby="image-search-keys" onkeydown={keydown}>
             <img src={image.url} alt="" draggable="false" style={`left:${origin.x}px;top:${origin.y}px;width:${image.width * scale}px;height:${image.height * scale}px`} />
-            {#if box}<BoxEditor {box} {scale} {origin} onedit={edit} onstart={() => stage?.focus({ preventScroll: true })} disabled={running} />{/if}
+            {#if box}<BoxEditor {box} {scale} {origin} onedit={edit} onstart={() => stage?.focus({ preventScroll: true })} disabled={running || han2idsBusy} />{/if}
           </div>
           <p class="image-keys" id="image-search-keys">{t('imageSearch.box.keys')}</p>
         </div>
         <div class="image-side">
           {#if preview}<figure class="model-view"><canvas bind:this={previewCanvas} aria-hidden="true"></canvas><figcaption>{t('imageSearch.box.seen')}</figcaption></figure>{/if}
-          <button type="button" class="primary" disabled={running || !changed} onclick={run}>{running ? t('imageSearch.search.running') : result ? t('imageSearch.search.again') : t('imageSearch.search')}</button>
-          <button type="button" class="quiet-link" disabled={running} onclick={() => picker?.click()}>{t('imageSearch.image.another')}</button>
-          <p class="model-privacy">{t('imageSearch.privacy')}</p>
+          {#if usable}
+            <button type="button" class="primary" disabled={running || !changed} onclick={run}>{running ? t('imageSearch.search.running') : result ? t('imageSearch.search.again') : t('imageSearch.search')}</button>
+          {/if}
+          <button type="button" class={usable ? 'han2ids-action' : 'primary'} disabled={han2idsBusy || !han2idsChanged} onclick={runHan2ids}>
+            {han2idsBusy
+              ? (han2idsProgress != null && han2idsProgress < 100
+                ? t('suggestions.han2ids.loading', { percent: han2idsProgress })
+                : t('suggestions.han2ids.reading'))
+              : t('imageSearch.han2ids.run')}
+          </button>
+          <button type="button" class="quiet-link" disabled={running || han2idsBusy} onclick={() => picker?.click()}>{t('imageSearch.image.another')}</button>
+          {#if kept}<p class="model-privacy">{t('imageSearch.privacy')}</p>{/if}
         </div>
       </div>
     {/if}
     {#if imageError}<p class="model-error" role="alert">{imageError}</p>{/if}
     {#if runError}<p class="model-error" role="alert">{runError}</p>{/if}
+    {#if han2idsError}<p class="model-error" role="alert">{han2idsError}</p>{/if}
     <input class="visually-hidden" type="file" accept="image/*" bind:this={picker} tabindex="-1" aria-hidden="true"
            onchange={e => { const chosenFile = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (chosenFile) open(chosenFile) }} />
+  {/if}
+
+  {#if han2idsResult}
+    <div class="han2ids-results" role="status">
+      <div class="han2ids-head">
+        <span class="han2ids-tag">han2ids</span>
+        <span class="han2ids-ids" lang="zh-Hani">{han2idsResult.ids}</span>
+        <span class="han2ids-conf">{percent(han2idsResult.confidence)}</span>
+        {#if onpick && han2idsResult.ids}
+          <button type="button" class="quiet-link" onclick={() => pickIds(han2idsResult.ids)}>{t('imageSearch.han2ids.openIds')}</button>
+        {/if}
+      </div>
+      {#if han2idsResult.candidates?.length}
+        <div class="candidate-chips" role="group" aria-label={t('imageSearch.candidates.label')}>
+          {#each han2idsResult.candidates as candidate (candidate.text)}
+            <button type="button" disabled={!onpick} onclick={() => onpick?.(candidate.item ?? { char: candidate.text, code_point: codePointsOf(candidate.text) })}>
+              <span class="chip-chars"><ScriptText text={candidate.text} script={candidate.script} /></span>
+              {#if candidate.item?.code_point}<small>{candidate.item.code_point}</small>{/if}
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="model-note">{t('imageSearch.han2ids.noMatch')}</p>
+      {/if}
+    </div>
   {/if}
 
   {#if result}
@@ -343,6 +418,14 @@
   .image-keys{margin-top:6px;font-size:10px;color:var(--muted)}
   .image-side{display:flex;flex-direction:column;align-items:stretch;gap:10px}
   .image-side .quiet-link{text-align:left}
+  .han2ids-action{font-size:12px;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink)}
+  .han2ids-action:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .han2ids-action:disabled{opacity:.6}
+  .han2ids-results{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+  .han2ids-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+  .han2ids-tag{padding:2px 8px;border-radius:999px;background:var(--accent-light);color:var(--accent);font-size:11px;font-weight:600}
+  .han2ids-ids{font-size:20px;line-height:1.2;color:var(--ink)}
+  .han2ids-conf{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
   .model-view{margin:0;display:grid;gap:4px;justify-items:start}
   .model-view canvas{width:96px;height:96px;border:1px solid var(--line);border-radius:6px;image-rendering:pixelated}
   .model-view figcaption{font-size:10px;color:var(--muted)}

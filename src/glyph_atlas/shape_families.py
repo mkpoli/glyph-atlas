@@ -14,10 +14,13 @@ them as the same character in another shape join two code points:
 
 Simplified, semantic, specialized-semantic and the other relations of `kanji-variants.tsv` join
 nothing in this pass, and the relations `refs` keeps apart block a merge (`BLOCKING`): no merge here
-puts together two characters that any source calls a simplification, a variant in some senses only,
-a loan (通假), a substitute, a non-cognate homograph or a look-alike of one another. The check is
-made on the whole of both groups before they are joined, so a chain cannot carry a family across a
-pair it could not join directly.
+puts together two characters that a source calls a variant in some senses only, a loan (通假), a
+substitute, a non-cognate homograph, a look-alike, or a simplification attested by Unihan
+(`kSimplifiedVariant`), OpenCC's `STANDALONE` mergers, or a printed `繁体字` pair of the
+通用规范汉字表 (broad `simplified` tags on 異體字 such as `峯→峰` from `cjkvi/simplified`,
+`xinhua12`, `chd`, or `tongyong-guifan`'s `［异体字］` column do not block a 戸籍統一文字 reduction).
+The check is made on the whole of both groups before they are joined, so a chain cannot carry a
+family across a pair it could not join directly.
 
 The MJ縮退マップ is a table for 戸籍 administration and joins more than shapes, so a reduction
 counts only when:
@@ -121,8 +124,9 @@ A form an earlier pass joined to its full form is held to the same rules, and pa
 alone, where one of them says so; a curated pair stays.
 
 A ruling of `data/vocab/grapheme-rulings.tsv` settles a pair before these rules do: `one` joins the form to the
-full form named, the only one it then has, and `two` keeps the form out of every family that character is in; of two
-full forms it says whether rule 2 joins them. What 7 says of the rest of the form's family still holds.
+full form named, the only one it then has, and `two` keeps the form out of every family that character is in
+(in the 異寫字 pass as well as the standard-form pass); of two full forms it says whether rule 2 joins them.
+What 7 says of the rest of the form's family still holds.
 
 A form the second pass put elsewhere leaves that family with what hangs on it alone (备 under 留, 壳 under
 売), and a form that heads its own takes the whole of it along (黄). The joined family keeps the head of
@@ -226,6 +230,11 @@ STANDS_FOR = "stands-for"
 SEAL = "seal"
 #: cjkvi tables whose rows only say two characters are related (関連字, 原規格分離).
 RELATED_ONLY = frozenset({"cjkvi/variant", "jisx0212/variant", "jisx0213/variant", "ucs-scs/variant"})
+
+#: Variant sources whose rows carry flattened cross-regional or historical 亦作/或作 cross-references
+#: rather than whole-character orthographic identity; kept in the variant graph without joining or
+#: blocking pass-2 families.
+NON_GROUPING_SOURCES = frozenset({"mcpdict", "chd", "hdic", "classical-dicts"})
 #: Relations another source uses for the same character in another shape; they corroborate a
 #: reduction between two JIS X 0208 characters and join nothing themselves.
 CORROBORATING = frozenset({"variant", "equivalent", "shinjitai", "z"})
@@ -431,10 +440,14 @@ def candidate_edges(
     ideographs: set[str],
     default_figure: Mapping[str, str],
     jis0208: set[str],
+    standard: Mapping[str, StandardForm] | None = None,
 ) -> tuple[list[Edge], dict[frozenset[str], list[Edge]], dict[str, set[str]]]:
     """The shape edges in the order they are applied, the corroboration of each JIS X 0208 pair,
     and every character's blocking partners."""
     variants = list(variants)
+    standalone = {row["b"] for row in variants if row["relation"] == "simplified" and row["source"] == "opencc"
+                  and STANDALONE in row["detail"].split(" | ")}
+    standard_full = {frozenset((full, char)) for char, table in (standard or {}).items() for full in table.full}
     blocked: dict[str, set[str]] = {}
     corroboration: dict[frozenset[str], list[Edge]] = {}
     targets: dict[str, dict[str, list[str]]] = {}
@@ -444,8 +457,14 @@ def candidate_edges(
         if a == b:
             continue
         if relation in BLOCKING and _canonical(a) != _canonical(b):
-            blocked.setdefault(a, set()).add(b)
-            blocked.setdefault(b, set()).add(a)
+            if relation != "simplified" or (
+                row["source"] == "unihan"
+                or a in standalone
+                or b in standalone
+                or frozenset((a, b)) in standard_full
+            ):
+                blocked.setdefault(a, set()).add(b)
+                blocked.setdefault(b, set()).add(a)
         if a not in ideographs or b not in ideographs:
             continue
         if (independent := _corroborating(row)) is not None:
@@ -507,7 +526,7 @@ def families(
     """
     variants = list(variants)
     edges, corroboration, blocked = candidate_edges(
-        variants, equivalents, ideographs, default_figure, jis0208)
+        variants, equivalents, ideographs, default_figure, jis0208, standard)
     reduced = {edge.a for edge in edges if edge.relation == "reduction"}
     seiji = {edge.b for edge in edges if edge.relation == "reduction"} - reduced
     group: dict[str, Family] = {}
@@ -583,12 +602,27 @@ def _related_only(row: Mapping[str, str]) -> bool:
 
 def _whole(row: Mapping[str, str], standalone: set[str]) -> bool:
     """Whether a row states one character written whole for the other (rules 2 and 4)."""
+    if row["source"] in NON_GROUPING_SOURCES:
+        return False
     if row["relation"] not in WHOLE or (row["relation"] == "simplified" and row["b"] in standalone):
         return False
     claims = [claim for claim in row["detail"].split(" | ") if refs._counts(row["relation"], claim)]
     if row["source"] == "cjkvi-variants":
         claims = [claim for claim in claims if claim.split()[1:2] and claim.split()[1] not in RELATED_ONLY]
     return bool(claims)
+
+
+def _weak_edge(edge: Edge) -> bool:
+    """Whether an edge carries only weak dictionary cross-reference evidence (hydzd/… or RELATED_ONLY)."""
+    if edge.source in NON_GROUPING_SOURCES:
+        return True
+    if edge.source != "cjkvi-variants":
+        return False
+    claims = [claim for claim in edge.detail.split(" | ") if refs._counts(edge.relation, claim)]
+    return bool(claims) and all(
+        claim.split()[1:2] and (claim.split()[1].startswith("hydzd/") or claim.split()[1] in RELATED_ONLY)
+        for claim in claims
+    )
 
 
 def _stated_by(standard: str, edge: Edge) -> bool:
@@ -655,7 +689,7 @@ def _join_yixiezi(
             unlike.setdefault(b, set()).add(a)
         if relation == "simplified" and b in standalone:
             merged.add(pair)
-        if relation not in refs.WRITTEN_FOR or not any(
+        if row["source"] in NON_GROUPING_SOURCES or relation not in refs.WRITTEN_FOR or not any(
                 refs._counts(relation, claim) for claim in row["detail"].split(" | ")):
             continue
         if _related_only(row):
@@ -698,6 +732,16 @@ def _join_yixiezi(
         gone, keep = group[min(leaf, key=ord)], group[min(target, key=ord)]
         if gone is keep:
             continue  # two groups tied to each other only, joined from the other side already
+        barred = {
+            (a, b) for (a, b), ruling in rulings.items()
+            if not ruling.one and (
+                (a in gone.members and b in keep.members) or (b in gone.members and a in keep.members)
+            )
+        }
+        if barred:
+            settled.update(barred)
+            refuse("ruled two characters", edges[0])
+            continue
         if any(different.get(char, set()) & keep.members for char in gone.members):
             refuse("a pair the relations keep apart, through the family", edges[0])
             continue
@@ -707,6 +751,19 @@ def _join_yixiezi(
         # Every pair the join makes, of what either has taken in so far too: 忦 and 𢗊 are each a variant of 恝.
         if headwords.two_groups(gone.members, keep.members) and not ruled_one(edges):
             refuse("two headwords of both dictionaries with no reading in common", edges[0])
+            continue
+        if (all(_weak_edge(edge) for edge in edges)
+                and any(headwords.entries_apart((edge.a,), (edge.b,)) and not headwords.one_entry((edge.a,), (edge.b,))
+                        for edge in edges)
+                and not ruled_one(edges)):
+            refuse("two Shuowen headwords on weak variant evidence alone", edges[0])
+            continue
+        if (all(_weak_edge(edge) for edge in edges)
+                and any(headwords.compared((edge.a,), (edge.b,)).get(GUANGYUN) is False
+                        and not headwords.one_entry((edge.a,), (edge.b,))
+                        for edge in edges)
+                and not ruled_one(edges)):
+            refuse("two Guangyun headwords with no reading in common on weak variant evidence alone", edges[0])
             continue
         # The pairs this join makes; its edges speak only for the leaf and its target as they were.
         if any(not (x in leaf and y in target)

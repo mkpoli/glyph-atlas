@@ -71,6 +71,32 @@ export function chosenCrops(tiles, runs, selected) {
   return [...seen.values()]
 }
 
+// "Not a character" marks each selected crop as no character at all (blank paper, a mark, noise), as a line
+// correction too, so the crops that changed since they were shown are reported and the rest are saved.
+
+/**
+ * What "Not a character" does with the tiles `items`: the crops to send, and the rest as `{ id, reason }`:
+ * `checked` (a person already confirmed it as a character) or `unavailable` (a corpus glyph whose image
+ * this site may not show).
+ */
+export function blankPlan(items) {
+  const crops = [], report = []
+  for (const item of items) {
+    if (item.origin === 'corpus' && !(item.proxyable && item.image)) report.push({ id: item.id, reason: 'unavailable' })
+    else if (item.state === 'checked') report.push({ id: item.id, reason: 'checked' })
+    else crops.push(item)
+  }
+  return { crops, report }
+}
+
+/** `crops` cut into batches that mark them as no character, with submission ids as `correctionBatches` gives them. */
+export const blankBatches = (crops, size) => correctionBatches('\u0002blank', crops, size)
+
+/** The correction a "Not a character" batch sends: each crop at its revision and pixels, as no character. */
+export function blankBody(batch) {
+  return { id: batch.id, line: true, crops: batch.crops.map(item => ({ id: item.id, revision: item.revision, issue: 'blank', ...cropPixels(item) })) }
+}
+
 /** `crops` cut into confirmation batches of `size`, with submission ids as `correctionBatches` gives them. */
 export const confirmationBatches = (crops, size) => correctionBatches('\u0001confirm', crops, size)
 
@@ -113,6 +139,45 @@ export function reportByReason(report) {
   return REASONS.map(reason => [reason, report.filter(entry => entry.reason === reason).map(entry => entry.id)]).filter(([, ids]) => ids.length)
 }
 
+/**
+ * Reconcile form claims (`marked` from `markForms`) with the confirmation pass that follows them:
+ * crops that were confirmed, already checked, unassigned (no single character to confirm), or whose
+ * confirmation is queued while writes are paused keep their form claim (`kept`); crops the
+ * confirmation planned to send but skipped or failed to reach are returned in `lost` so their form
+ * claims can be rolled back, with any server-reported issues in `report` and `stale`.
+ */
+export function describedOutcome(marked, plan, outcome, confirmKept = []) {
+  const planned = new Set(plan.crops.map(crop => crop.id))
+  const paused = new Set(confirmKept.flatMap(batch => batch.crops).map(crop => crop.id))
+  const byReport = new Map(outcome.report.map(entry => [entry.id, entry]))
+  const kept = [], lost = [], confirmed = new Map(), alreadyChecked = new Set(), report = [], stale = []
+  for (const entry of marked) {
+    const id = entry.crop.id
+    if (!planned.has(id)) { kept.push(entry); continue }
+    const saved = outcome.saved.get(id)
+    if (saved) {
+      kept.push(entry)
+      confirmed.set(id, saved)
+      const flagged = byReport.get(id)
+      if (flagged?.reason === 'flagged') report.push(flagged)
+      continue
+    }
+    const reported = byReport.get(id)
+    if (reported?.reason === 'checked') {
+      kept.push(entry)
+      alreadyChecked.add(id)
+      continue
+    }
+    if (paused.has(id)) { kept.push(entry); continue }
+    lost.push(entry)
+    if (reported) {
+      report.push(reported)
+      stale.push(id)
+    }
+  }
+  return { kept, lost, confirmed, alreadyChecked, report, stale }
+}
+
 const forget = batch => { if (submissions.get(batch.key) === batch.id) submissions.delete(batch.key) }
 
 /**
@@ -139,7 +204,9 @@ export async function sendBatches(batches, send) {
  * them again.
  */
 export function restoredCrops(before, answered) {
-  const revisions = new Map(answered.flatMap(({ result }) => result?.results ?? []).map(r => [r.target_id, r.revision]))
+  const revisions = new Map(answered.flatMap(({ result }) => result?.results ?? [])
+    .filter(r => r.revision != null)
+    .map(r => [r.target_id, r.revision]))
   const restored = {}
   for (const [id, item] of Object.entries(before)) {
     if (!revisions.has(id)) return null

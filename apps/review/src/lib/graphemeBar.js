@@ -26,14 +26,14 @@ export function graphemeChips(found, figures, focal = []) {
   const ordered = sealsLast([...first.map(char => found.members.find(member => member.char === char)), ...found.members.filter(member => !first.includes(member.char))])
   const sorted = new Map(ordered.map(member => [member.char, sortForms(member.char, figures.get(member.char) ?? [], member.shapes)]))
   const twins = new Set([...sorted.values()].flatMap(forms => forms.alike.chars).filter(char => !first.includes(char)))
-  const figure = (member, { char, mj }) => ({ char, code_point: pointOf(char), script: '', mj, base: member.char, of: member.char })
+  const figure = (member, { char, mj, ids }) => ({ char, code_point: pointOf(char), script: '', mj, ...(ids ? { ids } : {}), base: member.char, of: member.char })
   const shape = (member, { text, regions, base }) => ({ char: text, code_point: null, script: '', encoded: false, regions, lang: langOf(regions), base, of: base })
   const entry = member => ({ char: member.char, code_point: member.code_point, script: member.script ?? '', base: member.char, of: member.char })
   const alike = ordered.flatMap(member => {
     const apart = sorted.get(member.char).alike
     return [...apart.figures.map(each => figure(member, each)), ...apart.shapes.map(each => shape(member, each)), ...twins.has(member.char) ? [entry(member)] : []]
   })
-  const apart = new Set(alike.map(form => form.char))
+  const apart = new Set([...alike.map(form => form.char), ...ordered.flatMap(member => sorted.get(member.char).alike.described ?? [])])
   const ofFocal = row => row.via.some(char => first.includes(char))
   const outside = row => ({ char: row.char, code_point: row.code_point, script: '', base: null, of: null })
   const carried = form => ({ char: form.char, code_point: null, script: 'han', lang: '', base: isFigure(form.char) && own.has([...form.char][0]) ? [...form.char][0] : null, of: null })
@@ -41,12 +41,12 @@ export function graphemeChips(found, figures, focal = []) {
   const chips = [
     ...ordered.filter(member => !twins.has(member.char)).flatMap(member => [entry(member),
       ...sorted.get(member.char).figures.map(each => figure(member, each)), ...sorted.get(member.char).shapes.map(each => shape(member, each))]),
-    ...[...found.variants.filter(ofFocal), ...found.variants.filter(row => !ofFocal(row))].map(outside),
+    ...[...found.variants.filter(ofFocal), ...found.variants.filter(row => !ofFocal(row))].filter(row => !apart.has(row.char)).map(outside),
     ...found.forms.filter(form => !apart.has(form.char)).map(carried),
   ].filter(chip => !seen.has(chip.char) && seen.add(chip.char))
   const bases = new Map([...alike, ...chips].map(chip => [chip.char, chip.base]))
-  const picked = rows => rows.filter(row => ofFocal(row) && !seen.has(row.char))
-  return { of: found.head, chips, alike, family, bases, focal: first,
+  const picked = rows => rows.filter(row => ofFocal(row) && !seen.has(row.char) && !apart.has(row.char))
+  return { of: found.head, chips, alike, family, bases, focal: first, apart: [...apart],
     shaped: ordered.filter(member => chips.some(chip => chip.regions && chip.of === member.char)).map(member => member.char),
     related: picked(found.related).map(outside),
     derived: picked(found.derived).map(row => ({ ...outside(row), encoded: row.encoded, routes: [row.route.map(([was, became]) => ({ was, became }))] })) }

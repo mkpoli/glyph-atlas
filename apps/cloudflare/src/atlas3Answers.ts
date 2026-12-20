@@ -140,11 +140,11 @@ type Delta = { kind: number; char: number; filed: number; book: number; producti
 // another has read takes its copy, and D1 reads every row above the generation once per location.
 // A key is read before its deltas, so a copy is never older than the stamps that name it, and a
 // reviewer's own save, which moves the stamps, is read afresh.
-/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
- *  that can write `tally` (`gen:import:event:decision`), dropping `submission`, `undos`, and `ledger`. */
+/** Narrow an 8-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision:damage`) to the stamps
+ *  that can write `tally` (`gen:import:event:decision`), dropping `submission`, `undos`, `ledger` and `damage`. */
 export function deltasVersion(stamps: string): string {
   const parts = stamps.split(':');
-  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : stamps;
+  return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[6]}` : stamps;
 }
 const DELTAS_EDGE_SECONDS = 300;
 let deltasHeld: { key: string; value: Delta[] } | null = null;
@@ -235,7 +235,8 @@ function baseFiled(body: Json): { cells: FiledCell[]; missing: number[] } {
  *  deltas and the characters the answer does not name are counted. */
 export type SharedCountsInput = { pointer: Pointer; deltas: Promise<Delta[]> };
 
-export async function collectedCounts(env: Env, stamps: string, timing?: Timing, shared?: SharedCountsInput): Promise<{ pub: string; through_gen: number; cells: Facet[]; chars: Map<number, CharInfo>; meta: FacetMeta }> {
+// `published` counts the cells of the publication itself, which come first; the reviews since follow as signed cells.
+export async function collectedCounts(env: Env, stamps: string, timing?: Timing, shared?: SharedCountsInput): Promise<{ pub: string; through_gen: number; cells: Facet[]; published: number; chars: Map<number, CharInfo>; meta: FacetMeta }> {
   const timed = <T>(name: string, work: Promise<T>) => timing ? timing.beside(name, work) : work;
   const { pub, through_gen } = shared?.pointer ?? await timed('pointer', currentPointer(env));
   const [body, deltas, names] = await Promise.all([timed('facets-answer', answer(env, pub, 'facets.json.gz')),
@@ -244,7 +245,7 @@ export async function collectedCounts(env: Env, stamps: string, timing?: Timing,
   const { cells: baseCells, missing, meta: baseMeta } = baseFacets(body);
   const collected = deltas.filter(d => d.kind === 0);
   const chars = await timed('chars', charsFor(env, body.chars, missing, collected.map(d => d.char)));
-  if (!collected.length) return { pub, through_gen, cells: baseCells, chars, meta: baseMeta };
+  if (!collected.length) return { pub, through_gen, cells: baseCells, published: baseCells.length, chars, meta: baseMeta };
   const categories = new Map([...names].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
   const cells = baseCells.slice();
   let extraProds: Set<number> | null = null, extraStates: Set<number> | null = null, extraCats: Set<number> | null = null;
@@ -263,7 +264,7 @@ export async function collectedCounts(env: Env, stamps: string, timing?: Timing,
     ? { productions: extraProds ?? baseMeta.productions, states: extraStates ?? baseMeta.states,
       categories: extraCats ?? baseMeta.categories, priorities: baseMeta.priorities, hasStyles }
     : baseMeta;
-  return { pub, through_gen, cells, chars, meta };
+  return { pub, through_gen, cells, published: baseCells.length, chars, meta };
 }
 
 /** A corpus glyph count: character, production (-1 unknown), state code, withheld flag and style group. */

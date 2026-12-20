@@ -19,7 +19,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -34,6 +33,7 @@ from PIL import Image
 
 from .. import rights, style, tables
 from ..registry import SOURCES
+from ..representation import compose
 from ..schema import (
     Classification,
     Document,
@@ -211,7 +211,7 @@ def _encoded_unicode(entry: dict[str, Any]) -> str | None:
 def _clean_ids(raw_ids: Any) -> str | None:
     if not isinstance(raw_ids, str):
         return None
-    cleaned = unicodedata.normalize("NFC", raw_ids).strip()
+    cleaned = compose(raw_ids).strip()
     return cleaned or None
 
 

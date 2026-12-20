@@ -1,0 +1,6 @@
+[Unit]
+Description=Warn the Matrix inbox when the chat server's disk is running out
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/chat-disk-alert

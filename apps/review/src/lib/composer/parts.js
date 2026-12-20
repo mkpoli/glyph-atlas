@@ -6,7 +6,8 @@
 // as the editor's placeholder in the box the part takes. The table is read the first time a form holds such
 // a part.
 import { normaliseParts } from '../../../../cloudflare/src/customParts.ts'
-import { EMPTY, arity, units } from '../ids.js'
+import { EMPTY, arity, usesTianForms } from '../ids.js'
+import { tokens } from '../decompose.js'
 
 const PART = /&X-[0-9]{5};/g
 let table = null
@@ -14,13 +15,14 @@ let table = null
 /** `text` with every piece of it that is exactly a character's description written as that character, the
  *  largest first; a text that is no one description is left as it is. */
 function asCharacters(text, characters) {
-  const all = units(text)
+  const all = tokens(text)
   let at = 0
   const read = () => {
     const start = at, unit = all[at++]
     if (unit === undefined) throw new RangeError(text)
     const parts = Array.from({ length: arity(unit) }, () => read())
-    return characters[all.slice(start, at).join('')] ?? unit + parts.join('')
+    const original = all.slice(start, at).join('')
+    return usesTianForms(original) ? unit + parts.join('') : characters[original] ?? unit + parts.join('')
   }
   try {
     const out = read()

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Glyph Atlas continuous similarity sync every 6 hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:20
+RandomizedDelaySec=120
+Persistent=true
+Unit=glyph-atlas-similar.service
+
+[Install]
+WantedBy=timers.target
