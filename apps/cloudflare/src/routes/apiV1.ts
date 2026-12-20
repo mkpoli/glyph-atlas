@@ -10,7 +10,7 @@ import { cropSource, idPath } from '../citation';
 import { slugFromCodePoint } from '../urlSlug';
 import { API_V1_CORS } from '../open';
 import { addressKey } from '../reverse';
-import { characterCard, type CharacterTools } from './character';
+import { characterCard, finerFormCropsOf, type CharacterTools } from './character';
 
 type Json = Record<string, any>;
 type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -170,11 +170,13 @@ async function selectCharacterSamples(
 ): Promise<{ collectionCount: number; corpusCount: number; items: Json[] }> {
   if (charId === null) return { collectionCount: 0, corpusCount: 0, items: [] };
 
-  const [counts, lookup] = await Promise.all([
+  const [counts, lookup, finer] = await Promise.all([
     characterCounts(env, [charId]),
     codeNames(env).then(styleLookup),
+    finerFormCropsOf(env, charId, expectedChar),
   ]);
   const cells = counts.get(charId) ?? [];
+  const excluded = new Set(finer.map(row => row.id));
 
   let collectionCount = 0;
   let eligibleTotal = 0;
@@ -192,6 +194,18 @@ async function selectCharacterSamples(
       corpusCount += cell.n;
     }
   }
+  for (const row of finer) {
+    if (row.kind === 0) {
+      collectionCount = Math.max(0, collectionCount - 1);
+      if (row.quiz !== 0) {
+        eligibleTotal = Math.max(0, eligibleTotal - 1);
+        const fine = lookup.nameOf(row.style);
+        eligibleByStyle.set(fine, Math.max(0, (eligibleByStyle.get(fine) ?? 0) - 1));
+      }
+    } else if (row.kind === 1) {
+      corpusCount = Math.max(0, corpusCount - 1);
+    }
+  }
 
   const pickedIds: number[] = [];
   const seen = new Set<number>();
@@ -200,7 +214,7 @@ async function selectCharacterSamples(
     for (const row of rows) {
       if (pickedIds.length >= SAMPLE_LIMIT || added >= limit) break;
       if (requireEligible && row.quiz === 0) continue;
-      if (seen.has(row.id)) continue;
+      if (excluded.has(row.id) || seen.has(row.id)) continue;
       seen.add(row.id);
       pickedIds.push(row.id);
       added++;

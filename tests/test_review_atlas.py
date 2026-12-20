@@ -2103,20 +2103,22 @@ def test_a_form_is_a_claim_that_leaves_the_character_and_the_review_alone(datase
     path = f"/atlas/characters/{quote(unit, safe='')}/form"
     detail = client.get(f"/atlas/characters/{quote(unit, safe='')}").json()
     assert detail["form"] is None, "a crop nobody has looked at is unsorted"
-    body = {"id": str(uuid4()), "client_id": "fixture-reviewer", "crop_version": detail["crop_version"], "form": "⿺辶𦊷"}
+    body = {"id": str(uuid4()), "client_id": "fixture-reviewer", "crop_version": detail["crop_version"], "form": "⿰木𡗗"}
     saved = client.post(path, json=body)
     assert saved.status_code == 200, saved.text
-    assert [(v["scheme"], v["text"]) for v in saved.json()["form"]["values"]] == [("ids", "⿺辶𦊷")]
+    assert [(v["scheme"], v["text"]) for v in saved.json()["form"]["values"]] == [("ids", "⿰木𡗗")]
     after = client.get(f"/atlas/characters/{quote(unit, safe='')}").json()
-    assert after["form"]["values"][0]["text"] == "⿺辶𦊷"
+    assert after["form"]["values"][0]["text"] == "⿰木𡗗"
     assert {key: after[key] for key in ("label", "revision", "state")} == \
         {key: detail[key] for key in ("label", "revision", "state")}
     listed = {item["id"]: item for item in client.get("/atlas", params={"limit": 96}).json()["items"]}
-    assert listed[unit]["form"]["values"][0]["text"] == "⿺辶𦊷"
-    # The character page's tiles read it from the occurrence listing.
+    assert listed[unit]["form"]["values"][0]["text"] == "⿰木𡗗"
+    # Character-scope occurrences exclude crops carrying a distinct finer form; grapheme scope includes them.
+    char_items = client.get("/layers/occurrences", params={"code_point": "U+3042"}).json()["items"]
+    assert all(item["id"] != unit for item in char_items)
     occurrence = next(item for item in client.get("/layers/occurrences",
-                      params={"code_point": "U+3042"}).json()["items"] if item["id"] == unit)
-    assert occurrence["form"]["values"][0]["text"] == "⿺辶𦊷"
+                      params={"code_point": "U+3042", "expand": "grapheme"}).json()["items"] if item["id"] == unit)
+    assert occurrence["form"]["values"][0]["text"] == "⿰木𡗗"
     # A rebuilt store gives the crop the same revision: no review event was written.
     store = Store(dataset)
     store.rebuild()
@@ -2129,7 +2131,7 @@ def test_a_form_is_a_claim_that_leaves_the_character_and_the_review_alone(datase
     # The crop's own character is a confirmation, and clearing retracts it: the crop is unsorted again.
     confirmed = client.post(path, json={**body, "id": str(uuid4()), "form": detail["label"]}).json()
     assert [v["text"] for v in confirmed["form"]["values"]] == [detail["label"]]
-    assert confirmed["replaced"] == "⿺辶𦊷", "the answer names the reviewer's own form it replaced"
+    assert confirmed["replaced"] == "⿰木𡗗", "the answer names the reviewer's own form it replaced"
     cleared = client.post(path, json={**body, "id": str(uuid4()), "form": None}).json()
     assert (cleared["form"], cleared["replaced"]) == (None, detail["label"])
     assert client.post(path, json={**body, "id": str(uuid4()), "form": None}).status_code == 409
