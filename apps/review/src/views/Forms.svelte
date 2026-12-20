@@ -11,6 +11,8 @@
   import OriginText from '../components/OriginText.svelte'
   import FormReview from '../components/FormReview.svelte'
   import GlyphContext from '../components/GlyphContext.svelte'
+  import StyleOptions from '../components/StyleOptions.svelte'
+  import { CROP_STYLES, styleCrops, unstyleCrops } from '../lib/cropStyle.js'
   import { fromAction } from 'svelte/attachments'
   import { showsContext, clearContext } from '../lib/glyphContext.svelte.js'
   import { useInspector, cropAddress } from '../lib/inspector.svelte.js'
@@ -31,6 +33,9 @@
   let active = $state(0), open = $state(null), glyphs = $state([]), total = $state(0), order = $state('typical')
   let chosen = $state(new Set()), anchor = null, busy = $state(false), error = $state(''), notice = $state('')
   let correcting = $state(false), correction = $state('')
+  // Explicit crop-style assignment for the opened cluster's selection (or all loaded members), saved
+  // through the canonical `/atlas/styles` writer in batches of 48 with revision-guarded undo.
+  let styleChoice = $state(null), styleDone = $state(null)
   // Clusters picked together with ctrl/cmd-click, shift-click or X; one form then names them all.
   let picked = $state(new Set()), pickAnchor = null, arrange = $state('shape')
   // A cluster divided by shape on request; groups are a way to select glyphs, not a stored result.
@@ -48,6 +53,59 @@
   const grouped = c => !isOpen(c) || 2 * c.majority_count > c.count - c.rejected
   const unnamed = c => c.form || c.issue ? 0 : c.count - c.assigned - c.rejected
   const cluster = $derived(current?.items[active] ?? null)
+  const styleTargets = $derived.by(() => {
+    if (!open) return []
+    const pool = splitK ? groups.flatMap(g => g.items) : glyphs
+    const byId = new Map(pool.map(g => [g.id, g]))
+    const list = chosen.size ? [...chosen].map(id => byId.get(id) ?? { id }) : pool
+    return list.map(g => ({
+      id: g.id,
+      ...(g.revision == null ? {} : { revision: g.revision }),
+      style: g.crop_style ?? null,
+      style_basis: g.crop_style_basis ?? null,
+      style_inherited: g.crop_style_inherited ?? null,
+    }))
+  })
+  function patchCropStyles(styled) {
+    if (!styled?.length) return
+    const updates = new Map(styled.map(({ after }) => [after.id, after]))
+    const patch = g => {
+      const next = updates.get(g.id)
+      return next ? { ...g, revision: next.revision, crop_style: next.style, crop_style_basis: next.style_basis, crop_style_inherited: next.style_inherited } : g
+    }
+    glyphs = glyphs.map(patch)
+    if (splitK) groups = groups.map(group => ({ ...group, items: group.items.map(patch) }))
+  }
+  async function applyStyle() {
+    if (busy || history.busy || !styleChoice || !styleTargets.length) return
+    const style = styleChoice
+    busy = true; error = ''
+    try {
+      const { styled, refused, kept } = await styleCrops(styleTargets, style)
+      patchCropStyles(styled)
+      styleDone = { style, styled, refused: refused.length, kept: kept.length }
+      styleChoice = null
+      if (refused.length) error = t('bulk.refused', { count: refused.length })
+    } catch (e) {
+      patchCropStyles(e.styled)
+      if (e.styled?.length) styleDone = { style, styled: e.styled, refused: e.refused?.length ?? 0, kept: e.kept?.length ?? 0 }
+      error = e.message
+    } finally { busy = false }
+  }
+  async function undoStyle() {
+    if (busy || history.busy || !styleDone?.styled?.length) return
+    busy = true; error = ''
+    try {
+      const back = await unstyleCrops(styleDone.styled)
+      patchCropStyles(back.styled)
+      styleDone = null
+      notice = t('forms.notice.undone')
+      setTimeout(() => notice = '', 2200)
+    } catch (e) {
+      patchCropStyles(e.styled)
+      error = e.message
+    } finally { busy = false }
+  }
   // The box asks the search Explore asks: a character, a variant of it, a reading (そうろう finds 候), a
   // code point or a description. The list keeps the families of the characters it answers, in its order.
   let found = $state(null), finding = $state(false), findFailed = $state(false), composingFind = false, findTimer, findRequest = 0, findAbort = null
@@ -220,7 +278,7 @@
       chosen = new Set([...chosen].filter(id => shown.has(id)))
     })
   })
-  function close() { clearContext(); membersRequest++; open = null; glyphs = []; loadingMembers = false; chosen = new Set(); anchor = null; splitK = 0; groups = [] }
+  function close() { clearContext(); membersRequest++; open = null; glyphs = []; loadingMembers = false; chosen = new Set(); anchor = null; splitK = 0; groups = []; styleChoice = null; styleDone = null }
   async function divide(k) {
     splitK = k; chosen = new Set(); anchor = null; groups = []; loadingSplit = Boolean(k)
     const cluster = open
@@ -440,6 +498,7 @@
       {#if glyph.image}<Glyph item={glyph} alt="" />{/if}
       {#if glyph.reported}<span class="member-flag" title={t('forms.reported', { reason: glyph.reported })}>{glyph.character ?? '⚠'}</span>
       {:else if glyph.basis === 'form_glyph'}<span class="member-form">{glyph.form ?? '×'}</span>{/if}
+      {#if CROP_STYLES.includes(glyph.crop_style)}<span class="member-style" class:own-style={glyph.crop_style_basis === 'unit'}>{t(`style.kind.${glyph.crop_style}`)}</span>{/if}
       {#if dated && tileDate(glyph)}<span class="member-year">{tileDate(glyph)}</span>{/if}
     </button>
     <a class="member-open" href={cropAddress(glyph.id)} aria-label={t('forms.member.open', { id: glyph.id })} title={t('forms.member.open', { id: glyph.id })} onclick={event => openCrop(glyph.id, event)}>↗</a>
@@ -596,6 +655,18 @@
               {/if}
             </div>
           </div>
+          {#if open}
+            <div class="palette-style" role="group" aria-label={t('style.label')}>
+              <span class="palette-style-label" aria-hidden="true">{t('style.label')}</span>
+              <StyleOptions styles={CROP_STYLES} pressed={styleChoice} disabled={busy || !styleTargets.length} onpress={value => styleChoice = styleChoice === value ? null : value} />
+              {#if styleChoice}<button class="primary" disabled={busy || !styleTargets.length} onclick={applyStyle}>{t('bulk.applyStyle', { style: t(`style.kind.${styleChoice}`) })} ({number(styleTargets.length)})</button>{/if}
+              {#if styleDone?.styled?.length}
+                <span class="palette-style-done" role="status">{t('bulk.styled', { count: styleDone.styled.length, style: t(`style.kind.${styleDone.style}`) })}</span>
+                <button type="button" class="palette-style-undo" disabled={busy} title={t('forms.undo.title')} onclick={undoStyle}><span aria-hidden="true">↶</span> {t('bulk.undo')}</button>
+                <button type="button" class="quiet-link" onclick={() => styleDone = null} aria-label={t('bulk.dismiss')}>×</button>
+              {/if}
+            </div>
+          {/if}
           {#if composing}
             <div class="palette-composer">
               {#key composerTarget}
@@ -779,6 +850,14 @@
   .member-flag{position:absolute;top:3px;right:5px;font-size:12px;color:var(--wrong)}
   .correct-char{display:flex;gap:4px}.correct-char input{width:64px;padding:6px 8px;font-size:14px}.correct-char button{font-size:11px;padding:6px 9px}
   .member-year{position:absolute;bottom:3px;left:5px;font-size:9px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none}
+  .member-style{position:absolute;top:3px;left:5px;font-size:9px;line-height:1.2;padding:1px 4px;border-radius:3px;background:var(--surface);color:var(--muted);border:1px solid var(--line);pointer-events:none}
+  .member-style.own-style{color:var(--accent);border-color:var(--accent-soft,var(--accent))}
+  .palette-style{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12px}
+  .palette-style-label{font-size:12px;color:var(--muted)}
+  .palette-style button:not(.style-option):not(.quiet-link){padding:6px 12px;font-size:12px;white-space:nowrap}
+  .palette-style-done{font-size:12px;color:var(--muted)}
+  .palette-style-undo{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-sunken);color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap}
+  .palette-style-undo:hover:not(:disabled){border-color:var(--accent-solid);color:var(--accent)}
   .member-form{position:absolute;top:3px;right:5px;font-size:14px;color:var(--accent);font-family:var(--char-font)}
   @media(max-width:900px){.forms-layout{grid-template-columns:1fr}.family-list{position:static;max-height:260px}.cluster-grid{grid-template-columns:1fr}}
   @media(max-width:700px){.forms{padding:16px 16px 40px}.form-choice{min-width:54px}.palette-other{flex-direction:row;margin-left:0;width:100%}}
