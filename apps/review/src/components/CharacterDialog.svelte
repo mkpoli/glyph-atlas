@@ -28,7 +28,8 @@
   import { labelParts } from '$worker/graphemeLabel.ts'
   import FavouriteButton from './FavouriteButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
-  import { cropPixels, request, suggestionsBoth } from '../lib/client.js'
+  import { cropPixels, mergeCrops, request, suggestionsBoth, undoMerge } from '../lib/client.js'
+  import { buildMergePayload, unionCropBoxes } from '../lib/cropMerge.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
   import { keepCurrentRecord } from '../lib/inspectQueue.js'
   import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
@@ -100,6 +101,9 @@
   const naming = $derived(issue === 'character' && writtenDirty && written !== charOf(data) && isSingle(written) ? written : null)
   let byForm = false
   let editingBox = $state(false), box = $state(null)
+  let merging = $state(false), mergeSelected = $state([]), mergeCharacter = $state(''), lastMerge = $state(null)
+  const mergeSelectedIds = $derived(mergeSelected.map(entry => entry.id))
+  const mergeable = $derived(Boolean(data && fresh && !unavailable && redrawable(data) && (data.context_crops?.previous?.length || data.context_crops?.next?.length)))
   // The other crops of the run the reader is reading this one in, on the page.
   let runBoxes = $state.raw([])
   let suggestions = $state(null), suggesting = $state(false), loaded = $state(false), imageFailed = $state(false)
@@ -139,6 +143,7 @@
     data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded)
     if (!samePreloaded) { asked = false; suggestionsAsked = false }
     error = ''; form = null; base = null; style = null; issues = []; correction = null; noneSelected = false; box = null; editingBox = false
+    merging = false; mergeSelected = []; mergeCharacter = ''; lastMerge = null
     written = ''; writtenDirty = false; kept = null
     if (!samePreloaded) { contextSuggestions = null; contextSuggesting = false }
     // The server-rendered record's image is already mounted; its load may have come before this effect,
@@ -506,6 +511,96 @@
     if (!editingBox || busy) return
     box = fromEdit(data, source, mode)
   }
+  function toggleMerge() {
+    if (busy || !data) return
+    if (merging) { cancelMerge(); return }
+    merging = true
+    mergeSelected = []
+    mergeCharacter = charOf(data)
+    lastMerge = null
+  }
+  function cancelMerge() {
+    merging = false
+    mergeSelected = []
+    mergeCharacter = ''
+    box = null
+    editingBox = false
+    tick().then(() => contextView?.reset())
+  }
+  async function toggleMergeEntry(entry) {
+    if (busy || !data || !entry?.id) return
+    const exists = mergeSelected.some(item => item.id === entry.id)
+    mergeSelected = exists ? mergeSelected.filter(item => item.id !== entry.id) : [...mergeSelected, entry]
+    if (!mergeSelected.length) {
+      box = null
+      editingBox = false
+      tick().then(() => contextView?.reset())
+      return
+    }
+    const union = unionCropBoxes([data.box, ...mergeSelected.map(item => item.box)])
+    if (union) {
+      box = union
+      if (!editingBox) await beginCrop()
+    }
+  }
+  async function confirmMerge() {
+    if (busy || !data || !mergeSelected.length) return
+    busy = true
+    error = ''
+    const mergeId = crypto.randomUUID()
+    const payload = buildMergePayload({
+      id: mergeId,
+      target: data,
+      sources: mergeSelected,
+      box: drawn,
+      character: mergeCharacter,
+    })
+    try {
+      const result = await mergeCrops(payload)
+      for (const absorbedId of result.merged ?? []) forgetCrop(absorbedId)
+      forgetCrop(data.id)
+      merging = false
+      mergeSelected = []
+      mergeCharacter = ''
+      box = null
+      editingBox = false
+      if (result.crop) {
+        data = result.crop
+        fresh = true
+      }
+      lastMerge = { id: result.id ?? mergeId, merged: result.merged ?? payload.sources }
+      changed?.(data.id, data)
+      reviewed?.(data.id, data)
+      tick().then(() => contextView?.reset())
+    } catch (e) {
+      error = e.message
+    } finally {
+      busy = false
+    }
+  }
+  async function undoLastMerge() {
+    if (busy || !lastMerge?.id || !data) return
+    busy = true
+    error = ''
+    const targetMerge = lastMerge
+    try {
+      const res = await undoMerge(targetMerge.id)
+      const refused = res?.results?.find(item => item?.refused)
+      if (refused) {
+        error = refused.refused
+        return
+      }
+      for (const restoredId of targetMerge.merged ?? []) forgetCrop(restoredId)
+      forgetCrop(data.id)
+      lastMerge = null
+      await load(data.id)
+      changed?.(data.id, data)
+    } catch (e) {
+      error = e.message
+    } finally {
+      busy = false
+    }
+  }
 </script>
 
 <svelte:window onkeydown={inspectorKey} />
@@ -514,6 +609,7 @@
     <header class="inspector-header">{#if data}<CopyId id={data.id}>{#if fresh}<Cite entry={cropEntry(data)} />{/if}</CopyId>{/if}<div class="inspector-navigation"><ShortcutsHelp bind:this={shortcutsHelp} />{#if data}<FavouriteButton bind:this={favouriteButton} id={data.id} shortcut />{/if}<span>{position}</span><button type="button" class="icon-button previous-character" aria-label={t('common.previousCharacter')} aria-keyshortcuts="ArrowLeft" title={`${t('common.previousCharacter')} (←)`} disabled={busy || !previous} onclick={() => previous?.()}>←</button><button type="button" class="icon-button next-character" aria-label={t('common.nextCharacter')} aria-keyshortcuts="ArrowRight" title={`${t('common.nextCharacter')} (→)`} disabled={busy || !next} onclick={() => next?.()}>→</button><button type="button" class="icon-button close-inspector" aria-label={t('common.closeReviewer')} aria-keyshortcuts="Escape" title={`${t('common.closeReviewer')} (Esc)`} onclick={close}>×</button></div></header>
     <!-- What the page has to say before the crop: a replacement, a cited earlier cut, a failed load. -->
     <div class="inspector-notices">{#if replaced}<p class="replaced-note" role="status">{t('character.replaced')}</p>{/if}
+      {#if lastMerge}<p class="merge-notice" role="status" aria-live="polite"><span>{t('character.merge.done', { count: lastMerge.merged.length + 1 })}</span><button type="button" class="merge-undo" disabled={busy} onclick={undoLastMerge}>{t('bulk.undo')}</button></p>{/if}
       {#if cited && !cited.current && cited.id === data?.id}<CitedCut {cited} />{/if}
       {#if error}<div class="error-message" role="alert">{error}<button disabled={busy} onclick={reload}>{t('character.reload')}</button></div>{/if}</div>
     {#if data}
@@ -526,7 +622,12 @@
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
-        <CropNeighbors item={data} cropBox={drawn} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
+        <CropNeighbors item={data} cropBox={drawn} disabled={busy} {mergeable} {merging}
+          selectedIds={mergeSelectedIds} {mergeCharacter}
+          onvisit={targetId => inspector.visit(targetId)}
+          ontogglemerge={toggleMerge} ontoggleselect={toggleMergeEntry}
+          oncharacter={value => mergeCharacter = value}
+          onconfirmmerge={confirmMerge} oncancelmerge={cancelMerge} />
         <div class="credit-beside"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
@@ -581,6 +682,9 @@
   .corpus-source-label{font-size:12px;color:var(--muted);margin:4px 0 0}.corpus-source-label b{font-size:17px;color:var(--ink);margin-left:6px}
   .crop-keys{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0 0;font-size:10px;color:var(--muted)}
   .crop-keys button{font-size:10px;padding:4px 8px}
+  .merge-notice{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 8px;padding:8px 12px;border:1px solid var(--accent);border-radius:7px;background:var(--accent-light);color:var(--ink);font-size:13px}
+  .merge-undo{min-block-size:26px;padding:3px 10px;border:1px solid var(--accent);border-radius:5px;background:var(--surface);color:var(--accent);font-size:12px;font-weight:600;cursor:pointer}
+  .merge-undo:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .save-tail{display:inline-flex;align-items:center;gap:8px}
   .save-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1;padding:3px 6px;border-radius:4px;border:1px solid currentColor;opacity:.75}
   @media(hover:none) and (pointer:coarse){.save-key{display:none}}

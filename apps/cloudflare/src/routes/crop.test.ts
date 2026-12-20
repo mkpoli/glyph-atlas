@@ -170,9 +170,9 @@ describe('a crop\'s record', () => {
       reading: null, structure: null,
       word: { status: 'single', values: [{ word: 'ja/いち', reading: 'いち', class: 'noun', form: null }], methods: ['ruby'], supporting: ['w1'], by: ['x'] },
       context_crops: { previous: [], next: [
-        { id: publicId(ids.b), label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30] },
-        { id: publicId(ids.c), label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30] },
-        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30],
+        { id: publicId(ids.b), revision: 2, label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30], box: { x: 40, y: 10, w: 20, h: 30 } },
+        { id: publicId(ids.c), revision: 1, label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30], box: { x: 70, y: 10, w: 20, h: 30 } },
+        { id: publicId(ids.d), revision: 2, label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30],
           box: { x: 101, y: 11, w: 22, h: 33 }, box_pending: true, context_image: '/atlas/media/ctx.webp', context_box: { x: 0, y: 0, w: 400, h: 400 } },
       ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
@@ -1249,7 +1249,7 @@ describe('the crop routes\' queries', () => {
         (${g0},1,2,1,2,NULL,0,0,1,10,0,0),(${g1},1,2,2,2,NULL,0,0,1,11,0,0),(${g2},1,2,5,2,NULL,0,0,1,12,0,0);`);
     const body = await (await get(`/atlas/characters/${publicId(g1)}`)).json() as any;
     expect(body.context_crops).toEqual({
-      previous: [{ id: publicId(g0), label: '一', image: '/atlas/media/c0.webp', tone: '#d0c4b0', image_size: [24, 28] }],
+      previous: [{ id: publicId(g0), revision: 0, label: '一', image: '/atlas/media/c0.webp', tone: '#d0c4b0', image_size: [24, 28], box: { x: 1, y: 2, w: 3, h: 4 } }],
       next: [],
     });
   });

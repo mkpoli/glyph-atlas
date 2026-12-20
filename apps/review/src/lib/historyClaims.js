@@ -144,6 +144,11 @@ export function describeCropChange(item, hasIssueTitle, t) {
   if (item.type === 'action') return actionLabel(item.kind, t) ?? item.kind
   if (item.type === 'claim') return predicateLabel(item.kind, t) ?? item.kind
   const parts = []
+  if (Array.isArray(item.merged_from) && item.merged_from.length) {
+    parts.push(t('crop.changes.merged', { ids: item.merged_from.join(', ') }))
+    if (item.label) parts.push(decodeGraphemeKey(item.label))
+    return parts.join(' · ')
+  }
   if (item.state) parts.push(CROP_STATE_KEYS[item.state] ? t(CROP_STATE_KEYS[item.state]) : item.state)
   if (item.label) parts.push(decodeGraphemeKey(item.label))
   if (item.style) parts.push(STYLE_KINDS.has(item.style) ? t(`style.kind.${item.style}`) : item.style)
