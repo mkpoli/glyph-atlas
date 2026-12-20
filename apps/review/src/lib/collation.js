@@ -37,6 +37,18 @@ export function inFilter(filter, item, answer, addedPairs = null) {
   }
 }
 
+/** How many pairs belong to each filter tab, given the reader's answers and site-wide `added` pairs. */
+export function filterCounts(items, answers, addedPairs = null) {
+  const counts = Object.fromEntries(FILTERS.map(f => [f, 0]))
+  for (const item of items) {
+    const answer = answers?.[item.id]
+    for (const f of FILTERS) {
+      if (inFilter(f, item, answer, addedPairs)) counts[f] += 1
+    }
+  }
+  return counts
+}
+
 /** What a key does: a label's id, `skip`, `style`, `wrong-c`, `wrong-z`, `undo`, `prev`, `next`, or null. */
 export function keyAction(key) {
   const k = key.length === 1 ? key.toLowerCase() : key
