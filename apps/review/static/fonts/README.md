@@ -66,7 +66,9 @@ Sealie draws the small seal characters. Its files are served from R2 beside the 
 
 - Families: `Glyph Atlas Drawn Forms` (sans) and `Glyph Atlas Drawn Forms Serif`, built by
   `scripts/build_drawn_forms.py` from the drawings in `data/vocab/drawn-forms/`, which are this
-  project's own: mkpoli drew them, and `scripts/trace_form.py` traced the pictures.
+  project's own editorial normalizations of attested forms. Where a form was traced from a picture,
+  the picture is kept as `<code point>.source.png` and `scripts/trace_form.py` traces it; other forms
+  are normalized outlines approved by mkpoli.
 - Coverage: the private-use code points of `data/vocab/drawn-forms.yaml`, from U+F0000, and nothing
   else. Each file is named by its content hash, and `src/drawn-forms.css` gives its `unicode-range`.
 

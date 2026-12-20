@@ -359,6 +359,9 @@ export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSou
     ]);
   }
   if (!holder) holder = knownHolderForHost(manifestUrl) ?? (fallbackSourceUrl ? knownHolderForHost(fallbackSourceUrl) : null);
+  if (holder && /^national archives of japan$/i.test(holder.trim())) {
+    holder = '国立公文書館（内閣文庫）';
+  }
   if (holder) holder = holder.slice(0, 200);
 
   const rightsRaw = doc.rights ?? doc.license;
@@ -451,6 +454,26 @@ async function readBoundedText(response: Response): Promise<string> {
   return new TextDecoder().decode(merged);
 }
 
+/** Extract child leaf volume PIDs from an NDL Digital Collections `/api/item/kn/branch` JSON payload. */
+export function extractNdlBranchVolumeIds(raw: unknown): string[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const hits = (raw as { searchHits?: unknown }).searchHits;
+  if (!Array.isArray(hits)) return [];
+  const seen = new Set<string>();
+  for (const hit of hits) {
+    if (!hit || typeof hit !== 'object') continue;
+    const content = (hit as { content?: unknown }).content;
+    if (!content || typeof content !== 'object') continue;
+    const rec = content as { itemId?: unknown; pid?: unknown; type?: unknown };
+    if (rec.type === 'branch') continue;
+    const rawId = typeof rec.itemId === 'string' && /^\d+$/.test(rec.itemId)
+      ? rec.itemId
+      : (typeof rec.pid === 'string' ? (rec.pid.match(/pid\/(\d+)$/)?.[1] ?? '') : '');
+    if (rawId) seen.add(rawId);
+  }
+  return [...seen];
+}
+
 /** Fetch, resolve, and validate an IIIF manifest from a direct URL or institution landing page. */
 export async function fetchIiifManifest(
   inputUrl: string,
@@ -481,7 +504,55 @@ export async function fetchIiifManifest(
     return { response, text };
   };
 
-  let { response, text } = await fetchOnce(manifestUrl);
+  let response: Response;
+  let text: string;
+  try {
+    ({ response, text } = await fetchOnce(manifestUrl));
+  } catch (error) {
+    // NDL multi-volume parent records ("全号まとめ", type=branch) return 404 on /api/iiif/<pid>/manifest.json;
+    // resolve their child volume PIDs via /api/item/kn/branch and combine into one multi-volume entry.
+    const ndlMatch = manifestUrl.match(/^https:\/\/dl\.ndl\.go\.jp\/api\/iiif\/(\d+)\/manifest\.json$/i);
+    if (ndlMatch && error instanceof IiifError && /HTTP 404\b/.test(error.message)) {
+      const parentPid = ndlMatch[1];
+      const parentSourceUrl = sourceUrl ?? `https://dl.ndl.go.jp/pid/${parentPid}`;
+      const branchUrl = `https://dl.ndl.go.jp/api/item/kn/branch?pid=info:ndljp/pid/${parentPid}&pageNum=0&size=100`;
+      const branchResp = await fetchOnce(branchUrl);
+      let branchJson: unknown;
+      try {
+        branchJson = JSON.parse(branchResp.text);
+      } catch {
+        throw error;
+      }
+      const volumeIds = extractNdlBranchVolumeIds(branchJson).slice(0, 30);
+      if (volumeIds.length === 0) throw error;
+      const volumes = await Promise.all(
+        volumeIds.map(async (volId) => {
+          const volManifestUrl = `https://dl.ndl.go.jp/api/iiif/${volId}/manifest.json`;
+          const volResp = await fetchOnce(volManifestUrl);
+          let volParsed: unknown;
+          try {
+            volParsed = JSON.parse(volResp.text);
+          } catch {
+            throw new IiifError(422, `NDL volume manifest ${volId} did not return valid JSON.`);
+          }
+          return parseIiifManifest(volParsed, volResp.response.url || volManifestUrl, parentSourceUrl);
+        }),
+      );
+      const first = volumes[0];
+      const totalPages = volumes.reduce((sum, v) => sum + v.page_count, 0);
+      const cleanTitle = volumes.length > 1
+        ? (first.title.replace(/\.\s*\[\d+\]\s*$/, '').trim() || first.title)
+        : first.title;
+      return {
+        ...first,
+        title: cleanTitle,
+        source_url: parentSourceUrl,
+        page_count: totalPages,
+        ...(volumes.length > 1 ? { volume_manifests: volumes.map(v => v.manifest_url) } : {}),
+      };
+    }
+    throw error;
+  }
   let activeManifestUrl = response.url || manifestUrl;
   let activeSourceUrl = sourceUrl;
 

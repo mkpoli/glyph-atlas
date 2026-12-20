@@ -1,8 +1,11 @@
+import { DAMAGE_COLUMNS, DAMAGE_JOIN, damageFields, type DamageRow } from './cropDamage';
+import { fieldStatusFromLocked } from './fieldLocks';
 // A crop's record on glyph-atlas-v3, as the inspector reads it: the bundle entry (a collected crop) or the
 // published record its entry points to (a corpus glyph), under the crop's row and what reviews and form
 // decisions have set since. The publisher leaves out of a bundle entry the fields a row, a review or a form
 // decision holds and those the Worker computes (scripts/atlas3/build.py `ROW_FIELDS`); this puts them back.
 import { bundle, publicId, pageOf, slotOf, type Entry } from './atlas3';
+import { corpusPageByKey } from './corpusPages';
 import { readRecords, recordKey } from './records';
 import { formed, type UnitForm } from './forms';
 import { categoryOf, isGugyeol, isHan, isSeal } from './category';
@@ -19,6 +22,19 @@ export function redrawLimits(data: Json): { x: number; y: number; w: number; h: 
   if (data?.context === false || data?.proxyable === false || !c || !data?.crop_box || !data?.context_image) return null;
   if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
   return { x: Math.floor(c.x / s[0]), y: Math.floor(c.y / s[1]), w: Math.ceil((c.x + c.w) / s[0]) - Math.floor(c.x / s[0]), h: Math.ceil((c.y + c.h) / s[1]) - Math.floor(c.y / s[1]) };
+}
+
+/** Whether a crop record or bundle entry can be redrawn without reading its page bundle. */
+export function isCropEditable(data: Json): boolean {
+  if (redrawLimits(data)) return true;
+  const s = data?.source_scale ?? [1, 1];
+  return Boolean(
+    (data?.context_basis === 'page_photo' || data?.context_basis === 'derived_viewport')
+    && data?.context !== false
+    && data?.proxyable !== false
+    && data?.crop_box
+    && Array.isArray(s) && s[0] > 0 && s[1] > 0,
+  );
 }
 // A crop's evidence version: its id, its image checksum and its box in whole pixels; a box of anything
 // else has none. A crop is named by its public id.
@@ -43,11 +59,13 @@ export const recordState = (state: string | null) => state === null || MARK_STAT
 const STYLE_KEYS = new Set(['seal', 'clerical', 'regular', 'running', 'cursive', 'ming', 'gothic', 'mixed', 'unassessed']);
 const recordStyle = (style: string | null) => style !== null && STYLE_KEYS.has(style) ? style : 'unassessed';
 
-export type RecordRow = { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
+export type RecordRow = DamageRow & { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
   category: string | null; char: string | null; head: string | null; production: string | null; rev: number; page_key: string;
   document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null;
   reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
-  form_character: string | null; written_family: string | null; style: string | null; own_style: number | null; base_style: string | null };
+  form_character: string | null; written_family: string | null; style: string | null; own_style: number | null; base_style: string | null;
+  locked_fields?: string | null;
+  bbox_version?: string | null; grapheme_version?: string | null; form_version?: string | null; style_version?: string | null };
 // The event of a style a reviewer gave one crop (`style` set) or took back to its publication's (`style` null),
 // and its submission's target: no review, so the export, a rejection and the counts leave it out.
 export const STYLE_KIND = 9, STYLE_TARGET = '@style';
@@ -78,7 +96,7 @@ export const FORM_COLUMNS = `fc.key AS cluster_key,fg.crop IS NOT NULL AS form_r
   iif(fg.crop IS NULL,fc.written_family,fg.written_family) AS written_family`;
 export const FORM_JOINS = 'LEFT JOIN form_glyphs fg ON fg.crop=c.id LEFT JOIN form_clusters fc ON fc.id=coalesce(fg.cluster,c.cluster)';
 export type FormColumns = Pick<RecordRow, 'id' | 'cluster_key' | 'form_row' | 'glyph_set' | 'form' | 'form_issue' | 'form_character' | 'written_family'>;
-export const recordQuery = () => `SELECT c.id,c.kind,c.book,s.key AS state,c.revision,c.cut,k.key AS category,g.text AS char,
+export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.key AS state,c.revision,c.cut,k.key AS category,g.text AS char,
   h.text AS head,p.key AS production,pg.rev,pg.key AS page_key,b.key AS document,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue,
@@ -89,12 +107,18 @@ export const recordQuery = () => `SELECT c.id,c.kind,c.book,s.key AS state,c.rev
   c.revision-${MARKS('c')} AS settled,
   ${FORM_COLUMNS},st.key AS style,
   (SELECT e.style IS NOT NULL FROM events e WHERE e.crop=c.id AND e.kind=${STYLE_KIND} ORDER BY e.revision DESC LIMIT 1) AS own_style,
-  (SELECT b.key FROM codes b WHERE b.field='style' AND b.code=r.base_style) AS base_style
+  (SELECT b.key FROM codes b WHERE b.field='style' AND b.code=r.base_style) AS base_style,
+  (SELECT json_group_array(field) FROM crop_field_locks WHERE crop=c.id) AS locked_fields,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.bbox_run) AS bbox_version,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.grapheme_run) AS grapheme_version,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.form_run) AS form_version,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.style_run) AS style_version
   FROM crops c JOIN pages pg ON pg.id=c.id>>24 JOIN books b ON b.id=c.book
   LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN codes k ON k.field='category' AND k.code=c.category
   LEFT JOIN codes st ON st.field='style' AND st.code=c.style
   LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN graphemes h ON h.id=g.head LEFT JOIN productions p ON p.id=c.production
   LEFT JOIN reviews r ON r.crop=c.id ${FORM_JOINS}
+  ${DAMAGE_JOIN}
   WHERE c.id=?1 AND c.kind<2`;
 
 // A corpus glyph's forms tool row, in the shape `formed` reads: its `form_glyphs` row (its own glyph
@@ -152,8 +176,25 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   if (corpus) record = formed(record, formRow(row), { codePoints });
   Object.assign(record, { id: publicId(row.id), source_id: source, ...(corpus ? { origin: 'corpus' } : {}) });
   if (!corpus) Object.assign(record, { label: row.char ?? record.label, production: row.production ?? 'unknown', page_id: row.page_key });
-  Object.assign(record, { state: recordState(row.state), revision: row.settled });
-  Object.assign(record, styleFields(row));
+  const fieldStatus = fieldStatusFromLocked(row.locked_fields);
+  const state = recordState(row.state);
+  const provStatus = (name: 'bbox' | 'grapheme' | 'form' | 'style') => {
+    if (fieldStatus[name] === 'human_verified') return 'human_verified';
+    if (name === 'grapheme' && state === 'flagged') return 'human_flagged';
+    if (name === 'form' && row.form_issue) return 'human_flagged';
+    return 'machine_predicted';
+  };
+  Object.assign(record, { state, revision: row.settled });
+  Object.assign(record, styleFields(row), damageFields(row), {
+    damage_revision: row.damage_revision ?? 0,
+    field_status: fieldStatus,
+    field_provenance: {
+      bbox: { status: provStatus('bbox'), version: row.bbox_version ?? 'legacy' },
+      grapheme: { status: provStatus('grapheme'), version: row.grapheme_version ?? 'legacy' },
+      form: { status: provStatus('form'), version: row.form_version ?? 'legacy' },
+      style: { status: provStatus('style'), version: row.style_version ?? 'legacy' },
+    },
+  });
   // A review keeps the crop's category on its record, and the issue it stands flagged for.
   if (row.reviewed) record.category = row.category ?? categoryOf(record.label ?? '');
   if (row.reviewed || row.issue !== null) record.issue = record.state !== 'flagged' ? null : recordIssue(row.issue);
@@ -172,9 +213,11 @@ const CONTEXT_REACH = [3, 5] as const;
 const IIIF_CONTEXT_EDGE = 900;
 const IIIF_INFO_TTL = 86400;
 const IIIF_INFO_CAP = 256;
+const IIIF_INFO_FAIL_TTL = 30_000;
 const iiifInfoCache = new Map<string, Promise<{ width: number; height: number } | null>>();
+const iiifInfoFailed = new Map<string, number>();
 
-function isPublicHttpsService(raw: unknown): raw is string {
+export function isPublicHttpsService(raw: unknown): raw is string {
   if (typeof raw !== 'string' || !raw.startsWith('https://')) return false;
   try {
     const u = new URL(raw);
@@ -187,16 +230,138 @@ function isPublicHttpsService(raw: unknown): raw is string {
   }
 }
 
-/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF corpus crop was
- *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only pages). */
+const HOSTED_MEDIA_RE = /^\/atlas\/media\/[a-f0-9]{64}\.webp$/;
+const FULL_PAGE_EDGE = 3000;
+
+/** A crop's box in page pixels, which are the IIIF image service's pixels. A redrawn box replaces
+ *  the cut's; a record that lacks one falls back to its source-pixel box through `source_scale`. */
+function iiifBox(record: Json): Box | null {
+  if (validBox(record?.box)) return record.box;
+  if (!validBox(record?.crop_box)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  return { x: record.crop_box.x / s[0], y: record.crop_box.y / s[1],
+    w: record.crop_box.w / s[0], h: record.crop_box.h / s[1] };
+}
+
+/** The holder's direct IIIF Image API region URL for a crop, or null when its page has no public
+ *  IIIF image service. A page's box is in page pixels, which differ from the service's native pixels
+ *  when the page names a scaled image request, so the service's own dimensions scale it. The size is
+ *  the region's own width, valid in Image API 2 and 3 alike. */
+export async function iiifRegionFor(record: Json, page: Json | null): Promise<string | null> {
+  const src = record?.source;
+  const srcService = typeof src === 'object' && src ? src.image_service : null;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page?.service) ? page.service : null;
+  if (!service) return null;
+  const box = iiifBox(record);
+  if (!box) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  const native = pageW > 0 || pageH > 0 ? await fetchIiifSize(service) : null;
+  const scale = native
+    ? (pageW > 0 ? native.width / pageW : native.height / pageH)
+    : 1;
+  const [x, y, w, h] = [box.x, box.y, box.w, box.h].map(value => Math.round(value * scale));
+  if (![x, y, w, h].every(Number.isFinite) || x < 0 || y < 0 || w <= 0 || h <= 0) return null;
+  const base = service.replace(/\/+$/, '');
+  return `${base}/${x},${y},${w},${h}/${w},/0/default.jpg`;
+}
+
+/** Full-page photograph URL and source-pixel bounds for free panning in the crop viewer.
+ *  Prefers the page bundle's hosted `page.photo`, falling back to its IIIF `service`. */
+export function fullPageFor(
+  record: Json,
+  page: Json | null,
+): { page_image: string; page_box: { x: number; y: number; w: number; h: number } } | null {
+  if (record?.context === false || record?.proxyable === false || !record?.crop_box) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  const w = Math.round(pageW * s[0]), h = Math.round(pageH * s[1]);
+  if (!(w > 0) || !(h > 0)) return null;
+  const photo = page?.photo;
+  if (typeof photo === 'string' && HOSTED_MEDIA_RE.test(photo)) {
+    return { page_image: photo, page_box: { x: 0, y: 0, w, h } };
+  }
+  const srcService = record?.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page?.service) ? page.service : null;
+  if (!service) return null;
+  const base = service.replace(/\/+$/, '');
+  const side = Math.min(FULL_PAGE_EDGE, Math.max(pageW, pageH));
+  const page_image = `${base}/full/${pageW >= pageH ? `${side},` : `,${side}`}/0/default.jpg`;
+  return { page_image, page_box: { x: 0, y: 0, w, h } };
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+const validBox = (b: unknown): b is Box =>
+  Boolean(b && typeof b === 'object' && Number.isFinite((b as Box).x) && Number.isFinite((b as Box).y) && (b as Box).w > 0 && (b as Box).h > 0);
+const boxInside = (inner: Box, outer: Box) =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
+
+/** Minimal source-image bounds needed for thumbnails to render a pending redrawn box before re-cut. */
+export function pendingPreviewFromBundle(
+  record: Json | null | undefined,
+  page: Json | null | undefined,
+  box: Box | null | undefined,
+): Record<string, unknown> {
+  if (!record || !validBox(box) || record.context === false || record.proxyable === false) return {};
+  const s = Array.isArray(record.source_scale) && record.source_scale[0] > 0 && record.source_scale[1] > 0 ? record.source_scale : null;
+  const [sx, sy] = s ?? [1, 1];
+  const target: Box = { x: box.x * sx, y: box.y * sy, w: box.w * sx, h: box.h * sy };
+  const scaleField = s && (s[0] !== 1 || s[1] !== 1) ? { source_scale: s } : {};
+
+  if (typeof record.context_image === 'string' && record.context_image && validBox(record.context_box) && boxInside(target, record.context_box)) {
+    return { context_image: record.context_image, context_box: record.context_box, ...scaleField };
+  }
+  const full = fullPageFor(record, page ?? null);
+  if (full && boxInside(target, full.page_box)) {
+    return { page_image: full.page_image, page_box: full.page_box, ...scaleField };
+  }
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (record.origin !== 'corpus' && record.full_page_available !== false && typeof record.image_sha256 === 'string' && record.image_sha256 && pageW > 0 && pageH > 0) {
+    const pageBox: Box = { x: 0, y: 0, w: Math.round(pageW * sx), h: Math.round(pageH * sy) };
+    if (boxInside(target, pageBox)) {
+      return { page_image: '/images/' + record.image_sha256, page_box: pageBox, ...scaleField };
+    }
+  }
+  return {};
+}
+
+/** Derive a full-page context viewport (`page_photo`) when a crop was exported without a packed
+ *  `context_image`/`context_box` and its page bundle holds a hosted `page.photo`. */
+export function pagePhotoContextFor(
+  record: Json,
+  page: Json | null,
+): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' } | null {
+  if (record?.context === false || record?.proxyable === false) return null;
+  if (record?.context_image && record?.context_box) return null;
+  const photo = page?.photo;
+  if (typeof photo !== 'string' || !HOSTED_MEDIA_RE.test(photo)) return null;
+  const pageW = Number(page?.width), pageH = Number(page?.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  const box = record?.crop_box;
+  if (!box || !Number.isFinite(box.x) || !Number.isFinite(box.y) || !(box.w > 0) || !(box.h > 0)) return null;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || !(s[0] > 0) || !(s[1] > 0)) return null;
+  const w = Math.round(pageW * s[0]), h = Math.round(pageH * s[1]);
+  if (!(w > 0) || !(h > 0)) return null;
+  return { context: true, context_box: { x: 0, y: 0, w, h }, context_image: photo, context_basis: 'page_photo' };
+}
+
+/** Derive a clamped IIIF context viewport (`derived_viewport`) when a proxyable IIIF crop was
+ *  exported without a packed `context_image`/`context_box` (e.g. `honkoku-lines` with remote-only
+ *  pages or an opted-out book with an IIIF service). */
 export function iiifContextFor(
   record: Json,
   pageSize: { width: number; height: number } | null,
+  fallbackService?: string | null,
 ): { context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'derived_viewport' } | null {
-  if (record?.origin !== 'corpus' || record?.context === false || record?.proxyable === false) return null;
+  if (record?.context === false || record?.proxyable === false) return null;
   if (record?.context_image && record?.context_box) return null;
-  const service = record?.source?.image_service;
+  const service = record?.source?.image_service ?? fallbackService ?? null;
   const box = record?.crop_box;
+  const s = record?.source_scale ?? [1, 1];
+  if (!Array.isArray(s) || s[0] !== 1 || s[1] !== 1) return null;
   if (!isPublicHttpsService(service) || !box || !pageSize) return null;
   const { width: pageW, height: pageH } = pageSize;
   if (!(pageW > 0) || !(pageH > 0)) return null;
@@ -218,6 +383,9 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
   const base = service.replace(/\/+$/, '');
   const hit = iiifInfoCache.get(base);
   if (hit) return hit;
+  const failed = iiifInfoFailed.get(base);
+  if (failed && failed > Date.now()) return null;
+  if (failed) iiifInfoFailed.delete(base);
   const pending = (async () => {
     const cacheReq = new Request(`https://glyphatlas.org/_iiif_info/${encodeURIComponent(base)}`);
     const cache = typeof caches !== 'undefined' ? (caches as any).default : null;
@@ -245,10 +413,30 @@ async function fetchIiifSize(service: string): Promise<{ width: number; height: 
       return null;
     }
   })();
-  pending.then(dims => { if (!dims && iiifInfoCache.get(base) === pending) iiifInfoCache.delete(base); });
+  pending.then(dims => {
+    if (!dims) {
+      if (iiifInfoCache.get(base) === pending) iiifInfoCache.delete(base);
+      if (iiifInfoFailed.size >= IIIF_INFO_CAP) iiifInfoFailed.delete(iiifInfoFailed.keys().next().value!);
+      iiifInfoFailed.set(base, Date.now() + IIIF_INFO_FAIL_TTL);
+    }
+  });
   if (iiifInfoCache.size >= IIIF_INFO_CAP) iiifInfoCache.delete(iiifInfoCache.keys().next().value!);
   iiifInfoCache.set(base, pending);
   return pending;
+}
+
+/** Corpus records can point at a photograph held by a collected page in the same book. */
+export async function collectedScan(env: Env, record: Json) {
+  const key = record?.source?.page_id, document = record?.source?.document_id;
+  if (!document || !key || typeof key !== 'string' || key.startsWith('corpus:')) return null;
+  try {
+    const scan = await env.ATLAS.prepare('SELECT id,rev FROM pages WHERE key=?').bind(key).first<{ id: number; rev: number }>();
+    const page = scan ? (await bundle(env, scan.id, scan.rev))?.page : null;
+    return page?.document === document && page.id === key ? page : null;
+  } catch (error) {
+    console.warn('Could not read the optional scan for a corpus crop', key, error);
+    return null;
+  }
 }
 
 async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page: Json | null): Promise<{ width: number; height: number } | null> {
@@ -266,6 +454,26 @@ async function resolveIiifPageSize(env: Env, row: RecordRow, record: Json, page:
   return isPublicHttpsService(service) ? fetchIiifSize(service) : null;
 }
 
+/** Derive missing `context_image`/`context_box` from a hosted `page.photo` or IIIF `service`.
+ *  Shared by inspector hydration and review box-redraw validation. */
+export async function resolveDerivedContext(
+  env: Env,
+  record: Json,
+  page: Json | null,
+  pageKey?: string | null,
+): Promise<{ context: true; context_box: { x: number; y: number; w: number; h: number }; context_image: string; context_basis: 'page_photo' | 'derived_viewport' } | null> {
+  if (record?.context === false || record?.proxyable === false) return null;
+  if ((record?.context_image && record?.context_box) || !record?.crop_box) return null;
+  if (!page && !record.source?.image_service) page = await collectedScan(env, record);
+  const derivedPage = pagePhotoContextFor(record, page);
+  if (derivedPage) return derivedPage;
+  const srcService = record.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page?.service) ? page.service : null;
+  if (!service) return null;
+  const dims = await resolveIiifPageSize(env, { page_key: pageKey ?? '' } as RecordRow, record, page);
+  return iiifContextFor(record, dims, service);
+}
+
 export type FoundCrop = { row: RecordRow; entry: Entry; base: Json; record: Json };
 /** Hydrate a crop's bundle entry and record from an already-read `RecordRow`. */
 export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop | null> {
@@ -279,16 +487,36 @@ export async function hydrateCrop(env: Env, row: RecordRow): Promise<FoundCrop |
   }
   if (!base) return null;
   let record = cropRecord(row, base, entry.id);
-  if (row.kind === 1 && record.context !== false && record.proxyable !== false
-    && (!record.context_image || !record.context_box)
-    && isPublicHttpsService(record.source?.image_service) && record.crop_box) {
-    const dims = await resolveIiifPageSize(env, row, record, b?.page ?? null);
-    const derived = iiifContextFor(record, dims);
-    if (derived) {
-      record = { ...record, ...derived };
-      record.crop_editable = Boolean(redrawLimits(record));
+  let effectivePage: Json | null = b?.page ?? null;
+  if (!effectivePage && row.kind === 1) {
+    const sourcePageId = record.source?.page_id;
+    if (typeof sourcePageId === 'string' && sourcePageId && !sourcePageId.startsWith('corpus:')) {
+      try {
+        effectivePage = (await corpusPageByKey(env, sourcePageId))?.page ?? null;
+      } catch (error) {
+        console.warn('Could not read corpus-pages entry for crop', sourcePageId, error);
+      }
+      if (!effectivePage) effectivePage = await collectedScan(env, record);
+      if (effectivePage) {
+        record = {
+          ...record,
+          page_id: sourcePageId,
+          ...(record.page_number == null && effectivePage.page_number != null ? { page_number: effectivePage.page_number } : {}),
+        };
+      }
     }
   }
+  const derived = await resolveDerivedContext(env, record, effectivePage, row.page_key);
+  if (derived) {
+    record = { ...record, ...derived };
+    record.crop_editable = Boolean(redrawLimits(record));
+  }
+  const fullPage = fullPageFor(record, effectivePage);
+  if (fullPage) {
+    record = { ...record, ...fullPage };
+  }
+  const region = await iiifRegionFor(record, effectivePage);
+  if (region) record = { ...record, iiif_region_url: region };
   return { row, entry, base, record: row.written && row.char ? record : (await underHeads(env, [{ record, char: row.char, head: row.head }]))[0] };
 }
 

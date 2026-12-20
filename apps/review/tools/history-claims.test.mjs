@@ -3,10 +3,13 @@ import {
   actionLabel,
   claimDetail,
   decodeGraphemeKey,
+  describeCropChange,
   formDecisionLabel,
+  formIssueLabel,
   formatClaimValue,
   isGlyphLabel,
   itemGlyph,
+  manualPageLabel,
   predicateLabel,
 } from '../src/lib/historyClaims.js'
 
@@ -49,8 +52,14 @@ describe('historyClaims', () => {
   })
 
   it('builds readable claim details and never exposes internal IDs', () => {
-    expect(claimDetail({ predicate: 'has_grapheme', object: 'U+753A', object_label: '町' }, t)).toEqual({ text: '町', asScript: true })
+    expect(claimDetail({ predicate: 'has_grapheme', object: 'U+753A', object_label: '町', subject_label: '町' }, t)).toEqual({ text: '町', asScript: true })
+    expect(claimDetail({ predicate: 'has_grapheme', object: 'U+305B', object_label: 'せ', subject_label: 'セ' }, t)).toEqual({
+      from: 'セ', to: 'せ', text: 'セ → せ', asScript: true,
+    })
     expect(claimDetail({ predicate: 'has_form', object: 'fm:1', object_label: '旣' }, t)).toEqual({ text: '旣', asScript: true })
+    expect(claimDetail({ predicate: 'has_form', object: 'fm:2', subject_label: '緫', object_label: '⿰糹怱' }, t)).toEqual({
+      from: '緫', to: '⿰糹怱', text: '緫 → ⿰糹怱', asScript: true,
+    })
     expect(claimDetail({ predicate: 'has_form', object: 'fm:missing', object_label: null, subject: 'ar:1' }, t)).toBeNull()
     expect(claimDetail({ predicate: 'has_form', target: '44g0034', object: 'fm:missing', object_label: null, subject: 'codh:1-3', subject_label: null }, t)).toBeNull()
     expect(claimDetail({ predicate: 'writes_word', target: '44g0034', object: 'ja/にしん/名詞', object_label: null, subject: 'ar:1', subject_label: null }, t)).toBeNull()
@@ -70,5 +79,41 @@ describe('historyClaims', () => {
     expect(actionLabel('accept', t)).toBe('crop.changes.action.accept')
     expect(formDecisionLabel('cluster', t)).toBe('history.formDecision.cluster')
     expect(formDecisionLabel('inherit', t)).toBe('forms.followCluster')
+    const hasIssue = id => id === 'character'
+    expect(formIssueLabel('crop', hasIssue, t)).toBe('forms.cluster.crop')
+    expect(formIssueLabel('mixed', hasIssue, t)).toBe('forms.mixed')
+    expect(formIssueLabel('character', hasIssue, t)).toBe('issue.character.title')
+    expect(formIssueLabel('unknown', hasIssue, t)).toBeNull()
+  })
+
+  it('localizes CropChanges review rows (state, style, issue) and claims', () => {
+    const hasIssue = id => ['character', 'merged', 'crop'].includes(id)
+    expect(describeCropChange({ type: 'review', state: 'checked', label: '町', style: 'regular', issue: null }, hasIssue, t))
+      .toBe('state.checked · 町 · style.kind.regular')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'character' }, hasIssue, t))
+      .toBe('state.flagged · issue.character.title')
+    expect(describeCropChange({ type: 'review', state: 'pending', label: null, style: 'cursive', issue: 'crop' }, hasIssue, t))
+      .toBe('state.unchecked · style.kind.cursive · issue.crop.title')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'reading' }, hasIssue, t))
+      .toBe('state.flagged · issue.character.title')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'unclear' }, hasIssue, t))
+      .toBe('state.flagged · history.claim.state.unreadable')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'other' }, hasIssue, t))
+      .toBe('state.flagged · issue.selected')
+    expect(describeCropChange({ type: 'claim', kind: 'bears_ruby' }, hasIssue, t)).toBe('history.claim.bears_ruby')
+    expect(describeCropChange({ type: 'action', kind: 'accept' }, hasIssue, t)).toBe('crop.changes.action.accept')
+    expect(describeCropChange({ type: 'undo' }, hasIssue, t)).toBe('crop.changes.undo')
+  })
+
+  it('formats manual page-crop book title and page number without leaking raw slugs', () => {
+    const tf = (key, vars) => (key === 'pages.pageNumber' ? `p. ${vars.number}` : key)
+    expect(manualPageLabel({
+      page: 'dainam-quac-am-tu-vi:1-561',
+      document_id: 'dainam-quac-am-tu-vi:1',
+      book_title: '大南國音字彙卷一',
+    }, tf)).toBe('大南國音字彙卷一 · p. 561')
+    expect(manualPageLabel({ page: 'codh:x:p12', document_id: 'codh:x', book_title: null }, tf)).toBe('p. 12')
+    expect(manualPageLabel({ page: 'hk:a:0', document_id: 'hk:a', book_title: 'Honkoku' }, tf)).toBe('Honkoku')
+    expect(manualPageLabel({ page: 'unknown-slug', document_id: null, book_title: null }, tf)).toBeNull()
   })
 })

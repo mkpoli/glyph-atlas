@@ -5,6 +5,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { IDS_DIGITS, SUMMARY_DIGITS, componentMatches, referenceShard } from '../atlas3Reference';
 import { formNamed } from './claims';
+import { WORKING_SET_TABLE, forgetWorkingSet } from '../irgWorkingSet';
+import { TABLE } from '../irgWorkingSet.fixture';
+import { HAN_INPUT_ORIGIN, codeBucket, fold, forgetHanInputCache, partBucket, wordBucket } from '../hanInput';
 import { choiceSpellingsQuery, headsQuery, namesQuery, idsOf, structuresOf, substitutesQuery, suggest, unlistedForms, wordChoices, wordChoicesQuery } from './search';
 
 // The edge cache.
@@ -73,6 +76,7 @@ const cards: Card[] = [
   { char: '﨑', occurrences: 2, name: 'CJK COMPATIBILITY IDEOGRAPH-FA11' },
   { char: '𠀀', occurrences: 0 },
   { char: 'ﾈ', occurrences: 0, name: 'HALFWIDTH KATAKANA LETTER NE', ligature: 'ﾈ' },
+  { char: '⿰木木', occurrences: 5, name: '' },
 ];
 // Every seventh character of the component spread has a card, most frequent first by its place.
 for (let point = 0x4E00; point < 0x4E00 + 5000; point += 7)
@@ -100,14 +104,20 @@ const edges: [string, string, string, string, number][] = [
   ['時', '鴇', 'variant', 'third', 1],
 ];
 const readings = { 'とき': ['時', '刻', '鴇', '朱鷺'], 'ね': ['子', '音', '値'], 'じ': ['時', '事'], 'こく': ['刻', '黒'], 'そうろう': ['候'] };
-const structures: [string, string[], { text: string; regions: string }[] | null, [string, string]?][] = [
-  ['滑', ['⿰氵骨'], [{ text: '⿰氵骨', regions: 'GTJ' }, { text: '⿰氵⿵冖月', regions: 'K' }], ['st:00000000000000000000000000000001', '⿰水骨']],
+const structures: [string, string[], { text: string; regions: string }[] | null, [string, string]?, string[][]?, unknown[]?][] = [
+  ['滑', ['⿰氵骨'], [{ text: '⿰氵骨', regions: 'GTJ' }, { text: '⿰氵⿵冖月', regions: 'K' }], ['st:76da637d51dd3fa8c2692cfa10742c81', '⿰水骨']],
   ['骨', ['⿱⿵冂⿰丨𠃌月'], null],
   ['遇', ['⿺辶禺'], null, ['st:8809517f55e2790006eb57615ce80656', '⿺辶禺']],
   ['𽓻', [], null, ['st:ad2b2b78de86a82256b5b47ad68053dd', '⿰辵禺']],
-  ['磆', ['⿰石骨'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
+  ['磆', ['⿰石骨'], null, ['st:76da637d51dd3fa8c2692cfa10742c81', '⿰水骨']],
+  // UCV 184 unifies 黑 and 黒, so 儻 (⿰亻黨, 黨 ⿱𫩠黑) may be written with 黒; {68} is the top of 黑.
+  ['儻', ['⿰亻黨'], null, ['st:00000000000000000000000000000184', '⿰人黨'], [['⿰亻⿱𫩠黒', '184', '黑', '黒']]],
+  ['𭴬', ['⿱里火'], null, ['st:00000000000000000000000000000185', '⿱里火'], [['⿱{68}火', '184', '里', '&X-00067;']]],
+  // UCV 188's grid for 噲: 會 with its 一 on the middle stroke is 會󠄃, and no figure has 㑹's box under 亼 here.
+  ['噲', ['⿰口會'], null, ['st:00000000000000000000000000000188', '⿰口會'], [],
+    ['188', ['亼', '丁'], ['會', '㑹'], [['亼', '會', [['噲', 'char', '']]], ['丁', '會', [['⿰口會\u{E0103}', 'ids', '']]], ['亼', '㑹', []], ['丁', '㑹', []]]]],
   // A description the site names a form by, kept under its own text.
-  ['⿰氵⿵冖月', ['⿰氵⿵冖月'], null, ['st:00000000000000000000000000000001', '⿰水骨']],
+  ['⿰氵⿵冖月', ['⿰氵⿵冖月'], null, ['st:76da637d51dd3fa8c2692cfa10742c81', '⿰水骨']],
   // A character written as one component: nothing for the editor to start from, and a structure.
   ['一', [], null, ['st:00000000000000000000000000000002', '一']],
   ['島', ['⿹{47}山'], [{ text: '⿹{47}山', regions: 'GHTJKPV' }], ['st:00000000000000000000000000000047', '⿹{47}山']],
@@ -120,7 +130,7 @@ const substitutions: [string, string, number][] = [['氵', '水', 40], ['月', '
 type Row = [string, number, number, number, number, number];
 let seed = 7;
 const random = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
-const rows: Row[] = [['氵', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x9AB0, 1, 1]];
+const rows: Row[] = [['氵', 0, 3, 0x6ED1, 1, 1], ['水', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x6ED1, 1, 1], ['骨', 0, 3, 0x9AB0, 1, 1]];
 for (let point = 0x4E00; point < 0x4E00 + 5000; point++) {
   const tier = Math.floor(random() * 3), size = 2 + Math.floor(random() * 12);
   for (const c of ['一', '口', '木', '水', '𠂉']) {
@@ -187,9 +197,9 @@ for (const [reading, kanji] of Object.entries(readings)) {
   const name = `v3/reference/readings/${await referenceShard(reading, SUMMARY_DIGITS)}.json.gz`;
   objects[name] = { ...(objects[name] as object ?? {}), [reading]: { kanji, families: familiesOf(kanji.slice(0, 49)) } };
 }
-for (const [char, sequences, shapes, structure] of structures) {
+for (const [char, sequences, shapes, structure, ucv, grid] of structures) {
   const name = `v3/reference/ids/${await referenceShard(char, IDS_DIGITS)}.json.gz`;
-  objects[name] = { ...(objects[name] as object ?? {}), [char]: structure ? [sequences, shapes, structure] : [sequences, shapes] };
+  objects[name] = { ...(objects[name] as object ?? {}), [char]: grid ? [sequences, shapes, structure, ucv, grid] : ucv ? [sequences, shapes, structure, ucv] : structure ? [sequences, shapes, structure] : [sequences, shapes] };
 }
 // Component lists as reference.component_list writes them.
 const byComponent = new Map<string, Row[]>();
@@ -335,6 +345,163 @@ describe('a character search', () => {
     const outside = await suggest(newEnv, ask('\u{33480}', 8), ctx);
     expect(outside.items).toEqual([]);
   });
+
+  it('finds the character a Rare Character Compendium code names by its record description', async () => {
+    const real = globalThis.fetch, asked: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input); asked.push(url);
+      if (url === WORKING_SET_TABLE) return new Response('', { status: 404 });
+      const body = url.endsWith('R%2B1929') ? [{ id: 6441, ids: '⿰石解', layout: null, cover_key: null }] : [];
+      return Response.json(body);
+    }) as typeof fetch;
+    try {
+      for (const query of ['R+1929', 'r+1929', 'R 1929']) {
+        const found = await suggest(newEnv, ask(query, 8), ctx);
+        expect(found.items).toHaveLength(1);
+        expect(found.items[0]).toMatchObject({ char: '⿰石解', script: 'han', kind: 'han', name: null, rare: { code: 'R+1929' }, rank: 0 });
+      }
+      expect(asked.filter(url => url !== WORKING_SET_TABLE).every(url => url === 'https://rare.glyphatlas.org/api/records?q=R%2B1929')).toBe(true);
+      // A code no record has leaves the search to its other answers.
+      expect((await suggest(newEnv, ask('R+0FFF', 8), ctx)).items.some((item: { rare?: unknown }) => item.rare)).toBe(false);
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+    }
+  });
+
+  it('finds an IRG Working Set 2024 candidate by serial, source reference or description, labelled Extension K (planned)', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => String(input) === WORKING_SET_TABLE
+      ? new Response(TABLE) : new Response('', { status: 404 })) as typeof fetch;
+    try {
+      const first = async (query: string) => (await suggest(newEnv, ask(query, 8), ctx)).items[0];
+      for (const query of ['WS2024-00003', 'ws2024-3', 'GZ-3932501', 'UTC-03396', '⿰㐅丂']) {
+        expect(await first(query)).toMatchObject({ char: '⿰㐅丂', name: null, rank: 0,
+          irg: [{ code: 'WS2024-00003', sources: ['GZ-3932501'], status: 'active', planned: 'ext_k' }] });
+      }
+      // A withdrawn candidate keeps its serial without the label.
+      expect((await first('TC-1234')).irg).toMatchObject([{ code: 'WS2024-00005', status: 'withdrawn', planned: null }]);
+      // A candidate unified into an encoded character is that character.
+      expect(await first('KC-07952')).toMatchObject({ char: '刻', code_point: 'U+523B' });
+      expect((await first('KC-07952')).irg).toBeUndefined();
+      // No code point is ever made up for a candidate.
+      expect((await first('WS2024-00003')).code_point).toBe('U+2FF0 U+3405 U+4E02');
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+    }
+  });
+
+  it('attaches Rare Character Compendium records when searching by IDS, whether attested or unattested', async () => {
+    const real = globalThis.fetch, asked: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input); asked.push(url);
+      if (url === WORKING_SET_TABLE) return new Response('', { status: 404 });
+      if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B0%E7%9F%B3%E8%A7%A3') {
+        return Response.json([{ id: 6441, ids: '⿰石解' }]);
+      }
+      if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B1%E5%B1%B1%E5%8C%96') {
+        return Response.json([{ id: 9, ids: '⿱山化' }, { id: 42, ids: '⿱山化' }]);
+      }
+      if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B0%E6%9C%A8%E6%9C%A8') {
+        return Response.json([{ id: 16, ids: '⿰木木' }]);
+      }
+      return Response.json([]);
+    }) as typeof fetch;
+    try {
+      // Unattested IDS (typed directly or as code points) gets composed card tagged with R+1929.
+      for (const query of ['⿰石解', 'U+2FF0 U+77F3 U+89E3']) {
+        const found = await suggest(newEnv, ask(query, 8), ctx);
+        expect(found.items).toHaveLength(1);
+        expect(found.items[0]).toMatchObject({ char: '⿰石解', code_point: 'U+2FF0 U+77F3 U+89E3', rare: { code: 'R+1929' }, rank: 0 });
+      }
+      // Homographs sharing an IDS keep the primary code and list all matched codes.
+      const homographs = await suggest(newEnv, ask('⿱山化', 8), ctx);
+      expect(homographs.items).toHaveLength(1);
+      expect(homographs.items[0]).toMatchObject({ char: '⿱山化', rare: { code: 'R+0009', codes: ['R+0009', 'R+002A'] }, rank: 0 });
+      // Attested IDS already in Glyph Atlas attaches `rare` to the existing card without duplicating rows.
+      const attested = await suggest(newEnv, ask('⿰木木', 8), ctx);
+      expect(attested.items).toHaveLength(1);
+      expect(attested.items[0]).toMatchObject({ char: '⿰木木', occurrence_count: 5, rare: { code: 'R+0010' }, rank: 0 });
+      // Graceful fallback when rare.glyphatlas.org is unavailable.
+      globalThis.fetch = (async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+      const fallbackUnattested = await suggest(newEnv, ask('⿰石解', 8), ctx);
+      expect(fallbackUnattested.items).toHaveLength(1);
+      expect(fallbackUnattested.items[0].rare).toBeUndefined();
+      const fallbackAttested = await suggest(newEnv, ask('⿰木木', 8), ctx);
+      expect(fallbackAttested.items).toHaveLength(1);
+      expect(fallbackAttested.items[0]).toMatchObject({ char: '⿰木木', occurrence_count: 5 });
+      expect(fallbackAttested.items[0].rare).toBeUndefined();
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+    }
+  });
+
+  it('supports han-input parity: bare code points, IDS-to-char matching, arithmetic composition, multi-clue, roles, strokes, codes, and glosses', async () => {
+    const real = globalThis.fetch;
+    const files: Record<string, string> = {
+      'chars.tsv.gz': '滑\t20\t13\t水\n候\t30\t10\t人\n時\t10\t10\t日\n',
+      'variants.json.gz': JSON.stringify({ component: {} }),
+      'roles.tsv.gz': '滑\t氵\t骨\trcc\t⿰氵骨\tcmn\thuá\t\n',
+      ...Object.fromEntries(Object.entries(Object.groupBy([['氵', '滑'], ['石', '磆'], ['骨', '磆']], ([part]) => `p/${partBucket(part)}.gz`))
+        .map(([key, rows]) => [key, rows!.map(row => row.join('\t') + '\n').join('')])),
+      [`c/${codeBucket(fold('ebbb'))}.gz`]: 'ebbb\tebbb\tcangjie5\t滑\n',
+      [`m/${wordBucket('slippery')}.gz`]: 'slippery\t滑\n',
+    };
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰氵骨')}`) return Response.json([{ id: 7, ids: '⿰氵骨' }]);
+      if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿱氵骨')}`)
+        return Response.json([{ id: 8, ids: '⿱氵骨', relations: [{ character: '巖', relationship: 'homograph' }, { character: '候', relationship: 'erroneous' }] },
+          { id: 11, ids: '⿱氵骨', relations: [{ character: '巖', relationship: 'variant' }] }]);
+      if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰石骨')}`)
+        return Response.json([{ id: 9, ids: '⿰石骨', relations: [{ character: '時', relationship: 'homograph' }] }]);
+      if (url === `https://rare.glyphatlas.org/api/match?ids=${encodeURIComponent('⿰氵⿵冖月')}`) return Response.json([{ id: 10, ids: '⿰氵⿵冖月', encoded: '滑' }]);
+      if (url.startsWith(`${HAN_INPUT_ORIGIN}/data/`)) {
+        const key = url.slice(`${HAN_INPUT_ORIGIN}/data/`.length);
+        if (key in files) {
+          return new Response(gzipSync(Buffer.from(files[key], 'utf8')), {
+            status: 200,
+            headers: { 'content-type': 'application/gzip' },
+          });
+        }
+      }
+      return new Response('', { status: 404 });
+    }) as typeof fetch;
+    try {
+      // Bare code point without `+`
+      expect((await suggest(newEnv, ask('u6ed1', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      // An encoded character a typed or composed IDS sequence describes leads; the sequence's own card stays
+      expect((await suggest(newEnv, ask('⿰氵骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rank: 0, rare: { code: 'R+0007' } }]);
+      // The canonical reading of the IDS finds the same character though the components are written
+      // in their unified shapes rather than the description's own.
+      expect((await suggest(newEnv, ask('⿰水骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰水骨', rank: 0 }]);
+      // A Compendium record encoded as a character is that character, coded; it is no grapheme of its own
+      expect((await suggest(newEnv, ask('⿰氵⿵冖月', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true, rare: { code: 'R+000A' } }]);
+      expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rare: { code: 'R+0007' } }]);
+      // A character the sequence spells that has no card of its own (磆) leaves the described card, and a
+      // homograph record keeps it a grapheme of its own
+      expect((await suggest(newEnv, ask('⿰石骨', 8), ctx)).items).toMatchObject([{ char: '⿰石骨', rare: { code: 'R+0009' } }]);
+      // A record that is a written form of an encoded character files under it: the character leads, the
+      // record's form follows in its grapheme, then the matching encoded characters. Each record files: one
+      // under a character with no card of its own (巖) files under the bare character
+      const filed = (await suggest(newEnv, ask('⿱氵骨', 8), ctx)).items;
+      expect(filed.map((i: { char: string }) => i.char)).toEqual(['候', '⿱氵骨', '巖', '⿱氵骨', '滑']);
+      expect(filed[1]).toMatchObject({ rank: 0, spelled: true, rare: { code: 'R+0008' }, grapheme: { char: filed[0].grapheme?.char ?? '候' } });
+      expect(filed[3]).toMatchObject({ rank: 0, spelled: true, rare: { code: 'R+000B' }, grapheme: { char: '巖' } });
+      // Multi-clue intersection (component + stroke count)
+      expect((await suggest(newEnv, ask('氵 13畫', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      // Scoped input method code, component role, and Wiktionary meaning
+      expect((await suggest(newEnv, ask('cangjie5:ebbb', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      expect((await suggest(newEnv, ask('形旁:氵 聲旁:骨', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+      expect((await suggest(newEnv, ask('slippery', 8), ctx)).items.map((i: { char: string }) => i.char)).toEqual(['滑']);
+    } finally {
+      globalThis.fetch = real;
+      forgetWorkingSet();
+      forgetHanInputCache();
+    }
+  });
 });
 
 describe('a component search', () => {
@@ -348,9 +515,17 @@ describe("the IDS editor's structure", () => {
   it('answers with its sequences, shapes and substitutes, kept at the edge by the catalogue version', async () => {
     expect(await idsOf(newEnv, ctx, 'https://new.test', '滑')).toEqual({ char: '滑', sequences: ['⿰氵骨'],
       shapes: [{ text: '⿰氵骨', regions: 'GTJ' }, { text: '⿰氵⿵冖月', regions: 'K' }],
-      structure: { id: 'st:00000000000000000000000000000001', label: '⿰水骨' },
+      structure: { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨' }, ucv: [], grid: null,
       substitutes: { '氵': [{ char: '水', count: 40 }], '骨': [{ char: '𩨗', count: 3 }] } });
     expect([...edge.keys()].some(key => key.startsWith('https://new.test/layers/ids?c=%E6%BB%91&v='))).toBe(true);
+    // Its UCV forms, with a numbered part written as its identifier.
+    expect((await idsOf(newEnv, ctx, 'https://new.test', '儻')).ucv).toEqual([{ text: '⿰亻⿱𫩠黒', ucv: '184', was: '黑', became: '黒' }]);
+    expect((await idsOf(newEnv, ctx, 'https://new.test', '𭴬')).ucv).toEqual([{ text: '⿱&X-00067;火', ucv: '184', was: '里', became: '&X-00067;' }]);
+    // Its UCV grid, every row and column kept, an empty cell included.
+    expect((await idsOf(newEnv, ctx, 'https://new.test', '噲')).grid).toEqual({ ucv: '188', rows: ['亼', '丁'], cols: ['會', '㑹'], cells: [
+      { row: '亼', col: '會', forms: [{ text: '噲', kind: 'char', mj: '' }] },
+      { row: '丁', col: '會', forms: [{ text: '⿰口會\u{E0103}', kind: 'ids', mj: '' }] },
+      { row: '亼', col: '㑹', forms: [] }, { row: '丁', col: '㑹', forms: [] }] });
     await expect(idsOf(newEnv, ctx, 'https://new.test', '')).rejects.toThrow('Name one character.');
     await expect(idsOf(newEnv, ctx, 'https://new.test', '滑骨')).rejects.toThrow('Name one character.');
   });
@@ -366,9 +541,10 @@ describe("the IDS editor's structure", () => {
       .run(from, into, JSON.stringify([{ asserted_by: 'reader', standing: true }]), at);
     fold(meet, other);
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '遇𽓻')).toEqual({ items: [{ id: other, label: '骨', chars: ['遇', '𽓻'],
-      folded: [{ id: meet, label: '⿺辶禺', by: ['reader'], chars: ['遇'] }, part] }] });
-    // What stands there does not depend on what else is asked for, and folds and layouts lead to one end.
-    expect((await structuresOf(newEnv, ctx, 'https://new.test', '𽓻')).items).toEqual([{ id: other, label: '骨', chars: ['𽓻'], folded: [part] }]);
+      folded: [{ id: meet, label: '⿺辶禺', by: ['reader'], chars: ['遇'] }, { ...part, parent: meet }] }] });
+    // What stands there does not depend on what else is asked for, and folds and layouts lead to one end, preserving intermediate ancestors.
+    expect((await structuresOf(newEnv, ctx, 'https://new.test', '𽓻')).items).toEqual([{ id: other, label: '骨', chars: ['𽓻'],
+      folded: [{ id: meet, label: '⿺辶禺', by: ['reader'], chars: [] }, { ...part, parent: meet }] }]);
     const ji = await structureId('⿰辵丌', 'babelstone-ids', 'structure-v1'), end = await structureId('⿺辶丌', 'babelstone-ids', 'structure-v1');
     atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,'⿰辵丌','babelstone-ids','v','structure-v1','u',?)").run(ji, at);
     fold(meet, ji);
@@ -382,54 +558,98 @@ describe("the IDS editor's structure", () => {
   it('groups the characters and descriptions named by the structure they share and leaves out one with none', async () => {
     // 滑 U+F904 is a compatibility ideograph of 滑.
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '滑磆骨滑\uf904⿰氵⿵冖月⿰石月')).toEqual({ items: [
-      { id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['滑', '磆', '\uf904', '⿰氵⿵冖月'] }] });
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['滑', '磆', '\uf904', '⿰氵⿵冖月'] },
+      { id: await structureId('⿰石月', 'babelstone-ids', 'structure-v1'), label: '⿰石月', chars: ['⿰石月'] }] });
     expect([...edge.keys()].some(key => key.startsWith('https://new.test/layers/structures/derived?c='))).toBe(true);
     // A form a reader filed stands under that structure, whatever its description gives, and one with
     // no description stands where it was filed.
     const at = '2026-11-16T00:00:00Z', other = 'st:00000000000000000000000000000002';
-    for (const [id, label] of [['st:00000000000000000000000000000001', '⿰水骨'], [other, '一']])
+    for (const [id, label] of [['st:76da637d51dd3fa8c2692cfa10742c81', '⿰水骨'], [other, '一']])
       atlasDb.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'babelstone-ids','v','structure-v1','u',?)").run(id, label, at);
-    for (const [name, structure] of [['磆', other], ['⿰石月', 'st:00000000000000000000000000000001']] as const) {
+    for (const [name, structure] of [['磆', other], ['⿰石月', 'st:76da637d51dd3fa8c2692cfa10742c81']] as const) {
       atlasDb.query("INSERT INTO current_claims(subject,predicate,scope,slot,status,object,members,supporting,claims,resolver,at) VALUES(?,'has_structure','',?,'asserted',?,?,'[]',?,'ledger-r1',?)")
         .run((await formNamed(name))!, structure, structure, JSON.stringify([{ object: structure }]), JSON.stringify([{ asserted_by: 'reader', standing: true }]), at);
     }
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '滑磆⿰石月')).toEqual({ items: [
-      { id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['滑', '⿰石月'], claimed: { '⿰石月': ['reader'] } },
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['滑', '⿰石月'], claimed: { '⿰石月': ['reader'] } },
       { id: other, label: '一', chars: ['磆'], claimed: { '磆': ['reader'] } }] });
     // A form readers filed under two structures stands under the one more of them name; the other is listed.
     atlasDb.query("INSERT INTO current_claims(subject,predicate,scope,slot,status,object,members,supporting,claims,resolver,at) VALUES(?,'has_structure','',?,'asserted',?,?,'[]',?,'ledger-r1',?)")
       .run((await formNamed('⿰石月'))!, other, other, JSON.stringify([{ object: other }]),
         JSON.stringify([{ asserted_by: 'ann', standing: true }, { asserted_by: 'bob', standing: true }, { asserted_by: 'gone', standing: false }]), at);
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '滑⿰石月')).toEqual({ items: [
-      { id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['滑'] },
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['滑'] },
       { id: other, label: '一', chars: ['⿰石月'], claimed: { '⿰石月': ['ann', 'bob'] } }],
-      filed: { '⿰石月': [{ id: 'st:00000000000000000000000000000001', label: '⿰水骨', by: ['reader'] }] } });
+      filed: { '⿰石月': [{ id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', by: ['reader'] }] } });
     // Claims that cannot be read leave what the descriptions give.
     const broken = { ...newEnv, ATLAS: { prepare: (sql: string) => /has_structure|folds_into/.test(sql) ? { bind: () => ({ all: async () => { throw new Error('D1 busy') } }) } : newEnv.ATLAS.prepare(sql) } } as unknown as Env;
-    expect(await structuresOf(broken, ctx, 'https://new.test', '滑⿰石月')).toEqual({ items: [{ id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['滑'] }] });
+    expect(await structuresOf(broken, ctx, 'https://new.test', '滑⿰石月')).toEqual({ items: [
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['滑'] },
+      { id: await structureId('⿰石月', 'babelstone-ids', 'structure-v1'), label: '⿰石月', chars: ['⿰石月'] }] });
     atlasDb.run("DELETE FROM current_claims WHERE predicate='has_structure' AND object=? AND subject=?", [other, (await formNamed('⿰石月'))!]);
     // A structure a reader folded stands under the other: its names join that group, listed in `folded`.
     atlasDb.query("INSERT INTO current_claims(subject,predicate,scope,slot,status,object,members,supporting,claims,resolver,at) VALUES(?,'folds_into','','','asserted',?,'[]','[]',?,'ledger-r1',?)")
-      .run(other, 'st:00000000000000000000000000000001', JSON.stringify([{ asserted_by: 'reader', standing: true }]), at);
+      .run(other, 'st:76da637d51dd3fa8c2692cfa10742c81', JSON.stringify([{ asserted_by: 'reader', standing: true }]), at);
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '滑磆⿰石月')).toEqual({ items: [
-      { id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['滑', '磆', '⿰石月'], claimed: { '磆': ['reader'], '⿰石月': ['reader'] },
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['滑', '磆', '⿰石月'], claimed: { '磆': ['reader'], '⿰石月': ['reader'] },
         folded: [{ id: other, label: '一', by: ['reader'], chars: ['磆'] }] }] });
     // Another structure the form was filed under is listed with where it stands, when it is folded.
     const third = 'st:00000000000000000000000000000003';
     atlasDb.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,'二','babelstone-ids','v','structure-v1','u',?)").run(third, at);
     atlasDb.query("INSERT INTO current_claims(subject,predicate,scope,slot,status,object,members,supporting,claims,resolver,at) VALUES(?,'has_structure','',?,'asserted',?,?,'[]',?,'ledger-r1',?)")
       .run((await formNamed('磆'))!, third, third, JSON.stringify([{ object: third }]), JSON.stringify([{ asserted_by: 'ann', standing: true }, { asserted_by: 'bob', standing: true }]), at);
-    expect((await structuresOf(newEnv, ctx, 'https://new.test', '滑磆') as any).filed).toEqual({ '磆': [{ id: other, label: '一', by: ['reader'], head: 'st:00000000000000000000000000000001' }] });
+    expect((await structuresOf(newEnv, ctx, 'https://new.test', '滑磆') as any).filed).toEqual({ '磆': [{ id: other, label: '一', by: ['reader'], head: 'st:76da637d51dd3fa8c2692cfa10742c81' }] });
     atlasDb.run("DELETE FROM current_claims WHERE predicate IN ('has_structure','folds_into')");
     // A regional shape is no key of the shards: named with its character, it has that character's structure.
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰氵⿵冖月⿰氵骨')).toEqual({ items: [
-      { id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['⿰氵⿵冖月'] }] });
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['⿰氵⿵冖月', '⿰氵骨'] }] });
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰氵⿵冖月⿰氵骨', '滑')).toEqual({ items: [
-      { id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['⿰氵⿵冖月', '⿰氵骨'] }] });
+      { id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['⿰氵⿵冖月', '⿰氵骨'] }] });
     // Named with several, each has its own character's.
     const several = await structuresOf(newEnv, ctx, 'https://new.test', '⿰氵⿵冖月⿰氵骨', '遇滑骨');
-    expect(several.items).toEqual([{ id: 'st:00000000000000000000000000000001', label: '⿰水骨', chars: ['⿰氵⿵冖月', '⿰氵骨'] }]);
+    expect(several.items).toEqual([{ id: 'st:76da637d51dd3fa8c2692cfa10742c81', label: '⿰水骨', chars: ['⿰氵⿵冖月', '⿰氵骨'] }]);
     await expect(structuresOf(newEnv, ctx, 'https://new.test', '')).rejects.toThrow('Name a character.');
+  });
+
+  it('derives the structure of a description the reference shards do not hold from its IDS', async () => {
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰山今')).toEqual({ items: [
+      { id: await structureId('⿰山今', 'babelstone-ids', 'structure-v1'), label: '⿰山今', chars: ['⿰山今'] }] });
+    // A component shape the IRG unifies, a named part, and a character a description spells.
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰户今⿱⿰亻匕木⿱自大')).toEqual({ items: [
+      { id: await structureId('⿰戶今', 'babelstone-ids', 'structure-v1'), label: '⿰戶今', chars: ['⿰户今'] },
+      { id: await structureId('⿱化木', 'babelstone-ids', 'structure-v1'), label: '⿱化木', chars: ['⿱⿰亻匕木'] },
+      { id: await structureId('⿱自犬', 'babelstone-ids', 'structure-v1'), label: '⿱自犬', chars: ['⿱自大'] }] });
+  });
+
+  it('derives one structure for an IDS, its expanded name and its regional component shape', async () => {
+    const one = { id: await structureId('⿰目墨', 'babelstone-ids', 'structure-v1'), label: '⿰目墨' };
+    for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) {
+      expect(await structuresOf(newEnv, ctx, 'https://new.test', label, '', '', true)).toEqual({
+        items: [{ ...one, chars: [label] }],
+      });
+    }
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿹&X-00047;山', '', '', true)).toEqual({
+      items: [{ id: await structureId('⿹{47}山', 'babelstone-ids', 'structure-v1'), label: '⿹&X-00047;山', chars: ['⿹&X-00047;山'] }],
+    });
+    // A derived label keeps its own structure instead of standing under its layout head.
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰辵禺', '', '', true)).toEqual({
+      items: [{ id: await structureId('⿰辵禺', 'babelstone-ids', 'structure-v1'), label: '⿰辵禺', chars: ['⿰辵禺'] }],
+    });
+    // A custom-ids row written before the canonical identity keeps its id for the label, including
+    // when written with a non-canonical regional spelling.
+    const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    const regionalLegacy = await structureId('⿰户木', 'custom-ids', 'custom-v1');
+    const at = '2026-12-06T00:00:00Z';
+    atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'custom-ids','1','custom-v1','u',?)")
+      .run(legacy, '⿰木𡗗', at);
+    atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'custom-ids','1','custom-v1','u',?)")
+      .run(regionalLegacy, '⿰户木', at);
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰木𡗗⿰户木', '', '', true)).toEqual({
+      items: [
+        { id: legacy, label: '⿰木𡗗', chars: ['⿰木𡗗'] },
+        { id: regionalLegacy, label: '⿰户木', chars: ['⿰户木'] },
+      ],
+    });
   });
 
   it('normalises BabelStone numbered parts in sequences, shapes and structure labels to &X-NNNNN;', async () => {
@@ -450,7 +670,7 @@ describe("the IDS editor's structure", () => {
 
   it('answers the structure of a character with no description to edit', async () => {
     const one = { id: 'st:00000000000000000000000000000002', label: '一' };
-    expect(await idsOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ char: '一', sequences: [], shapes: [], structure: one, substitutes: {} });
+    expect(await idsOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ char: '一', sequences: [], shapes: [], structure: one, ucv: [], grid: null, substitutes: {} });
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ items: [{ ...one, chars: ['一'] }] });
   });
 

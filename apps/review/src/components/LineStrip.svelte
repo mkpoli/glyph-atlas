@@ -21,7 +21,7 @@
   let items = $state(null), shift = $state(null), error = $state(''), notice = $state(''), busy = $state(false)
   // The records of the crops being redrawn, by offset, and the one whose box is on the page view now.
   let records = $state({}), editing = $state(null)
-  let root = $state(null), generation = 0, shown = null, submission = null
+  let root = $state(null), contextView = $state(null), generation = 0, shown = null, submission = null
 
   async function load(target) {
     const current = ++generation
@@ -73,7 +73,7 @@
     } catch (e) { error = e.message }
   }
   const edit = (source, mode) => { const record = records[editing]; if (record) { shift = { ...shift, boxes: { ...shift.boxes, [editing]: fromEdit(record, source, mode) } }; submission = null } }
-  function resetBox() { const { [editing]: _, ...boxes } = shift.boxes; shift = { ...shift, boxes }; submission = null }
+  function resetBox() { const { [editing]: _, ...boxes } = shift.boxes; shift = { ...shift, boxes }; submission = null; tick().then(() => contextView?.reset()) }
   const trim = (key, by) => { shift = { ...shift, [key]: shift[key] + by }; editing = null; submission = null }
   function keydown(event) {
     if (!shift || event.metaKey || event.ctrlKey || event.altKey) return
@@ -149,7 +149,7 @@
       </div>
       {#if editing != null && records[editing]}
         <div class="line-editor">
-          {#key records[editing].id}<CropContext item={records[editing]} detail={records[editing]} cropBox={shift.boxes[editing] ? toSource(records[editing], shift.boxes[editing]) : null}
+          {#key records[editing].id}<CropContext bind:this={contextView} item={records[editing]} detail={records[editing]} cropBox={shift.boxes[editing] ? toSource(records[editing], shift.boxes[editing]) : null}
             disabled={busy} editing onedit={edit} onexit={() => editing = null} describedby="line-keys" />{/key}
           <p class="line-keys" id="line-keys">{t('character.crop.keys')}
             <button type="button" disabled={busy || !shift.boxes[editing]} onclick={resetBox}>{t('common.reset')}</button>

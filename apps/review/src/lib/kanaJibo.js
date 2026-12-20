@@ -23,11 +23,11 @@ export function jiboStructureMap(forms, existing = new Map()) {
 
 /**
  * Group a list of character/form entries by 字母 in order of first appearance.
- * Returns null when the list has fewer than two items or no entry has a known kana 字母
+ * Returns null when the list has fewer than `min` items or no entry has a known kana 字母
  * (leaving Han, Hangul, Tangut, and single-chip lists flat).
  */
-export function groupByJibo(items) {
-  if (!Array.isArray(items) || items.length < 2) return null
+export function groupByJibo(items, { min = 2 } = {}) {
+  if (!Array.isArray(items) || items.length < min) return null
   const byJibo = new Map()
   const groups = []
   const loose = []

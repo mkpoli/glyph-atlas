@@ -151,3 +151,144 @@ def test_a_whole_page_is_kept_at_its_size_and_at_the_quality_asked(media):
     assert plain != lighter
     with Image.open(cache.materialize(key(lighter))) as picture:
         assert (picture.format, picture.size) == ("WEBP", (600, 800))
+
+
+@pytest.mark.parametrize("mode", ["RGBA", "LA", "P", "RGB"])
+def test_thumbnail_respects_transparency(media, mode):
+    from io import BytesIO
+
+    cache, path = media
+    # All four formats hide a black strip along the left edge of the crop.
+    image = Image.new(mode, (60, 36))
+    if mode == "P":
+        image.putpalette([0, 0, 0, 40, 40, 40])
+        image.paste(1, (20, 0, 60, 36))
+        image.info["transparency"] = 0
+    elif mode == "RGB":
+        image.paste((40, 40, 40), (20, 0, 60, 36))
+        image.info["transparency"] = (0, 0, 0)
+    else:
+        image.paste((40,) * (len(mode) - 1) + (255,), (20, 0, 60, 36))
+        image.paste((0,) * (len(mode) - 1) + (128,), (20, 0, 40, 36))
+    image.save(path)
+
+    url = cache.local(path)
+    spec = cache.descriptor(key(url))
+    assert cache.local(path, write=False) == url
+    jpeg = atlas.thumbnail(str(path), path.stat().st_mtime_ns, None, False)
+    for file in (BytesIO(jpeg), cache.materialize(key(url))):
+        with Image.open(file) as shown:
+            assert shown.size == image.size
+            assert min(shown.getpixel((8, 18))) >= 250
+            assert shown.getpixel((51, 18))[0] == pytest.approx(40, abs=4)
+            if mode in ("RGBA", "LA"):
+                assert shown.getpixel((30, 18))[0] == pytest.approx(127, abs=4)
+
+    # Old descriptors must still reproduce the pixels promised by their immutable URL.
+    assert spec.pop("matte") == "white"
+    old = cache._register(spec)
+    assert old != url
+    with Image.open(cache.materialize(key(old))) as original:
+        assert original.getpixel((8, 18))[0] <= 5
+    assert MediaCache().local(path) == url
+
+
+def test_opaque_source_keeps_its_media_key(media):
+    cache, path = media
+    assert "matte" not in cache.descriptor(key(cache.local(path)))
+    atlas.decoded_image(str(path), path.stat().st_mtime_ns)
+    hits = atlas.decoded_image.cache_info().hits
+    cache.materialize(key(cache.local(path)))
+    assert atlas.decoded_image.cache_info().hits == hits + 1
+
+
+def test_masked_annotation_stays_hidden_in_box_context_and_recognition(media, monkeypatch):
+    from glyph_atlas.review import suggestions
+
+    cache, path = media
+    path = path.with_suffix(".jpg")
+    image = Image.new("RGBA", (80, 60), (255, 0, 0, 0))
+    image.paste((0, 0, 0, 255), (40, 0, 80, 60))
+    image.save(path, format="PNG")
+    box = (10, 10, 60, 40)
+    for options in ({"exact": True}, {"context": True}, {}):
+        url = cache.local(path, box, **options)
+        with Image.open(cache.materialize(key(url))) as shown:
+            assert min(shown.getpixel((8, 18))) >= 250
+            assert max(shown.getpixel((shown.width - 8, 18))) <= 5
+
+    monkeypatch.setattr(suggestions, "recognizer", lambda: SimpleNamespace(read=lambda crop: crop))
+    crop = suggestions.infer(str(path), path.stat().st_mtime_ns, box)
+    assert crop.size == (60, 40)
+    assert crop.getpixel((8, 18)) == (255, 255, 255)
+    assert crop.getpixel((52, 18)) == (0, 0, 0)
+
+
+def test_unreadable_source_only_fails_when_rendered(media):
+    cache, path = media
+    path.write_bytes(b"broken scan")
+    url = cache.local(path)
+    with pytest.raises(OSError):
+        cache.materialize(key(url))
+
+
+def test_bilevel_scans_encode_as_lossless_webp_while_grayscale_and_jpeg_stay_lossy(media, tmp_path):
+    cache, _ = media
+    root = images.images_root()
+
+    # Genuine 1-bit PNG stays mode "1" and encodes as lossless WebP (VP8L chunk).
+    bin_png = root / "bilevel_1bit.png"
+    img1 = Image.new("1", (300, 300), 1)
+    for x in range(40, 120):
+        for y in range(40, 120):
+            if (x + y) % 3 == 0:
+                img1.putpixel((x, y), 0)
+    img1.save(bin_png)
+    bin_url = cache.local(bin_png, (30, 30, 100, 100))
+    bin_bytes = cache.materialize(key(bin_url)).read_bytes()
+    assert bin_bytes[:4] == b"RIFF" and bin_bytes[8:12] == b"WEBP"
+    assert bin_bytes[12:16] == b"VP8L"
+    # Lossless WebP preserves exact black/white pixels.
+    with Image.open(cache.materialize(key(bin_url))) as out:
+        pixels = set(out.convert("L").get_flattened_data())
+        assert pixels <= {0, 255}
+
+    # Lossless 8-bit grayscale PNG containing only 0 and 255 also encodes as VP8L with exact pixels.
+    bilevel_l = root / "bilevel_l.png"
+    img1.convert("L").save(bilevel_l)
+    l_url = cache.local(bilevel_l, (30, 30, 100, 100))
+    l_path = cache.materialize(key(l_url))
+    assert l_path.read_bytes()[12:16] == b"VP8L"
+    with Image.open(l_path) as out, Image.open(cache.materialize(key(bin_url))) as ref:
+        assert list(out.convert("L").get_flattened_data()) == list(ref.convert("L").get_flattened_data())
+
+    # Bilevel PNG carrying a tRNS transparency chunk stays opaque (no RGBA alpha dropout).
+    trns_png = root / "bilevel_trns.png"
+    img1.save(trns_png, transparency=0)
+    trns_url = cache.local(trns_png, (30, 30, 100, 100))
+    with Image.open(cache.materialize(key(trns_url))) as out:
+        assert "A" not in out.getbands()
+
+    # Grayscale PNG with intermediate grey values is never thresholded (stays lossy VP8).
+    gray_png = root / "gray.png"
+    gray = Image.new("L", (300, 300), 240)
+    for x in range(40, 120):
+        gray.putpixel((x, 80), 120)
+    gray.save(gray_png)
+    gray_url = cache.local(gray_png, (30, 30, 100, 100))
+    assert cache.materialize(key(gray_url)).read_bytes()[12:16] == b"VP8 "
+
+    # JPEG container is never thresholded even if it looks high-contrast.
+    jpeg = root / "scan.jpg"
+    img1.convert("RGB").save(jpeg, format="JPEG", quality=95)
+    jpeg_url = cache.local(jpeg, (30, 30, 100, 100))
+    assert cache.materialize(key(jpeg_url)).read_bytes()[12:16] == b"VP8 "
+
+    # Oversized 1-bit crop downscales cleanly via grayscale LANCZOS and thumbnail() returns valid JPEG.
+    big_bin = root / "big_bilevel.png"
+    Image.new("1", (600, 600), 1).save(big_bin)
+    big_url = cache.local(big_bin, (0, 0, 500, 500))
+    with Image.open(cache.materialize(key(big_url))) as out:
+        assert out.format == "WEBP" and max(out.size) <= 280
+    thumb = atlas.thumbnail(str(bin_png), bin_png.stat().st_mtime_ns, (30, 30, 100, 100), False)
+    assert thumb[:2] == b"\xff\xd8"

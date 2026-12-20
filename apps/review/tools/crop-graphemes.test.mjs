@@ -14,6 +14,10 @@ describe('a crop\'s grapheme claim', () => {
     const disputed = withGraphemeClaim(crop, slot('disputed'), QUEEN)
     expect([disputed.grapheme, claimedGrapheme(disputed)]).toEqual([QUEEN, null])
     expect(withGraphemeClaim(crop, null).grapheme).toBe(QUEEN)
+    // Passing own=null (e.g. while naming another character) keeps the crop's own grapheme intact.
+    const whileNaming = withGraphemeClaim(crop, slot('asserted'), null)
+    expect([whileNaming.grapheme, whileNaming.own_grapheme]).toEqual([AFTER, QUEEN])
+    expect(readAs(whileNaming)).toMatchObject({ grapheme: AFTER, char: '後' })
   })
   it('reads the crop as another grapheme than its character\'s, while it holds', () => {
     const filed = withGraphemeClaim(crop, slot('asserted'))
@@ -30,6 +34,21 @@ describe('a crop\'s grapheme claim', () => {
       exclude: ['後'],
     })
     expect(list).toEqual([{ text: '石', script: 'han' }, { text: '右', script: 'han' }])
+  })
+
+  it('drops non-Tangut candidates from the grapheme picker on Tangut crops', () => {
+    const list = graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '市' }, { text: '□' }, { text: '斷' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'tangut',
+    })
+    expect(list).toEqual([{ text: '𗊠', script: '' }])
+    // Falls back to the label's script when `script` is missing or 'unknown'.
+    expect(graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'unknown',
+    })).toEqual([{ text: '𗊠', script: '' }])
   })
 
   it('defaults the form after a grapheme claim to the typed character or the grapheme head', () => {

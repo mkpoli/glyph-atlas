@@ -90,63 +90,64 @@ def test_document_from_bundle_falls_back_to_crop_rights_for_ws_pages():
     assert doc.image_rights.attribution == "Wikimedia Commons"
 
 
+def test_document_from_bundle_preserves_honkoku_production_override():
+    mod = _load_module()
+    doc = mod.document_from_bundle(
+        "hl:B862AA9124244EB9D088F63F0069DED3:11",
+        {"document": "hl:B862AA9124244EB9D088F63F0069DED3", "title": "豊橋志要"},
+        [],
+    )
+    assert doc.source_refs.get("honkoku-data") == "B862AA9124244EB9D088F63F0069DED3"
+    assert doc.production == "printed/type"
+
+
 def test_parse_seq_index_and_gap_unit_id():
     mod = _load_module()
     assert mod.parse_seq_index("hl:abc:51", {"canvas_index": 51}) == 51
-    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 68
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {"page_number": 68}) == 67
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 67
     assert mod.parse_seq_index("codh-tensho:TE00039:p0016", {}) == 16
     assert mod.parse_seq_index("misc:foo:bar", {}) == 0
     assert mod.gap_unit_id("hl:abc:51", 0) == "hl-gap:hl:abc:51:0"
     assert mod.gap_unit_id("ws:zh:scan:abc:68", 3) == "gap:ws:zh:scan:abc:68:3"
+    assert mod.next_gap_seq("hl:abc:51", [{"id": "ex:1"}, {"id": "hl-gap:hl:abc:51:0"}, {"id": "hl-gap:hl:abc:51:126"}]) == 127
+    assert mod.next_gap_seq("hl:abc:51", [{"id": "ex:1"}]) == 0
 
 
-def test_select_gap_pieces_rejects_stamps_map_blocks_slivers_and_isolated_blobs():
+def test_document_from_bundle_prefers_canonical_book_title():
     mod = _load_module()
-    # Warm yellowed paper background (225, 215, 195)
+    doc = mod.document_from_bundle(
+        "ws:zh:scan:ec70dc355fe3a7088d8e15e6:95",
+        {"document": "ws:zh:scan:ec70dc355fe3a7088d8e15e6", "title": "Sibu Congkan0099-司馬光-資治通鑑-80-01"},
+        [],
+        book_title="資治通鑑　第1冊（四部叢刊本）",
+    )
+    assert doc.title == "資治通鑑　第1冊（四部叢刊本）"
+
+
+def test_select_gap_pieces_keeps_thin_and_isolated_inked_glyphs():
+    mod = _load_module()
     img = Image.new("RGB", (800, 800), (225, 215, 195))
     dr = ImageDraw.Draw(img)
 
-    # 15 existing characters forming 3 vertical columns in y=200..650
-    existing = []
-    for col_x in (120, 200, 280):
-        for row_y in (200, 280, 360, 440, 520):
-            dr.rectangle([col_x + 4, row_y + 4, col_x + 36, row_y + 36], fill=(35, 35, 35))
-            existing.append(CutterBox(float(col_x), float(row_y), 40.0, 40.0))
+    existing = [CutterBox(120.0, 200.0, 40.0, 40.0)]
+    dr.rectangle([124, 204, 156, 236], fill=(35, 35, 35))
 
-    # 1. Genuine missing black-ink character in column x=200 at y=600 -> KEEP
-    dr.rectangle([206, 606, 234, 634], fill=(35, 35, 35))
-    good_black = SimpleNamespace(box=CutterBox(200.0, 600.0, 40.0, 40.0), kind="box", detections=(1,))
+    # 1. Thin horizontal 一 (45x8) -> KEEP (寧濫毋缺)
+    dr.rectangle([200, 216, 244, 222], fill=(35, 35, 35))
+    thin_yi = SimpleNamespace(box=CutterBox(198.0, 214.0, 48.0, 10.0), kind="box", detections=(1,))
 
-    # 2. Genuine red-ink (朱筆) character strokes in column x=280 at y=600 -> KEEP
-    dr.line([(288, 606), (312, 606)], fill=(175, 45, 40), width=4)
-    dr.line([(300, 606), (300, 634)], fill=(175, 45, 40), width=4)
-    dr.line([(286, 634), (314, 634)], fill=(175, 45, 40), width=4)
-    good_red = SimpleNamespace(box=CutterBox(280.0, 600.0, 40.0, 40.0), kind="box", detections=(2,))
+    # 2. Narrow vertical く (20x48) -> KEEP
+    dr.rectangle([280, 204, 296, 248], fill=(35, 35, 35))
+    narrow_ku = SimpleNamespace(box=CutterBox(278.0, 202.0, 20.0, 48.0), kind="box", detections=(2,))
 
-    # 3. Purple modern library stamp in top margin -> DROP (non-ink chroma)
-    dr.rectangle([420, 40, 460, 80], outline=(115, 85, 145), width=5)
-    dr.line([(425, 60), (455, 60)], fill=(115, 85, 145), width=5)
-    bad_purple_stamp = SimpleNamespace(box=CutterBox(418.0, 38.0, 44.0, 44.0), kind="ink", detections=())
+    # 3. Standalone isolated inked character -> KEEP
+    dr.rectangle([600, 500, 636, 536], fill=(35, 35, 35))
+    isolated_char = SimpleNamespace(box=CutterBox(598.0, 498.0, 40.0, 40.0), kind="ink", detections=())
 
-    # 4. Solid red-brown city-map block -> DROP (solid colored fill)
-    dr.rectangle([500, 300, 544, 334], fill=(125, 78, 62))
-    bad_map_block = SimpleNamespace(box=CutterBox(500.0, 300.0, 44.0, 34.0), kind="part", detections=(3,))
-
-    # 5. Tall vertical contour/border sliver (20x120, ar=6.0) -> DROP
-    dr.rectangle([600, 250, 616, 370], fill=(35, 35, 35))
-    bad_sliver = SimpleNamespace(box=CutterBox(598.0, 250.0, 20.0, 120.0), kind="box", detections=(4,))
-
-    # 6. Isolated oversized illustration pine-tree blob (110x110 > 3x med_area) -> DROP
-    dr.ellipse([640, 450, 740, 550], fill=(40, 40, 40))
-    bad_illus_blob = SimpleNamespace(box=CutterBox(635.0, 445.0, 110.0, 110.0), kind="box", detections=(5,))
-
-    # 7. Isolated top-margin wormhole above existing text band (y=40..80) -> DROP
-    dr.ellipse([540, 45, 575, 75], fill=(80, 65, 45))
-    bad_wormhole = SimpleNamespace(box=CutterBox(535.0, 40.0, 44.0, 44.0), kind="box", detections=(6,))
-
-    # 8. Isolated unconfirmed CC fallback (kind="ink", detections=()) -> DROP
-    dr.rectangle([660, 260, 690, 290], fill=(40, 40, 40))
-    bad_cc_ink = SimpleNamespace(box=CutterBox(655.0, 255.0, 40.0, 40.0), kind="ink", detections=())
+    # 4. Tiny 3x3 pixel dust -> DROP
+    dr.rectangle([400, 400, 402, 402], fill=(35, 35, 35))
+    dust = SimpleNamespace(box=CutterBox(400.0, 400.0, 3.0, 3.0), kind="ink", detections=())
 
     lay = PageLayout(
         page_size=(800, 800),
@@ -159,16 +160,7 @@ def test_select_gap_pieces_rejects_stamps_map_blocks_slivers_and_isolated_blobs(
     gray_arr = np.asarray(img.convert("L"), dtype=np.uint8)
 
     kept = mod.select_gap_pieces(
-        pieces=[
-            good_black,
-            good_red,
-            bad_purple_stamp,
-            bad_map_block,
-            bad_sliver,
-            bad_illus_blob,
-            bad_wormhole,
-            bad_cc_ink,
-        ],
+        pieces=[thin_yi, narrow_ku, isolated_char, dust],
         existing_boxes=existing,
         page_layout=lay,
         gray=gray_arr,
@@ -176,5 +168,4 @@ def test_select_gap_pieces_rejects_stamps_map_blocks_slivers_and_isolated_blobs(
         width=800,
         height=800,
     )
-    kept_coords = {(b.x, b.y) for b in kept}
-    assert kept_coords == {(200, 600), (280, 600)}
+    assert [(b.x, b.y) for b in kept] == [(198, 214), (278, 202), (598, 498)]

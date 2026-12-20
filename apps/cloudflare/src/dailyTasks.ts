@@ -244,13 +244,16 @@ export async function userDailyTasks(env: Env, userId: string, nowMs = Date.now(
   const sinceMs = nowMs - WINDOW_DAYS * DAY_MS;
   const sinceIso = new Date(sinceMs).toISOString();
 
-  const [pageCropRes, docRes] = await env.ATLAS.batch([
+  const [pageCropRes, docRes, collationRes] = await env.ATLAS.batch([
     env.ATLAS.prepare(
       'SELECT created_at AS at FROM page_crops WHERE user=? AND active=1 AND created_at>=?',
     ).bind(userId, sinceMs),
     env.ATLAS.prepare(
       `SELECT created_at AS at FROM roadmap_submissions WHERE submitted_by=? AND status<>'rejected' AND created_at>=?`,
     ).bind(userId, sinceIso),
+    env.ATLAS.prepare(
+      `SELECT updated_at AS at FROM collation_answers WHERE user_id=? AND label IS NOT NULL AND label<>'skip' AND updated_at>=?`,
+    ).bind(userId, sinceMs),
   ]);
   for (const row of pageCropRes.results as { at: number }[]) {
     const day = localDateKey(row.at, tz);
@@ -262,6 +265,12 @@ export async function userDailyTasks(env: Env, userId: string, nowMs = Date.now(
     const day = localDateKey(row.at, tz);
     if (!day) continue;
     activeDates.add(day);
+  }
+  for (const row of collationRes.results as { at: number }[]) {
+    const day = localDateKey(row.at, tz);
+    if (!day) continue;
+    activeDates.add(day);
+    if (day === today) todayReviews++;
   }
 
   if (actorRows.length) {
@@ -397,7 +406,7 @@ export async function computeStreaksByUser(env: Env, nowMs = Date.now()): Promis
   const sinceMs = nowMs - STREAK_SCAN_DAYS * DAY_MS;
   const sinceIso = new Date(sinceMs).toISOString();
 
-  const [subsRes, formsRes, claimsRes, rulingsRes, cropsRes, docsRes] = await Promise.all([
+  const [subsRes, formsRes, claimsRes, rulingsRes, cropsRes, docsRes, collationsRes] = await Promise.all([
     env.ATLAS.prepare(
       'SELECT a.user, s.at FROM submissions s JOIN actors a ON a.id=s.actor WHERE s.at>=? AND s.undone=0 AND a.user IS NOT NULL',
     ).bind(sinceMs).all<{ user: string; at: number }>(),
@@ -421,6 +430,10 @@ export async function computeStreaksByUser(env: Env, nowMs = Date.now()): Promis
       `SELECT submitted_by AS user, created_at AS at FROM roadmap_submissions
        WHERE created_at>=? AND submitted_by IS NOT NULL AND status<>'rejected'`,
     ).bind(sinceIso).all<{ user: string; at: string }>(),
+    env.ATLAS.prepare(
+      `SELECT user_id AS user, updated_at AS at FROM collation_answers
+       WHERE updated_at>=? AND label IS NOT NULL AND label<>'skip'`,
+    ).bind(sinceMs).all<{ user: string; at: number }>(),
   ]);
 
   const timesByUser = new Map<string, number[]>();
@@ -430,7 +443,7 @@ export async function computeStreaksByUser(env: Env, nowMs = Date.now()): Promis
     if (!list) { list = []; timesByUser.set(user, list); }
     list.push(ms);
   };
-  for (const r of [...subsRes.results, ...cropsRes.results]) push(r.user, r.at);
+  for (const r of [...subsRes.results, ...cropsRes.results, ...collationsRes.results]) push(r.user, r.at);
   for (const r of [...formsRes.results, ...claimsRes.results, ...rulingsRes.results, ...docsRes.results]) {
     push(r.user, Date.parse(r.at));
   }

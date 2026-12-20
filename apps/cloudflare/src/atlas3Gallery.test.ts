@@ -98,6 +98,8 @@ describe('new-layout character galleries', () => {
     const { db } = setup();
     const after: [number, number, number] = [2, 1, cropId(1, 1)];
     for (const [q, phase, index] of [[{}, 'S', 'crop_char'], [{ group: 'unassessed', state: 1 }, 'S', 'crop_char'], [{ group: 'formal' }, 'S', 'crop_char'],
+      [{ styles: [1] }, 'S', 'crop_char'], [{ styles: [0, 4] }, 'S', 'crop_char'], [{ styles: [1, 4], years: { from: 1700, to: 1800 } }, 'Y', 'crop_year'],
+      [{ styles: [0, 4], withheld: true }, 'U', 'crop_undated'],
       [{ years: { from: 1700, to: 1800 } }, 'Y', 'crop_year'], [{ withheld: true }, 'U', 'crop_undated']] as const) {
       for (const from of [null, after]) {
         const { sql, values } = rangeQuery({ kind: 0, segments: [], limit: 3, ...q } as GalleryQuery, phase, { by: 'char', key: 7 }, from, 4)!;
@@ -151,9 +153,9 @@ describe('crops a grapheme claim files', () => {
   });
 
   it('narrows catalogueVersion to claim-affecting stamps and caches settled rows in the isolate with TTL', async () => {
-    expect(claimsVersion('1:2:3:4:5:6:7')).toBe('1:2:3:6:7');
-    expect(claimsVersion('1:2:3:99:88:6:7')).toBe('1:2:3:6:7');
-    expect(claimsVersion('1:2:3:4:5:6:8')).toBe('1:2:3:6:8');
+    expect(claimsVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:6:7');
+    expect(claimsVersion('1:2:3:99:88:6:7:9')).toBe('1:2:3:6:7');
+    expect(claimsVersion('1:2:3:4:5:6:8:0')).toBe('1:2:3:6:8');
     expect(claimsVersion('custom-key')).toBe('custom-key');
 
     const { env } = claimed();
@@ -169,25 +171,25 @@ describe('crops a grapheme claim files', () => {
     const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
 
     const t0 = 1_700_000_000_000;
-    const a = await filedClaimsKept(cachedEnv, '1:2:3:10:0:6:7', t0);
+    const a = await filedClaimsKept(cachedEnv, '1:2:3:10:0:6:7:0', t0);
     expect(d1Reads).toBe(1);
     expect(a.length).toBeGreaterThan(0);
 
-    // Subsequent call with only submission/undos changed hits isolate memory (0 D1 reads).
-    const b = await filedClaimsKept(cachedEnv, '1:2:3:99:5:6:7', t0 + 1000);
+    // Subsequent call with only submission/undos/damage changed hits isolate memory (0 D1 reads).
+    const b = await filedClaimsKept(cachedEnv, '1:2:3:99:5:6:7:12', t0 + 1000);
     expect(d1Reads).toBe(1);
     expect(b).toBe(a);
 
     // Bumping event, ledger, or decision invalidates the isolate cache and re-reads D1.
-    await filedClaimsKept(cachedEnv, '1:2:4:99:5:6:7', t0 + 2000);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:6:7:12', t0 + 2000);
     expect(d1Reads).toBe(2);
-    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:7', t0 + 3000);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:7:12', t0 + 3000);
     expect(d1Reads).toBe(3);
-    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8', t0 + 4000);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8:12', t0 + 4000);
     expect(d1Reads).toBe(4);
 
     // Past the 1h isolate TTL, the cache refreshes.
-    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8', t0 + 4000 + 3600_001);
+    await filedClaimsKept(cachedEnv, '1:2:4:99:5:7:8:12', t0 + 4000 + 3600_001);
     expect(d1Reads).toBe(5);
 
     // A transient D1 failure is not cached: the next call retries cleanly.
@@ -203,8 +205,8 @@ describe('crops a grapheme claim files', () => {
       },
     } as unknown as D1Database;
     const flakyEnv = { ...env, ATLAS: flakyAtlas, CATALOGUE_LAG: '60' } as Env;
-    await expect(filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0', t0)).rejects.toThrow('transient D1 error');
-    const recovered = await filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0', t0 + 100);
+    await expect(filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0:0', t0)).rejects.toThrow('transient D1 error');
+    const recovered = await filedClaimsKept(flakyEnv, '1:2:3:0:0:6:0:0', t0 + 100);
     expect(recovered.length).toBeGreaterThan(0);
   });
 });

@@ -1,0 +1,85 @@
+# Attested unencoded (IDS-only) variants of a grapheme that have no single code point and no
+# bundled IVS font glyph, so reviewers can select them directly on the grapheme's form bar without
+# re-entering each IDS by hand.
+#
+# Built into `apps/cloudflare/src/graphemeIdsVariantsData.ts` by
+# `scripts/build_grapheme_ids_variants.py`.
+#
+# Rules:
+# - Never list an IDS already represented by an encoded member of the grapheme (e.g. 噐 = ⿳吅工吅)
+#   or by a bundled Moji_Joho IVS figure (e.g. 器󠄃 = ⿳吅犬吅, 器󠄄 = ⿳𫩏大𫩏, 器󠄅 = ⿳𫩏犬𫩏).
+# - Every entry cites its source (IVD sequence ID, Glyph Atlas crop, RCC/unencoded-db code, or
+#   GlyphWiki / han-variants).
+
+graphemes:
+  # 器 (U+5668): canonical grapheme label is 器󠄃 (U+5668 U+E0103, MJ030252, ⿳吅犬吅).
+  # Encoded members: 器 (⿳吅大吅 JP), 噐 (⿳吅工吅), 𡄛 (⿳吅⿰太太吅), 𦈯 (⿱吅缶), 𬑀 (⿱器皿), 𽙟 (seal).
+  # Bundled MJ IVS figures: 器󠄃 (⿳吅犬吅), 器󠄄 (⿳𫩏大𫩏), 器󠄅 (⿳𫩏犬𫩏).
+  器:
+    # Non-MJ IVD variation sequences (Hanyo-Denshi TK & CAAPH; no bundled IVS font draws them)
+    - ids: "⿳吅大𫩏"
+      source: "IVD 5668 E0106 (Hanyo-Denshi TK01014990); Glyph Atlas corpus"
+    - ids: "⿳𫩏犬吅"
+      source: "IVD 5668 E0107 (Hanyo-Denshi TK01015250)"
+    - ids: "⿳吅犬𫩏"
+      source: "IVD 5668 E0108 (Hanyo-Denshi TK01015360); Glyph Atlas"
+    - ids: "⿳𫩏⿻大丶𫩏"
+      source: "IVD 5668 E0109 (Hanyo-Denshi TK01019600) & E010A (TK01019620)"
+    - ids: "⿱吅⿻尤吅"
+      source: "IVD 5668 E010C (CAAPH J8104); rare R+19ED (中華字海引古俗字略)"
+    - ids: "⿳𫩏工吅"
+      source: "IVD 5650 E0102 (Hanyo-Denshi TK01015090)"
+    - ids: "⿱吅⿻尢吅"
+      source: "IVD 20F96 E0101 (CAAPH J8089)"
+    # Glyph Atlas attested forms
+    - ids: "⿳吅太吅"
+      source: "Glyph Atlas"
+    - ids: "⿳吅太𫩏"
+      source: "Glyph Atlas (#2493)"
+    - ids: "⿳吅⿱ユ丶吅"
+      source: "Glyph Atlas"
+    - ids: "⿳吅ユ吅"
+      source: "Glyph Atlas corpus"
+    - ids: "⿳吅五吅"
+      source: "Glyph Atlas"
+    - ids: "⿳𫩏大口"
+      source: "Glyph Atlas"
+    # Other attested unencoded variants (han-variants / GlyphWiki / rare)
+    - ids: "⿳𫩏大吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿱吅⿷尢厶"
+      source: "rare R+0BFC (典律通補)"
+    - ids: "⿱吅⿷尤口"
+      source: "rare R+0BFD (禁毀書目)"
+    - ids: "⿻噐丶"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳口工灬"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳⺍工灬"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳吅一吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳吅二吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳吅亠吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳吅𠆢吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿳吅夭吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿻十㗊"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿻㗊⿻丨七"
+      source: "GlyphWiki sawn-f3550 / han-variants"
+    - ids: "⿴㗊旡"
+      source: "rare R+0A91 (穆天子傳)"
+    - ids: "⿴器丶"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿱口犬"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿱矢吅"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿱吅㔫"
+      source: "GlyphWiki / han-variants"
+    - ids: "⿱⿻丄吅吅"
+      source: "GlyphWiki / han-variants"

@@ -122,6 +122,68 @@ export type StyleGroup = keyof typeof STYLE_GROUPS;
 export const STYLE_NAMES = Object.keys(STYLE_GROUPS) as StyleGroup[];
 export const groupOf = (style: number | null): StyleGroup => style === null || style >= 4 ? 'formal' : style >= 2 ? 'unassessed' : 'cursive';
 
+// Fine-grained script styles in display order, backed by `codes` (`field = 'style'`). Legacy group
+// aliases (`formal`, `printed`, `mixed`) expand onto their constituent fine styles so old URLs keep working.
+export const FINE_STYLE_NAMES = ['regular', 'ming', 'gothic', 'running', 'cursive', 'clerical', 'seal', 'unassessed'] as const;
+export type FineStyle = typeof FINE_STYLE_NAMES[number];
+const FINE_STYLE_SET = new Set<string>(FINE_STYLE_NAMES);
+export const FINE_STYLE_ALIASES: Record<string, readonly FineStyle[]> = {
+  formal: ['regular', 'ming', 'gothic', 'clerical', 'seal'],
+  printed: ['ming', 'gothic'],
+  mixed: ['unassessed'],
+};
+export function fineStyleOfName(name: string | null | undefined): FineStyle {
+  if (!name) return 'unassessed';
+  if (FINE_STYLE_SET.has(name)) return name as FineStyle;
+  if (name === 'formal') return 'regular';
+  if (name === 'printed') return 'ming';
+  return 'unassessed';
+}
+export const REVIEWED_STATES = new Set(['checked', 'flagged', 'hard']);
+export const FLAGGED_STATES = new Set(['flagged', 'hard']);
+/** State codes matching a set of state names from `codeNames(env)`. */
+function stateCodesOf(names: Map<string, string>, states: ReadonlySet<string>): Set<number> {
+  const out = new Set<number>();
+  for (const [key, val] of names) {
+    if (!key.startsWith('state:') || !states.has(val)) continue;
+    const code = Number(key.slice(6));
+    if (Number.isInteger(code)) out.add(code);
+  }
+  return out;
+}
+/** State codes that count as reviewed (`checked`, `flagged`, `hard`) from `codeNames(env)`. */
+export const reviewedStateCodes = (names: Map<string, string>) => stateCodesOf(names, REVIEWED_STATES);
+/** State codes that count as needing fixing (`flagged`, `hard`) from `codeNames(env)`. */
+export const flaggedStateCodes = (names: Map<string, string>) => stateCodesOf(names, FLAGGED_STATES);
+
+export type StyleLookup = {
+  nameOf: (code: number | null) => FineStyle;
+  codesOf: (selected: Iterable<FineStyle>) => number[];
+};
+const DEFAULT_STYLE_CODES: ReadonlyArray<[number, string]> = [
+  [0, 'cursive'], [1, 'running'], [2, 'unassessed'], [3, 'mixed'], [4, 'formal'], [5, 'printed'],
+];
+/** Map between D1 `crops.style` integer codes and `FineStyle` names using `codeNames(env)`. */
+export function styleLookup(names: Map<string, string>): StyleLookup {
+  const byCode = new Map<number, FineStyle>(DEFAULT_STYLE_CODES.map(([code, val]) => [code, fineStyleOfName(val)]));
+  for (const [key, val] of names) {
+    if (!key.startsWith('style:')) continue;
+    const code = Number(key.slice(6));
+    if (Number.isInteger(code)) byCode.set(code, fineStyleOfName(val));
+  }
+  const byFine = new Map<FineStyle, number[]>(FINE_STYLE_NAMES.map(s => [s, []]));
+  for (const [code, fine] of byCode) byFine.get(fine)!.push(code);
+  for (const list of byFine.values()) list.sort((a, b) => a - b);
+  return {
+    nameOf: (code: number | null) => code === null ? 'unassessed' : (byCode.get(code) ?? 'unassessed'),
+    codesOf: (selected: Iterable<FineStyle>) => {
+      const out = new Set<number>();
+      for (const s of selected) for (const c of byFine.get(s) ?? []) out.add(c);
+      return [...out].sort((a, b) => a - b);
+    },
+  };
+}
+
 // Where a gallery's crops are read: the crops of a character (`crop_char` and its kin), the crops with
 // no character filed under a family (`crop_family` and its kin), or the crops a grapheme claim files
 // under a family from outside it, by id. A family's char and family sources leave out (`except`) the
@@ -164,11 +226,11 @@ export function claimsAt<T extends FiledAt>(rows: T[], grapheme: string, members
   const inFamily = (r: Filed) => r.char !== null ? own.has(r.char) : r.family !== null && own.has(r.family);
   return { away: rows.filter(r => r.head !== grapheme && inFamily(r)), here: rows.filter(r => r.head === grapheme && !inFamily(r)) };
 }
-/** Narrow a 7-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision`) to the stamps
+/** Narrow an 8-part `catalogueKey` (`gen:import:event:submission:undos:ledger:decision:damage`) to the stamps
  *  that can change `filedClaims` (`gen:import:event:ledger:decision`), leaving other keys untouched. */
 export function claimsVersion(version: string): string {
   const parts = version.split(':');
-  return parts.length === 7 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
+  return parts.length === 8 ? `${parts[0]}:${parts[1]}:${parts[2]}:${parts[5]}:${parts[6]}` : version;
 }
 const CLAIMS_TTL_MS = 3600_000;
 let claimsSeq = 0;
@@ -215,7 +277,10 @@ export type GalleryQuery = {
   kind: 0 | 1;
   // Listed one after another; the sources of one segment are merged in the gallery's order.
   segments: Source[][];
-  group?: StyleGroup | null; state?: number | null;
+  group?: StyleGroup | null;
+  /** Exact `crops.style` integer codes to match (`style IN (...)`). Takes precedence over `group`. */
+  styles?: number[] | null;
+  state?: number | null;
   // Withheld crops (`quiz` 0) are left out unless asked for.
   withheld?: boolean;
   order?: 'style' | 'year'; years?: Years; axis?: 'witness' | 'composed';
@@ -271,7 +336,11 @@ export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after:
     where.push(...(char ? ['kind<2'] : []));
     if (q.composed?.size) where.push(`+book NOT IN (${[...q.composed.keys()].sort((a, b) => a - b).join(',')})`);
   }
-  if (q.group) {
+  if (q.styles != null) {
+    if (!q.styles.length) return null;
+    if (q.styles.length === 1) { where.push('style=?'); values.push(q.styles[0]); }
+    else { where.push(`style IN (${q.styles.map(() => '?').join(',')})`); values.push(...q.styles); }
+  } else if (q.group) {
     const [low, high] = STYLE_GROUPS[q.group];
     where.push('style>=?'); values.push(low);
     if (high !== null) { where.push('style<=?'); values.push(high); }
@@ -329,11 +398,11 @@ export async function galleryPage(env: Env, q: GalleryQuery): Promise<{ ids: num
   return { ids: page.map(row => row.id), next: rows.length > q.limit ? cursor(last.at[0], last.at[1], last) : null };
 }
 
-/** How many crops each style group holds in a year range, the withheld apart, which the counts cannot
+/** How many crops each style group holds in a year range, the withheld and review state apart, which the counts cannot
  *  answer, on either axis: one count per source, over the index the range is read from. */
 export function rangeCountQuery(q: GalleryQuery, phase: 'R' | 'K', source: Source) {
-  const range = rangeQuery({ ...q, group: null, withheld: true }, phase, source, null, 1);
+  const range = rangeQuery({ ...q, group: null, styles: null, withheld: true }, phase, source, null, 1);
   if (!range) return null;
   const from = range.sql.slice(range.sql.indexOf(' FROM '), range.sql.lastIndexOf(' ORDER BY '));
-  return { sql: `SELECT style,quiz,count(*) AS n${from} GROUP BY style,quiz`, values: range.values.slice(0, -1) };
+  return { sql: `SELECT style,quiz,state,count(*) AS n${from} GROUP BY style,quiz,state`, values: range.values.slice(0, -1) };
 }

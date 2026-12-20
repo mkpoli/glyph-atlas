@@ -25,6 +25,7 @@ let pages = 1000;
 function setup() {
   const db = new Database(':memory:'); databases.push(db);
   db.exec(readFileSync(new URL('../migrations-atlas/0001_init.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations-atlas/0044_crop_damage.sql', import.meta.url), 'utf8'));
   // Each test takes pages of its own, since bundles are held per isolate by page and revision.
   const page = ++pages, corpusPage = ++pages;
   const a = cropId(page, 0), b = cropId(page, 1), c = cropId(page, 2), g = cropId(corpusPage, 0);
@@ -74,6 +75,12 @@ describe('new-layout crop ids', () => {
 });
 
 describe('new-layout listing items', () => {
+  it('shows the latest insect damage decision on collected and corpus tiles', async () => {
+    const { db, env, a, g } = setup();
+    db.exec(`INSERT INTO crop_damage VALUES(1,${a},1,'a',0,1,1),(2,${a},1,'b',1,0,1),(3,${g},1,'c',0,1,1)`);
+    expect((await cropItems(env, [a, g])).map(item => item.insect_damage)).toEqual([false, true]);
+  });
+
   it('show the bundle record under the row’s current values, in the order asked', async () => {
     const { env, a, b } = setup();
     const items = await cropItems(env, [b, a]);
@@ -120,13 +127,36 @@ describe('new-layout listing items', () => {
       const hit = extra.get(key);
       if (hit) {
         const sliced = opts?.range ? hit.slice(opts.range.offset, opts.range.offset + opts.range.length) : hit;
-        return { body: new Response(sliced).body, arrayBuffer: async () => sliced.slice().buffer };
+        return { body: new Response(sliced).body, arrayBuffer: async () => new Uint8Array(sliced).buffer };
       }
       return await putBundle(key, opts);
     };
     const [item] = await cropItems(env, [gctx]);
     expect(item).toMatchObject({ id: publicId(gctx), origin: 'corpus', crop_editable: true });
     expect(item.context_image).toBeUndefined();
+  });
+
+  it('marks listing items crop_editable from context_basis page_photo without reading page bundles', async () => {
+    const { db, env, page } = setup();
+    const p = page + 10, cid = cropId(p, 0);
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${p},'doc:photo',1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,year,shuffle,cut,revision,flags)
+      VALUES(${cid},0,1,1,1,1,1,0,1,1600,9,0,0,0)`);
+    let mediaReads = 0;
+    const putBundle = env.MEDIA.get;
+    (env.MEDIA as any).get = async (key: string, opts?: any) => {
+      mediaReads += 1;
+      return await putBundle(key, opts);
+    };
+    const given = new Map([[cid, {
+      slot: 0, id: 'doc:photo:0', label: '所', image: '/atlas/media/a.webp',
+      proxyable: true, context: true, context_image: null, context_box: null, context_basis: 'page_photo',
+      crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1],
+    }]]);
+    const [item] = await cropItems(env, [cid], { given });
+    expect(item).toMatchObject({ id: publicId(cid), origin: 'local', crop_editable: true });
+    expect(item.context_image).toBeUndefined();
+    expect(mediaReads).toBe(0);
   });
 
   it('read nearby corpus records in one range', async () => {

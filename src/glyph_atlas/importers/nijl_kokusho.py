@@ -6,8 +6,9 @@ one 国書データベース item:
 - `kotenocr3bid/<BID>/json/<NNNNN>.json`: `{imginfo: {img_width, img_height, img_name}, contents: [[x1, y1, x2, y2, text], ...]}`
 - `kotenocr3bid/corresp_<BID>.csv`: maps `<BID>/<NNNNN>.jpg` to the Kokusho IIIF image URI.
 
-One repository becomes one `Document` (`nijl-kokusho:<BID>`), each page JSON becomes one `Page`
-(`nijl-kokusho:<BID>:<stem>`), and each OCR line becomes one `Line` (`nijl-kokusho:<BID>:<stem>:<seq>`).
+One repository becomes one `Document` (`nijl-kokusho:<BID>`), each historical page JSON becomes one
+`Page` (`nijl-kokusho:<BID>:<stem>`) — skipping NIJL's prepended A4 library catalog card when
+identified — and each OCR line becomes one `Line` (`nijl-kokusho:<BID>:<stem>:<seq>`).
 Degenerate boxes (`x2 <= x1` or `y2 <= y1`) keep `box=None` and preserve the raw coordinates in `meta`.
 """
 
@@ -17,6 +18,7 @@ import csv
 import json
 import re
 import subprocess
+import tempfile
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -34,6 +36,19 @@ SOURCE_FILE = SOURCES / f"{SOURCE}.yaml"
 PREFIX = "nijl-kokusho"
 METHOD = "ndlkotenocr-v3"
 _BID_REPO = re.compile(r"^(?P<bid>\d+)_text$")
+_CATALOG_CARD_URI = re.compile(r"[-_]00000\.(?:tif|tiff|jp2|jpg|jpeg|png)(?:[/?#]|$)", re.IGNORECASE)
+_A4_ASPECT_MIN = 0.68
+_A4_ASPECT_MAX = 0.74
+
+
+def is_catalog_card(image_url: str, width: int, height: int, *, page_index: int = 0) -> bool:
+    """Return True for NIJL's prepended portrait-A4 frame-00000 library catalog card."""
+    if page_index != 0 or width <= 0 or height <= 0:
+        return False
+    if not _CATALOG_CARD_URI.search(image_url):
+        return False
+    aspect = width / height
+    return _A4_ASPECT_MIN <= aspect <= _A4_ASPECT_MAX
 
 
 def source_file() -> dict[str, Any]:
@@ -57,27 +72,36 @@ def text_rights_of(raw: dict[str, Any]) -> Rights:
     )
 
 
-def discover_bids(limit: int, *, raw: dict[str, Any] | None = None) -> list[str]:
+def discover_bids(
+    limit: int,
+    *,
+    raw: dict[str, Any] | None = None,
+    cache: Path | None = None,
+) -> list[str]:
     """List `<BID>_text` repository BIDs from `gitlab.nijl.ac.jp/Kokusho`."""
     raw = raw or source_file()
     base = raw["access"]["group_api"]
     bids: list[str] = []
     page = 1
     per_page = min(100, limit) if limit > 0 else 100
-    while True:
-        url = f"{base}?per_page={per_page}&page={page}&simple=true"
-        payload = json.loads(net.fetch(url).decode("utf-8"))
-        if not payload:
-            break
-        for project in payload:
-            match = _BID_REPO.match(str(project.get("path") or ""))
-            if match:
-                bids.append(match["bid"])
-                if limit > 0 and len(bids) >= limit:
-                    return bids
-        if len(payload) < per_page:
-            break
-        page += 1
+    with tempfile.TemporaryDirectory() as tmp:
+        page_dir = (cache / "_pages") if cache is not None else Path(tmp)
+        while True:
+            url = f"{base}?per_page={per_page}&page={page}&simple=true"
+            dest = page_dir / f"projects_{per_page}_p{page}.json"
+            net.download(url, dest, expected="json", refresh=True)
+            payload = json.loads(dest.read_text(encoding="utf-8"))
+            if not payload:
+                break
+            for project in payload:
+                match = _BID_REPO.match(str(project.get("path") or ""))
+                if match:
+                    bids.append(match["bid"])
+                    if limit > 0 and len(bids) >= limit:
+                        return bids
+            if len(payload) < per_page:
+                break
+            page += 1
     return bids
 
 
@@ -123,12 +147,10 @@ def _fetch_manifest_meta(bid: str, cache: Path, *, offline: bool, raw: dict[str,
         return {}
     url = raw["access"]["manifest"].format(bid=bid)
     try:
-        data = json.loads(net.fetch(url).decode("utf-8"))
-    except (OSError, ValueError, httpx.HTTPError):
+        net.download(url, meta_path, expected="json")
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, httpx.HTTPError, net.DownloadError):
         return {}
-    cache.mkdir(parents=True, exist_ok=True)
-    meta_path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    return data
 
 
 def _manifest_label(value: Any) -> str:
@@ -199,19 +221,24 @@ def import_book(
     json_dir = repo_dir / "kotenocr3bid" / bid / "json"
     pages: list[Page] = []
     lines: list[Line] = []
-    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0)
+    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0, catalog_cards_skipped=0)
 
     if not json_dir.is_dir():
         return doc, pages, lines, counts
 
-    for seq, json_path in enumerate(sorted(json_dir.glob("*.json"))):
+    for page_index, json_path in enumerate(sorted(json_dir.glob("*.json"))):
         payload = json.loads(json_path.read_text(encoding="utf-8"))
         imginfo = payload.get("imginfo") or {}
         img_name = str(imginfo.get("img_name") or f"{json_path.stem}.jpg")
         width = int(imginfo.get("img_width") or 0)
         height = int(imginfo.get("img_height") or 0)
-        image_url = corresp.get(img_name)
-        if not image_url:
+        corresp_url = corresp.get(img_name)
+        if is_catalog_card(corresp_url or "", width, height, page_index=page_index):
+            counts["catalog_cards_skipped"] += 1
+            continue
+        if corresp_url:
+            image_url = corresp_url
+        else:
             counts["missing_corresp"] += 1
             image_url = f"file:{bid}/{img_name}"
 
@@ -220,7 +247,7 @@ def import_book(
             Page(
                 id=page_id,
                 document_id=doc_id,
-                seq=seq,
+                seq=len(pages),
                 image=image_url,
                 width=width if width > 0 else 1,
                 height=height if height > 0 else 1,
@@ -282,12 +309,12 @@ def import_all(
         if limit > 0:
             selected = selected[:limit]
     else:
-        selected = discover_bids(limit, raw=raw)
+        selected = discover_bids(limit, raw=raw, cache=cache)
 
     documents: list[Document] = []
     pages: list[Page] = []
     lines: list[Line] = []
-    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0)
+    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0, catalog_cards_skipped=0)
 
     for bid in selected:
         repo_dir = ensure_repo(bid, cache, offline=offline, raw=raw)

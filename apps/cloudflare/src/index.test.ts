@@ -27,6 +27,10 @@ describe('historical character identities', () => {
     expect(hira('トモ')).toBe('とも');
     expect(literal('假')).toBe('假');
     expect(literal('仮')).toBe('仮');
+    expect(literal('〳')).toBe('〱');
+    expect(literal('U+3035')).toBe('〱');
+    expect(literal('〴〵')).toBe('〲');
+    expect(literal('むら〳〵')).toBe('むら〱');
   });
   it('canonicalizes idempotency payloads independently of object key order', () => {
     expect(canonical({ id:'one', answers:[{ issue:'merged', correction:'トモ' }] }))
@@ -151,6 +155,7 @@ describe('a search of ideographs asks for the characters built from them', () =>
     expect(componentTerm('⽔ 骨')).toEqual(new Map([['水', 1], ['骨', 1]]))
     expect(componentTerm('木木木')).toEqual(new Map([['木', 3]]))
     expect(componentTerm('⺡㇆')).toEqual(new Map([['⺡', 1], ['㇆', 1]]))
+    expect(componentTerm('𽀒𽙻')).toEqual(new Map([['𽀒', 1], ['𽙻', 1]]))
   })
   it('leaves one character, kana and long terms to the other searches', () => {
     expect(componentTerm('骨')).toBe(null)

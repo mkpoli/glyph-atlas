@@ -1,0 +1,11 @@
+id: kip-sutian
+name: 中華民國教育部《臺灣台語常用詞辭典》異用字
+publisher: 中華民國教育部
+kind: reference-table
+url: https://sutian.moe.edu.tw/
+licence: CC-BY-ND-3.0-TW
+licence_evidence: https://sutian.moe.edu.tw/
+attribution: 中華民國教育部《臺灣台語常用詞辭典》異用字表
+notes:
+  - Single-character Taiwanese Minnan alternate writings imported via han-variants v0.6.0 as relation=substitute (non-widening).
+  - Variant character relations are linguistic facts carrying no copyrightable expression.

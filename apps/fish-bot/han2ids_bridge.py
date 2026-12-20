@@ -21,6 +21,7 @@ import json
 import os
 import re
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -48,12 +49,20 @@ def find_latest_checkpoint(models_dir: Path) -> Path:
     return candidates[0][1]
 
 
+def is_device_fault(error: BaseException) -> bool:
+    """Whether a failed read left the GPU context unusable: every later read in this process fails
+    the same way, so only a fresh process recovers."""
+    text = str(error)
+    return "CUDA error" in text or "cudaError" in text or type(error).__name__ == "AcceleratorError"
+
+
 def make_handler(
     *,
     token: str,
     reader: Any,
     checkpoint_name: str,
     lock: threading.Lock,
+    on_device_fault: Callable[[], None] | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:
@@ -133,6 +142,11 @@ def make_handler(
                     else:
                         readings = [reader.read(image, tta=tta, dialect=dialect)]
             except Exception as err:
+                if on_device_fault is not None and is_device_fault(err):
+                    self._send_json(503, {"error": "the GPU reader is restarting; try again in a minute"})
+                    self.wfile.flush()
+                    on_device_fault()
+                    return
                 self._send_json(502, {"error": str(err)[:400]})
                 return
             self._send_json(200, {
@@ -178,6 +192,12 @@ def main(argv: list[str] | None = None) -> int:
     from han2ids.infer import Han2IDS
 
     reader = Han2IDS(checkpoint)
+
+    def restart() -> None:
+        # The unit restarts on failure; a clean shutdown would leave the bridge down.
+        print("han2ids_bridge: GPU fault, exiting for a restart", flush=True)
+        os._exit(1)
+
     server = ThreadingHTTPServer(
         (args.host, args.port),
         make_handler(
@@ -185,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
             reader=reader,
             checkpoint_name=checkpoint.name,
             lock=threading.Lock(),
+            on_device_fault=restart,
         ),
     )
     print(f"han2ids_bridge listening on http://{args.host}:{args.port} (checkpoint={checkpoint.name})", flush=True)

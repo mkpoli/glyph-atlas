@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ALIASES, CODES, KEYS, isComponent, isLetter, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
+import { ALIASES, CODES, KEYS, isComponent, isDescription, isLetter, isSequence, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
 
 const tree = text => parse(text, { open: true }).tree
 
@@ -29,6 +29,14 @@ describe('a draft read as the editor reads it', () => {
     expect(parse('⿰亻').problem).toBe('missing')
     expect(parse('木').problem).toBe('character')
     expect(parse('⿰？木').tree).toEqual({ op: '⿰', parts: ['？', '木'] })
+  })
+  it('returns false from isSequence and isDescription for non-string values such as structure-claim objects', () => {
+    for (const value of [null, undefined, 0, {}, { structure: null, state: 'unresolved', label: null, target: { state: 'unresolved' } }]) {
+      expect(isSequence(value)).toBe(false)
+      expect(isDescription(value)).toBe(false)
+    }
+    expect(isSequence('⿰亻木')).toBe(true)
+    expect(isDescription('⿰亻木')).toBe(true)
   })
   it('keeps ？, the part no character names, apart from an empty slot', () => {
     expect(tree('⿰？木')).toEqual({ op: '⿰', parts: ['？', '木'] })
@@ -77,6 +85,16 @@ describe('the editor verbs', () => {
     expect(write(swapOp(t, [1], '⿻').tree)).toBe('⿰亻⿻七木')
     expect(write(swapOp(t, [], '⿲').tree)).toBe('⿲亻⿱七木⬚')
     expect(write(swapOp(tree('⿲亻木⬚'), [], '⿰').tree)).toBe('⿰亻木')
+  })
+  it('flatten a nested same-axis binary chain when swapping to a ternary operator', () => {
+    expect(write(swapOp(tree('⿱⿱木人口'), [], '⿳').tree)).toBe('⿳木人口')
+    expect(write(swapOp(tree('⿱木⿱人口'), [], '⿳').tree)).toBe('⿳木人口')
+    expect(write(swapOp(tree('⿰⿰亻木口'), [], '⿲').tree)).toBe('⿲亻木口')
+    expect(write(swapOp(tree('⿰亻⿰木口'), [], '⿲').tree)).toBe('⿲亻木口')
+    expect(write(swapOp(tree('⿱⿱木人口'), [], '⿲').tree)).toBe('⿲木人口')
+    expect(write(swapOp(tree('⿰亻⿱⿱木人口'), [1], '⿳').tree)).toBe('⿰亻⿳木人口')
+    expect(write(swapOp(tree('⿱⿱木人⬚'), [], '⿳').tree)).toBe('⿳木人⬚')
+    expect(write(swapOp(tree('⿱⿱木人⿱口日'), [], '⿳').tree)).toBe('⿳⿱木人⿱口日⬚')
   })
   it('refuse a swap that would drop a filled part unless drop is enabled', () => {
     expect(swapOp(tree('⿲亻木口'), [], '⿰')).toEqual({ problem: 'drop' })

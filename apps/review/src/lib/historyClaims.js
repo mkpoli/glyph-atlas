@@ -37,6 +37,19 @@ const STATE_KEYS = {
   unreadable: 'history.claim.state.unreadable',
 }
 
+const CROP_STATE_KEYS = {
+  checked: 'state.checked',
+  flagged: 'state.flagged',
+  hard: 'state.hard',
+  pending: 'state.unchecked',
+  unchecked: 'state.unchecked',
+  seen: 'history.decision.match',
+}
+
+const STYLE_KINDS = new Set([
+  'clerical', 'cursive', 'gothic', 'ming', 'mixed', 'regular', 'running', 'seal', 'unassessed',
+])
+
 /** Decode a Unicode key (`U+753A`) into its character (`町`); leave other strings unchanged. */
 export function decodeGraphemeKey(text) {
   if (typeof text !== 'string' || !GRAPHEME_KEY.test(text)) return text
@@ -117,6 +130,62 @@ export function formDecisionLabel(decision, t) {
   return DECISION_KEYS[decision] ? t(DECISION_KEYS[decision]) : decision
 }
 
+export function formIssueLabel(issue, hasIssueTitle, t) {
+  if (!issue) return null
+  if (issue === 'crop') return t('forms.cluster.crop')
+  if (issue === 'mixed') return t('forms.mixed')
+  if (hasIssueTitle(issue)) return t(`issue.${issue}.title`)
+  return null
+}
+
+/** Localize a single row in `CropChanges` (undo, action, claim, or review event). */
+export function describeCropChange(item, hasIssueTitle, t) {
+  if (item.type === 'undo') return t('crop.changes.undo')
+  if (item.type === 'action') return actionLabel(item.kind, t) ?? item.kind
+  if (item.type === 'claim') return predicateLabel(item.kind, t) ?? item.kind
+  const parts = []
+  if (item.state) parts.push(CROP_STATE_KEYS[item.state] ? t(CROP_STATE_KEYS[item.state]) : item.state)
+  if (item.label) parts.push(decodeGraphemeKey(item.label))
+  if (item.style) parts.push(STYLE_KINDS.has(item.style) ? t(`style.kind.${item.style}`) : item.style)
+  if (item.issue) {
+    const issueId = item.issue === 'reading' ? 'character' : item.issue
+    const issueText = hasIssueTitle(issueId) ? t(`issue.${issueId}.title`)
+      : issueId === 'unclear' ? t('history.claim.state.unreadable')
+      : issueId === 'other' ? t('issue.selected')
+      : formIssueLabel(issueId, hasIssueTitle, t)
+    if (issueText) parts.push(issueText)
+  }
+  return parts.join(' · ') || t('crop.changes.review')
+}
+
+/** Split a manual page-crop row into book title and localized page number without leaking the raw page slug. */
+export function manualPageParts(item, t) {
+  let pageNumber = null
+  const page = typeof item.page === 'string' ? item.page : ''
+  if (page) {
+    let suffix = ''
+    if (item.document_id && (page.startsWith(`${item.document_id}-`) || page.startsWith(`${item.document_id}:`))) {
+      suffix = page.slice(item.document_id.length + 1)
+    } else {
+      const m = page.match(/(?:[:-]p?)(\d+)$/)
+      if (m) suffix = m[1]
+    }
+    const numMatch = suffix.match(/^p?(\d+)$/i)
+    if (numMatch) {
+      const n = Number(numMatch[1])
+      if (n > 0) pageNumber = n
+    }
+  }
+  const bookTitle = item.book_title || null
+  const pageText = pageNumber !== null && Number.isFinite(pageNumber) ? t('pages.pageNumber', { number: pageNumber }) : null
+  return { bookTitle, pageText }
+}
+
+export function manualPageLabel(item, t) {
+  const { bookTitle, pageText } = manualPageParts(item, t)
+  return [bookTitle, pageText].filter(Boolean).join(' · ') || null
+}
+
 /** Resolve the readable glyph for the 40px label column of any non-review history item. */
 export function itemGlyph(item) {
   const candidates = [item.character, item.label, item.subject_label, item.object_label, runCharFromValue(item.value)]
@@ -136,7 +205,10 @@ export function claimDetail(item, t) {
   const subjectText = item.subject_label ?? (
     !item.target && item.subject && !isInternalId(item.subject) ? decodeGraphemeKey(item.subject) : null
   )
-  if (item.predicate === 'has_structure' || item.predicate === 'written_for' || item.predicate === 'folds_into') {
+  if (
+    item.predicate === 'has_grapheme' || item.predicate === 'has_form'
+    || item.predicate === 'has_structure' || item.predicate === 'written_for' || item.predicate === 'folds_into'
+  ) {
     if (subjectText && objectText && subjectText !== objectText) {
       return { from: subjectText, to: objectText, text: `${subjectText} → ${objectText}`, asScript: true }
     }

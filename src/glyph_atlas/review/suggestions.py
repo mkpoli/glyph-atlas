@@ -21,6 +21,14 @@ ROOT = Path(__file__).resolve().parents[3]
 MODEL = ROOT / "cache/models/ndlkotenocr-lite"
 LOCK = threading.Lock()
 
+#: Scripts outside the NDLkotenOCR and Atlas classifier (Japanese Han + kana) alphabets.
+UNSUPPORTED_SCRIPTS = frozenset({"tangut", "hangul", "gugyeol", "seal"})
+
+
+def supports_script(script: str | None) -> bool:
+    """Whether the CJK/kana visual recognisers cover `script`."""
+    return script not in UNSUPPORTED_SCRIPTS
+
 
 def decode(logits: np.ndarray, alphabet: str, *, limit: int | None = 32) -> list[dict]:
     """Decode EOS-terminated tokens and a few single-position alternatives.
@@ -286,4 +294,6 @@ def infer(path: str, stamp: int, box: tuple[float, ...] | None) -> dict:
             x, y, w, h = box
             source = source.crop((max(0, int(x)), max(0, int(y)), min(source.width, int(x + w)),
                                   min(source.height, int(y + h))))
+        if source.mode != "RGB":
+            source = source.convert("RGB")
         return recognizer().read(source)

@@ -37,6 +37,7 @@ from typing import Any
 import numpy as np
 
 from ..clusters import clusters, is_one_character
+from ..damage import damage_fields
 from ..unit_scope import unit_scope
 from . import sources as corpus_sources
 from .occurrence import (
@@ -1389,9 +1390,9 @@ def _char_of_codepoint(cp: str | None) -> str | None:
 
 # ------------------------------------------------------------- located units
 #: Unit tables that carry a real box, and the corpus that owns each.
-UNIT_CORPORA = ("codh-full", "hilab", "kokatsuji", "honkoku-lines", "ainu-records", "hng", "hng-kiridashi", "daijiten",
+UNIT_CORPORA = ("codh-full", "hilab", "kokatsuji", "honkoku-lines", "ainu-records", "hng", "hng-kiridashi", "daijiten", "rare-compendium", "irg-ws2024", "irg-ws-archive",
                 "glossary-headwords", "hdic-krm", "hdic-ktb", "hdic-tsj", "nogeoldae-eonhae",
-                "wikisource-ko-glyphs", "guangyun-photographs", "guangyun-ioc", "guangyun-song", "guangyun-jusong", "guangyun-naj", "guangyun-chongxiu", "guangyun-siku", "guangyun-shaoxing", "longkan-song", "longkan-goryeo", "longkan-koten", "longkan-nlk", "longkan-shanghai", "longkan-npm", "yupian-jin", "yupian-yuan", "yupian-ming", "yupian-shoryobu", "yupian-zecuntang", "yupian-songben", "yupian-ncl-silijian", "yupian-ncl-jindetang", "yupian-ncl-yuansha", "yupian-quanbu", "jiyun-song", "jiyun-qing", "jiyun-tianyige", "jiyun-wul", "leipian-zhsy", "leipian-qing", "leipian-guangxu", "leipian-naj", "leipian-shanghai", "wuyin-jiyun-jin", "wuyin-jiyun-yuan", "wuyin-jiyun-ming", "wuyin-jiyun-ncl-ming", "wuyin-jiyun-kaiyuan", "yunhui-zhsy", "yunhui-ncl", "yunhui-ncl-yuan", "hongwu-zhengyun-commons", "wujing-wenzi-wul", "jiujing-ziyang-wul", "ganlu-zishu-ndl", "peixi-nlc", "hanjian-naj", "guwen-sishengyun-wul", "liushugu-nlc", "kangxi-zidian-wul", "kangxi-zidian-nlk", "kangxi-zidian-nlk2", "pianhai-zhiyuan", "pianhai-taihe", "pianhai-chenghua", "zhongyuan-yinyun-njlib", "zhengzitong-naj", "zhengzitong-nlc", "zhengzitong-hyl", "zihui-naj", "zihui-hyl", "zihui-edo", "zihui-ncl-1615", "zihui-zjlib", "zihuibu-hyl", "qieyun-wangsan-gugong", "dainam-quac-am-tu-vi", "yayu-zilanguan", "daio-kokushi-goroku", "hanshu-guzilei", "gunjin-chokuyu")
+                "wikisource-ko-glyphs", "guangyun-photographs", "guangyun-ioc", "guangyun-song", "guangyun-jusong", "guangyun-naj", "guangyun-chongxiu", "guangyun-siku", "guangyun-shaoxing", "longkan-song", "longkan-goryeo", "longkan-koten", "longkan-nlk", "longkan-shanghai", "longkan-npm", "yupian-jin", "yupian-jin-nlc", "yupian-yuan", "yupian-ming", "yupian-shoryobu", "yupian-zecuntang", "yupian-songben", "yupian-ncl-silijian", "yupian-ncl-jindetang", "yupian-ncl-yuansha", "yupian-quanbu", "jiyun-song", "jiyun-qing", "jiyun-tianyige", "jiyun-wul", "leipian-zhsy", "leipian-qing", "leipian-guangxu", "leipian-naj", "leipian-shanghai", "leipian-npm", "wuyin-jiyun-jin", "wuyin-jiyun-yuan", "wuyin-jiyun-ming", "wuyin-jiyun-ncl-ming", "wuyin-jiyun-kaiyuan", "wuyin-jiyun-npm-chenghua", "yunhui-zhsy", "yunhui-ncl", "yunhui-ncl-yuan", "hongwu-zhengyun-commons", "wujing-wenzi-wul", "jiujing-ziyang-wul", "ganlu-zishu-ndl", "peixi-nlc", "hanjian-naj", "guwen-sishengyun-wul", "liushugu-nlc", "kangxi-zidian-wul", "kangxi-zidian-nlk", "kangxi-zidian-nlk2", "pianhai-zhiyuan", "pianhai-taihe", "pianhai-chenghua", "pianhai-npm-jin", "pianhai-npm-chenghua", "pianhai-zinbun-zhengde", "zhongyuan-yinyun-njlib", "zhengzitong-naj", "zhengzitong-nlc", "zhengzitong-hyl", "zihui-naj", "zihui-hyl", "zihui-edo", "zihui-ncl-1615", "zihui-zjlib", "zihuibu-hyl", "qieyun-wangsan-gugong", "dainam-quac-am-tu-vi", "yayu-zilanguan", "daio-kokushi-goroku", "hanshu-guzilei", "nom-ocr-data", "open-guji", "ancientdoc-chuci", "ancientdoc-yijia", "ancientdoc-rujia", "ancientdoc-shiwenping", "ancientdoc-yishu", "ancientdoc-zongji", "ancientdoc-bieji", "ancientdoc-bingjia", "ancientdoc-zajia", "ancientdoc-zhuanji", "ancientdoc-leishu", "ancientdoc-pulu", "ancientdoc-xiaoshuo", "ancientdoc-tianwen", "gunjin-chokuyu")
 
 #: Rows read per scanner batch. Small enough that a common character's scan stays
 #: flat in memory while still amortising the Arrow round trip.
@@ -1468,6 +1469,7 @@ def located_units(
                 "text_source",
                 "unicode",
                 "script",
+                "role",
                 "method",
                 "review",
                 "active",
@@ -1547,6 +1549,8 @@ def _unit_row(
         "line_id": row.get("line_id"),
         "seq": row.get("seq"),
         "kind": row.get("kind"),
+        **damage_fields(row.get("meta")),
+        **({"role": row["role"]} if row.get("role") else {}),
         **unit_scope(row),
         "text_source": row.get("text_source"),
         "box": box,
@@ -1673,6 +1677,8 @@ def sample_units(
                             "document_id": doc_id,
                             "page_id": page_id,
                             "kind": row.get("kind"),
+                            **damage_fields(row.get("meta")),
+                            **({"role": row["role"]} if row.get("role") else {}),
                             **unit_scope(row),
                             "box": box,
                             "crop": row.get("crop"),

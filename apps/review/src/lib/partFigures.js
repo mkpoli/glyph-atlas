@@ -1,10 +1,10 @@
 // The registered figures a part of a description can be written with: the variation sequences the
-// current composer export draws (`han-compose/variants`). A sequence its list lacks is not offered,
-// since a description holding it could not be drawn.
+// current composer export draws and those supplied by the bundled outlines.
 import { grassIVS, grassShape, variationSequences } from 'han-compose/variants'
 import { isNode, partAt, write } from './ids.js'
 import { composerBase } from './composer/base.js'
 import { figuresOf } from './mjFigures.js'
+import { shortTian, longTian } from './tian.js'
 
 export { grassIVS, grassShape }
 const SELECTOR = /^[\u{E0100}-\u{E01EF}]$/u
@@ -19,8 +19,15 @@ export function drawnFigures(char, selectors, registered = []) {
   const list = Array.isArray(selectors)
     ? selectors.map(sequence => [...sequence].slice(1).join(''))
     : [...selectors ?? '']
+  if (char === shortTian) {
+    const selector = longTian.slice(shortTian.length)
+    if (!list.includes(selector)) list.unshift(selector)
+  }
   return list.filter(selector => SELECTOR.test(selector))
-    .map(selector => ({ char: char + selector, mj: registered.find(figure => figure.char === char + selector)?.mj ?? null }))
+    .map(selector => {
+      const match = registered.find(figure => figure.char === char + selector)
+      return { char: char + selector, mj: match?.mj ?? null, ...(match?.ids ? { ids: match.ids } : {}) }
+    })
 }
 
 /** All selectable forms of a component `char` (the plain character followed by its drawn IVS
@@ -43,6 +50,8 @@ export function grassForm(picked, chosen, tree) {
 /** The figures the part `char` can be written with. */
 export async function figuresFor(char) {
   if ([...char].length !== 1) return []
-  const [variants, registered] = await Promise.all([variationSequenceMap(), figuresOf(char).catch(() => [])])
+  const registration = figuresOf(char).catch(() => [])
+  if (char === shortTian) return drawnFigures(char, [], await registration)
+  const [variants, registered] = await Promise.all([variationSequenceMap(), registration])
   return drawnFigures(char, variants.get(char) ?? [], registered)
 }

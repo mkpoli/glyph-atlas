@@ -22,6 +22,7 @@ retain their reviewed crop and source identity. Machine output still requires re
 `docs/principles.md` sets what is collected and how it is credited;
 `docs/plan.md` has the survey of existing datasets, the goals and the pipeline;
 `docs/schema.md` the data model; `docs/licensing.md` how upstream licences compose;
+`docs/api.md` (and `docs/openapi.yaml`) the public read-only v1 JSON API;
 `data/sources/` one file per upstream with its licence evidence and format;
 `docs/development.md` the conventions for contributing.
 

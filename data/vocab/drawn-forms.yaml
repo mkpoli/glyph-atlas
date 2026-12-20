@@ -68,3 +68,174 @@ forms:
       U+6642:3dab6db29c (1,971 glyphs), grouped as one form by mkpoli on 2026-11-24.
       The drawings: vector serif and sans outlines drawn from the cluster crops and approved by mkpoli on
       2026-11-24.
+  U+F0005:
+    written_for: U+5019
+    script: han
+    name: 候 abbreviated as a falling stroke with a rightward branch or arch; ん-like or λ-like
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L6–L7 (724 crops; site clusters C23, C22,
+      C15, C16), named as one form by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0006:
+    written_for: U+5019
+    script: han
+    name: 候 abbreviated as a compact kinked zigzag stroke; like ゝ
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L8–L12 (2,504 crops, shared with U+F0007;
+      site clusters C8, C10, C11, C20), named by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0007:
+    written_for: U+5019
+    script: han
+    name: 候 abbreviated as a tall elongated kinked zigzag stroke; tall ゝ
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L8–L12 (2,504 crops, shared with U+F0006;
+      site clusters C20, C21, C26), named by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0008:
+    written_for: U+5019
+    script: han
+    name: 候 reduced to a single short curved and hooked stroke
+    basis: >-
+      The form: allograph-clustering run 191a10b35330 on forms clustering 582865e3b2b68c53 of 候
+      (https://glyphatlas.org/ja/forms/U+5019), shape clusters L13–L24 (6,122 crops; site clusters C1, C2,
+      C4, C7, C9, C13), named by mkpoli.
+      The drawings: normalized serif and sans outlines rescaled to Hiragana em proportion and approved by
+      mkpoli on 2026-12-11.
+  U+F0009:
+    written_for: U+5FA1
+    script: han
+    name: 御 in cursive, a left vertical stroke bridging across into a central vertical stem and double-arch right body sweeping down to the lower left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:8f6862300c, U+5FA1:4a6fd92059 and U+5FA1:8b48587f34 (Clusters 2, 1, 4;
+      2,901 glyphs), grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000A:
+    written_for: U+5FA1
+    script: han
+    name: 御 in cursive, a two-part left 彳 beside a crossed upper-right bar flowing into a bold S-curved lower tail
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:eebe2c2031, U+5FA1:64d57db904 and U+5FA1:40ab1f2d6d (Clusters 5, 3, 10;
+      1,720 glyphs), grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000B:
+    written_for: U+5FA1
+    script: han
+    name: 御 abbreviated as a balanced rounded two-hump m-arch sweeping down to the lower left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:3e39bd0b5f, U+5FA1:878a4504b0 and U+5FA1:05d1c2dd4b (Clusters 6, 7, 8;
+      1,257 glyphs), grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000C:
+    written_for: U+5FA1
+    script: han
+    name: 御 reduced to a short left diagonal beat beside a curved horizontal-to-sweeping-down-left hook
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:491c194835 and U+5FA1:cbb62830c8 (Clusters 11, 13; 496 glyphs),
+      grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000D:
+    written_for: U+5FA1
+    script: han
+    name: 御 reduced to a single poised kinked zigzag stroke
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 御, read on https://glyphatlas.org/ja/forms/U+5FA1 on
+      2026-11-25, clusters U+5FA1:90622dbca7 and U+5FA1:fc0231433a (Clusters 14, 15; 394 glyphs),
+      grouped as one form by mkpoli.
+      The drawings: normalized serif and sans outlines approved by mkpoli on 2026-12-11.
+  U+F000E:
+    written_for: U+7533
+    script: han
+    name: 申 in cursive, a tall vertical stroke with a short leftward bar across its head and a narrow loop on the upper right
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 申, read on https://glyphatlas.org/ja/forms/U+7533 on
+      2026-12-15, clusters U+7533:de39aacd22 and U+7533:43112a91ba (Clusters 1, 2; 2,105 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
+  U+F000F:
+    written_for: U+7533
+    script: han
+    name: 申 in cursive, a tall vertical stroke with a closed loop at its head and no crossbar
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 申, read on https://glyphatlas.org/ja/forms/U+7533 on
+      2026-12-15, clusters U+7533:7686eeb3a2 and U+7533:ed059a9276 (Clusters 8, 9; 438 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
+  U+F0010:
+    written_for: U+88AB
+    script: han
+    name: 被 abbreviated as a single ら-like stroke, a short tick over a bent vertical that opens into a wide bowl sweeping down to the left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 被, read on https://glyphatlas.org/ja/forms/U+88AB on
+      2026-12-15, clusters U+88AB:bf24ae4a85 and U+88AB:2bb569eef1 (Clusters 2, 3; 605 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-16.
+  U+F0011:
+    written_for: U+88AB
+    script: han
+    name: 被 in cursive, a left 衤 stroke bridging into a right 皮 whose lower stroke closes in a loop
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 被, read on https://glyphatlas.org/ja/forms/U+88AB on
+      2026-12-15, cluster U+88AB:7adc2fa238 (Cluster 1; 541 glyphs), named as one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-16.
+  U+F0012:
+    written_for: U+88AB
+    script: han
+    name: 被 in cursive, a separate left 衤 beside a flowing 皮 that sweeps down to the lower left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 被, read on https://glyphatlas.org/ja/forms/U+88AB on
+      2026-12-15, clusters U+88AB:a32215f6f4 and U+88AB:7a5f853190 (Clusters 5, 6; 375 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
+  U+F0013:
+    written_for: U+69D8
+    script: han
+    name: 様 in cursive, a left 木 radical crossing into a continuous rising bridge to a two-tier wavy right side finishing on the lower right
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 様, read on https://glyphatlas.org/ja/forms/U+69D8 on
+      2026-12-15, clusters U+69D8:c7fba9dfdc and U+69D8:f4409a80b7 (Clusters 1, 2; 798 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-20.
+  U+F0014:
+    written_for: U+69D8
+    script: han
+    name: 様 reduced to a compact cursive figure, a slanted top over a horizontal bar and a 女-like crossed lower loop
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 様, read on https://glyphatlas.org/ja/forms/U+69D8 on
+      2026-12-15, cluster U+69D8:99b3654cb6 (Cluster 10; 59 glyphs), named as one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
+  U+F0015:
+    written_for: U+5100
+    script: han
+    name: 儀 in cursive, a left 亻 stroke beside a crossed 義 body that sweeps down to the lower left
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 儀, read on https://glyphatlas.org/ja/forms/U+5100 on
+      2026-12-15, clusters U+5100:d57a02b86b and U+5100:28d2ae8108 (Clusters 2, 3; 487 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
+  U+F0016:
+    written_for: U+5100
+    script: han
+    name: 儀 reduced to a tall left stroke hooking up to the right beneath a crossed X-shaped right side
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 儀, read on https://glyphatlas.org/ja/forms/U+5100 on
+      2026-12-15, cluster U+5100:c4d04ad643 (Cluster 4; 113 glyphs), named as one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-16.
+  U+F0017:
+    written_for: U+5100
+    script: han
+    name: 儀 reduced to a tall curved left stroke beside an open looped right side
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 儀, read on https://glyphatlas.org/ja/forms/U+5100 on
+      2026-12-15, cluster U+5100:8948475730 (Cluster 5; 92 glyphs), named as one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
