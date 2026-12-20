@@ -2149,7 +2149,7 @@
   "timeline.event.changelog_launch.body": "Ra mắt quy trình nhật ký thay đổi đa dự án, /api/changelog và trang /changelog theo dõi hệ công cụ Tự Hình Đại Đồ Phổ cùng phần ghi công cộng đồng.",
   "timeline.event.changelog_launch.mark": "Nhật ký thay đổi",
   "timeline.event.changelog_launch.title": "Nhật ký thay đổi đa dự án và ghi công",
-  "timeline.event.chronicle_collation.body": "Hợp nhất Giới thiệu, Dòng thời gian và Nhật ký thay đổi thành một trang Biên niên sử cùng Sách/Lộ trình và Tự dạng/Tự vị, mở rộng đối chiếu bản in sang mọi tác phẩm có nhiều bản in, đồng thời bổ sung khóa nguồn gốc trường và rà soát từng sách.",
+  "timeline.event.chronicle_collation.body": "Hợp nhất Giới thiệu, Dòng thời gian và Nhật ký thay đổi thành một trang Biên niên sử cùng Sách/Kế hoạch thu thập và Tự dạng/Tự vị, mở rộng đối chiếu bản in sang mọi tác phẩm có nhiều bản in, đồng thời bổ sung khóa nguồn gốc trường và rà soát từng sách.",
   "timeline.event.chronicle_collation.mark": "Biên niên sử & đối chiếu",
   "timeline.event.chronicle_collation.title": "Hợp nhất Biên niên sử, đối chiếu toàn bộ bản in và khóa trường",
   "timeline.event.crops_5m.body": "Số mảnh cắt chữ đã công bố vượt mốc 5.000.000 (5.265.151 mảnh cắt từ 2.851 sách và 76.873 tự dạng riêng biệt).",
