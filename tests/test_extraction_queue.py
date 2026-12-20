@@ -53,22 +53,30 @@ def test_extraction_publishes_what_the_cutter_accepts(tmp_path, monkeypatch):
     engine.cutter = Cutter()
 
     report, output = engine.extract({"id": "d:0", "source": str(directory)}, tmp_path/"out")
-    units = {u.text_source: u for u in tables.Dataset(output).read("units")}
-    assert set(units) == {"字", "飍"}
-    assert units["飍"].unicode == "U+98CD" and units["飍"].review == ReviewState.MACHINE
-    assert units["飍"].meta["extraction"] | {"gate": "lattice", "cut": "ink", "probability": .97} == units["飍"].meta["extraction"]
+    units = list(tables.Dataset(output).read("units"))
+    by_cut = {u.meta["extraction"]["cut"]: u for u in units}
+    assert set(by_cut) == {"box", "ink", "part"}
+    assert by_cut["ink"].text_source == "飍"
+    assert by_cut["ink"].unicode == "U+98CD" and by_cut["ink"].review == ReviewState.MACHINE
+    assert by_cut["ink"].meta["extraction"] | {
+        "gate": "lattice", "cut": "ink", "probability": .97, "gate_accepted": True, "framing_uncertain": False,
+    } == by_cut["ink"].meta["extraction"]
+    assert by_cut["part"].meta["extraction"] | {
+        "gate": "lattice", "cut": "part", "probability": .4, "gate_accepted": False, "framing_uncertain": True,
+    } == by_cut["part"].meta["extraction"]
     assert report["examined"] == 4, "the space of the transcription is no character"
-    assert report["accepted"] == 2 and report["cuts"] == {"box": 1, "ink": 1}
-    assert report["withheld"] == {"framing-uncertain": 1, "no-ink": 1, "overlapping-crops": 0}
+    assert report["accepted"] == 3 and report["framing_uncertain"] == 1
+    assert report["cuts"] == {"box": 1, "ink": 1, "part": 1}
+    assert report["withheld"] == {"no-ink": 1, "overlapping-crops": 0}
 
 
-def test_dedup_rejects_both_same_ink_even_if_labels_disagree():
-    a=unit()
-    b=a.model_copy(update={"id":"second","text_source":"宇"})
-    c=a.model_copy(update={"id":"third","box":Box(x=80,y=10,w=30,h=35)})
-    kept,count=unique_units([a,b,c])
-    assert [u.id for u in kept] == ["third"]
-    assert count == 2
+def test_dedup_keeps_highest_confidence_overlapping_crop():
+    a = unit(meta={"extraction": {"gate_accepted": False, "probability": 0.4}})
+    b = a.model_copy(update={"id": "second", "text_source": "宇", "meta": {"extraction": {"gate_accepted": True, "probability": 0.98}}})
+    c = a.model_copy(update={"id": "third", "box": Box(x=80, y=10, w=30, h=35)})
+    kept, count = unique_units([a, b, c])
+    assert [u.id for u in kept] == ["second", "third"]
+    assert count == 1
 
 
 def source(tmp_path):

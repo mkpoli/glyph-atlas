@@ -7,12 +7,12 @@ ahead of a page of characters it already has plenty of, as `Queue.prioritize` sc
 `Queue`'s docstring for the full claim order.
 
 A line is cut by `cut.Cutter`: its transcription is aligned to the detector's boxes, to parts of
-them and to the ink between them, and a placement is published when the cutter's acceptance model
-gives its box the probability the model was fitted to ask (`models/cutter`). The character is the
-transcriber's, so a form the classifier has never seen is published on how its box sits in its line.
-Such a unit carries `meta.extraction.gate` `lattice`, with how its box was made (`cut`) and the
-model's probability. Earlier policies published through `consensus` (two recognizers read the
-character in the crop) and `unconfirmed` (a character the classifier has no class for).
+them and to the ink between them, and the classifier and box refiner score each place. Following
+the corpus keep-every-cut policy (寧濫毋缺), every valid boxed placement is kept rather than
+discarded on gate probability; `meta.extraction` records `gate_accepted`, `framing_uncertain`,
+`cut`, and `probability` so low-confidence cuts remain reviewable instead of omitted. Earlier
+policies gated publication on `gate.accept` (`single-character-lattice-v6`), `consensus`, or
+`unconfirmed`.
 
 A page completed under an earlier policy is not extracted again; a supplement adds what the current
 policy would publish there and the earlier one could not. `Queue.seed_supplements` lists the complete
@@ -41,8 +41,9 @@ from uuid import uuid4
 from . import align, images, refs, tables, withdrawn
 from .schema import PAGE_SCOPE, Classification, ReviewState, UnitKind
 
-POLICY = "single-character-lattice-v6"
+POLICY = "single-character-lattice-v7"
 LATTICE = "lattice"
+DEFAULT_MAX_LINES = 256
 
 
 def digest(value):
@@ -521,14 +522,22 @@ def overlaps(a, b):
     return area / min(a.w*a.h,b.w*b.h) >= .5
 
 
+def _unit_rank(unit):
+    extraction = (unit.meta or {}).get("extraction") or {}
+    return (bool(extraction.get("gate_accepted", True)), float(extraction.get("probability", 0.0)))
+
+
 def unique_units(units):
-    """Reject all overlapping candidates, including conflicts from adjacent line boxes."""
-    bad = set()
-    for i, a in enumerate(units):
-        for j in range(i):
-            if overlaps(a.box, units[j].box):
-                bad.update((i,j))
-    return [u for i,u in enumerate(units) if i not in bad], len(bad)
+    """Deduplicate overlapping candidates by keeping the highest-confidence crop."""
+    order = sorted(range(len(units)), key=lambda i: (_unit_rank(units[i]), -i), reverse=True)
+    kept_indices = []
+    for idx in order:
+        if any(overlaps(units[idx].box, units[prev].box) for prev in kept_indices):
+            continue
+        kept_indices.append(idx)
+    kept_set = set(kept_indices)
+    kept = [u for i, u in enumerate(units) if i in kept_set]
+    return kept, len(units) - len(kept)
 
 
 def source_dimensions(page, *, info_loader=None):
@@ -611,7 +620,7 @@ class Engine:
             raise RuntimeError("models/cutter holds no fitted cutter")
         self.models = engine_models(Path(self.run.detector), self.classifier, self.refiner, self.cutter)
 
-    def inputs(self, job, *, max_lines=64):
+    def inputs(self, job, *, max_lines=DEFAULT_MAX_LINES):
         """What one page's extraction reads, with the `identity` that names its output; no model runs."""
         from PIL import Image
         dataset = tables.Dataset(Path(job["source"]))
@@ -646,7 +655,7 @@ class Engine:
         return {"page": page, "document": document, "lines": lines, "image": image, "identity": identity,
                 "located_line_count": located_line_count, "original_dimensions": original_dimensions}
 
-    def extract(self, job, root, *, max_lines=64):
+    def extract(self, job, root, *, max_lines=DEFAULT_MAX_LINES):
         """Extract one page and commit it under `pages/`, or return the output already committed."""
         work = self.inputs(job, max_lines=max_lines)
         output = root/"pages"/work["identity"]
@@ -684,7 +693,7 @@ class Engine:
                 if placement.token.text.isspace():
                     continue
                 examined += 1
-                reason = shape_reason(unit, image.size) or (None if placement.accepted else "framing-uncertain")
+                reason = shape_reason(unit, image.size)
                 in_page = True
                 in_inner = True
                 zone = "inner"
@@ -700,6 +709,8 @@ class Engine:
                 label = refs.fold_kunoji(unicodedata.normalize("NFC", unit.text_source))
                 extraction_meta = {
                     "policy": POLICY, "gate": LATTICE, "cut": placement.kind,
+                    "gate_accepted": bool(placement.accepted),
+                    "framing_uncertain": not placement.accepted,
                     "probability": round(placement.probability, 4), "source_unit_id": unit.id,
                     "source_page_id": page.id, "source_line_id": line.id, "page_sha256": page.sha256,
                     "generation": identity, "verified": False, "quiz": True,
@@ -725,16 +736,18 @@ class Engine:
         accepted, duplicates = unique_units(candidates)
         reasons["overlapping-crops"] += duplicates
         cuts = Counter(unit.meta["extraction"]["cut"] for unit in accepted)
+        framing_uncertain = sum(1 for unit in accepted if unit.meta["extraction"].get("framing_uncertain"))
         report = {"policy":POLICY,"generation":identity,"page_id":page.id,"document_id":document.id,
                   "title":document.title,"page_sha256":page.sha256,"models":self.models,
-                  "examined":examined,"accepted":len(accepted),"withheld":dict(reasons),"cuts":dict(cuts),
+                  "examined":examined,"accepted":len(accepted),"framing_uncertain":framing_uncertain,
+                  "withheld":dict(reasons),"cuts":dict(cuts),
                   "source_dimensions":list(original_dimensions),"lines":len(lines),"detected":len(detections),"enlarged":round(enlarged, 3),"complete_page":len(lines)==located_line_count,
                   "withheld_lines":{"invalid_geometry":located_line_count-len(lines)},
                   "created_at":datetime.now(UTC).isoformat()}
         return report, {"documents":[document],"pages":[page],"lines":lines,"units":accepted}
 
 
-def supplement(engine, job, root, *, max_lines=64):
+def supplement(engine, job, root, *, max_lines=DEFAULT_MAX_LINES):
     """Extract a page completed under an earlier policy again and keep what that policy could not add.
 
     The kept units are those that overlap no crop of the page's earlier output or of
@@ -927,7 +940,7 @@ def publish(queue, store, *, wait=False):
         pass
 
 
-def run(queue, engine, *, pages=3, seconds=600, max_lines=64, store=None, supplement_every=2, worker=None,
+def run(queue, engine, *, pages=3, seconds=600, max_lines=DEFAULT_MAX_LINES, store=None, supplement_every=2, worker=None,
         lease=LEASE_SECONDS):
     """Extract up to `pages` pages within `seconds`, as one of any number of workers sharing `queue`.
 
