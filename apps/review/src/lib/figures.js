@@ -210,8 +210,10 @@ export async function figureInfo(text) {
   let sansSource = ''
 
   // Every Sans glyph of the sequence looks like the plain character: the Serif figure stands in.
+  // Any non-null regional index entry (such as a returning-hook Noto Sans cut) overrides direct
+  // Atlas Sans Figures.
   const sansHidden = regional?.kind === 'x'
-  const directSans = !sansHidden && has(sansList)
+  const directSans = !regional && has(sansList)
   const loadSansPromise = (async () => {
     if (directSans) {
       await load('sans', code)
