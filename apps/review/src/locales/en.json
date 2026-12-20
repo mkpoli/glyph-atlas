@@ -1311,6 +1311,7 @@
   "nav.history": "History",
   "nav.more": "More",
   "nav.quickReview": "Quick review",
+  "nav.stemma": "Stemma",
   "notifications.ariaUnread": "Notifications ({count} unread)",
   "notifications.awardEarned": "Earned award: {badge}",
   "notifications.empty": "No new notices.",
