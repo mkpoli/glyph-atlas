@@ -678,6 +678,8 @@
   "explore.meta.graphemes.other": "{count}個字種",
   "explore.meta.indexedCrops.other": "已收錄{count}個裁切",
   "explore.meta.reviewedCrops": "已審閱{count}個",
+  "explore.mobile.display": "顯示",
+  "explore.mobile.filters": "篩選",
   "explore.mostOrder.about": "裁切依字種分組，字形多者在前",
   "explore.noscript": "請啟用JavaScript以檢視裁切。",
   "explore.occurrencesOf.one": "「{character}」共有{count}個用例",

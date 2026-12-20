@@ -675,6 +675,8 @@
   "explore.meta.graphemes.other": "자소 {count}개",
   "explore.meta.indexedCrops.other": "색인된 크롭 {count}개",
   "explore.meta.reviewedCrops": "검토됨 {count}개",
+  "explore.mobile.display": "보기",
+  "explore.mobile.filters": "거르기",
   "explore.mostOrder.about": "크롭을 자소별로, 많은 순으로 나열합니다",
   "explore.noscript": "크롭을 보려면 JavaScript를 켜 주세요.",
   "explore.occurrencesOf.one": "{character}의 용례 {count}개",

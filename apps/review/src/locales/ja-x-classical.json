@@ -675,6 +675,8 @@
   "explore.meta.graphemes.other": "字種{count}",
   "explore.meta.indexedCrops.other": "索引濟ノ截片{count}",
   "explore.meta.reviewedCrops": "閲濟{count}",
+  "explore.mobile.display": "表示",
+  "explore.mobile.filters": "絞ル",
   "explore.mostOrder.about": "截片ヲ字種毎ニ、多キ順ニ並ブ",
   "explore.noscript": "截片ヲ見ルニハJavaScriptヲ有效ニセヨ",
   "explore.occurrencesOf.one": "「{character}」ノ用例{count}件",

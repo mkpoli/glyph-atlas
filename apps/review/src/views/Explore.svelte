@@ -93,6 +93,25 @@
   let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
   const orderable = $derived(!flagged && !picked && !grapheme && !unknown)
   const ordered = $derived(deal !== 'random' && orderable)
+  // On phones, secondary query filters and display controls fold behind compact disclosure toggles so
+  // the search box and gallery tiles appear immediately without scrolling past a wall of controls.
+  const foldId = $props.id()
+  const mobileFiltersId = `${foldId}-filters`, mobileFilterStripId = `${foldId}-filter-strip`, mobileViewId = `${foldId}-view`
+  let mobileFiltersOpen = $state(false), mobileViewOpen = $state(false)
+  const mobileFilterCount = $derived(
+    (filter !== 'all' ? 1 : 0) +
+    (!picked && style ? 1 : 0) +
+    (!picked && unknown ? 1 : 0) +
+    (orderable && deal !== 'random' && !unordered ? 1 : 0)
+  )
+  const mobileViewCount = $derived(
+    (ink !== 'original' ? 1 : 0) +
+    (layout !== 'collage' ? 1 : 0) +
+    (showWithheld ? 1 : 0) +
+    (hideReviewed ? 1 : 0) +
+    (showReported ? 1 : 0) +
+    (selecting ? 1 : 0)
+  )
   // Whether the server listed the last first page from the seed though an order was asked (works too large to count).
   let unordered = $state(Boolean(first?.result && LISTING_ORDERS.includes(asked?.order) && first.result.order !== asked.order))
   /** A page's rows as listed in `order`: each crop keeps the heading it was listed under and that heading's
@@ -2439,25 +2458,45 @@
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
       <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={chooseWork} />
-      <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
-      <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
-        <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-        {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+      <div class="mobile-fold-actions">
+        <button type="button" class="mobile-fold-toggle" class:has-active={mobileFilterCount > 0} aria-expanded={mobileFiltersOpen}
+                aria-controls={!picked ? `${mobileFiltersId} ${mobileFilterStripId}` : mobileFiltersId}
+                onclick={() => mobileFiltersOpen = !mobileFiltersOpen}>
+          <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h14M5.5 10h9M8 15h4"/></svg>
+          <span>{t('explore.mobile.filters')}</span>
+          {#if mobileFilterCount > 0}<small class="fold-badge">{mobileFilterCount}</small>{/if}
+          <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
+        <button type="button" class="mobile-fold-toggle" class:has-active={mobileViewCount > 0} aria-expanded={mobileViewOpen}
+                aria-controls={mobileViewId}
+                onclick={() => mobileViewOpen = !mobileViewOpen}>
+          <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 14h12"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="13" cy="14" r="2" fill="var(--surface)"/></svg>
+          <span>{t('explore.mobile.display')}</span>
+          {#if mobileViewCount > 0}<small class="fold-badge">{mobileViewCount}</small>{/if}
+          <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        </button>
       </div>
-      <div class="filter-tabs" aria-label={t('explore.filter.label')}>
-        {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
-          {@const entry = groupMap.get(value)}
-          {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
-          <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
-                  aria-label={tabCount != null ? `${text()}, ${formatNumber(tabCount)}` : undefined}
-                  title={entry ? t('explore.filter.summary', { label: text(), crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
-                  onclick={() => { if (unknown) unknown = ''; filter = value; load() }}><span class="filter-label">{text()}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
-        {/each}
+      <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
+      <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
+        <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
+          <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+          {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+        </div>
+        <div class="filter-tabs" aria-label={t('explore.filter.label')}>
+          {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
+            {@const entry = groupMap.get(value)}
+            {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
+            <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
+                    aria-label={tabCount != null ? `${text()}, ${formatNumber(tabCount)}` : undefined}
+                    title={entry ? t('explore.filter.summary', { label: text(), crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
+                    onclick={() => { if (unknown) unknown = ''; filter = value; load() }}><span class="filter-label">{text()}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
+          {/each}
+        </div>
       </div>
     </div>
   </div>
   {#if !picked}
-    <div class="filter-strip">
+    <div id={mobileFilterStripId} class="filter-strip" class:mobile-folded={!mobileFiltersOpen}>
       {#if !unknown}<StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
       {#if !flagged}<UnknownFilter counts={unknownTotals} value={unknown} onchange={layer => toggleUnknown(layer)} />{/if}
     </div>
@@ -2494,7 +2533,7 @@
     <p class="find-count" aria-hidden="true">&#8203;</p>
   {/if}
   <!-- Display options and gallery-level actions sit directly above the tiles they control. -->
-  <div class="toolbar-view">
+  <div id={mobileViewId} class="toolbar-view" class:mobile-folded={!mobileViewOpen}>
     <div class="view-settings">
       <ImageStyleToggle {ink} onchange={setInk} />
       <div class="layout-toggle" role="group" aria-label={t('explore.layout.label')}>
@@ -2585,6 +2624,8 @@
   .toolbar-query :global(.work-control:has(.work-step)){max-width:320px}
   .toolbar-query :global(.work-toggle){max-width:100%}
   .toolbar-view .quiet-link{white-space:nowrap}
+  .mobile-fold-actions{display:none}
+  .toolbar-filters{display:contents}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
   .explore > .find-count{padding:12px 0 2px}
   .pending-figure{display:inline-block;inline-size:9em;block-size:.9em;border-radius:999px;vertical-align:middle}
@@ -2616,13 +2657,22 @@
     .collection-toolbar .toolbar-query :global(.character-search),
     .collection-toolbar .toolbar-query :global(.character-search:has(.find-token)){flex:1 1 100%;min-width:0}
   }
-  /* A phone puts the scripts under the search as a grid of three, each count beside its name; the two
-     toggles share a row, the size and the actions take the next, visibility switches wrap below, and the deal and the save show as icons;
-     how far the image has come, or that it failed, still shows beside its icon. */
+  /* A phone folds secondary filters and display options behind compact disclosure toggles on the second row
+     so the search box and gallery tiles appear immediately; when expanded, scripts sit in a grid of three and
+     display options stack neatly above the tiles. */
   @media(max-width:700px){
     .explore > .collection-toolbar{padding-top:12px}
     .toolbar-query{flex-wrap:wrap;gap:8px}
-    .toolbar-query > .deal-unit{margin-left:auto}
+    .mobile-fold-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+    .mobile-fold-toggle{display:inline-flex;align-items:center;gap:5px;min-block-size:34px;padding:5px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font-size:12px;line-height:1.2}
+    .mobile-fold-toggle.has-active,.mobile-fold-toggle[aria-expanded="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+    .fold-icon{width:14px;height:14px;flex-shrink:0}
+    .fold-chevron{width:13px;height:13px;flex-shrink:0;opacity:.7;transition:transform .15s ease}
+    .mobile-fold-toggle[aria-expanded="true"] .fold-chevron{transform:rotate(180deg)}
+    .fold-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--accent);color:var(--on-color);font-size:10px;font-weight:600;font-variant-numeric:tabular-nums}
+    .toolbar-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1 1 100%;padding-top:6px;border-top:1px solid var(--line)}
+    .toolbar-query .deal-unit{margin-left:0}
+    .toolbar-filters.mobile-folded,.filter-strip.mobile-folded,.toolbar-view.mobile-folded{display:none}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
     .toolbar-view{gap:10px 8px}
@@ -2631,6 +2681,9 @@
     .toolbar-view :global(.ink-toggle button),.toolbar-view .layout-toggle button{flex:1}
     .view-toggles{order:2;flex-basis:100%;padding-left:0;border-left:0;gap:6px 14px}
     .sheet-save span{margin-left:6px;font-size:11px}
+  }
+  @media(max-width:700px) and (pointer:coarse){
+    .mobile-fold-toggle{min-block-size:38px}
   }
   .select-toggle{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);font-size:12px;padding:6px 11px;color:var(--ink);white-space:nowrap}
   .select-toggle:hover{border-color:var(--line-strong)}
