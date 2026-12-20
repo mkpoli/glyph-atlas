@@ -40,6 +40,63 @@ def fake_public_dns(host: str) -> list[str]:
     return ["93.184.216.34"]
 
 
+def check_run_bookget_timeout(tmp_path, monkeypatch, timeout_minutes, duration_seconds, expected_rc):
+    cfg = bw.Config(bookget=tmp_path / "bookget", out_dir=tmp_path / "out", state_dir=tmp_path / "state")
+    if timeout_minutes is not None:
+        cfg = bw.dataclasses.replace(cfg, timeout_minutes=timeout_minutes)
+    dest = cfg.out_dir / "url-1"
+    log_path = cfg.state_dir / "logs" / "issue.log"
+    url = "https://guji.nlc.cn/resource/resourceDetail?id=1011216&type=ziyuan"
+    waits = []
+    killed = []
+    url_files = []
+
+    class FakeProcess:
+        pid = 12345
+
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            if timeout is not None and duration_seconds > timeout:
+                raise bw.subprocess.TimeoutExpired("bookget", timeout)
+            return 0
+
+    def popen(cmd, **kwargs):
+        assert cmd[:-1] == [
+            str(cfg.bookget), "-O", str(dest), "-c", "4", "--retries", "3", "--sleep", "3", "-I",
+        ]
+        url_file = Path(cmd[-1])
+        assert url_file.read_text(encoding="utf-8") == url + "\n"
+        url_files.append(url_file)
+        assert kwargs["cwd"] == dest
+        assert kwargs["start_new_session"] is True
+        return FakeProcess()
+
+    monkeypatch.setattr(bw.subprocess, "Popen", popen)
+    monkeypatch.setattr(bw.os, "killpg", lambda pid, sig: killed.append((pid, sig)))
+    assert bw.run_bookget(cfg, [url], dest, log_path) == expected_rc
+    assert waits[0] == (timeout_minutes if timeout_minutes is not None else 360) * 60
+    if expected_rc == 124:
+        assert waits == [waits[0], None]
+        assert killed == [(FakeProcess.pid, bw.signal.SIGKILL)]
+    else:
+        assert len(waits) == 1
+        assert killed == []
+    assert len(url_files) == 1
+    assert not url_files[0].exists()
+
+
+def test_run_bookget_allows_five_hour_download(tmp_path, monkeypatch):
+    check_run_bookget_timeout(tmp_path, monkeypatch, None, 5 * 3600, 0)
+
+
+def test_run_bookget_kills_download_after_six_hours(tmp_path, monkeypatch):
+    check_run_bookget_timeout(tmp_path, monkeypatch, None, 7 * 3600, 124)
+
+
+def test_run_bookget_respects_explicit_timeout(tmp_path, monkeypatch):
+    check_run_bookget_timeout(tmp_path, monkeypatch, 10, 11 * 60, 124)
+
+
 def test_extract_urls_enforces_allowlist_ssrf_and_credentials():
     issue = {
         "body": (
