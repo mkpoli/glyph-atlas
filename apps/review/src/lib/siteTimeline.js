@@ -35,6 +35,16 @@ export const MILESTONES = [
   { id: 'atlas_exports', date: '2026-12-08', category: 'corpora', ref: '#1813', href: 'https://github.com/mkpoli/glyph-atlas/pull/1813', route: '/datasets' },
   { id: 'live_page_cutting', date: '2026-12-09', category: 'site', ref: '#1802', href: 'https://github.com/mkpoli/glyph-atlas/pull/1802', route: '/books' },
   { id: 'public_release_x', date: '2026-12-09', category: 'community', major: true, ref: 'X', href: 'https://x.com/mkpoli/status/2130578996866019580', route: '/' },
+  { id: 'accounts_100', date: '2026-12-10', category: 'community', route: '/ranking' },
+  { id: 'reviews_10000', date: '2026-12-12', category: 'community', route: '/ranking' },
+  { id: 'changelog_launch', date: '2026-12-15', category: 'site', ref: '#2198', href: 'https://github.com/mkpoli/glyph-atlas/pull/2198', route: '/changelog' },
+  { id: 'rare_irg_nom', date: '2026-12-15', category: 'corpora', ref: '#2386', href: 'https://github.com/mkpoli/glyph-atlas/pull/2386', route: '/' },
+  { id: 'api_v1', date: '2026-12-17', category: 'site', ref: '#2525', href: 'https://github.com/mkpoli/glyph-atlas/pull/2525', route: '/graphemes' },
+  { id: 'publications_200', date: '2026-12-17', category: 'corpora', major: true, route: '/roadmap' },
+  { id: 'blog_launch', date: '2026-12-18', category: 'community', major: true, ref: '#2703', href: 'https://github.com/mkpoli/glyph-atlas/pull/2703', route: '/blog' },
+  { id: 'crops_5m', date: '2026-12-20', category: 'corpora', major: true, route: '/' },
+  { id: 'chronicle_collation', date: '2026-12-20', category: 'site', major: true, ref: '#3019', href: 'https://github.com/mkpoli/glyph-atlas/pull/3019', route: '/about' },
+  { id: 'day_100', date: '2026-12-20', category: 'community', major: true, route: '/about' },
 ]
 
 const DAY = 864e5
