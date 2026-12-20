@@ -5210,7 +5210,37 @@ class Model:
         self._consecutive_402 = 0
         self._breaker_until = 0.0
         self._depleted = False
+        self._on_breaker_change: Callable[[float, int, bool], None] | None = None
         self._sleep: Callable[[float], None] = time.sleep
+
+    def restore_breaker(self, *, until_epoch: float, streak: int, depleted: bool) -> None:
+        """Restore persisted 402 circuit-breaker state after a restart."""
+        try:
+            until_val = float(until_epoch)
+            streak_val = max(0, int(streak))
+        except (TypeError, ValueError):
+            log.warning("ignoring malformed %s breaker state: until=%r streak=%r",
+                        self.name, until_epoch, streak)
+            return
+        if not math.isfinite(until_val):
+            until_val = 0.0
+        remaining = min(3600.0, max(0.0, until_val - time.time()))
+        self._consecutive_402 = streak_val
+        self._depleted = bool(depleted)
+        if remaining > 0.0:
+            self._breaker_until = time.monotonic() + remaining
+        if remaining > 0.0 or self._consecutive_402 > 0:
+            log.info("restored %s 402 circuit breaker (%.0fs remaining, streak %d)",
+                     self.name, remaining, self._consecutive_402)
+
+    def _notify_breaker(self, until_epoch: float, streak: int, depleted: bool) -> None:
+        cb = self._on_breaker_change
+        if cb is None:
+            return
+        try:
+            cb(until_epoch, streak, depleted)
+        except Exception:
+            log.exception("persisting %s circuit breaker state", self.name)
 
     def breaker_open(self) -> bool:
         """True while unasked work should pause after repeated upstream 429/5xx failures."""
@@ -5275,9 +5305,13 @@ class Model:
             try:
                 with urllib.request.urlopen(request, timeout=timeout or self.timeout) as response:
                     data = json.loads(response.read())
+                was_depleted = bool(self._consecutive_402 or self._depleted)
                 self._consecutive_upstream_errors = 0
                 self._consecutive_402 = 0
+                self._breaker_until = 0.0
                 self._depleted = False
+                if was_depleted:
+                    self._notify_breaker(0.0, 0, False)
                 return data
             except urllib.error.HTTPError as error:
                 if error.code in RETRY_STATUSES and attempt == 0:
@@ -5291,6 +5325,7 @@ class Model:
                     self._consecutive_402 += 1
                     cooldown = min(3600.0, BREAKER_COOLDOWN * (2 ** (self._consecutive_402 - 1)))
                     self._breaker_until = time.monotonic() + cooldown
+                    self._notify_breaker(time.time() + cooldown, self._consecutive_402, True)
                     log.warning("%s circuit breaker open for %.0fs after HTTP 402 (streak %d)",
                                 self.name, cooldown, self._consecutive_402)
                 elif error.code == 429 or 500 <= error.code < 600:
@@ -12777,31 +12812,82 @@ class Lookup:
 
 
 class State:
-    """The sync token to resume from, kept in a file so a restart does not replay the rooms."""
+    """The sync token and 402 breaker state, kept in a file so restarts resume cleanly."""
 
     def __init__(self, path: str | Path | None = None):
         self.path = Path(path) if path else None
+        self._lock = threading.Lock()
+
+    def _read_dict(self) -> dict[str, Any]:
+        if self.path is None:
+            return {}
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _write_dict(self, data: dict[str, Any]) -> None:
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        temporary.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(temporary, self.path)
 
     def load(self) -> str | None:
-        if self.path is None:
-            return None
-        try:
-            token = json.loads(self.path.read_text(encoding="utf-8")).get("since")
-        except (OSError, ValueError, AttributeError):
-            return None
+        with self._lock:
+            token = self._read_dict().get("since")
         return token if isinstance(token, str) else None
 
     def save(self, since: str) -> None:
         if self.path is None:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
-        temporary.write_text(json.dumps({"since": since}), encoding="utf-8")
-        os.replace(temporary, self.path)
+        with self._lock:
+            data = self._read_dict()
+            data["since"] = since
+            self._write_dict(data)
+
+    def load_breaker(self, name: str) -> dict[str, Any] | None:
+        with self._lock:
+            breakers = self._read_dict().get("breakers")
+        if not isinstance(breakers, dict):
+            return None
+        entry = breakers.get(name)
+        return entry if isinstance(entry, dict) else None
+
+    def save_breaker(self, name: str, *, until: float, streak: int, depleted: bool) -> None:
+        if self.path is None:
+            return
+        with self._lock:
+            data = self._read_dict()
+            breakers = data.get("breakers")
+            if not isinstance(breakers, dict):
+                breakers = {}
+            if until <= 0.0 and streak <= 0 and not depleted:
+                breakers.pop(name, None)
+            else:
+                breakers[name] = {
+                    "until": float(until),
+                    "streak": max(0, int(streak)),
+                    "depleted": bool(depleted),
+                }
+            if breakers:
+                data["breakers"] = breakers
+            else:
+                data.pop("breakers", None)
+            self._write_dict(data)
 
     def forget(self) -> None:
-        if self.path is not None:
-            self.path.unlink(missing_ok=True)
+        if self.path is None:
+            return
+        with self._lock:
+            data = self._read_dict()
+            data.pop("since", None)
+            if data.get("breakers"):
+                self._write_dict(data)
+            else:
+                self.path.unlink(missing_ok=True)
 
 
 def _download(url: str, limit: int = 2_000_000) -> bytes:
@@ -13139,6 +13225,21 @@ class Bot:
             deepseek.purse = Purse(store, config.deepseek_weekly_usd, prefix="deepseek:")
         self.github = github
         self.state = state or State()
+        for model in (gemini, deepseek):
+            if model is None or not hasattr(model, "restore_breaker"):
+                continue
+            saved = self.state.load_breaker(model.name)
+            if saved is not None:
+                model.restore_breaker(
+                    until_epoch=saved.get("until") or 0.0,
+                    streak=saved.get("streak") or 0,
+                    depleted=bool(saved.get("depleted")),
+                )
+            model._on_breaker_change = (
+                lambda until, streak, depleted, n=model.name: self.state.save_breaker(
+                    n, until=until, streak=streak, depleted=depleted
+                )
+            )
         self.user_id = config.user_id
         compendium = (Compendium(config.compendium_endpoint, store,
                                  _secret(config.compendium_token_file) if config.compendium_token_file else "",
