@@ -216,9 +216,18 @@ async function family(env: Env, codePoint: string, q: URLSearchParams, tools: Fo
 }
 
 export const clusterQuery = () => 'SELECT id,key,family,label,count,coherence,list,form,issue,character,written_family,style FROM form_clusters WHERE key=?';
-// A page of a cluster's glyphs: each one's `form_glyphs` row and book, by primary key.
-export const memberRowsQuery = () => `SELECT j.value AS crop,c.book,b.key AS document,g.crop IS NOT NULL AS held,${OWN('g')} AS own,g.form,g.issue,g.character,g.style
-  FROM json_each(?) j LEFT JOIN crops c ON c.id=j.value LEFT JOIN books b ON b.id=c.book LEFT JOIN form_glyphs g ON g.crop=j.value`;
+// A page of a cluster's glyphs: each one's `form_glyphs` row, canonical crop style/revision, and book, by primary key.
+export const memberRowsQuery = () => `SELECT j.value AS crop,c.book,b.key AS document,c.revision AS crop_revision,
+  cs.key AS crop_style,bs.key AS crop_style_inherited,
+  CASE WHEN coalesce((SELECT p.style IS NOT NULL FROM events p WHERE p.crop=c.id AND p.kind=9 AND p.revision<=c.revision ORDER BY p.revision DESC LIMIT 1), 0) THEN 'unit' ELSE NULL END AS crop_style_basis,
+  g.crop IS NOT NULL AS held,${OWN('g')} AS own,g.form,g.issue,g.character,g.style
+  FROM json_each(?) j
+  LEFT JOIN crops c ON c.id=j.value
+  LEFT JOIN books b ON b.id=c.book
+  LEFT JOIN codes cs ON cs.field='style' AND cs.code=c.style
+  LEFT JOIN reviews r ON r.crop=j.value
+  LEFT JOIN codes bs ON bs.field='style' AND bs.code=r.base_style
+  LEFT JOIN form_glyphs g ON g.crop=j.value`;
 // The dates of the books those glyphs come from, by `book_dates`' key.
 export const memberDatesQuery = () => `SELECT b.key AS document,d.* FROM json_each(?) j JOIN books b ON b.id=j.value
   JOIN book_dates d ON d.book=b.id`;
@@ -247,6 +256,10 @@ async function members(env: Env, key: string, q: URLSearchParams, tools: FormToo
     items: page.map(([crop, rank, similarity, tile, , tone, size]) => {
       const r = byCrop.get(crop), document = r?.document ?? null;
       return { ...member(crop, tile, settled(cluster!, r?.held ? r as Own : undefined), tone, size), ...(pending.get(crop) ?? {}), rank, similarity, document,
+        revision: r?.crop_revision ?? null,
+        crop_style: r?.crop_style ?? null,
+        crop_style_basis: r?.crop_style_basis ?? null,
+        crop_style_inherited: r?.crop_style_inherited ?? null,
         dating: dating.get(document ?? '') ?? {} };
     }) };
 }

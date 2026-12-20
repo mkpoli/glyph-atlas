@@ -56,21 +56,29 @@ function batchId(key) {
 /** The style fields of a crop as a style save answers them, to lay over the record a view holds. */
 export const styleOf = ({ revision, style, style_basis, style_inherited }) => ({ revision, style, style_basis, style_inherited })
 
+/** Fetch one page of the active-learning style review queue (`GET /atlas/style-queue`). */
+export async function styleQueue({ limit = STYLE_BATCH, cursor = null, run = null } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (cursor) params.set('cursor', cursor)
+  if (run) params.set('run', run)
+  return request(`/atlas/style-queue?${params.toString()}`)
+}
+
 /**
  * Give `crops` the style, or with 'unassessed' the one each inherits, a batch at a time. A crop with no
- * revision is styled as it stands. Answers `{ styled, refused, kept }`: each crop saved as `{ before, after }`
- * (`after.was` is the style it had of its own before, null for none), those the site refused as `{ id, reason }`,
- * and those kept on this device while writes are paused. A failure carries the same three for the batches
- * sent before it.
+ * revision is styled as it stands. When `queueRun` is given, accepted crops are removed from that active
+ * style queue run in the same transaction. Answers `{ styled, refused, kept }`.
  */
-export async function styleCrops(crops, style) {
+export async function styleCrops(crops, style, { queueRun = null } = {}) {
   const styled = [], refused = [], kept = []
   for (let from = 0; from < crops.length; from += STYLE_BATCH) {
     const part = crops.slice(from, from + STYLE_BATCH), key = batchKey(part, style)
     let result
     try {
-      result = await request('/atlas/styles', { id: batchId(key), style,
-        crops: part.map(crop => crop.revision == null ? { id: crop.id } : { id: crop.id, revision: crop.revision }) })
+      const payload = { id: batchId(key), style,
+        crops: part.map(crop => crop.revision == null ? { id: crop.id } : { id: crop.id, revision: crop.revision }) }
+      if (queueRun) payload.queue_run = queueRun
+      result = await request('/atlas/styles', payload)
     } catch (error) {
       if (error?.kept) { kept.push(...part); continue }
       // A refusal saved nothing; a server error may have saved some crops, which a retry with the same id answers.

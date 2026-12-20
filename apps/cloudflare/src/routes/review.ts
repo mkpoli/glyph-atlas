@@ -479,6 +479,7 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Problem(422, 'Invalid submission id.');
   const style = text(sent.style, 32, 'style', true)!;
   if (style !== 'unassessed' && !STYLES.includes(style)) throw new Problem(422, 'Unknown style.');
+  const queueRun = sent.queue_run == null ? null : text(sent.queue_run, 64, 'queue_run', true);
   const crop = await cropNamed(env, raw, 'character id');
   if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
   const key = user + ':' + id, signature = canonical({ target: STYLE_TARGET, crop: publicId(crop), input: { revision: sent.revision ?? null, style } });
@@ -503,8 +504,8 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
 }
 /** The statements that give `crop` the style, as one submission (`key`) of `actor`, one revision on from the one read. A
  *  revision that moved since it was read fails the batch. */
-function styleStatements(env: Env, { crop, key, signature, actor, at, revision, style, was }:
-  { crop: number; key: string; signature: string; actor: number; at: number; revision: number; style: string; was?: string | null }): D1PreparedStatement[] {
+function styleStatements(env: Env, { crop, key, signature, actor, at, revision, style, was, queueRun }:
+  { crop: number; key: string; signature: string; actor: number; at: number; revision: number; style: string; was?: string | null; queueRun?: string | null }): D1PreparedStatement[] {
   // The style the crop's publication gave it: while a reviewer's style stands, the overlay's from before it
   // was given; otherwise the crop's own, which publications keep.
   const published = `CASE WHEN coalesce((SELECT p.style IS NOT NULL FROM events p WHERE p.crop=c.id AND p.kind=${STYLE_KIND} AND p.revision<=c.revision
@@ -548,6 +549,7 @@ function styleStatements(env: Env, { crop, key, signature, actor, at, revision, 
       SELECT 'claims_rev','1' FROM current_claims c INDEXED BY current_claim_crop
       WHERE c.crop=?1 AND c.predicate='has_grapheme' LIMIT 1
       ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(crop),
+    ...(queueRun ? [env.ATLAS.prepare('DELETE FROM style_queue WHERE run=? AND crop=?').bind(queueRun, crop)] : []),
   ];
 }
 
@@ -566,6 +568,7 @@ export async function setStyles(env: Env, sent: Json, user: string): Promise<Jso
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Problem(422, 'Invalid submission id.');
   const style = text(sent.style, 32, 'style', true)!;
   if (style !== 'unassessed' && !STYLES.includes(style)) throw new Problem(422, 'Unknown style.');
+  const queueRun = sent.queue_run == null ? null : text(sent.queue_run, 64, 'queue_run', true);
   const crops: Json[] = Array.isArray(sent.crops) ? sent.crops : [];
   if (crops.length < 1 || crops.length > STYLE_BATCH_MAX) throw new Problem(422, `A batch names 1–${STYLE_BATCH_MAX} crops.`);
   if (style !== 'unassessed' && !await env.ATLAS.prepare(`SELECT 1 FROM codes WHERE field='style' AND key=?`).bind(style).first())
@@ -593,7 +596,7 @@ export async function setStyles(env: Env, sent: Json, user: string): Promise<Jso
     if (!row) { refused.push({ id: publicId(crop), reason: 'missing' }); continue }
     if (entry.revision != null && !standing(row, entry.revision)) { refused.push({ id: publicId(crop), reason: 'changed' }); continue }
     const own = styleFields(row), was = own.style_basis === 'unit' ? own.style : null;
-    try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, at, revision: row.revision, style, was })) }
+    try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, at, revision: row.revision, style, was, queueRun })) }
     catch (error) {
       if (await previous() === signature) { await done(); continue }
       if (conflict(error)) { refused.push({ id: publicId(crop), reason: 'changed' }); continue }

@@ -52,6 +52,7 @@ import { bookGallery, cards, characterCard, characterPage, graphemeForms, chrono
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
 import { unknownCounts, unknownListing } from './routes/unknown';
+import { styleQueueListing } from './routes/styleQueue';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -318,6 +319,7 @@ const routes = {
         return json(body,200,{'server-timing':timing.header()})}
       if(path==='/atlas/unknown/counts')return json(await unknownCounts(env));
       if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
+      if(path==='/atlas/style-queue')return json(await styleQueueListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
