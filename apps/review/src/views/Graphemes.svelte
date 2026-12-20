@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import Glyph from '../components/Glyph.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
+  import ViewSwitch from '../components/ViewSwitch.svelte'
   import { labelParts, labelSize } from '$worker/graphemeLabel.ts'
   import { catalogue, graphemeCounts, number, shuffleSeed } from '../lib/client.js'
   import { characterAddress, graphemeAddress } from '../lib/addresses.js'
@@ -146,8 +147,13 @@
 
 <section class="explore graphemes-page">
   <header class="graphemes-head">
-    <p class="overline">{t('graphemes.overline')}</p>
-    <h1>{t('graphemes.title')}</h1>
+    <div class="graphemes-head-top">
+      <div>
+        <p class="overline">{t('graphemes.overline')}</p>
+        <h1>{t('graphemes.title')}</h1>
+      </div>
+      <ViewSwitch active="graphemes" label={t('nav.forms')} items={[{ id: 'forms', path: '/forms', label: t('nav.forms') }, { id: 'graphemes', path: '/graphemes', label: t('graphemes.title') }]} />
+    </div>
     {#if shown}
       <p class="graphemes-summary">
         {#if shown.total > 0}
@@ -437,6 +443,14 @@
     flex-direction: column;
     gap: 6px;
     padding-bottom: 16px;
+  }
+
+  .graphemes-head-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 20px;
   }
 
   .graphemes-head h1 {

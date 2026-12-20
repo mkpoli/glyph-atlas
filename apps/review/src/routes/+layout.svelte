@@ -40,7 +40,7 @@
   let rankFetchedFor = null, bootstrappedFor = null, bootstrapping = $state(false), bootstrapNotifications = $state(null)
   const path = $derived(delocalize(page.url.pathname).path)
   // A run's page is part of Explore; a round's address is part of Quick Review.
-  const section = $derived(path.startsWith('/pages') || path.startsWith('/books') ? '/books' : path.startsWith('/forms') ? '/forms' : path.startsWith('/review/') ? '/review' : path.startsWith('/sequence/') || path.startsWith('/flagged') ? '/' : path)
+  const section = $derived(path.startsWith('/pages') || path.startsWith('/books') ? '/books' : path.startsWith('/forms') || path.startsWith('/graphemes') ? '/forms' : path.startsWith('/review/') ? '/review' : path.startsWith('/sequence/') || path.startsWith('/flagged') ? '/' : path)
   const inMore = $derived(isSecondarySection(path))
   const isCurrentPath = target => path === target || path.startsWith(`${target}/`)
   function positionMoreFallback() {

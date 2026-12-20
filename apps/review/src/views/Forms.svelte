@@ -2,6 +2,7 @@
   import { onMount, onDestroy, untrack } from 'svelte'
   import { tileDate } from '../lib/dating.js'
   import SiteLinks from '../components/SiteLinks.svelte'
+  import ViewSwitch from '../components/ViewSwitch.svelte'
   import { page } from '$app/state'
   import Glyph from '../components/Glyph.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
@@ -551,6 +552,7 @@
 <section class="forms">
   <div class="page-status">
     <h1 class="visually-hidden">{t('forms.heading')}</h1>
+    <ViewSwitch active="forms" label={t('nav.forms')} items={[{ id: 'forms', path: '/forms', label: t('nav.forms') }, { id: 'graphemes', path: '/graphemes', label: t('graphemes.title') }]} />
     <SiteLinks />
     {#if list.length}<div class="collection-meta"><span class="live-dot"></span><span>{t('explore.meta.glyphs', { count: list.reduce((n, f) => n + f.count, 0) })}</span><span class="meta-divider">/</span><span>{t('forms.clusters.count', { count: list.reduce((n, f) => n + f.clusters, 0) })}</span></div>{/if}
   </div>
