@@ -127,4 +127,60 @@ describe('loadFormGallery', () => {
     expect(gallery.local).toEqual([])
     expect(gallery.corpus).toEqual([])
   })
+  it('shows an IDS with no described form as its own character gallery', async () => {
+    const requested = []
+    const fetch = async url => {
+      requested.push(String(url))
+      if (String(url).startsWith('/atlas/forms/form/')) return Response.json({ detail: 'No such form.' }, { status: 404 })
+      if (String(url).startsWith('/layers/characters/U%2B2FFA%20U%2B8FB6%20U%2B5316')) {
+        return Response.json({ char: '⿺辶化', code_point: 'U+2FFA U+8FB6 U+5316', grapheme: { char: '⿺辶化', code_point: 'U+2FFA U+8FB6 U+5316', members: [] } })
+      }
+      if (String(url).startsWith('/layers/occurrences')) return Response.json({ items: [{ id: 'l1', char: '⿺辶化', code_point: 'U+2FFA U+8FB6 U+5316' }], counts: { total: 1, exact_total: 1 } })
+      if (String(url).startsWith('/layers/candidates')) return Response.json({ glyph_items: [{ id: 'c1', char: '⿺辶化', code_point: 'U+2FFA U+8FB6 U+5316' }], glyphs: 1 })
+      return Response.json({ items: [], counts: { total: 0, exact_total: 0 } })
+    }
+    const { gallery } = await loadFormGallery({
+      fetch,
+      params: { id: '⿺辶化', lang: 'en' },
+      url: new URL('https://glyphatlas.org/en/form/%E2%BF%BA%E8%BE%B6%E5%8C%96'),
+    })
+    expect(gallery.picked.code_point).toBe('U+2FFA U+8FB6 U+5316')
+    expect(gallery.form).toBeUndefined()
+    expect(gallery.local.map(i => i.id)).toEqual(['l1'])
+    expect(gallery.corpus.map(i => i.id)).toEqual(['c1'])
+    expect(requested.some(u => u.startsWith('/atlas/forms/form/' + encodeURIComponent('⿺辶化')))).toBe(true)
+    expect(requested.some(u => u.startsWith('/layers/characters/U%2B2FFA'))).toBe(true)
+  })
+
+  it('looks up an IDS alias by its spelled form before falling back', async () => {
+    const requested = []
+    const canonical = '⿱&X-00087;龴'
+    const fetch = async url => {
+      requested.push(String(url))
+      if (String(url).startsWith('/atlas/forms/form/' + encodeURIComponent(canonical))) {
+        return Response.json({ id: 'f1', scheme: 'ids', form: canonical, count: 0, items: [] })
+      }
+      return Response.json({ detail: 'No such form.' }, { status: 404 })
+    }
+    const { gallery } = await loadFormGallery({
+      fetch,
+      params: { id: '⿱⿵𠆢一龴', lang: 'en' },
+      url: new URL('https://glyphatlas.org/en/form/' + encodeURIComponent('⿱⿵𠆢一龴')),
+    })
+    expect(gallery.form).toEqual({ id: 'f1', scheme: 'ids', form: canonical, grapheme: '' })
+    expect(gallery.picked.char).toBe(canonical)
+    expect(requested.some(u => u.startsWith('/atlas/forms/form/' + encodeURIComponent(canonical)))).toBe(true)
+    expect(requested.some(u => u.startsWith('/layers/characters'))).toBe(false)
+  })
+
+  it('still 404s a non-sequence form that does not exist', async () => {
+    const fetch = async () => Response.json({ detail: 'No such form.' }, { status: 404 })
+    let thrown = null
+    try {
+      await loadFormGallery({ fetch, params: { id: 'fm:missing', lang: 'en' }, url: new URL('https://glyphatlas.org/en/form/fm%3Amissing') })
+    } catch (e) {
+      thrown = e
+    }
+    expect(thrown).toMatchObject({ status: 404 })
+  })
 })
