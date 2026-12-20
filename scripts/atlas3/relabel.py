@@ -38,6 +38,7 @@ from build import OUT, PAGE
 from publish import SUSPECT, graphemes_of, logical_sql
 
 from glyph_atlas import production, refs
+from glyph_atlas.field_locks import Field, field_writable_sql
 from glyph_atlas.ngrams import fold as ngrams_fold
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
@@ -135,11 +136,25 @@ def corpus_row(atlas, text, crop, to=None):
 
 def styled(atlas, cid):
     """Whether a reviewer set a crop's style, which its row then holds in place of the published one."""
+    if (atlas.execute("SELECT 1 FROM sqlite_master WHERE name='crop_field_locks'").fetchone() is not None
+            and atlas.execute("SELECT 1 FROM crop_field_locks WHERE crop=? AND field=?", (cid, int(Field.STYLE))).fetchone() is not None):
+        return True
     return (atlas.execute("SELECT 1 FROM sqlite_master WHERE name='reviewer_styles'").fetchone() is not None
             and atlas.execute("SELECT 1 FROM reviewer_styles WHERE crop=?", (cid,)).fetchone() is not None)
 
 
-def units(relabels, mirror, atlas):
+def grapheme_writable(atlas, cid):
+    """Whether an automated relabel may update `cid`'s grapheme (no grapheme lock or standing issue)."""
+    if atlas.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crop_field_locks'").fetchone() is None:
+        return True
+    row = atlas.execute(
+        f"SELECT {field_writable_sql('c', Field.GRAPHEME)} FROM crops c WHERE c.id=?",
+        (cid,),
+    ).fetchone()
+    return bool(row and row[0])
+
+
+def units(relabels, mirror, atlas, *, force_override_human=False):
     """The relabelled `units` and `corpus_units` rows, each crop's new character and family by its number, and the
     crops left out."""
     rows, corpus, moved, left = [], [], {}, {}
@@ -155,15 +170,17 @@ def units(relabels, mirror, atlas):
             left[text] = f"filed under {crop['character']}"
         elif expected == other:
             left[text] = f"is filed under {other}"
-        elif (crop["state_key"] or "pending") != "pending":
+        elif not force_override_human and (crop["state_key"] or "pending") != "pending":
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
         elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
             left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
+        elif not force_override_human and not grapheme_writable(atlas, crop["id"]):
+            left[text] = "grapheme is human-verified or flagged"
         elif styled(atlas, crop["id"]):
             left[text] = "has a reviewer's style"
-        elif crop["kind"] == 1 and crop["logical"]:
+        elif not force_override_human and crop["kind"] == 1 and crop["logical"]:
             left[text] = "a corpus glyph a review has touched"
         elif crop["kind"] == 1:
             corpus.append(corpus_row(atlas, text, crop, tuple(to)))
@@ -350,6 +367,10 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--refold", action="store_true",
                         help="move no crop: write again every run whose graphemes hold a half of a くの字点 (〳〴〵)")
+    parser.add_argument("--ocr-version", default=None,
+                        help="optional OCR/relabel provenance version stamped in the catalogue")
+    parser.add_argument("--force-override-human", action="store_true",
+                        help="include crops whose grapheme is human-verified or flagged")
     args = parser.parse_args()
     if (args.relabels is None) != args.refold:
         parser.error("give either relabels.json or --refold")
@@ -362,8 +383,12 @@ def main():
         rows, corpus, left = [], [], {}
         moved, was = refolded(atlas, runs)
     else:
-        rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
-        was = {found[0]: item["label"] for item in json.loads(args.relabels.read_text(encoding="utf-8"))
+        raw = json.loads(args.relabels.read_text(encoding="utf-8"))
+        rows, corpus, moved, left = units(
+            raw, mirror, atlas,
+            force_override_human=args.force_override_human,
+        )
+        was = {found[0]: item["label"] for item in raw
                if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
     pairs = halves(moved, was, runs, reversed=args.refold)
     listed, starts = ngrams(moved, mirror, atlas, runs)
@@ -396,6 +421,9 @@ def main():
     if runless:
         db.execute("CREATE TABLE runless(id)")
         db.executemany("INSERT INTO runless VALUES(?)", [(t,) for t in runless])
+    if args.ocr_version:
+        db.execute("CREATE TABLE provenance(stage TEXT PRIMARY KEY, version TEXT NOT NULL)")
+        db.execute("INSERT INTO provenance VALUES('ocr', ?)", (args.ocr_version,))
     db.commit()
     done = f"{len(moved)} crops whose runs spelt a half" if args.refold else f"{len(moved)} crops relabelled"
     print(f"{done} ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs, {len(runless)} halves of a くの字点 that start no run -> {args.output}", flush=True)

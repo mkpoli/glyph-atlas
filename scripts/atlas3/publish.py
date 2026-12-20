@@ -113,6 +113,12 @@ from run_answers import PREFIX as ANSWER_PREFIX
 from run_answers import RUN_TEXT, Answers, pending, uploaded
 
 from glyph_atlas import registry
+from glyph_atlas.field_locks import (
+    Field,
+    cut_writable_sql,
+    encode_lock_value,
+    field_writable_sql,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 # Copies of the live tables and the build output live outside the repository.
@@ -469,6 +475,9 @@ REVIEW_MIGRATIONS = (
       "+(SELECT count(*) FROM pragma_table_info('events') WHERE name='published') AS k) WHERE k=4")),
     ("0018", "0018_touched.sql",
      "SELECT 1 AS n FROM (SELECT count(*) AS k FROM sqlite_master WHERE name IN ('touched','absorbing')) WHERE k=2"),
+    ("0054", "0054_field_provenance.sql",
+     ("SELECT 1 AS n FROM (SELECT (SELECT count(*) FROM sqlite_master WHERE name IN ('model_versions','pipeline_runs','crop_field_locks','field_lock_audit'))"
+      "+(SELECT count(*) FROM pragma_table_info('crops') WHERE name IN ('bbox_run','grapheme_run','form_run','style_run')) AS k) WHERE k=8")),
 )
 
 
@@ -902,7 +911,8 @@ def book_titles(src, tables):
 
 
 class Mirror:
-    def __init__(self):
+    def __init__(self, *, force_override_human=False):
+        self.force_override_human = force_override_human
         self.titled = {}  # the titles the catalogue gives its documents
         self.retitle = False  # whether a book that has another title takes the catalogue's
         self.retitled = {}  # the title each book had that takes another, by book id, with the new one
@@ -935,6 +945,25 @@ class Mirror:
         self.style_rows = []
         self.touched_pages = defaultdict(dict)
         self.guarded, self.stale, self.relabelled, self.runs_seen = [], [], [], set()
+        self.skipped_locked = []
+        self.has_locks = (
+            self.atlas.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='crop_field_locks'"
+            ).fetchone()
+            is not None
+        )
+
+    def _override_audit_sql(self, cid, fields, *, reason="force-override-human", condition=None):
+        """Audit rows and lock deletion for an explicit `--force-override-human` batch write."""
+        at = round(time.time() * 1000)
+        field_list = ",".join(str(int(f)) for f in fields)
+        extra = f" AND ({condition})" if condition else ""
+        return [
+            (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+             f"SELECT crop,field,'override',cut,NULL,verified_value,NULL,'publish',NULL,{lit(reason)},{at} "
+             f"FROM crop_field_locks WHERE crop={cid} AND field IN ({field_list}){extra};"),
+            f"DELETE FROM crop_field_locks WHERE crop={cid} AND field IN ({field_list}){extra};",
+        ]
 
     def has(self, table, key, value):
         return self.atlas.execute(f"SELECT 1 FROM {table} WHERE {key}=?", (value,)).fetchone() is not None
@@ -1034,7 +1063,8 @@ class Mirror:
     def page_key(self, pid):
         return self.ids.execute("SELECT key FROM pages WHERE id=?", (pid,)).fetchone()[0]
 
-    def crop(self, given, bundle, catalogue_revision, review_columns, suspect=None, restored=False, retired_at=None):
+    def crop(self, given, bundle, catalogue_revision, review_columns, suspect=None, restored=False, retired_at=None,
+             *, settling_redraw=False):
         """`given` holds the columns the catalogue carries; the rest keep their value (or DEFAULTS when
         new). review_columns: whether the catalogue speaks for the review-owned columns."""
         cid, pid = given["id"], given["id"] // PAGE
@@ -1099,17 +1129,50 @@ class Mirror:
             # review-owned change applies only while nobody has reviewed the crop since the revision the
             # mirror holds, and records the catalogue's revision.
             base = old["revision"]
+            recut_blocked = False
             if "cut" in changed:
-                self.page_sql[pid] += visible_change({"cut": str(row["cut"])}, f"FROM crops c WHERE c.id={cid}")
-                base += 1
-                self.guarded.append(cid)
+                if self.has_locks and not settling_redraw and not self.force_override_human:
+                    local_cut_ok = self.atlas.execute(
+                        f"SELECT {cut_writable_sql('c')} FROM crops c WHERE c.id=?", (cid,)
+                    ).fetchone()
+                    if local_cut_ok is not None and not local_cut_ok[0]:
+                        recut_blocked = True
+                        changed.remove("cut")
+                        row["cut"] = old["cut"]
+                        self.skipped_locked.append((cid, bundle.get("id"), "recut"))
+                    else:
+                        cut_where = f"FROM crops c WHERE c.id={cid} AND {cut_writable_sql('c')}"
+                        self.page_sql[pid] += visible_change({"cut": str(row["cut"])}, cut_where)
+                        base += 1
+                        self.guarded.append(cid)
+                else:
+                    if self.has_locks and self.force_override_human and not settling_redraw:
+                        self.page_sql[pid] += self._override_audit_sql(
+                            cid, (Field.BBOX, Field.GRAPHEME, Field.FORM, Field.STYLE),
+                            reason="force-recut",
+                            condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
+                        )
+                    self.page_sql[pid] += visible_change({"cut": str(row["cut"])}, f"FROM crops c WHERE c.id={cid}")
+                    base += 1
+                    self.guarded.append(cid)
             decided = [c for c in reviewed if c != "style"]
             row["revision"] = base + (1 if decided else 0)
             if row["revision"] != old["revision"]:
                 changed.append("revision")
             if speaks and decided:
                 sets = {c: lit(row[c]) for c in decided} | ({"category": lit(row["category"])} if with_char else {})
-                self.page_sql[pid] += visible_change(sets, f"FROM crops c WHERE c.id={cid} AND c.revision={base}", catalogue_revision)
+                decided_guard = ""
+                if self.has_locks and "char" in decided:
+                    if self.force_override_human:
+                        self.page_sql[pid] += self._override_audit_sql(
+                            cid, (Field.GRAPHEME,), reason="force-relabel",
+                            condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
+                        )
+                    else:
+                        decided_guard = f" AND {field_writable_sql('c', Field.GRAPHEME)}"
+                self.page_sql[pid] += visible_change(
+                    sets, f"FROM crops c WHERE c.id={cid} AND c.revision={base}{decided_guard}", catalogue_revision
+                )
                 self.guarded.append(cid)
             elif speaks and (reviewed or catalogue_revision != logical):
                 page_changed = True
@@ -1119,8 +1182,17 @@ class Mirror:
                         f"INSERT INTO review_revisions(crop,revision,at) SELECT id,{catalogue_revision},{base} FROM crops "
                         f"WHERE id={cid} AND revision={base} ON CONFLICT(crop) DO UPDATE SET revision=excluded.revision,at=excluded.at;")
                 if decided:
+                    decided_guard = ""
+                    if self.has_locks and "char" in decided:
+                        if self.force_override_human:
+                            self.page_sql[pid] += self._override_audit_sql(
+                                cid, (Field.GRAPHEME,), reason="force-relabel",
+                                condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
+                            )
+                        else:
+                            decided_guard = f" AND {field_writable_sql('crops', Field.GRAPHEME)}"
                     self.page_sql[pid].append(f"UPDATE crops SET {','.join(f'{c}={lit(row[c])}' for c in decided)} "
-                                              f"WHERE id={cid} AND revision={base};")
+                                              f"WHERE id={cid} AND revision={base}{decided_guard};")
                 self.guarded.append(cid)
             if speaks and ("style" in reviewed or marked):
                 # A style moves no revision. A crop a reviewer gave one on the site keeps it, which only D1 knows:
@@ -1129,8 +1201,21 @@ class Mirror:
                 # the reviewer may have taken theirs back since; it is read back again either way. No page changes, and
                 # no revision guard: what a reviewer decided about the style is OWN_STYLE, and a re-cut or a mark
                 # reset sent before it moves the revision.
-                self.style_rows.append(f"UPDATE crops AS c SET style={lit(row['style'])} WHERE c.id={cid} "
-                                       f"AND NOT {OWN_STYLE} AND c.style IS NOT {lit(row['style'])};")
+                if self.has_locks and self.force_override_human:
+                    self.style_rows += self._override_audit_sql(
+                        cid, (Field.STYLE,), reason="force-style",
+                        condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.style IS NOT {lit(row['style'])})",
+                    )
+                    self.style_rows.append(
+                        f"UPDATE crops AS c SET style={lit(row['style'])} WHERE c.id={cid} "
+                        f"AND c.style IS NOT {lit(row['style'])};"
+                    )
+                else:
+                    style_lock = f" AND {field_writable_sql('c', Field.STYLE)}" if self.has_locks else ""
+                    self.style_rows.append(
+                        f"UPDATE crops AS c SET style={lit(row['style'])} WHERE c.id={cid} "
+                        f"AND NOT {OWN_STYLE}{style_lock} AND c.style IS NOT {lit(row['style'])};"
+                    )
                 if not self.guarded or self.guarded[-1] != cid:
                     self.guarded.append(cid)
             if old["kind"] == 1 and given.get("kind") == 1 and not review_columns and "char" in given:
@@ -1148,15 +1233,34 @@ class Mirror:
                     base = None
                     page_changed = True
                 base_changed = base is not None and base[0] != upstream
-                crop_changed = base is None and self.logical(cid) == 0 and old["char"] != upstream
+                crop_changed = (
+                    base is None
+                    and (self.force_override_human or self.logical(cid) == 0)
+                    and old["char"] != upstream
+                )
                 if base_changed or crop_changed:
                     self.page_sql[pid].append(f"UPDATE form_bases SET char={lit(upstream)} WHERE crop={cid} AND char IS NOT {lit(upstream)};")
                     self.atlas.execute("UPDATE form_bases SET char=? WHERE crop=?", (upstream, cid))
                     # An unreviewed glyph takes the new character a revision on, so no view from before stands. It
                     # has no review to protect, so no event records it, and `bumps` keeps the store's count.
-                    self.page_sql[pid].append(f"UPDATE crops SET char={lit(upstream)},revision=revision+1,bumps=bumps+1 WHERE id IN "
-                                              f"(SELECT c.id FROM crops c WHERE c.id={cid} AND {LOGICAL}=0 "
-                                              f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}));")
+                    if self.has_locks and self.force_override_human:
+                        self.page_sql[pid] += self._override_audit_sql(
+                            cid, (Field.GRAPHEME,), reason="force-corpus-char",
+                            condition=(
+                                f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} "
+                                f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}))"
+                            ),
+                        )
+                        self.page_sql[pid].append(
+                            f"UPDATE crops SET char={lit(upstream)},revision=revision+1,bumps=bumps+1 WHERE id IN "
+                            f"(SELECT c.id FROM crops c WHERE c.id={cid} "
+                            f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}));"
+                        )
+                    else:
+                        corpus_guard = f" AND {field_writable_sql('c', Field.GRAPHEME)}" if self.has_locks else ""
+                        self.page_sql[pid].append(f"UPDATE crops SET char={lit(upstream)},revision=revision+1,bumps=bumps+1 WHERE id IN "
+                                                  f"(SELECT c.id FROM crops c WHERE c.id={cid} AND {LOGICAL}=0 "
+                                                  f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}){corpus_guard});")
                     self.guarded.append(cid)
                     # Conditional row writes travel with the page even when only its base changed.
                     page_changed = True
@@ -1171,6 +1275,8 @@ class Mirror:
             if changed:
                 self.atlas.execute(f"UPDATE crops SET {','.join(f'{c}=?' for c in changed)} WHERE id=?",
                                    [row[c] for c in changed] + [cid])
+            if recut_blocked:
+                return
         bundle = {k: v for k, v in bundle.items() if v is not None}
         self.touched_pages[pid][cid % PAGE] = (bundle, old is None or bool(changed) or page_changed)
 
@@ -1187,12 +1293,36 @@ class Mirror:
             f"UPDATE crops SET state = {PENDING}, revision = revision + 1 WHERE id = {cid} AND {held};"]
         self.guarded.append(cid)
 
-    def settle_redraw(self, cid, box):
+    def settle_redraw(self, cid, box, new_cut=None):
         """A crop re-cut to the box a reviewer redrew on the site: the redraw is published, so the review
         stops holding it as pending (`box_pending`, and the cut claims name). A box redrawn again since
-        differs from the one cut, and stays pending for the next publication."""
+        differs from the one cut, and stays pending for the next publication.
+
+        When `crop_field_locks` is present, carry the bbox lock to `new_cut` and invalidate (delete +
+        audit) any grapheme/form/style locks anchored to older cuts, guarded on the pending redraw box."""
         x, y, w, h = (int(box[k]) for k in "xywh")
-        self.page_sql[cid // PAGE].append(
+        pid = cid // PAGE
+        if self.has_locks and new_cut is not None:
+            at = round(time.time() * 1000)
+            box_json = encode_lock_value({"x": x, "y": y, "w": w, "h": h})
+            pending_match = (
+                f"EXISTS (SELECT 1 FROM reviews r WHERE r.crop={cid} AND r.x={x} AND r.y={y} AND r.w={w} AND r.h={h})"
+            )
+            stmts = [
+                (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+                 f"SELECT crop,field,'carry',cut,{new_cut},verified_value,{lit(box_json)},'publish',NULL,'redraw-settled',{at} "
+                 f"FROM crop_field_locks WHERE crop={cid} AND field={int(Field.BBOX)} AND cut<{new_cut} AND {pending_match};"),
+                (f"UPDATE crop_field_locks SET cut={new_cut},verified_value={lit(box_json)},at={at} "
+                 f"WHERE crop={cid} AND field={int(Field.BBOX)} AND cut<{new_cut} AND {pending_match};"),
+                (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+                 f"SELECT crop,field,'invalidate',cut,{new_cut},verified_value,NULL,'publish',NULL,'redraw-cut-changed',{at} "
+                 f"FROM crop_field_locks WHERE crop={cid} AND field IN (1,2,3) AND cut<{new_cut} AND {pending_match};"),
+                f"DELETE FROM crop_field_locks WHERE crop={cid} AND field IN (1,2,3) AND cut<{new_cut} AND {pending_match};",
+            ]
+            self.page_sql[pid] += stmts
+            for s in stmts:
+                self.atlas.execute(s)
+        self.page_sql[pid].append(
             f"UPDATE reviews SET x=NULL,y=NULL,w=NULL,h=NULL WHERE crop={cid} AND x={x} AND y={y} AND w={w} AND h={h};")
 
     def vote_slots(self, pid):
@@ -1222,9 +1352,28 @@ class Mirror:
 
     def retire(self, cid, text_id, mirror_revision, withdrawn=False):
         pid = cid // PAGE
+        if self.has_locks and not self.force_override_human:
+            writable = self.atlas.execute(
+                f"SELECT {cut_writable_sql('c')} FROM crops c WHERE c.id=?", (cid,)
+            ).fetchone()
+            if writable is not None and not writable[0]:
+                self.skipped_locked.append((cid, text_id, "retire"))
+                return
         # The entry keeps the crop's cut, so a crop put back continues from it.
         cut = self.atlas.execute("SELECT cut FROM crops WHERE id=?", (cid,)).fetchone()["cut"]
-        self.page_sql[pid].append(f"DELETE FROM crops WHERE id={cid} AND revision={mirror_revision};")
+        if self.has_locks and self.force_override_human:
+            self.page_sql[pid] += self._override_audit_sql(
+                cid, (Field.BBOX, Field.GRAPHEME, Field.FORM, Field.STYLE),
+                reason="force-retire",
+                condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={mirror_revision})",
+            )
+            self.page_sql[pid].append(f"DELETE FROM crops WHERE id={cid} AND revision={mirror_revision};")
+        elif self.has_locks:
+            self.page_sql[pid].append(
+                f"DELETE FROM crops WHERE id={cid} AND revision={mirror_revision} AND {cut_writable_sql('crops')};"
+            )
+        else:
+            self.page_sql[pid].append(f"DELETE FROM crops WHERE id={cid} AND revision={mirror_revision};")
         if self.vote_slots(pid).pop(cid % PAGE, None) is not None:
             self.voted.add(pid)
         self.atlas.execute("DELETE FROM crops WHERE id=?", (cid,))
@@ -1662,6 +1811,8 @@ def main():
                         help="name the replacement of every retired crop from source-unit_redirects.sqlite")
     parser.add_argument("--migrate", action="store_true",
                         help="only apply migrations 0015, 0016 and 0018 where they are missing, on D1 and the local copy, stamped")
+    parser.add_argument("--force-override-human", action="store_true",
+                        help="override human field locks and log audit rows instead of skipping locked fields")
     args = parser.parse_args()
     if args.catalogue is None and not args.replacements and not args.migrate:
         parser.error("a catalogue, --replacements, or both")
@@ -1673,7 +1824,7 @@ def main():
     except BlockingIOError:
         print("another publish holds out/mirror.lock; waiting for it", flush=True)
         fcntl.flock(lock, fcntl.LOCK_EX)
-    m = Mirror()
+    m = Mirror(force_override_human=args.force_override_human)
     # The id allocation belongs to one build of the databases; a mirror from another build would hand
     # live ids to other crops.
     build_id = m.ids.execute("SELECT value FROM meta WHERE key='build'").fetchone()
@@ -1693,6 +1844,12 @@ def main():
             or "reverses" not in {r[1] for r in m.atlas.execute("PRAGMA table_info(events)")}):
         sys.exit("the local copy has no review history; run load_history.py first")
     migrate_reviews(m.atlas, dry)
+    m.has_locks = (
+        m.atlas.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='crop_field_locks'"
+        ).fetchone()
+        is not None
+    )
     if args.migrate:
         if dry:
             sys.exit("--migrate applies the migrations; it has no dry run")
@@ -1719,8 +1876,8 @@ def main():
     tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     # A styles catalogue (styles.py) changes up to every crop of a book on an approved count; it carries
     # nothing else, so nothing reaches D1 before its count is checked.
-    if "book_styles" in tables and tables - {"book_styles"}:
-        sys.exit(f"a book_styles catalogue holds book_styles alone, not {sorted(tables - {'book_styles'})}; nothing published")
+    if "book_styles" in tables and tables - {"book_styles", "provenance"}:
+        sys.exit(f"a book_styles catalogue holds book_styles alone, not {sorted(tables - {'book_styles', 'provenance'})}; nothing published")
     m.titled, m.retitle = book_titles(src, tables), args.retitle
     if "record_places" in tables and tables - {"record_places", "media"}:
         sys.exit(f"a record_places catalogue holds record_places (and media) alone, not {sorted(tables - {'record_places', 'media'})}; nothing published")
@@ -2070,13 +2227,22 @@ def main():
         for field in ("image", "context_image"):
             if place(data, field):
                 bundle[field + "_place"] = place(data, field)
+        settling = False
+        if r["id"] in recut and isinstance(data.get("box"), dict) and not data.get("box_pending"):
+            box_xywh = tuple(int(data["box"][k]) for k in "xywh")
+            pending_row = m.atlas.execute(
+                "SELECT 1 FROM reviews WHERE crop=? AND x=? AND y=? AND w=? AND h=?",
+                (cid, *box_xywh),
+            ).fetchone()
+            settling = pending_row is not None
         m.crop(given, bundle, r["revision"], True, suspect=bool(data.get("suspect")),
-               restored=row is None and bool(previous.get("retired")), retired_at=previous.get("revision"))
+               restored=row is None and bool(previous.get("retired")), retired_at=previous.get("revision"),
+               settling_redraw=settling)
         if r["id"] in recut and row is not None and row["state"] in MARK_STATES:
             m.unmark(cid)
         # A unit still marked pending carries the redrawn box over its old image: nothing was cut yet.
-        if r["id"] in recut and data.get("box") and not data.get("box_pending"):
-            m.settle_redraw(cid, data["box"])
+        if settling:
+            m.settle_redraw(cid, data["box"], new_cut=given["cut"])
         if with_votes:
             m.vote(cid, given.get("cut", row["cut"] if row else 0), r["visual"], r["context"])
         n += 1
@@ -2412,7 +2578,15 @@ def main():
     # of its own, after the crops above. Each chunk moves the tally cells of the crops it changes, then
     # changes them, all under the same guard, so a crop reviewed since keeps its row and its count.
     restyled, unbooked, based_pairs = defaultdict(list), [], []
-    own = f"NOT {OWN_STYLE}"
+    if m.has_locks and not args.force_override_human:
+        own = f"NOT {OWN_STYLE} AND {field_writable_sql('c', Field.STYLE)}"
+        local_style_guard = f" AND {field_writable_sql('c', Field.STYLE)}"
+    elif args.force_override_human:
+        own = "1"
+        local_style_guard = ""
+    else:
+        own = f"NOT {OWN_STYLE}"
+        local_style_guard = ""
     if "book_styles" in tables:
         for r in src.execute("SELECT document, style FROM book_styles ORDER BY document"):
             book = m.ids.execute("SELECT id FROM books WHERE key=?", (r["document"],)).fetchone()
@@ -2421,7 +2595,7 @@ def main():
                 continue
             code = m.code("style", r["style"])
             # In tally order, so a chunk's crops share few cells and its tally statements write few rows.
-            found = m.atlas.execute("SELECT c.* FROM crops c WHERE c.book=? AND c.kind<2 AND c.style IS NOT ? "
+            found = m.atlas.execute(f"SELECT c.* FROM crops c WHERE c.book=? AND c.kind<2 AND c.style IS NOT ?{local_style_guard} "
                                     "ORDER BY c.kind, c.char, c.family, c.production, c.style, c.state, c.quiz, c.year, c.id",
                                     (book[0], code)).fetchall()
             restyled[code] += [(c["id"], c["revision"], tuple(tally_cell(c))) for c in found]
@@ -2442,7 +2616,17 @@ def main():
                         f"WHERE c.style IS NOT {code} AND {own}")
             restyle_cell = TALLY_CELL.replace("coalesce(c.style,-1)", str(code))
             tally = "INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) SELECT"
+            override_stmts = []
+            if m.has_locks and args.force_override_human:
+                at = round(time.time() * 1000)
+                override_stmts = [
+                    (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+                     f"SELECT l.crop,l.field,'override',l.cut,NULL,l.verified_value,NULL,'publish',NULL,'force-book-style',{at} "
+                     f"FROM crop_field_locks l WHERE l.field={int(Field.STYLE)} AND l.crop IN (SELECT c.id {changing});"),
+                    f"DELETE FROM crop_field_locks WHERE field={int(Field.STYLE)} AND crop IN (SELECT c.id {changing});",
+                ]
             style_sql.append([
+                *override_stmts,
                 f"{tally} {gen},{TALLY_CELL},-count(*) {changing} GROUP BY {TALLY_CELL} ON CONFLICT DO UPDATE SET n=n+excluded.n;",
                 f"{tally} {gen},{restyle_cell},count(*) {changing} GROUP BY {TALLY_CELL} ON CONFLICT DO UPDATE SET n=n+excluded.n;",
                 # A book's style is a fact about the document, not a review's: no revision moves.
