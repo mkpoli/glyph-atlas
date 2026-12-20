@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0", "freetype-py==2.5.1", "numpy==2.3.5", "scipy==1.16.3"]
+# dependencies = ["fonttools[woff]==4.63.0", "brotli==1.2.0", "freetype-py==2.5.1", "numpy==2.3.5", "scipy==1.16.3", "skia-pathops==0.9.2"]
 # ///
 """Build the IVD regional Sans font index and compact regional WOFF2 chunks.
 
@@ -41,8 +41,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
+import pathops
 from fontTools.fontBuilder import FontBuilder
-from fontTools.misc.bezierTools import splitCubicAtT
+from fontTools.misc.bezierTools import curveCurveIntersections, splitCubicAtT
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.freetypePen import FreeTypePen
 from fontTools.pens.recordingPen import RecordingPen
@@ -112,27 +113,27 @@ HOOK_CUTS = {
     0x4EA4: HookCut((0xE0101, 0xE0104),
         ((502, 207), (440, 269), (392, 343), (359, 428)),
         ((288, 406), (327, 309), (379, 226), (444, 157)),
-        ((359, 412), (426, 387)), ((200, 255), (240, 210)), 0.45, 0.35),
+        ((359, 412), (426, 387)), ((200, 255), (246, 204)), 0.45, 0.35),
     0x6821: HookCut((0xE0101, 0xE0103),
         ((671, 210), (627, 270), (591, 338), (565, 410)),
         ((500, 392), (531, 304), (573, 222), (625, 152)),
-        ((565, 394), (626, 371)), ((427, 257), (464, 216))),
+        ((565, 394), (626, 371)), ((427, 257), (470, 210))),
     0x7D5E: HookCut((0xE0101, 0xE0103),
         ((673, 206), (627, 269), (591, 340), (566, 417)),
         ((502, 399), (532, 307), (574, 223), (626, 150)),
-        ((566, 401), (627, 378)), ((433, 268), (470, 227))),
+        ((566, 401), (627, 378)), ((433, 268), (476, 221))),
     0x8F03: HookCut((0xE0101, 0xE0103),
         ((712, 207), (670, 272), (638, 345), (615, 423)),
         ((550, 407), (579, 311), (618, 223), (667, 148)),
-        ((615, 407), (675, 385)), ((470, 269), (506, 228))),
+        ((615, 407), (675, 385)), ((470, 269), (512, 222))),
     0x7236: HookCut((0xE0101, 0xE0103),
         ((502, 254), (429, 337), (372, 434), (333, 543)),
         ((259, 521), (305, 396), (366, 288), (445, 197)),
-        ((333, 524), (400, 499)), ((160, 320), (204, 272)), 0.45, 0.35),
+        ((333, 524), (400, 499)), ((160, 320), (210, 266)), 0.45, 0.35),
     0x91DC: HookCut((0xE0100, 0xE0103),
         ((499, 589), (446, 623), (402, 660), (367, 701)),
         ((305, 670), (342, 627), (387, 587), (437, 551)),
-        ((367, 680), (429, 657)), ((227, 555), (265, 519)), 0.25, 0.5, (12, 13)),
+        ((367, 680), (429, 657)), ((227, 555), (271, 513)), 0.25, 0.5, (12, 13)),
 }
 
 
@@ -177,6 +178,12 @@ def hook_entry(cut: HookCut):
     tip, heel = cut.terminal
     shoulder = cut.shoulder
     notch = outer_lower[0]
+    connected = cut.inner[-1][1] == cut.outer[0][1]
+    if connected:
+        # Bury the cap and shoulder inside the bar before cubic union.
+        left = (left[0], left[1] + 40)
+        right = (right[0], right[1] + 40)
+        shoulder = (shoulder[0], right[1] - 10)
     def between(a, b, x, y):
         return (a[0] + x * (b[0] - a[0]), a[1] + y * (b[1] - a[1]))
     # Preserve the approved 丈 outline exactly; narrower and shallower entries
@@ -186,6 +193,21 @@ def hook_entry(cut: HookCut):
     else:
         top_controls = (between(left, tip, .21, .40), between(left, tip, .55, .73))
         bottom_controls = (between(heel, notch, .40, .29), between(heel, notch, .78, .67))
+        if not connected:
+            # A translated sweep keeps both edges parallel. Trim it at its
+            # intersection with the source outer curve so the branch cannot
+            # pinch or fold back at an independently chosen endpoint.
+            offset = tuple(heel[i] - tip[i] for i in (0, 1))
+            parallel = tuple(tuple(p[i] + offset[i] for i in (0, 1))
+                             for p in (left, *top_controls, tip))
+            intersections = curveCurveIntersections(parallel, cut.outer)
+            if len(intersections) != 1:
+                raise ValueError('Returning arm must meet the outer sweep once')
+            intersection = intersections[0]
+            _, bottom = splitCubicAtT(*parallel, intersection.t1)
+            _, outer_lower = splitCubicAtT(*cut.outer, intersection.t2)
+            notch = outer_lower[0]
+            bottom_controls = (bottom[2], bottom[1])
         shoulder_control = between(shoulder, tangent, .5, .5)
     return [
         ('curveTo', inner_lower[1:]),
@@ -198,7 +220,7 @@ def hook_entry(cut: HookCut):
 
 
 def cut_hook_outline(recording: RecordingPen, cut: HookCut):
-    """Replace a connected or free entry without boolean rounding."""
+    """Replace the entry and union bar-connected cubic outlines."""
     contours = []
     for operation in recording.value:
         if operation[0] == 'moveTo':
@@ -238,16 +260,30 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
         else:
             contours[ic] = [('moveTo', (cut.inner[0],)), *replacement, *remainder, ('closePath', ())]
     else:
-        # The 文 entry remains attached across a finite span of the bar.
-        # Split the replacement at that span, preserving the hole and outer
-        # contour separately instead of leaving overlapping outlines.
-        left, right = cut.head
-        if left[1] != right[1] or left[1] != cut.inner[-1][1] or left[1] != cut.outer[0][1]:
-            raise ValueError('The connected head must meet the bar underside')
+        # Open the old attachment, then union the replacement's overlapping
+        # cap with the bar while the outlines still contain native cubics.
+        if cut.inner[-1][1] != cut.outer[0][1]:
+            raise ValueError('The connected entry requires a horizontal bar')
         if contours[oc][oi - 1] != ('lineTo', (cut.outer[0],)):
             raise ValueError('Unexpected bar-connected entry')
-        contours[ic][ii:ii + 1] = replacement[:3]
-        contours[oc][oi - 1:oi + 1] = [('lineTo', (left,)), *replacement[4:]]
+        hole = contours[ic]
+        edges = hole[1:-1]
+        if edges[-1][1][-1] != hole[0][1][-1]:
+            edges = edges + [('lineTo', hole[0][1])]
+        inner_i = ii - 1
+        rest = edges[inner_i + 1:] + edges[:inner_i]
+        contours[oc][oi - 1:oi + 1] = rest + replacement
+        contours[ic] = []
+    if ic != oc:
+        # Union only the edited component; retain every unrelated contour's
+        # original commands, including collinear vertices.
+        path = pathops.Path()
+        component = RecordingPen()
+        component.value = contours[oc]
+        component.replay(path.getPen())
+        merged = RecordingPen()
+        pathops.union([path], merged)
+        contours[oc] = merged.value
     recording.value = [operation for contour in contours for operation in contour]
 
 

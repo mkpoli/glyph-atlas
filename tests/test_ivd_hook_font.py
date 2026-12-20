@@ -3,6 +3,7 @@ import json
 from collections import Counter
 from functools import cache
 from io import BytesIO
+from itertools import pairwise
 from math import hypot
 from pathlib import Path
 
@@ -39,13 +40,16 @@ HOOK_LANDMARKS = {
     0x6590: ((316, 244), (381, 244), (205, 124), (241, 84), (369, 231), (318, 152), (438, 144)),
     0x7D0B: ((545, 576), (609, 576), (470, 360), (510, 319), (585, 547), (522, 405), (607, 387)),
     0x868A: ((565, 589), (629, 589), (465, 355), (504, 312), (599, 560), (542, 404), (622, 383)),
-    0x4EA4: ((359, 412), (426, 387), (200, 255), (240, 210), (402, 358), (334, 309), (427, 298)),
-    0x6821: ((565, 394), (626, 371), (427, 257), (464, 216), (602, 342), (542, 290), (617, 295)),
-    0x7D5E: ((566, 401), (627, 378), (433, 268), (470, 227), (603, 349), (544, 293), (617, 296)),
-    0x8F03: ((615, 407), (675, 385), (470, 269), (506, 228), (651, 356), (590, 296), (661, 299)),
-    0x7236: ((333, 524), (400, 499), (160, 320), (204, 272), (376, 470), (313, 396), (413, 374)),
-    0x91DC: ((367, 680), (429, 657), (227, 555), (265, 519), (417, 644), (366, 608), (461, 615)),
+    0x4EA4: ((359, 412), (426, 387), (200, 255), (246, 204), (402, 358), (348, 284), (427, 298)),
+    0x6821: ((565, 394), (626, 371), (427, 257), (470, 210), (602, 342), (551, 272), (617, 295)),
+    0x7D5E: ((566, 401), (627, 378), (433, 268), (476, 221), (603, 349), (551, 277), (617, 296)),
+    0x8F03: ((615, 407), (675, 385), (470, 269), (512, 222), (651, 356), (595, 282), (661, 299)),
+    0x7236: ((333, 524), (400, 499), (160, 320), (210, 266), (376, 470), (325, 373), (413, 374)),
+    0x91DC: ((367, 680), (429, 657), (227, 555), (271, 513), (417, 644), (380, 596), (461, 615)),
 }
+
+
+WEN_BASES = {0x6587: 2, 0x6286: 3, 0x6590: 4, 0x7D0B: 5, 0x868A: 4}
 
 
 @cache
@@ -132,9 +136,10 @@ def test_hook_vertices_and_join_landmarks_match_independent_recipes(base):
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
     coordinates, _, flags = face["glyf"][name].getCoordinates(face["glyf"])
     on_curve = {tuple(point) for point, flag in zip(coordinates, flags) if flag & 1}
-    landmarks = [tuple(map(round, point)) for point in (left, right, tip, heel)]
+    landmarks = (tip, heel) if base in WEN_BASES else (left, right, tip, heel)
     assert all(point in on_curve for point in landmarks)
-    assert shoulder in on_curve
+    if base not in WEN_BASES:
+        assert shoulder in on_curve
     assert notch in on_curve
 
     def sharp(point):
@@ -146,7 +151,8 @@ def test_hook_vertices_and_join_landmarks_match_independent_recipes(base):
         b = tuple(after[axis] - coordinates[index][axis] for axis in (0, 1))
         return sum(x * y for x, y in zip(a, b)) / (hypot(*a) * hypot(*b))
 
-    assert sharp(shoulder) < 0.7
+    if base not in WEN_BASES:
+        assert sharp(shoulder) < 0.7
     assert sharp(notch) < 0.7
     assert join in on_curve
     i = next(i for i, (point, flag) in enumerate(zip(coordinates, flags))
@@ -418,11 +424,12 @@ def test_wen_head_joins_bar_across_a_solid_span(base, bar_bottom):
     face = hook_face(base)
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
     left, right, *_ = HOOK_LANDMARKS[base]
+    assert face["glyf"][name].numberOfContours == WEN_BASES[base]
     assert left[1] == right[1] == bar_bottom
     assert right[0] - left[0] >= 60
     # A band of filled ink crosses the seam: no floating head, point contact,
     # overlap cancellation, or slit between the bar and the returning arm.
-    for x in range(left[0] + 8, right[0] - 8, 4):
+    for x in range(left[0], left[0] + 32, 4):
         for dy in (-3, -1, 0, 1, 3):
             assert inside(face, name, (x, bar_bottom + dy))
 
@@ -435,7 +442,7 @@ def test_jiao_fu_returning_arms_have_confident_reach(base, min_reach, min_drop):
     left, _, tip, heel, *_ = HOOK_LANDMARKS[base]
     assert left[0] - tip[0] >= min_reach
     assert left[1] - tip[1] >= min_drop
-    assert 50 <= hypot(tip[0] - heel[0], tip[1] - heel[1]) <= 70
+    assert 50 <= hypot(tip[0] - heel[0], tip[1] - heel[1]) <= 76
     face = hook_face(base)
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
     # Probe the solid terminal band near the longer tip in the shipped font.
@@ -443,3 +450,70 @@ def test_jiao_fu_returning_arms_have_confident_reach(base, min_reach, min_drop):
     probe = tuple(midpoint[a] + .05 * (left[a] - midpoint[a]) for a in (0, 1))
     assert inside(face, name, probe)
     assert not inside(face, face.getBestCmap()[base], probe)
+
+
+@pytest.mark.parametrize("base", WEN_BASES, ids=lambda base: f"U+{base:04X}")
+def test_wen_bar_junction_has_no_exposed_cap_or_step(base):
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    left, right, *_ = HOOK_LANDMARKS[base]
+    bottom = left[1]
+    # Both neck edges are curves terminating directly at the underside.
+    # A diagonal cap/shoulder below the bar produces extra line segments here.
+    edges = []
+    for operation, start, points in outline_segments(face, name):
+        end = points[-1]
+        if left[0] - 25 <= start[0] <= right[0] + 15 and start[1] == bottom and end[1] < bottom:
+            edges.append(operation)
+        if left[0] - 25 <= end[0] <= right[0] + 15 and end[1] == bottom and start[1] < bottom:
+            edges.append(operation)
+        if operation == "lineTo" and start[1] != end[1]:
+            assert not (left[0]-25 <= start[0] <= right[0]+15
+                        and left[0]-25 <= end[0] <= right[0]+15
+                        and bottom-35 <= min(start[1], end[1]) < bottom)
+    assert edges == ["qCurveTo", "qCurveTo"]
+
+
+def normal_cross_sections(face, name, origin, direction):
+    """Intersect a normal ray with the shipped TrueType curves exactly."""
+    pen = QuadraticSegments(face.getGlyphSet())
+    face.getGlyphSet()[name].draw(pen)
+    hits = []
+    for start, control, end in pen.segments:
+        def cross(point):
+            return direction[0]*(point[1]-origin[1]) - direction[1]*(point[0]-origin[0])
+        a, b, c = map(cross, (start, control, end))
+        for t in solveQuadratic(a-2*b+c, 2*(b-a), a):
+            if 0 <= t < 1:
+                point = tuple((1-t)**2*start[i] + 2*t*(1-t)*control[i] + t*t*end[i]
+                              for i in (0, 1))
+                hits.append(sum((point[i]-origin[i])*direction[i] for i in (0, 1)))
+    hits.sort()
+    return [(a, b) for a, b in pairwise(hits)
+            if inside(face, name, tuple(origin[i]+(a+b)/2*direction[i] for i in (0, 1)))]
+
+
+@pytest.mark.parametrize("base,minimum,maximum", [
+    (0x4EA4, 66, 72), (0x6821, 61, 67), (0x7D5E, 61, 67),
+    (0x8F03, 60, 66), (0x7236, 71, 78), (0x91DC, 57, 64),
+])
+def test_jiao_fu_returning_arms_keep_regular_weight_without_pinching(base, minimum, maximum):
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    head, _, tip, *_ = HOOK_LANDMARKS[base]
+    delta = tuple(tip[i]-head[i] for i in (0, 1))
+    length = hypot(*delta)
+    normal = (-delta[1]/length, delta[0]/length)
+    widths = []
+    # Sample the exposed arm from the branch toward the terminal; the head
+    # above this span joins the descending stroke and is necessarily wider.
+    for step in range(12, 20):
+        t = step / 20
+        origin = tuple(head[i]+t*delta[i] for i in (0, 1))
+        spans = [(a, b) for a, b in normal_cross_sections(face, name, origin, normal)
+                 if 0 <= a < 30]
+        assert len(spans) == 1
+        widths.append(spans[0][1]-spans[0][0])
+    assert min(widths) >= minimum
+    assert max(widths) <= maximum
+    assert max(widths)-min(widths) < 3

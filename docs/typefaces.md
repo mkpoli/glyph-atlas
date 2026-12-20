@@ -81,9 +81,10 @@ Sans CJK JP cuts with a covering 丿 and shorter 乀 branching from its middle, 
 Nanum Gothic Regular 3.020's entry structure
 (NHN Corporation / Sandoll Communications) and Noto Sans CJK 2.004's 之 and 入 as weight
 references.
-The 文-family heads join the bar underside across a solid span; the 交 / 父 families have longer
-returning arms separated from the upper dots and surrounding components, following the supplied
-Malgun Gothic / multi-font reference (2026-12-20). 丈 leaves 82 units below its bar with a 68-unit
+The 文-family heads extend into the bar and are boolean-unioned as cubic outlines before quadratic
+conversion, matching Malgun Gothic's bar-connected entry. The 交 / 父 families have parallel-edged
+returning arms with full stroke weight, separated from the upper dots and surrounding components.
+丈 leaves 82 units below its bar with a 68-unit
 terminal. Each branch has crisp junctions with a tangent-continuous transition into the original lower
 inner curve; both lower curves through the crossing, the 1000-unit advance, sidebearing and ink
 bounds are preserved. Dotum
