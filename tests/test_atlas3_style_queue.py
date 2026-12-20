@@ -105,3 +105,31 @@ def test_r2_evidence_and_ranked_queue_chunks(tmp_path: Path) -> None:
         "build1", ["v0.7"], changed, r2_pages, max_queue=10, max_per_book=2, max_confidence=0.85, chunk_size=2
     )
     assert digest != digest2
+
+
+def test_kana_calligraphic_skipped_while_print_kana_stays_queued() -> None:
+    k_brush = _make_crop_id(20, 1)  # kana, cursive vs running -> skipped from queue, kept in R2
+    k_print = _make_crop_id(20, 2)  # kana, ming vs gothic -> queued
+    h_brush = _make_crop_id(20, 3)  # kanji, cursive vs regular -> queued
+    ids = {"k1": k_brush, "k2": k_print, "h1": h_brush}
+    crops = {
+        k_brush: (1, 0, 1, 0, 3),  # category 3 = kana, running
+        k_print: (1, 0, 2, 0, 3),  # category 3 = kana, unassessed
+        h_brush: (1, 0, 7, 0, 2),  # category 2 = kanji, regular
+    }
+    style_keys = {0: "cursive", 1: "running", 2: "unassessed", 7: "regular", 9: "ming", 10: "gothic"}
+    category_keys = {2: "kanji", 3: "kana"}
+    preds = [
+        {"id": "k1", "style": "cursive", "style_alt": "running", "probabilities": {"cursive": 0.65, "running": 0.35}, "model": "v0.7"},
+        {"id": "k2", "style": "ming", "style_alt": "gothic", "probabilities": {"ming": 0.58, "gothic": 0.42}, "model": "v0.7"},
+        {"id": "h1", "style": "cursive", "style_alt": "regular", "probabilities": {"cursive": 0.88, "regular": 0.12}, "model": "v0.7"},
+    ]
+
+    r2_pages, queue_rows, stats = style_queue.resolve_and_select(
+        preds, ids, crops, style_keys, category_keys=category_keys, max_queue=10, max_per_book=10, max_confidence=0.85
+    )
+    assert stats["resolved_to_r2"] == 3
+    assert stats["skipped_kana_calligraphic"] == 1
+    assert 1 in r2_pages[20]  # k_brush kept in R2 evidence
+    assert [r["crop"] for r in queue_rows] == [h_brush, k_print]
+
