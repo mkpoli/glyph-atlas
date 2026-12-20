@@ -82,6 +82,14 @@ TSV_COLUMNS = (
     "page_width",
     "page_height",
     "context_image",
+    "bbox_status",
+    "grapheme_status",
+    "form_status",
+    "style_status",
+    "bbox_version",
+    "grapheme_version",
+    "form_version",
+    "style_version",
 )
 
 PARQUET_SCHEMA = pa.schema(
@@ -108,6 +116,14 @@ PARQUET_SCHEMA = pa.schema(
         ("page_width", pa.int32()),
         ("page_height", pa.int32()),
         ("context_image", pa.string()),
+        ("bbox_status", pa.string()),
+        ("grapheme_status", pa.string()),
+        ("form_status", pa.string()),
+        ("style_status", pa.string()),
+        ("bbox_version", pa.string()),
+        ("grapheme_version", pa.string()),
+        ("form_version", pa.string()),
+        ("style_version", pa.string()),
     ]
 )
 
@@ -462,6 +478,38 @@ def export_atlas_index(
     for r in keyset_query(source, "SELECT crop,x,y,w,h FROM reviews WHERE crop>? AND x IS NOT NULL ORDER BY crop LIMIT ?", "crop"):
         redrawn[int(r["crop"])] = (int(r["x"]), int(r["y"]), int(r["w"]), int(r["h"]))
 
+    # Optional field provenance & human locks (migration 0054); defaults to machine_predicted/legacy when absent.
+    has_provenance = False
+    run_versions: dict[int, str] = {}
+    locked_fields: dict[int, set[int]] = {}
+    try:
+        cols = {str(r["name"]) for r in source.query("PRAGMA table_info(crops)")}
+        if {"bbox_run", "grapheme_run", "form_run", "style_run"} <= cols:
+            has_provenance = True
+            for r in source.query(
+                "SELECT pr.id, mv.version FROM pipeline_runs pr JOIN model_versions mv ON mv.id=pr.model_version"
+            ):
+                run_versions[int(r["id"])] = str(r["version"])
+            last_crop, last_field = -1, -1
+            while True:
+                lock_rows = source.query(
+                    "SELECT crop,field FROM crop_field_locks "
+                    "WHERE crop>? OR (crop=? AND field>?) ORDER BY crop,field LIMIT ?",
+                    [last_crop, last_crop, last_field, D1_PAGE_SIZE],
+                )
+                if not lock_rows:
+                    break
+                for r in lock_rows:
+                    locked_fields.setdefault(int(r["crop"]), set()).add(int(r["field"]))
+                last_crop = int(lock_rows[-1]["crop"])
+                last_field = int(lock_rows[-1]["field"])
+                if len(lock_rows) < D1_PAGE_SIZE:
+                    break
+    except (sqlite3.OperationalError, RuntimeError):
+        has_provenance = False
+        run_versions.clear()
+        locked_fields.clear()
+
     started_at = time.monotonic()
     total_crops = 0
     checked_crops = 0
@@ -610,9 +658,20 @@ def export_atlas_index(
 
                 pub_id = public_id(cid)
                 cp_val = codepoints_str(char_val)
+                crop_locks = locked_fields.get(cid, set())
+                bbox_status = "human_verified" if 0 in crop_locks else "machine_predicted"
+                grapheme_status = "human_verified" if 1 in crop_locks else "machine_predicted"
+                form_status = "human_verified" if 2 in crop_locks else "machine_predicted"
+                style_status = "human_verified" if 3 in crop_locks else "machine_predicted"
+                bbox_version = run_versions.get(row.get("bbox_run"), "legacy") if row.get("bbox_run") is not None else "legacy"
+                grapheme_version = run_versions.get(row.get("grapheme_run"), "legacy") if row.get("grapheme_run") is not None else "legacy"
+                form_version = run_versions.get(row.get("form_run"), "legacy") if row.get("form_run") is not None else "legacy"
+                style_version = run_versions.get(row.get("style_run"), "legacy") if row.get("style_run") is not None else "legacy"
                 record_vals = (
                     pub_id, char_val, head_val, cp_val, book_key, book_title, script_val, kind_val,
                     p_id, p_num, l_id, bx, by, bw, bh, state_val, lic, img_val, p_img, p_w, p_h, ctx_img,
+                    bbox_status, grapheme_status, form_status, style_status,
+                    bbox_version, grapheme_version, form_version, style_version,
                 )
 
                 line = "\t".join(tsv_cell(v) for v in record_vals) + "\n"
@@ -652,9 +711,15 @@ def export_atlas_index(
             current_rows: list[dict[str, Any]] = []
             pending_pages: list[tuple[int, list[dict[str, Any]]]] = []
             seen_crops = 0
+            crop_select = (
+                "SELECT id,kind,book,char,category,state,bbox_run,grapheme_run,form_run,style_run "
+                "FROM crops WHERE id>? AND kind<2 ORDER BY id LIMIT ?"
+                if has_provenance
+                else "SELECT id,kind,book,char,category,state FROM crops WHERE id>? AND kind<2 ORDER BY id LIMIT ?"
+            )
             for row in keyset_query(
                 source,
-                "SELECT id,kind,book,char,category,state FROM crops WHERE id>? AND kind<2 ORDER BY id LIMIT ?",
+                crop_select,
                 "id",
                 page_size=D1_PAGE_SIZE,
             ):
@@ -721,7 +786,7 @@ def export_atlas_index(
         files.append(file_entry(release_dir / "LICENSE-DATA", "meta"))
 
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "script": "atlas",
         "title": "Full Atlas Index",
         "version": version,

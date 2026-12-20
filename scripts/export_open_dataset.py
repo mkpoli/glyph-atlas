@@ -157,19 +157,41 @@ def index_local_packs(work_dir: Path) -> dict[str, Path]:
 
 def fetch_live_d1_overlay(category_code: int, *, database: str = "glyph-atlas-v3") -> dict[int, dict[str, Any]]:
     """Query live D1 for crops in category_code that have been reviewed, recut, or modified."""
-    sql = (
+    sql_with_prov = (
+        "SELECT c.id, g.text AS char, c.state, c.flags, c.quiz, c.cut, c.revision, "
+        "vb.version AS bbox_version, vg.version AS grapheme_version, "
+        "vf.version AS form_version, vs.version AS style_version, "
+        "(SELECT json_group_array(field) FROM crop_field_locks WHERE crop = c.id) AS locked_fields "
+        "FROM crops c LEFT JOIN graphemes g ON g.id = c.char "
+        "LEFT JOIN pipeline_runs rb ON rb.id = c.bbox_run LEFT JOIN model_versions vb ON vb.id = rb.model_version "
+        "LEFT JOIN pipeline_runs rg ON rg.id = c.grapheme_run LEFT JOIN model_versions vg ON vg.id = rg.model_version "
+        "LEFT JOIN pipeline_runs rf ON rf.id = c.form_run LEFT JOIN model_versions vf ON vf.id = rf.model_version "
+        "LEFT JOIN pipeline_runs rs ON rs.id = c.style_run LEFT JOIN model_versions vs ON vs.id = rs.model_version "
+        f"WHERE c.category = {int(category_code)} "
+        "AND (c.revision > 0 OR c.state != 0 OR c.flags != 0 OR c.cut > 0 "
+        "OR EXISTS (SELECT 1 FROM crop_field_locks l WHERE l.crop = c.id))"
+    )
+    sql_legacy = (
         "SELECT c.id, g.text AS char, c.state, c.flags, c.quiz, c.cut, c.revision "
         "FROM crops c LEFT JOIN graphemes g ON g.id = c.char "
         f"WHERE c.category = {int(category_code)} "
         "AND (c.revision > 0 OR c.state != 0 OR c.flags != 0 OR c.cut > 0)"
     )
     proc = subprocess.run(
-        ["bunx", "wrangler", "d1", "execute", database, "--remote", "--json", "--command", sql],
+        ["bunx", "wrangler", "d1", "execute", database, "--remote", "--json", "--command", sql_with_prov],
         cwd=CF_DIR,
         capture_output=True,
         text=True,
         check=False,
     )
+    if proc.returncode != 0 and "no such" in (proc.stderr + proc.stdout).lower():
+        proc = subprocess.run(
+            ["bunx", "wrangler", "d1", "execute", database, "--remote", "--json", "--command", sql_legacy],
+            cwd=CF_DIR,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     if proc.returncode != 0:
         raise RuntimeError(f"wrangler d1 execute failed ({proc.returncode}): {proc.stderr.strip() or proc.stdout.strip()}")
     payload = json.loads(proc.stdout)
@@ -255,12 +277,16 @@ def fetch_cloud_mirror(
             raise ValueError(f"unknown script category {script!r}; available: {', '.join(available)}")
         cat_code = cat_matches[0]
 
+        crop_col_names = {str(r["name"]) for r in q("PRAGMA table_info(crops)")}
+        has_provenance = {"bbox_run", "grapheme_run", "form_run", "style_run"} <= crop_col_names
+        prov_cols = ", c.bbox_run, c.grapheme_run, c.form_run, c.style_run" if has_provenance else ""
+
         crops: list[dict[str, Any]] = []
         last_id = -1
         while True:
             batch = q(
-                "SELECT c.id, c.kind, c.book, c.char, g.text AS char_text, c.production, "
-                "c.category, c.state, c.quiz, c.year, c.cut, c.flags "
+                f"SELECT c.id, c.kind, c.book, c.char, g.text AS char_text, c.production, "
+                f"c.category, c.state, c.quiz, c.year, c.cut, c.flags{prov_cols} "
                 "FROM crops c LEFT JOIN graphemes g ON g.id = c.char "
                 "WHERE c.category = ? AND c.id > ? ORDER BY c.id LIMIT ?",
                 [cat_code, last_id, page_size],
@@ -271,6 +297,18 @@ def fetch_cloud_mirror(
             last_id = int(batch[-1]["id"])
             if len(batch) < page_size:
                 break
+
+        model_versions_rows: list[dict[str, Any]] = []
+        pipeline_runs_rows: list[dict[str, Any]] = []
+        lock_rows: list[dict[str, Any]] = []
+        if has_provenance:
+            model_versions_rows = q("SELECT id, stage, version, artifact_sha256, created_at FROM model_versions")
+            pipeline_runs_rows = q("SELECT id, model_version, recipe_hash, code_commit, source, started_at, finished_at FROM pipeline_runs")
+            crop_ids = [int(r["id"]) for r in crops]
+            for i in range(0, len(crop_ids), 90):
+                chunk = crop_ids[i : i + 90]
+                marks = ",".join("?" * len(chunk))
+                lock_rows.extend(q(f"SELECT crop, field FROM crop_field_locks WHERE crop IN ({marks})", chunk))
 
         book_ids = sorted({int(r["book"]) for r in crops})
         page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
@@ -300,8 +338,21 @@ def fetch_cloud_mirror(
                 id INTEGER PRIMARY KEY, kind INTEGER NOT NULL, book INTEGER NOT NULL,
                 char INTEGER, production INTEGER, category INTEGER, state INTEGER NOT NULL,
                 quiz INTEGER NOT NULL, year INTEGER, cut INTEGER NOT NULL DEFAULT 0,
-                flags INTEGER NOT NULL DEFAULT 0
+                flags INTEGER NOT NULL DEFAULT 0,
+                bbox_run INTEGER, grapheme_run INTEGER, form_run INTEGER, style_run INTEGER
             );
+            CREATE TABLE model_versions(
+                id INTEGER PRIMARY KEY, stage TEXT NOT NULL, version TEXT NOT NULL,
+                artifact_sha256 TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+            );
+            CREATE TABLE pipeline_runs(
+                id INTEGER PRIMARY KEY, model_version INTEGER NOT NULL,
+                recipe_hash TEXT NOT NULL DEFAULT '', code_commit TEXT NOT NULL DEFAULT '',
+                source TEXT, started_at INTEGER NOT NULL, finished_at INTEGER
+            );
+            CREATE TABLE crop_field_locks(
+                crop INTEGER NOT NULL, field INTEGER NOT NULL, PRIMARY KEY(crop, field)
+            ) WITHOUT ROWID;
             """
         )
         con.executemany("INSERT INTO codes VALUES (?,?,?)", [(r["field"], int(r["code"]), r["key"]) for r in codes])
@@ -313,7 +364,7 @@ def fetch_cloud_mirror(
         graphemes = {int(r["char"]): r["char_text"] for r in crops if r.get("char") is not None and r.get("char_text") is not None}
         con.executemany("INSERT INTO graphemes VALUES (?,?)", list(graphemes.items()))
         con.executemany(
-            "INSERT INTO crops VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO crops VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 (
                     int(r["id"]), int(r["kind"]), int(r["book"]),
@@ -322,10 +373,27 @@ def fetch_cloud_mirror(
                     int(r["category"]), int(r["state"]), int(r["quiz"]),
                     int(r["year"]) if r.get("year") is not None else None,
                     int(r["cut"]), int(r["flags"]),
+                    int(r["bbox_run"]) if r.get("bbox_run") is not None else None,
+                    int(r["grapheme_run"]) if r.get("grapheme_run") is not None else None,
+                    int(r["form_run"]) if r.get("form_run") is not None else None,
+                    int(r["style_run"]) if r.get("style_run") is not None else None,
                 )
                 for r in crops
             ],
         )
+        if has_provenance:
+            con.executemany(
+                "INSERT INTO model_versions VALUES (?,?,?,?,?)",
+                [(int(r["id"]), r["stage"], r["version"], r.get("artifact_sha256") or "", int(r["created_at"])) for r in model_versions_rows],
+            )
+            con.executemany(
+                "INSERT INTO pipeline_runs VALUES (?,?,?,?,?,?,?)",
+                [(int(r["id"]), int(r["model_version"]), r.get("recipe_hash") or "", r.get("code_commit") or "", r.get("source"), int(r["started_at"]), r.get("finished_at")) for r in pipeline_runs_rows],
+            )
+            con.executemany(
+                "INSERT OR IGNORE INTO crop_field_locks VALUES (?,?)",
+                [(int(r["crop"]), int(r["field"])) for r in lock_rows],
+            )
         con.commit()
     finally:
         con.close()
@@ -415,6 +483,14 @@ def parquet_schema() -> pa.Schema:
         pa.field("rights_url", pa.string()),
         pa.field("image_sha256", pa.string()),
         pa.field("url", pa.string()),
+        pa.field("bbox_status", pa.string()),
+        pa.field("grapheme_status", pa.string()),
+        pa.field("form_status", pa.string()),
+        pa.field("style_status", pa.string()),
+        pa.field("bbox_version", pa.string()),
+        pa.field("grapheme_version", pa.string()),
+        pa.field("form_version", pa.string()),
+        pa.field("style_version", pa.string()),
     ]
     hf_features = {
         "image": {"_type": "Image"},
@@ -444,6 +520,14 @@ def parquet_schema() -> pa.Schema:
         "rights_url": {"dtype": "string", "_type": "Value"},
         "image_sha256": {"dtype": "string", "_type": "Value"},
         "url": {"dtype": "string", "_type": "Value"},
+        "bbox_status": {"dtype": "string", "_type": "Value"},
+        "grapheme_status": {"dtype": "string", "_type": "Value"},
+        "form_status": {"dtype": "string", "_type": "Value"},
+        "style_status": {"dtype": "string", "_type": "Value"},
+        "bbox_version": {"dtype": "string", "_type": "Value"},
+        "grapheme_version": {"dtype": "string", "_type": "Value"},
+        "form_version": {"dtype": "string", "_type": "Value"},
+        "style_version": {"dtype": "string", "_type": "Value"},
     }
     metadata = {b"huggingface": json.dumps({"info": {"features": hf_features}}).encode("utf-8")}
     return pa.schema(fields, metadata=metadata)
@@ -614,8 +698,21 @@ def collect_records(
             for r in con.execute("SELECT id, key, rev FROM pages")
         }
 
-        query = """
-            SELECT c.id, c.book, g.text AS char, c.production, c.state, c.quiz, c.year, c.cut, c.flags
+        crop_cols = {row[1] for row in con.execute("PRAGMA table_info(crops)").fetchall()}
+        has_provenance = {"bbox_run", "grapheme_run", "form_run", "style_run"} <= crop_cols
+        run_versions: dict[int, str] = {}
+        locked_fields: dict[int, set[int]] = defaultdict(set)
+        if has_provenance:
+            for r in con.execute(
+                "SELECT pr.id, mv.version FROM pipeline_runs pr JOIN model_versions mv ON mv.id = pr.model_version"
+            ).fetchall():
+                run_versions[int(r[0])] = str(r[1])
+            for r in con.execute("SELECT crop, field FROM crop_field_locks").fetchall():
+                locked_fields[int(r[0])].add(int(r[1]))
+
+        prov_select = ", c.bbox_run, c.grapheme_run, c.form_run, c.style_run" if has_provenance else ""
+        query = f"""
+            SELECT c.id, c.book, g.text AS char, c.production, c.state, c.quiz, c.year, c.cut, c.flags{prov_select}
             FROM crops c
             LEFT JOIN graphemes g ON g.id = c.char
             WHERE c.category = ?
@@ -668,6 +765,32 @@ def collect_records(
 
         page_id = cid >> PAGE_SHIFT
         slot = cid & SLOT_MASK
+        ov = overlay.get(cid)
+        if ov is not None and "locked_fields" in ov:
+            raw_locks = ov.get("locked_fields")
+            if isinstance(raw_locks, str):
+                try:
+                    crop_locks = {int(f) for f in json.loads(raw_locks) if f is not None}
+                except ValueError:
+                    crop_locks = set()
+            elif isinstance(raw_locks, list):
+                crop_locks = {int(f) for f in raw_locks if f is not None}
+            else:
+                crop_locks = set()
+        else:
+            crop_locks = locked_fields.get(cid, set())
+        bbox_ver = (ov.get("bbox_version") or "legacy") if (ov is not None and "bbox_version" in ov) else (
+            run_versions.get(row["bbox_run"], "legacy") if has_provenance and row["bbox_run"] is not None else "legacy"
+        )
+        grapheme_ver = (ov.get("grapheme_version") or "legacy") if (ov is not None and "grapheme_version" in ov) else (
+            run_versions.get(row["grapheme_run"], "legacy") if has_provenance and row["grapheme_run"] is not None else "legacy"
+        )
+        form_ver = (ov.get("form_version") or "legacy") if (ov is not None and "form_version" in ov) else (
+            run_versions.get(row["form_run"], "legacy") if has_provenance and row["form_run"] is not None else "legacy"
+        )
+        style_ver = (ov.get("style_version") or "legacy") if (ov is not None and "style_version" in ov) else (
+            run_versions.get(row["style_run"], "legacy") if has_provenance and row["style_run"] is not None else "legacy"
+        )
         by_page[page_id].append({
             "crop_id": cid,
             "slot": slot,
@@ -677,6 +800,14 @@ def collect_records(
             "state": state,
             "year": int(row["year"]) if row["year"] is not None else None,
             "recut": cut > 0,
+            "bbox_status": "human_verified" if 0 in crop_locks else "machine_predicted",
+            "grapheme_status": "human_verified" if 1 in crop_locks else "machine_predicted",
+            "form_status": "human_verified" if 2 in crop_locks else "machine_predicted",
+            "style_status": "human_verified" if 3 in crop_locks else "machine_predicted",
+            "bbox_version": bbox_ver,
+            "grapheme_version": grapheme_ver,
+            "form_version": form_ver,
+            "style_version": style_ver,
         })
 
     records: list[dict[str, Any]] = []
@@ -736,6 +867,14 @@ def collect_records(
                 "rights_url": entry.get("rights_url") or page_meta.get("rights_url"),
                 "image_sha256": entry.get("image_sha256"),
                 "url": f"{origin}/crop/{pid}",
+                "bbox_status": item["bbox_status"],
+                "grapheme_status": item["grapheme_status"],
+                "form_status": item["form_status"],
+                "style_status": item["style_status"],
+                "bbox_version": item["bbox_version"],
+                "grapheme_version": item["grapheme_version"],
+                "form_version": item["form_version"],
+                "style_version": item["style_version"],
                 "_entry": entry,
                 "_recut": item["recut"],
             })
@@ -840,6 +979,8 @@ def export_dataset(
         "box_x", "box_y", "box_w", "box_h", "image_w", "image_h",
         "production", "year", "state", "licence", "holder", "holder_terms",
         "attribution", "rights_url", "image_sha256", "url",
+        "bbox_status", "grapheme_status", "form_status", "style_status",
+        "bbox_version", "grapheme_version", "form_version", "style_version",
     ]
     tsv_writer = csv.DictWriter(tsv_buf, fieldnames=tsv_columns, delimiter="\t", lineterminator="\n")
     tsv_writer.writeheader()
@@ -961,7 +1102,7 @@ def export_dataset(
             )
             content_sha256 = hashlib.sha256(tsv_buf.getvalue().encode("utf-8")).hexdigest()
             manifest: dict[str, Any] = {
-                "schema_version": 1,
+                "schema_version": 2,
                 "script": script,
                 "title": SCRIPT_METADATA.get(script, {}).get("title", script.capitalize()),
                 "version": version,

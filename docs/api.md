@@ -117,6 +117,7 @@ Returns effective metadata (including live form decisions and review overrides),
 | `size` | `[int, int]` \| null | Published image dimensions `[width, height]`. |
 | `url` | string | Canonical crop page URL on Glyph Atlas. |
 | `source` | object | Source bibliographic and licensing attribution. |
+| `field_provenance` | object | Independent verification status (`machine_predicted` or `human_verified`) and model version (`legacy` when unrecorded) for `bbox`, `grapheme`, `form`, and `style`. |
 
 ```json
 {
@@ -138,6 +139,12 @@ Returns effective metadata (including live form decisions and review overrides),
     "licence": "…",
     "attribution": "…",
     "rights": "https://…"
+  },
+  "field_provenance": {
+    "bbox": { "status": "machine_predicted", "version": "legacy" },
+    "grapheme": { "status": "human_verified", "version": "legacy" },
+    "form": { "status": "machine_predicted", "version": "legacy" },
+    "style": { "status": "machine_predicted", "version": "legacy" }
   }
 }
 ```

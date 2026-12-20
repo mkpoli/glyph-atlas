@@ -326,3 +326,27 @@ date `disputed`, and every claim stays listed.
 keeps records whose image and text rights compose into that licence), the review states, and whether
 crops are materialised. Every release directory holds `ATTRIBUTION.md`, generated from the rights
 fields of the records it contains.
+
+### Field provenance and verification status
+
+The live collection (`glyph-atlas-v3`, migration `0054_field_provenance.sql`) tracks automated
+provenance and human verification independently for four fields per crop: `bbox` (0), `grapheme`
+(1), `form` (2), and `style` (3).
+
+- `model_versions(id, stage, version, artifact_sha256, created_at)` and
+  `pipeline_runs(id, model_version, recipe_hash, code_commit, source, started_at, finished_at)`
+  store each automated stage's version and recipe once.
+- `crops` carries four nullable integer run pointers (`bbox_run`, `grapheme_run`, `form_run`,
+  `style_run`). A `NULL` pointer resolves to `legacy` at read time.
+- `crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at)` is a sparse
+  `WITHOUT ROWID` table where row presence means `human_verified` and absence means
+  `machine_predicted`.
+- `field_lock_audit` records lock carries, redraw invalidations, explicit releases, and
+  `--force-override-human` overrides.
+
+Full Atlas Index and open-data Parquet/TSV exports (`schema_version: 2`) append eight optional
+trailing columns: `bbox_status`, `grapheme_status`, `form_status`, `style_status`
+(`machine_predicted` or `human_verified`), and `bbox_version`, `grapheme_version`, `form_version`,
+`style_version` (resolved model version or `legacy`). Older `schema_version: 1` releases omit these
+columns and read as `machine_predicted` / `legacy`. See
+[decision record 0016](decisions/0016-field-provenance-locks.md).

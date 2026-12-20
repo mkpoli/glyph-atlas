@@ -774,4 +774,31 @@ describe('public v1 API', () => {
     const charBody = (await charRes.json()) as any;
     expect(charBody.samples.map((s: any) => s.id)).toEqual([publicId(pendingNoImg), publicId(pendingWithImg)]);
   });
+
+  it('includes field_provenance on GET /api/v1/glyphs/{id} without exposing actor or submission IDs', async () => {
+    const f = createFixture();
+    const id = cropId(9001, 0);
+    f.sqlite.exec(`
+      INSERT INTO model_versions(id, stage, version, artifact_sha256, created_at)
+        VALUES (1, 'cutter', 'glyph-cutter-v2.1', '', 1000), (2, 'style', 'glyph-style-v3', '', 1000);
+      INSERT INTO pipeline_runs(id, model_version, recipe_hash, code_commit, started_at)
+        VALUES (10, 1, '', '', 1000), (20, 2, '', '', 1000);
+      UPDATE crops SET bbox_run=10, style_run=20 WHERE id=${id};
+      INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at)
+        VALUES (${id}, 1, 1, 1, '"漢"', 'secret-actor-id', 'secret-sub-id', 2000);
+    `);
+
+    const res = await worker.fetch(req(`/api/v1/glyphs/${publicId(id)}`), f.env, f.ctx);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as any;
+    expect(body.field_provenance).toEqual({
+      bbox: { status: 'machine_predicted', version: 'glyph-cutter-v2.1' },
+      grapheme: { status: 'human_verified', version: 'legacy' },
+      form: { status: 'machine_predicted', version: 'legacy' },
+      style: { status: 'machine_predicted', version: 'glyph-style-v3' },
+    });
+    const raw = JSON.stringify(body);
+    expect(raw).not.toContain('secret-actor-id');
+    expect(raw).not.toContain('secret-sub-id');
+  });
 });
