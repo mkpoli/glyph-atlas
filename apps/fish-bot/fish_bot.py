@@ -497,16 +497,21 @@ UPLOAD_REFERENCE = re.compile(
     r"(?<![0-9A-Za-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[^\n/]*?"
     r"\.(?:zip|pdf|7z|rar|tar|gz|tiff?|jpe?g|png|webp|djvu|epub|mobi|docx?|cbz)(?![A-Za-z0-9])",
     re.IGNORECASE)
+_LIBRARY_UNAMBIGUOUS = r"文[獻献][學学]?[書书]?[庫库]|文[獻献][學学]?[館馆]|書庫|书库"
+_LIBRARY_DEST_NOUN = r"文[庫库]|[書书]房|[資资]料[庫库]|[書书][架閣阁屋]|[圖图][書书][館馆]|藏[書书]"
 _LIBRARY_NAMED = re.compile(
-    r"文[獻献][學学]?[書书]?[庫库]|書庫|书库|philology[\s._-]*library"
-    r"|(?:加到|收到|收進|收进|放到|放進|放进|存入|錄入|录入|登記進|登记进)\s*(?:the\s+)?library\b"
+    rf"{_LIBRARY_UNAMBIGUOUS}|philology[\s._-]*library"
+    rf"|(?:加[入到進进]|收到|收[進进]|放[到進进]?|存[入進进到]|歸[入到]|归[入到]|納[入到]|纳[入到]|錄[入進进到]|录[入進进到]|登[記记][進进到]?|傳[進进到]|传[進进到]|入|進|进)"
+    rf"(?:你的|你|咱[們们]?的?|我[們们]的?|大?肥?[魚鱼]的?|[這这个那]{{1,2}})?"
+    rf"(?:{_LIBRARY_DEST_NOUN}|\s*(?:the\s+)?library\b)"
+    rf"|(?:你的|你|咱[們们]?的|我[們们]的|大?肥?[魚鱼]的)(?:{_LIBRARY_DEST_NOUN})"
     r"|\b(?:(?:add|put|register|catalogue|catalog|save|record|file|upload)\b[^.!?\n]{0,24}\b(?:to|into|in)\s+|(?:to|into)\s+)(?:the\s+)?library\b",
     re.IGNORECASE,
 )
 _ROADMAP_NAMED = re.compile(r"roadmap|raodmap|路線圖|路线图|(?<![A-Za-z])rm(?![A-Za-z])", re.IGNORECASE)
 _LIBRARY_REFUSED = re.compile(
-    r"(?:不是|不要|不用|别|別|勿|不该|不應|不应)[^，。,.!！?？\n]{0,8}(?:文[獻献][學学]?[書书]?[庫库]|書庫|书库|library)"
-    r"|(?:文[獻献][學学]?[書书]?[庫库]|書庫)に?(?:入れないで|入れるな|じゃない|ではない)"
+    rf"(?:不是|不要|不用|别|別|勿|不该|不應|不应)[^，。,.!！?？\n]{{0,8}}(?:{_LIBRARY_UNAMBIGUOUS}|{_LIBRARY_DEST_NOUN}|library)"
+    rf"|(?:{_LIBRARY_UNAMBIGUOUS}|{_LIBRARY_DEST_NOUN})に?(?:入れないで|入れるな|じゃない|ではない)"
     r"|(?:don't|do not|not)\b[^.!?\n]{0,20}library",
     re.IGNORECASE)
 
