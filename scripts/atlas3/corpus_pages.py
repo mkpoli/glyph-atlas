@@ -374,9 +374,15 @@ def build(
         units_by_page: dict[str, list[tuple[int, str, list[Any]]]] = defaultdict(list)
         if ufiles:
             unit_dataset = ds.dataset([str(p) for p in ufiles], format="parquet")
+            doc_field = (
+                unit_dataset.schema.field("document_id")
+                if "document_id" in unit_dataset.schema.names
+                else None
+            )
             unit_filter = (
                 ds.field("document_id").isin(list(pages_by_doc))
-                if "document_id" in unit_dataset.schema.names
+                if doc_field is not None
+                and (pa.types.is_string(doc_field.type) or pa.types.is_large_string(doc_field.type))
                 else None
             )
             for batch in _iter_parquet_batches(
