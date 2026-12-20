@@ -425,6 +425,27 @@ def test_two_marks_in_a_row_each_pass_over_their_lower_half(tmp_path, monkeypatc
         ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱〲"), ("ex:k1", 2, "〱〲"), ("ex:k1", 3, "〱〲く"), ("ex:k3", 2, "〲く")]
 
 
+def test_two_reversed_marks_in_a_row_pair_in_line_order(tmp_path, monkeypatch):
+    assert written_line(tmp_path, monkeypatch, "か〵〳〵〴く") == [
+        ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱〲"), ("ex:k1", 2, "〱〲"), ("ex:k1", 3, "〱〲く"), ("ex:k3", 2, "〲く")]
+    db = sqlite3.connect(tmp_path / "refold.sqlite")
+    assert sorted(db.execute("SELECT id FROM runless").fetchall()) == [("ex:k2",), ("ex:k4",)]
+
+
+def test_a_refold_keeps_runs_of_a_styled_passed_half(marks, monkeypatch):
+    root, publish, remote = marks
+    known = ids(root)
+    atlas = sqlite3.connect(root / "out" / "atlas.sqlite")
+    atlas.execute("CREATE TABLE IF NOT EXISTS reviewer_styles(crop INTEGER PRIMARY KEY)")
+    atlas.execute("INSERT INTO reviewer_styles VALUES(?)", (known["ex:k2"],))
+    atlas.commit()
+    db = refolded(root, monkeypatch)
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "runless" not in tables or ("ex:k2",) not in db.execute("SELECT id FROM runless").fetchall()
+    run(publish, monkeypatch, root / "refold.sqlite")
+    assert remote.query("glyph-atlas-v3-runs", f"SELECT count(*) AS n FROM runs WHERE first={known['ex:k2']}") == [{"n": 1}]
+
+
 def test_a_neighbour_with_no_character_keeps_its_runs_by_its_label(tmp_path, monkeypatch):
     assert written_line(tmp_path, monkeypatch, "か〳〵く", charless=(0, 1, 2, 3)) == [
         ("ex:k0", 2, "か〱"), ("ex:k0", 3, "か〱く"), ("ex:k1", 2, "〱く")]

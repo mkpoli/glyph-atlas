@@ -232,22 +232,43 @@ UPPER, LOWER = frozenset("〳〴"), "〵"
 def halves(moved, was, runs, reversed=False):
     """The くの字点 cut as two crops that stand side by side in a run, the lower half a moved one: (kept, passed,
     run) for each, the lower half passed over after its upper half. With `reversed` (a refold), on a line whose
-    boxes stand out of the text's order the lower half can come first: the upper half is then passed over, and
-    the lower half is filed as the whole mark, voiced when the upper half is (〴). `moved` gives that half the
-    mark's grapheme."""
+    boxes stand out of the text's order the lower half can come first: compatible halves are paired in line order,
+    and when the lower half comes first the upper half is passed over and the lower half is filed as the whole
+    mark, voiced when the upper half is (〴). `moved` gives that half the mark's grapheme."""
     pairs, taken = [], set()
 
     def before(cid):
         return runs.execute("SELECT * FROM runs WHERE size=2 AND second=?", (cid,)).fetchone()
-    for lower in sorted(c for c in moved if was.get(c) == LOWER):
-        if (run := before(lower)) and was.get(run["first"]) in UPPER and run["first"] not in taken:
-            pairs.append((run["first"], lower, run))
-            taken |= {run["first"], lower}
-    for upper in sorted(c for c in moved if reversed and was.get(c) in UPPER and c not in taken):
-        if (run := before(upper)) and run["first"] in moved and was.get(run["first"]) == LOWER and run["first"] not in taken:
-            pairs.append((run["first"], upper, run))
-            taken |= {run["first"], upper}
-            moved[run["first"]] = (moved[run["first"]][0], refs.fold_kunoji(was[upper] + LOWER))
+
+    if not reversed:
+        for lower in sorted(c for c in moved if was.get(c) == LOWER):
+            if (run := before(lower)) and was.get(run["first"]) in UPPER and run["first"] not in taken:
+                pairs.append((run["first"], lower, run))
+                taken |= {run["first"], lower}
+        return pairs
+
+    def after(cid):
+        return runs.execute("SELECT * FROM runs WHERE size=2 AND first=?", (cid,)).fetchone()
+
+    half_cids = {c for c in moved if was.get(c) in UPPER or was.get(c) == LOWER}
+    heads = [c for c in sorted(half_cids) if not ((prev := before(c)) and prev["first"] in half_cids)]
+    for at in heads:
+        while at in half_cids and at not in taken:
+            taken.add(at)
+            run = after(at)
+            nxt = run["second"] if run else None
+            if nxt in half_cids and nxt not in taken and (
+                (was[at] in UPPER and was[nxt] == LOWER)
+                or (was[at] == LOWER and was[nxt] in UPPER)
+            ):
+                taken.add(nxt)
+                pairs.append((at, nxt, run))
+                if was[at] == LOWER:
+                    moved[at] = (moved[at][0], refs.fold_kunoji(was[nxt] + LOWER))
+                nxt_run = after(nxt)
+                at = nxt_run["second"] if nxt_run else None
+            else:
+                at = nxt
     return pairs
 
 
@@ -354,6 +375,7 @@ def main():
     # A crop in a reviewer's style is listed nowhere, so the runs it starts keep their text until an export publishes them.
     late = {text for text, first in starts if styled(atlas, first)}
     listed = [r for r in listed if r[4] not in late]
+    runless = [t for t in runless if t not in late]
     starting = [(text, crop) for text, first in starts if text not in late and (crop := crop_of(atlas, first))]
     kept = [unit(atlas, text, crop) for text, crop in starting if crop["kind"] == 0]
     corpus += [corpus_row(atlas, text, crop) for text, crop in starting if crop["kind"] == 1]
