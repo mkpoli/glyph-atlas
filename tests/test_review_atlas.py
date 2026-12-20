@@ -74,6 +74,43 @@ def round_payload(client, count=4):
                         for item in data['items']]}
 
 
+def test_catalogue_keeps_one_ideographic_description_as_a_headword(dataset):
+    # 韻典網《廣韻》卷三第46頁, nk2028 字序表 w343b0202. The cutter supplies only text_source for IDS.
+    text = "⿱𱡘正"
+    head = Unit(id="head", document_id="d", page_id=PAGE, role="headword", script="han",
+                text_source=text, box=Box(x=20, y=20, w=65, h=100))
+    tables.write(dataset / "units.parquet", [head], Unit)
+    client = TestClient(create_app(dataset))
+    items = client.get("/atlas", params={"character": text, "group": "kanji"}).json()["items"]
+    assert [(r["id"], r["label"], r["role"]) for r in items] == [("head", text, "headword")]
+    assert atlas_module.written_identity(head) == text
+    assert atlas_module.script_of_identity(text) == "han"
+    search = client.get("/atlas", params={"q": text}).json()
+    assert [item["id"] for item in search["items"]] == ["head"]
+    assert search["categories"][0]["grapheme"] == "U+2FF1 U+31858 U+6B63"
+    assert client.get("/atlas", params={"q": "正"}).json()["total"] == 0
+    review = {"id": str(uuid4()), "client_id": "fixture-reviewer", "revision": items[0]["revision"],
+              "image_sha256": items[0]["image_sha256"], "verdict": "match"}
+    # An IDS already in the source can be reviewed, but is never written to the Unicode field.
+    correction = {**review, "character": "⿱⿰来攵正", "issue": "character", "verdict": "wrong"}
+    assert client.post("/layers/units/head", json=correction).status_code == 422
+    redraw = {**review, "box": {"x": 20, "y": 20, "w": 68, "h": 100}}
+    answer = client.post("/layers/units/head", json=redraw).json()
+    assert answer["layers"]["script"] == "han"
+    assert answer["layers"]["character"] == text
+    assert [event["field"] for event in answer["results"]] == ["box", "review"]
+
+
+def test_nested_description_stays_together():
+    assert atlas_module.one_character("⿱⿰来攵正") == "⿱⿰来攵正"
+
+
+@pytest.mark.parametrize("text", ["⿱", "⿱𱡘", "⿱𱡘正正", "⿱𱡘正⿱𱡘正", "同上"])
+def test_description_must_name_exactly_one_character(text):
+    assert not atlas_module.single_character(text)
+    assert atlas_module.one_character(text) == ""
+
+
 def test_catalogue_filters_and_shuffle(dataset):
     client = TestClient(create_app(dataset))
     data = client.get('/atlas').json()
@@ -131,8 +168,8 @@ def test_catalogue_files_labels_under_graphemes_and_filters_by_one(dataset):
 
 def test_character_group_follows_the_script_of_the_first_character():
     groups = {char: atlas_module.character_group(Unit(id=char, text_source=char))
-              for char in ('あ', 'ア', '𛀁', '仮', 'ㅿ', 'ᄫ', '한', '㉠', '', '𗀀', '𘬀', '\U0003D000', 'A')}
-    assert groups == {'あ': 'kana', 'ア': 'kana', '𛀁': 'kana', '仮': 'kanji', 'ㅿ': 'hangul', 'ᄫ': 'hangul',
+              for char in ('ゝ', '々', '〱', 'あ', 'ア', '𛀁', '仮', 'ㅿ', 'ᄫ', '한', '㉠', '', '𗀀', '𘬀', '\U0003D000', 'A')}
+    assert groups == {'ゝ': 'kana', '々': 'kanji', '〱': 'kana', 'あ': 'kana', 'ア': 'kana', '𛀁': 'kana', '仮': 'kanji', 'ㅿ': 'hangul', 'ᄫ': 'hangul',
                       '한': 'hangul', '㉠': 'hangul', '': 'gugyeol', '𗀀': 'tangut', '𘬀': 'other',
                       '\U0003D000': 'seal', 'A': 'other'}
 
@@ -374,10 +411,15 @@ def test_a_round_is_dealt_for_a_grapheme_and_its_members(dataset):
     family, member = (client.get('/atlas', params={"purpose": "review", "grapheme": key, "state": "pending"}).json() for key in ("U+3057", "U+30B7"))
     assert "シ" in family["grapheme"]["members"] and family["total"] == 4
     assert member["grapheme"] == {"code_point": "U+30B7", "char": "シ", "members": ["シ"]} and member["total"] == 4
-    assert client.get('/atlas', params={"grapheme": "U+30B7"}).json()["total"] == 4
+    # A listing under シ's key is し's, and says so.
+    listed = [client.get('/atlas', params={"grapheme": key}).json() for key in ("U+3057", "U+30B7")]
+    assert [(answer["head"], answer["total"]) for answer in listed] == [("U+3057", 4)] * 2
     assert client.get('/atlas', params={"purpose": "review", "grapheme": "U+30A2"}).json()["total"] == 0
-    for key in ("invalid", "U+110000"):
-        assert client.get('/atlas', params={"purpose": "review", "grapheme": key}).status_code == 422
+    for key in ("invalid", "U+110000", "あ", "U+3042 あ", "U+D800"):
+        for purpose in ("review", "browse"):
+            refused = client.get('/atlas', params={"purpose": purpose, "grapheme": key})
+            assert (refused.status_code, refused.json()["detail"]) == (422, "Invalid grapheme."), (key, purpose)
+    assert client.get('/atlas', params={"grapheme": " u+3057 "}).json()["head"] == "U+3057"
     payload = round_payload(client)
     payload['grapheme'] = "U+110000"
     assert client.post('/atlas/rounds', json=payload).status_code == 422
@@ -1045,6 +1087,17 @@ def test_a_crop_only_record_has_no_context_and_no_grab_to_adjust(scaled: Path):
     # The endpoint that serves the context image still answers, since the interface only asks when
     # the record says there is one, and an edit that names no box is not an edit.
     assert client.get(body["context_image"]).status_code == 200
+
+
+def test_a_iiif_page_reports_the_holders_region_in_service_pixels(scaled: Path, monkeypatch):
+    from glyph_atlas import images
+
+    monkeypatch.setattr(images, "info", lambda service, **_: {"width": 1600, "height": 1200, "version": 2})
+    pages = list(tables.read(scaled / "pages.parquet", Page))
+    pages[0].image = "https://iiif.example/iiif/2/scaled"
+    tables.write(scaled / "pages.parquet", pages, Page)
+    body = TestClient(create_app(scaled)).get("/atlas/characters/" + f"{LINE}:u0").json()
+    assert body["iiif_region_url"] == "https://iiif.example/iiif/2/scaled/200,200,400,400/400,/0/default.jpg"
 
 
 def test_an_exported_review_says_whether_it_still_stands(searched: Path):
@@ -2028,6 +2081,7 @@ def test_a_crop_shows_its_style_and_where_it_comes_from(dataset, tmp_path, monke
     saved = client.post(f"/atlas/characters/{quote(unit, safe='')}/style", json=body)
     assert saved.status_code == 200, saved.text
     assert (saved.json()["style"], saved.json()["style_basis"]) == ("regular", "unit")
+    assert (detail["style_inherited"], saved.json()["style_inherited"]) == ("cursive", "cursive")
     assert saved.json()["revision"] == detail["revision"] + 1
     assert client.post(f"/atlas/characters/{quote(unit, safe='')}/style", json=body).json()["style"] == "regular"
     replayed = client.post(f"/atlas/characters/{quote(unit, safe='')}/style", json={**body, "style": "running"})
@@ -2049,20 +2103,22 @@ def test_a_form_is_a_claim_that_leaves_the_character_and_the_review_alone(datase
     path = f"/atlas/characters/{quote(unit, safe='')}/form"
     detail = client.get(f"/atlas/characters/{quote(unit, safe='')}").json()
     assert detail["form"] is None, "a crop nobody has looked at is unsorted"
-    body = {"id": str(uuid4()), "client_id": "fixture-reviewer", "crop_version": detail["crop_version"], "form": "⿺辶𦊷"}
+    body = {"id": str(uuid4()), "client_id": "fixture-reviewer", "crop_version": detail["crop_version"], "form": "⿰木𡗗"}
     saved = client.post(path, json=body)
     assert saved.status_code == 200, saved.text
-    assert [(v["scheme"], v["text"]) for v in saved.json()["form"]["values"]] == [("ids", "⿺辶𦊷")]
+    assert [(v["scheme"], v["text"]) for v in saved.json()["form"]["values"]] == [("ids", "⿰木𡗗")]
     after = client.get(f"/atlas/characters/{quote(unit, safe='')}").json()
-    assert after["form"]["values"][0]["text"] == "⿺辶𦊷"
+    assert after["form"]["values"][0]["text"] == "⿰木𡗗"
     assert {key: after[key] for key in ("label", "revision", "state")} == \
         {key: detail[key] for key in ("label", "revision", "state")}
     listed = {item["id"]: item for item in client.get("/atlas", params={"limit": 96}).json()["items"]}
-    assert listed[unit]["form"]["values"][0]["text"] == "⿺辶𦊷"
-    # The character page's tiles read it from the occurrence listing.
+    assert listed[unit]["form"]["values"][0]["text"] == "⿰木𡗗"
+    # Character-scope occurrences exclude crops carrying a distinct finer form; grapheme scope includes them.
+    char_items = client.get("/layers/occurrences", params={"code_point": "U+3042"}).json()["items"]
+    assert all(item["id"] != unit for item in char_items)
     occurrence = next(item for item in client.get("/layers/occurrences",
-                      params={"code_point": "U+3042"}).json()["items"] if item["id"] == unit)
-    assert occurrence["form"]["values"][0]["text"] == "⿺辶𦊷"
+                      params={"code_point": "U+3042", "expand": "grapheme"}).json()["items"] if item["id"] == unit)
+    assert occurrence["form"]["values"][0]["text"] == "⿰木𡗗"
     # A rebuilt store gives the crop the same revision: no review event was written.
     store = Store(dataset)
     store.rebuild()
@@ -2071,14 +2127,11 @@ def test_a_form_is_a_claim_that_leaves_the_character_and_the_review_alone(datase
     assert client.post(path, json=body).json() == saved.json()
     assert client.post(path, json={**body, "form": "𮟃"}).status_code == 409
     assert client.post(path, json={**body, "id": str(uuid4()), "form": "⿺辶"}).status_code == 422
-    # A form chosen as another member of the grapheme names the review that renamed the crop.
-    assert client.post(path, json={**body, "id": str(uuid4()), "review": str(uuid4())}).status_code == 200
-    assert client.post(path, json={**body, "id": str(uuid4()), "review": "not-a-review"}).status_code == 422
     assert client.post(path, json={**body, "id": str(uuid4()), "crop_version": unit + "@0@1,2,3,4"}).status_code == 409
     # The crop's own character is a confirmation, and clearing retracts it: the crop is unsorted again.
     confirmed = client.post(path, json={**body, "id": str(uuid4()), "form": detail["label"]}).json()
     assert [v["text"] for v in confirmed["form"]["values"]] == [detail["label"]]
-    assert confirmed["replaced"] == "⿺辶𦊷", "the answer names the reviewer's own form it replaced"
+    assert confirmed["replaced"] == "⿰木𡗗", "the answer names the reviewer's own form it replaced"
     cleared = client.post(path, json={**body, "id": str(uuid4()), "form": None}).json()
     assert (cleared["form"], cleared["replaced"]) == (None, detail["label"])
     assert client.post(path, json={**body, "id": str(uuid4()), "form": None}).status_code == 409
@@ -2153,3 +2206,30 @@ def test_group_stats_count_each_script_group_and_review_state(dataset):
     after = {entry['group']: entry for entry in client.get('/atlas/groups/stats').json()['groups']}
     assert after['all']['need_fixing'] == by_group['all']['need_fixing'] + 1
     assert after['all']['reviewed'] == by_group['all']['reviewed'] + 1
+
+
+def test_review_round_can_exclude_seal_script(dataset):
+    from glyph_atlas.schema import Box, Classification, ReviewState, Script, Unit
+
+    units = list(tables.read(dataset / "units.parquet", Unit))
+    page = units[0].page_id
+    line = units[0].line_id
+    doc = units[0].document_id
+    # 大 (U+5927) and its small seal character 𾶱 (U+3EDB1) share a grapheme.
+    units += [
+        Unit(id="seal-test:han", document_id=doc, page_id=page, line_id=line, seq=900,
+             box=Box(x=0, y=0, w=20, h=20), text_source="大", unicode="U+5927",
+             classification=Classification.IDENTIFIED, script=Script.HAN, review=ReviewState.MACHINE),
+        Unit(id="seal-test:seal", document_id=doc, page_id=page, line_id=line, seq=901,
+             box=Box(x=20, y=0, w=20, h=20), text_source="\U0003EDB1", unicode="U+3EDB1",
+             classification=Classification.IDENTIFIED, script=Script.SEAL, style="seal", review=ReviewState.MACHINE),
+    ]
+    tables.write(dataset / "units.parquet", units, Unit)
+    client = TestClient(create_app(dataset))
+    whole = client.get('/atlas', params={"purpose": "review", "grapheme": "U+5927", "state": "pending", "production": "all"}).json()
+    no_seal = client.get('/atlas', params={"purpose": "review", "grapheme": "U+5927", "state": "pending", "production": "all", "group": "not:seal"}).json()
+    assert {item["id"] for item in whole["items"]} == {"seal-test:han", "seal-test:seal"}
+    assert "\U0003EDB1" in whole["grapheme"]["members"]
+    assert {item["id"] for item in no_seal["items"]} == {"seal-test:han"}
+    assert "\U0003EDB1" not in no_seal["grapheme"]["members"]
+    assert not any(c["label"] == "\U0003EDB1" for c in no_seal["categories"])

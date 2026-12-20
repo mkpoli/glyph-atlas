@@ -1,0 +1,52 @@
+id: qieyun-wangsan
+corpus: qieyun-wangsan
+prefix: qyws
+name: 刊謬補缺切韻（宋濂跋本・王三）字頭表（tshet-uinh-data）
+publisher: nk2028 (tshet-uinh-data)
+kind: transcription-corpus
+url: https://github.com/nk2028/tshet-uinh-data
+revision: main
+licence: CC0-1.0
+licence_evidence: https://github.com/nk2028/tshet-uinh-data/blob/master/LICENSE
+attribution: nk2028 tshet-uinh-data《王三.csv》(CC0 1.0)
+format:
+  table: "韻書/王三.csv: headwords and glosses of Wang Renxu's Kanmiu Buque Qieyun (Song Lian colophon copy)"
+title: 刊謬補缺切韻
+work: 刊謬補缺切韻
+printing: 唐寫本（宋濂跋本・王三，故宮博物院藏）
+volumes:
+  "1": 全卷
+register: kanbun
+copies:
+  - id: gugong
+    of: 故宮博物院藏
+    printing: 唐寫本（宋濂跋本・王三）
+    title: 刊謬補缺切韻（唐寫本・宋濂跋本・王三，故宮博物院藏）
+    kind: local-images
+    url_prefix: https://raw.githubusercontent.com/nk2028/tshet-uinh-images/main/%E7%8E%8B%E4%B8%89/%E8%98%87%E6%95%99%E7%89%88
+    repository: https://github.com/nk2028/tshet-uinh-images/tree/main/%E7%8E%8B%E4%B8%89/%E8%98%87%E6%95%99%E7%89%88
+    holder: 故宮博物院
+    production: handwritten
+    attribution: 故宮博物院藏唐寫本王仁昫《刊謬補缺切韻》（宋濂跋本・王三，via nk2028/tshet-uinh-images）
+    licence: PD
+    licence_evidence: https://github.com/nk2028/tshet-uinh-images
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 1.0
+    pitch: [60, 150]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 唐寫本（約八至九世紀）
+        start: 706
+        end: 907
+        kind: copying
+        evidence: 故宮博物院藏唐寫本王仁昫《刊謬補缺切韻》（裴務齊正字本系宋濂跋本）
+dating:
+  - literal: 唐神龍二年（706）王仁昫撰
+    start: 706
+    end: 706
+    kind: composition
+    evidence: 《刊謬補缺切韻》王仁昫自序（神龍二年，706）
+notes:
+  - "Headwords are aligned from nk2028/tshet-uinh-data `韻書/王三.csv` via `scripts/cut_stream_headwords.py --reader wangsan`."

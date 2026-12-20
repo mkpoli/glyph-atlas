@@ -45,3 +45,31 @@
   ja: 絵図
 - id: other
   ja: その他
+- id: literature
+  ja: 文学
+- id: verse
+  ja: 詩歌
+- id: commentary
+  ja: 注釈
+- id: criticism
+  ja: 詩文評
+- id: art
+  ja: 芸術
+- id: anthology
+  ja: 総集
+- id: military
+  ja: 兵書
+- id: miscellany
+  ja: 雑家
+- id: biography
+  ja: 伝記
+- id: encyclopedia
+  ja: 類書
+- id: catalogue
+  ja: 譜録
+- id: fiction
+  ja: 小説
+- id: astronomy
+  ja: 天文暦法
+- id: mathematics
+  ja: 数学

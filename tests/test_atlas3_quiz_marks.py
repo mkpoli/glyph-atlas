@@ -174,3 +174,132 @@ def test_a_history_load_after_quiz_marks_leaves_them(layout, monkeypatch, tmp_pa
     assert held(remote.dbs["glyph-atlas-v3"]) == after == {"suspects": [(crop["ex:b1"], 0.2, None, "う", None)],
                                                           "shapes": [(crop["ex:b1"], 0)]}
     assert held(sqlite3.connect(root / "out" / "atlas.sqlite")) == after
+
+
+def test_agreed_crops_load_with_their_labels_and_leave_the_other_tables(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, _publish, remote = layout
+    crop = ids(root)
+    db = remote.dbs["glyph-atlas-v3"]
+    quiz(remote, monkeypatch, "--shapes", orders(tmp_path / "s.json", {"ex:a1": 1}), "--send")
+    agreed = tmp_path / "agreed-marks.json"
+    agreed.write_text(json.dumps({"agreed": {"ex:a1": {"label": "あ", "cut": 0}, "ex:b1": {"label": "い", "cut": 0},
+                                             "ex:gone": {"label": "え", "cut": 0}}, "flagged": {}}))
+    quiz(remote, monkeypatch, "--agreed", agreed, "--send")
+    rows = lambda held: held.execute("SELECT crop, label FROM agreed ORDER BY crop").fetchall()
+    assert rows(db) == sorted([(crop["ex:a1"], "あ"), (crop["ex:b1"], "い")])
+    assert rows(sqlite3.connect(root / "out" / "atlas.sqlite")) == rows(db)
+    assert held(db)["shapes"] == [(crop["ex:a1"], 1)]
+    assert "1 agreed on crops the mirror lacks, left out" in (root / "out" / "quiz-marks-report.txt").read_text()
+    # A later file replaces the table whole.
+    agreed.write_text(json.dumps({"agreed": {"ex:b1": {"label": "い", "cut": 0}, "ex:a1": {"label": "あ", "cut": 1}}}))
+    quiz(remote, monkeypatch, "--agreed", agreed, "--send")
+    assert rows(db) == [(crop["ex:b1"], "い")]
+    assert "1 agreed on crops cut again since, left out" in (root / "out" / "quiz-marks-report.txt").read_text()
+    agreed.write_text(json.dumps({"agreed": {"ex:b1": {"label": "い"}}}))
+    with pytest.raises(SystemExit, match="names the label and the cut"):
+        quiz(remote, monkeypatch, "--agreed", agreed)
+
+
+def test_flagged_crops_load_as_suspects_of_their_own_basis_beside_the_classifier_s(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, _publish, remote = layout
+    crop = ids(root)
+    db = remote.dbs["glyph-atlas-v3"]
+    rows = lambda held: held.execute("SELECT crop, p, reads_as, label, box, basis FROM suspects ORDER BY crop").fetchall()
+    classifier = marks(tmp_path / "m.json", {"ex:a1": {"p": 0.2, "reads_as": None, "label": "あ", "box": None}})
+    quiz(remote, monkeypatch, "--suspects", classifier, "--send")
+    flagged = tmp_path / "agreed-marks.json"
+    flagged.write_text(json.dumps({"agreed": {}, "flagged": {
+        "ex:a1": {"label": "あ", "form": "𛀂", "cut": 0}, "ex:b1": {"label": "い", "form": "𛀆", "cut": 0},
+        "ex:a2": {"label": "う", "form": "𛀋", "cut": 1}, "ex:gone": {"label": "え", "form": "𛀁", "cut": 0}}}))
+    quiz(remote, monkeypatch, "--forms", flagged, "--send")
+    both = sorted([(crop["ex:a1"], 0.2, None, "あ", None, None), (crop["ex:b1"], 0.0, "𛀆", "い", None, "form")])
+    assert rows(db) == both
+    assert rows(sqlite3.connect(root / "out" / "atlas.sqlite")) == both
+    report = (root / "out" / "quiz-marks-report.txt").read_text()
+    assert "forms\t1\t0\t1\t0\t1\n" in report
+    for reason in ("the mirror lacks", "cut again since", "the classifier marks"):
+        assert f"1 forms on crops {reason}, left out" in report
+    # The classifier's marks replaced whole leave the neighbours' marks, and take a crop both name.
+    quiz(remote, monkeypatch, "--suspects", marks(tmp_path / "n.json", {"ex:b1": {"p": 0.1, "reads_as": "え", "label": "い", "box": None}}),
+         "--forms", flagged, "--send")
+    assert rows(db) == sorted([(crop["ex:a1"], 0.0, "𛀂", "あ", None, "form"), (crop["ex:b1"], 0.1, "え", "い", None, None)])
+    quiz(remote, monkeypatch, "--suspects", marks(tmp_path / "o.json", {}), "--send")
+    quiz(remote, monkeypatch, "--forms", flagged, "--send")
+    assert rows(db) == sorted([(crop["ex:a1"], 0.0, "𛀂", "あ", None, "form"), (crop["ex:b1"], 0.0, "𛀆", "い", None, "form")])
+    quiz(remote, monkeypatch, "--suspects", classifier, "--send")
+    assert rows(db) == sorted([(crop["ex:a1"], 0.2, None, "あ", None, None), (crop["ex:b1"], 0.0, "𛀆", "い", None, "form")])
+    flagged.write_text(json.dumps({"flagged": {"ex:b1": {"label": "い", "form": "い", "cut": 0}}}))
+    with pytest.raises(SystemExit, match="names its label, another form and the cut"):
+        quiz(remote, monkeypatch, "--forms", flagged)
+
+
+def test_doubtful_cuts_load_with_their_box_and_cut_beside_other_doubts(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, _publish, remote = layout
+    crop = ids(root)
+    db = remote.dbs["glyph-atlas-v3"]
+    rows = lambda held: held.execute("SELECT crop, p, reads_as, label, box, basis FROM suspects ORDER BY crop").fetchall()
+    path = tmp_path / "cuts.json"
+    path.write_text(json.dumps({"method": "cut-doubt-v1", "suspects": {
+        "ex:a1": {"p": 0.7, "reads_as": None, "label": "あ", "box": BOX, "cut": 0},
+        "ex:b1": {"p": 0.8, "reads_as": None, "label": "う", "box": BOX, "cut": 1},
+        "ex:a2": {"p": 0.9, "reads_as": None, "label": "い", "box": BOX, "cut": 0},
+        "ex:gone": {"p": 0.6, "reads_as": None, "label": "え", "box": BOX, "cut": 0}}}))
+    quiz(remote, monkeypatch, "--cuts", path, "--send")
+    cut_box = json.dumps(BOX, sort_keys=True)
+    assert rows(db) == sorted([(crop["ex:a1"], 0.7, None, "あ", cut_box, "cut"),
+                               (crop["ex:a2"], 0.9, None, "い", cut_box, "cut")])
+    assert rows(sqlite3.connect(root / "out" / "atlas.sqlite")) == rows(db)
+    report = (root / "out" / "quiz-marks-report.txt").read_text()
+    for reason in ("the mirror lacks", "cut again since"):
+        assert f"1 cuts on crops {reason}, left out" in report
+    # The classifier takes a crop it names; the other cut doubts stay.
+    classifier = marks(tmp_path / "m.json", {"ex:a2": {"p": 0.2, "reads_as": None, "label": "い", "box": None}})
+    quiz(remote, monkeypatch, "--suspects", classifier, "--cuts", path, "--send")
+    assert rows(db) == sorted([(crop["ex:a1"], 0.7, None, "あ", cut_box, "cut"),
+                               (crop["ex:a2"], 0.2, None, "い", None, None)])
+    assert "1 cuts on crops another doubt holds it, left out" in (root / "out" / "quiz-marks-report.txt").read_text()
+    # A later cuts file replaces the cut doubts alone.
+    path.write_text(json.dumps({"suspects": {"ex:b1": {"p": 0.8, "reads_as": None, "label": "う", "box": BOX, "cut": 0}}}))
+    quiz(remote, monkeypatch, "--cuts", path, "--send")
+    assert rows(db) == sorted([(crop["ex:b1"], 0.8, None, "う", cut_box, "cut"),
+                               (crop["ex:a2"], 0.2, None, "い", None, None)])
+
+
+@pytest.mark.parametrize("mark", [{"p": 2, "reads_as": None, "label": "あ", "box": BOX, "cut": 0},
+                                  {"p": 0.1, "reads_as": "い", "label": "あ", "box": BOX, "cut": 0},
+                                  {"p": 0.1, "reads_as": None, "label": "あ", "cut": 0},
+                                  {"p": 0.1, "reads_as": None, "label": "", "box": BOX, "cut": 0},
+                                  {"p": 0.1, "reads_as": None, "label": "あ", "box": BOX, "cut": True}])
+def test_a_malformed_cut_mark_is_refused(layout, monkeypatch, tmp_path, mark):  # noqa: F811
+    _root, _publish, remote = layout
+    path = tmp_path / "cuts.json"
+    path.write_text(json.dumps({"suspects": {"ex:a1": mark}}))
+    with pytest.raises(SystemExit, match="ex:a1"):
+        quiz(remote, monkeypatch, "--cuts", path)
+
+
+def test_cut_marks_need_the_trigger_that_drops_them_on_a_recut(layout, monkeypatch, tmp_path):  # noqa: F811
+    _root, _publish, remote = layout
+    path = tmp_path / "cuts.json"
+    path.write_text(json.dumps({"suspects": {"ex:a1": {"p": 0.5, "reads_as": None, "label": "あ", "box": BOX, "cut": 0}}}))
+    remote.dbs["glyph-atlas-v3"].execute("DROP TRIGGER suspects_cut")
+    with pytest.raises(SystemExit, match="0053_suspect_cut"):
+        quiz(remote, monkeypatch, "--cuts", path)
+
+
+def test_a_form_doubt_holds_its_crop_against_the_cut_doubt(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, _publish, remote = layout
+    crop = ids(root)
+    db = remote.dbs["glyph-atlas-v3"]
+    forms = tmp_path / "agreed-marks.json"
+    forms.write_text(json.dumps({"agreed": {}, "flagged": {"ex:a1": {"label": "あ", "form": "𛀂", "cut": 0}}}))
+    quiz(remote, monkeypatch, "--forms", forms, "--send")
+    cuts = tmp_path / "cuts.json"
+    cuts.write_text(json.dumps({"suspects": {
+        "ex:a1": {"p": 0.7, "reads_as": None, "label": "あ", "box": BOX, "cut": 0},
+        "ex:b1": {"p": 0.8, "reads_as": None, "label": "う", "box": BOX, "cut": 0}}}))
+    quiz(remote, monkeypatch, "--cuts", cuts, "--send")
+    rows = db.execute("SELECT crop, p, reads_as, label, box, basis FROM suspects ORDER BY crop").fetchall()
+    assert rows == sorted([(crop["ex:a1"], 0.0, "𛀂", "あ", None, "form"),
+                           (crop["ex:b1"], 0.8, None, "う", json.dumps(BOX, sort_keys=True), "cut")])
+    assert "1 cuts on crops another doubt holds it, left out" in (root / "out" / "quiz-marks-report.txt").read_text()

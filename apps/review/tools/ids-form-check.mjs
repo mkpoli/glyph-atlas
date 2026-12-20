@@ -20,6 +20,7 @@
  * `export-web` folder), which the browser is served in place of /atlas/composer/. Without it the
  * composed step is skipped.
  *
+ * Build the review UI with VITE_COMPOSER_BASE=/atlas/composer/ so the fixture controls the export.
  * Run through devrun:
  *   devrun bun apps/review/tools/ids-form-check.mjs [--shots DIR]
  */
@@ -135,6 +136,32 @@ try {
   await browser.evaluate('document.querySelector("dialog[open] .form-compose").click()')
   await browser.waitFor(`document.querySelector('dialog[open] .ids-field input')?.value === '⿰𠤕⿱龴疋'`, 20000)
   console.log('PASS the editor starts from 疑\'s own description')
+
+  // Loading another existing character replaces the draft with its IDS, offers its regional shapes
+  // when it has more than one, and can be undone; an atomic character leaves the draft intact.
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-start input'); i.focus(); i.value = '骨'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await browser.waitFor(`!document.querySelector('dialog[open] .ids-start-load').disabled`)
+  await browser.evaluate(`document.querySelector('dialog[open] .ids-start-load').click()`)
+  await browser.waitFor(`document.querySelectorAll('dialog[open] .ids-shape').length >= 2`, 20000)
+  const firstShape = await value()
+  const secondShape = await browser.evaluate(`document.querySelectorAll('dialog[open] .ids-shape .ids-shape-text')[1].textContent`)
+  assert(firstShape !== '⿰𠤕⿱龴疋' && firstShape !== secondShape, `骨 did not load distinct shapes: ${firstShape} vs ${secondShape}`)
+  assert(!await browser.evaluate(`!!document.querySelector('dialog[open] .ids-start .candidate-list')`), 'the character search dropdown stayed open after Load')
+  await shoot('ids-start-from-char', '.ids-composer')
+  await browser.evaluate(`document.querySelectorAll('dialog[open] .ids-shape')[1].click()`)
+  await becomes(secondShape)
+  assert(await browser.evaluate(`document.querySelectorAll('dialog[open] .ids-shape')[1].getAttribute('aria-pressed')`) === 'true', 'the chosen shape is not marked pressed')
+  // An atomic character reports no smaller parts and leaves the draft untouched.
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-start input'); i.focus(); i.value = '口'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await browser.evaluate(`document.querySelector('dialog[open] .ids-start-load').click()`)
+  await browser.waitFor(`document.querySelector('dialog[open] .ids-start-note')?.textContent.includes('口')`, 20000)
+  assert(await value() === secondShape, `an atomic character wiped the draft: ${await value()}`)
+  // Undo steps back to 疑's description.
+  await browser.evaluate(`document.querySelector('dialog[open] .ids-undo').click()`)
+  await becomes(firstShape)
+  await browser.evaluate(`document.querySelector('dialog[open] .ids-undo').click()`)
+  await becomes('⿰𠤕⿱龴疋')
+  console.log('PASS start from any existing character loads its IDS, offers regional shapes, keeps draft on atomic chars, and undoes')
   if (exported) {
     // The first drawing, its data still loading: placeholders where the layout puts each part.
     await browser.waitFor(`document.querySelector('dialog[open] .ids-preview')?.dataset.step === 'loading'
@@ -165,13 +192,27 @@ try {
   await typeSequence('LR木UD口')
   await becomes('⿰木⿱口⬚')
   assert(await browser.evaluate(`document.querySelectorAll('dialog[open] .ids-part.empty').length`) === 1, 'the missing part is not an empty slot')
-  // A character typed on the empty slot goes to the part field; Enter puts it in the slot.
+  // A character typed on the empty slot goes to the part field; both Enter and the Apply button put it in the slot.
   await focusPath('1.1')
+  assert(await browser.evaluate(`document.querySelector('dialog[open] .ids-apply').disabled`), 'Apply is enabled on an empty part field')
   await browser.key('日')
   assert(await browser.evaluate(`document.activeElement === document.querySelector('dialog[open] .ids-slot input')`), 'typing on a slot does not reach the part field')
+  assert(!await browser.evaluate(`document.querySelector('dialog[open] .ids-apply').disabled`), 'Apply stayed disabled after typing a part')
+  await browser.evaluate(`document.querySelector('dialog[open] .ids-apply').click()`)
+  await becomes('⿰木⿱口日')
+  // Editing the chosen slot (still selected after Apply) can also be confirmed with Enter, and the primary Use button sits above the operators.
+  assert(await browser.evaluate(`document.querySelector('dialog[open] .ids-apply').disabled`), 'Apply is enabled when the part field matches the slot')
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-slot input'); i.focus(); i.value = '月'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  assert(!await browser.evaluate(`document.querySelector('dialog[open] .ids-apply').disabled`), 'Apply stayed disabled after editing the part field')
+  const aboveOps = await browser.evaluate(`document.querySelector('dialog[open] .ids-use').getBoundingClientRect().top < document.querySelector('dialog[open] .ids-operators').getBoundingClientRect().top`)
+  assert(aboveOps, 'the primary Use button is not positioned above the operators')
+  await shoot('ids-confirm-buttons', '.ids-composer')
+  await browser.key('Enter')
+  await becomes('⿰木⿱口月')
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-slot input'); i.focus(); i.value = '日'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
   await browser.key('Enter')
   await becomes('⿰木⿱口日')
-  console.log('PASS ASCII names are read as operators, and a part typed on a slot fills it')
+  console.log('PASS ASCII names are read as operators, a part typed on a slot applies by button or Enter, and Use is above the fold')
 
   // An operator key on an operator swaps it, keeping its parts and padding with an empty slot; back
   // to two parts the empty one goes; a swap that would drop a filled part is refused.
@@ -238,7 +279,8 @@ try {
   await fieldText('⿰木口a')
   await browser.waitFor(`!!document.querySelector('dialog[open] .ids-problem')`)
   assert(!await usable(), 'unreadable text can be used, saving the tree before it')
-  await fieldText('⿰木L')
+  // A lone L in an empty slot is a previewable Latin part. After a complete IDS it is an unfinished operator name.
+  await fieldText('⿰木口L')
   await browser.waitFor(`document.querySelector('dialog[open] .ids-problem')?.textContent.includes('ASCII')`)
   await fieldText('lr木')
   await browser.evaluate(`document.querySelector('dialog[open] .ids-field input').blur()`)
@@ -277,9 +319,9 @@ try {
   // Text an IME is still composing waits for the composition to end.
   await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-field input'); i.focus(); i.value = '⿱日月'; i.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true })) })()`)
   await Bun.sleep(150)
-  assert(await browser.evaluate(`!document.querySelector('dialog[open] .ids-tree > [data-op="⿱"]')`), 'the tree followed text still being composed')
+  assert(await browser.evaluate(`!document.querySelector('dialog[open] .ids-tree-root > [data-op="⿱"]')`), 'the tree followed text still being composed')
   await browser.evaluate(`document.querySelector('dialog[open] .ids-field input').dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '月' }))`)
-  await browser.waitFor(`!!document.querySelector('dialog[open] .ids-tree > [data-op="⿱"]')`)
+  await browser.waitFor(`!!document.querySelector('dialog[open] .ids-tree-root > [data-op="⿱"]')`)
   assert(!errors.length, 'page errors: ' + errors.join('; '))
   console.log('PASS operator keys by position, IME composition, a unary operator on an empty slot, Tab from the focus')
 
@@ -478,6 +520,57 @@ try {
   console.log('PASS ⿰⿱匕失⿱コ疋 is saved as the crop\'s written form, the character kept')
 
   assert(!errors.length, 'page errors: ' + errors.join('; '))
+  // Switch a nested 率 between its two center forms and two dot settings, then save
+  // the standalone registered figure and reopen the editor on its exact spelling.
+  async function reopenComposer() {
+    await browser.goto(service.base + '/en/crop/' + encodeURIComponent(id), { waitFor: ready, timeout: 90000 })
+    await browser.waitFor('document.querySelector(".form-add") && !document.querySelector(".form-add").disabled')
+    await browser.evaluate('document.querySelector(".form-add").click()')
+    await browser.waitFor('!!document.querySelector(".form-compose")')
+    await browser.evaluate('document.querySelector(".form-compose").click()')
+    await browser.waitFor('!!document.querySelector(".ids-field input")')
+  }
+  await reopenComposer()
+  await typeSequence('⿰率率')
+  await focusPath('1')
+  for (const face of ['sans', 'serif']) {
+    await browser.waitFor(`new Set([...document.querySelectorAll('.ids-rate-option .rate-${face}')].map(path => path.getAttribute('d')).filter(Boolean)).size === 4`)
+  }
+  const spellings = ['⿱亠⿱⿲冫幺⿱丿丶十', '⿱亠⿱⿲𰀪幺⺀十', '率󠄀', '率󠄁']
+  for (const [i, form] of spellings.entries()) {
+    await browser.evaluate(`document.querySelectorAll('.ids-rate-forms:not(.ids-yao-forms) .ids-rate-option')[${i}].click()`)
+    await becomes('⿰率' + form)
+    assert(await browser.evaluate(`document.querySelectorAll('.ids-rate-forms:not(.ids-yao-forms) .ids-rate-option')[${i}].getAttribute('aria-pressed') === 'true'`), form + ' is not selected')
+  }
+  await typeSequence(spellings[3])
+  await becomes(spellings[3])
+  await browser.evaluate('document.querySelector(".ids-use").click()')
+  await browser.waitFor('[...document.querySelectorAll(".crop-form .form-chip")].some(chip => chip.getAttribute("aria-pressed") === "true" && chip.textContent.includes("率"))')
+  await browser.evaluate('document.querySelector(".save-character").click()')
+  await browser.waitFor('document.querySelector("dialog[open]") === null', 30000)
+  assert(claimed(id).includes(spellings[3]), 'the selector was lost in the saved claim')
+  await reopenComposer()
+  await becomes(spellings[3])
+  console.log('PASS independent 率 forms, nesting, and persisted IVS')
+  await typeSequence('&VR-5E7A-02;')
+  await browser.waitFor('document.querySelectorAll(".ids-yao-forms button").length === 4')
+  await browser.evaluate('document.querySelector(".ids-yao-forms button:last-child").click()')
+  await becomes('幺')
+  assert(await browser.evaluate('!document.querySelector(".ids-use").disabled'), 'clearing a standalone variant must allow saving 幺')
+  await typeSequence('⿰糸糸')
+  await browser.waitFor('document.querySelectorAll(".ids-yao-forms").length === 2')
+  await browser.evaluate('document.querySelectorAll(".ids-yao-forms")[1].querySelector("[data-yao=returning]").click()')
+  const returning = '⿰糸⿱&VR-5E7A-03;小'
+  await becomes(returning)
+  await browser.evaluate('document.querySelector(".ids-use").click()')
+  await browser.waitFor('[...document.querySelectorAll(".crop-form .form-chip")].some(chip => chip.getAttribute("aria-pressed") === "true" && chip.textContent.includes("VR-5E7A-03"))')
+  await browser.evaluate('document.querySelector(".save-character").click()')
+  await browser.waitFor('document.querySelector("dialog[open]") === null', 30000)
+  assert(claimed(id).includes(returning), 'the chosen 幺 was lost in the saved claim')
+  await reopenComposer()
+  await becomes(returning)
+  await browser.waitFor('document.querySelectorAll(".ids-yao-forms")[1]?.querySelector("[data-yao=returning]")?.getAttribute("aria-pressed") === "true"')
+  console.log('PASS independent 幺 occurrences and saved registry forms')
   console.log('PASS ids form')
 } finally {
   await browser?.close()

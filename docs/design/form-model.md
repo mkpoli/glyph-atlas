@@ -37,8 +37,7 @@ authority; the derivation from the IDS is a proposal. A reviewer's `folds_into` 
 structures are one 構形: the forms of the first are grouped under the second.
 
 **Representation.** A way of naming a form: a Unicode sequence, an Ideographic Variation Sequence, an
-MJ id, a GlyphWiki name, an IDS (kept exactly as written; a normalised IDS is only a versioned search
-key), or a private-use code point with its namespace and version. The site's own private-use
+MJ id, a GlyphWiki name, an IDS with registered component names stored in their canonical spelling, or a private-use code point with its namespace and version. The site's own private-use
 mapping is the table of drawn forms, shapes with no other name such as a cursive form written in one
 stroke, each with a drawing (docs/decisions/0014-drawn-forms.md). A form can have several, and a
 representation is never its identity. A code point anchors at most one broad form, the encoded form
@@ -87,7 +86,7 @@ claim about a crop is deleted only once the crop has left the site, as a withdra
 do, and its evidence, premises and actions with it.
 
 A crop's `has_grapheme` claim names the grapheme it is read as, by the key of the character that
-heads it (`U+5F8C`). Without one, a crop is filed under its character's grapheme. A form that writes
+heads it (`U+5F8C`), or `unresolved` when the grapheme itself cannot be identified. Without one, a crop is filed under its character's grapheme. A form that writes
 several graphemes (后 for 後 and 后) and a scribe's slip (one character written for another) are read
 as the grapheme the reviewer names. While an asserted, accepted or adjudicated claim holds on the
 crop's cut as its inspector reads it, a family gallery and its counts leave the crop out of its
@@ -96,6 +95,12 @@ character's family and list it under the family the claimed grapheme is filed un
 that grapheme as the claim is saved or taken back (`refileRuns`, `routes/runs.ts`), so a run search
 finds 后日 written for 後日 under 後日. A disputed or rejected slot names none, and a crop cut again
 waits for a claim on its new cut.
+
+A crop's `built_as` claim names the structure its letterforms are built as, where no recorded form names
+their shape: `⿱网直` for a 置 whose strokes no 字体 on record has, or `unresolved` when the grapheme is
+known but the structure itself cannot be determined. Both leave the `has_form` slot empty so a form
+named later is nobody's dispute; while the crop has a form, the form is what is shown.
+A reader who sets `built_as` takes back their own form on the crop.
 
 A crop's `writes_word` claim names the word it writes at its place in the text (decision 0004), or a
 gloss where no word row fits yet. Its `method` is the strongest evidence for the sense: the source's
@@ -109,15 +114,17 @@ never a value anyone asserts. `atlas review sense-candidates` lists the crops wo
 person filed under another Han character than their source text gives, with the 異体字 relation
 between the two and the rubies over the crop.
 
-A crop's `read_as` claim says how it is read at its place: the run of characters it is read in, its
-own place in the run (from 0) and the reading, over each character (諸器 しょ・き) or over them all
-(村落 ざいご). The reading is in ordinary kana or letters, as the reader reads it, and `method` names what it
-rests on, as for `writes_word`. A `bears_ruby` claim gives the 振り仮名 beside the same run as the page
-writes it, hentaigana included (𛁈よ・き). The two are slots of their own, so two readers who read a run
+A crop's `bears_ruby` claim gives the 振り仮名 beside the run of characters it stands in as the page writes
+it, hentaigana included (諸器 𛁈よ・き), with the crop's own place in the run (from 0). A `bears_left_ruby`
+claim gives the 左訓 on its left (もろもろのうつわ), split as the page splits it. These are the text, and stand
+over the run wherever it is shown. A `read_as` claim is a reader's note on the same run: how it is read, in
+ordinary kana or letters, over each character (しょ・き) or over them all (村落 ざいご), with what that rests
+on (`method`, as for `writes_word`). It is shown as a note and never in place of the text. Any of the three
+may stand without the others. Each is a slot of its own, so two readers who read a run
 alike agree whatever each records of the ruby. A save claims the same run on each of its crops that is
 published, at the version its reader saw, and replaces the reader's earlier runs that it meets, whole.
 A character of the run with no published crop is named in the run alone. A reading names no word: the word
-a run writes is its `writes_word` claim.
+a run writes is its `writes_word` claim, saved with the run on each of its crops.
 
 Acceptance is its own row in `assertion_actions`: `accept`, `reject`, `retract` (by the asserter) or
 `adjudicate` (by an adjudicator). A predicate catalogue (`data/ledger.json`) states each
@@ -138,6 +145,9 @@ rows and never rebuild the graph per request.
 4. Otherwise one standing value is current; several standing values make the slot `disputed`, and
    every claim stays; live claims that all fell to rejections make it `rejected`.
 5. A person's new claim in a single-valued slot retracts their own earlier one in the same write.
+6. Undoing a review retracts the form it claimed. The person's own claim it replaced comes back as a new
+   row of the submission that made it, with the verdicts on it and the first row as its premise
+   (`restores`), and the two count as one claim.
 
 ## Rules
 

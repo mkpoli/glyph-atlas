@@ -184,18 +184,71 @@ button.ga-tab { cursor: pointer; }
   border-top: 1px solid var(--line);
 }
 
-/* The header menu, as a static panel. */
+/* Menus: static panel (header menu) and top-layer context menu (`popover="auto"`). */
 .ga-menu {
   width: 240px;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--ga-radius-lg);
   background: var(--surface);
+  color: var(--ink);
   box-shadow: 0 12px 30px var(--shadow-menu);
+  font-size: var(--ga-text-base);
+}
+.ga-menu--context {
+  width: max-content;
+  min-width: 210px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+}
+[popover].ga-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+}
+[popover].ga-menu:focus { outline: none; }
+[popover].ga-menu:is(:popover-open, .\:popover-open) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+@supports not selector(:popover-open) {
+  [popover].ga-menu:not(.\:popover-open) { display: none; }
+}
+@supports (position-area: block-end) {
+  [popover].ga-menu--context {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [popover].ga-menu {
+    opacity: 0;
+    transition: opacity .14s, translate .14s, display .14s, overlay .14s;
+    transition-behavior: allow-discrete;
+  }
+  @supports selector(:popover-open) {
+    [popover].ga-menu { translate: 0 -.25rem; }
+    [popover].ga-menu:popover-open {
+      opacity: 1;
+      translate: 0 0;
+      transition-duration: .1s;
+      @starting-style { opacity: 0; translate: 0 -.25rem; }
+    }
+  }
+}
+.ga-menu__anchor {
+  position: fixed;
+  inline-size: 0;
+  block-size: 0;
+  pointer-events: none;
 }
 .ga-menu__item {
   display: flex;
   align-items: center;
+  gap: var(--ga-space-2);
   width: 100%;
   min-height: var(--ga-control-height);
   padding: 8px 10px;
@@ -203,10 +256,71 @@ button.ga-tab { cursor: pointer; }
   border-radius: var(--ga-radius-md);
   background: transparent;
   color: var(--ink);
+  font: inherit;
   font-size: var(--ga-text-base);
+  line-height: 1.25;
   text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
-.ga-menu__item:hover { background: var(--accent-hover); }
+.ga-menu--context .ga-menu__item {
+  min-height: 32px;
+  padding: 6px 9px;
+}
+.ga-menu__item:not(:disabled):not([aria-disabled="true"]):hover { background: var(--accent-hover); }
+.ga-menu__item:not(:disabled):not([aria-disabled="true"]):focus-visible {
+  background: var(--accent-hover);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.ga-menu__item:disabled,
+.ga-menu__item[aria-disabled="true"] {
+  opacity: .42;
+  cursor: default;
+}
+.ga-menu__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--muted);
+}
+.ga-menu__icon svg {
+  inline-size: 15px;
+  block-size: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ga-menu__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ga-menu__hint {
+  margin-inline-start: auto;
+  padding-inline-start: var(--ga-space-3);
+  color: var(--muted);
+  font-family: var(--ga-font-mono);
+  font-size: var(--ga-text-sm);
+  white-space: nowrap;
+  flex: none;
+  max-width: 11ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ga-menu__sep {
+  border: 0;
+  height: 1px;
+  margin: var(--ga-space-1) 2px;
+  background: var(--line);
+}
 .ga-menu__label {
   display: block;
   padding: 10px 10px 4px;
@@ -222,3 +336,118 @@ button.ga-tab { cursor: pointer; }
 .ga-empty__mark { display: block; margin-bottom: 14px; color: var(--accent); font-size: 38px; }
 .ga-empty__title { margin-bottom: 6px; font-size: var(--ga-text-2xl); font-weight: 500; letter-spacing: -.7px; }
 .ga-empty__hint { margin-bottom: var(--ga-space-5); color: var(--muted); font-size: var(--ga-text-base); }
+
+/* Toggle switch. Track and knob geometry stay decoupled from button padding so
+   descendant button rules in parent containers cannot clip or offset the thumb. */
+.ga-switch {
+  --sw-w: 40px;
+  --sw-h: 22px;
+  --sw-pad: 3px;
+  --sw-knob: 16px;
+  --sw-gap: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sw-gap);
+  min-height: 0;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: var(--ga-radius-sm);
+  background: transparent;
+  font-size: var(--ga-text-md);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.ga-switch--standalone { padding: 0; border-radius: var(--ga-radius-full); }
+.ga-switch--sm { --sw-w: 30px; --sw-h: 17px; --sw-pad: 2px; --sw-knob: 13px; --sw-gap: 7px; }
+.ga-switch:not(:disabled):hover { color: var(--ink); }
+.ga-switch:disabled { cursor: default; opacity: .45; }
+.ga-switch:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.ga-switch__track {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--sw-w);
+  height: var(--sw-h);
+  border-radius: var(--ga-radius-full);
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px light-dark(var(--line), #5a5866);
+  transition: background .18s, box-shadow .18s;
+}
+.ga-switch__knob {
+  position: absolute;
+  top: var(--sw-pad);
+  left: var(--sw-pad);
+  width: var(--sw-knob);
+  height: var(--sw-knob);
+  border-radius: 50%;
+  background: light-dark(var(--surface), #c9c7d2);
+  box-shadow: 0 1px 3px var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  color: transparent;
+  transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), background .18s, color .18s;
+}
+.ga-switch[aria-checked="true"] { color: var(--ink); }
+.ga-switch[aria-checked="true"] .ga-switch__track {
+  background: var(--accent-solid);
+  box-shadow: inset 0 0 0 1px var(--accent-solid);
+}
+.ga-switch[aria-checked="true"] .ga-switch__knob {
+  transform: translateX(calc(var(--sw-w) - var(--sw-knob) - var(--sw-pad) * 2));
+  background: var(--on-color);
+  color: var(--accent-solid);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ga-switch__track, .ga-switch__knob { transition: none; }
+}
+
+/* Keyboard shortcut key cap. */
+.ga-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--ga-radius-xs);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-family: var(--ga-font-mono);
+  font-size: var(--ga-text-2xs);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+/* Settings list: label on the left, switch or control on the right. */
+.ga-settings { list-style: none; margin: 0; padding: 0; }
+.ga-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ga-space-3);
+  padding: var(--ga-space-3) 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--ga-text-base);
+}
+.ga-settings__row:first-child { border-top: 0; }
+.ga-settings__label { flex: 1; min-width: 0; color: var(--ink); }
+.ga-settings__control { display: flex; align-items: center; gap: var(--ga-space-2); flex-shrink: 0; }
+
+/* Award / milestone pill. */
+.ga-award {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--ga-radius-lg);
+  background: var(--paper);
+}
+.ga-award--special { border-color: var(--accent-light); background: var(--accent-hover); }
+.ga-award__meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ga-award__name { font-size: var(--ga-text-base); font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-award__date { font-size: var(--ga-text-xs); color: var(--muted); }

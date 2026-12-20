@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ALIASES, CODES, KEYS, isComponent, isLetter, namingOperator, OPERATORS, clear, leaves, nextEmpty, parse, partAt, paths, swapOp, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
+import { ALIASES, CODES, KEYS, isComponent, isDescription, isLetter, isSequence, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
 
 const tree = text => parse(text, { open: true }).tree
 
@@ -29,6 +29,14 @@ describe('a draft read as the editor reads it', () => {
     expect(parse('⿰亻').problem).toBe('missing')
     expect(parse('木').problem).toBe('character')
     expect(parse('⿰？木').tree).toEqual({ op: '⿰', parts: ['？', '木'] })
+  })
+  it('returns false from isSequence and isDescription for non-string values such as structure-claim objects', () => {
+    for (const value of [null, undefined, 0, {}, { structure: null, state: 'unresolved', label: null, target: { state: 'unresolved' } }]) {
+      expect(isSequence(value)).toBe(false)
+      expect(isDescription(value)).toBe(false)
+    }
+    expect(isSequence('⿰亻木')).toBe(true)
+    expect(isDescription('⿰亻木')).toBe(true)
   })
   it('keeps ？, the part no character names, apart from an empty slot', () => {
     expect(tree('⿰？木')).toEqual({ op: '⿰', parts: ['？', '木'] })
@@ -78,9 +86,49 @@ describe('the editor verbs', () => {
     expect(write(swapOp(t, [], '⿲').tree)).toBe('⿲亻⿱七木⬚')
     expect(write(swapOp(tree('⿲亻木⬚'), [], '⿰').tree)).toBe('⿰亻木')
   })
-  it('refuse a swap that would drop a filled part', () => {
+  it('flatten a nested same-axis binary chain when swapping to a ternary operator', () => {
+    expect(write(swapOp(tree('⿱⿱木人口'), [], '⿳').tree)).toBe('⿳木人口')
+    expect(write(swapOp(tree('⿱木⿱人口'), [], '⿳').tree)).toBe('⿳木人口')
+    expect(write(swapOp(tree('⿰⿰亻木口'), [], '⿲').tree)).toBe('⿲亻木口')
+    expect(write(swapOp(tree('⿰亻⿰木口'), [], '⿲').tree)).toBe('⿲亻木口')
+    expect(write(swapOp(tree('⿱⿱木人口'), [], '⿲').tree)).toBe('⿲木人口')
+    expect(write(swapOp(tree('⿰亻⿱⿱木人口'), [1], '⿳').tree)).toBe('⿰亻⿳木人口')
+    expect(write(swapOp(tree('⿱⿱木人⬚'), [], '⿳').tree)).toBe('⿳木人⬚')
+    expect(write(swapOp(tree('⿱⿱木人⿱口日'), [], '⿳').tree)).toBe('⿳⿱木人⿱口日⬚')
+  })
+  it('refuse a swap that would drop a filled part unless drop is enabled', () => {
     expect(swapOp(tree('⿲亻木口'), [], '⿰')).toEqual({ problem: 'drop' })
     expect(swapOp(t, [1], '⿾')).toEqual({ problem: 'drop' })
+    expect(write(swapOp(tree('⿲亻木口'), [], '⿰', { drop: true }).tree)).toBe('⿰亻木')
+    expect(write(swapOp(tree('⿲亻⬚口'), [], '⿰', { drop: true }).tree)).toBe('⿰亻口')
+  })
+  it('reorder siblings and swap parts across branches', () => {
+    expect(siblings([0], [1])).toBe(true)
+    expect(siblings([0], [1, 0])).toBe(false)
+    expect(swappable([0], [1, 0])).toBe(true)
+    expect(swappable([1], [1, 0])).toBe(false)
+    expect(swappable([], [0])).toBe(false)
+    expect(neighbor(t, [1, 0], 1)).toEqual([1, 1])
+    expect(neighbor(t, [1, 0], -1)).toBeNull()
+    expect(write(reorderSiblings(t, [0], [1]))).toBe('⿰⿱七木亻')
+    expect(write(reorderSiblings(tree('⿲亻木口'), [2], [0]))).toBe('⿲口亻木')
+    expect(write(swapParts(t, [0], [1, 1]))).toBe('⿰木⿱七亻')
+    expect(swapParts(t, [1], [1, 0])).toBe(t)
+  })
+  it('map a sequence field selection to its smallest covering tree part', () => {
+    const seq = '⿰𠤕⿱龴疋'
+    const spans = tokenize(seq)
+    // ⿰ (0..1), 𠤕 (1..3, surrogate pair), ⿱ (3..4), 龴 (4..5), 疋 (5..6)
+    expect(rangeToken(spans, 1, 3)?.path).toEqual([0])
+    expect(rangeToken(spans, 5, 6)?.path).toEqual([1, 1])
+    expect(rangeToken(spans, 3, 6)?.path).toEqual([1])
+    expect(rangeToken(spans, 3, 4)?.path).toEqual([1])
+    expect(rangeToken(spans, 2, 2)).toBeNull()
+    const ivs = '⿺辶\u{E0101}禺\u{E0101}'
+    expect(rangeToken(tokenize(ivs), 1, 4)?.path).toEqual([0])
+    // Hangul jamo stay aligned with parse() rather than grouping into syllables
+    const jamo = '⿰\u1100\u1161'
+    expect(rangeToken(tokenize(jamo), 2, 3)?.path).toEqual([1])
   })
   it('remove one level, keeping the first part that is filled', () => {
     expect(write(unwrap(t, [1]))).toBe('⿰亻七')
@@ -121,4 +169,12 @@ describe('operator keys', () => {
     expect(CODES.KeyY).toBe('〾')
     expect(Object.values(CODES).sort()).toEqual(Object.values(KEYS).sort())
   })
+})
+
+it('keeps each named 幺 and numbered operand together at its UTF-16 path', () => {
+  const text = '⿰𦃃⿳亠⿴{11}&VR-5E7A-02;十'
+  expect(write(tree(text))).toBe(text)
+  const part = tokenize(text).find(t => t.path.join('.') === '1.1.1')
+  expect(text.slice(part.start, part.end)).toBe('&VR-5E7A-02;')
+  expect(parse('⿱&VR-missing;木').problem).toBe('component')
 })

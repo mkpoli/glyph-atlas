@@ -173,3 +173,68 @@ def test_a_character_unicode_lacks_is_its_own_grapheme() -> None:
     fields = identity_fields({"text_source": "⿰亻胃", "unicode": None, "id": "krm:F00024:0"}, "hdic-krm")
     assert fields["written_character"] == "⿰亻胃"
     assert fields["grapheme"] == "U+2FF0 U+4EBB U+80C3"
+
+
+def test_a_block_whose_jibo_has_several_code_points_is_written_as_its_shape(monkeypatch):
+    from glyph_atlas import refs
+    from glyph_atlas.corpus.identity import identity_fields
+
+    monkeypatch.setattr(refs, "kokatsuji_forms", lambda: {"7": {"id": "7", "kana": "の", "jibo": "能", "code_point": "U+1B09B"}})
+    row = {"id": "codh-omt:001:7", "unicode": None, "text_source": "の"}
+    found = identity_fields(row, "kokatsuji")
+    assert (found["written_character"], found["identity_basis"], found["grapheme"]) == ("𛂛", "glyph_shape", "U+306E")
+    assert found["identity_evidence"] == "data/vocab/kokatsuji-forms.tsv" and found["source_code_point"] is None
+    assert identity_fields(row, "kokatsuji", human_character="𛂜")["identity_basis"] == "human_review"
+    # A record of the block, judged again, still credits its source with no code point.
+    record = {**row, **found, "code_point": "U+1B09B", "source_label": "の"}
+    for judged in (identity_fields(record, "kokatsuji"), identity_fields(record, "kokatsuji", human_character="𛂜")):
+        assert judged["source_code_point"] is None
+    # A block the source names, one of another kana and one of another archive keep what the source gives.
+    for other in ({"unicode": "U+306E"}, {"text_source": "は"}, {"id": "codh-omt:002:7"}):
+        assert identity_fields({**row, **other}, "kokatsuji")["identity_basis"] == "source_transcription"
+
+
+def test_the_forms_table_names_one_of_the_several_code_points_of_each_jibo():
+    from glyph_atlas import refs
+    from glyph_atlas.importers import kokatsuji
+
+    forms = refs.kokatsuji_forms()
+    assert len(forms) == 1895
+    for row in forms.values():
+        assert row["code_point"] in {candidate.unicode for candidate in kokatsuji.labels_of(row["kana"], row["jibo"]).candidates}
+
+
+def test_a_label_that_names_only_the_character_leaves_the_written_form_open():
+    # 龍龕手鏡's table writes 船's 俗 form 舩 beside it as 船: the crop is 船's, its printed form unnamed.
+    scoped = identity_fields({"unicode": "U+8239", "text_source": "船", "meta": '{"label": "table headword", "label_scope": "grapheme"}'}, "longkan-song")
+    assert (scoped["written_character"], scoped["identity_status"], scoped["requires_family_scope"]) == (None, "unassigned", True)
+    assert scoped["grapheme"] == "U+8239" and scoped["source_label"] == "船"
+    assert scoped["identity_basis"] == "normalized_transcription" and scoped["identity_evidence"] is None
+    # A detail record carries the scope by name; a label with none still names the printed form.
+    assert identity_fields({"unicode": "U+8239", "text_source": "船", "source_label_scope": "grapheme"}, "longkan-song")["written_character"] is None
+    assert identity_fields({"unicode": "U+8239", "text_source": "船", "meta": '{"label": "table headword"}'}, "longkan-song")["written_character"] == "船"
+    # Even a character with no other form is left open: the print may show a form Unicode lacks.
+    lone = identity_fields({"unicode": "U+9C0A", "text_source": "鰊", "source_label_scope": "grapheme"}, "longkan-song")
+    assert lone["written_character"] is None and lone["grapheme"]
+
+
+def test_an_unencoded_label_left_open_still_names_its_grapheme():
+    fields = identity_fields({"text_source": "⿰舟公", "source_label_scope": "grapheme"}, "longkan-song")
+    assert fields["written_character"] is None and fields["grapheme"] == "U+2FF0 U+821F U+516C"
+
+
+def test_an_unencoded_seal_form_stays_unassigned_and_keeps_seal_family_members():
+    from glyph_atlas import refs
+    from glyph_atlas.review.atlas import character_group
+    from glyph_atlas.schema import Box, Classification, ReviewState, Script, Unit
+
+    # A seal form without a Unicode small seal code point is filed under its Han 親字's grapheme as an unknown seal form.
+    fields = identity_fields({"unicode": "U+5927", "text_source": "大", "script": "seal",
+                              "meta": '{"label_scope": "grapheme"}'}, "codh-tensho")
+    assert (fields["written_character"], fields["identity_status"], fields["grapheme"]) == (None, "unassigned", "U+5927")
+    assert any(refs.is_small_seal(member["char"]) for member in fields["family_members"])
+    unit = Unit(id="codh-tensho:TE00024:00002", document_id="codh-tensho:TE00024", page_id="codh-tensho:TE00024:p0003",
+                line_id="codh-tensho:TE00024:p0003:c01", box=Box(x=0, y=0, w=10, h=10), text_source="大",
+                unicode="U+5927", classification=Classification.IDENTIFIED, script=Script.SEAL, style="seal",
+                review=ReviewState.TRANSCRIBER, meta={"label_scope": "grapheme"})
+    assert character_group(unit) == "seal"

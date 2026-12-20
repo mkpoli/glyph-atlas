@@ -24,11 +24,12 @@ PARTS = 8
 SCAN = 3000
 
 # BabelStone's operators by how many operands each takes. ㇯ subtracts its second operand from its
-# first (㇯鸟丶 is 乌); 〾 marks a sequence as approximate. `{n}` and ？ name no encoded character.
+# first (㇯鸟丶 is 乌); 〾 marks a sequence as approximate. `{n}`, a part a saved form writes as its
+# identifier (`&X-00087;`, `custom_parts`) and ？ name no encoded character.
 BINARY = set("⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯")
 TERNARY = set("⿲⿳")
 UNARY = set("⿾⿿〾")
-TOKEN = re.compile(r"\{\d+\}|.")
+TOKEN = re.compile(r"\{\d+\}|&X-\d{5};|.")
 
 
 def read_rows(name: str) -> list[list[str]]:
@@ -44,6 +45,16 @@ def read_rows(name: str) -> list[list[str]]:
 @cache
 def _sequences() -> dict[str, tuple[str, ...]]:
     return {row[1]: tuple(row[2].split(" ")) for row in read_rows("han-ids.tsv")}
+
+
+@cache
+def _seal_sequences() -> dict[str, tuple[str, ...]]:
+    return {row[1]: tuple(row[2].split(" ")) for row in read_rows("seal-ids.tsv")}
+
+
+@cache
+def _all_sequences() -> dict[str, tuple[str, ...]]:
+    return {**_sequences(), **_seal_sequences()}
 
 
 @cache
@@ -100,7 +111,7 @@ _described: dict[str, _Part] = {}
 def _evaluate(node: tuple, char: str, path: frozenset[str]) -> tuple[_Part, bool]:
     kind, value = node
     if kind == "leaf":
-        if value == char or value == "？" or value.startswith("{"):
+        if value == char or value == "？" or value.startswith(("{", "&X-")):
             return _Part(size=1), False
         # 王 writes 玉 in the forms table, but the 王 inside 玉 is not a second 玉.
         names = [name for name in _names(value) if name != char]
@@ -135,7 +146,7 @@ def _describe(char: str, path: frozenset[str]) -> tuple[_Part, bool]:
     if char in _described:
         return _described[char], False
     found, short = _Part(), False
-    for sequence in _sequences().get(char, ()):
+    for sequence in _all_sequences().get(char, ()):
         part, stopped = _evaluate(_tree(sequence), char, path | {char})
         short |= stopped
         found = _Part(found.held | part.held, max(found.size, part.size), found.top | part.top)
@@ -174,14 +185,15 @@ def _component_like(char: str) -> bool:
         unicodedata.name(char, "").startswith(
             ("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH", "CJK RADICAL", "CJK STROKE")
         )
-        or char in _sequences()
+        or 0x3D000 <= ord(char) <= 0x3FC3F
+        or char in _all_sequences()
         or char in _forms()
     )
 
 
 def rows():
     """(component, character, count, direct, tier, size) for every component of every character with a sequence."""
-    for char in _sequences():
+    for char in _all_sequences():
         top, rung, weight = direct(char), tier(char), size(char)
         for part, n in components(char).items():
             yield part, char, n, int(part in top), rung, weight

@@ -1,5 +1,6 @@
+import { yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { drawnForm } from './drawnForms.js'
-import { arity, descriptionEnd, isDescription } from './ids.js'
+import { arity, descriptionEnd, isDescription, isPart, isTianComponent, units } from './ids.js'
 import { graphemeText } from './reviewRounds.js'
 
 /** A transcription bucket cannot identify the character written in its image. */
@@ -18,6 +19,10 @@ export const kanaFolded = text => text.replace(/[\u30A1-\u30F6]/g, c => String.f
 export const writtenLabel = item => isUnassigned(item) ? 'Unassigned'
   : item?.written_character ?? item?.label ?? item?.char ?? ''
 
+/** The characters selected crops are filed under or written as, one per crop: the grapheme a crop
+ *  claims, else its written character. A crop with neither reads as '' and leaves the selection unshared. */
+export const selectionChars = items => [...new Set(items.map(item => graphemeChar(item) ?? (isUnassigned(item) ? '' : writtenLabel(item))))]
+
 export function visualGroup(item) {
   if (item?.visual_group?.id) return { id: item.visual_group.id,
     label: item.visual_group.label ?? 'Similar forms' }
@@ -33,36 +38,50 @@ export function matchesVisualGroup(item, group) {
 
 
 const SCRIPT_NAMES = { hiragana: 'Hiragana', hentaigana: 'Hiragana', katakana: 'Katakana',
-  han: 'Kanji', kanji: 'Kanji', hangul: 'Hangul', gugyeol: 'Gugyeol', tangut: 'Tangut', seal: 'Small seal', latin: 'Latin', symbol: 'Symbol', mixed: 'Mixed', unknown: 'Unknown' }
+  kana: 'Kana', han: 'Sinograph', kanji: 'Sinograph', hangul: 'Hangul', gugyeol: 'Gugyeol', tangut: 'Tangut', seal: 'Small seal', latin: 'Latin', symbol: 'Symbol', mixed: 'Mixed', unknown: 'Unknown' }
 
 // ー belongs to Unicode's Common script and to `symbol` in the character table; it is coloured as katakana.
 const KATAKANA_MARKS = new Set(['ー'])
+// An iteration mark names the script it shows as. In a word it takes the word's script instead.
+const ITERATION_MARK_KINDS = new Map([
+  ...[...'ゝゞ'].map(char => [char, 'hiragana']),
+  ...[...'ヽヾ'].map(char => [char, 'katakana']),
+  ...[...'〱〲〳〴〵'].map(char => [char, 'kana']),
+  ...[...'々〻〃\u{16FE3}'].map(char => [char, 'kanji']),
+  ['\u{16FE0}', 'tangut'],
+  ['\u{16FE1}', 'unknown'],
+])
 export function scriptInfo(text, stated = '') {
   if (text && [...text].every(char => KATAKANA_MARKS.has(char))) return { key: 'katakana', label: SCRIPT_NAMES.katakana }
-  if (isDescription(text)) return { key: 'kanji', label: SCRIPT_NAMES.kanji }
+  if (isDescription(text) || isPart(text) || isTianComponent(text)) return { key: 'kanji', label: SCRIPT_NAMES.kanji }
   // A drawn form is of the script its table gives it; its private-use code point says nothing.
   if (drawnForm(text)) stated = drawnForm(text).script
   if (stated && stated !== 'unknown' && SCRIPT_NAMES[stated]) {
     const key = stated === 'han' ? 'kanji' : stated === 'hentaigana' ? 'hiragana' : stated
     return { key, label: SCRIPT_NAMES[stated] }
   }
-  const kinds = new Set([...text ?? ''].filter(char => !/[\p{Mark}\s]/u.test(char)
-    && !(char.codePointAt(0) >= 0xE0100 && char.codePointAt(0) <= 0xE01EF)).map(char => {
+  const kinds = new Set(), markKinds = new Set()
+  for (const char of [...text ?? '']) {
     const cp = char.codePointAt(0)
-    if (KATAKANA_MARKS.has(char)) return 'katakana'
-    if (/\p{Script=Hiragana}/u.test(char) || (cp >= 0x1B001 && cp <= 0x1B11F) || cp === 0x1B123) return 'hiragana'
-    if (/\p{Script=Katakana}/u.test(char) || cp === 0x2A708 || cp === 0x1B000 || (cp >= 0x1B120 && cp <= 0x1B122)
-      || (cp >= 0x1B124 && cp <= 0x1B128) || cp === 0x1B168 || (cp >= 0x1AFF0 && cp <= 0x1AFFF)) return 'katakana'
-    if (/\p{Script=Han}/u.test(char) || (cp >= 0x20000 && cp <= 0x2FFFF) || (cp >= 0x30000 && cp <= 0x3347F)) return 'kanji'
-    if (/\p{Script=Hangul}/u.test(char)) return 'hangul'
-    if (cp >= 0xF67E && cp <= 0xF77C) return 'gugyeol'
-    if (/\p{Script=Tangut}/u.test(char)) return 'tangut'
-    if (cp >= 0x3D000 && cp <= 0x3FC3F) return 'seal'
-    if (/\p{Script=Latin}/u.test(char)) return 'latin'
-    if (/[\p{Symbol}\p{Punctuation}]/u.test(char)) return 'symbol'
-    return 'unknown'
-  }))
-  const key = kinds.size > 1 ? 'mixed' : [...kinds][0] ?? 'unknown'
+    if (/[\p{Mark}\s]/u.test(char) || (cp >= 0xE0100 && cp <= 0xE01EF)) continue
+    const mark = ITERATION_MARK_KINDS.get(char)
+    if (mark) { markKinds.add(mark); continue }
+    let kind = 'unknown'
+    if (KATAKANA_MARKS.has(char)) kind = 'katakana'
+    else if (/\p{Script=Hiragana}/u.test(char) || (cp >= 0x1B001 && cp <= 0x1B11F) || cp === 0x1B123) kind = 'hiragana'
+    else if (/\p{Script=Katakana}/u.test(char) || cp === 0x2A708 || cp === 0x1B000 || (cp >= 0x1B120 && cp <= 0x1B122)
+      || (cp >= 0x1B124 && cp <= 0x1B128) || cp === 0x1B168 || (cp >= 0x1AFF0 && cp <= 0x1AFFF)) kind = 'katakana'
+    else if (/\p{Script=Han}/u.test(char) || (cp >= 0x20000 && cp <= 0x2FFFF) || (cp >= 0x30000 && cp <= 0x3347F)) kind = 'kanji'
+    else if (/\p{Script=Hangul}/u.test(char)) kind = 'hangul'
+    else if (cp >= 0xF67E && cp <= 0xF77C) kind = 'gugyeol'
+    else if (/\p{Script=Tangut}/u.test(char)) kind = 'tangut'
+    else if (cp >= 0x3D000 && cp <= 0x3FC3F) kind = 'seal'
+    else if (/\p{Script=Latin}/u.test(char)) kind = 'latin'
+    else if (/[\p{Symbol}\p{Punctuation}]/u.test(char)) kind = 'symbol'
+    kinds.add(kind)
+  }
+  const all = kinds.size ? kinds : markKinds
+  const key = all.size > 1 ? 'mixed' : [...all][0] ?? 'unknown'
   return { key, label: SCRIPT_NAMES[key] }
 }
 
@@ -75,7 +94,14 @@ function segments(text) {
   const parts = []
   for (let k = 0; k < all.length;) {
     const { segment, index } = all[k]
-    const chars = arity(segment) ? [...text.slice(index)] : []
+    const named = segment === '&' && text.slice(index, index + 48).match(/^&[^;]+;/u)?.[0]
+    if (named && (isPart(named) || isTianComponent(named))) {
+      const next = all.findIndex(item => item.index >= index + named.length)
+      parts.push(named)
+      k = next === -1 ? all.length : next
+      continue
+    }
+    const chars = arity(segment) || (named && yaoSpelling(named)) ? [...text.slice(index)] : []
     const end = chars.length ? descriptionEnd(chars, 0) : -1
     const length = end > 0 && end <= 64 ? chars.slice(0, end).join('').length : 0
     const next = length ? all.findIndex(item => item.index >= index + length) : -1
@@ -98,20 +124,101 @@ export function scriptParts(text, stated = '') {
 
 // The statuses of a grapheme slot that file its crop, as the site's galleries read them.
 const FILING = new Set(['asserted', 'accepted', 'adjudicated'])
+/** The value a slot holds when the reader examined the crop and could not determine it. */
+export const UNRESOLVED = 'unresolved'
 /** The grapheme a claim files the crop under (`U+5F8C`), or null while none holds. */
-export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values[0]?.grapheme ?? null : null
+export const claimedGrapheme = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.grapheme)?.grapheme ?? null : null
+/** The state a holding grapheme claim records (`unresolved`), or null while a grapheme or none holds. */
+export const graphemeState = item => FILING.has(item?.grapheme_claim?.status) ? item.grapheme_claim.values.find(v => v.state)?.state ?? null : null
+/** Whether a holding claim marks the crop's grapheme itself as unknown. */
+export const isGraphemeUnknown = item => graphemeState(item) === UNRESOLVED
 /** `crop` with its grapheme slot `claim`, filed under the grapheme the claim holds, or `own`, its
  *  character's, once none does. */
 export function withGraphemeClaim(crop, claim, own = null) {
-  const saved = { ...crop, grapheme_claim: claim }
-  return { ...saved, grapheme: claimedGrapheme(saved) ?? own ?? crop.grapheme }
+  const saved = { ...crop, grapheme_claim: claim }, character = own ?? crop.own_grapheme ?? crop.grapheme
+  return { ...saved, grapheme: claimedGrapheme(saved) ?? character, own_grapheme: character }
+}
+/** The grapheme a holding claim reads the crop as, `{ grapheme, char }`, where it is another than its
+ *  character's own; null where none is. */
+export function readAs(item) {
+  const filed = claimedGrapheme(item)
+  if (!filed || isUnassigned(item)) return null
+  const own = item.own_grapheme?.code_point ?? item.own_grapheme, value = item.grapheme_claim.values.find(each => each.grapheme === filed)
+  return filed === own || value.char === (item.written_character ?? item.label) ? null : value
 }
 
-/** The pixel token a crop is checked against: a corpus glyph by its source revision, a crop by
- *  its page hash (and with `withImage`, its crop image when no hash was published). */
-export function cropPixels(item, { withImage = false } = {}) {
-  if (!item) return {}
-  if (item.origin === 'corpus') return item.source_revision !== undefined ? { source_revision: item.source_revision } : {}
-  if (item.image_sha256 !== undefined) return { image_sha256: item.image_sha256 }
-  return withImage && item.image !== undefined ? { image: item.image } : {}
+export { cropPixels } from './cropPixels.js'
+
+const isSingleChar = text => [...graphemes.segment(String(text ?? ''))].length === 1
+
+/**
+ * Single-character wrong-character candidates to offer inside the top grapheme picker,
+ * deduplicated and excluding the crop's own label and any characters already shown as grapheme chips.
+ */
+export function graphemeSuggestions({ result = null, contextResult = null, label = '', exclude = [], script = '' } = {}) {
+  const skip = new Set([label, ...exclude].filter(Boolean))
+  const seen = new Set()
+  const out = []
+  const tangut = script === 'tangut' || ((!script || script === 'unknown') && Boolean(label) && scriptInfo(label).key === 'tangut')
+  for (const cand of [...(result?.candidates ?? []), ...(contextResult?.candidates ?? [])]) {
+    const text = cand?.text
+    if (!text || !isSingleChar(text) || skip.has(text) || seen.has(text)) continue
+    if (tangut && scriptInfo(text, cand.script ?? '').key !== 'tangut') continue
+    seen.add(text)
+    out.push({ text, script: cand.script ?? '' })
+  }
+  return out
+}
+
+const codePointKey = text => [...(text ?? '')].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+
+/**
+ * Collapse inline grapheme suggestion candidates so two variants of the same grapheme (e.g. 総 and 總)
+ * never appear side by side, and exclude any grapheme already shown in `chips`.
+ */
+export function dedupeGraphemeSuggestions(suggestions, { chips = [], written = '', resolved = {}, knownHead = char => char } = {}) {
+  const seen = new Set()
+  for (const chip of chips) {
+    if (chip?.code_point) seen.add(chip.code_point)
+    if (chip?.char) seen.add(codePointKey(knownHead(chip.char)))
+  }
+  const out = []
+  for (const cand of suggestions ?? []) {
+    const text = cand?.text
+    if (!text || text === written) continue
+    const head = resolved[text]
+    const headChar = head?.char ?? knownHead(text)
+    const key = head?.code_point ?? codePointKey(headChar)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({ text, script: cand.script ?? '', headChar, code_point: key })
+  }
+  return out
+}
+
+/**
+ * Deduplicate character search candidates to one representative row per grapheme, preserving
+ * first-seen order so variants of one grapheme (e.g. 総 and 總) never appear as separate choices.
+ */
+export function dedupeGraphemeItems(items) {
+  const seen = new Set()
+  const out = []
+  for (const item of items ?? []) {
+    const key = item?.grapheme?.code_point ?? item?.code_point
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(item)
+  }
+  return out
+}
+
+/**
+ * Default character/form to preselect immediately after a grapheme claim is saved:
+ * prefers the exact character the reviewer typed or picked, falling back to the claimed grapheme's head.
+ */
+export function defaultFormForGraphemeClaim(chosenChar, claim, currentChar = '') {
+  if (!claim) return null
+  const picked = (chosenChar && isSingleChar(chosenChar) ? chosenChar : null) ?? claim.char ?? null
+  if (!picked || picked === currentChar) return null
+  return picked
 }

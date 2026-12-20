@@ -1,0 +1,82 @@
+{
+  "gy-photographs:draft-cut-3-019-framed-828:0": {
+    "page_id": "guangyun-photographs:3:19",
+    "sha256": "ba9e22d4134554cf4bfb6f5fba06624af8ab3e2b9a6d016440dfc0ce917bd666",
+    "box": {
+      "x": 417,
+      "y": 364,
+      "w": 31,
+      "h": 40
+    },
+    "source_damage": {
+      "cause": "insect",
+      "unrecoverable": true,
+      "attribution": "編者判定 · 2026-12-16",
+      "reconstruction": {
+        "reading": "鼓",
+        "witness": "東京大学東洋文化研究所 倉石文庫10505《廣韻》",
+        "locator": "卷三第20張 · 鼓小韻 · 周禮六鼓"
+      }
+    }
+  },
+  "gy-photographs:draft-cut-3-019-full-558:0": {
+    "page_id": "guangyun-photographs:3:19",
+    "sha256": "ba9e22d4134554cf4bfb6f5fba06624af8ab3e2b9a6d016440dfc0ce917bd666",
+    "box": {
+      "x": 417,
+      "y": 405,
+      "w": 31,
+      "h": 43
+    },
+    "source_damage": {
+      "cause": "insect",
+      "unrecoverable": true,
+      "attribution": "編者判定 · 2026-12-16",
+      "reconstruction": {
+        "reading": "鼖",
+        "witness": "東京大学東洋文化研究所 倉石文庫10505《廣韻》",
+        "locator": "卷三第20張 · 鼓小韻 · 周禮六鼓"
+      }
+    }
+  },
+  "gy-photographs:draft-cut-3-019-full-815:0": {
+    "page_id": "guangyun-photographs:3:19",
+    "sha256": "ba9e22d4134554cf4bfb6f5fba06624af8ab3e2b9a6d016440dfc0ce917bd666",
+    "box": {
+      "x": 417,
+      "y": 449,
+      "w": 31,
+      "h": 38
+    },
+    "source_damage": {
+      "cause": "insect",
+      "unrecoverable": true,
+      "attribution": "編者判定 · 2026-12-16",
+      "reconstruction": {
+        "reading": "鼓",
+        "witness": "東京大学東洋文化研究所 倉石文庫10505《廣韻》",
+        "locator": "卷三第20張 · 鼓小韻 · 周禮六鼓"
+      }
+    }
+  },
+  "gy-photographs:draft-cut-3-019-framed-841:0": {
+    "page_id": "guangyun-photographs:3:19",
+    "sha256": "ba9e22d4134554cf4bfb6f5fba06624af8ab3e2b9a6d016440dfc0ce917bd666",
+    "box": {
+      "x": 417,
+      "y": 488,
+      "w": 32,
+      "h": 51
+    },
+    "source_damage": {
+      "cause": "insect",
+      "unrecoverable": true,
+      "attribution": "編者判定 · 2026-12-16",
+      "reconstruction": {
+        "reading": "鼛",
+        "witness": "東京大学東洋文化研究所 倉石文庫10505《廣韻》",
+        "locator": "卷三第20張 · 鼓小韻 · 周禮六鼓"
+      }
+    }
+  }
+}

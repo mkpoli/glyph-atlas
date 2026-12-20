@@ -6,9 +6,9 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { currentPointer } from '../atlas3Answers';
 import { listingItems } from '../atlas3Listing';
 import { d1 } from '../forms.test';
-import { redrawLimits } from '../cropRecords';
+import { filedQuery, redrawLimits } from '../cropRecords';
 import { bookCharactersQuery, bookFormsQuery, booksQuery, corpusFormsQuery, runCountQuery,
-  reviewedQuery, cropRunsQuery, refileRuns, runGraphemesQuery, runHasQuery, runHeadsQuery, runOccurrencesQuery, runProbeQuery, runRangeQuery, runWorksQuery, runsRoute, writtenStatement } from './runs';
+  reviewedQuery, cropRunsQuery, refileRuns, runGraphemesQuery, runHasQuery, runHeadsQuery, runLongCountQuery, runOccurrencesQuery, runProbeQuery, runRangeQuery, runStatsInQuery, runWorksQuery, runsRoute, writtenStatement } from './runs';
 
 type Json = any;
 const databases: Database[] = [];
@@ -37,7 +37,8 @@ function bucket(objects: Map<string, Uint8Array>) {
 // with んし written across the page, and two corpus glyphs んし (ndl:book), book ids in key order as the first build gave them, whose record lives in a pack.
 let pages = 5000;
 const DOC_PAGE = 'hk:83b29132c6d01a596a847de5ba3b0b0d:3';
-function fixture() {
+// `named`: the corpus glyphs' records name the grapheme they were published under.
+function fixture(named = false) {
   const doc = ++pages, other = ++pages, corpus = ++pages;
   const id = (page: number, slot: number) => cropId(page, slot);
   const crops: { text: string; id: number; label: string; book: number; page: number; kind: number; char: number; x: number }[] = [
@@ -57,7 +58,7 @@ function fixture() {
   const record = (c: typeof at[number]): Json => withEditable(c, { id: c.text, label: c.label, production: c.kind === 1 ? 'printed' : 'handwritten', state: 'pending', revision: 0,
     page_id: pageKey(c), box: { x: c.x, y: c.y, w: 10, h: 10 }, crop_box: { x: c.x, y: c.y, w: 10, h: 10 }, image: `/atlas/media/${c.id}.webp`,
     context_image: `/atlas/media/ctx${c.page}.webp`, context_box: { x: 0, y: 0, w: 100, h: 200 }, page_number: 4,
-    ...(c.kind === 1 ? { source: { document_id: 'ndl:book', corpus: 'codh', page_id: pageKey(c) } }
+    ...(c.kind === 1 ? { ...(named ? { char: c.label, written_character: c.label, grapheme: c.label === 'ん' ? 'U+3093' : 'U+3057' } : {}), source: { document_id: 'ndl:book', corpus: 'codh', page_id: pageKey(c) } }
       : { source: source(c), context: true, source_scale: [1, 1] }) });
   // The export writes whether a reviewer may redraw any crop's box, by the Worker's rule.
   const withEditable = (_c: typeof at[number], r: Json) => ({ ...r, crop_editable: Boolean(redrawLimits(r)) });
@@ -301,6 +302,37 @@ describe('runs on the new layout', () => {
     for (const item of await shown()) expect(item).toMatchObject({ label: 'ん', identity_basis: 'form_cluster' });
   });
 
+  it('names the grapheme a glyph\'s character is filed under now in runs and listings, over its record\'s and its form\'s', async () => {
+    const f = fixture(), crop = f.at[6].id;
+    f.atlas.exec(`INSERT INTO form_glyphs(crop,family,cluster,form,issue,character,written_family,decision)
+      VALUES(${crop},'U+3093',NULL,'ん',NULL,NULL,'U+3093','old')`);
+    const named = async () => [(await (await ask(f.newEnv, '/atlas/runs?text=' + encodeURIComponent('んし'))).json()).items
+      .flatMap((item: Json) => item.crops).find((item: Json) => item.id === publicId(crop)), ...(await listingItems(f.newEnv, [crop]))].map(item => item.grapheme);
+    expect(await named()).toEqual(['U+3093', 'U+3093']);
+    // The load that moves the head files the runs under it again.
+    f.atlas.exec(`UPDATE graphemes SET head=(SELECT id FROM graphemes WHERE text='し') WHERE id=(SELECT char FROM crops WHERE id=${crop})`);
+    f.runsDb.exec(`UPDATE runs SET graphemes='しし' WHERE first=${crop}`);
+    expect(await named()).toEqual(['U+3057', 'U+3057']);
+  });
+
+  it('looks up the graphemes of a page\'s glyphs no row files together, and none where their rows say', async () => {
+    const f = fixture(true), glyphs = [f.at[6].id, f.at[7].id], asked: string[] = [];
+    const prepare = (f.newEnv as any).ATLAS.prepare.bind((f.newEnv as any).ATLAS);
+    (f.newEnv as any).ATLAS.prepare = (sql: string) => { asked.push(sql); return prepare(sql); };
+    const listed = async () => { asked.length = 0; return [(await listingItems(f.newEnv, glyphs)).map(item => item.grapheme), asked.filter(sql => sql === filedQuery()).length]; };
+    // Published as ん and し, each under itself; a later table files both under 𛁅, which their rows say.
+    f.atlas.exec(`UPDATE graphemes SET head=id`);
+    expect(await listed()).toEqual([['U+3093', 'U+3057'], 0]);
+    f.atlas.exec(`UPDATE graphemes SET head=3`);
+    expect(await listed()).toEqual([['U+1B045', 'U+1B045'], 0]);
+    // Decided as forms no table files: the graphemes they were decided in, under their heads, in one read.
+    f.atlas.exec(glyphs.map((crop, i) => `INSERT INTO form_glyphs(crop,family,cluster,form,issue,character,written_family,decision)
+      VALUES(${crop},'U+3093',NULL,'⿰ん${crop}',NULL,NULL,'${['U+3093', 'U+3057'][i]}','old');`).join(''));
+    expect(await listed()).toEqual([['U+1B045', 'U+1B045'], 1]);
+    f.atlas.exec(`UPDATE graphemes SET head=id`);
+    expect(await listed()).toEqual([['U+3093', 'U+3057'], 1]);
+  });
+
   it('does not add review revisions when a round mark is undone', async () => {
     const f = fixture(), crop = f.at[0].id;
     f.atlas.exec(`UPDATE crops SET revision=2 WHERE id=${crop};
@@ -339,10 +371,13 @@ describe('runs on the new layout', () => {
   it('read every table by its key or an index', () => {
     const f = fixture();
     const plan = (db: Database, sql: string, values: unknown[]) => db.query('EXPLAIN QUERY PLAN ' + sql).all(...(values as any[])).map((r: Json) => r.detail as string);
-    // A capped subquery's own rows (`s`, `(subquery-n)`) and a bound list (`j`) are read whole.
-    const scans = (details: string[]) => details.filter(d => /^SCAN /.test(d) && !/^SCAN (j|s|json_each|\(subquery-\d+\))( |$)/.test(d));
+    // A capped subquery's own rows (`a`, `s`, `(subquery-n)`) and a bound list (`j`) are read whole.
+    const scans = (details: string[]) => details.filter(d => /^SCAN /.test(d) && !/^SCAN (a|j|s|json_each|\(subquery-\d+\))( |$)/.test(d));
     const shapes: [Database, string, unknown[]][] = [
       [f.runsDb, runRangeQuery(), [3, 'んし', 'んし\u{10FFFF}', '']], [f.runsDb, runHasQuery(), [2, 'んし']],
+      [f.runsDb, runStatsInQuery(), [2, '["かゝ","かヽ"]']],
+      [f.runsDb, runLongCountQuery(4, 0), ['んしん', 'んし']],
+      [f.runsDb, runLongCountQuery(4, 1), ['しんし', 'んし']],
       [f.runsDb, bookFormsQuery(2), ['ん', 'し', 2, 'んし', 1]], [f.runsDb, bookFormsQuery(3), ['ん', 'し', 'ん', 3, 'んしん', 1]],
       [f.runsDb, runProbeQuery(false), ['んしん']], [f.runsDb, runProbeQuery(true), [1, 'んしん']],
       [f.atlas, runGraphemesQuery(), ['["ん"]']], [f.atlas, booksQuery(), ['[1]']],
@@ -371,6 +406,56 @@ describe('runs on the new layout', () => {
     for (const sql of [runOccurrencesQuery(2, 0, true, true), runCountQuery(2, 0, true), bookFormsQuery(2)])
       expect(plan(f.runsDb, sql, sql === bookFormsQuery(2) ? ['ん', 'し', 2, 'んし', 1] : [1, 2, 'んし', 0, ...(sql.includes('OFFSET') ? [48, 0] : [])]).join('; '))
         .toContain('run_book (size=? AND graphemes=? AND book=?)');
+    // Iteration-mark lookups use primary keys with no temp B-tree sort, and long-run counts bound anchor rows first.
+    const iterPlan = plan(f.runsDb, runStatsInQuery(), [2, '["かゝ","かヽ"]']).join('; ');
+    expect(iterPlan).toContain('SEARCH run_stats USING PRIMARY KEY (size=? AND graphemes=?)');
+    expect(iterPlan).not.toContain('TEMP B-TREE');
+    const longIterPlan = plan(f.runsDb, runLongCountQuery(4, 0), ['んしん', 'んし']).join('; ');
+    expect(longIterPlan).toContain('CO-ROUTINE a');
+    expect(longIterPlan).toContain('SEARCH runs USING PRIMARY KEY (size=? AND graphemes=?)');
+    expect(longIterPlan).toMatch(/INDEX run_first \(first=\?\)/);
+    // `cropRunsQuery` must use `run_second` for pair lookups instead of scanning PRIMARY KEY (size=?).
+    const cropPlan = plan(f.runsDb, cropRunsQuery(), [101]).join('; ');
+    expect(cropPlan).toMatch(/INDEX run_first \(first=\?\)/);
+    expect(cropPlan).toMatch(/INDEX run_second \(second=\?/);
+    expect(cropPlan).not.toContain('PRIMARY KEY (size=?)');
+    expect(cropPlan).not.toMatch(/SCAN runs\b/);
+  });
+
+  it('associates iteration-mark (踊り字) variants bidirectionally in /atlas/runs/related', async () => {
+    const f = fixture();
+    // Seed かか (64), かヽ (3), かゝ (12), 人人 (7), 人〻 (83), 人々 (2), つれ〲 (5), a 4-crop つれづれ run, and あゝゝゝ.
+    f.runsDb.exec(`
+      INSERT INTO run_stats(size,graphemes,n,down) VALUES
+        (2,'かか',64,64),(2,'かヽ',3,3),(2,'かゝ',12,12),
+        (2,'人人',7,7),(2,'人〻',83,83),(2,'人々',2,2),
+        (3,'つれ〲',5,5),(3,'つれづ',4,4),(3,'れづれ',4,4),
+        (3,'あゝゝ',2,2),(3,'ゝゝゝ',2,2);
+      INSERT INTO runs(size,graphemes,hand,shuffle,first,second,third,book) VALUES
+        (3,'つれづ',0,1,9001,9002,9003,1),
+        (2,'づれ',0,2,9003,9004,NULL,1),
+        (3,'れづれ',0,2,9002,9003,9004,1),
+        (3,'あゝゝ',0,3,9101,9102,9103,1),
+        (2,'ゝゝ',0,4,9103,9104,NULL,1),
+        (3,'ゝゝゝ',0,4,9102,9103,9104,1);
+    `);
+    const related = async (q: string) => (await (await ask(f.newEnv, '/atlas/runs/related?text=' + encodeURIComponent(q))).json() as Json).iteration;
+
+    // Spelled-out → iteration marks (most frequent first).
+    expect((await related('かか')).map((r: Json) => [r.text, r.n])).toEqual([['かゝ', 12], ['かヽ', 3]]);
+    // Iteration mark → spelled-out and sibling iteration marks.
+    expect((await related('かヽ')).map((r: Json) => [r.text, r.n])).toEqual([['かか', 64], ['かゝ', 12]]);
+    // Katakana folds to hiragana head first, so カカ associates かゝ and かヽ.
+    f.atlas.exec(`INSERT INTO graphemes(id,text,head) VALUES(10,'か',NULL),(11,'カ',10);`);
+    expect((await related('カカ')).map((r: Json) => [r.text, r.n])).toEqual([['かゝ', 12], ['かヽ', 3]]);
+    // Han iteration marks work both ways across 々 and 〻.
+    expect((await related('人人')).map((r: Json) => [r.text, r.n])).toEqual([['人〻', 83], ['人々', 2]]);
+    expect((await related('人々')).map((r: Json) => [r.text, r.n])).toEqual([['人〻', 83], ['人人', 7]]);
+    // Multi-char くの字点 works both ways across lengths 3 ↔ 4 (つれづれ ↔ つれ〲).
+    expect((await related('つれづれ')).map((r: Json) => [r.text, r.n])).toEqual([['つれ〲', 5]]);
+    expect((await related('つれ〲')).map((r: Json) => [r.text, r.n])).toEqual([['つれづれ', 1]]);
+    // Fully repeated 4-char form (あゝゝゝ) is found even when earlier single-substitution candidates are absent.
+    expect((await related('ああああ')).map((r: Json) => [r.text, r.n])).toEqual([['あゝゝゝ', 1]]);
   });
 });
 
@@ -449,5 +534,69 @@ describe('a grapheme claim files a crop’s runs', () => {
     const head = plan(f.atlas, runHeadsQuery(), ['[1]']);
     expect(head.filter(d => /^SCAN /.test(d) && !/^SCAN j /.test(d))).toEqual([]);
     expect(head.join('; ')).toMatch(/current_claim_crop \(crop=\? AND predicate=\?\)/);
+  });
+
+  it('derives runPage from IIIF page.service or hosted page.photo when crops lack packed context_image', async () => {
+    const { runPage } = await import('./runs');
+    const crops = [
+      { crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true },
+      { crop_box: { x: 100, y: 255, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true },
+    ];
+    // IIIF page.service yields full-page surroundings for `image`/`box` and a tiny direct IIIF region `cut`.
+    const service = 'https://iiif.example.org/iiif/2/p1';
+    const iiifRun = runPage(crops, { width: 2000, height: 3000, service });
+    expect(iiifRun).toEqual({
+      image: `${service}/full/,3000/0/default.jpg`,
+      box: { x: 0, y: 0, w: 2000, h: 3000 },
+      region: { x: 90, y: 190, w: 60, h: 125 },
+      cut: `${service}/90,190,60,125/60,/0/default.jpg`,
+    });
+    // Hosted page.photo (no IIIF service) yields the page photo clipped to the run's region,
+    // even when crops[0] carries a legacy context_box too small to hold the whole run.
+    const photo = `/atlas/media/${'a'.repeat(64)}.webp`;
+    const mixedCrops = [
+      { ...crops[0], context_image: '/atlas/media/small.webp', context_box: { x: 90, y: 190, w: 60, h: 70 } },
+      crops[1],
+    ];
+    const photoRun = runPage(mixedCrops, { width: 2000, height: 3000, photo });
+    expect(photoRun).toEqual({
+      image: photo,
+      box: { x: 0, y: 0, w: 2000, h: 3000 },
+      region: { x: 90, y: 190, w: 60, h: 125 },
+      cut: null,
+    });
+    // Respects proxyable: false.
+    expect(runPage([{ ...crops[0], proxyable: false }, crops[1]], { width: 2000, height: 3000, photo })).toBeNull();
+  });
+
+  it('lays a run out apart rather than load a linked holder page as its card', async () => {
+    const { runPage } = await import('./runs');
+    const linked = { context_image: 'https://blob.open-guji.com/sha256/4a/4acf.png', context_box: { x: 0, y: 0, w: 2000, h: 3000 }, context_basis: 'page_photo' };
+    const crops = [
+      { crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true, ...linked },
+      { crop_box: { x: 100, y: 255, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true, ...linked },
+    ];
+    expect(runPage(crops, { width: 2000, height: 3000 })).toBeNull();
+    expect(runPage(crops)).toBeNull();
+  });
+});
+
+describe('a run typed with the halves of a くの字点', () => {
+  it('reads each half as the whole mark', async () => {
+    const { runCharacters } = await import('./runs');
+    expect(runCharacters('つれ〴〵')).toEqual(['つ', 'れ', '〲']);
+    expect(runCharacters('むら〳〵')).toEqual(['む', 'ら', '〱']);
+  });
+  it('finds the crops filed under the whole mark, and no run of the two halves', async () => {
+    // The fixture's し as a 〲 cut as one crop: its runs read ん〲, as runs.py indexes a 〴〵 pair.
+    const f = fixture();
+    f.atlas.exec(`UPDATE graphemes SET text='〲' WHERE id=2`);
+    f.runsDb.exec(`UPDATE runs SET graphemes=replace(graphemes,'し','〲'); DELETE FROM run_stats;
+      INSERT INTO run_stats SELECT size,graphemes,count(*),count(*) FROM runs GROUP BY size,graphemes`);
+    const found = async (text: string) => (await (await ask(f.newEnv, '/atlas/runs?text=' + encodeURIComponent(text))).json())
+      .items.map((i: Json) => i.crops.map((c: Json) => c.source_id));
+    const whole = await found('ん〲');
+    expect(whole.length).toBe(4);
+    expect(await found('ん〴〵')).toEqual(whole);
   });
 });

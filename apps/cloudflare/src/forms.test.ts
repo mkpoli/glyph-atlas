@@ -33,7 +33,7 @@ export function d1(db: Database) {
       if ((sql.match(/\bUNION\b/gi) ?? []).length > 4) throw new Error('D1_ERROR: too many terms in compound SELECT: SQLITE_ERROR');
       return statement(sql);
     },
-    batch: async (list: ReturnType<typeof statement>[]) => db.transaction(() => list.map(s => /^\s*SELECT/i.test(s.sql)
+    batch: async (list: ReturnType<typeof statement>[]) => db.transaction(() => list.map(s => /^\s*(?:SELECT|WITH)\b/i.test(s.sql)
       ? { results: db.query(s.sql).all(...(s.args as any[])), meta: { changes: 0 } }
       : { results: [], meta: { changes: db.query(s.sql).run(...(s.args as any[])).changes } }))(),
   };

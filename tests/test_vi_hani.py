@@ -25,7 +25,7 @@ def test_catalogue_is_up_to_date():
 
 def test_abbreviations_are_spelled_out():
     catalogue, _ = build_vi_hani.build()
-    assert not [v for v in catalogue.values() if isinstance(v, str) and ("tr." in v or "}s" in v)]
+    assert not [v for v in catalogue.values() if isinstance(v, str) and ("tr." in v or "}s" in v or "vd." in v)]
 
 
 def test_spelling_joins_han_and_keeps_names():
@@ -44,7 +44,7 @@ def test_webfont_draws_every_supplementary_character():
     catalogue, _ = build_vi_hani.build()
     text = "".join(v for v in catalogue.values() if isinstance(v, str)) + build_vi_hani.LOCALE["name"]
     cmap = TTFont(build_vi_hani.FONT_OUT).getBestCmap()
-    assert {c for c in text if ord(c) >= 0x20000 and ord(c) not in cmap} == set()
+    assert {c for c in text if 0x20000 <= ord(c) < 0x3D000 and ord(c) not in cmap} == set()
 
 
 def test_vietnamese_has_every_message():

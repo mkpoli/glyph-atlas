@@ -81,5 +81,19 @@ drawn again were each tried first and set aside.
   https://glyphatlas.org/ja/forms/U+4E8B, read 2026-11-16, grouped into two forms by mkpoli on the
   same day, and a third supplied as a drawing on 2026-11-18. The cluster keys and the third's
   provenance are in `data/vocab/drawn-forms.yaml`.
+- The two cursive forms of 時 (U+F0003, U+F0004): the clusters of forms revision 582865e3b2b68c53 on
+  https://glyphatlas.org/ja/forms/U+6642, read and grouped by mkpoli on 2026-11-24. Cluster keys and
+  provenance are in `data/vocab/drawn-forms.yaml`.
+- The four abbreviated cursive forms of 候 (U+F0005–U+F0008): allograph-clustering run 191a10b35330 on
+  forms revision 582865e3b2b68c53 of https://glyphatlas.org/ja/forms/U+5019, approved by mkpoli on
+  2026-12-11. Provenance is in `data/vocab/drawn-forms.yaml`.
+- The five cursive forms of 御 (U+F0009–U+F000D): the clusters of forms revision 582865e3b2b68c53 on
+  https://glyphatlas.org/ja/forms/U+5FA1, read 2026-11-25 and approved by mkpoli on 2026-12-11. Cluster
+  keys and provenance are in `data/vocab/drawn-forms.yaml`.
+- The two cursive forms of 申 (U+F000E, U+F000F), the three of 被 (U+F0010–U+F0012), the two of 様
+  (U+F0013, U+F0014) and the three of 儀 (U+F0015–U+F0017): the clusters of forms revision
+  582865e3b2b68c53 on https://glyphatlas.org/ja/forms/U+7533, U+88AB, U+69D8 and U+5100, read
+  2026-12-15 and approved by mkpoli on 2026-12-15, 16 and 20. Cluster keys and provenance are in
+  `data/vocab/drawn-forms.yaml`.
 - `docs/decisions/0013-finer-forms.md`, `docs/design/form-model.md` (the `pua` scheme and its
   namespace and version).

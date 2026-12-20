@@ -12,17 +12,21 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
+import unicodedata
 
-from .. import refs, representation
+from .. import custom_parts, refs, representation
 from ..structures import Structure
 from . import ledger
 from .ledger import Claim, LedgerError
 
 METHOD = "form-picker"
-#: The statuses of a form's `written_for` slot that file it on a grapheme's card.
+#: The statuses of a slot whose claim holds.
 FILED = ("asserted", "accepted", "adjudicated")
+#: The state values `built_as` takes when the grapheme is known but the structure cannot be determined.
+STRUCTURE_STATES = frozenset(ledger.PREDICATES["built_as"].get("values", ()))
 
 
 def ensure_structure(conn: sqlite3.Connection, structure: Structure, *, actor: str, at: str) -> str:
@@ -37,6 +41,52 @@ def ensure_structure(conn: sqlite3.Connection, structure: Structure, *, actor: s
         (structure.id, structure.label, structure.scheme, structure.version, structure.policy, actor, at),
     )
     return structure.id
+
+
+def legacy_structure(conn: sqlite3.Connection, label: str, canonical_id: str | None = None,
+                     extra: Iterable[str] = ()) -> Structure | None:
+    """The `custom-ids` row a reader-written label made before the canonical structure took over its
+    identity, when no row of the canonical id stands yet. Looked up by primary key."""
+    from .. import structures
+
+    labels = list(dict.fromkeys(
+        candidate
+        for text in (label, *extra) if text
+        for candidate in (text, custom_parts.normalise_tokens(text))
+    ))
+    legacy_ids = [
+        ident for ident in (
+            structures._identity(text, scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+            for text in labels
+        ) if ident != canonical_id
+    ]
+    query_ids = [canonical_id, *legacy_ids] if canonical_id else legacy_ids
+    if not query_ids:
+        return None
+    placeholders = ",".join("?" for _ in query_ids)
+    rows = {
+        row["id"]: row["label"]
+        for row in conn.execute(f"SELECT id,label FROM structures WHERE id IN ({placeholders})", query_ids).fetchall()
+    }
+    if canonical_id and canonical_id in rows:
+        return None
+    for ident in legacy_ids:
+        if ident in rows:
+            stored = rows[ident]
+            return Structure(id=ident, label=stored, tree=stored, scheme=structures.CUSTOM_SCHEME,
+                             version=structures.CUSTOM_VERSION, policy=structures.CUSTOM_POLICY)
+    return None
+
+
+def _canonical_form(named: representation.Representation) -> representation.Representation:
+    """Canonicalize an IDS form that unambiguously spells an encoded character using only primary
+    component descriptions (preserving distinct regional shapes and IVS forms)."""
+    from .. import structures
+
+    if named.scheme != "ids":
+        return named
+    encoded = structures.encoded_for_ids(named.value)
+    return representation.Representation("unicode", encoded) if encoded else named
 
 
 def ensure_form(conn: sqlite3.Connection, named: representation.Representation, *, key: str, actor: str, at: str,
@@ -81,7 +131,7 @@ def set_form(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping
                    prefix=prefix, at=at, mint=mint)
     else:
         try:
-            named = representation.typed(form)
+            named = _canonical_form(representation.typed(form))
         except ValueError as error:
             raise LedgerError(422, str(error)) from error
         chosen = ensure_form(conn, named, key=key, actor=actor, at=at, prefix=prefix, mint=mint)
@@ -92,6 +142,95 @@ def set_form(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping
     conn.execute("INSERT INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)",
                  (key, actor, signature, ledger.canonical(response), at))
     return response
+
+
+def set_crop_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping[str, Any], crop: str, crop_version: str,
+                       char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None,
+                       label: str | None = None, state: str | None = None,
+                       at: str | None = None, prefix: str = "lc", mint: Callable[[], str] | None = None) -> dict:
+    """Say what structure one crop is built as where no recorded form names its shape, or `state='unresolved'`
+    when the structure itself is unknown, or with none named take back the reader's own claim. The reader's
+    own form on the crop is taken back by the same save, and a form chosen later leaves the structure. The
+    Worker's `setCropStructure` does the same."""
+    signature = ledger.canonical(request)
+    saved = ledger.previous(conn, key, signature)
+    if saved is not None:
+        return saved
+    at = at or ledger.now()
+
+    def own_of(predicate: str) -> list[sqlite3.Row]:
+        return conn.execute(
+            "SELECT a.id,a.object,a.value,r.value AS text FROM assertions a LEFT JOIN forms f ON f.id=a.object LEFT JOIN representations r ON r.id=f.anchor "
+            "WHERE a.subject=? AND a.predicate=? AND a.scope='' AND a.slot='' AND a.asserted_by=? "
+            "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "
+            "ORDER BY a.rowid DESC", (crop, predicate, actor)).fetchall()
+
+    def take_back(target: str, part: str, reason: str) -> None:
+        ledger.act(conn, key=f"{key}/{part}", actor=actor, request={"target": target, "action": "retract"}, target=target, action="retract",
+                   reason=reason, version_of=lambda unit: crop_version if unit == crop else None, prefix=prefix, at=at, mint=mint)
+
+    if state is not None:
+        if state not in STRUCTURE_STATES:
+            raise LedgerError(422, f"{state!r} is not a value of built_as.")
+        if char is not None or structure is not None or label is not None:
+            raise LedgerError(422, "Name a structure or a state, not both.")
+
+    own, forms = next(iter(own_of("built_as")), None), own_of("has_form")
+    clear = char is None and structure is None and label is None and state is None
+    if clear:
+        if own is None:
+            raise LedgerError(409, "You have no structure on this crop to clear.")
+        take_back(own["id"], "retract", "cleared")
+    elif state is not None:
+        ledger.write_claims(conn, key=f"{key}/claim", actor=actor, request=request, subject=crop, predicate="built_as",
+                            claims=[Claim(value=state)], crop_version=crop_version, method=METHOD,
+                            prefix=prefix, at=at, mint=mint)
+        for i, form in enumerate(forms):
+            take_back(form["id"], f"form/{i}", "replaced")
+    else:
+        named, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure, "label": label}, known=True)
+        if derived is not None:
+            ensure_structure(conn, derived, actor=actor, at=at)
+        ledger.write_claims(conn, key=f"{key}/claim", actor=actor, request=request, subject=crop, predicate="built_as",
+                            claims=[Claim(object=named)], objects={named: "structure"}, crop_version=crop_version, method=METHOD,
+                            prefix=prefix, at=at, mint=mint)
+        for i, form in enumerate(forms):
+            take_back(form["id"], f"form/{i}", "replaced")
+    prev = None if own is None else (own["object"] if own["object"] is not None else json.loads(own["value"]) if own["value"] is not None else None)
+    response = {"submission": key, "subject": crop, "replaced": prev,
+                "form": forms[0]["text"] if forms and not clear else None}
+    conn.execute("INSERT INTO ledger_submissions(id,actor,request,response,at) VALUES(?,?,?,?,?)",
+                 (key, actor, signature, ledger.canonical(response), at))
+    return response
+
+
+def built_as(conn: sqlite3.Connection, crop: str, version: str | None) -> dict | None:
+    """The structures or states a crop is said to be built as on this version, each with its label and who
+    says so; each competing one's while people disagree."""
+    found = conn.execute(f"SELECT {','.join(ledger.COLUMNS)} FROM current_claims WHERE subject=? AND predicate='built_as' AND scope='' AND slot=''",
+                         (crop,)).fetchone()
+    row = ledger.current_row(found) if found is not None else None
+    if row is None or row["crop_version"] != version:
+        return None
+    standing = [claim for claim in row["claims"] if (claim["standing"] if row["status"] == "disputed"
+                else any(member["assertion"] in row["supporting"] for member in claim["members"]))]
+    vals = _values(row)
+    ids = list(dict.fromkeys(value["object"] for value in vals if value.get("object")))
+    states = list(dict.fromkeys(value["value"] for value in vals if not value.get("object") and isinstance(value.get("value"), str)))
+    labels = dict(conn.execute("SELECT id,label FROM structures WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(ids),)).fetchall()) if ids else {}
+    entries = [
+        {"structure": one, "label": labels.get(one, ""),
+         "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing
+                                  if any(member.get("object") == one for member in claim["members"])))}
+        for one in ids
+    ] + [
+        {"state": st,
+         "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing
+                                  if any(not member.get("object") and member.get("value") == st for member in claim["members"])))}
+        for st in states
+    ]
+    return {"status": row["status"], "by": list(dict.fromkeys(claim["asserted_by"] for claim in standing)),
+            "values": entries}
 
 
 def head_of(grapheme: str) -> str:
@@ -118,22 +257,56 @@ def written_for(conn: sqlite3.Connection, form: str) -> list[dict]:
     return found
 
 
-def written_forms(conn: sqlite3.Connection, grapheme: str) -> list[dict]:
-    """The described forms a grapheme's card carries from reviewers' claims, by their value.
+def finer_form_crops(conn: sqlite3.Connection, boxes: Mapping[str, str | None],
+                     char_of: Mapping[str, str] | None = None) -> set[str]:
+    """The crop ids in `boxes` that currently carry a distinct finer `ids`/`ivs` form (excluding
+    IDS descriptions that unambiguously spell the crop's own encoded character)."""
+    from .. import structures
+
+    if not boxes:
+        return set()
+    rows = conn.execute(
+        "SELECT c.subject,c.crop_version,r.scheme,r.value FROM current_claims c "
+        "JOIN forms f ON f.id=c.object JOIN representations r ON r.id=f.anchor "
+        "WHERE c.subject IN (SELECT value FROM json_each(?)) AND c.predicate='has_form' AND c.scope='' AND c.slot='' "
+        "AND r.scheme IN ('ids','ivs') AND c.status IN ('asserted','accepted','adjudicated')",
+        (json.dumps(list(boxes)),)).fetchall()
+    out: set[str] = set()
+    for row in rows:
+        subject = row["subject"]
+        box = boxes.get(subject)
+        if box is None or not (row["crop_version"] or "").endswith("@" + box):
+            continue
+        if row["scheme"] == "ids":
+            encoded = structures.encoded_for_ids(row["value"])
+            if encoded and (char_of is None or char_of.get(subject) == encoded):
+                continue
+        out.add(subject)
+    return out
+
+
+def carried_forms(conn: sqlite3.Connection, boxes: Mapping[str, str | None]) -> list[dict]:
+    """The described forms and registered figures these crops are claimed to have, the most used first.
 
     A form a reviewer writes as an IDS, or a registered figure written as a variation sequence (突󠄃),
-    has no character of its own, so no card row holds it; the claim
-    that it is written for the grapheme is how it joins the grapheme's 字体, under its key or a member's. The Worker counts its crops;
-    the review service leaves the count at zero rather than walking every unit."""
-    keys = [grapheme, *refs.graphemes().get(refs.grapheme(grapheme) or grapheme, [])]
+    has no character of its own, so no card row holds it; it is one of the 字体 of the grapheme whose
+    crops carry it. `boxes` gives each crop's box as its evidence version writes it (`evidence.box_text`):
+    a claim made on another box does not hold."""
+    from .. import structures
+
     rows = conn.execute(
-        "SELECT DISTINCT c.subject AS form,r.scheme,r.value FROM current_claims c "
-        "JOIN forms f ON f.id=c.subject JOIN representations r ON r.id=f.anchor "
-        "WHERE c.predicate='written_for' AND c.object IN (SELECT value FROM json_each(?)) AND c.scope='' "
-        "AND r.scheme IN ('ids','ivs') "
-        "AND c.status IN ('asserted','accepted','adjudicated') ORDER BY r.value", (json.dumps(keys),)).fetchall()
-    return [{"char": row["value"], "code_point": None, "form": row["form"], "scheme": row["scheme"],
-             "count": 0, "corpus_count": 0} for row in rows]
+        "SELECT c.subject,c.crop_version,c.object AS form,r.scheme,r.value FROM current_claims c "
+        "JOIN forms f ON f.id=c.object JOIN representations r ON r.id=f.anchor "
+        "WHERE c.subject IN (SELECT value FROM json_each(?)) AND c.predicate='has_form' AND c.scope='' AND c.slot='' "
+        "AND r.scheme IN ('ids','ivs') AND c.status IN ('asserted','accepted','adjudicated')",
+        (json.dumps(list(boxes)),)).fetchall()
+    held = [row for row in rows if (box := boxes[row["subject"]]) is not None
+            and (row["crop_version"] or "").endswith("@" + box)
+            and not (row["scheme"] == "ids" and structures.encoded_for_ids(row["value"]))]
+    counts = Counter(row["form"] for row in held)
+    found = {row["form"]: {"char": row["value"], "code_point": None, "form": row["form"], "scheme": row["scheme"],
+                           "count": counts[row["form"]], "corpus_count": 0} for row in held}
+    return sorted(found.values(), key=lambda form: (-form["count"], form["char"]))
 
 
 def set_written_for(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping[str, Any], form: str, grapheme: str,
@@ -205,7 +378,7 @@ def claimed_structures(conn: sqlite3.Connection, names: Iterable[str]) -> dict[s
     found: dict[str, list[dict]] = {}
     for name in names:
         try:
-            form = representation.anchored_form(representation.typed(name))
+            form = representation.anchored_form(_canonical_form(representation.typed(name)))
         except ValueError:
             continue
         filed = sorted(structures_of(conn, form), key=lambda value: (-len(value["by"]), value["structure"]))
@@ -226,6 +399,17 @@ def _named_structure(conn: sqlite3.Connection, named: Mapping[str, Any], *, know
         if known and conn.execute("SELECT 1 FROM structures WHERE id=?", (named["structure"],)).fetchone() is None:
             raise LedgerError(422, "No claim has named this structure.")
         return named["structure"], None
+    if named.get("label") is not None:
+        try:
+            derived = structures.custom(named["label"])
+        except ValueError as error:
+            raise LedgerError(422, str(error)) from error
+        cleaned = structures.SELECTORS.sub("", unicodedata.normalize("NFC", named["label"].strip()))
+        raw_label = representation.typed(cleaned).value
+        legacy = legacy_structure(conn, derived.label, derived.id if derived.scheme == structures.SCHEME else None, (raw_label,))
+        if legacy is not None:
+            return legacy.id, legacy
+        return derived.id, derived
     char = named.get("char")
     if not char or representation.written(char) != [char]:
         raise LedgerError(422, "Name one character or description.")
@@ -243,7 +427,8 @@ def _named_structure(conn: sqlite3.Connection, named: Mapping[str, Any], *, know
 
 
 def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping[str, Any], form: str,
-                  char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None, remove: bool = False,
+                  char: str | None = None, of: str | None = None, head: bool = False, structure: str | None = None,
+                  label: str | None = None, remove: bool = False,
                   replace: bool = False,
                   at: str | None = None, prefix: str = "lc", mint: Callable[[], str] | None = None) -> dict:
     """File a form under the structure of a character or a description, or take back the reader's own claim.
@@ -252,7 +437,7 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
     here. The structure is named by `char`, or by `structure`, the id of one a claim has named before.
     With `replace` the reader's claims of the form's other structures are taken back in the same save,
     so the form moves. The response lists in `replaced` the structures of the claims taken back. The
-    Worker's `setStructure` does the same, reading a structure where this derives it.
+    Worker's `setStructure` does the same, deriving a written description where its shard has none.
     """
     signature = ledger.canonical(request)
     saved = ledger.previous(conn, key, signature)
@@ -262,14 +447,14 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
     named = None
     if not form.startswith("fm:"):
         try:
-            named = representation.typed(form)
+            named = _canonical_form(representation.typed(form))
         except ValueError as error:
             raise LedgerError(422, str(error)) from error
         form = representation.anchored_form(named)
     exists = conn.execute("SELECT 1 FROM forms WHERE id=?", (form,)).fetchone() is not None
     if not exists and named is None:
         raise LedgerError(404, "No such form.")
-    structure, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure}, known=not remove)
+    structure, derived = _named_structure(conn, {"char": char, "of": of, "head": head, "structure": structure, "label": label}, known=not remove)
     mine = conn.execute(
         "SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure' AND a.scope='' AND a.asserted_by=? "
         "AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') "

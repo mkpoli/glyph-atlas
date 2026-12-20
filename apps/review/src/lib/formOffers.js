@@ -1,4 +1,5 @@
-import { isSeal, sealsLast } from './cardTiers.js'
+import { shortTian, longTian } from './tian.js'
+import { isSeal } from './cardTiers.js'
 
 // Which registered figures and regional shapes a crop's form bar offers beside the character itself.
 // Atlas Sans and Atlas Serif draw the ideographs of U+3400–4DB5 and U+4E00–9FEF from Noto Sans and
@@ -26,16 +27,30 @@ export const formsOf = group => group.blocks.flatMap(block => block.forms)
  *  another form on the bar stands for them: the bare character, a figure a shape describes, or a
  *  character a shape is. `alike.chars` are the characters drawn as the bare character. */
 export function sortForms(char, figures, shapes) {
+  // Plain 天 has the short first stroke even in a font whose default is long.
+  if (char === shortTian) {
+    const registered = figures.find(figure => figure.char === longTian)
+    figures = [{ char: longTian, mj: null, ...registered, default: false }, ...figures.filter(figure => figure.char !== longTian)]
+  }
   const drawn = notoDraws(char)
   const offered = drawn ? figures.filter(figure => !figure.default) : figures
-  const described = new Set(offered.map(figure => figure.ids).filter(Boolean))
+  const described = new Set()
+  for (const figure of offered) {
+    if (figure.ids) {
+      described.add(figure.ids)
+      const plain = figure.ids.replace(/[\u{E0100}-\u{E01EF}]/gu, '')
+      if (plain !== figure.ids) described.add(plain)
+    }
+    if (figure.alias) described.add(figure.alias)
+  }
   const drawnAlike = shape => drawn && shape.regions.includes('J')
   const same = shape => drawnAlike(shape) || described.has(shape.text) || Boolean(shape.chars?.length)
   return {
     figures: offered,
     shapes: shapes.filter(shape => !same(shape)),
     alike: { figures: drawn ? figures.filter(figure => figure.default) : [], shapes: shapes.filter(same),
-      chars: shapes.filter(drawnAlike).flatMap(shape => shape.chars ?? []) },
+      chars: shapes.filter(drawnAlike).flatMap(shape => shape.chars ?? []),
+      described: [...described] },
   }
 }
 
@@ -79,6 +94,5 @@ export function groupForms(list, { structureOf = new Map(), related = new Set(),
   return found
 }
 
-/** The forms of a grouped bar in the order the number keys 1–0 reach them: as they stand, the small seal
- *  characters after every other, so none takes the key of another form. */
-export const keyOrder = groups => sealsLast(groups.flatMap(formsOf))
+/** The forms of a grouped bar as they stand, which is the order the number keys 1–0 reach them in. */
+export const chipsOf = groups => groups.flatMap(formsOf)

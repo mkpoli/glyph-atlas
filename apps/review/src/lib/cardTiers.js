@@ -1,3 +1,4 @@
+import { shortTian, longTian } from './tian.js'
 import { compatibility } from '../../../cloudflare/src/representation.ts'
 
 // A compatibility ideograph is no 字体 of its own: its figure is named by a variation sequence
@@ -6,6 +7,10 @@ const form = v => !compatibility(v?.char ?? '') || (v.count ?? 0) + (v.corpus_co
 
 /** Whether a character is a small seal character (Unicode's Seal block). */
 export const isSeal = char => /^[\u{3D000}-\u{3FC3F}]$/u.test(char ?? '')
+/** Whether a character is in CJK Unified Ideographs Extension J (Unicode 17.0). */
+export const isExtJ = char => /^[\u{323B0}-\u{3347F}]$/u.test(char ?? '')
+/** Whether a character is a Han ideograph, including Extension J on runtimes with older Unicode data. */
+export const isHan = char => /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(char ?? '')
 /** Forms with the small seal characters after every other, each part in its own order. */
 export const sealsLast = forms => [...forms.filter(v => !isSeal(v?.char)), ...forms.filter(v => isSeal(v?.char))]
 
@@ -44,15 +49,19 @@ export function cardTiers(card) {
     .filter(v => !own.has(v.code_point) && form(v)).sort((a, b) => writers.has(b.code_point) - writers.has(a.code_point))
   const related = variants.related.filter(v => !v.written && !writers.has(v.code_point) && !own.has(v.code_point) && form(v))
   // A shape Unicode lacks has no character page, so it joins the 字体 as its own sequence.
-  const described = variants.forms ?? []
-  return { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, described }
+  // Keep a filed figure's link and count. A selectable spelling alone has neither.
+  const filed = variants.forms ?? []
+  const figures = members.some(member => member.char === shortTian)
+    ? [filed.find(row => row.char === longTian) ?? { char: longTian }] : []
+  const described = figures.length ? filed.filter(row => row.char !== longTian) : filed
+  return { members, seals, variants, grapheme, writers, sharedWriters, writes, selfGrapheme, shared, written, related, figures, described }
 }
 
 /** The forms a card's 構形 row reads, the small seal characters last: the grapheme's, and those still
  *  among the related, where the reference data a card was read from does not hold them as members. Each
  *  is in one of the two. */
-export const structureForms = ({ members, written, described, seals, related }) =>
-  [...members, ...written, ...described, ...seals, ...related.filter(v => isSeal(v.char) && !inferred(v))]
+export const structureForms = ({ members, written, figures = [], described, seals, related }) =>
+  [...members, ...written, ...figures, ...described, ...seals, ...related.filter(v => isSeal(v.char) && !inferred(v))]
 
 /** How many crops a card's gallery can list, withheld ones among them, as it is widened: the grapheme's,
  *  the character's, or the character's and its variants'. Null where the card counts none. */
@@ -68,9 +77,17 @@ export function galleryCount(card, expand) {
  *  are inferred, so they stay behind the search box. */
 export function cardTargets(card) {
   if (!card?.char) return []
-  const { members, seals, grapheme, writes, selfGrapheme, written, described } = cardTiers(card)
+  const { members, seals, grapheme, writes, selfGrapheme, written, figures, described } = cardTiers(card)
+  // Prefer individual form counts over grapheme aggregate totals when a grapheme head is also a member.
+  const individual = new Map()
+  for (const v of [...members, ...figures, ...written, ...described, ...seals]) {
+    if (v?.char && !individual.has(v.char)) individual.set(v.char, v)
+  }
   const seen = new Set()
-  return [...(selfGrapheme ? [grapheme] : []), ...writes, ...members, ...written, ...described, ...seals]
+  return [...(selfGrapheme ? [grapheme] : []), ...writes, ...members, ...figures, ...written, ...described, ...seals]
     .filter(v => v?.char && !compatibility(v.char) && !seen.has(v.char) && seen.add(v.char))
-    .map(v => ({ char: v.char, code_point: v.code_point, script: v.script }))
+    .map(v => {
+      const own = individual.get(v.char) ?? v
+      return { char: v.char, code_point: v.code_point, script: v.script, count: own.count ?? 0, corpus_count: own.corpus_count ?? 0 }
+    })
 }

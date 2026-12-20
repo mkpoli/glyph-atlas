@@ -8,15 +8,18 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { ownedActors, ownedKeys } from '../auth';
 import { Problem } from '../busy';
 import { body, canonical, literal, text } from '../input';
-import { formOfCrop, setForm, type ClaimTools } from './claims';
+import { cropNow, formOfCrop, setForm, setGrapheme, type ClaimTools } from './claims';
 import { foundCrop } from '../cropRecords';
 import { STALE_CODE } from '../atlas3Crops';
 import { catalogueKey, catalogueStamps } from '../atlas3Stamps';
 import { reviewsPage } from './reviews';
-import { reject } from './admin';
+import { CROP_QUERIES, reject, SUBMISSION_QUERIES } from './admin';
+import { actOnClaim, type LedgerTools } from '../ledger';
+import { rankingQuery } from './ranking';
 import { followCorpus } from './forms';
 import { readReviewEvidence } from '../reviewEvidence';
-import { cropChanges, reviewCrops, reviewCropsQuery, reviewRoute, revert, roundMembers, roundMembersQuery, type Submission } from './review';
+import { corpusBookKey, corpusMapKey, corpusPageShard } from '../corpusPages';
+import { cropChanges, redrawnBox, reviewCrops, reviewCropsQuery, reviewRoute, revert, roundMembers, roundMembersQuery, type Submission } from './review';
 
 const H = 'a'.repeat(64), G = 'b'.repeat(64);
 const databases: Database[] = [];
@@ -29,8 +32,8 @@ function planned(db: Database) {
       const statement = db.prepare('EXPLAIN QUERY PLAN ' + sql);
       const plan = (statement.all(...Array(statement.paramsCount).fill(null)) as { detail: string }[]).map(r => r.detail);
       statement.finalize();
-      // A scan of a table, not of the request's JSON list or the subquery over it (`m`).
-      scans.set(sql, plan.filter(d => /^SCAN /.test(d) && !d.includes('VIRTUAL TABLE') && d !== 'SCAN m' && d !== 'SCAN CONSTANT ROW'));
+      // A scan of a table, not of the request's JSON list, the subquery over it (`m`) or the resolver's own rows.
+      scans.set(sql, plan.filter(d => /^SCAN /.test(d) && !d.includes('VIRTUAL TABLE') && !/^SCAN (m|k|s|claims|CONSTANT ROW|\(subquery-\d+\))$/.test(d)));
     }
     return atlas.prepare(sql);
   } };
@@ -46,6 +49,14 @@ function schema(db: Database) {
   if (!columns.includes('shown')) db.exec('ALTER TABLE events ADD COLUMN shown INTEGER; ALTER TABLE events ADD COLUMN named INTEGER;');
   if (!db.query("SELECT 1 FROM sqlite_master WHERE name='corpus_rows'").get())
     db.exec('CREATE TABLE corpus_rows(crop INTEGER PRIMARY KEY, seq INTEGER NOT NULL UNIQUE)');
+}
+
+// The accounts database a crop's changes name their people from.
+function accounts() {
+  const db = new Database(':memory:'); databases.push(db);
+  const dir = new URL('../../migrations-accounts/', import.meta.url);
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) db.exec(readFileSync(new URL(file, dir), 'utf8'));
+  return d1(db);
 }
 
 // One page: local crops 0–5 (は, ハ, は, は, あ, あ), corpus glyphs 6–8 (は), all pending and dealt.
@@ -81,7 +92,7 @@ function setup() {
     const part = options?.range ? bytes.subarray(options.range.offset, options.range.offset + options.range.length) : bytes;
     return { body: new Response(part).body!, arrayBuffer: async () => new Uint8Array(part).buffer };
   } };
-  const env = { ATLAS: planned(db), MEDIA, CORRECTIONS: { limit: async () => ({ success: true }) } } as unknown as Env;
+  const env = { ATLAS: planned(db), ACCOUNTS: accounts(), MEDIA, CORRECTIONS: { limit: async () => ({ success: true }) }, CLAIMS: { limit: async () => ({ success: true }) } } as unknown as Env;
   return { db, env, ids, page, objects };
 }
 const ORIGIN = 'https://glyphatlas.org';
@@ -362,7 +373,7 @@ describe('revisions as the offline store counts them', () => {
       INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,published) VALUES(${ids[0]},2,0,0,0,0,1,8,5,1)`);
     const actor = (key: string) => (db.query('SELECT id FROM actors WHERE key=?').get(key) as any).id;
     const own = db.query('SELECT id,key,actor,at,undone FROM submissions WHERE key=?').get(`u1:${uuid(737)}`) as Submission;
-    const rejected = await revert(env, own, actor('u1'), { by: 'admin', reason: 'vandalism' });
+    const rejected = await revert(env, own, actor('u1'), 'admin', { reason: 'vandalism' });
     expect(rejected.results).toHaveLength(1);
     expect(rejected.results[0].refused).toBeUndefined();
     // The review's state goes; the character the publication set stays.
@@ -387,7 +398,7 @@ describe('revisions as the offline store counts them', () => {
     // An admin undoes the rest, and the submission is undone.
     const actor = (key: string) => (db.query('SELECT id FROM actors WHERE key=?').get(key) as any).id;
     const own = db.query('SELECT id,key,actor,at,undone FROM submissions WHERE key=?').get(`u1:${uuid(739)}`) as Submission;
-    const rejected = await revert(env, own, actor('u1'), { by: 'admin', reason: 'vandalism' });
+    const rejected = await revert(env, own, actor('u1'), 'admin', { reason: 'vandalism' });
     expect(rejected.results.map(r => r.target_id)).toEqual([publicId(ids[0])]);
     expect(db.query('SELECT undone FROM submissions WHERE key=?').get(`u1:${uuid(739)}`)).toEqual({ undone: 1 });
     expect(db.query('SELECT reviews,rounds FROM actor_stats').get()).toEqual({ reviews: 0, rounds: 0 });
@@ -707,7 +718,7 @@ describe('an undo', () => {
     const actor = (key: string) => (db.query('SELECT id FROM actors WHERE key=?').get(key) as any).id;
     const own = db.query('SELECT id,key,actor,at,undone FROM submissions WHERE key=?').get(`u1:${uuid(1)}`) as Submission;
     // The reviewer's own later review, undone, and the undos themselves do not.
-    const rejected = await revert(env, own, actor('u1'), { by: 'admin', reason: 'r', reviewer: [actor('u1')] });
+    const rejected = await revert(env, own, actor('u1'), 'admin', { reason: 'r', reviewer: [actor('u1')] });
     expect(rejected.results).toHaveLength(1);
     expect(db.query('SELECT by,reason FROM rejections').all()).toEqual([{ by: 'admin', reason: 'r' }]);
     expect(crop(db, ids[0])).toMatchObject({ char: 1, state: 0, revision: 4 });
@@ -717,7 +728,7 @@ describe('an undo', () => {
     expect((await review(4, 5, { verdict: 'match' }, 'u2')).status).toBe(200);
     expect((await send(env, `/atlas/corrections/${uuid(4)}/undo`, {}, 'u2')).status).toBe(200);
     const third = db.query('SELECT id,key,actor,at,undone FROM submissions WHERE key=?').get(`u1:${uuid(3)}`) as Submission;
-    await expect(revert(env, third, actor('u2'), { by: 'admin', reason: 'r', reviewer: [actor('u1')] })).rejects.toThrow('later review');
+    await expect(revert(env, third, actor('u2'), 'admin', { reason: 'r', reviewer: [actor('u1')] })).rejects.toThrow('later review');
   });
 });
 
@@ -978,11 +989,28 @@ describe('a crop\'s style', () => {
   const styles = (db: Database) => Object.fromEntries((db.query(`SELECT s.key,sum(t.n) AS n FROM tally t JOIN codes s ON s.field='style' AND s.code=t.style
     GROUP BY s.key HAVING sum(t.n)<>0`).all() as any[]).map(r => [r.key, r.n]));
 
+  it('saves and clears insect damage independently, rejecting stale edits and altered retries', async () => {
+    const { db, env, ids } = styledSetup();
+    const path = `/atlas/characters/${publicId(ids[0])}/insect-damage`;
+    const before = crop(db, ids[0]);
+    const first = { id: uuid(951), damage_revision: 0, marked: true };
+    expect((await send(env, path, { ...first, marked: 'false' })).status).toBe(422);
+    expect(await send(env, path, first)).toMatchObject({ status: 200, body: { damage_revision: 1, insect_damage: true, revision: 0 } });
+    expect((await send(env, path, { ...first, marked: false })).status).toBe(409);
+    expect((await send(env, path, { ...first, id: uuid(952) })).status).toBe(409);
+    const cleared = await send(env, path, { id: uuid(953), damage_revision: 1, marked: false });
+    expect(cleared).toMatchObject({ status: 200, body: { damage_revision: 2, insect_damage: false, revision: 0 } });
+    expect(await send(env, path, first)).toMatchObject({ status: 200, body: { damage_revision: 2, insect_damage: false } });
+    expect(crop(db, ids[0])).toEqual(before);
+    expect(db.query('SELECT count(*) AS n FROM events WHERE crop=?').get(ids[0])).toEqual({ n: 0 });
+    expect(db.query('SELECT marked FROM crop_damage ORDER BY id').all()).toEqual([{ marked: 1 }, { marked: 0 }]);
+  });
+
   it('lists the crop under the style a reviewer gave it, and its record says so', async () => {
     const { db, env, ids } = styledSetup();
     const saved = await send(env, `/atlas/characters/${publicId(ids[0])}/style`, { id: uuid(901), revision: 0, style: 'regular' });
     expect(saved.status).toBe(200);
-    expect(saved.body).toMatchObject({ id: publicId(ids[0]), style: 'regular', style_basis: 'unit', style_editable: true, revision: 1 });
+    expect(saved.body).toMatchObject({ id: publicId(ids[0]), style: 'regular', style_basis: 'unit', style_inherited: 'cursive', style_editable: true, revision: 1 });
     expect(styleOf(db, ids[0])).toEqual({ revision: 1, style: 'regular', overlay: (db.query(`SELECT code FROM codes WHERE field='style' AND key='regular'`).get() as any).code, base: 'cursive' });
     expect(styles(db)).toEqual({ cursive: -1, regular: 1 });
     expect(db.query('SELECT kind,style IS NOT NULL AS own,label,state FROM events WHERE crop=?').get(ids[0])).toEqual({ kind: 9, own: 1, label: 1, state: 0 });
@@ -995,7 +1023,7 @@ describe('a crop\'s style', () => {
     await send(env, `/atlas/characters/${publicId(ids[6])}/style`, { id: uuid(902), revision: 0, style: 'running' });
     await send(env, `/atlas/characters/${publicId(ids[6])}/style`, { id: uuid(903), revision: 1, style: 'seal' });
     const back = await send(env, `/atlas/characters/${publicId(ids[6])}/style`, { id: uuid(904), revision: 2, style: 'unassessed' });
-    expect(back.body).toMatchObject({ style: 'cursive', style_basis: 'none', revision: 3 });
+    expect(back.body).toMatchObject({ style: 'cursive', style_basis: 'none', style_inherited: 'cursive', revision: 3 });
     expect(styleOf(db, ids[6])).toMatchObject({ revision: 3, style: 'cursive', base: 'cursive' });
     expect(styles(db)).toEqual({});
     const again = await send(env, `/atlas/characters/${publicId(ids[6])}/style`, { id: uuid(904), revision: 2, style: 'unassessed' });
@@ -1048,6 +1076,48 @@ describe('a crop\'s style', () => {
     await send(env, `/atlas/characters/${publicId(ids[5])}/style`, { id: uuid(918), revision: 2, style: 'running' });
     const back = await send(env, `/atlas/characters/${publicId(ids[5])}/style`, { id: uuid(919), revision: 3, style: 'unassessed' });
     expect(back.body).toMatchObject({ style: 'seal', style_basis: 'none' });
+  });
+
+  it('is given to a batch of crops, each one revision on, reporting those changed or gone', async () => {
+    const { db, env, ids } = styledSetup();
+    await send(env, `/atlas/characters/${publicId(ids[2])}/style`, { id: uuid(930), revision: 0, style: 'seal' });
+    const sent = { id: uuid(931), style: 'regular', crops: [{ id: publicId(ids[0]), revision: 0 }, { id: publicId(ids[1]), revision: 0 },
+      { id: publicId(ids[2]), revision: 0 }, { id: 'zzzzzzzz', revision: 0 }] };
+    const saved = await send(env, '/atlas/styles', sent);
+    expect(saved.status).toBe(200);
+    expect(saved.body.crops).toEqual([
+      { id: publicId(ids[0]), revision: 1, style: 'regular', style_basis: 'unit', style_editable: true, style_inherited: 'cursive', was: null },
+      { id: publicId(ids[1]), revision: 1, style: 'regular', style_basis: 'unit', style_editable: true, style_inherited: 'cursive', was: null }]);
+    expect(saved.body.refused).toEqual([{ id: publicId(ids[2]), reason: 'changed' }, { id: 'zzzzzzzz', reason: 'missing' }]);
+    expect([styleOf(db, ids[0]), styleOf(db, ids[2])].map(r => r.style)).toEqual(['regular', 'seal']);
+    expect(styles(db)).toEqual({ cursive: -3, regular: 2, seal: 1 });
+    // A retry answers the same, writing nothing more.
+    const events = () => (db.query('SELECT count(*) AS n FROM events').get() as any).n, before = events();
+    expect((await send(env, '/atlas/styles', sent)).body.crops.map((c: any) => [c.id, c.revision])).toEqual([[publicId(ids[0]), 1], [publicId(ids[1]), 1]]);
+    expect(events()).toBe(before);
+    // Each crop is its own style submission, as one saved on its own.
+    expect(db.query(`SELECT count(*) AS n FROM submissions WHERE key LIKE ?`).get(`u1:${uuid(931)}:%`)).toEqual({ n: 2 });
+    // Taken back at the revisions the batch left, each crop takes its publication's style again.
+    const back = await send(env, '/atlas/styles', { id: uuid(932), style: 'unassessed', crops: saved.body.crops.map((c: any) => ({ id: c.id, revision: c.revision })) });
+    expect(back.body.crops.map((c: any) => [c.style, c.style_basis, c.revision])).toEqual([['cursive', 'none', 2], ['cursive', 'none', 2]]);
+    expect(styles(db)).toEqual({ cursive: -1, seal: 1 });    // A crop named with no revision is given the style as it stands, and says the style it had of its own.
+    const loose = await send(env, '/atlas/styles', { id: uuid(937), style: 'running', crops: [{ id: publicId(ids[2]) }] });
+    expect(loose.body.crops.map((c: any) => [c.style, c.revision, c.was])).toEqual([['running', 2, 'seal']]);
+    // A retry after someone else changed the crop answers the revision the batch left, so an undo from it is refused.
+    await send(env, `/atlas/characters/${publicId(ids[2])}/style`, { id: uuid(938), revision: 2, style: 'regular' }, 'u2');
+    const again = await send(env, '/atlas/styles', { id: uuid(937), style: 'running', crops: [{ id: publicId(ids[2]) }] });
+    expect(again.body.crops.map((c: any) => [c.revision, c.was])).toEqual([[2, 'seal']]);
+    expect((await send(env, '/atlas/styles', { id: uuid(939), style: 'seal', crops: [{ id: publicId(ids[2]), revision: 2 }] })).body.refused)
+      .toEqual([{ id: publicId(ids[2]), reason: 'changed' }]);
+  });
+
+  it('refuses a batch of no crops, too many, a crop twice, or a style not numbered', async () => {
+    const { env, ids } = styledSetup();
+    const one = { id: publicId(ids[0]), revision: 0 };
+    expect((await send(env, '/atlas/styles', { id: uuid(933), style: 'regular', crops: [] })).status).toBe(422);
+    expect((await send(env, '/atlas/styles', { id: uuid(934), style: 'regular', crops: Array(49).fill(one) })).status).toBe(422);
+    expect((await send(env, '/atlas/styles', { id: uuid(935), style: 'regular', crops: [one, one] })).status).toBe(422);
+    expect((await send(env, '/atlas/styles', { id: uuid(936), style: 'clerical', crops: [one] })).status).toBe(422);
   });
 
   it('is no submission its reviewer can undo, and leaves an earlier review undoable', async () => {
@@ -1161,5 +1231,505 @@ describe('the statements', () => {
     db.exec(`INSERT INTO actors(id,key,user,via) VALUES(1,'u1','u1','account'),(2,'reviewer-0000000a','u1','legacy'),(3,'u2','u2','account')`);
     expect(db.query(`SELECT key FROM ${ownedKeys('u1')} ORDER BY 1`).all()).toEqual([{ key: 'reviewer-0000000a' }, { key: 'u1' }]);
     expect(db.query(`SELECT id FROM ${ownedActors('u1')} ORDER BY 1`).all()).toEqual([{ id: 1 }, { id: 2 }]);
+  });
+});
+
+describe('a form claimed with its character', () => {
+  const IVS = '\u{E0100}';
+  const tools: ClaimTools = { fail: (status, message, extra): never => { throw new Problem(status, message, extra); }, body, text, canonical, literal, integer: () => 0 };
+  function formed() {
+    const { db, env, ids, page, objects } = setup();
+    db.exec("INSERT INTO graphemes(id,text,head) VALUES(10,'図',10),(11,'圖',10)");
+    db.exec(`UPDATE crops SET char=10 WHERE id=${ids[0]}; UPDATE crops SET char=NULL,family=10 WHERE id=${ids[6]}`);
+    const version = (slot: number, box = `${10 * slot},0,10,10`) => slot >= 6 ? `${publicId(ids[slot])}@${G}@1,1,5,5` : `${publicId(ids[slot])}@${H}@${box}`;
+    const save = (n: number, slot: number, more: object = {}, user = 'u1') => send(env, `/layers/units/${publicId(ids[slot])}`, { id: uuid(n), revision: 0,
+      ...(slot >= 6 ? { source_revision: G } : { image_sha256: H }), verdict: 'wrong', issue: 'character', character: '圖', form: '⿴囗啚', crop_version: version(slot), ...more }, user);
+    const pick = (n: number, slot: number, form: string | null, user = 'u1', seen = version(slot)) => setForm(env, { id: uuid(n), crop_version: seen, form }, publicId(ids[slot]), user, tools);
+    const live = (slot: number) => db.query(`SELECT r.value AS form,a.asserted_by AS by,a.cut FROM assertions a JOIN forms f ON f.id=a.object JOIN representations r ON r.id=f.anchor WHERE a.crop=${ids[slot]}
+      AND a.predicate='has_form' AND NOT EXISTS(SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') ORDER BY a.asserted_by,a.rowid`).all();
+    const rows = () => ['submissions', 'events', 'reviews', 'assertions', 'assertion_actions', 'assertion_evidence', 'current_claims', 'ledger_submissions', 'forms', 'representations', 'carried_forms', 'tally']
+      .map(table => [table, (db.query(`SELECT count(*) AS n FROM ${table}`).get() as any).n]);
+    const shown = async (slot: number) => (await formOfCrop(env, ids[slot]))?.values.map((v: any) => v.text) ?? null;
+    return { db, env, ids, page, objects, version, save, pick, live, rows, shown };
+  }
+
+  it('rests on the box it was claimed on, which a drawing leaves and its undo or the same drawing returns to', async () => {
+    const { env, ids, pick, shown, version } = formed();
+    const path = `/atlas/characters/${publicId(ids[0])}`, box = (x: number) => ({ x, y: 0, w: 12, h: 10 }), text = (x: number) => `${x},0,12,10`;
+    const draw = async (n: number, revision: number, drawn: object) => {
+      const saved = await send(env, path, { ...local(ids[0], { revision }), id: uuid(n), verdict: 'match', box: drawn });
+      expect([saved.status, saved.body.detail]).toEqual([200, undefined]);
+    };
+    await pick(1, 0, '⿴囗啚');
+    expect(await shown(0)).toEqual(['⿴囗啚']);
+    await draw(2, 0, box(1));
+    expect(await shown(0)).toBeNull();
+    await pick(3, 0, '⿴囗㐭', 'u2', version(0, text(1)));
+    await draw(4, 1, box(2));
+    expect(await shown(0)).toBeNull();
+    await pick(5, 0, '⿴囗古', 'u3', version(0, text(2)));
+    expect(await shown(0)).toEqual(['固']);
+    // Each drawing undone, what was claimed on the box before holds again, and drawn again what was on that.
+    await send(env, `/atlas/corrections/${uuid(4)}/undo`, {});
+    expect(await shown(0)).toEqual(['⿴囗㐭']);
+    await draw(6, 3, box(2));
+    expect(await shown(0)).toEqual(['固']);
+    // Drawn back to the published box, what was claimed on that.
+    await draw(7, 4, { x: 0, y: 0, w: 10, h: 10 });
+    expect(await shown(0)).toEqual(['⿴囗啚']);
+    await send(env, `/atlas/corrections/${uuid(7)}/undo`, {});
+    expect(await shown(0)).toEqual(['固']);
+  });
+
+  it('claimed by the save that draws a box over one claims rest on, is the one on its box', async () => {
+    const { env, ids, save, pick, shown, version } = formed();
+    const path = `/atlas/characters/${publicId(ids[0])}`;
+    await send(env, path, { ...local(ids[0]), id: uuid(1), verdict: 'match', box: { x: 1, y: 0, w: 12, h: 10 } });
+    await pick(2, 0, '⿴囗㐭', 'u2', version(0, '1,0,12,10'));
+    expect((await save(3, 0, { revision: 1, crop_version: version(0, '1,0,12,10'), box: { x: 2, y: 0, w: 12, h: 10 } })).status).toBe(200);
+    expect(await shown(0)).toEqual(['⿴囗啚']);
+    await send(env, `/atlas/corrections/${uuid(3)}/undo`, {});
+    expect(await shown(0)).toEqual(['⿴囗㐭']);
+  });
+
+  it('claimed on the box before while another is drawn over it, is not on the one drawn', async () => {
+    const { env, ids, pick, shown, version } = formed();
+    const path = `/atlas/characters/${publicId(ids[0])}`, box = (x: number) => ({ x, y: 0, w: 12, h: 10 });
+    await send(env, path, { ...local(ids[0]), id: uuid(1), verdict: 'match', box: box(1) });
+    // The claim lands once the redraw has read everything it reads, before its batch.
+    let claimed = false;
+    const racing = { ...env, ATLAS: { ...env.ATLAS, batch: async (list: D1PreparedStatement[]) => {
+      if (!claimed && list.some((one: any) => one.sql.includes('INTO events'))) { claimed = true; await pick(2, 0, '⿴囗㐭', 'u2', version(0, '1,0,12,10')); expect(await shown(0)).toEqual(['⿴囗㐭']); }
+      return env.ATLAS.batch(list);
+    } } } as Env;
+    expect((await send(racing, path, { ...local(ids[0], { revision: 1 }), id: uuid(3), verdict: 'match', box: box(2) })).status).toBe(200);
+    expect([claimed, await shown(0)]).toEqual([true, null]);
+    await send(env, `/atlas/corrections/${uuid(3)}/undo`, {});
+    expect(await shown(0)).toEqual(['⿴囗㐭']);
+  });
+
+  it('a grapheme claim files its crop’s runs again as its box is left and returned to', async () => {
+    const { db, env, ids, version } = formed();
+    const runs = new Database(':memory:'); databases.push(runs);
+    const folder = new URL('../../migrations-atlas-runs/', import.meta.url);
+    for (const file of readdirSync(folder).filter(f => f.endsWith('.sql')).sort()) runs.exec(readFileSync(new URL(file, folder), 'utf8'));
+    Object.assign(env, { ATLAS_RUNS: d1(runs) });
+    db.exec("INSERT INTO graphemes(id,text,head) VALUES(20,'国',20)");
+    runs.exec(`INSERT INTO runs(size,graphemes,hand,shuffle,first,second,book) VALUES(2,'図い',0,0,${ids[0]},${ids[1]},1); INSERT INTO run_stats VALUES(2,'図い',1,1)`);
+    const filed = () => (runs.query('SELECT graphemes FROM runs').get() as { graphemes: string }).graphemes;
+    const claimedAt = () => (db.query("SELECT at FROM current_claims WHERE predicate='has_grapheme'").get() as { at: string }).at;
+    await setGrapheme(env, { id: uuid(1), crop_version: version(0), grapheme: 'U+56FD' }, publicId(ids[0]), 'u1', tools);
+    expect(filed()).toBe('国い');
+    db.exec("UPDATE current_claims SET at='2026-01-01T00:00:00.000Z'");
+    await send(env, `/atlas/characters/${publicId(ids[0])}`, { ...local(ids[0]), id: uuid(2), verdict: 'match', box: { x: 1, y: 0, w: 12, h: 10 } });
+    expect(filed()).toBe('図い');
+    await send(env, `/atlas/corrections/${uuid(2)}/undo`, {});
+    expect(filed()).toBe('国い');
+    // Read again, the claim is dated so, for a publisher whose filing here failed.
+    expect(claimedAt() > '2026-01-01T00:00:00.000Z').toBe(true);
+  });
+
+  it('a saved redraw stays saved when the read for its filing fails, and its claim is dated for the publication', async () => {
+    const { db, env, ids, version } = formed();
+    db.exec("INSERT INTO graphemes(id,text,head) VALUES(20,'国',20)");
+    await setGrapheme(env, { id: uuid(1), crop_version: version(0), grapheme: 'U+56FD' }, publicId(ids[0]), 'u1', tools);
+    db.exec("UPDATE current_claims SET at='2026-01-01T00:00:00.000Z'");
+    const failing = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => sql.includes("a.predicate='has_grapheme'") && sql.startsWith('SELECT DISTINCT a.crop')
+      ? { bind: () => ({ all: async () => { throw new Error('D1 unavailable') } }) } : env.ATLAS.prepare(sql) } } as unknown as Env;
+    const saved = await send(failing, `/atlas/characters/${publicId(ids[0])}`, { ...local(ids[0]), id: uuid(2), verdict: 'match', box: { x: 1, y: 0, w: 12, h: 10 } });
+    expect(saved.status).toBe(200);
+    expect((db.query("SELECT at FROM current_claims WHERE predicate='has_grapheme'").get() as { at: string } | null)?.at ?? 'gone').not.toBe('2026-01-01T00:00:00.000Z');
+  });
+
+  it('rejected, counts every query against the budget and leaves the filing to the publication', async () => {
+    const { db, env, ids, pick, version } = formed();
+    const runs = new Database(':memory:'); databases.push(runs);
+    const folder = new URL('../../migrations-atlas-runs/', import.meta.url);
+    for (const file of readdirSync(folder).filter(f => f.endsWith('.sql')).sort()) runs.exec(readFileSync(new URL(file, folder), 'utf8'));
+    Object.assign(env, { ATLAS_RUNS: d1(runs) });
+    db.exec("INSERT INTO graphemes(id,text,head) VALUES(20,'国',20)");
+    for (const [n, slot] of [[1, 0], [2, 1], [3, 2]]) {
+      await pick(10 + n, slot, '⿴囗啚');
+      await setGrapheme(env, { id: uuid(20 + n), crop_version: version(slot), grapheme: 'U+56FD' }, publicId(ids[slot]), 'u1', tools);
+      const saved = await send(env, `/atlas/characters/${publicId(ids[slot])}`, { ...local(ids[slot]), id: uuid(n), verdict: 'match', box: { x: 10 * slot + 1, y: 0, w: 12, h: 10 } });
+      expect(saved.status).toBe(200);
+    }
+    let made = 0, filed = 0;
+    const count = (db: D1Database) => ({ ...db, prepare: (sql: string) => { const one = db.prepare(sql); const wrap = (s: any): any => ({ ...s, bind: (...a: unknown[]) => wrap(s.bind(...a)),
+      first: () => { made++; return s.first() }, all: () => { made++; return s.all() }, run: () => { made++; return s.run() }, raw: () => { made++; return s.raw() } }); return wrap(one) },
+      batch: (list: any[]) => { made += list.length; return db.batch(list) } });
+    const counting = { ...env, ATLAS: count(env.ATLAS), ATLAS_RUNS: { ...count(env.ATLAS_RUNS), prepare: (sql: string) => { filed++; return env.ATLAS_RUNS.prepare(sql) } } } as unknown as Env;
+    const out = await reject(counting, 'admin', { actor: 'u1' }, { text } as any);
+    expect(out.rejected).toBe(3);
+    expect(filed).toBe(0);
+    expect(made).toBeLessThanOrEqual(3 * (SUBMISSION_QUERIES + CROP_QUERIES));
+    // A page stops before a submission that could pass the budget.
+    made = 0;
+    const again = formed();
+    for (const [n, slot] of [[1, 0], [2, 1], [3, 2]]) {
+      await again.pick(10 + n, slot, '⿴囗啚');
+      expect((await send(again.env, `/atlas/characters/${publicId(again.ids[slot])}`, { ...local(again.ids[slot]), id: uuid(n), verdict: 'match', box: { x: 10 * slot + 1, y: 0, w: 12, h: 10 } })).status).toBe(200);
+    }
+    const budget = SUBMISSION_QUERIES + CROP_QUERIES + 36;
+    const page = await reject({ ...again.env, ATLAS: count(again.env.ATLAS) } as unknown as Env, 'admin', { actor: 'u1' }, { text } as any, budget);
+    expect([page.rejected, typeof page.next, made <= budget]).toEqual([2, 'string', true]);
+  });
+
+  it('is saved in one submission, on a crop of another character and on one of none', async () => {
+    const { db, ids, save, live, shown } = formed();
+    for (const [n, slot] of [[1, 0], [2, 6]]) {
+      expect((await save(n, slot)).status).toBe(200);
+      expect(crop(db, ids[slot])).toMatchObject({ char: 11, state: 1, revision: 1 });
+      expect([live(slot), await shown(slot)]).toEqual([[{ form: '⿴囗啚', by: 'u1', cut: 0 }], ['⿴囗啚']]);
+      expect(db.query('SELECT count(*) AS n FROM assertions WHERE submission=? AND predicate=?').get(`u1:${uuid(n)}`, 'has_form')).toEqual({ n: 1 });
+      expect(db.query('SELECT id,actor FROM ledger_submissions WHERE id=?').get(`u1:${uuid(n)}`)).toEqual({ id: `u1:${uuid(n)}`, actor: 'u1' });
+    }
+    // The card of the character it names lists it.
+    expect(db.query('SELECT grapheme,count(*) AS n FROM carried_forms GROUP BY grapheme').all()).toEqual([{ grapheme: 11, n: 2 }]);
+    // A figure and the character itself are forms of their character.
+    expect((await save(3, 1, { form: '圖' + IVS })).status).toBe(200);
+    expect((await save(4, 2, { form: '圖' })).status).toBe(200);
+    expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
+  });
+
+  it('writes nothing where the form is none, another character’s, or not one crop’s', async () => {
+    const { save, rows, env, ids } = formed(), before = rows();
+    const refused = [{ form: '⿰木' }, { form: '図' + IVS }, { form: '図' }, { form: '' }, { form: null }, { form: ['圖'] }, { crop_version: undefined }, { character: undefined, issue: 'blank' }];
+    for (const [i, more] of refused.entries()) expect([more, (await save(20 + i, 0, more)).status]).toEqual([more, 422]);
+    expect((await send(env, '/atlas/rounds', { id: uuid(30), grapheme: 'U+56F3', answers: [local(ids[0], { verdict: 'wrong', issue: 'character', character: '圖', form: '圖', crop_version: 'x' })] })).status).toBe(422);
+    expect((await send(env, '/atlas/corrections', { id: uuid(31), character: '圖', crops: [local(ids[0], { form: '圖', crop_version: 'x' })] })).status).toBe(422);
+    expect(rows()).toEqual(before);
+  });
+
+  it('writes nothing on a crop that moved on, however late it moved', async () => {
+    const { db, env, ids, save, rows, version } = formed(), before = rows();
+    expect((await save(1, 0, { crop_version: version(0, '1,0,10,10') })).status).toBe(409);
+    expect((await save(2, 0, { revision: 1 })).status).toBe(409);
+    // Cut again between the read and the write: the review's own guard fails the claim with it.
+    const batch = env.ATLAS.batch.bind(env.ATLAS);
+    for (const change of ['cut=cut+1', 'revision=revision+5,cut=cut-1']) {
+      let moved = false;
+      const racing = { ...env, ATLAS: { ...env.ATLAS, batch: async (statements: any) => { if (!moved) { moved = true; db.exec(`UPDATE crops SET ${change} WHERE id=${ids[0]}`); } return batch(statements); } } } as Env;
+      expect((await send(racing, `/layers/units/${publicId(ids[0])}`, { id: uuid(3), revision: 0, image_sha256: H, verdict: 'wrong', issue: 'character', character: '圖', form: '⿴囗啚', crop_version: version(0) })).status).toBe(409);
+    }
+    expect(rows()).toEqual(before);
+  });
+
+  it('rests on the cut its own new box makes, and its undo takes both back', async () => {
+    const { db, env, ids, save, pick, live, shown } = formed(), box = { x: 2, y: 3, w: 8, h: 7 };
+    await pick(9, 0, '図' + IVS);
+    expect((await save(1, 0, { box })).status).toBe(200);
+    expect([live(0), await shown(0)]).toEqual([[{ form: '⿴囗啚', by: 'u1', cut: 1 }], ['⿴囗啚']]);
+    expect(db.query("SELECT e.ref,e.cut FROM assertion_evidence e JOIN assertions a ON a.id=e.assertion WHERE a.submission=? AND e.kind='crop'").all(`u1:${uuid(1)}`))
+      .toEqual([{ ref: `${publicId(ids[0])}@${H}@2,3,8,7`, cut: 1 }]);
+    expect((await send(env, `/atlas/corrections/${uuid(1)}/undo`, {})).status).toBe(200);
+    expect([live(0), await shown(0), crop(db, ids[0])]).toEqual([[{ form: '図' + IVS, by: 'u1', cut: 0 }], ['図' + IVS], expect.objectContaining({ char: 10, state: 0, revision: 2 })]);
+    expect(db.query('SELECT x FROM reviews WHERE crop=?').get(ids[0])).toEqual({ x: null });
+  });
+
+  it('answers a repeat with its first result, refuses its id with another form, and is claimed afresh after it was taken back', async () => {
+    const { save, pick, shown, rows } = formed();
+    const first = await save(1, 0, { form: '圖' + IVS }), saved = rows();
+    expect(await save(1, 0, { form: '圖' + IVS })).toEqual(first);
+    expect((await save(1, 0, { form: '⿴囗啚' })).status).toBe(409);
+    expect(rows()).toEqual(saved);
+    expect((await pick(2, 0, null)).form).toBeNull();
+    expect((await pick(3, 0, '圖' + IVS)).form?.values).toMatchObject([{ text: '圖' + IVS }]);
+    expect(await shown(0)).toEqual(['圖' + IVS]);
+  });
+
+  it('is undone with its review: the reader’s own form before it comes back, and no one else’s moves', async () => {
+    const { db, env, save, pick, live, rows } = formed();
+    await pick(10, 0, '図' + IVS);
+    await pick(11, 0, '⿴囗斗', 'u2');
+    await save(1, 0);
+    expect(live(0)).toEqual([{ form: '⿴囗啚', by: 'u1', cut: 0 }, { form: '⿴囗斗', by: 'u2', cut: 0 }]);
+    const named = rows().filter(([table]) => table === 'forms' || table === 'representations');
+    expect((await send(env, `/atlas/corrections/${uuid(1)}/undo`, {})).status).toBe(200);
+    expect(live(0)).toEqual([{ form: '図' + IVS, by: 'u1', cut: 0 }, { form: '⿴囗斗', by: 'u2', cut: 0 }]);
+    // The names stay, which other crops may carry; a second undo does nothing more.
+    expect(rows().filter(([table]) => table === 'forms' || table === 'representations')).toEqual(named);
+    const after = rows();
+    await send(env, `/atlas/corrections/${uuid(1)}/undo`, {});
+    expect(rows()).toEqual(after);
+    expect(db.query("SELECT count(*) AS n FROM assertion_evidence e JOIN assertions a ON a.id=e.assertion WHERE a.submission=? AND a.asserted_by='u1'").get(`u1:${uuid(10)}`)).toEqual({ n: 2 });
+  });
+
+  it('leaves a form its reader chose since, and one on a crop it never named', async () => {
+    const { env, save, pick, live } = formed();
+    await pick(10, 0, '図' + IVS);
+    await save(1, 0);
+    await pick(12, 0, '圖' + IVS);
+    await pick(13, 1, '⿴囗斗');
+    expect((await send(env, `/atlas/corrections/${uuid(1)}/undo`, {})).status).toBe(200);
+    expect([live(0), live(1)]).toEqual([[{ form: '圖' + IVS, by: 'u1', cut: 0 }], [{ form: '⿴囗斗', by: 'u1', cut: 0 }]]);
+    // Taken back by its reader before the undo: what it replaced stays replaced.
+    await save(2, 2, { form: '圖' + IVS });
+    await pick(14, 2, null);
+    expect((await send(env, `/atlas/corrections/${uuid(2)}/undo`, {})).status).toBe(200);
+    expect(live(2)).toEqual([]);
+  });
+
+  it('goes with a review an admin rejects, and stands where the undo is refused', async () => {
+    const { db, env, ids, save, pick, live } = formed();
+    await pick(10, 0, '図' + IVS);
+    await save(1, 0);
+    const own = db.query('SELECT id,key,actor,at,undone FROM submissions WHERE key=?').get(`u1:${uuid(1)}`) as Submission;
+    await send(env, `/atlas/characters/${publicId(ids[0])}`, { id: uuid(2), revision: 1, image_sha256: H, verdict: 'match' }, 'u2');
+    await expect(revert(env, own, own.actor, 'u1')).rejects.toThrow('later review');
+    expect(live(0)).toEqual([{ form: '⿴囗啚', by: 'u1', cut: 0 }]);
+    await save(3, 1, { form: '圖' });
+    const other = db.query('SELECT id,key,actor,at,undone FROM submissions WHERE key=?').get(`u1:${uuid(3)}`) as Submission;
+    await revert(env, other, own.actor, 'admin', { reason: 'r' });
+    expect(live(1)).toEqual([]);
+    expect(db.query("SELECT actor,reason FROM assertion_actions WHERE submission=?").all(`u1:${uuid(3)}:undo`)).toEqual([{ actor: 'admin', reason: 'undone' }]);
+  });
+
+  // Undone, a claim stands as it stood: whose it is, what was said of it and what it counts for.
+  function judged() {
+    const made = formed(), { db, env, ids } = made;
+    const ledger = { fail: tools.fail, text, canonical, owned: ownedActors, alias: async () => null, now: (id: number) => cropNow(env, id) } as unknown as LedgerTools;
+    const claim = (slot: number, by: string) => (db.query(`SELECT a.id FROM assertions a WHERE a.crop=${ids[slot]} AND a.predicate='has_form' AND a.asserted_by='${by}'
+      AND NOT EXISTS(SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`).get() as { id: string }).id;
+    const act = (n: number, slot: number, by: string, action: string, actor: string) => actOnClaim(env, { id: uuid(n), action }, claim(slot, by), actor, actor === 'admin', ledger);
+    const undo = (n: number) => send(env, `/atlas/corrections/${uuid(n)}/undo`, {});
+    const slot = async (n: number) => { const form = await formOfCrop(env, ids[n]); return [form?.status, (form?.values ?? []).map((v: any) => v.text)] };
+    const ranks = () => (db.query(rankingQuery()).all() as { actor: string; total: number }[]).map(r => [r.actor, r.total]).sort();
+    // Names 図 where 圖 stands, with a form of it.
+    const again = async (n: number, slot: number) => expect((await made.save(n, slot, { revision: crop(db, ids[slot]).revision, character: '図', form: '図' + IVS })).status).toBe(200);
+    const rejectAll = (input: object = { actor: 'u1' }) => reject(env, 'admin', input, { text } as any);
+    return { ...made, act, undo, slot, ranks, again, rejectAll };
+  }
+
+  it('goes with every review of its reader an admin rejects, newest first, oldest first or after an undo', async () => {
+    const twice = async () => {
+      const made = judged();
+      expect((await made.save(1, 0)).status).toBe(200);
+      await made.again(2, 0);
+      return made;
+    };
+    const newest = await twice();
+    expect(await newest.rejectAll()).toMatchObject({ rejected: 2, conflicts: [] });
+    expect([newest.live(0), crop(newest.db, newest.ids[0]).char]).toEqual([[], 10]);
+
+    const oldest = await twice();
+    expect(await oldest.rejectAll({ submissions: ['u1:' + uuid(1)] })).toMatchObject({ rejected: 0, conflicts: ['u1:' + uuid(1)] });
+    expect(oldest.live(0)).toEqual([{ form: '図' + IVS, by: 'u1', cut: 0 }]);
+    expect(await oldest.rejectAll()).toMatchObject({ rejected: 2 });
+    expect(oldest.live(0)).toEqual([]);
+
+    const undone = await twice();
+    expect((await undone.undo(2)).status).toBe(200);
+    expect(undone.live(0)).toEqual([{ form: '⿴囗啚', by: 'u1', cut: 0 }]);
+    expect(await undone.rejectAll()).toMatchObject({ rejected: 1 });
+    expect(undone.live(0)).toEqual([]);
+
+    // What the first review replaced comes back through both.
+    const picked = judged();
+    await picked.pick(9, 0, '⿴囗斗');
+    await picked.save(1, 0, { form: '圖' });
+    await picked.again(2, 0);
+    expect(await picked.rejectAll()).toMatchObject({ rejected: 2 });
+    expect(picked.live(0)).toEqual([{ form: '⿴囗斗', by: 'u1', cut: 0 }]);
+  });
+
+  it('is undone in as many statements however often the form after it was claimed and undone', async () => {
+    const statements = async (times: number) => {
+      const made = judged();
+      expect((await made.save(1, 0)).status).toBe(200);
+      for (let n = 2; n < 2 + times; n++) { await made.again(n, 0); expect((await made.undo(n)).status).toBe(200); }
+      let sent = 0;
+      const counting = { ...made.env, ATLAS: { ...made.env.ATLAS, batch: (list: D1PreparedStatement[]) => { sent += list.length; return made.env.ATLAS.batch(list); } } } as Env;
+      expect(await reject(counting, 'admin', { actor: 'u1' }, { text } as any)).toMatchObject({ rejected: 1 });
+      expect(made.live(0)).toEqual([]);
+      return sent;
+    };
+    expect(await statements(6)).toBe(await statements(0));
+  });
+
+  it('brings back a rejected form rejected, a disputed one decided and an accepted one accepted', async () => {
+    const rejected = judged();
+    await rejected.pick(10, 0, '図' + IVS);
+    await rejected.act(11, 0, 'u1', 'reject', 'u2');
+    const adjudicated = judged();
+    await adjudicated.pick(10, 0, '図' + IVS);
+    await adjudicated.pick(11, 0, '⿴囗斗', 'u2');
+    await adjudicated.act(12, 0, 'u1', 'adjudicate', 'admin');
+    const accepted = judged();
+    await accepted.pick(10, 0, '図' + IVS);
+    await accepted.act(11, 0, 'u1', 'reject', 'u2');
+    await accepted.act(12, 0, 'u1', 'accept', 'u2');
+    for (const [made, stands] of [[rejected, ['rejected', []]], [adjudicated, ['adjudicated', ['図' + IVS]]], [accepted, ['accepted', ['図' + IVS]]]] as const) {
+      const before = [await made.slot(0), made.ranks()];
+      expect(before[0]).toEqual(stands as any);
+      // Twice over: a restored claim is restored again with what was said of it.
+      for (const n of [1, 2]) {
+        expect((await made.save(n, 0, { revision: crop(made.db, made.ids[0]).revision })).status).toBe(200);
+        expect((await made.undo(n)).status).toBe(200);
+        expect([await made.slot(0), made.ranks()]).toEqual(before);
+      }
+    }
+    // What is said of the claim since counts with what was said of it before.
+    const ranked = rejected.ranks();
+    await rejected.act(20, 0, 'u1', 'accept', 'u2');
+    expect([(await rejected.slot(0))[0], rejected.ranks()]).toEqual(['accepted', ranked]);
+  });
+
+  it('counts as it did once undone, whatever it replaced', async () => {
+    const review = judged();
+    await review.save(1, 0);
+    // A form saved in a request of its own beside its review, as they once were.
+    const apart = judged();
+    await apart.save(1, 0, { form: undefined, crop_version: undefined });
+    await setForm(apart.env, { id: uuid(9), crop_version: apart.version(0), form: '⿴囗斗', review: uuid(1) }, publicId(apart.ids[0]), 'u1', tools);
+    const moved = judged();
+    await moved.save(1, 0, { form: undefined, crop_version: undefined });
+    await moved.pick(9, 0, '図' + IVS);
+    moved.db.exec(`INSERT INTO written_forms(id,submission,crop,actor,revision,pixels,label,form,request,at) VALUES('w1','u1:w',${moved.ids[0]},'u1',1,'p','図','図','{}',1);
+      UPDATE assertions SET legacy='written_forms:w1' WHERE predicate='has_form'`);
+    const alone = judged();
+    await alone.save(1, 0, { form: undefined, crop_version: undefined });
+    await alone.pick(9, 0, '図' + IVS);
+    for (const made of [review, apart, moved, alone]) {
+      const before = [made.ranks(), made.live(0)];
+      await made.again(2, 0);
+      expect((await made.undo(2)).status).toBe(200);
+      expect([made.ranks(), made.live(0)]).toEqual(before);
+    }
+    expect([review, apart, moved, alone].map(made => made.ranks())).toEqual([[['u1', 1]], [['u1', 1]], [['u1', 2]], [['u1', 2]]]);
+  });
+
+  it('leaves the form of a crop whose review claims none', async () => {
+    const { save, pick, live } = formed();
+    await pick(10, 0, '⿴囗啚');
+    expect((await save(1, 0, { form: undefined, crop_version: undefined })).status).toBe(200);
+    expect(live(0)).toEqual([{ form: '⿴囗啚', by: 'u1', cut: 0 }]);
+  });
+
+  // The resolver scans its own list of slots.
+  it('seeks every row it reads or undoes', async () => {
+    const { save, env, pick } = formed();
+    scans.clear();
+    await pick(10, 0, '図' + IVS);
+    await save(1, 0);
+    await send(env, `/atlas/corrections/${uuid(1)}/undo`, {});
+    expect([...scans].filter(([sql, plan]) => plan.length && /assertion|ledger_submissions|current_claims/.test(sql) && !/^INSERT INTO current_claims/.test(sql)).map(([sql, plan]) => [sql.slice(0, 80), plan])).toEqual([]);
+  });
+});
+
+describe('redrawn crop bounds (#2030)', () => {
+  it('accepts boxes outside context_box when inside full pageBounds and rejects boxes outside the page', () => {
+    const data = {
+      context: true,
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 100, y: 100, w: 200, h: 200 },
+      crop_box: { x: 150, y: 150, w: 40, h: 40 },
+      source_scale: [1, 1],
+    };
+    const pageBounds = { x: 0, y: 0, w: 3535, h: 2828 };
+    // Inside context_box works without pageBounds.
+    expect(redrawnBox({ x: 140, y: 140, w: 50, h: 50 }, data)).toEqual({ x: 140, y: 140, w: 50, h: 50 });
+    // Outside context_box but inside full source page succeeds when pageBounds is provided.
+    expect(redrawnBox({ x: 2510, y: 2306, w: 91, h: 125 }, data, pageBounds)).toEqual({ x: 2510, y: 2306, w: 91, h: 125 });
+    // Outside both context_box and full source page is rejected.
+    expect(() => redrawnBox({ x: 3500, y: 2306, w: 91, h: 125 }, data, pageBounds)).toThrow('The crop must stay inside the source image.');
+    expect(() => redrawnBox({ x: -1, y: 10, w: 20, h: 20 }, data, pageBounds)).toThrow('The crop must stay inside the source image.');
+  });
+
+  it('allows full-page redraws for local crops outside context_box using the page bundle dimensions', async () => {
+    const { env, ids, page, objects } = setup();
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.page = { width: 1000, height: 1200 };
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+    // Move box outside context_box (0..200) to (400, 500) inside page (1000x1200).
+    const ok = await send(env, `/atlas/characters/${publicId(ids[0])}`, {
+      id: uuid(30), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 400, y: 500, w: 40, h: 50 },
+    });
+    expect(ok.status).toBe(200);
+    // Moving past page width (1000) is still rejected with 422.
+    const oob = await send(env, `/atlas/characters/${publicId(ids[1])}`, {
+      id: uuid(31), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 980, y: 500, w: 40, h: 50 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
+  });
+
+  for (const mode of ['corpus', 'collected', 'photo', 'unreadable']) it(`allows a corpus redraw beyond context_box with scan mode ${mode}`, async () => {
+    const { env, ids, page, objects, db } = setup();
+    const corpusPageKey = `jiyun-test:${page}`;
+    const docKey = `jiyun-test-doc-${page}`;
+    const rec = JSON.stringify({
+      id: `hng:${page}:6`, label: 'は', written_character: 'は', identity_status: 'assigned',
+      proxyable: true, source_revision: G, image: 'https://example.org/6.jpg',
+      box: { x: 2510, y: 2306, w: 91, h: 125 },
+      crop_box: { x: 2510, y: 2306, w: 91, h: 125 },
+      context_image: mode === 'photo' ? null : '/atlas/media/ctx.webp',
+      context_box: mode === 'photo' ? null : { x: 2135, y: 1681, w: 841, h: 1147 },
+      source: { document_id: docKey, page_id: corpusPageKey },
+      grapheme: 'U+306F', visual_group: { id: 'U+306F:01' },
+    });
+    const recBytes = new TextEncoder().encode(rec);
+    objects.set('packs/jiyun.bin', recBytes);
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.crops.find((c: any) => c.slot === 6).record_place = ['packs/jiyun.bin', 0, recBytes.length];
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+    const scan = { id: corpusPageKey, document: docKey, page_number: 1, width: 3535, height: 2828, service: null };
+    if (mode === 'photo') {
+      raw.page = null;
+      objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+      Object.assign(scan, { photo: `/atlas/media/${'c'.repeat(64)}.webp` });
+    }
+    if (mode !== 'corpus') {
+      const physical = nextPage();
+      db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${physical},'${corpusPageKey}',1,1)`);
+      objects.set(bundleKey(physical, 1), mode === 'unreadable'
+        ? new Uint8Array([1]) : gzipSync(JSON.stringify({ page: scan, crops: [] })));
+    }
+    if (mode === 'corpus' || mode === 'unreadable') {
+      objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
+      objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
+        document: docKey, title: '集韻測試', pages: [{ ...scan, source_url: null, units: [] }],
+      })));
+    }
+    // Move box to (500, 400) — well outside context_box (2135..2976, 1681..2828) but inside 3535x2828 page.
+    const ok = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
+      id: uuid(32), revision: 0, source_revision: G, verdict: 'match',
+      box: { x: 500, y: 400, w: 90, h: 120 },
+    });
+    expect(ok.status).toBe(200);
+    // Box extending past 3535 width is still rejected with 422.
+    const oob = await send(env, `/atlas/characters/${publicId(ids[6])}`, {
+      id: uuid(33), revision: 1, source_revision: G, verdict: 'match',
+      box: { x: 3500, y: 400, w: 90, h: 120 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
+  });
+
+  it('allows redraws for local crops exported without context_image when the page bundle carries a hosted photo', async () => {
+    const { env, ids, page, objects } = setup();
+    const raw = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(objects.get(bundleKey(page, 1))! as Uint8Array<ArrayBuffer>)));
+    raw.page = { width: 1000, height: 1200, photo: `/atlas/media/${'e'.repeat(64)}.webp` };
+    for (const slot of [0, 1]) {
+      const entry = raw.crops.find((c: any) => c.slot === slot);
+      entry.context_image = null;
+      entry.context_box = null;
+    }
+    objects.set(bundleKey(page, 1), gzipSync(JSON.stringify(raw)));
+
+    const ok = await send(env, `/atlas/characters/${publicId(ids[0])}`, {
+      id: uuid(34), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 400, y: 500, w: 40, h: 50 },
+    });
+    expect(ok.status).toBe(200);
+
+    const oob = await send(env, `/atlas/characters/${publicId(ids[1])}`, {
+      id: uuid(35), revision: 0, image_sha256: H, verdict: 'match',
+      box: { x: 980, y: 500, w: 40, h: 50 },
+    });
+    expect(oob.status).toBe(422);
+    expect(oob.body.detail).toBe('The crop must stay inside the source image.');
   });
 });

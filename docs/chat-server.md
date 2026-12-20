@@ -42,11 +42,12 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `mautrix-telegram` | Telegram bridge | `/var/lib/mautrix-telegram` |
 | `heisenbridge` | IRC bridge to Libera.Chat | `/var/lib/heisenbridge` (Python venv, registration); its state lives in Matrix account data |
 | `qq-bridge` | QQ bridge: the official QQ bot, one group | `/var/lib/qq-bridge` (config, registration, state); program in `/opt/qq-bridge` (source, venv) |
-| `ids-bot` | Answers a description with its IDS Workshop page | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json` |
+| `ids-bot` | Renders each description as an IDS Workshop image card, captioned with the encoded character and RCC records it names | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json`, BabelStone IDS index in `/var/lib/ids-bot/ids.sqlite3` (downloaded, renewed monthly) |
 | `fish-bot` | 大肥魚, the community's chat character; files an issue when asked | `/opt/fish-bot/fish_bot.py`; config and secrets in `/etc/fish-bot`, database in `/var/lib/fish-bot` |
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
-| `chat-backup.timer` | Nightly backup | `/usr/local/sbin/chat-backup` |
+| `chat-backup.timer` | Nightly backup, then removal of old archived uploads | `/usr/local/sbin/chat-backup`, `/usr/local/sbin/chat-media-prune`; progress in `/var/lib/chat-backup` |
+| `chat-disk-alert.timer` | Tells 收件 · Inbox when free disk space falls below 3 GB, checked every 15 minutes | `/usr/local/sbin/chat-disk-alert`; program and units in `apps/chat/server/` |
 
 The bridges and the two bots declare `Requires=continuwuity.service`: stopping the homeserver stops
 them, and starting it does not start them. Start all seven together:
@@ -87,39 +88,60 @@ account.
 
 ## Backups
 
-Every night at 04:30 JST `chat-backup` stops the homeserver for about ten seconds to copy its
-database, copies the bridges' SQLite databases online, adds the configuration of every service, and
-uploads one archive to the R2 bucket `glyph-atlas-chat-backup`:
+Every night at 04:30 JST `chat-backup` stops the homeserver for a few seconds to snapshot its data,
+copies the bridges' SQLite databases online, adds the configuration of every service, and uploads to
+the R2 bucket `glyph-atlas-chat-backup` in 1 GB parts:
 
-- `daily/chat-<time>.tar.zst.age`, deleted by the bucket after 30 days;
-- `monthly/…`, the backup of the 1st of each month, kept a year.
+- `daily/chat-<time>.tar.zst.age/`: the databases and configuration, without uploaded files. The
+  bucket deletes it after 30 days.
+- `monthly/…`: the same archive on the 1st of each month, kept a year.
+- `media/media-<time>.tar.age/`: the files uploaded since the run before. Each upload is archived
+  once and the bucket keeps these archives. `files.txt` in the folder lists the file names it holds.
 
-Each archive is about 16 MB. It is encrypted with `age` to the public key in
+Every folder ends with a `complete` file; a folder without one is a run that was cut off. The scripts
+are in `apps/chat/server/` in this repository and installed in `/usr/local/sbin/`. The snapshot is
+hard links beside the homeserver's data and an archive passes through the disk one part at a time,
+so a run needs about 1 GB free. Archives are encrypted with `age` to the public key in
 `/etc/chat-backup.recipient`; **the private key is only in `backup-age-key.txt`** on the maintainer's
 machine (keep a second copy in a password manager). Neither the server nor R2 can read a backup.
 The server's R2 key (`/etc/chat-backup.env`, copy in `chat-backup.env`) can reach this bucket only.
 
 Stopping the homeserver also stops every service that requires it (the bridges and the bots), and
 the script starts them again by name, in its `trap` and after the copy. A new service of that kind
-goes into both `systemctl start` lines of `/usr/local/sbin/chat-backup`, or it stays down after the
-first night.
+goes into the `services` list of the script, or it stays down after the first night.
 
 A failed run posts a notice to the private room 收件 · Inbox. To run one by hand:
 `systemctl start chat-backup`.
 
+### Old uploads
+
+After the media archive, `chat-media-prune` removes an upload from the server when it is archived,
+older than 30 days, and unread for 30 days. It first reads every upload that room state points at
+(avatars, emote packs) through the homeserver, so those stay. A removed upload shows as missing in
+Matrix; QQ and Discord keep their own copies. The homeserver keeps its record of the upload, so
+putting the file back restores it: find the archive whose `files.txt` names it, then
+
+```sh
+rclone copy r2:glyph-atlas-chat-backup/media/<name> ./media-archive
+cat media-archive/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | tar -xf - <file>
+scp <file> root@glyphatlas-matrix:/var/lib/continuwuity/db/media/   # then chown continuwuity:
+```
+
 ### Restoring
 
 ```sh
-rclone copyto r2:glyph-atlas-chat-backup/daily/<file> ./backup.age
-age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt backup.age | zstd -dc | tar -xf -
+rclone copy r2:glyph-atlas-chat-backup/daily/<name> ./backup
+cat backup/part-* | age -d -i ~/.config/glyph-atlas-matrix/backup-age-key.txt | zstd -dc | tar -xf -
 ```
 
 The archive holds `data/continuwuity-db` (the homeserver database), `data/mautrix-*` (bridge
 databases and configs), `data/heisenbridge/registration.yaml`, `data/qq-bridge` (the QQ bridge's
 config, registration and state), `opt/qq-bridge/src` (the QQ bridge's program), and `etc/`
-(homeserver, tunnel, systemd units). On a fresh server: install the same software versions, put the
-files back in the places listed under *What runs*, start `continuwuity`, then the bridges, then
-`cloudflared`. The tunnel's credential file brings `matrix.glyphatlas.org` back without touching DNS.
+(homeserver, tunnel, systemd units). Uploaded files come from the media archives: extract every
+`media/*` folder the same way, without `zstd`, into `data/continuwuity-db/media`. On a fresh server:
+install the same software versions, put the files back in the places listed under *What runs*, start
+`continuwuity`, then the bridges, then `cloudflared`. The tunnel's credential file brings
+`matrix.glyphatlas.org` back without touching DNS.
 
 ## Updating
 
@@ -159,8 +181,9 @@ in use, apart from 管理 · Admin and 收件 · Inbox; see *QQ* below. To add a
 
 The QQ group [字形大图谱｜Glyph Atlas](https://qm.qq.com/q/bKrGelyYIE) is one chat, so the bridge
 mirrors the public rooms in use — 歡迎 · Welcome, English, 中文, 日本語, 한국어, Tiếng Việt, 奇字 ·
-Curiosities, 詢問 · Questions, 聯絡 · Feedback, 開發 · Dev, 談話 · Chatting, 投稾 · Posts, 事務 · Affairs and
-IDS Workshop — prefixing each text message with its room (`[日本語] name: …`). A message written in QQ
+Curiosities, 詢問 · Questions, 聯絡 · Feedback, 開發 · Dev, 談話 · Chatting, 投稾 · Posts, 事務 · Affairs,
+IDS Workshop, 党項 · Tangut, 女真 · Jurchen, 契丹 · Khitan, 漢字 · Sinograph, 字形大圖譜 · Atlas,
+珍字集覽 · Compendium, 古文字 · Paleography and 誤寫 · Writing Fails — prefixing each text message with its room (`[日本語] name: …`). A message written in QQ
 is posted to `#zh:glyphatlas.org`. 管理 · Admin and 收件 · Inbox stay out of QQ.
 
 The bridge is the QQ app `Glyph Atlas Matrix` (app id in `qq-appid`, secret in `qq-app-secret`) and
@@ -206,11 +229,12 @@ systemctl start qq-bridge
 ## IDS bot
 
 `@idsbot:glyphatlas.org` joins every room in the server's public directory and answers a message that
-carries an ideographic description with the IDS Workshop page for it: `⿱⿻韦丷吋` gets
-https://ids.mkpo.li/⿱⿻韦丷吋. A description must stand between spaces or punctuation, so a sentence
-that merely uses the operator (用⿰表示) is left alone. Its answers follow the sync stream, so they
-reach the bridged rooms too. Its own messages, edits and messages that already link the Workshop get
-no answer.
+carries an ideographic description by downloading its rendered PNG card from
+`https://ids.mkpo.li/og/<description>.png`, uploading it to the homeserver, and replying with a
+Matrix image (`m.image`) captioned with the sequence and its percent-encoded Workshop link (falling
+back to a text reply with the encoded link if card rendering or upload fails). A description must stand between spaces or punctuation, so a sentence that merely uses the
+operator (用⿰表示) is left alone. Its answers follow the sync stream, so they reach the bridged
+rooms too. Its own messages, edits and messages that already link the Workshop get no answer.
 
 The program is `apps/ids-bot/ids_bot.py`, standard library only. On the server, make its account and
 directory:
@@ -285,6 +309,9 @@ bridges; 26.11 does (commit 7ce47be4, 2026-10-06, in its alphas when read on 202
 mautrix-discord then shows it for accounts logged in to it, as hers is. mautrix-telegram v26.10
 passes on no typing for relayed accounts, and QQ's bot API has none for groups
 (@tencent-connect/qqbot-nodejs 1.0.6, `sendTyping`).
+
+A call is answered once its caller has been quiet for three seconds, ten at most, with typing shown
+from the start. A forwarded post or a picture sent right after the call is read in the same turn.
 
 She stays in a conversation. For four minutes after she speaks, she reads each new line in that room
 after a pause of a few seconds and decides whether it is for her: a follow-up, a correction such as
@@ -367,12 +394,27 @@ She catches newcomers up. `!fish recap`, asking her for the whole server in plai
 (「大肥魚，前情提要」, 「我錯過了什麼？」, 「これまでの話」, 「지금까지 요약해 줘」)
 answers with a brief of everything she remembers from every room she reads: what the community is
 building, the subjects that keep coming back, decisions and recent news, in the language of the
-request. The same brief can be posted once from the server, for example to the welcome room:
+request.
 
-```sh
-runuser -u fish-bot -- python3 /opt/fish-bot/fish_bot.py --config /etc/fish-bot/config.toml \
-  --recap '#welcome:glyphatlas.org' --language 'Traditional Chinese, then English'
-```
+She edits and moderates 珍字集覽 (rare.glyphatlas.org) when someone asks her to, through its MCP endpoint
+(`[compendium]`). A call gets its tools when the caller's lines, the line they answer or the six lines
+before speak of the compendium or of adding, editing or moderating; the match is wide, since without the tools she can only ask
+to be called again. Whether a write was asked for is hers to read from the caller's words, and the
+tools that write stay shut for a caller whose newest line says not to. She uses whichever tools the
+endpoint advertises for her token (adding, editing, removing sightings, merging/unmerging duplicates,
+commenting, restoring revisions, and moderator actions such as hiding content, resolving reports and
+redacting revisions when her bearer token belongs to a moderator account), at most ten writes an hour
+and four for one person, and never repeating the same addition within a day. Changes are kept in the
+record's history on the site, and every write is noted in the table `compendium_writes`. Pictures go
+by public address, so a picture posted only in the chat needs a link. Without a token she writes
+under the one anonymous name the endpoint hands her, kept in the table `settings`; with a token file
+(`token_file` minted with `--moderator` from the compendium's `scripts/issue-agent-token.ts`), she
+writes and moderates as that named account.
+
+She knows Unicode from `unicode-18.0.0.json.gz`, built by `make_unicode.py` from the Unicode Character
+Database: the block, version and name of every character and the size of every block. Her instructions
+hold the basic facts, and a test compares them with the data. After a new version is published, run
+`python3 make_unicode.py <version> <release date>` and bring both up to it.
 
 She sees pictures. The log keeps the link of each image and sticker people post, and a turn sends
 the newest few among its last lines (four when called, two on a visit) to the model as the
@@ -395,7 +437,71 @@ latest messages, checks the open issues for duplicates, and files in `mkpoli/gly
 the log names a concrete request. `!fish review` proposes a title and keeps it for a day; `!fish
 issue` files that proposal, or reads the room again when none is pending. Filing is capped at five
 issues a day and one every ten minutes; model calls are capped per user and across the bot.
-Starting the program with `--dry-run` answers `[dry run] Would file: …` and writes nothing to GitHub.
+
+Anyone can also ask her for a pull request ("做個 PR", "open a PR for #123"). The desk finds the open
+issue or files one, and puts the label `fish-pr` (`draft_label`) on it; a program on a maintainer's
+machine takes it from there, and she writes nothing herself. One person may ask once a day and everyone
+together three times (`max_drafts_per_day`); an issue that carries the label or one of its later forms
+is not asked for again. Every ten minutes she looks at the issues she labelled, and tells the room once
+when a draft is up, with its address from the comment on the issue, or that none came of it. After a
+week without either she stops looking.
+
+Feedback is filed without anyone asking (`file_feedback`). In any turn, a visit included, she marks
+lines that report something broken in, or ask for a change to, the community's sites and tools; the
+desk then reads the room, and files when the request is new and it is at least 0.85 sure, posting the
+link. For one already open it posts that issue's link, once a day per room. Otherwise it says nothing.
+Such readings are paid from the money for unasked work, come at most six a day and one per room every
+half hour, and leave two of the day's issues for people who ask.
+
+Draft pull requests are written by `apps/fish-bot/pr_worker.py`, which runs on the maintainer's own machine, not on the server. Every ten minutes
+it lists the open issues labelled `fish-pr`, oldest first, and for each one makes a worktree off
+`origin/main`, has Codex work on it there, and opens a draft pull request that closes the issue. It
+never merges. The label moves to `fish-pr-working`, then to `fish-pr-opened`, `fish-pr-declined` (the
+agent found it is not a small fix, and says why on the issue) or `fish-pr-failed`, and a comment on the issue gives the draft's address. Only people who can
+label issues can ask, which is the repository's own access rule.
+
+The issue text comes from a public chat, so the agent gets it as data and runs boxed in:
+
+- bubblewrap gives it a small world: the worktree at `/work`, the system's programs (`/usr`, `/nix/store`,
+  a few files of `/etc`), and Codex with its own login. No home directory, no other project, no key, no
+  `.git`, no `/mnt`, `/tmp` or `/var`, and no path that names the machine's user.
+- Codex's `workspace-write` sandbox takes the network from the commands it runs and lets them write
+  only in the worktree. It cannot commit or push.
+- The worktree's pointer to its repository is hidden from the agent and cannot be replaced; a worktree
+  whose pointer changed anyway is deleted unread.
+- The worker stages what is left, with git's hooks, filters and file monitor off, and refuses it when it touches
+  `.github`, `.husky`, `.gitmodules`, any `.gitattributes` or a file of secrets, adds a symbolic link or
+  a submodule, is larger than 40 files or 3,000 added lines, or holds anything that looks like a secret:
+  every changed file is read whole, and the agent's own login is looked for plain, reversed, in hex, in
+  base64 and in pieces. The commit message, the title, the description and a decline's reason are read
+  the same way before they are posted, and lose any line saying what wrote them.
+- Three attempts a day (`per_day`), forty minutes each (`minutes`).
+
+Two things the box does not do. The agent's commands can read its own login file, since Codex needs it
+there; the checks on what is pushed and posted are what keep it in. And a draft's code runs in the pull
+request's checks like any contributor's: those workflows use no secrets and a read-only token, and
+`.github` is barred, but read a draft before running its code anywhere else.
+
+The worker leaves a checkout alone whose files pass through a git filter such as LFS, or whose git
+settings run a program by a relative path (a filter, a
+signing program, an alias), since the agent could put a program there.
+
+Install: copy `pr_worker.py` to `~/.local/share/fish-pr/`, write `~/.config/fish-pr/config.toml` from
+`pr-worker.example.toml`, run `pr_worker.py --labels` once, and enable `fish-pr.timer` with
+`fish-pr.service` in `~/.config/systemd/user/`. `journalctl --user -u fish-pr` shows each run; what the
+agent printed is under `logs/` in the state directory.
+
+The agent has no network, so it can run only the test tools already on the machine. To give it some,
+fill a directory once and name it as `tools` in the configuration:
+
+```sh
+uv pip install --python /usr/bin/python3 --target ~/.local/share/fish-pr/tools pytest ruff
+```
+
+Install with the system's Python, as above, so that no file in the directory names a home directory.
+The agent sees the directory read-only at `/opt/tools`, with its `bin` on `PATH` and its packages
+importable, and is told to try `python3 -m pytest` and `ruff check`. Add what a repository's tests
+import in the same way.
 
 The program is `apps/fish-bot/fish_bot.py`, standard library only. On the server, make its account
 and directories:
@@ -414,10 +520,11 @@ service's group:
 scp apps/fish-bot/fish_bot.py apps/fish-bot/config.example.toml apps/fish-bot/fish-bot.service \
   root@glyphatlas-matrix:/tmp/
 scp apps/fish-bot/stickers/*.png root@glyphatlas-matrix:/opt/fish-bot/stickers/
+scp apps/fish-bot/unicode-*.json.gz root@glyphatlas-matrix:/opt/fish-bot/
 ssh root@glyphatlas-matrix 'set -e
   install -o root -g fish-bot -m 640 /tmp/fish_bot.py /opt/fish-bot/fish_bot.py
-  chown root:fish-bot /opt/fish-bot/stickers/*.png
-  chmod 640 /opt/fish-bot/stickers/*.png
+  chown root:fish-bot /opt/fish-bot/stickers/*.png /opt/fish-bot/unicode-*.json.gz
+  chmod 640 /opt/fish-bot/stickers/*.png /opt/fish-bot/unicode-*.json.gz
   install -o root -g fish-bot -m 640 /tmp/config.example.toml /etc/fish-bot/config.toml
   install -o root -g root -m 644 /tmp/fish-bot.service /etc/systemd/system/fish-bot.service
   rm /tmp/fish_bot.py /tmp/config.example.toml /tmp/fish-bot.service'
@@ -443,6 +550,12 @@ Fill them:
   **Metadata: read-only**. No other repository or permission is needed: the same token reads the
   public repositories for lookups. Without this file the bot still chats and looks up the web, but it
   neither files nor reads GitHub.
+- `library.env` — optional Cloudflare Access service token (`CF_ACCESS_CLIENT_ID` and
+  `CF_ACCESS_CLIENT_SECRET`, same `KEY=VALUE` format as `~/.config/philology-library/agent.env`),
+  named in `[library]` with `endpoint = "https://library.mkpo.li/mcp"`. Grants read-only MCP access
+  (`lib_search_library`, `lib_get_record`, `lib_read_page`, `lib_list_categories`) and intercepts
+  `library.mkpo.li` links passed to `read_page`. Permissions follow the service token's account in
+  the library's admin panel.
 
 On Discord she has a bot of her own, the private Discord application 大肥魚 (ID 1573231606041411648)
 with the Server Members and Message Content intents, added to the Glyph Atlas server. Her Matrix
@@ -467,29 +580,25 @@ journalctl -u fish-bot -f
 ```
 
 Every model, search and fetch call is counted per day (JST) with its tokens, failures and an
-estimated cost from the price tables of Gemini 4 Hydrogen (Standard) and DeepSeek Flash, with each Google Search query at
-$14 per 1,000 (the free 5,000 a month are shared with the account's other projects), logged once a
-day. `[budget] daily_usd` limits what a day may cost: a call sets $0.05 aside before it is sent and is
-settled at its real cost (one that costs more may pass the limit by the difference), and once the
-day's money is gone no call is sent until midnight JST. She opens no rooms unasked while spending
-is ahead of a pace that rises through the day; from 85% she reads 15 lines and one picture and leaves
-bystanders in a conversation alone; with none left she tells a room that calls her, once a day. A
-client without a purse sends nothing at all. The last week is printed by
+estimated cost from the price tables of Gemini 4 Hydrogen (Standard) and DeepSeek Flash, logged once a
+day. Google Search queries count as free up to 3,000 a month (Google gives 5,000, shared with the
+account's other projects), then at $14 per 1,000. `[budget] daily_usd` is what calls may cost a day on average. A day may also spend what earlier days
+saved, up to one day's worth, and borrow one day's worth from the next, so a busy evening is not cut off
+and a quiet day pays for it. A call sets $0.05 aside before it is sent and is settled at its real cost
+(one that costs more may pass the limit by the difference). With nothing left no call is sent until
+midnight JST. Her unasked visits have
+their own part of it, let out as people write through the day by the hours of the last two weeks. The last
+$0.35 is kept for people who call her: below it she makes no visits and no digest, reads 15 lines and one
+picture, and leaves bystanders in a conversation alone; with none left she tells a room that calls her, once
+a day, and keeps the call. Once there is money again, or the model answers again after a failure, she
+answers everything missed in a room in one reply, one room at a time while the chat is still; a missed
+call is kept 18 hours. A
+client without a purse sends nothing at all, and only the process systemd runs as `fish-bot.service`
+may call a model: nothing that costs money is ever tested, by anyone or any agent. The last week is
+printed by
 
 ```sh
 runuser -u fish-bot -- python3 /opt/fish-bot/fish_bot.py --db /var/lib/fish-bot/chat.sqlite3 --usage
-```
-
-After a change to her prompts, replay the cases in `apps/fish-bot/replay.json` on the server. Each
-is a short room log that once went wrong (an invented reading, a wrong era name, an answer taken from
-old chat instead of the homeserver) or must stay cheap (small talk without lookups), with the tools
-she must use and the words she must or must not say. It reads the homeserver, GitHub and the web
-but posts nothing. It needs a Gemini key from a project of its own and refuses the bot's; it prints
-what the run should cost, stops at `--max-usd` (0.35), and all runs of a day stop at $0.50:
-
-```sh
-scp apps/fish-bot/fish_bot.py apps/fish-bot/replay.py apps/fish-bot/replay.json root@glyphatlas-matrix:/tmp/
-ssh root@glyphatlas-matrix 'cd /tmp && python3 replay.py --key-file /root/gemini-test-key --config /etc/fish-bot/config.toml'
 ```
 
 The database is `/var/lib/fish-bot/chat.sqlite3`; text older than 180 days is deleted. The bot reads

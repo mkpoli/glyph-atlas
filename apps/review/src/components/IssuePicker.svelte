@@ -8,7 +8,7 @@
 <div class="issue-picker" class:compact aria-label={t('issue.picker.label')}>
   {#each issues as issue}
     <div class="issue-card-wrap">
-    <button type="button" class="issue-card" class:chosen={chosen.includes(issue.id)} data-issue={issue.id} disabled={disabled || issuesDisabled} aria-pressed={chosen.includes(issue.id)} onclick={() => choose(issue.id)}>
+    <button type="button" class="issue-card" class:chosen={chosen.includes(issue.id)} data-issue={issue.id} disabled={disabled || issuesDisabled} aria-pressed={chosen.includes(issue.id)} aria-keyshortcuts={issue.key} onclick={() => choose(issue.id)}>
       <span class="issue-example" class:joined={issue.id === 'merged'} class:cropped={issue.id === 'crop'} aria-hidden="true">
         {#if addsIssue(chosen, issue.id)}<b class="issue-adds">+</b>{/if}
         {#if issue.id === 'character'}<span class="example-old">ア</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span>カ</span>
@@ -23,7 +23,7 @@
     </div>
   {/each}
   {#if skip}
-    <button type="button" class="issue-card skip-card" class:chosen={skipped} data-issue="skip" {disabled} aria-pressed={skipped} onclick={skip}>
+    <button type="button" class="issue-card skip-card" class:chosen={skipped} data-issue="skip" {disabled} aria-pressed={skipped} aria-keyshortcuts={SKIP_KEY} onclick={skip}>
       <span class="issue-example" aria-hidden="true">?</span>
       <span class="issue-name">{skipLabel()}</span><span class="issue-hint">{skipHint()}</span><kbd class="issue-key" aria-hidden="true">{SKIP_KEY.toUpperCase()}</kbd>
     </button>

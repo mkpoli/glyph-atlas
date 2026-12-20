@@ -15,8 +15,10 @@
   // `known` holds what the structure route answered for each character, `swaps` the substitutes of
   // each component; `lookup(char)` asks for one; `ontake(text)` takes a part or a node, as written.
   import { untrack } from 'svelte'
-  import { isNode, leaves, write } from '../lib/ids.js'
-  import { DEPTH, ROOTS, decomposable, lookupChar, namedParts, roots, searchParts, tokens, treeKey, unencoded, variants } from '../lib/decompose.js'
+  import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
+  import ScriptText from './ScriptText.svelte'
+  import { isDescription, isNode, isPart, isTianComponent, leaves, write } from '../lib/ids.js'
+  import { DEPTH, ROOTS, decomposable, lookupChar, namedParts, regionNames, roots, searchParts, tokens, treeKey, unencoded, variants } from '../lib/decompose.js'
   import { suggest } from '../lib/layers.js'
   import { base, t } from '../lib/i18n.svelte.js'
   let { known = {}, swaps = {}, lookup, disabled = false, ontake } = $props()
@@ -25,14 +27,6 @@
   const SWAPS_SHOWN = 8
   // A character the search found by its components is ranked 7, by the site and the local service alike.
   const COMPONENT_RANK = 7
-  // The IRG source letters BabelStone tags a regional shape with (`refs.SOURCE_REGIONS`), each with the
-  // region its kIRG_*Source field of UAX #38, Unicode Han Database (Unihan), names
-  // (https://www.unicode.org/reports/tr38/): G China, H Hong Kong, M Macao, T Taiwan, J Japan, K the
-  // Republic of Korea, P the Democratic People's Republic of Korea, V Vietnam, B the United Kingdom,
-  // named in the reader's language by the browser's region names. U (the UTC) and S (the SAT
-  // Daizōkyō Text Database) are no regions and keep their own names.
-  const REGIONS = { G: 'CN', H: 'HK', M: 'MO', T: 'TW', J: 'JP', K: 'KR', P: 'KP', V: 'VN', B: 'GB', U: 'UTC', S: 'SAT' }
-  const displayNames = $derived.by(() => { try { return new Intl.DisplayNames([base()], { type: 'region' }) } catch { return null } })
 
   let text = $state(''), extra = $state([]), toggled = $state(new Set())
   let focusKey = $state(null), swapAt = $state(null), live = $state('')
@@ -42,7 +36,8 @@
   // The characters opened from the search's list come first, the last opened at the top, keyed apart
   // from those typed so opening one leaves the typed trees as they are.
   const all = $derived([...extra.map(char => ({ kind: 'char', char, key: `x${char}` })), ...typed.map((root, i) => ({ ...root, key: `t${i}` }))])
-  const swapsOf = part => (swaps[lookupChar(part)] ?? []).filter(item => decomposable(item.char) || item.char === '？').slice(0, SWAPS_SHOWN)
+  const swapsOf = part => (swaps[lookupChar(part) || part] ?? [])
+    .filter(item => decomposable(item.char) || isPart(item.char) || isTianComponent(item.char) || isDescription(item.char) || item.char === '？').slice(0, SWAPS_SHOWN)
 
   // The tree as rows in reading order, each with its level, whether it opens and is open, what taking
   // it puts in the slot and the swaps beside it. Typed characters start open, as do descriptions and
@@ -185,9 +180,7 @@
   // The row that takes the Tab stop: the one last focused while it is shown, else the first.
   const tabStop = $derived(rows.some(row => row.key === focusKey) ? focusKey : rows[0]?.key)
 
-  const regionName = letter => REGIONS[letter].length === 2 ? displayNames?.of(REGIONS[letter]) ?? REGIONS[letter] : REGIONS[letter]
-  const regionNames = regions => [...regions].filter(r => r in REGIONS).map(r => `${r} ${regionName(r)}`).join(' · ')
-  const regionsTitle = regions => t('form.ids.from.regions', { regions: regionNames(regions) })
+  const regionsTitle = regions => t('form.ids.from.regions', { regions: regionNames(regions, base()) })
   // What a row is read out as: what taking it puts in the slot, its regions, and its note.
   const rowLabel = row => [
     row.kind === 'status' ? statusText(row)
@@ -227,9 +220,9 @@
 </script>
 
 {#snippet written(sequence)}
-  {#each tokens(sequence) as token, i (i)}
+  {#each tokens(normaliseParts(sequence)) as token, i (i)}
     {@const n = unencoded(token)}
-    {#if n !== null}<abbr class="from-unencoded" title={t('form.ids.from.unencoded', { n })}>{token}</abbr>{:else}{token}{/if}
+    {#if isPart(token) || isTianComponent(token)}<ScriptText text={token} script="han" titled={false} />{:else if n !== null}<abbr class="from-unencoded" title={t('form.ids.from.unencoded', { n })}>{token}</abbr>{:else}{token}{/if}
   {/each}
 {/snippet}
 
@@ -257,14 +250,14 @@
             <span class="from-note" class:fault={row.status === 'failed'} aria-hidden="true">{statusText(row)}</span>
             {#if row.status === 'failed'}<span class="from-retry" aria-hidden="true">{t('form.ids.from.retry')}</span>{/if}
           {:else}
-            <span class="from-take" lang="ja" aria-hidden="true">{#if row.kind === 'char'}{row.part}{:else}{@render written(row.text)}{/if}</span>
+            <span class="from-take" lang="ja" aria-hidden="true">{#if row.kind === 'char'}{#if isPart(row.part) || isTianComponent(row.part)}<ScriptText text={row.part} script="han" titled={false} />{:else}{row.part}{/if}{:else}{@render written(row.text)}{/if}</span>
             {#if row.regions}<span class="from-regions" aria-hidden="true" title={regionsTitle(row.regions)}>{row.regions}</span>{/if}
             {#if row.note && (row.note !== 'atomic' || row.level === 1)}<span class="from-note" aria-hidden="true">{t(`form.ids.from.${row.note}`)}</span>{/if}
             {#if row.swaps.length}
               <span class="from-swaps" aria-hidden="true" title={t('form.ids.swaps', { part: row.part })}>
                 <span class="from-approx">≈</span>
                 {#each row.swaps as item, k (item.char)}
-                  <span class="from-swap" class:active={current === k} data-swap={k} lang="ja" title={`${row.part} → ${item.char} · ${item.count}`}>{item.char}</span>
+                  <span class="from-swap" class:active={current === k} data-swap={k} lang="ja" title={`${row.part} → ${item.char} · ${item.count}`}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</span>
                 {/each}
               </span>
             {/if}
@@ -285,7 +278,7 @@
           <div class="from-found">
             {#each found.items as item (item.code_point)}
               <button type="button" class="from-hit" {disabled} lang="ja" title={t('form.ids.from.expand', { part: item.char })}
-                onclick={() => browse(item.char)}>{item.char}</button>
+                onclick={() => browse(item.char)}><ScriptText text={item.char} titled={false} /></button>
             {/each}
           </div>
           {#if found.more}<p class="from-note">{t('form.ids.from.more')}</p>{/if}
@@ -297,6 +290,7 @@
 
 <style>
   .ids-from{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .ids-from :global(.script-char[data-script]){color:inherit}
   .from-field{display:flex;flex-direction:column}
   .from-field input{font-size:18px;padding:5px 8px;font-family:var(--ids-font)}
   .from-field input:placeholder-shown{font-size:14px;font-family:inherit;padding:7px 8px}

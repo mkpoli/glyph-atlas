@@ -60,7 +60,8 @@ async function posted(path, body, send, options) {
  * and one whose session has lapsed starts another and sends the write again.
  */
 async function write(path, body, { send = fetch, options = {} } = {}) {
-  const { ensureSignedIn } = await import('./session.svelte.js')
+  const { ensureSignedIn, sessionStarted } = await import('./session.svelte.js')
+  await sessionStarted()
   const post = () => posted(path, body, send, options)
   let me = await ensureSignedIn()
   let answered = await post()
@@ -141,10 +142,15 @@ async function reader() {
 // caller that wants round items says so.
 export const catalogue = ({ purpose = 'browse', ...params } = {}, options = {}) =>
   request('/atlas?' + new URLSearchParams(Object.entries({ purpose, ...params }).filter(([, v]) => v !== '' && v != null)), undefined, options)
+/** A page of crops in one unknown layer, shaped as a catalogue listing. */
+export const unknownListing = ({ layer, ...params } = {}, options = {}) =>
+  request('/atlas/unknown?' + new URLSearchParams(Object.entries({ layer, ...params }).filter(([, v]) => v !== '' && v != null)), undefined, options)
+/** How many crops each unknown layer holds: `{ grapheme, structure, form }`. */
+export const unknownCounts = options => request('/atlas/unknown/counts', undefined, options)
 /** Every crop the site holds, by character and grapheme: `[label, grapheme, collected, corpus]`, the label '' for crops with no character. */
 export const graphemeCounts = async options => (await request('/atlas/graphemes/counts', undefined, options)).items
 export const character = (id, options) => request('/atlas/characters/' + encodeURIComponent(id), undefined, options)
-/** A crop's neighbours on its line, four either side in reading order or as many as `reach`: `{ items: [{ id, offset, label, image, revision, image_sha256, crop_version, state }] }`, empty when it has none. */
+/** A crop's neighbours on its line, four either side in reading order or as many as `reach`: `{ items: [{ id, offset, label, image, revision, image_sha256, crop_version, box, state }] }`, empty when it has none. */
 export const line = (id, { reach = null, ...options } = {}) => request('/atlas/characters/' + encodeURIComponent(id) + '/line' + (reach ? '?reach=' + reach : ''), undefined, options)
 // A crop's look-alikes are read once by the similar-crops section and the suggestions together; a
 // write may relabel any of them, so it empties the cache.
@@ -161,13 +167,15 @@ export function similar(id) {
 }
 export const history = (params = {}, options = {}) =>
   request('/atlas/history?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)), undefined, options)
-import { cropPixels } from './identity.js'
+import { cropPixels } from './cropPixels.js'
 export { cropPixels }
 export const randomSeed = () => Math.floor(Math.random() * 2147483647)
 /** How many shuffles the collection is dealt in. A listing someone was dealt before is kept at the edge
  *  and answered without reading its crops again, so the seeds are few, spread over the whole range by a
  *  multiplier, as the shuffle starts where the seed falls in it. */
-const SHUFFLES = 256
+const SHUFFLES = 32
+export const HOME_FIRST_LIMIT = 24
+export const HOME_SAMPLE_LIMIT = 36
 export const shuffleSeed = () => Math.floor(Math.random() * SHUFFLES) * 2654435761 % 2147483647
 export { formatNumber as number } from './i18n.svelte.js'
 export function stored(key, fallback) {
@@ -182,8 +190,12 @@ export function forget(key) {
 /** Hand the reader `blob` as a file called `name`. */
 export function saveFile(blob, name) {
   const url = URL.createObjectURL(blob)
-  const link = document.createElement('a'); link.href = url; link.download = name; link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const link = document.createElement('a')
+  link.href = url; link.download = name; link.style.display = 'none'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 export function download(value, name) {
   saveFile(new Blob([JSON.stringify(value, null, 2) + '\n'], { type: 'application/json' }), name)
@@ -210,4 +222,36 @@ export function suggestionsFor(item, source = 'visual') {
     suggestionCache.set(key, promise)
   }
   return suggestionCache.get(key)
+}
+
+let inlineContext = true
+const inflightContext = new Map()
+/** Read visual and context suggestions in one Worker round-trip; falls back to concurrent `/suggestions/context` when an upstream omits `.context`. */
+export function suggestionsBoth(item) {
+  if (!inlineContext) return { visual: suggestionsFor(item), context: suggestionsFor(item, 'context') }
+  const pixels = cropPixels(item, { withImage: true })
+  const baseKey = item.id + ':' + item.revision + ':' + Object.values(pixels)[0]
+  const visualKey = 'visual:' + baseKey
+  const cachedVisual = suggestionCache.get(visualKey)
+  if (cachedVisual) {
+    return { visual: cachedVisual, context: inflightContext.get(baseKey) ?? suggestionsFor(item, 'context') }
+  }
+  const query = new URLSearchParams({ revision: item.revision, ...pixels, include: 'context' })
+  const combined = request('/atlas/characters/' + encodeURIComponent(item.id) + '/suggestions?' + query,
+    undefined, { signal: AbortSignal.timeout(30000) })
+    .catch(() => ({ status: 'unavailable', candidates: [] }))
+  const visual = combined.then(result => {
+    const { context: _ctx, ...rest } = result ?? {}
+    if (rest.status !== 'ready' && suggestionCache.get(visualKey) === visual) suggestionCache.delete(visualKey)
+    return rest
+  })
+  if (suggestionCache.size > 256) suggestionCache.delete(suggestionCache.keys().next().value)
+  suggestionCache.set(visualKey, visual)
+  const context = combined.then(result => {
+    if (result?.context !== undefined) return result.context
+    inlineContext = false
+    return suggestionsFor(item, 'context')
+  }).finally(() => { if (inflightContext.get(baseKey) === context) inflightContext.delete(baseKey) })
+  inflightContext.set(baseKey, context)
+  return { visual, context }
 }

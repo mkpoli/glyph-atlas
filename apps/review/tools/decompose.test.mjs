@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { decomposable, lookupChar, namedParts, roots, searchParts, tokens, treeKey, unencoded, variants } from '../src/lib/decompose.js'
+import { decomposable, lookupChar, namedParts, pickOwnIds, regionNames, roots, searchParts, startCharacter, tokens, treeKey, unencoded, variants } from '../src/lib/decompose.js'
 
 const ready = (sequences, shapes = []) => ({ status: 'ready', sequences, shapes })
 
@@ -31,10 +31,9 @@ describe('a character\'s descriptions', () => {
     expect(found.map(v => [v.text, v.regions])).toEqual([['⿳𭁟冖⺼', 'T'], ['⿳𭁟冖⺝', 'HJKP'], ['⿰亻木', '']])
     expect(found[0].tree).toEqual({ op: '⿳', parts: ['𭁟', '冖', '⺼'] })
   })
-  // The structure route drops these today; the box still has to show one that reaches it.
-  it('keeps a sequence naming an unencoded component as text, with its encoded parts', () => {
+  it('parses a sequence naming an unencoded component into its tree and encoded parts', () => {
     const [found] = variants(ready(['⿹{22}一']))
-    expect(found.tree).toBeNull()
+    expect(found.tree).toEqual({ op: '⿹', parts: ['{22}', '一'] })
     expect(tokens('⿹{22}一')).toEqual(['⿹', '{22}', '一'])
     expect(unencoded('{22}')).toBe('22')
     expect(unencoded('一')).toBeNull()
@@ -98,5 +97,43 @@ describe('keys in the tree', () => {
   it('leaves other keys alone', () => {
     expect(treeKey(rows, 0, 'a')).toBeNull()
     expect(treeKey([], 0, 'ArrowDown')).toBeNull()
+  })
+})
+
+describe('starting from an existing character', () => {
+  it('accepts one decomposable character and drops its variation selector', () => {
+    expect(startCharacter('骨')).toBe('骨')
+    expect(startCharacter(' 𠤕 ')).toBe('𠤕')
+    expect(startCharacter('葛\u{E0100}')).toBe('葛')
+  })
+  it('refuses sequences, multiple characters, readings and ？', () => {
+    expect(startCharacter('⿰日月')).toBe('')
+    expect(startCharacter('明朝')).toBe('')
+    expect(startCharacter('kotsu')).toBe('')
+    expect(startCharacter('？')).toBe('')
+    expect(startCharacter('')).toBe('')
+  })
+  it('formats BabelStone source region letters with localized names', () => {
+    expect(regionNames('TJ', 'en')).toContain('T ')
+    expect(regionNames('TJ', 'en')).toContain('J ')
+    expect(regionNames('US', 'en')).toBe('U UTC · S SAT')
+    expect(regionNames('', 'en')).toBe('')
+  })
+})
+
+describe('pickOwnIds', () => {
+  it('returns the character own IDS even when grouped under another structure', () => {
+    expect(pickOwnIds(ready(['⿲彳𮧮亍']), { char: '衞' })).toBe('⿲彳𮧮亍')
+    expect(pickOwnIds(ready(['⿲彳𮧯亍']), { char: '𫟘' })).toBe('⿲彳𮧯亍')
+    expect(pickOwnIds(ready([]), { char: '𽖯' })).toBe('')
+  })
+  it('prefers the J regional shape for Noto CJK JP characters when lang is unset or ja', () => {
+    const qi = ready(['⿳吅犬吅', '⿳吅大吅'], [{ text: '⿳吅犬吅', regions: 'GHTKPV' }, { text: '⿳吅大吅', regions: 'J' }])
+    expect(pickOwnIds(qi, { char: '器' })).toBe('⿳吅大吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'ja' })).toBe('⿳吅大吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'zh' })).toBe('⿳吅犬吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'zh-Hant' })).toBe('⿳吅犬吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'zh-Hant-HK' })).toBe('⿳吅犬吅')
+    expect(pickOwnIds(qi, { char: '器', lang: 'ko' })).toBe('⿳吅犬吅')
   })
 })

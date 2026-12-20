@@ -40,7 +40,7 @@ character. Only a small part is filtered, joined or sorted in SQL.
   order, the order of the old table's rows. A card of several code points (か゚) has no row in
   `names`, which files a name under one code point; it is named by its own text and by its code
   points in lower case, as every alias of such a card in the old table was, and the list answers both.
-- `ids/<shard>.json.gz` (descriptions and regional shapes by character) and
+- `ids/<shard>.json.gz` (descriptions, regional shapes, 構形, UCV forms and UCV grid by character) and
   `list/graphemes/<n>.json.gz`, `list/ligatures/<n>.json.gz` (the card lists, 500 to an object, so a
   page of the list reads at most two).
 - `components/<code point>.json.gz`, one per component: the characters that hold it, in tier, size,

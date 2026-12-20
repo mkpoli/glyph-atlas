@@ -1,0 +1,55 @@
+id: zhongyuan-yinyun
+corpus: zhongyuan-yinyun
+prefix: zyyy
+name: 中原音韻字頭表（維基文庫）
+publisher: Wikisource
+kind: transcription-corpus
+url: https://zh.wikisource.org/wiki/中原音韻/正文
+revision: wikisource-2026-12
+licence: CC-BY-SA-4.0
+licence_evidence: https://zh.wikisource.org/wiki/Wikisource:Copyright
+attribution: 維基文庫《中原音韻/正文》(CC BY-SA 4.0)
+format:
+  table: "zhengwen.wikitext: Wikisource transcription of Zhou Deqing's Zhongyuan Yinyun rhyme table"
+title: 中原音韻
+work: 中原音韻
+printing: 明刻本（明王文璧增註，南京圖書館藏）
+volumes:
+  "1": 韻譜
+register: kanbun
+copies:
+  - id: njlib
+    of: 南京圖書館藏
+    printing: 明刻本（明王文璧增註，二卷）
+    title: 中原音韻二卷（明刻本，南京圖書館藏）
+    kind: commons-pdf
+    files:
+      - NJlib-0117745-0001_中原音韻二卷.pdf
+      - NJlib-0117745-0002_中原音韻二卷.pdf
+    repository: https://commons.wikimedia.org/wiki/File:NJlib-0117745-0001_中原音韻二卷.pdf
+    holder: 南京圖書館
+    shelfmark: "0117745"
+    attribution: 南京圖書館藏《中原音韻二卷》（明刻本，Wikimedia Commons NJlib-0117745）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:NJlib-0117745-0001_中原音韻二卷.pdf
+    image_kind: flat-reproduction
+    enlarge: 1
+    scale: 1.0
+    pitch: [35, 85]
+    min_height_ratio: 1.05
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 明刻本（明王文璧增註）
+        start: 1368
+        end: 1644
+        kind: publication
+        evidence: 南京圖書館古籍著錄（0117745，Wikimedia Commons NJlib-0117745）
+dating:
+  - literal: 元泰定元年（1324）周德清撰
+    start: 1324
+    end: 1324
+    kind: composition
+    evidence: 《中原音韻》泰定甲子（1324）周德清自序
+notes:
+  - "Headwords are parsed from Wikisource 中原音韻/正文 (CC BY-SA 4.0) via `scripts/cut_stream_headwords.py --reader wikisource-zyyy --mode sparse`."

@@ -7,11 +7,167 @@ export const MORE_BATCH = 24
 // Reference crops of one grapheme shown alongside a round: this many already-confirmed crops,
 // then up to this many more already-seen crops.
 export const REFERENCE_LIMIT = 12
+/** Tile widths (CSS px) offered by Quick Review's tile-size slider, smallest to largest. */
+export const QUIZ_TILE_SIZES = [48, 60, 76, 96, 124, 160, 200]
+/** Default tile width in standard card mode (6 columns on desktop). */
+export const QUIZ_CARDS_SIZE = 160
+/** Default tile width in compact thumbnail mode. */
+export const QUIZ_COMPACT_SIZE = 76
+/** Narrowest tile width that still fits full card metadata and action buttons. */
+export const QUIZ_CARDS_MIN = 124
+
+/** Coerce a persisted tile size to a valid stop, falling back when missing or out of set. */
+export function normalizeQuizTileSize(value, fallback = QUIZ_CARDS_SIZE) {
+  const n = Number(value)
+  return Number.isFinite(n) && QUIZ_TILE_SIZES.includes(n) ? n : fallback
+}
+
+/** Resolve view mode and tile width when the reader switches between Cards and Compact mode. */
+export function switchQuizView(nextView, { cardsSize = QUIZ_CARDS_SIZE, compactSize = QUIZ_COMPACT_SIZE } = {}) {
+  const view = nextView === 'compact' ? 'compact' : 'cards'
+  if (view === 'compact') return { view, size: normalizeQuizTileSize(compactSize, QUIZ_COMPACT_SIZE) }
+  const size = normalizeQuizTileSize(cardsSize, QUIZ_CARDS_SIZE)
+  return { view, size: size >= QUIZ_CARDS_MIN ? size : QUIZ_CARDS_SIZE }
+}
+
+/** Resolve view mode and tile width when the reader drags the tile-size slider. */
+export function resizeQuizTiles(size, currentView = 'cards') {
+  const fallback = currentView === 'compact' ? QUIZ_COMPACT_SIZE : QUIZ_CARDS_SIZE
+  const nextSize = normalizeQuizTileSize(size, fallback)
+  const view = nextSize < QUIZ_CARDS_MIN ? 'compact' : currentView === 'compact' ? 'compact' : 'cards'
+  return { view, size: nextSize }
+}
+
+/**
+ * The form key a crop is sectioned under in Quick Review: its standing claimed form when it has
+ * one, else its written character or label. Frozen as `dealtForm` when dealt so marking a crop
+ * during a round keeps the tile in place instead of jumping sections.
+ */
+export function cropSectionForm(item, fallback = '') {
+  if (item?.dealtForm) return item.dealtForm
+  const claimed = item?.form?.status !== 'disputed' && (item?.form?.values ?? []).find(v => v.text)?.text
+  return claimed || item?.written_character || item?.label || fallback
+}
+
+/**
+ * Partition a round's crops into sections by written form (字樣), ordered by `members` first and
+ * then by crop count descending (ties by code point). Within each section, crops keep their
+ * incoming order (shape order or dealt order).
+ */
+export function groupRoundByForm(items, members = [], fallback = '') {
+  const buckets = new Map()
+  for (const item of items) {
+    const form = cropSectionForm(item, fallback)
+    let bucket = buckets.get(form)
+    if (!bucket) {
+      bucket = { key: form || 'other', form, jibo: null, items: [] }
+      buckets.set(form, bucket)
+    }
+    if (!bucket.jibo && item?.jibo) bucket.jibo = item.jibo
+    bucket.items.push(item)
+  }
+  const rank = new Map(members.map((m, i) => [m, i]))
+  return [...buckets.values()].sort((a, b) => {
+    const ra = rank.has(a.form) ? rank.get(a.form) : Infinity
+    const rb = rank.has(b.form) ? rank.get(b.form) : Infinity
+    if (ra !== rb) return ra - rb
+    if (b.items.length !== a.items.length) return b.items.length - a.items.length
+    return a.form < b.form ? -1 : a.form > b.form ? 1 : 0
+  })
+}
+
+/** Return the round crops shown in the grid, omitting skipped crops when `hideSkipped` is enabled. */
+export function visibleRoundItems(items, skipped = {}, hideSkipped = false) {
+  if (!hideSkipped) return items
+  return items.filter(item => !skipped?.[item.id])
+}
 export const automaticCategories = categories => categories.filter(c => c.pending >= MIN_ROUND_SIZE)
 
-/** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material. */
-export const roundAddress = (key, production) =>
-  '/review' + (key ? '/' + key.split(' ').join('-') : '') + (production ? '?production=' + production : '')
+/** Ordered material options offered by Quick Review's material multiselect filter. */
+export const QUIZ_MATERIALS = [
+  'handwritten',
+  'inscribed',
+  'printed/woodblock',
+  'printed/type',
+  'typewritten',
+  'mixed',
+  'unknown',
+]
+/** Default material selection: everything except movable type (`not:printed/type`). */
+export const DEFAULT_QUIZ_MATERIALS = QUIZ_MATERIALS.filter(m => m !== 'printed/type')
+
+/** Parse a `production` scope string into selected `QUIZ_MATERIALS` keys. */
+export function materialsFromScope(scope) {
+  if (!scope) return [...DEFAULT_QUIZ_MATERIALS]
+  if (scope === 'all') return [...QUIZ_MATERIALS]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...DEFAULT_QUIZ_MATERIALS]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = terms.filter(t => t.startsWith('not:')).map(t => t.slice(4))
+  const within = (value, node) => value === node || value.startsWith(node + '/')
+  const matched = QUIZ_MATERIALS.filter(key => {
+    if (negatives.some(n => within(key, n))) return false
+    if (!positives.length) return true
+    return positives.some(p => within(key, p) || within(p, key))
+  })
+  return matched.length ? matched : [...DEFAULT_QUIZ_MATERIALS]
+}
+
+/** Serialize selected `QUIZ_MATERIALS` keys into a canonical `production` scope string. */
+export function scopeFromMaterials(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_MATERIALS.filter(m => picked.has(m))
+  if (!ordered.length || ordered.length === QUIZ_MATERIALS.length) return 'all'
+  if (ordered.length === DEFAULT_QUIZ_MATERIALS.length && DEFAULT_QUIZ_MATERIALS.every(m => picked.has(m))) {
+    return 'not:printed/type'
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `production` scope to a canonical scope string. */
+export function normalizeMaterialScope(scope) {
+  if (!scope) return 'not:printed/type'
+  return scopeFromMaterials(materialsFromScope(scope))
+}
+
+/** Ordered script style groups offered by Quick Review's style multiselect filter. */
+export const QUIZ_STYLES = ['cursive', 'unassessed', 'formal']
+
+/** Parse a `style` scope string into selected `QUIZ_STYLES` keys. */
+export function stylesFromScope(scope) {
+  if (!scope || scope === 'all') return [...QUIZ_STYLES]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...QUIZ_STYLES]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = new Set(terms.filter(t => t.startsWith('not:')).map(t => t.slice(4)))
+  const matched = QUIZ_STYLES.filter(key => !negatives.has(key) && (!positives.length || positives.includes(key)))
+  return matched.length ? matched : [...QUIZ_STYLES]
+}
+
+/** Serialize selected `QUIZ_STYLES` keys into a canonical `style` scope string (`''` for all, `not:<group>` for 1 excluded, or `<group>`). */
+export function scopeFromStyles(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_STYLES.filter(s => picked.has(s))
+  if (!ordered.length || ordered.length === QUIZ_STYLES.length) return ''
+  if (ordered.length === QUIZ_STYLES.length - 1) {
+    const excluded = QUIZ_STYLES.find(s => !picked.has(s))
+    return `not:${excluded}`
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `style` scope to a canonical scope string. */
+export function normalizeStyleScope(scope) {
+  if (!scope) return ''
+  return scopeFromStyles(stylesFromScope(scope))
+}
+
+/** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material, whether
+ * it deals suspects alone, whether it shows small seal script (hidden by default), and its script style filter. */
+export function roundAddress(key, production, suspects = false, showSeal = false, style = '') {
+  const query = [production && 'production=' + production, style && 'style=' + style, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
+  return '/review' + (key ? '/' + key.split(' ').join('-') : '') + (query ? '?' + query : '')
+}
 
 /** A grapheme key (`U+306F`, or a label's own code points) as the text it names. */
 export const graphemeText = key => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('')
@@ -34,8 +190,22 @@ export function roundGraphemes(categories) {
   return [...groups.values()].sort((a, b) => b.pending - a.pending || a.label.localeCompare(b.label))
 }
 
-/** Whether a grapheme's counts hold the round a key names: its own, or that of one of its characters alone. */
-export const dealsFor = (group, key) => group.label === key || group.members.some(m => m.label === graphemeText(key))
+/**
+ * The round to deal, `{ chosen, result }`, both null for none: the one `named`, whatever the counts (`available`) hold,
+ * since they are the last publication's and a round deals by the tables as they stand; or the `next` of the counts. One
+ * that `deal` finds no crop for gives way to the next. `left` says the round is no longer wanted.
+ */
+export async function dealtRound(available, named, next, deal, left = () => false) {
+  for (let tries = 0; tries < 8; tries++) {
+    const chosen = tries === 0 && named || next(available)
+    if (!chosen) break
+    const result = await deal(chosen)
+    if (left()) break
+    if (result.items.length) return { chosen, result }
+    available = available.filter(group => group.label !== chosen)
+  }
+  return { chosen: null, result: null }
+}
 
 /** The next grapheme to review: an unvisited full round, then an unvisited smaller one, largest first. */
 export function nextGrapheme(categories, current, history, seed) {

@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
@@ -29,7 +29,9 @@ from .. import production as production_metadata
 from .. import style as style_module
 from ..clusters import is_one_character
 from ..context import CONTEXT_REACH, reach
+from ..damage import damage_fields
 from ..production import production_info
+from ..representation import TEXT_LONGEST, described, is_sequence
 from ..schema import Box, ReviewState, Script, Unit
 from . import ledger, quiz_shapes, quiz_suspects, status
 from .request_cache import file_stamp, memoize
@@ -151,20 +153,28 @@ def grapheme_of(text: str) -> str | None:
 GRAPHEME_KEY = r"^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6})*$"
 
 
+def grapheme_key(value: str | None) -> str | None:
+    """A grapheme's key as a request names it, upper-cased with single spaces, or None when it names none."""
+    key = " ".join((value or "").upper().split())
+    if key and (not re.fullmatch(GRAPHEME_KEY, key)
+                or any(point > 0x10FFFF or 0xD800 <= point <= 0xDFFF for point in (int(one.removeprefix("U+"), 16) for one in key.split(" ")))):
+        raise BadRequest("Invalid grapheme.")
+    return key or None
+
+
 def grapheme_members(key: str) -> list[str]:
     """The characters a grapheme is written as, by the character table: は's family is は, ハ and its
     hentaigana. A key that names no family is its own text alone, and so is one that names a family's
     member: its round is that member's, as on the hosted site."""
-    points = key.split(" ")
-    if not re.fullmatch(GRAPHEME_KEY, key) or any(int(point.removeprefix("U+"), 16) > 0x10FFFF for point in points):
-        raise BadRequest("Invalid grapheme.")
+    key = grapheme_key(key) or ""
     info = refs.grapheme_info(key) if refs.grapheme(key) == key else None
     # The family's head first, as the character table lists its members.
-    return [member["char"] for member in info["members"]] if info else [refs.from_code_points(points)]
+    return [member["char"] for member in info["members"]] if info else [refs.from_code_points(key.split(" "))]
 
 
 def single_character(text: str) -> bool:
-    return is_one_character(text)
+    """One encoded character with its marks or one complete ideographic description."""
+    return described(text) if is_sequence(text) else is_one_character(text)
 
 
 def review_priority(unit: Unit) -> int:
@@ -193,8 +203,15 @@ def character_group(unit: Unit) -> str:
     shown = written_identity(unit) or transcription(unit)
     if not shown:
         return SCRIPT_GROUPS.get(unit.script, "other")
+    if unit.script is Script.SEAL and unit.meta.get("label_scope") == "grapheme":
+        return "seal"
+    if described(shown):
+        return "kanji"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
+    # An iteration mark (踊り字) takes the group of its script.
+    if char in refs.ITERATION_MARK_CATEGORIES:
+        return refs.ITERATION_MARK_CATEGORIES[char]
     name = unicodedata.name(char, "") if char else ""
     if name.startswith(("HIRAGANA", "KATAKANA", "HENTAIGANA")):
         return "kana"
@@ -291,7 +308,8 @@ def identity_text(value: str) -> str:
     else is kept literally, so `A` is the letter and `1` is the digit rather than U+000A and U+0001.
     NFC then makes one character of either spelling of a voiced kana, so が, U+304C and か + U+3099
     are one value without any of them being re-encoded. A compatibility ideograph is the exception
-    NFC would get wrong: U+FA10 is not U+585A, so it is kept.
+    NFC would get wrong: U+FA10 is not U+585A, so it is kept. The halves of a くの字点 are the whole
+    mark (`refs.fold_kunoji`).
 
     The notation is recognised before any case folding: upper-casing first would turn the `u` of
     `u+2a708` into a `U`, which is harmless, but it would also rewrite the hex digits of a literal
@@ -304,10 +322,10 @@ def identity_text(value: str) -> str:
             # Base 16 explicitly: `base=0` reads only `0x`-prefixed literals and raises on `2A708`,
             # which would make every `U+XXXX` query match nothing at all.
             text = "".join(chr(int(point[2:], 16)) for point in points)  # noqa: FURB166
-            return _compose(text)
+            return refs.fold_kunoji(_compose(text))
         except ValueError:
-            return _compose(term)
-    return _compose(term)
+            return refs.fold_kunoji(_compose(term))
+    return refs.fold_kunoji(_compose(term))
 
 
 def search_term(q: str) -> str:
@@ -329,13 +347,8 @@ def written_identity(unit: Unit) -> str:
 
 
 def one_character(text: str) -> str:
-    """`text` when it is one character, marks included; else the empty string.
-
-    One character is a base and the marks that belong to it: か + U+3099 is one character written
-    with two code points, so counting code points would refuse it while counting が as one, and the
-    two are the same character. The bases are counted, as `single_character` counts them.
-    """
-    return text if is_one_character(text) else ""
+    """Keep one written character, including its marks or its full ideographic description."""
+    return text if single_character(text) else ""
 
 
 def canonical_identity(value: str) -> str:
@@ -385,6 +398,8 @@ def kana_of(identity: str) -> str | None:
 
 def script_of_identity(text: str) -> str:
     """The script of a written identity: that of its base character, whatever marks it carries."""
+    if described(text):
+        return str(Script.HAN)
     if is_one_character(text):
         script = refs.script_of(text)
         if script != Script.UNKNOWN:
@@ -524,10 +539,40 @@ def image_size(path: str, stamp: int) -> tuple[int, int] | None:
     return _checked_pixels(path, stamp)[1]
 
 
+_LOSSLESS_FORMATS = frozenset({"PNG", "TIFF", "BMP", "GIF"})
+
+
+def _is_bilevel_l(image: Image.Image) -> bool:
+    """True when a lossless-container grayscale image holds only pure black/white (0 and/or 255)."""
+    if image.mode != "L" or image.format not in _LOSSLESS_FORMATS:
+        return False
+    hist = image.histogram()
+    return all(count == 0 for value, count in enumerate(hist) if value not in (0, 255))
+
+
 @lru_cache(maxsize=3)
-def decoded_image(path: str, stamp: int) -> Image.Image:
-    """Reuse nearby crops without repeatedly decoding the same manuscript image."""
+def decoded_image(path: str, stamp: int, matte: str | None = "white") -> Image.Image:
+    """Reuse nearby crops without repeatedly decoding the same manuscript image.
+
+    Genuine bilevel scans stay in mode `"1"` so display crops encode as lossless WebP
+    instead of lossy RGB. Lossy containers (such as JPEG) are never thresholded, and any
+    `tRNS` transparency metadata is stripped so bilevel outputs stay opaque.
+    """
     with Image.open(path) as image:
+        if matte and image.has_transparency_data:
+            # A masked crop still stores the original scan under its transparent pixels.
+            rgba = image.convert("RGBA")
+            paper = Image.new("RGB", rgba.size, matte)
+            paper.paste(rgba, mask=rgba.getchannel("A"))
+            return paper
+        if image.mode == "1":
+            copy = image.copy()
+            copy.info.pop("transparency", None)
+            return copy
+        if _is_bilevel_l(image):
+            bilevel = image.point(lambda v: 255 if v else 0, mode="1")
+            bilevel.info.pop("transparency", None)
+            return bilevel
         return image.convert("RGB")
 
 
@@ -542,6 +587,8 @@ def thumbnail(path: str, stamp: int, box: tuple[float, ...] | None, context: boo
             image = image.crop(crop_bounds(image, box, context))
         else:
             image = image.copy()
+        if image.mode != "RGB":
+            image = image.convert("RGB")
         image.thumbnail((640, 640) if context else (240, 280), Image.Resampling.LANCZOS)
         output = io.BytesIO()
         image.save(output, format="JPEG", quality=88)
@@ -629,6 +676,14 @@ class CharacterEdit(BaseModel):
     bad_crop: bool = False
 
 
+class DamageEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    client_id: str = Field(min_length=1, max_length=128)
+    damage_revision: int = Field(ge=0, strict=True)
+    marked: bool = Field(strict=True)
+
+
 class StyleEdit(BaseModel):
     """A reviewer's style for one crop; `unassessed` clears it, so the crop takes its page's or document's."""
 
@@ -694,9 +749,23 @@ class FormEdit(BaseModel):
     id: UUID
     client_id: str = Field(min_length=1, max_length=128)
     crop_version: str = Field(min_length=1, max_length=1024)
-    form: str | None = Field(default=None, max_length=256)
-    #: The submission id of the review that renamed the crop as this form, when it did.
-    review: UUID | None = None
+    form: str | None = Field(default=None, max_length=TEXT_LONGEST)
+
+
+class CropStructureEdit(BaseModel):
+    """A reviewer's structure for one crop whose shape no form names, on the evidence version they saw; with
+    none named their own is cleared."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    client_id: str = Field(min_length=1, max_length=128)
+    crop_version: str = Field(min_length=1, max_length=1024)
+    char: str | None = Field(default=None, min_length=1, max_length=256)
+    of: str | None = Field(default=None, min_length=1, max_length=8)
+    head: bool = False
+    structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
+    label: str | None = Field(default=None, min_length=1, max_length=640)
+    state: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class WrittenForEdit(BaseModel):
@@ -719,18 +788,20 @@ class StructureEdit(BaseModel):
     of: str | None = Field(default=None, min_length=1, max_length=8)
     head: bool = False
     structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
+    label: str | None = Field(default=None, min_length=1, max_length=640)
     remove: bool = False
     replace: bool = False
 
 
 class StructureName(BaseModel):
-    """A structure as a write names it: by a character or description, or by its id."""
+    """A structure as a write names it: by a character or description, by a custom label, or by its id."""
 
     model_config = ConfigDict(extra="forbid")
     char: str | None = Field(default=None, min_length=1, max_length=256)
     of: str | None = Field(default=None, min_length=1, max_length=8)
     head: bool = False
     structure: str | None = Field(default=None, pattern=r"^st:[0-9a-f]{32}$")
+    label: str | None = Field(default=None, min_length=1, max_length=640)
 
 
 class FoldEdit(BaseModel):
@@ -850,11 +921,11 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
 
     def eligible(unit: Unit) -> bool:
         """Whether a unit is a crop of the collection: one character, or a box filed under a script
-        that waits for a reader to name its character (`atlas review propose-characters`)."""
+        that waits for a reader to name it, or an unread damaged character."""
         readable = single_character(transcription(unit)) or (
             not transcription(unit) and single_character(written_identity(unit))
             and not is_space_identity(written_identity(unit))
-        ) or (unread(unit) and unit.script in SCRIPT_GROUPS)
+        ) or (unread(unit) and (unit.script in SCRIPT_GROUPS or "source_damage" in unit.meta))
         return unit.active and unit.granularity == "char" and bool(readable) and bool(
             unit.crop_sha256 or (unit.page_id and unit.box and unit.box.w > 0 and unit.box.h > 0)
         ) and image_source(unit) is not None
@@ -902,7 +973,11 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         image_url = crop_url(unit, revision, source)
         return {"id": unit.id, "label": shown(unit),
                 **production,
+                **damage_fields(unit.meta),
+                **({"role": unit.role} if unit.role is not None else {}),
                 "script": unit.script, "jibo": refs.jibo_of_unit(unit.unicode), "revision": revision,
+                **({"source_label_scope": "grapheme", "written_character": None, "identity_status": "unassigned"}
+                   if unit.meta.get("label_scope") == "grapheme" and unit.review not in CONFIRMED else {}),
                 "state": state, "page_id": unit.page_id, "line_id": unit.line_id,
                 # A mended alignment is an uncertainty about the crop, so it travels with the item
                 # rather than staying in the table: `None` for a unit the pass never touched, so a
@@ -922,6 +997,37 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                                                  unit.box.model_dump() if unit.box else None),
                 # What ainu-records measured on this box: `{flags, box}`, or None.
                 "geometry": geometry(unit)}
+
+    @lru_cache(maxsize=256)
+    def iiif_service_width(service: str) -> int | None:
+        """A IIIF service's native pixel width, briefly cached; None when it cannot be read."""
+        try:
+            described = images.info(service, pause=0.0, timeout=1.5, retries=1)
+        except Exception:
+            return None
+        width = described.get("width")
+        return width if isinstance(width, int) and width > 0 else None
+
+    def iiif_region_url(page: Any, box: Box | None) -> str | None:
+        """The holder's direct IIIF Image API region URL, in the page's own pixels."""
+        if page is None or box is None or box.w <= 0 or box.h <= 0 or box.x < 0 or box.y < 0:
+            return None
+        service = images.service_of(page.image or "")
+        if not service or not service.startswith("https://"):
+            return None
+        host = (urlsplit(service).hostname or "").lower()
+        if (not host or host == "localhost" or host.endswith((".local", ".internal"))
+                or host.replace(".", "").isdigit() or ":" in host):
+            return None
+        scale = 1.0
+        if page.width and page.width > 0:
+            width = iiif_service_width(service)
+            if width:
+                scale = width / page.width
+        x, y, w, h = (max(0, round(value * scale)) for value in (box.x, box.y, box.w, box.h))
+        if w <= 0 or h <= 0:
+            return None
+        return f"{service.rstrip('/')}/{x},{y},{w},{h}/{w},/0/default.jpg"
 
     def one(unit_id: str) -> tuple[Unit, int]:
         records = store.unit_snapshot(unit_id)
@@ -983,7 +1089,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def catalogue(
         character: str | None = None,
         q: str | None = None,
-        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal"] = "all",
+        group: Literal["all", "kana", "kanji", "hangul", "gugyeol", "tangut", "seal", "not:seal"] = "all",
         state: Literal["all", "pending", "seen", "checked", "flagged", "hard", "skipped", "attention"] = "all",
         reviewer: str | None = Query(default=None, max_length=128),
         purpose: Literal["browse", "review"] = "browse",
@@ -994,6 +1100,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         seed: int = 0,
         limit: Annotated[int, Query(ge=0, le=96)] = 60,
         offset: Annotated[int, Query(ge=0)] = 0,
+        cursor: Annotated[int | None, Query(ge=0)] = None,
     ) -> dict:
         """One listing, two questions, and they are not the same question.
 
@@ -1018,11 +1125,18 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                       file_stamp(production_metadata.OVERRIDES))
         units, all_states, kinds, books, titles, skips, reviewed = catalogue_snapshot(generation)
         document = document or None
-        grapheme = " ".join(grapheme.upper().split()) if grapheme else None
+        grapheme = grapheme_key(grapheme)
+        # A listing under a member's key is its grapheme's, and a small seal character's is its own, as on the hosted site.
+        if grapheme and purpose != "review" and not refs.is_small_seal(refs.from_code_points(grapheme.split(" "))):
+            grapheme = refs.grapheme(grapheme) or grapheme
+        exclude_group = group[4:] if group.startswith("not:") else None
         # A round names its grapheme, and deals every character the character table files under it.
         members = grapheme_members(grapheme) if purpose == "review" and grapheme else None
+        if members is not None and exclude_group == "seal":
+            members = [m for m in members if not refs.is_small_seal(m)]
         records = [(u, rev) for u, rev in units
-                   if production_metadata.in_scope(kinds[u.id], scope) and considered(u)]
+                   if production_metadata.in_scope(kinds[u.id], scope) and considered(u)
+                   and (not (purpose == "review" and exclude_group) or character_group(u) != exclude_group)]
         states = {u.id: all_states[u.id] for u, _ in records}
         if reviewer:
             # A crop this reviewer skipped lately is `skipped` for them: it is not dealt back yet.
@@ -1045,12 +1159,12 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         counts = Counter(states[u.id] for u, _ in records)
         searched = matches(records, q) if q else records
         families = {name: grapheme_of(name) for name in categories}
-        # A member's key names that character alone, as on the hosted site.
+        # A member's key, of a round or a small seal character, names that character alone.
         alone = grapheme if grapheme and refs.grapheme(grapheme) not in (None, grapheme) else None
         selected = [(u, rev) for u, rev in searched if (character is None or shown(u) == character)
                     and (grapheme is None or (" ".join(refs.to_code_points(shown(u))) == alone if alone else families.get(shown(u)) == grapheme))
                     and (document is None or books[u.id] == document)
-                    and (group == "all" or character_group(u) == group)
+                    and (group == "all" or (character_group(u) != exclude_group if exclude_group else character_group(u) == group))
                     and (state == "all" or states[u.id] == state
                          # The Flagged view: every crop waiting for a person, flagged or hard to read.
                          or (state == "attention" and states[u.id] in ("flagged", "hard")))]
@@ -1072,13 +1186,17 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             # other caller) leaves them in.
             if reported == "hide":
                 selected = [(u, rev) for u, rev in selected if u.id not in reviewed]
+        # Explore follows the returned cursor to find matches beyond a filtered batch.
+        if cursor is not None:
+            offset = cursor
         return {"total": len(selected), "available": len(records), "counts": dict(counts),
+                **({"next": str(offset + limit)} if limit and offset + limit < len(selected) else {}),
                 # Which question this answer is: a caller reading `available` has to know whether it
                 # counts the collection or only the queue.
                 "purpose": purpose, "production": scope, "review_epoch": store.review_epoch(),
                 "query": q or None, "matched": len(searched) if q else None,
                 **({"grapheme": {"code_point": grapheme, "char": refs.from_code_points(grapheme.split(" ")),
-                                 "members": members}} if members is not None else {}),
+                                 "members": members}} if members is not None else {"head": grapheme} if grapheme else {}),
                 "categories": [{"label": name, "grapheme": families[name], **{key: c[key] for key in
                                   ("total", "pending", "seen", "checked", "flagged", "hard", "skipped")}}
                                for name, c in sorted(categories.items(), key=lambda x: (-x[1]["total"], x[0]))],
@@ -1131,11 +1249,17 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         page = store.page(unit.page_id) if unit.page_id else None
         document = store.document(unit.document_id or page.document_id) if (unit.document_id or page) else None
         value, basis = style_module.resolve(unit, page, document)
+        # The style the unit takes when it states none of its own.
+        inherited, _ = style_module.resolve_values(
+            None, page.style if page else None, document.id if document else None, document.style if document else None)
         result.update({"context_image": result["image"] + "&context=true",
-                       "style": value, "style_basis": basis, "style_editable": True,
+                       "style": value, "style_basis": basis, "style_editable": True, "style_inherited": inherited,
                        "text": line.text if line else "", "source": document.title if document else "",
                        "page_number": page.seq + 1 if page else None,
                        "line": line.model_dump(mode="json") if line else None})
+        region = iiif_region_url(page, unit.box)
+        if region:
+            result["iiif_region_url"] = region
         source = image_source(unit)
         if source and media:
             result["context_image"] = media.local(source[0], source[1], context=True)
@@ -1161,7 +1285,9 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             result["crop_box"] = {"x": x, "y": y, "w": w, "h": h}
         # The pixels a claim made in this inspector is about, named as the Worker names them.
         result["crop_version"] = evidence.record_version(result)
+        result.update(store.damage_for([unit_id]).get(unit_id, {"damage_revision": 0}))
         result["form"] = store.forms_for({unit_id: result["crop_version"]}).get(unit_id)
+        result["structure"] = store.built_as(unit_id, result["crop_version"])
         return result
 
     def crop_now(subject: str) -> str | None:
@@ -1181,7 +1307,8 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def with_forms(items: list[dict]) -> list[dict]:
         """Listing items with the form each crop holds on the version it is listed with."""
         forms = store.forms_for({entry["id"]: evidence.record_version(entry) for entry in items})
-        return [{**entry, "form": forms.get(entry["id"])} for entry in items]
+        damage = store.damage_for(entry["id"] for entry in items)
+        return [{**entry, **damage.get(entry["id"], {}), "form": forms.get(entry["id"])} for entry in items]
 
     def ledger_call(write, **arguments):
         try:
@@ -1270,7 +1397,12 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         if current != revision or not source or source[0].stem != image_sha256:
             raise HTTPException(409, "This crop changed. Reload the character.")
         try:
-            from .suggestions import infer
+            from .suggestions import infer, supports_script
+            raw_script = unit.script.value if hasattr(unit.script, "value") else unit.script
+            script = raw_script if raw_script and raw_script != "unknown" else character_group(unit)
+            if not supports_script(script):
+                return {"status": "unavailable", "candidates": [], "engines": [],
+                        "revision": revision, "image_sha256": image_sha256}
             path, box, _scale = source
             result = infer(str(path), path.stat().st_mtime_ns, box)
         except Exception as error:  # noqa: BLE001 — optional inference must not block review
@@ -1315,7 +1447,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         if issue != "character":
             raise BadRequest("A written character belongs to a wrong-character issue.")
         identity = canonical_identity(value)
-        if not one_character(identity_text(identity)):
+        if not is_one_character(identity_text(identity)):
             raise BadRequest(
                 "A character correction is one character; a ligature is one code point too.")
         return identity
@@ -1566,6 +1698,12 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
             schedule_refinement(background, {unit_id})
         return {"results": results}
 
+    @api.post("/atlas/characters/{unit_id}/insect-damage")
+    def set_insect_damage(unit_id: str, edit: DamageEdit) -> dict:
+        one(unit_id)
+        store.set_insect_damage(unit_id, edit.client_id, str(edit.id), edit.damage_revision, edit.marked)
+        return character(unit_id)
+
     @api.post("/atlas/characters/{unit_id}/style")
     def set_style(unit_id: str, edit: StyleEdit) -> dict:
         """Record a reviewer's style for one crop as a `style` event, and return the crop as it now is.
@@ -1618,6 +1756,21 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         return ledger_call(store.set_form, key=key, actor=edit.client_id, request=request, crop=unit_id, crop_version=version,
                            form=identity_text(edit.form) if edit.form and edit.form.strip() else None)
 
+    @api.post("/atlas/characters/{unit_id:path}/structure")
+    def set_crop_structure(unit_id: str, edit: CropStructureEdit) -> dict:
+        """Say what structure a crop is built as where no recorded form names its shape, as the Worker does."""
+        key, request = f"{edit.client_id}:{edit.id}", edit.model_dump(mode="json")
+        previous = ledger_call(store.claim_submission, key=key, request=request)
+        if previous is None:
+            version = crop_now(unit_id)
+            if version is None:
+                raise HTTPException(404, "This crop is not in the collection, or has no image to make a claim about.")
+            if edit.crop_version != version:
+                raise HTTPException(409, "This crop was cut again. Reload it.")
+        return ledger_call(store.set_crop_structure, key=key, actor=edit.client_id, request=request, crop=unit_id,
+                           crop_version=edit.crop_version, char=edit.char, of=edit.of, head=edit.head, structure=edit.structure,
+                           label=edit.label, state=edit.state)
+
     @api.post("/atlas/forms/{form}/written_for")
     def set_written_for(form: str, edit: WrittenForEdit) -> dict:
         """Say a form is written for a grapheme, or take back the reader's own claim, as the Worker does.
@@ -1642,7 +1795,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         """
         key, request = f"{edit.client_id}:{edit.id}", {"form": form, "structure": edit.model_dump(mode="json")}
         return ledger_call(store.set_structure, key=key, actor=edit.client_id, request=request, form=form,
-                           char=edit.char, of=edit.of, head=edit.head, structure=edit.structure, remove=edit.remove, replace=edit.replace)
+                           char=edit.char, of=edit.of, head=edit.head, structure=edit.structure, label=edit.label, remove=edit.remove, replace=edit.replace)
 
     @api.post("/atlas/structures/folds")
     def set_fold(edit: FoldEdit) -> dict:

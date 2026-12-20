@@ -353,7 +353,7 @@ def test_cited_kanji_families_keep_character_identity_separate():
 
 def test_every_declared_family_agrees_with_generated_character_table():
     document = yaml.safe_load((VOCAB / "graphemes.yaml").read_text())
-    assert len(document["families"]) == 271
+    assert len(document["families"]) == 292
     for head, family in document["families"].items():
         points = [refs.to_code_point(char) for char in family["members"]]
         assert set(points) <= set(refs.graphemes()[head]), "a shape family may add members, never drop one"
@@ -479,10 +479,14 @@ def build(directory: Path, vocab: Path):
 
 
 def write_shape_tables(vocab: Path, variants: str = "", equivalents: str = "", figures: str = "") -> None:
-    """The three tables the shape families are read from, with the given data rows."""
+    """The tables the shape families are read from, with the given data rows."""
     (vocab / "kanji-variants.tsv").write_text("# fixture\na\tb\trelation\tsource\tdetail\n" + variants, encoding="utf-8")
     (vocab / "kanji-equivalents.tsv").write_text("a\tb\tkind\tsource\n" + equivalents, encoding="utf-8")
     (vocab / "mj-kanji.tsv").write_text("mj\tcode_point\timplemented_code_point\tivs\n" + figures, encoding="utf-8")
+    (vocab / "tongyong-guifan.tsv").write_text("position\tcode_point\tchar\n", encoding="utf-8")
+    (vocab / "tongyong-guifan-forms.tsv").write_text("position\tchar\tfull\tvariant\tnote\n", encoding="utf-8")
+    (vocab / "headword-readings.tsv").write_text("dictionary\tentry\tchar\trole\treading\n", encoding="utf-8")
+    (vocab / "grapheme-rulings.tsv").write_text("form\tfull\truling\tby\tdate\tnote\n", encoding="utf-8")
 
 
 @pytest.fixture

@@ -1,0 +1,24 @@
+id: daijiten
+name: 大字典（上田万年等編・啓成社）
+publisher: 啓成社
+holder: 漢字字体規範史データセット保存会（CHISE / HNG）
+kind: character-dataset
+url: https://gitlab.hng-data.org/HNG/daijiten-data
+revision: f509e60bc0be008da3fc5378fde5b08314ea88e3
+licence: PD
+licence_evidence: https://dl.ndl.go.jp/info:ndljp/pid/950498
+attribution: 上田万年・岡田正之・飯島忠夫・栄田猛猪・飯田伝一共編『大字典』（啓成社、1917年）；HNG daijiten-data（https://gitlab.hng-data.org/HNG/daijiten-data）
+access:
+  repository: https://gitlab.hng-data.org/HNG/daijiten-data
+  crop: https://gitlab.hng-data.org/HNG/daijiten-data/-/raw/{revision}/{path}
+  ndl: https://dl.ndl.go.jp/info:ndljp/pid/950498
+  manifest: https://dl.ndl.go.jp/api/iiif/950498/manifest.json
+format:
+  index: "daijiten_DB.txt: TSV of 字種コード, 大字典番号, 部首番号, 文字, x0208, 包摂・備考, UCS, 大漢和番号"
+  pages: "daijiten_page_number.csv: CSV mapping ページ and 印字頁 to 大字典番号 ranges"
+  crops: "glyphs/{00001..14924}.{gif,png}: one headword glyph crop per numbered Daijiten entry"
+notes:
+  - Published by 啓成社 in 1917 (大正6年). All five co-editors died by 1962 (岡田正之 1927, 上田万年 1937, 飯島忠夫 1954, 栄田猛猪 1962, 飯田伝一 1962), so copyright expired in Japan on 2012-12-31 before the non-retroactive 2018 term extension; NDL marks info:ndljp/pid/950498 as PDM.
+  - The HNG daijiten-data repository states no licence on its README; its flat headword crops reproduce the public-domain 1917 print and its TSV/CSV tables record factual mappings (Daijiten number, radical, UCS, Daikanwa number, page number).
+  - 67 numbered glyph files in glyphs/ have no row in daijiten_DB.txt and are kept unlabelled per the keep-every-cut policy.
+  - Non-headword backup files in glyphs/ (stems containing underscores, such as 02357_02349.gif, 02730_04730.gif, 04055_orig.gif) are excluded.

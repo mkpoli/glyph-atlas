@@ -13,7 +13,11 @@ python scripts/build_mj_table.py             # data/vocab/mj-hentaigana.tsv (299
 python scripts/build_kanji_equivalents.py    # data/vocab/kanji-equivalents.tsv (2,026 rows)
 python scripts/build_mj_kanji_table.py       # data/vocab/mj-kanji.tsv (58,862 rows, 58,859 with a code point)
 python scripts/build_kanji_variants.py       # data/vocab/kanji-variants.tsv (176,296 rows; needs mj-kanji.tsv)
-python scripts/build_han_components.py       # data/vocab/han-ids.tsv (97,680 rows), han-component-forms.tsv (567 rows), han-component-ucv.tsv (613 rows)
+python scripts/build_han_components.py       # data/vocab/han-ids.tsv (97,680 rows), han-component-forms.tsv (567 rows), han-component-ucv.tsv (613 rows), han-component-ucv-unified.tsv (284 rows)
+# data/vocab/han-component-ucv-forms.json and apps/review/src/lib/ucvOutlines.json.gz come from ids-input at the commit in data/sources/ids-input-ucv-forms.yaml
+python scripts/build_ucv_parts_data.py       # data/vocab/ucv-parts.tsv, apps/cloudflare/src/ucvPartsData.ts (UCV parts and the known &GW-…; names)
+python scripts/build_regional_outlines.py    # apps/review/src/lib/hostOutlines.json.gz, with the UCV outlines merged from ucvOutlines.json.gz
+python scripts/build_structure_canon.py      # apps/cloudflare/src/structureCanonData.ts
 ```
 
 The generated tables are committed and byte-identical on a rerun; the scripts are only needed when
@@ -162,12 +166,37 @@ on Wikimedia Commons, whose PDF files go in one folder under their Commons names
 
 ```sh
 git clone https://github.com/nk2028/tshet-uinh-data cache/tshet-uinh-data
-git -C cache/tshet-uinh-data checkout 21585e22c8a730ca2fd175112f4d18e16d5ce578
+git -C cache/tshet-uinh-data checkout 258da558e9427d3e65703f85f733a4eeb2da7b08
 git clone --filter=blob:none --no-checkout https://github.com/nk2028/tshet-uinh-images cache/tshet-uinh-images
 git -C cache/tshet-uinh-images sparse-checkout set --no-cone '/廣韻/澤存堂本/volume*/p*.jpg'
 git -C cache/tshet-uinh-images checkout 54ebf944fb7cb73eaafe563a68fc77f2d6740b24
 uv run scripts/cut_guangyun_headwords.py photographs work/guangyun-photographs --table cache/tshet-uinh-data --images cache/tshet-uinh-images --report work/guangyun-photographs.report.json
 uv run scripts/cut_guangyun_headwords.py ioc work/guangyun-ioc --table cache/tshet-uinh-data --images cache/commons/guangyun-ioc --report work/guangyun-ioc.report.json
+uv run scripts/cut_guangyun_headwords.py song work/guangyun-song --table cache/tshet-uinh-data --report work/guangyun-song.report.json
+```
+
+龍龕手鏡's headwords are cut from the 宋刻本 and 新修絫音引證群籍玉篇's from the 金刻本 (both 中國國家圖書館藏, 中華再造善本影印,
+on Wikimedia Commons), labelled from 青雀古籍's tables (`data/sources/longkan-shoujing.yaml`, `data/sources/xinxiu-yupian.yaml`),
+which give each entry's half-leaf and its order on it and no column. `glyph_atlas.tape` places the headwords of a
+half-leaf along its columns read as one tape, anchored on the likeness of each crop to its character drawn in a
+font, and `scripts/cut_table_headwords.py` says when one is kept. Each source names the module that reads its table
+(`glyph_atlas.longkan`, `glyph_atlas.yupian`) and the sizes its print is fitted at. Headwords the table itself makes
+doubtful (`glyph_atlas.longkan.unsettled`) are left out, except that of a run written with one character the crop
+that alone looks like it is kept (`glyph_atlas.longkan.leads`). The serif CJK font comes first: a headword with no
+drawing has no likeness to anchor it.
+
+```sh
+for t in 龙龛手镜 新修玉篇; do mkdir -p cache/qingque-data/data/古辞书综合 && curl -L -o "cache/qingque-data/data/古辞书综合/$t.csv" \
+  "https://raw.githubusercontent.com/yingdazhao/qingque-data/2ca2e417a71038da2a34a3c9f0fba2991b4e57d5/data/古辞书综合/$t.csv"; done
+F=<serif CJK font>,cache/fonts/PlangothicP1-Regular.ttf,cache/fonts/PlangothicP2-Regular.ttf
+uv run scripts/cut_table_headwords.py longkan-shoujing song work/longkan-song --table cache/qingque-data --pdf <folder of the Commons PDF> \
+  --fonts "$F" --report work/longkan-song.report.json
+uv run scripts/cut_table_headwords.py longkan-shoujing goryeo work/longkan-goryeo --table cache/qingque-data \
+  --fonts "$F" --report work/longkan-goryeo.report.json
+uv run scripts/cut_table_headwords.py longkan-shoujing koten work/longkan-koten --table cache/qingque-data \
+  --fonts "$F" --report work/longkan-koten.report.json
+uv run scripts/cut_table_headwords.py xinxiu-yupian jin work/yupian-jin --table cache/qingque-data --pdf <folder of the Commons PDF> \
+  --fonts "$F" --report work/yupian-jin.report.json
 ```
 
 ## 3. Images

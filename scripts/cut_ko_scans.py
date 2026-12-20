@@ -107,7 +107,9 @@ def main() -> int:
             outcomes[entry["outcome"]] += 1
             continue
         image = Image.open(path).convert("RGB")
-        boxes = [box for box, _ in detector.boxes(image)]
+        from glyph_atlas import layout_profile
+
+        boxes = layout_profile.filter_page_detections(image, [box for box, _ in detector.boxes(image)], page.id)
         if not boxes:
             entry["outcome"] = "no boxes"
             outcomes[entry["outcome"]] += 1

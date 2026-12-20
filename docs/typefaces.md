@@ -63,8 +63,8 @@ The IVD of 2026-08-03 registers 39,509 sequences. What each face draws of them:
 | MSARG | 154 | 0 | 154 |
 | Moji_Joho | 11,392 | 0 | 11,385 |
 
-Atlas Sans draws the Adobe-Japan1 sequences alone: no sans design of the other collections exists
-among the sources. In Atlas Serif the Adobe-Japan1 sequences are Noto's and the rest are Jigmo's,
+Atlas Sans's figure files draw the Adobe-Japan1 sequences alone: no sans design of the other collections
+exists among the sources. In Atlas Serif the Adobe-Japan1 sequences are Noto's and the rest are Jigmo's,
 which are GlyphWiki's drawings of the registered figures and can differ from a registrant's own
 glyph. The Moji_Joho collection's reference font, IPAmj明朝, stays a face of its own
 (`MJ Figures`, `apps/review/static/fonts/README.md`): the IPA Font License and the SIL Open Font
@@ -73,6 +73,19 @@ License do not combine in one file.
 A sequence is set in the first font that maps it (`apps/review/src/lib/figures.js`): MJ Figures,
 then the figure file of the reader's face, then under Atlas Sans the serif one. A sequence none of
 them maps is drawn as its character.
+
+Atlas Sans also draws IVD sequences in another region's shape from the regional index
+(`scripts/build_ivd_font_index.py`): Noto Sans CJK SC, TC, HK and KR supply the Chinese and Korean
+forms. 丈 E0101 and E0103 use an editorial Noto Sans CJK JP cut with a lowered covering 丿 and
+shorter 乀 branching from its middle, referencing Nanum Gothic Regular 3.020's entry structure
+(NHN Corporation / Sandoll Communications) and Noto Sans CJK 2.004's 之 and 入 as weight
+references.
+The slanted head leaves 82 units below the horizontal bar, the inset terminal measures 68 units,
+and the branch has crisp junctions with a tangent-continuous transition into the original lower
+inner curve; both lower curves through the crossing, the 1000-unit advance, sidebearing and ink
+bounds are preserved. Dotum
+supplies the other Korean forms where Noto Sans CJK KR only repeats the Japanese glyph. An alias
+that still looks like the plain character is left to the Serif figure.
 
 ## Serving
 
@@ -90,7 +103,7 @@ An upload writes one R2 object per file: 2127 for a whole build.
 
 ## Small seal
 
-The Atlas faces hold no small seal character. Sealie 1.3.1 Medium with the correction of U+3EA9E that follows that release, its outlines enlarged 1.3 times to
+The Atlas faces hold no small seal character. Sealie 1.4.0 Medium, its outlines enlarged 1.3 times to
 the size of a Han character beside it, draws the Small Seal block
 (U+3D000–U+3FC3F) as a build of its own, stored and served the same way under its own version
 (`SEAL_FONT_VERSIONS`, newest first): `seal/s.woff2` for the script legend's sample and `seal/000.woff2` onwards, 64
@@ -111,6 +124,8 @@ An upload writes 179 R2 objects.
 - Plangothic P1 and P2: Copyright (c) 2024 Fitzgerald P. Köeingsegg, SIL Open Font License 1.1, no
   Reserved Font Name declared.
 - Jigmo, Jigmo2 and Jigmo3: Koichi Kamichi, from the GlyphWiki contributors' glyphs, CC0 1.0.
+- Dotum (`Dotum-Regular.ttf`, Version 2.21): The Gulim and Dotum Project Authors, SIL Open Font
+  License 1.1; <https://github.com/google/fonts/tree/main/ofl/dotum>.
 
 Atlas Sans and Atlas Serif are distributed under the SIL Open Font License 1.1. A build carries
 the licence as `OFL.txt` and every source's copyright notice as `NOTICE.txt`, and each file's name

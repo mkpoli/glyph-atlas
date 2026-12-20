@@ -2,7 +2,7 @@
 
 A character atlas over the local Atlas review journal.
 
-- **Explore** shows shuffled character crops, with character filters and kana/kanji groups.
+- **Explore** shows shuffled character crops, or lists them character by character in Unicode or stroke-count order, or grapheme by grapheme by how many crops each holds, with character filters and kana/kanji groups.
 - **Quick review** deals crops by grapheme, 48 to a round and 24 more on request. Select mismatches, choose an illustrated error type, then save. **Select all** handles rounds with widespread errors.
 - **Flagged** collects unresolved human decisions. The character reviewer advances through the visible collection after each save, preserving its order and scroll position.
 - **Books** finds a book by a word of its title or date, and opens it: the book's pages, each with its
@@ -78,6 +78,10 @@ Select any crops that do not match the target. Choose **Wrong character**, **Joi
 **Cut off**, or **Not a character**. One choice applies to all selected crops.
 Save the round to record those errors and confirm the remaining loaded crops.
 Images that fail to load are excluded. Selections without an error type cannot be submitted.
+
+**Suspects only** deals the crops a computed doubt marks: the classifier's reading of the label, the
+neighbours' written form, and a box that looks cut wrong (`atlas review cut-suspects`). A doubtful
+crop carries a badge; the mark is an aid and the review stays with the reader.
 
 **Skip** leaves a crop unjudged: too faint to read, or set aside for later. Nothing is written and
 the crop stays pending for a later round.

@@ -8,7 +8,7 @@ import { StorageUnavailable } from './busy';
 // since it was read: a key it lacks may send one read straight to R2 before the answer is 404.
 type Shard = { objects: string[]; keys: Record<string, [number, number, number, string?]> };
 export type Place = { object: string; offset: number; size: number; type: string };
-const SHARD_SECONDS = 300, SHARDS_HELD = 32, RECHECK_SECONDS = 30;
+const SHARD_SECONDS = 300, MEDIA_SHARD_SECONDS = 86400, SHARDS_HELD = 32, RECHECK_SECONDS = 30;
 // Reads straight to R2 for keys a held shard lacks: REREADS a second per isolate, REREAD_BURST at once.
 const REREADS = 2, REREAD_BURST = 4;
 // A mapped image whose pack is not in R2: the publication stopped between pack and map.
@@ -21,37 +21,45 @@ const EXPIRES = 'x-shard-expires';
 // `expires` is SHARD_SECONDS after the copy was read from R2.
 type Read<T> = { shard: T | null; expires: number };
 
+// When each shard read is due to be read from R2 again.
+const due = new WeakMap<object, number>();
+/** When an answer read from `shards` is due, in milliseconds: the earliest of theirs, and at most SHARD_SECONDS
+ *  from now, as one that found nothing is. */
+export const answerDue = (shards: (object | null)[], now = Date.now()) =>
+  Math.min(now + SHARD_SECONDS * 1000, ...shards.map(shard => shard && due.get(shard) || Infinity));
+
 async function decoded<T>(bytes: ArrayBuffer): Promise<T> {
   const value = await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json();
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('A shard is not a JSON object.');
   return value as T;
 }
 
+const dated = <T>(shard: T, expires: number): T => { due.set(shard as object, expires); return shard };
 const settle = (put: Promise<unknown>, ctx?: ExecutionContext) => ctx ? (ctx.waitUntil(put), undefined) : put;
 
 // A shard from the edge copy, or from R2 when there is none, it has expired or it does not decode, or
 // when `direct`. A copy read from R2 is decoded before it replaces the edge copy.
-async function readShard<T>(env: Env, name: string, now: number, direct: boolean, ctx?: ExecutionContext): Promise<Read<T>> {
+async function readShard<T>(env: Env, name: string, now: number, direct: boolean, ctx?: ExecutionContext, ttl = SHARD_SECONDS): Promise<Read<T>> {
   const cacheKey = edgeKey(name);
   if (!direct) {
     const cached = await caches.default.match(cacheKey);
     const expires = Number(cached?.headers.get(EXPIRES));
     if (cached && expires > now) {
-      try { return { shard: await decoded<T>(await cached.arrayBuffer()), expires }; }
+      try { return { shard: dated(await decoded<T>(await cached.arrayBuffer()), expires), expires }; }
       catch { await settle(caches.default.delete(cacheKey), ctx); }
     }
   }
   let bytes: ArrayBuffer | null;
   try { bytes = await (await env.MEDIA.get(name))?.arrayBuffer() ?? null; }
   catch (error) { throw new StorageUnavailable(`${name} could not be read`, { cause: error }); }
-  const expires = now + SHARD_SECONDS * 1000;
+  const expires = now + ttl * 1000;
   if (!bytes) return { shard: null, expires };
   let shard: T;
   try { shard = await decoded<T>(bytes); }
   catch (error) { throw new StorageUnavailable(`${name} does not decode`, { cause: error }); }
   await settle(caches.default.put(cacheKey, new Response(bytes, { headers: {
-    'cache-control': `public, max-age=${SHARD_SECONDS}`, [EXPIRES]: String(expires) } })), ctx);
-  return { shard, expires };
+    'cache-control': `public, max-age=${ttl}`, [EXPIRES]: String(expires) } })), ctx);
+  return { shard: dated(shard, expires), expires };
 }
 
 // A token bucket of reads straight to R2: whether one more fits at `now`.
@@ -69,47 +77,34 @@ const rereads = rereadBudget();
 
 // A reader of gzipped JSON shards in R2 MEDIA that answers what `find` takes from one, or null. The
 // isolate keeps the last `size` shards this reader read until their edge copy expires, at most SHARD_SECONDS.
-// When `find` finds nothing in a copy read from R2 at least RECHECK_SECONDS ago, the shard is read once
-// more straight from R2 if `budget` allows; requests that miss meanwhile wait for that read. Its copy
-// replaces both held ones; when it fails, every waiter gets StorageUnavailable and nothing is kept.
-export function heldShards<T>(size = SHARDS_HELD, budget = rereads) {
-  type Held = { expires: number; read: Promise<Read<T>> };
-  const held = new Map<string, Held>();
-  const rereading = new Map<string, Promise<Read<T>>>();
-  const keep = (name: string, entry: Held) => {
+// Only values already read are kept: a pending read belongs to its request, and workerd drops it if that
+// request ends first. When `find` finds nothing in a copy read from R2 at least RECHECK_SECONDS ago, the
+// shard is read once more straight from R2 if `budget` allows; its copy replaces both held ones, and when
+// it fails the caller gets StorageUnavailable while the previous copy stays held.
+export function heldShards<T>(size = SHARDS_HELD, budget = rereads, ttl = SHARD_SECONDS) {
+  const held = new Map<string, Read<T>>();
+  const keep = (name: string, entry: Read<T>) => {
     held.delete(name);
     held.set(name, entry);
     while (held.size > size) held.delete(held.keys().next().value!);
   };
-  const hold = (env: Env, name: string, now: number, ctx?: ExecutionContext) => {
-    const entry: Held = { expires: Infinity, read: readShard<T>(env, name, now, false, ctx) };
-    entry.read.then(read => { entry.expires = read.expires; }, () => { if (held.get(name) === entry) held.delete(name); });
-    keep(name, entry);
-    return entry;
-  };
-  const reread = (env: Env, name: string, now: number, ctx?: ExecutionContext) => {
-    const read = readShard<T>(env, name, now, true, ctx);
-    rereading.set(name, read);
-    read.then(fresh => keep(name, { expires: fresh.expires, read: Promise.resolve(fresh) }), () => {})
-      .finally(() => rereading.delete(name));
-    return read;
-  };
   return async <R>(env: Env, name: string, find: (shard: T) => R | undefined, ctx?: ExecutionContext,
     now = Date.now()): Promise<R | null> => {
-    let entry = held.get(name);
-    if (entry && now < entry.expires) keep(name, entry);
-    else entry = hold(env, name, now, ctx);
-    const read = await entry.read;
+    let read = held.get(name);
+    if (read && now < read.expires) keep(name, read);
+    else {
+      read = await readShard<T>(env, name, now, false, ctx, ttl);
+      const current = held.get(name);
+      if (!current || current.expires <= read.expires) keep(name, read);
+    }
     const found = read.shard ? find(read.shard) : undefined;
     if (found !== undefined) return found;
-    let fresh = rereading.get(name);
-    if (!fresh) {
-      const age = now - (read.expires - SHARD_SECONDS * 1000);
-      if (age < RECHECK_SECONDS * 1000 || !budget(now)) return null;
-      fresh = reread(env, name, now, ctx);
-    }
-    const again = await fresh;
-    return (again.shard ? find(again.shard) : undefined) ?? null;
+    const age = now - (read.expires - ttl * 1000);
+    if (age < RECHECK_SECONDS * 1000 || !budget(now)) return null;
+    const fresh = await readShard<T>(env, name, now, true, ctx, ttl);
+    const current = held.get(name);
+    if (!current || current.expires <= fresh.expires) keep(name, fresh);
+    return (fresh.shard ? find(fresh.shard) : undefined) ?? null;
   };
 }
 
@@ -119,7 +114,8 @@ export function heldObjects<T>(size = SHARDS_HELD, budget = rereads) {
   const read = heldShards<T>(size, budget);
   return (env: Env, name: string, ctx?: ExecutionContext, now = Date.now()) => read(env, name, object => object, ctx, now);
 }
-const mediaShard = heldShards<Shard>();
+// Media shards only append new keys and reread on misses, so the edge keeps them a full day.
+const mediaShard = heldShards<Shard>(SHARDS_HELD, rereads, MEDIA_SHARD_SECONDS);
 
 export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, now = Date.now()): Promise<Place | null> {
   if (!/^[a-f0-9]{64}$/.test(key)) return null;
@@ -131,20 +127,35 @@ export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, 
   }, ctx, now);
 }
 
+function etagMatches(header: string | null, key: string): boolean {
+  if (!header) return false;
+  if (header.trim() === '*') return true;
+  // RFC 9110 weak comparison: scan quoted entity-tags so commas inside quotes stay intact.
+  for (const match of header.matchAll(/(?:^|,)\s*(?:W\/)?"([^"]*)"(?=\s*(?:,|$))/g)) {
+    if (match[1] === key) return true;
+  }
+  return false;
+}
+
 // The image as the live route answers it: immutable under its key, with its key as the ETag. Null
 // when the map does not hold the key.
 export async function mediaResponse(env: Env, request: Request, key: string, ctx: ExecutionContext): Promise<Response | null> {
-  const cached = await caches.default.match(request);
-  if (cached) return cached;
+  const cacheKey = new Request(`${new URL(request.url).origin}/atlas/media/${key}.webp`);
+  const ifNoneMatch = request.headers.get('if-none-match');
+  const cached = await caches.default.match(cacheKey);
+  if (cached) {
+    if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
+    return cached;
+  }
   const place = await mediaPlace(env, key, ctx);
   if (!place) return null;
-  if (request.headers.get('if-none-match') === `"${key}"`) return new Response(null, { status: 304 });
+  if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
   let object: R2ObjectBody | null;
   try { object = await env.MEDIA.get(place.object, { range: { offset: place.offset, length: place.size } }); }
   catch (error) { throw new StorageUnavailable(`${place.object} could not be read`, { cause: error }); }
   if (!object) throw new MediaIncomplete(`${place.object} is missing`);
   const response = new Response(object.body, { headers: { 'content-type': place.type, 'content-length': String(place.size),
     'cache-control': 'public, max-age=31536000, immutable', 'etag': `"${key}"`, 'x-content-type-options': 'nosniff' } });
-  ctx.waitUntil(caches.default.put(request, response.clone()));
+  ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
   return response;
 }

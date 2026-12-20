@@ -1,0 +1,63 @@
+id: ancientdoc-zhuanji
+corpus: ancientdoc-zhuanji
+prefix: ad-zhj
+name: AncientDoc古籍語料・傳記類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 传记类
+genre:
+  - biography
+works:
+  歷代小史:
+    short_id: lidaixiaoshi
+    title: 歷代小史（AncientDoc 哈佛藏刻本）
+    work: 歷代小史
+  晏子春秋:
+    short_id: yanzichunqiu
+    title: 晏子春秋（AncientDoc 哈佛藏刻本）
+    work: 晏子春秋
+  杜甫-杜工部集:
+    short_id: dufu-dugongbuji
+    title: 杜甫-杜工部集（AncientDoc 哈佛藏刻本）
+    work: 杜甫-杜工部集
+  說郛-續四六:
+    short_id: shuofu-xusiliu
+    title: 說郛-續四六（AncientDoc 哈佛藏刻本）
+    work: 說郛-續四六
+  陶淵明集:
+    short_id: taoyuanmingji
+    title: 陶淵明集（AncientDoc 哈佛藏刻本）
+    work: 陶淵明集
+  魏氏世稿:
+    short_id: weishishigao
+    title: 魏氏世稿（AncientDoc 哈佛藏刻本）
+    work: 魏氏世稿
+  諸葛忠武侯全書-20卷:
+    short_id: zhugezhongwuhouquanshu-20juan
+    title: 諸葛忠武侯全書-20卷（AncientDoc 哈佛藏刻本）
+    work: 諸葛忠武侯全書-20卷
+  集千家註批點杜工部詩集-20卷-附年譜:
+    short_id: jiqianjiazhupidiandugongbushiji-20juan-funianpu
+    title: 集千家註批點杜工部詩集-20卷-附年譜（AncientDoc 哈佛藏刻本）
+    work: 集千家註批點杜工部詩集-20卷-附年譜
+  寶顏堂秘籍:
+    short_id: baoyantangmiji
+    title: 寶顏堂祕籍（AncientDoc 哈佛藏刻本）
+    work: 寶顏堂祕籍
+  諸史將略:
+    short_id: zhushijianglve
+    title: 諸史將略（AncientDoc 哈佛藏刻本）
+    work: 諸史將略
+notes:
+  - "Category 传记类 (187 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

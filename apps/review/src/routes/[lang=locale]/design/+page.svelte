@@ -1,9 +1,55 @@
 <script>
   import { onMount } from 'svelte'
   import { setTheme } from '$lib/theme.js'
+  import Switch from '$components/Switch.svelte'
+  import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import '@glyph-atlas/design-system/components.css'
 
   let scheme = $state('system')
+  let demoAdvance = $state(true)
+  let demoCompact = $state(false)
+  let demoPublicRanking = $state(true)
+  let demoPublicBadges = $state(false)
+  let demoToasts = $state(false)
+  let demoContextAnchor = $state(null)
+  let demoContextMenu = $state(null)
+  let demoContextLast = $state('')
+
+  function openDemoContextMenu(x, y) {
+    if (!demoContextAnchor || !demoContextMenu) return
+    demoContextAnchor.style.left = `${x}px`
+    demoContextAnchor.style.top = `${y}px`
+    if (typeof demoContextMenu.showPopover === 'function') {
+      try { demoContextMenu.showPopover({ source: demoContextAnchor }) }
+      catch { demoContextMenu.showPopover() }
+    }
+    if (!CSS.supports('position-area: block-end')) {
+      const rect = demoContextMenu.getBoundingClientRect()
+      demoContextMenu.style.left = `${Math.max(8, Math.min(x, innerWidth - rect.width - 8))}px`
+      demoContextMenu.style.top = `${Math.max(8, Math.min(y, innerHeight - rect.height - 8))}px`
+    }
+    demoContextMenu.querySelector('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true })
+  }
+
+  function runDemoContextAction(label) {
+    demoContextLast = label
+    if (demoContextMenu?.matches(':popover-open')) demoContextMenu.hidePopover()
+  }
+
+  function handleDemoContextKey(event) {
+    const items = [...(demoContextMenu?.querySelectorAll('[role="menuitem"]:not(:disabled)') ?? [])]
+    if (!items.length) return
+    const at = items.indexOf(document.activeElement)
+    const dir = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (dir) {
+      event.preventDefault()
+      const next = at < 0 ? (dir > 0 ? 0 : items.length - 1) : (at + dir + items.length) % items.length
+      items[next]?.focus()
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault()
+      items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
+    }
+  }
   onMount(() => {
     const read = () => { scheme = document.documentElement.dataset.theme || 'system' }
     read()
@@ -70,10 +116,10 @@
       <a href="#colour">Colour</a><a href="#type">Type</a><a href="#space">Space</a>
     </div>
     <div><span>Components</span>
-      <a href="#buttons">Buttons</a><a href="#fields">Fields</a><a href="#choice">Choice</a><a href="#status">Status</a><a href="#surfaces">Surfaces</a>
+      <a href="#buttons">Buttons</a><a href="#fields">Fields</a><a href="#choice">Choice</a><a href="#status">Status</a><a href="#surfaces">Surfaces</a><a href="#context-menu">Context menu</a>
     </div>
     <div><span>Patterns</span>
-      <a href="#toolbar">Toolbar</a><a href="#record">Record</a><a href="#empty">Empty</a>
+      <a href="#toolbar">Toolbar</a><a href="#settings">Settings</a><a href="#record">Record</a><a href="#empty">Empty</a>
     </div>
   </nav>
 
@@ -130,8 +176,10 @@
       <div class="demo-row">
         <a class="ga-button ga-button--primary" href="#buttons">Link button <span aria-hidden="true">↗</span></a>
         <a class="ga-button ga-button--quiet" href="#buttons">Quiet link</a>
+        <span class="demo-kbd-group">Shortcuts <kbd class="ga-kbd">J</kbd> <kbd class="ga-kbd">K</kbd> <kbd class="ga-kbd">Space</kbd> <kbd class="ga-kbd">?</kbd></span>
       </div>
-      <pre><code>&lt;button class="ga-button ga-button--primary"&gt;Save review&lt;/button&gt;</code></pre>
+      <pre><code>&lt;button class="ga-button ga-button--primary"&gt;Save review&lt;/button&gt;
+&lt;kbd class="ga-kbd"&gt;A&lt;/kbd&gt;</code></pre>
     </div>
   </section>
 
@@ -156,6 +204,24 @@
         <label class="ga-choice"><input type="radio" name="ink" checked /> Colour scan</label>
         <label class="ga-choice"><input type="radio" name="ink" /> Ink only</label>
       </div>
+      <h3>Toggle switches</h3>
+      <div class="demo-row">
+        <Switch checked={demoAdvance} knob="→" onchange={value => demoAdvance = value}>
+          <span>Advance on save</span>
+          <kbd class="ga-kbd" aria-hidden="true">A</kbd>
+        </Switch>
+        <Switch size="sm" checked={demoCompact} onchange={value => demoCompact = value}>
+          <span>Compact switch</span>
+        </Switch>
+        <Switch checked={true} disabled>
+          <span>Disabled on</span>
+        </Switch>
+        <Switch checked={false} disabled>
+          <span>Disabled off</span>
+        </Switch>
+      </div>
+      <pre><code>&lt;Switch checked=&#123;on&#125; onchange=&#123;v =&gt; on = v&#125;&gt;Advance on save&lt;/Switch&gt;
+&lt;button type="button" role="switch" class="ga-switch" aria-checked="true"&gt;&lt;span class="ga-switch__track"&gt;&lt;span class="ga-switch__knob"&gt;&lt;/span&gt;&lt;/span&gt;Label&lt;/button&gt;</code></pre>
       <h3>Category pills</h3>
       <div class="demo-row wrap">
         <label class="ga-pill"><input type="checkbox" checked /><span class="ga-pill__box">{@render tick()}</span>吳語</label>
@@ -177,6 +243,17 @@
       <span class="ga-badge ga-badge--proposed">Proposed</span>
       <span class="ga-badge ga-badge--wrong">✕ Wrong</span>
       <span class="ga-badge">Unreviewed</span>
+    </div>
+    <h3>Awards</h3>
+    <div class="demo-awards">
+      <div class="ga-award">
+        <AwardBadgeIcon slug="decisions_100" category="decisions" tier={3} size={32} />
+        <div class="ga-award__meta"><span class="ga-award__name">100 decisions</span><span class="ga-award__date">2026-12-04</span></div>
+      </div>
+      <div class="ga-award ga-award--special">
+        <AwardBadgeIcon slug="founding_contributor" category="special" tier={1} size={32} />
+        <div class="ga-award__meta"><span class="ga-award__name">Founding contributor</span><span class="ga-award__date">Recognised at launch</span></div>
+      </div>
     </div></div>
   </section>
 
@@ -202,6 +279,91 @@
     </div>
   </section>
 
+  <section id="context-menu" class="section">
+    <header class="section-head"><p class="overline">Components</p><h2>Context menu</h2><p>A top-layer popup menu anchored to the pointer or focused target. Items align on a 16px leading icon slot, separate groups with a hidden rule, and show trailing previews or external arrows.</p></header>
+    <div class="demo">
+      <div class="demo-row context-demo-row">
+        <div class="ga-menu ga-menu--context" role="menu" aria-label="Static context menu example">
+          <a class="ga-menu__item" role="menuitem" href="#context-menu">
+            <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M6.5 3.5H3.5v9h9v-3M9 3.5h3.5V7M12.5 3.5 7 9"/></svg></span>
+            <span class="ga-menu__text">Open crop page</span>
+            <span class="ga-menu__hint" aria-hidden="true">↗</span>
+          </a>
+          <a class="ga-menu__item" role="menuitem" href="#context-menu">
+            <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12.5 5.5v8h-8.5zM9.5 2.5v3h3"/></svg></span>
+            <span class="ga-menu__text">Open whole page</span>
+            <span class="ga-menu__hint" aria-hidden="true">↗</span>
+          </a>
+          <hr class="ga-menu__sep" aria-hidden="true" />
+          <button type="button" class="ga-menu__item" role="menuitem">
+            <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7" height="7" rx="1.2"/><path d="M10.5 5.5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h1.5"/></svg></span>
+            <span class="ga-menu__text">Copy glyph</span>
+            <span class="ga-menu__hint" aria-hidden="true">儂</span>
+          </button>
+          <button type="button" class="ga-menu__item" role="menuitem" disabled>
+            <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M3 8h10M3 11.5h6"/></svg></span>
+            <span class="ga-menu__text">Copy IDS</span>
+          </button>
+          <hr class="ga-menu__sep" aria-hidden="true" />
+          <button type="button" class="ga-menu__item" role="menuitem">
+            <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m3.5 11.5 3-3 2.2 2.2 1.8-1.8 2 2.6"/></svg></span>
+            <span class="ga-menu__text">Copy image</span>
+          </button>
+          <button type="button" class="ga-menu__item" role="menuitem">
+            <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12.5 5.5v8h-8.5zM9.5 2.5v3h3"/><rect x="6" y="8" width="4" height="3.5" rx=".5"/></svg></span>
+            <span class="ga-menu__text">Copy whole page image</span>
+          </button>
+        </div>
+
+        <div class="context-target-wrap">
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+          <div class="ga-card context-target" tabindex="0" role="region" aria-label="Interactive context menu target"
+            oncontextmenu={event => { event.preventDefault(); openDemoContextMenu(event.clientX, event.clientY) }}
+            onkeydown={event => {
+              if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+                event.preventDefault()
+                const rect = event.currentTarget.getBoundingClientRect()
+                openDemoContextMenu(rect.left + 12, rect.bottom)
+              }
+            }}>
+            <span class="context-target-glyph" aria-hidden="true">儂</span>
+            <div>
+              <h3 class="ga-card__title">Right-click target</h3>
+              <p class="ga-card__meta">Right-click or press <kbd class="ga-kbd">Shift</kbd> + <kbd class="ga-kbd">F10</kbd></p>
+              {#if demoContextLast}<p class="context-target-status" role="status">Triggered: {demoContextLast}</p>{/if}
+            </div>
+          </div>
+          <span class="ga-menu__anchor" bind:this={demoContextAnchor} aria-hidden="true"></span>
+          <div class="ga-menu ga-menu--context" popover="auto" role="menu" tabindex="-1" aria-label="Demo context menu"
+            bind:this={demoContextMenu} onkeydown={handleDemoContextKey}>
+            <button type="button" class="ga-menu__item" role="menuitem" onclick={() => runDemoContextAction('Copy glyph')}>
+              <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="7" height="7" rx="1.2"/><path d="M10.5 5.5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h1.5"/></svg></span>
+              <span class="ga-menu__text">Copy glyph</span>
+              <span class="ga-menu__hint" aria-hidden="true">儂</span>
+            </button>
+            <button type="button" class="ga-menu__item" role="menuitem" onclick={() => runDemoContextAction('Copy image')}>
+              <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m3.5 11.5 3-3 2.2 2.2 1.8-1.8 2 2.6"/></svg></span>
+              <span class="ga-menu__text">Copy image</span>
+            </button>
+            <hr class="ga-menu__sep" aria-hidden="true" />
+            <button type="button" class="ga-menu__item" role="menuitem" onclick={() => runDemoContextAction('Copy whole page image')}>
+              <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 2.5h5.5L12.5 5.5v8h-8.5zM9.5 2.5v3h3"/><rect x="6" y="8" width="4" height="3.5" rx=".5"/></svg></span>
+              <span class="ga-menu__text">Copy whole page image</span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <pre><code>&lt;span class="ga-menu__anchor" aria-hidden="true"&gt;&lt;/span&gt;
+&lt;div class="ga-menu ga-menu--context" popover="auto" role="menu"&gt;
+  &lt;button type="button" class="ga-menu__item" role="menuitem"&gt;
+    &lt;span class="ga-menu__icon" aria-hidden="true"&gt;…&lt;/span&gt;
+    &lt;span class="ga-menu__text"&gt;Copy image&lt;/span&gt;
+  &lt;/button&gt;
+  &lt;hr class="ga-menu__sep" aria-hidden="true" /&gt;
+&lt;/div&gt;</code></pre>
+    </div>
+  </section>
+
   <section id="toolbar" class="section">
     <header class="section-head"><p class="overline">Patterns</p><h2>Toolbar</h2><p>Search first, then filters, then one quiet action. It sits on a rule above the grid.</p></header>
     <div class="demo">
@@ -209,6 +371,34 @@
         <input class="ga-input search" placeholder="Find a character or U+2A6A5" aria-label="Find a character" />
         <div class="ga-tabs" aria-label="Filter tabs example"><span class="ga-tab is-active">All</span><span class="ga-tab">Unreviewed</span><span class="ga-tab">Flagged</span></div>
         <button class="ga-button ga-button--quiet">Shuffle</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="settings" class="section">
+    <header class="section-head"><p class="overline">Patterns</p><h2>Settings</h2><p>Each preference sits on one row with its label on the left and a standalone switch or select on the right.</p></header>
+    <div class="demo">
+      <div class="ga-card settings-demo">
+        <ul class="ga-settings">
+          <li class="ga-settings__row">
+            <span class="ga-settings__label" id="demo-pref-ranking">Show me on the public ranking</span>
+            <Switch checked={demoPublicRanking} aria-labelledby="demo-pref-ranking" onchange={value => demoPublicRanking = value} />
+          </li>
+          <li class="ga-settings__row">
+            <span class="ga-settings__label" id="demo-pref-badges">Show my badges publicly</span>
+            <Switch checked={demoPublicBadges} aria-labelledby="demo-pref-badges" onchange={value => demoPublicBadges = value} />
+          </li>
+          <li class="ga-settings__row">
+            <span class="ga-settings__label" id="demo-pref-toasts">Round-end celebration toasts</span>
+            <Switch checked={demoToasts} aria-labelledby="demo-pref-toasts" onchange={value => demoToasts = value} />
+          </li>
+          <li class="ga-settings__row">
+            <label class="ga-settings__label" for="demo-pref-tz">Daily reset timezone</label>
+            <div class="ga-settings__control">
+              <select class="ga-select settings-select" id="demo-pref-tz"><option>UTC</option><option>Asia/Tokyo</option></select>
+            </div>
+          </li>
+        </ul>
       </div>
     </div>
   </section>
@@ -279,6 +469,16 @@
   .demo h3 { margin: 0; font-size: var(--ga-text-base); font-weight: 550; }
   .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .demo-row.wrap { flex-wrap: wrap; }
+  .demo-kbd-group { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--muted); font-size: var(--ga-text-md); }
+  .demo-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; max-width: 520px; }
+  .settings-demo { max-width: 560px; }
+  .context-demo-row { align-items: flex-start; gap: 24px; }
+  .context-target-wrap { flex: 1 1 280px; max-width: 380px; }
+  .context-target { display: flex; align-items: center; gap: 16px; cursor: context-menu; user-select: none; }
+  .context-target:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+  .context-target-glyph { display: grid; place-items: center; width: 64px; height: 64px; flex: none; border-radius: var(--ga-radius-md); background: var(--surface-quiet); color: var(--ink); font-family: var(--char-font); font-size: 36px; }
+  .context-target-status { margin: 6px 0 0; color: var(--good); font-size: var(--ga-text-sm); }
+  .settings-select { width: auto; min-width: 140px; min-height: 34px; padding: 6px 10px; font-size: var(--ga-text-md); }
   .demo pre { margin: 0; overflow-x: auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--ga-radius-sm); background: var(--surface-sunken); color: var(--muted); font-size: 11px; }
   .demo pre code { font-family: var(--ga-font-mono); }
   .search { flex: 1 1 260px; max-width: 420px; }

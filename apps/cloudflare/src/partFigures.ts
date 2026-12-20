@@ -1,8 +1,9 @@
 // The forms a character takes when a part of it is written as a registered figure (遇 as ⿺辶󠄁禺󠄁: 辶
 // U+8FB6 U+E0101 and 禺 U+79BA U+E0101), read off its descriptions (docs/decisions/0013-finer-forms.md).
 // Only a sequence the composer draws is named, since a form holding any other could not be shown.
+import { arity } from './idsOperators';
 import { FIGURE_DESCRIPTIONS, PART_FIGURES } from './partFiguresData';
-import { arity, FORM_LONGEST } from './representation';
+import { FORM_LONGEST } from './representation';
 
 /** How deep a part may sit: in the character's own description (1), or in that of one of its parts (2),
  *  as the derived forms' substitutions may (refs.DERIVED_IDS_DEPTH). */

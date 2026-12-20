@@ -16,6 +16,21 @@ def test_a_form_no_character_has_is_derived_as_its_sequence_with_its_evidence():
     assert row["sources"]
 
 
+def test_derived_sequences_and_structures_normalise_babelstone_parts_to_identifiers():
+    # BabelStone `{n}` in structure labels, IDS sequences, substitutes, and derived forms is spelt with
+    # `&X-NNNNN;`, while ordinary encoded subtrees (such as `⿱龴疋` in `疑`) stay as encoded characters.
+    assert refs.ids_of("島")["sequences"] == ["⿹&X-00047;山"]
+    assert refs.ids_of("島")["structure"]["label"] == "⿹&X-00047;山"
+    assert "&X-00047;" in {row["char"] for row in refs.substitutes("鳥")}
+    assert all("{" not in row["char"] for row in refs.substitutes("鳥"))
+    assert "&X-00053;" in {row["char"] for row in refs.substitutes("&X-00047;")}
+    groups = refs.structure_groups("島岛")["items"]
+    assert [group["label"] for group in groups] == ["⿹&X-00047;山", "⿹&X-00053;山"]
+    rows = refs.derived_variants("疑", limit=None)
+    unencoded = [row for row in rows if not row["encoded"]]
+    assert all("{" not in row["char"] and "{" not in row["ids"] for row in unencoded)
+
+
 def test_a_pair_a_source_states_is_left_to_the_attested_tiers():
     assert "𮟃" not in {row["char"] for row in refs.derived_variants("還", limit=None)}
 
@@ -97,3 +112,19 @@ def test_a_characters_regional_shapes_are_its_descriptions_that_name_different_r
     assert refs.regional_shapes("关") == [{"text": "⿱丷天", "regions": "GJ"}, {"text": "⿱八天", "regions": "TP"}], \
         "a bracketed letter is a virtual form, no source"
     assert refs.regional_shapes("疑") == []
+
+
+def test_a_shape_spelt_for_one_region_as_the_others_already_draw_it_is_no_shape_of_its_own():
+    # K's own 勺 is ⿹勹一, so K's 酌 spells out the ⿹勹丶 every other region's 勺 is.
+    assert refs.regional_shapes("酌") == []
+    assert refs.regional_shapes("約") == [{"text": "⿰糹勺", "regions": "GHTV"}, {"text": "⿰糸⿹勹丶", "regions": "JKP"}], "K's 勺 is ⿹勹一, so ⿰糸勺 does not hold in K"
+    assert refs.regional_shapes("挽") == [], "J's own 免 is another shape; its 挽 has the others' 免"
+    assert {"text": "⿰糸者", "regions": "KP"} in refs.regional_shapes("緖"), "⿰糸者 is 緒 in J, and no spelling holds in J and K"
+
+
+def test_a_shape_whose_part_differs_between_its_own_regions_is_kept():
+    # K draws 勺 as ⿹勹一 and G as ⿹勹丶, so ⿰火勺 is compared with neither.
+    assert [shape["text"] for shape in refs.regional_shapes("灼")] == ["⿰火勺", "⿰火⿹勹一"]
+    assert len(refs.regional_shapes("𩍁")) == 2, "艹 differs between G and T, and has no shape in P"
+    assert [shape["text"] for shape in refs.regional_shapes("臭")] == ["⿱自犬", "⿱自大"]
+    assert [shape["text"] for shape in refs.regional_shapes("逸")] == ["⿺辶兔", "⿺辶免", "⿺辶⿷免丶"]

@@ -3,15 +3,19 @@
 // in `ATLAS`: its submission, an event per crop it changes, the crops' rows, their counts in `tally`,
 // the `reviews` overlay, seen marks and skips, and the reviewer's totals.
 import { Problem } from '../busy';
+import { FIELD, FIELD_BY_NAME, auditLockStatement, encodeLockValue, lockFieldStatement, planReconcileFieldLocks, reconcileFieldLocks, releaseFieldLockStatement } from '../fieldLocks';
 import { captureReviews, priorBaselines, type ReviewedInput } from '../reviewCapture';
-import { cropEntries, publicId } from '../atlas3';
+import { bundle, cropEntries, pageOf, publicId } from '../atlas3';
 import { STALE_CODE, StaleCrop, cropParam, writtenCropField } from '../atlas3Crops';
 import { undoCountQuery } from '../atlas3Stamps';
+import { corpusPageByKey } from '../corpusPages';
 import { categoryOf } from '../category';
 import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
+import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, foundCrop, formRow, redrawLimits, type FormColumns } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
 import { addressKey } from '../reverse';
@@ -148,14 +152,31 @@ async function cropNamed(env: Env, value: unknown, name: string): Promise<number
 const blank = (data: Json) => Array.isArray(data.geometry?.flags) && data.geometry.flags.includes('sparse-ink')
   && ['x', 'y', 'w', 'h'].every(k => data.geometry.box?.[k] === data.box?.[k]);
 export const dealable = (origin: string, data: Json) => origin === 'corpus' ? Boolean(data.proxyable && data.written_character) : data.repair?.quiz !== false && !blank(data);
-// A redrawn box as the inspector sends it: whole page pixels, at least two each way, inside the page view.
-export function redrawnBox(value: Json, data: Json): { x: number; y: number; w: number; h: number } {
+const insideBox = (b: Box, r: Box) => b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h;
+
+// A crop's full page bounds in page pixels, read only when a redrawn box extends past its context window.
+async function pageBoundsFor(env: Env, row: Current): Promise<Box | null> {
+  if (row.kind === 0) {
+    const read = await bundle(env, pageOf(row.id), row.pageRevision);
+    const w = Number(read?.page?.width), h = Number(read?.page?.height);
+    return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
+  }
+  const key = row.data.source?.page_id ?? row.data.page_id ?? null;
+  if (typeof key !== 'string' || !key) return null;
+  const page = await collectedScan(env, row.data) ?? (await corpusPageByKey(env, key))?.page;
+  const w = Number(page?.width), h = Number(page?.height);
+  return w > 0 && h > 0 ? { x: 0, y: 0, w, h } : null;
+}
+
+// A redrawn box as the inspector or page editor sends it: whole page pixels, at least two each way,
+// inside the crop's context window or (when full page dimensions are known) anywhere on its source page.
+export function redrawnBox(value: Json, data: Json, pageBounds?: Box | null): Box {
   const limits = redrawLimits(data);
   if (!limits) throw new Problem(422, 'This crop cannot be redrawn.');
   if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'h,w,x,y' || !['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(value[k])))
     throw new Problem(422, 'A box is four whole pixels: x, y, w, h.');
   const { x, y, w, h } = value;
-  if (w < 2 || h < 2 || x < limits.x || y < limits.y || x + w > limits.x + limits.w || y + h > limits.y + limits.h)
+  if (w < 2 || h < 2 || (!insideBox({ x, y, w, h }, limits) && !(pageBounds && insideBox({ x, y, w, h }, pageBounds))))
     throw new Problem(422, 'The crop must stay inside the source image.');
   return { x, y, w, h };
 }
@@ -235,7 +256,7 @@ export function judgeBatch(batch: { character: string | null; line: boolean }, a
 }
 // One written character as a review names it, or false for anything `writtenCharacter` refuses.
 const single = (value: string) => { try { writtenCharacter(value); return true } catch { return false } };
-function validateAnswer(answer: Json, row: Current, round: boolean, corpus = false, batch = false, line = false) {
+function validateAnswer(answer: Json, row: Current, round: boolean, corpus = false, batch = false, line = false, pageBounds?: Box | null) {
   const current = row.data;
   if (!standing(row, answer.revision)) throw new Problem(409, 'This character changed. Reload it.');
   if (corpus ? answer.source_revision !== current.source_revision : answer.image_sha256 !== current.image_sha256) throw new Problem(409, 'The source image changed. Reload it.');
@@ -252,6 +273,13 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
   if (answer.correction && answer.issue !== 'merged') throw new Problem(422, 'Typed characters belong to a joined-character issue.');
   text(answer.note, 2000, 'note');
   if (answer.character) writtenCharacter(answer.character);
+  // A form is claimed by the one review that names its character, on the pixels that review names.
+  if (answer.form !== undefined) {
+    if (round || batch) throw new Problem(422, 'A form is claimed with the review of one crop.');
+    text(answer.form, 256, 'form', true);
+    text(answer.crop_version, 1024, 'crop version', true);
+    if (!answer.character) throw new Problem(422, 'A form is claimed with the character it is a form of.');
+  }
   // The character a corpus glyph's inspector showed: a match from a view the forms tool has since changed is stale.
   text(answer.shown, 32, 'shown');
   if (corpus && answer.verdict === 'match' && answer.shown != null && answer.shown !== current.written_character)
@@ -265,7 +293,7 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
     const fixed = answer.verdict === 'match' && answer.issue == null && !answer.character && !answer.correction;
     const beside = answer.verdict === 'wrong' && (line ? answer.issue === 'character' && answer.character && !answer.correction : BESIDE_A_BAD_CROP.includes(answer.issue));
     if (!fixed && !beside) throw new Problem(422, 'A redrawn crop is saved as fixed.');
-    answer.box = redrawnBox(answer.box, current);
+    answer.box = redrawnBox(answer.box, current, pageBounds);
   }
 }
 
@@ -348,6 +376,7 @@ function eventStatements(env: Env, actor: number, key: string, at: number, chang
 // changes' categories and boxes; a crop it does not name keeps both.
 function applyStatements(env: Env, key: string, at: number, kinds: number[], changes: CropChange[]): D1PreparedStatement[] {
   const list = JSON.stringify(changes.map(c => ({ crop: c.crop, category: c.category, box: c.box === undefined ? 0 : 1 })));
+  const drawn = changes.some(c => Boolean(c.label && drawnForm(c.label)) || Boolean(c.named && drawnForm(c.named))) ? 1 : 0;
   // ?1 the changes, ?2 the submission's key, ?3 the time.
   const mine = `e.submission=(SELECT id FROM submissions WHERE key=?2) AND e.at=?3 AND e.kind IN (${kinds.map(Number).join(',')})`;
   const cell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
@@ -372,6 +401,15 @@ function applyStatements(env: Env, key: string, at: number, kinds: number[], cha
     // Every crop the write's events moved on is listed for the next publication.
     env.ATLAS.prepare(`INSERT INTO touched(crop,gen) SELECT e.crop,${GEN} FROM events e WHERE ${written} ${LISTED}`).bind(key, at),
     tally('', ''),
+    // Bump `claims_rev` only when a written event touches a crop with a `has_grapheme` claim (or adds a drawn form head),
+    // so ordinary reviews (~89% of events) leave `filedClaimsKept` cached.
+    ...(drawn
+      ? [env.ATLAS.prepare(`INSERT INTO site(key,value) VALUES('claims_rev','1')
+          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`)]
+      : [env.ATLAS.prepare(`INSERT INTO site(key,value)
+          SELECT 'claims_rev','1' FROM events e JOIN current_claims c INDEXED BY current_claim_crop
+            ON c.crop=e.crop AND c.predicate='has_grapheme' WHERE ${written} LIMIT 1
+          ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(key, at)]),
   ];
 }
 
@@ -382,6 +420,50 @@ export function cropChanges(env: Env, actor: number, key: string, at: number, ch
   if (!changes.length) return [];
   return [...eventStatements(env, actor, key, at, changes), ...applyStatements(env, key, at, [...new Set(changes.map(c => c.kind))], changes)];
 }
+// Those of these crops a grapheme claim is on, by `assertion_crop`.
+export const graphemeClaimedQuery = () => `SELECT DISTINCT a.crop FROM json_each(?) j JOIN assertions a ON a.crop=j.value AND a.predicate='has_grapheme'`;
+/** The resolution of the claims of each crop a write gives another box, for the end of its batch, which finds them: a claim
+ *  holds on the box it rests on, which a drawing leaves and an undo, or the same drawing again, returns to. A grapheme claim
+ *  read again is dated with the batch, so the next publication files its crop's runs (`reconcile`); `filed` files them at once,
+ *  once the batch has landed, and a filing that fails is logged and left to the publication. */
+async function redrawnSlots(env: Env, crops: number[], at: number): Promise<{ statements: D1PreparedStatement[]; filed: () => Promise<void> }> {
+  if (!crops.length) return { statements: [], filed: async () => {} };
+  const shown = await Promise.all(crops.map(crop => cropNow(env, crop)));
+  return { statements: resolveCrops(env, shown, new Date(at).toISOString()), filed: async () => {
+    try {
+      const claimed = (await env.ATLAS.prepare(graphemeClaimedQuery()).bind(JSON.stringify(crops)).all<{ crop: number }>()).results;
+      for (const { crop } of claimed) await filedRuns(env, crop);
+    } catch (error) { console.log(JSON.stringify({ event: 'refile_failed', crops, message: String(error) })) }
+  } };
+}
+
+// A source condition has its own revision, independent of acceptance, style and the reading.
+// Check the last decision inside the insert, so concurrent editors cannot overwrite one another.
+async function setInsectDamage(env: Env, sent: Json, user: string, raw: string): Promise<Json> {
+  const id = text(sent.id, 64, 'submission id', true)!;
+  if (!/^[0-9a-f-]{36}$/i.test(id) || typeof sent.marked !== 'boolean' ||
+      !Number.isSafeInteger(sent.damage_revision) || sent.damage_revision < 0)
+    throw new Problem(422, 'Invalid damage decision.');
+  const crop = await cropNamed(env, raw, 'character id');
+  if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
+  const found = await foundCrop(env, crop);
+  if (!found) throw await missing(env, crop);
+  const actor = await actorFor(env, user);
+  const saved = await env.ATLAS.prepare(`INSERT INTO crop_damage(crop,actor,request,previous,marked,at)
+    SELECT c.id,?2,?3,?4,?5,?6 FROM crops c WHERE c.id=?1 AND c.kind<2 AND c.cut=?7
+    AND coalesce((SELECT id FROM crop_damage WHERE crop=c.id ORDER BY id DESC LIMIT 1),0)=?4
+    ON CONFLICT(actor,request) DO NOTHING RETURNING id`)
+    .bind(crop, actor, id, sent.damage_revision, Number(sent.marked), Date.now(), found.row.cut).first();
+  if (!saved) {
+    const retry = await env.ATLAS.prepare(`SELECT 1 FROM crop_damage WHERE actor=? AND request=? AND crop=? AND previous=? AND marked=?`)
+      .bind(actor, id, crop, sent.damage_revision, Number(sent.marked)).first();
+    if (!retry) throw new Problem(409, 'This character changed. Reload it.');
+  }
+  const current = await foundCrop(env, crop);
+  if (!current) throw await missing(env, crop);
+  return inspected(env, current);
+}
+
 // --- A crop's style ---
 
 // The styles of `data/vocab/style.yaml` a reviewer may give a crop; `unassessed` takes it back to its publication's.
@@ -412,6 +494,18 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
   if (style !== 'unassessed' && !await env.ATLAS.prepare(`SELECT 1 FROM codes WHERE field='style' AND key=?`).bind(style).first())
     throw new Problem(422, 'No crop in the collection has this style yet, so it cannot be chosen here.');
   const actor = await actorFor(env, user), at = Date.now();
+  try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, actorKey: user, at, revision: found.row.revision, style })) }
+  catch (error) {
+    if ((await previous())?.request === signature) return await answer();
+    if (conflict(error)) throw new Problem(409, 'This character changed. Reload it.');
+    throw error;
+  }
+  return await answer();
+}
+/** The statements that give `crop` the style, as one submission (`key`) of `actor`, one revision on from the one read. A
+ *  revision that moved since it was read fails the batch. */
+function styleStatements(env: Env, { crop, key, signature, actor, actorKey, at, revision, style, was }:
+  { crop: number; key: string; signature: string; actor: number; actorKey: string; at: number; revision: number; style: string; was?: string | null }): D1PreparedStatement[] {
   // The style the crop's publication gave it: while a reviewer's style stands, the overlay's from before it
   // was given; otherwise the crop's own, which publications keep.
   const published = `CASE WHEN coalesce((SELECT p.style IS NOT NULL FROM events p WHERE p.crop=c.id AND p.kind=${STYLE_KIND} AND p.revision<=c.revision
@@ -422,16 +516,16 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
   const cell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
   const tally = (sign: string, where: string) => `INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)
     SELECT ${GEN},${cell},${sign}1 FROM crops c WHERE c.id=?1 AND ${where} ON CONFLICT DO UPDATE SET n=n+excluded.n`;
-  const statements = [
+  return [
     env.ATLAS.prepare('INSERT INTO submissions(key,actor,request,response,at,evidence) VALUES (?,?,?,?,?,NULL)')
-      .bind(key, actor, signature, JSON.stringify({ target_id: publicId(crop), field: 'style', style }), at),
+      .bind(key, actor, signature, JSON.stringify({ target_id: publicId(crop), field: 'style', style, ...(was === undefined ? {} : { was }) }), at),
     // A revision that moved since it was read leaves the event's revision null, which fails the batch.
     // It holds the crop's values as they stand, its open issue among them, as every event holds them after it.
     env.ATLAS.prepare(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,style,quiz,kept_issue)
       SELECT c.id,(SELECT x.revision+1 FROM crops x WHERE x.id=c.id AND x.revision=?4),c.cut,${GEN},${actor},
         (SELECT id FROM submissions WHERE key=?2),?3,${STYLE_KIND},c.char,c.state,${chosen},c.quiz,
         (SELECT coalesce(p.kept_issue,p.issue) FROM events p WHERE p.crop=c.id ORDER BY p.revision DESC LIMIT 1) FROM crops c WHERE c.id=?1`)
-      .bind(crop, key, at, found.row.revision, style),
+      .bind(crop, key, at, revision, style),
     env.ATLAS.prepare(tally('-', moved)).bind(crop, key),
     env.ATLAS.prepare(`INSERT INTO reviews(crop,gen,at,char,state,style,quiz,base_char,base_state,base_style,base_quiz)
       SELECT c.id,${GEN},?3,c.char,c.state,coalesce(${chosen.replaceAll('?5', '?4')},${published}),c.quiz,c.char,c.state,${published},c.quiz
@@ -442,16 +536,80 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
       .bind(crop, key),
     // The crop, once it has moved on, is listed for the next publication.
     env.ATLAS.prepare(`INSERT INTO touched(crop,gen) SELECT c.id,${GEN} FROM crops c WHERE c.id=?1 AND c.revision=?2 ${LISTED}`)
-      .bind(crop, found.row.revision + 1),
-    env.ATLAS.prepare(tally('', 'c.revision=?2')).bind(crop, found.row.revision + 1),
+      .bind(crop, revision + 1),
+    env.ATLAS.prepare(tally('', 'c.revision=?2')).bind(crop, revision + 1),
+    ...(style !== 'unassessed'
+      ? [env.ATLAS.prepare(`INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at)
+          SELECT c.id,${FIELD.style},c.cut+coalesce((SELECT r.x IS NOT NULL FROM reviews r WHERE r.crop=c.id),0),c.revision,?3,?4,?5,?6 FROM crops c WHERE c.id=?1 AND c.revision=?2
+          ON CONFLICT(crop,field) DO UPDATE SET cut=excluded.cut,revision=excluded.revision,
+            verified_value=excluded.verified_value,actor=excluded.actor,submission=excluded.submission,at=excluded.at`)
+          .bind(crop, revision + 1, encodeLockValue(style), actorKey, key, at)]
+      : [releaseFieldLockStatement(env, crop, FIELD.style)]),
+    ...(style !== 'unassessed'
+      ? [actorStats(env, actor, 1, 0, at)]
+      : [env.ATLAS.prepare(`UPDATE actor_stats SET reviews=max(0, coalesce(reviews,0)-1)
+          WHERE actor=?3
+            AND (SELECT p.actor FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=?3
+            AND (SELECT p.style IS NOT NULL FROM events p WHERE p.crop=?1 AND p.kind=${STYLE_KIND} AND p.revision<=?2 ORDER BY p.revision DESC LIMIT 1)=1`)
+          .bind(crop, revision, actor)]),
+    env.ATLAS.prepare(`INSERT INTO site(key,value)
+      SELECT 'claims_rev','1' FROM current_claims c INDEXED BY current_claim_crop
+      WHERE c.crop=?1 AND c.predicate='has_grapheme' LIMIT 1
+      ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1`).bind(crop),
   ];
-  try { await env.ATLAS.batch(statements) }
-  catch (error) {
-    if ((await previous())?.request === signature) return await answer();
-    if (conflict(error)) throw new Problem(409, 'This character changed. Reload it.');
-    throw error;
+}
+
+// A selection given one style is a batch of crops, each saved as `setStyle` saves one: its own submission
+// (the batch's id and the crop's), one revision on from the one the reader saw. A crop changed since, or
+// gone, is reported and the rest are saved. A crop named with no revision, by a view that holds none
+// (the forms tool), is given the style as it stands: a style is no review, so it overwrites no decision.
+export const STYLE_BATCH_MAX = 48;
+/** Give each crop of `sent.crops` (`{ id, revision }`) the style, or with `unassessed` the one it inherits.
+ *  Answers each crop saved with its style, the revision the save left it at and `was`, the style it had of its
+ *  own before (null for none), which taking the batch back returns to; and those refused with the reason. A
+ *  retry with the same id answers the same revision and `was`, so a later change by someone else refuses
+ *  the undo. */
+export async function setStyles(env: Env, sent: Json, user: string): Promise<Json> {
+  const id = text(sent.id, 64, 'submission id', true)!;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Problem(422, 'Invalid submission id.');
+  const style = text(sent.style, 32, 'style', true)!;
+  if (style !== 'unassessed' && !STYLES.includes(style)) throw new Problem(422, 'Unknown style.');
+  const crops: Json[] = Array.isArray(sent.crops) ? sent.crops : [];
+  if (crops.length < 1 || crops.length > STYLE_BATCH_MAX) throw new Problem(422, `A batch names 1–${STYLE_BATCH_MAX} crops.`);
+  if (style !== 'unassessed' && !await env.ATLAS.prepare(`SELECT 1 FROM codes WHERE field='style' AND key=?`).bind(style).first())
+    throw new Problem(422, 'No crop in the collection has this style yet, so it cannot be chosen here.');
+  const actor = await actorFor(env, user), at = Date.now();
+  const styled: Json[] = [], refused: Json[] = [], seen = new Set<number>();
+  const now = async (crop: number, key: string) => {
+    const [row, saved] = await Promise.all([env.ATLAS.prepare(recordQuery()).bind(crop).first<RecordRow>(),
+      env.ATLAS.prepare(`SELECT s.response,e.revision FROM submissions s JOIN events e ON e.submission=s.id AND e.crop=? WHERE s.key=?`)
+        .bind(crop, key).first<{ response: string; revision: number }>()]);
+    if (!row || !saved) return null;
+    return { id: publicId(crop), ...styleFields(row), revision: saved.revision, was: JSON.parse(saved.response).was ?? null };
+  };
+  for (const entry of crops) {
+    const crop = await cropNamed(env, entry?.id, 'character id');
+    if (crop === null) { refused.push({ id: String(entry?.id ?? ''), reason: 'missing' }); continue }
+    if (seen.has(crop)) throw new Problem(422, 'A batch names each crop once.');
+    seen.add(crop);
+    const key = `${user}:${id}:${publicId(crop)}`, signature = canonical({ target: STYLE_TARGET, crop: publicId(crop), input: { revision: entry.revision ?? null, style } });
+    const previous = async () => (await env.ATLAS.prepare('SELECT request FROM submissions WHERE key=?').bind(key).first<{ request: string }>())?.request;
+    const done = async () => { const record = await now(crop, key); if (record) styled.push(record); else refused.push({ id: publicId(crop), reason: 'missing' }) };
+    const before = await previous();
+    if (before) { if (before === signature) await done(); else refused.push({ id: publicId(crop), reason: 'changed' }); continue }
+    const row = await env.ATLAS.prepare(recordQuery()).bind(crop).first<RecordRow>();
+    if (!row) { refused.push({ id: publicId(crop), reason: 'missing' }); continue }
+    if (entry.revision != null && !standing(row, entry.revision)) { refused.push({ id: publicId(crop), reason: 'changed' }); continue }
+    const own = styleFields(row), was = own.style_basis === 'unit' ? own.style : null;
+    try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, actorKey: user, at, revision: row.revision, style, was })) }
+    catch (error) {
+      if (await previous() === signature) { await done(); continue }
+      if (conflict(error)) { refused.push({ id: publicId(crop), reason: 'changed' }); continue }
+      throw error;
+    }
+    await done();
   }
-  return await answer();
+  return { id, style, crops: styled, refused };
 }
 // Mark events for crops a round showed or skipped, or a round's undo stopped counting: a crop a review
 // left pending (pending, seen or hard) takes its mark when that changed. A round's own event is of the
@@ -544,6 +702,11 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     const { success } = await env.CORRECTIONS.limit({ key: addressKey(address) });
     if (!success) throw new Problem(429, 'Too many corrections at once. Wait a minute and try again.');
   }
+  // A form is a claim, and claims are held to their own rate.
+  if (again && answers.some(answer => answer.form !== undefined)) {
+    const { success } = await env.CLAIMS.limit({ key: addressKey(address) });
+    if (!success) throw new Problem(429, 'Too many claims at once. Wait a minute and try again.');
+  }
   // Every crop the request names, by its public id or an old text id.
   const listed = [...answers, ...seen, ...skipped].map(crop => crop?.id);
   const named = new Map<string, number | null>(await Promise.all(listed.map(async value => [value, await cropNamed(env, value, 'character id')] as const)));
@@ -568,11 +731,35 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
   const at = Date.now();
   const changes: CropChange[] = [], results: Json[] = [], captured: ReviewedInput[] = [];
   const first: number[] = [];
+  let claimed: D1PreparedStatement[] = [];
   for (const answer of answers) {
     const found = rows.get(answer.id)!;
     if (found instanceof Problem) throw found;
-    const row = found, current = row.data, glyph = row.kind === 1;
-    validateAnswer(answer, row, round, glyph, batch, Boolean(correction?.line));
+    const row = found, glyph = row.kind === 1;
+    let current = row.data;
+    let limits = answer.box !== undefined ? redrawLimits(current) : null;
+    if (answer.box !== undefined && limits === null && current.context !== false && current.proxyable !== false && current.crop_box) {
+      let page: Json | null = (await bundle(env, pageOf(row.id), row.pageRevision))?.page ?? null;
+      if (!page && glyph) {
+        const key = current.source?.page_id ?? current.page_id ?? null;
+        if (typeof key === 'string' && key) {
+          try { page = (await corpusPageByKey(env, key))?.page ?? null; }
+          catch { page = null; }
+        }
+      }
+      const derived = await resolveDerivedContext(env, current, page, current.page_id ?? null);
+      if (derived) {
+        current = { ...current, ...derived };
+        row.data = current;
+        limits = redrawLimits(current);
+      }
+    }
+    const needsPageBounds = answer.box !== undefined && limits !== null &&
+      typeof answer.box === 'object' && answer.box !== null &&
+      ['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger(answer.box[k])) &&
+      !insideBox(answer.box, limits);
+    const pageBounds = needsPageBounds ? await pageBoundsFor(env, row) : null;
+    validateAnswer(answer, row, round, glyph, batch, Boolean(correction?.line), pageBounds);
     if (glyph && (!current.proxyable || (current.identity_status === 'unassigned' && answer.verdict === 'match')))
       throw new Problem(422, 'Choose a written character or report an issue.');
     if (round && (!row.quiz || !members!.includes(current.label))) throw new Problem(409, 'This round changed. Reload it.');
@@ -592,6 +779,8 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
       named: written, ...(written ? { category: categoryOf(written) } : {}), ...(answer.box ? { box: answer.box } : {}) });
     results.push({ target_id: publicId(row.id), revision: row.revision + 1, state: resolved ? 'checked' : 'flagged' });
     first.push(row.id);
+    if (answer.form !== undefined) claimed = await planReviewForm(env, { key, actor: user, signature, at: new Date(at).toISOString(), id: row.id,
+      character: written!, form: answer.form, seen: answer.crop_version, cut: row.cut, box: answer.box }, (status, message) => { throw new Problem(status, message); });
     captured.push({ row, change: changes[changes.length - 1], answer, kept });
   }
   // A crop that left the queue, changed its pixels or moved to another character since the round
@@ -639,7 +828,29 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     ON CONFLICT(crop,actor) DO UPDATE SET cut=excluded.cut,at=excluded.at,submission=excluded.submission`).bind(actor, at, key, passedRows));
   statements.push(...corpusRows(env, [...first, ...shown, ...passed], first, key));
   if (shown.length || passed.length) statements.push(markStatement(env, actor, key, at, [...shown, ...passed], false));
-  statements.push(...applyStatements(env, key, at, [...VERDICTS, KIND.seen, KIND.hard], changes));
+  const redrawn = await redrawnSlots(env, changes.filter(c => c.box !== undefined).map(c => c.crop), at);
+  const lockStatements: D1PreparedStatement[] = [];
+  for (const change of changes) {
+    const existingRow = read.get(change.crop);
+    const hasPendingBox = change.box !== undefined || (existingRow && !(existingRow instanceof Problem) && Boolean(existingRow.data.box_pending));
+    const cut = hasPendingBox ? change.cut + 1 : change.cut;
+    const nextRevision = change.expected + 1;
+    if (change.box !== undefined) {
+      lockStatements.push(lockFieldStatement(env, {
+        crop: change.crop, field: FIELD.bbox, cut, revision: nextRevision,
+        value: change.box, actor: user, submission: key, at,
+      }));
+    }
+    if ((change.kind === KIND.match && change.label != null) || (change.kind === KIND.wrong && change.named != null)) {
+      lockStatements.push(lockFieldStatement(env, {
+        crop: change.crop, field: FIELD.grapheme, cut, revision: nextRevision,
+        value: change.named ?? change.label, actor: user, submission: key, at,
+      }));
+    } else if (change.kind === KIND.wrong || change.kind === KIND.unsure) {
+      lockStatements.push(releaseFieldLockStatement(env, change.crop, FIELD.grapheme));
+    }
+  }
+  statements.push(...applyStatements(env, key, at, [...VERDICTS, KIND.seen, KIND.hard], changes), ...lockStatements, ...claimed, ...redrawn.statements);
   statements.push(actorStats(env, actor, changes.length, 1, at));
   if (shown.length || passed.length) statements.push(env.ATLAS.prepare(`UPDATE submissions SET response=json_set(response,'$.results',json((
     SELECT json_group_array(json(value)) FROM (
@@ -664,6 +875,7 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     if (conflict(error)) throw await conflictProblem(env, changes);
     throw error;
   }
+  await redrawn.filed();
   return saved;
 }
 
@@ -680,14 +892,14 @@ export async function undo(env: Env, request: Request, user: string, id: string)
   if (JSON.parse(found.request).target === '@flags') throw new Problem(409, 'A flag is not a review, so it cannot be undone.');
   if (JSON.parse(found.request).target === STYLE_TARGET) throw new Problem(409, 'A style is not a review, so it cannot be undone. Choose another style instead.');
   const { request: _, ...submission } = found;
-  return { id, ...await revert(env, submission, await actorFor(env, user), undefined) };
+  return { id, ...await revert(env, submission, await actorFor(env, user), user) };
 }
 type Reviewed = { id: number; crop: number; revision: number; cut: number; label: number | null; shown: number | null; shown_text: string | null;
   was_state: number | null; was_issue: number | null; was_x: number | null; was_y: number | null; was_w: number | null; was_h: number | null;
   x: number | null; reversed: number };
 // What a publication event set (events.published; publish.py SET_BITS); one without the column set all.
 const SET = { char: 1, state: 2, quiz: 4, cut: 8, kind: 16, flags: 32, all: 63 } as const;
-/** Undo a submission as `actor`: each crop its reviews changed goes back to what it was before, unless
+/** Undo a submission as `actor`, whose id is `by`: each crop its reviews changed goes back to what it was before, unless
  *  a later review has changed it since; the crops its round showed or skipped take their marks without
  *  it once every review is undone. A rejection is the same undo made by an admin, recorded with its
  *  reason; passing `reviewer` (every actor of the reviewer) also passes over that reviewer's own later
@@ -698,8 +910,8 @@ const SET = { char: 1, state: 2, quiz: 4, cut: 8, kind: 16, flags: 32, all: 63 }
  *  the review set (its character, its state, the cut its box was drawn on), or where the crop moved on
  *  with no event, as older publications did; those crops are reported and stay undoable by an admin. The
  *  submission counts as undone only once every review in it is, and the reviewer's totals lose only the
- *  reviews undone. */
-export async function revert(env: Env, submission: Submission, actor: number, rejection?: { by: string; reason: string; reviewer?: number[] }, again = true): Promise<{ results: Json[]; duplicate?: true }> {
+ *  reviews undone. A rejection leaves the filing of runs to the next publication, which a grapheme claim dated anew tells it of. */
+export async function revert(env: Env, submission: Submission, actor: number, by: string, rejection?: { reason: string; reviewer?: number[] }, again = true): Promise<{ results: Json[]; duplicate?: true }> {
   if (submission.undone) return { results: [], duplicate: true };
   const reviewed = (await env.ATLAS.prepare(`SELECT e.id,e.crop,e.revision,e.cut,e.label,e.shown,g.text AS shown_text,e.was_state,e.was_issue,e.was_x,e.was_y,e.was_w,e.was_h,
     e.x,EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id) AS reversed
@@ -755,6 +967,19 @@ export async function revert(env: Env, submission: Submission, actor: number, re
   const shownOrSkipped = complete ? (await env.ATLAS.prepare(`SELECT crop FROM seen WHERE submission=?1
     UNION SELECT crop FROM skips WHERE submission=?1`).bind(submission.id).all<{ crop: number }>()).results
     .map(row => row.crop).filter(crop => !reviewed.some(r => r.crop === crop)) : [];
+  // A review that drew nothing, with no box waiting, leaves the box as it is.
+  const drew = new Set(open.filter(r => r.x !== null || r.was_x !== null).map(r => r.crop));
+  const redrawn = await redrawnSlots(env, changes.map(c => c.crop).filter(crop => drew.has(crop)), at);
+  const forms = changes.length ? await planFormUndo(env, { key: submission.key, by, crops: changes.map(c => c.crop), at: new Date(at).toISOString() }) : [];
+  const postState = new Map(changes.map(c => [c.crop, { revision: c.expected + 1, charText: c.label, box: c.box ?? null }]));
+  const atomicFields = [...(drew.size ? [FIELD.bbox, FIELD.form] : []), FIELD.grapheme];
+  const lockReplay = changes.length
+    ? await planReconcileFieldLocks(env, changes.map(c => c.crop), atomicFields, {
+        excludeEventIds: new Set(open.map(r => r.id)),
+        postState,
+        guardRevision: false,
+      })
+    : [];
   // Undone in full, the NOT NULL guard claims it atomically, and a second claimant rolls back its batch; in
   // part, each crop's own revision guard does. The undo is counted beside the claim, which moves the
   // catalogue stamps when it changes no crop.
@@ -763,9 +988,11 @@ export async function revert(env: Env, submission: Submission, actor: number, re
     ...eventStatements(env, actor, submission.key, at, changes),
     ...(shownOrSkipped.length ? [markStatement(env, actor, submission.key, at, shownOrSkipped, true)] : []),
     ...applyStatements(env, submission.key, at, [KIND.undo], changes),
+    // The form a review claimed goes with it, and the reader's own it replaced comes back.
+    ...forms, ...redrawn.statements, ...lockReplay,
     env.ATLAS.prepare('UPDATE actor_stats SET reviews=coalesce(reviews,0)-?,rounds=coalesce(rounds,0)-? WHERE actor=?')
       .bind(changes.length, complete ? 1 : 0, submission.actor),
-    ...(rejection ? [env.ATLAS.prepare('INSERT INTO rejections(submission,by,reason,at) VALUES(?,?,?,?)').bind(submission.id, rejection.by, rejection.reason, at)] : []),
+    ...(rejection ? [env.ATLAS.prepare('INSERT INTO rejections(submission,by,reason,at) VALUES(?,?,?,?)').bind(submission.id, by, rejection.reason, at)] : []),
     env.ATLAS.prepare('SELECT id,crop FROM events WHERE submission=? AND at=? AND kind=? AND reverses IS NOT NULL').bind(submission.id, at, KIND.undo)];
   let ids: Map<number, number>;
   try {
@@ -774,13 +1001,53 @@ export async function revert(env: Env, submission: Submission, actor: number, re
   } catch (error) {
     if (await env.ATLAS.prepare('SELECT 1 FROM submissions WHERE id=? AND undone=1').bind(submission.id).first())
       return { results: [], duplicate: true };
-    if (conflict(error) && again && await marksOnly(env, changes)) return await revert(env, submission, actor, rejection, false);
+    if (conflict(error) && again && await marksOnly(env, changes)) return await revert(env, submission, actor, by, rejection, false);
     if (conflict(error)) throw new Problem(409, 'A later review changed this crop.');
     throw error;
   }
+  if (forms.length) await reconcileFieldLocks(env, changes.map(c => c.crop), [FIELD.form]);
+  if (!rejection) await redrawn.filed();
   return { results: results.map(r => r.refused ? { id: null, target_id: publicId(r.crop), refused: r.refused }
     : { id: ids.get(r.crop) ?? null, target_id: publicId(r.crop), revision: r.revision,
       review: { id: ids.get(r.crop) ?? null, kind: 'undo', reverses: r.reverses, at: new Date(at).toISOString() } }) };
+}
+
+/** Explicitly release a human field lock on one crop and record an audit row. */
+export async function releaseFieldLock(env: Env, sent: Json, user: string, raw: string): Promise<Json> {
+  const fieldName = text(sent.field, 16, 'field', true)!;
+  const field = FIELD_BY_NAME[fieldName];
+  if (field === undefined) throw new Problem(422, 'Unknown field. Choose bbox, grapheme, form, or style.');
+  const reason = text(sent.reason ?? '', 500, 'reason') ?? null;
+  let expectedRevision: number | null = null;
+  if (sent.revision !== undefined && sent.revision !== null) {
+    if (typeof sent.revision !== 'number' || !Number.isInteger(sent.revision) || sent.revision < 0) {
+      throw new Problem(422, 'revision must be a non-negative integer.');
+    }
+    expectedRevision = sent.revision;
+  }
+  const crop = await cropNamed(env, raw, 'character id');
+  if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
+  const existing = await env.ATLAS.prepare('SELECT cut,revision,verified_value FROM crop_field_locks WHERE crop=? AND field=?')
+    .bind(crop, field).first<{ cut: number; revision: number; verified_value: string | null }>();
+  if (existing) {
+    if (expectedRevision !== null && existing.revision > expectedRevision) {
+      throw new StaleCrop();
+    }
+    let oldValue: unknown = null;
+    if (existing.verified_value !== null) {
+      try { oldValue = JSON.parse(existing.verified_value); } catch { oldValue = existing.verified_value; }
+    }
+    await env.ATLAS.batch([
+      releaseFieldLockStatement(env, crop, field),
+      auditLockStatement(env, {
+        crop, field, action: 'release', oldCut: existing.cut, newCut: null,
+        oldValue, newValue: null, actor: user, submission: null, reason, at: Date.now(),
+      }),
+    ]);
+  }
+  const found = await foundCrop(env, crop);
+  if (!found) throw await missing(env, crop);
+  return inspected(env, found);
 }
 
 // --- Routes ---
@@ -798,6 +1065,15 @@ export async function reviewRoute(env: Env, request: Request, path: string, user
     }
     const undone = path.match(/^\/atlas\/(?:rounds|corrections)\/([^/]+)\/undo$/);
     if (undone) return json(await undo(env, request, user, decodeURIComponent(undone[1])));
+    if (path === '/atlas/styles') {
+      const { success } = await env.CORRECTIONS.limit({ key: addressKey(request.headers.get('cf-connecting-ip')) });
+      if (!success) throw new Problem(429, 'Too many corrections at once. Wait a minute and try again.');
+      return json(await setStyles(env, await body(request), user));
+    }
+    const release = path.match(/^\/atlas\/characters\/([^/]+)\/locks\/release$/);
+    if (release) return json(await releaseFieldLock(env, await body(request), user, decodeURIComponent(release[1])));
+    const damage = path.match(/^\/atlas\/characters\/([^/]+)\/insect-damage$/);
+    if (damage) return json(await setInsectDamage(env, await body(request), user, decodeURIComponent(damage[1])));
     const styled = path.match(/^\/atlas\/characters\/([^/]+)\/style$/);
     if (styled) return json(await setStyle(env, await body(request), user, decodeURIComponent(styled[1])));
     const edit = path.match(/^\/(?:atlas\/characters|layers\/units)\/([^/]+)$/);

@@ -1,7 +1,7 @@
 import pytest
 
 from glyph_atlas import refs
-from glyph_atlas.schema import Box, Character, Classification, Script, Unit
+from glyph_atlas.schema import Box, Character, Classification, Script, Unit, UnitRole
 
 
 def test_a_unit_names_its_character_and_the_character_layer_has_its_kana():
@@ -39,3 +39,16 @@ def test_a_unit_written_with_the_fields_an_earlier_schema_had_reads_while_they_a
     for retired in ({"variants": [{"scheme": "mj", "id": "MJ090024"}]}, {"written_form": "𮟃"}):
         with pytest.raises(ValueError, match="migrate_written_forms"):
             Unit.model_validate({"id": "u2", **retired})
+
+
+def test_unit_role_is_optional_and_orthogonal_to_kind():
+    unspecified = Unit(id="u3", unicode="U+4E00", script=Script.HAN)
+    assert unspecified.role is None
+
+    headword = Unit(id="u4", unicode="U+4E00", script=Script.HAN, role=UnitRole.HEADWORD)
+    section_label = Unit(id="u5", unicode="U+898B", script=Script.HAN, role="section-label")
+    assert headword.role is UnitRole.HEADWORD
+    assert section_label.role is UnitRole.SECTION_LABEL
+
+    with pytest.raises(ValueError):
+        Unit(id="u6", unicode="U+4E00", script=Script.HAN, role="not-a-role")

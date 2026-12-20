@@ -42,7 +42,7 @@ from typing import Any
 
 import yaml
 
-from . import drawn_forms, han_component_variants, han_components
+from . import custom_parts, drawn_forms, han_component_variants, han_components
 from .clusters import is_conjoining_jamo_syllable, is_one_character
 from .schema import Character, Ligature, Script, VariantRef
 
@@ -60,8 +60,10 @@ VARIANTS_TSV = "kanji-variants.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
+LAYOUT_VARIANTS_TSV = "han-layout-variants.tsv"
 KANA_ORIGINS_TSV = "kana-origins.tsv"
 SUSPECT_FORMS_TSV = "suspect-forms.tsv"
+KOKATSUJI_FORMS_TSV = "kokatsuji-forms.tsv"
 WORDS_TSV = "words.tsv"
 WORD_SPELLINGS_TSV = "word-spellings.tsv"
 RUBY_SPELLINGS_TSV = "ruby-spellings.tsv"
@@ -77,8 +79,10 @@ BUILT_BY = {
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
+    LAYOUT_VARIANTS_TSV: "scripts/build_han_layout_variants.py",
     KANA_ORIGINS_TSV: "scripts/build_kana_origins.py",
     SUSPECT_FORMS_TSV: "nothing: it is kept by hand from reviewers' decisions",
+    KOKATSUJI_FORMS_TSV: "nothing: it is kept by hand from the blocks' shapes",
     WORDS_TSV: "nothing: it is kept by hand, citing a source per row",
     WORD_SPELLINGS_TSV: "nothing: it is kept by hand, citing a source per row",
     RUBY_SPELLINGS_TSV: "atlas ruby-spellings",
@@ -155,6 +159,25 @@ def to_code_points(text: str) -> list[str]:
 def from_code_points(code_points: Iterable[str]) -> str:
     """The text spelled by `U+XXXX` strings."""
     return "".join(to_char(code_point) for code_point in code_points)
+
+
+#: The halves of the vertical くの字点 (〳〵, voiced 〴〵), each written as the whole mark.
+KUNOJI_HALVES = {"〳": "〱", "〴": "〲", "〵": "〱"}
+#: The group of each iteration mark (踊り字), the halves of a くの字点 with them: the kana marks are kana,
+#: the ideographic marks kanji, the Tangut mark Tangut, and the Nüshu mark has no group of its own. The
+#: set is the one the Worker's `odoriji.ts` lists.
+ITERATION_MARK_CATEGORIES = {
+    "ゝ": "kana", "ゞ": "kana", "ヽ": "kana", "ヾ": "kana", "〱": "kana", "〲": "kana",
+    "〳": "kana", "〴": "kana", "〵": "kana", "々": "kanji", "〻": "kanji", "〃": "kanji",
+    "\U00016FE3": "kanji", "\U00016FE0": "tangut", "\U00016FE1": "other",
+}
+ITERATION_MARKS = frozenset(ITERATION_MARK_CATEGORIES)
+
+
+def fold_kunoji(text: str) -> str:
+    """The くの字点 as one mark: 〳〵 and a lone 〳 or 〵 are 〱, 〴〵 and 〴 are 〲."""
+    text = text.replace("〳〵", "〱").replace("〴〵", "〲")
+    return "".join(KUNOJI_HALVES.get(char, char) for char in text)
 
 
 def to_hiragana(text: str) -> str:
@@ -347,6 +370,13 @@ def component_variant_sources() -> dict[str, str]:
 
 
 @cache
+def layout_variant_sources() -> dict[str, str]:
+    """The citation of each source of han-layout-variants.tsv."""
+    path = VOCAB / LAYOUT_VARIANTS_TSV
+    return _source_citations(LAYOUT_VARIANTS_TSV) if path.exists() else {}
+
+
+@cache
 def _variant_neighbours() -> dict[str, dict[str, set[str]]]:
     """Each ideograph's one-step variants under WRITTEN_FOR, with the sources that state each."""
     neighbours: dict[str, dict[str, set[str]]] = {}
@@ -409,6 +439,28 @@ def component_variants() -> dict[tuple[str, str], dict[str, Any]]:
     return table
 
 
+@cache
+def layout_variants() -> dict[tuple[str, str], dict[str, Any]]:
+    """The kept layout alternations of han-layout-variants.tsv, keyed by canonical template pair `(a, b)`."""
+    path = VOCAB / LAYOUT_VARIANTS_TSV
+    if not path.exists():
+        return {}
+    table: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in _read_tsv(LAYOUT_VARIANTS_TSV):
+        pairs = []
+        for token in row["pairs"].split(" "):
+            shape, _, stated = token.partition("=")
+            left, _, right = shape.partition(":")
+            pairs.append({"a": left, "b": right, "sources": stated.split("+")})
+        table[_substitution(row["a"], row["b"])] = {
+            "rule": row["rule"],
+            "anchor": row["anchor"],
+            "count": int(row["count"]),
+            "pairs": pairs,
+        }
+    return table
+
+
 def _substitution(left: str, right: str) -> tuple[str, str]:
     """A substitution's own spelling: the shorter (then smaller) side first, as the table stores it."""
     return (left, right) if (len(left), left) <= (len(right), right) else (right, left)
@@ -420,13 +472,13 @@ SUBSTITUTES_SHOWN = 24
 
 def ids_sequences(char: str) -> list[str]:
     """The descriptions of `char` an editor can start from: its BabelStone sequences without their
-    region tags, each once, those a written form may hold (no unencoded `{n}` part, no approximate
-    or subtracting description)."""
+    region tags, each once, with BabelStone `{n}` custom parts normalized to `&X-NNNNN;`, keeping
+    those a written form may hold."""
     from .representation import described
 
     found: list[str] = []
-    for sequence in han_components._sequences().get(char, ()):
-        text = re.sub(r"\([^)]*\)$", "", sequence)
+    for sequence in han_components._all_sequences().get(char, ()):
+        text = custom_parts.normalise_tokens(re.sub(r"\([^)]*\)$", "", sequence))
         if text != char and text not in found and described(text):
             found.append(text)
     return found
@@ -438,42 +490,114 @@ def ids_sequences(char: str) -> list[str]:
 SOURCE_REGIONS = "GHMTJKPVUSB"
 
 
+@cache
+def _by_region(char: str) -> tuple[tuple[str, frozenset[str]], ...]:
+    """`char`'s descriptions as BabelStone's sources use them, each with the source letters it names."""
+    found: dict[str, set[str]] = {}
+    for sequence in han_components._sequences().get(char, ()):
+        named = han_component_variants.regions(sequence) & set(SOURCE_REGIONS)
+        if named:
+            found.setdefault(han_component_variants.REGION.sub("", sequence), set()).update(named)
+    return tuple((text, frozenset(named)) for text, named in found.items())
+
+
+@cache
+def _in_region(char: str, region: str, depth: int = 0) -> str:
+    """`char` as `region` draws it: itself, or its description there where its sources draw it in
+    several ways (勺 is ⿹勹一 in K and ⿹勹丶 in J), with such parts of it spelt out alike. A character
+    with one description, with none there or with several there stands as itself."""
+    described = _by_region(char)
+    drawn = [text for text, named in described if region in named]
+    if len(described) < 2 or len(drawn) != 1 or drawn[0] == char or depth > 8:
+        return char
+    return _spelt(drawn[0], region, depth + 1)
+
+
+def _spelt(text: str, region: str, depth: int = 0) -> str:
+    return "".join(_in_region(part, region, depth) for part in han_components.TOKEN.findall(text))
+
+
 def regional_shapes(char: str) -> list[dict[str, str]]:
     """The shapes BabelStone gives `char` by source, as `{"text", "regions"}` (所 as ⿰戶斤 in GHTKPV
     and ⿰戸斤 in J), when its descriptions name more than one; empty otherwise. Only source letters
     count (`SOURCE_REGIONS`), read as `han_component_variants.regions` reads a tag: 主's ⿱亠土 (X)
-    analyses the ⿱丶王 every source writes, and 亼's ⿱人一 (Z) is no source's glyph."""
+    analyses the ⿱丶王 every source writes, and 亼's ⿱人一 (Z) is no source's glyph.
+
+    A part is written as the region itself draws it, so one shape can be spelt twice: 酌 is ⿰酉勺 in
+    GHTJPV and ⿰酉⿹勹丶 in K, whose own 勺 is ⿹勹一. Shapes that come to one description in every
+    region they name are one, under the spelling that holds in all of them. A shape whose regions draw
+    a part of it in different ways (灼's ⿰火勺, in G and in K) is compared with none. A part the source
+    describes once is one part, whatever its own parts are."""
     usable = ids_sequences(char)
-    found: dict[str, set[str]] = {}
-    for sequence in han_components._sequences().get(char, ()):
-        text = han_component_variants.REGION.sub("", sequence)
-        named = han_component_variants.regions(sequence) & set(SOURCE_REGIONS)
-        if named and text in usable:
-            found.setdefault(text, set()).update(named)
-    return [{"text": text, "regions": "".join(r for r in SOURCE_REGIONS if r in named)}
-            for text, named in found.items()] if len(found) > 1 else []
+    named = [(text, regions) for text, regions in _by_region(char) if text in usable]
+    if len(named) < 2:
+        return []
+    shapes: list[tuple[str, frozenset[str]]] = []
+    drawn: dict[str, list[tuple[str, frozenset[str]]]] = {}
+    for text, regions in named:
+        spelt = {_spelt(text, region) for region in regions}
+        if len(spelt) == 1:
+            drawn.setdefault(spelt.pop(), []).append((text, regions))
+        else:
+            shapes.append((text, regions))
+    for spelling, alike in drawn.items():
+        everywhere = frozenset().union(*(regions for _, regions in alike))
+        # The spelling that holds in every region the shapes name; without one they stay apart.
+        holds = [text for text, _ in alike if all(_spelt(text, region) == spelling for region in everywhere)]
+        shapes += [(min(holds, key=lambda text: len(han_components.TOKEN.findall(text))), everywhere)] if holds else alike
+    order = [text for text, _ in named]
+    return [{"text": text, "regions": "".join(r for r in SOURCE_REGIONS if r in regions)}
+            for text, regions in sorted(shapes, key=lambda shape: order.index(shape[0]))] if len(shapes) > 1 else []
 
 
 def substitutes(component: str) -> list[dict[str, Any]]:
     """What may stand in `component`'s place: each substitution of han-component-variants.tsv naming
-    it, as `{"char", "count"}`, most contexts first, at most `SUBSTITUTES_SHOWN`."""
-    found = [{"char": right if left == component else left, "count": row["count"]}
-             for (left, right), row in component_variants().items() if component in (left, right)]
+    it, as `{"char", "count"}`, most contexts first, at most `SUBSTITUTES_SHOWN`, with any custom
+    part normalized to `&X-NNNNN;`."""
+    keys = {component}
+    if (cid := custom_parts.identifier(component)) is not None:
+        keys.update(custom_parts.parts()[cid].names)
+        keys.add(f"&{cid};")
+    self_norm = custom_parts.normalise_tokens(component)
+    by_char: dict[str, int] = {}
+    for (left, right), row in component_variants().items():
+        if left in keys:
+            other = custom_parts.normalise_tokens(right)
+        elif right in keys:
+            other = custom_parts.normalise_tokens(left)
+        else:
+            continue
+        if other != self_norm:
+            by_char[other] = max(by_char.get(other, 0), row["count"])
+    found = [{"char": char, "count": count} for char, count in by_char.items()]
     found.sort(key=lambda row: (-row["count"], row["char"]))
     return found[:SUBSTITUTES_SHOWN]
 
 
+def _grid(grid: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """A UCV grid as `/layers/ids` answers it: each cell `{row, col, forms}`, a form `{text, kind, mj}`."""
+    if grid is None:
+        return None
+    return {"ucv": grid["ucv"], "rows": grid["rows"], "cols": grid["cols"],
+            "cells": [{"row": row, "col": col, "forms": [{"text": custom_parts.normalise_tokens(value), "kind": kind, "mj": mj}
+                                                         for value, kind, mj in forms]} for row, col, forms in grid["cells"]]}
+
+
 def ids_of(char: str) -> dict[str, Any]:
-    """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形 and
-    the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
-    from . import structures
+    """What the IDS editor starts from for `char`: its descriptions, its regional shapes, its 構形, its
+    UCV forms and grid, and the substitutes of every component they name, as the Worker's `/layers/ids` answers."""
+    from . import structures, ucv_forms, ucv_grid
 
     sequences = ids_sequences(char)
     structure = structures.for_character(char)
     parts = sorted({part for text in sequences for part in han_components.TOKEN.findall(text)
                     if part not in han_components.BINARY | han_components.TERNARY | han_components.UNARY})
-    return {"char": char, "sequences": sequences, "shapes": structures.encoded_shapes(char, regional_shapes(char)),
-            "structure": {"id": structure.id, "label": structure.label} if structure else None,
+    return {"char": char, "sequences": [custom_parts.normalise_tokens(s) for s in sequences],
+            "shapes": [{**shape, "text": custom_parts.normalise_tokens(shape["text"])}
+                       for shape in structures.encoded_shapes(char, regional_shapes(char))],
+            "structure": {"id": structure.id, "label": custom_parts.normalise_tokens(structure.label)} if structure else None,
+            "ucv": list(ucv_forms.ucv_forms(char)),
+            "grid": _grid(ucv_grid.grid(char)),
             "substitutes": {part: found for part in parts if (found := substitutes(part))}}
 
 
@@ -542,22 +666,27 @@ def _standing(named: Sequence[Mapping[str, Any]], folds: Callable[[list[str]], M
 
 def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
                      folds: Callable[[list[str]], Mapping[str, Mapping[str, Any]]] | None = None,
-                     of: str = "") -> dict[str, Any]:
+                     of: str = "", standing: bool = True) -> dict[str, Any]:
     """The 構形 of each character or description named, as groups of those that share one, in the
     order named, as the Worker's `/layers/structures` answers. A name stands under the structure
     readers filed its form under (`claimed`, by name: `{id, label, by}` each, the one that holds first),
     and the group names who says so; with no claim it stands under the one its description gives, and a
-    regional shape of `of` under that character's. A
+    regional shape of one of the characters `of` under that character's. A
     structure a reader folded into another (`folds`, by id: `{head, by}`) stands under that one, and
     the group lists it in `folded` with the names built as it. So does a structure that is another
     layout of one (`structures.head`: ⿰辵禺 under ⿺辶禺), with nobody in `by`, unless a reader folded
-    that one under it. A name with no structure is in no group. `filed` lists the other structures a name was filed under."""
+    that one under it. A name with no structure is in no group. `filed` lists the other structures a
+    name was filed under. With `standing=False`, claims, folds and layouts are left out."""
     from . import structures
     from .representation import written
 
     built: dict[str, dict[str, Any]] = {}
     filed: dict[str, list[dict[str, Any]]] = {}
-    shapes = {shape["text"] for shape in regional_shapes(of)} if of else set()
+    shapes: dict[str, str | None] = {}
+    for char in dict.fromkeys(written(of)):
+        for shape in regional_shapes(char) if len(char) == 1 else ():
+            # A shape two of them share is neither's.
+            shapes[shape["text"]] = None if shape["text"] in shapes else char
     for name in list(dict.fromkeys(written(chars)))[:STRUCTURE_CHARS]:
         claims = list((claimed or {}).get(name, ()))
         if claims:
@@ -566,21 +695,23 @@ def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any
                 filed[name] = [dict(other) for other in claims[1:]]
             continue
         try:
-            structure = structures.for_name(of) if name in shapes else structures.for_name(name)
+            structure = structures.for_name(shapes.get(name) or name)
         except ValueError:
             continue
         if structure:
             built[name] = {"id": structure.id, "label": structure.label}
-    standing = _standing([*built.values(), *(other for rest in filed.values() for other in rest)], folds)
+    standing = (_standing([*built.values(), *(other for rest in filed.values() for other in rest)], folds)
+                if standing else (lambda _structure: None))
     for rest in filed.values():
         for other in rest:
+            other["label"] = custom_parts.normalise_tokens(other["label"])
             if fold := standing(other):
                 other["head"] = fold["head"]["id"]
     groups: dict[str, dict[str, Any]] = {}
     for name, structure in built.items():
         fold = standing(structure)
         head = fold["head"] if fold else structure
-        group = groups.setdefault(head["id"], {"id": head["id"], "label": head["label"], "chars": []})
+        group = groups.setdefault(head["id"], {"id": head["id"], "label": custom_parts.normalise_tokens(head["label"]), "chars": []})
         group["chars"].append(name)
         if "by" in structure:
             group.setdefault("claimed", {})[name] = structure["by"]
@@ -588,7 +719,7 @@ def structure_groups(chars: str, claimed: Mapping[str, Sequence[Mapping[str, Any
             parts = group.setdefault("folded", [])
             part = next((one for one in parts if one["id"] == structure["id"]), None)
             if part is None:
-                part = {"id": structure["id"], "label": structure["label"], "by": list(fold["by"]), "chars": []}
+                part = {"id": structure["id"], "label": custom_parts.normalise_tokens(structure["label"]), "by": list(fold["by"]), "chars": []}
                 parts.append(part)
             part["chars"].append(name)
     return {"items": list(groups.values()), **({"filed": filed} if filed else {})}
@@ -611,7 +742,8 @@ def _maker() -> han_component_variants.Maker:
     desc = _descriptions()
     places = han_component_variants.places(desc, {
         sub: [(pair["a"], pair["b"]) for pair in row["pairs"]] for sub, row in component_variants().items()})
-    return han_component_variants.Maker(desc, _substitution_table(), places, han_component_variants.STEPS)
+    layouts = ((row["rule"], row["anchor"]) for row in layout_variants().values())
+    return han_component_variants.Maker(desc, _substitution_table(), places, han_component_variants.STEPS, layouts=layouts)
 
 
 @cache
@@ -626,7 +758,8 @@ def _stated_pairs() -> frozenset[tuple[str, str]]:
 def _evidence(was: str, became: str) -> dict[str, Any]:
     """One substitution as a derived form shows it: as it was made (`was` in the character, `became`
     in the form), with its table row's count and the pairs behind it."""
-    row = component_variants()[_substitution(was, became)]
+    key = _substitution(was, became)
+    row = component_variants().get(key) or layout_variants()[key]
     return {"was": was, "became": became, "count": row["count"], "pairs": row["pairs"]}
 
 
@@ -660,12 +793,14 @@ def _derive(char: str) -> list[dict[str, Any]]:
         elif any(not 1 <= depth <= DERIVED_IDS_DEPTH for _, _, depth in form.route):
             # A swap of the whole character spelled as a sequence is a row of the table, not a form.
             continue
+        other = form.other if form.encoded else custom_parts.normalise_tokens(form.other)
+        sequence = custom_parts.normalise_tokens(form.sequence)
         route = [_evidence(was, became) for was, became, _ in form.route]
-        entry = found.setdefault(form.other, {
-            "char": form.other,
-            "code_point": to_code_point(form.other) if form.encoded else None,
+        entry = found.setdefault(other, {
+            "char": other,
+            "code_point": to_code_point(other) if form.encoded else None,
             "encoded": form.encoded,
-            "ids": form.sequence,
+            "ids": sequence,
             "routes": [],
         })
         spelled = sorted((sub["was"], sub["became"]) for sub in route)
@@ -684,7 +819,7 @@ def _derive(char: str) -> list[dict[str, Any]]:
     # A sequence as close to the character as its own shape comes first: fewer substitutions, made
     # higher in its tree (寰 is ⿱宀睘, so ⿱宀𦊷 before a form rebuilt inside 睘's tree), shorter.
     unencoded = sorted((entry for entry in found.values() if not entry["encoded"]),
-                       key=lambda entry: (len(best(entry)), entry["depth"], len(entry["char"]),
+                       key=lambda entry: (len(best(entry)), entry["depth"], len(custom_parts.TOKEN.sub("？", entry["char"])),
                                           -_strength(best(entry)), entry["char"]))
     for entry in found.values():
         del entry["depth"]
@@ -852,7 +987,9 @@ def clear_cache() -> None:
         _source_citations,
         variant_sources,
         component_variant_sources,
+        layout_variant_sources,
         component_variants,
+        layout_variants,
         _descriptions,
         _substitution_table,
         _maker,
@@ -1348,6 +1485,16 @@ def suspect_forms() -> frozenset[tuple[str, str]]:
     the classifier took it for the reading (可 for 一, a cursive form; 千 for 干, a print look-alike).
     """
     return frozenset((row["label"], row["reads_as"]) for row in _read_tsv(SUSPECT_FORMS_TSV))
+
+
+@cache
+def kokatsuji_forms() -> dict[str, dict[str, str]]:
+    """The hentaigana of 古活字データセット blocks whose 字母 several code points share, by block ID.
+
+    From kokatsuji-forms.tsv: each row repeats the kana and the 字母 the dataset states. The ids are
+    those of the archive imported on 2026-09-11, which the published glyphs come from.
+    """
+    return {row["id"]: row for row in _read_tsv(KOKATSUJI_FORMS_TSV)}
 
 
 @cache

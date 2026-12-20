@@ -1,0 +1,51 @@
+id: jiujing-ziyang
+corpus: jiujing-ziyang
+prefix: jjzy
+name: 九經字樣字頭表（漢籍リポジトリ KR1j0025）
+publisher: Kanseki Repository (Kanripo)
+kind: transcription-corpus
+url: https://github.com/kanripo/KR1j0025
+revision: d10f4bf96ca3245cab99e17b9eb29ea19e4e7de2
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.kanripo.org/
+attribution: Kanseki Repository (Kanripo) KR1j0025『九經字樣』(CC BY-SA 4.0)
+format:
+  table: "KR1j0025_001.txt: Kanripo WYG transcription with inline parenthesized glosses"
+title: 九經字樣
+work: 九經字樣
+printing: 早稲田大学図書館藏刻本
+volumes:
+  "1": 卷一
+register: kanbun
+copies:
+  - id: wul
+    of: 早稲田大学図書館藏
+    printing: 新加九經字樣一卷刻本
+    title: 新加九經字樣 一卷（早稲田大学図書館藏）
+    kind: commons-pdf
+    file: WUL-i04_01919_0805_新加九經字樣.pdf
+    repository: https://commons.wikimedia.org/wiki/File:WUL-i04_01919_0805_新加九經字樣.pdf
+    holder: 早稲田大学図書館
+    attribution: 早稲田大学図書館藏《新加九經字樣》（Wikimedia Commons WUL-i04_01919_0805）
+    licence: PD
+    licence_evidence: https://commons.wikimedia.org/wiki/File:WUL-i04_01919_0805_新加九經字樣.pdf
+    image_kind: flat-reproduction
+    enlarge: 2
+    scale: 0.6
+    pitch: [45, 180]
+    heads: [1.3, 1.5, 1.7, 1.9, 2.1]
+    rows: [0.7, 0.85, 1.0, 1.15, 1.3]
+    dating:
+      - literal: 清代刻本
+        start: 1644
+        end: 1911
+        kind: publication
+        evidence: 早稲田大学図書館古典籍総合データベース著錄（Wikimedia Commons WUL-i04_01919_0805）
+dating:
+  - literal: 唐開成二年（837）唐玄度撰進
+    start: 837
+    end: 837
+    kind: composition
+    evidence: 《新加九經字樣》唐玄度序（開成二年八月）及四庫全書總目提要（KR1j0025_000.txt）
+notes:
+  - "Headwords are parsed from Kanseki Repository KR1j0025 (CC BY-SA 4.0) and aligned as an ordered stream via `scripts/cut_stream_headwords.py --reader kanripo`."

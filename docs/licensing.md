@@ -29,6 +29,7 @@ because a scan of a public-domain page may carry no copyright of its own.
 | CODH 篆書字体データセット | per book: CC BY-SA 4.0, or CC BY-NC-SA 4.0 for 選集漢印分韻 and 朝陽閣字鑑 (TE00040–TE00058); a derived dataset ships the list of image providers and holders | https://codh.rois.ac.jp/tensho/ |
 | 東京大学史料編纂所 くずし字データセット | CC BY 4.0 | https://lab.hi.u-tokyo.ac.jp/datasets/kuzushiji |
 | 漢字字体規範史データセット（HNG）基本データセット | CC BY-SA 4.0, or GPL-2.0-or-later at the user's choice; the atlas takes CC BY-SA 4.0 | https://github.com/chise/hng-basic-data/blob/e2174a30844b8100c34af1c0dbe1e301f186883e/README.md |
+| HNG `daijiten-data`（上田万年等編『大字典』、啓成社、1917年） | Public domain: all five co-editors died by 1962 (expired in Japan 2012-12-31; pre-1923 in the US; NDL `info:ndljp/pid/950498` marked PDM). Flat headword crops and factual index mappings | https://dl.ndl.go.jp/info:ndljp/pid/950498 |
 | 京都大学貴重資料デジタルアーカイブ | free reuse with credit, change notice and link; some holdings need approval; a bulk crop package is to be confirmed with the library | https://rmda.kulib.kyoto-u.ac.jp/reuse |
 | Gallica (Bibliothèque nationale de France) | non-commercial reuse free with the source line; commercial reuse under a paid licence; metadata Etalab open licence | https://gallica.bnf.fr/edit/und/conditions-dutilisation-des-contenus-de-gallica |
 | 国立公文書館デジタルアーカイブ | free reuse; metadata CC0 | https://www.digital.archives.go.jp/secondary-use |
@@ -55,20 +56,33 @@ through みんなで翻刻.
   No terms page exists on the application itself.
 - Honkoku-Lines transcriptions and metadata: CC BY-SA 4.0; construction code MIT.
 - NDL古典籍OCR学習用データセット: CC BY-SA 4.0.
+- NIJL「日本古典籍体現系オープンデータセット」(`gitlab.nijl.ac.jp/Kokusho`): machine-generated NDL Kotenseki OCR v3 line text over pre-modern books in 国書データベース, recorded as public domain (`PD`) with attribution to 国文学研究資料館; page images follow each book's 国書データベース manifest terms.
 - HDIC KRM, KTB and TSJ (観智院本類聚名義抄, 高山寺本篆隷萬象名義, 天治本新撰字鏡): CC BY-SA 4.0, stated
   in the repositories' READMEs and in each TSV's header. The page images they are placed on are NDL
   facsimiles, all marked PDM.
+- 青雀古籍 (YingdaZhao), 龍龕手鏡 table: CC BY-SA 4.0 for the project's own work; its README says the origin and licence of
+  the first transcription could not be traced. It places and labels crops of the 宋刻本, which is public domain on
+  Wikimedia Commons, and is not republished.
 - nk2028 tshet-uinh-data (廣韻 of the 澤存堂本: entries, and each entry's leaf, column and place): CC0 1.0,
   stated in the repository's LICENSE. nk2028's photographs of the printing name 韻典網 as their source
   and neither a holder nor terms; they reproduce flat printed pages, so the rule above records them as
   public domain with `unknown` kept as the holder's terms. 東京大學東洋文化研究所's scan of the same
   printing is marked public domain on Wikimedia Commons.
-- Unicode data files and the IVD: Unicode License v3, notice reproduced in `ATTRIBUTION.md`.
+- Unicode data files and the IVD: Unicode License v3, notice and text in `LICENSES/Unicode-3.0.txt` and reproduced in
+  `ATTRIBUTION.md`. `data/vocab/han-component-ucv-grid.tsv` and `data/vocab/han-component-ucv-figures.tsv` list IVD
+  sequences with the cell each figure was read into.
 - GlyphWiki glyphs: free for any use without attribution, per the site's licence page.
-- CHISE IDS: GPL-2.0-or-later, excluded from the CC BY-SA core; a separately licensed aggregate is
-  possible in principle and is not planned.
+- Parts no code point names (`data/vocab/custom-parts.tsv`, record `data/sources/ids-input-custom-parts.yaml`):
+  ids-input's table of BabelStone's numbered parts (public domain), CHISE IDS entities and zi.tools stroke chains,
+  each with the identifier ids-input gives the shape. Which shape a part is, and which name another source gives it,
+  are facts; the table holds those facts and no text of CHISE's GPL-2.0-or-later files, and credits every source.
+- UCV forms and GlyphWiki outlines (`data/vocab/han-component-ucv-forms.json`,
+  `apps/review/src/lib/ucvOutlines.json.gz`, record `data/sources/ids-input-ucv-forms.yaml`): ids-input's
+  IRG UCV/NUCV form table (Unicode Terms of Use) and GlyphWiki's form outlines
+  (GlyphWiki-License). The atlas uses the form references and draws the outlines without attribution,
+  as the licence permits, and credits the sources in the record.
 - Component tables (`data/vocab/han-ids.tsv`, `data/vocab/han-component-forms.tsv`,
-  `data/vocab/han-component-ucv.tsv`): BabelStone
+  `data/vocab/han-component-ucv.tsv`, `data/vocab/han-component-ucv-unified.tsv`): BabelStone
   IDS.TXT, whose header states that IDS sequences are facts not eligible for copyright and waives any
   claim to the file's format, used as public domain and credited; Unicode's
   EquivalentUnifiedIdeograph.txt (Unicode License v3); cjkvi-variants `radical-variants.txt`, used as
@@ -78,7 +92,7 @@ through みんなで翻刻.
   Taichi's IDS, which derives from CHISE; the atlas reads only BabelStone's file.
 - IDS parts palette (`apps/review/static/palette/ids-parts.json`, record `data/sources/ids-parts.yaml`):
   the components of BabelStone's sequences (public domain), the ones hfhchan/ids v1.0.2 leaves
-  undecomposed (MIT, notice in the record), stroke counts and the 常用漢字 and 通用规范汉字表 sets from
+  undecomposed (MIT, `LICENSES/MIT-hfhchan-ids.txt`), stroke counts and the 常用漢字 and 通用规范汉字表 sets from
   Unihan 18.0.0 (Unicode License v3), and each part's first-stroke class from KanjiVG r20260714. That
   column adapts KanjiVG and is shared alike under CC BY-SA 3.0 with the 3.0 notice kept, so the file is
   released under CC BY-SA 3.0. Its two webfont subsets, Plangothic and Noto Sans CJK JP, are under the
@@ -88,6 +102,11 @@ through みんなで翻刻.
   (CC BY-SA 4.0) and cjkvi-variants. A variant relation between two characters is a fact without
   creative expression, so a relation table that states no licence (cjkvi-variants) is used as public
   domain, and Wikidata's statements are used under CC0 whichever dictionary they cite.
+- 通用规范汉字表 附件1 (`data/vocab/tongyong-guifan-forms.tsv`): a law of the People's Republic of China, outside copyright
+  (著作权法第五条), in mandel59's transcription (CC0) of Wikisource's (public domain).
+- Headwords of the 說文解字 and the 廣韻 (`data/vocab/headword-readings.tsv`): shuowen.org's data (Apache-2.0,
+  `LICENSES/Apache-2.0.txt`) and nk2028's tshet-uinh-data (CC0). Of shuowen.org's entries the table keeps the 親字, the 重文
+  and the 反切, rearranged one row a reading; neither its repository nor OpenCC's holds a NOTICE file.
 - 通用规范汉字表 (`data/vocab/tongyong-guifan.tsv`): the positions of its 8,105 characters, from Unihan 18.0.0 kTGH
   (Unicode License v3). The labels of graphemes (`apps/cloudflare/src/graphemeLabels.json`) draw on it, on Unihan's
   simplified forms and on the 常用漢字表's older forms as CJKVI gives them.
@@ -119,7 +138,10 @@ The editor names the fonts and KanjiVG beside its preview and links here. Drawin
 
 Each release carries `ATTRIBUTION.md`, generated from the rights fields: one entry per source and per
 holder present in the release, with the attribution string the holder asks for. The CODH string is
-『日本古典籍くずし字データセット』（国文研ほか所蔵／CODH加工）doi:10.20676/00000340.
+『日本古典籍くずし字データセット』（国文研ほか所蔵／CODH加工）doi:10.20676/00000340. Where a source's licence asks that a copy
+carry its text (Apache-2.0, Unicode License v3), the text in `LICENSES/` follows in full, and the tables of `data/vocab/`
+made from such a source are distributed with that folder. The Creative Commons licences and KOGL ask for a credit and a
+link, and CC0 and public-domain sources for nothing.
 
 ## Copyright in crops
 
@@ -150,24 +172,32 @@ the coins' ink.
 
 ### Hosted page photographs
 
-The page view shows a page's photograph from its holder's IIIF image service. A page whose image no
-service serves (a plain file on the holder's site) is shown as its boxes alone, unless its document
-is listed under `hosted_pages` in its source record (`data/sources/<id>.yaml`): then the publication
-packs a copy of the whole page image, a WebP of at most 3,000 pixels a side, and the site serves it
-with the page's credit. A document is listed only when all of these hold:
+The page view prioritizes the site's own hosted copy of a page's photograph (a WebP of at most
+3,000 pixels a side served with the page's credit) when one is packed, and falls back to the
+holder's IIIF image service otherwise. Corpus-only books served by an IIIF image service use IIIF
+directly without packing duplicate whole-page copies in R2. A non-IIIF page's photograph (and any
+regular exported page with a cached scan) is hosted by default whenever:
 
 - its pages are flat reproductions of a public-domain work, so the rule above applies to the whole
   page as it does to a crop;
-- its image licence is one the site serves crops under, which the export checks again;
-- the holder's terms were read and do not forbid a copy, or the holder states none; and
-- the listing was decided for that document. An entry is a decision of the project's owner, never a
-  default: the scans of 俄藏黑水城文獻 supplied by a reader are not listed.
+- its image licence is one the site serves crops under (`PROXYABLE`), which the export checks;
+- a cached copy of the page scan is available locally; and
+- the source or document has not intentionally opted out in `data/sources/<id>.yaml` (via
+  `host_pages: false` for the whole source, or `unhosted_pages` for individual document ids).
 
 Withdrawing a document (`data/vocab/withdrawn.yaml`) takes its page photographs off the site with
-its crops, and so does taking it off the list: a page that stops naming a photograph, or has no crop
-left, gives it up at the next publication. Listed so far: `codh-tensho:TE00039`, the 東方學デジタル圖書館 facsimile of the 陳昌治
-edition of 説文解字 (同治十二年, 1873), whose pages state no terms
-(http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/html/top.html, read 2026-11-20).
+its crops, and opting a source or document out removes its photographs at the next publication.
+Opted out so far: `ecang-heishuicheng` (`host_pages: false`), whose scans of 俄藏黑水城文獻 were
+supplied privately by a reader.
+
+### Linked page images
+
+A source whose holder serves every page image at a stable HTTPS URL can set `link_pages: true` in
+`data/sources/<id>.yaml`. Its crops are still cut and hosted, but their context is the holder's own
+whole-page image, linked from the page's `image` URL (`context_basis: page_photo`), so no context cut
+or page photograph is packed and the holder's server carries the page images. The publication refuses
+any other unhosted image. Linked so far: `open-guji`, whose half-leaf PNGs at `blob.open-guji.com` are
+the very images its boxes were drawn on.
 
 A compilation may be protected under Articles 12 and 12-2. CC BY-SA 4.0 claims nothing over material
 that needs no permission (its section 2(a)(2)). The dataset states its own rights as applying to the

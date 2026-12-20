@@ -343,6 +343,7 @@ class TestLocatedUnitsScan:
             document_id=f"d:{name}",
             page_id=f"d:{name}:p1",
             seq=n,
+            role="gloss" if n == 1 else None,
             box=Box(x=n, y=n, w=10, h=10) if box else None,
             text_source="一",
             unicode="U+4E00",
@@ -400,6 +401,9 @@ class TestLocatedUnitsScan:
         rows, total = located_units("一", root)
         assert total == 1
         assert [r["unit_id"] for r in rows] == ["codh-full:u1"]
+        assert rows[0]["role"] == "gloss"
+        from glyph_atlas.review.corpus_source import _unit_row
+        assert _unit_row(rows[0])["role"] == "gloss"
 
     def test_old_hangul_jamo_unit_reaches_the_character_summary(self, tmp_path):
         root = tmp_path / "shared-work"

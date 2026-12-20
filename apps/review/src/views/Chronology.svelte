@@ -5,15 +5,16 @@
   // more with no crop into a marked gap. The crops no source gives a year have a lane of their own. The axis places crops by when their copy was made, or by when their text
   // was composed, and can be narrowed to a script, a style group or a kind of production.
   import { untrack } from 'svelte'
-  import { replaceState } from '$app/navigation'
   import Seo from '../components/Seo.svelte'
   import ScriptText from '../components/ScriptText.svelte'
   import Glyph from '../components/Glyph.svelte'
   import SiteLinks from '../components/SiteLinks.svelte'
-  import { t, localize, formatNumber, formatYear } from '../lib/i18n.svelte.js'
+  import { t, localize, delocalize, formatNumber, formatYear } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
   import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
   import { galleryAddress } from '../lib/addresses.js'
-  import { STYLE_GROUPS } from '../lib/style.js'
+  import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
   import { dateLabel, eventLabel, sourceName, HUTIME_FORM } from '../lib/dating.js'
 
   let { card, options, first, inspect } = $props()
@@ -58,11 +59,14 @@
   const queue = $derived([...buckets.flatMap(b => b.items), ...axis.undated.items])
   const scripts = $derived([...new Set((card.characters ?? []).map(c => c.script).filter(Boolean))])
   const chars = $derived(chosen.scope === 'grapheme' && chosen.script ? (card.characters ?? []).filter(c => c.script === chosen.script).map(c => c.char) : [])
+  const chosenStyles = $derived(new Set(parseStyleParam(chosen.style)))
 
   async function set(change) {
     chosen = { ...chosen, ...change }
     if ('scope' in change) chosen.script = ''
-    replaceState(localize(chronologyAddress(card.code_point, chosen)), {})
+    const target = localize(chronologyAddress(card.code_point, chosen))
+    rewriteAddress(target, {})
+    rememberLastBrowse(target, p => delocalize(p).path)
     const id = ++request
     loading = true; failed = ''
     try {
@@ -71,7 +75,7 @@
     } catch (e) { if (id === request) failed = e.message }
     finally { if (id === request) loading = false }
   }
-  const open = item => inspect(item.id, queue)
+  const open = item => inspect(item.id, queue, (_id, result) => { if (result) set({}) })
   let track = $state(), overviewWidth = $state(1200)
   // The overview names every century it has room for, at least 44 pixels apart.
   const tickStep = $derived(Math.max(1, Math.ceil(centuries.length * 44 / Math.max(1, overviewWidth))))
@@ -134,7 +138,11 @@
       </div>
     {/if}
     {#if chosen.scope === 'grapheme' && scripts.length > 1}{@render chips(t('chronology.filter.script'), scripts, chosen.script, script => t(`script.${script === 'han' ? 'kanji' : script}`), 'script')}{/if}
-    {@render chips(t('chronology.filter.style'), STYLE_GROUPS, chosen.style, group => group === 'unassessed' ? t('style.kind.unassessed') : t(`styleFilter.${group}`), 'style')}
+    <div class="choice" role="group" aria-label={t('chronology.filter.style')}>
+      <span class="choice-label">{t('chronology.filter.style')}</span>
+      <button class:active={!chosenStyles.size} aria-pressed={!chosenStyles.size} onclick={() => set({ style: '' })}>{t('chronology.all')}</button>
+      {#each FINE_STYLES as style (style)}<button class:active={chosenStyles.has(style)} aria-pressed={chosenStyles.has(style)} onclick={() => set({ style: toggleStyleParam(chosen.style, style) })}>{t(`style.kind.${style}`)}</button>{/each}
+    </div>
     {@render chips(t('chronology.filter.production'), PRODUCTIONS, chosen.production, kind => t(`production.kind.${kind}`), 'production')}
   </div>
 

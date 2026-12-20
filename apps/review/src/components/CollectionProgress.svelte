@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte'
-  import { t, formatNumber as number, formatDateTime, around } from '../lib/i18n.svelte.js'
+  import { t, localize, formatNumber as number, formatDateTime, around } from '../lib/i18n.svelte.js'
   import DateStats from './DateStats.svelte'
   import ScriptStats from './ScriptStats.svelte'
   let { close } = $props()
@@ -50,7 +50,19 @@
   {#if loading && !data}<p class="progress-note" role="status">{t('progress.loading')}</p>{/if}
   {#if !data && !loading}<ScriptStats />{/if}
   {#if data}
-    {#if data.archive}
+    {#if data.published}
+      <div class="archive-counts published-counts">
+        <p><strong>{number(data.published.crops)}</strong><span>{t('progress.archive.crops')}</span></p>
+        <p><strong>{number(data.published.books)}</strong><span>{t('progress.archive.works')}</span></p>
+        <p><strong>{number(data.published.pages)}</strong><span>{t('progress.published.pages')}</span></p>
+        <p><strong>{number(data.published.graphemes)}</strong><span>{t('progress.published.graphemes')}</span></p>
+      </div>
+      <p class="progress-note">
+        {#if data.published.agreed}{t('progress.published.agreed', { count: data.published.agreed })}{/if}
+        {#if data.published.agreed && data.archive?.text_works} · {/if}
+        {#if data.archive?.text_works}{t('progress.archive.textWorks', { count: data.archive.text_works })}{/if}
+      </p>
+    {:else if data.archive}
       <div class="archive-counts">
         <p><strong>{number(data.archive.character_crops)}</strong><span>{t('progress.archive.crops')}</span></p>
         <p><strong>{number(data.archive.works_with_crops)}</strong><span>{t('progress.archive.works')}</span></p>
@@ -60,6 +72,20 @@
     <ScriptStats />
     <DateStats />
     <div class="sources">
+      {#if data.published?.dictionaries?.editions}
+        <section class="source dictionaries" aria-label={t('progress.dictionaries.heading')}>
+          <div class="source-heading">
+            <h3>{t('progress.dictionaries.heading')}</h3>
+            <a class="roadmap-link" href={localize('/roadmap')} onclick={close}>{t('roadmap.title')}</a>
+          </div>
+          <dl class="stages">
+            <div><dt>{t('progress.dictionaries.editions')}</dt><dd>{number(data.published.dictionaries.editions)}</dd></div>
+            <div><dt>{t('progress.dictionaries.volumes')}</dt><dd>{number(data.published.dictionaries.books)}</dd></div>
+            <div><dt>{t('progress.published.pages')}</dt><dd>{number(data.published.dictionaries.pages)}</dd></div>
+            <div><dt>{t('progress.source.characterCrops')}</dt><dd>{number(data.published.dictionaries.crops)}</dd></div>
+          </dl>
+        </section>
+      {/if}
       {#if data.extraction}
         <section class="source extraction" aria-label={t('progress.extraction.label')}>
           <div class="source-heading"><h3>{t('progress.extraction.heading')}</h3><span class="state">{data.extraction.state === 'running' ? t('progress.state.extracting') : data.extraction.state?.startsWith('paused') ? t('progress.state.paused') : t('progress.state.waiting')}</span></div>
@@ -124,8 +150,11 @@
   .progress-heading,.source-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
   h2{font-size:22px;font-weight:500;letter-spacing:-.4px;margin:0}h3{font-size:15px;font-weight:500;margin:0}
   .archive-counts{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;margin-top:22px}
+  .published-counts{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px}
   .archive-counts p{margin:0;display:flex;flex-direction:column;gap:4px}.archive-counts strong{font-size:28px;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:-.7px}.archive-counts span{font-size:12px;color:var(--muted)}
   .sources{display:grid;gap:14px;margin-top:22px}.source{padding:18px;border:1px solid var(--line);border-radius:12px}
+  .dictionaries{background:light-dark(#f8fafc, rgb(148 163 184 / 7%))}
+  .roadmap-link{font-size:12px;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
   .extraction{background:light-dark(#faf9ff, rgb(156 146 255 / 6%))}.alignment{font-size:11px}
   .state{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:11px;white-space:nowrap}.state i{width:5px;height:5px}
   .bar{height:4px;border-radius:999px;background:light-dark(#ececed, #2e2e35);overflow:hidden;margin-top:16px}.bar span{display:block;height:100%;background:var(--accent);transition:width .4s}.bar.discovering span{width:24%;opacity:.45}

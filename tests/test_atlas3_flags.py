@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from test_atlas3_publish import crops, ids, layout, run  # noqa: F401 -- the fixture
+from test_atlas3_publish import crops, ids, layout, media_url, run  # noqa: F401 -- the fixture
 
 # New corpus records sit in a pack named by its content (address_packs.py).
 PACK = f"packs/{'1' * 64}.bin"
@@ -33,10 +33,17 @@ def test_a_family_code_point_names_no_shown_character_and_a_glyph_is_listed_once
 
 
 def corpus_catalogue(path, glyphs):
+    buf, rows = bytearray(), []
+    for g, c in glyphs:
+        raw = json.dumps({"id": g, "label": c, "proxyable": True, "image": media_url(g)}).encode()
+        rows.append((g, c, PACK, len(buf), len(raw)))
+        buf.extend(raw)
+    pack = path.parent / PACK
+    pack.parent.mkdir(parents=True, exist_ok=True)
+    pack.write_bytes(buf)
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,production,named,style,document,label)")
-    db.executemany("INSERT INTO corpus_units VALUES(?,?,NULL,NULL,7,?,?,10,'printed',0,'unassessed','codh:b',NULL)",
-                   [(g, c, PACK, i * 10) for i, (g, c) in enumerate(glyphs)])
+    db.executemany("INSERT INTO corpus_units VALUES(?,?,NULL,NULL,7,?,?,?,'printed',0,'unassessed','codh:b',NULL)", rows)
     db.commit()
     return path
 
@@ -134,7 +141,7 @@ def test_a_glyph_a_round_named_since_keeps_the_sites_rows(glyphs, monkeypatch, t
     assert (crops(remote)[g2]["state"], crops(remote)[g2]["revision"]) == (3, 1)
     assert remote.query("glyph-atlas-v3", "SELECT * FROM corpus_flags") == []
     out = capsys.readouterr().out
-    assert "1 changes kept D1's newer review" in out and "corpus flags: 0 flagged, 1 refused by D1" in out
+    assert "1 changes kept D1's newer review" in out and "flags: 0 flagged, 1 refused by D1" in out
     outcome = json.loads((max((root / "out" / "publish").glob("*-f")) / "flags-outcome.json").read_text())
     assert outcome == {"flagged": [], "refused": ["codh:g2"]}
     # A submission that flagged nothing is not kept.
@@ -177,7 +184,7 @@ def test_a_character_moved_after_the_glyph_was_read_stops_its_flag_in_d1(glyphs,
     assert crops(remote)[g2]["revision"] == 0
     assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM corpus_flags")[0]["n"] == 0
     assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM events")[0]["n"] == 0
-    assert "corpus flags: 0 flagged, 1 refused by D1" in capsys.readouterr().out
+    assert "flags: 0 flagged, 1 refused by D1" in capsys.readouterr().out
     local = sqlite3.connect(root / "out" / "atlas.sqlite")
     assert follows(before, recount(local))
 
@@ -222,7 +229,7 @@ def test_a_glyph_d1_flagged_that_the_local_copy_saw_under_another_character(glyp
     flagged = remote.query("glyph-atlas-v3", "SELECT code FROM codes WHERE field='state' AND key='flagged'")[0]["code"]
     assert (crops(remote)[g2]["state"], crops(remote)[g2]["revision"]) == (flagged, 1)
     out = capsys.readouterr().out
-    assert "corpus flags: 1 flagged, 0 refused by D1" in out and "kept D1's newer review" not in out
+    assert "flags: 1 flagged, 0 refused by D1" in out and "kept D1's newer review" not in out
     assert local.execute("SELECT char, state FROM crops WHERE id=?", (g2,)).fetchone() == \
         tuple(site.execute("SELECT char, state FROM crops WHERE id=?", (g2,)).fetchone())
     # The local tally moved as the local crops did, the glyph's old cell under き included.

@@ -4,15 +4,29 @@
   import { tileDate } from '../lib/dating.js'
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
-  import { history as fetchHistory, request, stored, remember } from '../lib/client.js'
+  import { history as fetchHistory, request, stored, remember, number } from '../lib/client.js'
   import { issues } from '../lib/issues.js'
   import ScriptText from '../components/ScriptText.svelte'
   import ScriptLine from '../components/ScriptLine.svelte'
   import { t, withText, formatDateTime, localize } from '../lib/i18n.svelte.js'
+  import { formAddress, slug } from '../lib/addresses.js'
   import { groupRuns } from '../lib/historyGroups.js'
+  import {
+    actionLabel,
+    claimDetail,
+    decodeGraphemeKey,
+    formDecisionLabel,
+    formIssueLabel,
+    isInternalId,
+    itemGlyph,
+    manualPageLabel,
+    manualPageParts,
+    predicateLabel,
+  } from '../lib/historyClaims.js'
   import { holdsLegacyReviewer, sessionStarted } from '../lib/session.svelte.js'
   let { inspect } = $props()
   let items = $state([]), loading = $state(true), loadingMore = $state(false), error = $state('')
+  let contributor = $state(null)
   let cursor = $state(null), hasMore = $state(true)
   // Read from this browser once the page runs in it, so the page rendered on the server matches.
   let onlyMine = $state(false)
@@ -26,8 +40,52 @@
     observer.observe(node)
     return { destroy() { observer.disconnect(); nearEnd = false } }
   }
+  const KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'collations']
+  const DOC_STATUSES = new Set(['planned', 'underway', 'published'])
+  const docStatus = status => (DOC_STATUSES.has(status) ? t(`roadmap.status.${status}`) : status)
+  const collationHref = item => {
+    const params = new URLSearchParams({ tab: 'editions', view: 'collation' })
+    if (item.work === 'pianhai') {
+      params.set('work', 'pianhai')
+    } else if (item.work && item.work.includes('|')) {
+      const [left, right] = item.work.split('|')
+      if (left && right) { params.set('left', left); params.set('right', right) }
+    }
+    if (item.pair) params.set('head', item.pair)
+    return `${localize('/stemma')}?${params.toString()}`
+  }
+  const collationLabel = item => item.collation_label ? t(`stemma.collation.label.${item.collation_label}`) : t('ranking.kind.collations')
+  const groupSummary = group => {
+    if (kindFilter === 'documents') {
+      return { plain: group.items.map(entry => entry.title).filter(Boolean).slice(0, 8).join(' · ') }
+    }
+    if (kindFilter === 'collations') {
+      const labels = [...new Set(group.items.map(collationLabel).filter(Boolean))].slice(0, 6)
+      return { plain: labels.join(' · ') }
+    }
+    const glyphs = group.items.map(entry => itemGlyph(entry)).filter(Boolean).slice(0, 40)
+    if (glyphs.length) return { glyphs }
+    const kinds = [...new Set(group.items.map(entry =>
+      predicateLabel(entry.predicate, t)
+      ?? formDecisionLabel(entry.decision, t)
+      ?? actionLabel(entry.action, t)
+    ).filter(Boolean))].slice(0, 6)
+    return { plain: kinds.join(' · ') }
+  }
+  const readKind = () => {
+    const raw = page.url.searchParams.get('kind')
+    return KINDS.includes(raw) ? raw : 'reviews'
+  }
+  const kindFilter = $derived(readKind())
+  const historyUrl = (nextUser, nextKind) => {
+    const params = new URLSearchParams()
+    if (nextUser) params.set('user', nextUser)
+    if (nextKind && nextKind !== 'reviews') params.set('kind', nextKind)
+    const qs = params.toString()
+    return localize('/history') + (qs ? `?${qs}` : '')
+  }
   async function load(append = false) {
-    shownFor = userFilter
+    shownFor = `${userFilter}|${kindFilter}`
     const id = ++requestId
     if (append) loadingMore = true
     else { loading = true; items = []; cursor = null; hasMore = true }
@@ -35,12 +93,17 @@
     try {
       // A reviewer's run folds into one row, so a screen of rows can take hundreds of decisions; the
       // largest page the site serves fills it in fewer round trips.
+      const wantSummary = !append && Boolean(userFilter || onlyMine)
       const result = await fetchHistory({
         limit: 100, before: append ? cursor : undefined,
-        mine: (onlyMine && !userFilter) || undefined, user: userFilter || undefined, label: characterFilter.trim() || undefined,
+        kind: kindFilter === 'reviews' ? undefined : kindFilter,
+        mine: (onlyMine && !userFilter) || undefined, user: userFilter || undefined,
+        label: kindFilter === 'reviews' ? (characterFilter.trim() || undefined) : undefined,
+        summary: wantSummary ? '1' : undefined,
       })
       if (closed || id !== requestId) return
       items = append ? [...items, ...result.items] : result.items
+      if (!append) contributor = wantSummary ? (result.contributor ?? null) : null
       cursor = result.next; hasMore = Boolean(result.next)
     } catch (e) { if (!closed && id === requestId) error = e.message }
     finally { if (!closed && id === requestId) { loading = false; loadingMore = false } }
@@ -49,8 +112,12 @@
   // "Only mine" while it is set.
   const userFilter = $derived(page.url.searchParams.get('user') ?? '')
   let shownFor = null
-  $effect(() => { const wanted = userFilter; if (shownFor !== null && wanted !== shownFor) load() })
-  const clearUser = () => goto(localize('/history'), { replaceState: true, noScroll: true, keepFocus: true })
+  $effect(() => { const wanted = `${userFilter}|${kindFilter}`; if (shownFor !== null && wanted !== shownFor) load() })
+  const clearUser = () => goto(historyUrl('', kindFilter), { replaceState: true, noScroll: true, keepFocus: true })
+  const chooseKind = next => {
+    if (next === kindFilter) return
+    goto(historyUrl(userFilter, next), { replaceState: true, noScroll: true, keepFocus: true })
+  }
   const initial = name => [...(name || '?')][0].toUpperCase()
   function toggleMine() { onlyMine = !onlyMine; remember('atlas.history.onlyMine', onlyMine); load() }
   function seekCharacter(value) {
@@ -64,6 +131,7 @@
   function decisionText(item) {
     if (item.kind === 'undo') return t('history.decision.undo')
     if (item.kind === 'passed') return t('history.decision.passed', { count: item.passed })
+    if (item.kind === 'manual') return t('pages.box.drawn')
     if (item.character) return withText('history.decision.wrongCharacter', 'character', { character: item.character })
     // A wrong-character review saved before characters were named on their own kept the typed text.
     if (item.issue === 'character' && item.text) return withText('history.decision.wrongCharacter', 'character', { character: item.text })
@@ -147,6 +215,90 @@
                   <span class="history-label">{@render label(item.label)}</span>
                   <span class="history-decision"><ScriptLine line={decisionText(item)} />{#if item.also && hasIssueTitle(item.also)} · {t(`issue.${item.also}.title`)}{/if}</span>
                 </div>
+              {:else if item.kind === 'manual' && item.page}
+                {@const pageParts = manualPageParts(item, t)}
+                {@const pageLabel = manualPageLabel(item, t)}
+                <a class="history-row manual" href={`${localize(`/pages/${encodeURIComponent(item.page)}`)}${item.target ? `?crop=${encodeURIComponent(item.target)}` : ''}`}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-label">{@render label(item.label)}</span>
+                  <span class="history-decision"><ScriptLine line={decisionText(item)} /></span>
+                  {#if pageLabel}<span class="history-year history-page" title={pageLabel}>{#if pageParts.bookTitle}<span class="history-page-book">{pageParts.bookTitle}</span>{/if}{#if pageParts.bookTitle && pageParts.pageText}<span aria-hidden="true">·</span>{/if}{#if pageParts.pageText}<span class="history-page-num">{pageParts.pageText}</span>{/if}</span>{/if}
+                </a>
+              {:else if item.kind === 'claim'}
+                {@const glyph = itemGlyph(item)}
+                {@const pred = predicateLabel(item.predicate, t)}
+                {@const detail = claimDetail(item, t)}
+                {#if item.target}
+                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? detail?.text ?? pred ?? '' })}>
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(glyph)}</span>
+                    <span class="history-decision">{pred}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}</span>
+                    {#if item.scope}<span class="history-year">{item.scope}</span>{/if}
+                  </button>
+                {:else}
+                  <div class="history-row passed">
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(glyph)}</span>
+                    <span class="history-decision">{pred}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}</span>
+                  </div>
+                {/if}
+              {:else if item.kind === 'form_decision'}
+                {@const glyph = itemGlyph(item)}
+                {@const decision = formDecisionLabel(item.decision, t)}
+                {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
+                {@const issueText = formIssueLabel(item.issue, hasIssueTitle, t)}
+                <a class="history-row manual" href={item.form ? localize(formAddress(item.form, '', {}, formText ?? '')) : localize(`/forms/${slug(item.family ?? '')}`)}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-label">{@render label(glyph)}</span>
+                  <span class="history-decision">{decision}{#if formText} · <ScriptText text={formText} />{/if}{#if issueText} · {issueText}{/if}{#if item.note} · {item.note}{/if}</span>
+                </a>
+              {:else if item.kind === 'ruling'}
+                {@const glyph = itemGlyph(item)}
+                {@const act = actionLabel(item.action, t)}
+                {@const pred = predicateLabel(item.predicate, t)}
+                {@const detail = claimDetail(item, t)}
+                {#if item.target}
+                  <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? detail?.text ?? act ?? '' })}>
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(glyph)}</span>
+                    <span class="history-decision">{act}{#if pred} · {pred}{/if}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}{#if item.reason} · {item.reason}{/if}</span>
+                  </button>
+                {:else}
+                  <div class="history-row passed">
+                    <span class="history-time">{when(item.at)}</span>
+                    {@render reviewer(item)}
+                    <span class="history-label">{@render label(glyph)}</span>
+                    <span class="history-decision">{act}{#if pred} · {pred}{/if}{#if detail} · {#if detail.from && detail.to}<ScriptText text={detail.from} /> → <ScriptText text={detail.to} />{:else if detail.asScript}<ScriptText text={detail.text} />{:else}{detail.text}{/if}{/if}{#if item.reason} · {item.reason}{/if}</span>
+                  </div>
+                {/if}
+              {:else if item.kind === 'written_form'}
+                {@const glyph = itemGlyph(item)}
+                {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
+                <button class="history-row" onclick={() => inspect(item.target)} aria-label={t('history.row.inspect', { label: glyph ?? formText ?? '' })}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-label">{@render label(glyph)}</span>
+                  <span class="history-decision">{t('ranking.kind.written_forms')}{#if formText} · <ScriptText text={formText} />{/if}</span>
+                </button>
+              {:else if item.kind === 'document'}
+                <a class="history-row manual" href={item.source_key ? localize(`/books/${encodeURIComponent(item.source_key)}`) : localize('/roadmap')}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-decision">{item.title}{#if item.edition} · {item.edition}{/if}{#if item.holder} · {item.holder}{/if}</span>
+                  {#if item.status}<span class="history-year">{docStatus(item.status)}</span>{/if}
+                </a>
+              {:else if item.kind === 'collation'}
+                <a class="history-row manual" href={collationHref(item)}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-decision">{collationLabel(item)}{#if item.style} · {t('stemma.collation.style')}{/if}{#if item.wrong} · {t('stemma.collation.wrong')}{/if}</span>
+                  {#if item.work}<span class="history-year">{item.work === 'pianhai' ? '篇海' : item.work.replace('|', ' × ')}</span>{/if}
+                </a>
               {:else}
                 <button class="history-row" class:undo={item.kind === 'undo'} onclick={() => inspect(item.target)}
                         aria-label={t('history.row.inspect', { label: item.label ?? item.target })}>
@@ -170,15 +322,34 @@
       <button class:active={onlyMine && !userFilter} aria-pressed={onlyMine && !userFilter} disabled={Boolean(userFilter)} onclick={toggleMine}>{t('history.onlyMine')}</button>
     </div>
     <a class="quiet-link history-ranking" href={localize('/ranking')}>{t('ranking.title')} ↗</a>
-    <input class="history-character-filter" type="text" lang="ja" value={characterFilter}
-           oninput={e => seekCharacter(e.currentTarget.value)}
-           placeholder={t('history.characterFilter.placeholder')} aria-label={t('history.characterFilter.aria')} />
+    {#if kindFilter === 'reviews'}
+      <input class="history-character-filter" type="text" lang="ja" value={characterFilter}
+             oninput={e => seekCharacter(e.currentTarget.value)}
+             placeholder={t('history.characterFilter.placeholder')} aria-label={t('history.characterFilter.aria')} />
+    {/if}
+  </div>
+  <div class="history-kind-tabs" role="tablist" aria-label={t('history.heading')}>
+    {#each KINDS as tab (tab)}
+      {@const count = contributor?.counts?.[tab] ?? null}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={kindFilter === tab}
+        class:active={kindFilter === tab}
+        class:zero={contributor && count === 0 && kindFilter !== tab}
+        onclick={() => chooseKind(tab)}
+      >{t(`ranking.kind.${tab}`)}{#if count > 0}<span class="tab-count">{number(count)}</span>{/if}</button>
+    {/each}
   </div>
   {#if userFilter}
+    {@const profile = contributor?.user === userFilter ? contributor : items.find(item => item.reviewer?.user === userFilter)?.reviewer}
+    {@const userName = profile?.name ?? (loading ? '…' : userFilter.slice(0, 8))}
     <div class="history-by-user">
-      {#if items[0]?.reviewer?.user === userFilter}{@render reviewer(items[0])}{/if}
-      <span>{t('history.byUser', { name: items.find(item => item.reviewer?.user === userFilter)?.reviewer.name ?? (loading ? '…' : userFilter.slice(0, 8)) })}</span>
-      <a class="quiet-link" href={localize('/history')} onclick={event => { event.preventDefault(); clearUser() }}>{t('history.byUser.clear')}</a>
+      {#if profile}{@render reviewer({ reviewer: profile })}{/if}
+      <span>{kindFilter === 'reviews' ? t('history.byUser', { name: userName }) : `${userName} · ${t(`ranking.kind.${kindFilter}`)}`}</span>
+      {#if contributor?.user === userFilter && contributor.place}<a class="history-rank-badge" href={localize('/ranking')} title={contributor.tied ? t('ranking.place.tied', { place: number(contributor.place) }) : undefined} aria-label={contributor.tied ? t('ranking.place.tied', { place: number(contributor.place) }) : undefined}>{contributor.tied ? `=#${number(contributor.place)}` : `#${number(contributor.place)}`}</a>{/if}
+      {#if contributor?.user === userFilter && contributor.total > 0}<span class="history-total-pill">{t('ranking.total', { count: contributor.total })}</span>{/if}
+      <a class="quiet-link" href={historyUrl('', kindFilter)} onclick={event => { event.preventDefault(); clearUser() }}>{t('history.byUser.clear')}</a>
     </div>
   {/if}
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
@@ -191,12 +362,13 @@
       {#each groups as group (group.id)}
         {#if group.items.length >= RUN}
           {@const first = group.items[0]}
+          {@const summary = groupSummary(group)}
           <li class="history-group" class:open={open.has(group.id)}>
             <button class="history-row history-group-head" aria-expanded={open.has(group.id)} onclick={() => toggle(group.id)}>
               <span class="history-time">{span(group)}</span>
               {@render reviewer(first)}
-              <span class="history-group-count">{t('history.group.count', { count: group.items.length })}</span>
-              <span class="history-decision history-group-labels">{#each group.items.map(entry => entry.character ?? entry.label).filter(Boolean).slice(0, 40) as text, i (i)}{#if i}{' '}{/if}<ScriptText {text} />{/each}</span>
+              <span class="history-group-count">{kindFilter === 'reviews' ? t('history.group.count', { count: group.items.length }) : `${t(`ranking.kind.${kindFilter}`)} ×${group.items.length}`}</span>
+              <span class="history-decision history-group-labels">{#if summary.glyphs}{#each summary.glyphs as text, i (i)}{#if i}{' '}{/if}<ScriptText {text} />{/each}{:else if summary.plain}{summary.plain}{/if}</span>
               <span class="history-group-toggle" aria-hidden="true">{open.has(group.id) ? '−' : '+'}</span>
             </button>
             {#if open.has(group.id)}<ul class="history-group-rows">{@render entries(group.rows)}</ul>{/if}
@@ -214,6 +386,14 @@
 <style>
   .history { padding-bottom: 40px; }
   .history-character-filter { max-width: 220px; font-size: 13px; }
+  .history-kind-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+  .history-kind-tabs button { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+  .history-kind-tabs button.active { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 500; }
+  .history-kind-tabs button.zero { opacity: .6; }
+  .history-kind-tabs .tab-count { font-size: 11px; font-variant-numeric: tabular-nums; opacity: .82; }
+  .history-rank-badge { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent-light); background: var(--accent-hover); color: var(--accent); text-decoration: none; }
+  .history-rank-badge:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .history-total-pill { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
   .history-ranking { order: 2; margin-left: auto; white-space: nowrap; }
   .history-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   .history-list li { border-bottom: 1px solid var(--line); }
@@ -224,7 +404,12 @@
   .history-row:hover { background: var(--surface-tile); }
   .history-row.undo .history-decision { color: var(--wrong); }
   .history-row.passed .history-decision { color: var(--muted); }
+  .history-row.manual { color: inherit; text-decoration: none; }
+  .history-row.manual .history-decision { color: var(--accent); }
   .history-year { margin-left: auto; flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .history-page { display: inline-flex; align-items: baseline; gap: 4px; max-width: 300px; min-width: 0; }
+  .history-page-book { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-page-num { flex: 0 0 auto; white-space: nowrap; }
   .history-batch-labels { margin-left: 10px; color: var(--muted); display: inline-flex; flex-wrap: wrap; gap: 2px; }
   .history-batch-crop { border: 0; background: transparent; padding: 1px 4px; border-radius: 4px; color: inherit; font: inherit; }
   .history-batch-crop:hover { background: var(--accent-light); color: var(--accent); }

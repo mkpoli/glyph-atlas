@@ -9,7 +9,7 @@
 // and send the pass. A counted request costs about 35 ms of CPU, its D1 rows and three to five R2 reads.
 // In front of this, an edge rule refuses an address over 300 requests in 10 seconds for 10 seconds.
 import { addressKey } from './reverse';
-import { OPEN, opened } from './open';
+import { openHeaders } from './open';
 
 /** Counted requests one address may make in PERIOD seconds. The `REQUESTS` binding in `wrangler.jsonc` repeats both. */
 export const LIMIT = 900;
@@ -31,8 +31,9 @@ export type Limiter = { limit(options: { key: string }): Promise<{ success: bool
 export type Tools = { limiter: Limiter; store: Store; now?: () => number; log?: (line: string) => void };
 
 // The site's built files, crop images, font files, Cloudflare's own paths and the health check cost no
-// query. Static files that exist are answered before the Worker runs.
-const UNCOUNTED = ['/_app/', '/atlas/media/', '/atlas/fonts/', '/cdn-cgi/'];
+// query. A user's picture costs one row at most, and a sister site asks for a page of them in its reader's
+// name, so a reader locked out here must not blank them there. Static files that exist are answered before the Worker runs.
+const UNCOUNTED = ['/_app/', '/atlas/media/', '/atlas/fonts/', '/api/avatars/', '/cdn-cgi/'];
 /** Whether a request to `path` counts against its address: every page and API answer that reads data. */
 export const counted = (path: string) => path !== '/health' && !UNCOUNTED.some(prefix => path.startsWith(prefix));
 
@@ -60,7 +61,6 @@ export function shortened(key: string): string {
  */
 export function guard({ limiter, store, now = Date.now, log = console.log }: Tools) {
   const held = new Map<string, { record: Strikes | null; read: number }>();
-  const striking = new Map<string, Promise<Strikes | null>>();
   const standing = (record: Strikes | null, at: number) => record && at < record.until + FORGET * 1000 ? record : null;
   const wait = (record: Strikes | null, at: number) => record && at < record.until ? Math.ceil((record.until - at) / 1000) : null;
   const hold = (key: string, record: Strikes | null, at: number) => {
@@ -93,9 +93,7 @@ export function guard({ limiter, store, now = Date.now, log = console.log }: Too
     if (locked) return locked;
     const count = before?.strikes ?? 0;
     if ((await limiter.limit({ key: `${key}|${count}` })).success) return null;
-    let pending = striking.get(key);
-    if (!pending) striking.set(key, pending = strike(key, count, path).finally(() => striking.delete(key)));
-    return wait(await pending, now());
+    return wait(await strike(key, count, path), now());
   };
 }
 
@@ -137,6 +135,7 @@ export async function limited(request: Request, env: Env, store: Store = edge): 
     return null;
   }
   if (seconds === null) return null;
-  return Response.json({ detail: 'Too many requests from this address. Try again later.', code: 'rate_limited' },
-    { status: 429, headers: { ...(opened(path) ? OPEN : {}), 'retry-after': String(seconds), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  const headers = { ...openHeaders(path), 'retry-after': String(seconds), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+  if (request.method === 'HEAD') return new Response(null, { status: 429, headers: { 'content-type': 'application/json', ...headers } });
+  return Response.json({ detail: 'Too many requests from this address. Try again later.', code: 'rate_limited' }, { status: 429, headers });
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Download books queued via GitHub bookget label
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.local/share/bookget-worker/bookget_worker.py
+Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:/usr/local/bin:/usr/bin:/bin
+Slice=batch.slice
+MemorySwapMax=0
+TimeoutStartSec=8h

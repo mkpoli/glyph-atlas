@@ -9,7 +9,7 @@
   // by that group or by work, and the sequences near it are one link away. The search box above it
   // goes on to the next search: a run found on a line opens its own page, anything else the collection's search.
   import { tick, untrack } from 'svelte'
-  import { goto, replaceState } from '$app/navigation'
+  import { beforeNavigate, goto } from '$app/navigation'
   import CharacterSearch from './CharacterSearch.svelte'
   import RunCandidate from './RunCandidate.svelte'
   import RunImage from './RunImage.svelte'
@@ -22,11 +22,15 @@
   import { RUN_FIRST, runAddress, runOccurrences, runRelated } from '../lib/ngrams.js'
   import { tileDate } from '../lib/dating.js'
   import { characterAddress, collectionAddress } from '../lib/addresses.js'
+  import { codesOf } from '../lib/graphemeGroups.js'
+  import { SearchGroups } from '../lib/searchGroups.svelte.js'
   import { runText } from '../lib/runs.js'
   import { mergeCropPatch, occurrenceState, occurrenceWritten, resolveInspectedCrop } from '../lib/sequenceReview.js'
   import { character, number } from '../lib/client.js'
   import { sourceTitle } from '../lib/seo.js'
-  import { t, localize } from '../lib/i18n.svelte.js'
+  import { t, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
 
   let { text, work: given = '', form: written = '', hand: handed = '', sort: ordered = '', inspect } = $props()
   let work = $state(untrack(() => given)), form = $state(untrack(() => written)), hand = $state(untrack(() => handed)), sort = $state(untrack(() => ordered))
@@ -86,30 +90,37 @@
   // A choice reloads the page from its start and is kept in the address, so a copy of it shows the same.
   function choose(change) {
     work = change.work ?? work; form = change.form ?? form; hand = change.hand ?? hand; sort = change.sort ?? sort; detailIndex = null
-    replaceState(localize(runAddress(text, { work, form, hand, sort })), {})
+    const target = localize(runAddress(text, { work, form, hand, sort }))
+    rewriteAddress(target, {})
+    rememberLastBrowse(target, p => delocalize(p).path)
     load()
   }
+  const searchGroups = new SearchGroups()
   let query = $state(''), searchRound = $state(0)
   const run = $derived(runText(query))
   // A run the site holds no occurrence of goes to the collection's search, which still has its characters.
   // A count that answers after the reader has chosen something else, or left the page, is dropped.
   let searchId = 0
   $effect(() => () => { searchId += 1 })
+  beforeNavigate(() => { searchId += 1 })
   async function search(value) {
     const term = value.trim(), id = ++searchId
     if (!term) return
     // The run on show searched again is the run without its filters, under a fresh box with no rows.
     if (term === text) { query = ''; searchRound += 1; choose({ work: '', form: '', hand: '', sort: '' }); return }
-    const found = runText(term) ? await runOccurrences(term, { limit: 1 }).catch(() => null) : null
+    const [found, nearFound] = runText(term)
+      ? await Promise.all([runOccurrences(term, { limit: 1 }).catch(() => null), runRelated(term).catch(() => null)])
+      : [null, null]
     if (id !== searchId) return
-    goto(localize(found?.total ? runAddress(term) : collectionAddress({ q: term })))
+    goto(localize(found?.total || nearFound?.iteration?.length ? runAddress(term) : collectionAddress({ q: term })))
   }
-  function openCharacter(item) { searchId += 1; goto(localize(characterAddress(item.code_point))) }
+  function openCharacter(item) { goto(localize(characterAddress(item.code_point))) }
   const near = $derived([
-    [() => t('run.near.inside'), related?.inside?.map(run => ({ text: run })) ?? []],
-    [() => t('run.near.longer'), related?.longer ?? []],
-    [() => t('run.near.siblings', { lead: related?.lead }), related?.siblings ?? []],
-  ].filter(([, runs]) => runs.length))
+    ['iteration', () => t('run.near.iteration'), related?.iteration ?? []],
+    ['inside', () => t('run.near.inside'), related?.inside?.map(run => ({ text: run })) ?? []],
+    ['longer', () => t('run.near.longer'), related?.longer ?? []],
+    ['siblings', () => t('run.near.siblings', { lead: related?.lead }), related?.siblings ?? []],
+  ].filter(([, , runs]) => runs.length))
 
   // An occurrence whose record cannot be read is left off its page, so the pages run on by the rows read.
   const hasMore = $derived(total !== null && offset < total && !ended)
@@ -141,10 +152,11 @@
     <SiteLinks />
   </div>
   <header class="run-heading">
-    <div class="run-top">
+    <div class="run-top" onfocusin={e => { if (e.target.matches('.character-search input')) searchGroups.read() }}>
       <a class="quiet-link" href={localize(collectionAddress({ work }))}>← {t('nav.explore')}</a>
       {#snippet runLead()}{#key run}<RunCandidate text={run} />{/key}{/snippet}
-      {#key searchRound}<CharacterSearch bind:value={query} autofocus={searchRound > 0} onselect={openCharacter} onsubmit={search} runs lead={run ? runLead : null} />{/key}
+      {#key searchRound}<CharacterSearch bind:value={query} autofocus={searchRound > 0} onselect={openCharacter} onsubmit={search} runs groupOf={searchGroups.groupOf} countOf={searchGroups.countOf}
+        onform={form => openCharacter({ code_point: codesOf(form) })} lead={run ? runLead : null} />{/key}
     </div>
     <p><b class:vertical><ScriptText {text} /></b>{#if total !== null}<span>{more ? t('run.occurrences.more', { count: total }) : t('run.occurrences', { count: total })}</span>{/if}</p>
   </header>
@@ -161,7 +173,7 @@
   </div>
   {#if near.length}
     <nav class="run-near" aria-label={t('run.near.label')}>
-      {#each near as [label, runs] (runs[0].text)}
+      {#each near as [id, label, runs] (id)}
         <div class="near-row"><span class="near-label">{label()}</span>
           <ul>{#each runs as run (run.text)}
             <li><a href={localize(runAddress(run.text, { work, hand, sort }))}><ScriptText text={run.text} />{#if run.n}<small>{number(run.n)}</small>{/if}</a></li>
