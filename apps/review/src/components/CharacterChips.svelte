@@ -228,7 +228,7 @@
 {/snippet}
 
 {#snippet layoutNode(part, s)}
-  <span class="layout" class:current={structure?.id === part.id}><button type="button" class="structure-select" aria-pressed={structure?.id === part.id} onclick={() => selectStructure({ id: part.id, label: part.label })}><IdsLabel text={part.label} /></button>{@render sharing(part.chars, s)}{#each part.children ?? [] as child (child.id)}{@render layoutNode(child, s)}{/each}</span>
+  <span class="layout" class:current={structure?.id === part.id}><button type="button" class="structure-select" aria-pressed={structure?.id === part.id} onclick={() => selectStructure({ id: part.id, label: part.label })}><IdsLabel text={part.label} /></button>{@render sharing(part.chars, s)}<ZiLink character={part.label} compact />{#each part.children ?? [] as child (child.id)}{@render layoutNode(child, s)}{/each}</span>
 {/snippet}
 
 {#snippet sharing(names, group)}
@@ -273,7 +273,7 @@
         <div class="variant-chips">
           {#each composed as s (s.id)}
             {@const { own, folded } = layouts(s)}
-            <span class="variant structure" class:active={structure?.id === s.id}><button type="button" class="structure-select" aria-pressed={structure?.id === s.id} onclick={() => selectStructure({ id: s.id, label: s.label })}><IdsLabel text={s.label} /></button>{@render sharing(own, s)}{#each folded as part (part.id)}{@render layoutNode(part, s)}{/each}</span>
+            <span class="variant structure" class:active={structure?.id === s.id}><button type="button" class="structure-select" aria-pressed={structure?.id === s.id} onclick={() => selectStructure({ id: s.id, label: s.label })}><IdsLabel text={s.label} /></button>{@render sharing(own, s)}<ZiLink character={s.label} compact />{#each folded as part (part.id)}{@render layoutNode(part, s)}{/each}</span>
           {/each}
           {@render arrangeControls()}
         </div>
@@ -337,6 +337,7 @@
             {:else}
               <span class="variant unencoded" {title}><FormText text={v.char} script={v.script} lang={v.lang} />{#if crops(v)}<small>{formatNumber(crops(v))}</small>{/if}</span>
             {/if}
+            <ZiLink character={v.char} compact />
           {/if}
         {/each}
         {#if variants.derived.length}
@@ -398,6 +399,7 @@
     <div class="layer-row forms-row">
       <span class="layer-label">{t('chips.glyphs')}</span>
       <span>{#if form}<FormText text={form.form} />{:else if whole}<ScriptLine line={{ ...withText('cite.label.grapheme', 'char', { char: card.char, codePoint: card.code_point }), ...labelParts(card.char) }} />{:else}<ScriptText text={card.char} script={card.script} />{/if}</span>
+      {#if !whole && !members.some(m => m.code_point === card.code_point) && !seals.some(m => m.code_point === card.code_point)}<ZiLink character={card.char} compact />{/if}
       {#if formsFamily}<a class="forms-link" href={localize('/forms/' + slug(formsFamily))}>{t('nav.forms')} →</a>{/if}
       {#if card.code_point}<a class="forms-link" href={localize(chronologyAddress(card.code_point, { scope: whole ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>{/if}
       {#if grapheme?.code_point}<a class="forms-link" href={localize(roundAddress(grapheme.code_point))}>{t('nav.quickReview')} →</a>{/if}
