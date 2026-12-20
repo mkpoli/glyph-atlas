@@ -1180,7 +1180,19 @@ def router(store: Store) -> APIRouter:
             listed = {member["char"] for member in (view.get("grapheme") or {}).get("members", [])}
             for group in ("items", "related"):
                 listed |= {entry["char"] for entry in view["variants"].get(group, []) if entry.get("char")}
-            boxes = {unit.id: evidence.box_text(unit.box) for unit, *_ in layer().rows(row.code_point, expand="grapheme")}
+            grapheme_rows = layer().rows(row.code_point, expand="grapheme")
+            boxes = {unit.id: evidence.box_text(unit.box) for unit, *_ in grapheme_rows}
+            char_of = {unit.id: form for unit, _rev, form, _exact in grapheme_rows}
+            finer_ids = store.finer_form_crops(boxes, char_of)
+            if finer_ids:
+                by_char: dict[str, int] = {}
+                for unit, _rev, form, _exact in grapheme_rows:
+                    if unit.id in finer_ids:
+                        by_char[form] = by_char.get(form, 0) + 1
+                for member in (view.get("grapheme") or {}).get("members", []):
+                    drop = by_char.get(member["char"], 0)
+                    if drop:
+                        member["count"] = max(0, member.get("count", 0) - drop)
             forms = [form for form in store.carried_forms(boxes) if form["char"] not in listed]
             carried = {form["char"] for form in forms}
             view["variants"] = {**view["variants"], "forms": forms,
@@ -1211,6 +1223,14 @@ def router(store: Store) -> APIRouter:
         current = layer()
         rows = current.rows(row.code_point, expand=expand, state=state)
         counts = current.counts(row.code_point, expand=expand)
+        if expand == "none" and rows:
+            boxes = {unit.id: evidence.box_text(unit.box) for unit, *_ in rows}
+            char_of = {unit.id: form for unit, _rev, form, _exact in rows}
+            finer_ids = store.finer_form_crops(boxes, char_of)
+            if finer_ids:
+                rows = [entry for entry in rows if entry[0].id not in finer_ids]
+                counts = {**counts, "exact": max(0, counts.get("exact", 0) - len(finer_ids)),
+                          "total": max(0, counts.get("total", 0) - len(finer_ids))}
         counts["filtered"] = len(rows)
         page = rows[offset:offset + limit]
         # Each crop's form, on the version it is listed with (`crop_forms`).

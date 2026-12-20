@@ -1287,6 +1287,12 @@ class Store:
             found = crop_forms.legacy_structure(conn, label, canonical_id, extra)
             return {"id": found.id, "label": found.label} if found is not None else None
 
+    def finer_form_crops(self, boxes: Mapping[str, str | None],
+                         char_of: Mapping[str, str] | None = None) -> set[str]:
+        """Crop ids in `boxes` carrying a distinct finer `ids`/`ivs` form (`crop_forms.finer_form_crops`)."""
+        with self._lock, self._connection() as conn:
+            return crop_forms.finer_form_crops(conn, boxes, char_of)
+
     def carried_forms(self, boxes: Mapping[str, str | None]) -> list[dict[str, Any]]:
         """The described forms these crops are claimed to have (`crop_forms.carried_forms`)."""
         with self._lock, self._connection() as conn:

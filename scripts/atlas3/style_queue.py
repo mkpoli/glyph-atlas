@@ -54,6 +54,12 @@ COARSE_COMPATIBLE: dict[str, frozenset[str]] = {
     "printed": frozenset({"ming", "gothic"}),
 }
 
+# Calligraphic regular/running/cursive splits are ill-posed on isolated kana/odoriji crops
+# (hiragana/hentaigana are cursive derivations of man'yōgana); typographic print styles
+# (`ming`, `gothic`, `printed`) remain visually distinguishable and stay eligible.
+KANA_CATEGORIES: frozenset[str] = frozenset({"kana", "odoriji"})
+PRINT_STYLES: frozenset[str] = frozenset({"ming", "gothic", "printed"})
+
 RUNS = OUT / "style-queue"
 EVIDENCE_OUT = OUT / "style-runs"
 
@@ -135,21 +141,24 @@ def read_predictions(paths: list[Path]) -> list[dict]:
 def resolve_and_select(
     predictions: list[dict],
     ids: dict[str, int],
-    crops: dict[int, tuple[int, int, int | None, int]],
+    crops: dict[int, tuple],
     style_keys: dict[int, str],
     *,
+    category_keys: dict[int, str] | None = None,
     max_queue: int = 20_000,
     max_per_book: int = 100,
     max_confidence: float | None = 0.85,
 ) -> tuple[dict[int, dict[int, dict]], list[dict], dict[str, int]]:
     """Resolve predictions against `mirror` + `atlas`, returning `(r2_pages, queue_rows, stats)`.
 
-    `crops` maps `crop_id -> (book, cut, style_code, revision)`.
+    `crops` maps `crop_id -> (book, cut, style_code, revision)` or
+    `(book, cut, style_code, revision, category_code)`.
     """
     stats: dict[str, int] = defaultdict(int)
     stats["predictions_read"] = len(predictions)
     r2_pages: dict[int, dict[int, dict]] = defaultdict(dict)
     candidates: list[dict] = []
+    cat_map = category_keys or {}
 
     for pred in predictions:
         text_id = pred["id"]
@@ -161,7 +170,9 @@ def resolve_and_select(
         if crop_info is None:
             stats["missing_from_crops"] += 1
             continue
-        book, cut, style_code, revision = crop_info
+        book, cut, style_code, revision = crop_info[:4]
+        category_code = crop_info[4] if len(crop_info) > 4 else None
+        category_key = cat_map.get(category_code) if category_code is not None else None
         current_key = style_keys.get(style_code) if style_code is not None else None
         raw_style = pred.get("style")
         raw_alt = pred.get("style_alt")
@@ -187,6 +198,9 @@ def resolve_and_select(
 
         if mapped_style is None:
             stats["unmapped_style_r2_only"] += 1
+            continue
+        if category_key in KANA_CATEGORIES and mapped_style not in PRINT_STYLES and current_key not in PRINT_STYLES:
+            stats["skipped_kana_calligraphic"] += 1
             continue
         if max_confidence is not None and not disagrees and current_key not in (None, "unassessed", "mixed") and top1 > max_confidence:
             stats["dropped_high_confidence_agree"] += 1
@@ -370,6 +384,7 @@ def format_report(
         f"predictions read: {stats.get('predictions_read', 0):,}",
         f"R2 per-page evidence: {stats.get('resolved_to_r2', 0):,} crops across {stats.get('r2_pages', 0):,} pages ({evidence_bytes / 1024:.1f} KiB gzipped)",
         f"R2 ranked queue chunks: {pointer['queued']:,} candidates across {pointer['chunks']} chunk(s) of {pointer['chunk_size']} ({queue_bytes / 1024:.1f} KiB gzipped)",
+        f"skipped kana calligraphic (kept in R2): {stats.get('skipped_kana_calligraphic', 0):,}",
         f"dropped high-confidence agreeing: {stats.get('dropped_high_confidence_agree', 0):,}",
         f"capped by --max-per-book: {stats.get('capped_by_per_book', 0):,}",
         f"capped by --max-queue: {stats.get('capped_by_max_queue', 0):,}",
@@ -403,7 +418,7 @@ def main() -> None:
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115
     fcntl.flock(lock, fcntl.LOCK_EX)
 
-    mirror = sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)
+    mirror = sqlite3.connect(OUT / "mirror.sqlite")
     if has_table(mirror, "pending") and mirror.execute("SELECT 1 FROM pending").fetchone():
         sys.exit("a publish is unfinished; finish it with publish.py first")
     build = mirror.execute("SELECT value FROM meta WHERE key='build'").fetchone()[0]
@@ -415,21 +430,23 @@ def main() -> None:
     predictions = read_predictions(args.predictions)
     ids = dict(mirror.execute("SELECT text, id FROM ids"))
     style_keys = dict(atlas.execute("SELECT code, key FROM codes WHERE field='style'"))
+    category_keys = dict(atlas.execute("SELECT code, key FROM codes WHERE field='category'"))
     resolved_ids = sorted({ids[p["id"]] for p in predictions if p["id"] in ids})
-    crops: dict[int, tuple[int, int, int | None, int]] = {}
+    crops: dict[int, tuple[int, int, int | None, int, int | None]] = {}
     for i in range(0, len(resolved_ids), 900):
         chunk = resolved_ids[i : i + 900]
         placeholders = ",".join("?" for _ in chunk)
-        for cid, book, cut, style, rev in atlas.execute(
-            f"SELECT id, book, cut, style, revision FROM crops WHERE id IN ({placeholders})", chunk
+        for cid, book, cut, style, rev, cat in atlas.execute(
+            f"SELECT id, book, cut, style, revision, category FROM crops WHERE id IN ({placeholders})", chunk
         ):
-            crops[cid] = (book, cut, style, rev)
+            crops[cid] = (book, cut, style, rev, cat)
 
     r2_pages, queue_rows, stats = resolve_and_select(
         predictions,
         ids,
         crops,
         style_keys,
+        category_keys=category_keys,
         max_queue=args.max_queue,
         max_per_book=args.max_per_book,
         max_confidence=args.max_confidence,

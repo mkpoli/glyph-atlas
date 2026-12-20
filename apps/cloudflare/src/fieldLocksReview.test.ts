@@ -120,13 +120,18 @@ describe('Step 2 human review API field locks', () => {
       { field: FIELD.grapheme, cut: 1, verified_value: '"は"', actor: 'u2' },
     ]);
 
+    // Stale revision cannot release a newer verification lock
+    await expect(post(env, `/atlas/characters/${pub}/locks/release`, { field: 'bbox', revision: 1 }, 'u1'))
+      .rejects.toMatchObject({ status: 409 });
+
     // Explicit release clears bbox lock and writes audit row
-    const rel = await post(env, `/atlas/characters/${pub}/locks/release`, { field: 'bbox', reason: 'recheck' }, 'u2');
+    const rel = await post(env, `/atlas/characters/${pub}/locks/release`, { field: 'bbox', revision: 2, reason: 'recheck' }, 'u2');
     expect(rel!.status).toBe(200);
-    const bodyOut = await rel!.json() as { field_status: Record<string, string> };
+    const bodyOut = await rel!.json() as { field_status: Record<string, string>; field_provenance: Record<string, { status: string; version: string }> };
     expect(bodyOut.field_status).toEqual({
       bbox: MACHINE_PREDICTED, grapheme: HUMAN_VERIFIED, form: MACHINE_PREDICTED, style: MACHINE_PREDICTED,
     });
+    expect(bodyOut.field_provenance.grapheme).toEqual({ status: HUMAN_VERIFIED, version: 'legacy' });
     const audit = db.query('SELECT field,action,old_cut,old_value,actor,reason FROM field_lock_audit WHERE crop=?').get(id);
     expect(audit).toEqual({
       field: FIELD.bbox, action: 'release', old_cut: 1,

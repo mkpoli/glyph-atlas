@@ -396,9 +396,17 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
     if (writeIds.size) for (const row of (await env.ATLAS.prepare(writeFamiliesQuery()).bind(JSON.stringify([...writeIds.keys()])).all<{ id: number; text: string; head: number }>()).results)
       writeFamilies.get(row.head)?.set(row.id, row.text);
     const members = [...writeFamilies.values()].flatMap(family => [...family.keys()]);
-    const [counts, filed, claims] = await Promise.all([characterCounts(env, [...ids.values(), ...members]), filedCounts(env, members),
-      members.length ? claimed() : []]);
-    const count = (c: string, kind: number) => ids.has(c) ? sum(counts.get(ids.get(c)!), kind) : 0;
+    const [counts, filed, claims, { finerByChar }] = await Promise.all([
+      characterCounts(env, [...ids.values(), ...members]),
+      filedCounts(env, members),
+      members.length ? claimed() : [],
+      finerCountsByChar(env, ids),
+    ]);
+    const count = (c: string, kind: number) => {
+      if (!ids.has(c)) return 0;
+      const finer = finerByChar.get(c);
+      return Math.max(0, sum(counts.get(ids.get(c)!), kind) - (kind === 0 ? finer?.count ?? 0 : finer?.corpus_count ?? 0));
+    };
     const cited: Record<string, string> = (await siteValue(env, 'variant_sources', Date.now(), version)) || {};
     const rows = [...shown, ...lent.map(w => ({ char: w.char, code_point: cp(w.char), widens: false, written: true, relations: w.relations }))]
       .map(entry => ({ ...entry, sources: [...new Set(entry.relations.map(r => r.source))].sort(),
@@ -493,7 +501,7 @@ export const finerFormCropsQuery = () => `SELECT k.id,k.char,k.family,k.kind,k.b
   FROM carried_forms c CROSS JOIN crops k ON k.id=c.crop LEFT JOIN reviews v ON v.crop=k.id
   JOIN forms f ON f.id=c.form JOIN representations r ON r.id=f.anchor
   WHERE c.grapheme=?1 AND k.kind<2 AND k.char=?1 AND c.cut=k.cut+(v.x IS NOT NULL)`;
-async function finerFormCropsOf(env: Env, charId: number, char: string): Promise<Filed[]> {
+export async function finerFormCropsOf(env: Env, charId: number, char: string): Promise<Filed[]> {
   const rows = (await env.ATLAS.prepare(finerFormCropsQuery()).bind(charId)
     .all<Omit<Filed, 'grapheme'> & { scheme: string; value: string }>()).results;
   if (!rows.length) return [];
@@ -507,6 +515,30 @@ async function finerFormCropsOf(env: Env, charId: number, char: string): Promise
   return rows
     .filter(row => !(row.scheme === 'ids' && encodedByValue.get(row.value) === char))
     .map(({ scheme: _scheme, value: _value, ...rest }) => ({ ...rest, grapheme }));
+}
+/** Finer-form (`ids`/`ivs`) crop counts per encoded character, excluding IDS forms that canonicalize
+ *  back to the character itself. */
+export async function finerCountsByChar(env: Env, ids: Map<string, number>): Promise<{
+  finerByChar: Map<string, { count: number; corpus_count: number }>;
+  hasFiner: boolean;
+}> {
+  const finerByChar = new Map<string, { count: number; corpus_count: number }>();
+  if (!ids.size) return { finerByChar, hasFiner: false };
+  const charById = new Map([...ids.entries()].map(([char, id]) => [id, char]));
+  const memberCarried = (await env.ATLAS.prepare(memberCarriedFormsQuery()).bind(JSON.stringify([...ids.values()]))
+    .all<{ grapheme: number; scheme: string; value: string; count: number; corpus_count: number }>()).results;
+  let hasFiner = false;
+  for (const row of memberCarried) {
+    const char = charById.get(row.grapheme);
+    if (!char) continue;
+    if (row.scheme === 'ids' && await encodedOfDescription(row.value) === char) continue;
+    if (row.count > 0 || row.corpus_count > 0) hasFiner = true;
+    const cur = finerByChar.get(char) ?? { count: 0, corpus_count: 0 };
+    cur.count += row.count;
+    cur.corpus_count += row.corpus_count;
+    finerByChar.set(char, cur);
+  }
+  return { finerByChar, hasFiner };
 }
 /** A family's own forms (the card's `grapheme.members`), by character, each with the crops filed under
  *  it here and the corpus glyphs recorded for it (excluding crops that carry a distinct finer IDS/IVS
@@ -525,28 +557,11 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
       missing.length ? env.ATLAS.prepare(graphemeIdsQuery()).bind(JSON.stringify(missing)).all<{ id: number; text: string }>().then(r => r.results) : [],
       familyOf(env, card), claimed()]);
     for (const row of rest) ids.set(row.text, row.id);
-    const memberIds = [...ids.values()];
-    const [counts, filed, memberCarried] = await Promise.all([
-      characterCounts(env, [...memberIds, ...family.members]),
+    const [counts, filed, { finerByChar, hasFiner }] = await Promise.all([
+      characterCounts(env, [...ids.values(), ...family.members]),
       filedCounts(env, family.members),
-      memberIds.length
-        ? env.ATLAS.prepare(memberCarriedFormsQuery()).bind(JSON.stringify(memberIds))
-          .all<{ grapheme: number; scheme: string; value: string; count: number; corpus_count: number }>().then(r => r.results)
-        : [],
+      finerCountsByChar(env, ids),
     ]);
-    const charById = new Map([...ids.entries()].map(([char, id]) => [id, char]));
-    const finerByChar = new Map<string, { count: number; corpus_count: number }>();
-    let hasFiner = false;
-    for (const row of memberCarried) {
-      const char = charById.get(row.grapheme);
-      if (!char) continue;
-      if (row.scheme === 'ids' && await encodedOfDescription(row.value) === char) continue;
-      if (row.count > 0 || row.corpus_count > 0) hasFiner = true;
-      const cur = finerByChar.get(char) ?? { count: 0, corpus_count: 0 };
-      cur.count += row.count;
-      cur.corpus_count += row.corpus_count;
-      finerByChar.set(char, cur);
-    }
     const count = (char: string, kind: number) => ids.has(char) ? sum(counts.get(ids.get(char)!), kind) : 0;
     const forms = Object.fromEntries(members.map(({ char }) => {
       const finer = finerByChar.get(char);
@@ -563,7 +578,7 @@ async function familyUsage(env: Env, ctx: ExecutionContext, origin: string, card
   });
 }
 // The shape of the totals an edge copy holds; a change of what they count raises it.
-const TOTALS_SHAPE = 4;
+const TOTALS_SHAPE = 5;
 // The crops grapheme claims file, read once a request.
 type Claimed = () => Promise<FiledAt[]>;
 function claimsKept(env: Env, version: string): Claimed {

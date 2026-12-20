@@ -2,8 +2,9 @@
 import { StorageUnavailable } from './busy';
 
 export const STEMMA_PATH = '/atlas/stemma/editions.json';
+const EDITION_RE = /^\/atlas\/stemma\/editions\/([a-z0-9-]+)\.json$/;
 const KEY = 'stemma/edition-stemma.json';
-const EDGE = 'https://glyphatlas.org/_stemma/edition-stemma.json';
+const EDGE_ORIGIN = 'https://glyphatlas.org/_stemma/';
 const EDGE_SECONDS = 600; // a new build reaches readers within ten minutes
 
 type Edge = { match(request: Request): Promise<Response | undefined>; put(request: Request, response: Response): Promise<void> };
@@ -15,20 +16,28 @@ function etagMatches(header: string | null, etag: string): boolean {
   return header.split(',').some(tag => tag.trim() === '*' || tag.trim().replace(/^W\//, '') === bare);
 }
 
+function stemmaKey(path: string): string | null {
+  if (path === STEMMA_PATH) return KEY;
+  const match = EDITION_RE.exec(path);
+  return match ? `stemma/editions/${match[1]}.json` : null;
+}
+
 export async function stemmaRoute(env: Env, request: Request, path: string): Promise<Response | null> {
-  if (path !== STEMMA_PATH) return null;
+  const key = stemmaKey(path);
+  if (!key) return null;
   const head = request.method === 'HEAD';
   const edge = edgeCache();
-  let cached = await edge?.match(new Request(EDGE)).catch(() => undefined);
+  const edgeUrl = EDGE_ORIGIN + key;
+  let cached = await edge?.match(new Request(edgeUrl)).catch(() => undefined);
   if (!cached) {
     let object: R2ObjectBody | null;
     try {
-      object = await env.MEDIA.get(KEY);
+      object = await env.MEDIA.get(key);
     } catch (error) {
-      throw new StorageUnavailable(`${KEY} could not be read`, { cause: error });
+      throw new StorageUnavailable(`${key} could not be read`, { cause: error });
     }
     if (!object) {
-      return Response.json({ detail: 'The edition stemma has not been built yet.' }, {
+      return Response.json({ detail: 'The edition stemma data has not been built yet.' }, {
         status: 404,
         headers: { 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff' },
       });
@@ -41,7 +50,7 @@ export async function stemmaRoute(env: Env, request: Request, path: string): Pro
         'cache-control': `public, max-age=${EDGE_SECONDS}`,
       },
     });
-    await edge?.put(new Request(EDGE), cached.clone()).catch(() => {});
+    await edge?.put(new Request(edgeUrl), cached.clone()).catch(() => {});
   }
   const etag = cached.headers.get('etag') ?? '';
   const headers = {

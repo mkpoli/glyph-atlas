@@ -364,16 +364,18 @@ const routes = {
       }
       if(path==='/api/collation/pair'){
         const me=await viewer(env,request);
-        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null),200,{'cache-control':'private, no-store'})}
+        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null,q.get('work')),200,{'cache-control':'private, no-store'})}
         catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
       }
       if(path==='/api/collation/mine'){
         const me=await viewer(env,request);
         if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
-        return json(await mineAnswers(env,me.id),200,{'cache-control':'private, no-store'});
+        try{return json(await mineAnswers(env,me.id,q.get('work')),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
       }
       if(path==='/api/collation/added'){
-        return json(await addedPairs(env),200,{'cache-control':'public, max-age=60'});
+        try{return json(await addedPairs(env,q.get('work')),200,{'cache-control':'public, max-age=60'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
