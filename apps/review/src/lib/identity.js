@@ -38,7 +38,7 @@ export function matchesVisualGroup(item, group) {
 
 
 const SCRIPT_NAMES = { hiragana: 'Hiragana', hentaigana: 'Hiragana', katakana: 'Katakana',
-  kana: 'Kana', han: 'Kanji', kanji: 'Kanji', hangul: 'Hangul', gugyeol: 'Gugyeol', tangut: 'Tangut', seal: 'Small seal', latin: 'Latin', symbol: 'Symbol', mixed: 'Mixed', unknown: 'Unknown' }
+  kana: 'Kana', han: 'Sinograph', kanji: 'Sinograph', hangul: 'Hangul', gugyeol: 'Gugyeol', tangut: 'Tangut', seal: 'Small seal', latin: 'Latin', symbol: 'Symbol', mixed: 'Mixed', unknown: 'Unknown' }
 
 // ー belongs to Unicode's Common script and to `symbol` in the character table; it is coloured as katakana.
 const KATAKANA_MARKS = new Set(['ー'])

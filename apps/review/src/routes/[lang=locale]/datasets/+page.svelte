@@ -141,7 +141,7 @@
         <section class="dataset-card">
           <div class="card-head">
             <div>
-              <h2>{entry.title}</h2>
+              <h2>{entry.title === 'Kanji / Han' ? 'Sinographs' : entry.title}</h2>
               <span class="version-tag">{entry.latest}</span>
             </div>
             <div class="mirror-links">

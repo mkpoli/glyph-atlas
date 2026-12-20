@@ -69,11 +69,11 @@ SCRIPT_METADATA: dict[str, dict[str, Any]] = {
         "description": "Historical Tangut (Western Xia) character crop image-label pairs from Glyph Atlas.",
     },
     "kanji": {
-        "title": "Kanji / Han",
+        "title": "Sinographs",
         "language": ["ja", "zh", "lzh", "ko", "vi"],
         "hf_repo": "mkpoli/glyph-atlas-kanji",
         "kaggle_dataset": "mkpoli/glyph-atlas-kanji",
-        "description": "Historical Han character crop image-label pairs from Glyph Atlas.",
+        "description": "Historical Sinograph crop image-label pairs from Glyph Atlas.",
     },
     "kana": {
         "title": "Kana",
