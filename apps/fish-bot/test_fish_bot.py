@@ -7775,6 +7775,47 @@ def test_deepseek_act_includes_out_of_rice_little_sister_note_when_gemini_deplet
                  task="called", trigger=0, bot_user_id=USER, gemini_depleted=True)
     assert act.say == ("姐姐没米了，妹妹来代班！",)
     assert "ran out of 米" in captured[0]
+    assert "NEVER contradict, second-guess, or correct a submitter's reading" in captured[0]
+
+
+def test_deepseek_act_with_tools_includes_cjk_vision_humility_note():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    seen_prompts = []
+
+    def fake_post(payload, **kw):
+        seen_prompts.append(payload["messages"][0]["content"])
+        return {
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "say": "已加进 R+2028 啦 🐳",
+                        "react": None,
+                        "sticker": None,
+                        "issue": False,
+                        "feedback": False,
+                        "pr": False,
+                        "recap": False,
+                        "remember": False,
+                    }),
+                },
+            }],
+        }
+
+    class FakeLookup:
+        model_label = ""
+        def specs(self):
+            return [{"name": "rare_add_sighting", "description": "Add sighting", "parameters": {"type": "object", "properties": {}}}]
+        def rounds(self):
+            return 4
+
+    ds._post = fake_post
+    act = ds.act("中文", "", [message_row("大肥鱼，加进 R+2028", ts=1)], {"@reader:example": "渚"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=FakeLookup())
+    assert act.say == ("已加进 R+2028 啦 🐳",)
+    assert seen_prompts
+    assert "NEVER contradict, second-guess, or correct a submitter's reading" in seen_prompts[0]
+    assert "do not volunteer unasked-for doubts contradicting the submitter's glyph reading" in seen_prompts[0]
 
 def test_issue_body_excludes_unrelated_bystanders_when_body_names_proposer():
     decision = fish_bot.Decision(
