@@ -345,3 +345,13 @@ def test_row_gaps_require_local_scale_and_interior_ink():
     assert not row_gaps(page, [], columns=[col])
     with pytest.raises(ValueError, match="overlap"):
         row_gaps(page, seen, columns=[col, col])
+
+
+@pytest.mark.parametrize("top", [45, 166, 286])
+def test_extra_white_space_does_not_hide_a_row(top):
+    page = Image.new("L", (130, 330), 240)
+    col = Box(x=30, y=10, w=40, h=310)
+    seen = [sight(31, 20), sight(51, 20), sight(31, 300)]
+    for x in (36, 56):
+        page.paste(32, (x, top, x + 5, top + 9))
+    assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=40, w=40, h=260), 0, 2, ())]

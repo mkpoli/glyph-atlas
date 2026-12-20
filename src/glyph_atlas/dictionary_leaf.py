@@ -324,6 +324,21 @@ class RowGap:
     overlaps: tuple[int, ...]
 
 
+def _row_ink(patch: np.ndarray, height: float) -> bool:
+    paper = np.percentile(patch, 80)
+    if paper < 80:
+        return False
+    # A single line near either end of a long blank strip must still be visible.
+    dx = round(patch.shape[1] * 0.10)
+    dy = round(min(len(patch), height) * 0.12)
+    ink = patch[dy : len(patch) - dy, dx : patch.shape[1] - dx] < 0.70 * paper
+    rows = min(len(ink), round(height))
+    sums = np.cumsum(ink.sum(axis=1), dtype=np.int64)
+    totals = sums[rows - 1 :].copy()
+    totals[1:] -= sums[:-rows]
+    return bool(totals.max() >= 0.018 * rows * ink.shape[1])
+
+
 def row_gaps(page: Image.Image, observations: list[Candidate], *, columns: list[Box]) -> list[RowGap]:
     """Locate ink between rows when both gloss lanes lack a primary detection.
 
@@ -357,10 +372,7 @@ def row_gaps(page: Image.Image, observations: list[Candidate], *, columns: list[
             top, stop = int(bottom[above]), int(boxes[below, 1])
             if stop - top >= 0.68 * height:
                 patch = pixels[top:stop, col.x : end]
-                paper = np.percentile(patch, 80)
-                dx, dy = round(col.w * 0.10), round((stop - top) * 0.12)
-                interior = patch[dy:-dy, dx:-dx]
-                if paper >= 80 and (interior < 0.70 * paper).mean() >= 0.018:
+                if _row_ink(patch, height):
                     overlap = (boxes[:, 0] < end) & (right > col.x) & (boxes[:, 1] < stop) & (bottom > top)
                     box = Box(x=col.x, y=top, w=col.w, h=stop - top)
                     gaps.append(RowGap(box, above, below, tuple(np.flatnonzero(overlap).tolist())))
