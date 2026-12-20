@@ -9,9 +9,11 @@
     LENGTH_PRESETS,
     PER_OPTIONS,
     SCRIPT_GROUPS,
+    SORTS,
     buildGraphemePage,
     graphemeListHref,
     pageWindow,
+    sortOrderAfterChange,
   } from '../lib/graphemeList.js'
   import { localize, t } from '../lib/i18n.svelte.js'
 
@@ -116,20 +118,32 @@
       </nav>
 
       <div class="graphemes-right-controls">
-        <a
-          class="order-toggle"
-          href={href({ order: params.order === 'desc' ? 'asc' : 'desc', page: 1 })}
-          aria-label={t(params.order === 'desc' ? 'graphemes.order.switchAsc' : 'graphemes.order.switchDesc')}
-        >
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            {#if params.order === 'desc'}
-              <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />
-            {:else}
-              <path d="M8 13V3M4.5 6.5 8 3l3.5 3.5" />
-            {/if}
-          </svg>
-          <span>{t(params.order === 'desc' ? 'graphemes.order.desc' : 'graphemes.order.asc')}</span>
-        </a>
+        <nav class="sort-toggle" aria-label={t('graphemes.sort.aria')}>
+          {#each SORTS as option (option)}
+            <a
+              class:active={params.sort === option}
+              aria-current={params.sort === option ? 'true' : undefined}
+              href={href({ sort: option, order: sortOrderAfterChange(params.sort, option, params.order), page: 1 })}
+            >{t(`graphemes.sort.${option}`)}</a>
+          {/each}
+        </nav>
+
+        {#if params.sort !== 'code'}
+          <a
+            class="order-toggle"
+            href={href({ order: params.order === 'desc' ? 'asc' : 'desc', page: 1 })}
+            aria-label={t(params.order === 'desc' ? 'graphemes.order.switchAsc' : 'graphemes.order.switchDesc')}
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              {#if params.order === 'desc'}
+                <path d="M8 3v10M4.5 9.5 8 13l3.5-3.5" />
+              {:else}
+                <path d="M8 13V3M4.5 6.5 8 3l3.5 3.5" />
+              {/if}
+            </svg>
+            <span>{t(params.order === 'desc' ? 'graphemes.order.desc' : 'graphemes.order.asc')}</span>
+          </a>
+        {/if}
 
         <nav class="per-toggle" aria-label={t('graphemes.perPage.aria')}>
           {#each PER_OPTIONS as option (option)}
@@ -392,8 +406,40 @@
   .graphemes-right-controls {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 10px;
     margin-left: auto;
+  }
+
+  .sort-toggle {
+    display: inline-flex;
+    gap: 2px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 2px;
+    background: var(--surface);
+  }
+
+  .sort-toggle a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 24px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .sort-toggle a:hover {
+    color: var(--ink);
+  }
+
+  .sort-toggle a.active {
+    background: var(--surface-selected);
+    color: var(--ink);
+    font-weight: 500;
   }
 
   .order-toggle {
@@ -696,6 +742,7 @@
   @media (pointer: coarse) {
     .filter-tab,
     .length-pill,
+    .sort-toggle a,
     .order-toggle,
     .per-toggle a,
     .member-chip,
