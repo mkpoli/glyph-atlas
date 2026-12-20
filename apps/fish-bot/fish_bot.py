@@ -497,18 +497,24 @@ UPLOAD_REFERENCE = re.compile(
     r"(?<![0-9A-Za-z])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[^\n/]*?"
     r"\.(?:zip|pdf|7z|rar|tar|gz|tiff?|jpe?g|png|webp|djvu|epub|mobi|docx?|cbz)(?![A-Za-z0-9])",
     re.IGNORECASE)
-_LIBRARY_NAMED = re.compile(r"文獻學書庫|文献学书库|文献学書庫|書庫|书库|philology.library", re.IGNORECASE)
-_ROADMAP_NAMED = re.compile(r"roadmap|路線圖|路线图|(?<![A-Za-z])rm(?![A-Za-z])", re.IGNORECASE)
+_LIBRARY_NAMED = re.compile(
+    r"文[獻献][學学]?[書书]?[庫库]|書庫|书库|philology[\s._-]*library"
+    r"|(?:加到|收到|收進|收进|放到|放進|放进|存入|錄入|录入|登記進|登记进)\s*(?:the\s+)?library\b"
+    r"|\b(?:(?:add|put|register|catalogue|catalog|save|record|file|upload)\b[^.!?\n]{0,24}\b(?:to|into|in)\s+|(?:to|into)\s+)(?:the\s+)?library\b",
+    re.IGNORECASE,
+)
+_ROADMAP_NAMED = re.compile(r"roadmap|raodmap|路線圖|路线图|(?<![A-Za-z])rm(?![A-Za-z])", re.IGNORECASE)
 _LIBRARY_REFUSED = re.compile(
-    r"(?:不是|不要|不用|别|別|勿|不该|不應|不应)[^，。,.!！?？\n]{0,8}(?:書庫|书库|library)"
-    r"|書庫に?(?:入れないで|入れるな|じゃない|ではない)"
+    r"(?:不是|不要|不用|别|別|勿|不该|不應|不应)[^，。,.!！?？\n]{0,8}(?:文[獻献][學学]?[書书]?[庫库]|書庫|书库|library)"
+    r"|(?:文[獻献][學学]?[書书]?[庫库]|書庫)に?(?:入れないで|入れるな|じゃない|ではない)"
     r"|(?:don't|do not|not)\b[^.!?\n]{0,20}library",
     re.IGNORECASE)
 
 
 def _library_asked(request: str) -> bool:
     """Whether a caller's lines ask for 文献学書庫 by name, and do not turn it down."""
-    return bool(_LIBRARY_NAMED.search(request)) and not _LIBRARY_REFUSED.search(request)
+    normalized = UPLOAD_REFERENCE.sub(" ", request)
+    return bool(_LIBRARY_NAMED.search(normalized)) and not _LIBRARY_REFUSED.search(normalized)
 _RCC_WRITE_CODE_PAIR_RE = re.compile(
     r"(?:開了一?條新記錄|开了一?条新记录|開了新記錄|开了新记录|開了一?個新條目|开了一?个新条目|"
     r"新建[了為为]|新立[了為为]|已新建|已建[立成]|已入[庫库]|已登[錄录]|已[錄录]入|已收[錄录]|已添加|已新增|"
