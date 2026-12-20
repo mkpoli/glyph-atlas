@@ -391,19 +391,20 @@
     onupdate?.(known, heads.map(tray => tray.id))
     await tick()
     focus()
-    let saved = true
+    let saved = true, refreshed = true
     try { await save() } catch (failure) { saved = false; [known, trays, folds] = before; onupdate?.(known, heads.map(tray => tray.id)); error = failure.message }
     // Read again either way: the site may hold a save whose answer was lost.
-    try { await refresh(listed.map(form => form.char), saved && dropIds ? { dropIds } : undefined) } catch (failure) { if (saved) error = failure.message }
+    try { await refresh(listed.map(form => form.char), saved && dropIds ? { dropIds } : undefined) } catch (failure) { refreshed = false; if (saved) error = failure.message }
     busy = null
+    const stood = mark.tray ? (parentOf(mark.tray) ?? mark.tray) : innerOf(mark)
+    const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
+    const disputed = saved && refreshed && checkDispute && to && stood !== to && !laid
     if (saved) {
       onupdate?.(known, heads.map(tray => tray.id))
       changed(known)
-      logOp(action, summary || item(), baseline)
+      if (refreshed && !disputed) logOp(action, summary || item(), baseline)
     }
-    const stood = mark.tray ? (parentOf(mark.tray) ?? mark.tray) : innerOf(mark)
-    const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
-    if (saved && checkDispute && to && stood !== to && !laid) notice = t('structure.disputed', { item: item() })
+    if (disputed) notice = t('structure.disputed', { item: item() })
     said = [...new Set([item(), labelOf(stood)])].filter(Boolean).join(' · ')
     await tick()
     focus()
