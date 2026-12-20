@@ -73,7 +73,8 @@ GEMINI_MODEL = "gemini-4-hydrogen"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_MODEL = "deepseek-flash"
-DEEPSEEK_TURN_DEADLINE = 120.0
+DEEPSEEK_TURN_DEADLINE = 240.0
+DEEPSEEK_WRAP_UP_MARGIN = 45.0
 GITHUB_API = "https://api.github.com"
 JST = datetime.timezone(datetime.timedelta(hours=9), "JST")
 
@@ -5759,6 +5760,10 @@ class DeepSeek(Model):
                     )
                     past_deadline = time.monotonic() >= turn_deadline
                     final_round = round_idx >= max_rounds - 1 or past_deadline
+                    low_budget = (
+                        not final_round
+                        and (round_idx == max_rounds - 2 or time.monotonic() >= turn_deadline - DEEPSEEK_WRAP_UP_MARGIN)
+                    )
                     req_messages = messages
                     if final_round and has_tool_history:
                         req_messages = [
@@ -5766,10 +5771,26 @@ class DeepSeek(Model):
                             {
                                 "role": "system",
                                 "content": (
-                                    "Tool rounds for this turn are finished; no further tool calls will run. "
-                                    "Report ONLY actions that actually succeeded in the tool results above. "
-                                    "NEVER claim to have created, edited, merged, or submitted a record, tag, or "
-                                    "R+XXXX code unless the corresponding write tool actually returned success in this turn."
+                                    "This turn reached its time/round budget, so no further tool calls will run in this turn "
+                                    "(this is only a per-turn budget limit — DeepSeek Flash DOES have all offered tools, "
+                                    "including Roadmap submit/edit and compendium tools; NEVER claim that DeepSeek Flash "
+                                    "lacks tools). Report ONLY actions that actually succeeded in the tool results above. "
+                                    "NEVER claim to have created, edited, merged, or submitted a record, tag, Roadmap entry, or "
+                                    "R+XXXX code unless the corresponding write tool actually returned success in this turn; "
+                                    "if requested writes did not run in time, say plainly that this turn ran out of time after "
+                                    "looking up sources and invite the user to ping you once more to finish saving them."
+                                ),
+                            },
+                        ]
+                    elif low_budget and has_tool_history:
+                        req_messages = [
+                            *messages,
+                            {
+                                "role": "system",
+                                "content": (
+                                    "Budget for this turn is nearly up: stop doing extra research and execute any requested "
+                                    "write tools (such as submit_roadmap_iiif, update_roadmap_submission, edit_roadmap_entry, "
+                                    "queue_bookget, or rare_* writes) RIGHT NOW in this round."
                                 ),
                             },
                         ]
