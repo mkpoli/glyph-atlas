@@ -14,10 +14,13 @@ them as the same character in another shape join two code points:
 
 Simplified, semantic, specialized-semantic and the other relations of `kanji-variants.tsv` join
 nothing in this pass, and the relations `refs` keeps apart block a merge (`BLOCKING`): no merge here
-puts together two characters that any source calls a simplification, a variant in some senses only,
-a loan (通假), a substitute, a non-cognate homograph or a look-alike of one another. The check is
-made on the whole of both groups before they are joined, so a chain cannot carry a family across a
-pair it could not join directly.
+puts together two characters that a source calls a variant in some senses only, a loan (通假), a
+substitute, a non-cognate homograph, a look-alike, or a simplification attested by Unihan
+(`kSimplifiedVariant`), OpenCC's `STANDALONE` mergers, or a printed `繁体字` pair of the
+通用规范汉字表 (broad `simplified` tags on 異體字 such as `峯→峰` from `cjkvi/simplified`,
+`xinhua12`, `chd`, or `tongyong-guifan`'s `［异体字］` column do not block a 戸籍統一文字 reduction).
+The check is made on the whole of both groups before they are joined, so a chain cannot carry a
+family across a pair it could not join directly.
 
 The MJ縮退マップ is a table for 戸籍 administration and joins more than shapes, so a reduction
 counts only when:
@@ -437,10 +440,14 @@ def candidate_edges(
     ideographs: set[str],
     default_figure: Mapping[str, str],
     jis0208: set[str],
+    standard: Mapping[str, StandardForm] | None = None,
 ) -> tuple[list[Edge], dict[frozenset[str], list[Edge]], dict[str, set[str]]]:
     """The shape edges in the order they are applied, the corroboration of each JIS X 0208 pair,
     and every character's blocking partners."""
     variants = list(variants)
+    standalone = {row["b"] for row in variants if row["relation"] == "simplified" and row["source"] == "opencc"
+                  and STANDALONE in row["detail"].split(" | ")}
+    standard_full = {frozenset((full, char)) for char, table in (standard or {}).items() for full in table.full}
     blocked: dict[str, set[str]] = {}
     corroboration: dict[frozenset[str], list[Edge]] = {}
     targets: dict[str, dict[str, list[str]]] = {}
@@ -450,8 +457,14 @@ def candidate_edges(
         if a == b:
             continue
         if relation in BLOCKING and _canonical(a) != _canonical(b):
-            blocked.setdefault(a, set()).add(b)
-            blocked.setdefault(b, set()).add(a)
+            if relation != "simplified" or (
+                row["source"] == "unihan"
+                or a in standalone
+                or b in standalone
+                or frozenset((a, b)) in standard_full
+            ):
+                blocked.setdefault(a, set()).add(b)
+                blocked.setdefault(b, set()).add(a)
         if a not in ideographs or b not in ideographs:
             continue
         if (independent := _corroborating(row)) is not None:
@@ -513,7 +526,7 @@ def families(
     """
     variants = list(variants)
     edges, corroboration, blocked = candidate_edges(
-        variants, equivalents, ideographs, default_figure, jis0208)
+        variants, equivalents, ideographs, default_figure, jis0208, standard)
     reduced = {edge.a for edge in edges if edge.relation == "reduction"}
     seiji = {edge.b for edge in edges if edge.relation == "reduction"} - reduced
     group: dict[str, Family] = {}
