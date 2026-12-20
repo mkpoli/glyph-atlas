@@ -258,3 +258,28 @@ by the fewest visible foreign pixels and then cut ID. The pixel totals and issue
 the selected geometric matches. Inspect clipped, merged and unmatched boxes separately.
 Even a single disputed pixel can change the result. Preserve the frozen trace when
 documenting uncertain boundaries.
+
+### Shared ink in overlapping crops
+
+Use the `marks` extra for this optional pass. It reads original scans from the
+image cache and estimates which character owns a connected stroke. A proposal
+can hide peripheral ink only where a second crop keeps the same scan pixels
+fully opaque. A competing claim from another crop's interior blocks the proposal.
+Pages without gloss crops pass through unchanged. The pass leaves partially
+transparent pixels alone.
+
+```sh
+uv run --extra marks python models/benchmark/shared_ink.py predictions.jsonl cache/images trial --alpha visibility --protect protected.jsonl
+uv run python models/benchmark/dictionary.py references.jsonl predictions.jsonl --ink traces --alpha trial
+```
+
+Use `--opaque` in place of `--alpha visibility` for unmasked inputs. The optional
+protection file has one JSON object per line, for example
+`{"page":"book:7","id":"crop-12"}`. Include reviewed or otherwise locked crops.
+Protected crops retain their visibility and can supply evidence for adjacent cuts.
+
+The fresh output directory contains the visibility planes and `changes.jsonl`.
+Each change gives the page, crop ID and an `owners` mapping from the other crop's
+ID to zero-based row-major pixel offsets in the changed crop. Use the original
+predictions with either set of visibility planes. Compare complete and isolated
+scores separately, since a misplaced box can still lead to incorrect attribution.
