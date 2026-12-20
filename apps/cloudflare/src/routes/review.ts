@@ -3,6 +3,7 @@
 // in `ATLAS`: its submission, an event per crop it changes, the crops' rows, their counts in `tally`,
 // the `reviews` overlay, seen marks and skips, and the reviewer's totals.
 import { Problem } from '../busy';
+import { FIELD, FIELD_BY_NAME, auditLockStatement, encodeLockValue, lockFieldStatement, planReconcileFieldLocks, reconcileFieldLocks, releaseFieldLockStatement } from '../fieldLocks';
 import { captureReviews, priorBaselines, type ReviewedInput } from '../reviewCapture';
 import { bundle, cropEntries, pageOf, publicId } from '../atlas3';
 import { STALE_CODE, StaleCrop, cropParam, writtenCropField } from '../atlas3Crops';
@@ -493,7 +494,7 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
   if (style !== 'unassessed' && !await env.ATLAS.prepare(`SELECT 1 FROM codes WHERE field='style' AND key=?`).bind(style).first())
     throw new Problem(422, 'No crop in the collection has this style yet, so it cannot be chosen here.');
   const actor = await actorFor(env, user), at = Date.now();
-  try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, at, revision: found.row.revision, style })) }
+  try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, actorKey: user, at, revision: found.row.revision, style })) }
   catch (error) {
     if ((await previous())?.request === signature) return await answer();
     if (conflict(error)) throw new Problem(409, 'This character changed. Reload it.');
@@ -503,8 +504,8 @@ export async function setStyle(env: Env, sent: Json, user: string, raw: string):
 }
 /** The statements that give `crop` the style, as one submission (`key`) of `actor`, one revision on from the one read. A
  *  revision that moved since it was read fails the batch. */
-function styleStatements(env: Env, { crop, key, signature, actor, at, revision, style, was }:
-  { crop: number; key: string; signature: string; actor: number; at: number; revision: number; style: string; was?: string | null }): D1PreparedStatement[] {
+function styleStatements(env: Env, { crop, key, signature, actor, actorKey, at, revision, style, was }:
+  { crop: number; key: string; signature: string; actor: number; actorKey: string; at: number; revision: number; style: string; was?: string | null }): D1PreparedStatement[] {
   // The style the crop's publication gave it: while a reviewer's style stands, the overlay's from before it
   // was given; otherwise the crop's own, which publications keep.
   const published = `CASE WHEN coalesce((SELECT p.style IS NOT NULL FROM events p WHERE p.crop=c.id AND p.kind=${STYLE_KIND} AND p.revision<=c.revision
@@ -537,6 +538,13 @@ function styleStatements(env: Env, { crop, key, signature, actor, at, revision, 
     env.ATLAS.prepare(`INSERT INTO touched(crop,gen) SELECT c.id,${GEN} FROM crops c WHERE c.id=?1 AND c.revision=?2 ${LISTED}`)
       .bind(crop, revision + 1),
     env.ATLAS.prepare(tally('', 'c.revision=?2')).bind(crop, revision + 1),
+    ...(style !== 'unassessed'
+      ? [env.ATLAS.prepare(`INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at)
+          SELECT c.id,${FIELD.style},c.cut+coalesce((SELECT r.x IS NOT NULL FROM reviews r WHERE r.crop=c.id),0),c.revision,?3,?4,?5,?6 FROM crops c WHERE c.id=?1 AND c.revision=?2
+          ON CONFLICT(crop,field) DO UPDATE SET cut=excluded.cut,revision=excluded.revision,
+            verified_value=excluded.verified_value,actor=excluded.actor,submission=excluded.submission,at=excluded.at`)
+          .bind(crop, revision + 1, encodeLockValue(style), actorKey, key, at)]
+      : [releaseFieldLockStatement(env, crop, FIELD.style)]),
     ...(style !== 'unassessed'
       ? [actorStats(env, actor, 1, 0, at)]
       : [env.ATLAS.prepare(`UPDATE actor_stats SET reviews=max(0, coalesce(reviews,0)-1)
@@ -593,7 +601,7 @@ export async function setStyles(env: Env, sent: Json, user: string): Promise<Jso
     if (!row) { refused.push({ id: publicId(crop), reason: 'missing' }); continue }
     if (entry.revision != null && !standing(row, entry.revision)) { refused.push({ id: publicId(crop), reason: 'changed' }); continue }
     const own = styleFields(row), was = own.style_basis === 'unit' ? own.style : null;
-    try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, at, revision: row.revision, style, was })) }
+    try { await env.ATLAS.batch(styleStatements(env, { crop, key, signature, actor, actorKey: user, at, revision: row.revision, style, was })) }
     catch (error) {
       if (await previous() === signature) { await done(); continue }
       if (conflict(error)) { refused.push({ id: publicId(crop), reason: 'changed' }); continue }
@@ -821,7 +829,28 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
   statements.push(...corpusRows(env, [...first, ...shown, ...passed], first, key));
   if (shown.length || passed.length) statements.push(markStatement(env, actor, key, at, [...shown, ...passed], false));
   const redrawn = await redrawnSlots(env, changes.filter(c => c.box !== undefined).map(c => c.crop), at);
-  statements.push(...applyStatements(env, key, at, [...VERDICTS, KIND.seen, KIND.hard], changes), ...claimed, ...redrawn.statements);
+  const lockStatements: D1PreparedStatement[] = [];
+  for (const change of changes) {
+    const existingRow = read.get(change.crop);
+    const hasPendingBox = change.box !== undefined || (existingRow && !(existingRow instanceof Problem) && Boolean(existingRow.data.box_pending));
+    const cut = hasPendingBox ? change.cut + 1 : change.cut;
+    const nextRevision = change.expected + 1;
+    if (change.box !== undefined) {
+      lockStatements.push(lockFieldStatement(env, {
+        crop: change.crop, field: FIELD.bbox, cut, revision: nextRevision,
+        value: change.box, actor: user, submission: key, at,
+      }));
+    }
+    if ((change.kind === KIND.match && change.label != null) || (change.kind === KIND.wrong && change.named != null)) {
+      lockStatements.push(lockFieldStatement(env, {
+        crop: change.crop, field: FIELD.grapheme, cut, revision: nextRevision,
+        value: change.named ?? change.label, actor: user, submission: key, at,
+      }));
+    } else if (change.kind === KIND.wrong || change.kind === KIND.unsure) {
+      lockStatements.push(releaseFieldLockStatement(env, change.crop, FIELD.grapheme));
+    }
+  }
+  statements.push(...applyStatements(env, key, at, [...VERDICTS, KIND.seen, KIND.hard], changes), ...lockStatements, ...claimed, ...redrawn.statements);
   statements.push(actorStats(env, actor, changes.length, 1, at));
   if (shown.length || passed.length) statements.push(env.ATLAS.prepare(`UPDATE submissions SET response=json_set(response,'$.results',json((
     SELECT json_group_array(json(value)) FROM (
@@ -942,6 +971,15 @@ export async function revert(env: Env, submission: Submission, actor: number, by
   const drew = new Set(open.filter(r => r.x !== null || r.was_x !== null).map(r => r.crop));
   const redrawn = await redrawnSlots(env, changes.map(c => c.crop).filter(crop => drew.has(crop)), at);
   const forms = changes.length ? await planFormUndo(env, { key: submission.key, by, crops: changes.map(c => c.crop), at: new Date(at).toISOString() }) : [];
+  const postState = new Map(changes.map(c => [c.crop, { revision: c.expected + 1, charText: c.label, box: c.box ?? null }]));
+  const atomicFields = [...(drew.size ? [FIELD.bbox, FIELD.form] : []), FIELD.grapheme];
+  const lockReplay = changes.length
+    ? await planReconcileFieldLocks(env, changes.map(c => c.crop), atomicFields, {
+        excludeEventIds: new Set(open.map(r => r.id)),
+        postState,
+        guardRevision: false,
+      })
+    : [];
   // Undone in full, the NOT NULL guard claims it atomically, and a second claimant rolls back its batch; in
   // part, each crop's own revision guard does. The undo is counted beside the claim, which moves the
   // catalogue stamps when it changes no crop.
@@ -951,7 +989,7 @@ export async function revert(env: Env, submission: Submission, actor: number, by
     ...(shownOrSkipped.length ? [markStatement(env, actor, submission.key, at, shownOrSkipped, true)] : []),
     ...applyStatements(env, submission.key, at, [KIND.undo], changes),
     // The form a review claimed goes with it, and the reader's own it replaced comes back.
-    ...forms, ...redrawn.statements,
+    ...forms, ...redrawn.statements, ...lockReplay,
     env.ATLAS.prepare('UPDATE actor_stats SET reviews=coalesce(reviews,0)-?,rounds=coalesce(rounds,0)-? WHERE actor=?')
       .bind(changes.length, complete ? 1 : 0, submission.actor),
     ...(rejection ? [env.ATLAS.prepare('INSERT INTO rejections(submission,by,reason,at) VALUES(?,?,?,?)').bind(submission.id, by, rejection.reason, at)] : []),
@@ -967,10 +1005,39 @@ export async function revert(env: Env, submission: Submission, actor: number, by
     if (conflict(error)) throw new Problem(409, 'A later review changed this crop.');
     throw error;
   }
+  if (forms.length) await reconcileFieldLocks(env, changes.map(c => c.crop), [FIELD.form]);
   if (!rejection) await redrawn.filed();
   return { results: results.map(r => r.refused ? { id: null, target_id: publicId(r.crop), refused: r.refused }
     : { id: ids.get(r.crop) ?? null, target_id: publicId(r.crop), revision: r.revision,
       review: { id: ids.get(r.crop) ?? null, kind: 'undo', reverses: r.reverses, at: new Date(at).toISOString() } }) };
+}
+
+/** Explicitly release a human field lock on one crop and record an audit row. */
+export async function releaseFieldLock(env: Env, sent: Json, user: string, raw: string): Promise<Json> {
+  const fieldName = text(sent.field, 16, 'field', true)!;
+  const field = FIELD_BY_NAME[fieldName];
+  if (field === undefined) throw new Problem(422, 'Unknown field. Choose bbox, grapheme, form, or style.');
+  const reason = text(sent.reason ?? '', 500, 'reason') ?? null;
+  const crop = await cropNamed(env, raw, 'character id');
+  if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
+  const existing = await env.ATLAS.prepare('SELECT cut,verified_value FROM crop_field_locks WHERE crop=? AND field=?')
+    .bind(crop, field).first<{ cut: number; verified_value: string | null }>();
+  if (existing) {
+    let oldValue: unknown = null;
+    if (existing.verified_value !== null) {
+      try { oldValue = JSON.parse(existing.verified_value); } catch { oldValue = existing.verified_value; }
+    }
+    await env.ATLAS.batch([
+      releaseFieldLockStatement(env, crop, field),
+      auditLockStatement(env, {
+        crop, field, action: 'release', oldCut: existing.cut, newCut: null,
+        oldValue, newValue: null, actor: user, submission: null, reason, at: Date.now(),
+      }),
+    ]);
+  }
+  const found = await foundCrop(env, crop);
+  if (!found) throw await missing(env, crop);
+  return inspected(env, found);
 }
 
 // --- Routes ---
@@ -993,6 +1060,8 @@ export async function reviewRoute(env: Env, request: Request, path: string, user
       if (!success) throw new Problem(429, 'Too many corrections at once. Wait a minute and try again.');
       return json(await setStyles(env, await body(request), user));
     }
+    const release = path.match(/^\/atlas\/characters\/([^/]+)\/locks\/release$/);
+    if (release) return json(await releaseFieldLock(env, await body(request), user, decodeURIComponent(release[1])));
     const damage = path.match(/^\/atlas\/characters\/([^/]+)\/insect-damage$/);
     if (damage) return json(await setInsectDamage(env, await body(request), user, decodeURIComponent(damage[1])));
     const styled = path.match(/^\/atlas\/characters\/([^/]+)\/style$/);

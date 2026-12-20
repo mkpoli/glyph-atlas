@@ -1,4 +1,5 @@
 import { Problem } from '../busy';
+import { HUMAN_VERIFIED, MACHINE_PREDICTED } from '../fieldLocks';
 import { actorFor, actorStats } from './review';
 
 type Json = Record<string, any>;
@@ -78,6 +79,12 @@ export function formatPageCrop(row: PageCropRow): Json {
     image_size: null,
     manual: true,
     revision: row.revision,
+    field_status: {
+      bbox: HUMAN_VERIFIED,
+      grapheme: row.character ? HUMAN_VERIFIED : MACHINE_PREDICTED,
+      form: MACHINE_PREDICTED,
+      style: MACHINE_PREDICTED,
+    },
   };
 }
 

@@ -1370,7 +1370,7 @@ describe('a form claimed with its character', () => {
       await again.pick(10 + n, slot, '⿴囗啚');
       expect((await send(again.env, `/atlas/characters/${publicId(again.ids[slot])}`, { ...local(again.ids[slot]), id: uuid(n), verdict: 'match', box: { x: 10 * slot + 1, y: 0, w: 12, h: 10 } })).status).toBe(200);
     }
-    const budget = SUBMISSION_QUERIES + CROP_QUERIES + 28;
+    const budget = SUBMISSION_QUERIES + CROP_QUERIES + 36;
     const page = await reject({ ...again.env, ATLAS: count(again.env.ATLAS) } as unknown as Env, 'admin', { actor: 'u1' }, { text } as any, budget);
     expect([page.rejected, typeof page.next, made <= budget]).toEqual([2, 'string', true]);
   });

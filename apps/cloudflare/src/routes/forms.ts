@@ -8,6 +8,7 @@
 // also name the script style of what it decides (`style`, a value of `data/vocab/style.yaml`); a decision
 // without one leaves the style as it was.
 import { publicId } from '../atlas3';
+import { FIELD, bulkLockFieldStatement, reconcileFieldLocks, type Field } from '../fieldLocks';
 import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { LOGICAL, STYLES } from './review';
 import { StaleCrop, staleResponse, writtenCropField } from '../atlas3Crops';
@@ -370,7 +371,8 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
   if (form != null && !described && !palette(allowed!, tools).some(f => f.char === form)) tools.fail(422, `${form} is not a form of this family.`);
   // A drawn form's own row may not exist yet, so its family is read from the table.
   const writtenFamily = described || (form != null && drawnForm(form)) ? family! : written ? await familyOf(env, written, tools) : null;
-  const id = crypto.randomUUID(), at = new Date().toISOString().replace(/\.\d+Z$/, '+00:00');
+  const id = crypto.randomUUID(), atMs = Date.now(), at = new Date(atMs).toISOString().replace(/\.\d+Z$/, '+00:00');
+  const submissionKey = `form:${id}`;
   const target = JSON.stringify(crops);
   // What the touched rows held before, read in the same transaction: the decisions that restore it
   // are returned as the decision's undo.
@@ -414,6 +416,20 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
     ],
     env.ATLAS.prepare(listFollowQuery()).bind(target),
     env.ATLAS.prepare(recountQuery()).bind(family!),
+    ...(kind !== 'inherit' && crops.length ? [
+      ...(form != null && issue == null ? [bulkLockFieldStatement(env, {
+        crops, field: FIELD.form, value: form, actor, submission: submissionKey, at: atMs,
+        excludeOwnFormGlyph: kind === 'cluster',
+      })] : []),
+      ...(character != null ? [bulkLockFieldStatement(env, {
+        crops, field: FIELD.grapheme, value: character, actor, submission: submissionKey, at: atMs,
+        excludeOwnFormGlyph: kind === 'cluster',
+      })] : []),
+      ...(hasStyle && style != null ? [bulkLockFieldStatement(env, {
+        crops, field: FIELD.style, value: style, actor, submission: submissionKey, at: atMs,
+        excludeOwnFormGlyph: kind === 'cluster',
+      })] : []),
+    ] : []),
   ];
   let prior: D1Result;
   try {
@@ -425,6 +441,14 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
     if (message.includes('The cluster has changed') || message.includes('form_decisions.revision')) tools.fail(409, 'The cluster has changed; reload the forms.');
     throw error;
   }
+  const toReconcile: Field[] = [];
+  if (kind === 'inherit') toReconcile.push(FIELD.form, FIELD.grapheme, FIELD.style);
+  else {
+    if (form == null || issue != null) toReconcile.push(FIELD.form);
+    if (character == null) toReconcile.push(FIELD.grapheme);
+    if (hasStyle && style == null) toReconcile.push(FIELD.style);
+  }
+  if (toReconcile.length && crops.length) await reconcileFieldLocks(env, crops, toReconcile);
   return { id, at, kind, family: family!, form, cluster: cluster?.key ?? null, count: kind === 'cluster' ? cluster!.count : crops.length,
     issue, character, style: hasStyle ? style : null, undo: kind === 'cluster' ? [restoreCluster(cluster!.key, (prior!.results as Json[])[0])] : restoreGlyphs(prior!.results as Json[]) };
 }
