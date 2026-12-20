@@ -852,6 +852,14 @@ describe('a form filed under a structure', () => {
     expect(filed.structures).toEqual([{ structure: legacy, label: '⿰木𡗗', by: ['reader'] }]);
     expect((await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', remove: true }, form, 'reader', tools)).structures)
       .toEqual([]);
+    // Also when the older custom-ids row was written with a regional/non-canonical spelling.
+    const regionalLegacy = await structureId('⿰户木', 'custom-ids', 'custom-v1');
+    db.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+      + "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')").run(regionalLegacy, '⿰户木');
+    const regionalFiled = await setStructure(env, { id: crypto.randomUUID(), label: '⿰户木', replace: true }, form, 'reader', tools);
+    expect(regionalFiled.structures).toEqual([{ structure: regionalLegacy, label: '⿰户木', by: ['reader'] }]);
+    expect((await setStructure(env, { id: crypto.randomUUID(), label: '⿰户木', remove: true }, form, 'reader', tools)).structures)
+      .toEqual([]);
   });
 
   it('is written through the claim route', async () => {

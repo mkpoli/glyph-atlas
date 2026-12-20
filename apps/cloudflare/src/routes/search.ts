@@ -9,7 +9,7 @@ import { characterObject, characterIds, componentMatches, familyCards, familySum
 import { structureCanonMatches, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
 import { compatibility, isSequence, structureKey, written } from '../representation';
-import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructureByLabel, standingOf, structureOrderOf } from './claims';
+import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructuresFor, standingOf, structureOrderOf } from './claims';
 import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
@@ -439,11 +439,12 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   const shaped = [...new Set(written(of))].filter(char => [...char].length === 1).slice(0, STRUCTURE_CHARS);
   if (derivedOnly) {
     const found = await derivedStructures(env, ctx, origin, baseNamed, shaped);
+    const entries = baseNamed.flatMap(name => found[name] ? [{ name, ...found[name] }] : []);
+    const legacy = await legacyStructuresFor(env, entries).catch(() => new Map<string, { id: string; label: string }>());
     const groups = new Map<string, Group>();
     for (const name of baseNamed) {
-      let structure = found[name];
+      const structure = legacy.get(name) ?? found[name];
       if (!structure) continue;
-      structure = await legacyStructureByLabel(env, structure.label, structure.id) ?? structure;
       const group = groups.get(structure.id) ?? { id: structure.id, label: normaliseParts(structure.label), chars: [] };
       group.chars.push(name);
       groups.set(structure.id, group);
@@ -502,7 +503,7 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   return { items, ...(Object.keys(filed).length ? { filed } : {}), ...(order.length ? { order } : {}), ...(links.length ? { links } : {}), ...(added.length ? { added } : {}) };
 }
 // Raised when derivedStructures answers differently for the same catalogue, so no older answer is served.
-const DERIVED_SHAPE = 3;
+const DERIVED_SHAPE = 4;
 // The structure each name's description gives, by name; a name with none is left out. A name that is
 // a regional shape of one of the characters `of` has that character's structure.
 async function derivedStructures(env: Env, ctx: ExecutionContext, origin: string, named: string[], of: string[]): Promise<Record<string, { id: string; label: string }>> {

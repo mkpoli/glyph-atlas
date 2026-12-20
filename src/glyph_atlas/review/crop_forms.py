@@ -15,6 +15,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
+import unicodedata
 
 from .. import custom_parts, refs, representation
 from ..structures import Structure
@@ -42,23 +43,39 @@ def ensure_structure(conn: sqlite3.Connection, structure: Structure, *, actor: s
     return structure.id
 
 
-def legacy_structure(conn: sqlite3.Connection, label: str, canonical_id: str | None = None) -> Structure | None:
-    """The `custom-ids` row a reader written label made before the canonical structure took over its
-    identity, when no row of the canonical id stands yet. It keeps its id for existing claims and folds."""
+def legacy_structure(conn: sqlite3.Connection, label: str, canonical_id: str | None = None,
+                     extra: Iterable[str] = ()) -> Structure | None:
+    """The `custom-ids` row a reader-written label made before the canonical structure took over its
+    identity, when no row of the canonical id stands yet. Looked up by primary key."""
     from .. import structures
 
-    if canonical_id and conn.execute("SELECT 1 FROM structures WHERE id=?", (canonical_id,)).fetchone() is not None:
+    labels = list(dict.fromkeys(
+        candidate
+        for text in (label, *extra) if text
+        for candidate in (text, custom_parts.normalise_tokens(text))
+    ))
+    legacy_ids = [
+        ident for ident in (
+            structures._identity(text, scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+            for text in labels
+        ) if ident != canonical_id
+    ]
+    query_ids = [canonical_id, *legacy_ids] if canonical_id else legacy_ids
+    if not query_ids:
         return None
-    labels = list(dict.fromkeys((label, custom_parts.normalise_tokens(label))))
-    placeholders = ",".join("?" for _ in labels)
-    row = conn.execute(
-        f"SELECT id,label FROM structures WHERE scheme=? AND label IN ({placeholders}) ORDER BY created_at LIMIT 1",
-        (structures.CUSTOM_SCHEME, *labels),
-    ).fetchone()
-    if row is None:
+    placeholders = ",".join("?" for _ in query_ids)
+    rows = {
+        row["id"]: row["label"]
+        for row in conn.execute(f"SELECT id,label FROM structures WHERE id IN ({placeholders})", query_ids).fetchall()
+    }
+    if canonical_id and canonical_id in rows:
         return None
-    return Structure(id=row["id"], label=row["label"], tree=row["label"], scheme=structures.CUSTOM_SCHEME,
-                     version=structures.CUSTOM_VERSION, policy=structures.CUSTOM_POLICY)
+    for ident in legacy_ids:
+        if ident in rows:
+            stored = rows[ident]
+            return Structure(id=ident, label=stored, tree=stored, scheme=structures.CUSTOM_SCHEME,
+                             version=structures.CUSTOM_VERSION, policy=structures.CUSTOM_POLICY)
+    return None
 
 
 def ensure_form(conn: sqlite3.Connection, named: representation.Representation, *, key: str, actor: str, at: str,
@@ -345,7 +362,9 @@ def _named_structure(conn: sqlite3.Connection, named: Mapping[str, Any], *, know
             derived = structures.custom(named["label"])
         except ValueError as error:
             raise LedgerError(422, str(error)) from error
-        legacy = legacy_structure(conn, derived.label, derived.id if derived.scheme == structures.SCHEME else None)
+        cleaned = structures.SELECTORS.sub("", unicodedata.normalize("NFC", named["label"].strip()))
+        raw_label = representation.typed(cleaned).value
+        legacy = legacy_structure(conn, derived.label, derived.id if derived.scheme == structures.SCHEME else None, (raw_label,))
         if legacy is not None:
             return legacy.id, legacy
         return derived.id, derived

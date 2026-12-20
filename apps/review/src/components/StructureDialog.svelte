@@ -557,7 +557,7 @@
       return
     }
     cancelRename()
-    if (created.label === tray.label) return
+    if (created.id === tray.id || created.label === tray.label) return
     const existing = trays.find(other => other.id !== tray.id && (other.id === created.id || other.label === created.label))
     const targetId = existing ? existing.id : created.id
     const targetLabel = existing ? existing.label : created.label

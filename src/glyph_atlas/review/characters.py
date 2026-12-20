@@ -1146,7 +1146,7 @@ def router(store: Store) -> APIRouter:
         if derived:
             found = refs.structure_groups(c, {}, None, of=of, standing=False)
             for item in found["items"]:
-                legacy = store.legacy_structure(item["label"], item["id"])
+                legacy = store.legacy_structure(item["label"], item["id"], item["chars"])
                 if legacy is not None:
                     item["id"] = legacy["id"]
                     item["label"] = custom_parts.normalise_tokens(legacy["label"])

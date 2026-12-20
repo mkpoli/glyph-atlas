@@ -635,13 +635,20 @@ describe("the IDS editor's structure", () => {
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰辵禺', '', '', true)).toEqual({
       items: [{ id: await structureId('⿰辵禺', 'babelstone-ids', 'structure-v1'), label: '⿰辵禺', chars: ['⿰辵禺'] }],
     });
-    // A custom-ids row written before the canonical identity keeps its id for the label.
+    // A custom-ids row written before the canonical identity keeps its id for the label, including
+    // when written with a non-canonical regional spelling.
     const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    const regionalLegacy = await structureId('⿰户木', 'custom-ids', 'custom-v1');
     const at = '2026-12-06T00:00:00Z';
     atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'custom-ids','1','custom-v1','u',?)")
       .run(legacy, '⿰木𡗗', at);
-    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰木𡗗', '', '', true)).toEqual({
-      items: [{ id: legacy, label: '⿰木𡗗', chars: ['⿰木𡗗'] }],
+    atlasDb.query("INSERT OR IGNORE INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES(?,?,'custom-ids','1','custom-v1','u',?)")
+      .run(regionalLegacy, '⿰户木', at);
+    expect(await structuresOf(newEnv, ctx, 'https://new.test', '⿰木𡗗⿰户木', '', '', true)).toEqual({
+      items: [
+        { id: legacy, label: '⿰木𡗗', chars: ['⿰木𡗗'] },
+        { id: regionalLegacy, label: '⿰户木', chars: ['⿰户木'] },
+      ],
     });
   });
 

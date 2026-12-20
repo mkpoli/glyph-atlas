@@ -194,12 +194,21 @@ def test_a_derived_label_keeps_its_own_structure_instead_of_its_layout(dataset):
 def test_a_legacy_custom_structure_keeps_its_id_and_claims(dataset):  # noqa: F811
     client = TestClient(create_app(dataset))
     legacy = structures._identity("⿰木𡗗", scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+    regional = structures._identity("⿰户木", scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
     with sqlite3.connect(dataset / "review.sqlite") as conn:
         conn.execute("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
                      "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')", (legacy, "⿰木𡗗"))
+        conn.execute("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+                     "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')", (regional, "⿰户木"))
     assert client.get("/layers/structures", params={"c": "⿰木𡗗", "derived": 1}).json() == {
         "items": [{"id": legacy, "label": "⿰木𡗗", "chars": ["⿰木𡗗"]}]
     }
     filed = file(client, FORM, label="⿰木𡗗", replace=True)
     assert filed["structures"] == [{"structure": legacy, "label": "⿰木𡗗", "by": ["ann"]}]
     assert file(client, FORM, label="⿰木𡗗", remove=True)["structures"] == []
+    assert client.get("/layers/structures", params={"c": "⿰户木", "derived": 1}).json() == {
+        "items": [{"id": regional, "label": "⿰户木", "chars": ["⿰户木"]}]
+    }
+    regional_filed = file(client, FORM, label="⿰户木", replace=True)
+    assert regional_filed["structures"] == [{"structure": regional, "label": "⿰户木", "by": ["ann"]}]
+    assert file(client, FORM, label="⿰户木", remove=True)["structures"] == []

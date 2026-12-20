@@ -524,15 +524,48 @@ const UNSTRUCTURED = /[〾㇯]/u;
  *  its description. */
 export const CUSTOM_STRUCTURE = { scheme: 'custom-ids', version: '1', policy: 'custom-v1' } as const;
 type StructureSource = NonNullable<Awaited<ReturnType<typeof structureSource>>>;
-/** A `custom-ids` row with this label written before the label's canonical structure took over its
- *  identity: it keeps its id so the claims and folds that name it stay addressable. A canonical row
- *  that already exists is preferred. */
-export async function legacyStructureByLabel(env: Env, label: string, canonicalId: string | null = null) {
-  if (canonicalId && await env.ATLAS.prepare('SELECT 1 FROM structures WHERE id=?').bind(canonicalId).first()) return null;
-  const labels = [...new Set([label, normaliseParts(label)])];
-  const row = await env.ATLAS.prepare(`SELECT id,label FROM structures WHERE scheme=? AND label IN (${labels.map(() => '?').join(',')}) ORDER BY created_at LIMIT 1`)
-    .bind(CUSTOM_STRUCTURE.scheme, ...labels).first<{ id: string; label: string }>();
-  return row ?? null;
+/** The deterministic `custom-ids` ids a label (and any equivalent spellings) could have been
+ *  written under before the canonical structure took over its identity. */
+async function legacyCandidateIds(labels: Iterable<string>): Promise<string[]> {
+  const unique = [...new Set([...labels].flatMap(label => label ? [label, normaliseParts(label)] : []))];
+  return await Promise.all(unique.map(label => structureId(label, CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy)));
+}
+/** A `custom-ids` row written for `label` (or any of `extra` spellings) before the label's canonical
+ *  structure took over its identity: it keeps its id so the claims and folds that name it stay
+ *  addressable. A canonical row that already exists is preferred. Looked up by primary key. */
+export async function legacyStructureByLabel(env: Env, label: string, canonicalId: string | null = null, extra: string[] = []) {
+  const legacyIds = (await legacyCandidateIds([label, ...extra])).filter(id => id !== canonicalId);
+  const queryIds = canonicalId ? [canonicalId, ...legacyIds] : legacyIds;
+  if (!queryIds.length) return null;
+  const rows = new Map((await env.ATLAS.prepare(structureLabelsQuery()).bind(JSON.stringify(queryIds))
+    .all<{ id: string; label: string }>()).results.map(row => [row.id, row]));
+  if (canonicalId && rows.has(canonicalId)) return null;
+  for (const id of legacyIds) {
+    const row = rows.get(id);
+    if (row) return row;
+  }
+  return null;
+}
+/** Batched `legacyStructureByLabel` for `/layers/structures?derived=1`: resolves every entry in one
+ *  primary-key query instead of scanning `structures` per item. */
+export async function legacyStructuresFor(env: Env, entries: { name: string; id: string; label: string }[]): Promise<Map<string, { id: string; label: string }>> {
+  const candidates = await Promise.all(entries.map(async entry => ({
+    entry,
+    legacyIds: (await legacyCandidateIds([entry.label, entry.name])).filter(id => id !== entry.id),
+  })));
+  const queryIds = [...new Set(candidates.flatMap(({ entry, legacyIds }) => [entry.id, ...legacyIds]))];
+  if (!queryIds.length) return new Map();
+  const rows = new Map((await env.ATLAS.prepare(structureLabelsQuery()).bind(JSON.stringify(queryIds))
+    .all<{ id: string; label: string }>()).results.map(row => [row.id, row]));
+  const found = new Map<string, { id: string; label: string }>();
+  for (const { entry, legacyIds } of candidates) {
+    if (rows.has(entry.id)) continue;
+    for (const id of legacyIds) {
+      const row = rows.get(id);
+      if (row) { found.set(entry.name, row); break; }
+    }
+  }
+  return found;
 }
 /** Validates and normalizes a reader-written 構形 label: variation selectors are dropped, custom
  *  parts, compatibility ideographs and curated lossless component folds are normalized, and
@@ -567,7 +600,7 @@ async function namedStructure(env: Env, input: Json, tools: ClaimTools, ctx: Exe
     if (read) {
       const structure = await structureOfDescription(label, read);
       if (structure) {
-        const legacy = await legacyStructureByLabel(env, structure.label, structure.id);
+        const legacy = await legacyStructureByLabel(env, structure.label, structure.id, [label]);
         return legacy ? { structure: legacy, source: CUSTOM_STRUCTURE } : { structure, source: read };
       }
     }
