@@ -315,7 +315,7 @@ class PageInk:
         w, h = nb[2] - nb[0], nb[3] - nb[1]
         if not (0.35 * w_r <= w <= 1.42 * w_r and 0.30 * h_r <= h <= 1.48 * h_r):
             return None
-        if any(overlap_min(nb, fb) > 0.03 for fb in local_forb):
+        if any(overlap_min(nb, fb) > 0.03 for fb in forbidden_boxes):
             return None
         return nb
 
@@ -605,17 +605,16 @@ def propose_page_repairs(
     if not cuts:
         return []
     med_wh: dict[str, tuple[float, float]] = {}
-    for role in ("headword", "gloss"):
+    for role in sorted({c.role for c in cuts}):
         role_boxes = [c.box for c in cuts if c.role == role]
         if role_boxes:
             med_wh[role] = (
                 float(np.median([b[2] - b[0] for b in role_boxes])),
                 float(np.median([b[3] - b[1] for b in role_boxes])),
             )
-    if "gloss" not in med_wh:
-        med_wh["gloss"] = med_wh.get("headword", (40.0, 40.0))
-    if "headword" not in med_wh:
-        med_wh["headword"] = med_wh["gloss"]
+    fallback_wh = med_wh.get("gloss") or med_wh.get("headword") or next(iter(med_wh.values()), (40.0, 40.0))
+    med_wh.setdefault("gloss", fallback_wh)
+    med_wh.setdefault("headword", fallback_wh)
 
     pink = PageInk(gray, med_wh)
     above, below, h_right = build_neighbors(cuts, med_wh)
@@ -796,6 +795,8 @@ def propose_page_repairs(
         part = pink.dp_vertical_partition((x0_s, y0_s, x1_s, y1_s), k_chars, forb, (w_r, h_r))
         if not part:
             continue
+        if not all(pink.conserves_unowned_ccs(cuts[k].box, part, forb) for k in span_idxs):
+            continue
         new_ms = tuple(pink.multi_metrics(b) for b in part)
         old_ms = [old_metrics[k] for k in span_idxs]
         if all(geometry_passes(nm_b, old_ms) for nm_b in new_ms):
@@ -894,7 +895,7 @@ def propose_page_repairs(
                 and sc_b >= min_child_score
                 and sc_a >= old_a - 0.02
                 and sc_b >= old_b - 0.02
-                and (sc_a + sc_b) >= (old_a + old_b) + 0.40
+                and (sc_a + sc_b) >= (old_a + old_b) + max(0.40, min_gain)
             ):
                 passing.append(RepairProposal(
                     op=op,
@@ -916,7 +917,7 @@ def propose_page_repairs(
             t1, t2 = pr["targets"]
             sc_a, pay_a = score_box(cboxes[0], t1)
             sc_b, pay_b = score_box(cboxes[1], t2)
-            if sc_a >= min_child_score and sc_b >= min_child_score and (sc_a + sc_b) >= cuts[i].score + 0.90:
+            if sc_a >= min_child_score and sc_b >= min_child_score and (sc_a + sc_b) >= cuts[i].score + max(0.90, min_gain):
                 passing.append(RepairProposal(
                     op=op,
                     role=cuts[i].role,
@@ -938,7 +939,7 @@ def propose_page_repairs(
             c_scores = [s for s, _ in scored]
             old_sum = sum(cuts[k].score for k in pidxs)
             gain = sum(c_scores) - old_sum
-            if min(c_scores) >= min_child_score and gain >= 0.45 * len(targets):
+            if min(c_scores) >= min_child_score and gain >= max(0.45 * len(targets), min_gain):
                 passing.append(RepairProposal(
                     op=op,
                     role=cuts[pidxs[0]].role,

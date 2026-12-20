@@ -229,3 +229,31 @@ def test_resolve_proposals_enforces_disjoint_parents_and_non_overlap() -> None:
     resolved = resolve_proposals([p2, p3, p1])
     # merge_v outranks refit; p2 shares parent 'a'; p3 overlaps p1's child box
     assert resolved == [p1]
+
+
+def test_custom_role_and_min_gain_respected() -> None:
+    img = _blank_page()
+    _draw_glyph_block(img, 42, 40, 24, 28)
+    _draw_glyph_block(img, 42, 78, 24, 28)
+    _draw_glyph_block(img, 90, 40, 24, 28)
+    _draw_glyph_block(img, 90, 78, 24, 28)
+
+    cuts = [
+        CutRecord("m", "glyph", (39, 37, 69, 109), text="切", ok=False, score=0.05, entry="e1", at=1),
+        CutRecord("r1", "glyph", (87, 37, 117, 71), text="甲", ok=True, score=0.95),
+        CutRecord("r2", "glyph", (87, 75, 117, 109), text="乙", ok=True, score=0.95),
+    ]
+
+    def scorer(box, target):
+        if target == "切" and box[1] <= 40 and 68 <= box[3] <= 76:
+            return 0.88, None
+        if target == "二" and 70 <= box[1] <= 78 and box[3] >= 106:
+            return 0.92, None
+        return 0.05, None
+
+    # Custom role 'glyph' does not raise KeyError, and min_gain=10 rejects gain=1.75
+    props = propose_page_repairs(img, cuts, scorer, ref_sequences={"e1": ["頭", "切", "二"]}, min_gain=10.0)
+    assert props == []
+    props_ok = propose_page_repairs(img, cuts, scorer, ref_sequences={"e1": ["頭", "切", "二"]}, min_gain=0.35)
+    assert any(p.op == "split_v" for p in props_ok)
+
