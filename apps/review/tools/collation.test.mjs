@@ -50,6 +50,8 @@ describe('collation filters', () => {
     expect(inFilter('mark', item('mark'), { label: 'none' })).toBe(false)
     expect(inFilter('shift', item('diff-char', { shift: 0 }), null)).toBe(true)
     expect(inFilter('ucv', item('diff-char', { ucv: ['249'] }), null)).toBe(true)
+    expect(inFilter('ucv', item('diff-char'), { label: 'ucv' })).toBe(true)
+    expect(inFilter('ucv', item('diff-char'), null)).toBe(false)
     expect(inFilter('style', item('mark'), { style: true })).toBe(true)
     expect(inFilter('done', item('mark'), { label: 'none' })).toBe(true)
   })
