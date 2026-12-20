@@ -26,6 +26,9 @@ logs/
 # Per-page Open Graph social preview cards and source specimen crops.
 !apps/review/static/og/**/*.jpg
 !apps/review/tools/og-crops/*.png
+# Blog post illustrations and Open Graph covers.
+!apps/review/static/blog/**/*.webp
+!apps/review/static/blog/**/*.jpg
 # Bundled 大肥魚 chat stickers.
 !apps/fish-bot/stickers/*.png
 *.tif

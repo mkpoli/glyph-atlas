@@ -15,8 +15,9 @@ import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
+import unicodedata
 
-from .. import refs, representation
+from .. import custom_parts, refs, representation
 from ..structures import Structure
 from . import ledger
 from .ledger import Claim, LedgerError
@@ -40,6 +41,52 @@ def ensure_structure(conn: sqlite3.Connection, structure: Structure, *, actor: s
         (structure.id, structure.label, structure.scheme, structure.version, structure.policy, actor, at),
     )
     return structure.id
+
+
+def legacy_structure(conn: sqlite3.Connection, label: str, canonical_id: str | None = None,
+                     extra: Iterable[str] = ()) -> Structure | None:
+    """The `custom-ids` row a reader-written label made before the canonical structure took over its
+    identity, when no row of the canonical id stands yet. Looked up by primary key."""
+    from .. import structures
+
+    labels = list(dict.fromkeys(
+        candidate
+        for text in (label, *extra) if text
+        for candidate in (text, custom_parts.normalise_tokens(text))
+    ))
+    legacy_ids = [
+        ident for ident in (
+            structures._identity(text, scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+            for text in labels
+        ) if ident != canonical_id
+    ]
+    query_ids = [canonical_id, *legacy_ids] if canonical_id else legacy_ids
+    if not query_ids:
+        return None
+    placeholders = ",".join("?" for _ in query_ids)
+    rows = {
+        row["id"]: row["label"]
+        for row in conn.execute(f"SELECT id,label FROM structures WHERE id IN ({placeholders})", query_ids).fetchall()
+    }
+    if canonical_id and canonical_id in rows:
+        return None
+    for ident in legacy_ids:
+        if ident in rows:
+            stored = rows[ident]
+            return Structure(id=ident, label=stored, tree=stored, scheme=structures.CUSTOM_SCHEME,
+                             version=structures.CUSTOM_VERSION, policy=structures.CUSTOM_POLICY)
+    return None
+
+
+def _canonical_form(named: representation.Representation) -> representation.Representation:
+    """Canonicalize an IDS form that unambiguously spells an encoded character using only primary
+    component descriptions (preserving distinct regional shapes and IVS forms)."""
+    from .. import structures
+
+    if named.scheme != "ids":
+        return named
+    encoded = structures.encoded_for_ids(named.value)
+    return representation.Representation("unicode", encoded) if encoded else named
 
 
 def ensure_form(conn: sqlite3.Connection, named: representation.Representation, *, key: str, actor: str, at: str,
@@ -84,7 +131,7 @@ def set_form(conn: sqlite3.Connection, *, key: str, actor: str, request: Mapping
                    prefix=prefix, at=at, mint=mint)
     else:
         try:
-            named = representation.typed(form)
+            named = _canonical_form(representation.typed(form))
         except ValueError as error:
             raise LedgerError(422, str(error)) from error
         chosen = ensure_form(conn, named, key=key, actor=actor, at=at, prefix=prefix, mint=mint)
@@ -210,6 +257,34 @@ def written_for(conn: sqlite3.Connection, form: str) -> list[dict]:
     return found
 
 
+def finer_form_crops(conn: sqlite3.Connection, boxes: Mapping[str, str | None],
+                     char_of: Mapping[str, str] | None = None) -> set[str]:
+    """The crop ids in `boxes` that currently carry a distinct finer `ids`/`ivs` form (excluding
+    IDS descriptions that unambiguously spell the crop's own encoded character)."""
+    from .. import structures
+
+    if not boxes:
+        return set()
+    rows = conn.execute(
+        "SELECT c.subject,c.crop_version,r.scheme,r.value FROM current_claims c "
+        "JOIN forms f ON f.id=c.object JOIN representations r ON r.id=f.anchor "
+        "WHERE c.subject IN (SELECT value FROM json_each(?)) AND c.predicate='has_form' AND c.scope='' AND c.slot='' "
+        "AND r.scheme IN ('ids','ivs') AND c.status IN ('asserted','accepted','adjudicated')",
+        (json.dumps(list(boxes)),)).fetchall()
+    out: set[str] = set()
+    for row in rows:
+        subject = row["subject"]
+        box = boxes.get(subject)
+        if box is None or not (row["crop_version"] or "").endswith("@" + box):
+            continue
+        if row["scheme"] == "ids":
+            encoded = structures.encoded_for_ids(row["value"])
+            if encoded and (char_of is None or char_of.get(subject) == encoded):
+                continue
+        out.add(subject)
+    return out
+
+
 def carried_forms(conn: sqlite3.Connection, boxes: Mapping[str, str | None]) -> list[dict]:
     """The described forms and registered figures these crops are claimed to have, the most used first.
 
@@ -217,6 +292,8 @@ def carried_forms(conn: sqlite3.Connection, boxes: Mapping[str, str | None]) -> 
     has no character of its own, so no card row holds it; it is one of the 字体 of the grapheme whose
     crops carry it. `boxes` gives each crop's box as its evidence version writes it (`evidence.box_text`):
     a claim made on another box does not hold."""
+    from .. import structures
+
     rows = conn.execute(
         "SELECT c.subject,c.crop_version,c.object AS form,r.scheme,r.value FROM current_claims c "
         "JOIN forms f ON f.id=c.object JOIN representations r ON r.id=f.anchor "
@@ -224,7 +301,8 @@ def carried_forms(conn: sqlite3.Connection, boxes: Mapping[str, str | None]) -> 
         "AND r.scheme IN ('ids','ivs') AND c.status IN ('asserted','accepted','adjudicated')",
         (json.dumps(list(boxes)),)).fetchall()
     held = [row for row in rows if (box := boxes[row["subject"]]) is not None
-            and (row["crop_version"] or "").endswith("@" + box)]
+            and (row["crop_version"] or "").endswith("@" + box)
+            and not (row["scheme"] == "ids" and structures.encoded_for_ids(row["value"]))]
     counts = Counter(row["form"] for row in held)
     found = {row["form"]: {"char": row["value"], "code_point": None, "form": row["form"], "scheme": row["scheme"],
                            "count": counts[row["form"]], "corpus_count": 0} for row in held}
@@ -300,7 +378,7 @@ def claimed_structures(conn: sqlite3.Connection, names: Iterable[str]) -> dict[s
     found: dict[str, list[dict]] = {}
     for name in names:
         try:
-            form = representation.anchored_form(representation.typed(name))
+            form = representation.anchored_form(_canonical_form(representation.typed(name)))
         except ValueError:
             continue
         filed = sorted(structures_of(conn, form), key=lambda value: (-len(value["by"]), value["structure"]))
@@ -326,6 +404,11 @@ def _named_structure(conn: sqlite3.Connection, named: Mapping[str, Any], *, know
             derived = structures.custom(named["label"])
         except ValueError as error:
             raise LedgerError(422, str(error)) from error
+        cleaned = structures.SELECTORS.sub("", unicodedata.normalize("NFC", named["label"].strip()))
+        raw_label = representation.typed(cleaned).value
+        legacy = legacy_structure(conn, derived.label, derived.id if derived.scheme == structures.SCHEME else None, (raw_label,))
+        if legacy is not None:
+            return legacy.id, legacy
         return derived.id, derived
     char = named.get("char")
     if not char or representation.written(char) != [char]:
@@ -354,7 +437,7 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
     here. The structure is named by `char`, or by `structure`, the id of one a claim has named before.
     With `replace` the reader's claims of the form's other structures are taken back in the same save,
     so the form moves. The response lists in `replaced` the structures of the claims taken back. The
-    Worker's `setStructure` does the same, reading a structure where this derives it.
+    Worker's `setStructure` does the same, deriving a written description where its shard has none.
     """
     signature = ledger.canonical(request)
     saved = ledger.previous(conn, key, signature)
@@ -364,7 +447,7 @@ def set_structure(conn: sqlite3.Connection, *, key: str, actor: str, request: Ma
     named = None
     if not form.startswith("fm:"):
         try:
-            named = representation.typed(form)
+            named = _canonical_form(representation.typed(form))
         except ValueError as error:
             raise LedgerError(422, str(error)) from error
         form = representation.anchored_form(named)

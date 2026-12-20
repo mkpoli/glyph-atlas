@@ -1,8 +1,8 @@
 <script>
   import { onMount, untrack } from 'svelte'
-  import { replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import BookFilterBar from '../components/BookFilterBar.svelte'
+  import ViewSwitch from '../components/ViewSwitch.svelte'
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
@@ -29,7 +29,9 @@
     sortPeriodKeys,
   } from '../lib/bookFilters.js'
   import { groupGenreHierarchy, roadmapWorkAnchor } from '../lib/bookHierarchy.js'
-  import { t, locale, localize } from '../lib/i18n.svelte.js'
+  import { t, locale, localize, delocalize } from '../lib/i18n.svelte.js'
+  import { rememberLastBrowse } from '../lib/cropReturn.js'
+  import { rewriteAddress } from '../lib/listAddress.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
   const tagLabel = id => KNOWN_BOOK_TAGS.has(id) ? t(`books.tag.${id}`) : id
   const itemHref = item => item.has_pages === false
@@ -257,7 +259,9 @@
   }
 
   function syncAddress(overrides = {}) {
-    replaceState(address(overrides), page.state)
+    const target = address(overrides)
+    rewriteAddress(target)
+    rememberLastBrowse(target, p => delocalize(p).path)
   }
 
   function setStyles(next) {
@@ -330,7 +334,10 @@
 <section class="explore books">
   <header class="books-head">
     <div class="books-title-row">
-      <h1>{t('books.heading')}</h1>
+      <div class="books-title-lead">
+        <h1>{t('books.heading')}</h1>
+        <ViewSwitch active="books" label={t('nav.books')} items={[{ id: 'books', path: '/books', label: t('nav.books') }, { id: 'roadmap', path: '/roadmap', label: t('roadmap.title') }]} />
+      </div>
       <div class="books-title-links">
         {#if atlasExport}
           {@const tsv = atlasFile('tsv')}
@@ -592,6 +599,7 @@
   .books{padding-bottom:48px}
   .books-head{display:grid;gap:10px;margin-bottom:18px}
   .books-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .books-title-lead{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px}
   .atlas-export-group{display:inline-flex;align-items:center;gap:5px}
   .atlas-export-label{font-size:11px;color:var(--muted)}
   .books-title-links{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
@@ -657,7 +665,7 @@
   .export-error{font-size:10px;color:var(--danger,#b42318)}
   .book-card :global(.source-credit){margin-top:2px}
   .book-group-item{border-bottom:1px solid var(--line)}
-  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+  .genre-group-summary,.corpus-group-summary,.book-group-summary,.version-group-summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer}
   .genre-group-summary::-webkit-details-marker,.corpus-group-summary::-webkit-details-marker,.book-group-summary::-webkit-details-marker,.version-group-summary::-webkit-details-marker{display:none}
   .book-group-summary{padding:12px 10px}
   .book-group-summary:hover,.version-group-summary:hover{background:var(--surface-sunken)}

@@ -6,8 +6,9 @@ one 国書データベース item:
 - `kotenocr3bid/<BID>/json/<NNNNN>.json`: `{imginfo: {img_width, img_height, img_name}, contents: [[x1, y1, x2, y2, text], ...]}`
 - `kotenocr3bid/corresp_<BID>.csv`: maps `<BID>/<NNNNN>.jpg` to the Kokusho IIIF image URI.
 
-One repository becomes one `Document` (`nijl-kokusho:<BID>`), each page JSON becomes one `Page`
-(`nijl-kokusho:<BID>:<stem>`), and each OCR line becomes one `Line` (`nijl-kokusho:<BID>:<stem>:<seq>`).
+One repository becomes one `Document` (`nijl-kokusho:<BID>`), each historical page JSON becomes one
+`Page` (`nijl-kokusho:<BID>:<stem>`) — skipping NIJL's prepended A4 library catalog card when
+identified — and each OCR line becomes one `Line` (`nijl-kokusho:<BID>:<stem>:<seq>`).
 Degenerate boxes (`x2 <= x1` or `y2 <= y1`) keep `box=None` and preserve the raw coordinates in `meta`.
 """
 
@@ -35,6 +36,19 @@ SOURCE_FILE = SOURCES / f"{SOURCE}.yaml"
 PREFIX = "nijl-kokusho"
 METHOD = "ndlkotenocr-v3"
 _BID_REPO = re.compile(r"^(?P<bid>\d+)_text$")
+_CATALOG_CARD_URI = re.compile(r"[-_]00000\.(?:tif|tiff|jp2|jpg|jpeg|png)(?:[/?#]|$)", re.IGNORECASE)
+_A4_ASPECT_MIN = 0.68
+_A4_ASPECT_MAX = 0.74
+
+
+def is_catalog_card(image_url: str, width: int, height: int, *, page_index: int = 0) -> bool:
+    """Return True for NIJL's prepended portrait-A4 frame-00000 library catalog card."""
+    if page_index != 0 or width <= 0 or height <= 0:
+        return False
+    if not _CATALOG_CARD_URI.search(image_url):
+        return False
+    aspect = width / height
+    return _A4_ASPECT_MIN <= aspect <= _A4_ASPECT_MAX
 
 
 def source_file() -> dict[str, Any]:
@@ -207,19 +221,24 @@ def import_book(
     json_dir = repo_dir / "kotenocr3bid" / bid / "json"
     pages: list[Page] = []
     lines: list[Line] = []
-    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0)
+    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0, catalog_cards_skipped=0)
 
     if not json_dir.is_dir():
         return doc, pages, lines, counts
 
-    for seq, json_path in enumerate(sorted(json_dir.glob("*.json"))):
+    for page_index, json_path in enumerate(sorted(json_dir.glob("*.json"))):
         payload = json.loads(json_path.read_text(encoding="utf-8"))
         imginfo = payload.get("imginfo") or {}
         img_name = str(imginfo.get("img_name") or f"{json_path.stem}.jpg")
         width = int(imginfo.get("img_width") or 0)
         height = int(imginfo.get("img_height") or 0)
-        image_url = corresp.get(img_name)
-        if not image_url:
+        corresp_url = corresp.get(img_name)
+        if is_catalog_card(corresp_url or "", width, height, page_index=page_index):
+            counts["catalog_cards_skipped"] += 1
+            continue
+        if corresp_url:
+            image_url = corresp_url
+        else:
             counts["missing_corresp"] += 1
             image_url = f"file:{bid}/{img_name}"
 
@@ -228,7 +247,7 @@ def import_book(
             Page(
                 id=page_id,
                 document_id=doc_id,
-                seq=seq,
+                seq=len(pages),
                 image=image_url,
                 width=width if width > 0 else 1,
                 height=height if height > 0 else 1,
@@ -295,7 +314,7 @@ def import_all(
     documents: list[Document] = []
     pages: list[Page] = []
     lines: list[Line] = []
-    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0)
+    counts: Counter[str] = Counter(degenerate_boxes=0, missing_corresp=0, catalog_cards_skipped=0)
 
     for bid in selected:
         repo_dir = ensure_repo(bid, cache, offline=offline, raw=raw)

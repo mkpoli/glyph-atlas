@@ -2,6 +2,7 @@
   // A gallery's crops by the date of their books: in style order, oldest first or grouped by book, and narrowed to one
   // hundred years or to the books no source gives a year (some name only a period, such as 江戸後期). `counts` is the gallery's decades, [decade, crops]
   // with decade null for the undated, the collection's and the corpus's added together.
+  // Until the decades are read `counts` is null, and the row holds places for their chips; a failed read leaves it empty.
   import { t, formatNumber } from '../lib/i18n.svelte.js'
   import { dateLabel } from '../lib/dating.js'
   let { counts = null, value = '', order = '', sort = '', byStructure = false, jiboOrder = false, onchange = () => {}, onorder = () => {}, onsort = () => {} } = $props()
@@ -47,10 +48,11 @@
       </nav>
     {/if}
   </div>
-  <nav class="periods" aria-label={t('period.label')}>
+  <nav class="periods" aria-label={t('period.label')} aria-busy={!counts}>
     <button class:active={!value} aria-pressed={!value} onclick={() => onchange('')}>
-      <span>{t('period.all')}</span>{#if counts}<small>{formatNumber(total)}</small>{/if}
+      <span>{t('period.all')}</span>{#if counts?.length}<small>{formatNumber(total)}</small>{/if}
     </button>
+    {#if !counts}{#each [88, 96, 92] as width, i (i)}<span class="period-skeleton shimmer" style:inline-size="{width}px" aria-hidden="true"></span>{/each}{/if}
     {#each hundreds as [start, n] (start)}
       <button class:active={value === range(start)} aria-pressed={value === range(start)} onclick={() => onchange(range(start))}>
         <span>{label(start)}</span><small>{formatNumber(n)}</small>
@@ -73,6 +75,7 @@
   .orders button{border:0;border-radius:6px;padding:5px 10px}
   button{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;flex-shrink:0}
   small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .period-skeleton{flex-shrink:0;border-radius:8px}
   .periods .active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
   .orders .active{background:var(--surface-selected);color:var(--ink)}
   @media(max-width:700px){.period-filter{flex-direction:column;align-items:stretch;gap:8px}.orders{align-self:flex-start}}

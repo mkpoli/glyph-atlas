@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { page } from '$app/state'
   import Seo from '$components/Seo.svelte'
-  import { t, formatNumber } from '$lib/i18n.svelte.js'
+  import { t, formatNumber, localize } from '$lib/i18n.svelte.js'
 
   let index = $state(null)
   let loading = $state(true)
@@ -86,6 +86,7 @@
     <p class="datasets-meta">
       <a href="#api">API v1</a>
       · <a href="/atlas/datasets/index.json" target="_blank" rel="noopener">index.json</a>
+      · <a href={localize('/hierarchy')}>{t('hierarchy.title')}</a>
       · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="license noopener">CC BY-SA 4.0</a>
     </p>
   </header>
@@ -140,7 +141,7 @@
         <section class="dataset-card">
           <div class="card-head">
             <div>
-              <h2>{entry.title}</h2>
+              <h2>{entry.title === 'Kanji / Han' ? 'Sinographs' : entry.title}</h2>
               <span class="version-tag">{entry.latest}</span>
             </div>
             <div class="mirror-links">

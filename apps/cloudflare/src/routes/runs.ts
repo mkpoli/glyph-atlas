@@ -14,10 +14,11 @@ import { Problem } from '../busy';
 import { bookDating } from '../dating';
 import { formed, type UnitForm } from '../forms';
 import { honkokuPage } from '../honkoku';
-import { MARKS, WRITTEN, isCropEditable, underHeads, writtenRecord } from '../cropRecords';
+import { MARKS, WRITTEN, isCropEditable, isPublicHttpsService, pagePhotoContextFor, pendingPreviewFromBundle, underHeads, writtenRecord } from '../cropRecords';
+import { corpusPageByKey } from '../corpusPages';
 import { integer, text } from '../input';
 import { keyHeads, keyText } from '../ledger';
-import { odorijiVariants } from '../odoriji';
+import { foldKunoji, odorijiVariants } from '../odoriji';
 import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
 import { Timing } from '../timing';
@@ -98,21 +99,57 @@ export function runCut(service: string | null | undefined, render: string, regio
   const scale = Math.min(1, CUT_WIDTH / region.w, CUT_HEIGHT / region.h);
   return `${service}/${region.x},${region.y},${region.w},${region.h}/${Math.max(1, Math.round(region.w * scale))},/0/default.jpg`;
 }
-export function runPage(crops: Json[]): { image: string; box: Rect; region: Rect; cut: string | null } | null {
+const linkedPage = (c: Json) => c.context_basis === 'page_photo' && /^https:\/\//i.test(String(c.context_image));
+export function runPage(crops: Json[], page?: Json | null): { image: string; box: Rect; region: Rect; cut: string | null } | null {
   const boxes = crops.map(c => c.crop_box as Rect | null);
   if (boxes.some(b => !b)) return null;
   const left = Math.min(...boxes.map(b => b!.x)), top = Math.min(...boxes.map(b => b!.y));
   const right = Math.max(...boxes.map(b => b!.x + b!.w)), bottom = Math.max(...boxes.map(b => b!.y + b!.h));
   const holds = (r: Rect) => r.x <= left && r.y <= top && r.x + r.w >= right && r.y + r.h >= bottom;
-  const render = crops.filter(c => c.context_image && c.context_box && holds(c.context_box))
+  const margin = Math.max(...boxes.flatMap(b => [b!.w, b!.h])) / 5;
+  const regionIn = (box: Rect): Rect => {
+    const x = Math.max(box.x, left - margin), y = Math.max(box.y, top - margin);
+    // Whole pixels, so the region cut, the region drawn and the view onto it are one rectangle.
+    const rx = Math.floor(x), ry = Math.floor(y);
+    return { x: rx, y: ry, w: Math.ceil(Math.min(box.x + box.w, right + margin)) - rx, h: Math.ceil(Math.min(box.y + box.h, bottom + margin)) - ry };
+  };
+  // A holder's linked page image (`link_pages`) is the whole page at full size, megabytes a card: such a
+  // run's crops are laid out apart.
+  const render = crops.filter(c => c.context_image && c.context_box && holds(c.context_box) && !linkedPage(c))
     .sort((a, b) => a.context_box.w * a.context_box.h - b.context_box.w * b.context_box.h)[0];
-  if (!render) return null;
-  const box = render.context_box as Rect, margin = Math.max(...boxes.flatMap(b => [b!.w, b!.h])) / 5;
-  const x = Math.max(box.x, left - margin), y = Math.max(box.y, top - margin);
-  // Whole pixels, so the region cut, the region drawn and the view onto it are one rectangle.
-  const rx = Math.floor(x), ry = Math.floor(y);
-  const region = { x: rx, y: ry, w: Math.ceil(Math.min(box.x + box.w, right + margin)) - rx, h: Math.ceil(Math.min(box.y + box.h, bottom + margin)) - ry };
-  return { image: render.context_image, box, region, cut: runCut(render.source?.image_service, render.context_image, region) };
+  if (render) {
+    const box = render.context_box as Rect, region = regionIn(box);
+    return { image: render.context_image, box, region, cut: runCut(render.source?.image_service, render.context_image, region) };
+  }
+  if (!page || crops.some(c => c.context === false || c.proxyable === false)) return null;
+  const pageW = Number(page.width), pageH = Number(page.height);
+  if (!(pageW > 0) || !(pageH > 0)) return null;
+  // Prefer a small IIIF region cut when the page has a public HTTPS IIIF service and 1:1 source coordinates.
+  const srcService = crops[0]?.source?.image_service;
+  const service = isPublicHttpsService(srcService) ? srcService : isPublicHttpsService(page.service) ? page.service : null;
+  const unitScale = crops.every(c => {
+    const s = c.source_scale ?? [1, 1];
+    return Array.isArray(s) && s[0] === 1 && s[1] === 1;
+  });
+  if (service && unitScale) {
+    const box: Rect = { x: 0, y: 0, w: pageW, h: pageH };
+    if (holds(box)) {
+      const region = regionIn(box);
+      const base = service.replace(/\/+$/, '');
+      const side = Math.min(3000, Math.max(pageW, pageH));
+      const fullImage = `${base}/full/${pageW >= pageH ? `${side},` : `,${side}`}/0/default.jpg`;
+      const cut = runCut(base, `${base}/`, region);
+      if (cut) return { image: fullImage, box, region, cut };
+    }
+  }
+  // Otherwise fall back to the page bundle's hosted `page.photo` clipped to the run's region.
+  const probe = crops[0] ? { ...crops[0], context_image: null, context_box: null } : null;
+  const photoCtx = probe ? pagePhotoContextFor(probe, page) : null;
+  if (photoCtx && holds(photoCtx.context_box)) {
+    const box = photoCtx.context_box, region = regionIn(box);
+    return { image: photoCtx.context_image, box, region, cut: null };
+  }
+  return null;
 }
 
 // One run's occurrences: every place its characters follow each other on a line, as their crops in
@@ -151,7 +188,8 @@ const RUN_COLUMNS = ['first', 'second', 'third'];
 const segments = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 const IDS_OPERATOR = /[⿰-⿿㇯〾]/u;
 /** The characters of a run, one crop each, keeping each IDS description together as one unit. */
-export const runCharacters = (value: string) => IDS_OPERATOR.test(value) ? splitWritten(value) : [...segments.segment(value)].map(s => s.segment);
+/** The characters of a run as typed, each half of a くの字点 as the whole mark (つれ〴〵 is つれ〲). */
+export const runCharacters = (value: string) => foldKunoji(IDS_OPERATOR.test(value) ? splitWritten(value) : [...segments.segment(value)].map(s => s.segment));
 /** How a run of `size` crops is read when its row `a` starts at crop `anchor`: the joins after it, the
  *  crop each member is (`members`), and the first crop of each pair they bind a text to, in the order
  *  they are bound. */
@@ -244,8 +282,8 @@ type Reviewed = { crop: number; marks: number; issue: string | null; x: number |
 
 /** Each crop as a run's page shows it, by id: its listing item, its box on the page, and its record's
  *  place on the page (`runPage`). A crop with no listing item is absent. */
-async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Json; whole: Json }>> {
-  const found = new Map<number, { item: Json; whole: Json }>();
+async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Json; whole: Json; page: Json | null }>> {
+  const found = new Map<number, { item: Json; whole: Json; page: Json | null }>();
   if (!ids.length) return found;
   // The crops' rows, forms and reviews are read by id at once; the rows name the bundles to read.
   const bound = JSON.stringify(ids);
@@ -276,13 +314,29 @@ async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Js
   const reviewOf = (item: Json) => since.get(crop.get(item.id)!);
   const shownRecords = items.map(item => item.origin === 'corpus' ? formed(item, forms.get(crop.get(item.id)!) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, items.map((item, i) => ({ record: shownRecords[i], char: reviewOf(item)?.char ?? null, head: reviewOf(item)?.head ?? null })));
+  const corpusPageKeys = [...new Set(
+    [...given.entries()]
+      .filter(([id, w]) => !bundles.get(pageOf(id))?.page && typeof w.source?.page_id === 'string' && w.source.page_id)
+      .map(([, w]) => w.source.page_id as string),
+  )];
+  const corpusPages = corpusPageKeys.length
+    ? new Map(await Promise.all(corpusPageKeys.map(async key => {
+        try { return [key, (await corpusPageByKey(env, key))?.page ?? null] as const; }
+        catch { return [key, null] as const; }
+      })))
+    : null;
   for (const [i, item] of items.entries()) {
     const id = crop.get(item.id)!, whole = given.get(id)!, review = since.get(id);
     const shown = review?.written && review.char ? writtenRecord(shownRecords[i], review.char, review.head) : filed[i];
-    found.set(id, { whole, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
+    const page = bundles.get(pageOf(id))?.page ?? (typeof whole.source?.page_id === 'string' ? corpusPages?.get(whole.source.page_id) ?? null : null);
+    found.set(id, { whole, page, item: { ...shown, state: shownState(shown.state), revision: shown.revision - (review?.marks ?? 0),
       // A corpus glyph's record names the page of its source; its row names the page the layout files it on.
       page_id: whole.page_id ?? shown.page_id,
-      ...(review && review.x !== null ? { box: { x: review.x, y: review.y, w: review.w, h: review.h }, box_pending: true } : {}),
+      ...(review && review.x !== null ? {
+        box: { x: review.x, y: review.y, w: review.w, h: review.h },
+        box_pending: true,
+        ...pendingPreviewFromBundle(whole, bundles.get(pageOf(id))?.page ?? null, { x: review.x, y: review.y!, w: review.w!, h: review.h! }),
+      } : {}),
       ...(item.state === 'flagged' ? { issue: issueName(review?.issue ?? null) } : {}),
       crop_editable: isCropEditable(whole) } });
   }
@@ -362,7 +416,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     // first of its crops that names one.
     const honkoku = members.map(c => honkokuPage(c!.item, document ?? c!.item.source?.document_id ?? null)).find(Boolean) ?? null;
     return [{ crops: members.map(c => ({ ...c!.item, crop_box: c!.whole.crop_box ?? null, dating: dated ?? {} })),
-      vertical: true, page: runPage(members.map(c => c!.whole)), honkoku_url: honkoku }];
+      vertical: true, page: runPage(members.map(c => c!.whole), members[0]!.page), honkoku_url: honkoku }];
   });
   const chosen = group === null ? hands : hands.slice(group, group + 1);
   const counted = hands.length ? { n: chosen.reduce((sum, h) => sum + h.n, 0) } : undefined;

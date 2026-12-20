@@ -2,6 +2,7 @@
 // each character's descriptions from `/layers/ids` (BabelStone IDS) with the source regions of
 // each, and the way the tree of them is stepped through by keys.
 import { isComponent, isDescription, isPart, isTianComponent, leaves, parse, unalias, units } from './ids.js'
+import { notoDraws } from './formOffers.js'
 
 /** How many characters the box decomposes at once. */
 export const ROOTS = 8
@@ -92,6 +93,39 @@ export function variants(found) {
     const read = parse(text)
     return { text, regions, tree: read.problem ? null : read.tree }
   })
+}
+
+function regionOfLang(lang) {
+  if (!lang) return ''
+  const parts = String(lang).toLowerCase().split('-')
+  const base = parts[0]
+  if (base === 'ja') return 'J'
+  if (base === 'ko') return 'K'
+  if (base === 'vi') return 'V'
+  if (base === 'zh') {
+    if (parts.includes('hk')) return 'H'
+    if (parts.includes('mo')) return 'M'
+    if (parts.includes('tw') || parts.includes('hant')) return 'T'
+    if (parts.includes('hans') || parts.includes('cn') || parts.includes('sg')) return 'G'
+    return 'T'
+  }
+  return ''
+}
+
+/**
+ * The single IDS that best matches how `char` is visually rendered: when `found` carries multiple
+ * regional shapes, prefer the region matching `lang` (or `J` for characters drawn by Noto CJK JP
+ * when no other region is named), falling back to the first listed variant.
+ */
+export function pickOwnIds(found, { char = '', lang = '' } = {}) {
+  const list = variants(found)
+  if (!list.length) return ''
+  const region = regionOfLang(lang) || (notoDraws(char) ? 'J' : '')
+  if (region) {
+    const match = list.find(v => v.regions.includes(region))
+    if (match) return match.text
+  }
+  return list[0].text
 }
 
 /** The encoded components an unreadable sequence names, once each, so they can still be opened. */

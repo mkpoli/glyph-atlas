@@ -8,10 +8,11 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 
 from .. import evidence, recorded_terms, refs
+from ..clusters import is_one_character
 from ..evidence import crop_version
 from ..schema import Review
 from ..unit_scope import character_count
-from .atlas import identity_text, script_of_identity, single_character
+from .atlas import identity_text, script_of_identity
 from .characters import _source_digest, written_identity
 from .receipts import fingerprint
 from .store import RECUT, _change, _review, advanced
@@ -37,6 +38,29 @@ class _PreviewRollback(Exception):
 
 def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+#: Fields of a publication record that say where its bytes are stored or how the crop's surroundings
+#: are drawn. Reorganising storage rewrites them and no reviewer sees a difference.
+_STORAGE = frozenset({"context_image", "context_box", "context_basis"})
+_CUT_STORAGE = frozenset({"image_place", "context_image", "context_box", "context_image_place"})
+
+
+def _publication_key(publication):
+    """A publication record's identity: the same before and after its storage fields are rewritten."""
+    if not isinstance(publication, dict) or not isinstance(publication.get("character"), dict):
+        return _json(publication)
+    character = {key: value for key, value in publication["character"].items() if key not in _STORAGE}
+    for field in ("cuts", "encodings"):
+        if isinstance(character.get(field), list):
+            character[field] = [{key: value for key, value in item.items() if key not in _CUT_STORAGE}
+                                if isinstance(item, dict) else item for item in character[field]]
+    return _json({**publication, "character": character})
+
+
+def _stored_key(text):
+    """The identity of a publication record as an earlier import stored it, whole or already reduced."""
+    return _publication_key(json.loads(text))
 
 
 def _in_place_since(store, conn, target, published):
@@ -147,7 +171,7 @@ def _step(record, before):
     if verdict == "wrong" and not issue:
         raise Rejected("missing issue")
     written = identity_text(answer["character"]) if answer.get("character") else None
-    if written and (not single_character(written) or verdict != "wrong"):
+    if written and (not is_one_character(written) or verdict != "wrong"):
         raise Rejected("written identity does not match the decision")
     after = {**before, "revision": revision + 1}
     if written:
@@ -246,10 +270,10 @@ def ingest_cloudflare(store, payload: dict, *, apply=False) -> tuple[dict, dict]
                     publication = record.get("publication_snapshot")
                     if not isinstance(publication, dict) or not isinstance(publication.get("character"), dict):
                         raise Rejected("immutable publication snapshot is missing")
-                    publication_key = _json(publication)
+                    publication_key = _publication_key(publication)
                     prior = conn.execute("SELECT * FROM cloudflare_imports WHERE remote_id=?", (remote["id"],)).fetchone()
                     if prior:
-                        if prior["fingerprint"] != source_fingerprint or prior["publication"] != publication_key:
+                        if prior["fingerprint"] != source_fingerprint or _stored_key(prior["publication"]) != publication_key:
                             raise Rejected("remote event ID was reused with different content")
                         bound = json.loads(prior["local_record"])
                         output.append(bound)
@@ -267,7 +291,7 @@ def ingest_cloudflare(store, payload: dict, *, apply=False) -> tuple[dict, dict]
                     # revision and show its pixels, box and label. That holds for a recut the store asked for,
                     # and for the page bundle record glyph-atlas-v3 serves as the baseline of a crop whose
                     # earlier reviews were imported from the old site's export.
-                    if previous and previous["publication"] == publication_key:
+                    if previous and _stored_key(previous["publication"]) == publication_key:
                         before = json.loads(previous["remote_state"])
                         if not conn.execute("SELECT 1 FROM events WHERE id=?", (previous["remote_id"],)).fetchone():
                             raise Rejected("the imported journal was reset")
@@ -297,7 +321,7 @@ def ingest_cloudflare(store, payload: dict, *, apply=False) -> tuple[dict, dict]
                     # again, starts another, whose revisions may repeat the earlier one's.
                     chain = sorted((r for r in records if type(r.get("expected_revision")) is int
                                     and r["expected_revision"] >= before["revision"]
-                                    and _json(r.get("publication_snapshot")) == publication_key), key=lambda r: r["expected_revision"])
+                                    and _publication_key(r.get("publication_snapshot")) == publication_key), key=lambda r: r["expected_revision"])
                     if not chain or chain[-1]["event"]["id"] != remote["id"]:
                         raise Rejected("current review has no complete remote lineage")
                     for link in chain:

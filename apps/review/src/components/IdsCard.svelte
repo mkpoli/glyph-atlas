@@ -1,3 +1,8 @@
+<script module>
+  const ownCache = new Map()
+  const cropsCache = new Map()
+</script>
+
 <script>
   // What an IDS chip opens (`lib/idsCard.js`): its description as text, coloured by layer with a line
   // under what each operator takes, a button that copies it, and the same layers as boxes laid out as
@@ -9,37 +14,60 @@
   import Glyph from './Glyph.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import ScriptText from './ScriptText.svelte'
+  import ZiLink from './ZiLink.svelte'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import { OP_NAMES, isNode, write } from '../lib/ids.js'
-  import { decomposable, lookupChar, unencoded, variants } from '../lib/decompose.js'
-  import { cachedFigureSansDrawing, figureInfo, resolveFigureSansDrawing } from '../lib/figures.js'
+  import { decomposable, lookupChar, pickOwnIds, unencoded } from '../lib/decompose.js'
+  import { cachedFigureSansDrawing, figureInfo, isVariantSequence, resolveFigureSansDrawing } from '../lib/figures.js'
   import { formCrops } from '../lib/forms.js'
+  import { getFontSource, onFontSourceChange } from '../lib/fontSource.js'
+  import { drawnHeads } from '../lib/grassHeads.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { ids as readIds } from '../lib/layers.js'
-  import { isFigure } from '../lib/mjFigures.js'
+  import { isSeal } from '../lib/cardTiers.js'
   import { boxLayout, boxSize, height, readSequence, tint } from '../lib/idsView.js'
   import { placeBeside } from '../lib/popoverPlace.js'
   import { t } from '../lib/i18n.svelte.js'
-  const fallbackCache = new Map()
-  const cropsCache = new Map()
   const FIGURE_CROPS_LIMIT = 6
   let { text = '', char = '', script = '', lang = '', meta = '', side = false, oncompose = null, trigger, stay, leave, hide } = $props()
-  let fallbackText = $state('')
+  let ownIds = $state('')
+  let ownLoading = $state(false)
   let figInfo = $state(null)
+  let figLoading = $state(false)
   let figSansDrawing = $state(null)
   let gwFailed = $state(false)
   let cropsState = $state({ key: '', loading: false, items: [] })
-  const figure = $derived(isFigure(char))
+  const figure = $derived(isVariantSequence(char))
+  const canReadOwn = $derived(Boolean(!figure && char && !isSeal(char) && decomposable(char)))
   const shownMeta = $derived(meta || figInfo?.mj || '')
-  const rawText = $derived(text || (figure ? figInfo?.ids || '' : '') || fallbackText)
-  const shown = $derived(rawText ? (/[{&#]/.test(rawText) ? normaliseParts(rawText) : rawText) : '')
+  const rawText = $derived(
+    figure
+      ? (figInfo?.ids || text || ownIds)
+      : (canReadOwn ? (ownIds || (ownLoading ? '' : text)) : text)
+  )
+  // A character's own sequence is written with the grass heads its glyph draws in the site's face
+  // (`grassHeads.js`); a reader's own fonts are not described.
+  let fontSource = $state(getFontSource())
+  let typeface = $state(typeof document === 'undefined' || document.documentElement.dataset.typeface !== 'serif' ? 'sans' : 'serif')
+  $effect(() => onFontSourceChange(next => { fontSource = next }))
+  $effect(() => {
+    const root = document.documentElement
+    const read = () => { typeface = root.dataset.typeface === 'serif' ? 'serif' : 'sans' }
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-typeface'] })
+    return () => observer.disconnect()
+  })
+  const face = $derived(fontSource === 'web' ? typeface : '')
+  const written = $derived(char && !figure && rawText ? drawnHeads(char, rawText, face) : rawText)
+  const shown = $derived(written ? (/[{&#]/.test(written) ? normaliseParts(written) : written) : '')
   const tree = $derived(shown ? readSequence(shown) : null)
   const size = $derived(tree ? boxSize(tree) : null)
   // A part's side in pixels: smaller the more parts stand beside or over each other.
   const unit = $derived(size ? Math.max(24, Math.min(46, 300 / size.width, 240 / size.height)) : 32)
   const codePoint = $derived(char ? [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') : '')
-  const hasSansRef = $derived(Boolean(figInfo?.sansFont || figSansDrawing))
-  const hasSerifRef = $derived(Boolean(figInfo?.serif))
+  const hasSansRef = $derived(Boolean(figInfo?.sansFont || figSansDrawing || figInfo?.compatibility))
+  const hasSerifRef = $derived(Boolean(figInfo?.serif || figInfo?.compatibility))
   const key = path => path.join('.')
   let root, hovered = $state(null)
   const within = path => hovered !== null && (hovered === '' || key(path) === hovered || key(path).startsWith(hovered + '.'))
@@ -75,25 +103,26 @@
   const replace = () => queueMicrotask(() => { if (root?.matches(':popover-open')) place() })
   $effect(() => {
     if (!figure) {
-      figInfo = null; figSansDrawing = null; gwFailed = false
+      figInfo = null; figLoading = false; figSansDrawing = null; gwFailed = false
       cropsState = { key: '', loading: false, items: [] }
       return
     }
     const target = char
-    figInfo = null; figSansDrawing = null; gwFailed = false
+    figInfo = null; figLoading = true; figSansDrawing = null; gwFailed = false
     let cancelled = false
     figureInfo(target).then(found => {
       if (cancelled) return
       figInfo = found
+      figLoading = false
       replace()
-      if (!found.sansFont && found.ids) {
+      if (!found.sansFont && !found.sansHidden && found.ids) {
         const cached = cachedFigureSansDrawing(found.ids)
         if (cached) { figSansDrawing = cached; replace(); return }
         resolveFigureSansDrawing(found.ids).then(url => {
           if (!cancelled && url) { figSansDrawing = url; replace() }
         }, () => {})
       }
-    }, () => {})
+    }, () => { if (!cancelled) figLoading = false })
     if (cropsCache.has(target)) {
       cropsState = { key: target, loading: false, items: cropsCache.get(target) }
       replace()
@@ -110,18 +139,27 @@
     return () => { cancelled = true }
   })
   $effect(() => {
-    if (text || (figure && figInfo?.ids) || !char || !decomposable(char)) { fallbackText = ''; return }
+    const needFallback = figure && !figLoading && !figInfo?.ids && !text && char && decomposable(char)
+    if (!canReadOwn && !needFallback) { ownIds = ''; ownLoading = false; return }
     const key = lookupChar(char)
-    if (fallbackCache.has(key)) { fallbackText = fallbackCache.get(key); return }
+    if (ownCache.has(key)) {
+      ownIds = pickOwnIds(ownCache.get(key), { char: key, lang })
+      ownLoading = false
+      return
+    }
+    ownIds = ''
+    ownLoading = true
     let cancelled = false
     readIds(key).then(found => {
-      const first = variants(found)[0]?.text ?? ''
-      fallbackCache.set(key, first)
+      ownCache.set(key, found)
       if (!cancelled) {
-        fallbackText = first
+        ownIds = pickOwnIds(found, { char: key, lang })
+        ownLoading = false
         queueMicrotask(() => { if (!cancelled && root?.matches(':popover-open')) place() })
       }
-    }).catch(() => {})
+    }).catch(() => {
+      if (!cancelled) { ownIds = ''; ownLoading = false }
+    })
     return () => { cancelled = true }
   })
   onMount(() => {
@@ -169,13 +207,14 @@
     <div class="char-line">
       <span class="encoded-char" lang={lang || 'ja'}><ScriptText text={char} {script} {lang} titled={false} /></span>
       {#if codePoint}<span class="char-meta">{codePoint}{#if shownMeta} · {shownMeta}{/if}</span>{/if}
+      <ZiLink character={char} compact />
       <CopyValue value={char} />
     </div>
   {/if}
   {#if figure && figInfo}
     <div class="figure-refs" role="group" aria-label={t('form.figure.references')}>
       {#if hasSansRef}
-        <div class="figure-ref" title={figInfo.sansFont ? 'Atlas Sans' : 'han-compose'}>
+        <div class="figure-ref" title={figInfo.sansSource || 'han-compose'}>
           <span class="figure-ref-glyph" lang={lang || 'ja'}><FigureText text={char} forceFace="sans" /></span>
           <span class="figure-ref-label">{t('menu.typeface.sans')}</span>
         </div>
@@ -223,13 +262,13 @@
   {#if tree}
     <div class="line">
       <span class="sequence" role="img" aria-label={shown} lang={lang || 'ja'} style:--lanes={height(tree)}>{@render run(tree, [])}</span>
-      <CopyValue value={shown} />
+      <span class="line-actions"><ZiLink character={shown} compact /><CopyValue value={shown} /></span>
     </div>
     <div class="boxes" aria-hidden="true" lang={lang || 'ja'} style:--unit="{unit}px">{@render box(tree, [])}</div>
   {/if}
   {#if oncompose}
     <div class="card-actions">
-      <button type="button" class="compose-from" onclick={() => { hide(); oncompose(tree ? shown : char) }}>{t('form.ids.createFrom')}</button>
+      <button type="button" class="compose-from" onclick={() => { const start = tree ? shown : char, compose = oncompose; hide(); compose(start) }}>{t('form.ids.createFrom')}</button>
     </div>
   {/if}
 </div>
@@ -267,7 +306,8 @@
   .figure-crop-skeleton{width:40px;height:40px;border-radius:6px;background:var(--surface-subtle);border:1px solid var(--line)}
   .figure-crops-empty{font-size:11px;line-height:1.3;color:var(--muted)}
   .line{display:flex;align-items:flex-start;gap:8px}
-  .line :global(.copy-value){opacity:1;margin:1px -4px 0 auto}
+  .line-actions{display:inline-flex;align-items:center;gap:6px;margin:1px -4px 0 auto;flex-shrink:0}
+  .line :global(.copy-value){opacity:1}
   .card-actions{display:flex;padding-top:8px;border-top:1px solid var(--line)}
   .compose-from{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 10px;
     border:1px solid var(--line-strong);border-radius:6px;background:var(--surface-subtle);color:var(--ink);

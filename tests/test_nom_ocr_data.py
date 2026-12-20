@@ -67,6 +67,7 @@ def test_char_classification_helpers() -> None:
     assert is_standard_cjk("大")
     assert is_standard_cjk("𢚸")
     assert is_standard_cjk("\U0003281e")
+    assert is_standard_cjk("\U0002edf6")  # Ext I
     assert not is_standard_cjk("；")
     assert not is_standard_cjk("\U000f0b3e")
     assert not is_standard_cjk("馱𠊛")

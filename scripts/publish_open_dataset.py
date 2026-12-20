@@ -48,6 +48,7 @@ def merge_index(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> di
     entry: dict[str, Any] = {
         "script": script,
         "title": manifest.get("title", script.capitalize()),
+        "schema_version": manifest.get("schema_version", 1),
         "latest": latest,
         "versions": versions,
         "huggingface_repo": manifest.get("huggingface_repo"),

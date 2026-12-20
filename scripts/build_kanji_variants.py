@@ -88,7 +88,7 @@ SHRINK_MAP_URL = "https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.
 HNG_REVISION = "e2174a30844b8100c34af1c0dbe1e301f186883e"
 HNG_URL = "https://raw.githubusercontent.com/chise/hng-basic-data/{revision}/{name}"
 HNG_INDEX = "all_table_v.5.0_2019-01-15.csv"
-HAN_VARIANTS_REVISION = "fc12b795e85cd0a0290ab0f3be3f48dc88651354"
+HAN_VARIANTS_REVISION = "a39f8cfda7a44a7bbb3688cbf866831a7da06a6b"
 HAN_VARIANTS_TARBALL_URL = f"https://github.com/mkpoli/han-variants/archive/{HAN_VARIANTS_REVISION}.tar.gz"
 CJKVI_REVISION = "e4f1da248c9737a243f9930b5dc497cef5d5ae16"
 CJKVI_URL = "https://raw.githubusercontent.com/cjkvi/cjkvi-variants/{revision}/{name}"
@@ -205,6 +205,12 @@ HAN_VARIANTS_SOURCES = (
     "rcc",
     "doon",
     "mj-kanji",
+    "chd",
+    "xinhua12",
+    "mcpdict",
+    "hdic",
+    "kip-sutian",
+    "classical-dicts",
 )
 SOURCE_IDS = [
     "unihan",
@@ -554,6 +560,22 @@ def _source_detail(source: str, note: str) -> str:
         return " | ".join(p for p in parts if re.fullmatch(r"CB\d+", p))
     if source == "rcc":
         return " | ".join(p for p in parts if re.fullmatch(r"R\+[0-9A-Fa-f]+", p))
+    if source == "hdic":
+        return " | ".join(p for p in parts if p.startswith(("宋本玉篇:", "新撰字鏡:", "新修玉篇:", "類聚名義抄:")))
+    if source == "classical-dicts":
+        return " | ".join(
+            p for p in parts
+            if p.startswith(("康熙字典:", "洪武正韻:", "五音集韻:", "集韻:", "廣韻:", "說文解字:", "類篇:", "王仁昫切韻:"))
+        )
+    if source == "chd":
+        return " | ".join(
+            p for p in parts
+            if not p.startswith((
+                "moe:", "table4_", "宋本玉篇:", "新撰字鏡:", "新修玉篇:", "類聚名義抄:", "台語異用字",
+                "康熙字典:", "洪武正韻:", "五音集韻:", "集韻:", "廣韻:", "說文解字:", "類篇:", "王仁昫切韻:",
+            ))
+            and not re.fullmatch(r"[ABC]\d{5}-\d{3}|CB\d+|R\+[0-9A-Fa-f]+", p)
+        )
     return ""
 
 
@@ -577,7 +599,7 @@ def han_variants_edges(blocks_dir: Path) -> list[Edge]:
                 if src not in wanted:
                     continue
                 detail = _source_detail(src, note)
-                if src == "doon":
+                if src in ("doon", "kip-sutian"):
                     if ">:substitute" in rel_set and "<:substitute" not in rel_set:
                         if item := edge(a, b, "substitute", src, detail):
                             rows.append(item)
@@ -588,11 +610,21 @@ def han_variants_edges(blocks_dir: Path) -> list[Edge]:
                     elif "<:shinjitai" not in rel_set and ">:shinjitai" not in rel_set and a < b:
                         if item := edge(a, b, "variant", src, detail):
                             rows.append(item)
-                elif src in ("tongyong-guifan", "rcc"):
+                elif src in ("tongyong-guifan", "rcc", "xinhua12"):
                     if ">:simplified" in rel_set and "<:simplified" not in rel_set:
                         if item := edge(a, b, "simplified", src, detail):
                             rows.append(item)
-                    elif "<:simplified" not in rel_set and ">:simplified" not in rel_set and a < b:
+                    elif src != "xinhua12" and "<:simplified" not in rel_set and ">:simplified" not in rel_set and a < b:
+                        if item := edge(a, b, "variant", src, detail):
+                            rows.append(item)
+                elif src == "chd":
+                    if ">:simplified" in rel_set and "<:simplified" not in rel_set:
+                        if item := edge(a, b, "simplified", src, detail):
+                            rows.append(item)
+                    elif ">:shinjitai" in rel_set and "<:shinjitai" not in rel_set:
+                        if item := edge(a, b, "shinjitai", src, detail):
+                            rows.append(item)
+                    elif "<:simplified" not in rel_set and ">:simplified" not in rel_set and "<:shinjitai" not in rel_set and ">:shinjitai" not in rel_set and a < b:
                         if item := edge(a, b, "variant", src, detail):
                             rows.append(item)
                 elif a < b:

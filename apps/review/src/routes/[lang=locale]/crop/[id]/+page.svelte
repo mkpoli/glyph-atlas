@@ -27,5 +27,5 @@
 
 <!-- The crop itself is drawn by the layout's inspector, over the collection. -->
 {#if ExploreView}
-  <ExploreView inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />
+  <ExploreView addressed={Boolean(page.state.closed)} inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />
 {/if}

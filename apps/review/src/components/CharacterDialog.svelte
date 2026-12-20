@@ -13,6 +13,8 @@
   import CropTitle from './CropTitle.svelte'
   import CropGrapheme from './CropGrapheme.svelte'
   import ReviewState from './ReviewState.svelte'
+  import FieldLocks from './FieldLocks.svelte'
+  import FieldProvenance from './FieldProvenance.svelte'
   import { formSaved, setForm } from '../lib/cropForms.js'
   import { characterNamed, namingReview } from '../lib/formChoice.js'
   import ZiLink from './ZiLink.svelte'
@@ -135,7 +137,7 @@
     // The list's row stands in until the record arrives; nothing can be saved from it.
     const samePreloaded = Boolean(preloaded && data === preloaded)
     data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded)
-    if (!samePreloaded) asked = false
+    if (!samePreloaded) { asked = false; suggestionsAsked = false }
     error = ''; form = null; base = null; style = null; issues = []; correction = null; noneSelected = false; box = null; editingBox = false
     written = ''; writtenDirty = false; kept = null
     if (!samePreloaded) { contextSuggestions = null; contextSuggesting = false }
@@ -172,10 +174,11 @@
   }
   // The suggestions are asked for once the crop is on screen and can be judged, so they never hold up
   // the crop's own images.
-  let fresh = $state(Boolean(first)), asked = false
+  // Until the reads start, `suggestionsAsked` keeps the list saying the suggestions are on their way.
+  let fresh = $state(Boolean(first)), asked = false, suggestionsAsked = $state(false)
   $effect(() => {
     if (!loaded || !fresh || !data || asked) return
-    asked = true
+    asked = true; suggestionsAsked = true
     const result = data, current = generation
     contextSuggesting = true
     suggesting = true
@@ -340,7 +343,7 @@
     const target = data.id ?? id, current = generation
     if (matches) { if (unassigned || unformed !== false) return; discardProposals() }
     // The decision already saved is not sent again.
-    if (settled) { if (advancing) { leaving = target; next() } else close(); return }
+    if (settled) { if (advancing) { leaving = target; targetNext() } else close(); return }
     // A bad crop redrawn here is fixed by the save: alone, the crop is reviewed with its new box, and
     // beside another problem the box is saved with that problem.
     const fixed = badCrop && box
@@ -353,7 +356,7 @@
     if (styleAlone && !matches) {
       try { fieldSaved(await setStyle(data, style)) }
       catch (e) { if (!closed && current === generation) error = e.message; busy = false; return }
-      if (!closed && current === generation) { style = null; if (advancing) { leaving = target; next() } else close() }
+      if (!closed && current === generation) { style = null; if (advancing) { leaving = target; targetNext() } else close() }
       busy = false
       return
     }
@@ -523,12 +526,12 @@
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
-        <CropNeighbors item={data} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
-        <div class="credit-beside"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
+        <CropNeighbors item={data} cropBox={drawn} disabled={busy} onvisit={targetId => inspector.visit(targetId)} />
+        <div class="credit-beside"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
         <div class="inspector-production">{#if productionLabel(data)}<ProductionBadge item={data} />{/if}</div>
-        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}
+        <div class="inspector-title">{#if naming || !isUnassigned(data)}<CropTitle char={naming ?? data.written_character ?? data.label} script={data.script} />{#if !isGraphemeUnknown(data) || naming}<ZiLink character={naming ?? readAs(data)?.char ?? data.written_character ?? data.label} /><RareLink character={typeof form === 'string' && isDescription(form) ? form : (naming ?? data.written_character ?? data.label)} cropId={data.id} grapheme={readAs(data)?.char ?? ''} />{/if}{:else}<h2 class="unassigned-title copyable">{t('corpus.unassigned')}{#if graphemeChar(data) && !isGraphemeUnknown(data)}<span class="title-grapheme" title={t('chips.grapheme')}><ScriptText {...labelParts(graphemeChar(data))} titled={false} /></span><CopyValue value={graphemeChar(data)} /><ZiLink character={graphemeChar(data)} />{/if}</h2>{/if}{#if data.repair?.reason}<span class="repair-note" title={data.repair.reason}>{data.repair.withheld ? t('repair.withheld') : data.repair.verified ? t('repair.checked') : t('repair.machine')}</span>{:else if repairOf(data)?.label === 'no-class'}<span class="repair-note" title={t('repair.reason.noClass')}>{t('repair.noClass')}</span>{/if}{#if data.box_pending}<ReviewState tone="waiting" text={t('character.crop.pending')} />{/if}{#if naming}{:else if data.needs_segmentation}<ReviewState tone="waiting" text={t('corpus.state.needsSplitting')} />{:else if data.state === 'checked' || repairOf(data)?.kind === 'verified'}<ReviewState tone="checked" text={t('state.checked')} />{:else if data.state === 'flagged'}<ReviewState tone="flagged" text={t('state.flagged')} />{:else if data.state === 'hard'}<ReviewState tone="waiting" text={t('state.hard')} />{:else if data.state === 'stale'}<ReviewState tone="waiting" text={t('corpus.state.sourceChanged')} />{:else}<ReviewState text={t('state.unchecked')} />{/if}
           {#if data.damage_revision != null}
             <button type="button" class="damage-toggle" role="switch" aria-checked={insect}
               disabled={busy || !fresh || unavailable} onclick={toggleDamage}>
@@ -536,6 +539,7 @@
             </button>
           {/if}
         </div>
+        <FieldLocks item={data} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />
         {#if data.source_damage}<SourceDamage damage={data.source_damage} cause={damageCause(data)} />{/if}
         {#if !data.needs_segmentation}<CropGrapheme item={data} {naming} disabled={busy || !fresh || !Object.hasOwn(data, 'grapheme_claim')} working={value => busy = value} saved={fieldSaved} suggestions={titleSuggestions} />{/if}
         {#if data.source_label != null && (data.needs_segmentation || isUnassigned(data) || (data.written_character ?? data.label) !== data.source_label)}<p class="corpus-source-label">{#if data.needs_segmentation}<span>{t('corpus.characterCount', { count: data.character_count })} · </span>{/if}{t('corpus.sourceLabel', { source: data.source?.corpus === 'codh-full' ? 'CODH' : (data.source?.corpus || t('corpus.genericName')) })} <b lang="ja">{data.source_label}</b> <ZiLink character={data.source_label} compact />{#if !isUnassigned(data) && (data.written_character ?? data.label) !== data.source_label}<span> → <b lang="ja">{data.written_character ?? data.label}</b> · {t('corpus.atlasCorrection')}</span>{/if}</p>{/if}
@@ -545,11 +549,11 @@
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
         {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
-          targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
+          targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>
-      <div class="credit-after"><SourceCredit item={data} /><CropChanges changes={data?.changes} /></div>
+      <div class="credit-after"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}
   </div>
   <footer class="inspector-savebar">

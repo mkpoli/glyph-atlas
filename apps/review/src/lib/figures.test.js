@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { cachedFigureSansDrawing, glyphwikiName, glyphwikiPageUrl, glyphwikiSvgUrl, resolveFigureSansDrawing } from './figures.js'
+import { cachedFigureSansDrawing, glyphwikiName, glyphwikiPageUrl, glyphwikiSvgUrl, regionalBlockHex, regionalKey, resolveFigureSansDrawing } from './figures.js'
+
+describe('IVD regional font index helpers', () => {
+  test('computes shard block hex and lookup keys for BMP and SIP code points', () => {
+    expect(regionalBlockHex(0x6240)).toBe('18')
+    expect(regionalKey(0x6240, 3)).toBe('6240:3')
+    expect(regionalBlockHex(0x2000B)).toBe('80')
+    expect(regionalKey(0x2000B, 0)).toBe('2000B:0')
+  })
+})
 
 describe('GlyphWiki IVD helpers', () => {
   test('formats BMP and SIP IVD sequences into GlyphWiki names and URLs', () => {

@@ -51,4 +51,11 @@
   .run-more{font-size:12px;color:var(--muted)}
   .run-placeholder{display:block;width:72px;height:29px;border-radius:999px;background:var(--surface-sunken)}
   .run-status{font-size:12px;color:var(--muted)}
+  @media(max-width:700px){
+    .run-strip{margin:4px 0 10px}
+    header{gap:10px;margin-bottom:6px}
+    .run-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;padding:6px 4px;margin:-6px -4px;mask-image:linear-gradient(to right,#000 calc(100% - 20px),transparent)}
+    .run-chips::-webkit-scrollbar{display:none}
+    .run-chips li{flex-shrink:0;scroll-snap-align:start}
+  }
 </style>

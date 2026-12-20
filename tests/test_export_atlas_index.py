@@ -106,6 +106,7 @@ def test_export_atlas_index_streams_paged_and_corpus_crops(tmp_path: Path) -> No
         src.close()
 
     manifest = json.loads((release / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["schema_version"] == 2
     assert manifest["script"] == "atlas"
     assert manifest["counts"]["crops"] == 3
     assert manifest["counts"]["checked"] == 2
@@ -125,6 +126,8 @@ def test_export_atlas_index_streams_paged_and_corpus_crops(tmp_path: Path) -> No
     assert rows[0]["head"] == "說"
     assert (rows[0]["x"], rows[0]["y"], rows[0]["w"], rows[0]["h"]) == (11, 22, 33, 44)
     assert rows[0]["page_width"] == 2400
+    assert rows[0]["bbox_status"] == "machine_predicted"
+    assert rows[0]["bbox_version"] == "legacy"
     # Unlabelled crop kept (寧濫毋缺).
     assert rows[1]["char"] == ""
     # Corpus crop resolved from pack record.
@@ -132,6 +135,44 @@ def test_export_atlas_index_streams_paged_and_corpus_crops(tmp_path: Path) -> No
     assert rows[2]["page_id"] == "guangyun-chongxiu:12"
     assert rows[2]["page_number"] == 12
     assert rows[2]["kind"] == "corpus"
+
+
+def test_export_atlas_index_emits_field_provenance_and_locks(tmp_path: Path) -> None:
+    out_dir = _make_local_mirror(tmp_path)
+    db = sqlite3.connect(out_dir / "atlas.sqlite")
+    db.executescript(
+        """
+        ALTER TABLE crops ADD COLUMN bbox_run INTEGER;
+        ALTER TABLE crops ADD COLUMN grapheme_run INTEGER;
+        ALTER TABLE crops ADD COLUMN form_run INTEGER;
+        ALTER TABLE crops ADD COLUMN style_run INTEGER;
+        CREATE TABLE model_versions(id INTEGER PRIMARY KEY, stage TEXT NOT NULL, version TEXT NOT NULL, artifact_sha256 TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+        CREATE TABLE pipeline_runs(id INTEGER PRIMARY KEY, model_version INTEGER NOT NULL, recipe_hash TEXT NOT NULL DEFAULT '', code_commit TEXT NOT NULL DEFAULT '', source TEXT, started_at INTEGER NOT NULL, finished_at INTEGER);
+        CREATE TABLE crop_field_locks(crop INTEGER NOT NULL, field INTEGER NOT NULL, cut INTEGER NOT NULL, revision INTEGER NOT NULL, verified_value TEXT, actor TEXT NOT NULL, submission TEXT, at INTEGER NOT NULL, PRIMARY KEY(crop, field)) WITHOUT ROWID;
+        INSERT INTO model_versions(id, stage, version, created_at) VALUES (1, 'cutter', 'cutter-v2', 100), (2, 'style', 'style-v1', 100);
+        INSERT INTO pipeline_runs(id, model_version, started_at) VALUES (10, 1, 100), (20, 2, 100);
+        """
+    )
+    c1 = (10 << exp.PAGE_SHIFT) + 0
+    db.execute("UPDATE crops SET bbox_run=10, style_run=20 WHERE id=?", (c1,))
+    db.execute("INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,at) VALUES(?,1,0,0,'\"説\"','u1',100)", (c1,))
+    db.commit()
+    db.close()
+
+    src = exp.LocalSource(out_dir)
+    try:
+        release = exp.export_atlas_index(src, tmp_path / "dist", "2026-12-08")
+    finally:
+        src.close()
+
+    rows = pq.read_table(release / "atlas-index-2026-12-08.parquet").to_pylist()
+    assert rows[0]["bbox_status"] == "machine_predicted"
+    assert rows[0]["grapheme_status"] == "human_verified"
+    assert rows[0]["form_status"] == "machine_predicted"
+    assert rows[0]["style_status"] == "machine_predicted"
+    assert rows[0]["bbox_version"] == "cutter-v2"
+    assert rows[0]["grapheme_version"] == "legacy"
+    assert rows[0]["style_version"] == "style-v1"
 
 
 def test_select_retained_versions_keeps_four_weekly_and_twelve_monthly() -> None:

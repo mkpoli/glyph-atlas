@@ -17,6 +17,17 @@ export function withRange(selected, order, from, to, can = () => true) {
   return next
 }
 
+/** The rows chosen for `selected`: each newly seen row from `rows`, else the record already kept for it.
+ *  Rows a filter leaves out of the gallery stay in the map, and only ids no longer selected are dropped. */
+export function rememberedRows(selected, previous, rows) {
+  const next = new Map()
+  for (const id of selected) {
+    const row = rows.get(id) ?? previous.get(id)
+    if (row) next.set(id, row)
+  }
+  return next
+}
+
 /** How much of a section is chosen: `all` of the tiles its box takes (`offered`), `some` of its tiles, or `none`. */
 export function sectionChosen(selected, tiles, offered) {
   if (offered.length && offered.every(item => selected.has(item.id))) return 'all'

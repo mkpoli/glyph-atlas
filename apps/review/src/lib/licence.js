@@ -28,12 +28,13 @@ export function sourceLinks(item, corpus = item?.origin === 'corpus') {
     : (item.rights_url ? { href: item.rights_url, label: t('character.sourceRights') } : null)
   const catalogue = !corpus && /^https?:\/\//i.test(item.catalogue_url ?? '') ? { href: item.catalogue_url, label: t('character.sourceCatalogue') } : null
   const honkoku = /^https:\/\/app\.honkoku\.org\//.test(item.honkoku_url ?? '') ? { href: item.honkoku_url, label: t('character.sourceHonkoku') } : null
-  return { record, catalogue, honkoku }
+  const iiif = /^https:\/\//i.test(item.iiif_region_url ?? '') ? { href: item.iiif_region_url, label: t('character.sourceIIIF'), copy: true } : null
+  return { record, catalogue, honkoku, iiif }
 }
 
-/** The page view of the page a local crop was cut from, with the crop marked on it; a corpus glyph has none. */
-export function pageLink(item, corpus = item?.origin === 'corpus') {
-  if (corpus || !item.page_id || !item.id) return null
+/** The page view of the page a crop was cut from, with the crop marked on it. */
+export function pageLink(item) {
+  if (!item?.page_id || !item.id) return null
   return { href: localize('/pages/' + encodeURIComponent(item.page_id) + '?crop=' + encodeURIComponent(item.id)),
     label: item.page_number ? t('tile.page', { page: item.page_number }) : t('books.pages.heading'), internal: true }
 }

@@ -1,0 +1,63 @@
+id: ancientdoc-bieji
+corpus: ancientdoc-bieji
+prefix: ad-bj
+name: AncientDoc古籍語料・別集類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 别集类
+genre:
+  - literature
+works:
+  安陽集:
+    short_id: anyangji
+    title: 安陽集（AncientDoc 哈佛藏刻本）
+    work: 安陽集
+  昌谷集-李贺:
+    short_id: changguji-lihe
+    title: 昌谷集-李賀（AncientDoc 哈佛藏刻本）
+    work: 昌谷集-李賀
+  晋王右軍集:
+    short_id: jinwangyoujunji
+    title: 晉王右軍集（AncientDoc 哈佛藏刻本）
+    work: 晉王右軍集
+  東坡全集:
+    short_id: dongpoquanji
+    title: 東坡全集（AncientDoc 哈佛藏刻本）
+    work: 東坡全集
+  梁江文通集:
+    short_id: liangjiangwentongji
+    title: 梁江文通集（AncientDoc 哈佛藏刻本）
+    work: 梁江文通集
+  高適集:
+    short_id: gaoshiji
+    title: 高適集（AncientDoc 哈佛藏刻本）
+    work: 高適集
+  湖海集:
+    short_id: huhaiji
+    title: 湖海集（AncientDoc 哈佛藏刻本）
+    work: 湖海集
+  滄溟先生集:
+    short_id: cangmingxianshengji
+    title: 滄溟先生集（AncientDoc 哈佛藏刻本）
+    work: 滄溟先生集
+  李元輔集:
+    short_id: liyuanfuji
+    title: 李元輔集（AncientDoc 哈佛藏刻本）
+    work: 李元輔集
+  昌黎先生集:
+    short_id: changlixianshengji
+    title: 昌黎先生集（AncientDoc 哈佛藏刻本）
+    work: 昌黎先生集
+notes:
+  - "Category 别集类 (203 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."
