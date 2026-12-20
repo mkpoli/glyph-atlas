@@ -10380,6 +10380,102 @@ def test_rcc_rounds_and_unverified_write_claim_guard():
     ) == ["R+9999"]
 
 
+def test_rcc_unverified_fallback_distinguishes_readonly_and_write_claims():
+    # Read-only reply with an unverified R+XXXX code must not apologize for failing to write
+    msg, is_write = fish_bot._rcc_unverified_fallback(
+        ("珍字集覽裡可能重複的有 R+196D 和 R+1D6D。",),
+        set(),
+        ["R+196D", "R+1D6D"],
+        "zh-Hant",
+    )
+    assert is_write is False
+    assert "寫進珍字集覽" not in msg
+    assert "真的建好" not in msg
+    assert "沒核實到" in msg
+
+    msg_hans, is_write_hans = fish_bot._rcc_unverified_fallback(
+        ("可能是 R+9999。",),
+        set(),
+        ["R+9999"],
+        "zh-Hans",
+    )
+    assert is_write_hans is False
+    assert "写进珍字集览" not in msg_hans
+
+    msg_en, is_write_en = fish_bot._rcc_unverified_fallback(
+        ("Looks like R+9999.",),
+        set(),
+        ["R+9999"],
+        "en",
+    )
+    assert is_write_en is False
+    assert "written" not in msg_en
+
+    # Actual unmade write claim still uses the write-claim fallback
+    msg_write, is_write_claim = fish_bot._rcc_unverified_fallback(
+        ("已新建為 R+151E。",),
+        set(),
+        ["R+151E"],
+        "zh-Hant",
+    )
+    assert is_write_claim is True
+    assert "沒把它寫進珍字集覽" in msg_write
+
+    # Partial write still reports written vs missing codes when a write claim is present
+    msg_partial, is_partial = fish_bot._rcc_unverified_fallback(
+        ("已新建 R+1A43 與 R+1A44。",),
+        {"R+1A43"},
+        ["R+1A44"],
+        "zh-Hant",
+    )
+    assert is_partial is True
+    assert "R+1A43" in msg_partial and "R+1A44" in msg_partial
+
+    # Mixed turn: a prior write succeeded, but the flagged reply has no write claim
+    msg_mixed, is_mixed_write = fish_bot._rcc_unverified_fallback(
+        ("Possible duplicate: R+9999.",),
+        {"R+1234"},
+        ["R+9999"],
+        "en",
+    )
+    assert is_mixed_write is False
+    assert "written" not in msg_mixed
+
+
+def test_lookup_run_collects_rcc_codes_from_non_rare_tools(tmp_path):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    lookup = fish_bot.Lookup(store, None, None, owner="mkpoli")
+    lookup.begin_roadmap_turn("珍字集覽有哪些可能重複的字")
+
+    # Successful non-rare lookup (e.g. search_chat / github_search / read_page) seeds compendium_seen_codes
+    lookup._run = lambda name, args: {
+        "matches": [{"body": "討論過 R+196d 和 R+1CB4 可能重複"}],
+    }
+    res = lookup.run("search_chat", {"query": "重複"})
+    assert "matches" in res
+    assert {"R+196D", "R+1CB4"}.issubset(lookup.compendium_seen_codes)
+    assert fish_bot._detect_unverified_rcc_write_claims(
+        ("聊天紀錄裡提過 R+196D 和 R+1CB4 可能重複。",),
+        set(),
+        seen_codes=lookup.compendium_seen_codes,
+        context_codes=set(),
+    ) == []
+
+    # Echoed query fields in an empty search result must not seed compendium_seen_codes
+    lookup._run = lambda name, args: {
+        "query": args["query"],
+        "queries_sent": [args["query"]],
+        "sources": [],
+    }
+    lookup.run("search_wikimedia", {"query": "R+BEEF"})
+    assert "R+BEEF" not in lookup.compendium_seen_codes
+
+    # Failed lookup results must not seed compendium_seen_codes
+    lookup._run = lambda name, args: {"error": "failed for R+DEAD"}
+    lookup.run("read_page", {"url": "https://example.com"})
+    assert "R+DEAD" not in lookup.compendium_seen_codes
+
+
 def test_compendium_reply_image_guard_and_maintainer_alias(tmp_path):
     assert not fish_bot._has_compendium_pictures({})
     assert not fish_bot._has_compendium_pictures({"sighting": {"pictures": []}})
