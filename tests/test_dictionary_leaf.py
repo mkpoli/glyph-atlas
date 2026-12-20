@@ -355,3 +355,13 @@ def test_extra_white_space_does_not_hide_a_row(top):
     for x in (36, 56):
         page.paste(32, (x, top, x + 5, top + 9))
     assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=40, w=40, h=260), 0, 2, ())]
+
+
+def test_overlapping_boxes_leave_less_than_a_character_height_between_rows():
+    page = Image.new("L", (130, 160), 240)
+    col = Box(x=30, y=10, w=40, h=140)
+    # At a pitch of 16px, hiding both boxes at y=68 leaves only 12px exposed.
+    seen = [sight(x, y) for y in (20, 36, 52, 84, 100) for x in (31, 51)]
+    page.paste(32, (36, 74, 63, 82))
+    assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=72, w=40, h=12), 4, 6, ())]
+    assert not row_gaps(page, seen + [sight(31, 68)], columns=[col])

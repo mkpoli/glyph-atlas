@@ -330,7 +330,7 @@ def _row_ink(patch: np.ndarray, height: float) -> bool:
         return False
     # A single line near either end of a long blank strip must still be visible.
     dx = round(patch.shape[1] * 0.10)
-    dy = round(min(len(patch), height) * 0.12)
+    dy = max(1, round(min(len(patch), height) * 0.12))
     ink = patch[dy : len(patch) - dy, dx : patch.shape[1] - dx] < 0.70 * paper
     rows = min(len(ink), round(height))
     sums = np.cumsum(ink.sum(axis=1), dtype=np.int64)
@@ -364,13 +364,21 @@ def row_gaps(page: Image.Image, observations: list[Candidate], *, columns: list[
         height = np.median(boxes[small, 3])
         if height < 8:
             continue
+        # Neighbouring boxes can overlap. A missing row then leaves about two
+        # centre spacings minus one box height, with some allowance for drift.
+        right_lane = x >= col.x + col.w / 2
+        steps = np.concatenate([np.diff(np.sort(y[small & side])) for side in (right_lane, ~right_lane)])
+        steps = steps[(steps >= 0.5 * height) & (steps <= 1.45 * height)]
+        minimum = 0.68 * height
+        if len(steps) >= 4:
+            minimum = np.clip(2 * np.median(steps) - 1.33 * height, 0.42 * height, minimum)
         # The two lanes can be staggered. Track the union of all occupied intervals
         # so a short nested box never moves the lower edge of a row upwards.
         indices = sorted(np.flatnonzero(local).tolist(), key=lambda i: boxes[i, 1])
         above = indices[0]
         for below in indices[1:]:
             top, stop = int(bottom[above]), int(boxes[below, 1])
-            if stop - top >= 0.68 * height:
+            if stop - top >= minimum:
                 patch = pixels[top:stop, col.x : end]
                 if _row_ink(patch, height):
                     overlap = (boxes[:, 0] < end) & (right > col.x) & (boxes[:, 1] < stop) & (bottom > top)
