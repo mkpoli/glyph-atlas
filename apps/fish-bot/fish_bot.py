@@ -1510,6 +1510,37 @@ def _json_object(text: str) -> dict[str, Any]:
     raise ValueError("the answer holds no JSON object")
 
 
+def _parse_tool_arguments(arguments: Any) -> dict[str, Any]:
+    """Decode tool-call arguments, tolerating raw control characters or trailing tokens."""
+    if isinstance(arguments, dict):
+        return arguments
+    if not isinstance(arguments, str):
+        raise TypeError("arguments must be a JSON object")
+    try:
+        parsed = json.loads(arguments)
+    except json.JSONDecodeError as first_err:
+        try:
+            parsed = json.loads(arguments, strict=False)
+        except json.JSONDecodeError:
+            # Only decode from the outermost leading '{' (never scan into nested
+            # objects of a truncated outer payload, which could execute a tool
+            # with an inner sub-object's fields).
+            stripped = arguments.lstrip()
+            if stripped.startswith("{"):
+                try:
+                    value, _end = json.JSONDecoder(strict=False).raw_decode(stripped, 0)
+                except ValueError:
+                    value = None
+                if isinstance(value, dict):
+                    return value
+            raise ValueError(
+                f"invalid tool arguments JSON ({first_err}); retry with valid, compact JSON"
+            ) from None
+    if not isinstance(parsed, dict):
+        raise TypeError("arguments must be a JSON object")
+    return parsed
+
+
 @dataclasses.dataclass(frozen=True)
 class Config:
     """What the bot needs to know, read from the TOML file and the two command-line switches."""
@@ -7493,6 +7524,50 @@ ROADMAP_STAGE_LABELS = {
     "medicine": "醫學", "agriculture": "農學", "astronomy": "天文曆法", "mathematics": "數學", "engineering": "工學",
     "technical": "科技典籍", "classics": "經書（十三經等）", "histories": "正史", "annals": "編年", "otherHistories": "其他史籍", "geography": "地理", "gazetteers": "地方志", "institutions": "政書",
 }
+READ_PAGE_HOST_TIMEOUT_LIMIT = 2
+
+
+def _build_roadmap_stage_aliases() -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    for key in ROADMAP_STAGES:
+        aliases[key.lower()] = key
+        aliases[re.sub(r"[^a-z0-9]+", "", key.lower())] = key
+    for key, label in ROADMAP_STAGE_LABELS.items():
+        for variant in (label, label.split("（", 1)[0]):
+            folded = _fold_cjk(variant).strip().lower()
+            if folded:
+                aliases[folded] = key
+    extra_aliases = {
+        "小學": "dictionaries", "字書": "dictionaries", "韻書": "dictionaries", "訓詁": "dictionaries",
+        "法書": "calligraphy", "碑帖": "calligraphy", "書法": "calligraphy",
+        "天文": "astronomy", "曆法": "astronomy",
+        "科技": "technical", "經部": "classics", "史部": "histories",
+        "方志": "gazetteers", "其他史": "otherHistories", "雜書": "miscellanies",
+    }
+    for alias, key in extra_aliases.items():
+        aliases[_fold_cjk(alias).strip().lower()] = key
+    return aliases
+
+
+_ROADMAP_STAGE_ALIASES = _build_roadmap_stage_aliases()
+
+
+def _normalize_roadmap_stage(stage: str) -> str:
+    cleaned = stage.strip()
+    if cleaned in ROADMAP_STAGES:
+        return cleaned
+    folded = _fold_cjk(cleaned).strip().lower()
+    mapped = _ROADMAP_STAGE_ALIASES.get(folded) or _ROADMAP_STAGE_ALIASES.get(re.sub(r"[^a-z0-9]+", "", cleaned.lower()))
+    if mapped is not None:
+        return mapped
+    raise ValueError(f"stage must be one of {', '.join(ROADMAP_STAGES)}")
+
+
+def _is_timeout_error(error: BaseException) -> bool:
+    if isinstance(error, TimeoutError):
+        return True
+    msg = re.sub(r"https?://\S+", "", str(error)).lower()
+    return "timed out" in msg or "timeout" in msg or "answered 408" in msg or "answered 504" in msg
 WRITING_FAILS_REPO = "mkpoli/writing-fails"
 WRITING_FAIL_KINDS = ("Direction", "Layout", "Flipped", "Assembly", "Look-alike", "Typo", "Wording", "Unfamiliar", "Translation", "Conversion", "Damage")
 ROADMAP_OPEN_RIGHTS = (
@@ -9338,6 +9413,7 @@ class Lookup:
         self.on_slow: Callable[[str], None] | None = None
         self.pending_images: list[tuple[bytes, str, str, int, int]] = []
         self._screenshots: list[float] = []
+        self._host_timeouts: dict[str, int] = {}
         self._roadmap_cache: tuple[float, list[dict[str, str]]] = (0.0, [])
         self._site_json_cache: dict[str, tuple[float, Any]] = {}
         self._overview_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -9733,9 +9809,7 @@ class Lookup:
         characters and reading the homeserver are local and free; every other call counts against
         the hourly budget."""
         try:
-            args = json.loads(arguments) if isinstance(arguments, str) else arguments
-            if not isinstance(args, dict):
-                raise TypeError("arguments must be a JSON object")
+            args = _parse_tool_arguments(arguments)
             if self.per_hour is not None and name not in ("characters", "unicode", "ids_lookup", "search_chat", "chat_overview", "rooms", "room_info", "members", "user_identity", "learn_memory"):
                 now = time.monotonic()
                 self._used = [at for at in self._used if now - at < 3600]
@@ -10103,71 +10177,86 @@ class Lookup:
                     "url": url,
                     "note": "This URL belongs to the private philology-library; use lib_search_library, lib_get_record, lib_read_page, or lib_list_categories to inspect it.",
                 }
+            host = (urllib.parse.urlsplit(url).hostname or "").rstrip(".").lower()
+            if host and self._host_timeouts.get(host, 0) >= READ_PAGE_HOST_TIMEOUT_LIMIT:
+                raise ValueError(
+                    f"{host} timed out {self._host_timeouts[host]} times this turn; "
+                    "it is unreachable right now, skip it and do not retry"
+                )
             force_render = args.get("render") is True
             gemini_open = hasattr(self.gemini, "breaker_open") and self.gemini.breaker_open()
-            guji_page = None
-            with contextlib.suppress(ModelError):
-                guji_page = _fetch_guji_nlc_detail(url)
-            if guji_page is not None:
-                page = guji_page
-            elif force_render:
-                try:
-                    page = _fetch_rendered_page(url)
-                except ModelError:
-                    page = _fetch_page_text(url)
-            else:
-                page = None
-                if not gemini_open:
-                    with contextlib.suppress(ModelError):
-                        page = self.gemini.fetch(url)
-                if page is None:
-                    with contextlib.suppress(ModelError):
-                        page = _fetch_ndl_item_detail(url)
-                if page is None:
-                    with contextlib.suppress(ModelError):
-                        page = _fetch_kokusho_manifest_detail(url)
-                if page is None:
+            try:
+                guji_page = None
+                with contextlib.suppress(ModelError):
+                    guji_page = _fetch_guji_nlc_detail(url)
+                if guji_page is not None:
+                    page = guji_page
+                elif force_render:
                     try:
+                        page = _fetch_rendered_page(url)
+                    except ModelError:
                         page = _fetch_page_text(url)
-                    except ModelError as primary_err:
+                else:
+                    page = None
+                    if not gemini_open:
+                        with contextlib.suppress(ModelError):
+                            page = self.gemini.fetch(url)
+                    if page is None:
+                        with contextlib.suppress(ModelError):
+                            page = _fetch_ndl_item_detail(url)
+                    if page is None:
+                        with contextlib.suppress(ModelError):
+                            page = _fetch_kokusho_manifest_detail(url)
+                    if page is None:
                         try:
-                            page = _fetch_rendered_page(url)
-                        except ModelError:
-                            idp_match = re.fullmatch(
-                                r"https?://idp\.bl\.uk/collection/([0-9A-Fa-f]+)/?",
-                                url.strip(),
-                            )
-                            if idp_match:
-                                manifest_url = f"https://data.idp.bl.uk/iiif/3/manifest/{idp_match.group(1).upper()}"
-                                with contextlib.suppress(ModelError):
-                                    page = _fetch_page_text(manifest_url)
-                                    page["manifest_url"] = manifest_url
-                                    page["note"] = (
-                                        f"IDP landing page failed ({primary_err}), so the official IDP IIIF manifest "
-                                        f"{manifest_url} was fetched automatically; use this manifest URL for submit_roadmap_iiif."
-                                    )
-                            if page is None:
-                                nlc_id = _extract_nlc_id(url)
-                                if nlc_id:
-                                    mirrors = _free_web_search(f"site:commons.wikimedia.org {nlc_id}", count=5)
-                                    if mirrors:
-                                        return {
-                                            "url": url,
-                                            "error": str(primary_err),
-                                            "nlc_id": nlc_id,
-                                            "commons_mirrors": mirrors,
-                                            "note": (
-                                                "Direct NLC fetch failed, but Wikimedia Commons mirror(s) matching "
-                                                f"NLC ID {nlc_id} were found automatically. Inspect the Commons URL "
-                                                "with read_page or submit it with submit_roadmap_iiif."
-                                            ),
-                                        }
-                                raise primary_err from None
-                if not page.get("rendered") and _looks_like_js_shell(url, page):
-                    with contextlib.suppress(ModelError):
-                        rendered = _fetch_rendered_page(url)
-                        if len(rendered.get("content") or "") > len(page.get("content") or ""):
-                            page = rendered
+                            page = _fetch_page_text(url)
+                        except ModelError as primary_err:
+                            try:
+                                page = _fetch_rendered_page(url)
+                            except ModelError:
+                                idp_match = re.fullmatch(
+                                    r"https?://idp\.bl\.uk/collection/([0-9A-Fa-f]+)/?",
+                                    url.strip(),
+                                )
+                                if idp_match:
+                                    manifest_url = f"https://data.idp.bl.uk/iiif/3/manifest/{idp_match.group(1).upper()}"
+                                    with contextlib.suppress(ModelError):
+                                        page = _fetch_page_text(manifest_url)
+                                        page["manifest_url"] = manifest_url
+                                        page["note"] = (
+                                            f"IDP landing page failed ({primary_err}), so the official IDP IIIF manifest "
+                                            f"{manifest_url} was fetched automatically; use this manifest URL for submit_roadmap_iiif."
+                                        )
+                                if page is None:
+                                    nlc_id = _extract_nlc_id(url)
+                                    if nlc_id:
+                                        mirrors = _free_web_search(f"site:commons.wikimedia.org {nlc_id}", count=5)
+                                        if mirrors:
+                                            if host and _is_timeout_error(primary_err):
+                                                self._host_timeouts[host] = self._host_timeouts.get(host, 0) + 1
+                                            return {
+                                                "url": url,
+                                                "error": str(primary_err),
+                                                "nlc_id": nlc_id,
+                                                "commons_mirrors": mirrors,
+                                                "note": (
+                                                    "Direct NLC fetch failed, but Wikimedia Commons mirror(s) matching "
+                                                    f"NLC ID {nlc_id} were found automatically. Inspect the Commons URL "
+                                                    "with read_page or submit it with submit_roadmap_iiif."
+                                                ),
+                                            }
+                                    raise primary_err from None
+                    if not page.get("rendered") and _looks_like_js_shell(url, page):
+                        with contextlib.suppress(ModelError):
+                            rendered = _fetch_rendered_page(url)
+                            if len(rendered.get("content") or "") > len(page.get("content") or ""):
+                                page = rendered
+            except (ModelError, TimeoutError) as fetch_err:
+                if host and _is_timeout_error(fetch_err):
+                    self._host_timeouts[host] = self._host_timeouts.get(host, 0) + 1
+                raise
+            if host:
+                self._host_timeouts.pop(host, None)
             out: dict[str, Any] = {
                 "url": url,
                 "title": page["title"],
@@ -10493,6 +10582,7 @@ class Lookup:
         self.compendium_writes_succeeded: set[str] = set()
         self.compendium_seen_codes: set[str] = set()
         self.reply_image_mxc = ""
+        self._host_timeouts = {}
 
     @staticmethod
     def _roadmap_source_url(url: str) -> str:
@@ -10553,8 +10643,7 @@ class Lookup:
             raise ValueError("edition must not include GitHub issue numbers like #2187")
         if url.startswith("mxc://") and (not self.here or not self.store.room_has_media(self.here, url, msgtype="m.file")):
             raise ValueError(f"file {url} was not posted in this room")
-        if stage not in ROADMAP_STAGES:
-            raise ValueError(f"stage must be one of {', '.join(ROADMAP_STAGES)}")
+        stage = _normalize_roadmap_stage(stage)
         roadmap_url = f"{self.roadmap_endpoint.rstrip('/')}/roadmap"
         p_status, preview = _roadmap_post(self.roadmap_endpoint, "/api/roadmap/submissions/preview",
                                           self.roadmap_token, {"url": url})
@@ -10686,10 +10775,7 @@ class Lookup:
                 raise ValueError("holder must be an institution name, not a URL or domain")
             payload["holder"] = cleaned_holder
         if stage is not None:
-            cleaned_stage = stage.strip()
-            if cleaned_stage not in ROADMAP_STAGES:
-                raise ValueError(f"stage must be one of {', '.join(ROADMAP_STAGES)}")
-            payload["stage"] = cleaned_stage
+            payload["stage"] = _normalize_roadmap_stage(stage)
         if note is not None:
             payload["note"] = note.strip()[:1000]
         if credit_name is not None:
