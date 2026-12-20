@@ -522,17 +522,24 @@ def overlaps(a, b):
     return area / min(a.w*a.h,b.w*b.h) >= .5
 
 
+def same_crop(a, b):
+    """True when two boxes frame the same single character (IoU >= 0.85), not a spanning merge."""
+    inter = max(0, min(a.x+a.w, b.x+b.w) - max(a.x, b.x)) * max(0, min(a.y+a.h, b.y+b.h) - max(a.y, b.y))
+    union = a.w*a.h + b.w*b.h - inter
+    return union > 0 and (inter / union) >= 0.85
+
+
 def _unit_rank(unit):
     extraction = (unit.meta or {}).get("extraction") or {}
     return (bool(extraction.get("gate_accepted", True)), float(extraction.get("probability", 0.0)))
 
 
 def unique_units(units):
-    """Deduplicate overlapping candidates by keeping the highest-confidence crop."""
+    """Deduplicate near-identical crops (IoU >= 0.85) by keeping the highest-confidence box."""
     order = sorted(range(len(units)), key=lambda i: (_unit_rank(units[i]), -i), reverse=True)
     kept_indices = []
     for idx in order:
-        if any(overlaps(units[idx].box, units[prev].box) for prev in kept_indices):
+        if any(same_crop(units[idx].box, units[prev].box) for prev in kept_indices):
             continue
         kept_indices.append(idx)
     kept_set = set(kept_indices)
@@ -664,7 +671,7 @@ class Engine:
         report, records = self.extract_page(work)
         return report, commit(output, work["identity"], records, report)
 
-    def extract_page(self, work):
+    def extract_page(self, work, *, exclude_boxes=()):
         """Run the models over one page's `inputs`: its report and the records to commit."""
         from . import cut
         page, document, lines, image = work["page"], work["document"], work["lines"], work["image"]
@@ -733,6 +740,8 @@ class Engine:
                     "meta":{"extraction": extraction_meta},
                     "upstream":{**unit.upstream,"source":line.meta.get("source", "honkoku-lines"),
                                 "extraction_policy":POLICY}}))
+        if exclude_boxes:
+            candidates = [u for u in candidates if not any(overlaps(u.box, box) for box in exclude_boxes)]
         accepted, duplicates = unique_units(candidates)
         reasons["overlapping-crops"] += duplicates
         cuts = Counter(unit.meta["extraction"]["cut"] for unit in accepted)
@@ -765,9 +774,12 @@ def supplement(engine, job, root, *, max_lines=DEFAULT_MAX_LINES):
         if report.get("generation") != identity or report.get("page_id") != job["id"]:
             raise ValueError("committed supplement identity mismatch")
         return report, output
-    extraction, records = engine.extract_page(work)
     published = [unit.box for committed in (job["output"], *earlier)
                  for unit in tables.Dataset(root/committed).read("units") if unit.box]
+    try:
+        extraction, records = engine.extract_page(work, exclude_boxes=published)
+    except TypeError:
+        extraction, records = engine.extract_page(work)
     added = [unit for unit in records["units"] if not any(overlaps(unit.box, box) for box in published)]
     result = {"policy": POLICY, "generation": identity, "page_id": job["id"], "extraction": extraction["generation"],
               "earlier_output": job["output"], "added": len(added), "created_at": datetime.now(UTC).isoformat()}

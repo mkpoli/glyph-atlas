@@ -79,6 +79,100 @@ def test_dedup_keeps_highest_confidence_overlapping_crop():
     assert count == 1
 
 
+def test_dedup_preserves_distinct_cuts_under_spanning_box():
+    left = Unit(id="left", text_source="字", box=Box(x=0, y=0, w=40, h=40), meta={"extraction": {"gate_accepted": True, "probability": 0.8}})
+    right = Unit(id="right", text_source="字", box=Box(x=40, y=0, w=40, h=40), meta={"extraction": {"gate_accepted": True, "probability": 0.8}})
+    merged = Unit(id="merged", text_source="字", box=Box(x=0, y=0, w=80, h=40), meta={"extraction": {"gate_accepted": True, "probability": 0.95}})
+    kept, count = unique_units([left, right, merged])
+    assert [u.id for u in kept] == ["left", "right", "merged"]
+    assert count == 0
+
+
+def test_supplement_excludes_published_overlaps_before_dedup(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from glyph_atlas import align, cut, extraction_queue
+    from glyph_atlas.extraction_queue import Engine, commit, supplement
+
+    directory = tmp_path / "source"
+    directory.mkdir()
+    doc = Document(id="d", title="Book")
+    page = Page(id="d:0", document_id="d", seq=0, image="https://example.org/p.jpg", width=400, height=200)
+    line = Line(id="d:0:l", page_id="d:0", seq=0, text="甲乙", text_raw="甲乙", box=Box(x=0, y=0, w=400, h=200))
+    tables.write(directory / "documents.parquet", [doc], Document)
+    tables.write(directory / "pages.parquet", [page], Page)
+    tables.write(directory / "lines.parquet", [line], Line)
+    image = tmp_path / "p.png"
+    Image.new("RGB", (400, 200), "white").save(image)
+    monkeypatch.setattr(extraction_queue.images, "path_for", lambda _: image)
+
+    root = tmp_path / "queue"
+    published_unit = Unit(id="pub", text_source="字", document_id="d", page_id="d:0", line_id="d:0:l", box=Box(x=0, y=0, w=38, h=40))
+    commit(
+        root / "pages" / "earlier",
+        "earlier",
+        {"documents": [doc], "pages": [page], "lines": [line], "units": [published_unit]},
+        {"policy": "single-character-lattice-v6", "generation": "earlier", "page_id": "d:0", "accepted": 1},
+    )
+
+    class Cutter:
+        version = "test"
+
+        def cut(self, lines, detections, image, classifier, *, policy):
+            a_tok, b_tok = align.tokens_of(lines[0], policy)
+            # A (19..57) overlaps published (0..38) by 19/38 = 0.50 and is same_crop with B (IoU 37/39 = 0.95).
+            # B (20..58) overlaps published by 18/38 = 0.47 < 0.50. Excluding published before dedup keeps B.
+            return {lines[0].id: [
+                cut.Placement(token=a_tok, box=Box(x=19, y=0, w=38, h=40), kind="box", probability=0.95, accepted=True),
+                cut.Placement(token=b_tok, box=Box(x=20, y=0, w=38, h=40), kind="box", probability=0.80, accepted=False),
+            ]}
+
+    engine = object.__new__(Engine)
+    engine.run = type("Run", (), {"model_dump": lambda self: {}, "policy": "align-v1", "name": "test"})()
+    engine.models = {}
+    engine.detector = type("Detector", (), {"boxes": lambda self, _: []})()
+    engine.classifier = None
+    engine.cutter = Cutter()
+
+    report, out = supplement(engine, {"id": "d:0", "source": str(directory), "output": "pages/earlier"}, root)
+    units = list(tables.Dataset(out).read("units"))
+    assert report["added"] == 1
+    assert [u.text_source for u in units] == ["乙"]
+
+
+def test_default_max_lines_boundary(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from glyph_atlas import extraction_queue
+    from glyph_atlas.extraction_queue import DEFAULT_MAX_LINES, Engine
+
+    directory = tmp_path / "source"
+    directory.mkdir()
+    doc = Document(id="d", title="Dense")
+    page = Page(id="d:0", document_id="d", seq=0, image="https://example.org/p.jpg", width=400, height=400)
+    image = tmp_path / "p.png"
+    Image.new("RGB", (400, 400), "white").save(image)
+    monkeypatch.setattr(extraction_queue.images, "path_for", lambda _: image)
+
+    engine = object.__new__(Engine)
+    engine.run = type("Run", (), {"model_dump": lambda self: {}, "policy": "align-v1", "name": "test"})()
+    engine.models = {}
+
+    def write_lines(n: int) -> None:
+        lines = [Line(id=f"d:0:l{i}", page_id="d:0", seq=i, text="字", text_raw="字", box=Box(x=0, y=0, w=20, h=20)) for i in range(n)]
+        tables.write(directory / "documents.parquet", [doc], Document)
+        tables.write(directory / "pages.parquet", [page], Page)
+        tables.write(directory / "lines.parquet", lines, Line)
+
+    write_lines(DEFAULT_MAX_LINES)
+    work = engine.inputs({"id": "d:0", "source": str(directory)})
+    assert len(work["lines"]) == DEFAULT_MAX_LINES
+
+    write_lines(DEFAULT_MAX_LINES + 1)
+    with pytest.raises(ValueError, match="transcription-line resource cap"):
+        engine.inputs({"id": "d:0", "source": str(directory)})
+
+
 def source(tmp_path):
     directory=tmp_path/"source"; directory.mkdir()
     docs=[Document(id="a",title="暦"),Document(id="b",title="天文"),Document(id="c",title="蝦夷")]
