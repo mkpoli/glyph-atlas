@@ -466,12 +466,13 @@
   .derived[open] summary{margin-bottom:6px}
   .variant small{font-size:11px;color:var(--muted)}
   .variant.structure{font-size:15px}
-  .structure-select{border:0;background:transparent;color:inherit;padding:0;font:inherit;line-height:inherit;cursor:pointer;text-align:left}
-  .structure-select:hover,.structure-select:focus-visible{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
-  .structure-select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:3px}
+  .structure-select{border:0;background:transparent;color:inherit;padding:0;font:inherit;line-height:inherit;cursor:pointer;text-align:left;text-decoration:none}
+  .variant.structure > .structure-select:focus-visible{outline:none}
+  .variant.structure:has(> .structure-select:focus-visible){outline:3px solid var(--focus-ring);outline-offset:3px}
+  .layout > .structure-select:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px;border-radius:3px}
   .layout{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;padding-left:8px;border-left:1px solid var(--line)}
   .layout.current{color:var(--accent);font-weight:500}
-  .variant.structure:hover{border-color:var(--line)}
+  .variant.structure:hover{border-color:var(--line-strong)}
   .variant.structure.active:hover{border-color:var(--accent)}
   .arrange{align-self:center;border:0;background:transparent;color:var(--accent);padding:0 4px;font-size:12px;text-decoration:underline;text-underline-offset:3px}
   .arrange:not(:disabled):hover{color:var(--ink)}
