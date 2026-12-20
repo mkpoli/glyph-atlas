@@ -11797,3 +11797,14 @@ def test_follow_turn_promised_note_triggers_issue_notice(tmp_path, monkeypatch):
     bot2._notice(ROOM, "$silent-1", "Reference ID: dbd70c74-177f-4410-ba79-d4db9c8a82c9", direct=True, after_chat=False)
     assert seen == [("Reference ID: dbd70c74-177f-4410-ba79-d4db9c8a82c9", "")]
     assert bot2._last_say[ROOM] == "Earlier unrelated answer"
+
+
+def test_slow_catalog_and_state_tools_trigger_working_ack(tmp_path, monkeypatch):
+    for tool_name in ("search_rare_catalog", "search_wikimedia", "chat_overview"):
+        assert tool_name in fish_bot.SLOW_ACK_TOOLS
+    acked: list[str] = []
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "ack.sqlite3"), owner="mkpoli")
+    lookup.on_slow = acked.append
+    monkeypatch.setattr(fish_bot, "_search_rare_catalog", lambda *a, **kw: {"sources": [], "errors": []})
+    lookup.run("search_rare_catalog", {"title": "授時通考"})
+    assert acked == ["search_rare_catalog"]

@@ -713,7 +713,8 @@ BROKE_LINES: dict[str, tuple[str, ...]] = {
 }
 BROKE = {lang: lines[0] for lang, lines in BROKE_LINES.items()}
 SLOW_ACK_TOOLS = frozenset({
-    "web_search", "read_page", "github_search", "github_read", "github_item",
+    "web_search", "read_page", "search_rare_catalog", "search_wikimedia", "chat_overview",
+    "github_search", "github_read", "github_item",
     "screenshot_page", "submit_roadmap_iiif", "update_roadmap_submission", "edit_roadmap_entry", "delete_roadmap_submission", "queue_bookget", "submit_writing_fail", "read_pdf", "read_file", "cut_glyphs", "codex_vision", "han2ids_read", "work_overview", "render_diagram",
 })
 WORKING_ACK_COOLDOWN = 120.0
