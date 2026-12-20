@@ -15,6 +15,7 @@ import {
 } from './iiifManifest';
 import {
   createRoadmapSubmission,
+  deleteRoadmapSubmission,
   isRoadmapBot,
   linkRoadmapCredit,
   listRoadmapSubmissions,
@@ -143,6 +144,35 @@ describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
 });
 
 describe('roadmap IIIF submissions API', () => {
+  it('stores ordered volume manifests, updates them, and rejects duplicate or unsafe volumes', async () => {
+    const { env, atlas } = setup();
+    atlas.exec('PRAGMA foreign_keys = ON');
+    const urls = [1, 2, 3].map(n => `https://example.org/vol-${n}/manifest.json`);
+    const fakeFetch = (async () => Response.json({
+      '@type': 'sc:Manifest', label: 'Multi-volume work', sequences: [{ canvases: [{ '@id': 'c1' }] }],
+    })) as typeof fetch;
+    const item = await createRoadmapSubmission(env, 'u1', {
+      url: urls[0], volume_manifests: [urls[0], urls[1], `${urls[1]}/#duplicate`, urls[2]], note: 'Original note',
+    }, fakeFetch);
+    expect(item.volume_manifests).toEqual(urls);
+    expect((await listRoadmapSubmissions(env)).find(r => r.id === item.id)?.volume_manifests).toEqual(urls);
+    expect((await listUserRoadmapSubmissions(env, 'u1'))[0].volume_manifests).toEqual(urls);
+    expect((await previewRoadmapSubmission(env, urls[2], fakeFetch)).duplicate?.kind).toBe('submission');
+    await expect(createRoadmapSubmission(env, 'u1', {
+      url: 'https://example.org/other/manifest.json', volume_manifests: [urls[2]],
+    }, fakeFetch)).rejects.toThrow(RoadmapSubmissionError);
+    for (const volume_manifests of ['invalid', null, [42], Array(51).fill(urls[1]), ['http://example.org/manifest'], ['https://localhost/manifest']]) {
+      await expect(updateRoadmapSubmission(env, item.id, { volume_manifests })).rejects.toThrow();
+    }
+    const updated = await updateRoadmapSubmission(env, item.id, { volume_manifests: [urls[2]] });
+    expect(updated.volume_manifests).toEqual([urls[0], urls[2]]);
+    expect(updated.note).toBe('Original note');
+    expect((await previewRoadmapSubmission(env, urls[1], fakeFetch)).duplicate).toBeNull();
+    expect((await updateRoadmapSubmission(env, item.id, { volume_manifests: [] })).volume_manifests).toEqual([urls[0]]);
+    await deleteRoadmapSubmission(env, item.id);
+    expect(atlas.query('SELECT * FROM roadmap_submission_manifests WHERE submission_id=?').all(item.id)).toEqual([]);
+  });
+
   it('previews, creates with account credit, lists newest first, and blocks duplicates', async () => {
     const { atlas, env } = setup();
     const fakeFetch = (async (input: string | URL | Request) => {
@@ -404,8 +434,8 @@ describe('roadmap IIIF submissions API', () => {
       stage: 'dictionaries',
     }, fakeFetch);
     expect(saved.page_count).toBe(254);
-    expect(saved.note).toContain('3 volumes:');
-    expect(saved.note).toContain('4344984/manifest.json');
+    expect(saved.volume_manifests).toEqual(multi.volume_manifests);
+    expect(saved.note).toBeNull();
 
     const single = await fetchIiifManifest('https://www.digital.archives.go.jp/file/999999', fakeFetch);
     expect(single.title).toBe('單冊本');

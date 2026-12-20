@@ -87,6 +87,7 @@ export type DuplicateInfo =
 export type RoadmapSubmissionItem = {
   id: string;
   manifest_url: string;
+  volume_manifests: string[];
   canonical_url: string;
   source_url: string | null;
   title: string;
@@ -199,15 +200,16 @@ const MULTI_VOLUME_CANONICAL_ALIASES: Record<string, string> = {
 };
 
 /** Check whether a manifest already exists in `roadmap_submissions` or published `books`. */
-export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Promise<DuplicateInfo | null> {
+export async function findDuplicate(env: Env, manifest: Pick<ParsedIiifManifest, 'manifest_url' | 'canonical_url' | 'source_url'>): Promise<DuplicateInfo | null> {
   const primaryAlias = MULTI_VOLUME_CANONICAL_ALIASES[manifest.canonical_url];
   const candidateUrls = primaryAlias && primaryAlias !== manifest.canonical_url
     ? [primaryAlias, manifest.canonical_url]
     : [manifest.canonical_url];
   for (const url of candidateUrls) {
     const existing = await env.ATLAS.prepare(
-      'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
-    ).bind(url).first<{ id: string; title: string; status: string; manifest_url: string }>();
+      `SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?
+       OR id=(SELECT submission_id FROM roadmap_submission_manifests WHERE canonical_url=?) LIMIT 1`,
+    ).bind(url, url).first<{ id: string; title: string; status: string; manifest_url: string }>();
     if (existing) {
       return {
         kind: 'submission',
@@ -230,6 +232,16 @@ export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Pro
 }
 
 async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubmissionItem[]> {
+  const volumes = rows.length ? await env.ATLAS.prepare(
+    `SELECT submission_id,manifest_url FROM roadmap_submission_manifests
+     WHERE submission_id IN (SELECT value FROM json_each(?)) ORDER BY position`,
+  ).bind(JSON.stringify(rows.map(r => r.id))).all<{ submission_id: string; manifest_url: string }>() : { results: [] };
+  const bySubmission = new Map<string, string[]>();
+  for (const volume of volumes.results) {
+    const urls = bySubmission.get(volume.submission_id) ?? [];
+    urls.push(volume.manifest_url);
+    bySubmission.set(volume.submission_id, urls);
+  }
   const effectiveUserId = (r: SubmissionRow): string | null =>
     r.submitted_by ?? (r.credit_name ? STATIC_ROADMAP_CREDIT_ACCOUNTS[r.credit_name] ?? null : null);
   const userIds = rows.map(effectiveUserId).filter((id): id is string => Boolean(id));
@@ -242,6 +254,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
     return {
       id: row.id,
       manifest_url: row.manifest_url,
+      volume_manifests: bySubmission.get(row.id) ?? [row.manifest_url],
       canonical_url: row.canonical_url,
       source_url: row.source_url,
       title: row.title,
@@ -414,6 +427,33 @@ export async function previewRoadmapSubmission(
   return { ...manifest, duplicate };
 }
 
+async function volumeManifests(env: Env, primary: { manifest_url: string; canonical_url: string }, raw: unknown, ownId?: string) {
+  if (!Array.isArray(raw) || raw.length > 50) {
+    throw new RoadmapSubmissionError(400, 'Provide at most 50 volume manifest URLs.');
+  }
+  const volumes = new Map([[primary.canonical_url, primary.manifest_url]]);
+  for (const url of raw) {
+    if (typeof url !== 'string' || url.length > 2048) throw new RoadmapSubmissionError(400, 'Invalid volume manifest URL.');
+    let canonical: string;
+    try { canonical = canonicalizeManifestUrl(url); }
+    catch { throw new RoadmapSubmissionError(400, 'Volume manifests must use public HTTPS URLs.'); }
+    checkWithdrawnSource(canonical);
+    if (volumes.has(canonical)) continue;
+    const duplicate = await findDuplicate(env, { manifest_url: canonical, canonical_url: canonical, source_url: null });
+    if (duplicate && !(duplicate.kind === 'submission' && duplicate.id === ownId)) {
+      throw new RoadmapSubmissionError(409, 'This volume is already on the Roadmap or in the corpus.', { duplicate });
+    }
+    volumes.set(canonical, canonical);
+  }
+  return [...volumes].map(([canonical_url, manifest_url], position) => ({ canonical_url, manifest_url, position }));
+}
+
+function insertVolumes(env: Env, id: string, volumes: Awaited<ReturnType<typeof volumeManifests>>) {
+  return volumes.map(v => env.ATLAS.prepare(
+    'INSERT INTO roadmap_submission_manifests (submission_id,position,manifest_url,canonical_url) VALUES (?,?,?,?)',
+  ).bind(id, v.position, v.manifest_url, v.canonical_url));
+}
+
 /** Validate an IIIF manifest URL, enforce duplicate checks, and store the Roadmap proposal with user credit.
  *  When `userId` is null (authenticated via `ROADMAP_BOT_TOKEN`), accepts an optional `credit_name` (max 100 chars),
  *  auto-linking `submitted_by` if an unambiguous non-anonymous display name matches in ACCOUNTS. */
@@ -438,21 +478,15 @@ export async function createRoadmapSubmission(
   }
   const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
   const stage = parseStage(input.stage);
-  const rawNote = cleanOptionalText(input.note, 1000);
-  let note = rawNote;
-  if (preview.volume_manifests && preview.volume_manifests.length > 1) {
-    const volSummary = `${preview.volume_manifests.length} volumes: ${preview.volume_manifests.join(', ')}`;
-    if (!note || !note.includes(preview.volume_manifests[0])) {
-      note = (note ? `${note}\n${volSummary}` : volSummary).slice(0, 1000);
-    }
-  }
+  const note = cleanOptionalText(input.note, 1000);
+  const volumes = await volumeManifests(env, preview, input.volume_manifests ?? preview.volume_manifests ?? []);
   const creditName = userId === null ? cleanOptionalText(input.credit_name, 100) : null;
   const submittedBy = userId ?? (creditName ? await matchUserByDisplayName(env, creditName) : null);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
   try {
-    await env.ATLAS.prepare(
+    await env.ATLAS.batch([env.ATLAS.prepare(
       `INSERT INTO roadmap_submissions
          (id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
           stage,status,note,submitted_by,credit_name,source_key,created_at,updated_at)
@@ -473,7 +507,7 @@ export async function createRoadmapSubmission(
       creditName,
       now,
       now,
-    ).run();
+    ), ...insertVolumes(env, id, volumes)]);
   } catch (error) {
     if (error instanceof Error && /UNIQUE/i.test(error.message)) {
       const dup = await findDuplicate(env, preview);
@@ -517,6 +551,9 @@ export async function updateRoadmapSubmission(
   if (!row) throw new RoadmapSubmissionError(404, 'Roadmap submission not found.');
 
   let changed = false;
+  const volumes = Object.hasOwn(input, 'volume_manifests')
+    ? await volumeManifests(env, row, input.volume_manifests, submissionId) : null;
+  if (volumes) changed = true;
   let title = row.title;
   if (Object.hasOwn(input, 'title')) {
     const nextTitle = cleanOptionalText(input.title, 300);
@@ -562,15 +599,24 @@ export async function updateRoadmapSubmission(
   }
 
   if (!changed) {
-    throw new RoadmapSubmissionError(400, 'Provide at least one field to update (title, edition, holder, note, stage, or credit_name).');
+    throw new RoadmapSubmissionError(400, 'Provide at least one field to update (title, edition, holder, note, stage, credit_name, or volume_manifests).');
   }
 
   const now = new Date().toISOString();
-  await env.ATLAS.prepare(
+  const writes = [env.ATLAS.prepare(
     `UPDATE roadmap_submissions
         SET title=?, edition=?, holder=?, note=?, stage=?, credit_name=?, submitted_by=?, updated_at=?
       WHERE id=?`,
-  ).bind(title, edition, holder, note, stage, creditName, submittedBy, now, submissionId).run();
+  ).bind(title, edition, holder, note, stage, creditName, submittedBy, now, submissionId)];
+  if (volumes) writes.push(
+    env.ATLAS.prepare('DELETE FROM roadmap_submission_manifests WHERE submission_id=?').bind(submissionId),
+    ...insertVolumes(env, submissionId, volumes),
+  );
+  try { await env.ATLAS.batch(writes); }
+  catch (error) {
+    if (error instanceof Error && /UNIQUE/i.test(error.message)) throw new RoadmapSubmissionError(409, 'This volume is already on the Roadmap.');
+    throw error;
+  }
 
   const [item] = await hydrateRows(env, [{
     ...row,

@@ -1,7 +1,25 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('retains every volume on new and curated submissions and matches secondary manifests', () => {
+    const urls = [1, 2, 3].map(n => `https://example.org/${n}/manifest.json`)
+    urls[2] = 'https://example.org/presentation/third'
+    const item = { id: 'volumes', stage: 'dictionaries', title: 'Volumes', edition: 'Copy', manifest_url: urls[0], volume_manifests: urls }
+    for (const works of [[], [{ title: 'Volumes', editions: [{ edition: 'Copy', iiif: urls[0] }] }]]) {
+      const stages = [{ key: 'dictionaries', works }]
+      const merged = mergeSubmissions(stages, [item, { ...item, id: 'sibling', manifest_url: urls[2], volume_manifests: undefined }])
+      expect(merged[0].works).toHaveLength(1)
+      expect(merged[0].works[0].editions).toHaveLength(1)
+      expect(editionManifests(merged[0].works[0].editions[0])).toEqual(urls)
+      expect(stages[0].works).toEqual(works)
+    }
+    expect(editionManifests({ iiif: urls[0] })).toEqual([urls[0]])
+    expect(editionManifests({})).toEqual([])
+    const onko = STAGES.flatMap(s => s.works).find(w => w.title === '温故知新書')
+    expect(editionManifests(onko.editions[0])).toEqual([1144163, 1144167, 1144171].map(id => `https://dl.ndl.go.jp/api/iiif/${id}/manifest.json`))
+  })
+
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
