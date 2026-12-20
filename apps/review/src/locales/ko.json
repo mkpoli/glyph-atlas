@@ -1856,7 +1856,7 @@
   "stemma.collation.empty": "여기에 없음",
   "stemma.collation.failed": "쌍을 불러오지 못했습니다.",
   "stemma.collation.filter.added": "새 표제자",
-  "stemma.collation.filter.added.tip": "정덕본 새 표제자 335자: 제자리 교체 129조, 순수 추가 202자",
+  "stemma.collation.filter.added.tip": "정덕본 새 표제자: 제자리 교체, 순수 추가, 교이에서 새 표제자로 표시한 대조쌍 포함",
   "stemma.collation.filter.all": "전체",
   "stemma.collation.filter.all.tip": "답한 쌍을 포함한 모든 쌍",
   "stemma.collation.filter.done": "답함",

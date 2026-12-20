@@ -23,7 +23,7 @@ import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
-import { CollationError, mineAnswers, pairAnswers, saveAnswers } from './collation';
+import { CollationError, addedPairs, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
 import { changelogRoute } from './changelog';
@@ -369,6 +369,9 @@ const routes = {
         const me=await viewer(env,request);
         if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
         return json(await mineAnswers(env,me.id),200,{'cache-control':'private, no-store'});
+      }
+      if(path==='/api/collation/added'){
+        return json(await addedPairs(env),200,{'cache-control':'public, max-age=60'});
       }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);

@@ -21,14 +21,14 @@ export const answered = answer => Boolean(answer?.label)
 /** Whether an answer says nothing: no label, no style, no wrong side. */
 export const isEmpty = answer => !answer || (!answer.label && !answer.style && !answer.wrong)
 
-/** Whether a pair belongs to a filter, given the reader's answer to it. */
-export function inFilter(filter, item, answer) {
+/** Whether a pair belongs to a filter, given the reader's answer and any pairs marked `added` on the site. */
+export function inFilter(filter, item, answer, addedPairs = null) {
   switch (filter) {
     case 'all': return true
     case 'todo': return !QUIET.has(item.cls) && !answered(answer)
     case 'shift': return item.shift != null
     case 'shape': return item.cls === 'shape' && !answered(answer)
-    case 'added': return item.cls === 'add' || item.cls === 'grp'
+    case 'added': return item.cls === 'add' || item.cls === 'grp' || answer?.label === 'added' || Boolean(addedPairs?.has(item.id))
     case 'mark': return item.cls === 'mark' && !answered(answer)
     case 'ucv': return Boolean(item.ucv?.length)
     case 'style': return Boolean(answer?.style)

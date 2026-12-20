@@ -1902,7 +1902,7 @@
   "stemma.collation.empty": "Nothing here",
   "stemma.collation.failed": "Could not load the pairs.",
   "stemma.collation.filter.added": "Added",
-  "stemma.collation.filter.added.tip": "Heads new in the Zhengde print: 129 groups replaced in place and 202 heads added",
+  "stemma.collation.filter.added.tip": "Heads new in the Zhengde print: in-place replacements, pure additions, and pairs marked as added",
   "stemma.collation.filter.all": "All",
   "stemma.collation.filter.all.tip": "Every pair, answered ones included",
   "stemma.collation.filter.done": "Answered",

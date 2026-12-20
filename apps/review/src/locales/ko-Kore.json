@@ -1856,7 +1856,7 @@
   "stemma.collation.empty": "無",
   "stemma.collation.failed": "對를 불러오지 못함",
   "stemma.collation.filter.added": "增字",
-  "stemma.collation.filter.added.tip": "正德本에 새로 들어온 335 頭: 原位替換 129 組, 純新增 202 頭",
+  "stemma.collation.filter.added.tip": "正德本에 새로 들어온 字頭: 原位替換, 純新增, 校異에서 增字로 標한 對 包含",
   "stemma.collation.filter.all": "全部",
   "stemma.collation.filter.all.tip": "모든 候補, 答한 것도 包含",
   "stemma.collation.filter.done": "已校",
