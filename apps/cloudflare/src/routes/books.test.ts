@@ -6,6 +6,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { mixedCountsQuery } from '../corpusPages';
 import { currentPointer } from '../atlas3Answers';
 import { bookExportCropsQuery, compareNatural, exportVersion, extractPageNumber } from '../bookExport';
+import { bookTriageCropsQuery, triageFamiliesQuery, TRIAGE_MAX_CROPS } from '../bookTriage';
 import { booksRoute, bookSays } from './books';
 
 // The answer's pointer is held for a minute, and each setup publishes a pointer of its own.
@@ -607,5 +608,96 @@ describe('per-book index export', () => {
     } finally {
       (globalThis as any).caches = prevCaches;
     }
+  });
+});
+
+describe('book triage', () => {
+  it('uses indexed plans without temp B-trees for triage crops and family lookups', () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+
+    const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${bookTriageCropsQuery()}`).all(1) as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(cropsPlan).toMatch(/SEARCH c USING (?:COVERING )?INDEX crop_book/);
+    expect(cropsPlan).not.toContain('TEMP B-TREE');
+    expect(cropsPlan).not.toMatch(/SCAN c\b(?! USING)/);
+
+    const famPlan = (db.query(`EXPLAIN QUERY PLAN ${triageFamiliesQuery()}`).all('[1,2]') as { detail: string }[])
+      .map(r => r.detail).join(' | ');
+    expect(famPlan).toContain('USING INDEX grapheme_head');
+    expect(famPlan).not.toContain('TEMP B-TREE');
+    db.close();
+  });
+
+  it('sorts pending crops by label frequency, held suspect score, and reading order with families', async () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:triage','Triage Book');
+      INSERT INTO pages(id,key,book,rev) VALUES(300,'hk:triage:2',1,1),(301,'hk:triage:10',1,1);
+      INSERT INTO graphemes(id,text,head) VALUES(1,'王',1),(2,'玉',1),(3,'一',3);
+      INSERT INTO codes(field,code,key) VALUES('state',0,'pending'),('state',1,'checked');`);
+    const c1 = cropId(300, 0), c2 = cropId(300, 1), c3 = cropId(301, 0), c4 = cropId(301, 1);
+    db.exec(`INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES
+      (${c1},0,1,3,0,1,${c1}),
+      (${c2},0,1,1,0,1,${c2}),
+      (${c3},0,1,1,0,1,${c3}),
+      (${c4},0,1,1,1,1,${c4});`);
+    db.exec(`INSERT INTO suspects(crop,p,reads_as,label,box,basis) VALUES
+      (${c1},0.92,NULL,'一','{"x":0,"y":0,"w":1,"h":1}','cut'),
+      (${c2},0.65,NULL,'王','{"x":0,"y":0,"w":1,"h":1}','cut'),
+      (${c3},0.99,NULL,'王','{"x":0,"y":0,"w":1,"h":1}','cut');
+      INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${c3},1,0,1,0,2,2,3,3);`);
+
+    const makeBundle = (pageKey: string, slots: [number, string][]) => gzipSync(JSON.stringify({
+      key: pageKey, book: 1, rev: 1,
+      page: { id: pageKey, book: 'hk:triage', title: 'Triage Book', width: 1000, height: 1500 },
+      crops: slots.map(([slot, ch]) => ({
+        slot, id: `${pageKey}:${slot}`, character: ch, label: ch, image: `/atlas/media/${'a'.repeat(64)}.webp`,
+        box: { x: 0, y: 0, w: 1, h: 1 },
+      })),
+    }));
+    const objects = new Map<string, Uint8Array>([
+      [bundleKey(300, 1), makeBundle('hk:triage:2', [[0, '一'], [1, '王']])],
+      [bundleKey(301, 1), makeBundle('hk:triage:10', [[0, '王'], [1, '王']])],
+    ]);
+    const env = {
+      ATLAS: d1(db),
+      MEDIA: { get: async (key: string) => { const bytes = objects.get(key); return bytes ? { body: new Response(bytes).body } : null; } },
+    } as unknown as Env;
+
+    // Label sort: 王 (2 pending) before 一 (1 pending); checked c4 excluded.
+    const byLabel = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=label'));
+    expect(byLabel?.status).toBe(200);
+    expect(byLabel?.headers.get('cache-control')).toBe('no-store');
+    expect(byLabel?.headers.get('x-robots-tag')).toBe('noindex');
+    const labelBody = await byLabel!.json() as any;
+    expect(labelBody.total).toBe(3);
+    expect(labelBody.suspect_count).toBe(2); // c3 has a pending redrawn box so its cut doubt is hidden
+    expect(labelBody.items.map((i: any) => i.id)).toEqual([publicId(c2), publicId(c3), publicId(c1)]);
+    expect(labelBody.families['王']).toEqual(['王', '玉']);
+    expect(labelBody.families['一']).toBeUndefined();
+
+    // Suspect sort: c1 (0.92) > c2 (0.65) > c3 (hidden pending redraw).
+    const bySuspect = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=suspect'));
+    const suspectBody = await bySuspect!.json() as any;
+    expect(suspectBody.items.map((i: any) => i.id)).toEqual([publicId(c1), publicId(c2), publicId(c3)]);
+    expect(suspectBody.items[0].suspect).toEqual({ p: 0.92, reads_as: null, basis: 'cut' });
+    expect(suspectBody.items[1].suspect).toEqual({ p: 0.65, reads_as: null, basis: 'cut' });
+    expect(suspectBody.items[2].suspect).toBeNull();
+
+    // Reading sort: p.2 (c1, c2) before p.10 (c3).
+    const byReading = await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=reading'));
+    const readingBody = await byReading!.json() as any;
+    expect(readingBody.items.map((i: any) => i.id)).toEqual([publicId(c1), publicId(c2), publicId(c3)]);
+    expect(readingBody.items.map((i: any) => i.page_number)).toEqual([2, 2, 10]);
+
+    // Validation & bounds
+    await expect(booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=bad'))).rejects.toMatchObject({ status: 422 });
+    await expect(booksRoute(env, new URL(`https://glyphatlas.org/atlas/books/hk%3Atriage/triage?offset=${TRIAGE_MAX_CROPS + 1}`))).rejects.toMatchObject({ status: 404 });
+    db.close();
   });
 });
