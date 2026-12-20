@@ -1168,6 +1168,14 @@ export const STAGES = [
   { key: 'mathematics', works: [
     { title: '九章算術', by: '劉徽注', volumes: '9卷', desc: '漢代成書之算學經典，分方田、粟米至勾股九章；魏劉徽注，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '四部叢刊初編景上海涵芬樓藏微波榭刊本（三冊）', holder: '', href: commons('Sibu Congkan0390-劉徽-九章算術-3-1.djvu'), aliases: [commons('Sibu Congkan0391-劉徽-九章算術-3-2.djvu'), commons('Sibu Congkan0392-劉徽-九章算術-3-3.djvu')], volumes: '3冊', pageCount: 422, credit: '千千结', status: 'planned' }] },
+    { title: '海島算經', by: '劉徽撰，李淳風等注釋', volumes: '1卷', desc: '三國魏劉徽撰，一卷，重差測望專著，列《算經十書》之一。', sources: ['#2958 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '清乾隆四十二年（1777）本（WUL-ni02 00649）', holder: WUL, href: commons('WUL-ni02 00649 海島算經.pdf'), pageCount: 26, credit: '千千结', status: 'planned' }] },
+    { title: '孫子算經', by: '李淳風等注釋', volumes: '3卷', desc: '南北朝算學經典，三卷，記籌算與「物不知數」等名題，列《算經十書》之一。', sources: ['#2958 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '清武英殿聚珍版（清李銳校，善本書號14855）', holder: NLC, href: commons('NLC892-411999024764-43765 孫子算經.pdf'), pageCount: 56, credit: '千千结', status: 'planned' }] },
+    { title: '張丘建算經', by: '張丘建撰，甄鸞注，李淳風等注釋', volumes: '3卷', desc: '北魏張丘建撰，三卷，以「百雞術」等算題著稱，列《算經十書》之一。', sources: ['#2958 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '宋刻本（三卷，GJ2312292）', holder: '上海圖書館', href: commons('Shanghai 張丘建算經三卷.pdf'), credit: '千千结', status: 'planned' }] },
+    { title: '五曹算經', by: '甄鸞撰，李淳風等注釋', volumes: '5卷', desc: '北周甄鸞撰，五卷，分田曹、兵曹、集曹、倉曹、金曹記實用算法，列《算經十書》之一。', sources: ['#2958 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '《四庫全書》本（CADAL06057487）', holder: '北京大學圖書館', href: commons('CADAL06057487 五曹算經·卷一~卷五.djvu'), pageCount: 54, credit: '千千结', status: 'planned' }] },
   ] },
   { key: 'engineering', works: [
     { title: '天工開物', by: '宋應星', volumes: '3卷', desc: '明宋應星撰，記農業與手工業技術並附插圖。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
