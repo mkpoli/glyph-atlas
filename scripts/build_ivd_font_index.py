@@ -115,6 +115,30 @@ HOOK_CUTS = {
         ((496, 589), (528, 426), (576, 285), (646, 170)),
         ((498, 589), (575, 589)), ((437, 455), (490, 420)), 0.7, 0.224182, (10, 29),
         entry_controls=(((488, 565), (465, 505)), ((500.92, 439.5), (511.08, 460.53)), (565, 597))),
+    0x6589: HookCut((0xE0101,),
+        ((512, 567), (439, 599), (375, 637), (326, 681)),
+        ((238, 681), (289, 623), (355, 574), (431, 533)),
+        ((262, 681), (336, 681)), ((170, 598), (205, 560)), 0.65, 0.28, (10, 29),
+        entry_controls=(((245, 658), (212, 622)), ((228, 578), (255, 602)), (326, 689))),
+    0x658E: HookCut((0xE0101,),
+        ((494, 588), (425, 619), (365, 656), (319, 700)),
+        ((230, 700), (277, 643), (339, 596), (411, 556)),
+        ((254, 700), (329, 700)), ((164, 620), (199, 582)), 0.65, 0.28, (10, 29),
+        entry_controls=(((238, 678), (204, 643)), ((220, 600), (246, 623)), (319, 708))),
+    0x6E08: HookCut((0xE0101,),
+        ((639, 561), (590, 589), (546, 624), (506, 669)),
+        ((424, 669), (467, 609), (516, 562), (571, 524)),
+        ((444, 669), (514, 669)), ((368, 590), (400, 554)), 0.65, 0.28, (10, 29),
+        entry_controls=(((430, 648), (402, 614)), ((420, 572), (442, 594)), (506, 677))),
+    0x5264: HookCut((0xE0101,),
+        ((331, 575), (288, 602), (247, 637), (210, 680)),
+        ((130, 680), (172, 621), (217, 575), (266, 538)),
+        ((150, 680), (218, 680)), ((78, 602), (110, 566)), 0.65, 0.28, (10, 29),
+        entry_controls=(((136, 658), (110, 626)), ((128, 584), (150, 606)), (210, 688))),
+    0x53C9: HookCut((0xE0100, 0xE0103),
+        ((503, 239), (393, 351), (314, 491), (263, 653)),
+        ((191, 632), (249, 455), (330, 306), (442, 187)),
+        ((255, 634), (322, 609)), ((96, 434), (146, 382)), 0.45, 0.35),
     0x4EA4: HookCut((0xE0101, 0xE0104),
         ((502, 207), (440, 269), (392, 343), (359, 428)),
         ((288, 406), (327, 309), (379, 226), (444, 157)),
@@ -521,12 +545,18 @@ def main():
                 kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K' and _cp == base)
                 if kr_witnesses:
                     witness = kr_witnesses[0]
-                    stats['noto-cut'] += 1
-                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
-                                     f'U+{base:04X}(KR)', hook_glyph_name(base), witness))
-                    regional_entries.append((base, sel, 'N', hook_glyph_name(base), 'Noto Sans cut', key))
-                    custom_keys.add((base, sel))
-                    continue
+                    rlabel = region_label_for(seq, 'KR')
+                    target_str = f'U+{base:04X}(KR)'
+                else:
+                    witness = 'noto'
+                    rlabel = region_label_for(seq, 'JP')
+                    target_str = seq
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 target_str, hook_glyph_name(base), witness))
+                regional_entries.append((base, sel, 'N', hook_glyph_name(base), 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
 
             # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
             if (base, sel) in jp_uvs and blind(seq, base, 'J', jp_uvs[(base, sel)]):

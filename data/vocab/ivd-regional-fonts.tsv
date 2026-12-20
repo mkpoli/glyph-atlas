@@ -2008,7 +2008,7 @@ sequence	text	tier	font	region	target	glyph	witness
 5261 E0100	剡󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	5261 E0100	cid11270	noto
 5263 E0100	剣󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	5263 E0100	cid11273	noto
 5264 E0100	剤󠄀	jp-ivs	noto-sans-cjk	JP/KR	5264 E0100	cid11274	noto
-5264 E0101	剤󠄁	jp-ivs	noto-sans-cjk	JP	5264 E0101	cid62124	noto
+5264 E0101	剤󠄁	noto-cut	noto-sans	JP	5264 E0101	noto-cut-hook-5264	noto
 5265 E0100	剥󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	5265 E0100	cid11276	noto
 5266 E0100	剦󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	5266 E0100	cid11277	noto
 5268 E0100	剨󠄀	jp-char	noto-sans-cjk	JP	U+5268	cid11279	glyphwiki
@@ -2452,10 +2452,10 @@ sequence	text	tier	font	region	target	glyph	witness
 53C8 E0100	又󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	53C8 E0100	cid11857	noto
 53C8 E0101	又󠄁	jp-ivs-alias	noto-sans-cjk	JP/SC	53C8 E0100	cid11857	glyphwiki
 53C8 E0103	又󠄃	jp-ivs-alias	noto-sans-cjk	JP/SC	53C8 E0100	cid11857	glyphwiki
-53C9 E0100	叉󠄀	jp-ivs	noto-sans-cjk	JP	53C9 E0100	cid61903	noto
+53C9 E0100	叉󠄀	noto-cut	noto-sans	JP	53C9 E0100	noto-cut-hook-53C9	noto
 53C9 E0101	叉󠄁	jp-ivs	noto-sans-cjk	JP/SC/HK/KR	53C9 E0101	cid11859	noto
 53C9 E0102	叉󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC/HK	53C9 E0101	cid11859	glyphwiki
-53C9 E0103	叉󠄃	jp-ivs-alias	noto-sans-cjk	JP	53C9 E0100	cid61903	glyphwiki
+53C9 E0103	叉󠄃	noto-cut	noto-sans	JP	53C9 E0103	noto-cut-hook-53C9	noto
 53CA E0100	及󠄀	jp-ivs	noto-sans-cjk	JP	53CA E0100	cid11861	noto
 53CA E0101	及󠄁	jp-ivs	noto-sans-cjk	TC/KR	53CA E0101	cid62148	noto
 53CA E0102	及󠄂	jp-ivs-alias	noto-sans-cjk	JP	53CA E0100	cid11861	glyphwiki
@@ -6847,12 +6847,12 @@ sequence	text	tier	font	region	target	glyph	witness
 6588 E0100	斈󠄀	jp-ivs	noto-sans-cjk	JP/KR	6588 E0100	cid20037	noto
 6588 E0101	斈󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	6588 E0100	cid20037	glyphwiki
 6589 E0100	斉󠄀	jp-ivs	noto-sans-cjk	JP/KR	6589 E0100	cid20039	noto
-6589 E0101	斉󠄁	jp-ivs	noto-sans-cjk	JP	6589 E0101	cid62355	noto
+6589 E0101	斉󠄁	noto-cut	noto-sans	JP	6589 E0101	noto-cut-hook-6589	noto
 6589 E0102	斉󠄂	jp-ivs-alias	noto-sans-cjk	JP	6589 E0100	cid20039	glyphwiki
 658A E0100	斊󠄀	jp-ivs	noto-sans-cjk	JP/KR	658A E0100	cid20041	noto
 658C E0100	斌󠄀	jp-ivs	noto-sans-cjk	JP/KR	658C E0100	cid20044	noto
 658E E0100	斎󠄀	jp-ivs	noto-sans-cjk	JP/KR	658E E0100	cid20047	noto
-658E E0101	斎󠄁	jp-ivs	noto-sans-cjk	JP	658E E0101	cid62356	noto
+658E E0101	斎󠄁	noto-cut	noto-sans	JP	658E E0101	noto-cut-hook-658E	noto
 658E E0103	斎󠄃	jp-ivs-alias	noto-sans-cjk	JP	658E E0100	cid20047	glyphwiki
 6590 E0100	斐󠄀	jp-ivs	noto-sans-cjk	JP/KR	6590 E0100	cid20050	noto
 6590 E0101	斐󠄁	jp-ivs	noto-sans-cjk	JP	6590 E0101	cid62357	noto
@@ -9077,7 +9077,7 @@ sequence	text	tier	font	region	target	glyph	witness
 6E05 E0101	清󠄁	jp-ivs-alias	noto-sans-cjk	JP/SC	6E05 E0100	cid23730	glyphwiki
 6E07 E0100	渇󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6E07 E0100	cid23734	noto
 6E08 E0100	済󠄀	jp-ivs	noto-sans-cjk	JP/KR	6E08 E0100	cid23735	noto
-6E08 E0101	済󠄁	jp-ivs	noto-sans-cjk	JP	6E08 E0101	cid62464	noto
+6E08 E0101	済󠄁	noto-cut	noto-sans	JP	6E08 E0101	noto-cut-hook-6E08	noto
 6E09 E0100	渉󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6E09 E0100	cid23737	noto
 6E0A E0100	渊󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6E0A E0100	cid23738	noto
 6E0B E0100	渋󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6E0B E0100	cid23739	noto
