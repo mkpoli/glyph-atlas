@@ -8,6 +8,39 @@ export const ORDERS = ['desc', 'asc']
 export const PER_OPTIONS = [25, 50, 100]
 export const DEFAULT_PER = 50
 export const DEFAULT_SORT = 'crops'
+export const SAMPLE_CROP_LIMIT = 12
+
+/** Picks a new shuffle seed distinct from `current` when possible. */
+export function pickNextSeed(current, pick) {
+  let next = pick()
+  for (let attempt = 0; attempt < 8 && next === current; attempt++) {
+    next = pick()
+  }
+  return next
+}
+
+/**
+ * Selects up to `limit` unique renderable crops from `items`, optionally shuffling them
+ * with Fisher-Yates (used for corpus fallback pools that do not accept a server seed).
+ */
+export function sampleRandomCrops(items, limit = SAMPLE_CROP_LIMIT, { shuffle = false, rng = Math.random } = {}) {
+  const seen = new Set()
+  const pool = []
+  for (const item of items ?? []) {
+    if (!item?.id || !item.image) continue
+    if (item.origin === 'corpus' && !item.proxyable) continue
+    if (seen.has(item.id)) continue
+    seen.add(item.id)
+    pool.push(item)
+  }
+  if (shuffle && pool.length > 1) {
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1))
+      ;[pool[i], pool[j]] = [pool[j], pool[i]]
+    }
+  }
+  return pool.slice(0, Math.max(0, limit))
+}
 
 const EXACT_LENGTH = /^[1-9]\d{0,2}$/
 
