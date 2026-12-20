@@ -79,7 +79,8 @@
   // `addressed` is the collection, character and grapheme pages, whose address this view keeps; the Flagged view
   // and the collection behind a crop's dialog leave theirs alone.
   // `shown` is the character or grapheme on show, for the page's title; the view changes it in place.
-  let { flagged = false, addressed = false, inspect, ink = 'original', onink = () => {}, initial = null, gallery = null, shown = $bindable() } = $props()
+  let { flagged: initialFlagged = false, addressed = false, inspect, ink = 'original', onink = () => {}, initial = null, gallery = null, shown = $bindable() } = $props()
+  let flagged = $state(untrack(() => initialFlagged || page.url.searchParams.get('flagged') === '1'))
   const session = useSession()
   const asked = untrack(() => initial), first = asked?.result ? asked : null, opened = untrack(() => gallery)
   let data = $state(first?.result ?? (opened ? { query: opened.picked.char, total: opened.total, available: opened.available,
@@ -296,7 +297,9 @@
     // router is up it cannot be rewritten, and the view writes it once it is (`routed`).
     if (page.state.inspect || !routed) return
     if (flagged) {
+      const onFlaggedRoute = delocalize(location.pathname).path === '/flagged'
       const query = new URLSearchParams(Object.entries({
+        flagged: onFlaggedRoute ? '' : '1',
         reported: showReported ? 'show' : '',
         layout: layout === 'grid' ? 'grid' : '',
         ink: ink === 'bw' ? 'bw' : '',
@@ -371,6 +374,23 @@
   }
   /** The label of the unknown layer on show, or null when the collection is not narrowed to one. */
   const unknownLabel = $derived(unknown ? t(unknownLayerLabel(unknown)) : null)
+  function toggleFlagged() {
+    const next = !flagged
+    clearTimeout(searchTimer); pickId += 1; catalogueRequest?.abort()
+    flagged = next
+    if (next) {
+      unknown = ''
+      roles = roleGroups
+      roleLoads = 0
+      choosing = false; split = null; visual = ''; analysis = null; familyTotal = null; unassignedCount = null
+      picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
+    } else {
+      roles = defaultRolesFor(Boolean(work))
+      roleLoads = 0
+      loadUnknownCounts()
+    }
+    showInAddress(); load()
+  }
   function toggleUnknown(layer) {
     const next = unknown === layer ? '' : layer
     if (next === unknown) return
@@ -2422,6 +2442,7 @@
     <div class="filter-strip">
       {#if !unknown}<StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
       {#if !flagged}<UnknownFilter counts={unknownTotals} value={unknown} onchange={layer => toggleUnknown(layer)} />{/if}
+      {#if !unknown}<button type="button" class="flagged-filter" class:active={flagged} aria-pressed={flagged} onclick={toggleFlagged}><span>{t('nav.flagged')}</span>{#if bottomFlagged != null}<small>{formatNumber(bottomFlagged)}</small>{/if}</button>{/if}
     </div>
   {/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
@@ -2682,6 +2703,10 @@
   .filter-count{font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:500}
   .filter-tabs button.active .filter-count{color:var(--ink);opacity:.72}
   .filter-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 2px}
+  .flagged-filter{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;flex-shrink:0}
+  .flagged-filter small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .flagged-filter.active{border-color:var(--wrong);background:var(--wrong-light);color:var(--wrong)}
+  .flagged-filter.active small{color:inherit;opacity:.85}
   @media(max-width:700px){
     .page-status .meta-button{padding:3px 8px;margin:-3px 0 -3px auto}
     .collection-toolbar .filter-tabs button{gap:4px;padding:6px 10px}
