@@ -70,8 +70,7 @@ Sealie draws the small seal characters. Its files are served from R2 beside the 
   the picture is kept as `<code point>.source.png` and `scripts/trace_form.py` traces it; other forms
   are normalized outlines approved by mkpoli.
 - Coverage: the private-use code points of `data/vocab/drawn-forms.yaml`, from U+F0000, and nothing
-  else. U+F0013 is kept for the cursive form of 様. Each file is named by its content hash, and
-  `src/drawn-forms.css` gives its `unicode-range`.
+  else. Each file is named by its content hash, and `src/drawn-forms.css` gives its `unicode-range`.
 
 ## Interface font for chữ Hán-Nôm
 

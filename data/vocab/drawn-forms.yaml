@@ -197,7 +197,15 @@ forms:
       2026-12-15, clusters U+88AB:a32215f6f4 and U+88AB:7a5f853190 (Clusters 5, 6; 375 glyphs), grouped as
       one form by mkpoli.
       The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-15.
-  # U+F0013 is kept for the cursive form of 様, whose drawing is still being refined.
+  U+F0013:
+    written_for: U+69D8
+    script: han
+    name: 様 in cursive, a left 木 radical crossing into a continuous rising bridge to a two-tier wavy right side finishing on the lower right
+    basis: >-
+      The form: forms clustering 582865e3b2b68c53 of 様, read on https://glyphatlas.org/ja/forms/U+69D8 on
+      2026-12-15, clusters U+69D8:c7fba9dfdc and U+69D8:f4409a80b7 (Clusters 1, 2; 798 glyphs), grouped as
+      one form by mkpoli.
+      The drawings: normalized serif and sans outlines from the cluster crops approved by mkpoli on 2026-12-20.
   U+F0014:
     written_for: U+69D8
     script: han
