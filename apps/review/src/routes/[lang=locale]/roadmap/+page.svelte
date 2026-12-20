@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte'
   import Seo from '$components/Seo.svelte'
+  import ViewSwitch from '$components/ViewSwitch.svelte'
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
@@ -224,7 +225,10 @@
 
 <article class="roadmap">
   <header class="roadmap-head">
-    <h1>{t('roadmap.title')}</h1>
+    <div class="roadmap-head-lead">
+      <h1>{t('roadmap.title')}</h1>
+      <ViewSwitch active="roadmap" label={t('nav.books')} items={[{ id: 'books', path: '/books', label: t('nav.books') }, { id: 'roadmap', path: '/roadmap', label: t('roadmap.title') }]} />
+    </div>
     <div class="roadmap-head-right">
       <div class="roadmap-tally" role="group" aria-label={t('roadmap.status')}>
         {#each STATUSES as status (status)}
@@ -458,6 +462,7 @@
 <style>
   .roadmap { padding: 24px 24px 64px; font-size: 13px; line-height: 1.5; }
   .roadmap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: 18px; }
+  .roadmap-head-lead { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; }
   .roadmap-head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
   .roadmap h1 { font-size: 28px; font-weight: 500; letter-spacing: -.6px; margin: 0; }
   .roadmap-tally { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
