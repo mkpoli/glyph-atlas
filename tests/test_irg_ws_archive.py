@@ -261,3 +261,39 @@ def test_archive_multibox_evidence_keeps_cuts_unlabelled(tmp_path: Path) -> None
         assert u.unicode is None
         assert u.meta["ambiguous_multi_box"] is True
         assert u.upstream["candidate_ids"] == "⿱一丛"
+
+
+def test_archive_multibox_disambiguated_by_reference_glyph(tmp_path: Path) -> None:
+    cache = tmp_path / "cache" / "irg-ws-archive"
+    tsv_path = _build_fixture(cache)
+    ws2017_url = "https://hc.jsecs.org/irg/ws2017/data/g-evidence/GXM-00417.jpg"
+    ws2017_key = irg_ws_archive._cache_key_for_url("ws2017", ws2017_url)
+    img = Image.new("RGB", (400, 220), (250, 248, 240))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([30, 40, 110, 120], outline=(220, 20, 20), width=4)
+    draw.line([70, 52, 70, 108], fill=(15, 15, 15), width=8)
+    draw.line([42, 80, 98, 80], fill=(15, 15, 15), width=8)
+    draw.rectangle([220, 40, 300, 120], outline=(220, 20, 20), width=4)
+    draw.ellipse([232, 52, 288, 108], outline=(15, 15, 15), width=8)
+    img.save(cache / irg_ws_archive.EVIDENCE_DIR / ws2017_key, format="PNG")
+
+    ref_path = cache / irg_ws_archive.BITMAPS_DIR / "ws2017" / "GXM-00417.png"
+    ref_path.parent.mkdir(parents=True, exist_ok=True)
+    ref = Image.new("RGB", (100, 100), (255, 255, 255))
+    rdraw = ImageDraw.Draw(ref)
+    rdraw.line([50, 15, 50, 85], fill=(0, 0, 0), width=10)
+    rdraw.line([15, 50, 85, 50], fill=(0, 0, 0), width=10)
+    ref.save(ref_path, format="PNG")
+
+    out = tmp_path / "work" / "irg-ws-archive"
+    counts = irg_ws_archive.import_all(out, cache=cache, tsv_path=tsv_path, sets={"ws2017"}, offline=True)
+    assert counts["ref_disambiguated"] == 1
+    assert counts["ambiguous_multi_box"] == 1
+    units = {u.id: u for u in tables.read(out / "units.parquet", Unit)}
+    matched = units["irg-ws-archive:ws2017:00004:GXM-00417:e0:p0:b0"]
+    assert matched.classification == Classification.UNENCODED
+    assert matched.text_source == "⿱一丛"
+    assert matched.meta["box_method"] == "red_box_ref"
+    unmatched = units["irg-ws-archive:ws2017:00004:GXM-00417:e0:p0:b1"]
+    assert unmatched.classification == Classification.UNIDENTIFIED
+    assert unmatched.meta["ambiguous_multi_box"] is True

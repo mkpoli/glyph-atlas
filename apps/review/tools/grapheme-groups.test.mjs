@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { categoryOf } from '../../cloudflare/src/category.ts'
-import { countedUnder, cropTotals, gatherGraphemes, rowNamed, tileOpens } from '../src/lib/graphemeGroups.js'
+import { byCodePoint, countedUnder, cropTotals, gatherGraphemes, rowNamed, sortGraphemes, tileOpens } from '../src/lib/graphemeGroups.js'
 
 // 大 with its small seal character 𾶱, 民 with two of its own, and は with ハ, as the catalogue and the
 // corpus count them.
@@ -87,5 +87,16 @@ describe('the graphemes a collection lists', () => {
   it('name the flagged corpus rows of a grapheme, and of one character under a member\u2019s key', () => {
     const row = { label: '\u{3D307}', grapheme: 'U+6625' }
     expect([rowNamed(row, 'U+6625'), rowNamed(row, 'U+3D307'), rowNamed(row, 'U+8405'), rowNamed({ label: '\u{3D307}' }, 'U+3D307')]).toEqual([true, true, false, true])
+  })
+})
+
+describe('the order of the graphemes', () => {
+  it('lists them by their crops, most or fewest first, or by code point', () => {
+    const keys = order => sortGraphemes(gathered(), order).map(g => g.char)
+    expect(keys('most')).toEqual(['大', '民', 'は'])
+    expect(keys('fewest')).toEqual(['は', '民', '大'])
+    expect(keys('code')).toEqual(['は', '大', '民'])
+    // Code points, where UTF-16 units would put the supplementary 𠀀 before the halfwidth ｱ.
+    expect(['𠀀', 'ｱ', '一'].sort(byCodePoint)).toEqual(['一', 'ｱ', '𠀀'])
   })
 })

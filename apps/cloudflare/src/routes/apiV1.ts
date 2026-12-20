@@ -1,14 +1,16 @@
 // Public read-only v1 API (`/api/v1/`): compact character hover cards and individual glyph records,
 // designed for third-party embeds with strict caching and bounded miss work.
 import { codeNames, cropOf, publicId } from '../atlas3';
+import { FIELD, HUMAN_VERIFIED, LEGACY, MACHINE_PREDICTED, type VerificationStatus } from '../fieldLocks';
 import { characterCounts, styleLookup, type FineStyle } from '../atlas3Gallery';
 import { listingItems } from '../atlas3Listing';
 import { publicationVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
-import { cropSource, idPath, slug } from '../citation';
+import { cropSource, idPath } from '../citation';
+import { slugFromCodePoint } from '../urlSlug';
 import { API_V1_CORS } from '../open';
 import { addressKey } from '../reverse';
-import { characterCard, type CharacterTools } from './character';
+import { characterCard, finerFormCropsOf, type CharacterTools } from './character';
 
 type Json = Record<string, any>;
 type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -168,11 +170,13 @@ async function selectCharacterSamples(
 ): Promise<{ collectionCount: number; corpusCount: number; items: Json[] }> {
   if (charId === null) return { collectionCount: 0, corpusCount: 0, items: [] };
 
-  const [counts, lookup] = await Promise.all([
+  const [counts, lookup, finer] = await Promise.all([
     characterCounts(env, [charId]),
     codeNames(env).then(styleLookup),
+    finerFormCropsOf(env, charId, expectedChar),
   ]);
   const cells = counts.get(charId) ?? [];
+  const excluded = new Set(finer.map(row => row.id));
 
   let collectionCount = 0;
   let eligibleTotal = 0;
@@ -190,6 +194,18 @@ async function selectCharacterSamples(
       corpusCount += cell.n;
     }
   }
+  for (const row of finer) {
+    if (row.kind === 0) {
+      collectionCount = Math.max(0, collectionCount - 1);
+      if (row.quiz !== 0) {
+        eligibleTotal = Math.max(0, eligibleTotal - 1);
+        const fine = lookup.nameOf(row.style);
+        eligibleByStyle.set(fine, Math.max(0, (eligibleByStyle.get(fine) ?? 0) - 1));
+      }
+    } else if (row.kind === 1) {
+      corpusCount = Math.max(0, corpusCount - 1);
+    }
+  }
 
   const pickedIds: number[] = [];
   const seen = new Set<number>();
@@ -198,7 +214,7 @@ async function selectCharacterSamples(
     for (const row of rows) {
       if (pickedIds.length >= SAMPLE_LIMIT || added >= limit) break;
       if (requireEligible && row.quiz === 0) continue;
-      if (seen.has(row.id)) continue;
+      if (excluded.has(row.id) || seen.has(row.id)) continue;
       seen.add(row.id);
       pickedIds.push(row.id);
       added++;
@@ -330,7 +346,7 @@ async function handleCharacter(
       : null,
     count: collectionCount,
     corpus_count: corpusCount,
-    url: `${url.origin}/character/${slug(codePoint)}`,
+    url: `${url.origin}/form/${slugFromCodePoint(codePoint)}`,
     samples,
   };
 
@@ -348,6 +364,57 @@ async function handleCharacter(
   if (cache && ctx) ctx.waitUntil(cache.put(cacheKey, response.clone()));
   else if (cache) await cache.put(cacheKey, response.clone());
   return respond(request, response);
+}
+
+type FieldProvenanceEntry = { status: VerificationStatus; version: string };
+type FieldProvenance = {
+  bbox: FieldProvenanceEntry;
+  grapheme: FieldProvenanceEntry;
+  form: FieldProvenanceEntry;
+  style: FieldProvenanceEntry;
+};
+
+async function fieldProvenanceOf(env: Env, id: number): Promise<FieldProvenance> {
+  const defaultEntry = (): FieldProvenanceEntry => ({ status: MACHINE_PREDICTED, version: LEGACY });
+  const out: FieldProvenance = {
+    bbox: defaultEntry(), grapheme: defaultEntry(), form: defaultEntry(), style: defaultEntry(),
+  };
+  try {
+    const [runs, locks] = await env.ATLAS.batch([
+      env.ATLAS.prepare(`SELECT vb.version AS bbox_version, vg.version AS grapheme_version,
+          vf.version AS form_version, vs.version AS style_version
+        FROM crops c
+        LEFT JOIN pipeline_runs rb ON rb.id=c.bbox_run
+        LEFT JOIN model_versions vb ON vb.id=rb.model_version
+        LEFT JOIN pipeline_runs rg ON rg.id=c.grapheme_run
+        LEFT JOIN model_versions vg ON vg.id=rg.model_version
+        LEFT JOIN pipeline_runs rf ON rf.id=c.form_run
+        LEFT JOIN model_versions vf ON vf.id=rf.model_version
+        LEFT JOIN pipeline_runs rs ON rs.id=c.style_run
+        LEFT JOIN model_versions vs ON vs.id=rs.model_version
+        WHERE c.id=?`).bind(id),
+      env.ATLAS.prepare('SELECT field FROM crop_field_locks WHERE crop=?').bind(id),
+    ]);
+    const row = (runs.results as {
+      bbox_version: string | null; grapheme_version: string | null;
+      form_version: string | null; style_version: string | null;
+    }[])[0];
+    if (row) {
+      out.bbox.version = row.bbox_version || LEGACY;
+      out.grapheme.version = row.grapheme_version || LEGACY;
+      out.form.version = row.form_version || LEGACY;
+      out.style.version = row.style_version || LEGACY;
+    }
+    for (const lock of locks.results as { field: number }[]) {
+      if (lock.field === FIELD.bbox) out.bbox.status = HUMAN_VERIFIED;
+      else if (lock.field === FIELD.grapheme) out.grapheme.status = HUMAN_VERIFIED;
+      else if (lock.field === FIELD.form) out.form.status = HUMAN_VERIFIED;
+      else if (lock.field === FIELD.style) out.style.status = HUMAN_VERIFIED;
+    }
+  } catch (error) {
+    if (!/no such (table|column)/i.test(String(error))) throw error;
+  }
+  return out;
 }
 
 async function handleGlyph(
@@ -394,6 +461,8 @@ async function handleGlyph(
     return respond(request, missing);
   }
 
+  const field_provenance = await fieldProvenanceOf(env, id);
+
   const payload = {
     schema_version: 1,
     publication: pub,
@@ -408,6 +477,7 @@ async function handleGlyph(
     size: cropSize(item),
     url: `${url.origin}/crop/${idPath(String(item.id))}`,
     source: cropSource(item),
+    field_provenance,
   };
 
   const body = JSON.stringify(payload);

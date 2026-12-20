@@ -116,6 +116,14 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   back, its tally moved from the cell it counted each glyph in to the cell of D1's row. A submission
   ends naming only the glyphs D1 flagged under it, and goes when it flagged none. The run's
   `flags.json` lists each id by how it was judged, `flags-outcome.json` what D1 flagged and refused.
+- A catalogue's `crop_issues`, which `issues.py` writes from a list of `{id, character, issue}`, flags
+  each named collected crop with its issue (`crop`, `merged`, `blank`, `unclear` or `other`): an event
+  of kind `flag` with that issue one revision on, under a submission of the actor `publish` keyed
+  `publish:<run>:issue:<n>` (one issue and at most 96 crops each), which moves the crop to `flagged`,
+  its review overlay and its `tally` cells. A corpus glyph, a crop D1 shows under another character,
+  and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
+  `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
+  read-back is the corpus flags'.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from
   `data/vocab/document-styles.yaml`, gives every collected crop and corpus glyph of each book that
   style, guarded and read back like the other review-owned columns, and moves each changed crop's
@@ -189,12 +197,58 @@ The exporters number their packs (`pack-10001.bin`, `corpus-0001.bin`), names th
 already holds for earlier publications. Before a catalogue's packs go up, `address_packs.py
 <catalogue.sqlite>` (count only with `--dry-run`) moves each pack its `media` and `corpus_units` rows
 name to `packs/<SHA-256>.bin` beside it and points the rows there, in one transaction recorded in
-`addressed` before any file moves, so a stopped run finishes on the next. Then
-`rclone copy <export>/packs r2:glyph-atlas/packs --immutable` uploads them, and `publish.py` names them.
-An export resumed later reads its packs, so `packs/` stays beside it.
+`addressed` before any file moves, so a stopped run finishes on the next. `publish.py` uploads only the
+packs it serves an image or a new or moved record from. A pack holding only images the map already serves from
+another pack stays local, and the dry run counts those. An export resumed later reads its packs, so
+`packs/` stays beside it.
 
 One publish runs at a time. The first build's bundles went to R2 with
 `rclone copy out/pages r2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
+
+## Archived crops on collected scans
+
+Build the page index after staging the physical scans and corpus records in the same Atlas snapshot. Use the published record packs listed by the first command, with their original filenames in the pack directory.
+
+```sh
+python scripts/atlas3/mixed_pages.py --book guangyun-photographs:1 --list
+python scripts/atlas3/mixed_pages.py --book guangyun-photographs:1 --packs "$PACK_DIR" --output "$STAGE"
+```
+
+Repeat `--book` for each volume. The build checks the pack digests, source identities and scan bounds before replacing each index. During publication, upload `$STAGE/v3/mixed-pages/<book>.json.gz` to the media bucket at the same relative key with gzip encoding.
+
+Rebuild when a corpus record or the physical scan changes. Reviews, labels and redraws come from the live catalogue. Allow five minutes for cached index lookups (including misses) and another minute for cached pages.
+
+## Fill missing crop roles
+
+Use one JSON line per checked crop with its stable text ID, physical page, original pixel bounds
+`[left, top, right, bottom]`, published cut number, current image URL and a `UnitRole` value.
+
+```json
+{"id":"book:unit:0","page":"book:1","box":[32,15,87,70],"cut":0,"image":"/atlas/media/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.webp","role":"headword"}
+```
+
+With the project environment active, point `--packs` at the local directory of published record
+packs and choose a new output directory. Run the dry run for each catalogue present.
+
+```sh
+python3 scripts/atlas3/crop_roles.py roles.jsonl planned --packs archive/packs
+python3 scripts/atlas3/publish.py planned/roles.sqlite --dry-run
+python3 scripts/atlas3/publish.py planned/records.sqlite --dry-run
+```
+
+Duplicate, stale and conflicting bindings stop preparation. Identical roles produce no change.
+The two catalogues publish independently.
+
+| Catalogue | Content | Publication checks |
+| --- | --- | --- |
+| `roles.sqlite` | Collected crops | ID, live crop, page, cut, bounds, image and role |
+| `records.sqlite` | Corpus records in `planned/packs` | ID, live crop, cut and original record pointer |
+
+For a historical numbered pack such as `corpus-0001.bin`, include `pack_sha256` in each binding
+using the lowercase SHA-256 of the entire original published pack. New packs already have
+content addresses, so skip `address_packs.py`; the publication uploads them.
+
+Refresh derived page indexes after both publications. A later full export should carry the same roles.
 
 ## Review exports
 
@@ -302,10 +356,51 @@ local copies under `out/media/`. An existing key keeps its published location. B
 `media_map.py` check the sizes of the content-addressed image packs in R2 against the byte ranges
 needed for crops, contexts, page photographs and unsent shards. Dry runs skip this listing. A new key in a numbered pack
 stops the run (`pack_names.py`) because the bucket's numbered packs belong to earlier publications.
-A publish also stops when a new corpus glyph has its record in such a pack. Changed shards are listed in `out/media/unsent` until they are uploaded, so an interrupted
+A publish also stops when a new or moved corpus glyph has its record in such a pack. Changed shards are listed in `out/media/unsent` until they are uploaded, so an interrupted
 run's shards go with the next. A publish whose catalogue has a `media` table adds its images the same
 way and uploads them before its bundles. The first map comes from the live `media` table:
 5,271,887 images in 4,096 shards, 354 MB.
+
+## Reclaiming context cutouts
+
+A crop on a page with a hosted photograph draws its surroundings from that photograph, so the
+`context_image` older exports packed for it is unused. `reclaim_context_packs.py` removes those
+cutouts and frees their bytes in five stages, each a dry run without `--apply` and safe to run again:
+
+```sh
+export ATLAS3_DIR=~/projects/Philology/glyph-atlas/work/atlas-v3
+python3 scripts/atlas3/reclaim_context_packs.py plan --apply
+python3 scripts/atlas3/reclaim_context_packs.py compact --apply --upload   # reads and writes the bucket
+python3 scripts/atlas3/reclaim_context_packs.py switch --apply             # holds the publish lock
+python3 scripts/atlas3/reclaim_context_packs.py prune --apply --records-dir <folder>   # 24 h later
+python3 scripts/atlas3/reclaim_context_packs.py delete --apply             # 25 h after the prune
+```
+
+`compact` needs only `out/reclaim/plan.json`, `out/reclaim/dead-keys.txt` and the image map
+(`--media-dir`), so it can run on a machine with a fast link to the bucket; bring back `moves.jsonl`
+and `new-packs.json`. `switch` rewrites each affected bundle once and writes one D1 row per bundle.
+`prune` reads every corpus record from `<folder>/packs/`, a copy of the packs the bundles'
+`record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
+pack any shard key or bundle pointer still names.
+
+Corpus records written before their page had a hosted photograph still hold their own context
+cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
+writes those records again without the cutouts (the Worker derives the context from the page photo)
+and names batches of `records.sqlite` (`record_places`) for `publish.py`:
+
+```sh
+python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder> --list
+python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder>
+for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite" --dry-run; done
+for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite"; done
+python3 scripts/atlas3/reclaim_context_packs.py plan --work <output>/reclaim --apply \
+  --records-dir <records-folder> --dead-keys-file <output>/context-keys.txt
+```
+
+Run every batch's dry run before its real publish. Put all the new record packs (from
+`<output>/batch-NNNN/packs/`) into `<records-folder>/packs/` too: the live records name them now, and
+`plan` and `prune` read every live record. The plan verifies every listed key is named by no live
+bundle or record before it is compacted.
 
 ## Cutover
 
@@ -363,7 +458,10 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
    follows, since marks change the counts. Suspects and shape orders computed later go in with
    `quiz_marks.py --suspects <files> --shapes <quiz-shapes.json>`, which replaces each table it is given
    by crop through the mirror: without `--send` it only reports the difference from the local copy, and
-   `--send` delivers it. `aliases.py` (counts only without `--send`) maps every text
+   `--send` delivers it. `quiz_marks.py --cuts <quiz-cuts.json>` adds the cut doubts a box and its
+   page scan give (`atlas review cut-suspects`), under the same precedence as the other doubts; apply
+   `migrations-atlas/0053_suspect_cut.sql` to glyph-atlas-v3 and the local copy before loading them,
+   so a crop cut again drops its doubt. `aliases.py` (counts only without `--send`) maps every text
    id in the mirror, and every source of `unit_redirects` followed to the first text id the mirror has,
    to its integer crop id, and uploads the map as `v3/aliases/<first three hex digits of the text id's
    SHA-256>.json.gz`, read by `aliasCrop` in the Worker. A redirect cycle stops it with examples; a
@@ -497,8 +595,8 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
            --input <dir>/reference-input.sqlite
        ATLAS3_DIR=<dir> .venv/bin/python scripts/atlas3/reference.py --only ids [--send]
 
-   A description typed on the site after a load has no 構形 there until the next: run these when the
-   described forms are drawn (`han-compose`), or when a reviewer asks for one.
+   A description typed on the site after a load is derived from its IDS by the Worker until the next;
+   include it in the next load when its shard entry or drawing is needed.
 
    The Python probe is looser than the Worker's search (it has no COMPONENT_SCAN cap), so `--check`
    on the live site is the authority. Every `--send`, full or `--only`, holds

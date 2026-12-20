@@ -27,6 +27,10 @@ describe('historical character identities', () => {
     expect(hira('トモ')).toBe('とも');
     expect(literal('假')).toBe('假');
     expect(literal('仮')).toBe('仮');
+    expect(literal('〳')).toBe('〱');
+    expect(literal('U+3035')).toBe('〱');
+    expect(literal('〴〵')).toBe('〲');
+    expect(literal('むら〳〵')).toBe('むら〱');
   });
   it('canonicalizes idempotency payloads independently of object key order', () => {
     expect(canonical({ id:'one', answers:[{ issue:'merged', correction:'トモ' }] }))

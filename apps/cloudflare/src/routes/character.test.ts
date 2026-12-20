@@ -9,7 +9,7 @@ import { currentPointer } from '../atlas3Answers';
 import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
-import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
+import { carriedFormsQuery, finerFormCropsQuery, memberCarriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, composedYears, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
   wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
@@ -168,7 +168,7 @@ beforeAll(() => {
       members: [{ code_point: 'U+6642', char: '時' }, { code_point: 'U+65F6', char: '时' }, { code_point: 'U+65F9', char: '旹' }, { code_point: 'U+5446', char: '呆' }] },
       visual_analysis: { groups: [] } }),
     variants: [['旹', 'variant', 'src1', '', 0, 1], ['旹', 'variant', 'src2', '', 0, 1], ['峕', 'variant', 'src1', '', 1, 1], ['时', 'simplified', 'src2', '', 0, 1]],
-    derived: [['⿰日寺', [[['日', '目']]]]], substitutions: [['日', '目', 4, [{ a: '昨', b: '眲', sources: ['src3'] }]]],
+    derived: [['⿰目寺', [[['日', '目']]]]], substitutions: [['日', '目', 4, [{ a: '昨', b: '眲', sources: ['src3'] }]]],
     writes: [['旹', 1], ['峕', 1]], writers: [['时', 1]], ids: { 時: G.時, 旹: G.旹, 峕: G.峕, 时: G.时 } }));
   objects.set('v3/reference/char/U+306D.json.gz', json({ grapheme: G.ね, data: card('ね', { grapheme: { code_point: 'U+306D', char: 'ね' } }),
     detail: card('ね', { grapheme: { code_point: 'U+306D', char: 'ね', members: [{ code_point: 'U+306D', char: 'ね' }, { code_point: 'U+1B092', char: '𛂒' }] }, visual_analysis: { status: 'ready', groups: [{ code: 1, label: 'Group 1', count: 2,
@@ -221,7 +221,7 @@ describe('a character page', () => {
     // 旹 is attested twice, 峕 once; 时 is kept apart as a simplification.
     expect(body.variants.items.map((v: any) => [v.char, v.sources, v.count, v.written])).toEqual([['旹', ['src1', 'src2'], 1, false], ['峕', ['src1'], 1, true]]);
     expect(body.variants.related.map((v: any) => [v.char, v.count])).toEqual([['时', 1]]);
-    expect(body.variants.derived).toEqual([{ char: '⿰日寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
+    expect(body.variants.derived).toEqual([{ char: '⿰目寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
       routes: [[{ was: '日', became: '目', count: 4, pairs: [{ a: '昨', b: '眲', sources: ['src3'] }] }]] }]);
     expect(body.variants.writers).toEqual([{ char: '时', code_point: 'U+65F6', shared: true }]);
     expect(body.variants.sources).toEqual({ 'derived-ids': 'derived-ids', src1: 'Source One', src2: 'src2', src3: 'src3' });
@@ -282,7 +282,7 @@ describe('a character page', () => {
       db.query('INSERT INTO representations(id,scheme,value) VALUES(?,?,?)').run(forms[value][1], scheme, value);
       db.query("INSERT INTO forms(id,anchor,created_by,created_at) VALUES(?,?,'reader','now')").run(forms[value][0], forms[value][1]);
     };
-    named('1', 'ids', '⿰木木'); named('3', 'ids', '⿰日寺'); named('5', 'ivs', '時\u{E0101}'); named('7', 'unicode', '旹');
+    named('1', 'ids', '⿰木木'); named('3', 'ids', '⿰目寺'); named('4', 'ids', '⿰日寺'); named('5', 'ivs', '時\u{E0101}'); named('7', 'unicode', '旹');
     const claim = (page: number, slot: number, value: string, status = 'asserted', cut = 0) => {
       const target = cropId(page, slot);
       db.query("DELETE FROM current_claims WHERE subject=? AND predicate='has_form'").run(publicId(target));
@@ -296,17 +296,30 @@ describe('a character page', () => {
       return (await get('/layers/characters/' + code)).body.variants;
     };
     const row = (value: string, count: number, corpus_count = 0) => ({ char: value, code_point: null, form: forms[value][0], scheme: forms[value][2], count, corpus_count });
-    claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰日寺');
-    // A code point of its own is no such form; nor is one people dispute, or one claimed on an earlier cut.
-    claim(PAGE_A, 2, '旹'); claim(PAGE_B, 2, '⿰日寺', 'disputed'); claim(PAGE_B, 3, '⿰日寺', 'asserted', -1);
+    claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰目寺');
+    // A code point of its own is no such form; nor is an IDS spelling a member (⿰日寺 → 時), or one people dispute, or one claimed on an earlier cut.
+    claim(PAGE_A, 2, '旹'); claim(PAGE_B, 1, '⿰日寺'); claim(PAGE_B, 2, '⿰目寺', 'disputed'); claim(PAGE_B, 3, '⿰目寺', 'asserted', -1);
     const found = await listed();
-    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰日寺', 1), row('時\u{E0101}', 0, 1)]);
+    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰目寺', 1), row('時\u{E0101}', 0, 1)]);
+    // Encoded member 時 excludes crops carrying distinct finer forms (2 ⿰木木 + 1 ⿰目寺 in collection, 1 時󠄁 in corpus)
+    // while keeping ⿰日寺 (which spells 時 itself); the grapheme total keeps every crop.
+    const cardNow = (await get('/layers/characters/U+6642')).body;
+    const shiMember = cardNow.grapheme.members.find((m: any) => m.char === '時');
+    expect([shiMember.count, shiMember.corpus_count]).toEqual([2, 1]);
+    expect([cardNow.grapheme.count, cardNow.grapheme.corpus_count]).toEqual([7, 2]);
+    // Character-scope gallery for 時 excludes finer-form crops; grapheme scope includes them.
+    const charOcc = (await get('/layers/occurrences?code_point=U%2B6642')).body;
+    expect(charOcc.items.map((i: any) => i.id)).not.toContain(publicId(cropId(PAGE_A, 0)));
+    expect(charOcc.items.map((i: any) => i.id)).not.toContain(publicId(cropId(PAGE_A, 1)));
+    expect(charOcc.items.map((i: any) => i.id)).toContain(publicId(cropId(PAGE_B, 1)));
+    const graphOcc = (await get('/layers/occurrences?code_point=U%2B6642&scope=grapheme')).body;
+    expect(graphOcc.items.map((i: any) => i.id)).toContain(publicId(cropId(PAGE_A, 0)));
     // The derived form is one of the family's 字体 by the crop that has it, and derived no more.
     expect(found.derived).toEqual([]);
     // Taken back on its crop, it is derived again.
     db.query("DELETE FROM current_claims WHERE subject=? AND predicate='has_form'").run(publicId(cropId(PAGE_A, 1)));
     const back = await listed();
-    expect([back.forms.map((f: any) => f.char), back.derived.map((v: any) => v.char)]).toEqual([['⿰木木', '時\u{E0101}'], ['⿰日寺']]);
+    expect([back.forms.map((f: any) => f.char), back.derived.map((v: any) => v.char)]).toEqual([['⿰木木', '時\u{E0101}'], ['⿰目寺']]);
     // A crop given another character takes its form along, and back.
     const moved = cropId(PAGE_A, 0);
     db.query('UPDATE crops SET char=? WHERE id=?').run(G.峕, moved);
@@ -708,6 +721,22 @@ describe('a gallery of the corpus', () => {
     expect(group.representatives).toEqual([{ id: crop(PAGE_C, 2), image: `/layers/visual-groups/samples/${crop(PAGE_C, 2)}/image`, source_label: 'ね' }]);
     expect(group.anchors).toEqual([{ id: crop(PAGE_C, 3), distance: 0.1 }]);
   });
+  it('attaches pending redraw preview bounds to visual group representatives', async () => {
+    const target = cropId(PAGE_C, 2);
+    db.exec(`INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${target},1,0,0,15,25,35,45)`);
+    try {
+      const { body } = await get('/layers/characters/U+306D');
+      const [group] = body.visual_analysis.groups;
+      expect(group.representatives[0]).toMatchObject({
+        id: crop(PAGE_C, 2),
+        image: `/layers/visual-groups/samples/${crop(PAGE_C, 2)}/image`,
+        box: { x: 15, y: 25, w: 35, h: 45 },
+        box_pending: true,
+      });
+    } finally {
+      db.exec(`DELETE FROM reviews WHERE crop=${target}`);
+    }
+  });
 });
 
 describe('a gallery grouped by book', () => {
@@ -967,7 +996,9 @@ describe('every query of the character routes', () => {
       [visualQuery(), [1], 'crop_visual'], [composedQuery(), [], 'book_date_axis'], [graphemeIdsQuery(), ['["時"]'], 'sqlite_autoindex_graphemes'], [writeFamiliesQuery(), ['[302]'], 'grapheme_head'],
       [corpusFormsQuery(), ['[1]'], 'INTEGER PRIMARY KEY'], [datingQuery(), ['["a"]'], 'PRIMARY KEY'], [cropSlotsQuery(), ['[1]', 'has_form'], 'current_claim_crop'],
       [wordSpellingsQuery(), ['時'], 'word_spelling_spelling'], [productionsQuery(), ['printed', 8, 'printed/'], 'SCAN productions'],
-      [carriedFormsQuery(), ['[300,301,302]', '[]', '[1]'], 'carried_form_grapheme']] as [string, unknown[], string][]) {
+      [carriedFormsQuery(), ['[300,301,302]', '[]', '[1]'], 'carried_form_grapheme'],
+      [memberCarriedFormsQuery(), ['[300,301,302]'], 'carried_form_grapheme'],
+      [finerFormCropsQuery(), [300], 'carried_form_grapheme']] as [string, unknown[], string][]) {
       const found = plan(sql, values);
       expect(found).toContain(index);
       // The productions are a few dozen rows; every other table is read by key or index.
@@ -1229,6 +1260,55 @@ describe('the forms of a whole grapheme', () => {
       setSystemTime();
       db.exec(`DELETE FROM events WHERE revision=999; DELETE FROM submissions WHERE key='sub-cache-test';
         DELETE FROM site WHERE key='undos'; DELETE FROM imports WHERE stamp='words-cache-test'`);
+      edge.clear();
+    }
+  });
+
+  it('edge-caches and isolate-caches composedYears per publication and falls back on malformed edge payloads', async () => {
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === composedQuery()) reads++;
+        return basePrepare(sql);
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...cachedEnv, CATALOGUE_LAG: '0' } as Env;
+
+    try {
+      const first = await composedYears(cachedEnv, '6:0');
+      expect(first.get(1)).toBe(1653);
+      expect(reads).toBe(1);
+
+      // Warm isolate hit makes 0 D1 reads even when the edge cache is cleared.
+      const savedEdge = new Map(edge);
+      edge.clear();
+      expect((await composedYears(cachedEnv, '6:0')).get(1)).toBe(1653);
+      expect(reads).toBe(1);
+      for (const [k, v] of savedEdge) edge.set(k, v);
+
+      // Cold isolate hits the edge cache with 0 D1 reads.
+      expect((await composedYears(coldIsolateEnv, '6:0')).get(1)).toBe(1653);
+      expect(reads).toBe(1);
+
+      // Malformed edge payloads (null or non-finite numbers) fall back to D1 without throwing.
+      edge.set('https://glyphatlas.org/_composed_years/6%3Abad', new Response('[[1,1e400]]'));
+      expect((await composedYears(coldIsolateEnv, '6:bad')).get(1)).toBe(1653);
+      expect(reads).toBe(2);
+
+      // New publication invalidates both caches and reads updated years.
+      db.exec(`UPDATE book_dates SET start=1660, end=1660 WHERE book=1 AND axis='composed'`);
+      expect((await composedYears(cachedEnv, '6:1')).get(1)).toBe(1660);
+      expect(reads).toBe(3);
+
+      // CATALOGUE_LAG=0 bypasses the warmed isolate cache on the same D1 binding.
+      expect((await composedYears(freshEnv, '6:1')).get(1)).toBe(1660);
+      expect(reads).toBe(4);
+    } finally {
+      db.exec(`UPDATE book_dates SET start=1653, end=1653 WHERE book=1 AND axis='composed'`);
       edge.clear();
     }
   });

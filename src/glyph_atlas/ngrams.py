@@ -41,13 +41,14 @@ class Glyph(NamedTuple):
     granularity: str
     box: Place | None
     active: bool
+    text_source: str | None = None
 
     @classmethod
     def of(cls, row: dict[str, Any]) -> Glyph:
         box = row.get("box")
         return cls(row["id"], row.get("line_id"), row.get("seq"), row.get("kind") or "char",
                    row.get("granularity") or "char", Place(box["x"], box["y"], box["w"], box["h"]) if box else None,
-                   row.get("active") is not False)
+                   row.get("active") is not False, row.get("text_source"))
 
 
 # Two neighbours in `seq` order whose centres lie further apart than this many of the larger box's
@@ -107,13 +108,20 @@ def _down_the_column(a: Unit | Glyph, b: Unit | Glyph) -> bool:
     return by > a.box.y and abs(bx - ax) < max(a.box.w, b.box.w)
 
 
+#: The upper halves of a くの字点 written as two characters (〳〵, 〴〵), and the lower half both share.
+KUNOJI_UPPER = frozenset("〳〴")
+KUNOJI_LOWER = "〵"
+
+
 def adjacent_ngrams(units: Iterable[Unit | Glyph], horizontal: Container[str] = frozenset(),
                     blocks: Container[str] = frozenset()) -> list[Run]:
     """Each active character unit and the units at the next positions on its line, as runs of every
     length in `SIZES`. A line is vertical unless its id is in `horizontal`, as `Line.vertical` is.
 
     Each unit's `seq` is the one before it plus one: a position with no unit, or with two, breaks the
-    run there. Iteration marks (`UnitKind.ITERATION_MARK`) join adjacent character units in runs; a
+    run there. Iteration marks (`UnitKind.ITERATION_MARK`) join adjacent character units in runs. A
+    くの字点 transcribed as its two halves (〳〵, 〴〵) and cut as two units is one mark: the lower half
+    (〵, the same in both) starts no run and is passed over, so つれ〴〵 runs as つれ〲. A
     gap, an unreadable unit, punctuation, a voicing mark or an unsegmented run is never part of one,
     and neither is a unit without a box. Two neighbours too far apart on the page break the run as
     well: further than `REACH` times the longer side of their boxes or the line's usual step (`Spacing`).
@@ -137,12 +145,26 @@ def adjacent_ngrams(units: Iterable[Unit | Glyph], horizontal: Container[str] = 
         # A block's columns may each be spaced their own way, so a block reaches by its boxes alone.
         spacing = Spacing() if wraps else Spacing.of(
             (unit, following) for seq, unit in held.items() if (following := held.get(seq + 1)))
+        lower = {seq for seq, unit in held.items() if unit.text_source == KUNOJI_LOWER
+                 and (upper := held.get(seq - 1)) and upper.text_source in KUNOJI_UPPER}
+
+        def joins(a, b, spacing=spacing, wraps=wraps):
+            return _near(a, b, spacing) and (not wraps or _down_the_column(a, b))
         for seq, unit in sorted(held.items()):
-            run = [unit]
-            while (len(run) < max(SIZES) and (following := held.get(seq + len(run)))
-                   and _near(run[-1], following, spacing)
-                   and (not wraps or _down_the_column(run[-1], following))):
+            if seq in lower:
+                continue
+            run, tail, at = [unit], unit, seq
+            while len(run) < max(SIZES):
+                if at + 1 in lower:
+                    # The lower half of the mark stands between the upper half and what follows.
+                    if not joins(tail, held[at + 1]):
+                        break
+                    tail, at = held[at + 1], at + 1
+                following = held.get(at + 1)
+                if not following or not joins(tail, following):
+                    break
                 run.append(following)
+                tail, at = following, at + 1
             ngrams += [Run(tuple(u.id for u in run[:size]), line not in horizontal) for size in SIZES if len(run) >= size]
     return ngrams
 
@@ -293,7 +315,8 @@ def _unheld_before(box: Place, found: list[Glyph], held: set[int]) -> int:
 @cache
 def fold(character: str) -> str:
     """A character as a run's `graphemes` spell it: its family head's character, when the character
-    layer holds both, else the character itself."""
+    layer holds both, else the character itself. A half of a くの字点 is the whole mark (`refs.fold_kunoji`)."""
+    character = refs.fold_kunoji(character)
     row = refs.character(" ".join(refs.to_code_points(character)))
     if row is None:
         return character

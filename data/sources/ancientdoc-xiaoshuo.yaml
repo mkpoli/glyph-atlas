@@ -1,0 +1,51 @@
+id: ancientdoc-xiaoshuo
+corpus: ancientdoc-xiaoshuo
+prefix: ad-xsh
+name: AncientDoc古籍語料・小說家類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 小说家类
+genre:
+  - fiction
+works:
+  (新鐫)笑林廣記:
+    short_id: xinjuan-xiaolinguangji
+    title: (新鐫)笑林廣記（AncientDoc 哈佛藏刻本）
+    work: (新鐫)笑林廣記
+  明朝小史:
+    short_id: mingchaoxiaoshi
+    title: 明朝小史（AncientDoc 哈佛藏刻本）
+    work: 明朝小史
+  山海經廣註:
+    short_id: shanhaijingguangzhu
+    title: 山海經廣註（AncientDoc 哈佛藏刻本）
+    work: 山海經廣註
+  枕函小史:
+    short_id: zhenhanxiaoshi
+    title: 枕函小史（AncientDoc 哈佛藏刻本）
+    work: 枕函小史
+  山中一夕話:
+    short_id: shanzhongyixihua
+    title: 山中一夕話（AncientDoc 哈佛藏刻本）
+    work: 山中一夕話
+  玉劍尊聞:
+    short_id: yujianzunwen
+    title: 玉劍尊聞（AncientDoc 哈佛藏刻本）
+    work: 玉劍尊聞
+  西青散記:
+    short_id: xiqingsanji
+    title: 西青散記（AncientDoc 哈佛藏刻本）
+    work: 西青散記
+notes:
+  - "Category 小说家类 (146 pages across 7 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

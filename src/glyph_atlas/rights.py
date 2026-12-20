@@ -32,7 +32,7 @@ LANGUAGE_ORDER = ("en", "ja", "@none", "none")
 # A share-alike source can only be released under a share-alike target; a target that grants nothing
 # cannot carry a release at all.
 SHARE_ALIKE = frozenset({Licence.CC_BY_SA_2_1_JP, Licence.CC_BY_SA_3, Licence.CC_BY_SA_4})
-NOT_A_TARGET = frozenset({Licence.UNKNOWN, Licence.RESTRICTED, Licence.RS_NOC_CR})
+NOT_A_TARGET = frozenset({Licence.UNKNOWN, Licence.RESTRICTED, Licence.RS_NOC_CR, Licence.GLYPHWIKI})
 
 _HREF = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 _BR = re.compile(r"<br\s*/?>", re.IGNORECASE)

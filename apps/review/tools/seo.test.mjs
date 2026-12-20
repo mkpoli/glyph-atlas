@@ -75,11 +75,14 @@ describe('search indexing', () => {
     expect(head).toContain('rel="canonical" href="https://atlas.test/ja/character/U+9047"')
     expect(head).not.toContain('/grapheme/')
   })
-  it('lists each character held, and each grapheme no one character holds every crop of', async () => {
+  it('lists each form held and each grapheme held', async () => {
     // 仮's second form is the corpus's, crops with no character name は, and a claim filed か under 加.
     counts = [['仮', 'U+4EEE', 1, 0], ['假', 'U+4EEE', 0, 2], ['遇', 'U+9047', 1, 1], ['は', 'U+306F', 3, 0], ['', 'U+306F', 0, 2], ['加', 'U+52A0', 1, 0],
       ['か', 'U+52A0', 1, 0, 1], ['か゚', 'U+304B U+309A', 1, 0], ['が゚', 'U+304B U+309A', 1, 0], ['債', 'U+50B5', 0, 4]]
-    const paths = ['/character/U+304B', '/character/U+306F', '/character/U+4EEE', '/character/U+52A0', '/character/U+9047', '/grapheme/U+306F', '/grapheme/U+4EEE', '/grapheme/U+52A0']
+    const paths = [
+      '/form/%E3%81%8B', '/form/%E3%81%AF', '/form/%E4%BB%AE', '/form/%E5%8A%A0', '/form/%E9%81%87',
+      '/grapheme/%E3%81%AF', '/grapheme/%E4%BB%AE', '/grapheme/%E5%8A%A0', '/grapheme/%E9%81%87',
+    ]
     expect(await characterPaths(() => {})).toEqual(paths)
     counts = [...counts].reverse()
     expect(await characterPaths(() => {})).toEqual(paths)
@@ -130,7 +133,7 @@ describe('search indexing', () => {
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
-    expect(paths).toEqual(['/', '/about', '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/U+304B'])
+    expect(paths).toEqual(['/', '/about', '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/%E3%81%8B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)
@@ -161,9 +164,10 @@ describe('search indexing', () => {
       params: { tag: 'ja', part: '1' },
       url: new URL('https://atlas.test/sitemaps/characters/ja/1.xml'),
     }).then(response => response.text())
-    expect(shard1).toContain('<loc>https://atlas.test/ja/character/U+3042</loc>')
-    expect(shard1).toContain('<loc>https://atlas.test/ja/character/U+3044</loc>')
-    expect(shard1).not.toContain('<loc>https://atlas.test/en/character/U+3042</loc>')
+    expect(shard1).toContain('<loc>https://atlas.test/ja/form/%E3%81%82</loc>')
+    expect(shard1).toContain('<loc>https://atlas.test/ja/form/%E3%81%84</loc>')
+    expect(shard1).toContain('<loc>https://atlas.test/ja/grapheme/%E3%81%82</loc>')
+    expect(shard1).not.toContain('<loc>https://atlas.test/en/form/%E3%81%82</loc>')
 
     await expect(charactersShardSitemap({
       fetch: () => {},

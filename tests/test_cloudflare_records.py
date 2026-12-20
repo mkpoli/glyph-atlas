@@ -179,17 +179,24 @@ def test_the_migration_and_the_publication_scripts_agree_on_a_label_category(scr
     migration = Path("apps/cloudflare/migrations/0006_corpus_rounds.sql").read_text()
     case = re.search(r"CASE\n[\s\S]*?END", migration).group(0)
     db = sqlite3.connect(":memory:")
-    rows = db.execute(f"WITH RECURSIVE n(c) AS (SELECT 0 UNION ALL SELECT c+1 FROM n WHERE c<1114111) "
-                      f"SELECT c,{case} FROM n WHERE {case}!='other'").fetchall()
+    # The iteration marks (ゝ, 々, 〱) take a category their script does not give them in the migration's ranges.
+    marks = cloudflare_schema.refs.ITERATION_MARKS
+    rows = [row for row in db.execute(f"WITH RECURSIVE n(c) AS (SELECT 0 UNION ALL SELECT c+1 FROM n WHERE c<1114111) "
+                                      f"SELECT c,{case} FROM n WHERE {case}!='other'") if chr(row[0]) not in marks]
     # A drawn form takes its grapheme's category from the site's table, which the migration's ranges
     # predate (tests/test_drawn_forms.py holds that case).
     expected = [(c, cloudflare_schema.category_of(chr(c))) for c in range(0x110000)
                 if not 0xD800 <= c <= 0xDFFF and not drawn_forms.drawn(chr(c))
-                and cloudflare_schema.category_of(chr(c)) in ("kana", "kanji")]
+                and chr(c) not in marks and cloudflare_schema.category_of(chr(c)) in ("kana", "kanji")]
     assert rows == expected
     assert [cloudflare_schema.category_of(v) for v in ("ア", "𛀁", "仮", "々", "〆", "𗀀", "\U00018B00", "\U0003D000", "\U0003FC3F",
                                                            "\U0003FC40", "A", "")] == \
         ["kana", "kana", "kanji", "kanji", "other", "tangut", "other", "seal", "seal", "other", "other", "other"]
+    # Every iteration mark is filed under its script: kana marks kana, ideographic marks kanji.
+    marks = "ゝゞヽヾ々〻〃〱〲〳〴〵\U00016FE0\U00016FE1\U00016FE3"
+    assert [cloudflare_schema.category_of(v) for v in marks] == [
+        "kana", "kana", "kana", "kana", "kanji", "kanji", "kanji", "kana", "kana", "kana", "kana", "kana",
+        "tangut", "other", "kanji"]
 
 
 def test_a_well_formed_description_sequence_is_kanji(scripts):
@@ -381,6 +388,46 @@ def test_corpus_export_packs_cached_pages_locally_and_skips_uncached_remote_iiif
     progress = json.loads((out / "progress.json").read_text())
     assert progress["honkoku-lines"] == 1
     assert progress["uncached"] == 1
+
+
+def test_corpus_export_takes_a_cut_with_no_character_only_when_asked(scripts, tmp_path, monkeypatch):
+    """A cut with neither a character nor a source label goes up as a glyph with no character under
+    `unlabelled`, and is left out otherwise."""
+    from PIL import Image
+
+    from glyph_atlas import images, tables
+    from glyph_atlas.schema import Box, Document, Page, Rights, Unit
+
+    monkeypatch.setenv("GLYPH_ATLAS_CACHE", str(tmp_path / "cache"))
+    monkeypatch.chdir(tmp_path)
+    scan = tmp_path / "scan.png"
+    Image.new("RGB", (200, 200), (240, 235, 220)).save(scan)
+    url = "https://iiif.example/cached/p1"
+    images.register(scan, url, service=url)
+    corpus_dir = tmp_path / "work" / "honkoku-lines"
+    corpus_dir.mkdir(parents=True)
+    tables.write(corpus_dir / "documents.parquet", [
+        Document(id="hl:d1", title="Book", holder="Holder", image_rights=Rights(licence="PD", attribution="Holder")),
+    ], Document)
+    tables.write(corpus_dir / "pages.parquet", [
+        Page(id="hl:d1:0", document_id="hl:d1", seq=0, image=url, width=200, height=200),
+    ], Page)
+    tables.write(corpus_dir / "units.parquet", [
+        Unit(id="hl:d1:0:1", document_id="hl:d1", page_id="hl:d1:0", kind="char", granularity="char",
+             box=Box(x=20, y=20, w=40, h=40), unicode="U+4E00", text_source="一", method="import"),
+        Unit(id="hl:d1:0:2", document_id="hl:d1", page_id="hl:d1:0", kind="char", granularity="char",
+             box=Box(x=20, y=80, w=40, h=40), method="import"),
+    ], Unit)
+
+    export = importlib.import_module("export_cloudflare_corpus")
+    export.export(tmp_path / "plain", corpora=["honkoku-lines"])
+    with sqlite3.connect(tmp_path / "plain" / "corpus.sqlite") as db:
+        assert [r[0] for r in db.execute("SELECT id FROM corpus_units")] == ["hl:d1:0:1"]
+
+    export.export(tmp_path / "all", corpora=["honkoku-lines"], unlabelled=True)
+    with sqlite3.connect(tmp_path / "all" / "corpus.sqlite") as db:
+        rows = dict(db.execute("SELECT id, character FROM corpus_units"))
+    assert rows == {"hl:d1:0:1": "一", "hl:d1:0:2": None}
 
 
 def test_anchor_export_skips_non_proxyable_and_clears_stale_rows(scripts, tmp_path, monkeypatch):

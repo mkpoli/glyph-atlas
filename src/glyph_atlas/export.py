@@ -260,6 +260,8 @@ def release(
     if not datasets:
         raise ExportError("a release needs at least one input dataset directory")
     target = Licence(licence)
+    if target in rights_module.NOT_A_TARGET:
+        raise ExportError(f"{target.value} cannot be used as a release licence")
     chosen = policy(normalisation, policy_path)
     normaliser = Normaliser.load()
     wanted_review = {str(state) for state in review}

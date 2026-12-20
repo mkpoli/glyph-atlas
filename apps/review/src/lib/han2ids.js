@@ -1,10 +1,9 @@
-// On-demand crop character detection via han2ids (int8 ONNX in a Web Worker).
-// Preprocesses the crop image with border polarity detection, percentile auto-contrast, and
+// On-demand crop & image-search character detection via han2ids (int8 ONNX in a Web Worker).
+// Preprocesses the glyph pixels with border polarity detection, percentile auto-contrast, and
 // Otsu auto-binarization, reads its IDS, and resolves matching encoded characters through
-// Glyph Atlas's component search (`/layers/suggest`).
+// Glyph Atlas's search (`/layers/suggest`).
 import { suggest } from './layers.js'
-import { isSingle } from './issues.js'
-import { MODEL_SIZE, idsComponents, preprocessCropPixels } from './han2idsPreprocess.js'
+import { MODEL_SIZE, lookupIdsCandidates, preprocessCropPixels } from './han2idsPreprocess.js'
 
 const MODEL_BASE = '/atlas/han2ids/models/'
 const RUNTIME_WASM = () => `/atlas/similar/files/runtime/onnxruntime-web-${__ORT_VERSION__}/ort-wasm-simd-threaded.asyncify.wasm`
@@ -38,58 +37,74 @@ function startWorker() {
   return worker
 }
 
-async function imageToTensor(imageUrl, options) {
-  const img = new Image()
-  img.crossOrigin = 'anonymous'
-  img.src = imageUrl
-  await img.decode()
-  const sw = img.naturalWidth
-  const sh = img.naturalHeight
+function drawResized(source, sw, sh, options) {
   if (!sw || !sh) throw new Error('Empty crop image.')
   const inner = Math.round(MODEL_SIZE * 0.96)
   const scale = inner / Math.max(sw, sh)
   const w = Math.max(1, Math.round(sw * scale))
   const h = Math.max(1, Math.round(sh * scale))
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
+  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, w, h)
-  ctx.drawImage(img, 0, 0, sw, sh, 0, 0, w, h)
+  ctx.drawImage(source, 0, 0, sw, sh, 0, 0, w, h)
   const pixels = ctx.getImageData(0, 0, w, h).data
   return preprocessCropPixels(pixels, w, h, options)
+}
+
+async function imageToTensor(imageUrl, options) {
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.src = imageUrl
+  await img.decode()
+  return drawResized(img, img.naturalWidth, img.naturalHeight, options)
+}
+
+function pixelsToTensor(pixels, width, height, options) {
+  if (!width || !height) throw new Error('Empty crop image.')
+  const src = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width, height) : Object.assign(document.createElement('canvas'), { width, height })
+  const sctx = src.getContext('2d', { willReadFrequently: true })
+  sctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), width, height), 0, 0)
+  return drawResized(src, width, height, options)
+}
+
+async function recognizeTensor(input, { onProgress } = {}) {
+  const active = startWorker()
+  const requestId = ++sequence
+  const modelBase = new URL(MODEL_BASE, location.href).href
+  const wasmUrl = new URL(RUNTIME_WASM(), location.href).href
+  return new Promise((resolve, reject) => {
+    pending.set(requestId, { resolve, reject, onProgress })
+    active.postMessage({ type: 'recognize', requestId, input: input.buffer, modelBase, wasmUrl }, [input.buffer])
+  })
 }
 
 /**
  * Run han2ids on a crop image URL and resolve matching encoded characters via `/layers/suggest`.
  * @param {string} imageUrl
  * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean }} [options]
- * @returns {Promise<{ ids: string, confidence: number, valid: boolean, candidates: { text: string, script?: string }[] }>}
+ * @returns {Promise<{ ids: string, confidence: number, valid: boolean, candidates: { text: string, script?: string, item?: any }[], items: any[] }>}
  */
 export async function detectCropCharacter(imageUrl, { onProgress, binarize = true } = {}) {
   const input = await imageToTensor(imageUrl, { binarize })
-  const active = startWorker()
-  const requestId = ++sequence
-  const modelBase = new URL(MODEL_BASE, location.href).href
-  const wasmUrl = new URL(RUNTIME_WASM(), location.href).href
-  const reading = await new Promise((resolve, reject) => {
-    pending.set(requestId, { resolve, reject, onProgress })
-    active.postMessage({ type: 'recognize', requestId, input: input.buffer, modelBase, wasmUrl }, [input.buffer])
-  })
+  const reading = await recognizeTensor(input, { onProgress })
+  const { items, candidates } = await lookupIdsCandidates(reading.ids, 8, suggest)
+  return { ...reading, candidates, items }
+}
 
-  const parts = idsComponents(reading.ids)
-  let candidates = []
-  if ([...parts].length >= 2) {
-    try {
-      const found = await suggest(parts, 8)
-      const items = found?.items ?? []
-      candidates = items
-        .filter(item => item?.char && isSingle(item.char))
-        .map(item => ({ text: item.char, script: item.script || 'han' }))
-    } catch { /* IDS reading still returned even if lookup fails */ }
-  }
-  return { ...reading, candidates }
+/**
+ * Run han2ids on raw RGBA pixels (e.g. a boxed crop from ImageSearch) and resolve matching
+ * characters and graphemes via `/layers/suggest`.
+ * @param {Uint8ClampedArray} pixels
+ * @param {number} width
+ * @param {number} height
+ * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean }} [options]
+ */
+export async function detectBoxedPixels(pixels, width, height, { onProgress, binarize = true } = {}) {
+  const input = pixelsToTensor(pixels, width, height, { binarize })
+  const reading = await recognizeTensor(input, { onProgress })
+  const { items, candidates } = await lookupIdsCandidates(reading.ids, 12, suggest)
+  return { ...reading, candidates, items }
 }

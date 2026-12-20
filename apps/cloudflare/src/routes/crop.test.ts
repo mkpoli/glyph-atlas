@@ -130,6 +130,8 @@ function setup() {
       visual: { candidates: [{ text: '一', score: 0.9, engine: 0 }], votes: [] },
       context: { line_id: 'l', anchor: 1, source_text: '一', candidates: [['一', 0, '', '二']] } } }))],
   ]);
+  edge.set(`https://glyphatlas.org/_iiif_info/${encodeURIComponent('https://x.org/iiif/p')}`,
+    Response.json({ width: 400, height: 400 }));
   const alias = (t: string) => `v3/aliases/${createHash('sha256').update(t).digest('hex').slice(0, 3)}.json.gz`;
   const shards = new Map<string, Record<string, number>>();
   for (const [t, id] of [[text.a, a], [text.r, r], [text.glyph, glyph]] as const) shards.set(alias(t), { ...shards.get(alias(t)), [t]: id });
@@ -157,15 +159,26 @@ describe('a crop\'s record', () => {
     const want = { ...withoutNulls(records.a), damage_revision: 0, id: pub, source_id: records.a.id, crop_version: `${pub}@${hash}@10,10,20,30`, crop_editable: true,
       // The style it is listed under, which a reviewer may change.
       style: 'unassessed', style_basis: 'none', style_editable: true, style_inherited: 'unassessed', style_choices: [],
+      field_status: { bbox: 'machine_predicted', grapheme: 'machine_predicted', form: 'machine_predicted', style: 'machine_predicted' },
+      field_provenance: {
+        bbox: { status: 'machine_predicted', version: 'legacy' },
+        grapheme: { status: 'machine_predicted', version: 'legacy' },
+        form: { status: 'machine_predicted', version: 'legacy' },
+        style: { status: 'machine_predicted', version: 'legacy' },
+      },
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
       reading: null, structure: null,
       word: { status: 'single', values: [{ word: 'ja/いち', reading: 'いち', class: 'noun', form: null }], methods: ['ruby'], supporting: ['w1'], by: ['x'] },
       context_crops: { previous: [], next: [
         { id: publicId(ids.b), label: '二', image: '/atlas/media/20108.webp', tone: '#c7b9a2', image_size: [20, 30] },
         { id: publicId(ids.c), label: 'ム', image: '/atlas/media/12512.webp', tone: '#c7b9a2', image_size: [20, 30] },
-        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30] },
+        { id: publicId(ids.d), label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30],
+          box: { x: 101, y: 11, w: 22, h: 33 }, box_pending: true, context_image: '/atlas/media/ctx.webp', context_box: { x: 0, y: 0, w: 400, h: 400 } },
       ] },
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
+      page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',
+      page_box: { x: 0, y: 0, w: 400, h: 400 },
+      iiif_region_url: 'https://x.org/iiif/p/10,10,20,30/20,/0/default.jpg',
       dating: { witness: { kind: 'copied', start: 1790, end: 1790, precision: 'year', qualifier: null, uncertain: false, text: '寛政二年',
         label: '1790', status: 'single', calendar: 'japanese', source: 'src', hutime: 'q' } },
       dates: [{ id: 'd1', kind: 'copied', of: 'witness', text: '寛政二年', start: 1790, end: 1790, precision: 'year', qualifier: null,
@@ -497,6 +510,121 @@ describe('a crop\'s record', () => {
       context_basis: 'page_photo',
       context_box: { x: 0, y: 0, w: 3000, h: 4000 },
       context_image: photo,
+      page_image: photo,
+      page_box: { x: 0, y: 0, w: 3000, h: 4000 },
+      crop_editable: true,
+    });
+  });
+
+  it('attaches IIIF page_image and page_box for legacy crops on unhosted IIIF pages so the viewer can pan freely', async () => {
+    const { db, objects, get } = setup();
+    const service = 'https://iiif.dl.itc.u-tokyo.ac.jp/iiif/2/erilibsc%2FL000386%2FL000386_02.tif';
+    const p = nextPage(), cid = cropId(p, 0), pub = publicId(cid);
+    objects.set(bundleKey(p, 1), gzipSync(JSON.stringify({
+      key: `hl:page${p}`, book: 1, rev: 1,
+      page: { width: 5951, height: 4324, photo: null, service },
+      crops: [{
+        slot: 0, id: `hl:page${p}:0`, label: '山', char: '山', code_point: 'U+5C71',
+        box: { x: 1385, y: 1798, w: 95, h: 75 },
+        crop_box: { x: 1385, y: 1798, w: 95, h: 75 },
+        source_scale: [1, 1],
+        context: true,
+        context_image: `/atlas/media/${'d'.repeat(64)}.webp`,
+        context_box: { x: 1100, y: 1323, w: 665, h: 1025 },
+        image: `/atlas/media/${'e'.repeat(64)}.webp`,
+        image_sha256: hash, proxyable: true, licence: 'PD',
+      }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${p},'hl:page${p}',1,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${cid},0,1,1,1,1,1,0,1,43,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      page_image: `${service}/full/3000,/0/default.jpg`,
+      page_box: { x: 0, y: 0, w: 5951, h: 4324 },
+      crop_editable: true,
+    });
+  });
+
+  it('exposes the holder\'s IIIF Image API region in page pixels, not the cached source pixels', async () => {
+    const { iiifRegionFor } = await import('../cropRecords');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'https://iiif.example/p' }))
+      .toBe('https://iiif.example/p/10,20,30,40/30,/0/default.jpg');
+    expect(await iiifRegionFor({
+      box: { x: 100, y: 200, w: 300, h: 400 },
+      crop_box: { x: 50, y: 100, w: 150, h: 200 },
+      source_scale: [0.5, 0.5],
+    }, { service: 'https://iiif.example/p' })).toBe('https://iiif.example/p/100,200,300,400/300,/0/default.jpg');
+    expect(await iiifRegionFor({
+      crop_box: { x: 50, y: 100, w: 150, h: 200 },
+      source_scale: [0.5, 0.5],
+    }, { service: 'https://iiif.example/p' })).toBe('https://iiif.example/p/100,200,300,400/300,/0/default.jpg');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 }, source: { image_service: 'https://iiif.example/c' } }, null))
+      .toBe('https://iiif.example/c/10,20,30,40/30,/0/default.jpg');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'http://127.0.0.1/iiif' })).toBeNull();
+    expect(await iiifRegionFor({ box: { x: 0, y: 0, w: 0, h: 10 } }, { service: 'https://iiif.example/p' })).toBeNull();
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'https://iiif.example/p/' }))
+      .toBe('https://iiif.example/p/10,20,30,40/30,/0/default.jpg');
+    edge.set(`https://glyphatlas.org/_iiif_info/${encodeURIComponent('https://iiif.example/large')}`,
+      Response.json({ width: 1600, height: 1200 }));
+    expect(await iiifRegionFor(
+      { box: { x: 50, y: 100, w: 25, h: 40 } },
+      { service: 'https://iiif.example/large', width: 800, height: 600 },
+    )).toBe('https://iiif.example/large/100,200,50,80/50,/0/default.jpg');
+  });
+
+  it('derives page_photo context and page_image for corpus crops from v3/corpus-pages hosted photo', async () => {
+    const { db, objects, get } = setup();
+    const corpusPage = nextPage(), gid = cropId(corpusPage, 0), pub = publicId(gid);
+    const photo = `/atlas/media/${'f'.repeat(64)}.webp`;
+    const corpusPageKey = `jiyun-hosted:${corpusPage}`;
+    const docKey = `jiyun-hosted-doc-${corpusPage}`;
+    const corpusDoc = {
+      id: `hng:${corpusPage}:0`,
+      unit_id: `hng:${corpusPage}:0`,
+      char: '山',
+      label: '山',
+      code_point: 'U+5C71',
+      box: { x: 400, y: 500, w: 80, h: 90 },
+      crop_box: { x: 400, y: 500, w: 80, h: 90 },
+      context_box: null,
+      context_image: null,
+      context_basis: 'page_photo',
+      image: `/atlas/media/${'1'.repeat(64)}.webp`,
+      source: { corpus: 'hng', document_id: docKey, page_id: corpusPageKey },
+      source_revision: 'rev-jiyun',
+      proxyable: true,
+      licence: 'PD',
+    };
+    const packed = new TextEncoder().encode(JSON.stringify(corpusDoc));
+    objects.set('packs/jiyun-ctx', packed);
+    objects.set(bundleKey(corpusPage, 1), gzipSync(JSON.stringify({
+      key: `corpus:jiyun:${corpusPage}`, book: 2, rev: 1, page: null,
+      crops: [{ slot: 0, id: corpusDoc.id, label: '山', record_place: ['packs/jiyun-ctx', 0, packed.length] }],
+    })));
+    objects.set(corpusMapKey(corpusPageShard(corpusPageKey)), gzipSync(JSON.stringify({ [corpusPageKey]: docKey })));
+    objects.set(corpusBookKey(docKey), gzipSync(JSON.stringify({
+      document: docKey, title: '集韻託管測試',
+      pages: [{ id: corpusPageKey, seq: 0, page_number: 1, width: 2400, height: 3000, service: null, photo, source_url: null, units: [] }],
+    })));
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${corpusPage},'corpus:jiyun:${corpusPage}',2,1,1);
+      INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision)
+      VALUES(${gid},1,2,6,2,NULL,0,0,1,11,0,0)`);
+
+    const record = await (await get(`/atlas/characters/${pub}`)).json() as any;
+    expect(record).toMatchObject({
+      id: pub,
+      origin: 'corpus',
+      page_id: corpusPageKey,
+      page_number: 1,
+      context: true,
+      context_basis: 'page_photo',
+      context_box: { x: 0, y: 0, w: 2400, h: 3000 },
+      context_image: photo,
+      page_image: photo,
+      page_box: { x: 0, y: 0, w: 2400, h: 3000 },
       crop_editable: true,
     });
   });
@@ -577,6 +705,13 @@ describe('a crop\'s line', () => {
       crop_version: `${publicId(ids.a)}@${hash}@10,10,20,30`, box: { x: 10, y: 10, w: 20, h: 30 }, state: 'pending', issue: null, tone: '#c7b9a2', image_size: [20, 30] });
     // A neighbour's version is its own record's, a box redrawn and not yet cut included.
     for (const [item, id] of [[body.items[0], ids.a], [body.items[3], ids.d]]) expect(item.crop_version).toBe((await (await get(`/atlas/characters/${publicId(id)}`)).json() as any).crop_version);
+    expect(body.items[0].box_pending).toBeUndefined();
+    expect(body.items[3]).toMatchObject({
+      box: { x: 101, y: 11, w: 22, h: 33 },
+      box_pending: true,
+      context_image: '/atlas/media/ctx.webp',
+      context_box: { x: 0, y: 0, w: 400, h: 400 },
+    });
   });
   it('reaches as far as it is asked, within the longest run', async () => {
     const { get, ids } = setup();
@@ -607,6 +742,28 @@ describe('a source page', () => {
       image_url: 'https://x.org/iiif/p/full/400,/0/default.jpg' });
     expect(view.crops).toBeUndefined();
   });
+  it('attaches pending preview bounds only for redrawn units on collected and corpus pages', () => {
+    const photo = `/atlas/media/${'b'.repeat(64)}.webp`;
+    const facts = { id: 'doc:p1', document: 'doc', title: 'Book', page_number: 1, width: 1000, height: 1000, service: null, photo, crops: [] };
+    const pendingCollected = {
+      row: { id: 2 ** 24 + 1, state: 'pending', revision: 1, char: '一', rev: 1, x: 120, y: 120, w: 40, h: 50, issue: null, insect_damage: null, insect_damage_revision: null },
+      entry: { id: 'u1', image: '/atlas/media/old1.webp', box: { x: 100, y: 100, w: 40, h: 50 }, crop_box: { x: 100, y: 100, w: 40, h: 50 }, context_image: '/atlas/media/ctx1.webp', context_box: { x: 50, y: 50, w: 200, h: 200 } },
+    };
+    const pendingCorpus = {
+      row: { id: 2 ** 24 + 2, state: 'checked', revision: 1, char: '二', rev: 1, x: 500, y: 500, w: 60, h: 70, issue: null, insect_damage: null, insect_damage_revision: null },
+      entry: { id: 'u2', image: '/atlas/media/old2.webp', box: { x: 400, y: 400, w: 60, h: 70 } },
+    };
+    const untouched = {
+      row: { id: 2 ** 24 + 3, state: 'pending', revision: 0, char: '三', rev: 1, x: null, y: null, w: null, h: null, issue: null, insect_damage: null, insect_damage_revision: null },
+      entry: { id: 'u3', image: '/atlas/media/old3.webp', box: { x: 10, y: 10, w: 20, h: 20 }, context_image: '/atlas/media/ctx3.webp', context_box: { x: 0, y: 0, w: 100, h: 100 } },
+    };
+    const view = pageView(facts, [pendingCollected, pendingCorpus, untouched]);
+    expect(view.units[0]).toMatchObject({ box: { x: 120, y: 120, w: 40, h: 50 }, box_pending: true, context_image: '/atlas/media/ctx1.webp', context_box: { x: 50, y: 50, w: 200, h: 200 } });
+    expect(view.units[1]).toMatchObject({ box: { x: 500, y: 500, w: 60, h: 70 }, box_pending: true, page_image: photo, page_box: { x: 0, y: 0, w: 1000, h: 1000 } });
+    expect(view.units[2].box_pending).toBeUndefined();
+    expect(view.units[2].context_image).toBeUndefined();
+    expect(view.units[2].page_image).toBeUndefined();
+  });
   it('omits crops retired as blank on the page view while keeping other flagged crops (#2084)', async () => {
     const { get, db, ids, pageKey } = setup();
     // Flag crop b with issue=blank (matching page-editor removal); crop b should disappear from /atlas/pages/:key.
@@ -630,6 +787,12 @@ describe('a source page', () => {
     expect(pageView({ ...facts, width: 1200, height: 2000, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/,2000/0/default.jpg');
     expect(pageView({ ...facts, width: null, height: null, service: 'https://x.org/iiif/p' }, []).image_url).toBe('https://x.org/iiif/p/full/!3000,3000/0/default.jpg');
     expect(pageView({ ...facts, photo: 'https://elsewhere.example/p.jpg' }, []).image_url).toBeNull();
+    // A linked holder page image is shown when neither our copy nor a service exists, and only over HTTPS.
+    const linked = 'https://blob.open-guji.example/sha256/aa/page.png';
+    expect(pageView({ ...facts, service: null, link: linked }, []).image_url).toBe(linked);
+    expect(pageView({ ...facts, photo, service: null, link: linked }, []).image_url).toBe(photo);
+    expect(pageView({ ...facts, service: 'https://x.org/iiif/p', link: linked }, []).image_url).toBe('https://x.org/iiif/p/full/3000,/0/default.jpg');
+    expect(pageView({ ...facts, service: null, link: 'http://blob.open-guji.example/page.png' }, []).image_url).toBeNull();
   });
   it('says where the page can be opened at its source, and when its book was made', async () => {
     const { get, pageKey, book } = setup();
@@ -645,6 +808,58 @@ describe('a source page', () => {
     expect((await get('/atlas/pages/nope')).status).toBe(404);
     expect((await get('/atlas/pages/constructor')).status).toBe(404);
     expect((await get('/atlas/pages/corpus:codh:x:0')).status).toBe(404);
+  });
+  it('serves the original page and retries an unreadable archive on the next visit', async () => {
+    const { get, objects, book, pageKey } = setup();
+    const key = `v3/mixed-pages/${book}.json.gz`;
+    const url = '/atlas/pages/' + encodeURIComponent(pageKey);
+    objects.set(key, new Uint8Array([0]));
+    const first = await get(url);
+    expect(first.status).toBe(200);
+    expect((await first.json() as any).units).toHaveLength(3);
+    expect([...edge.keys()].some(key => key.includes('/atlas/pages/') || key.includes('mixed-pages'))).toBe(false);
+    objects.set(key, gzipSync(JSON.stringify({ document: book, pages: {} })));
+    expect((await get(url)).status).toBe(200);
+    expect([...edge.keys()].some(key => key.includes('mixed-pages'))).toBe(true);
+  });
+  it('retries a failed storage revision check without caching the partial page', async () => {
+    const { get, db, objects, book, pageKey } = setup();
+    const page = nextPage(), id = cropId(page, 0);
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${page},'corpus:retry:0',1,2);
+      INSERT INTO crops(id,kind,book,state,quiz,shuffle) VALUES(${id},1,1,0,1,11);`);
+    const place = ['packs/check', 1, 2];
+    objects.set(`v3/mixed-pages/${book}.json.gz`, gzipSync(JSON.stringify({
+      document: book, pages: { [pageKey]: [{ id, place, cut: 0, rev: 1, box: { x: 20, y: 40, w: 25, h: 25 } }] },
+    })));
+    const url = '/atlas/pages/' + encodeURIComponent(pageKey);
+    for (const corrupt of [false, true]) {
+      if (corrupt) objects.set(bundleKey(page, 2), new Uint8Array([1]));
+      expect((await (await get(url)).json() as any).units).toHaveLength(3);
+      expect([...edge.keys()].some(key => key.includes('/atlas/pages/'))).toBe(false);
+    }
+    objects.set(bundleKey(page, 2), gzipSync(JSON.stringify({ key: 'corpus:retry:0', book: 1, rev: 2,
+      crops: [{ id: 'old', slot: 0, record_place: place }] })));
+    expect((await (await get(url)).json() as any).units.at(-1).id).toBe(publicId(id));
+    expect([...edge.keys()].some(key => key.includes('/atlas/pages/'))).toBe(true);
+  });
+  it('combines a scan with its live corpus cuts while retaining the scan and the reviewed boxes', async () => {
+    const { get, db, objects, book, pageKey, ids } = setup();
+    const id = cropId(nextPage(), 1), image = '/atlas/media/' + 'c'.repeat(64) + '.webp';
+    db.exec(`INSERT INTO pages(id,key,book,rev) VALUES(${Math.floor(id / 2 ** 24)},'corpus:mixed:0',1,2);
+      INSERT INTO crops(id,kind,book,char,production,state,quiz,shuffle,cut,revision)
+      VALUES(${id},1,1,5,2,1,1,10,0,1);
+      INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${id},1,1,1,131,50,35,35);`);
+    const item = { id, cut: 0, rev: 2, image, box: { x: 130, y: 50, w: 35, h: 35 }, role: 'headword', source_damage: damage };
+    objects.set(`v3/mixed-pages/${book}.json.gz`, gzipSync(JSON.stringify({
+      document: book, pages: { [pageKey]: [
+        { ...item, cut: 9 }, { ...item, rev: 1, image: null }, item, item, { ...item, id: ids.a }, { ...item, id: ids.glyph }, { ...item, id: 1 },
+      ] },
+    })));
+    const view = await (await get('/atlas/pages/' + encodeURIComponent(pageKey))).json() as any;
+    expect(view.units.map((u: any) => u.id)).toEqual([ids.c, ids.a, ids.b, id].map(publicId));
+    expect(view.units.at(-1)).toMatchObject({ character: '四', image, role: 'headword', source_damage: damage,
+      box: { x: 131, y: 50, w: 35, h: 35 } });
+    expect(view.image_url).toContain('https://x.org/iiif/p/full/');
   });
   it('serves a corpus page from v3/corpus-pages with IIIF image_url and live D1 crop state', async () => {
     const { get, objects, ids, db } = setup();
@@ -783,6 +998,65 @@ describe('a source page', () => {
     expect(await badRes.json()).toMatchObject({
       id: badPhotoKey,
       document_id: 'nlc:book',
+      service: null,
+      image_url: null,
+    });
+  });
+  it('serves a corpus page whose holder image is linked, and rejects a non-HTTPS link', async () => {
+    const { get, objects } = setup();
+    const linkedKey = 'open-guji:linked:p1', badLinkKey = 'open-guji:linked:p2';
+    const link = 'https://blob.open-guji.example/sha256/aa/page.png';
+    for (const key of [linkedKey, badLinkKey]) {
+      const shard = corpusPageShard(key);
+      const prev = objects.has(corpusMapKey(shard))
+        ? JSON.parse(Bun.gunzipSync(objects.get(corpusMapKey(shard))!).toString())
+        : {};
+      objects.set(corpusMapKey(shard), gzipSync(JSON.stringify({ ...prev, [key]: 'open-guji:linked' })));
+    }
+    objects.set(corpusBookKey('open-guji:linked'), gzipSync(JSON.stringify({
+      document: 'open-guji:linked',
+      title: 'Linked Holder Page',
+      holder: 'Holder',
+      licence: 'PD',
+      pages: [{
+        id: linkedKey,
+        seq: 0,
+        page_number: 1,
+        width: 2801,
+        height: 2343,
+        service: null,
+        link,
+        source_url: 'https://data.openguji.example/canvas/1',
+        units: [],
+      }, {
+        id: badLinkKey,
+        seq: 1,
+        page_number: 2,
+        width: 2801,
+        height: 2343,
+        service: null,
+        link: 'http://blob.open-guji.example/sha256/bb/page.png',
+        source_url: null,
+        units: [],
+      }],
+    })));
+
+    const linkedRes = await get(`/atlas/pages/${encodeURIComponent(linkedKey)}`);
+    expect(linkedRes.status).toBe(200);
+    expect(await linkedRes.json()).toMatchObject({
+      id: linkedKey,
+      document_id: 'open-guji:linked',
+      service: null,
+      image_url: link,
+      source_url: 'https://data.openguji.example/canvas/1',
+      next: badLinkKey,
+    });
+
+    const badRes = await get(`/atlas/pages/${encodeURIComponent(badLinkKey)}`);
+    expect(badRes.status).toBe(200);
+    expect(await badRes.json()).toMatchObject({
+      id: badLinkKey,
+      document_id: 'open-guji:linked',
       service: null,
       image_url: null,
     });
