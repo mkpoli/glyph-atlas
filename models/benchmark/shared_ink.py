@@ -79,6 +79,61 @@ def propose(
         ys, xs = np.where(hit)
         return max(np.ptp(ys), np.ptp(xs)) < 0.2 * pitch
 
+    def outside_joins(tile, dark_tile, index, pad, cut, owner, proposed):
+        """Find short tips joined to a different character beyond this crop."""
+        claim = confirmed[dark_tile]
+        possible = (owner < 0) & (claim > 0) & (claim != index)
+        if not possible.any():
+            return []
+        x, y, r, b = cut.box
+        core = np.s_[pad:-pad, pad:-pad]
+        # Require a stroke of this crop’s own, even in sparse margins.
+        inside = (claim[core] == index) & (alpha[cut.id][core] == 255)
+        if np.count_nonzero(inside & (fine[y:b, x:r][core] >= 43)) < 3:
+            return []
+        # Count prior masks and all eligible tips before applying any dot veto.
+        # An ordinary transfer cannot free up capacity on the next run.
+        cost = proposed + np.count_nonzero((tile > 0) & (alpha[cut.id] == 0))
+        limit = 0.12 * np.count_nonzero(tile)
+        extra = []
+        for parent in np.unique(tile[possible]):
+            # The same stroke can enter the crop twice. Check its entire span,
+            # including faint paths that loop back into the interior.
+            hit = tile == parent
+            if not on_fringe(hit, sizes[parent], pad):
+                continue
+            tip = hit & (dark_tile > 0)
+            indices = np.flatnonzero(tip & (alpha[cut.id] == 255))
+            cost += len(indices)
+            if cost >= limit:
+                return []
+            if not len(indices):
+                continue
+            ids = np.unique(dark_tile[tip])
+            if len(ids) != 1:
+                continue
+            j = ids[0]
+            if not on_fringe(dark_tile == j, dark_sizes[j], pad):
+                continue
+            yy, xx = np.nonzero(tip)
+            if xx.min() > 0 and yy.min() > 0 and xx.max() < r - x - 1 and yy.max() < b - y - 1:
+                continue
+            other = scan.cuts[confirmed[j] - 1]
+            l, t, p, q = other.box
+            # Two substantially overlapping boxes may describe one split glyph.
+            overlap = (min(p, r) - max(l, x)) * (min(q, b) - max(t, y))
+            if min(p - l, q - t) < 0.6 * pitch or overlap > 0.2 * min((r - x) * (b - y), (p - l) * (q - t)):
+                continue
+            if preserved(other, xx + x, yy + y):
+                extra.append((other.id, indices))
+        return extra
+
+    def preserved(other, xx, yy):
+        l, t, p, q = other.box
+        if xx.min() < l or yy.min() < t or xx.max() >= p or yy.max() >= q:
+            return False
+        return (alpha[other.id][yy - t, xx - l] == 255).all()
+
     result = {}
     for index, cut in enumerate(scan.cuts, 1):
         if cut.role not in TARGETS or cut.id in protected:
@@ -89,7 +144,7 @@ def propose(
         tile = labels[y:b, x:r]
         owner = homes[tile]
         away = (owner > 0) & (owner != index)
-        if not away.any():
+        if not away.any() and not (owner < 0).any():
             continue
         pad = max(2, round(0.1 * min(pitch, r - x, b - y)))
         # Check the entire fragment, including previously masked pixels.
@@ -103,14 +158,10 @@ def propose(
             # Each connected component can have just one home. It never loses its own
             # pixels, even when both crops receive other proposals in the same pass.
             other = scan.cuts[homes[i] - 1]
-            l, t, p, q = other.box
             yy, xx = np.nonzero(hit & (dark_tile > 0) & (alpha[cut.id] == 255))
             if not len(xx):
                 continue
-            dy, dx = yy + y - t, xx + x - l
-            if dy.min() < 0 or dx.min() < 0 or dy.max() >= q - t or dx.max() >= p - l:
-                continue
-            if not (alpha[other.id][dy, dx] == 255).all():
+            if not preserved(other, xx + x, yy + y):
                 continue
             # Count the whole proposal against the cap before vetoing individual dots.
             # A veto must never enable other transfers that failed the original checks.
@@ -121,7 +172,13 @@ def propose(
                     continue
                 indices = (yy * (r - x) + xx)[ids == j]
                 changed.setdefault(other.id, []).extend(indices.tolist())
-        if changed and proposed < 0.12 * np.count_nonzero((tile > 0) & (alpha[cut.id] > 0)):
+        limit = 0.12 * np.count_nonzero((tile > 0) & (alpha[cut.id] > 0))
+        if proposed >= limit:
+            continue
+        # Additional tips cannot displace previously accepted transfers.
+        for uid, indices in outside_joins(tile, dark_tile, index, pad, cut, owner, proposed):
+            changed.setdefault(uid, []).extend(indices.tolist())
+        if changed:
             result[cut.id] = changed
     return result
 

@@ -326,7 +326,13 @@ between scores before using a mask, since touching strokes can lose ink.
 Use the `marks` extra for this optional pass. It reads original scans from the
 image cache and estimates which character owns a connected stroke. A proposal
 can hide peripheral ink only where a second crop keeps the same scan pixels
-fully opaque. A competing claim from another crop's interior blocks the proposal.
+fully opaque. Competing claims on a dark stroke block the proposal.
+
+A faint connection outside the crop can link otherwise separate characters.
+The pass checks the fragment again inside the crop. It needs a single dark
+stroke crossing the edge, a separate stroke in the crop interior and no faint
+path back into that interior. The 12% limit for these extra tips includes ink
+already hidden in the crop. Large overlaps remain unresolved.
 Pages without gloss crops pass through unchanged. The pass leaves partially
 transparent pixels alone.
 
