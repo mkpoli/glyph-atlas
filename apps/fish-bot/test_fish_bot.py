@@ -12323,26 +12323,41 @@ def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_p
     lookup.begin_roadmap_turn(f"鱼 能不能把 {upload} 收进书库")
     assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
 
-    # 「文献库」 / 「文獻庫」 / 「文献书库」 and English 「add ... to the library」 ask for the library.
+    # 「文献库」 / 「文獻庫」 / 「文献书库」 / 「文库」 / 「书房」 / 「资料库」 / 「书架」 / 「图书馆」 / 「藏书」 and English 「add ... to the library」 ask for the library.
     for asked in (
         f"{upload}\n鱼，我传了，你加到文献库。不开issue",
         f"鱼，把 {upload} 加到文獻庫",
         f"鱼，收进文献书库 {upload}",
+        f"鱼，加到文库 {upload}",
+        f"鱼，收进书房 {upload}",
+        f"鱼，放你书房 {upload}",
+        f"鱼，放到你的文库 {upload}",
+        f"鱼，存入资料库 {upload}",
+        f"鱼，归入藏书 {upload}",
+        f"鱼，收到图书馆 {upload}",
+        f"鱼，放书架上 {upload}",
         f"fish please add {upload} to the library",
         f"鱼，加到 library {upload}",
     ):
         lookup.begin_roadmap_turn(asked)
         assert lookup.run("lib_create_record", {"title": "五音集韵版本考述", "note": upload})["result"]["id"] == "item-1"
 
-    # Refusing 文献库 must still block the write, and mentioning an institutional library name alone must not unlock it.
+    # Refusing any library alias must still block the write, and mentioning an institutional library name alone must not unlock it.
     for blocked in (
         f"鱼，不是加到文献库 {upload}",
         f"鱼，不要放进文獻庫 {upload}",
         f"鱼，不要把 {upload} 加到文献库",
+        f"鱼，不要加到文库 {upload}",
+        f"鱼，别放书房 {upload}",
+        f"鱼，不要把 {upload} 收到书房",
         f"fish don't add {upload} to the library",
         f"fish National Diet Library scan {upload}",
         f"fish Kyoto Library scan {upload}",
         f"fish Toronto Library scan {upload}",
+        f"鱼，静嘉堂文庫扫描 {upload}",
+        f"鱼，内閣文庫本 {upload}",
+        f"鱼，山东省图书馆善本 {upload}",
+        f"鱼，南书房本 {upload}",
     ):
         lookup.begin_roadmap_turn(blocked)
         assert "error" in lookup.run("lib_create_record", {"title": "广韵", "note": upload})
