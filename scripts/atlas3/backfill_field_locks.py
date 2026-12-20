@@ -5,7 +5,7 @@
     python3 scripts/atlas3/backfill_field_locks.py [<atlas.sqlite>] --sql locks.sql
 
 The first form is a dry run and writes nothing. `--apply` writes the proposed locks into the given
-SQLite copy; `--sql` writes D1 INSERT statements for a database with migration 0053 applied. A
+SQLite copy; `--sql` writes D1 INSERT statements for a database with migration 0054 applied. A
 re-run never replaces a lock that is already present.
 
 Evidence comes from standing human review events, human redrawn boxes, form decisions, and claims.
@@ -679,9 +679,9 @@ def require_schema(db: sqlite3.Connection) -> None:
     missing_columns = sorted(runs - columns(db, "crops"))
     if missing or missing_columns:
         raise SystemExit(
-            "The database lacks migration 0053 ("
+            "The database lacks migration 0054 ("
             + ", ".join(missing + [f"crops.{name}" for name in missing_columns])
-            + "); apply apps/cloudflare/migrations-atlas/0053_field_provenance.sql first."
+            + "); apply apps/cloudflare/migrations-atlas/0054_field_provenance.sql first."
         )
 
 
@@ -714,7 +714,7 @@ SQL_BATCH_ROWS = 250
 
 def write_sql(path: Path, locks: list[FieldLock], *, batch_rows: int = SQL_BATCH_ROWS) -> None:
     lines = ["-- Field locks reconstructed by scripts/atlas3/backfill_field_locks.py.",
-             "-- Apply apps/cloudflare/migrations-atlas/0053_field_provenance.sql first.", ""]
+             "-- Apply apps/cloudflare/migrations-atlas/0054_field_provenance.sql first.", ""]
     ordered = sorted(locks, key=lambda item: (item.crop, int(item.field)))
     for start in range(0, len(ordered), batch_rows):
         tuples = []
@@ -767,7 +767,7 @@ def summary(report: Report, *, dry_run: bool) -> str:
             f"{report.crops - human:>18,} {report.legacy.get(which, 0):>12,}"
         )
     if not report.has_schema:
-        lines.append("  provenance: migration 0053 is not applied; every field reads as legacy")
+        lines.append("  provenance: migration 0054 is not applied; every field reads as legacy")
     evidence = ", ".join(f"{name}={count:,}" for name, count in sorted(report.evidence.items()) if count)
     if evidence:
         lines.append(f"  evidence: {evidence}")
