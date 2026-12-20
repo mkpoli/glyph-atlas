@@ -77,11 +77,13 @@ them maps is drawn as its character.
 Atlas Sans also draws IVD sequences in another region's shape from the regional index
 (`scripts/build_ivd_font_index.py`): Noto Sans CJK SC, TC, HK and KR supply the Chinese and Korean
 forms. The 22 sequences of 丈, 文, 抆, 斐, 紋, 蚊, 交, 校, 絞, 較, 父 and 釜 use editorial Noto
-Sans CJK JP cuts with a lowered covering 丿 and shorter 乀 branching from its middle, referencing
+Sans CJK JP cuts with a covering 丿 and shorter 乀 branching from its middle, referencing
 Nanum Gothic Regular 3.020's entry structure
 (NHN Corporation / Sandoll Communications) and Noto Sans CJK 2.004's 之 and 入 as weight
 references.
-The heads and inset terminals fit each component; 丈 leaves 82 units below its bar with a 68-unit
+The 文-family heads join the bar underside across a solid span; the 交 / 父 families have longer
+returning arms separated from the upper dots and surrounding components, following the supplied
+Malgun Gothic / multi-font reference (2026-12-20). 丈 leaves 82 units below its bar with a 68-unit
 terminal. Each branch has crisp junctions with a tangent-continuous transition into the original lower
 inner curve; both lower curves through the crossing, the 1000-unit advance, sidebearing and ink
 bounds are preserved. Dotum

@@ -34,17 +34,17 @@ HOOK_EXPECTED = {
 # rounded cubic split points for the notch and tangent join.
 HOOK_LANDMARKS = {
     0x4E08: ((241, 490), (308, 465), (100, 315), (146, 265), (294, 436), (248, 374), (329, 370)),
-    0x6587: ((281, 515), (348, 490), (140, 340), (186, 290), (334, 461), (289, 395), (384, 389)),
-    0x6286: ((525, 498), (589, 474), (399, 339), (438, 295), (565, 445), (502, 405), (587, 383)),
-    0x6590: ((316, 207), (381, 183), (205, 124), (241, 84), (369, 170), (318, 152), (438, 144)),
-    0x7D0B: ((545, 494), (609, 470), (470, 360), (510, 319), (585, 441), (522, 405), (607, 387)),
-    0x868A: ((565, 507), (629, 483), (465, 355), (504, 312), (605, 454), (542, 404), (622, 383)),
-    0x4EA4: ((359, 412), (426, 387), (240, 290), (280, 245), (402, 358), (334, 309), (427, 298)),
-    0x6821: ((565, 394), (626, 371), (463, 288), (500, 247), (602, 342), (542, 290), (617, 295)),
-    0x7D5E: ((566, 401), (627, 378), (469, 299), (506, 258), (603, 349), (544, 293), (617, 296)),
-    0x8F03: ((615, 407), (675, 385), (508, 300), (544, 259), (651, 356), (590, 296), (661, 299)),
-    0x7236: ((333, 524), (400, 499), (207, 360), (251, 312), (376, 470), (313, 396), (413, 374)),
-    0x91DC: ((367, 680), (429, 657), (269, 579), (307, 543), (417, 644), (366, 608), (461, 615)),
+    0x6587: ((281, 597), (348, 597), (140, 340), (186, 290), (320, 568), (289, 395), (384, 389)),
+    0x6286: ((525, 580), (589, 580), (399, 339), (438, 295), (565, 551), (502, 405), (587, 383)),
+    0x6590: ((316, 244), (381, 244), (205, 124), (241, 84), (369, 231), (318, 152), (438, 144)),
+    0x7D0B: ((545, 576), (609, 576), (470, 360), (510, 319), (585, 547), (522, 405), (607, 387)),
+    0x868A: ((565, 589), (629, 589), (465, 355), (504, 312), (599, 560), (542, 404), (622, 383)),
+    0x4EA4: ((359, 412), (426, 387), (200, 255), (240, 210), (402, 358), (334, 309), (427, 298)),
+    0x6821: ((565, 394), (626, 371), (427, 257), (464, 216), (602, 342), (542, 290), (617, 295)),
+    0x7D5E: ((566, 401), (627, 378), (433, 268), (470, 227), (603, 349), (544, 293), (617, 296)),
+    0x8F03: ((615, 407), (675, 385), (470, 269), (506, 228), (651, 356), (590, 296), (661, 299)),
+    0x7236: ((333, 524), (400, 499), (160, 320), (204, 272), (376, 470), (313, 396), (413, 374)),
+    0x91DC: ((367, 680), (429, 657), (227, 555), (265, 519), (417, 644), (366, 608), (461, 615)),
 }
 
 
@@ -122,8 +122,7 @@ def test_hook_cut_preserves_advance_bounds_and_unedited_contours(base):
     assert face["hmtx"][revised] == (1000, cut_glyph.xMin)
     assert face["hmtx"][plain] == (1000, plain_glyph.xMin)
     assert cut_bounds == plain_bounds
-    changed_component = base in {0x6587, 0x6286, 0x6590, 0x7D0B, 0x868A}
-    assert cut_glyph.numberOfContours == plain_glyph.numberOfContours - int(changed_component)
+    assert cut_glyph.numberOfContours == plain_glyph.numberOfContours
 
 
 @pytest.mark.parametrize("base", HOOK_EXPECTED, ids=lambda base: f"U+{base:04X}")
@@ -413,12 +412,34 @@ def test_contours_are_simple_and_separate(base):
             assert not intersect(a, b, c, d), "Self-intersection or collision with a surrounding contour"
 
 
-@pytest.mark.parametrize("base,bar_bottom", [(0x4E08, 572), (0x6587, 597), (0x6286, 580),
+@pytest.mark.parametrize("base,bar_bottom", [(0x6587, 597), (0x6286, 580),
                                              (0x6590, 244), (0x7D0B, 576), (0x868A, 589)])
-def test_covering_head_has_open_clearance_below_bar(base, bar_bottom):
+def test_wen_head_joins_bar_across_a_solid_span(base, bar_bottom):
     face = hook_face(base)
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
     left, right, *_ = HOOK_LANDMARKS[base]
-    for x in range(left[0] - 10, right[0] + 11, 10):
-        for y in range(left[1] + 5, bar_bottom - 4, 5):
-            assert not inside(face, name, (x, y))
+    assert left[1] == right[1] == bar_bottom
+    assert right[0] - left[0] >= 60
+    # A band of filled ink crosses the seam: no floating head, point contact,
+    # overlap cancellation, or slit between the bar and the returning arm.
+    for x in range(left[0] + 8, right[0] - 8, 4):
+        for dy in (-3, -1, 0, 1, 3):
+            assert inside(face, name, (x, bar_bottom + dy))
+
+
+@pytest.mark.parametrize("base,min_reach,min_drop", [
+    (0x4EA4, 155, 155), (0x6821, 135, 135), (0x7D5E, 130, 130),
+    (0x8F03, 140, 135), (0x7236, 170, 200), (0x91DC, 135, 120),
+])
+def test_jiao_fu_returning_arms_have_confident_reach(base, min_reach, min_drop):
+    left, _, tip, heel, *_ = HOOK_LANDMARKS[base]
+    assert left[0] - tip[0] >= min_reach
+    assert left[1] - tip[1] >= min_drop
+    assert 50 <= hypot(tip[0] - heel[0], tip[1] - heel[1]) <= 70
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    # Probe the solid terminal band near the longer tip in the shipped font.
+    midpoint = tuple((tip[a] + heel[a]) / 2 for a in (0, 1))
+    probe = tuple(midpoint[a] + .05 * (left[a] - midpoint[a]) for a in (0, 1))
+    assert inside(face, name, probe)
+    assert not inside(face, face.getBestCmap()[base], probe)

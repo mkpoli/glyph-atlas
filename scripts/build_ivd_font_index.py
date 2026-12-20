@@ -92,47 +92,47 @@ HOOK_CUTS = {
     0x6587: HookCut((0xE0101, 0xE0103),
         ((498, 246), (403, 343), (331, 461), (281, 597)),
         ((199, 597), (256, 437), (334, 300), (438, 190)),
-        ((281, 515), (348, 490)), ((140, 340), (186, 290)), 0.45, 0.45, (14, 29)),
+        ((281, 597), (348, 597)), ((140, 340), (186, 290)), 0.45, 0.45, (28, 29)),
     0x6286: HookCut((0xE0100,),
         ((656, 244), (597, 339), (556, 453), (528, 580)),
         ((454, 580), (488, 426), (536, 291), (606, 181)),
-        ((525, 498), (589, 474)), ((399, 339), (438, 295))),
+        ((525, 580), (589, 580)), ((399, 339), (438, 295))),
     0x6590: HookCut((0xE0103,),
         ((502, 108), (427, 146), (364, 191), (316, 244)),
         ((231, 244), (282, 177), (348, 121), (425, 74)),
-        ((316, 207), (381, 183)), ((205, 124), (241, 84)), 0.3, 0.5, (12, 13)),
+        ((316, 244), (381, 244)), ((205, 124), (241, 84)), 0.3, 0.5, (12, 13)),
     0x7D0B: HookCut((0xE0101, 0xE0103),
         ((676, 250), (618, 345), (575, 455), (545, 576)),
         ((471, 576), (508, 426), (558, 293), (628, 183)),
-        ((545, 494), (609, 470)), ((470, 360), (510, 319))),
+        ((545, 576), (609, 576)), ((470, 360), (510, 319))),
     0x868A: HookCut((0xE0101, 0xE0103),
         ((691, 236), (632, 336), (592, 456), (565, 589)),
         ((496, 589), (528, 426), (576, 285), (646, 170)),
-        ((565, 507), (629, 483)), ((465, 355), (504, 312))),
+        ((565, 589), (629, 589)), ((465, 355), (504, 312)), shoulder_inset=(30, 29)),
     0x4EA4: HookCut((0xE0101, 0xE0104),
         ((502, 207), (440, 269), (392, 343), (359, 428)),
         ((288, 406), (327, 309), (379, 226), (444, 157)),
-        ((359, 412), (426, 387)), ((240, 290), (280, 245)), 0.45, 0.35),
+        ((359, 412), (426, 387)), ((200, 255), (240, 210)), 0.45, 0.35),
     0x6821: HookCut((0xE0101, 0xE0103),
         ((671, 210), (627, 270), (591, 338), (565, 410)),
         ((500, 392), (531, 304), (573, 222), (625, 152)),
-        ((565, 394), (626, 371)), ((463, 288), (500, 247))),
+        ((565, 394), (626, 371)), ((427, 257), (464, 216))),
     0x7D5E: HookCut((0xE0101, 0xE0103),
         ((673, 206), (627, 269), (591, 340), (566, 417)),
         ((502, 399), (532, 307), (574, 223), (626, 150)),
-        ((566, 401), (627, 378)), ((469, 299), (506, 258))),
+        ((566, 401), (627, 378)), ((433, 268), (470, 227))),
     0x8F03: HookCut((0xE0101, 0xE0103),
         ((712, 207), (670, 272), (638, 345), (615, 423)),
         ((550, 407), (579, 311), (618, 223), (667, 148)),
-        ((615, 407), (675, 385)), ((508, 300), (544, 259))),
+        ((615, 407), (675, 385)), ((470, 269), (506, 228))),
     0x7236: HookCut((0xE0101, 0xE0103),
         ((502, 254), (429, 337), (372, 434), (333, 543)),
         ((259, 521), (305, 396), (366, 288), (445, 197)),
-        ((333, 524), (400, 499)), ((207, 360), (251, 312)), 0.45, 0.35),
+        ((333, 524), (400, 499)), ((160, 320), (204, 272)), 0.45, 0.35),
     0x91DC: HookCut((0xE0100, 0xE0103),
         ((499, 589), (446, 623), (402, 660), (367, 701)),
         ((305, 670), (342, 627), (387, 587), (437, 551)),
-        ((367, 680), (429, 657)), ((269, 579), (307, 543)), 0.25, 0.5, (12, 13)),
+        ((367, 680), (429, 657)), ((227, 555), (265, 519)), 0.25, 0.5, (12, 13)),
 }
 
 
@@ -198,7 +198,7 @@ def hook_entry(cut: HookCut):
 
 
 def cut_hook_outline(recording: RecordingPen, cut: HookCut):
-    """Open a bar-connected entry, or replace a free entry, without boolean rounding."""
+    """Replace a connected or free entry without boolean rounding."""
     contours = []
     for operation in recording.value:
         if operation[0] == 'moveTo':
@@ -238,18 +238,16 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
         else:
             contours[ic] = [('moveTo', (cut.inner[0],)), *replacement, *remainder, ('closePath', ())]
     else:
-        # The 文 hole joins the bar underside. Removing the old attachment
-        # merges the hole and outer contour into one simple closed contour.
-        hole = contours[ic]
-        edges = hole[1:-1]
-        if edges[-1][1][-1] != hole[0][1][-1]:
-            edges = edges + [('lineTo', hole[0][1])]
-        inner_i = ii - 1
-        rest = edges[inner_i + 1:] + edges[:inner_i]
-        if rest[0][0] != 'lineTo' or contours[oc][oi - 1] != ('lineTo', (cut.outer[0],)):
+        # The 文 entry remains attached across a finite span of the bar.
+        # Split the replacement at that span, preserving the hole and outer
+        # contour separately instead of leaving overlapping outlines.
+        left, right = cut.head
+        if left[1] != right[1] or left[1] != cut.inner[-1][1] or left[1] != cut.outer[0][1]:
+            raise ValueError('The connected head must meet the bar underside')
+        if contours[oc][oi - 1] != ('lineTo', (cut.outer[0],)):
             raise ValueError('Unexpected bar-connected entry')
-        contours[oc][oi - 1:oi + 1] = rest + replacement
-        contours[ic] = []
+        contours[ic][ii:ii + 1] = replacement[:3]
+        contours[oc][oi - 1:oi + 1] = [('lineTo', (left,)), *replacement[4:]]
     recording.value = [operation for contour in contours for operation in contour]
 
 
