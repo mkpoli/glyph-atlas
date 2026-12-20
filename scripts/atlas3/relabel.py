@@ -1,6 +1,7 @@
 """Write the catalogue that files published crops under another character, from their published records.
 
     python3 scripts/atlas3/relabel.py <relabels.json> <catalogue.sqlite>
+    python3 scripts/atlas3/relabel.py --refold <catalogue.sqlite>
     python3 scripts/atlas3/publish.py <catalogue.sqlite> --dry-run
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
 
@@ -20,7 +21,10 @@ crop and page it was made from (`based_on`), and the publisher refuses it once o
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
 revision. A run started by a crop in a reviewer's style is left as it is, and listed. A くの字点 cut as its two halves (〳〵, 〴〵)
 and moved as two crops is one mark in the runs: the runs about it pass over the lower half, which the catalogue names in
-`runless`, so the publisher drops the runs it started. Every file but the catalogue is only read here.
+`runless`, so the publisher drops the runs it started; where a line's boxes stand out of its text's order the
+two halves count as one mark in either order. `--refold` moves no crop and writes again every run whose graphemes
+still spell such a half: a crop with no character by its label folded, one a review filed elsewhere by that
+character. Every file but the catalogue is only read here.
 """
 import argparse
 import gzip
@@ -34,6 +38,7 @@ from build import OUT, PAGE
 from publish import SUSPECT, graphemes_of, logical_sql
 
 from glyph_atlas import production, refs
+from glyph_atlas.ngrams import fold as ngrams_fold
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
 
@@ -224,64 +229,153 @@ def ngrams(moved, mirror, atlas, runs):
 UPPER, LOWER = frozenset("〳〴"), "〵"
 
 
-def over_halves(listed, moved, was, mirror, atlas, runs):
-    """`listed` with the runs about each くの字点 whose two halves are two moved crops read as one mark, the lower
-    half passed over as `ngrams.adjacent_ngrams` indexes them, and those lower halves, which start no run."""
+def halves(moved, was, runs, reversed=False):
+    """The くの字点 cut as two crops that stand side by side in a run, the lower half a moved one: (kept, passed,
+    run) for each, the lower half passed over after its upper half. With `reversed` (a refold), on a line whose
+    boxes stand out of the text's order the lower half can come first: compatible halves are paired in line order,
+    and when the lower half comes first the upper half is passed over and the lower half is filed as the whole
+    mark, voiced when the upper half is (〴). `moved` gives that half the mark's grapheme."""
+    pairs, taken = [], set()
+
+    def before(cid):
+        return runs.execute("SELECT * FROM runs WHERE size=2 AND second=?", (cid,)).fetchone()
+
+    if not reversed:
+        for lower in sorted(c for c in moved if was.get(c) == LOWER):
+            if (run := before(lower)) and was.get(run["first"]) in UPPER and run["first"] not in taken:
+                pairs.append((run["first"], lower, run))
+                taken |= {run["first"], lower}
+        return pairs
+
+    def after(cid):
+        return runs.execute("SELECT * FROM runs WHERE size=2 AND first=?", (cid,)).fetchone()
+
+    half_cids = {c for c in moved if was.get(c) in UPPER or was.get(c) == LOWER}
+    heads = [c for c in sorted(half_cids) if not ((prev := before(c)) and prev["first"] in half_cids)]
+    for at in heads:
+        while at in half_cids and at not in taken:
+            taken.add(at)
+            run = after(at)
+            nxt = run["second"] if run else None
+            if nxt in half_cids and nxt not in taken and (
+                (was[at] in UPPER and was[nxt] == LOWER)
+                or (was[at] == LOWER and was[nxt] in UPPER)
+            ):
+                taken.add(nxt)
+                pairs.append((at, nxt, run))
+                if was[at] == LOWER:
+                    moved[at] = (moved[at][0], refs.fold_kunoji(was[nxt] + LOWER))
+                nxt_run = after(nxt)
+                at = nxt_run["second"] if nxt_run else None
+            else:
+                at = nxt
+    return pairs
+
+
+def over_halves(listed, pairs, moved, mirror, atlas, runs):
+    """`listed` with the runs about each pair of `halves` read as one mark, every passed half (the second of its
+    pair in the run) passed over as `ngrams.adjacent_ngrams` indexes them, and the crops that start no run then."""
     def name(cid):
         return cid and mirror.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()[0]
 
     def filed(cid):
         if cid in moved:
             return moved[cid]
-        return atlas.execute("SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char "
-                             "JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
-    added, gone, runless = [], set(), []
-    for lower in sorted(c for c in moved if was.get(c) == LOWER):
-        pair = runs.execute("SELECT * FROM runs WHERE size=2 AND second=?", (lower,)).fetchone()
-        if not pair or was.get(pair["first"]) not in UPPER:
-            continue
-        upper = pair["first"]
-        before = runs.execute("SELECT first FROM runs WHERE size=2 AND second=?", (upper,)).fetchone()
-        after = runs.execute("SELECT second, third FROM runs WHERE first=? ORDER BY size DESC LIMIT 1", (lower,)).fetchone()
+        row = atlas.execute("SELECT g.text, h.text FROM crops c LEFT JOIN graphemes g ON g.id=c.char "
+                            "LEFT JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
+        if row and row[0]:
+            return row[0], row[1]
+        # A glyph with no character stands in its runs by its label.
+        label = entry_of(atlas, cid).get("label")
+        return (label, ngrams_fold(label)) if label else None
+
+    def step(cid, column):
+        other = "first" if column == "second" else "second"
+        row = runs.execute(f"SELECT {column} FROM runs WHERE size=2 AND {other}=?", (cid,)).fetchone()
+        return row and row[0]
+    passed = {p for _, p, _ in pairs}
+    added, gone, runless = {}, set(), []
+    for kept, half, pair in pairs:
         (book,) = atlas.execute("SELECT key FROM books WHERE id=?", (pair["book"],)).fetchone()
-        line = [before and before[0], upper, *(after or (None, None))]
+        prior = step(kept, "first")
+        while prior in passed:
+            prior = step(prior, "first")
+        line, at = [prior, kept], half
+        while len(line) < 4 and (at := step(at, "second")):
+            if at not in passed:
+                line.append(at)
+        line += [None] * (4 - len(line))
         for start in (0, 1):
             if line[start] is None:
                 continue
             gone.add(name(line[start]))
-            starts = len(added)
             for size in (2, 3):
                 members = line[start:start + size]
-                if None in members or len(members) < size or not all(chars := [filed(c) for c in members]):
+                if None in members or not all(chars := [filed(c) for c in members]):
                     break
-                added.append((size, "".join(c[1] for c in chars), "".join(c[0] for c in chars), pair["hand"],
-                              *[name(c) for c in members], *([None] * (3 - size)), book, 1))
-            if len(added) == starts:
-                # An upper half that ends its line starts no run once its lower half is passed over.
+                added[(name(line[start]), size)] = (size, "".join(c[1] for c in chars), "".join(c[0] for c in chars), pair["hand"],
+                                                    *[name(c) for c in members], *([None] * (3 - size)), book, 1)
+            if not any(key[0] == name(line[start]) for key in added):
+                # A kept half that ends its line starts no run once the other half is passed over.
                 runless.append(name(line[start]))
-        gone.add(name(lower))
-        runless.append(name(lower))
-    return [r for r in listed if r[4] not in gone] + added, runless
+        gone.add(name(half))
+        runless.append(name(half))
+    starting = {first for first, _ in added}
+    return [r for r in listed if r[4] not in gone] + list(added.values()), [r for r in runless if r not in starting]
+
+
+def refolded(atlas, runs):
+    """The crops a run's graphemes spell with a half of a くの字点, each as `moved` and `was` give it: a crop with a
+    character under that character's head, one with none under its label with the half folded (〳〵 to 〱, 〴 to 〲),
+    and `was` its character, else its label, by which `halves` finds a mark cut in two."""
+    moved, was = {}, {}
+    for run in runs.execute("SELECT first, second, third, graphemes FROM runs WHERE graphemes GLOB '*[〳〴〵]*'"):
+        members = [c for c in (run["first"], run["second"], run["third"]) if c is not None]
+        for cid, part in zip(members, graphemes_of(run["graphemes"])):
+            if cid in moved or part not in refs.KUNOJI_HALVES:
+                continue
+            row = atlas.execute("SELECT g.text, h.text FROM crops c LEFT JOIN graphemes g ON g.id=c.char "
+                                "LEFT JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (cid,)).fetchone()
+            if row and row[0]:
+                moved[cid], was[cid] = (row[0], refs.fold_kunoji(row[1])), row[0]
+            else:
+                label = entry_of(atlas, cid).get("label") or part
+                moved[cid], was[cid] = (label, refs.fold_kunoji(label)), label
+    return moved, was
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("relabels", type=Path)
+    parser.add_argument("relabels", type=Path, nargs="?")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--refold", action="store_true",
+                        help="move no crop: write again every run whose graphemes hold a half of a くの字点 (〳〴〵)")
     args = parser.parse_args()
+    if (args.relabels is None) != args.refold:
+        parser.error("give either relabels.json or --refold")
     if args.output.exists():
         sys.exit(f"{args.output} exists; a relabel is written into a new file")
     mirror, atlas, runs = (sqlite3.connect(f"file:{OUT / name}?mode=ro", uri=True)
                            for name in ("mirror.sqlite", "atlas.sqlite", "atlas-runs.sqlite"))
     atlas.row_factory = runs.row_factory = sqlite3.Row
-    rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
+    if args.refold:
+        rows, corpus, left = [], [], {}
+        moved, was = refolded(atlas, runs)
+    else:
+        rows, corpus, moved, left = units(json.loads(args.relabels.read_text(encoding="utf-8")), mirror, atlas)
+        was = {found[0]: item["label"] for item in json.loads(args.relabels.read_text(encoding="utf-8"))
+               if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
+    pairs = halves(moved, was, runs, reversed=args.refold)
     listed, starts = ngrams(moved, mirror, atlas, runs)
-    was = {found[0]: item["label"] for item in json.loads(args.relabels.read_text(encoding="utf-8"))
-           if (found := mirror.execute("SELECT id FROM ids WHERE text=?", (item["id"],)).fetchone())}
-    listed, runless = over_halves(listed, moved, was, mirror, atlas, runs)
+    listed, runless = over_halves(listed, pairs, moved, mirror, atlas, runs)
+    if args.refold:
+        # No crop moves, so every crop whose runs are written again is listed as it stands.
+        cids = {cid for _, cid in starts} | set(moved)
+        starts = [(mirror.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()[0], cid) for cid in sorted(cids)]
     # A crop in a reviewer's style is listed nowhere, so the runs it starts keep their text until an export publishes them.
     late = {text for text, first in starts if styled(atlas, first)}
     listed = [r for r in listed if r[4] not in late]
+    runless = [t for t in runless if t not in late]
     starting = [(text, crop) for text, first in starts if text not in late and (crop := crop_of(atlas, first))]
     kept = [unit(atlas, text, crop) for text, crop in starting if crop["kind"] == 0]
     corpus += [corpus_row(atlas, text, crop) for text, crop in starting if crop["kind"] == 1]
@@ -303,7 +397,8 @@ def main():
         db.execute("CREATE TABLE runless(id)")
         db.executemany("INSERT INTO runless VALUES(?)", [(t,) for t in runless])
     db.commit()
-    print(f"{len(moved)} crops relabelled ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs, {len(runless)} halves of a くの字点 that start no run -> {args.output}", flush=True)
+    done = f"{len(moved)} crops whose runs spelt a half" if args.refold else f"{len(moved)} crops relabelled"
+    print(f"{done} ({len(corpus)} corpus rows), {len(kept)} listed as they are for their runs, {len(listed)} runs, {len(runless)} halves of a くの字点 that start no run -> {args.output}", flush=True)
     for text in sorted(late):
         print(f"runs left as they are: {text} starts them and has a reviewer's style", flush=True)
     for text, why in sorted(left.items()):
