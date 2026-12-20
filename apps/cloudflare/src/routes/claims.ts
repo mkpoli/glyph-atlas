@@ -2,6 +2,7 @@
 // form and reading as the pickers set them, the ledger's reads and export, and a book's dates with the
 // claims they rest on. Crops are named by public id at this boundary and by integer id inside.
 import { bundle, cropOf, pageOf, publicId, slotOf as cropSlot } from '../atlas3';
+import { FIELD, lockFieldAtCurrentRevisionStatement, reconcileFieldLocks } from '../fieldLocks';
 import { aliasCrop } from '../atlas3Aliases';
 import { characterIds, structureSource } from '../atlas3Reference';
 import { StaleCrop, cropQueryParam, movedQueryResponse, staleResponse, writtenCropField } from '../atlas3Crops';
@@ -168,6 +169,7 @@ export async function setForm(env: Env, input: Json, named: string, actor: strin
   await planForm(env, { key, actor, crop, representation, own, at }, plan, new Set(), ledger);
   const replaced = own?.text ?? null;
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced }, ledger);
+  if (!representation) await reconcileFieldLocks(env, [crop.id], [FIELD.form]);
   return { id: publicId(crop.id), form: await formOfCrop(env, crop.id), replaced };
 }
 
@@ -202,6 +204,10 @@ async function planForm(env: Env, pick: { key: string; actor: string; crop: Crop
   if (!named.has(form)) { named.add(form); await planNaming(env, { key, actor, representation, at }, plan); }
   add(await planClaim(env, { key, actor, crop, predicate: 'has_form', scope: '', at, method: 'form-picker',
     members: [{ object: form, value: null, confidence: null, confidence_scheme: null }] }, ledger));
+  plan.statements.push(lockFieldAtCurrentRevisionStatement(env, {
+    crop: crop.id, field: FIELD.form, cut: crop.cut, value: representation.value,
+    actor, submission: key, at: Date.parse(at),
+  }));
 }
 
 /** The rows of a form claimed by the review that names its crop's character, for that review's own batch
@@ -290,14 +296,16 @@ export async function setForms(env: Env, input: Json, actor: string, tools: Clai
   const recut = crops.filter((crop, i) => !crop.version || raw[i].crop_version !== crop.version);
   if (recut.length) tools.fail(409, 'Some of these crops were cut again. Reload them.', { targets: recut.map(crop => ({ id: publicId(crop.id) })) });
   const owns = await Promise.all(crops.map(crop => env.ATLAS.prepare(ownClaimQuery('has_form', ownedActors(actor))).bind(crop.id, actor).first<Own>()));
-  const at = new Date().toISOString(), plan: Plan = { statements: [], keys: [] }, named = new Set<string>(), picked: { crop: number; replaced: string | null }[] = [];
+  const at = new Date().toISOString(), plan: Plan = { statements: [], keys: [] }, named = new Set<string>(), picked: { crop: number; replaced: string | null }[] = [], cleared: number[] = [];
   for (const [i, crop] of crops.entries()) {
     if (!representations[i] && !owns[i]) continue;
     await planForm(env, { key, actor, crop, representation: representations[i], own: owns[i], at }, plan, named, ledger);
     picked.push({ crop: crop.id, replaced: owns[i]?.text ?? null });
+    if (!representations[i]) cleared.push(crop.id);
   }
   // The response saved is the answer: a retry that landed first saved what it replaced.
   const committed = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, picked }, ledger);
+  if (cleared.length) await reconcileFieldLocks(env, cleared, [FIELD.form]);
   return answer(committed.picked ?? []);
 }
 
@@ -350,7 +358,14 @@ export async function setGrapheme(env: Env, input: Json, named: string, actor: s
   const plan = member ? await planClaim(env, { key, actor, crop, predicate: 'has_grapheme', scope: '', members: [member], at, method: 'crop-page' }, ledger)
     : await planAction(env, { key, actor, target: own!.id, action: 'retract', reason: 'cleared', admin: false, at }, ledger);
   if (createGrapheme) plan.statements.unshift(ensureGraphemeStatement(env, createGrapheme));
+  if (member?.object != null) {
+    plan.statements.push(lockFieldAtCurrentRevisionStatement(env, {
+      crop: crop.id, field: FIELD.grapheme, cut: crop.cut, value: keyText(member.object),
+      actor, submission: key, at: Date.parse(at),
+    }));
+  }
   const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, replaced: own?.object ?? ownState(own) }, ledger);
+  if (!member || member.object == null) await reconcileFieldLocks(env, [crop.id], [FIELD.grapheme]);
   return { id: publicId(crop.id), grapheme_claim: (await cropGraphemes(env, [crop.id])).get(crop.id) ?? null, replaced: result.replaced ?? null };
 }
 
@@ -400,6 +415,7 @@ export async function setCropStructure(env: Env, input: Json, named: string, act
   }
   const replaced = { replaced: own?.object ?? ownState(own), form: found || state ? form?.text ?? null : null };
   const result = await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, crop: crop.id, cut: crop.cut, ...replaced }, ledger);
+  if ((found || state) && form) await reconcileFieldLocks(env, [crop.id], [FIELD.form]);
   return answer(crop.id, result.replaced ?? null, result.form ?? null);
 }
 
@@ -1549,7 +1565,17 @@ export async function claimWrite(env: Env, request: Request, path: string, me: {
       : picked[2] === 'grapheme' ? await setGrapheme(env, input, target, me.id, tools, ctx)
       : picked[2] === 'structure' ? await setCropStructure(env, input, target, me.id, tools, ctx) : await setForm(env, input, target, me.id, tools, ctx);
     const ledger = ledgerTools(env, tools, ctx);
-    return acted ? await actOnClaim(env, input, target, me.id, me.admin, ledger) : await writeClaim(env, input, me.id, ledger);
+    const out: Json = acted ? await actOnClaim(env, input, target, me.id, me.admin, ledger) : await writeClaim(env, input, me.id, ledger);
+    const subjectCrop = typeof out?.subject === 'string' ? cropOf(out.subject) : null;
+    if (subjectCrop !== null) {
+      if (acted) {
+        const row = await env.ATLAS.prepare('SELECT predicate FROM assertions WHERE id=?').bind(target).first<{ predicate: string }>();
+        if (row?.predicate === 'has_form') await reconcileFieldLocks(env, [subjectCrop], [FIELD.form]);
+        else if (row?.predicate === 'has_grapheme') await reconcileFieldLocks(env, [subjectCrop], [FIELD.grapheme]);
+      } else if (input.predicate === 'has_form') await reconcileFieldLocks(env, [subjectCrop], [FIELD.form]);
+      else if (input.predicate === 'has_grapheme') await reconcileFieldLocks(env, [subjectCrop], [FIELD.grapheme]);
+    }
+    return out;
   } catch (error) {
     if (error instanceof StaleCrop) return staleResponse();
     throw error;
