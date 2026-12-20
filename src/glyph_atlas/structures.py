@@ -533,6 +533,61 @@ def for_name(name: str) -> Structure | None:
     return for_character(name[:1]) if name else None
 
 
+@cache
+def _primary_descriptions() -> tuple[dict[str, str], frozenset[str]]:
+    """Unambiguous primary BabelStone descriptions (`description -> char`) and the set of characters
+    that have more than one regional description. Used to fold exact IDS spellings to their encoded
+    character without collapsing distinct regional shapes (e.g. `⿰目⿱黑土` → `䁼`, while `⿰目⿱黒土`
+    and `墨`'s regional shapes `⿱黑土` / `⿱黒土` stay described)."""
+    raw = refs.descriptions().raw
+    counts: dict[str, int] = {}
+    first_of: dict[str, str] = {}
+    multi: set[str] = set()
+    for char, entries in raw.items():
+        if len(entries) > 1:
+            multi.add(char)
+        if entries:
+            primary = entries[0].split("(")[0]
+            counts[primary] = counts.get(primary, 0) + 1
+            first_of[primary] = char
+    return {desc: char for desc, char in first_of.items() if counts[desc] == 1}, frozenset(multi)
+
+
+def encoded_for_ids(sequence: str) -> str | None:
+    """The encoded character `sequence` spells using only unambiguous primary component descriptions
+    (no UCV or regional folding), or None when it names no single encoded character, carries a
+    variation selector, or is itself one of a multi-shape character's regional shapes.
+
+    `⿰目墨` and `⿰目⿱黑土` both return `䁼`; `⿰目⿱黒土` returns None.
+    """
+    normalized = unicodedata.normalize("NFC", sequence)
+    if not is_sequence(normalized) or SELECTORS.search(normalized):
+        return None
+    if not described(normalized) or set(normalized) & (han_component_variants.SKIPPED - {"？"}):
+        return None
+    primary, multi = _primary_descriptions()
+    raw = _babelstone_parts_in(normalized)
+    try:
+        tree = han_component_variants.parse(raw)
+    except ValueError:
+        return None
+
+    def fold(node: Tree) -> Tree:
+        if isinstance(node, str):
+            return node
+        op, parts = node
+        folded = tuple(fold(part) for part in parts)
+        spelled = text((op, folded))
+        return primary.get(spelled, (op, folded))
+
+    result = fold(tree)
+    if not isinstance(result, str) or len(result) != 1:
+        return None
+    if result in multi and primary.get(raw) == result:
+        return None
+    return result
+
+
 def canon_data() -> dict[str, Any]:
     """The tables the Worker reads to derive a written description's structure as `for_ids` does.
 
@@ -550,6 +605,10 @@ def canon_data() -> dict[str, Any]:
             found = for_character(spellings[label])
         if found:
             mapped[label] = [found.id, found.label]
+    named = dict(refs.descriptions().named)
+    primary, multi = _primary_descriptions()
+    non_primary = sorted(k for k, v in named.items() if primary.get(k) != v)
+    primary_only = {k: v for k, v in primary.items() if named.get(k) != v}
     return {
         "scheme": SCHEME,
         "version": VERSION,
@@ -557,8 +616,11 @@ def canon_data() -> dict[str, Any]:
         "folds": [[form, position, char] for (form, position), char in _folds().items()],
         "ucv": [[shape, text(head)] for shape, head in _unified().items()],
         "writings": [[char, position, list(forms)] for (char, position), forms in _writings().items()],
-        "named": dict(refs.descriptions().named),
+        "named": named,
         "mapped": mapped,
+        "nonPrimary": non_primary,
+        "primaryOnly": primary_only,
+        "multiChars": "".join(sorted(multi)),
     }
 
 

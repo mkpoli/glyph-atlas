@@ -16,7 +16,7 @@ import { canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
 import { structureId } from '../structureId';
-import { structureCanonMatches, structureOfDescription } from '../structureCanon';
+import { encodedOfDescription, structureCanonMatches, structureOfDescription } from '../structureCanon';
 import { FORM_TEXT_LONGEST, anchoredForm, formText, isSequence, representationId, structureKey, typed, written, type FormProblem, type Representation } from '../representation';
 import { normaliseParts } from '../customParts';
 export { structureId };
@@ -140,6 +140,13 @@ const ownState = (own: Own | null): string | null => own?.value == null ? null :
  *  `replaced`: the value of the actor's own claim the save took back, or null, so a client can put it back.
  *  A value the reviewer picks or types names a representation and that value's broad form, which the
  *  first such choice creates together with the claim that the representation names it. */
+/** Canonicalize an IDS form that unambiguously spells an encoded character (using only primary
+ *  component descriptions, preserving distinct regional shapes and IVS forms). */
+async function canonicalForm(representation: Representation): Promise<Representation> {
+  if (representation.scheme !== 'ids') return representation;
+  const encoded = await encodedOfDescription(representation.value);
+  return encoded ? { scheme: 'unicode', value: encoded, namespace: null, version: null } : representation;
+}
 export async function setForm(env: Env, input: Json, named: string, actor: string, tools: ClaimTools, ctx?: ExecutionContext) {
   const ledger = ledgerTools(env, tools, ctx);
   const id = submissionId(input, tools), key = actor + ':' + id, signature = tools.canonical({ crop: named, input });
@@ -150,8 +157,9 @@ export async function setForm(env: Env, input: Json, named: string, actor: strin
     return { id: publicId(crop), form: await formOfCrop(env, crop), replaced: saved.replaced ?? null };
   }
   const typedForm = input.form == null ? null : tools.text(input.form, FORM_TEXT_LONGEST, 'form');
-  const representation = typedForm ? typed(tools.literal(typedForm)) : null;
-  if (typeof representation === 'string') tools.fail(422, PROBLEMS[representation]);
+  const rawRep = typedForm ? typed(tools.literal(typedForm)) : null;
+  if (typeof rawRep === 'string') tools.fail(422, PROBLEMS[rawRep]);
+  const representation = rawRep ? await canonicalForm(rawRep) : null;
   const crop = await ledger.crop(env, named);
   const own = await env.ATLAS.prepare(ownClaimQuery('has_form', ownedActors(actor))).bind(crop.id, actor).first<Own>();
   if (!representation && !own) tools.fail(409, 'You have no form on this crop to clear.');
@@ -204,8 +212,9 @@ async function planForm(env: Env, pick: { key: string; actor: string; crop: Crop
 export async function planReviewForm(env: Env, review: { key: string; actor: string; signature: string; at: string; id: number; character: string;
   form: string; seen: unknown; cut: number; box?: { x: number; y: number; w: number; h: number } }, fail: ClaimTools['fail']): Promise<D1PreparedStatement[]> {
   const { key, actor, signature, at, id, character, form, seen, cut, box } = review;
-  const representation = typed(literal(form));
-  if (typeof representation === 'string') return fail(422, PROBLEMS[representation]);
+  const rawRep = typed(literal(form));
+  if (typeof rawRep === 'string') return fail(422, PROBLEMS[rawRep]);
+  const representation = await canonicalForm(rawRep);
   const written = representation.scheme === 'ids' ? character : representation.scheme === 'ivs' ? [...representation.value][0] : representation.value;
   if (written !== character) fail(422, 'This form is another character’s.');
   const shown = await cropNow(env, id) ?? fail(404, NOT_HERE);
@@ -270,12 +279,12 @@ export async function setForms(env: Env, input: Json, actor: string, tools: Clai
   if (saved) return answer(saved.picked ?? []);
   const raw = input.crops;
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > FORM_BATCH_MAX) tools.fail(422, `A batch names 1–${FORM_BATCH_MAX} crops.`);
-  const representations = raw.map((entry: Json) => {
+  const representations = await Promise.all(raw.map(async (entry: Json) => {
     const typedForm = entry?.form == null ? null : tools.text(entry.form, FORM_TEXT_LONGEST, 'form');
     const representation = typedForm ? typed(tools.literal(typedForm)) : null;
     if (typeof representation === 'string') tools.fail(422, PROBLEMS[representation]);
-    return representation as Representation | null;
-  });
+    return representation ? await canonicalForm(representation as Representation) : null;
+  }));
   const crops = await Promise.all(raw.map((entry: Json) => ledger.crop(env, entry?.id)));
   if (new Set(crops.map(crop => crop.id)).size !== crops.length) tools.fail(422, 'A batch names each crop once.');
   const recut = crops.filter((crop, i) => !crop.version || raw[i].crop_version !== crop.version);
@@ -491,7 +500,7 @@ export const claimedStructuresQuery = () => `SELECT c.subject AS form,c.object A
 /** The form a written value names, or null for one that names none. */
 export async function formNamed(value: string): Promise<string | null> {
   const representation = typed(value);
-  return typeof representation === 'string' ? null : anchoredForm(await representationId(representation));
+  return typeof representation === 'string' ? null : anchoredForm(await representationId(await canonicalForm(representation)));
 }
 /** The 構形 readers filed each of these written values under, each with who says so now: first the
  *  one most readers name, the lowest id among equals. A value nobody filed is not in the answer. */
@@ -660,7 +669,7 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   if (!FORM_ID.test(named)) {
     const value = typed(tools.literal(tools.text(named, FORM_TEXT_LONGEST, 'form', true)!));
     if (typeof value === 'string') tools.fail(422, PROBLEMS[value]);
-    representation = value as Representation;
+    representation = await canonicalForm(value as Representation);
   }
   const form = representation ? await anchoredForm(await representationId(representation)) : named;
   const saved = await savedSubmission(env, key, signature, tools.fail);
@@ -773,7 +782,7 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
     if (!FORM_ID.test(named)) {
       const value = typed(tools.literal(named));
       if (typeof value === 'string') tools.fail(422, PROBLEMS[value]);
-      representation = value as Representation;
+      representation = await canonicalForm(value as Representation);
     }
     const form = representation ? await anchoredForm(await representationId(representation)) : named;
     if (seenForms.has(form)) tools.fail(422, 'A batch names each form once.');
@@ -1465,7 +1474,7 @@ export async function restoreStructureHistory(env: Env, input: Json, actor: stri
       await env.ATLAS.prepare('DELETE FROM form_dissociations WHERE form=?').bind(p.form).run().catch(() => {});
       const value = typed(p.form);
       if (typeof value !== 'string') {
-        const formId = await anchoredForm(await representationId(value));
+        const formId = await anchoredForm(await representationId(await canonicalForm(value)));
         const mine = (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(formId, actor).all<{ id: string; slot: string }>()).results;
         for (const claim of mine) {
           await setStructure(env, { id: crypto.randomUUID(), structure: claim.slot, remove: true }, p.form, actor, tools, ctx).catch(() => {});

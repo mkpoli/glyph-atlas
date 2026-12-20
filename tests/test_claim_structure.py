@@ -212,3 +212,13 @@ def test_a_legacy_custom_structure_keeps_its_id_and_claims(dataset):  # noqa: F8
     regional_filed = file(client, FORM, label="⿰户木", replace=True)
     assert regional_filed["structures"] == [{"structure": regional, "label": "⿰户木", "by": ["ann"]}]
     assert file(client, FORM, label="⿰户木", remove=True)["structures"] == []
+
+
+def test_encoded_for_ids_canonicalizes_exact_spellings_and_keeps_regional_shapes():
+    assert structures.encoded_for_ids("⿰目墨") == "䁼"
+    assert structures.encoded_for_ids("⿰目⿱黑土") == "䁼"
+    assert structures.encoded_for_ids("⿰目⿱黒土") is None
+    assert structures.encoded_for_ids("⿱黑土") is None
+    assert structures.encoded_for_ids("⿱黒土") is None
+    assert structures.encoded_for_ids("⿰&X-00018;卩") == "即"
+    assert structures.encoded_for_ids("⿺辶\U000e0101禺\U000e0101") is None

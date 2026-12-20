@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { structureOfDescription } from './structureCanon';
+import { encodedOfDescription, structureOfDescription } from './structureCanon';
 import { structureId } from './structureId';
 
 const SOURCE = { scheme: 'babelstone-ids', version: '2025-06-27', policy: 'structure-v1' };
@@ -45,5 +45,15 @@ describe('deriving a structure from a written description', () => {
     // The named part joins the character whose own structure the tables spell differently.
     expect(await structureOfDescription('⿰&X-00018;鳥', SOURCE)).toEqual({
       id: await structureId('⿰皀鳥', SOURCE.scheme, SOURCE.policy), label: '⿰皀鳥' });
+  });
+
+  it('canonicalizes exact primary IDS spellings to their encoded character while keeping regional shapes separate', async () => {
+    expect(await encodedOfDescription('⿰目墨')).toBe('䁼');
+    expect(await encodedOfDescription('⿰目⿱黑土')).toBe('䁼');
+    expect(await encodedOfDescription('⿰目⿱黒土')).toBeNull();
+    expect(await encodedOfDescription('⿱黑土')).toBeNull();
+    expect(await encodedOfDescription('⿱黒土')).toBeNull();
+    expect(await encodedOfDescription('⿰&X-00018;卩')).toBe('即');
+    expect(await encodedOfDescription('⿺辶\u{E0101}禺\u{E0101}')).toBeNull();
   });
 });
