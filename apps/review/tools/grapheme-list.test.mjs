@@ -6,6 +6,8 @@ import {
   matchesLength,
   pageWindow,
   parseGraphemeListParams,
+  pickNextSeed,
+  sampleRandomCrops,
   sortOrderAfterChange,
 } from '../src/lib/graphemeList.js'
 
@@ -214,6 +216,34 @@ const sampleCounts = [
 
   const exact1 = buildGraphemePage(withUnlabelled, { length: '1' })
   assert.equal(exact1.items.some(g => g.key === 'U+6642'), false)
+}
+
+// pickNextSeed retries to avoid repeating the current seed
+{
+  const seq = [42, 42, 99]
+  let i = 0
+  assert.equal(pickNextSeed(42, () => seq[i++]), 99)
+  assert.equal(pickNextSeed(10, () => 10), 10)
+}
+
+// sampleRandomCrops filters unrenderable/duplicate crops and honors limit + shuffle
+{
+  const pool = [
+    { id: 'a', image: '/a.webp', origin: 'local' },
+    { id: 'a', image: '/a-dup.webp', origin: 'local' },
+    { id: 'no-img', image: '', origin: 'local' },
+    { id: 'corp-bad', image: '/b.webp', origin: 'corpus', proxyable: false },
+    { id: 'corp-ok', image: '/c.webp', origin: 'corpus', proxyable: true },
+    { id: 'd', image: '/d.webp', origin: 'local' },
+  ]
+  assert.deepEqual(
+    sampleRandomCrops(pool, 2).map(x => x.id),
+    ['a', 'corp-ok'],
+  )
+  assert.deepEqual(
+    sampleRandomCrops(pool, 3, { shuffle: true, rng: () => 0 }).map(x => x.id),
+    ['corp-ok', 'd', 'a'],
+  )
 }
 
 console.log('grapheme-list.test.mjs: ok')
