@@ -79,6 +79,10 @@ Select any crops that do not match the target. Choose **Wrong character**, **Joi
 Save the round to record those errors and confirm the remaining loaded crops.
 Images that fail to load are excluded. Selections without an error type cannot be submitted.
 
+**Suspects only** deals the crops a computed doubt marks: the classifier's reading of the label, the
+neighbours' written form, and a box that looks cut wrong (`atlas review cut-suspects`). A doubtful
+crop carries a badge; the mark is an aid and the review stays with the reader.
+
 **Skip** leaves a crop unjudged: too faint to read, or set aside for later. Nothing is written and
 the crop stays pending for a later round.
 
