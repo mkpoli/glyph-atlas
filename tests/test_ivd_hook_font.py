@@ -35,11 +35,11 @@ HOOK_EXPECTED = {
 # rounded cubic split points for the notch and tangent join.
 HOOK_LANDMARKS = {
     0x4E08: ((241, 490), (308, 465), (100, 315), (146, 265), (294, 436), (248, 374), (329, 370)),
-    0x6587: ((300, 597), (326, 597), (180, 385), (218, 343), (316, 627), (267, 438), (384, 389)),
-    0x6286: ((545, 580), (571, 580), (425, 390), (459, 350), (561, 610), (493, 434), (587, 383)),
-    0x6590: ((340, 244), (366, 244), (245, 150), (275, 118), (356, 274), (299, 169), (440, 143)),
-    0x7D0B: ((560, 576), (586, 576), (480, 400), (515, 362), (576, 606), (519, 413), (607, 387)),
-    0x868A: ((585, 589), (611, 589), (485, 398), (520, 360), (601, 619), (536, 426), (622, 383)),
+    0x6587: ((225, 597), (291, 597), (100, 455), (148, 410), (281, 627), (230, 516), (332, 480)),
+    0x6286: ((464, 580), (538, 580), (385, 447), (428, 405), (528, 610), (474, 499), (557, 469)),
+    0x6590: ((266, 244), (326, 244), (195, 178), (229, 140), (316, 274), (271, 197), (372, 191)),
+    0x7D0B: ((479, 576), (555, 576), (429, 445), (472, 403), (545, 606), (497, 481), (576, 470)),
+    0x868A: ((508, 589), (575, 589), (437, 455), (480, 413), (565, 619), (516, 497), (593, 473)),
     0x4EA4: ((359, 412), (426, 387), (200, 255), (246, 204), (402, 358), (348, 284), (427, 298)),
     0x6821: ((565, 394), (626, 371), (427, 257), (470, 210), (602, 342), (551, 272), (617, 295)),
     0x7D5E: ((566, 401), (627, 378), (433, 268), (476, 221), (603, 349), (551, 277), (617, 296)),
@@ -420,25 +420,30 @@ def test_contours_are_simple_and_separate(base):
 
 @pytest.mark.parametrize("base,bar_bottom", [(0x6587, 597), (0x6286, 580),
                                              (0x6590, 244), (0x7D0B, 576), (0x868A, 589)])
-def test_wen_head_joins_bar_across_a_narrow_solid_span(base, bar_bottom):
+def test_wen_head_has_a_full_weight_clean_bar_union(base, bar_bottom):
     face = hook_face(base)
     name = variants(face, base)[HOOK_EXPECTED[base][0]]
     left, right, *_ = HOOK_LANDMARKS[base]
     assert face["glyf"][name].numberOfContours == WEN_BASES[base]
     assert left[1] == right[1] == bar_bottom
-    # Measure the actual unioned outline just below the bar, rather than the
-    # buried cap: a narrow neck avoids a block of ink beneath the attachment.
+    # Measure the shipped union at the underside: a regular-weight attachment
+    # must neither pinch into a hairline nor bulge beyond the source stroke.
     spans = [(a, b) for a, b in normal_cross_sections(face, name, (0, bar_bottom-0.25), (1, 0))
              if a < left[0] < b]
     assert len(spans) == 1
     a, b = spans[0]
-    assert 16 <= b-a <= 26
+    plain = face.getBestCmap()[base]
+    source = [(x, y) for x, y in normal_cross_sections(face, plain, (0, bar_bottom-0.25), (1, 0))
+              if abs((x+y)/2 - (a+b)/2) < 60]
+    assert len(source) == 1
+    source_width = source[0][1] - source[0][0]
+    assert 0.85 * source_width <= b-a <= 1.2 * source_width
     center = (a+b)/2
     # A finite band crosses the seam without point contact or cancellation.
-    for dx in (-4, 0, 4):
+    for dx in (-20, 0, 20):
         for dy in (-3, -1, 0, 1, 3):
             assert inside(face, name, (center+dx, bar_bottom+dy))
-    # White space directly beside the neck keeps the bar contact tapered.
+    # The two stroke edges meet the underside without an exposed cap.
     assert not inside(face, name, (a-5, bar_bottom-1))
     assert not inside(face, name, (b+5, bar_bottom-1))
 
@@ -526,3 +531,39 @@ def test_jiao_fu_returning_arms_keep_regular_weight_without_pinching(base, minim
     assert min(widths) >= minimum
     assert max(widths) <= maximum
     assert max(widths)-min(widths) < 3
+
+
+@pytest.mark.parametrize("base,crossing_y", [
+    (0x6587, 190), (0x6286, 181), (0x6590, 74), (0x7D0B, 183), (0x868A, 170),
+])
+def test_wen_fork_branches_in_the_upper_third_of_the_sweep(base, crossing_y):
+    head, _, _, _, _, notch, _ = HOOK_LANDMARKS[base]
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    coords, _, flags = face["glyf"][name].getCoordinates(face["glyf"])
+    assert notch in {tuple(p) for p, flag in zip(coords, flags) if flag & 1}
+    # Glyph 4's fork sits close to the bar, leaving the steep original sweep
+    # below it intact. The separate vertex check requires a sharp inner notch.
+    assert 0 < head[1] - notch[1] < .3 * (head[1] - crossing_y)
+
+
+@pytest.mark.parametrize("base,minimum,maximum", [
+    (0x6587, 64, 68), (0x6286, 55, 61), (0x6590, 50, 53),
+    (0x7D0B, 52, 57), (0x868A, 54, 60),
+])
+def test_wen_returning_arms_have_even_regular_weight(base, minimum, maximum):
+    face = hook_face(base)
+    name = variants(face, base)[HOOK_EXPECTED[base][0]]
+    head, _, tip, *_ = HOOK_LANDMARKS[base]
+    delta = tuple(tip[i] - head[i] for i in (0, 1))
+    length = hypot(*delta)
+    normal = (-delta[1] / length, delta[0] / length)
+    widths = []
+    for step in range(12, 20):
+        origin = tuple(head[i] + step / 20 * delta[i] for i in (0, 1))
+        spans = [(a, b) for a, b in normal_cross_sections(face, name, origin, normal)
+                 if -30 < a < 50]
+        assert len(spans) == 1
+        widths.append(spans[0][1] - spans[0][0])
+    assert minimum <= min(widths) <= max(widths) <= maximum
+    assert max(widths) - min(widths) < 3
