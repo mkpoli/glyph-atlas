@@ -1628,6 +1628,7 @@
   "ranking.hint": "현재도 유효한 판단만 한 건씩 셉니다. 라운드·수정·검토에서 판단한 크롭, 기록한 자형, 자형 지정이 각각 포함됩니다.",
   "ranking.kind.all": "전체",
   "ranking.kind.claims": "주장",
+  "ranking.kind.collations": "교이",
   "ranking.kind.documents": "자료",
   "ranking.kind.form_decisions": "자형 지정",
   "ranking.kind.reviews": "검토",

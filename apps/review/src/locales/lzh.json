@@ -1630,6 +1630,7 @@
   "ranking.hint": "凡所定而今猶存者，各計一次：一過校閱、訂正或覆校所判之截，所記之字形，所定之字體，皆計之。",
   "ranking.kind.all": "皆",
   "ranking.kind.claims": "認領",
+  "ranking.kind.collations": "校異",
   "ranking.kind.documents": "典籍",
   "ranking.kind.form_decisions": "定體",
   "ranking.kind.reviews": "校閱",

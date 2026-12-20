@@ -8,8 +8,8 @@
   import AwardBadgeIcon from '$components/AwardBadgeIcon.svelte'
   import DailyTasksCard from '$components/DailyTasksCard.svelte'
   const session = useSession()
-  const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'streak']
-  const BREAKDOWN_KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
+  const KINDS = ['all', 'reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'collations', 'streak']
+  const BREAKDOWN_KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'collations']
   let kind = $state('all'), items = $state([]), mine = $state(null), loading = $state(true), error = $state('')
   const initial = name => [...(name || '?')][0].toUpperCase()
   const historyHref = (userId, partKind = kind) => {

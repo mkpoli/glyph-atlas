@@ -394,7 +394,10 @@
       if (!res.ok) throw new Error(String(res.status))
       const loaded = await res.json()
       data = loaded
+      const qLeft = page.url.searchParams.get('left')
+      const workFromLeft = qLeft ? Object.entries(loaded.stage1.per_work).find(([, w]) => (w.editions ?? []).includes(qLeft))?.[0] : null
       if (qWork && (loaded.stage1.per_work[qWork] || qWork === PIANHAI)) currentWork = qWork
+      else if (workFromLeft) currentWork = workFromLeft
       else if (loaded.stage1.per_work.guangyun) currentWork = 'guangyun'
       else currentWork = Object.keys(loaded.stage1.per_work)[0] ?? ''
       if (qPair && loaded.stage1.per_work[currentWork]) {

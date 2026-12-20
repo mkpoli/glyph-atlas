@@ -1670,6 +1670,7 @@
   "ranking.hint": "Every decision that still stands counts once: each crop judged in a round, a correction or a review, each written form, and each form decision.",
   "ranking.kind.all": "All",
   "ranking.kind.claims": "Claims",
+  "ranking.kind.collations": "Collation",
   "ranking.kind.documents": "Documents",
   "ranking.kind.form_decisions": "Form decisions",
   "ranking.kind.reviews": "Reviews",
