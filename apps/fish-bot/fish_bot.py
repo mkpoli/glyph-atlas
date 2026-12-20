@@ -562,6 +562,40 @@ def _detect_unverified_rcc_write_claims(
     return flagged
 
 
+def _rcc_unverified_fallback(
+    say: Sequence[str],
+    written: set[str],
+    fabricated: Sequence[str],
+    lang: str,
+) -> tuple[str, bool]:
+    """Return (fallback_message, is_write_claim) for an unverified R+XXXX code block."""
+    if written:
+        written_str = "、".join(sorted(written))
+        fab_str = "、".join(fabricated)
+        default_msg = f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳"
+        msg = {
+            "zh-Hans": f"老师，这轮实际只写入了 {written_str}，其余条目（刚才误报的 {fab_str}）还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您补上 🐳",
+            "zh-Hant": default_msg,
+            "en": f"I only finished writing {written_str} in this turn; the remaining entry ({fab_str}) was not written yet — please ping me once more and I'll finish adding it 🐳",
+        }.get(lang, default_msg)
+        return msg, True
+    if _RCC_WRITE_CLAIM_RE.search("\n".join(say)):
+        default_msg = "老師，本鯨這輪其實沒把它寫進珍字集覽，差點跟您誤報了。麻煩您再叫本鯨一次，我這回一定真的建好 🐳"
+        msg = {
+            "zh-Hans": "老师，本鲸这轮其实没把它写进珍字集览，差点跟您误报了。麻烦您再叫本鲸一次，我这回一定真的建好 🐳",
+            "zh-Hant": default_msg,
+            "en": "I had not actually written it to the Rare Character Compendium in this turn, so no record was created yet — please ping me once more and I'll add it right away 🐳",
+        }.get(lang, default_msg)
+        return msg, True
+    default_msg = "老師，本鯨剛才差點報出這輪查詢裡沒核實到的珍字集覽編號，先攔住了。麻煩您再叫本鯨一次，或指定具體字形或編號，我再核對回覆 🐳"
+    msg = {
+        "zh-Hans": "老师，本鲸刚才差点报出这轮查询里没核实到的珍字集览编号，先拦住了。麻烦您再叫本鲸一次，或指定具体字形或编号，我再核对回复 🐳",
+        "zh-Hant": default_msg,
+        "en": "I caught myself about to cite Rare Character Compendium codes not verified in this turn's lookups — please ping me again or name a specific glyph or code and I'll re-check 🐳",
+    }.get(lang, default_msg)
+    return msg, False
+
+
 def _write_claim_correction(lookup: Any, say: Sequence[str]) -> str:
     """The note that sends a reply back when it says a 珍字集覽 write happened that no write tool did, in a
     turn that may write; empty when the reply is fine. The model then makes the write or drops the claim."""
@@ -9834,6 +9868,10 @@ class Lookup:
             return {"error": f"{name} failed ({type(error).__name__}); answer without it"}
         if (name in ROADMAP_WRITE_TOOLS and isinstance(result, dict) and result.get("ok") is True):
             self.roadmap_writes_succeeded.add(name)
+        if isinstance(result, dict) and "error" not in result:
+            self.compendium_seen_codes.update(
+                m.upper() for m in _RCC_CODE_RE.findall(json.dumps(result, ensure_ascii=False, default=str))
+            )
         log.info("lookup %s", name)
         return result
 
@@ -14831,26 +14869,14 @@ class Bot:
                     ctx_codes.update(m.upper() for m in _RCC_CODE_RE.findall(str(_column(row, "body") or "")))
                 fabricated = _detect_unverified_rcc_write_claims(act.say, written, seen_codes=seen, context_codes=ctx_codes)
                 if fabricated:
-                    log.warning(
-                        "blocked hallucinated RCC write claim in %s for %s (claimed %s, written %s, seen %s)",
-                        room_id, event_id, fabricated, sorted(written), sorted(seen),
-                    )
                     line = str(events[trigger]["body"]) if trigger is not None else ""
                     lang = _reply_language(line, room_name=room_name, aliases=self.config.aliases)
-                    if written:
-                        written_str = "、".join(sorted(written))
-                        fab_str = "、".join(fabricated)
-                        honest = {
-                            "zh-Hans": f"老师，这轮实际只写入了 {written_str}，其余条目（刚才误报的 {fab_str}）还没来得及写入珍字集览，麻烦您再叫本鲸一次，我立刻帮您补上 🐳",
-                            "zh-Hant": f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳",
-                            "en": f"I only finished writing {written_str} in this turn; the remaining entry ({fab_str}) was not written yet — please ping me once more and I'll finish adding it 🐳",
-                        }.get(lang, f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳")
-                    else:
-                        honest = {
-                            "zh-Hans": "老师，本鲸这轮其实没把它写进珍字集览，差点跟您误报了。麻烦您再叫本鲸一次，我这回一定真的建好 🐳",
-                            "zh-Hant": "老師，本鯨這輪其實沒把它寫進珍字集覽，差點跟您誤報了。麻煩您再叫本鯨一次，我這回一定真的建好 🐳",
-                            "en": "I had not actually written it to the Rare Character Compendium in this turn, so no record was created yet — please ping me once more and I'll add it right away 🐳",
-                        }.get(lang, "老師，本鯨這輪其實沒把它寫進珍字集覽，差點跟您誤報了。麻煩您再叫本鯨一次，我這回一定真的建好 🐳")
+                    honest, is_write_claim = _rcc_unverified_fallback(act.say, written, fabricated, lang)
+                    log.warning(
+                        "blocked %s in %s for %s (claimed %s, written %s, seen %s)",
+                        "hallucinated RCC write claim" if is_write_claim else "unverified RCC code reference",
+                        room_id, event_id, fabricated, sorted(written), sorted(seen),
+                    )
                     act = dataclasses.replace(act, say=(honest,))
             empty_reply = not act.say and not act.recap and not (self.lookup is not None and self.lookup.pending_images)
             if empty_reply and (ack_sent or (task == "called" and not act.react and not act.sticker)):
