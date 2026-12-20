@@ -93,8 +93,8 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[T
 
     The Korean structure follows Dotum's 丈 (Google Fonts, Version 2.21).
     All outline coordinates are an editorial adaptation of Noto Sans CJK JP;
-    Dotum and Noto Serif supply no contours. The lower 30% of each original
-    cubic, the crossing, bar and outer bounds remain exactly as in Noto Sans.
+    Dotum and Noto Serif supply no contours. The complete inner edge and the
+    outer sweep below the hook retain Noto's original diagonal curves.
     """
     name = jp.getBestCmap()[HOOK_BASE]
     recording = RecordingPen()
@@ -110,32 +110,29 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[T
     if recording.value[6:9] != expected or jp['head'].unitsPerEm != UPEM:
         raise ValueError('The custom 丈 cut requires the Noto Sans CJK 2.004 source outline')
 
-    # Keep the lower sweep with exact de Casteljau subdivisions at the joins.
-    # The entry has a 73-unit cap and a 65-unit diagonal terminal, matching
-    # the Regular face's 73-unit bar and 73-unit original entry.
-    inner_lower, _ = splitCubicAtT(*inner, 0.3)
-    outer_upper, outer_lower = splitCubicAtT(*outer, 0.7)
-    head_outer = ((281, 520), (279, 418), outer_upper[-2], outer_lower[0])
-    neck, return_join, shoulder = splitCubicAtT(*head_outer, 0.16, 0.37)
-    # Tangents at the retained lower sweeps are collinear with their originals.
-    inner_control = tuple(
-        inner_lower[-1][i] + (inner_lower[-1][i] - inner_lower[-2][i]) * 1.1
+    # Insert the return only into the upper outer edge. Exact subdivisions
+    # preserve the source cap and diagonal sweep; the inner edge is untouched.
+    neck, _, sweep = splitCubicAtT(*outer, 0.08, 0.28)
+    departure = tuple(
+        neck[-1][i] + (neck[-1][i] - neck[-2][i]) * 0.6
         for i in (0, 1)
     )
-    # The upright inner handle also matches curvature at the lower join
-    # (its ideal y is 323.018), keeping the entry free of a sudden bend.
+    arrival = tuple(
+        sweep[0][i] - (sweep[1][i] - sweep[0][i]) * 0.08
+        for i in (0, 1)
+    )
+    # The 65-unit terminal is flat. Short tangent-matched shoulders soften
+    # both branch joins without changing the main stroke's direction or weight.
     replacement = [
-        ('curveTo', inner_lower[1:]),
-        ('curveTo', (inner_control, (354, 323), (354, 526))),
-        ('lineTo', (head_outer[0],)),
         ('curveTo', neck[1:]),
-        ('curveTo', ((247, 437), (194, 398), (156, 370))),
-        ('lineTo', ((196, 319),)),
-        ('curveTo', ((227, 342), (263, 373), return_join[-1])),
-        ('curveTo', shoulder[1:]),
-        ('curveTo', outer_lower[1:]),
+        ('curveTo', (departure, (207, 450), (195, 441))),
+        ('curveTo', ((151, 408), (120, 384), (100, 370))),
+        ('lineTo', ((140, 319),)),
+        ('curveTo', ((167, 339), (196, 362), (218, 382))),
+        ('curveTo', ((232.3, 395), arrival, sweep[0])),
+        ('curveTo', sweep[1:]),
     ]
-    recording.value[6:9] = replacement
+    recording.value[8:9] = replacement
     tt_pen = TTGlyphPen(None)
     recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
     glyph = tt_pen.glyph(dropImpliedOnCurves=True)

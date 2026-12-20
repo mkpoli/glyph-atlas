@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from fontTools.pens.pointInsidePen import PointInsidePen
+from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
 
 
@@ -56,6 +57,25 @@ def test_return_has_ink_and_the_head_keeps_clear_of_the_bar(hook_font):
         for y in range(535, 566, 5):
             assert not inside(hook_font, revised, (x, y))
     assert hook_font["glyf"][revised].numberOfContours == 1
+
+
+def test_inner_diagonal_matches_plain_from_cap_to_crossing(hook_font):
+    def inner_edge(name):
+        pen = RecordingPen()
+        hook_font.getGlyphSet()[name].draw(pen)
+        start = None
+        for operation, points in pen.value:
+            if operation == "qCurveTo" and points[-1] == (457, 187):
+                return start, points
+            if points:
+                start = points[-1]
+        raise AssertionError("Missing inner edge at the stroke crossing")
+
+    plain = hook_font.getBestCmap()[0x4E08]
+    revised = variants(hook_font)[0xE0103]
+    # A shifted cap or an upright replacement curve creates an elbow even
+    # when the joining tangent and the glyph's overall bounds are unchanged.
+    assert inner_edge(revised) == inner_edge(plain)
 
 
 def test_serif_is_absent_from_regional_donor_notice(hook_font):

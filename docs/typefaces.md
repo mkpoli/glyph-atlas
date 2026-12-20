@@ -79,8 +79,9 @@ Atlas Sans also draws IVD sequences in another region's shape from the regional 
 forms. 丈 E0101 and E0103 use an editorial Noto Sans CJK JP cut with a returning stroke head,
 referenced structurally from Dotum's Korean 丈 (Version 2.21, The Gulim and Dotum Project Authors;
 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/dotum)). Its continuous Sans contour
-uses a 73-unit entry cap and a 65-unit diagonal terminal, with tangent-matched Bézier joins into
-the original lower sweep; the 1000-unit advance, sidebearing and ink bounds are preserved. Dotum
+retains the original entry cap, complete inner edge and lower diagonal sweep, with a 65-unit
+flat hook terminal joined smoothly into the upper outer edge; the 1000-unit advance,
+sidebearing and ink bounds are preserved. Dotum
 supplies the other Korean forms where Noto Sans CJK KR only repeats the Japanese glyph. An alias
 that still looks like the plain character is left to the Serif figure.
 
