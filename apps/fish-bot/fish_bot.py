@@ -12915,6 +12915,64 @@ class State:
 MILESTONE_CHECK_SECONDS = 1800.0
 CROP_MILESTONE_STEP = 1_000_000
 MILESTONE_ROOM = "#atlas:glyphatlas.org"
+GLYPHATLAS_BIRTH_DATE = datetime.date(2026, 9, 11)
+
+
+def _latest_day_milestone(days: int) -> int:
+    """Return the highest reached 100-day milestone (100, 200, ...), or 0."""
+    return (days // 100) * 100 if days >= 100 else 0
+
+
+def _completed_years(today: datetime.date, birth: datetime.date = GLYPHATLAS_BIRTH_DATE) -> int:
+    """Return full calendar years elapsed since `birth` (leap-year exact)."""
+    if today < birth:
+        return 0
+    return today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day))
+
+
+def _format_date_milestone(
+    days: int = 0,
+    *,
+    years: int = 0,
+    crops: int | None = None,
+    books: int | None = None,
+    characters: int | None = None,
+) -> str:
+    """Format a 4-language (ZH > KR > JA > EN) date milestone celebration for Glyph Atlas."""
+    zh_stats = []
+    ko_stats = []
+    ja_stats = []
+    en_stats = []
+    if crops:
+        zh_stats.append(f"{crops:,}張字形切圖")
+        ko_stats.append(f"字形 切圖 {crops:,}張")
+        ja_stats.append(f"字形切り出し{crops:,}件")
+        en_stats.append(f"{crops:,} glyph crops")
+    if books:
+        zh_stats.append(f"{books:,}部文獻")
+        ko_stats.append(f"文獻 {books:,}種")
+        ja_stats.append(f"文献{books:,}点")
+        en_stats.append(f"{books:,} books")
+    if characters:
+        zh_stats.append(f"{characters:,}個不同字形")
+        ko_stats.append(f"{characters:,}字")
+        ja_stats.append(f"異なり{characters:,}字")
+        en_stats.append(f"{characters:,} distinct characters")
+    zh_tail = f"，目前累積{'、'.join(zh_stats)}" if zh_stats else ""
+    ko_tail = f" 現在 {', '.join(ko_stats)}를 記錄하고 있습니다." if ko_stats else ""
+    ja_tail = f"現在{'・'.join(ja_stats)}を収録しています。" if ja_stats else ""
+    en_tail = f"—now at {', '.join(en_stats)}" if en_stats else ""
+    if years > 0:
+        zh = f"恭喜字形大圖譜建站滿{years}週年啦（自2026年9月11日首次提交起）{zh_tail}，感謝一路陪伴與參與的老師和朋友～ https://glyphatlas.org/zh-Hant"
+        ko = f"恭喜！字形大圖譜가 2026年 9月 11日 첫 커밋 以來 {years}周年을 맞이하였습니다!{ko_tail} 함께해 주신 모든 분들께 感謝드립니다. https://glyphatlas.org/ko"
+        ja = f"字形大図譜が2026年9月11日の初回コミットから{years}周年を迎えました！おめでとうございます！{ja_tail}ご協力くださった皆さまに感謝いたします。 https://glyphatlas.org/ja"
+        en = f"Congratulations! Glyph Atlas celebrates {years} year{'s' if years != 1 else ''} since its initial commit on 2026-09-11{en_tail}. Thank you to everyone who helped build it! https://glyphatlas.org/en 🐳"
+    else:
+        zh = f"恭喜字形大圖譜建站滿{days:,}天啦（自2026年9月11日首次提交起）{zh_tail}，感謝一路陪伴與參與的老師和朋友～ https://glyphatlas.org/zh-Hant"
+        ko = f"恭喜！字形大圖譜가 2026年 9月 11日 첫 커밋 以來 {days:,}日을 맞이하였습니다!{ko_tail} 함께해 주신 모든 분들께 感謝드립니다. https://glyphatlas.org/ko"
+        ja = f"字形大図譜が2026年9月11日の初回コミットから{days:,}日を迎えました！おめでとうございます！{ja_tail}ご協力くださった皆さまに感謝いたします。 https://glyphatlas.org/ja"
+        en = f"Congratulations! Glyph Atlas reaches {days:,} days since its initial commit on 2026-09-11{en_tail}. Thank you to everyone who helped build it! https://glyphatlas.org/en 🐳"
+    return f"{zh}  {ko}  {ja}  {en}"
 
 
 def _format_crop_milestone(
@@ -14215,40 +14273,78 @@ class Bot:
         room_id = self._room_of(MILESTONE_ROOM)
         if not room_id or room_id not in self.active_rooms:
             return
+        total: int | None = None
         try:
             stats = _site_json(f"{base}/atlas/groups/stats", timeout=10.0)
+            groups = stats.get("groups") if isinstance(stats, dict) else None
+            all_group = next(
+                (g for g in groups if isinstance(g, dict) and g.get("group") == "all"),
+                None,
+            ) if isinstance(groups, list) else None
+            raw_total = all_group.get("total") if isinstance(all_group, dict) else None
+            if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total >= 0:
+                total = raw_total
         except (ModelError, ValueError, OSError) as error:
-            log.info("milestone check skipped: %s", error)
-            return
-        all_group = next(
-            (g for g in (stats.get("groups") or []) if isinstance(g, dict) and g.get("group") == "all"),
-            None,
-        )
-        total = all_group.get("total") if isinstance(all_group, dict) else None
-        if isinstance(total, bool) or not isinstance(total, int) or total < 0:
-            return
-        reached = (total // CROP_MILESTONE_STEP) * CROP_MILESTONE_STEP
-        last = self.state.load_milestone("glyphatlas_crops")
-        if last is None:
-            self.state.save_milestone("glyphatlas_crops", reached)
-            log.info("seeded glyphatlas_crops milestone at %d (total=%d)", reached, total)
-            return
-        if reached < CROP_MILESTONE_STEP or reached <= last:
-            return
+            log.info("crop milestone check skipped: %s", error)
+
         books: int | None = None
         characters: int | None = None
-        with contextlib.suppress(ModelError, ValueError, OSError):
-            bdata = _site_json(f"{base}/atlas/books?limit=1", timeout=10.0)
-            if isinstance(bdata, dict) and isinstance(bdata.get("total"), int) and not isinstance(bdata.get("total"), bool):
-                books = bdata["total"]
-        with contextlib.suppress(ModelError, ValueError, OSError):
-            sdata = _site_json(f"{base}/layers/summary", timeout=10.0)
-            if isinstance(sdata, dict) and isinstance(sdata.get("characters"), int) and not isinstance(sdata.get("characters"), bool):
-                characters = sdata["characters"]
-        text = _format_crop_milestone(reached, total, books=books, characters=characters)
-        self._post(room_id, text, f"fish-milestone-crops-{reached}")
-        self.state.save_milestone("glyphatlas_crops", reached)
-        log.info("announced glyphatlas_crops milestone %d (total=%d) in %s", reached, total, room_id)
+        extras_loaded = False
+
+        def _load_extras() -> tuple[int | None, int | None]:
+            nonlocal books, characters, extras_loaded
+            if extras_loaded:
+                return books, characters
+            extras_loaded = True
+            with contextlib.suppress(ModelError, ValueError, OSError):
+                bdata = _site_json(f"{base}/atlas/books?limit=1", timeout=10.0)
+                if isinstance(bdata, dict) and isinstance(bdata.get("total"), int) and not isinstance(bdata.get("total"), bool):
+                    books = bdata["total"]
+            with contextlib.suppress(ModelError, ValueError, OSError):
+                sdata = _site_json(f"{base}/layers/summary", timeout=10.0)
+                if isinstance(sdata, dict) and isinstance(sdata.get("characters"), int) and not isinstance(sdata.get("characters"), bool):
+                    characters = sdata["characters"]
+            return books, characters
+
+        if total is not None:
+            reached = (total // CROP_MILESTONE_STEP) * CROP_MILESTONE_STEP
+            last = self.state.load_milestone("glyphatlas_crops")
+            if last is None:
+                self.state.save_milestone("glyphatlas_crops", reached)
+                log.info("seeded glyphatlas_crops milestone at %d (total=%d)", reached, total)
+            elif reached >= CROP_MILESTONE_STEP and reached > last:
+                b_cnt, c_cnt = _load_extras()
+                text = _format_crop_milestone(reached, total, books=b_cnt, characters=c_cnt)
+                self._post(room_id, text, f"fish-milestone-crops-{reached}")
+                self.state.save_milestone("glyphatlas_crops", reached)
+                log.info("announced glyphatlas_crops milestone %d (total=%d) in %s", reached, total, room_id)
+
+        today = self._clock().date()
+        elapsed_days = (today - GLYPHATLAS_BIRTH_DATE).days
+        if elapsed_days >= 0:
+            day_reached = _latest_day_milestone(elapsed_days)
+            last_day = self.state.load_milestone("glyphatlas_days")
+            if last_day is None:
+                self.state.save_milestone("glyphatlas_days", day_reached)
+                log.info("seeded glyphatlas_days milestone at %d (elapsed=%d)", day_reached, elapsed_days)
+            elif day_reached > last_day:
+                b_cnt, c_cnt = _load_extras()
+                text = _format_date_milestone(day_reached, crops=total, books=b_cnt, characters=c_cnt)
+                self._post(room_id, text, f"fish-milestone-days-{day_reached}")
+                self.state.save_milestone("glyphatlas_days", day_reached)
+                log.info("announced glyphatlas_days milestone %d (elapsed=%d) in %s", day_reached, elapsed_days, room_id)
+
+            years_reached = _completed_years(today)
+            last_years = self.state.load_milestone("glyphatlas_years")
+            if last_years is None:
+                self.state.save_milestone("glyphatlas_years", years_reached)
+                log.info("seeded glyphatlas_years milestone at %d", years_reached)
+            elif years_reached > last_years:
+                b_cnt, c_cnt = _load_extras()
+                text = _format_date_milestone(years=years_reached, crops=total, books=b_cnt, characters=c_cnt)
+                self._post(room_id, text, f"fish-milestone-years-{years_reached}")
+                self.state.save_milestone("glyphatlas_years", years_reached)
+                log.info("announced glyphatlas_years milestone %d in %s", years_reached, room_id)
 
     def catch_up(self) -> None:
         """Answer what she missed in one room, once she can again and that room is still."""
