@@ -1631,6 +1631,7 @@
   "ranking.hint": "每项仍有效的判断计一次：每轮审阅、校正或单次审阅中判断过的每张裁切、记录的每个字形，以及每次字样判定。",
   "ranking.kind.all": "全部",
   "ranking.kind.claims": "主张",
+  "ranking.kind.collations": "校异",
   "ranking.kind.documents": "文献",
   "ranking.kind.form_decisions": "字样判定",
   "ranking.kind.reviews": "审阅",

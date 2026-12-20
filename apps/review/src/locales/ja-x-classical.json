@@ -1628,6 +1628,7 @@
   "ranking.hint": "今モ效アル判定ヲ一件ヅツ數フ。一巡・訂正・校閱ニテ判ジタル截片、記シタル字形、定メタル字體ヲ數ニ入ル。",
   "ranking.kind.all": "總テ",
   "ranking.kind.claims": "主張",
+  "ranking.kind.collations": "校異",
   "ranking.kind.documents": "資料",
   "ranking.kind.form_decisions": "字體判定",
   "ranking.kind.reviews": "校閱",

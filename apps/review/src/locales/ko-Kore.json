@@ -1628,6 +1628,7 @@
   "ranking.hint": "現在도 有效한 判斷만 한 件씩 셉니다. 回次·修正·檢討에서 判斷한 크롭, 記錄한 字形, 字形 指定이 各各 包含됩니다.",
   "ranking.kind.all": "全體",
   "ranking.kind.claims": "主張",
+  "ranking.kind.collations": "校異",
   "ranking.kind.documents": "資料",
   "ranking.kind.form_decisions": "字形 指定",
   "ranking.kind.reviews": "檢討",

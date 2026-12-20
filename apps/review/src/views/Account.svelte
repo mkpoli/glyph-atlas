@@ -200,6 +200,7 @@
           {#if standing.claims > 0}<div><dt>{t('ranking.kind.claims')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=claims'}>{number(standing.claims)}</a></dd></div>{/if}
           {#if standing.rulings > 0}<div><dt>{t('ranking.kind.rulings')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=rulings'}>{number(standing.rulings)}</a></dd></div>{/if}
           {#if standing.documents > 0}<div><dt>{t('ranking.kind.documents')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=documents'}>{number(standing.documents)}</a></dd></div>{/if}
+          {#if standing.collations > 0}<div><dt>{t('ranking.kind.collations')}</dt><dd><a class="standing-breakdown-link" href={localize('/history') + '?user=' + encodeURIComponent(user.id) + '&kind=collations'}>{number(standing.collations)}</a></dd></div>{/if}
         </dl>
       </div>
     {/if}
