@@ -83,6 +83,20 @@ describe('collation answers', () => {
     expect((await addedPairs(env)).pairs).toEqual([]);
   });
 
+  test('supports arbitrary edition pairs isolated by work key', async () => {
+    const { env } = makeDb();
+    const gy = 'guangyun-naj|guangyun-photographs';
+    await saveAnswers(env, 'u1', { work: gy, answers: [{ pair: 'a12b|c34d', label: 'diff', at: 100 }, { pair: '|z99x', label: 'added', at: 100 }] }, 1000);
+    await saveAnswers(env, 'u1', { answers: [{ pair: A, label: 'added', at: 100 }] }, 1000);
+    expect((await pairAnswers(env, 'a12b|c34d', 'u1', gy)).mine?.label).toBe('diff');
+    expect((await mineAnswers(env, 'u1', gy)).answers.map(a => a.pair).sort()).toEqual(['a12b|c34d', '|z99x']);
+    expect((await addedPairs(env, gy)).pairs).toEqual(['|z99x']);
+    expect((await addedPairs(env)).pairs).toEqual([A]);
+    await expect(saveAnswers(env, 'u1', { work: 'same|same', answers: [{ pair: 'a1|b2', label: 'none' }] })).rejects.toThrow(CollationError);
+    await expect(saveAnswers(env, 'u1', { work: gy, answers: [{ pair: '|', label: 'none' }] })).rejects.toThrow(CollationError);
+    await expect(pairAnswers(env, 'a1|b2', null, '../bad')).rejects.toThrow(CollationError);
+  });
+
   test('every query reads by an index, with no temporary B-tree', () => {
     const plan = (db: Database, sql: string, ...args: unknown[]) =>
       (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as any[])) as { detail: string }[]).map(r => r.detail).join(' | ');

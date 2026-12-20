@@ -41,6 +41,16 @@ describe('stemmaRoute', () => {
     expect(res!.status).toBe(304);
   });
 
+  it('serves per-edition headword streams from R2', async () => {
+    const path = '/atlas/stemma/editions/guangyun-naj.json';
+    const env = fakeEnv({ 'stemma/editions/guangyun-naj.json': '{"edition":"guangyun-naj","heads":[]}' });
+    const res = await stemmaRoute(env, new Request(`https://glyphatlas.org${path}`), path);
+    expect(res!.status).toBe(200);
+    expect(await res!.json()).toEqual({ edition: 'guangyun-naj', heads: [] });
+    expect((await stemmaRoute(fakeEnv({}), new Request(`https://glyphatlas.org${path}`), path))!.status).toBe(404);
+    expect(await stemmaRoute(env, new Request('https://glyphatlas.org/atlas/stemma/editions/../secret.json'), '/atlas/stemma/editions/../secret.json')).toBeNull();
+  });
+
   it('answers 404 before the first build and ignores other paths', async () => {
     expect((await stemmaRoute(fakeEnv({}), req(), STEMMA_PATH))!.status).toBe(404);
     expect(await stemmaRoute(fakeEnv({}), req(), '/atlas/stemma/other.json')).toBeNull();

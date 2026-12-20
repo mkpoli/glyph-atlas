@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { answered, applyAction, CATEGORIES, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '../src/lib/collation.js'
+import { alignEditions, answered, applyAction, CATEGORIES, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '../src/lib/collation.js'
 
 describe('collation keys', () => {
   it('maps the bench keys', () => {
@@ -88,5 +88,38 @@ describe('collation strips', () => {
     expect(s.image).toBe('left:-225.000%;top:-56.716%;width:2500.000%;height:746.269%')
     expect(stripWindow({ x: 0, y: 0, w: 0, h: 1 }, { x: 0, y: 0, w: 1, h: 1 })).toBeNull()
     expect(outline({ x: 10, y: 20, w: 10, h: 20 }, { width: 100, height: 200 })).toBe('left:10.000%;top:10.000%;width:10.000%;height:10.000%')
+  })
+})
+
+describe('edition alignment', () => {
+  it('aligns two edition streams by grapheme head into diff, same, left-only, and added pairs', () => {
+    const left = {
+      edition: 'ed-a',
+      label: 'Edition A',
+      heads: [
+        ['a1', '峯', '峰', '卷1 圖1'],
+        ['a2', '東', '', '卷1 圖2'],
+        ['a3', '獨', '', '卷1 圖3'],
+      ],
+    }
+    const right = {
+      edition: 'ed-b',
+      label: 'Edition B',
+      heads: [
+        ['b1', '峰', '', '卷1 圖1'],
+        ['b2', '東', '', '卷1 圖2'],
+        ['b3', '增', '', '卷1 圖4'],
+      ],
+    }
+    const res = alignEditions(left, right)
+    expect(res.work).toBe('ed-a|ed-b')
+    expect(res.leftLabel).toBe('Edition A')
+    expect(res.rightLabel).toBe('Edition B')
+    expect(res.items.map(x => [x.id, x.cls])).toEqual([
+      ['a1|b1', 'diff-char'],
+      ['a3|', 'diff-char'],
+      ['a2|b2', 'shape'],
+      ['|b3', 'add'],
+    ])
   })
 })

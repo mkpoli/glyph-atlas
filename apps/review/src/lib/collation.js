@@ -122,3 +122,96 @@ export function outline(head, size) {
   if (!box(head) || !box(area)) return null
   return `left:${pct((head.x - area.x) / area.w)};top:${pct((head.y - area.y) / area.h)};width:${pct(head.w / area.w)};height:${pct(head.h / area.h)}`
 }
+
+/**
+ * Align two per-edition headword streams (`{ edition, label, heads: [[id, ch, hd, loc], ...] }`)
+ * into collation items compatible with `StemmaCollation.svelte`.
+ */
+export function alignEditions(left, right) {
+  const group = (heads) => {
+    const map = new Map()
+    for (let rank = 0; rank < heads.length; rank++) {
+      const [id, ch, hd, loc] = heads[rank]
+      const key = hd || ch
+      let list = map.get(key)
+      if (!list) { list = []; map.set(key, list) }
+      list.push({ id, ch, loc: loc || '', rank })
+    }
+    return map
+  }
+  const lHeads = left?.heads ?? [], rHeads = right?.heads ?? []
+  const lMap = group(lHeads), rMap = group(rHeads)
+  const lLen = Math.max(1, lHeads.length), rLen = Math.max(1, rHeads.length)
+  const canShift = lHeads.length >= 20 && rHeads.length >= 20
+
+  const diffBoth = [], leftOnly = [], same = [], added = []
+  const seen = new Set()
+
+  for (const [key, L] of lMap) {
+    seen.add(key)
+    const R = rMap.get(key) ?? []
+    const shared = Math.min(L.length, R.length)
+    for (let i = 0; i < shared; i++) {
+      const l = L[i], r = R[i]
+      const sameForm = l.ch === r.ch
+      const item = {
+        id: `${l.id}|${r.id}`,
+        cls: sameForm ? 'shape' : 'diff-char',
+        cr: [l.ch], zr: [r.ch],
+        cl: l.loc, zl: r.loc,
+        c: [l.id], z: [r.id],
+        ch: [l.ch], zh: [r.ch],
+      }
+      if (canShift && L.length === 1 && R.length === 1) {
+        const delta = Math.round(((r.rank / rLen) - (l.rank / lLen)) * 100)
+        if (Math.abs(delta) >= 5) item.shift = delta
+      }
+      if (sameForm) same.push(item)
+      else diffBoth.push(item)
+    }
+    for (let i = shared; i < L.length; i++) {
+      const l = L[i]
+      leftOnly.push({
+        id: `${l.id}|`,
+        cls: 'diff-char',
+        cr: [l.ch], zr: [],
+        cl: l.loc, zl: '',
+        c: [l.id], z: [],
+        ch: [l.ch], zh: [],
+      })
+    }
+    for (let i = shared; i < R.length; i++) {
+      const r = R[i]
+      added.push({
+        id: `|${r.id}`,
+        cls: 'add',
+        cr: [], zr: [r.ch],
+        cl: '', zl: r.loc,
+        c: [], z: [r.id],
+        ch: [], zh: [r.ch],
+      })
+    }
+  }
+
+  for (const [key, R] of rMap) {
+    if (seen.has(key)) continue
+    for (const r of R) {
+      added.push({
+        id: `|${r.id}`,
+        cls: 'add',
+        cr: [], zr: [r.ch],
+        cl: '', zl: r.loc,
+        c: [], z: [r.id],
+        ch: [], zh: [r.ch],
+      })
+    }
+  }
+
+  return {
+    work: `${left.edition}|${right.edition}`,
+    leftLabel: left.label || left.edition,
+    rightLabel: right.label || right.edition,
+    items: [...diffBoth, ...leftOnly, ...same, ...added],
+    examples: {},
+  }
+}
