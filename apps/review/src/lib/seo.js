@@ -1,7 +1,7 @@
 // What a crop's page tells search engines: its source and holder, read from the record the page
 // renders. Nothing is stated that the record does not carry. The page's JSON-LD is its citation's
 // (`linkedData` in the Worker's citation module).
-import { graphemeLabel } from '../../../cloudflare/src/graphemeLabel.ts'
+import { portableGraphemeLabel } from '../../../cloudflare/src/graphemeLabel.ts'
 import { graphemeChar, isUnassigned } from './identity.js'
 
 /** A collection record names its source as text, a corpus record as an object with a title. */
@@ -14,7 +14,7 @@ export function cropMeta(record, t) {
   const unassigned = isUnassigned(record)
   const label = unassigned ? null : (record.written_character ?? record.label) || null
   const grapheme = !label ? graphemeChar(record) : null
-  const character = grapheme ? graphemeLabel(grapheme) : null
+  const character = grapheme ? portableGraphemeLabel(grapheme) : null
   const heading = label
     ?? (character ? t('meta.crop.unassignedGrapheme', { character }) : t('meta.crop.unassigned'))
   const lead = label

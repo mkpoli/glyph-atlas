@@ -77,6 +77,13 @@ def test_supplemented_labels_fill_up_to_three_with_most_frequent_distinct_shapes
     assert "圀" not in simplified_endings
     assert "萅" not in simplified_endings
     assert "𛂦" not in simplified_endings
+    # Small Seal, registered drawn forms, and same-構形 forms supplement when distinct non-seal forms leave room.
+    assert labels["切"] == "切\U0003dc8a"
+    assert labels["事"] == "事\U000f0000\U000f0001"
+    assert labels["屑"] == "屑㞕\U0003e85c"
+    assert labels["語"] == "語\U0003d68c语"
+    assert not build.is_eligible_supplement("\ue000")
+    assert not build.is_eligible_supplement("\U000f9999")
 
 
 def test_a_form_a_standard_joined_stands_in_the_base_label(base_labels):
