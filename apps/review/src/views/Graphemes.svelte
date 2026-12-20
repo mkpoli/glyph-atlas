@@ -7,7 +7,7 @@
   import { characterAddress, graphemeAddress } from '../lib/addresses.js'
   import { codesOf } from '../lib/graphemeGroups.js'
   import { writtenLabel } from '../lib/identity.js'
-  import { candidates } from '../lib/layers.js'
+  import { candidates, occurrences } from '../lib/layers.js'
   import {
     LENGTH_PRESETS,
     PER_OPTIONS,
@@ -73,10 +73,19 @@
       if (group.local === undefined || group.local > 0) {
         const res = await catalogue({ grapheme: key, limit: SAMPLE_POOL, seed })
         picked = sampleRandomCrops(res?.items ?? [], SAMPLE_CROP_LIMIT)
+        if (!picked.length) {
+          const fallback = await occurrences(key, {
+            expand: group.alone ? 'none' : 'grapheme',
+            limit: SAMPLE_POOL * 2,
+          })
+          picked = sampleRandomCrops(fallback?.items ?? [], SAMPLE_CROP_LIMIT, { shuffle: true })
+        }
       }
       if (picked.length < SAMPLE_CROP_LIMIT && (group.corpus ?? 0) > 0) {
         const scope = group.alone ? 'character' : 'grapheme'
-        const leads = await candidates(key, SAMPLE_POOL * 2, null, { scope }).catch(() => null)
+        const leads = picked.length
+          ? await candidates(key, SAMPLE_POOL * 2, null, { scope }).catch(() => null)
+          : await candidates(key, SAMPLE_POOL * 2, null, { scope })
         const corpusItems = (leads?.glyph_items ?? []).map(item => ({
           ...item,
           label: writtenLabel(item),
