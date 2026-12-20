@@ -10718,8 +10718,40 @@ def test_update_roadmap_submission_preserves_additional_volumes_and_validates(tm
     })
     assert "error" in lookup.run("update_roadmap_submission", {
         "id": "sub-math-1",
+        "edition": "四庫全書本（CADAL 06057488）",
+    })
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
         "edition": "四庫全書本 https://example.org/foo",
     })
+
+    # Null extra_urls is ignored (does not wipe links); invalid extra_urls raises instead of clearing links.
+    res_null = lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "note": "2 volumes: text and plates",
+        "extra_urls": None,
+    })
+    assert res_null["ok"] is True
+    assert patches[-1][1]["note"] == (
+        f"2 volumes: text and plates\nAdditional volumes (4 total): {vol2}, {vol3}, {vol4}"
+    )
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "extra_urls": ["not-a-url"],
+    })
+
+    # URLs containing commas are preserved intact, and an overly long note raises instead of silently dropping links.
+    comma_url = "https://example.org/scan_1,2.pdf"
+    preserved = fish_bot._preserve_roadmap_volume_lines(
+        "短注",
+        f"舊注\nAdditional volumes (2 total): {comma_url}",
+    )
+    assert preserved == f"短注\nAdditional volumes (2 total): {comma_url}"
+    with pytest.raises(ValueError, match="too long"):
+        fish_bot._preserve_roadmap_volume_lines(
+            "注" * 950,
+            f"舊注\nAdditional volumes (2 total): {vol2}",
+        )
 
 
 def test_submit_roadmap_iiif_normalizes_holder_and_rejects_chat_note(tmp_path, monkeypatch):

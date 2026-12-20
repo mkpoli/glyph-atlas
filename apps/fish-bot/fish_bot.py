@@ -7734,7 +7734,9 @@ _ROADMAP_HOLDER_ALIASES: dict[str, str] = {
     "国文学研究资料馆": "国文学研究資料館",
 }
 _ROADMAP_EDITION_CATALOG_ID_RE = re.compile(
-    r"(?:(?:CADAL|NLC|ZHSY|GJ)\s*)?(?:編號|编号)\s*[:：]?\s*[A-Za-z0-9_-]{5,}",
+    r"(?:(?:(?:CADAL|NLC|ZHSY|GJ)\s*)?(?:編號|编号)\s*[:：]?\s*[A-Za-z0-9_-]{5,}"
+    r"|\b(?:CADAL|ZHSY|GJ)\s*[:：-]?\s*\d{5,}\b"
+    r"|\bNLC\s*[:：-]?\s*\d{6,}\b)",
     re.IGNORECASE,
 )
 _ROADMAP_CHAT_NOTE_RE = re.compile(
@@ -7743,7 +7745,11 @@ _ROADMAP_CHAT_NOTE_RE = re.compile(
     r"|202\d-\d{2}-\d{2}\s*(?:要求|提出|提议|提議|提供)"
     r"|(?:於聊天|于聊天).{0,16}(?:提供|分享|提出))",
 )
-_ROADMAP_VOLUME_LINE_RE = re.compile(r"^(?:Additional volumes \(\d+ total\)|\d+ volumes?):\s*.+$")
+_ROADMAP_VOLUME_LINE_RE = re.compile(
+    r"^(?:Additional volumes \(\d+ total\)|\d+ volumes?):\s*(?:https?|mxc)://.+$",
+    re.IGNORECASE,
+)
+_ROADMAP_VOLUME_URL_SPLIT_RE = re.compile(r",\s+(?=(?:https?|mxc)://)", re.IGNORECASE)
 
 
 def _normalize_roadmap_holder(holder: str) -> str:
@@ -7823,29 +7829,40 @@ def _preserve_roadmap_volume_lines(new_note: str, existing_note: str, *, limit: 
     vol_lines = [line.strip() for line in existing_note.splitlines() if _ROADMAP_VOLUME_LINE_RE.match(line.strip())]
     if not vol_lines:
         return cleaned[:limit]
-    # Re-pack existing volume line URLs at whole-URL boundaries so note edits never drop or truncate volume chips.
-    prefix_m = re.match(r"^((?:Additional volumes \(\d+ total\)|\d+ volumes?):\s*)(.+)$", vol_lines[0])
-    if not prefix_m:
+    # Re-pack existing volume line URLs at whole-URL boundaries without corrupting commas inside URLs.
+    rebuilt_lines: list[str] = []
+    for raw_line in vol_lines:
+        prefix_m = re.match(
+            r"^((?:Additional volumes \(\d+ total\)|\d+ volumes?):\s*)((?:https?|mxc)://.+)$",
+            raw_line,
+            re.IGNORECASE,
+        )
+        if not prefix_m:
+            continue
+        prefix, raw_rest = prefix_m.group(1), prefix_m.group(2)
+        urls = [
+            u.strip() for u in _ROADMAP_VOLUME_URL_SPLIT_RE.split(raw_rest)
+            if u.strip().lower().startswith(("https://", "http://", "mxc://"))
+        ]
+        if urls:
+            rebuilt_lines.append(prefix + ", ".join(urls))
+    if not rebuilt_lines:
         return cleaned[:limit]
-    prefix, raw_rest = prefix_m.group(1), prefix_m.group(2)
-    urls = [u.strip() for u in raw_rest.split(",") if u.strip().startswith("https://")]
-    if not urls:
-        return cleaned[:limit]
-    base_note = cleaned[:400].rstrip() if cleaned else ""
-    budget = limit - (len(base_note) + 1 if base_note else 0)
-    kept: list[str] = []
-    cur_len = len(prefix)
-    for vol_url in urls:
-        sep = 2 if kept else 0
-        if cur_len + sep + len(vol_url) <= budget:
-            kept.append(vol_url)
-            cur_len += sep + len(vol_url)
-        else:
-            break
-    if not kept:
-        return base_note
-    vol_line = prefix + ", ".join(kept)
-    return f"{base_note}\n{vol_line}" if base_note else vol_line
+    vol_block = "\n".join(rebuilt_lines)
+    if not cleaned:
+        return vol_block[:limit]
+    max_note_len = limit - len(vol_block) - 1
+    if max_note_len <= 0:
+        raise ValueError(
+            "existing multi-volume links already fill the 1000-character note budget; "
+            "shorten the note or pass extra_urls explicitly"
+        )
+    if len(cleaned) > max_note_len:
+        raise ValueError(
+            f"note is too long ({len(cleaned)} chars) to fit alongside existing multi-volume links "
+            f"(max {max_note_len} chars); shorten note to avoid dropping volume links"
+        )
+    return f"{cleaned}\n{vol_block}"
 
 
 def _normalize_roadmap_stage(stage: str) -> str:
@@ -10823,11 +10840,15 @@ class Lookup:
         if name == "update_roadmap_submission":
             raw_extra = args.get("extra_urls")
             extra_urls_opt: list[str] | None = None
-            if "extra_urls" in args:
-                extra_urls_opt = (
-                    [str(u).strip() for u in raw_extra if isinstance(u, str) and str(u).strip().startswith(("https://", "mxc://"))][:30]
-                    if isinstance(raw_extra, list) else []
-                )
+            if raw_extra is not None:
+                if not isinstance(raw_extra, list):
+                    raise ValueError("extra_urls must be a list of https:// or mxc:// URLs")
+                cleaned_extra: list[str] = []
+                for u in raw_extra[:30]:
+                    if not isinstance(u, str) or not u.strip().lower().startswith(("https://", "mxc://")):
+                        raise ValueError("each entry in extra_urls must start with https:// or mxc://")
+                    cleaned_extra.append(u.strip())
+                extra_urls_opt = cleaned_extra
             return self._update_roadmap_submission(
                 submission_id=text("id", limit=100, required=False),
                 url=text("url", limit=1000, required=False),
@@ -11154,7 +11175,7 @@ class Lookup:
         matched_item: dict[str, Any] | None = None
         if not sid or (edition is not None and not target_url) or note is not None or extra_urls is not None:
             with contextlib.suppress(ModelError, ValueError, OSError):
-                pdata = self._cached_site_json(f"{base}/api/roadmap/submissions?limit=250", timeout=10.0)
+                pdata = self._cached_site_json(f"{base}/api/roadmap/submissions?limit=200", timeout=10.0)
                 items = pdata.get("items") if isinstance(pdata, dict) else None
                 if isinstance(items, list):
                     norm_target = self._roadmap_source_url(target_url) if target_url else ""
