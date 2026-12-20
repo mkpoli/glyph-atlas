@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { answered, applyAction, CATEGORIES, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '../src/lib/collation.js'
+import { answered, applyAction, CATEGORIES, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '../src/lib/collation.js'
 
 describe('collation keys', () => {
   it('maps the bench keys', () => {
@@ -52,6 +52,29 @@ describe('collation filters', () => {
     expect(inFilter('ucv', item('diff-char', { ucv: ['249'] }), null)).toBe(true)
     expect(inFilter('style', item('mark'), { style: true })).toBe(true)
     expect(inFilter('done', item('mark'), { label: 'none' })).toBe(true)
+  })
+
+  it('computes realtime counts for every filter tab', () => {
+    const list = [
+      item('diff-char', { id: 'p1', shift: 1, ucv: ['249'] }),
+      item('diff-char', { id: 'p2' }),
+      item('shape', { id: 'p3' }),
+      item('grp', { id: 'p4' }),
+      item('add', { id: 'p5' }),
+      item('mark', { id: 'p6' }),
+    ]
+    const answers = { p1: { label: 'added', style: true }, p6: { label: 'none' } }
+    expect(filterCounts(list, answers, new Set(['p2']))).toEqual({
+      todo: 1,
+      all: 6,
+      shift: 1,
+      shape: 1,
+      added: 4,
+      mark: 0,
+      ucv: 1,
+      style: 1,
+      done: 2,
+    })
   })
 })
 

@@ -7,7 +7,7 @@
   import { useSession } from '$lib/session.svelte.js'
   import { pageRecord } from '$lib/pages.js'
   import { placeBeside } from '$lib/popoverPlace.js'
-  import { BATCH, CATEGORIES, FILTERS, answered, applyAction, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '$lib/collation.js'
+  import { BATCH, CATEGORIES, FILTERS, answered, applyAction, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '$lib/collation.js'
 
   // The 篇海 collation: the headwords of the 成化 and 正德 printings, one pair at a time
   // (`scripts/build_pianhai_collation.py`). An account's answers are recorded on the site; a reader who
@@ -41,6 +41,7 @@
   const mine = $derived(current ? answers[current.id] ?? null : null)
   const tally = $derived(current ? tallies[current.id] ?? null : null)
   const counted = $derived(progress(answers))
+  const counts = $derived(filterCounts(items, answers, addedPairs))
   const labelOf = id => t(`stemma.collation.label.${id}`)
   const sideName = side => t(side === 'c' ? 'stemma.collation.chenghua' : 'stemma.collation.zhengde')
 
@@ -386,7 +387,7 @@
   <div class="bar">
     <div class="filters" role="tablist" aria-label={t('stemma.collation.tab')}>
       {#each FILTERS as f (f)}
-        <button role="tab" aria-selected={filter === f} class:active={filter === f} data-tip={t(`stemma.collation.filter.${f}.tip`)} onclick={() => choose(f)}>{t(`stemma.collation.filter.${f}`)}</button>
+        <button role="tab" aria-selected={filter === f} class:active={filter === f} data-tip={t(`stemma.collation.filter.${f}.tip`)} onclick={() => choose(f)}>{t(`stemma.collation.filter.${f}`)}{#if data}<span class="cnt">{formatNumber(counts[f])}</span>{/if}</button>
       {/each}
     </div>
     <div class="progress" aria-hidden="true"><i style:width={items.length ? `${(100 * counted.done) / items.length}%` : '0'}></i></div>
@@ -538,6 +539,15 @@
     margin-bottom: 16px;
   }
   .filters { display: flex; flex-wrap: wrap; gap: 2px; }
+  .filters button { display: inline-flex; align-items: baseline; gap: 5px; }
+  .filters .cnt {
+    font-family: var(--ga-font-mono);
+    font-size: 10px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    opacity: .72;
+  }
+  .filters button.active .cnt { opacity: .9; }
   .filters button, .sign-in, .nav button {
     border: 0;
     background: transparent;
