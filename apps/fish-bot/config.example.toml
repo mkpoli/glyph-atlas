@@ -7,7 +7,7 @@ token_file = "/etc/fish-bot/matrix-token"
 
 [gemini]
 api_key_file = "/etc/fish-bot/gemini-key"
-model = "gemini-4-hydrogen"
+model = "gemini-helium"
 
 [deepseek]
 # Work nobody hears, at about a tenth of the price. Without this table Gemini does it.

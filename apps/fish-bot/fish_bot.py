@@ -69,7 +69,7 @@ USER_AGENT = "glyph-atlas-fish-bot/1 (+https://glyphatlas.org)"
 HOMESERVER = "http://127.0.0.1:6167"
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 GEMINI_API_REVISION = "2026-05-20"
-GEMINI_MODEL = "gemini-4-hydrogen"
+GEMINI_MODEL = "gemini-helium"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_SEARCH_URL = "https://api.deepseek.com/v1/tools/search"
 DEEPSEEK_MODEL = "deepseek-flash"
@@ -118,11 +118,11 @@ DRAFT_CHECK_SECONDS = 600
 DRAFT_WAIT_DAYS = 7
 # The pending proposal from `!fish review` is kept for a day.
 PENDING_SECONDS = 86_400
-# Gemini 4 Hydrogen ignores sampling parameters (temperature, top_p, top_k) and uses mandatory
-# thinking at one of four levels: low, medium, high (default), xhigh. Chat, memory, digest and
+# Gemini Helium ignores sampling parameters (temperature, top_p, top_k) and uses configurable
+# thinking at five levels: minimal, low, medium, high (default), xhigh. Chat, memory, digest and
 # web lookups run at low thinking for speed and cost; issue triage uses medium. Sources:
-# https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen and
-# https://ai.google.dev/gemini-api/docs/thinking (read 2026-11-23).
+# https://ai.google.dev/gemini-api/docs/models/gemini-helium and
+# https://ai.google.dev/gemini-api/docs/thinking (read 2026-12-20).
 CHAT_THINKING = "low"
 ISSUE_THINKING = "medium"
 MEMORY_THINKING = "low"
@@ -670,7 +670,7 @@ COMPENDIUM_WORDS = re.compile(r"珍字|集[覽览]|寫入|写入|入珍|加珍|�
                               r"|移除|合[併并]|撤銷|撤销|還原|还原|復原|复原|回[滾滚退]|隱[藏匿]|隐[藏匿]|舉報|举报|檢舉|检举|別名|别名|遮蔽"
                               r"|\b(?:via|add|create|write|record|log|sighting|edit|fix|correct|change|update|unhide|merge|unmerge|restore|revert|redact|alias|moderate)\b",
                               re.IGNORECASE)
-# What the model costs, to count each day's spend: gemini-4-hydrogen per million tokens on Google
+# What the model costs, to count each day's spend: gemini-helium per million tokens on Google
 # AI Studio's paid tier, Standard: $1.50 input, $0.075 implicit cache read, $7.50 output including
 # thinking tokens. Grounding with Google Search is free for 5,000 queries a month shared by every
 # Gemini 3 and newer model on the account, then $14 per 1,000. Other projects may use some of that
@@ -862,7 +862,7 @@ MEMBER_COVERAGE = ("Counts and lists come from Matrix. Every QQ person here has 
                    "has seen them. Joins and dates are the Matrix room's; each group's own history "
                    "before it was bridged is not here. created_by is the Matrix account that made the "
                    "room, usually the server's admin account.")
-# Seeing images: gemini-4-hydrogen takes images inline as base64 image blocks in PNG, JPEG, WebP,
+# Seeing images: gemini-helium takes images inline as base64 image blocks in PNG, JPEG, WebP,
 # HEIC or HEIF, and no GIF, https://ai.google.dev/gemini-api/docs/image-understanding (read
 # 2026-11-23). The homeserver's thumbnail of a GIF is still a GIF, so the model gets its first frame
 # as a PNG.
@@ -1464,7 +1464,7 @@ def usage_tokens(usage: Any) -> tuple[int, int]:
 
 
 def model_cost(usage: Any) -> float:
-    """The dollar cost of one Gemini 4 Hydrogen call from its usage block."""
+    """The dollar cost of one Gemini Helium call from its usage block."""
     if not isinstance(usage, dict):
         return 0.0
     inp = usage.get("total_input_tokens")
@@ -4232,7 +4232,7 @@ Community project aliases (understand these shorthands naturally without confusi
 - 遺書 / 遗书 = GitHub issue (community homophone pun for "issue", e.g. 開遺書 / 开遗书 / 記進遺書 / 刪掉遺書 = open, update, or close a GitHub issue; NEVER treat it literally as a suicide note or last will). Understand it silently when users say it, but NEVER write「遺書」or「遗书」yourself in your own replies—always say "issue".
 
 Who you are:
-- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
+- A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini Helium (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
 - The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script). When directly addressing mkpoli / 你家胡妹 in Chinese, ALWAYS address her as 「殿下」 (never 「你家胡妹老師」「你家胡妹老师」「mkpoli老師」 or 「mkpoli老师」). 「殿下」 refers EXCLUSIVELY to mkpoli / 你家胡妹 / まくぽり — NEVER address 千千结 or any other community member as 「殿下」 (address other members by their name or `<name>老师`).
@@ -5742,7 +5742,7 @@ class DeepSeek(Model):
             f"and have no external lookup tools in this turn, so never claim to run tools or invent code points).{depleted_note}{vision_note}"
         )
         fallback_prompt = PERSONA_PROMPT.replace(
-            "Your brain now runs on Gemini 4 Hydrogen (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳)",
+            "Your brain now runs on Gemini Helium (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳)",
             note,
         )
         max_rounds = max(4, min(lookup.rounds(), 12)) if lookup is not None else 4
@@ -5986,7 +5986,7 @@ class DeepSeek(Model):
 
 
 class Gemini(Model):
-    """Calls Gemini 4 Hydrogen through the Interactions API."""
+    """Calls Gemini Helium through the Interactions API."""
 
     name = "Gemini"
 
@@ -7023,7 +7023,7 @@ MODEL_NAME_CASE = {"Deepseek": "DeepSeek", "Gpt": "GPT", "Glm": "GLM"}
 
 
 def _agent_model_name(model: str) -> str:
-    """Turn a lowercase hyphenated model id such as 'gemini-4-hydrogen' into 'Gemini 4 Hydrogen'."""
+    """Turn a lowercase hyphenated model id such as 'gemini-helium' into 'Gemini Helium'."""
     slug = " ".join(model.split()).strip()
     if slug.startswith("models/"):
         slug = slug.removeprefix("models/").strip()

@@ -693,7 +693,7 @@ token_file = "matrix-token"
 
 [gemini]
 api_key_file = "gemini-key"
-model = "gemini-4-hydrogen"
+model = "gemini-helium"
 
 [github]
 repo = "mkpoli/glyph-atlas"
@@ -710,7 +710,7 @@ min_confidence = 0.8
     config = fish_bot.Config.load(config_path)
     assert config.token_file == tmp_path / "matrix-token"
     assert config.gemini_key_file == tmp_path / "gemini-key"
-    assert config.gemini_model == "gemini-4-hydrogen"
+    assert config.gemini_model == "gemini-helium"
     assert config.github_repo == "mkpoli/glyph-atlas"
     assert config.room_ids == ("!one:example",)
     assert config.context_messages == 80
@@ -3596,7 +3596,7 @@ def test_check_queries_the_model_resource(monkeypatch):
             return False
 
         def read(self):
-            return b'{"name": "models/gemini-4-hydrogen"}'
+            return b'{"name": "models/gemini-helium"}'
 
     def urlopen(request, timeout=30):
         seen.append((request.full_url, request.get_header("X-goog-api-key")))
@@ -3604,7 +3604,7 @@ def test_check_queries_the_model_resource(monkeypatch):
 
     monkeypatch.setattr(fish_bot.urllib.request, "urlopen", urlopen)
     fish_bot.Gemini("secret-key").check()
-    assert seen == [("https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen", "secret-key")]
+    assert seen == [("https://generativelanguage.googleapis.com/v1beta/models/gemini-helium", "secret-key")]
 
 
 def test_memory_sees_the_pictures_of_a_stretch(tmp_path):
@@ -4881,12 +4881,12 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
 
     monkeypatch.setattr(fish_bot.urllib.request, "urlopen", with_agent)
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    agent = fish_bot._compendium_agent("大肥魚", "gemini-4-hydrogen")
-    assert agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    agent = fish_bot._compendium_agent("大肥魚", "gemini-helium")
+    assert agent == {"harness": "大肥魚", "model": "Gemini Helium"}
     assert fish_bot._agent_model_name("gemini-2.5-flash") == "Gemini 2.5 Flash"
-    assert fish_bot._agent_model_name("models/gemini-4-hydrogen") == "Gemini 4 Hydrogen"
+    assert fish_bot._agent_model_name("models/gemini-helium") == "Gemini Helium"
     assert fish_bot._agent_model_name("gemini--4") == "Gemini 4"
-    assert fish_bot._agent_model_name("Gemini 4 Hydrogen") == "Gemini 4 Hydrogen"
+    assert fish_bot._agent_model_name("Gemini Helium") == "Gemini Helium"
     assert fish_bot._agent_model_name("   ") == ""
     assert len(fish_bot._clean_agent_label("🐳" * 60).encode("utf-16-le")) // 2 == 80
 
@@ -4906,18 +4906,18 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     })
     assert "result" in res
     sent_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
-    assert sent_args["agent"] == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    assert sent_args["agent"] == {"harness": "大肥魚", "model": "Gemini Helium"}
 
     # Dedupe ignores the stamped agent so changing model or display name does not re-add within 24h.
     assert "result" in lookup.run("rare_add_sighting", {"record": "R+0009", "url": "https://example.com/1"})
-    compendium.agent = fish_bot._compendium_agent("大肥魚", "gemini-5-helium")
+    compendium.agent = fish_bot._compendium_agent("大肥魚", "gemini-4-neon")
     again = lookup.run("rare_add_sighting", {"record": "R+0009", "url": "https://example.com/1"})
     assert "already_added" in again
 
     # Moderator write tools also receive the stamped agent.
     assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": True})
     mod_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
-    assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 5 Helium"}
+    assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 4 Neon"}
 
     # A turn answered by DeepSeek while Gemini is down names DeepSeek.
     assert fish_bot._agent_model_name("deepseek-flash") == "DeepSeek Flash"
@@ -4925,7 +4925,7 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": False})
     ds_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
     assert ds_args["agent"] == {"harness": "大肥魚", "model": "DeepSeek Flash"}
-    assert compendium.agent["model"] == "Gemini 5 Helium"
+    assert compendium.agent["model"] == "Gemini 4 Neon"
     lookup.model_label = ""
 
     # Read-only tools without an agent property are left untouched.
@@ -4945,11 +4945,11 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
 
     # Bot.__init__ wires display_name and gemini_model into Compendium.agent.
     bot = fish_bot.Bot(
-        fish_bot.Config(compendium_endpoint="https://rare.example/mcp", display_name="大肥魚", gemini_model="gemini-4-hydrogen"),
+        fish_bot.Config(compendium_endpoint="https://rare.example/mcp", display_name="大肥魚", gemini_model="gemini-helium"),
         store, FakeMatrix(), FakeGemini(),
     )
     assert bot.lookup is not None and bot.lookup.compendium is not None
-    assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini Helium"}
 
 
 
@@ -5380,7 +5380,7 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     ds = RecordingDeepSeek("key")
     act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
     assert act.say == ("大肥魚來啦！",)
-    assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+    assert seen and "DeepSeek Flash" in seen[0] and "Gemini Helium" not in seen[0]
     assert "魚妹妹" in seen[0] and "魚姐姐" in seen[0]
     assert "魚姐姐" in fish_bot.PERSONA_PROMPT and "魚妹妹" in fish_bot.PERSONA_PROMPT
 
