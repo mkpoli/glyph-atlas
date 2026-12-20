@@ -3,7 +3,7 @@
 Train on whole scans with a frozen page split and a local CUDA device.
 
 ```sh
-uv run --extra detector --extra marks python -m models.dictionary.train manifest.json cells.safetensors --steps 4800
+uv run --extra detector python -m models.dictionary.train manifest.json cells.safetensors --steps 4800
 ```
 
 ## Manifest
@@ -29,9 +29,9 @@ Use the [dictionary benchmark](../benchmark/dictionary.py) scan fields and sourc
 | heading | 標題 or 韻目 |
 | banxin | 版心 material |
 | mark | Punctuation or separators |
-| unknown | Unresolved candidate, preserved in the source and omitted from positive targets |
+| unknown | Unresolved candidate, center ignored for training unless a resolved target shares its cell |
 
-Duplicate detection covers page IDs and identical bytes. Group alternate encodings and crops of the same scan before splitting. Unlabelled locations contribute to background loss, so audit missing annotations before interpreting training loss.
+Duplicate detection covers page IDs and identical bytes. Group alternate encodings and crops of the same scan before splitting. Locations without any annotation contribute to background loss. One window in four samples the whole page to include margins and blank regions.
 
 ## Inference
 

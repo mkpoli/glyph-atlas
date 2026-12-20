@@ -41,6 +41,8 @@ marks = ["numpy>=2", "opencv-python-headless>=4.11"]
 detector = [
     "torch>=2.14",
     "torchvision>=0.29",
+    "safetensors>=0.5",
+    "opencv-python-headless>=4.11",
     "transformers>=5.17",
     "onnx>=1.20",
     "onnxscript>=0.7",

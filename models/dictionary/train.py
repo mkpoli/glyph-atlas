@@ -11,32 +11,9 @@ from torch import nn
 from torch.nn import functional as F
 
 from .dataset import PITCH, ROLES, manifest, sample
+from .model import STRIDE, Detector
 
 WINDOW = 128
-STRIDE = 4
-
-
-def conv(inputs, outputs, stride=1):
-    return nn.Sequential(
-        nn.Conv2d(inputs, outputs, 3, stride, padding=1, bias=False), nn.BatchNorm2d(outputs), nn.SiLU()
-    )
-
-
-class Detector(nn.Module):
-    """Per cell: center score, offset, size, role logits."""
-
-    def __init__(self):
-        super().__init__()
-        self.encoder = nn.Sequential(
-            conv(1, 16, 2), conv(16, 24), conv(24, 32, 2), conv(32, 48), conv(48, 48)
-        )
-        self.context = nn.Sequential(conv(48, 64, 2), conv(64, 64), conv(64, 64), conv(64, 48))
-        self.output = nn.Sequential(conv(96, 64), conv(64, 48), nn.Conv2d(48, 5 + len(ROLES), 1))
-
-    def forward(self, x):
-        local = self.encoder(x)
-        wide = F.interpolate(self.context(local), size=local.shape[2:], mode="nearest")
-        return self.output(torch.cat([local, wide], 1)).float()
 
 
 class Windows:
@@ -50,11 +27,11 @@ class Windows:
             height, width = image.shape
             pixels.append(torch.as_tensor(image.ravel(), device=device))
             targets.append(torch.as_tensor(boxes, device=device))
-            index.append((offset, width, height, len(boxes)))
+            index.append((offset, width, height, int((boxes[:, 4] >= 0).sum())))
             offset += image.size
         self.index = torch.tensor(index, device=device)
         self.pixels = torch.cat(pixels)
-        self.boxes = nn.utils.rnn.pad_sequence(targets, batch_first=True, padding_value=-1)
+        self.boxes = nn.utils.rnn.pad_sequence(targets, batch_first=True, padding_value=-2)
         self.device = device
 
     def draw(self, n, augment):
@@ -68,6 +45,9 @@ class Windows:
         center = (focus[:, :2] + focus[:, 2:4]) / 2
         scale = 0.8 + 0.4 * rand(n, 1) if augment else torch.ones((n, 1), device=self.device)
         origin = center - (0.15 + 0.7 * rand(n, 2)) * WINDOW / scale
+        # One window in four samples the whole scan, including margins.
+        background = rand(n, 2) * self.index[pages, 1:3] - WINDOW / (2 * scale)
+        origin[3::4] = background[3::4]
         axis = (torch.arange(WINDOW, device=self.device) + 0.5) / scale
         x = (axis + origin[:, 0:1]).floor().long()
         y = (axis + origin[:, 1:2]).floor().long()
@@ -80,19 +60,21 @@ class Windows:
         size = (boxes[:, :, 2:4] - boxes[:, :, :2]) * scale[:, None] / PITCH
         side = WINDOW // STRIDE
         cell = mid.floor()
-        inside = ((mid >= 0) & (mid < side)).all(-1) & (boxes[:, :, 4] >= 0)
+        inside = ((mid >= 0) & (mid < side)).all(-1) & (boxes[:, :, 4] >= -1)
         # If provisional boxes share a cell, use the first archive record deterministically.
         location = (cell[:, :, 0] + cell[:, :, 1] * side).long().masked_fill(~inside, side * side)
         slots = torch.full((n, side * side + 1), boxes.size(1), device=self.device, dtype=torch.long)
         order = torch.arange(boxes.size(1), device=self.device).expand_as(location)
         slots.scatter_reduce_(1, location, order, "amin")
-        label = torch.cat([torch.ones_like(size[:, :, :1]), mid - cell - 0.5, size, boxes[:, :, 4:5]], 2)
+        role = boxes[:, :, 4:5]
+        hit = torch.where(role < 0, -1.0, 1.0)
+        label = torch.cat([hit, mid - cell - 0.5, size, role.clamp_min(0)], 2)
         chosen = F.pad(label, (0, 0, 0, 1)).gather(1, slots[:, :-1, None].expand(-1, -1, 6))
         return image, chosen.reshape(n, side, side, 6).permute(0, 3, 1, 2)
 
 
 def loss(output, target):
-    hit = target[:, 0]
+    hit = target[:, 0].clamp_min(0)
     logit = output[:, 0] - 3
     near = F.max_pool2d(hit, 3, 1, 1) - hit
     focal = (hit - logit.sigmoid()).square() * F.binary_cross_entropy_with_logits(
@@ -101,7 +83,9 @@ def loss(output, target):
     role = F.cross_entropy(output[:, 5:], target[:, 5].long(), reduction="none")
     reg = F.smooth_l1_loss(output[:, 1:5], target[:, 1:5], reduction="none", beta=0.15)
     positive = 0.4 * reg[:, :2].sum(1) + 1.4 * reg[:, 2:].sum(1) + 0.55 * role
-    return ((focal * (1 - 0.65 * near)).sum() + (positive * hit).sum()) / hit.sum().clamp_min(1)
+    return (
+        (focal * (1 - 0.65 * near) * (target[:, 0] >= 0)).sum() + (positive * hit).sum()
+    ) / hit.sum().clamp_min(1)
 
 
 def train(path, checkpoint, steps):
@@ -147,6 +131,7 @@ def train(path, checkpoint, steps):
         )
         if score < best:
             metadata = {
+                "format": "dictionary-v1",
                 "manifest": hashlib.sha256(raw).hexdigest(),
                 "roles": ",".join(ROLES),
                 "step": str(step),

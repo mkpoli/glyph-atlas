@@ -4,14 +4,16 @@ import math
 
 import torch
 from safetensors import safe_open
-from torch.nn import functional as F
+from torchvision.ops import nms
 
 from .dataset import PITCH, ROLES, normalize
-from .train import STRIDE, Detector
+from .model import STRIDE, Detector
 
 
 def load(path, device="cuda"):
     with safe_open(path, framework="pt", device="cpu") as archive:
+        if (archive.metadata() or {}).get("format") != "dictionary-v1":
+            raise ValueError("Incompatible checkpoint format")
         if (archive.metadata() or {}).get("roles") != ",".join(ROLES):
             raise ValueError("Incompatible checkpoint roles")
         model = Detector()
@@ -27,8 +29,7 @@ def predict(model, image, pitch, threshold=0.4):
     pixels = torch.as_tensor(ink, device=next(model.parameters()).device)
     output = model(pixels[None, None].float() / 255)[0]
     scores = (output[0] - 3).sigmoid()
-    peaks = scores == F.max_pool2d(scores[None, None], 3, 1, 1)[0, 0]
-    y, x = (peaks & (scores >= threshold)).nonzero(as_tuple=True)
+    y, x = (scores >= threshold).nonzero(as_tuple=True)
     values = output[:, y, x].T
     mid = (torch.stack([x, y], 1) + 0.5 + values[:, 1:3]) * STRIDE
     half = values[:, 3:5] * PITCH / 2
@@ -40,10 +41,12 @@ def predict(model, image, pitch, threshold=0.4):
         .int()
     )
     confidence, roles = values[:, 5:].softmax(1).max(1)
+    # Suppress overlapping proposals, preserving distinct nearby centers.
+    keep = nms(boxes.float(), scores[y, x], 0.5)
     return [
         {"box": box, "role": ROLES[role], "score": score, "role_score": conf}
         for box, role, score, conf in zip(
-            boxes.tolist(), roles.tolist(), scores[y, x].tolist(), confidence.tolist()
+            boxes[keep].tolist(), roles[keep].tolist(), scores[y, x][keep].tolist(), confidence[keep].tolist()
         )
         if box[0] < box[2] and box[1] < box[3]
     ]

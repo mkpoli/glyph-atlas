@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -20,7 +21,7 @@ def verified(path: Path, expected: str) -> bytes:
 
 def manifest(raw: bytes) -> dict[str, list[dict]]:
     data = json.loads(raw)
-    if data["version"] != 1:
+    if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError("Unsupported dictionary dataset version")
     groups = {"train": [], "dev": [], "blind": []}
     pages, hashes = set(), set()
@@ -33,8 +34,15 @@ def manifest(raw: bytes) -> dict[str, list[dict]]:
         pages.add(page)
         hashes.add(digest)
         split = row["split"]
-        if split == "blind" and "labels" in row:
+        if split not in groups:
+            raise ValueError(f"Unknown split for {page}")
+        if split == "blind" and ("labels" in row or "labels_sha256" in row):
             raise ValueError(f"Blind labels in training manifest for {page}")
+        fields = ["edition", "image"]
+        if split != "blind":
+            fields.extend(["labels", "labels_sha256"])
+        if not all(isinstance(row.get(k), str) and row[k] for k in fields):
+            raise ValueError(f"Missing scan metadata for {page}")
         groups[split].append(row)
     if not all(groups.values()):
         raise ValueError("Expected nonempty train, dev and blind splits")
@@ -44,14 +52,16 @@ def manifest(raw: bytes) -> dict[str, list[dict]]:
 def targets(scan: dict) -> tuple[np.ndarray, float]:
     """Keep all archive records on disk. Only resolved roles provide supervision."""
     rows = []
+    unresolved = []
     for cut in scan["cuts"]:
-        if cut["role"] == "unknown":
-            continue
         x, y, r, b = cut["box"]
         if not (0 <= x < r <= scan["width"] and 0 <= y < b <= scan["height"]):
             raise ValueError(f"Invalid box on {scan['page']}")
-        rows.append((x, y, r, b, ROLES.index(cut["role"])))
-    boxes = np.asarray(rows, dtype=np.float32).reshape(-1, 5)
+        if cut["role"] == "unknown":
+            unresolved.append((x, y, r, b, -1))
+        else:
+            rows.append((x, y, r, b, ROLES.index(cut["role"])))
+    boxes = np.asarray(rows + unresolved, dtype=np.float32).reshape(-1, 5)
     gloss = boxes[boxes[:, 4] == ROLES.index("gloss")]
     if not len(rows):
         raise ValueError(f"No resolved targets for {scan['page']}")
@@ -77,15 +87,19 @@ def normalize(image: Image.Image, scale: float) -> np.ndarray:
 
 
 def sample(root: Path, row: dict) -> tuple[np.ndarray, np.ndarray]:
-    from io import BytesIO
+    def local(key):
+        path = (root / row[key]).resolve()
+        if Path(row[key]).is_absolute() or not path.is_relative_to(root.resolve()):
+            raise ValueError(f"Expected a relative {key} path inside the dataset")
+        return path
 
     if row["split"] not in ("train", "dev"):
         raise ValueError("Reserved scan")
-    scan = json.loads(verified(root / row["labels"], row["labels_sha256"]))
+    scan = json.loads(verified(local("labels"), row["labels_sha256"]))
     if any(row[key] != scan[key] for key in ("page", "edition", "sha256")):
         raise ValueError(f"Label identity mismatch for {row['page']}")
     boxes, scale = targets(scan)
-    with Image.open(BytesIO(verified(root / row["image"], row["sha256"]))) as image:
+    with Image.open(BytesIO(verified(local("image"), row["sha256"]))) as image:
         if image.size != (scan["width"], scan["height"]):
             raise ValueError(f"Dimension mismatch for {row['page']}")
         ink = normalize(image, scale)
