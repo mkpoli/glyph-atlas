@@ -90,10 +90,10 @@ drawn again were each tried first and set aside.
 - The five cursive forms of 御 (U+F0009–U+F000D): the clusters of forms revision 582865e3b2b68c53 on
   https://glyphatlas.org/ja/forms/U+5FA1, read 2026-11-25 and approved by mkpoli on 2026-12-11. Cluster
   keys and provenance are in `data/vocab/drawn-forms.yaml`.
-- The two cursive forms of 申 (U+F000E, U+F000F), the three of 被 (U+F0010–U+F0012), the compact form
-  of 様 (U+F0014) and the three of 儀 (U+F0015–U+F0017): the clusters of forms revision 582865e3b2b68c53
-  on https://glyphatlas.org/ja/forms/U+7533, U+88AB, U+69D8 and U+5100, read 2026-12-15 and approved by
-  mkpoli on 2026-12-15 and 16. Cluster keys and provenance are in `data/vocab/drawn-forms.yaml`.
-  U+F0013 is kept for the cursive form of 様.
+- The two cursive forms of 申 (U+F000E, U+F000F), the three of 被 (U+F0010–U+F0012), the two of 様
+  (U+F0013, U+F0014) and the three of 儀 (U+F0015–U+F0017): the clusters of forms revision
+  582865e3b2b68c53 on https://glyphatlas.org/ja/forms/U+7533, U+88AB, U+69D8 and U+5100, read
+  2026-12-15 and approved by mkpoli on 2026-12-15, 16 and 20. Cluster keys and provenance are in
+  `data/vocab/drawn-forms.yaml`.
 - `docs/decisions/0013-finer-forms.md`, `docs/design/form-model.md` (the `pua` scheme and its
   namespace and version).

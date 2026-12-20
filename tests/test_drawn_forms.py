@@ -33,11 +33,10 @@ def test_the_table_names_each_form_its_grapheme_and_its_drawing():
     assert [form.code_point for form in drawn_forms.written_for("御")] == ["U+F0009", "U+F000A", "U+F000B", "U+F000C", "U+F000D"]
     assert [form.code_point for form in drawn_forms.written_for("申")] == ["U+F000E", "U+F000F"]
     assert [form.code_point for form in drawn_forms.written_for("被")] == ["U+F0010", "U+F0011", "U+F0012"]
-    assert [form.code_point for form in drawn_forms.written_for("様")] == ["U+F0014"]
+    assert [form.code_point for form in drawn_forms.written_for("様")] == ["U+F0013", "U+F0014"]
     assert [form.code_point for form in drawn_forms.written_for("儀")] == ["U+F0015", "U+F0016", "U+F0017"]
     assert drawn_forms.written_for("也") == []
     assert drawn_forms.drawn(RU).written_for == "事" and drawn_forms.drawn(TOKI_TRAD).written_for == "時" and drawn_forms.drawn("\U000f0100") is None
-    assert drawn_forms.drawn("\U000f0013") is None
     for form in table.forms.values():
         assert drawn_forms.AREA[0] <= ord(form.char) <= drawn_forms.AREA[1]
         # One filled path in the em the fonts are built on, in each style.
@@ -71,7 +70,7 @@ def test_a_drawn_form_is_a_character_of_the_family_it_writes():
     for cp in ("U+F0009", "U+F000A", "U+F000B", "U+F000C", "U+F000D"):
         assert cp in go_members and refs.grapheme_info(cp)["code_point"] == "U+5FA1"
     for head, members in (("U+7533", ("U+F000E", "U+F000F")), ("U+88AB", ("U+F0010", "U+F0011", "U+F0012")),
-                          ("U+69D8", ("U+F0014",)), ("U+5100", ("U+F0015", "U+F0016", "U+F0017"))):
+                          ("U+69D8", ("U+F0013", "U+F0014")), ("U+5100", ("U+F0015", "U+F0016", "U+F0017"))):
         family_members = [member["code_point"] for member in refs.grapheme_info(head)["members"]]
         for cp in members:
             assert cp in family_members and refs.grapheme_info(cp)["code_point"] == head
@@ -88,7 +87,7 @@ def test_a_drawn_form_is_filed_as_the_grapheme_it_writes_is():
     family = form_clusters.family_of("U+4E8B")
     assert [member["code_point"] for member in family["members"]][-3:] == ["U+F0000", "U+F0001", "U+F0002"] and family["relation"] != "kanji-variants"
     family = form_clusters.family_of("U+69D8")
-    assert [member["code_point"] for member in family["members"]][-1:] == ["U+F0014"] and family["relation"] != "kanji-variants"
+    assert [member["code_point"] for member in family["members"]][-2:] == ["U+F0013", "U+F0014"] and family["relation"] != "kanji-variants"
     family = form_clusters.family_of("U+5100")
     assert [member["code_point"] for member in family["members"]][-3:] == ["U+F0015", "U+F0016", "U+F0017"] and family["relation"] != "kanji-variants"
 
@@ -137,10 +136,11 @@ def test_the_fonts_the_stylesheet_and_the_workers_table_are_those_of_the_table()
     assert _outlines(build.font("sans")) != _outlines(build.font("serif"))
 
 
-def test_the_stylesheet_keeps_the_reserved_code_point_out_of_the_font_range():
+def test_the_stylesheet_covers_every_table_code_point_range():
     build = _build()
-    assert build.ranges([ord(char) for char in drawn_forms.table().forms]) == "U+F0000-F0012, U+F0014-F0017"
-    assert build.CSS.read_text(encoding="utf-8").count("unicode-range: U+F0000-F0012, U+F0014-F0017;") == 2
+    assert build.ranges([ord(char) for char in drawn_forms.table().forms]) == "U+F0000-F0017"
+    assert build.ranges([0xF0000, 0xF0001, 0xF0003]) == "U+F0000-F0001, U+F0003"
+    assert build.CSS.read_text(encoding="utf-8").count("unicode-range: U+F0000-F0017;") == 2
 
 
 def test_every_form_has_its_own_outline_inside_the_font_box():
