@@ -112,24 +112,15 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[T
 
     # Insert the return only into the upper outer edge. Exact subdivisions
     # preserve the source cap and diagonal sweep; the inner edge is untouched.
-    neck, _, sweep = splitCubicAtT(*outer, 0.08, 0.28)
-    departure = tuple(
-        neck[-1][i] + (neck[-1][i] - neck[-2][i]) * 0.6
-        for i in (0, 1)
-    )
-    arrival = tuple(
-        sweep[0][i] - (sweep[1][i] - sweep[0][i]) * 0.08
-        for i in (0, 1)
-    )
-    # The 65-unit terminal is flat. Short tangent-matched shoulders soften
-    # both branch joins without changing the main stroke's direction or weight.
+    neck, _, sweep = splitCubicAtT(*outer, 0.08, 0.22)
+    # The gently curved arm meets the original outer edge directly at two
+    # sharp vertices. Its 65-unit flat terminal follows the Regular weight;
+    # neither junction has a rounded shoulder or changes the main sweep.
     replacement = [
         ('curveTo', neck[1:]),
-        ('curveTo', (departure, (207, 450), (195, 441))),
-        ('curveTo', ((151, 408), (120, 384), (100, 370))),
+        ('curveTo', ((180, 435), (132, 394), (100, 370))),
         ('lineTo', ((140, 319),)),
-        ('curveTo', ((167, 339), (196, 362), (218, 382))),
-        ('curveTo', ((232.3, 395), arrival, sweep[0])),
+        ('curveTo', ((174, 344), (207, 379), sweep[0])),
         ('curveTo', sweep[1:]),
     ]
     recording.value[8:9] = replacement

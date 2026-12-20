@@ -1,5 +1,6 @@
 """Regression checks for the shipped Korean 丈 Sans cut and its IVD mappings."""
 from pathlib import Path
+from math import hypot
 
 import pytest
 from fontTools.pens.pointInsidePen import PointInsidePen
@@ -82,3 +83,23 @@ def test_serif_is_absent_from_regional_donor_notice(hook_font):
     notice = hook_font["name"].getDebugName(0)
     assert "Noto Sans CJK" in notice
     assert "Noto Serif" not in notice
+
+
+@pytest.mark.parametrize("bounds", [(210, 465, 220, 477), (228, 400, 242, 416)],
+                         ids=["upper-junction", "lower-notch"])
+def test_hook_junctions_are_sharp_vertices(hook_font, bounds):
+    name = variants(hook_font)[0xE0103]
+    coordinates, _, flags = hook_font["glyf"][name].getCoordinates(hook_font["glyf"])
+    left, bottom, right, top = bounds
+    vertices = [i for i, (x, y) in enumerate(coordinates)
+                if flags[i] & 1 and left <= x <= right and bottom <= y <= top]
+    assert len(vertices) == 1, "Each hook junction must have a single explicit vertex"
+    i = vertices[0]
+    incoming = tuple(coordinates[i][axis] - coordinates[i - 1][axis] for axis in (0, 1))
+    outgoing = tuple(coordinates[i + 1][axis] - coordinates[i][axis] for axis in (0, 1))
+    # Adjacent controls define the actual endpoint tangents. A rounded fillet
+    # has aligned tangents; a crisp junction changes direction by over 45°.
+    cosine = sum(a * b for a, b in zip(incoming, outgoing)) / (
+        hypot(*incoming) * hypot(*outgoing)
+    )
+    assert cosine < 0.7
