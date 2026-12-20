@@ -42,13 +42,16 @@ describe('a sequence whose Sans glyphs look like the plain character', () => {
     expect((await figureInfo('丈\u{E0103}')).mj).toBe('MJ006304')
   })
 
-  test('maps 交 E0104 to Dotum and 丈 to a Noto Sans cut in the built Sans index', () => {
+  test('maps 交 E0104 to a Noto Sans cut and 廷 E0104 to Dotum in the built Sans index', () => {
     const map = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-13.json', import.meta.url), 'utf8'))
-    expect(map['4EA4:4']?.[0]).toBe('d')
-    expect(map['4EA4:4']?.[2]).toBe('Dotum')
+    expect(map['4EA4:4']?.[0]).toBe('h')
+    expect(map['4EA4:4']?.[2]).toBe('Noto Sans cut')
     expect(map['4E08:1']?.[0]).toBe('h')
     expect(map['4E08:1']?.[2]).toBe('Noto Sans cut')
     expect(map['4E08:3']?.[0]).toBe('h')
     expect(map['4E08:3']?.[2]).toBe('Noto Sans cut')
+    const laterMap = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-17.json', import.meta.url), 'utf8'))
+    expect(laterMap['5EF7:4']?.[0]).toBe('d')
+    expect(laterMap['5EF7:4']?.[2]).toBe('Dotum')
   })
 })
