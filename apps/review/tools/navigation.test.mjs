@@ -24,7 +24,7 @@ for (const group of SECONDARY_NAV_GROUPS) {
 }
 
 assert.equal(seen.size, SECONDARY_NAV_ITEMS.length)
-for (const primary of ['/', '/forms', '/graphemes', '/books', '/flagged', '/history', '/review']) {
+for (const primary of ['/', '/forms', '/graphemes', '/books', '/roadmap', '/flagged', '/history', '/review']) {
   assert.equal(isSecondarySection(primary), false, `${primary} should not be in secondary nav`)
 }
 

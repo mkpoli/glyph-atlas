@@ -19,7 +19,6 @@ export const SECONDARY_NAV_GROUPS = [
       { path: '/favourites', labelKey: 'favourites.title' },
       { path: '/timeline', labelKey: 'timeline.title' },
       { path: '/changelog', labelKey: 'changelog.title' },
-      { path: '/roadmap', labelKey: 'roadmap.title' },
     ],
   },
   {

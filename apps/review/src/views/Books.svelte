@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { page } from '$app/state'
   import BookFilterBar from '../components/BookFilterBar.svelte'
+  import ViewSwitch from '../components/ViewSwitch.svelte'
   import DateMark from '../components/DateMark.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
   import SourceCredit from '../components/SourceCredit.svelte'
@@ -333,7 +334,10 @@
 <section class="explore books">
   <header class="books-head">
     <div class="books-title-row">
-      <h1>{t('books.heading')}</h1>
+      <div class="books-title-lead">
+        <h1>{t('books.heading')}</h1>
+        <ViewSwitch active="books" label={t('nav.books')} items={[{ id: 'books', path: '/books', label: t('nav.books') }, { id: 'roadmap', path: '/roadmap', label: t('roadmap.title') }]} />
+      </div>
       <div class="books-title-links">
         {#if atlasExport}
           {@const tsv = atlasFile('tsv')}
@@ -595,6 +599,7 @@
   .books{padding-bottom:48px}
   .books-head{display:grid;gap:10px;margin-bottom:18px}
   .books-title-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .books-title-lead{display:flex;align-items:center;flex-wrap:wrap;gap:12px 18px}
   .atlas-export-group{display:inline-flex;align-items:center;gap:5px}
   .atlas-export-label{font-size:11px;color:var(--muted)}
   .books-title-links{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
