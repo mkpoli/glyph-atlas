@@ -10,7 +10,7 @@ from PIL import Image
 np = pytest.importorskip("numpy")
 
 from glyph_atlas.detect import Detector
-from glyph_atlas.dictionary_leaf import candidates, origins
+from glyph_atlas.dictionary_leaf import candidates, origins, split_candidates
 from glyph_atlas.schema import Box
 
 
@@ -139,3 +139,45 @@ def test_internal_frame_edge_is_not_the_page_edge():
 def test_near_equal_gloss_pair_survives_compound():
     result = leaf(detector([[10, 10, 50, 30, 0.91], [10, 10, 30, 30, 0.90], [30, 10, 50, 30, 0.89]]), 100)
     assert [p.kind for p in result] == ["gloss", "gloss", "nested"]
+
+
+def test_split_view_recovers_a_character_between_two_partial_leaf_views():
+    page = Image.new("L", (200, 100), 255)
+    model = detector(
+        [[0, 30, 16, 65, 0.99]],
+        [[82, 30, 100, 65, 0.97]],
+        [[32, 30, 66, 65, 0.8], [32, 30, 66, 65, 0.7], [0, 4, 20, 28, 0.95]],
+    )
+    halves = [candidates(model, page, Box(x=x, y=0, w=100, h=100), width=100, pad=0) for x in (100, 0)]
+    assert [leaf[0].kind for leaf in halves] == ["seam", "seam"]
+    assert all(leaf[0].box.w < 34 for leaf in halves)
+
+    view = split_candidates(model, page, width=100)
+    assert view.area == Box(x=50, y=0, w=100, h=100)
+    assert view.split == 100
+    assert [c.kind for c in view.candidates] == ["gloss", "overlap", "seam"]
+    assert view.crossings == (0, 1)
+    assert view.candidates[0].box == Box(x=82, y=30, w=34, h=35)
+
+
+@pytest.mark.parametrize(("split", "left"), [(None, 50), (65, 15), (1, 0), (200, 101)])
+def test_split_view_stays_inside_an_odd_scan(split, left):
+    page = Image.new("L", (201, 100), 255)
+    view = split_candidates(detector([]), page, width=100, split=split)
+    assert view.area == Box(x=left, y=0, w=100, h=100)
+    assert view.split == (100 if split is None else split)
+    assert not view.candidates and not view.crossings
+
+
+def test_split_view_uses_scan_pixels_and_ignores_contact_only():
+    page = Image.new("L", (400, 200), 255)
+    model = detector([[30, 5, 50, 25, 0.9], [50, 32, 70, 52, 0.9], [38, 60, 62, 84, 0.9]])
+    view = split_candidates(model, page, split=160, width=100)
+    assert len(view.candidates) == 3
+    assert [view.candidates[i].box for i in view.crossings] == [Box(x=136, y=120, w=48, h=48)]
+
+
+@pytest.mark.parametrize(("width", "split"), [(1, None), (200, 0), (200, 200), (200, -1)])
+def test_split_view_requires_two_nonempty_sides(width, split):
+    with pytest.raises(ValueError, match="split"):
+        split_candidates(detector(), Image.new("L", (width, 100)), width=100, split=split)

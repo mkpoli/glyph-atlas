@@ -175,3 +175,39 @@ def candidates(
         for i in order
         for l, t, r, b in [mapped[i].tolist()]
     ]
+
+
+@dataclass(frozen=True)
+class SplitView:
+    """Additional observations from a strip spanning the gap between two leaves.
+
+    The area and split use original scan coordinates. Tile origins are local to the resized strip.
+    """
+
+    area: Box
+    split: int
+    candidates: tuple[Candidate, ...]
+
+    @property
+    def crossings(self) -> tuple[int, ...]:
+        """Indices of all boxes extending to both sides of the split, including doubtful cuts."""
+        return tuple(i for i, c in enumerate(self.candidates) if c.box.x < self.split < c.box.x + c.box.w)
+
+
+def split_candidates(
+    detector: detect.Detector, page: Image.Image, *, width: int, split: int | None = None
+) -> SplitView:
+    """Recheck a spread whose leaf boundary may run through a column of text.
+
+    Use the same detector width as the two original leaves. A half-scan strip gives the detector
+    comparable character sizes and context from both sides. Keep this view separate so its extra
+    observations cannot suppress a leaf candidate or change its position in the original list.
+    """
+    if split is None:
+        split = page.width // 2
+    if not 0 < split < page.width:
+        raise ValueError("split must lie inside the scan")
+    span = max(2, page.width // 2)
+    left = min(max(0, split - span // 2), page.width - span)
+    area = Box(x=left, y=0, w=span, h=page.height)
+    return SplitView(area, split, tuple(candidates(detector, page, area, width=width, pad=0)))
