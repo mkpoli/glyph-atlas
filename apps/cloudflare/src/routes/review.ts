@@ -1018,11 +1018,21 @@ export async function releaseFieldLock(env: Env, sent: Json, user: string, raw: 
   const field = FIELD_BY_NAME[fieldName];
   if (field === undefined) throw new Problem(422, 'Unknown field. Choose bbox, grapheme, form, or style.');
   const reason = text(sent.reason ?? '', 500, 'reason') ?? null;
+  let expectedRevision: number | null = null;
+  if (sent.revision !== undefined && sent.revision !== null) {
+    if (typeof sent.revision !== 'number' || !Number.isInteger(sent.revision) || sent.revision < 0) {
+      throw new Problem(422, 'revision must be a non-negative integer.');
+    }
+    expectedRevision = sent.revision;
+  }
   const crop = await cropNamed(env, raw, 'character id');
   if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
-  const existing = await env.ATLAS.prepare('SELECT cut,verified_value FROM crop_field_locks WHERE crop=? AND field=?')
-    .bind(crop, field).first<{ cut: number; verified_value: string | null }>();
+  const existing = await env.ATLAS.prepare('SELECT cut,revision,verified_value FROM crop_field_locks WHERE crop=? AND field=?')
+    .bind(crop, field).first<{ cut: number; revision: number; verified_value: string | null }>();
   if (existing) {
+    if (expectedRevision !== null && existing.revision > expectedRevision) {
+      throw new StaleCrop();
+    }
     let oldValue: unknown = null;
     if (existing.verified_value !== null) {
       try { oldValue = JSON.parse(existing.verified_value); } catch { oldValue = existing.verified_value; }

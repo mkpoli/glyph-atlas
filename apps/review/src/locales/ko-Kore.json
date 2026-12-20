@@ -2195,5 +2195,17 @@
   "word.probable": "字形 推定",
   "written.detail": "字形 {form}",
   "ziLink.aria": "zi.tools에서 {char} 찾기",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "確認된 項目",
+  "locks.bbox": "切字框",
+  "locks.grapheme": "字素",
+  "locks.form": "字形",
+  "locks.style": "書體",
+  "locks.verifiedTip": "사람이 確認하여 自動 更新 時 덮어쓰지 않습니다",
+  "locks.releaseField": "{field} 鎖定 解除",
+  "provenance.title": "項目 出處",
+  "provenance.verifiedCount": "{count}/{total} 確認됨",
+  "provenance.status.verified": "사람 確認",
+  "provenance.status.flagged": "標示됨",
+  "provenance.status.machine": "自動 推定"
 }

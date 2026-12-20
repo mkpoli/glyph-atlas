@@ -160,6 +160,12 @@ describe('a crop\'s record', () => {
       // The style it is listed under, which a reviewer may change.
       style: 'unassessed', style_basis: 'none', style_editable: true, style_inherited: 'unassessed', style_choices: [],
       field_status: { bbox: 'machine_predicted', grapheme: 'machine_predicted', form: 'machine_predicted', style: 'machine_predicted' },
+      field_provenance: {
+        bbox: { status: 'machine_predicted', version: 'legacy' },
+        grapheme: { status: 'machine_predicted', version: 'legacy' },
+        form: { status: 'machine_predicted', version: 'legacy' },
+        style: { status: 'machine_predicted', version: 'legacy' },
+      },
       grapheme_claim: null, form: { status: 'single', values: [{ form: 'form:1', scheme: 'unicode', text: '弌', confidence: null }], supporting: ['f1'], by: ['x'] },
       reading: null, structure: null,
       word: { status: 'single', values: [{ word: 'ja/いち', reading: 'いち', class: 'noun', form: null }], methods: ['ruby'], supporting: ['w1'], by: ['x'] },

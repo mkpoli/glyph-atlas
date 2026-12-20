@@ -2198,5 +2198,17 @@
   "word.probable": "字形待考",
   "written.detail": "字形：{form}",
   "ziLink.aria": "在zi.tools上查询{char}",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "人工确认栏位",
+  "locks.bbox": "切字框",
+  "locks.grapheme": "字种",
+  "locks.form": "字形",
+  "locks.style": "书体",
+  "locks.verifiedTip": "已由人工确认，自动更新不会覆盖",
+  "locks.releaseField": "解除“{field}”锁定",
+  "provenance.title": "栏位来源",
+  "provenance.verifiedCount": "已确认{count}/{total}",
+  "provenance.status.verified": "人工确认",
+  "provenance.status.flagged": "已标记",
+  "provenance.status.machine": "自动推断"
 }

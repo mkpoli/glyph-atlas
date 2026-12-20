@@ -2195,5 +2195,17 @@
   "word.probable": "字形ハ推定",
   "written.detail": "字形：{form}",
   "ziLink.aria": "zi.toolsニ於テ{char}ヲ引ク",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "locks.label": "確メ濟ミ諸欄",
+  "locks.bbox": "切出枠",
+  "locks.grapheme": "字種",
+  "locks.form": "字形",
+  "locks.style": "書体",
+  "locks.verifiedTip": "人ノ確メタル所ナリ、自動更新ニテ覆ハレズ",
+  "locks.releaseField": "「{field}」ノ鎖ヲ解ク",
+  "provenance.title": "諸欄來歷",
+  "provenance.verifiedCount": "{count}/{total}確メ濟ミ",
+  "provenance.status.verified": "人手確認",
+  "provenance.status.flagged": "要確認",
+  "provenance.status.machine": "自動推定"
 }
