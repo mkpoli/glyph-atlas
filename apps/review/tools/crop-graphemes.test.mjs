@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { claimedGrapheme, defaultFormForGraphemeClaim, graphemeSuggestions, readAs, withGraphemeClaim } from '../src/lib/identity.js'
+import { claimedGrapheme, dedupeGraphemeItems, dedupeGraphemeSuggestions, defaultFormForGraphemeClaim, graphemeSuggestions, readAs, withGraphemeClaim } from '../src/lib/identity.js'
+import { knownGraphemeHead } from '../../cloudflare/src/graphemeLabel.ts'
 
 const AFTER = 'U+5F8C', QUEEN = 'U+540E'
 const crop = { id: 'crop', label: '后', grapheme: QUEEN, grapheme_claim: null }
@@ -13,6 +14,10 @@ describe('a crop\'s grapheme claim', () => {
     const disputed = withGraphemeClaim(crop, slot('disputed'), QUEEN)
     expect([disputed.grapheme, claimedGrapheme(disputed)]).toEqual([QUEEN, null])
     expect(withGraphemeClaim(crop, null).grapheme).toBe(QUEEN)
+    // Passing own=null (e.g. while naming another character) keeps the crop's own grapheme intact.
+    const whileNaming = withGraphemeClaim(crop, slot('asserted'), null)
+    expect([whileNaming.grapheme, whileNaming.own_grapheme]).toEqual([AFTER, QUEEN])
+    expect(readAs(whileNaming)).toMatchObject({ grapheme: AFTER, char: '後' })
   })
   it('reads the crop as another grapheme than its character\'s, while it holds', () => {
     const filed = withGraphemeClaim(crop, slot('asserted'))
@@ -31,6 +36,21 @@ describe('a crop\'s grapheme claim', () => {
     expect(list).toEqual([{ text: '石', script: 'han' }, { text: '右', script: 'han' }])
   })
 
+  it('drops non-Tangut candidates from the grapheme picker on Tangut crops', () => {
+    const list = graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '市' }, { text: '□' }, { text: '斷' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'tangut',
+    })
+    expect(list).toEqual([{ text: '𗊠', script: '' }])
+    // Falls back to the label's script when `script` is missing or 'unknown'.
+    expect(graphemeSuggestions({
+      result: { candidates: [{ text: '衛' }, { text: '𗊠' }] },
+      label: '𘂆',
+      script: 'unknown',
+    })).toEqual([{ text: '𗊠', script: '' }])
+  })
+
   it('defaults the form after a grapheme claim to the typed character or the grapheme head', () => {
     const claim = { grapheme: AFTER, char: '後' }
     expect(defaultFormForGraphemeClaim('后', claim, '石')).toBe('后')
@@ -40,5 +60,42 @@ describe('a crop\'s grapheme claim', () => {
     expect(defaultFormForGraphemeClaim('石', claim, '石')).toBeNull()
     expect(defaultFormForGraphemeClaim('後', claim, '後')).toBeNull()
     expect(defaultFormForGraphemeClaim('後', null, '石')).toBeNull()
+  })
+
+  it('collapses same-grapheme inline suggestions (e.g. 総, 認, 總) into one chip per grapheme', () => {
+    expect(knownGraphemeHead('總')).toBe('総')
+    expect(knownGraphemeHead('总')).toBe('総')
+    expect(knownGraphemeHead('総')).toBe('総')
+    const out = dedupeGraphemeSuggestions(
+      [{ text: '総', script: 'han' }, { text: '認', script: 'han' }, { text: '總', script: 'han' }, { text: '总', script: 'han' }],
+      { chips: [{ char: '絶', code_point: 'U+7D76' }], written: '絶', knownHead: knownGraphemeHead },
+    )
+    expect(out).toEqual([
+      { text: '総', script: 'han', headChar: '総', code_point: 'U+7DCF' },
+      { text: '認', script: 'han', headChar: '認', code_point: 'U+8A8D' },
+    ])
+  })
+
+  it('collapses resolved non-standard variants and excludes graphemes already in chips', () => {
+    const out = dedupeGraphemeSuggestions(
+      [{ text: '緫', script: 'han' }, { text: '總', script: 'han' }, { text: '認', script: 'han' }],
+      {
+        chips: [{ char: '総', code_point: 'U+7DCF' }],
+        written: '総',
+        resolved: { '緫': { char: '総', code_point: 'U+7DCF' }, '總': { char: '総', code_point: 'U+7DCF' } },
+        knownHead: knownGraphemeHead,
+      },
+    )
+    expect(out).toEqual([{ text: '認', script: 'han', headChar: '認', code_point: 'U+8A8D' }])
+  })
+
+  it('deduplicates grapheme search results to one row per grapheme', () => {
+    const items = [
+      { char: '総', code_point: 'U+7DCF', grapheme: { code_point: 'U+7DCF', char: '総', character_count: 17 } },
+      { char: '認', code_point: 'U+8A8D', grapheme: { code_point: 'U+8A8D', char: '認', character_count: 2 } },
+      { char: '總', code_point: 'U+7E3D', grapheme: { code_point: 'U+7DCF', char: '総', character_count: 17 } },
+      { char: '縂', code_point: 'U+7E02', grapheme: { code_point: 'U+7DCF', char: '総', character_count: 17 } },
+    ]
+    expect(dedupeGraphemeItems(items).map(item => item.char)).toEqual(['総', '認'])
   })
 })

@@ -1,11 +1,12 @@
 import { dragSelection, normalizeRect, rectsIntersect } from './selection.js'
 
 const DRAG_THRESHOLD = 6
-const IGNORE_EMPTY = 'a, button, input, textarea, select, label, summary, [contenteditable="true"], dialog, [role="dialog"], .bulk-bar, .quiz-actionbar, .collection-toolbar, .round-categories, .visual-groups, .section-head, .page-status, .site-links, .ranking-strip, .toolbar-view, .find-count, .character-chips, .run-strip, .style-filter, .period-filter, .quiz-topline, .quiz-heading, .stage-toolbar, .character-history, .collection-bottom'
+const IGNORE_EMPTY = 'a, button, input, textarea, select, label, summary, [contenteditable="true"], dialog, [role="dialog"], .section-head, .quiz-section-head, .book-more, .all-skipped-notice'
 
 /**
  * Svelte action enabling mouse drag-to-select on tile grids:
- * 1. Dragging from empty space draws a rubber-band marquee rectangle and selects all intersecting tiles.
+ * 1. Dragging from empty space draws a rubber-band marquee rectangle and selects all intersecting tiles. Empty space
+ *    includes the page background beside the grid's rows, and a tile while `canPaint()` is false.
  * 2. Dragging across tiles (when `canPaint()` is true) paints selection on or off like a photo gallery.
  */
 export function dragSelect(node, getOptions) {
@@ -125,8 +126,7 @@ export function dragSelect(node, getOptions) {
     if (!(target instanceof Element)) return
 
     const tile = target.closest(opt.tileSelector)
-    if (tile && node.contains(tile)) {
-      if (!opt.canPaint?.()) return
+    if (tile && node.contains(tile) && opt.canPaint?.()) {
       if (opt.ignoreOnTile && target.closest(opt.ignoreOnTile)) return
       const id = opt.idOf(tile)
       if (!id || !opt.canSelect(id)) return
@@ -145,8 +145,12 @@ export function dragSelect(node, getOptions) {
         started: false,
       }
     } else {
-      if (!opt.canMarquee?.()) return
-      if (target.closest(IGNORE_EMPTY)) return
+      if (!tile && target.closest(IGNORE_EMPTY)) return
+      if (!opt.canMarquee?.()) {
+        // The grid's background never starts a text selection, even while the marquee is held back.
+        if (!tile) e.preventDefault()
+        return
+      }
       active = {
         pointerId: e.pointerId,
         mode: 'marquee',
@@ -161,14 +165,32 @@ export function dragSelect(node, getOptions) {
       }
     }
 
-    e.preventDefault()
+    // A marquee pressed on a tile keeps its default, so the tile still takes focus; its native drag is refused in `onDragStart`.
+    if (!(tile && active.mode === 'marquee')) e.preventDefault()
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerUp)
     window.addEventListener('scroll', onScroll, true)
   }
 
+  function onDragStart(e) {
+    if (active) e.preventDefault()
+  }
+
+  /** A press on a container of the grid itself, level with its rows, is on the page background beside them. */
+  function onGutterDown(e) {
+    const target = e.target
+    if (!(target instanceof Element) || target === node || !target.contains(node)) return
+    const root = document.documentElement
+    if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) return
+    const box = node.getBoundingClientRect()
+    if (e.clientY < box.top || e.clientY > box.bottom) return
+    onPointerDown(e)
+  }
+
   node.addEventListener('pointerdown', onPointerDown)
+  node.addEventListener('dragstart', onDragStart)
+  document.addEventListener('pointerdown', onGutterDown)
   window.addEventListener('click', onClickCapture, true)
 
   return {
@@ -176,6 +198,8 @@ export function dragSelect(node, getOptions) {
     destroy() {
       finish()
       node.removeEventListener('pointerdown', onPointerDown)
+      node.removeEventListener('dragstart', onDragStart)
+      document.removeEventListener('pointerdown', onGutterDown)
       window.removeEventListener('click', onClickCapture, true)
     },
   }

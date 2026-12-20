@@ -15,6 +15,15 @@ export const bookList = (query = '', offset = 0, limit = null) => {
   return request('/atlas/books?' + params)
 }
 export const bookRecord = id => request('/atlas/books/' + encodeURIComponent(id))
+export const bookCrops = (id, { cursor = null, limit = 60 } = {}) => {
+  const params = new URLSearchParams({ document: id, limit: String(limit), state: 'all' })
+  if (cursor) params.set('cursor', cursor)
+  return request('/atlas?' + params)
+}
+export const bookTriage = (id, { sort = 'label', offset = 0, limit = 120 } = {}, options = {}) => {
+  const params = new URLSearchParams({ sort, offset: String(offset), limit: String(limit) })
+  return request('/atlas/books/' + encodeURIComponent(id) + '/triage?' + params, undefined, options)
+}
 export const bookExportUrl = (id, format = 'tsv') =>
   '/atlas/books/' + encodeURIComponent(id) + '/export?format=' + encodeURIComponent(format)
 export const BOOK_EXPORT_MAX_CROPS = 50_000

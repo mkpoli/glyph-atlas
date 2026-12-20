@@ -21,3 +21,18 @@ export const structureState = crop => {
  *  character, so that any form chosen is a claim. */
 export const formOf = crop => crop?.form?.status === 'disputed' || builtAs(crop).length ? ''
   : formNames(crop?.form)[0] ?? (isUnassigned(crop) ? '' : crop?.written_character ?? crop?.label ?? '')
+
+/** Whether `crop` has been checked (`✓ 確認済み`), either by a review or a verified repair
+ *  not superseded by a flagged, hard, or stale review state. */
+export const isCheckedCrop = crop => Boolean(crop && (crop.state === 'checked'
+  || (!['flagged', 'hard', 'stale'].includes(crop.state) && crop.repair?.verified && !crop.withheld && !crop.repair.withheld)))
+
+/** Whether `crop`'s current form or structure reflects an already-selected state (an explicit form or
+ *  structure claim, or a checked crop's confirmed character) rather than an unreviewed default label. */
+export const hasSelectedForm = crop => {
+  if (!crop) return false
+  if (builtAs(crop).length > 0) return true
+  if (crop.form?.status === 'disputed') return false
+  if (formNames(crop.form).length > 0) return true
+  return isCheckedCrop(crop) && Boolean(formOf(crop))
+}

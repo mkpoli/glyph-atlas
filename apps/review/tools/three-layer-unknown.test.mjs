@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { claimedGrapheme, graphemeState, isGraphemeUnknown, readAs, UNRESOLVED, withGraphemeClaim } from '../src/lib/identity.js'
-import { builtAs, formOf, structureState } from '../src/lib/formState.js'
+import { builtAs, formOf, hasSelectedForm, isCheckedCrop, structureState } from '../src/lib/formState.js'
 import { groupCropsByStructure } from '../src/lib/structureCrops.js'
 
 describe('three-layer unknown states', () => {
@@ -58,5 +58,34 @@ describe('three-layer unknown states', () => {
       { id: '__unresolved__', unresolved: true, ids: ['c-unk'] },
       { id: null, unresolved: false, ids: ['c-none'] },
     ])
+  })
+
+  it('marks checked crops and explicit form or structure claims as having a selected form state', () => {
+    // Checked crop with confirmed character (no explicit form claim)
+    expect(isCheckedCrop({ id: 'c1', state: 'checked', written_character: '峰' })).toBe(true)
+    expect(hasSelectedForm({ id: 'c1', state: 'checked', written_character: '峰' })).toBe(true)
+
+    // Verified repair (not withheld, and not superseded by flagged/hard/stale) counts as checked
+    expect(isCheckedCrop({ id: 'c2', repair: { verified: true }, written_character: '峰' })).toBe(true)
+    expect(hasSelectedForm({ id: 'c2', repair: { verified: true }, written_character: '峰' })).toBe(true)
+    expect(isCheckedCrop({ id: 'c3', repair: { verified: true, withheld: true }, written_character: '峰' })).toBe(false)
+    expect(hasSelectedForm({ id: 'c3', repair: { verified: true, withheld: true }, written_character: '峰' })).toBe(false)
+    for (const state of ['flagged', 'hard', 'stale']) {
+      expect(isCheckedCrop({ id: `c-${state}`, state, repair: { verified: true }, written_character: '峰' })).toBe(false)
+      expect(hasSelectedForm({ id: `c-${state}`, state, repair: { verified: true }, written_character: '峰' })).toBe(false)
+    }
+
+    // Checked crop with structure-only or structure-unknown (？) claim
+    expect(hasSelectedForm({ id: 'c4', state: 'checked', written_character: '峰', structure: { status: 'asserted', values: [{ structure: 'st:abc', label: '⿱山夆', by: ['r'] }] } })).toBe(true)
+    expect(hasSelectedForm({ id: 'c5', state: 'checked', written_character: '峰', structure: { status: 'asserted', values: [{ state: UNRESOLVED, by: ['r'] }] } })).toBe(true)
+
+    // Unchecked crop with explicit form or structure claim reflects that state
+    expect(hasSelectedForm({ id: 'c6', state: 'pending', written_character: '峰', form: { status: 'asserted', values: [{ text: '峯' }] } })).toBe(true)
+    expect(hasSelectedForm({ id: 'c7', state: 'pending', written_character: '峰', structure: { status: 'asserted', values: [{ state: UNRESOLVED, by: ['r'] }] } })).toBe(true)
+
+    // Unchecked crop with only default character label, disputed form, or unassigned crop does not
+    expect(hasSelectedForm({ id: 'c8', state: 'pending', written_character: '峰' })).toBe(false)
+    expect(hasSelectedForm({ id: 'c9', state: 'checked', written_character: '峰', form: { status: 'disputed', values: [{ text: '峰' }, { text: '峯' }] } })).toBe(false)
+    expect(hasSelectedForm({ id: 'c10', state: 'checked', identity_status: 'unassigned' })).toBe(false)
   })
 })

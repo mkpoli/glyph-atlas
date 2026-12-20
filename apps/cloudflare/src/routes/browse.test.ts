@@ -3,8 +3,8 @@ import { cropSlotsQuery } from '../cropPanels';
 import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
-import { corpusFormsQuery, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, workCharsQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -160,6 +160,69 @@ describe('site values', () => {
     const afterOverlap = await bookMeta(overlapEnv, [1], `${pub}-overlap-2`);
     expect(afterOverlap.get(1)?.title).toBe('Newest');
     expect(fullReads).toBe(4);
+  });
+
+  it('edge-caches and isolate-caches full datingOf per publication and bypasses cache at CATALOGUE_LAG=0', async () => {
+    const { env, db, pub } = await setup();
+    let fullReads = 0;
+    const partialReads: string[][] = [];
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        const stmt = basePrepare(sql);
+        if (sql === allDatingQuery()) {
+          fullReads++;
+          return stmt;
+        }
+        if (sql !== datingQuery()) return stmt;
+        return {
+          ...stmt,
+          bind: (...args: unknown[]) => {
+            partialReads.push(JSON.parse(String(args[0])));
+            return stmt.bind(...args);
+          },
+        };
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '0' } as Env;
+
+    const first = await datingOf(cachedEnv, ['hk:a'], pub);
+    expect(first.get('hk:a')?.witness?.start).toBeDefined();
+    expect(fullReads).toBe(1);
+    expect(partialReads).toEqual([]);
+
+    // Repeat call in the same isolate makes 0 D1 reads even if the edge entry is cleared.
+    const savedEdge = new Map(edge);
+    edge.clear();
+    const second = await datingOf(cachedEnv, ['hk:a', 'hk:b'], pub);
+    expect(second.get('hk:a')).toEqual(first.get('hk:a'));
+    expect(fullReads).toBe(1);
+    for (const [k, v] of savedEdge) edge.set(k, v);
+
+    // Cold isolate hits the edge cache with 0 D1 reads.
+    const fromEdge = await datingOf(coldIsolateEnv, ['hk:a'], pub);
+    expect(fromEdge.get('hk:a')).toEqual(first.get('hk:a'));
+    expect(fullReads).toBe(1);
+
+    // Malformed edge payload falls back to D1 instead of throwing.
+    edge.set(`https://glyphatlas.org/_book_dates/${encodeURIComponent(`${pub}-bad`)}`, Response.json([['hk:a', {}], null]));
+    const recovered = await datingOf(coldIsolateEnv, ['hk:a'], `${pub}-bad`);
+    expect(recovered.get('hk:a')?.witness?.start).toBeDefined();
+    expect(fullReads).toBe(2);
+
+    // New publication invalidates both caches and reads updated dates.
+    db.exec(`UPDATE book_dates SET start=1700 WHERE book=1 AND axis='witness'`);
+    const nextPub = await datingOf(cachedEnv, ['hk:a'], `${pub}-next`);
+    expect(nextPub.get('hk:a')?.witness?.start).toBe(1700);
+    expect(fullReads).toBe(3);
+
+    // CATALOGUE_LAG=0 bypasses both caches and runs the targeted query.
+    await datingOf(freshEnv, ['hk:a'], `${pub}-next`);
+    expect(fullReads).toBe(3);
+    expect(partialReads).toEqual([['hk:a']]);
   });
 
   it('edge-caches bookGlyphsStylesQuery across seeds, style tabs, and unrelated stamps', async () => {
@@ -447,6 +510,10 @@ describe('the browse page', () => {
     // Asked for its rows alone, a page keeps the counts by state and leaves out those by character and work.
     const light = await get(env, '/atlas?seed=5&limit=2&facets=counts');
     expect([light.counts, light.categories, light.documents, light.items.length]).toEqual([body.counts, [], [], 2]);
+    // Each part can be read alone: the works without the characters, and the characters without the works.
+    const works = await get(env, '/atlas?limit=0&facets=documents'), chars = await get(env, '/atlas?limit=0&facets=categories');
+    expect([works.counts, works.categories, works.documents]).toEqual([body.counts, [], body.documents]);
+    expect([chars.categories, chars.documents]).toEqual([body.categories, []]);
     const shown = await get(env, '/atlas?limit=0&withheld=show');
     expect(shown.documents.map((d: any) => d.total)).toEqual([12, 10, 6]);
     expect(shown.withheld_count).toBeNull();
@@ -558,6 +625,148 @@ describe('the browse page', () => {
     expect(seen.length).toBe(18);
   });
 
+  it('list the crops still to review alone, a work’s reviewed corpus glyphs left out of its total and counted apart', async () => {
+    // One corpus glyph of the work is checked (state 3).
+    const { env } = await setup(db => db.exec(`UPDATE crops SET state=3 WHERE id=(SELECT min(id) FROM crops WHERE kind=1 AND book=3)`));
+    for (const path of ['/atlas?seed=5&document=codh:c', '/atlas?order=code&document=codh:c', '/atlas?seed=5&document=hk:b,codh:c']) {
+      const open = await get(env, `${path}&state=open&limit=96`), whole = await get(env, `${path}&state=all&limit=96`);
+      const reviewed = whole.items.filter((item: any) => ['checked', 'flagged', 'hard'].includes(item.state)).length;
+      expect(reviewed).toBeGreaterThan(0);
+      expect([path, open.items.length, open.reviewed_count, open.total]).toEqual([path, whole.items.length - reviewed, reviewed, whole.total - reviewed]);
+    }
+  });
+
+  it('page through the crops character by character in code-point order, whatever the page size', async () => {
+    const { env, db } = await setup();
+    const labels = async (path: string, limit: number) => {
+      const { seen, body } = await every(env, path, limit);
+      const all = (await get(env, `${path}&limit=96`)).items;
+      expect(all.map((item: any) => item.id)).toEqual(seen);
+      return { labels: all.map((item: any) => item.label), total: body.total };
+    };
+    // は U+306F, ハ U+30CF, 処 U+51E6, 所 U+6240, 𛂞 U+1B09E; the crop with no character has no place.
+    const whole = ['は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '処', '所', '所', '所', '所', '所', '𛂞'];
+    for (const limit of [1, 2, 3, 4, 6, 7, 13, 60]) expect(await labels('/atlas?order=code&seed=1', limit)).toEqual({ labels: whole, total: 14 });
+    // The seed does not move it, and a script keeps its own characters.
+    expect((await labels('/atlas?order=code&seed=2', 3)).labels).toEqual(whole);
+    expect(await labels('/atlas?order=code&group=kanji', 2)).toEqual({ labels: ['処', '所', '所', '所', '所', '所'], total: 6 });
+    expect((await labels('/atlas?order=code&withheld=show', 4)).labels).toEqual([...whole.slice(0, 5), 'は', ...whole.slice(5, 7), 'ハ', ...whole.slice(7, 8), ...whole.slice(8, 13), '所', '𛂞']);
+    // The open crops alone, in the same order, with the reviewed ones the listing leaves out counted.
+    const states = async (path: string) => (await get(env, `${path}&limit=96`)).items.map((item: any) => item.state);
+    for (const path of ['/atlas?order=code&state=open', '/atlas?seed=5&state=open', '/atlas?order=code&document=codh:c&state=open', '/atlas?order=code&document=hk:b,codh:c&state=open']) {
+      const all = await states(path.replace('state=open', 'state=all')), shown = await states(path);
+      expect(shown.every((state: string) => state === 'pending' || state === 'seen')).toBe(true);
+      expect(shown.length).toBe(all.filter((state: string) => state === 'pending' || state === 'seen').length);
+      // The total leaves out the reviewed crops, as the listing does.
+      const open = await get(env, `${path}&limit=1`), whole = await get(env, `${path.replace('state=open', 'state=all')}&limit=1`);
+      expect([path, open.total]).toEqual([path, whole.total - open.reviewed_count]);
+      expect([path, (await get(env, `${path}&limit=1`)).reviewed_count]).toEqual([path, all.filter((state: string) => ['checked', 'flagged', 'hard'].includes(state)).length]);
+    }
+    const styled = '/atlas?order=code&document=codh:c&style=formal';
+    expect((await get(env, `${styled}&state=open&limit=1`)).reviewed_count).toBe((await states(`${styled}&state=all`)).filter((state: string) => ['checked', 'flagged', 'hard'].includes(state)).length);
+    expect((await labels('/atlas?order=code&state=open', 2)).labels.length).toBe((await states('/atlas?order=code&state=open')).length);
+    // The listing says it is in code-point order; a state is still dealt from the seed.
+    expect((await get(env, '/atlas?order=code&limit=2')).order).toBe('code');
+    for (const path of ['/atlas?order=code&state=pending&seed=5&limit=60', '/atlas?seed=5&limit=2'])
+      expect((await get(env, path)).order).toBeUndefined();
+    // A work with corpus glyphs lists them too, counted from its own index range, alone or with another work.
+    const byPoint = (x: string, y: string) => x.codePointAt(0)! - y.codePointAt(0)!;
+    for (const work of ['codh:c', 'hk:b,codh:c']) {
+      // The same crops as dealt from the seed, and the same total but for the crops with no character.
+      const seed = await get(env, `/atlas?seed=5&document=${work}&limit=60`), dealt = seed.items.filter((item: any) => item.label).map((item: any) => item.label);
+      const total = seed.total - seed.items.filter((item: any) => !item.label).length;
+      for (const limit of [1, 3, 60]) expect(await labels(`/atlas?order=code&document=${work}`, limit)).toEqual({ labels: [...dealt].sort(byPoint), total });
+      expect((await get(env, `/atlas?order=code&document=${work}&limit=60`)).order).toBe('code');
+    }
+    expect((await labels('/atlas?order=code&document=codh:c&style=formal', 2)).labels)
+      .toEqual((await get(env, '/atlas?seed=5&document=codh:c&style=formal&limit=60')).items.filter((item: any) => item.label).map((item: any) => item.label).sort(byPoint));
+    // A work, or a few, lists its own crops in the order, those of each character from every work together.
+    const inWork = (await get(env, '/atlas?seed=5&document=hk:b&limit=60')).items.map((item: any) => item.label).sort();
+    for (const limit of [1, 2, 60]) {
+      const listed = await labels('/atlas?order=code&document=hk:b', limit);
+      expect(listed).toEqual({ labels: [...inWork].sort((x: string, y: string) => x.codePointAt(0)! - y.codePointAt(0)!), total: inWork.length });
+      expect(await labels('/atlas?order=code&document=hk:a,hk:b', limit)).toEqual(await labels('/atlas?order=code&document=hk:*', limit));
+      expect(await labels('/atlas?order=code&document=hk:*', limit)).toEqual(await labels('/atlas?order=code', limit));
+    }
+    // A cursor of an order a work is no longer listed in says the order moved.
+    expect(await get(env, '/atlas?order=code&state=pending&limit=5&cursor=u.306f')).toMatchObject({ moved: true, items: [] });
+    expect(await get(env, '/atlas?order=code&state=pending&limit=5&cursor=r0000abcd.306f.1.' + publicId(1))).toMatchObject({ moved: true });
+    expect((await labels('/atlas?order=most&document=hk:b', 2)).labels).toEqual((await labels('/atlas?order=most&document=hk:b', 60)).labels);
+    // Ranked by a work's own counts, a cursor says the order moved once a relabel changes them.
+    const ranked = await get(env, '/atlas?order=most&document=codh:c&limit=1');
+    expect(ranked.order).toBe('most');
+    expect(await get(env, `/atlas?order=most&document=codh:c&limit=1&cursor=${ranked.next}`)).not.toHaveProperty('moved');
+    // Corpus C's four crops of one character become crops of a character it had one of.
+    db.run('UPDATE crops SET char=(SELECT max(char) FROM crops WHERE book=3 AND kind=1) WHERE book=3 AND kind=1 AND char=(SELECT min(char) FROM crops WHERE book=3 AND kind=1)');
+    expect(await get(env, `/atlas?order=most&document=codh:c&limit=1&cursor=${ranked.next}`)).toMatchObject({ moved: true, items: [] });
+    expect((await labels('/atlas?order=code&document=hk:b&group=kanji', 2)).labels.every((label: string) => /\p{Script=Han}/u.test(label))).toBe(true);
+    await expect(get(env, '/atlas?order=code&cursor=3.a.1.x')).rejects.toThrow('Invalid cursor.');
+  });
+
+  it('page through the crops by stroke count, whatever the page size', async () => {
+    const { env } = await setup();
+    const labels = async (path: string, limit: number) => {
+      const { seen, body } = await every(env, path, limit);
+      const all = (await get(env, `${path}&limit=96`)).items;
+      expect(all.map((item: any) => item.id)).toEqual(seen);
+      return { labels: all.map((item: any) => item.label), total: body.total };
+    };
+    // 処 has 5 strokes and 所 8; kana have no count and follow in code-point order.
+    const strokes = ['処', '所', '所', '所', '所', '所', 'は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '𛂞'];
+    for (const limit of [1, 2, 4, 7, 60]) expect(await labels('/atlas?order=strokes&seed=1', limit)).toEqual({ labels: strokes, total: 14 });
+    const page = await get(env, '/atlas?order=strokes&limit=7');
+    expect(page.order).toBe('strokes');
+    expect(page.heads).toEqual({ 処: ['処', 1, 5], 所: ['所', 5, 8], は: ['は', 5, null] });
+    expect((await labels('/atlas?order=strokes&group=kanji', 2)).labels).toEqual(strokes.slice(0, 6));
+    // A cursor in stroke order keeps its place across publications; one of another order says the order moved.
+    expect(page.next).toMatch(/^s\./);
+    expect((await get(env, `/atlas?order=strokes&limit=7&cursor=${page.next}`)).moved).toBeUndefined();
+    expect((await get(env, '/atlas?order=strokes&limit=7&cursor=u.306f')).moved).toBe(true);
+    expect((await get(env, `/atlas?order=code&limit=7&cursor=${page.next}`)).moved).toBe(true);
+  });
+
+  it('page through the crops grapheme by grapheme, the most crops first or the fewest, whatever the page size', async () => {
+    const { env } = await setup();
+    const labels = async (path: string, limit: number) => {
+      const { seen, body } = await every(env, path, limit);
+      const all = (await get(env, `${path}&limit=96`)).items;
+      expect(all.map((item: any) => item.id)).toEqual(seen);
+      return { labels: all.map((item: any) => item.label), total: body.total };
+    };
+    // は's family (は, ハ, 𛂞) holds 8 crops, 所 5 and 処 1; a family's head comes before its other characters.
+    const most = ['は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '𛂞', '所', '所', '所', '所', '所', '処'];
+    const fewest = ['処', '所', '所', '所', '所', '所', 'は', 'は', 'は', 'は', 'は', 'ハ', 'ハ', '𛂞'];
+    for (const limit of [1, 2, 4, 7, 60]) {
+      expect(await labels('/atlas?order=most&seed=1', limit)).toEqual({ labels: most, total: 14 });
+      expect(await labels('/atlas?order=fewest&seed=1', limit)).toEqual({ labels: fewest, total: 14 });
+    }
+    // Each character of a page names the heading it stands under and that heading's crops.
+    const page = await get(env, '/atlas?order=most&limit=7');
+    expect(page.order).toBe('most');
+    expect(page.heads).toEqual({ は: ['は', 8], ハ: ['は', 8] });
+    expect((await get(env, '/atlas?order=code&limit=7')).heads).toEqual({ は: ['は', 5], ハ: ['ハ', 2] });
+    expect((await get(env, '/atlas?order=sideways&limit=7')).order).toBeUndefined();
+    // A ranked cursor names the publication it ranks by; under another, or from another order, the order moved.
+    expect(page.next).toMatch(/^r[0-9a-f]{8}\./);
+    const stale = page.next.replace(/^r[0-9a-f]{8}/, 'r00000000');
+    expect(await get(env, `/atlas?order=most&limit=7&cursor=${stale}`)).toMatchObject({ moved: true, items: [], next: null });
+    const coded = (await get(env, '/atlas?order=code&limit=3')).next;
+    expect((await get(env, `/atlas?order=most&limit=3&cursor=${coded}`)).moved).toBe(true);
+    expect((await get(env, `/atlas?order=code&limit=3&cursor=${page.next}`)).moved).toBe(true);
+    expect((await get(env, `/atlas?order=most&limit=7&cursor=${page.next}`)).moved).toBeUndefined();
+  });
+
+  it('read a character larger than the page up to the page, and those that fit it together', async () => {
+    const { env } = await setup();
+    const statements: string[] = [];
+    const counted = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => { statements.push(sql); return env.ATLAS.prepare(sql); }, batch: env.ATLAS.batch.bind(env.ATLAS) } } as unknown as Env;
+    await get(counted, '/atlas?order=code&limit=9');
+    const reads = statements.filter(sql => sql.includes('crop_deal'));
+    // は and ハ fit the page whole and are read together; 処 too; 所 is read up to the page by priority.
+    expect(reads.filter(sql => sql.includes('char IN')).length).toBe(1);
+    expect(reads.filter(sql => sql.includes('char=?')).length).toBeGreaterThan(0);
+  });
+
   it('narrow by character, family, book, script and state, each counted', async () => {
     const { env, a, b, crop } = await setup();
     const ids = async (path: string) => (await every(env, path, 3)).seen.sort();
@@ -654,14 +863,18 @@ describe('the browse page', () => {
     const entries = [
       [crop(c, 0), 10, 'kana', { id: 'codh:0', label: 'は', proxyable: true, image: '/c0.webp' }, 'cursive'],
       [crop(c, 4), 20, 'kana', { id: 'codh:4', label: '𛂞', proxyable: true, image: '/c4.webp' }, 'unassessed'],
-      [crop(c, 6), 30, 'kana', { id: 'codh:6', label: '𛂞', proxyable: true, image: '/c6.webp' }, 'formal'],
+      [crop(c, 6), 30, 'kana', { id: 'codh:6', role: 'gloss', label: '𛂞', proxyable: true, image: '/c6.webp' }, 'formal'],
     ];
     objects.set(`v3/pub/${pub}/gallery/index.json.gz`, gz({ pub, pools: { sample: { range: 100, shards: 1, glyphs: 3, categories: { kana: 3 }, styles: { cursive: 1, unassessed: 1, formal: 1 } } } }));
     objects.set(`v3/pub/${pub}/gallery/sample/0.json.gz`, gz({ pub, entries }));
     const formalSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=formal'));
     expect(formalSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 6))]);
+    expect(formalSample.items[0].role).toBe('gloss');
     const cursiveSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive'));
     expect(cursiveSample.items.map((i: any) => i.id)).toEqual([publicId(crop(c, 0))]);
+    // Several groups together, as Explore's style chips pick them.
+    const twoSample = await gallery(env, ctx, new URLSearchParams('limit=24&seed=0&style=cursive,formal'));
+    expect(twoSample.items.map((i: any) => i.id).sort()).toEqual([publicId(crop(c, 0)), publicId(crop(c, 6))].sort());
     await expect(gallery(env, ctx, new URLSearchParams('style=bogus'))).rejects.toMatchObject({ status: 422 });
   });
 
@@ -717,6 +930,78 @@ describe('the browse page', () => {
     expect([0, 1, 2, 3].map(slot => shown(slot).suspect === null)).toEqual([true, true, false, false]);
     expect(shown(1)).toMatchObject({ box: { x: 5, y: 5, w: 2, h: 2 }, box_pending: true });
     expect(shown(3).box_pending).toBeUndefined();
+    expect(shown(3).context_image).toBeUndefined();
+    expect(shown(3).page_image).toBeUndefined();
+  });
+
+  it('holds a cut doubt on the box it was given for, and hides it while a redrawn box waits', async () => {
+    const { env, db, a, crop } = await setup();
+    const box = { x: 0, y: 0, w: 1, h: 1 };
+    db.query("INSERT INTO suspects(crop,p,reads_as,label,box,basis) VALUES(?,0.8,NULL,'は',?,'cut')")
+      .run(crop(a, 0), JSON.stringify(box));
+    const held = (await get(env, '/atlas?character=は&limit=10')).items.find((i: any) => i.id === publicId(crop(a, 0)));
+    expect(held.suspect).toEqual({ p: 0.8, reads_as: null, basis: 'cut' });
+    const round = async () => (await get(env, '/atlas?purpose=review&grapheme=U%2B306F&state=pending&suspects=only&production=all&limit=20')).items;
+    expect((await round()).some((i: any) => i.id === publicId(crop(a, 0)))).toBe(true);
+    db.exec(`INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${crop(a, 0)},1,0,1,0,2,2,3,3)`);
+    const redrawn = (await get(env, '/atlas?character=は&limit=10')).items.find((i: any) => i.id === publicId(crop(a, 0)));
+    expect(redrawn.suspect).toBeNull();
+    expect(redrawn.box_pending).toBe(true);
+    // A redrawn box leaves the suspect-only round and its count while the mark cannot show.
+    expect((await round()).some((i: any) => i.id === publicId(crop(a, 0)))).toBe(false);
+    edge.clear(); // the edge keeps the hour's doubted count; a publication is what clears it
+    const summary = await get(env, '/atlas?purpose=review&limit=0&state=pending&suspects=only&production=all');
+    expect(summary.categories.reduce((n: number, c: any) => n + c.pending, 0)).toBe(0);
+    // A cut again drops the mark at the table, as a form doubt is dropped.
+    db.exec(`DELETE FROM reviews; UPDATE crops SET cut=1 WHERE id=${crop(a, 0)}`);
+    expect(db.query("SELECT count(*) AS n FROM suspects WHERE crop=?").get(crop(a, 0))).toEqual({ n: 0 });
+  });
+
+  it('includes source preview bounds on listing items with pending redrawn boxes only', async () => {
+    const { env, db, objects, a, crop } = await setup();
+    const pendingId = crop(a, 1);
+    const untouchedId = crop(a, 2);
+    // Replace page a's bundle with context_image/context_box and a hosted page.photo so both in-context
+    // and out-of-context redraws can be tested on the browse listing.
+    const raw = await env.MEDIA.get(`v3/pages/${a}-1.json.gz`);
+    const body = await new Response(new Response(await raw!.arrayBuffer()).body!.pipeThrough(new DecompressionStream('gzip'))).json() as any;
+    const hostedPhoto = `/atlas/media/${'a'.repeat(64)}.webp`;
+    body.page = { ...(body.page ?? {}), width: 1000, height: 1000, photo: hostedPhoto };
+    for (const entry of body.crops) {
+      entry.crop_box = { x: 100, y: 100, w: 50, h: 50 };
+      entry.context_image = '/atlas/media/ctx-a.webp';
+      entry.context_box = { x: 50, y: 50, w: 200, h: 200 };
+    }
+    objects.set(`v3/pages/${a}-2.json.gz`, gz(body));
+    db.exec(`UPDATE pages SET rev=2 WHERE id=${a}`);
+
+    // Pending redraw inside context_box -> uses context_image/context_box.
+    db.exec(`INSERT INTO reviews(crop,gen,at,char,state,x,y,w,h) VALUES(${pendingId},1,0,1,0,80,80,40,40)`);
+    let items = (await get(env, '/atlas?document=hk:a&withheld=show&limit=20')).items;
+    let pending = items.find((i: any) => i.id === publicId(pendingId));
+    let untouched = items.find((i: any) => i.id === publicId(untouchedId));
+    expect(pending).toMatchObject({
+      box: { x: 80, y: 80, w: 40, h: 40 },
+      box_pending: true,
+      context_image: '/atlas/media/ctx-a.webp',
+      context_box: { x: 50, y: 50, w: 200, h: 200 },
+    });
+    expect(pending.page_image).toBeUndefined();
+    expect(untouched.box_pending).toBeUndefined();
+    expect(untouched.context_image).toBeUndefined();
+    expect(untouched.page_image).toBeUndefined();
+
+    // Pending redraw outside context_box -> falls back to hosted page_image/page_box.
+    db.exec(`UPDATE reviews SET x=400,y=400,w=60,h=70 WHERE crop=${pendingId}`);
+    items = (await get(env, '/atlas?document=hk:a&withheld=show&limit=20')).items;
+    pending = items.find((i: any) => i.id === publicId(pendingId));
+    expect(pending).toMatchObject({
+      box: { x: 400, y: 400, w: 60, h: 70 },
+      box_pending: true,
+      page_image: hostedPhoto,
+      page_box: { x: 0, y: 0, w: 1000, h: 1000 },
+    });
+    expect(pending.context_image).toBeUndefined();
   });
 
   it('hold a doubt from a crop\'s neighbours while it keeps its label and its cut', async () => {
@@ -801,23 +1086,23 @@ describe('the reviews since the publication', () => {
   });
 
   it('narrows tallyDeltas keys to gen:import:event:decision and shares one D1 read per request in graphemeCounts and groupStats', async () => {
-    expect(deltasVersion('1:2:3:4:5:6:7')).toBe('1:2:3:7');
-    expect(deltasVersion('1:2:3:99:88:77:7')).toBe('1:2:3:7');
-    expect(deltasVersion('1:2:3:4:5:6:8')).toBe('1:2:3:8');
+    expect(deltasVersion('1:2:3:4:5:6:7:0')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:99:88:77:7:9')).toBe('1:2:3:7');
+    expect(deltasVersion('1:2:3:4:5:6:8:0')).toBe('1:2:3:8');
     expect(deltasVersion('k1')).toBe('k1');
 
     const { env, pub } = await setup();
     let reads = 0;
     const counted = { ...env, ATLAS: { ...env.ATLAS, prepare: (sql: string) => { if (sql === tallyDeltasQuery()) reads++; return env.ATLAS.prepare(sql); } } } as Env;
-    const first = await tallyDeltas(counted, pub, 0, '1:2:3:10:0:6:7');
+    const first = await tallyDeltas(counted, pub, 0, '1:2:3:10:0:6:7:0');
     expect(reads).toBe(1);
-    // Changing only submission, undos, or ledger keeps the same isolate/edge entry.
-    expect(await tallyDeltas(counted, pub, 0, '1:2:3:99:5:42:7')).toBe(first);
+    // Changing only submission, undos, ledger, or damage keeps the same isolate/edge entry.
+    expect(await tallyDeltas(counted, pub, 0, '1:2:3:99:5:42:7:12')).toBe(first);
     expect(reads).toBe(1);
     // Changing event or decision invalidates.
-    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:7');
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:7:12');
     expect(reads).toBe(2);
-    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:8');
+    await tallyDeltas(counted, pub, 0, '1:2:4:99:5:42:8:12');
     expect(reads).toBe(3);
 
     // Cold graphemeCounts and groupStats each execute tallyDeltasQuery once (not 3x in parallel).
@@ -1071,6 +1356,78 @@ describe('a listing ends where the index does', () => {
     expect(body.total).toBe(15);
     const round = await every(env, '/atlas?purpose=review&grapheme=U%2B6240&state=pending&production=all&seed=3', 1);
     expect(round.seen.sort()).toEqual([crop(a, 5), crop(a, 7), crop(b, 2), crop(c, 8)].map(publicId).sort());
+  });
+
+  it('in code-point order, when the counts are fewer than the crops or more', async () => {
+    const { env, db } = await setup();
+    const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
+    const of = (char: number) => (db.query(`SELECT id FROM crops WHERE char=? AND kind=0 AND quiz=1 ORDER BY shuffle,id`).all(char) as { id: number }[]).map(row => row.id);
+    const points = (char: number) => [...(db.query('SELECT text FROM graphemes WHERE id=?').get(char) as { text: string }).text].map(c => c.codePointAt(0)!);
+    const whole = [...of(1), ...of(2), ...of(6), ...of(4), ...of(3)];
+    // Counted too few, a read of several characters together comes back fuller than the room it was given;
+    // counted too many, a page reads on past them.
+    for (const counts of [[1, 1, 1, 1, 1], [9, 9, 9, 9, 9], [1, 7, 1, 2, 1]]) {
+      const order = [1, 2, 6, 4, 3].map((char, i) => ({ char, n: counts[i], at: points(char) }));
+      for (const limit of [1, 2, 3, 5, 8, 20]) {
+        const seen: number[] = [];
+        let place = codeCursorOf(null), pages = 0;
+        for (;;) {
+          const dealt = await codePage(env, order, browse, [], [1], place, limit, new Set());
+          expect(dealt.ids.length).toBeLessThanOrEqual(limit);
+          seen.push(...dealt.ids);
+          if (dealt.next === null) break;
+          place = codeCursorOf(dealt.next);
+          if (++pages > 40) throw new Error('the listing does not end');
+        }
+        expect(seen).toEqual(whole);
+      }
+    }
+    // The order moves between two pages: a character before the cursor gains its first crop, or the
+    // one a page stopped in loses its last. The cursor names a character, so neither repeats nor skips the rest.
+    const order = [1, 2, 6, 4, 3].map(char => ({ char, n: of(char).length, at: points(char) }));
+    const first = await codePage(env, order, browse, [], [1], codeCursorOf(null), 6, new Set());
+    expect(first.ids).toEqual(whole.slice(0, 6));
+    const gained = [{ char: 99, n: 1, at: [0x3042] }, ...order];
+    expect((await codePage(env, gained, browse, [], [1], codeCursorOf(first.next), 60, new Set())).ids).toEqual(whole.slice(6));
+    const middle = await codePage(env, order, browse, [], [1], codeCursorOf(null), 3, new Set());
+    expect(middle.ids).toEqual(whole.slice(0, 3));
+    const lost = order.filter(entry => entry.char !== 1);
+    expect((await codePage(env, lost, browse, [], [1], codeCursorOf(middle.next), 60, new Set())).ids).toEqual(whole.slice(5));
+  });
+
+  it('count a character by its cells and the signed reviews since, and work the order out again for a writer', async () => {
+    const cell = (char: number, n: number, state = 0) => ({ char, book: 1, production: 1, category: 2, style: null, state, quiz: 1, n });
+    const browse: Filter = { chars: null, book: null, category: null, state: null, withheld: false, productions: null, named: false };
+    const chars = new Map([[1, { text: '所' }], [2, { text: '処' }], [3, { text: '𠀀' }]]);
+    // 所 had one pending crop, reviewed since; 処's only crop was relabelled away.
+    const order = codeOrder([cell(1, 1), cell(1, -1), cell(1, 1, 1), cell(2, 1), cell(2, -1), cell(3, 2)], chars, browse);
+    expect(order.map(({ char, n }) => [char, n])).toEqual([[1, 1], [3, 2]]);
+    // The publication ranks the graphemes: 𠀀's two crops before 所's one, though reviews since gave 所 three
+    // more; the counts and the heading's crops are as they stand.
+    const pub = [cell(1, 1), cell(3, 2)], since = [cell(1, 3, 1)];
+    const ranked = codeOrder([...pub, ...since], new Map([[1, { text: '所', grapheme: 'U+6240' }], [3, { text: '𠀀', grapheme: 'U+20000' }]]), browse, 'most', pub.length);
+    expect(ranked.map(({ text, n, head, total }) => [text, n, head, total])).toEqual([['𠀀', 2, '𠀀', 2], ['所', 4, '所', 4]]);
+    let worked = 0;
+    const work = () => (worked++, order);
+    for (const lag of ['60', '60', '0', '0']) await codeOrderKept({ CATALOGUE_LAG: lag } as unknown as Env, 'kx', work, 1e12);
+    expect(worked).toBe(3);
+  });
+
+  it('count a work\'s characters from its own index range', async () => {
+    const { db } = await setup();
+    for (const style of [null, 'cursive'] as const) {
+      const sql = workCharsQuery({ chars: null, book: 3, category: null, style, state: null, withheld: false, productions: null, named: false }, 3);
+      const plan = (db.query(`EXPLAIN QUERY PLAN ${sql.sql}`).all(...sql.values) as { detail: string }[]).map(row => row.detail).join(' ');
+      expect(plan).toContain('USING COVERING INDEX crop_book_style (book=?');
+      expect(plan).not.toMatch(/SCAN crops(?! USING)/);
+    }
+  });
+
+  it('read the characters of a style together within that style', async () => {
+    const { db } = await setup();
+    const sql = codeGroupQuery({ chars: null, book: null, category: null, style: 'cursive', state: null, withheld: false, productions: null, named: false });
+    const plan = (db.query(`EXPLAIN QUERY PLAN ${sql.sql}`).all(JSON.stringify([1, 4]), ...sql.values, 10) as { detail: string }[]).map(row => row.detail).join(' ');
+    expect(plan).toContain('INDEX crop_deal_style (char=? AND kind=? AND <expr>=?)');
   });
 });
 

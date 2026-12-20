@@ -21,9 +21,11 @@
   import ScriptText from './ScriptText.svelte'
   import GraphemeCard from './GraphemeCard.svelte'
   import { suggest, countsLabel, ownLabel } from '../lib/layers.js'
+  import { searchTags } from '../lib/irgCandidates.js'
   import { t } from '../lib/i18n.svelte.js'
-  import { isSingle } from '../lib/issues.js'
-  import { compatibility } from '$worker/representation.ts'
+  import { dedupeGraphemeItems } from '../lib/identity.js'
+  import { compatibility, isSequence } from '$worker/representation.ts'
+  import { idsCharacter } from '$worker/category.ts'
 
   let {
     value = $bindable(''),
@@ -45,13 +47,20 @@
     countOf = () => null,
     // Rows name the code point rather than the reading.
     codePoints = false,
+    // Show one candidate row per grapheme, collapsing variant forms (e.g. 総 and 總) into one choice.
+    graphemes = false,
     // A page that searches by image gives `onimage`: the box then offers it, and an image dropped on or
     // pasted into the box goes to it.
     onimage = null,
-    // A box that takes a run of characters as typed (what a joined crop reads): Enter on more than one
-    // character submits the run to `onsubmit`, and the rows wait for the arrows.
+    // A box that takes characters as typed (what a joined crop reads): Enter submits them to `onsubmit` at
+    // once, and the rows wait for the arrows. Latin letters are a reading to search by: Enter on them takes
+    // the first row, once the search answers, and never the letters. Backspace in the empty box goes to `onerase`.
     runs = false,
+    onerase = null,
     lead = null,
+    // A box that can file under a grapheme nobody has made yet gives `oncreate`: the list then ends in a
+    // button that makes the typed character or description one, where no row is it already.
+    oncreate = null,
   } = $props()
 
   const listId = `candidates-${Math.random().toString(36).slice(2, 9)}`
@@ -61,6 +70,9 @@
   let loading = $state(false), failed = $state(false), answer = $state(null)
   let options = $state([]), closed = false, timer, generation = 0
   let pending = null, composing = false, quiet = false, list = $state(null)
+  // Enter pressed in a run box while its search was still out: it acts once the answer lands.
+  let entered = false
+  const isRun = text => runs && Boolean(text.trim()) && !/[A-Za-z]/.test(text)
   // The list takes the side of the box with room for it: the box under a selection sits at the bottom
   // edge of the window, where a list below it would run off the page.
   let flipped = $state(false), room = $state(null), inlineRoom = $state(null), inlineStart = $state(0)
@@ -82,7 +94,13 @@
   const cards = $derived.by(() => {
     if (!groupOf) return []
     const seen = new Map()
-    for (const item of items) { const group = groupOf(item); if (group && !seen.has(group.key)) seen.set(group.key, withMore(group, item.grapheme)) }
+    for (const item of items) {
+      const group = groupOf(item)
+      if (!group) continue
+      if (!seen.has(group.key)) seen.set(group.key, { ...withMore(group, item.grapheme), tags: [] })
+      const tags = seen.get(group.key).tags
+      for (const tag of searchTags(item, t)) if (!tags.includes(tag)) tags.push(tag)
+    }
     return [...seen.values()]
   })
   const shown = $derived(new Set(cards.flatMap(card => card.of ? [card.of] : [])))
@@ -93,18 +111,60 @@
     const found = new Map()
     for (const item of others) {
       const { code_point: key, char } = item.grapheme ?? item
-      const card = found.get(key) ?? { key, char: char ?? item.char, alone: false, count: null, members: [], grapheme: item.grapheme }
+      const card = found.get(key) ?? { key, char: char ?? item.char, alone: false, count: null, members: [], grapheme: item.grapheme, tags: [] }
       found.set(key, card)
       card.members.push({ label: item.char, count: countOf(item.char) ?? null })
+      for (const tag of searchTags(item, t)) if (!card.tags.includes(tag)) card.tags.push(tag)
     }
     return [...found.values()].map(({ grapheme, ...card }) => withMore(card, grapheme))
   })
   const carded = $derived(Boolean(groupOf))
+  // One row per grapheme, by its head, and under it a row for each form the query found in it that is not
+  // the head (𭗐 under 𫶔); the members the service adds after those it found (rank 8) get none.
+  const graphemeRows = list => dedupeGraphemeItems(list).flatMap(row => {
+    const key = row.grapheme?.code_point ?? row.code_point, seen = new Set([row.grapheme?.char ?? row.char])
+    const forms = list.filter(item => (item.grapheme?.code_point ?? item.code_point) === key && item.rank !== 8 && !seen.has(item.char) && seen.add(item.char))
+    return [row, ...forms.map(form => ({ ...form, form_row: true }))]
+  })
+  const visibleItems = $derived(graphemes ? graphemeRows(items) : items)
+  // Each grapheme row also shows the grapheme's other forms, each one a pick: every member but the head
+  // and the forms that have a row of their own. A long family shows its first few.
+  const STRIP = 12
+  const stripOf = (item, shown) => {
+    if (!graphemes || item.form_row || !item.grapheme?.members?.length) return { forms: [], more: 0 }
+    const rest = item.grapheme.members.filter(member => member?.char && !shown.has(member.char))
+    return { forms: rest.slice(0, STRIP), more: Math.max(0, rest.length - STRIP) }
+  }
+  // A form the list shows anywhere, as a head or a row (𭗐 filed under 嵌), is in no strip.
+  const strips = $derived.by(() => {
+    const shown = new Set(visibleItems.flatMap(item => [item.char, item.form_row ? null : item.grapheme?.char]).filter(Boolean))
+    return visibleItems.map(item => stripOf(item, shown))
+  })
+  // The grapheme row each row belongs to; a group's strip follows its last row.
+  const headOf = $derived(visibleItems.reduce((heads, item, index) => [...heads, item.form_row ? heads[index - 1] ?? index : index], []))
+  // Which of the highlighted row's forms the arrows stand on, or -1 for the row itself.
+  let formAt = $state(-1)
+  const stripPick = (index, at) => ({ ...strips[index].forms[at], form_row: true, grapheme: visibleItems[index].grapheme })
+  const typedText = $derived(value.trim())
+  const pointsOf = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
+  // One character of at most four code points or a well-formed description, as the service files a new
+  // grapheme, written as it is stored: a compatibility ideograph or an unnormalised sequence is the
+  // character it stands for (docs/decisions/0013-finer-forms.md).
+  const graphemeText = text => Boolean(text) && text === text.normalize('NFC') && !/[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(text) && !/^\p{M}/u.test(text)
+    && (isSequence(text) ? idsCharacter(text) : [...text].length <= 4 && [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].length === 1)
+  // Made already: a named or attested row that is the text or holds it as a form, or an encoded character
+  // the typed description spells (⿱山敢 is 𭗐). A description the service only composes has no name and
+  // no occurrence.
+  const creatable = $derived(Boolean(oncreate) && Boolean(answer) && !loading && graphemeText(typedText)
+    && !items.some(item => item.spelled || (item.name || item.occurrence_count > 0) && (item.char === typedText || item.grapheme?.char === typedText)))
+  // The button is the last option the arrows reach.
+  const optionCount = $derived(visibleItems.length + (creatable ? 1 : 0))
+  function create() { const text = typedText; open = false; oncreate(text) }
   // The rows in the graphemes they belong to: the service lists a grapheme's forms together, the ones
   // the query found first, so 时 shows 時 = 时 = 旹 under one heading.
   const blocks = $derived.by(() => {
     const found = []
-    items.forEach((item, index) => {
+    visibleItems.forEach((item, index) => {
       const key = item.grapheme?.code_point ?? item.code_point, last = found.at(-1)
       if (last?.key === key) last.entries.push({ item, index })
       else found.push({ key, grapheme: item.grapheme, entries: [{ item, index }] })
@@ -127,7 +187,7 @@
     clearTimeout(timer)
     pending?.abort()
     generation += 1
-    items = []; answer = null; active = -1; loading = false; failed = false; open = false
+    items = []; answer = null; active = -1; loading = false; failed = false; open = false; entered = false
   }
   export function close() { reset() }
 
@@ -137,14 +197,16 @@
     const current = ++generation
     // Old rows go as soon as the query changes: Enter during the wait must not pick a character the
     // reader has already typed past.
-    items = []; active = -1; answer = null; failed = false
+    items = []; active = -1; answer = null; failed = false; entered = false
     if (!text.trim()) { loading = false; open = Boolean(browse) && document.activeElement === input; return }
     loading = true; open = true
     timer = setTimeout(async () => {
       try {
         const result = await suggest(text, limit, searchSignal())
         if (closed || current !== generation) return
-        answer = result; items = result?.items ?? []; active = items.length && !(runs && !isSingle(text.trim())) ? 0 : -1
+        answer = result; items = result?.items ?? []; formAt = -1; active = visibleItems.length && !isRun(text) ? 0 : -1
+        // A reading the reader pressed Enter on takes its first row; a reading with none is not text to keep.
+        if (entered) { entered = false; loading = false; if (open && active >= 0) choose() }
       } catch {
         if (!closed && current === generation) { failed = true; items = [] }
       } finally {
@@ -171,7 +233,10 @@
       const result = await suggest(asked, limit, searchSignal())
       // The answer only lands if it is still the query on screen.
       if (closed || current !== generation || value !== asked) return
-      answer = result; items = result?.items ?? []
+      // The highlighted row stays the same row when the new page adds rows above it.
+      const was = visibleItems[active], keyOf = item => item && `${item.form_row ? 'form:' : ''}${item.code_point}`
+      answer = result; items = result?.items ?? []; formAt = -1
+      if (was) active = Math.max(0, visibleItems.findIndex(item => keyOf(item) === keyOf(was)))
     } catch {
       if (!closed && current === generation) failed = true
     } finally {
@@ -197,13 +262,14 @@
   // Enter in the box opens the first candidate, with or without cards: トモ still opens 𪜈. Over cards it is the
   // first candidate a card shows, unless every candidate is folded away.
   const shownFirst = $derived(cards.length ? Math.max(0, items.findIndex(item => groupOf(item))) : 0)
-  function choose(index = carded ? shownFirst : active) {
+  function choose(index = carded ? shownFirst : active, at = -1) {
     if (loading || index < 0) return
-    const item = items[index]
+    const item = at >= 0 && strips[index]?.forms[at] ? stripPick(index, at) : (carded ? items : visibleItems)[index]
     if (!item) return
-    value = item.char
+    const picked = graphemes && item.grapheme && !item.form_row ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
+    value = picked.char
     open = false
-    onselect(item)
+    onselect(picked)
   }
 
   function keys(event) {
@@ -223,22 +289,42 @@
       buttons[event.key === 'ArrowDown' ? 0 : buttons.length - 1]?.focus()
       return
     }
+    // Right from the end of the text steps along the highlighted grapheme's forms, left steps back to the row.
+    // The row the arrows stand on keeps its place, so the arrows go on from it when they leave the strip.
+    const head = open && !carded && active >= 0 ? headOf[active] : -1, strip = head >= 0 ? strips[head] : null
+    const plain = !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+    if (plain && event.key === 'ArrowRight' && strip?.forms.length && (formAt >= 0 || input?.selectionStart === value.length)) {
+      event.preventDefault(); formAt = Math.min(formAt + 1, strip.forms.length - 1); return
+    }
+    if (plain && event.key === 'ArrowLeft' && strip && formAt >= 0) { event.preventDefault(); formAt -= 1; return }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       // The first arrow opens a closed list, and the page must not scroll while it does.
       event.preventDefault()
-      if (!open) { open = true; if (items.length && active < 0) active = 0; return }
-      if (!items.length) return
-      active = (active + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length
+      if (!open) { open = true; if (visibleItems.length && active < 0) active = 0; return }
+      if (!optionCount) return
+      formAt = -1
+      active = (active + (event.key === 'ArrowDown' ? 1 : optionCount - 1) + (active < 0 && event.key === 'ArrowUp' ? 1 : 0)) % optionCount
       return
     }
     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const row = open && active >= 0 && (carded ? items[active] : visibleItems[active])
+      if (runs) {
+        event.preventDefault()
+        if (row) choose(formAt >= 0 ? headOf[active] : undefined, formAt)
+        else if (isRun(value)) { const typed = value; reset(); onsubmit?.(typed) }
+        else if (loading) entered = true
+        return
+      }
       if (loading) return
-      if (open && active >= 0 && items[active]) { event.preventDefault(); choose() }
+      if (creatable && open && active === visibleItems.length) { event.preventDefault(); create(); return }
+      if (row) { event.preventDefault(); choose(formAt >= 0 ? headOf[active] : undefined, formAt) }
       else if (onsubmit) { event.preventDefault(); onsubmit(value) }
       return
     }
-    if (event.key === 'Escape') { if (open) { event.preventDefault(); open = false } }
+    if (event.key === 'Escape') { entered = false; if (open) { event.preventDefault(); open = false } }
     if (event.key === 'Backspace' && token && !value) { event.preventDefault(); ontokenclear() }
+    // A held Backspace that empties the box stops there; it does not go on into the run.
+    else if (event.key === 'Backspace' && onerase && !value) { event.preventDefault(); if (!event.repeat) onerase() }
   }
 
   const browsing = $derived(open && Boolean(browse) && !value.trim())
@@ -269,14 +355,14 @@
   function blurred() {
     // A tap on a row has to land before the list closes, so the close waits one turn. Focus moving
     // into the list (a Tab into the browse panel) keeps it open.
-    setTimeout(() => { if (!root?.contains(document.activeElement)) open = false }, 120)
+    setTimeout(() => { if (!root?.contains(document.activeElement)) { open = false; entered = false } }, 120)
   }
 
   // Keep the highlighted row visible when the arrow keys walk past the bottom of the list.
   $effect(() => {
-    const index = active
+    const index = active, at = formAt
     if (!open || index < 0) return
-    options[index]?.scrollIntoView({ block: 'nearest' })
+    ;(at >= 0 ? document.getElementById(`${listId}-${headOf[index]}-${at}`) : options[index])?.scrollIntoView({ block: 'nearest' })
   })
 
   /** The part of the window the list may fill: the visible viewport, less any panel between it and
@@ -359,7 +445,7 @@
   <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
           bind:this={options[index]}
           aria-selected={index === active} class:active={index === active}
-          onpointerenter={() => { active = index }} onclick={() => choose(index)}
+          onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
           title={[item.name, item.reason].filter(Boolean).join(' · ')}>
     <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="lg" />
     <span class="candidate-body">
@@ -367,11 +453,68 @@
         <b class="candidate-char"><ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="sm" /></b>
         <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{item.code_point}{/if}</span>
         {#if item.kind === 'ligature'}<span class="tag">{t('search.ligature')}</span>{/if}
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
         {#if item.variant_of}<span class="tag">{t('chips.relation.variant')}</span>{/if}
       </span>
       <span class="candidate-counts">{rowCount(item)}{#if !grouped && item.grapheme?.character_count > 1}<span> · <ScriptText {...labelParts(item.grapheme.char)} /></span>{/if}</span>
     </span>
   </button></div>
+{/snippet}
+
+{#snippet graphemeRow(item, index)}
+  {@const head = item.grapheme?.char ?? item.char}
+  {@const headCode = item.grapheme?.code_point ?? item.code_point}
+  {@const headScript = item.grapheme?.script ?? item.script}
+  <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
+          bind:this={options[index]}
+          aria-selected={index === active} class:active={index === active}
+          onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
+          title={[item.grapheme?.name ?? item.name, item.reason].filter(Boolean).join(' · ')}>
+    <ReferenceGlyph char={head} code_point={headCode} script={headScript} size="lg" />
+    <span class="candidate-body">
+      <span class="candidate-line">
+        <b class="candidate-char"><ScriptText {...labelParts(head)} titled={false} /></b>
+        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{headCode}{/if}</span>
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
+      </span>
+      <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}</span>
+    </span>
+  </button></div>
+{/snippet}
+
+{#snippet formRow(item, index)}
+  <div class="candidate-row candidate-form-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
+          bind:this={options[index]}
+          aria-selected={index === active} class:active={index === active}
+          onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
+          title={[item.name, item.reason].filter(Boolean).join(' · ')}>
+    <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="md" />
+    <span class="candidate-body">
+      <span class="candidate-line">
+        <b class="candidate-char"><ScriptText {...labelParts(item.char)} titled={false} /></b>
+        <span class="candidate-reading">{#if item.reading && !codePoints}<ScriptText text={item.reading} />{:else}{item.code_point}{/if}</span>
+        {#each searchTags(item, t) as tag (tag)}<span class="tag code">{tag}</span>{/each}
+      </span>
+      <span class="candidate-counts">{rowCount(item)}</span>
+    </span>
+  </button></div>
+{/snippet}
+
+{#snippet formStrip(index)}
+  {#if strips[index]?.forms.length}
+    <div class="candidate-forms" role="group" aria-label={t('explore.grapheme.forms', { count: visibleItems[index].grapheme.character_count })}>
+      {#each strips[index].forms as form, at (form.code_point)}
+        <button type="button" class="candidate-form" id={`${listId}-${index}-${at}`} role="option" tabindex="-1"
+                aria-selected={index === headOf[active] && at === formAt} class:active={index === headOf[active] && at === formAt}
+                title={`${form.char} ${form.code_point}`} aria-label={`${form.char} ${form.code_point}`}
+                onpointerenter={() => { if (headOf[active] !== index) active = index; formAt = at }}
+                onpointerleave={() => { formAt = -1 }} onclick={() => choose(index, at)}>
+          <ReferenceGlyph char={form.char} code_point={form.code_point} size="md" />
+        </button>
+      {/each}
+      {#if strips[index].more}<span class="candidate-forms-more">+{strips[index].more}</span>{/if}
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet unheldCards()}
@@ -385,7 +528,7 @@
     <input bind:this={input} aria-label={label} bind:value placeholder={placeholder}
            autocomplete="off" spellcheck="false" role="combobox" aria-expanded={open}
            aria-controls={listId} aria-autocomplete="list" aria-busy={loading}
-           aria-activedescendant={open && !carded && active >= 0 ? `${listId}-${active}` : undefined}
+           aria-activedescendant={open && !carded && active >= 0 ? (formAt >= 0 ? `${listId}-${headOf[active]}-${formAt}` : `${listId}-${active}`) : undefined}
            oncompositionstart={() => { composing = true; reset() }}
            oncompositionend={e => { composing = false; typed(e.currentTarget.value) }}
            oninput={e => { if (!composing && !e.isComposing) typed(e.currentTarget.value) }}
@@ -405,9 +548,9 @@
     <div class="candidate-list browse-panel" id={listId} onmousedown={e => e.preventDefault()}
          onkeydown={e => { if (e.key === 'Escape') { e.preventDefault(); done() } }}>{@render browse(done)}</div>
   {:else if open}
-    <!-- Pressing a link keeps focus in the box, as in the panel above, until its page opens. -->
+    <!-- Pressing a candidate or link keeps focus in the box, as in the panel above, so blur does not close the list before the click lands. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="candidate-list" class:carded bind:this={list} onmousedown={e => { if (e.target.closest('a, .card-more')) e.preventDefault() }} onkeydown={e => { if (carded || (lead && document.activeElement?.closest('.candidate-lead'))) walk(e) }}>
+    <div class="candidate-list" class:carded bind:this={list} onmousedown={e => { if (e.target.closest('a, button')) e.preventDefault() }} onkeydown={e => { if (carded || (lead && document.activeElement?.closest('.candidate-lead'))) walk(e) }}>
       {#if lead}<div class="candidate-lead">{@render lead()}</div>{/if}
       <div id={listId} role={carded ? 'group' : 'listbox'} aria-label={t('search.candidates.label')}>
       {#if loading}<p class="candidate-status" role="status">{t('search.searching')}</p>{/if}
@@ -419,6 +562,11 @@
         {#if cards.length && others.length}
           <details class="candidate-others"><summary>{t('search.others', { count: others.length })}</summary>{@render unheldCards()}</details>
         {:else}{@render unheldCards()}{/if}
+      {:else if graphemes}
+        {#each visibleItems as item, index (item.form_row ? `form:${item.grapheme?.code_point}:${item.code_point}` : item.grapheme?.code_point ?? item.code_point)}
+          {#if item.form_row}{@render formRow(item, index)}{:else}{@render graphemeRow(item, index)}{/if}
+          {#if !visibleItems[index + 1]?.form_row}{@render formStrip(headOf[index])}{/if}
+        {/each}
       {:else}
         {#each blocks as block (`${block.key}:${block.entries[0].index}`)}
           {#if block.grapheme?.character_count > 1}
@@ -442,12 +590,20 @@
       {:else if answer?.more > 0}
         <p class="candidate-status">{t('search.narrowQuery')}</p>
       {/if}
+      {#if creatable}
+        <button type="button" class="candidate-create" id={`${listId}-${visibleItems.length}`} role="option"
+          aria-selected={active === visibleItems.length} class:active={active === visibleItems.length}
+          onpointerenter={() => { active = visibleItems.length }} onclick={create}>
+          <span aria-hidden="true">+</span> {t('grapheme.create')} <ReferenceGlyph char={typedText} code_point={pointsOf(typedText)} size="sm" />
+        </button>
+      {/if}
       </div>
     </div>
   {/if}
 </div>
 
 <style>
+  .tag.code{text-transform:none;letter-spacing:0}
   .find-image{flex-shrink:0;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted)}
   .find-image:hover{color:var(--accent);background:var(--accent-light)}
   .find-image svg{width:19px;height:19px}
@@ -462,5 +618,16 @@
   .candidate-others summary{cursor:pointer;padding:8px 6px;font-size:12px}
   .candidate-others .search-card{opacity:.8}
   .candidate-grapheme{margin:4px 6px;border:1px solid var(--line);border-radius:9px}
+  .candidate-form-row{margin-inline-start:30px;border-inline-start:2px solid var(--line)}
+  .candidate-forms{display:flex;flex-wrap:wrap;align-items:center;gap:2px;margin:0 12px 4px 30px;padding:2px 0 2px 8px;border-inline-start:2px solid var(--line)}
+  .candidate-form{display:grid;place-items:center;min-width:32px;min-height:32px;padding:2px;border:1px solid transparent;border-radius:6px;background:none;color:inherit;cursor:pointer}
+  .candidate-form:hover,.candidate-form.active{background:var(--accent-light);border-color:var(--accent)}
+  .candidate-forms-more{padding-inline:6px;color:var(--muted);font-size:12px}
+  .candidate-form-row .candidate{min-height:40px;padding-block:6px}
+  .candidate-create{position:sticky;bottom:-4px;z-index:1;display:flex;align-items:center;gap:6px;width:calc(100% + 8px);margin:2px -4px -4px;
+    padding:10px 14px;border:0;border-top:1px solid var(--line);border-radius:0 0 10px 10px;background:var(--surface);
+    font-size:.85rem;color:var(--accent);cursor:pointer;text-align:start}
+  .candidate-create:hover,.candidate-create.active{background:var(--accent-light)}
+  .candidate-create:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .candidate-grapheme-head{margin:0;padding:6px 10px 2px;font-size:12px;color:var(--muted)}
 </style>

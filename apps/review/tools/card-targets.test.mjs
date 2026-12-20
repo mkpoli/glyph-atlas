@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { cardTargets, cardTiers, galleryCount, inferred, isSeal, sealsLast, structureForms } from '../src/lib/cardTiers.js'
+import { cardTargets, cardTiers, galleryCount, inferred, isExtJ, isHan, isSeal, sealsLast, structureForms } from '../src/lib/cardTiers.js'
 
 // The card the site serves for 說 (U+8AAA), cut to what the target list reads.
 const card = {
@@ -107,6 +107,8 @@ describe('an inferred small seal pair', () => {
   })
   it('is told from a Han character by its block', () => {
     expect(['\u{3D000}', '\u{3FC3F}', '叓', '\u{3FC40}', undefined].map(isSeal)).toEqual([true, true, false, false, false])
+    expect(['\u{323AF}', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}', undefined].map(isExtJ)).toEqual([false, true, true, true, false, false])
+    expect(['繃', '\u{323B0}', '𲴳', '\u{3347F}', '\u{33480}', '\u{3D000}', undefined].map(isHan)).toEqual([true, true, true, true, false, false, false])
   })
 })
 

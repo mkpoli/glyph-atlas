@@ -61,6 +61,7 @@ from .request_cache import file_stamp
 
 STORE_NAME = "review.sqlite"
 LOG_NAME = "reviews.jsonl"
+DAMAGE_LOG = "crop-damage.jsonl"
 SCHEMA_VERSION = 1
 #: The field that carries a split or a merge.
 SEGMENTATION = "segmentation"
@@ -145,6 +146,12 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE UNIQUE INDEX IF NOT EXISTS events_idempotency ON events (client_id, idempotency_key)
     WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS events_target ON events (target_id);
+CREATE TABLE IF NOT EXISTS crop_damage (
+    id INTEGER PRIMARY KEY, crop TEXT NOT NULL, actor TEXT NOT NULL, request TEXT NOT NULL,
+    previous INTEGER NOT NULL, marked INTEGER NOT NULL CHECK(marked IN (0,1)),
+    at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(actor,request)
+);
+CREATE INDEX IF NOT EXISTS crop_damage_latest ON crop_damage(crop,id DESC);
 CREATE TABLE IF NOT EXISTS revisions (target_id TEXT PRIMARY KEY, revision INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS revision_bases (target_id TEXT PRIMARY KEY, base INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS lines (
@@ -395,6 +402,10 @@ class Store:
                 # replayed over the new tables, so no decision is lost; what the store refuses is a
                 # store holding events the log has never seen, because rebuilding would be the only
                 # way to serve the new tables and that would throw those events away.
+                latest_damage = conn.execute("SELECT coalesce(max(id),0) FROM crop_damage").fetchone()[0]
+                if latest_damage > int(self._meta(conn, "exported_damage") or 0):
+                    raise StaleTables(f"{self.directory}: run `atlas review apply` to save damage marks to {DAMAGE_LOG} "
+                                      "before rebuilding the store")
                 pending = self._unexported_events(conn)
                 if pending:
                     raise StaleTables(
@@ -1076,7 +1087,15 @@ class Store:
             lines = self._all_lines(conn)
             units = self._all_units(conn)
             events = self._events(conn)
+            damage = [dict(row) for row in conn.execute("SELECT * FROM crop_damage ORDER BY id")]
         counts: dict[str, int] = {}
+        if damage:
+            target = self.directory / DAMAGE_LOG
+            pending = target.with_suffix(".jsonl.tmp")
+            with pending.open("w", encoding="utf-8") as handle:
+                for decision in damage:
+                    handle.write(json.dumps(decision, ensure_ascii=False) + "\n")
+            pending.replace(target)
         for name, records, model in (("documents", self.documents(), Document),
                                      ("pages", list(self.pages().values()), Page),
                                      ("lines", lines, Line), ("units", units, Unit)):
@@ -1101,6 +1120,8 @@ class Store:
         counts["reviews"] = len(events)
         with self._lock, self._connection() as conn:
             self._set_meta(conn, "exported_events", str(len(events)))
+            if damage:
+                self._set_meta(conn, "exported_damage", str(damage[-1]["id"]))
         return counts
 
     def rebuild(self) -> dict[str, int]:
@@ -1164,6 +1185,34 @@ class Store:
         with self._lock, self._connection() as conn:
             return {"subject": subject, "resolver": ledger.RESOLVER, "current": ledger.current(conn, subject, crop_version),
                     "history": ledger.history(conn, subject)}
+
+    def damage_for(self, crops: Iterable[str]) -> dict[str, dict]:
+        """Latest explicit cause decisions for just the visible crops, including explicit clears."""
+        ids = list(crops)
+        if not ids:
+            return {}
+        with self._lock, self._connection() as conn:
+            rows = conn.execute("""
+                SELECT d.crop,d.id,d.marked FROM json_each(?) ids JOIN crop_damage d ON d.id=(
+                    SELECT id FROM crop_damage WHERE crop=ids.value ORDER BY id DESC LIMIT 1)
+            """, (json.dumps(ids),))
+            return {row["crop"]: {"damage_revision": row["id"], "insect_damage": bool(row["marked"])}
+                    for row in rows}
+
+    def set_insect_damage(self, crop: str, actor: str, request: str, previous: int, marked: bool) -> None:
+        """Serialize decisions separately from unit reviews and never replay an old mark over a new one."""
+        with self._lock, self._connection() as conn, self._transaction(conn):
+            saved = conn.execute("SELECT crop,previous,marked FROM crop_damage WHERE actor=? AND request=?",
+                                 (actor, request)).fetchone()
+            if saved:
+                if tuple(saved) != (crop, previous, marked):
+                    raise Conflict("different-damage-decision", target_id=crop)
+                return
+            latest = conn.execute("SELECT coalesce(max(id),0) FROM crop_damage WHERE crop=?", (crop,)).fetchone()[0]
+            if latest != previous:
+                raise Conflict("stale-damage-decision", target_id=crop, damage_revision=latest)
+            conn.execute("INSERT INTO crop_damage(crop,actor,request,previous,marked) VALUES(?,?,?,?,?)",
+                         (crop, actor, request, previous, marked))
 
     def set_form(self, **form: Any) -> dict[str, Any]:
         """Set or clear one crop's form (`crop_forms.set_form`) in one transaction, and return its form and
@@ -1231,6 +1280,18 @@ class Store:
         """The 構形 readers filed each written value under (`crop_forms.claimed_structures`)."""
         with self._lock, self._connection() as conn:
             return crop_forms.claimed_structures(conn, names)
+
+    def legacy_structure(self, label: str, canonical_id: str, extra: Iterable[str] = ()) -> dict[str, str] | None:
+        """The older `custom-ids` row for this label, if the canonical structure has no row yet."""
+        with self._lock, self._connection() as conn:
+            found = crop_forms.legacy_structure(conn, label, canonical_id, extra)
+            return {"id": found.id, "label": found.label} if found is not None else None
+
+    def finer_form_crops(self, boxes: Mapping[str, str | None],
+                         char_of: Mapping[str, str] | None = None) -> set[str]:
+        """Crop ids in `boxes` carrying a distinct finer `ids`/`ivs` form (`crop_forms.finer_form_crops`)."""
+        with self._lock, self._connection() as conn:
+            return crop_forms.finer_form_crops(conn, boxes, char_of)
 
     def carried_forms(self, boxes: Mapping[str, str | None]) -> list[dict[str, Any]]:
         """The described forms these crops are claimed to have (`crop_forms.carried_forms`)."""
@@ -1367,6 +1428,16 @@ class Store:
                 self._insert_line(conn, line)
             for unit in units:
                 self._insert_unit(conn, unit)
+            log = self.directory / DAMAGE_LOG
+            if log.is_file() and not conn.execute("SELECT 1 FROM crop_damage LIMIT 1").fetchone():
+                with log.open(encoding="utf-8") as handle:
+                    conn.executemany(
+                        "INSERT INTO crop_damage(id,crop,actor,request,previous,marked,at) "
+                        "VALUES(:id,:crop,:actor,:request,:previous,:marked,:at)",
+                        (json.loads(line) for line in handle if line.strip()),
+                    )
+                latest = conn.execute("SELECT coalesce(max(id),0) FROM crop_damage").fetchone()[0]
+                self._set_meta(conn, "exported_damage", str(latest))
             self._set_meta(conn, "loaded", "1")
             self._set_meta(conn, "source_stamp", stamp)
             self._set_meta(conn, "schema_version", str(SCHEMA_VERSION))

@@ -16,10 +16,19 @@ export const ROADMAP_STAGES = [
   'calligraphy',
   'collections',
   'miscellanies',
+  'medicine',
+  'agriculture',
+  'astronomy',
+  'mathematics',
+  'engineering',
   'technical',
   'classics',
   'histories',
+  'annals',
+  'otherHistories',
+  'geography',
   'gazetteers',
+  'institutions',
 ] as const;
 
 /** Known contributor handles on the static Roadmap linked to their Glyph Atlas account IDs. */
@@ -27,6 +36,7 @@ export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
   mkpoli: '77817473-3b96-4101-acd7-c40263b902bb',
   '千千结': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
   '千千結': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
+  allen: '8116c221-a74a-439d-9e02-b043c9c83ca6',
   '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
   '玄暉allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
   Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
@@ -139,8 +149,10 @@ export function isRoadmapBot(request: Request, env: Env & { ROADMAP_BOT_TOKEN?: 
   return timingSafeEqualString(match[1].trim(), expected);
 }
 
-/** Match an exact non-anonymous display name in ACCOUNTS when unambiguous (exactly 1 user). */
+/** Match a known alias or exact non-anonymous display name in ACCOUNTS when unambiguous (exactly 1 user). */
 async function matchUserByDisplayName(env: Env, creditName: string): Promise<string | null> {
+  const mapped = STATIC_ROADMAP_CREDIT_ACCOUNTS[creditName];
+  if (mapped) return mapped;
   const res = await env.ACCOUNTS.prepare(
     `SELECT id FROM "user" WHERE name=? AND name NOT LIKE 'anon-%' LIMIT 2`,
   ).bind(creditName).all<{ id: string }>();
@@ -174,19 +186,37 @@ export function candidateBookKeys(manifest: Pick<ParsedIiifManifest, 'manifest_u
   return [...new Set(keys)];
 }
 
+// Known multi-volume sets whose sibling volume manifests map to a single primary canonical_url.
+const MULTI_VOLUME_CANONICAL_ALIASES: Record<string, string> = {
+  // #2233: 増廣龍龕手鑑八卷 (NDL WA7-110, 冊[1]–[8]: PIDs 2544303–2544310)
+  'https://dl.ndl.go.jp/api/iiif/2544304/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544305/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544306/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544307/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544308/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544309/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+  'https://dl.ndl.go.jp/api/iiif/2544310/manifest.json': 'https://dl.ndl.go.jp/api/iiif/2544303/manifest.json',
+};
+
 /** Check whether a manifest already exists in `roadmap_submissions` or published `books`. */
 export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Promise<DuplicateInfo | null> {
-  const existing = await env.ATLAS.prepare(
-    'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
-  ).bind(manifest.canonical_url).first<{ id: string; title: string; status: string; manifest_url: string }>();
-  if (existing) {
-    return {
-      kind: 'submission',
-      id: existing.id,
-      title: existing.title,
-      status: existing.status,
-      manifest_url: existing.manifest_url,
-    };
+  const primaryAlias = MULTI_VOLUME_CANONICAL_ALIASES[manifest.canonical_url];
+  const candidateUrls = primaryAlias && primaryAlias !== manifest.canonical_url
+    ? [primaryAlias, manifest.canonical_url]
+    : [manifest.canonical_url];
+  for (const url of candidateUrls) {
+    const existing = await env.ATLAS.prepare(
+      'SELECT id,title,status,manifest_url FROM roadmap_submissions WHERE canonical_url=?',
+    ).bind(url).first<{ id: string; title: string; status: string; manifest_url: string }>();
+    if (existing) {
+      return {
+        kind: 'submission',
+        id: existing.id,
+        title: existing.title,
+        status: existing.status,
+        manifest_url: existing.manifest_url,
+      };
+    }
   }
 
   const bookKeys = candidateBookKeys(manifest);
@@ -200,12 +230,15 @@ export async function findDuplicate(env: Env, manifest: ParsedIiifManifest): Pro
 }
 
 async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubmissionItem[]> {
-  const userIds = rows.map(r => r.submitted_by).filter((id): id is string => Boolean(id));
+  const effectiveUserId = (r: SubmissionRow): string | null =>
+    r.submitted_by ?? (r.credit_name ? STATIC_ROADMAP_CREDIT_ACCOUNTS[r.credit_name] ?? null : null);
+  const userIds = rows.map(effectiveUserId).filter((id): id is string => Boolean(id));
   const byUser = userIds.length ? await people(env, userIds) : new Map();
 
   return rows.map(row => {
-    const person = row.submitted_by ? byUser.get(row.submitted_by) : undefined;
-    const named = Boolean(row.submitted_by && person) && !person?.anonymous;
+    const uid = effectiveUserId(row);
+    const person = uid ? byUser.get(uid) : undefined;
+    const named = Boolean(uid && person) && !person?.anonymous;
     return {
       id: row.id,
       manifest_url: row.manifest_url,
@@ -222,7 +255,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
       source_key: row.source_key,
       created_at: row.created_at,
       credit: {
-        user: row.submitted_by,
+        user: uid,
         name: named ? (person?.name ?? row.credit_name ?? null) : (row.credit_name ?? null),
         image: named ? (person?.image ?? null) : null,
         anonymous: !named && !row.credit_name,
@@ -238,7 +271,7 @@ export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<Roa
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
-     WHERE status<>'rejected'
+     WHERE status<>'rejected' AND source_key IS NOT 'longkan-nlk'
      ORDER BY created_at DESC, id
      LIMIT ?`,
   ).bind(capped).all<SubmissionRow>();
@@ -252,7 +285,7 @@ export async function listUserRoadmapSubmissions(env: Env, userId: string, limit
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
-     WHERE submitted_by=? AND status<>'rejected'
+     WHERE submitted_by=? AND status<>'rejected' AND source_key IS NOT 'longkan-nlk'
      ORDER BY created_at DESC
      LIMIT ?`,
   ).bind(userId, capped).all<SubmissionRow>();
@@ -278,7 +311,16 @@ export async function linkRoadmapCredit(env: Env, submissionId: string, userId: 
 const MXC_URI_RE = /^mxc:\/\/[a-zA-Z0-9._-]+(?::\d+)?\/[a-zA-Z0-9._-]+$/;
 const DIRECT_FILE_EXT_RE = /\.(?:pdf|djvu|caj|zip)$/i;
 
-/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), file.mkpo.li, and direct PDF/ZIP/DJVU URLs
+const URL_OR_DOMAIN_RE = /^(?:https?:\/\/|mxc:\/\/|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/|$))/i;
+
+/** Detect URLs or bare hostnames mistakenly supplied as a holding institution name (館藏地). */
+export function isUrlLikeHolder(value: string | null | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  return URL_OR_DOMAIN_RE.test(trimmed) || /https?:\/\//i.test(trimmed);
+}
+
+/** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), and direct PDF/ZIP/DJVU URLs
  *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */
 export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | null {
   const trimmed = rawUrl.trim();
@@ -305,9 +347,12 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   }
   const host = u.hostname.toLowerCase();
   const isQqFile = host === 'ftn.qq.com' || host.endsWith('.ftn.qq.com');
-  const isFileDrop = host === 'file.mkpo.li';
+  const isFileDrop = host === 'file.mkpo.li' || host.endsWith('.file.mkpo.li');
+  if (isFileDrop) {
+    throw new RoadmapSubmissionError(400, 'file.mkpo.li is a temporary upload dropbox, not a public Roadmap source.');
+  }
   const isDirectExt = DIRECT_FILE_EXT_RE.test(u.pathname);
-  if (!isQqFile && !isFileDrop && !isDirectExt) return null;
+  if (!isQqFile && !isDirectExt) return null;
 
   const rawSegment = u.pathname.split('/').filter(Boolean).pop() ?? '';
   let decodedName = '';
@@ -317,10 +362,10 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
     decodedName = rawSegment;
   }
   const looksLikeFilename = decodedName.includes('.') && decodedName.length <= 200;
-  const holder = isQqFile ? 'QQ Group File' : isFileDrop ? 'file.mkpo.li' : host;
+  const holder = isQqFile ? 'QQ Group File' : null;
   const title = looksLikeFilename
     ? decodedName.replace(DIRECT_FILE_EXT_RE, '').trim() || decodedName
-    : holder;
+    : 'Document';
   return {
     manifest_url: u.href,
     canonical_url: canonicalizeManifestUrl(trimmed),
@@ -333,6 +378,15 @@ export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | 
   };
 }
 
+// #2235: match the accession across all volumes, including percent-encoded Commons filenames.
+function checkWithdrawnSource(url: string) {
+  let decoded: string;
+  try { decoded = decodeURIComponent(url); } catch { decoded = url; }
+  if (/CNTS-00047969657(?!\d)/i.test(decoded)) {
+    throw new RoadmapSubmissionError(409, 'This edition is withdrawn pending source review (#2235).');
+  }
+}
+
 /** Resolve and validate an IIIF manifest URL (or direct QQ/Matrix/PDF file URL) without writing to the database. */
 export async function previewRoadmapSubmission(
   env: Env,
@@ -341,6 +395,7 @@ export async function previewRoadmapSubmission(
 ): Promise<ParsedIiifManifest & { duplicate: DuplicateInfo | null }> {
   const url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   if (!url) throw new RoadmapSubmissionError(400, 'Provide an IIIF manifest URL, library page URL, or direct file URL.');
+  checkWithdrawnSource(url);
   const direct = parseDirectFileSubmission(url);
   if (direct) {
     const duplicate = await findDuplicate(env, direct);
@@ -353,6 +408,8 @@ export async function previewRoadmapSubmission(
     if (error instanceof IiifError) throw new RoadmapSubmissionError(error.status, error.message);
     throw error;
   }
+  checkWithdrawnSource(manifest.manifest_url);
+  if (manifest.source_url) checkWithdrawnSource(manifest.source_url);
   const duplicate = await findDuplicate(env, manifest);
   return { ...manifest, duplicate };
 }
@@ -375,7 +432,11 @@ export async function createRoadmapSubmission(
 
   const title = cleanOptionalText(input.title, 300) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
-  const holder = cleanOptionalText(input.holder, 200) ?? preview.holder;
+  const rawHolder = cleanOptionalText(input.holder, 200);
+  if (rawHolder && isUrlLikeHolder(rawHolder)) {
+    throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+  }
+  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
   const stage = parseStage(input.stage);
   const rawNote = cleanOptionalText(input.note, 1000);
   let note = rawNote;
@@ -440,4 +501,286 @@ export async function createRoadmapSubmission(
     created_at: now,
   }]);
   return item;
+}
+
+/** Update metadata fields on an existing Roadmap submission (bot token or admin). */
+export async function updateRoadmapSubmission(
+  env: Env,
+  submissionId: string,
+  input: Record<string, unknown>,
+): Promise<RoadmapSubmissionItem> {
+  const row = await env.ATLAS.prepare(
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+            stage,status,note,submitted_by,credit_name,source_key,created_at
+       FROM roadmap_submissions WHERE id=?`,
+  ).bind(submissionId).first<SubmissionRow>();
+  if (!row) throw new RoadmapSubmissionError(404, 'Roadmap submission not found.');
+
+  let changed = false;
+  let title = row.title;
+  if (Object.hasOwn(input, 'title')) {
+    const nextTitle = cleanOptionalText(input.title, 300);
+    if (!nextTitle) throw new RoadmapSubmissionError(400, 'Title cannot be empty.');
+    title = nextTitle;
+    changed = true;
+  }
+
+  let edition = row.edition;
+  if (Object.hasOwn(input, 'edition')) {
+    edition = cleanOptionalText(input.edition, 300);
+    changed = true;
+  }
+
+  let holder = row.holder;
+  if (Object.hasOwn(input, 'holder')) {
+    const nextHolder = cleanOptionalText(input.holder, 200);
+    if (nextHolder && isUrlLikeHolder(nextHolder)) {
+      throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+    }
+    holder = nextHolder;
+    changed = true;
+  }
+
+  let note = row.note;
+  if (Object.hasOwn(input, 'note')) {
+    note = cleanOptionalText(input.note, 1000);
+    changed = true;
+  }
+
+  let stage = row.stage;
+  if (Object.hasOwn(input, 'stage')) {
+    stage = parseStage(input.stage);
+    changed = true;
+  }
+
+  let creditName = row.credit_name;
+  let submittedBy = row.submitted_by;
+  if (Object.hasOwn(input, 'credit_name')) {
+    creditName = cleanOptionalText(input.credit_name, 100);
+    submittedBy = creditName ? await matchUserByDisplayName(env, creditName) : null;
+    changed = true;
+  }
+
+  if (!changed) {
+    throw new RoadmapSubmissionError(400, 'Provide at least one field to update (title, edition, holder, note, stage, or credit_name).');
+  }
+
+  const now = new Date().toISOString();
+  await env.ATLAS.prepare(
+    `UPDATE roadmap_submissions
+        SET title=?, edition=?, holder=?, note=?, stage=?, credit_name=?, submitted_by=?, updated_at=?
+      WHERE id=?`,
+  ).bind(title, edition, holder, note, stage, creditName, submittedBy, now, submissionId).run();
+
+  const [item] = await hydrateRows(env, [{
+    ...row,
+    title,
+    edition,
+    holder,
+    note,
+    stage,
+    credit_name: creditName,
+    submitted_by: submittedBy,
+  }]);
+  return item;
+}
+
+/** Delete a community Roadmap submission by id (bot token or admin). */
+export async function deleteRoadmapSubmission(env: Env, submissionId: string): Promise<{ deleted: true; id: string }> {
+  const existing = await env.ATLAS.prepare(
+    `SELECT id FROM roadmap_submissions WHERE id=?`,
+  ).bind(submissionId).first<{ id: string }>();
+  if (!existing) throw new RoadmapSubmissionError(404, 'Roadmap submission not found.');
+  await env.ATLAS.prepare(`DELETE FROM roadmap_submissions WHERE id=?`).bind(submissionId).run();
+  return { deleted: true, id: submissionId };
+}
+
+export type RoadmapOverrideTarget = 'work' | 'edition';
+export type RoadmapOverrideOp = 'patch' | 'delete' | 'merge_work';
+
+export type RoadmapOverrideItem = {
+  id: string;
+  target_type: RoadmapOverrideTarget;
+  work_title: string;
+  edition_match: string;
+  op: RoadmapOverrideOp;
+  patch: Record<string, unknown>;
+  reason: string;
+  updated_by: string;
+  updated_at: string;
+};
+
+type OverrideRow = {
+  id: string;
+  target_type: string;
+  work_title: string;
+  edition_match: string;
+  op: string;
+  patch_json: string;
+  reason: string;
+  updated_by: string;
+  updated_at: string;
+};
+
+const VALID_OVERRIDE_STATUSES = new Set(['planned', 'underway', 'published']);
+
+function sanitizeOverridePatch(
+  targetType: RoadmapOverrideTarget,
+  op: RoadmapOverrideOp,
+  rawPatch: unknown,
+): Record<string, unknown> {
+  if (op === 'delete') return {};
+  if (!rawPatch || typeof rawPatch !== 'object' || Array.isArray(rawPatch)) {
+    throw new RoadmapSubmissionError(400, 'Provide a patch object with fields to update.');
+  }
+  const src = rawPatch as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  if (op === 'merge_work') {
+    if (targetType !== 'work') {
+      throw new RoadmapSubmissionError(400, 'merge_work is only supported for target_type="work".');
+    }
+    const targetTitle = cleanOptionalText(src.merge_into, 300);
+    if (!targetTitle) throw new RoadmapSubmissionError(400, 'merge_work requires patch.merge_into (target work title).');
+    out.merge_into = targetTitle;
+    return out;
+  }
+  if (targetType === 'work') {
+    if (Object.hasOwn(src, 'title')) {
+      const next = cleanOptionalText(src.title, 300);
+      if (!next) throw new RoadmapSubmissionError(400, 'Work title cannot be empty.');
+      out.title = next;
+    }
+    if (Object.hasOwn(src, 'by')) out.by = cleanOptionalText(src.by, 200) ?? '';
+    if (Object.hasOwn(src, 'volumes')) out.volumes = cleanOptionalText(src.volumes, 100) ?? '';
+    if (Object.hasOwn(src, 'desc')) out.desc = cleanOptionalText(src.desc, 1000) ?? '';
+    if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
+    if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
+    if (Object.hasOwn(src, 'stage')) out.stage = parseStage(src.stage);
+  } else {
+    if (Object.hasOwn(src, 'edition')) {
+      const next = cleanOptionalText(src.edition, 300);
+      if (!next) throw new RoadmapSubmissionError(400, 'Edition label cannot be empty.');
+      out.edition = next;
+    }
+    if (Object.hasOwn(src, 'holder')) {
+      const next = cleanOptionalText(src.holder, 200) ?? '';
+      if (next && isUrlLikeHolder(next)) {
+        throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+      }
+      out.holder = next;
+    }
+    if (Object.hasOwn(src, 'href')) {
+      const next = cleanOptionalText(src.href, 1000) ?? '';
+      if (next) validatePublicHttpsUrl(next);
+      out.href = next;
+    }
+    if (Object.hasOwn(src, 'iiif')) {
+      const next = cleanOptionalText(src.iiif, 1000) ?? '';
+      if (next) validatePublicHttpsUrl(next);
+      out.iiif = next;
+    }
+    if (Object.hasOwn(src, 'brief')) out.brief = cleanOptionalText(src.brief, 1000) ?? '';
+    if (Object.hasOwn(src, 'volumes')) out.volumes = cleanOptionalText(src.volumes, 100) ?? '';
+    if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
+    if (Object.hasOwn(src, 'status')) {
+      const st = String(src.status ?? '').trim();
+      if (!VALID_OVERRIDE_STATUSES.has(st)) {
+        throw new RoadmapSubmissionError(400, `Unknown edition status: ${st}`);
+      }
+      out.status = st;
+    }
+  }
+  if (!Object.keys(out).length) {
+    throw new RoadmapSubmissionError(400, 'Provide at least one valid field in patch.');
+  }
+  return out;
+}
+
+/** List live Roadmap overrides in chronological application order. */
+export async function listRoadmapOverrides(env: Env, limit = 500): Promise<RoadmapOverrideItem[]> {
+  try {
+    const res = await env.ATLAS.prepare(
+      `SELECT id,target_type,work_title,edition_match,op,patch_json,reason,updated_by,updated_at
+         FROM roadmap_overrides
+        ORDER BY updated_at ASC
+        LIMIT ?`,
+    ).bind(Math.max(1, Math.min(limit, 1000))).all<OverrideRow>();
+    return res.results.map(r => {
+      let patch: Record<string, unknown> = {};
+      try {
+        const parsed = JSON.parse(r.patch_json);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) patch = parsed;
+      } catch {
+        patch = {};
+      }
+      return {
+        id: r.id,
+        target_type: r.target_type as RoadmapOverrideTarget,
+        work_title: r.work_title,
+        edition_match: r.edition_match,
+        op: r.op as RoadmapOverrideOp,
+        patch,
+        reason: r.reason,
+        updated_by: r.updated_by,
+        updated_at: r.updated_at,
+      };
+    });
+  } catch (err) {
+    if (String(err).includes('no such table')) return [];
+    throw err;
+  }
+}
+
+/** Record a live Roadmap override (rename/patch/delete/merge any curated or live work/edition). */
+export async function createRoadmapOverride(
+  env: Env,
+  input: Record<string, unknown>,
+  updatedBy: string,
+): Promise<RoadmapOverrideItem> {
+  const targetType = String(input.target_type ?? '').trim() as RoadmapOverrideTarget;
+  if (targetType !== 'work' && targetType !== 'edition') {
+    throw new RoadmapSubmissionError(400, 'target_type must be "work" or "edition".');
+  }
+  const op = String(input.op ?? 'patch').trim() as RoadmapOverrideOp;
+  if (op !== 'patch' && op !== 'delete' && op !== 'merge_work') {
+    throw new RoadmapSubmissionError(400, 'op must be "patch", "delete", or "merge_work".');
+  }
+  const workTitle = cleanOptionalText(input.work_title, 300);
+  if (!workTitle) throw new RoadmapSubmissionError(400, 'work_title is required.');
+  const editionMatch = cleanOptionalText(input.edition_match, 300) ?? '';
+  if (targetType === 'edition' && !editionMatch) {
+    throw new RoadmapSubmissionError(400, 'edition_match is required when target_type="edition".');
+  }
+  const patch = sanitizeOverridePatch(targetType, op, input.patch);
+  const reason = cleanOptionalText(input.reason, 500) ?? '';
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const patchJson = JSON.stringify(patch);
+
+  await env.ATLAS.prepare(
+    `INSERT INTO roadmap_overrides (id,target_type,work_title,edition_match,op,patch_json,reason,updated_by,updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+  ).bind(id, targetType, workTitle, editionMatch, op, patchJson, reason, updatedBy, now).run();
+
+  return {
+    id,
+    target_type: targetType,
+    work_title: workTitle,
+    edition_match: editionMatch,
+    op,
+    patch,
+    reason,
+    updated_by: updatedBy,
+    updated_at: now,
+  };
+}
+
+/** Delete/revert a live Roadmap override by id. */
+export async function deleteRoadmapOverride(env: Env, overrideId: string): Promise<{ deleted: true; id: string }> {
+  const existing = await env.ATLAS.prepare(
+    `SELECT id FROM roadmap_overrides WHERE id=?`,
+  ).bind(overrideId).first<{ id: string }>();
+  if (!existing) throw new RoadmapSubmissionError(404, 'Roadmap override not found.');
+  await env.ATLAS.prepare(`DELETE FROM roadmap_overrides WHERE id=?`).bind(overrideId).run();
+  return { deleted: true, id: overrideId };
 }

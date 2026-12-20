@@ -15,6 +15,7 @@ format:
 notes:
   - Source tags after `<` name the dictionary behind a semantic variant (kMatthews, kMeyerWempe, kFenn, kLau, kHanYu …); they are kept in the detail column.
   - scripts/build_kanji_readings.py reads kJapanese (Unihan_Readings.txt), kJoyoKanji and kJinmeiyoKanji (Unihan_OtherMappings.txt) and kIRG_JSource (Unihan_IRGSources.txt) for the readings the search box finds kanji by.
+  - scripts/build_han_strokes.py reads kTotalStrokes (Unihan_IRGSources.txt), one value a character in 18.0, into data/vocab/han-strokes.json, which Explore's stroke-count order sorts by; it counts the form Unihan describes, which may differ by a stroke from a region's printed form (艹 as 3 or 4).
   - scripts/build_grapheme_labels.py reads kTGH (Unihan_OtherMappings.txt), the number of a character in the 通用规范汉字表 (2013; https://www.unicode.org/reports/tr38/#kTGH), into data/vocab/tongyong-guifan.tsv.
   - Coverage is uneven. U+509A 傚 has no variant row at all, although Wikidata and HNG relate it to 效.
   - Reciprocal rows are usual but not guaranteed; kTraditionalVariant and kSimplifiedVariant may name the character itself, which the build drops.

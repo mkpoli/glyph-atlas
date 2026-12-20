@@ -56,6 +56,7 @@ through みんなで翻刻.
   No terms page exists on the application itself.
 - Honkoku-Lines transcriptions and metadata: CC BY-SA 4.0; construction code MIT.
 - NDL古典籍OCR学習用データセット: CC BY-SA 4.0.
+- NIJL「日本古典籍体現系オープンデータセット」(`gitlab.nijl.ac.jp/Kokusho`): machine-generated NDL Kotenseki OCR v3 line text over pre-modern books in 国書データベース, recorded as public domain (`PD`) with attribution to 国文学研究資料館; page images follow each book's 国書データベース manifest terms.
 - HDIC KRM, KTB and TSJ (観智院本類聚名義抄, 高山寺本篆隷萬象名義, 天治本新撰字鏡): CC BY-SA 4.0, stated
   in the repositories' READMEs and in each TSV's header. The page images they are placed on are NDL
   facsimiles, all marked PDM.
@@ -68,14 +69,20 @@ through みんなで翻刻.
   public domain with `unknown` kept as the holder's terms. 東京大學東洋文化研究所's scan of the same
   printing is marked public domain on Wikimedia Commons.
 - Unicode data files and the IVD: Unicode License v3, notice and text in `LICENSES/Unicode-3.0.txt` and reproduced in
-  `ATTRIBUTION.md`.
+  `ATTRIBUTION.md`. `data/vocab/han-component-ucv-grid.tsv` and `data/vocab/han-component-ucv-figures.tsv` list IVD
+  sequences with the cell each figure was read into.
 - GlyphWiki glyphs: free for any use without attribution, per the site's licence page.
 - Parts no code point names (`data/vocab/custom-parts.tsv`, record `data/sources/ids-input-custom-parts.yaml`):
   ids-input's table of BabelStone's numbered parts (public domain), CHISE IDS entities and zi.tools stroke chains,
   each with the identifier ids-input gives the shape. Which shape a part is, and which name another source gives it,
   are facts; the table holds those facts and no text of CHISE's GPL-2.0-or-later files, and credits every source.
+- UCV forms and GlyphWiki outlines (`data/vocab/han-component-ucv-forms.json`,
+  `apps/review/src/lib/ucvOutlines.json.gz`, record `data/sources/ids-input-ucv-forms.yaml`): ids-input's
+  IRG UCV/NUCV form table (Unicode Terms of Use) and GlyphWiki's form outlines
+  (GlyphWiki-License). The atlas uses the form references and draws the outlines without attribution,
+  as the licence permits, and credits the sources in the record.
 - Component tables (`data/vocab/han-ids.tsv`, `data/vocab/han-component-forms.tsv`,
-  `data/vocab/han-component-ucv.tsv`): BabelStone
+  `data/vocab/han-component-ucv.tsv`, `data/vocab/han-component-ucv-unified.tsv`): BabelStone
   IDS.TXT, whose header states that IDS sequences are facts not eligible for copyright and waives any
   claim to the file's format, used as public domain and credited; Unicode's
   EquivalentUnifiedIdeograph.txt (Unicode License v3); cjkvi-variants `radical-variants.txt`, used as
@@ -182,6 +189,15 @@ Withdrawing a document (`data/vocab/withdrawn.yaml`) takes its page photographs 
 its crops, and opting a source or document out removes its photographs at the next publication.
 Opted out so far: `ecang-heishuicheng` (`host_pages: false`), whose scans of 俄藏黑水城文獻 were
 supplied privately by a reader.
+
+### Linked page images
+
+A source whose holder serves every page image at a stable HTTPS URL can set `link_pages: true` in
+`data/sources/<id>.yaml`. Its crops are still cut and hosted, but their context is the holder's own
+whole-page image, linked from the page's `image` URL (`context_basis: page_photo`), so no context cut
+or page photograph is packed and the holder's server carries the page images. The publication refuses
+any other unhosted image. Linked so far: `open-guji`, whose half-leaf PNGs at `blob.open-guji.com` are
+the very images its boxes were drawn on.
 
 A compilation may be protected under Articles 12 and 12-2. CC BY-SA 4.0 claims nothing over material
 that needs no permission (its section 2(a)(2)). The dataset states its own rights as applying to the

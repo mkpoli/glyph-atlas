@@ -110,7 +110,7 @@ from build import OUT, ROOT, char_text
 from load_history import built, deliver, row_statements, stamped
 from publish import BUCKET, CF, R2_REMOTE, applied, lit, query, send, upload
 
-from glyph_atlas import reference_input, refs
+from glyph_atlas import reference_input, refs, ucv_forms, ucv_grid
 from glyph_atlas import structures as structure_layer
 from glyph_atlas.representation import is_sequence
 from glyph_atlas.site import pass_headers
@@ -575,7 +575,7 @@ def probe_components(read):
 
 def put_ids(objects, notes):
     """Hand the IDS shards and `structure.json.gz` to `objects`: each character's descriptions, regional
-    shapes and structure, each description the site names something by with its structure, and what the
+    shapes, structure, UCV forms (`ucv_forms`) and UCV grid (`ucv_grid`), each description the site names something by with its structure, and what the
     structures were read under."""
     if source("han_ids").execute("SELECT 1 FROM han_ids LIMIT 1").fetchone() is None:
         sys.exit(f"han_ids in the reference input is empty; {GENERATORS['han_ids']} writes it")
@@ -588,18 +588,30 @@ def put_ids(objects, notes):
             structure = None
             notes["characters whose structure does not settle"] += 1
         shaped = structure_layer.encoded_shapes(char, json.loads(shapes)) if shapes else None
-        structures[shard(char, IDS_DIGITS)][char] = [json.loads(sequences), shaped,
-                                                     [structure.id, structure.label] if structure else None]
+        row = [json.loads(sequences), shaped, [structure.id, structure.label] if structure else None]
+        # Its UCV forms, each as [description, entry, the shape changed, what it became].
+        if not is_sequence(char) and (forms := ucv_forms.ucv_forms(char)):
+            row.append([[form["text"], form["ucv"], form["was"], form["became"]] for form in forms])
+            notes["characters with UCV forms"] += 1
+        # Its UCV grid (曾 曽, 會 㑹), as [entry, rows, columns, cells], after its UCV forms or none.
+        if not is_sequence(char) and (grid := ucv_grid.grid(char)):
+            row.extend([[]] * (4 - len(row)))
+            row.append([grid["ucv"], grid["rows"], grid["cols"], grid["cells"]])
+            notes["characters with a UCV grid"] += 1
+        structures[shard(char, IDS_DIGITS)][char] = row
         notes["descriptions with a structure" if is_sequence(char) else "characters with a structure"] += structure is not None
-    # A small seal character has no description and is proposed the structure of its Han equivalent.
+    # A small seal character without a description of its own is proposed the structure of its Han equivalent.
     for seal in structure_layer.seal_equivalents():
+        bucket = structures[shard(seal, IDS_DIGITS)]
+        if seal in bucket:
+            continue
         try:
             structure = structure_layer.for_character(seal)
         except ValueError:
             notes["seal characters whose structure does not settle"] += 1
             continue
         if structure:
-            structures[shard(seal, IDS_DIGITS)][seal] = [[], None, [structure.id, structure.label]]
+            bucket[seal] = [[], None, [structure.id, structure.label]]
             notes["seal characters with a structure"] += 1
     for key, chars in structures.items():
         objects.put(f"{IDS}{key}.json.gz", compact(dict(sorted(chars.items()))))

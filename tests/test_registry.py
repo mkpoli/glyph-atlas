@@ -37,3 +37,15 @@ def test_page_hosting_is_opt_out_by_default():
     assert "ecang-heishuicheng" in registry.unhosted_sources()
     assert registry.is_page_hosting_opted_out("ecang-heishuicheng:inv-207")
     assert registry.is_page_hosting_opted_out("ecang-heishuicheng:inv-208")
+
+
+def test_yupian_yuan_frame_dimensions_have_facsimile_evidence():
+    source = yaml.safe_load((registry.SOURCES / "daguangyi-yupian.yaml").read_text(encoding="utf-8"))
+    copy = next(copy for copy in source["copies"] if copy["id"] == "yuan")
+    assert copy["printing"] == "元延祐二年圓沙書院刻本"
+    note = next(note for note in source["notes"] if "original-frame dimensions" in note)
+    assert "copy yuan" in note
+    assert "匡高×寬 21.2×13.4 cm" in note
+    assert "PDF page 2" in note
+    assert "https://commons.wikimedia.org/wiki/Special:Redirect/page/124509396?page=2" in note
+    assert "原書版框高二十一・二釐米寬十三・四釐米" in note

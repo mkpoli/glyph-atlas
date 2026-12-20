@@ -60,6 +60,48 @@ def test_native_review_chain_imports_without_counting_physical_marks(store):  # 
     assert retry["counts"] == {"duplicate": 1}, retry
 
 
+@pytest.mark.parametrize("anchored", [None, 0])
+def test_a_review_after_the_bundle_record_lost_its_storage_fields_continues_the_chain(store, anchored):  # noqa: F811
+    # A storage reorganisation between two reviews strips the context cutout and moves pack pointers.
+    publication = baseline(store)
+    cut = {"cut": 0, "image": "/atlas/media/" + "5" * 64 + ".webp", "image_sha256": "old"}
+    publication["character"].update(
+        context_image="/atlas/media/" + "c" * 64 + ".webp", context_box={"x": 0, "y": 0, "w": 9, "h": 9}, tone="#c8bca7",
+        cuts=[{**cut, "image_place": ["packs/old.bin", 0, 9], "context_image": "/atlas/media/" + "d" * 64 + ".webp"}])
+    rewritten = deepcopy(publication)
+    for field in ("context_image", "context_box"):
+        del rewritten["character"][field]
+    rewritten["character"].update(context_basis="page_photo", cuts=[{**cut, "image_place": ["packs/new.bin", 40, 9]}])
+    answer = {"image_sha256": publication["character"]["image_sha256"], "verdict": "wrong", "issue": "character", "character": "ナ"}
+    first = {"id": str(uuid4()), "before": publication["character"], "answer": answer, "anchored": anchored}
+    second = {"id": str(uuid4()), "before": {**publication["character"], "label": "ナ", "revision": 1},
+              "answer": {**answer, "issue": "crop", "character": None}, "anchored": anchored, "publication": rewritten}
+
+    source = capture(publication, records=[first])
+    _, report = cloudflare_import.ingest_cloudflare(store, source, apply=True)
+    assert report["counts"] == {"imported": 1}, report
+
+    source = capture(publication, records=[first, second])
+    before, after = (r["publication_snapshot"]["character"] for r in source["reviews"])
+    assert "context_image" in before and "context_image" not in after and before["revision"] == after["revision"] == 0
+    _, report = cloudflare_import.ingest_cloudflare(store, source, apply=True)
+    assert report["counts"] == {"imported": 1}, report
+    assert store.unit("u").review == "disputed"
+    _, retry = cloudflare_import.ingest_cloudflare(store, source, apply=True)
+    assert retry["counts"] == {"duplicate": 1}, retry
+
+
+def test_a_record_that_changed_what_a_reviewer_sees_is_another_publication(store):  # noqa: F811
+    publication = baseline(store)
+    changed = deepcopy(publication)
+    changed["character"]["tone"] = "#000000"
+    assert cloudflare_import._publication_key(changed) != cloudflare_import._publication_key(publication)
+    stripped = deepcopy(publication)
+    stripped["character"]["context_basis"] = "page_photo"
+    assert cloudflare_import._publication_key(stripped) == cloudflare_import._publication_key(publication)
+    assert cloudflare_import._stored_key(json.dumps(publication)) == cloudflare_import._publication_key(stripped)
+
+
 @pytest.mark.parametrize("mode", ["single", "round", "batch"])
 def test_native_corpus_capture_keeps_upstream_identity_and_geometry(store, mode):  # noqa: F811
     publication = baseline(store)

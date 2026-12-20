@@ -1,11 +1,6 @@
 import { isUnassigned, UNRESOLVED } from './identity.js'
 import { structureState } from './formState.js'
-import { isDescription } from './ids.js'
-import { isFigure } from './mjFigures.js'
-import { isSeal } from './cardTiers.js'
-
-const HAN = /^\p{Script=Han}/u
-const composable = char => HAN.test(char ?? '') || isSeal(char) || isDescription(char) || isFigure(char ?? '')
+import { isForm as composable } from '../../../cloudflare/src/representation.ts'
 
 /** The standing form string a crop carries, matching `cropForms.formOf` without pulling in client imports. */
 export function cropForm(item) {

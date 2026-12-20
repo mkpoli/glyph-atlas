@@ -1,0 +1,86 @@
+{
+  "projects": [
+    {
+      "id": "glyph-atlas",
+      "repo": "mkpoli/glyph-atlas",
+      "name": "Glyph Atlas",
+      "site": "https://glyphatlas.org",
+      "changelog_path": "/changelog",
+      "founded": "2026-09-11"
+    },
+    {
+      "id": "unencoded-db",
+      "repo": "mkpoli/unencoded-db",
+      "name": "Rare Character Compendium",
+      "site": "https://rare.glyphatlas.org",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "han-compose",
+      "repo": "mkpoli/han-compose",
+      "name": "Han Compose",
+      "site": "https://glyphatlas.org/atlas/composer/",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "ids-input",
+      "repo": "mkpoli/ids-input",
+      "name": "IDS Input",
+      "site": "https://ids.mkpo.li",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "han-input",
+      "repo": "mkpoli/han-input",
+      "name": "Han Input",
+      "site": "https://han.mkpo.li",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "tangut-input",
+      "repo": "mkpoli/tangut-input",
+      "name": "Tangut Input",
+      "site": "https://tangut.mkpo.li",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "khitan-input",
+      "repo": "mkpoli/khitan-input",
+      "name": "Khitan Input",
+      "site": "https://khitan.mkpo.li",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "jurchen-input",
+      "repo": "mkpoli/jurchen-input",
+      "name": "Jurchen Input",
+      "site": "https://jurchen.mkpo.li",
+      "changelog_path": "/changelog"
+    },
+    {
+      "id": "glyph-cutter",
+      "repo": "mkpoli/glyph-cutter",
+      "name": "Glyph Cutter"
+    },
+    {
+      "id": "han-decompose",
+      "repo": "mkpoli/han-decompose",
+      "name": "Han Decompose"
+    },
+    {
+      "id": "han2ids",
+      "repo": "mkpoli/han2ids",
+      "name": "han2ids"
+    },
+    {
+      "id": "moji",
+      "repo": "mkpoli/moji",
+      "name": "Moji"
+    },
+    {
+      "id": "writing-fails",
+      "repo": "mkpoli/writing-fails",
+      "name": "Writing Mode Fails"
+    }
+  ]
+}

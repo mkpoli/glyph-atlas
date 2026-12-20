@@ -17,22 +17,27 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import re
+import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
+import httpx
 import yaml
 
-from .. import rights, tables
+from .. import net, rights, tables
 from ..registry import SOURCES
 from ..schema import (
     Classification,
     Dating,
     Document,
     Licence,
+    Page,
     Register,
     ReviewState,
     Rights,
@@ -72,6 +77,7 @@ class Crop:
     x0208: str = ""
     note: str = ""
     ucs: str = ""
+    ucs_source: str = ""
     daikanwa: str = ""
     daijiten_page: str = ""
     printed_page: str = ""
@@ -85,6 +91,110 @@ def source_file() -> dict:
 def default_clone() -> Path:
     """`cache/daijiten-data`, the clone `atlas import daijiten` reads without `--clone`."""
     return cache_root() / "daijiten-data"
+
+
+def default_manifest() -> Path:
+    """`cache/daijiten-950498-manifest.json`, cached NDL IIIF manifest for *Daijiten*."""
+    return cache_root() / "daijiten-950498-manifest.json"
+
+
+def default_unihan() -> Path | None:
+    """Locate a cached Unihan archive or `Unihan_DictionaryIndices.txt` for `kMorohashi` lookups."""
+    root = cache_root()
+    for rel in (
+        "vi-hani/Unihan-18.0.0.zip",
+        "variants/Unihan.zip",
+        "ucd/unihan/Unihan_DictionaryIndices.txt",
+    ):
+        candidate = root / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def read_morohashi(unihan: Path | None) -> dict[str, str]:
+    """Map unambiguous Daikanwa numbers (`"17"` -> `"20004"`) from Unihan `kMorohashi`.
+
+    Excludes prime/double-prime/colon variants (`'`, `:`) and any Daikanwa number that maps to
+    more than one Unicode code point.
+    """
+    if unihan is None or not Path(unihan).is_file():
+        return {}
+    path = Path(unihan)
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            names = [n for n in archive.namelist() if n.endswith("Unihan_DictionaryIndices.txt")]
+            if not names:
+                return {}
+            lines = archive.read(names[0]).decode("utf-8").splitlines()
+    else:
+        lines = path.read_text(encoding="utf-8").splitlines()
+
+    by_num: dict[str, set[str]] = defaultdict(set)
+    for line in lines:
+        if "\tkMorohashi\t" not in line:
+            continue
+        cp, _, val = line.split("\t", 2)
+        if not cp.startswith("U+"):
+            continue
+        hex_cp = cp[2:].strip().upper()
+        for part in val.split():
+            if "'" in part or ":" in part:
+                continue
+            num = part.lstrip("0") or "0"
+            if num.isdigit():
+                by_num[num].add(hex_cp)
+    return {num: next(iter(cps)) for num, cps in by_num.items() if len(cps) == 1}
+
+
+def pages_of(manifest_data: dict[str, Any]) -> list[Page]:
+    """Build `Page` records from NDL `info:ndljp/pid/950498` IIIF manifest canvases."""
+    sequences = manifest_data.get("sequences") or []
+    canvases = sequences[0].get("canvases") if sequences and isinstance(sequences[0], dict) else []
+    pages: list[Page] = []
+    for seq, canvas in enumerate(canvases or []):
+        images_list = canvas.get("images") or []
+        resource = images_list[0].get("resource") if images_list and isinstance(images_list[0], dict) else {}
+        image_url = str(resource.get("@id") or "").strip()
+        if not image_url:
+            continue
+        width = int(canvas.get("width") or 0)
+        height = int(canvas.get("height") or 0)
+        service = resource.get("service") if isinstance(resource, dict) else None
+        service_id = str(service.get("@id") or "").strip() if isinstance(service, dict) else ""
+        meta: dict[str, Any] = {"ndl_frame": seq + 1}
+        if service_id:
+            meta["iiif_service"] = service_id
+        pages.append(
+            Page(
+                id=f"{DOCUMENT_ID}:{seq + 1:04d}",
+                document_id=DOCUMENT_ID,
+                seq=seq,
+                image=image_url,
+                width=width if width > 0 else 1,
+                height=height if height > 0 else 1,
+                meta=meta,
+            )
+        )
+    return pages
+
+
+def _load_manifest(manifest: Path | None, raw: dict[str, Any], *, fetch_manifest: bool) -> dict[str, Any] | None:
+    path = Path(manifest) if manifest is not None else default_manifest()
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    if not fetch_manifest:
+        return None
+    url = str((raw.get("access") or {}).get("manifest") or "").strip()
+    if not url:
+        return None
+    try:
+        data = json.loads(net.fetch(url).decode("utf-8"))
+    except (OSError, ValueError, httpx.HTTPError):
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    return data
 
 
 def rights_of(raw: dict) -> Rights:
@@ -212,11 +322,17 @@ def _glyph_files(clone: Path, counts: Counter[str]) -> dict[str, Path]:
     }
 
 
-def crops_of(clone: Path, counts: Counter[str]) -> Iterator[Crop]:
+def crops_of(
+    clone: Path,
+    counts: Counter[str],
+    *,
+    morohashi: dict[str, str] | None = None,
+) -> Iterator[Crop]:
     """Yield one `Crop` per numbered glyph file in `glyphs/`, keeping unindexed files unlabelled."""
     db = read_db(clone)
     pages = read_pages(clone)
     glyphs = _glyph_files(clone, counts)
+    morohashi = morohashi or {}
     for number, path in glyphs.items():
         row = db.get(number)
         daijiten_page, printed_page = pages.get(number, ("", ""))
@@ -231,6 +347,15 @@ def crops_of(clone: Path, counts: Counter[str]) -> Iterator[Crop]:
                 printed_page=printed_page,
             )
             continue
+        ucs = str(row["ucs"])
+        ucs_source = ""
+        daikanwa = str(row["daikanwa"])
+        if not ucs and daikanwa.startswith("M") and daikanwa[1:].isdigit():
+            m_num = daikanwa[1:].lstrip("0") or "0"
+            if resolved := morohashi.get(m_num):
+                ucs = resolved
+                ucs_source = "unihan-kMorohashi"
+                counts["resolved_morohashi"] += 1
         yield Crop(
             number=number,
             path=rel,
@@ -240,8 +365,9 @@ def crops_of(clone: Path, counts: Counter[str]) -> Iterator[Crop]:
             headword=str(row["headword"]),
             x0208=str(row["x0208"]),
             note=str(row["note"]),
-            ucs=str(row["ucs"]),
-            daikanwa=str(row["daikanwa"]),
+            ucs=ucs,
+            ucs_source=ucs_source,
+            daikanwa=daikanwa,
             daijiten_page=daijiten_page,
             printed_page=printed_page,
         )
@@ -273,6 +399,7 @@ def unit_of(crop: Crop, raw: dict, revision: str, sha256: str | None) -> Unit:
         ("headword", crop.headword),
         ("x0208", crop.x0208),
         ("note", crop.note),
+        ("ucs_source", crop.ucs_source),
         ("daikanwa", crop.daikanwa),
         ("daijiten_page", crop.daijiten_page),
         ("printed_page", crop.printed_page),
@@ -302,12 +429,19 @@ def import_all(
     out: Path,
     *,
     clone: Path | None = None,
+    manifest: Path | None = None,
+    fetch_manifest: bool = False,
+    unihan: Path | None = None,
+    use_unihan: bool = True,
     limit: int | None = None,
 ) -> dict[str, int]:
     """Import the `daijiten-data` clone into `out` and return row counts.
 
-    Writes `documents.parquet` and `units.parquet`. Raises `RevisionError` when the clone is a
-    git checkout at another commit than `data/sources/daijiten.yaml` pins.
+    Writes `documents.parquet`, `units.parquet`, and (when the NDL IIIF manifest is cached or
+    `fetch_manifest` is true) `pages.parquet`. When `use_unihan` is true and a Unihan archive or
+    `Unihan_DictionaryIndices.txt` is available, resolves `daijiten_DB.txt` entries lacking `UCS`
+    via unambiguous 1-to-1 `kMorohashi` mappings. Raises `RevisionError` when the clone is a git
+    checkout at another commit than `data/sources/daijiten.yaml` pins.
     """
     out, clone = Path(out), Path(clone) if clone is not None else default_clone()
     raw = source_file()
@@ -315,14 +449,20 @@ def import_all(
     found = clone_revision(clone)
     if found is not None and found != revision:
         raise RevisionError(f"{clone} is at {found}; {SOURCE_FILE.name} pins {revision}")
-    counts: Counter[str] = Counter(skipped_non_headword=0, unindexed=0)
+    unihan_path = unihan if unihan is not None else (default_unihan() if use_unihan else None)
+    morohashi = read_morohashi(unihan_path) if use_unihan else {}
+    counts: Counter[str] = Counter(skipped_non_headword=0, unindexed=0, resolved_morohashi=0)
     units: list[Unit] = []
-    for crop in crops_of(clone, counts):
+    for crop in crops_of(clone, counts, morohashi=morohashi):
         if limit is not None and len(units) >= limit:
             break
         units.append(unit_of(crop, raw, revision, _sha256(clone / crop.path)))
     documents = [document_of(raw)]
+    manifest_data = _load_manifest(manifest, raw, fetch_manifest=fetch_manifest)
+    pages = pages_of(manifest_data) if manifest_data else []
     tables.write(out / "documents.parquet", documents, Document)
+    if pages:
+        tables.write(out / "pages.parquet", pages, Page)
     tables.write(out / "units.parquet", units, Unit)
     counts.update(tables.Dataset(out).merge([], out, command=_command(limit)))
     counts["code_points"] = len({unit.unicode for unit in units if unit.unicode})

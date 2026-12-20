@@ -2,6 +2,9 @@
 // number of descriptions.
 import spellings from '../../../data/vocab/yao-spellings.json';
 export const yaoSpelling = (text: string): string | undefined => Object.hasOwn(spellings, text) ? spellings[text as keyof typeof spellings] : undefined;
+// The editor and the Worker accept these spellings in the same positions.
+export const TIAN_ALIAS = '&GW-u5929-g;';
+export const isTianComponent = (text: string) => text === '天' || text === '天\u{E0100}' || text === TIAN_ALIAS;
 const BINARY = new Set([...'⿰⿱⿴⿵⿶⿷⿸⿹⿺⿻⿼⿽㇯']), TERNARY = new Set([...'⿲⿳']), UNARY = new Set([...'⿾⿿〾']);
 /** How many descriptions `c` takes, 0 for anything that is no operator. */
 export const arity = (c: string) => BINARY.has(c) ? 2 : TERNARY.has(c) ? 3 : UNARY.has(c) ? 1 : 0;

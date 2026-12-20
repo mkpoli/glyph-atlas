@@ -1,0 +1,56 @@
+id: ancientdoc-tianwen
+corpus: ancientdoc-tianwen
+prefix: ad-tw
+name: AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 天文算法类
+genre:
+  - astronomy
+  - mathematics
+works:
+  天文圖說:
+    short_id: tianwentushuo
+    title: 天文圖說（AncientDoc 哈佛藏刻本）
+    work: 天文圖說
+  靈臺儀象志:
+    short_id: lingtaiyixiangzhi
+    title: 靈臺儀象志（AncientDoc 哈佛藏刻本）
+    work: 靈臺儀象志
+  乾坤正切序:
+    short_id: qiankunzhengqiexu
+    title: 乾坤正切序（AncientDoc 哈佛藏刻本）
+    work: 乾坤正切序
+  天文揭要:
+    short_id: tianwenjieyao
+    title: 天文揭要（AncientDoc 哈佛藏刻本）
+    work: 天文揭要
+  選擇天鏡:
+    short_id: xuanzetianjing
+    title: 選擇天鏡（AncientDoc 哈佛藏刻本）
+    work: 選擇天鏡
+  天文問答:
+    short_id: tianwenwenda
+    title: 天文問答（AncientDoc 哈佛藏刻本）
+    work: 天文問答
+  御製律吕正義:
+    short_id: yuzhilvlvzhengyi
+    title: 御製律呂正義（AncientDoc 哈佛藏刻本）
+    work: 御製律呂正義
+  高弧日景表細草:
+    short_id: gaohurijingbiaoxicao
+    title: 高弧日景表細草（AncientDoc 哈佛藏刻本）
+    work: 高弧日景表細草
+notes:
+  - "Category 天文算法类 (143 pages across 8 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

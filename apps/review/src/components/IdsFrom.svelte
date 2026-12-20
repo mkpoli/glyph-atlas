@@ -17,7 +17,7 @@
   import { untrack } from 'svelte'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import ScriptText from './ScriptText.svelte'
-  import { isDescription, isNode, isPart, leaves, write } from '../lib/ids.js'
+  import { isDescription, isNode, isPart, isTianComponent, leaves, write } from '../lib/ids.js'
   import { DEPTH, ROOTS, decomposable, lookupChar, namedParts, regionNames, roots, searchParts, tokens, treeKey, unencoded, variants } from '../lib/decompose.js'
   import { suggest } from '../lib/layers.js'
   import { base, t } from '../lib/i18n.svelte.js'
@@ -37,7 +37,7 @@
   // from those typed so opening one leaves the typed trees as they are.
   const all = $derived([...extra.map(char => ({ kind: 'char', char, key: `x${char}` })), ...typed.map((root, i) => ({ ...root, key: `t${i}` }))])
   const swapsOf = part => (swaps[lookupChar(part) || part] ?? [])
-    .filter(item => decomposable(item.char) || isPart(item.char) || isDescription(item.char) || item.char === '？').slice(0, SWAPS_SHOWN)
+    .filter(item => decomposable(item.char) || isPart(item.char) || isTianComponent(item.char) || isDescription(item.char) || item.char === '？').slice(0, SWAPS_SHOWN)
 
   // The tree as rows in reading order, each with its level, whether it opens and is open, what taking
   // it puts in the slot and the swaps beside it. Typed characters start open, as do descriptions and
@@ -222,7 +222,7 @@
 {#snippet written(sequence)}
   {#each tokens(normaliseParts(sequence)) as token, i (i)}
     {@const n = unencoded(token)}
-    {#if isPart(token)}<ScriptText text={token} script="han" titled={false} />{:else if n !== null}<abbr class="from-unencoded" title={t('form.ids.from.unencoded', { n })}>{token}</abbr>{:else}{token}{/if}
+    {#if isPart(token) || isTianComponent(token)}<ScriptText text={token} script="han" titled={false} />{:else if n !== null}<abbr class="from-unencoded" title={t('form.ids.from.unencoded', { n })}>{token}</abbr>{:else}{token}{/if}
   {/each}
 {/snippet}
 
@@ -250,14 +250,14 @@
             <span class="from-note" class:fault={row.status === 'failed'} aria-hidden="true">{statusText(row)}</span>
             {#if row.status === 'failed'}<span class="from-retry" aria-hidden="true">{t('form.ids.from.retry')}</span>{/if}
           {:else}
-            <span class="from-take" lang="ja" aria-hidden="true">{#if row.kind === 'char'}{#if isPart(row.part)}<ScriptText text={row.part} script="han" titled={false} />{:else}{row.part}{/if}{:else}{@render written(row.text)}{/if}</span>
+            <span class="from-take" lang="ja" aria-hidden="true">{#if row.kind === 'char'}{#if isPart(row.part) || isTianComponent(row.part)}<ScriptText text={row.part} script="han" titled={false} />{:else}{row.part}{/if}{:else}{@render written(row.text)}{/if}</span>
             {#if row.regions}<span class="from-regions" aria-hidden="true" title={regionsTitle(row.regions)}>{row.regions}</span>{/if}
             {#if row.note && (row.note !== 'atomic' || row.level === 1)}<span class="from-note" aria-hidden="true">{t(`form.ids.from.${row.note}`)}</span>{/if}
             {#if row.swaps.length}
               <span class="from-swaps" aria-hidden="true" title={t('form.ids.swaps', { part: row.part })}>
                 <span class="from-approx">≈</span>
                 {#each row.swaps as item, k (item.char)}
-                  <span class="from-swap" class:active={current === k} data-swap={k} lang="ja" title={`${row.part} → ${item.char} · ${item.count}`}>{#if isPart(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</span>
+                  <span class="from-swap" class:active={current === k} data-swap={k} lang="ja" title={`${row.part} → ${item.char} · ${item.count}`}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</span>
                 {/each}
               </span>
             {/if}
@@ -278,7 +278,7 @@
           <div class="from-found">
             {#each found.items as item (item.code_point)}
               <button type="button" class="from-hit" {disabled} lang="ja" title={t('form.ids.from.expand', { part: item.char })}
-                onclick={() => browse(item.char)}>{item.char}</button>
+                onclick={() => browse(item.char)}><ScriptText text={item.char} titled={false} /></button>
             {/each}
           </div>
           {#if found.more}<p class="from-note">{t('form.ids.from.more')}</p>{/if}

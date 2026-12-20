@@ -418,3 +418,80 @@ def test_a_host_that_keeps_failing_is_left_alone(tmp_path: Path, http_server: Se
     pages = {page.id: page for page in tables.read(tmp_path / "work" / "pages.parquet", Page)}
     assert "left alone" in pages[f"hk:{6:032X}:1"].meta["manifest_error"]
     assert "HTTP 500" in pages[f"hk:{0:032X}:1"].meta["manifest_error"]
+
+
+def test_progress_callback_and_progress_file(clone: Path, tmp_path: Path) -> None:
+    events: list[dict] = []
+    progress_path = tmp_path / "work" / ".import-progress.json"
+    honkoku_data.import_all(
+        tmp_path / "work",
+        clone=clone,
+        cache=tmp_path / "cache",
+        progress=events.append,
+        progress_file=progress_path,
+    )
+    phases = [event["phase"] for event in events]
+    assert phases[0] == "scan"
+    assert "fetch" in phases
+    assert "records" in phases
+    assert "write" in phases
+    assert phases[-1] == "done"
+    assert all(honkoku_data.format_progress(event) for event in events)
+    saved = json.loads(progress_path.read_text(encoding="utf-8"))
+    assert saved["phase"] == "done"
+    assert saved["counts"]["documents"] == 4
+
+
+def test_failure_cache_skips_recent_failures_unless_retried(
+    clone: Path, tmp_path: Path, http_server: Server
+) -> None:
+    cache = tmp_path / "cache"
+    honkoku_data.import_all(tmp_path / "first", clone=clone, cache=cache)
+    first_missing_hits = sum(1 for req in http_server.requests if "missing.json" in req)
+    assert first_missing_hits >= 1
+    assert honkoku_data.failure_cache_path(cache).is_file()
+
+    # Second run reuses failure cache: zero additional requests for missing.json.
+    honkoku_data.import_all(tmp_path / "second", clone=clone, cache=cache)
+    second_missing_hits = sum(1 for req in http_server.requests if "missing.json" in req)
+    assert second_missing_hits == first_missing_hits
+
+    # Explicitly retrying failed manifests hits the server again.
+    honkoku_data.import_all(tmp_path / "third", clone=clone, cache=cache, retry_failed=True)
+    third_missing_hits = sum(1 for req in http_server.requests if "missing.json" in req)
+    assert third_missing_hits > second_missing_hits
+
+
+def test_reuse_skips_network_fetch_for_matching_uncached_manifests(
+    clone: Path, tmp_path: Path, http_server: Server
+) -> None:
+    prior = tmp_path / "prior"
+    honkoku_data.import_all(prior, clone=clone, cache=tmp_path / "cache1")
+    before_requests = len(http_server.requests)
+
+    # Fresh empty manifest cache, but reusing `prior`: p2 and p3 entries should not hit HTTP.
+    out = tmp_path / "reused"
+    counts = honkoku_data.import_all(out, clone=clone, cache=tmp_path / "cache2", reuse=[prior])
+    # ENTRY and ENTRY_P3 have all pages covered; ENTRY_EXTRA has 3rd page with no image so it fetches p2.
+    assert counts["manifests_reused"] == 2
+    new_requests = http_server.requests[before_requests:]
+    assert not any("p3.json" in req for req in new_requests)
+    pages = {page.id: page for page in tables.read(out / "pages.parquet", Page)}
+    assert pages[f"hk:{ENTRY_P3}:1"].image.endswith("/iiif/3/1")
+    assert pages[f"hk:{ENTRY_P3}:1"].width == 6048
+
+
+def test_corrupt_cached_manifest_is_refetched(
+    clone: Path, tmp_path: Path, http_server: Server
+) -> None:
+    cache = tmp_path / "cache"
+    p3_url = http_server.url("manifests/p3.json")
+    bad_path = honkoku_data.manifest_path(p3_url, cache)
+    bad_path.parent.mkdir(parents=True, exist_ok=True)
+    bad_path.write_text("{not valid json", encoding="utf-8")
+
+    out = tmp_path / "work"
+    counts = honkoku_data.import_all(out, clone=clone, cache=cache)
+    assert counts["documents"] == 4
+    pages = {page.id: page for page in tables.read(out / "pages.parquet", Page)}
+    assert pages[f"hk:{ENTRY_P3}:1"].image.endswith("/iiif/3/1")

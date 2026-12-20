@@ -1,7 +1,7 @@
 import { character as layerCharacter, occurrences, candidates as layerCandidates, bookGallery } from './layers.js'
 import { bookPerParam } from './bookGallery.js'
 import { writtenLabel } from './identity.js'
-import { STYLE_GROUPS, styleParam } from './style.js'
+import { FINE_STYLES, STYLE_GROUPS, styleParam } from './style.js'
 
 // The gallery of a character (字体) or of a grapheme (字種): the occurrences this collection holds and the
 // located glyphs the corpus index knows about. The page server renders it and the collection view loads
@@ -12,10 +12,12 @@ export const corpusScope = expand => expand === 'grapheme' ? 'grapheme' : expand
 
 const bare = { char: '', characters: [], derived: [], jibo: [], expansions: [], candidates: null }
 
-/** The crops of each style group in the two lists together, or null when either list gave none. */
+/** The crops of each style in the two lists together, or null when either list gave none. */
 export function styleCounts(...lists) {
   if (lists.some(counts => !counts)) return null
-  return Object.fromEntries(STYLE_GROUPS.map(group => [group, lists.reduce((sum, counts) => sum + (counts[group] ?? 0), 0)]))
+  const fine = lists.some(counts => FINE_STYLES.some(s => s in counts && !(s === 'cursive' || s === 'unassessed')))
+  const keys = fine ? FINE_STYLES : STYLE_GROUPS
+  return Object.fromEntries(keys.map(key => [key, lists.reduce((sum, counts) => sum + (counts[key] ?? 0), 0)]))
 }
 
 /** An address's order (`year`, oldest first, `book`, grouped by book, or `structure`, grouped by 構形 and form on a grapheme page) and year range (`1601-1700`, or `undated`), or '' for none. */
@@ -66,6 +68,8 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
     const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
     return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
+      localStylesReviewed: found.styles_reviewed?.local ?? null, corpusStylesReviewed: found.styles_reviewed?.corpus ?? null,
+      localStylesFlagged: found.styles_flagged?.local ?? null, corpusStylesFlagged: found.styles_flagged?.corpus ?? null,
       local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, withheldShown, corpus, corpusTotal: found.listed.corpus,
       corpusAfter: null, corpusFault: null, analysis: card.visual_analysis ?? null, familyTotal: null, unassignedCount: null, books, booksAfter: found.next }
   }
@@ -86,6 +90,10 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
     styled: Boolean(found.style_groups),
     localStyles: found.styles ?? null,
     corpusStyles: leads.fault ? {} : leads.styles ?? null,
+    localStylesReviewed: found.styles_reviewed ?? null,
+    corpusStylesReviewed: leads.fault ? {} : leads.styles_reviewed ?? null,
+    localStylesFlagged: found.styles_flagged ?? null,
+    corpusStylesFlagged: leads.fault ? {} : leads.styles_flagged ?? null,
     local: found.items.map(item => ({ ...item, origin: 'collection' })),
     localAfter: found.next ?? null,
     total: found.counts.total,

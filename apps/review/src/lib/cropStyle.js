@@ -56,12 +56,16 @@ function batchId(key) {
 /** The style fields of a crop as a style save answers them, to lay over the record a view holds. */
 export const styleOf = ({ revision, style, style_basis, style_inherited }) => ({ revision, style, style_basis, style_inherited })
 
+/** Fetch one page of the active-learning style review queue (`GET /atlas/style-queue`). */
+export async function styleQueue({ limit = STYLE_BATCH, cursor = null } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) })
+  if (cursor) params.set('cursor', cursor)
+  return request(`/atlas/style-queue?${params.toString()}`)
+}
+
 /**
  * Give `crops` the style, or with 'unassessed' the one each inherits, a batch at a time. A crop with no
- * revision is styled as it stands. Answers `{ styled, refused, kept }`: each crop saved as `{ before, after }`
- * (`after.was` is the style it had of its own before, null for none), those the site refused as `{ id, reason }`,
- * and those kept on this device while writes are paused. A failure carries the same three for the batches
- * sent before it.
+ * revision is styled as it stands. Answers `{ styled, refused, kept }`.
  */
 export async function styleCrops(crops, style) {
   const styled = [], refused = [], kept = []

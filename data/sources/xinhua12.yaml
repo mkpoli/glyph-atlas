@@ -1,0 +1,11 @@
+id: xinhua12
+name: 《新華字典》第12版 繁簡與異體字對照表
+publisher: 中國社會科學院語言研究所（商務印書館）
+kind: reference-table
+url: https://github.com/mkpoli/han-variants
+licence: PD
+licence_evidence: https://github.com/mkpoli/han-variants
+attribution: 中國社會科學院語言研究所《新華字典》第12版（商務印書館）
+notes:
+  - Directed simplified/traditional-and-variant correspondences imported via han-variants v0.5.0 as relation=simplified (kept apart from auto-widening).
+  - Variant character relations are linguistic facts carrying no copyrightable expression.

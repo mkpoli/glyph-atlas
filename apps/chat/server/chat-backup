@@ -1,0 +1,107 @@
+#!/bin/bash
+# Nightly backup of the community chat to the R2 bucket glyph-atlas-chat-backup (credentials in
+# /etc/chat-backup.env), encrypted to /etc/chat-backup.recipient, whose private key is not on this server.
+#
+# Two kinds of archive are written:
+# - daily/<name>: the homeserver's database (snapshotted while it is stopped for a few seconds), the
+#   bridges' databases (SQLite online backup) and every service's configuration. The bucket deletes
+#   daily/ after 30 days; on the 1st of a month the same archive also goes to monthly/, kept a year.
+# - media/<name>: the uploaded files that arrived since the run before, each file archived once and kept.
+#   /var/lib/chat-backup/media-archived-until records how far the media archives reach.
+#
+# Nothing the size of the media is written to this disk: the snapshot is hard links and an archive passes
+# through one part at a time. After the media archive, chat-media-prune removes old archived uploads.
+# `chat-backup --local FILE` writes one encrypted archive of everything, media included, to FILE.
+# Installed as /usr/local/sbin/chat-backup.
+set -euo pipefail
+services="continuwuity mautrix-discord mautrix-telegram heisenbridge qq-bridge wecom-bridge ids-bot fish-bot parenbot"
+homeserver=/var/lib/continuwuity/db
+state=/var/lib/chat-backup
+# The work directory shares a filesystem with the homeserver's data so the snapshot can be hard links.
+# A run that was killed leaves its directory behind, and its links keep deleted media on the disk.
+find /var/tmp -maxdepth 1 -name 'chat-backup.*' -mmin +360 -exec rm -rf {} +
+work=$(mktemp -d /var/tmp/chat-backup.XXXXXX); trap 'rm -rf "$work"; systemctl start $services || true' EXIT
+sqlite_copy() { python3 -c 'import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d)' "$1" "$2"; }
+mkdir -p "$work/data" "$state"
+for bridge in mautrix-discord mautrix-telegram; do
+  mkdir -p "$work/data/$bridge"
+  for db in /var/lib/$bridge/*.db; do sqlite_copy "$db" "$work/data/$bridge/$(basename "$db")"; done
+  cp /var/lib/$bridge/*.yaml "$work/data/$bridge/"
+done
+mkdir -p "$work/data/heisenbridge"; cp /var/lib/heisenbridge/*.yaml "$work/data/heisenbridge/"
+mkdir -p "$work/data/qq-bridge"
+sqlite_copy /var/lib/qq-bridge/state.sqlite3 "$work/data/qq-bridge/state.sqlite3"
+cp /var/lib/qq-bridge/config.toml /var/lib/qq-bridge/registration.yaml "$work/data/qq-bridge/"
+mkdir -p "$work/data/wecom-bridge"
+if [ -f /var/lib/wecom-bridge/state.sqlite3 ]; then sqlite_copy /var/lib/wecom-bridge/state.sqlite3 "$work/data/wecom-bridge/state.sqlite3"; fi
+cp /var/lib/wecom-bridge/config.toml /var/lib/wecom-bridge/registration.yaml "$work/data/wecom-bridge/"
+systemctl stop continuwuity
+# Media files and RocksDB table files never change once written, so links hold their state; the
+# logs, manifest and options are rewritten by the running server and are copied.
+cp -al "$homeserver" "$work/data/continuwuity-db"
+find "$work/data/continuwuity-db" -maxdepth 1 -type f ! -name '*.sst' -print0 |
+  while IFS= read -r -d '' file; do cp -a --remove-destination "$homeserver/${file##*/}" "$file"; done
+# Every upload in the snapshot was written before this second.
+snapshot_time=$(date +%s)
+# A service that fails to start is reported by its own unit; the backup goes on.
+systemctl start $services || true
+stamp=$(date -u +%Y%m%dT%H%MZ)
+recipient=$(cat /etc/chat-backup.recipient)
+config_paths="opt/qq-bridge/src opt/wecom-bridge/src etc/continuwuity etc/cloudflared etc/caddy etc/systemd/system etc/chat-backup.recipient"
+
+if [ "${1:-}" = --local ]; then
+  # shellcheck disable=SC2086
+  tar -C "$work" -cf - data -C / $config_paths | nice zstd -q -6 -T0 | age -r "$recipient" > "$2"
+  echo "backed up everything to $2 ($(du -h "$2" | cut -f1))"
+  exit 0
+fi
+
+set -a; . /etc/chat-backup.env; set +a
+remote="r2:glyph-atlas-chat-backup"
+export work remote
+# upload_parts NAME TARGET...: stdin goes to TARGET/NAME/part-NNN in every target, then a `complete` file.
+# Each part overwrites the one before it once that is uploaded, so a run needs PART of free space.
+# Only a folder that holds `complete` is whole.
+upload_parts() {
+  local name=$1; shift
+  local targets="$*" target
+  export name targets
+  local upload='cat > "$work/part"; for target in $targets; do rclone copyto "$work/part" "$remote/$target/$name/$FILE" --s3-no-check-bucket || exit 1; done'
+  split -b "${PART:-1G}" -d -a 3 --filter="$upload" - part- || return 1
+  rclone size "$remote/$1/$name" --s3-no-check-bucket > "$work/complete" || return 1
+  for target in $targets; do
+    rclone copyto "$work/complete" "$remote/$target/$name/complete" --s3-no-check-bucket || return 1
+  done
+}
+# discard NAME TARGET...: a failed archive must not stay in the bucket looking like a backup.
+discard() {
+  local name=$1 target; shift
+  for target in "$@"; do rclone purge "$remote/$target/$name" --s3-no-check-bucket 2>/dev/null || true; done
+  exit 1
+}
+
+name="chat-$stamp.tar.zst.age"
+targets="daily"; if [ "$(date -u +%d)" = 01 ]; then targets="daily monthly"; fi
+# shellcheck disable=SC2086
+tar -C "$work" --exclude=data/continuwuity-db/media -cf - data -C / $config_paths \
+  | nice zstd -q -6 -T0 | age -r "$recipient" | upload_parts "$name" $targets || discard "$name" $targets
+echo "backed up $name ($(sed -n 's/^Total size: //p' "$work/complete"))"
+
+# Uploads newer than the last media archive. A file written in the second of an earlier snapshot is
+# archived twice, never missed.
+since=$(cat "$state/media-archived-until" 2>/dev/null || echo 0)
+media="$work/data/continuwuity-db/media"
+(cd "$media" && find . -type f -newermt "@$since") > "$work/files.txt"
+if [ -s "$work/files.txt" ]; then
+  media_name="media-$stamp.tar.age"
+  # Uploads are already compressed formats, so the archive is not compressed again.
+  tar -C "$media" -cf - --verbatim-files-from -T "$work/files.txt" | age -r "$recipient" | upload_parts "$media_name" media || discard "$media_name" media
+  # The list of file names says which archive holds an upload that has to be brought back.
+  rclone copyto "$work/files.txt" "$remote/media/$media_name/files.txt" --s3-no-check-bucket
+  echo "archived $(wc -l < "$work/files.txt") upload(s) as $media_name ($(sed -n 's/^Total size: //p' "$work/complete"))"
+fi
+echo "$snapshot_time" > "$state/media-archived-until.new"
+mv "$state/media-archived-until.new" "$state/media-archived-until"
+
+# Removing old uploads is housekeeping: its failure is logged and does not fail the backup.
+if [ -x /usr/local/sbin/chat-media-prune ]; then /usr/local/sbin/chat-media-prune || echo "chat-media-prune failed" >&2; fi
