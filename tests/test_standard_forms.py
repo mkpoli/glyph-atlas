@@ -693,6 +693,18 @@ def test_two_shuowen_headwords_do_not_join_on_weak_hydzd_evidence_alone():
     assert decided(corroborated, {}, words=sw)[0] != {}
 
 
+def test_two_guangyun_headwords_with_disjoint_readings_do_not_join_on_weak_hydzd_evidence_alone():
+    weak = [edge("晬", "睟", "variant", "cjkvi-variants", "睟→晬 hydzd/variant")]
+    gy = headwords(("guangyun", "gy1", "晬", "a"), ("guangyun", "gy2", "睟", "b"))
+    assert decided(weak, {}, words=gy)[0] == {}
+    # Shared Guangyun reading, a `one` ruling, or a non-weak second source still joins.
+    shared = headwords(("guangyun", "gy1", "晬", "a"), ("guangyun", "gy2", "睟", "a"))
+    assert decided(weak, {}, words=shared)[0] != {}
+    assert decided(weak, {}, words=gy, hand=ruled(("晬", "睟", "one")))[0] != {}
+    corroborated = [*weak, edge("晬", "睟", "variant", "moedict-variants", "B01559")]
+    assert decided(corroborated, {}, words=gy)[0] != {}
+
+
 # --- the tables as they are ---------------------------------------------------------------------------
 
 
@@ -750,10 +762,10 @@ def test_the_collation_of_a_headword_is_read():
 def test_the_forms_joined_and_the_forms_apart_are_pinned():
     apart = table("grapheme-apart.tsv")
     joined = {row["b"] for row in table("grapheme-families.tsv") if row["source"] == "tongyong-guifan"}
-    assert (len(joined), len(apart)) == (2696, 190)
+    assert (len(joined), len(apart)) == (2696, 189)
     assert Counter(reason.partition(":")[0].partition(" of ")[0] for row in apart for reason in row["reasons"].split(" | ")) == {
         "a headword": 113, "OpenCC gives it for itself too": 96, "the table gives it for itself too": 71, "several characters": 29,
-        "a loan or a substitute": 23, "the table lists the full form too": 14, "a further character": 33, "its full form is": 6, "a 重文": 5}
+        "a loan or a substitute": 23, "the table lists the full form too": 14, "a further character": 33, "its full form is": 5, "a 重文": 5}
 
 
 def test_every_form_the_rule_names_stays_apart():

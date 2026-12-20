@@ -1,7 +1,7 @@
 # The 简体字 of the 通用规范汉字表 and the 新字体 of the 常用漢字表 that are not in the grapheme of their full
 # form, with the rules of src/glyph_atlas/shape_families.py that keep them apart; the sources of the edges as
 # in grapheme-families.tsv.
-# standard forms: 630, joined: 440, apart: 190
+# standard forms: 630, joined: 441, apart: 189
 form	full	reasons	sources
 厂	廠	OpenCC gives it for itself too | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 卜	蔔	the table gives it for itself too | OpenCC gives it for itself too | a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12
@@ -184,7 +184,6 @@ form	full	reasons	sources
 眦	眥	a headword of the guangyun with another reading	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 啮	嚙	a further character: 齧	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 裥	襇	a further character: 襉	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12
-榉	櫸	its full form is of the grapheme of 椐, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 箓	籙	a headword of the guangyun with another reading | a 重文 of another character: 簏	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 缧	縲	its full form is of the grapheme of 累, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
 镉	鎘	its full form is of the grapheme of 鬲, another character of the table	chd cjkvi-variants opencc tongyong-guifan unihan xinhua12 yitizi
