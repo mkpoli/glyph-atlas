@@ -10656,6 +10656,111 @@ def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, 
     assert patches[-1][1] == {"edition": "写本（20巻4冊）"}
 
 
+def test_update_roadmap_submission_preserves_additional_volumes_and_validates(tmp_path, monkeypatch):
+    patches: list[tuple[str, dict]] = []
+
+    def fake_patch(endpoint, path, token, payload):
+        patches.append((path, payload))
+        return 200, {"item": {"id": "sub-math-1", **payload}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_patch", fake_patch)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "upd2.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+
+    vol2 = "https://commons.wikimedia.org/wiki/File:CADAL09000293_算經十書·（二）.djvu"
+    vol3 = "https://commons.wikimedia.org/wiki/File:CADAL09000294_算經十書·（三）.djvu"
+    vol4 = "https://commons.wikimedia.org/wiki/File:CADAL09000295_算經十書·（四）.djvu"
+    monkeypatch.setattr(
+        lookup,
+        "_cached_site_json",
+        lambda u, timeout=10.0: {
+            "items": [{
+                "id": "sub-math-1",
+                "title": "算經十書",
+                "edition": "戴震校，商務印書館（上海），民國十九年（1930）",
+                "holder": "武汉大学",
+                "source_url": "https://commons.wikimedia.org/wiki/File:CADAL09000292_算經十書·（一）.djvu",
+                "note": f"千千结 2026-12-20 要求挂进数学类\nAdditional volumes (4 total): {vol2}, {vol3}, {vol4}",
+            }],
+        },
+    )
+
+    # Updating note preserves existing Additional volumes line and normalizes holder.
+    res = lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "holder": "武汉大学",
+        "note": "全四冊，CADAL 編號 09000292–09000295",
+    })
+    assert res["ok"] is True
+    assert patches[-1][1]["holder"] == "武漢大學圖書館"
+    assert patches[-1][1]["note"] == (
+        f"全四冊，CADAL 編號 09000292–09000295\nAdditional volumes (4 total): {vol2}, {vol3}, {vol4}"
+    )
+
+    # Explicit extra_urls replaces volume links while keeping the cleaned base note when note is omitted.
+    res2 = lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "note": "全三冊",
+        "extra_urls": [vol2, vol3],
+    })
+    assert res2["ok"] is True
+    assert patches[-1][1]["note"] == f"全三冊\nAdditional volumes (3 total): {vol2}, {vol3}"
+
+    # Rejects chat attribution in note and CADAL/catalog IDs or raw URLs in edition.
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "note": "千千结 2026-12-20 要求挂进数学类；全四冊",
+    })
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "edition": "四庫全書本（浙江大學，編號 06057488）",
+    })
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "edition": "四庫全書本 https://example.org/foo",
+    })
+
+
+def test_submit_roadmap_iiif_normalizes_holder_and_rejects_chat_note(tmp_path, monkeypatch):
+    writes: list[dict] = []
+
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "五經算術", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "sub_val.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+
+    assert "error" in lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:CADAL06057488.djvu",
+        "title": "五經算術",
+        "edition": "《四庫全書》本",
+        "holder": "浙江大学",
+        "note": "千千结 2026-12-20 要求挂进数学类。",
+    })
+    assert "error" in lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:CADAL06057488.djvu",
+        "title": "五經算術",
+        "edition": "四庫全書本（编号 06057488）",
+        "holder": "浙江大学",
+    })
+    ok = lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:CADAL06057488.djvu",
+        "title": "五經算術",
+        "edition": "《四庫全書》本（子部天文算法類，三卷）",
+        "holder": "浙江大学",
+        "note": "CADAL 編號 06057488",
+    })
+    assert ok["ok"] is True
+    assert writes[-1]["holder"] == "浙江大學圖書館"
+    assert writes[-1]["note"] == "CADAL 編號 06057488"
+
+
 def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
     class FakeResp:
         def __init__(self, obj):

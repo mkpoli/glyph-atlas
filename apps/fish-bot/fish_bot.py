@@ -7685,6 +7685,168 @@ def _build_roadmap_stage_aliases() -> dict[str, str]:
 
 _ROADMAP_STAGE_ALIASES = _build_roadmap_stage_aliases()
 
+_ROADMAP_HOLDER_URL_RE = re.compile(
+    r"^(?:https?://|mxc://|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/|$))",
+    re.IGNORECASE,
+)
+_ROADMAP_HOLDER_ALIASES: dict[str, str] = {
+    "中国国家图书馆": "中國國家圖書館",
+    "中国国家图书馆（北京）": "中國國家圖書館",
+    "中国国家图书馆(北京)": "中國國家圖書館",
+    "国家图书馆（台北）": "國家圖書館（臺北）",
+    "国家图书馆(台北)": "國家圖書館（臺北）",
+    "台北国家图书馆": "國家圖書館（臺北）",
+    "台湾国家图书馆": "國家圖書館（臺北）",
+    "臺灣國家圖書館": "國家圖書館（臺北）",
+    "武汉大学": "武漢大學圖書館",
+    "武汉大学图书馆": "武漢大學圖書館",
+    "武漢大學": "武漢大學圖書館",
+    "浙江大学": "浙江大學圖書館",
+    "浙江大学图书馆": "浙江大學圖書館",
+    "浙江大學": "浙江大學圖書館",
+    "浙江图书馆": "浙江圖書館",
+    "上海图书馆": "上海圖書館",
+    "南京图书馆": "南京圖書館",
+    "天津图书馆": "天津圖書館",
+    "北京大学": "北京大學圖書館",
+    "北京大学图书馆": "北京大學圖書館",
+    "北京大學": "北京大學圖書館",
+    "清华大学": "清華大學圖書館",
+    "清华大学图书馆": "清華大學圖書館",
+    "清華大學": "清華大學圖書館",
+    "复旦大学": "復旦大學圖書館",
+    "复旦大学图书馆": "復旦大學圖書館",
+    "復旦大學": "復旦大學圖書館",
+    "中山大学": "中山大學圖書館",
+    "中山大学图书馆": "中山大學圖書館",
+    "中山大學": "中山大學圖書館",
+    "国家哲学社会科学文献中心": "國家哲學社會科學文獻中心",
+    "天一阁": "天一閣博物院",
+    "天一阁博物院": "天一閣博物院",
+    "故宫博物院": "故宮博物院",
+    "台北故宫博物院": "國立故宮博物院",
+    "国立故宫博物院": "國立故宮博物院",
+    "哈佛燕京图书馆": "哈佛大學哈佛燕京圖書館",
+    "哈佛大学哈佛燕京图书馆": "哈佛大學哈佛燕京圖書館",
+    "国立公文书馆（内阁文库）": "国立公文書館（内閣文庫）",
+    "日本国立公文书馆（内阁文库）": "国立公文書館（内閣文庫）",
+    "国立国会图书馆": "国立国会図書館",
+    "国文学研究资料馆": "国文学研究資料館",
+}
+_ROADMAP_EDITION_CATALOG_ID_RE = re.compile(
+    r"(?:(?:CADAL|NLC|ZHSY|GJ)\s*)?(?:編號|编号)\s*[:：]?\s*[A-Za-z0-9_-]{5,}",
+    re.IGNORECASE,
+)
+_ROADMAP_CHAT_NOTE_RE = re.compile(
+    r"(?:要求(?:挂进|掛進|收录|收錄|加入|添加)"
+    r"|(?:提出|提议|提議)(?:收录|收錄|加入)"
+    r"|202\d-\d{2}-\d{2}\s*(?:要求|提出|提议|提議|提供)"
+    r"|(?:於聊天|于聊天).{0,16}(?:提供|分享|提出))",
+)
+_ROADMAP_VOLUME_LINE_RE = re.compile(r"^(?:Additional volumes \(\d+ total\)|\d+ volumes?):\s*.+$")
+
+
+def _normalize_roadmap_holder(holder: str) -> str:
+    cleaned = holder.strip()
+    if not cleaned:
+        return ""
+    if _ROADMAP_HOLDER_URL_RE.match(cleaned):
+        raise ValueError("holder must be an institution name, not a URL or domain")
+    return _ROADMAP_HOLDER_ALIASES.get(cleaned, cleaned)
+
+
+def _validate_roadmap_edition(edition: str) -> str:
+    cleaned = edition.strip()
+    if not cleaned:
+        return ""
+    if re.search(r"#\d+\b", cleaned):
+        raise ValueError("edition must not include GitHub issue numbers like #2187")
+    if re.search(r"(?:https?|mxc)://", cleaned, re.IGNORECASE):
+        raise ValueError("edition must not include raw URLs")
+    if _ROADMAP_EDITION_CATALOG_ID_RE.search(cleaned):
+        raise ValueError("put digital-library catalog/CADAL IDs in note, not in edition")
+    return cleaned
+
+
+def _validate_roadmap_note(note: str) -> str:
+    cleaned = note.strip()
+    if not cleaned:
+        return ""
+    if _ROADMAP_CHAT_NOTE_RE.search(cleaned):
+        raise ValueError(
+            "note must contain only concise bibliographic metadata, not chat context or requester/date attributions "
+            "(credit_name handles attribution)"
+        )
+    return cleaned
+
+
+def _format_roadmap_note_with_extra_urls(
+    note: str,
+    extra_urls: list[str],
+    *,
+    primary_url: str = "",
+    limit: int = 1000,
+) -> tuple[str, list[str]]:
+    extra = [u.strip() for u in extra_urls if isinstance(u, str) and u.strip() and u.strip() != primary_url]
+    combined_note = note.strip()
+    kept_extra: list[str] = []
+    if not extra:
+        return combined_note[:limit], kept_extra
+    prefix = f"Additional volumes ({len(extra) + 1} total): "
+    base_note = combined_note[:400].rstrip() if combined_note else ""
+    budget = limit - (len(base_note) + 1 if base_note else 0)
+    cur_len = len(prefix)
+    for extra_url in extra:
+        sep = 2 if kept_extra else 0
+        if cur_len + sep + len(extra_url) <= budget:
+            kept_extra.append(extra_url)
+            cur_len += sep + len(extra_url)
+        else:
+            break
+    if kept_extra:
+        vol_line = prefix + ", ".join(kept_extra)
+        combined_note = f"{base_note}\n{vol_line}" if base_note else vol_line
+    else:
+        combined_note = base_note
+    return combined_note, kept_extra
+
+
+def _strip_roadmap_volume_lines(note: str) -> str:
+    lines = [line for line in note.splitlines() if not _ROADMAP_VOLUME_LINE_RE.match(line.strip())]
+    return "\n".join(lines).strip()
+
+
+def _preserve_roadmap_volume_lines(new_note: str, existing_note: str, *, limit: int = 1000) -> str:
+    cleaned = new_note.strip()
+    if any(_ROADMAP_VOLUME_LINE_RE.match(line.strip()) for line in cleaned.splitlines()):
+        return cleaned[:limit]
+    vol_lines = [line.strip() for line in existing_note.splitlines() if _ROADMAP_VOLUME_LINE_RE.match(line.strip())]
+    if not vol_lines:
+        return cleaned[:limit]
+    # Re-pack existing volume line URLs at whole-URL boundaries so note edits never drop or truncate volume chips.
+    prefix_m = re.match(r"^((?:Additional volumes \(\d+ total\)|\d+ volumes?):\s*)(.+)$", vol_lines[0])
+    if not prefix_m:
+        return cleaned[:limit]
+    prefix, raw_rest = prefix_m.group(1), prefix_m.group(2)
+    urls = [u.strip() for u in raw_rest.split(",") if u.strip().startswith("https://")]
+    if not urls:
+        return cleaned[:limit]
+    base_note = cleaned[:400].rstrip() if cleaned else ""
+    budget = limit - (len(base_note) + 1 if base_note else 0)
+    kept: list[str] = []
+    cur_len = len(prefix)
+    for vol_url in urls:
+        sep = 2 if kept else 0
+        if cur_len + sep + len(vol_url) <= budget:
+            kept.append(vol_url)
+            cur_len += sep + len(vol_url)
+        else:
+            break
+    if not kept:
+        return base_note
+    vol_line = prefix + ", ".join(kept)
+    return f"{base_note}\n{vol_line}" if base_note else vol_line
+
 
 def _normalize_roadmap_stage(stage: str) -> str:
     cleaned = stage.strip()
@@ -9825,23 +9987,25 @@ class Lookup:
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES),
                            "description": "roadmap category (default: dictionaries; must match the existing work's stage when adding an edition under an existing book)"},
                  "title": {"type": "string", "description": "the work's own name without a series or facsimile-collection name (温故知新書, never 温故知新書 : 尊経閣叢刊) (REQUIRED to match the exact existing curated work title when attaching a new edition under an existing book)"},
-                 "edition": {"type": "string", "description": "free-form edition/witness label (e.g. '写本（20巻4冊）', '明萬曆刊本') with the bibliographic details members should see on the Roadmap page (冊數、尺寸、請求番号/索書號、舊藏/印記、著者); use only wording attested in the source or request; both `edition` and `note` are shown on the Roadmap; REQUIRED when adding an edition under an existing curated work; NEVER include GitHub issue numbers like #2187"},
-                 "holder": {"type": "string", "description": "holding institution name (e.g. 'Staatsbibliothek zu Berlin', '早稲田大学図書館', '国立公文書館（内閣文庫）'); ALWAYS fill when known and NEVER pass a URL or domain name"},
-                 "note": {"type": "string", "description": "optional brief note shown as small text on the Roadmap — keep strictly essential (only key verified bibliographic facts not already in edition/holder, e.g. call number / 請求番号 or provenance / 旧蔵); NEVER include chat context, requester/date attributions, per-volume chapter listings, or raw URLs"}},
+                 "edition": {"type": "string", "description": "concise bibliographic edition/witness label ONLY (e.g. '写本（20巻4冊）', '明萬曆刊本', '商務印書館《叢書集成初編》本，民國24–26年'); use only wording attested in the source or request; use Traditional Chinese for Chinese works; NEVER repeat the work title, holding institution, CADAL/digital-library IDs, raw URLs, or GitHub issue numbers like #2187"},
+                 "holder": {"type": "string", "description": "holding institution name (e.g. '武漢大學圖書館', '浙江大學圖書館', '中國國家圖書館', '国立公文書館（内閣文庫）', 'Staatsbibliothek zu Berlin'); use Traditional Chinese full library names for Chinese institutions; ALWAYS fill when known and NEVER pass a URL or domain name"},
+                 "note": {"type": "string", "description": "optional brief small-text caption for verified bibliographic details NOT already in edition/holder (e.g. call number / 請求番号 / CADAL編號, volume/fascicle breakdown, provenance / 舊藏, author); NEVER include chat context, requester/date attributions, or raw URLs"}},
                 ["url"],
             ))
             tools.append(_tool(
                 "update_roadmap_submission",
-                "Update metadata (title, edition, holder, note, stage, or credit_name) on an EXISTING community "
+                "Update metadata (title, edition, holder, note, stage, credit_name, or extra_urls) on an EXISTING community "
                 "Roadmap submission on glyphatlas.org. Pass either the submission `id` (from site_state kind='roadmap') "
-                "or its `url` (source/manifest URL) plus whichever fields need updating. Use this directly whenever a "
-                "member asks to correct or enrich an existing Roadmap submission's edition description, holder, or note; both `edition` and `note` are shown on the Roadmap.",
+                "or its `url` (source/manifest URL) plus whichever fields need updating. Updating `note` automatically "
+                "preserves any existing multi-volume URL links unless `extra_urls` is explicitly passed. Use this directly "
+                "whenever a member asks to correct or enrich an existing Roadmap submission's edition, holder, or note.",
                 {"id": {"type": "string", "description": "existing Roadmap submission UUID (optional if `url` is given)"},
                  "url": {"type": "string", "description": "existing submission's source or manifest https:// URL (used to look up `id` if omitted)"},
                  "title": {"type": "string", "description": "updated book title (omit to keep unchanged)"},
-                 "edition": {"type": "string", "description": "free-form updated edition/witness label (e.g. '写本（20巻4冊）', '明萬曆刊本') with the bibliographic details members should see on the Roadmap page (冊數、尺寸、請求番号/索書號、舊藏/印記、著者); use only wording attested in the source or request; both `edition` and `note` are shown on the Roadmap; omit to keep unchanged; NEVER include GitHub issue numbers like #2187"},
-                 "holder": {"type": "string", "description": "updated holding institution name (omit to keep unchanged; NEVER pass a URL or domain)"},
-                 "note": {"type": "string", "description": "updated brief note shown as small text on the Roadmap — keep strictly essential (no chat context, requester/date attributions, per-volume chapter listings, or raw URLs; omit to keep unchanged)"},
+                 "edition": {"type": "string", "description": "concise bibliographic edition/witness label ONLY (e.g. '写本（20巻4冊）', '明萬曆刊本'); use Traditional Chinese for Chinese works; NEVER repeat the work title, holding institution, CADAL/digital-library IDs, raw URLs, or GitHub issue numbers like #2187 (omit to keep unchanged)"},
+                 "holder": {"type": "string", "description": "updated holding institution name using Traditional Chinese full library names for Chinese institutions (omit to keep unchanged; NEVER pass a URL or domain)"},
+                 "note": {"type": "string", "description": "updated brief small-text caption for supplementary bibliographic metadata (call number / CADAL編號, volume breakdown, provenance / 舊藏; NEVER chat context, requester/date attributions, or raw URLs; existing multi-volume links are preserved automatically; omit to keep unchanged)"},
+                 "extra_urls": {"type": "array", "items": {"type": "string"}, "description": "optional replacement list of additional volume URLs for a multi-volume submission (omit to keep existing volume links unchanged)"},
                  "stage": {"type": "string", "enum": list(ROADMAP_STAGES), "description": "updated roadmap category (omit to keep unchanged)"},
                  "credit_name": {"type": "string", "description": "updated contributor display name (omit to keep unchanged)"}},
                 [],
@@ -10657,6 +10821,13 @@ class Lookup:
                 note=text("note", limit=1000, required=False),
             )
         if name == "update_roadmap_submission":
+            raw_extra = args.get("extra_urls")
+            extra_urls_opt: list[str] | None = None
+            if "extra_urls" in args:
+                extra_urls_opt = (
+                    [str(u).strip() for u in raw_extra if isinstance(u, str) and str(u).strip().startswith(("https://", "mxc://"))][:30]
+                    if isinstance(raw_extra, list) else []
+                )
             return self._update_roadmap_submission(
                 submission_id=text("id", limit=100, required=False),
                 url=text("url", limit=1000, required=False),
@@ -10664,6 +10835,7 @@ class Lookup:
                 edition=text("edition", limit=300, required=False) if "edition" in args else None,
                 holder=text("holder", limit=200, required=False) if "holder" in args else None,
                 note=text("note", limit=1000, required=False) if "note" in args else None,
+                extra_urls=extra_urls_opt,
                 stage=text("stage", limit=32, required=False) if "stage" in args else None,
                 credit_name=text("credit_name", limit=100, required=False) if "credit_name" in args else None,
             )
@@ -10892,12 +11064,9 @@ class Lookup:
                     "file.mkpo.li is a temporary upload dropbox, not a public Roadmap source URL; "
                     "record the Reference ID in a GitHub issue or comment instead"
                 )
-        cleaned_holder = holder.strip()
-        if cleaned_holder and re.match(r"^(?:https?://|mxc://|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/|$))", cleaned_holder, re.I):
-            raise ValueError("holder must be an institution name, not a URL or domain")
-        cleaned_edition = edition.strip()
-        if cleaned_edition and re.search(r"#\d+\b", cleaned_edition):
-            raise ValueError("edition must not include GitHub issue numbers like #2187")
+        cleaned_holder = _normalize_roadmap_holder(holder)
+        cleaned_edition = _validate_roadmap_edition(edition)
+        cleaned_note = _validate_roadmap_note(note)
         if url.startswith("mxc://") and (not self.here or not self.store.room_has_media(self.here, url, msgtype="m.file")):
             raise ValueError(f"file {url} was not posted in this room")
         stage = _normalize_roadmap_stage(stage)
@@ -10927,7 +11096,7 @@ class Lookup:
         if not title and separator and work_title.strip() and host == "dl.ndl.go.jp":
             # NDL catalogues a facsimile as "work : series"; the Roadmap lists the work under its own name.
             title = work_title.strip()
-            note = f"{note.strip()}\nCatalogue title: {catalogue_title}".strip()
+            cleaned_note = f"{cleaned_note}\nCatalogue title: {catalogue_title}".strip()
         if title:
             payload["title"] = title
         if cleaned_edition:
@@ -10935,27 +11104,9 @@ class Lookup:
         if cleaned_holder:
             payload["holder"] = cleaned_holder
         extra = [u for u in (extra_urls or []) if u != url]
-        combined_note = note.strip()
-        kept_extra: list[str] = []
-        if extra:
-            prefix = f"Additional volumes ({len(extra) + 1} total): "
-            base_note = combined_note[:400].rstrip() if combined_note else ""
-            budget = 1000 - (len(base_note) + 1 if base_note else 0)
-            cur_len = len(prefix)
-            for extra_url in extra:
-                sep = 2 if kept_extra else 0
-                if cur_len + sep + len(extra_url) <= budget:
-                    kept_extra.append(extra_url)
-                    cur_len += sep + len(extra_url)
-                else:
-                    break
-            if kept_extra:
-                vol_line = prefix + ", ".join(kept_extra)
-                combined_note = f"{base_note}\n{vol_line}" if base_note else vol_line
-            else:
-                combined_note = base_note
-        else:
-            combined_note = combined_note[:1000]
+        combined_note, _kept_extra = _format_roadmap_note_with_extra_urls(
+            cleaned_note, extra, primary_url=url, limit=1000
+        )
         if combined_note:
             payload["note"] = combined_note
         s_status, created = _roadmap_post(self.roadmap_endpoint, "/api/roadmap/submissions",
@@ -10986,6 +11137,7 @@ class Lookup:
         edition: str | None = None,
         holder: str | None = None,
         note: str | None = None,
+        extra_urls: list[str] | None = None,
         stage: str | None = None,
         credit_name: str | None = None,
     ) -> dict[str, Any]:
@@ -10998,11 +11150,11 @@ class Lookup:
         base = self.roadmap_endpoint.rstrip("/")
         roadmap_url = f"{base}/roadmap"
 
-        # Resolve submission id / source_url from live submissions list when needed.
+        # Resolve submission id / source_url / existing note from live submissions list when needed.
         matched_item: dict[str, Any] | None = None
-        if not sid or (edition is not None and not target_url):
+        if not sid or (edition is not None and not target_url) or note is not None or extra_urls is not None:
             with contextlib.suppress(ModelError, ValueError, OSError):
-                pdata = self._cached_site_json(f"{base}/api/roadmap/submissions?limit=100", timeout=10.0)
+                pdata = self._cached_site_json(f"{base}/api/roadmap/submissions?limit=250", timeout=10.0)
                 items = pdata.get("items") if isinstance(pdata, dict) else None
                 if isinstance(items, list):
                     norm_target = self._roadmap_source_url(target_url) if target_url else ""
@@ -11039,24 +11191,33 @@ class Lookup:
                 raise ValueError("title cannot be empty")
             payload["title"] = cleaned_title
         if holder is not None:
-            cleaned_holder = holder.strip()
-            if cleaned_holder and re.match(r"^(?:https?://|mxc://|www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/|$))", cleaned_holder, re.I):
-                raise ValueError("holder must be an institution name, not a URL or domain")
-            payload["holder"] = cleaned_holder
+            payload["holder"] = _normalize_roadmap_holder(holder)
         if stage is not None:
             payload["stage"] = _normalize_roadmap_stage(stage)
-        if note is not None:
-            payload["note"] = note.strip()[:1000]
+        existing_note = str(matched_item.get("note") or "") if isinstance(matched_item, dict) else ""
+        if extra_urls is not None:
+            for candidate in extra_urls:
+                host = (urllib.parse.urlsplit(candidate).hostname or "").lower()
+                if host == "file.mkpo.li" or host.endswith(".file.mkpo.li"):
+                    raise ValueError(
+                        "file.mkpo.li is a temporary upload dropbox, not a public Roadmap source URL; "
+                        "record the Reference ID in a GitHub issue or comment instead"
+                    )
+            base_note = _validate_roadmap_note(note) if note is not None else _strip_roadmap_volume_lines(existing_note)
+            combined_note, _kept = _format_roadmap_note_with_extra_urls(
+                base_note, extra_urls, primary_url=target_url, limit=1000
+            )
+            payload["note"] = combined_note
+        elif note is not None:
+            cleaned_note = _validate_roadmap_note(note)
+            payload["note"] = _preserve_roadmap_volume_lines(cleaned_note, existing_note, limit=1000)
         if credit_name is not None:
             cleaned_credit = credit_name.strip()
             payload["credit_name"] = self.store.canonical_name(cleaned_credit) if cleaned_credit else ""
         if edition is not None:
-            cleaned_edition = edition.strip()
-            if cleaned_edition and re.search(r"#\d+\b", cleaned_edition):
-                raise ValueError("edition must not include GitHub issue numbers like #2187")
-            payload["edition"] = cleaned_edition
+            payload["edition"] = _validate_roadmap_edition(edition)
         if not payload:
-            raise ValueError("provide at least one field to update (title, edition, holder, note, stage, or credit_name)")
+            raise ValueError("provide at least one field to update (title, edition, holder, note, extra_urls, stage, or credit_name)")
 
         p_status, updated = _roadmap_patch(
             self.roadmap_endpoint,
@@ -11092,6 +11253,10 @@ class Lookup:
         clean_patch = dict(patch or {})
         if isinstance(clean_patch.get("credit"), str) and clean_patch["credit"].strip():
             clean_patch["credit"] = self.store.canonical_name(clean_patch["credit"].strip())
+        if isinstance(clean_patch.get("holder"), str):
+            clean_patch["holder"] = _normalize_roadmap_holder(clean_patch["holder"])
+        if isinstance(clean_patch.get("edition"), str):
+            clean_patch["edition"] = _validate_roadmap_edition(clean_patch["edition"])
         payload: dict[str, Any] = {
             "target_type": target_type,
             "work_title": work_title,
