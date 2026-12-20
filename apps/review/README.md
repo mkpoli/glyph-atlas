@@ -9,6 +9,10 @@ A character atlas over the local Atlas review journal.
   box count, lead to the page photo with its boxes. The Worker serves the books whose pages it holds;
   the local review service adds the fuller record with covers, shelfmarks, credits and page thumbnails.
 
+**Character order** selects random or ascending Unicode order for subsequent review rounds and is
+remembered on this device. Unicode order includes small rounds, visits unvisited graphemes first,
+and wraps to the lowest code point after the last; the character chooser also uses Unicode order.
+
 The inspector shows the character and a small surrounding region.
 
 ## Run
