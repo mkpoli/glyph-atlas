@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 from glyph_atlas import refs
-from glyph_atlas.shape_families import STANDS_FOR, Ruling, families
+from glyph_atlas.shape_families import STANDS_FOR, Ruling, StandardForm, families
 
 OYAJI = "{figure}: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1"
 
@@ -516,3 +516,35 @@ def test_the_site_unifies_the_twelve_corroborated_variant_pairs():
         ("燕", "鷰"), ("砧", "碪"), ("粗", "觕"), ("耨", "鎒"), ("針", "鍼"), ("馘", "聝"),
     ]:
         assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)
+
+
+def test_broad_simplified_tags_do_not_block_a_pass1_reduction():
+    """cjkvi/simplified, tongyong-guifan ［异体字］, xinhua12, and chd do not block a 戸籍統一文字 reduction."""
+    base = [
+        reduction("峯", "峰", "MJ010509"),
+        edge("峯", "峰", "variant", "moedict-variants", "A01119-002"),
+        edge("峯", "峰", "simplified", "cjkvi-variants", "峯→峰 cjkvi/simplified"),
+        edge("峯", "峰", "simplified", "tongyong-guifan", ""),
+        edge("峯", "峰", "simplified", "xinhua12", ""),
+        edge("峯", "峰", "simplified", "chd", ""),
+        edge("峯", "峰", "simplified", "opencc", "STCharacters | TSCharacters"),
+    ]
+    figs = {"MJ010509": "峯"}
+    std_variant = {"峰": StandardForm("峰", 1921, frozenset(), True, frozenset({"峯"}))}
+    found = families(base, [], {"峯", "峰"}, figs, {"峯", "峰"}, familiarity={"峰": 0, "峯": 1}, standard=std_variant)
+    assert {f.head: "".join(sorted(f.members)) for f in found} == {"峰": "峯峰"}
+    # A printed 繁体字 pair in tongyong-guifan, Unihan kSimplifiedVariant, or OpenCC STANDALONE still blocks Pass 1.
+    std_full = {"峰": StandardForm("峰", 1921, frozenset({"峯"}), False, frozenset())}
+    refused: list[tuple[str, object]] = []
+    families(base, [], {"峯", "峰"}, figs, {"峯", "峰"}, refused=refused, standard=std_full)
+    assert any(reason == "a pair the relations keep apart" for reason, _ in refused)
+    refused.clear()
+    with_unihan = [*base, edge("峯", "峰", "simplified", "unihan", "峯→峰 kSimplifiedVariant")]
+    families(with_unihan, [], {"峯", "峰"}, figs, {"峯", "峰"}, refused=refused)
+    assert any(reason == "a pair the relations keep apart" for reason, _ in refused)
+
+
+def test_the_site_unifies_mine_and_variants():
+    for variant in ("峯", "𡵞", "𡷅"):
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point("峰")
+    assert refs.grapheme(refs.to_code_point("睟")) != refs.grapheme(refs.to_code_point("晬"))
