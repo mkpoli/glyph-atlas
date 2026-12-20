@@ -795,7 +795,7 @@ U+34ED	㓭	CJK UNIFIED IDEOGRAPH-34ED		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+34EE	㓮	CJK UNIFIED IDEOGRAPH-34EE		han	Lo	3.0	CJK Unified Ideographs Extension A			U+34EE	
 U+34EF	㓯	CJK UNIFIED IDEOGRAPH-34EF		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5299	
 U+34F0	㓰	CJK UNIFIED IDEOGRAPH-34F0		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5283	
-U+34F1	㓱	CJK UNIFIED IDEOGRAPH-34F1		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9103	
+U+34F1	㓱	CJK UNIFIED IDEOGRAPH-34F1		han	Lo	3.0	CJK Unified Ideographs Extension A			U+34F1	
 U+34F2	㓲	CJK UNIFIED IDEOGRAPH-34F2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+34F2	
 U+34F3	㓳	CJK UNIFIED IDEOGRAPH-34F3		han	Lo	3.0	CJK Unified Ideographs Extension A			U+34F3	
 U+34F4	㓴	CJK UNIFIED IDEOGRAPH-34F4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+34F4	
@@ -881,7 +881,7 @@ U+3543	㕃	CJK UNIFIED IDEOGRAPH-3543		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3544	㕄	CJK UNIFIED IDEOGRAPH-3544		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3544	
 U+3545	㕅	CJK UNIFIED IDEOGRAPH-3545		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3545	
 U+3546	㕆	CJK UNIFIED IDEOGRAPH-3546		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3546	
-U+3547	㕇	CJK UNIFIED IDEOGRAPH-3547		han	Lo	3.0	CJK Unified Ideographs Extension A			U+782C	
+U+3547	㕇	CJK UNIFIED IDEOGRAPH-3547		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3547	
 U+3548	㕈	CJK UNIFIED IDEOGRAPH-3548		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5EA1	
 U+3549	㕉	CJK UNIFIED IDEOGRAPH-3549		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3549	
 U+354A	㕊	CJK UNIFIED IDEOGRAPH-354A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+354A	
@@ -1023,7 +1023,7 @@ U+35D1	㗑	CJK UNIFIED IDEOGRAPH-35D1		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+35D2	㗒	CJK UNIFIED IDEOGRAPH-35D2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5509	
 U+35D3	㗓	CJK UNIFIED IDEOGRAPH-35D3		han	Lo	3.0	CJK Unified Ideographs Extension A			U+35D3	
 U+35D4	㗔	CJK UNIFIED IDEOGRAPH-35D4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+35D4	
-U+35D5	㗕	CJK UNIFIED IDEOGRAPH-35D5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+96CA	
+U+35D5	㗕	CJK UNIFIED IDEOGRAPH-35D5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+35D5	
 U+35D6	㗖	CJK UNIFIED IDEOGRAPH-35D6		han	Lo	3.0	CJK Unified Ideographs Extension A			U+35D6	
 U+35D7	㗗	CJK UNIFIED IDEOGRAPH-35D7		han	Lo	3.0	CJK Unified Ideographs Extension A			U+35D7	
 U+35D8	㗘	CJK UNIFIED IDEOGRAPH-35D8		han	Lo	3.0	CJK Unified Ideographs Extension A			U+35D8	
@@ -1643,7 +1643,7 @@ U+383D	㠽	CJK UNIFIED IDEOGRAPH-383D		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+383E	㠾	CJK UNIFIED IDEOGRAPH-383E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+383E	
 U+383F	㠿	CJK UNIFIED IDEOGRAPH-383F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+383F	
 U+3840	㡀	CJK UNIFIED IDEOGRAPH-3840		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3840	
-U+3841	㡁	CJK UNIFIED IDEOGRAPH-3841		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8894	
+U+3841	㡁	CJK UNIFIED IDEOGRAPH-3841		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3841	
 U+3842	㡂	CJK UNIFIED IDEOGRAPH-3842		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3842	
 U+3843	㡃	CJK UNIFIED IDEOGRAPH-3843		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3843	
 U+3844	㡄	CJK UNIFIED IDEOGRAPH-3844		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6042	
@@ -2101,7 +2101,7 @@ U+3A07	㨇	CJK UNIFIED IDEOGRAPH-3A07		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3A08	㨈	CJK UNIFIED IDEOGRAPH-3A08		han	Lo	3.0	CJK Unified Ideographs Extension A			U+64E0	
 U+3A09	㨉	CJK UNIFIED IDEOGRAPH-3A09		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3A09	
 U+3A0A	㨊	CJK UNIFIED IDEOGRAPH-3A0A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+64B1	
-U+3A0B	㨋	CJK UNIFIED IDEOGRAPH-3A0B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+64AF	
+U+3A0B	㨋	CJK UNIFIED IDEOGRAPH-3A0B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3A0B	
 U+3A0C	㨌	CJK UNIFIED IDEOGRAPH-3A0C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3A0C	
 U+3A0D	㨍	CJK UNIFIED IDEOGRAPH-3A0D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3A0D	
 U+3A0E	㨎	CJK UNIFIED IDEOGRAPH-3A0E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3A0E	
@@ -2455,7 +2455,7 @@ U+3B69	㭩	CJK UNIFIED IDEOGRAPH-3B69		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3B6A	㭪	CJK UNIFIED IDEOGRAPH-3B6A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B6A	
 U+3B6B	㭫	CJK UNIFIED IDEOGRAPH-3B6B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B6B	
 U+3B6C	㭬	CJK UNIFIED IDEOGRAPH-3B6C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B6C	
-U+3B6D	㭭	CJK UNIFIED IDEOGRAPH-3B6D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6733	
+U+3B6D	㭭	CJK UNIFIED IDEOGRAPH-3B6D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B6D	
 U+3B6E	㭮	CJK UNIFIED IDEOGRAPH-3B6E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B6E	
 U+3B6F	㭯	CJK UNIFIED IDEOGRAPH-3B6F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B6F	
 U+3B70	㭰	CJK UNIFIED IDEOGRAPH-3B70		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3B70	
@@ -2549,7 +2549,7 @@ U+3BC7	㯇	CJK UNIFIED IDEOGRAPH-3BC7		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3BC8	㯈	CJK UNIFIED IDEOGRAPH-3BC8		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6A15	
 U+3BC9	㯉	CJK UNIFIED IDEOGRAPH-3BC9		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3BC9	
 U+3BCA	㯊	CJK UNIFIED IDEOGRAPH-3BCA		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3BCA	
-U+3BCB	㯋	CJK UNIFIED IDEOGRAPH-3BCB		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7A4E	
+U+3BCB	㯋	CJK UNIFIED IDEOGRAPH-3BCB		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3BCB	
 U+3BCC	㯌	CJK UNIFIED IDEOGRAPH-3BCC		han	Lo	3.0	CJK Unified Ideographs Extension A			U+693D	
 U+3BCD	㯍	CJK UNIFIED IDEOGRAPH-3BCD		han	Lo	3.0	CJK Unified Ideographs Extension A			U+69F3	
 U+3BCE	㯎	CJK UNIFIED IDEOGRAPH-3BCE		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3BCE	
@@ -2613,7 +2613,7 @@ U+3C07	㰇	CJK UNIFIED IDEOGRAPH-3C07		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3C08	㰈	CJK UNIFIED IDEOGRAPH-3C08		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3C08	
 U+3C09	㰉	CJK UNIFIED IDEOGRAPH-3C09		han	Lo	3.0	CJK Unified Ideographs Extension A			U+699B	
 U+3C0A	㰊	CJK UNIFIED IDEOGRAPH-3C0A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3C0A	
-U+3C0B	㰋	CJK UNIFIED IDEOGRAPH-3C0B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6AB3	
+U+3C0B	㰋	CJK UNIFIED IDEOGRAPH-3C0B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3C0B	
 U+3C0C	㰌	CJK UNIFIED IDEOGRAPH-3C0C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3C0C	
 U+3C0D	㰍	CJK UNIFIED IDEOGRAPH-3C0D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+69DE	
 U+3C0E	㰎	CJK UNIFIED IDEOGRAPH-3C0E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6A87	
@@ -3017,7 +3017,7 @@ U+3D9B	㶛	CJK UNIFIED IDEOGRAPH-3D9B		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3D9C	㶜	CJK UNIFIED IDEOGRAPH-3D9C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6DF5	
 U+3D9D	㶝	CJK UNIFIED IDEOGRAPH-3D9D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3D9D	
 U+3D9E	㶞	CJK UNIFIED IDEOGRAPH-3D9E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3D9E	
-U+3D9F	㶟	CJK UNIFIED IDEOGRAPH-3D9F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6F2F	
+U+3D9F	㶟	CJK UNIFIED IDEOGRAPH-3D9F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3D9F	
 U+3DA0	㶠	CJK UNIFIED IDEOGRAPH-3DA0		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3DA0	
 U+3DA1	㶡	CJK UNIFIED IDEOGRAPH-3DA1		han	Lo	3.0	CJK Unified Ideographs Extension A			U+706B	
 U+3DA2	㶢	CJK UNIFIED IDEOGRAPH-3DA2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5149	
@@ -3415,7 +3415,7 @@ U+3F29	㼩	CJK UNIFIED IDEOGRAPH-3F29		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+3F2A	㼪	CJK UNIFIED IDEOGRAPH-3F2A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2A	
 U+3F2B	㼫	CJK UNIFIED IDEOGRAPH-3F2B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2B	
 U+3F2C	㼬	CJK UNIFIED IDEOGRAPH-3F2C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2C	
-U+3F2D	㼭	CJK UNIFIED IDEOGRAPH-3F2D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+588A	
+U+3F2D	㼭	CJK UNIFIED IDEOGRAPH-3F2D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2D	
 U+3F2E	㼮	CJK UNIFIED IDEOGRAPH-3F2E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2E	
 U+3F2F	㼯	CJK UNIFIED IDEOGRAPH-3F2F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2F	
 U+3F30	㼰	CJK UNIFIED IDEOGRAPH-3F30		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F30	
@@ -3669,7 +3669,7 @@ U+4027	䀧	CJK UNIFIED IDEOGRAPH-4027		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4028	䀨	CJK UNIFIED IDEOGRAPH-4028		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4028	
 U+4029	䀩	CJK UNIFIED IDEOGRAPH-4029		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4029	
 U+402A	䀪	CJK UNIFIED IDEOGRAPH-402A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+402A	
-U+402B	䀫	CJK UNIFIED IDEOGRAPH-402B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4039	
+U+402B	䀫	CJK UNIFIED IDEOGRAPH-402B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+402B	
 U+402C	䀬	CJK UNIFIED IDEOGRAPH-402C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+402C	
 U+402D	䀭	CJK UNIFIED IDEOGRAPH-402D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+402D	
 U+402E	䀮	CJK UNIFIED IDEOGRAPH-402E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+402E	
@@ -3820,7 +3820,7 @@ U+40BE	䂾	CJK UNIFIED IDEOGRAPH-40BE		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+40BF	䂿	CJK UNIFIED IDEOGRAPH-40BF		han	Lo	3.0	CJK Unified Ideographs Extension A			U+40BF	
 U+40C0	䃀	CJK UNIFIED IDEOGRAPH-40C0		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3F2E	
 U+40C1	䃁	CJK UNIFIED IDEOGRAPH-40C1		han	Lo	3.0	CJK Unified Ideographs Extension A			U+40C1	
-U+40C2	䃂	CJK UNIFIED IDEOGRAPH-40C2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+784D	
+U+40C2	䃂	CJK UNIFIED IDEOGRAPH-40C2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+40C2	
 U+40C3	䃃	CJK UNIFIED IDEOGRAPH-40C3		han	Lo	3.0	CJK Unified Ideographs Extension A			U+40C3	
 U+40C4	䃄	CJK UNIFIED IDEOGRAPH-40C4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+40C4	
 U+40C5	䃅	CJK UNIFIED IDEOGRAPH-40C5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+78FE	
@@ -3928,7 +3928,7 @@ U+412A	䄪	CJK UNIFIED IDEOGRAPH-412A		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+412B	䄫	CJK UNIFIED IDEOGRAPH-412B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+412B	
 U+412C	䄬	CJK UNIFIED IDEOGRAPH-412C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+79FB	
 U+412D	䄭	CJK UNIFIED IDEOGRAPH-412D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5E74	
-U+412E	䄮	CJK UNIFIED IDEOGRAPH-412E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7A03	
+U+412E	䄮	CJK UNIFIED IDEOGRAPH-412E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+412E	
 U+412F	䄯	CJK UNIFIED IDEOGRAPH-412F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+412F	
 U+4130	䄰	CJK UNIFIED IDEOGRAPH-4130		han	Lo	3.0	CJK Unified Ideographs Extension A			U+82BD	
 U+4131	䄱	CJK UNIFIED IDEOGRAPH-4131		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4131	
@@ -4146,7 +4146,7 @@ U+4204	䈄	CJK UNIFIED IDEOGRAPH-4204		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4205	䈅	CJK UNIFIED IDEOGRAPH-4205		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4205	
 U+4206	䈆	CJK UNIFIED IDEOGRAPH-4206		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7C24	
 U+4207	䈇	CJK UNIFIED IDEOGRAPH-4207		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7F69	
-U+4208	䈈	CJK UNIFIED IDEOGRAPH-4208		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7B06	
+U+4208	䈈	CJK UNIFIED IDEOGRAPH-4208		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4208	
 U+4209	䈉	CJK UNIFIED IDEOGRAPH-4209		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4209	
 U+420A	䈊	CJK UNIFIED IDEOGRAPH-420A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+420A	
 U+420B	䈋	CJK UNIFIED IDEOGRAPH-420B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+420B	
@@ -4156,8 +4156,8 @@ U+420E	䈎	CJK UNIFIED IDEOGRAPH-420E		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+420F	䈏	CJK UNIFIED IDEOGRAPH-420F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+420F	
 U+4210	䈐	CJK UNIFIED IDEOGRAPH-4210		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4210	
 U+4211	䈑	CJK UNIFIED IDEOGRAPH-4211		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4211	
-U+4212	䈒	CJK UNIFIED IDEOGRAPH-4212		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7F71	
-U+4213	䈓	CJK UNIFIED IDEOGRAPH-4213		han	Lo	3.0	CJK Unified Ideographs Extension A			U+3BAB	
+U+4212	䈒	CJK UNIFIED IDEOGRAPH-4212		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4212	
+U+4213	䈓	CJK UNIFIED IDEOGRAPH-4213		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4213	
 U+4214	䈔	CJK UNIFIED IDEOGRAPH-4214		han	Lo	3.0	CJK Unified Ideographs Extension A			U+846D	
 U+4215	䈕	CJK UNIFIED IDEOGRAPH-4215		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4215	
 U+4216	䈖	CJK UNIFIED IDEOGRAPH-4216		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4216	
@@ -4604,7 +4604,7 @@ U+43CE	䏎	CJK UNIFIED IDEOGRAPH-43CE		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+43CF	䏏	CJK UNIFIED IDEOGRAPH-43CF		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5401	
 U+43D0	䏐	CJK UNIFIED IDEOGRAPH-43D0		han	Lo	3.0	CJK Unified Ideographs Extension A			U+43D0	
 U+43D1	䏑	CJK UNIFIED IDEOGRAPH-43D1		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7099	
-U+43D2	䏒	CJK UNIFIED IDEOGRAPH-43D2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+80D6	
+U+43D2	䏒	CJK UNIFIED IDEOGRAPH-43D2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+43D2	
 U+43D3	䏓	CJK UNIFIED IDEOGRAPH-43D3		han	Lo	3.0	CJK Unified Ideographs Extension A			U+43D3	U+670A
 U+43D4	䏔	CJK UNIFIED IDEOGRAPH-43D4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+43D4	
 U+43D5	䏕	CJK UNIFIED IDEOGRAPH-43D5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+98EA	
@@ -4658,7 +4658,7 @@ U+4404	䐄	CJK UNIFIED IDEOGRAPH-4404		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4405	䐅	CJK UNIFIED IDEOGRAPH-4405		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4405	
 U+4406	䐆	CJK UNIFIED IDEOGRAPH-4406		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4406	
 U+4407	䐇	CJK UNIFIED IDEOGRAPH-4407		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4407	
-U+4408	䐈	CJK UNIFIED IDEOGRAPH-4408		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6B96	
+U+4408	䐈	CJK UNIFIED IDEOGRAPH-4408		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4408	
 U+4409	䐉	CJK UNIFIED IDEOGRAPH-4409		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4409	
 U+440A	䐊	CJK UNIFIED IDEOGRAPH-440A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+440A	
 U+440B	䐋	CJK UNIFIED IDEOGRAPH-440B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+440B	
@@ -4706,9 +4706,9 @@ U+4434	䐴	CJK UNIFIED IDEOGRAPH-4434		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4435	䐵	CJK UNIFIED IDEOGRAPH-4435		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4435	
 U+4436	䐶	CJK UNIFIED IDEOGRAPH-4436		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4436	
 U+4437	䐷	CJK UNIFIED IDEOGRAPH-4437		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4437	
-U+4438	䐸	CJK UNIFIED IDEOGRAPH-4438		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8195	
+U+4438	䐸	CJK UNIFIED IDEOGRAPH-4438		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4438	
 U+4439	䐹	CJK UNIFIED IDEOGRAPH-4439		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4439	
-U+443A	䐺	CJK UNIFIED IDEOGRAPH-443A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+91B0	
+U+443A	䐺	CJK UNIFIED IDEOGRAPH-443A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+443A	
 U+443B	䐻	CJK UNIFIED IDEOGRAPH-443B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+443B	
 U+443C	䐼	CJK UNIFIED IDEOGRAPH-443C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+443C	
 U+443D	䐽	CJK UNIFIED IDEOGRAPH-443D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+443D	
@@ -4956,7 +4956,7 @@ U+452E	䔮	CJK UNIFIED IDEOGRAPH-452E		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+452F	䔯	CJK UNIFIED IDEOGRAPH-452F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+452F	
 U+4530	䔰	CJK UNIFIED IDEOGRAPH-4530		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4530	
 U+4531	䔱	CJK UNIFIED IDEOGRAPH-4531		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4531	
-U+4532	䔲	CJK UNIFIED IDEOGRAPH-4532		han	Lo	3.0	CJK Unified Ideographs Extension A			U+6A59	
+U+4532	䔲	CJK UNIFIED IDEOGRAPH-4532		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4532	
 U+4533	䔳	CJK UNIFIED IDEOGRAPH-4533		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4533	
 U+4534	䔴	CJK UNIFIED IDEOGRAPH-4534		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4534	
 U+4535	䔵	CJK UNIFIED IDEOGRAPH-4535		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8551	
@@ -4977,7 +4977,7 @@ U+4543	䕃	CJK UNIFIED IDEOGRAPH-4543		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4544	䕄	CJK UNIFIED IDEOGRAPH-4544		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4544	
 U+4545	䕅	CJK UNIFIED IDEOGRAPH-4545		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4545	
 U+4546	䕆	CJK UNIFIED IDEOGRAPH-4546		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4546	
-U+4547	䕇	CJK UNIFIED IDEOGRAPH-4547		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8490	
+U+4547	䕇	CJK UNIFIED IDEOGRAPH-4547		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4547	
 U+4548	䕈	CJK UNIFIED IDEOGRAPH-4548		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4548	
 U+4549	䕉	CJK UNIFIED IDEOGRAPH-4549		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4549	
 U+454A	䕊	CJK UNIFIED IDEOGRAPH-454A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+454A	
@@ -5121,7 +5121,7 @@ U+45D3	䗓	CJK UNIFIED IDEOGRAPH-45D3		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+45D4	䗔	CJK UNIFIED IDEOGRAPH-45D4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+45D4	
 U+45D5	䗕	CJK UNIFIED IDEOGRAPH-45D5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+873F	
 U+45D6	䗖	CJK UNIFIED IDEOGRAPH-45D6		han	Lo	3.0	CJK Unified Ideographs Extension A			U+87AE	
-U+45D7	䗗	CJK UNIFIED IDEOGRAPH-45D7		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8688	
+U+45D7	䗗	CJK UNIFIED IDEOGRAPH-45D7		han	Lo	3.0	CJK Unified Ideographs Extension A			U+45D7	
 U+45D8	䗘	CJK UNIFIED IDEOGRAPH-45D8		han	Lo	3.0	CJK Unified Ideographs Extension A			U+45D8	
 U+45D9	䗙	CJK UNIFIED IDEOGRAPH-45D9		han	Lo	3.0	CJK Unified Ideographs Extension A			U+45D9	
 U+45DA	䗚	CJK UNIFIED IDEOGRAPH-45DA		han	Lo	3.0	CJK Unified Ideographs Extension A			U+45DA	
@@ -5241,7 +5241,7 @@ U+464B	䙋	CJK UNIFIED IDEOGRAPH-464B		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+464C	䙌	CJK UNIFIED IDEOGRAPH-464C		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4661	
 U+464D	䙍	CJK UNIFIED IDEOGRAPH-464D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+464D	
 U+464E	䙎	CJK UNIFIED IDEOGRAPH-464E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+464E	
-U+464F	䙏	CJK UNIFIED IDEOGRAPH-464F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8584	
+U+464F	䙏	CJK UNIFIED IDEOGRAPH-464F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+464F	
 U+4650	䙐	CJK UNIFIED IDEOGRAPH-4650		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4650	
 U+4651	䙑	CJK UNIFIED IDEOGRAPH-4651		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7E17	
 U+4652	䙒	CJK UNIFIED IDEOGRAPH-4652		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4652	
@@ -5470,7 +5470,7 @@ U+4730	䜰	CJK UNIFIED IDEOGRAPH-4730		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4731	䜱	CJK UNIFIED IDEOGRAPH-4731		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4731	
 U+4732	䜲	CJK UNIFIED IDEOGRAPH-4732		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4732	
 U+4733	䜳	CJK UNIFIED IDEOGRAPH-4733		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4733	
-U+4734	䜴	CJK UNIFIED IDEOGRAPH-4734		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8C49	
+U+4734	䜴	CJK UNIFIED IDEOGRAPH-4734		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4734	
 U+4735	䜵	CJK UNIFIED IDEOGRAPH-4735		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8C49	
 U+4736	䜶	CJK UNIFIED IDEOGRAPH-4736		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8C47	
 U+4737	䜷	CJK UNIFIED IDEOGRAPH-4737		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4737	
@@ -5738,7 +5738,7 @@ U+483C	䠼	CJK UNIFIED IDEOGRAPH-483C		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+483D	䠽	CJK UNIFIED IDEOGRAPH-483D		han	Lo	3.0	CJK Unified Ideographs Extension A			U+483D	
 U+483E	䠾	CJK UNIFIED IDEOGRAPH-483E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+483E	
 U+483F	䠿	CJK UNIFIED IDEOGRAPH-483F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+483F	
-U+4840	䡀	CJK UNIFIED IDEOGRAPH-4840		han	Lo	3.0	CJK Unified Ideographs Extension A			U+5103	
+U+4840	䡀	CJK UNIFIED IDEOGRAPH-4840		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4840	
 U+4841	䡁	CJK UNIFIED IDEOGRAPH-4841		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4841	
 U+4842	䡂	CJK UNIFIED IDEOGRAPH-4842		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4842	
 U+4843	䡃	CJK UNIFIED IDEOGRAPH-4843		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4843	
@@ -5948,7 +5948,7 @@ U+490E	䤎	CJK UNIFIED IDEOGRAPH-490E		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+490F	䤏	CJK UNIFIED IDEOGRAPH-490F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+490F	
 U+4910	䤐	CJK UNIFIED IDEOGRAPH-4910		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4910	
 U+4911	䤑	CJK UNIFIED IDEOGRAPH-4911		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4911	
-U+4912	䤒	CJK UNIFIED IDEOGRAPH-4912		han	Lo	3.0	CJK Unified Ideographs Extension A			U+79A8	
+U+4912	䤒	CJK UNIFIED IDEOGRAPH-4912		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4912	
 U+4913	䤓	CJK UNIFIED IDEOGRAPH-4913		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4913	
 U+4914	䤔	CJK UNIFIED IDEOGRAPH-4914		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4914	
 U+4915	䤕	CJK UNIFIED IDEOGRAPH-4915		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4915	
@@ -6226,7 +6226,7 @@ U+4A24	䨤	CJK UNIFIED IDEOGRAPH-4A24		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4A25	䨥	CJK UNIFIED IDEOGRAPH-4A25		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A25	
 U+4A26	䨦	CJK UNIFIED IDEOGRAPH-4A26		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A26	
 U+4A27	䨧	CJK UNIFIED IDEOGRAPH-4A27		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9670	
-U+4A28	䨨	CJK UNIFIED IDEOGRAPH-4A28		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9824	
+U+4A28	䨨	CJK UNIFIED IDEOGRAPH-4A28		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A28	
 U+4A29	䨩	CJK UNIFIED IDEOGRAPH-4A29		han	Lo	3.0	CJK Unified Ideographs Extension A			U+970A	
 U+4A2A	䨪	CJK UNIFIED IDEOGRAPH-4A2A		han	Lo	3.0	CJK Unified Ideographs Extension A			U+973E	
 U+4A2B	䨫	CJK UNIFIED IDEOGRAPH-4A2B		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9722	
@@ -6299,7 +6299,7 @@ U+4A6D	䩭	CJK UNIFIED IDEOGRAPH-4A6D		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4A6E	䩮	CJK UNIFIED IDEOGRAPH-4A6E		han	Lo	3.0	CJK Unified Ideographs Extension A			U+7C36	
 U+4A6F	䩯	CJK UNIFIED IDEOGRAPH-4A6F		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A6F	
 U+4A70	䩰	CJK UNIFIED IDEOGRAPH-4A70		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A70	
-U+4A71	䩱	CJK UNIFIED IDEOGRAPH-4A71		han	Lo	3.0	CJK Unified Ideographs Extension A			U+384F	
+U+4A71	䩱	CJK UNIFIED IDEOGRAPH-4A71		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A71	
 U+4A72	䩲	CJK UNIFIED IDEOGRAPH-4A72		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A72	
 U+4A73	䩳	CJK UNIFIED IDEOGRAPH-4A73		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A73	
 U+4A74	䩴	CJK UNIFIED IDEOGRAPH-4A74		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4A74	
@@ -6402,7 +6402,7 @@ U+4AD4	䫔	CJK UNIFIED IDEOGRAPH-4AD4		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4AD5	䫕	CJK UNIFIED IDEOGRAPH-4AD5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AD5	
 U+4AD6	䫖	CJK UNIFIED IDEOGRAPH-4AD6		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AD6	
 U+4AD7	䫗	CJK UNIFIED IDEOGRAPH-4AD7		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AD7	
-U+4AD8	䫘	CJK UNIFIED IDEOGRAPH-4AD8		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9B1C	
+U+4AD8	䫘	CJK UNIFIED IDEOGRAPH-4AD8		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AD8	
 U+4AD9	䫙	CJK UNIFIED IDEOGRAPH-4AD9		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9859	
 U+4ADA	䫚	CJK UNIFIED IDEOGRAPH-4ADA		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4ADA	
 U+4ADB	䫛	CJK UNIFIED IDEOGRAPH-4ADB		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4ADB	
@@ -6414,7 +6414,7 @@ U+4AE0	䫠	CJK UNIFIED IDEOGRAPH-4AE0		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4AE1	䫡	CJK UNIFIED IDEOGRAPH-4AE1		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE1	
 U+4AE2	䫢	CJK UNIFIED IDEOGRAPH-4AE2		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE2	
 U+4AE3	䫣	CJK UNIFIED IDEOGRAPH-4AE3		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE3	
-U+4AE4	䫤	CJK UNIFIED IDEOGRAPH-4AE4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+540D	
+U+4AE4	䫤	CJK UNIFIED IDEOGRAPH-4AE4		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE4	
 U+4AE5	䫥	CJK UNIFIED IDEOGRAPH-4AE5		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE5	
 U+4AE6	䫦	CJK UNIFIED IDEOGRAPH-4AE6		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE6	
 U+4AE7	䫧	CJK UNIFIED IDEOGRAPH-4AE7		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4AE7	
@@ -6659,7 +6659,7 @@ U+4BD5	䯕	CJK UNIFIED IDEOGRAPH-4BD5		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4BD6	䯖	CJK UNIFIED IDEOGRAPH-4BD6		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4BD6	
 U+4BD7	䯗	CJK UNIFIED IDEOGRAPH-4BD7		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9AC0	
 U+4BD8	䯘	CJK UNIFIED IDEOGRAPH-4BD8		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4BD8	
-U+4BD9	䯙	CJK UNIFIED IDEOGRAPH-4BD9		han	Lo	3.0	CJK Unified Ideographs Extension A			U+80C9	
+U+4BD9	䯙	CJK UNIFIED IDEOGRAPH-4BD9		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9AC6	
 U+4BDA	䯚	CJK UNIFIED IDEOGRAPH-4BDA		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4BDA	
 U+4BDB	䯛	CJK UNIFIED IDEOGRAPH-4BDB		han	Lo	3.0	CJK Unified Ideographs Extension A			U+8155	
 U+4BDC	䯜	CJK UNIFIED IDEOGRAPH-4BDC		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4BDC	
@@ -6704,7 +6704,7 @@ U+4C02	䰂	CJK UNIFIED IDEOGRAPH-4C02		han	Lo	3.0	CJK Unified Ideographs Extensi
 U+4C03	䰃	CJK UNIFIED IDEOGRAPH-4C03		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4C03	
 U+4C04	䰄	CJK UNIFIED IDEOGRAPH-4C04		han	Lo	3.0	CJK Unified Ideographs Extension A			U+601D	
 U+4C05	䰅	CJK UNIFIED IDEOGRAPH-4C05		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9808	
-U+4C06	䰆	CJK UNIFIED IDEOGRAPH-4C06		han	Lo	3.0	CJK Unified Ideographs Extension A			U+9AE6	
+U+4C06	䰆	CJK UNIFIED IDEOGRAPH-4C06		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4C06	
 U+4C07	䰇	CJK UNIFIED IDEOGRAPH-4C07		han	Lo	3.0	CJK Unified Ideographs Extension A			U+66C1	
 U+4C08	䰈	CJK UNIFIED IDEOGRAPH-4C08		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4C08	
 U+4C09	䰉	CJK UNIFIED IDEOGRAPH-4C09		han	Lo	3.0	CJK Unified Ideographs Extension A			U+4C09	
@@ -7484,7 +7484,7 @@ U+4F4E	低	CJK UNIFIED IDEOGRAPH-4F4E		han	Lo	1.1	CJK Unified Ideographs			U+4F4
 U+4F4F	住	CJK UNIFIED IDEOGRAPH-4F4F		han	Lo	1.1	CJK Unified Ideographs			U+4F4F	
 U+4F50	佐	CJK UNIFIED IDEOGRAPH-4F50		han	Lo	1.1	CJK Unified Ideographs			U+4F50	
 U+4F51	佑	CJK UNIFIED IDEOGRAPH-4F51		han	Lo	1.1	CJK Unified Ideographs			U+4F51	
-U+4F52	佒	CJK UNIFIED IDEOGRAPH-4F52		han	Lo	1.1	CJK Unified Ideographs			U+4EF0	
+U+4F52	佒	CJK UNIFIED IDEOGRAPH-4F52		han	Lo	1.1	CJK Unified Ideographs			U+4F52	
 U+4F53	体	CJK UNIFIED IDEOGRAPH-4F53		han	Lo	1.1	CJK Unified Ideographs			U+4F53	
 U+4F54	佔	CJK UNIFIED IDEOGRAPH-4F54		han	Lo	1.1	CJK Unified Ideographs			U+4F54	
 U+4F55	何	CJK UNIFIED IDEOGRAPH-4F55		han	Lo	1.1	CJK Unified Ideographs			U+4F55	
@@ -7875,10 +7875,10 @@ U+50D5	僕	CJK UNIFIED IDEOGRAPH-50D5		han	Lo	1.1	CJK Unified Ideographs			U+50D
 U+50D6	僖	CJK UNIFIED IDEOGRAPH-50D6		han	Lo	1.1	CJK Unified Ideographs			U+50D6	
 U+50D7	僗	CJK UNIFIED IDEOGRAPH-50D7		han	Lo	1.1	CJK Unified Ideographs			U+50D7	
 U+50D8	僘	CJK UNIFIED IDEOGRAPH-50D8		han	Lo	1.1	CJK Unified Ideographs			U+655E	
-U+50D9	僙	CJK UNIFIED IDEOGRAPH-50D9		han	Lo	1.1	CJK Unified Ideographs			U+8DAA	
+U+50D9	僙	CJK UNIFIED IDEOGRAPH-50D9		han	Lo	1.1	CJK Unified Ideographs			U+50D9	
 U+50DA	僚	CJK UNIFIED IDEOGRAPH-50DA		han	Lo	1.1	CJK Unified Ideographs			U+50DA	
 U+50DB	僛	CJK UNIFIED IDEOGRAPH-50DB		han	Lo	1.1	CJK Unified Ideographs			U+50DB	
-U+50DC	僜	CJK UNIFIED IDEOGRAPH-50DC		han	Lo	1.1	CJK Unified Ideographs			U+767B	
+U+50DC	僜	CJK UNIFIED IDEOGRAPH-50DC		han	Lo	1.1	CJK Unified Ideographs			U+50DC	
 U+50DD	僝	CJK UNIFIED IDEOGRAPH-50DD		han	Lo	1.1	CJK Unified Ideographs			U+50DD	
 U+50DE	僞	CJK UNIFIED IDEOGRAPH-50DE		han	Lo	1.1	CJK Unified Ideographs			U+507D	
 U+50DF	僟	CJK UNIFIED IDEOGRAPH-50DF		han	Lo	1.1	CJK Unified Ideographs			U+50DF	
@@ -7997,7 +7997,7 @@ U+514F	兏	CJK UNIFIED IDEOGRAPH-514F		han	Lo	1.1	CJK Unified Ideographs			U+957
 U+5150	児	CJK UNIFIED IDEOGRAPH-5150		han	Lo	1.1	CJK Unified Ideographs			U+5150	
 U+5151	兑	CJK UNIFIED IDEOGRAPH-5151		han	Lo	1.1	CJK Unified Ideographs			U+514C	U+514C
 U+5152	兒	CJK UNIFIED IDEOGRAPH-5152		han	Lo	1.1	CJK Unified Ideographs			U+5150	
-U+5153	兓	CJK UNIFIED IDEOGRAPH-5153		han	Lo	1.1	CJK Unified Ideographs			U+5C16	
+U+5153	兓	CJK UNIFIED IDEOGRAPH-5153		han	Lo	1.1	CJK Unified Ideographs			U+5153	
 U+5154	兔	CJK UNIFIED IDEOGRAPH-5154		han	Lo	1.1	CJK Unified Ideographs			U+514E	
 U+5155	兕	CJK UNIFIED IDEOGRAPH-5155		han	Lo	1.1	CJK Unified Ideographs			U+5155	
 U+5156	兖	CJK UNIFIED IDEOGRAPH-5156		han	Lo	1.1	CJK Unified Ideographs			U+5157	
@@ -8417,7 +8417,7 @@ U+52F3	勳	CJK UNIFIED IDEOGRAPH-52F3		han	Lo	1.1	CJK Unified Ideographs			U+52F
 U+52F4	勴	CJK UNIFIED IDEOGRAPH-52F4		han	Lo	1.1	CJK Unified Ideographs			U+52F4	
 U+52F5	勵	CJK UNIFIED IDEOGRAPH-52F5		han	Lo	1.1	CJK Unified Ideographs			U+52B1	
 U+52F6	勶	CJK UNIFIED IDEOGRAPH-52F6		han	Lo	1.1	CJK Unified Ideographs			U+52F6	
-U+52F7	勷	CJK UNIFIED IDEOGRAPH-52F7		han	Lo	1.1	CJK Unified Ideographs			U+8944	
+U+52F7	勷	CJK UNIFIED IDEOGRAPH-52F7		han	Lo	1.1	CJK Unified Ideographs			U+52F7	
 U+52F8	勸	CJK UNIFIED IDEOGRAPH-52F8		han	Lo	1.1	CJK Unified Ideographs			U+52E7	
 U+52F9	勹	CJK UNIFIED IDEOGRAPH-52F9		han	Lo	1.1	CJK Unified Ideographs			U+52F9	
 U+52FA	勺	CJK UNIFIED IDEOGRAPH-52FA		han	Lo	1.1	CJK Unified Ideographs			U+52FA	
@@ -9098,9 +9098,9 @@ U+559C	喜	CJK UNIFIED IDEOGRAPH-559C		han	Lo	1.1	CJK Unified Ideographs			U+559
 U+559D	喝	CJK UNIFIED IDEOGRAPH-559D		han	Lo	1.1	CJK Unified Ideographs			U+559D	
 U+559E	喞	CJK UNIFIED IDEOGRAPH-559E		han	Lo	1.1	CJK Unified Ideographs			U+559E	
 U+559F	喟	CJK UNIFIED IDEOGRAPH-559F		han	Lo	1.1	CJK Unified Ideographs			U+559F	
-U+55A0	喠	CJK UNIFIED IDEOGRAPH-55A0		han	Lo	1.1	CJK Unified Ideographs			U+5647	
+U+55A0	喠	CJK UNIFIED IDEOGRAPH-55A0		han	Lo	1.1	CJK Unified Ideographs			U+55A0	
 U+55A1	喡	CJK UNIFIED IDEOGRAPH-55A1		han	Lo	1.1	CJK Unified Ideographs			U+55A1	
-U+55A2	喢	CJK UNIFIED IDEOGRAPH-55A2		han	Lo	1.1	CJK Unified Ideographs			U+546B	
+U+55A2	喢	CJK UNIFIED IDEOGRAPH-55A2		han	Lo	1.1	CJK Unified Ideographs			U+55A2	
 U+55A3	喣	CJK UNIFIED IDEOGRAPH-55A3		han	Lo	1.1	CJK Unified Ideographs			U+55A3	
 U+55A4	喤	CJK UNIFIED IDEOGRAPH-55A4		han	Lo	1.1	CJK Unified Ideographs			U+55A4	
 U+55A5	喥	CJK UNIFIED IDEOGRAPH-55A5		han	Lo	1.1	CJK Unified Ideographs			U+55A5	
@@ -10015,7 +10015,7 @@ U+5931	失	CJK UNIFIED IDEOGRAPH-5931		han	Lo	1.1	CJK Unified Ideographs			U+593
 U+5932	夲	CJK UNIFIED IDEOGRAPH-5932		han	Lo	1.1	CJK Unified Ideographs			U+5932	
 U+5933	夳	CJK UNIFIED IDEOGRAPH-5933		han	Lo	1.1	CJK Unified Ideographs			U+5933	
 U+5934	头	CJK UNIFIED IDEOGRAPH-5934		han	Lo	1.1	CJK Unified Ideographs			U+982D	
-U+5935	夵	CJK UNIFIED IDEOGRAPH-5935		han	Lo	1.1	CJK Unified Ideographs			U+5932	
+U+5935	夵	CJK UNIFIED IDEOGRAPH-5935		han	Lo	1.1	CJK Unified Ideographs			U+5935	
 U+5936	夶	CJK UNIFIED IDEOGRAPH-5936		han	Lo	1.1	CJK Unified Ideographs			U+6BD4	
 U+5937	夷	CJK UNIFIED IDEOGRAPH-5937		han	Lo	1.1	CJK Unified Ideographs			U+5937	
 U+5938	夸	CJK UNIFIED IDEOGRAPH-5938		han	Lo	1.1	CJK Unified Ideographs			U+5938	
@@ -10462,7 +10462,7 @@ U+5AF0	嫰	CJK UNIFIED IDEOGRAPH-5AF0		han	Lo	1.1	CJK Unified Ideographs			U+5AF
 U+5AF1	嫱	CJK UNIFIED IDEOGRAPH-5AF1		han	Lo	1.1	CJK Unified Ideographs			U+5B19	
 U+5AF2	嫲	CJK UNIFIED IDEOGRAPH-5AF2		han	Lo	1.1	CJK Unified Ideographs			U+5AF2	
 U+5AF3	嫳	CJK UNIFIED IDEOGRAPH-5AF3		han	Lo	1.1	CJK Unified Ideographs			U+5AF3	
-U+5AF4	嫴	CJK UNIFIED IDEOGRAPH-5AF4		han	Lo	1.1	CJK Unified Ideographs			U+4F30	
+U+5AF4	嫴	CJK UNIFIED IDEOGRAPH-5AF4		han	Lo	1.1	CJK Unified Ideographs			U+5AF4	
 U+5AF5	嫵	CJK UNIFIED IDEOGRAPH-5AF5		han	Lo	1.1	CJK Unified Ideographs			U+5AF5	
 U+5AF6	嫶	CJK UNIFIED IDEOGRAPH-5AF6		han	Lo	1.1	CJK Unified Ideographs			U+6194	
 U+5AF7	嫷	CJK UNIFIED IDEOGRAPH-5AF7		han	Lo	1.1	CJK Unified Ideographs			U+5AF7	
@@ -11051,7 +11051,7 @@ U+5D3D	崽	CJK UNIFIED IDEOGRAPH-5D3D		han	Lo	1.1	CJK Unified Ideographs			U+5D3
 U+5D3E	崾	CJK UNIFIED IDEOGRAPH-5D3E		han	Lo	1.1	CJK Unified Ideographs			U+5D3E	
 U+5D3F	崿	CJK UNIFIED IDEOGRAPH-5D3F		han	Lo	1.1	CJK Unified Ideographs			U+5D3F	
 U+5D40	嵀	CJK UNIFIED IDEOGRAPH-5D40		han	Lo	1.1	CJK Unified Ideographs			U+67F1	
-U+5D41	嵁	CJK UNIFIED IDEOGRAPH-5D41		han	Lo	1.1	CJK Unified Ideographs			U+7827	
+U+5D41	嵁	CJK UNIFIED IDEOGRAPH-5D41		han	Lo	1.1	CJK Unified Ideographs			U+5D41	
 U+5D42	嵂	CJK UNIFIED IDEOGRAPH-5D42		han	Lo	1.1	CJK Unified Ideographs			U+5D42	
 U+5D43	嵃	CJK UNIFIED IDEOGRAPH-5D43		han	Lo	1.1	CJK Unified Ideographs			U+5D43	
 U+5D44	嵄	CJK UNIFIED IDEOGRAPH-5D44		han	Lo	1.1	CJK Unified Ideographs			U+5D44	
@@ -11123,7 +11123,7 @@ U+5D85	嶅	CJK UNIFIED IDEOGRAPH-5D85		han	Lo	1.1	CJK Unified Ideographs			U+5D8
 U+5D86	嶆	CJK UNIFIED IDEOGRAPH-5D86		han	Lo	1.1	CJK Unified Ideographs			U+5D86	
 U+5D87	嶇	CJK UNIFIED IDEOGRAPH-5D87		han	Lo	1.1	CJK Unified Ideographs			U+5D87	
 U+5D88	嶈	CJK UNIFIED IDEOGRAPH-5D88		han	Lo	1.1	CJK Unified Ideographs			U+5D88	
-U+5D89	嶉	CJK UNIFIED IDEOGRAPH-5D89		han	Lo	1.1	CJK Unified Ideographs			U+5D14	
+U+5D89	嶉	CJK UNIFIED IDEOGRAPH-5D89		han	Lo	1.1	CJK Unified Ideographs			U+5D89	
 U+5D8A	嶊	CJK UNIFIED IDEOGRAPH-5D8A		han	Lo	1.1	CJK Unified Ideographs			U+5D8A	
 U+5D8B	嶋	CJK UNIFIED IDEOGRAPH-5D8B		han	Lo	1.1	CJK Unified Ideographs			U+5CF6	
 U+5D8C	嶌	CJK UNIFIED IDEOGRAPH-5D8C		han	Lo	1.1	CJK Unified Ideographs			U+5CF6	
@@ -12410,7 +12410,7 @@ U+628C	抌	CJK UNIFIED IDEOGRAPH-628C		han	Lo	1.1	CJK Unified Ideographs			U+628
 U+628D	抍	CJK UNIFIED IDEOGRAPH-628D		han	Lo	1.1	CJK Unified Ideographs			U+62EF	
 U+628E	抎	CJK UNIFIED IDEOGRAPH-628E		han	Lo	1.1	CJK Unified Ideographs			U+628E	
 U+628F	抏	CJK UNIFIED IDEOGRAPH-628F		han	Lo	1.1	CJK Unified Ideographs			U+628F	
-U+6290	抐	CJK UNIFIED IDEOGRAPH-6290		han	Lo	1.1	CJK Unified Ideographs			U+3A25	
+U+6290	抐	CJK UNIFIED IDEOGRAPH-6290		han	Lo	1.1	CJK Unified Ideographs			U+6290	
 U+6291	抑	CJK UNIFIED IDEOGRAPH-6291		han	Lo	1.1	CJK Unified Ideographs			U+6291	
 U+6292	抒	CJK UNIFIED IDEOGRAPH-6292		han	Lo	1.1	CJK Unified Ideographs			U+6292	
 U+6293	抓	CJK UNIFIED IDEOGRAPH-6293		han	Lo	1.1	CJK Unified Ideographs			U+6293	
@@ -12833,7 +12833,7 @@ U+6433	搳	CJK UNIFIED IDEOGRAPH-6433		han	Lo	1.1	CJK Unified Ideographs			U+643
 U+6434	搴	CJK UNIFIED IDEOGRAPH-6434		han	Lo	1.1	CJK Unified Ideographs			U+6434	
 U+6435	搵	CJK UNIFIED IDEOGRAPH-6435		han	Lo	1.1	CJK Unified Ideographs			U+6435	
 U+6436	搶	CJK UNIFIED IDEOGRAPH-6436		han	Lo	1.1	CJK Unified Ideographs			U+6436	
-U+6437	搷	CJK UNIFIED IDEOGRAPH-6437		han	Lo	1.1	CJK Unified Ideographs			U+4F38	
+U+6437	搷	CJK UNIFIED IDEOGRAPH-6437		han	Lo	1.1	CJK Unified Ideographs			U+6437	
 U+6438	搸	CJK UNIFIED IDEOGRAPH-6438		han	Lo	1.1	CJK Unified Ideographs			U+6438	
 U+6439	搹	CJK UNIFIED IDEOGRAPH-6439		han	Lo	1.1	CJK Unified Ideographs			U+6439	
 U+643A	携	CJK UNIFIED IDEOGRAPH-643A		han	Lo	1.1	CJK Unified Ideographs			U+643A	
@@ -13102,7 +13102,7 @@ U+6540	敀	CJK UNIFIED IDEOGRAPH-6540		han	Lo	1.1	CJK Unified Ideographs			U+654
 U+6541	敁	CJK UNIFIED IDEOGRAPH-6541		han	Lo	1.1	CJK Unified Ideographs			U+6541	
 U+6542	敂	CJK UNIFIED IDEOGRAPH-6542		han	Lo	1.1	CJK Unified Ideographs			U+6263	
 U+6543	敃	CJK UNIFIED IDEOGRAPH-6543		han	Lo	1.1	CJK Unified Ideographs			U+6543	
-U+6544	敄	CJK UNIFIED IDEOGRAPH-6544		han	Lo	1.1	CJK Unified Ideographs			U+52BA	
+U+6544	敄	CJK UNIFIED IDEOGRAPH-6544		han	Lo	1.1	CJK Unified Ideographs			U+6544	
 U+6545	故	CJK UNIFIED IDEOGRAPH-6545		han	Lo	1.1	CJK Unified Ideographs			U+6545	
 U+6546	敆	CJK UNIFIED IDEOGRAPH-6546		han	Lo	1.1	CJK Unified Ideographs			U+6546	
 U+6547	敇	CJK UNIFIED IDEOGRAPH-6547		han	Lo	1.1	CJK Unified Ideographs			U+7B56	
@@ -13324,7 +13324,7 @@ U+661E	昞	CJK UNIFIED IDEOGRAPH-661E		han	Lo	1.1	CJK Unified Ideographs			U+661
 U+661F	星	CJK UNIFIED IDEOGRAPH-661F		han	Lo	1.1	CJK Unified Ideographs			U+661F	
 U+6620	映	CJK UNIFIED IDEOGRAPH-6620		han	Lo	1.1	CJK Unified Ideographs			U+6620	
 U+6621	昡	CJK UNIFIED IDEOGRAPH-6621		han	Lo	1.1	CJK Unified Ideographs			U+6621	
-U+6622	昢	CJK UNIFIED IDEOGRAPH-6622		han	Lo	1.1	CJK Unified Ideographs			U+8274	
+U+6622	昢	CJK UNIFIED IDEOGRAPH-6622		han	Lo	1.1	CJK Unified Ideographs			U+6622	
 U+6623	昣	CJK UNIFIED IDEOGRAPH-6623		han	Lo	1.1	CJK Unified Ideographs			U+6623	
 U+6624	昤	CJK UNIFIED IDEOGRAPH-6624		han	Lo	1.1	CJK Unified Ideographs			U+6624	
 U+6625	春	CJK UNIFIED IDEOGRAPH-6625		han	Lo	1.1	CJK Unified Ideographs			U+6625	
@@ -13671,7 +13671,7 @@ U+6779	杹	CJK UNIFIED IDEOGRAPH-6779		han	Lo	1.1	CJK Unified Ideographs			U+677
 U+677A	杺	CJK UNIFIED IDEOGRAPH-677A		han	Lo	1.1	CJK Unified Ideographs			U+677A	
 U+677B	杻	CJK UNIFIED IDEOGRAPH-677B		han	Lo	1.1	CJK Unified Ideographs			U+677B	
 U+677C	杼	CJK UNIFIED IDEOGRAPH-677C		han	Lo	1.1	CJK Unified Ideographs			U+677C	
-U+677D	杽	CJK UNIFIED IDEOGRAPH-677D		han	Lo	1.1	CJK Unified Ideographs			U+626D	
+U+677D	杽	CJK UNIFIED IDEOGRAPH-677D		han	Lo	1.1	CJK Unified Ideographs			U+677D	
 U+677E	松	CJK UNIFIED IDEOGRAPH-677E		han	Lo	1.1	CJK Unified Ideographs			U+677E	
 U+677F	板	CJK UNIFIED IDEOGRAPH-677F		han	Lo	1.1	CJK Unified Ideographs			U+677F	
 U+6780	枀	CJK UNIFIED IDEOGRAPH-6780		han	Lo	1.1	CJK Unified Ideographs			U+6780	
@@ -13861,7 +13861,7 @@ U+6837	样	CJK UNIFIED IDEOGRAPH-6837		han	Lo	1.1	CJK Unified Ideographs			U+69D
 U+6838	核	CJK UNIFIED IDEOGRAPH-6838		han	Lo	1.1	CJK Unified Ideographs			U+6838	
 U+6839	根	CJK UNIFIED IDEOGRAPH-6839		han	Lo	1.1	CJK Unified Ideographs			U+6839	
 U+683A	栺	CJK UNIFIED IDEOGRAPH-683A		han	Lo	1.1	CJK Unified Ideographs			U+683A	
-U+683B	栻	CJK UNIFIED IDEOGRAPH-683B		han	Lo	1.1	CJK Unified Ideographs			U+5F0F	
+U+683B	栻	CJK UNIFIED IDEOGRAPH-683B		han	Lo	1.1	CJK Unified Ideographs			U+683B	
 U+683C	格	CJK UNIFIED IDEOGRAPH-683C		han	Lo	1.1	CJK Unified Ideographs			U+683C	
 U+683D	栽	CJK UNIFIED IDEOGRAPH-683D		han	Lo	1.1	CJK Unified Ideographs			U+683D	
 U+683E	栾	CJK UNIFIED IDEOGRAPH-683E		han	Lo	1.1	CJK Unified Ideographs			U+6B12	
@@ -13887,7 +13887,7 @@ U+6851	桑	CJK UNIFIED IDEOGRAPH-6851		han	Lo	1.1	CJK Unified Ideographs			U+685
 U+6852	桒	CJK UNIFIED IDEOGRAPH-6852		han	Lo	1.1	CJK Unified Ideographs			U+6851	
 U+6853	桓	CJK UNIFIED IDEOGRAPH-6853		han	Lo	1.1	CJK Unified Ideographs			U+6853	
 U+6854	桔	CJK UNIFIED IDEOGRAPH-6854		han	Lo	1.1	CJK Unified Ideographs			U+6854	
-U+6855	桕	CJK UNIFIED IDEOGRAPH-6855		han	Lo	1.1	CJK Unified Ideographs			U+6908	
+U+6855	桕	CJK UNIFIED IDEOGRAPH-6855		han	Lo	1.1	CJK Unified Ideographs			U+6855	
 U+6856	桖	CJK UNIFIED IDEOGRAPH-6856		han	Lo	1.1	CJK Unified Ideographs			U+6856	
 U+6857	桗	CJK UNIFIED IDEOGRAPH-6857		han	Lo	1.1	CJK Unified Ideographs			U+6857	
 U+6858	桘	CJK UNIFIED IDEOGRAPH-6858		han	Lo	1.1	CJK Unified Ideographs			U+6858	
@@ -13922,7 +13922,7 @@ U+6874	桴	CJK UNIFIED IDEOGRAPH-6874		han	Lo	1.1	CJK Unified Ideographs			U+687
 U+6875	桵	CJK UNIFIED IDEOGRAPH-6875		han	Lo	1.1	CJK Unified Ideographs			U+6875	
 U+6876	桶	CJK UNIFIED IDEOGRAPH-6876		han	Lo	1.1	CJK Unified Ideographs			U+6876	
 U+6877	桷	CJK UNIFIED IDEOGRAPH-6877		han	Lo	1.1	CJK Unified Ideographs			U+6877	
-U+6878	桸	CJK UNIFIED IDEOGRAPH-6878		han	Lo	1.1	CJK Unified Ideographs			U+732E	
+U+6878	桸	CJK UNIFIED IDEOGRAPH-6878		han	Lo	1.1	CJK Unified Ideographs			U+6878	
 U+6879	桹	CJK UNIFIED IDEOGRAPH-6879		han	Lo	1.1	CJK Unified Ideographs			U+6879	
 U+687A	桺	CJK UNIFIED IDEOGRAPH-687A		han	Lo	1.1	CJK Unified Ideographs			U+67F3	
 U+687B	桻	CJK UNIFIED IDEOGRAPH-687B		han	Lo	1.1	CJK Unified Ideographs			U+687B	
@@ -14195,7 +14195,7 @@ U+6985	榅	CJK UNIFIED IDEOGRAPH-6985		han	Lo	1.1	CJK Unified Ideographs			U+69B
 U+6986	榆	CJK UNIFIED IDEOGRAPH-6986		han	Lo	1.1	CJK Unified Ideographs			U+6986	
 U+6987	榇	CJK UNIFIED IDEOGRAPH-6987		han	Lo	1.1	CJK Unified Ideographs			U+6AEC	
 U+6988	榈	CJK UNIFIED IDEOGRAPH-6988		han	Lo	1.1	CJK Unified Ideographs			U+6ADA	
-U+6989	榉	CJK UNIFIED IDEOGRAPH-6989		han	Lo	1.1	CJK Unified Ideographs			U+6989	
+U+6989	榉	CJK UNIFIED IDEOGRAPH-6989		han	Lo	1.1	CJK Unified Ideographs			U+6AF8	
 U+698A	榊	CJK UNIFIED IDEOGRAPH-698A		han	Lo	1.1	CJK Unified Ideographs			U+698A	
 U+698B	榋	CJK UNIFIED IDEOGRAPH-698B		han	Lo	1.1	CJK Unified Ideographs			U+698B	
 U+698C	榌	CJK UNIFIED IDEOGRAPH-698C		han	Lo	1.1	CJK Unified Ideographs			U+698C	
@@ -14400,7 +14400,7 @@ U+6A52	橒	CJK UNIFIED IDEOGRAPH-6A52		han	Lo	1.1	CJK Unified Ideographs			U+6A5
 U+6A53	橓	CJK UNIFIED IDEOGRAPH-6A53		han	Lo	1.1	CJK Unified Ideographs			U+8563	
 U+6A54	橔	CJK UNIFIED IDEOGRAPH-6A54		han	Lo	1.1	CJK Unified Ideographs			U+6A54	
 U+6A55	橕	CJK UNIFIED IDEOGRAPH-6A55		han	Lo	1.1	CJK Unified Ideographs			U+6A55	
-U+6A56	橖	CJK UNIFIED IDEOGRAPH-6A56		han	Lo	1.1	CJK Unified Ideographs			U+6A18	
+U+6A56	橖	CJK UNIFIED IDEOGRAPH-6A56		han	Lo	1.1	CJK Unified Ideographs			U+6A56	
 U+6A57	橗	CJK UNIFIED IDEOGRAPH-6A57		han	Lo	1.1	CJK Unified Ideographs			U+6A57	
 U+6A58	橘	CJK UNIFIED IDEOGRAPH-6A58		han	Lo	1.1	CJK Unified Ideographs			U+6A58	
 U+6A59	橙	CJK UNIFIED IDEOGRAPH-6A59		han	Lo	1.1	CJK Unified Ideographs			U+6A59	
@@ -14562,7 +14562,7 @@ U+6AF4	櫴	CJK UNIFIED IDEOGRAPH-6AF4		han	Lo	1.1	CJK Unified Ideographs			U+6AF
 U+6AF5	櫵	CJK UNIFIED IDEOGRAPH-6AF5		han	Lo	1.1	CJK Unified Ideographs			U+6A35	
 U+6AF6	櫶	CJK UNIFIED IDEOGRAPH-6AF6		han	Lo	1.1	CJK Unified Ideographs			U+6AF6	
 U+6AF7	櫷	CJK UNIFIED IDEOGRAPH-6AF7		han	Lo	1.1	CJK Unified Ideographs			U+6AF7	
-U+6AF8	櫸	CJK UNIFIED IDEOGRAPH-6AF8		han	Lo	1.1	CJK Unified Ideographs			U+6910	
+U+6AF8	櫸	CJK UNIFIED IDEOGRAPH-6AF8		han	Lo	1.1	CJK Unified Ideographs			U+6AF8	
 U+6AF9	櫹	CJK UNIFIED IDEOGRAPH-6AF9		han	Lo	1.1	CJK Unified Ideographs			U+6AF9	
 U+6AFA	櫺	CJK UNIFIED IDEOGRAPH-6AFA		han	Lo	1.1	CJK Unified Ideographs			U+6AFA	
 U+6AFB	櫻	CJK UNIFIED IDEOGRAPH-6AFB		han	Lo	1.1	CJK Unified Ideographs			U+685C	
@@ -14975,7 +14975,7 @@ U+6C91	沑	CJK UNIFIED IDEOGRAPH-6C91		han	Lo	1.1	CJK Unified Ideographs			U+6C9
 U+6C92	沒	CJK UNIFIED IDEOGRAPH-6C92		han	Lo	1.1	CJK Unified Ideographs			U+6CA1	
 U+6C93	沓	CJK UNIFIED IDEOGRAPH-6C93		han	Lo	1.1	CJK Unified Ideographs			U+6C93	
 U+6C94	沔	CJK UNIFIED IDEOGRAPH-6C94		han	Lo	1.1	CJK Unified Ideographs			U+6C94	
-U+6C95	沕	CJK UNIFIED IDEOGRAPH-6C95		han	Lo	1.1	CJK Unified Ideographs			U+60DA	
+U+6C95	沕	CJK UNIFIED IDEOGRAPH-6C95		han	Lo	1.1	CJK Unified Ideographs			U+6C95	
 U+6C96	沖	CJK UNIFIED IDEOGRAPH-6C96		han	Lo	1.1	CJK Unified Ideographs			U+6C96	
 U+6C97	沗	CJK UNIFIED IDEOGRAPH-6C97		han	Lo	1.1	CJK Unified Ideographs			U+5FDD	
 U+6C98	沘	CJK UNIFIED IDEOGRAPH-6C98		han	Lo	1.1	CJK Unified Ideographs			U+6C98	
@@ -15599,7 +15599,7 @@ U+6F01	漁	CJK UNIFIED IDEOGRAPH-6F01		han	Lo	1.1	CJK Unified Ideographs			U+6F0
 U+6F02	漂	CJK UNIFIED IDEOGRAPH-6F02		han	Lo	1.1	CJK Unified Ideographs			U+6F02	
 U+6F03	漃	CJK UNIFIED IDEOGRAPH-6F03		han	Lo	1.1	CJK Unified Ideographs			U+5BC2	
 U+6F04	漄	CJK UNIFIED IDEOGRAPH-6F04		han	Lo	1.1	CJK Unified Ideographs			U+6DAF	
-U+6F05	漅	CJK UNIFIED IDEOGRAPH-6F05		han	Lo	1.1	CJK Unified Ideographs			U+5DE3	
+U+6F05	漅	CJK UNIFIED IDEOGRAPH-6F05		han	Lo	1.1	CJK Unified Ideographs			U+6F05	
 U+6F06	漆	CJK UNIFIED IDEOGRAPH-6F06		han	Lo	1.1	CJK Unified Ideographs			U+6F06	
 U+6F07	漇	CJK UNIFIED IDEOGRAPH-6F07		han	Lo	1.1	CJK Unified Ideographs			U+6F07	
 U+6F08	漈	CJK UNIFIED IDEOGRAPH-6F08		han	Lo	1.1	CJK Unified Ideographs			U+6F08	
@@ -16565,7 +16565,7 @@ U+72C7	狇	CJK UNIFIED IDEOGRAPH-72C7		han	Lo	1.1	CJK Unified Ideographs			U+4EE
 U+72C8	狈	CJK UNIFIED IDEOGRAPH-72C8		han	Lo	1.1	CJK Unified Ideographs			U+72FD	
 U+72C9	狉	CJK UNIFIED IDEOGRAPH-72C9		han	Lo	1.1	CJK Unified Ideographs			U+72C9	
 U+72CA	狊	CJK UNIFIED IDEOGRAPH-72CA		han	Lo	1.1	CJK Unified Ideographs			U+5177	
-U+72CB	狋	CJK UNIFIED IDEOGRAPH-72CB		han	Lo	1.1	CJK Unified Ideographs			U+737E	
+U+72CB	狋	CJK UNIFIED IDEOGRAPH-72CB		han	Lo	1.1	CJK Unified Ideographs			U+72CB	
 U+72CC	狌	CJK UNIFIED IDEOGRAPH-72CC		han	Lo	1.1	CJK Unified Ideographs			U+72CC	
 U+72CD	狍	CJK UNIFIED IDEOGRAPH-72CD		han	Lo	1.1	CJK Unified Ideographs			U+9E85	
 U+72CE	狎	CJK UNIFIED IDEOGRAPH-72CE		han	Lo	1.1	CJK Unified Ideographs			U+72CE	
@@ -16590,7 +16590,7 @@ U+72E0	狠	CJK UNIFIED IDEOGRAPH-72E0		han	Lo	1.1	CJK Unified Ideographs			U+72E
 U+72E1	狡	CJK UNIFIED IDEOGRAPH-72E1		han	Lo	1.1	CJK Unified Ideographs			U+72E1	
 U+72E2	狢	CJK UNIFIED IDEOGRAPH-72E2		han	Lo	1.1	CJK Unified Ideographs			U+72E2	
 U+72E3	狣	CJK UNIFIED IDEOGRAPH-72E3		han	Lo	1.1	CJK Unified Ideographs			U+72E3	
-U+72E4	狤	CJK UNIFIED IDEOGRAPH-72E4		han	Lo	1.1	CJK Unified Ideographs			U+736A	
+U+72E4	狤	CJK UNIFIED IDEOGRAPH-72E4		han	Lo	1.1	CJK Unified Ideographs			U+72E4	
 U+72E5	狥	CJK UNIFIED IDEOGRAPH-72E5		han	Lo	1.1	CJK Unified Ideographs			U+5F87	
 U+72E6	狦	CJK UNIFIED IDEOGRAPH-72E6		han	Lo	1.1	CJK Unified Ideographs			U+72E6	
 U+72E7	狧	CJK UNIFIED IDEOGRAPH-72E7		han	Lo	1.1	CJK Unified Ideographs			U+72E7	
@@ -16871,7 +16871,7 @@ U+73F9	珹	CJK UNIFIED IDEOGRAPH-73F9		han	Lo	1.1	CJK Unified Ideographs			U+73F
 U+73FA	珺	CJK UNIFIED IDEOGRAPH-73FA		han	Lo	1.1	CJK Unified Ideographs			U+73FA	
 U+73FB	珻	CJK UNIFIED IDEOGRAPH-73FB		han	Lo	1.1	CJK Unified Ideographs			U+73FB	
 U+73FC	珼	CJK UNIFIED IDEOGRAPH-73FC		han	Lo	1.1	CJK Unified Ideographs			U+73FC	
-U+73FD	珽	CJK UNIFIED IDEOGRAPH-73FD		han	Lo	1.1	CJK Unified Ideographs			U+73F5	
+U+73FD	珽	CJK UNIFIED IDEOGRAPH-73FD		han	Lo	1.1	CJK Unified Ideographs			U+73FD	
 U+73FE	現	CJK UNIFIED IDEOGRAPH-73FE		han	Lo	1.1	CJK Unified Ideographs			U+73FE	
 U+73FF	珿	CJK UNIFIED IDEOGRAPH-73FF		han	Lo	1.1	CJK Unified Ideographs			U+73FF	
 U+7400	琀	CJK UNIFIED IDEOGRAPH-7400		han	Lo	1.1	CJK Unified Ideographs			U+7400	
@@ -16882,7 +16882,7 @@ U+7404	琄	CJK UNIFIED IDEOGRAPH-7404		han	Lo	1.1	CJK Unified Ideographs			U+740
 U+7405	琅	CJK UNIFIED IDEOGRAPH-7405		han	Lo	1.1	CJK Unified Ideographs			U+7405	
 U+7406	理	CJK UNIFIED IDEOGRAPH-7406		han	Lo	1.1	CJK Unified Ideographs			U+7406	
 U+7407	琇	CJK UNIFIED IDEOGRAPH-7407		han	Lo	1.1	CJK Unified Ideographs			U+7407	
-U+7408	琈	CJK UNIFIED IDEOGRAPH-7408		han	Lo	1.1	CJK Unified Ideographs			U+59C7	
+U+7408	琈	CJK UNIFIED IDEOGRAPH-7408		han	Lo	1.1	CJK Unified Ideographs			U+7408	
 U+7409	琉	CJK UNIFIED IDEOGRAPH-7409		han	Lo	1.1	CJK Unified Ideographs			U+7409	
 U+740A	琊	CJK UNIFIED IDEOGRAPH-740A		han	Lo	1.1	CJK Unified Ideographs			U+740A	
 U+740B	琋	CJK UNIFIED IDEOGRAPH-740B		han	Lo	1.1	CJK Unified Ideographs			U+740B	
@@ -17433,7 +17433,7 @@ U+762B	瘫	CJK UNIFIED IDEOGRAPH-762B		han	Lo	1.1	CJK Unified Ideographs			U+767
 U+762C	瘬	CJK UNIFIED IDEOGRAPH-762C		han	Lo	1.1	CJK Unified Ideographs			U+8139	
 U+762D	瘭	CJK UNIFIED IDEOGRAPH-762D		han	Lo	1.1	CJK Unified Ideographs			U+762D	
 U+762E	瘮	CJK UNIFIED IDEOGRAPH-762E		han	Lo	1.1	CJK Unified Ideographs			U+762E	
-U+762F	瘯	CJK UNIFIED IDEOGRAPH-762F		han	Lo	1.1	CJK Unified Ideographs			U+65CF	
+U+762F	瘯	CJK UNIFIED IDEOGRAPH-762F		han	Lo	1.1	CJK Unified Ideographs			U+762F	
 U+7630	瘰	CJK UNIFIED IDEOGRAPH-7630		han	Lo	1.1	CJK Unified Ideographs			U+7630	
 U+7631	瘱	CJK UNIFIED IDEOGRAPH-7631		han	Lo	1.1	CJK Unified Ideographs			U+7631	
 U+7632	瘲	CJK UNIFIED IDEOGRAPH-7632		han	Lo	1.1	CJK Unified Ideographs			U+7632	
@@ -18126,7 +18126,7 @@ U+78E0	磠	CJK UNIFIED IDEOGRAPH-78E0		han	Lo	1.1	CJK Unified Ideographs			U+78E
 U+78E1	磡	CJK UNIFIED IDEOGRAPH-78E1		han	Lo	1.1	CJK Unified Ideographs			U+78E1	
 U+78E2	磢	CJK UNIFIED IDEOGRAPH-78E2		han	Lo	1.1	CJK Unified Ideographs			U+6F3A	
 U+78E3	磣	CJK UNIFIED IDEOGRAPH-78E3		han	Lo	1.1	CJK Unified Ideographs			U+78E3	
-U+78E4	磤	CJK UNIFIED IDEOGRAPH-78E4		han	Lo	1.1	CJK Unified Ideographs			U+6BB7	
+U+78E4	磤	CJK UNIFIED IDEOGRAPH-78E4		han	Lo	1.1	CJK Unified Ideographs			U+78E4	
 U+78E5	磥	CJK UNIFIED IDEOGRAPH-78E5		han	Lo	1.1	CJK Unified Ideographs			U+78E5	
 U+78E6	磦	CJK UNIFIED IDEOGRAPH-78E6		han	Lo	1.1	CJK Unified Ideographs			U+78E6	
 U+78E7	磧	CJK UNIFIED IDEOGRAPH-78E7		han	Lo	1.1	CJK Unified Ideographs			U+78E7	
@@ -18259,7 +18259,7 @@ U+7965	祥	CJK UNIFIED IDEOGRAPH-7965		han	Lo	1.1	CJK Unified Ideographs			U+796
 U+7966	祦	CJK UNIFIED IDEOGRAPH-7966		han	Lo	1.1	CJK Unified Ideographs			U+7966	
 U+7967	祧	CJK UNIFIED IDEOGRAPH-7967		han	Lo	1.1	CJK Unified Ideographs			U+7967	
 U+7968	票	CJK UNIFIED IDEOGRAPH-7968		han	Lo	1.1	CJK Unified Ideographs			U+7968	
-U+7969	祩	CJK UNIFIED IDEOGRAPH-7969		han	Lo	1.1	CJK Unified Ideographs			U+795D	
+U+7969	祩	CJK UNIFIED IDEOGRAPH-7969		han	Lo	1.1	CJK Unified Ideographs			U+7969	
 U+796A	祪	CJK UNIFIED IDEOGRAPH-796A		han	Lo	1.1	CJK Unified Ideographs			U+796A	
 U+796B	祫	CJK UNIFIED IDEOGRAPH-796B		han	Lo	1.1	CJK Unified Ideographs			U+796B	
 U+796C	祬	CJK UNIFIED IDEOGRAPH-796C		han	Lo	1.1	CJK Unified Ideographs			U+7957	
@@ -19113,7 +19113,7 @@ U+7CBB	粻	CJK UNIFIED IDEOGRAPH-7CBB		han	Lo	1.1	CJK Unified Ideographs			U+7CB
 U+7CBC	粼	CJK UNIFIED IDEOGRAPH-7CBC		han	Lo	1.1	CJK Unified Ideographs			U+7CBC	
 U+7CBD	粽	CJK UNIFIED IDEOGRAPH-7CBD		han	Lo	1.1	CJK Unified Ideographs			U+7CBD	
 U+7CBE	精	CJK UNIFIED IDEOGRAPH-7CBE		han	Lo	1.1	CJK Unified Ideographs			U+7CBE	
-U+7CBF	粿	CJK UNIFIED IDEOGRAPH-7CBF		han	Lo	1.1	CJK Unified Ideographs			U+7A1E	
+U+7CBF	粿	CJK UNIFIED IDEOGRAPH-7CBF		han	Lo	1.1	CJK Unified Ideographs			U+7CBF	
 U+7CC0	糀	CJK UNIFIED IDEOGRAPH-7CC0		han	Lo	1.1	CJK Unified Ideographs			U+7CC0	
 U+7CC1	糁	CJK UNIFIED IDEOGRAPH-7CC1		han	Lo	1.1	CJK Unified Ideographs			U+7CC2	
 U+7CC2	糂	CJK UNIFIED IDEOGRAPH-7CC2		han	Lo	1.1	CJK Unified Ideographs			U+7CC2	
@@ -19753,7 +19753,7 @@ U+7F3B	缻	CJK UNIFIED IDEOGRAPH-7F3B		han	Lo	1.1	CJK Unified Ideographs			U+7F3
 U+7F3C	缼	CJK UNIFIED IDEOGRAPH-7F3C		han	Lo	1.1	CJK Unified Ideographs			U+6B20	
 U+7F3D	缽	CJK UNIFIED IDEOGRAPH-7F3D		han	Lo	1.1	CJK Unified Ideographs			U+9262	
 U+7F3E	缾	CJK UNIFIED IDEOGRAPH-7F3E		han	Lo	1.1	CJK Unified Ideographs			U+7F3E	
-U+7F3F	缿	CJK UNIFIED IDEOGRAPH-7F3F		han	Lo	1.1	CJK Unified Ideographs			U+9297	
+U+7F3F	缿	CJK UNIFIED IDEOGRAPH-7F3F		han	Lo	1.1	CJK Unified Ideographs			U+7F3F	
 U+7F40	罀	CJK UNIFIED IDEOGRAPH-7F40		han	Lo	1.1	CJK Unified Ideographs			U+7F40	
 U+7F41	罁	CJK UNIFIED IDEOGRAPH-7F41		han	Lo	1.1	CJK Unified Ideographs			U+7F38	
 U+7F42	罂	CJK UNIFIED IDEOGRAPH-7F42		han	Lo	1.1	CJK Unified Ideographs			U+7F4C	
@@ -19812,7 +19812,7 @@ U+7F76	罶	CJK UNIFIED IDEOGRAPH-7F76		han	Lo	1.1	CJK Unified Ideographs			U+7F7
 U+7F77	罷	CJK UNIFIED IDEOGRAPH-7F77		han	Lo	1.1	CJK Unified Ideographs			U+7F77	
 U+7F78	罸	CJK UNIFIED IDEOGRAPH-7F78		han	Lo	1.1	CJK Unified Ideographs			U+7F70	
 U+7F79	罹	CJK UNIFIED IDEOGRAPH-7F79		han	Lo	1.1	CJK Unified Ideographs			U+7F79	
-U+7F7A	罺	CJK UNIFIED IDEOGRAPH-7F7A		han	Lo	1.1	CJK Unified Ideographs			U+6A14	
+U+7F7A	罺	CJK UNIFIED IDEOGRAPH-7F7A		han	Lo	1.1	CJK Unified Ideographs			U+7F7A	
 U+7F7B	罻	CJK UNIFIED IDEOGRAPH-7F7B		han	Lo	1.1	CJK Unified Ideographs			U+7F7B	
 U+7F7C	罼	CJK UNIFIED IDEOGRAPH-7F7C		han	Lo	1.1	CJK Unified Ideographs			U+7562	
 U+7F7D	罽	CJK UNIFIED IDEOGRAPH-7F7D		han	Lo	1.1	CJK Unified Ideographs			U+7F7D	
@@ -19916,7 +19916,7 @@ U+7FDE	翞	CJK UNIFIED IDEOGRAPH-7FDE		han	Lo	1.1	CJK Unified Ideographs			U+7FD
 U+7FDF	翟	CJK UNIFIED IDEOGRAPH-7FDF		han	Lo	1.1	CJK Unified Ideographs			U+7FDF	
 U+7FE0	翠	CJK UNIFIED IDEOGRAPH-7FE0		han	Lo	1.1	CJK Unified Ideographs			U+7FE0	
 U+7FE1	翡	CJK UNIFIED IDEOGRAPH-7FE1		han	Lo	1.1	CJK Unified Ideographs			U+7FE1	
-U+7FE2	翢	CJK UNIFIED IDEOGRAPH-7FE2		han	Lo	1.1	CJK Unified Ideographs			U+7E9B	
+U+7FE2	翢	CJK UNIFIED IDEOGRAPH-7FE2		han	Lo	1.1	CJK Unified Ideographs			U+7FE2	
 U+7FE3	翣	CJK UNIFIED IDEOGRAPH-7FE3		han	Lo	1.1	CJK Unified Ideographs			U+7FE3	
 U+7FE4	翤	CJK UNIFIED IDEOGRAPH-7FE4		han	Lo	1.1	CJK Unified Ideographs			U+7FC5	
 U+7FE5	翥	CJK UNIFIED IDEOGRAPH-7FE5		han	Lo	1.1	CJK Unified Ideographs			U+7FE5	
@@ -20235,7 +20235,7 @@ U+811D	脝	CJK UNIFIED IDEOGRAPH-811D		han	Lo	1.1	CJK Unified Ideographs			U+811
 U+811E	脞	CJK UNIFIED IDEOGRAPH-811E		han	Lo	1.1	CJK Unified Ideographs			U+811E	
 U+811F	脟	CJK UNIFIED IDEOGRAPH-811F		han	Lo	1.1	CJK Unified Ideographs			U+811F	
 U+8120	脠	CJK UNIFIED IDEOGRAPH-8120		han	Lo	1.1	CJK Unified Ideographs			U+8120	
-U+8121	脡	CJK UNIFIED IDEOGRAPH-8121		han	Lo	1.1	CJK Unified Ideographs			U+633A	
+U+8121	脡	CJK UNIFIED IDEOGRAPH-8121		han	Lo	1.1	CJK Unified Ideographs			U+8121	
 U+8122	脢	CJK UNIFIED IDEOGRAPH-8122		han	Lo	1.1	CJK Unified Ideographs			U+8122	
 U+8123	脣	CJK UNIFIED IDEOGRAPH-8123		han	Lo	1.1	CJK Unified Ideographs			U+8123	
 U+8124	脤	CJK UNIFIED IDEOGRAPH-8124		han	Lo	1.1	CJK Unified Ideographs			U+8124	
@@ -20320,7 +20320,7 @@ U+8172	腲	CJK UNIFIED IDEOGRAPH-8172		han	Lo	1.1	CJK Unified Ideographs			U+817
 U+8173	腳	CJK UNIFIED IDEOGRAPH-8173		han	Lo	1.1	CJK Unified Ideographs			U+811A	
 U+8174	腴	CJK UNIFIED IDEOGRAPH-8174		han	Lo	1.1	CJK Unified Ideographs			U+8174	
 U+8175	腵	CJK UNIFIED IDEOGRAPH-8175		han	Lo	1.1	CJK Unified Ideographs			U+8175	
-U+8176	腶	CJK UNIFIED IDEOGRAPH-8176		han	Lo	1.1	CJK Unified Ideographs			U+6BB5	
+U+8176	腶	CJK UNIFIED IDEOGRAPH-8176		han	Lo	1.1	CJK Unified Ideographs			U+8176	
 U+8177	腷	CJK UNIFIED IDEOGRAPH-8177		han	Lo	1.1	CJK Unified Ideographs			U+8177	
 U+8178	腸	CJK UNIFIED IDEOGRAPH-8178		han	Lo	1.1	CJK Unified Ideographs			U+8178	
 U+8179	腹	CJK UNIFIED IDEOGRAPH-8179		han	Lo	1.1	CJK Unified Ideographs			U+8179	
@@ -20377,7 +20377,7 @@ U+81AB	膫	CJK UNIFIED IDEOGRAPH-81AB		han	Lo	1.1	CJK Unified Ideographs			U+81A
 U+81AC	膬	CJK UNIFIED IDEOGRAPH-81AC		han	Lo	1.1	CJK Unified Ideographs			U+81AC	
 U+81AD	膭	CJK UNIFIED IDEOGRAPH-81AD		han	Lo	1.1	CJK Unified Ideographs			U+81AD	
 U+81AE	膮	CJK UNIFIED IDEOGRAPH-81AE		han	Lo	1.1	CJK Unified Ideographs			U+81AE	
-U+81AF	膯	CJK UNIFIED IDEOGRAPH-81AF		han	Lo	1.1	CJK Unified Ideographs			U+6D92	
+U+81AF	膯	CJK UNIFIED IDEOGRAPH-81AF		han	Lo	1.1	CJK Unified Ideographs			U+81AF	
 U+81B0	膰	CJK UNIFIED IDEOGRAPH-81B0		han	Lo	1.1	CJK Unified Ideographs			U+81B0	
 U+81B1	膱	CJK UNIFIED IDEOGRAPH-81B1		han	Lo	1.1	CJK Unified Ideographs			U+81B1	
 U+81B2	膲	CJK UNIFIED IDEOGRAPH-81B2		han	Lo	1.1	CJK Unified Ideographs			U+81B2	
@@ -20931,7 +20931,7 @@ U+83D5	菕	CJK UNIFIED IDEOGRAPH-83D5		han	Lo	1.1	CJK Unified Ideographs			U+83D
 U+83D6	菖	CJK UNIFIED IDEOGRAPH-83D6		han	Lo	1.1	CJK Unified Ideographs			U+83D6	
 U+83D7	菗	CJK UNIFIED IDEOGRAPH-83D7		han	Lo	1.1	CJK Unified Ideographs			U+83D7	
 U+83D8	菘	CJK UNIFIED IDEOGRAPH-83D8		han	Lo	1.1	CJK Unified Ideographs			U+83D8	
-U+83D9	菙	CJK UNIFIED IDEOGRAPH-83D9		han	Lo	1.1	CJK Unified Ideographs			U+5782	
+U+83D9	菙	CJK UNIFIED IDEOGRAPH-83D9		han	Lo	1.1	CJK Unified Ideographs			U+83D9	
 U+83DA	菚	CJK UNIFIED IDEOGRAPH-83DA		han	Lo	1.1	CJK Unified Ideographs			U+83DA	
 U+83DB	菛	CJK UNIFIED IDEOGRAPH-83DB		han	Lo	1.1	CJK Unified Ideographs			U+83DB	
 U+83DC	菜	CJK UNIFIED IDEOGRAPH-83DC		han	Lo	1.1	CJK Unified Ideographs			U+83DC	
@@ -21319,7 +21319,7 @@ U+8559	蕙	CJK UNIFIED IDEOGRAPH-8559		han	Lo	1.1	CJK Unified Ideographs			U+855
 U+855A	蕚	CJK UNIFIED IDEOGRAPH-855A		han	Lo	1.1	CJK Unified Ideographs			U+843C	
 U+855B	蕛	CJK UNIFIED IDEOGRAPH-855B		han	Lo	1.1	CJK Unified Ideographs			U+7A0A	
 U+855C	蕜	CJK UNIFIED IDEOGRAPH-855C		han	Lo	1.1	CJK Unified Ideographs			U+83F2	
-U+855D	蕝	CJK UNIFIED IDEOGRAPH-855D		han	Lo	1.1	CJK Unified Ideographs			U+855E	
+U+855D	蕝	CJK UNIFIED IDEOGRAPH-855D		han	Lo	1.1	CJK Unified Ideographs			U+855D	
 U+855E	蕞	CJK UNIFIED IDEOGRAPH-855E		han	Lo	1.1	CJK Unified Ideographs			U+855E	
 U+855F	蕟	CJK UNIFIED IDEOGRAPH-855F		han	Lo	1.1	CJK Unified Ideographs			U+855F	
 U+8560	蕠	CJK UNIFIED IDEOGRAPH-8560		han	Lo	1.1	CJK Unified Ideographs			U+8560	
@@ -21449,7 +21449,7 @@ U+85DB	藛	CJK UNIFIED IDEOGRAPH-85DB		han	Lo	1.1	CJK Unified Ideographs			U+85D
 U+85DC	藜	CJK UNIFIED IDEOGRAPH-85DC		han	Lo	1.1	CJK Unified Ideographs			U+85DC	
 U+85DD	藝	CJK UNIFIED IDEOGRAPH-85DD		han	Lo	1.1	CJK Unified Ideographs			U+82B8	
 U+85DE	藞	CJK UNIFIED IDEOGRAPH-85DE		han	Lo	1.1	CJK Unified Ideographs			U+85DE	
-U+85DF	藟	CJK UNIFIED IDEOGRAPH-85DF		han	Lo	1.1	CJK Unified Ideographs			U+857E	
+U+85DF	藟	CJK UNIFIED IDEOGRAPH-85DF		han	Lo	1.1	CJK Unified Ideographs			U+85DF	
 U+85E0	藠	CJK UNIFIED IDEOGRAPH-85E0		han	Lo	1.1	CJK Unified Ideographs			U+85E0	
 U+85E1	藡	CJK UNIFIED IDEOGRAPH-85E1		han	Lo	1.1	CJK Unified Ideographs			U+85E1	
 U+85E2	藢	CJK UNIFIED IDEOGRAPH-85E2		han	Lo	1.1	CJK Unified Ideographs			U+85E2	
@@ -21782,7 +21782,7 @@ U+8728	蜨	CJK UNIFIED IDEOGRAPH-8728		han	Lo	1.1	CJK Unified Ideographs			U+872
 U+8729	蜩	CJK UNIFIED IDEOGRAPH-8729		han	Lo	1.1	CJK Unified Ideographs			U+8729	
 U+872A	蜪	CJK UNIFIED IDEOGRAPH-872A		han	Lo	1.1	CJK Unified Ideographs			U+872A	
 U+872B	蜫	CJK UNIFIED IDEOGRAPH-872B		han	Lo	1.1	CJK Unified Ideographs			U+5812	
-U+872C	蜬	CJK UNIFIED IDEOGRAPH-872C		han	Lo	1.1	CJK Unified Ideographs			U+86B6	
+U+872C	蜬	CJK UNIFIED IDEOGRAPH-872C		han	Lo	1.1	CJK Unified Ideographs			U+872C	
 U+872D	蜭	CJK UNIFIED IDEOGRAPH-872D		han	Lo	1.1	CJK Unified Ideographs			U+872D	
 U+872E	蜮	CJK UNIFIED IDEOGRAPH-872E		han	Lo	1.1	CJK Unified Ideographs			U+872E	
 U+872F	蜯	CJK UNIFIED IDEOGRAPH-872F		han	Lo	1.1	CJK Unified Ideographs			U+868C	
@@ -21828,7 +21828,7 @@ U+8756	蝖	CJK UNIFIED IDEOGRAPH-8756		han	Lo	1.1	CJK Unified Ideographs			U+875
 U+8757	蝗	CJK UNIFIED IDEOGRAPH-8757		han	Lo	1.1	CJK Unified Ideographs			U+8757	
 U+8758	蝘	CJK UNIFIED IDEOGRAPH-8758		han	Lo	1.1	CJK Unified Ideographs			U+8758	
 U+8759	蝙	CJK UNIFIED IDEOGRAPH-8759		han	Lo	1.1	CJK Unified Ideographs			U+8759	
-U+875A	蝚	CJK UNIFIED IDEOGRAPH-875A		han	Lo	1.1	CJK Unified Ideographs			U+7331	
+U+875A	蝚	CJK UNIFIED IDEOGRAPH-875A		han	Lo	1.1	CJK Unified Ideographs			U+875A	
 U+875B	蝛	CJK UNIFIED IDEOGRAPH-875B		han	Lo	1.1	CJK Unified Ideographs			U+875B	
 U+875C	蝜	CJK UNIFIED IDEOGRAPH-875C		han	Lo	1.1	CJK Unified Ideographs			U+875C	
 U+875D	蝝	CJK UNIFIED IDEOGRAPH-875D		han	Lo	1.1	CJK Unified Ideographs			U+875D	
@@ -22307,7 +22307,7 @@ U+8935	褵	CJK UNIFIED IDEOGRAPH-8935		han	Lo	1.1	CJK Unified Ideographs			U+893
 U+8936	褶	CJK UNIFIED IDEOGRAPH-8936		han	Lo	1.1	CJK Unified Ideographs			U+8936	
 U+8937	褷	CJK UNIFIED IDEOGRAPH-8937		han	Lo	1.1	CJK Unified Ideographs			U+8937	
 U+8938	褸	CJK UNIFIED IDEOGRAPH-8938		han	Lo	1.1	CJK Unified Ideographs			U+8938	
-U+8939	褹	CJK UNIFIED IDEOGRAPH-8939		han	Lo	1.1	CJK Unified Ideographs			U+8882	
+U+8939	褹	CJK UNIFIED IDEOGRAPH-8939		han	Lo	1.1	CJK Unified Ideographs			U+8939	
 U+893A	褺	CJK UNIFIED IDEOGRAPH-893A		han	Lo	1.1	CJK Unified Ideographs			U+893A	
 U+893B	褻	CJK UNIFIED IDEOGRAPH-893B		han	Lo	1.1	CJK Unified Ideographs			U+893B	
 U+893C	褼	CJK UNIFIED IDEOGRAPH-893C		han	Lo	1.1	CJK Unified Ideographs			U+893C	
@@ -22847,7 +22847,7 @@ U+8B51	譑	CJK UNIFIED IDEOGRAPH-8B51		han	Lo	1.1	CJK Unified Ideographs			U+8B5
 U+8B52	譒	CJK UNIFIED IDEOGRAPH-8B52		han	Lo	1.1	CJK Unified Ideographs			U+8B52	
 U+8B53	譓	CJK UNIFIED IDEOGRAPH-8B53		han	Lo	1.1	CJK Unified Ideographs			U+8B53	
 U+8B54	譔	CJK UNIFIED IDEOGRAPH-8B54		han	Lo	1.1	CJK Unified Ideographs			U+8B54	
-U+8B55	譕	CJK UNIFIED IDEOGRAPH-8B55		han	Lo	1.1	CJK Unified Ideographs			U+8B28	
+U+8B55	譕	CJK UNIFIED IDEOGRAPH-8B55		han	Lo	1.1	CJK Unified Ideographs			U+8B55	
 U+8B56	譖	CJK UNIFIED IDEOGRAPH-8B56		han	Lo	1.1	CJK Unified Ideographs			U+8B56	
 U+8B57	譗	CJK UNIFIED IDEOGRAPH-8B57		han	Lo	1.1	CJK Unified Ideographs			U+8B57	
 U+8B58	識	CJK UNIFIED IDEOGRAPH-8B58		han	Lo	1.1	CJK Unified Ideographs			U+8B58	
@@ -23416,7 +23416,7 @@ U+8D8A	越	CJK UNIFIED IDEOGRAPH-8D8A		han	Lo	1.1	CJK Unified Ideographs			U+8D8
 U+8D8B	趋	CJK UNIFIED IDEOGRAPH-8D8B		han	Lo	1.1	CJK Unified Ideographs			U+8DA8	
 U+8D8C	趌	CJK UNIFIED IDEOGRAPH-8D8C		han	Lo	1.1	CJK Unified Ideographs			U+8D8C	
 U+8D8D	趍	CJK UNIFIED IDEOGRAPH-8D8D		han	Lo	1.1	CJK Unified Ideographs			U+8D8D	
-U+8D8E	趎	CJK UNIFIED IDEOGRAPH-8D8E		han	Lo	1.1	CJK Unified Ideographs			U+8DE6	
+U+8D8E	趎	CJK UNIFIED IDEOGRAPH-8D8E		han	Lo	1.1	CJK Unified Ideographs			U+8D8E	
 U+8D8F	趏	CJK UNIFIED IDEOGRAPH-8D8F		han	Lo	1.1	CJK Unified Ideographs			U+8D8F	
 U+8D90	趐	CJK UNIFIED IDEOGRAPH-8D90		han	Lo	1.1	CJK Unified Ideographs			U+7FC5	
 U+8D91	趑	CJK UNIFIED IDEOGRAPH-8D91		han	Lo	1.1	CJK Unified Ideographs			U+8D91	
@@ -23565,9 +23565,9 @@ U+8E1F	踟	CJK UNIFIED IDEOGRAPH-8E1F		han	Lo	1.1	CJK Unified Ideographs			U+8E1
 U+8E20	踠	CJK UNIFIED IDEOGRAPH-8E20		han	Lo	1.1	CJK Unified Ideographs			U+8E20	
 U+8E21	踡	CJK UNIFIED IDEOGRAPH-8E21		han	Lo	1.1	CJK Unified Ideographs			U+8E21	
 U+8E22	踢	CJK UNIFIED IDEOGRAPH-8E22		han	Lo	1.1	CJK Unified Ideographs			U+8E22	
-U+8E23	踣	CJK UNIFIED IDEOGRAPH-8E23		han	Lo	1.1	CJK Unified Ideographs			U+6B95	
+U+8E23	踣	CJK UNIFIED IDEOGRAPH-8E23		han	Lo	1.1	CJK Unified Ideographs			U+8E23	
 U+8E24	踤	CJK UNIFIED IDEOGRAPH-8E24		han	Lo	1.1	CJK Unified Ideographs			U+8E24	
-U+8E25	踥	CJK UNIFIED IDEOGRAPH-8E25		han	Lo	1.1	CJK Unified Ideographs			U+8E9E	
+U+8E25	踥	CJK UNIFIED IDEOGRAPH-8E25		han	Lo	1.1	CJK Unified Ideographs			U+8E25	
 U+8E26	踦	CJK UNIFIED IDEOGRAPH-8E26		han	Lo	1.1	CJK Unified Ideographs			U+8E26	
 U+8E27	踧	CJK UNIFIED IDEOGRAPH-8E27		han	Lo	1.1	CJK Unified Ideographs			U+8E27	
 U+8E28	踨	CJK UNIFIED IDEOGRAPH-8E28		han	Lo	1.1	CJK Unified Ideographs			U+8E2A	
@@ -23634,7 +23634,7 @@ U+8E64	蹤	CJK UNIFIED IDEOGRAPH-8E64		han	Lo	1.1	CJK Unified Ideographs			U+8E2
 U+8E65	蹥	CJK UNIFIED IDEOGRAPH-8E65		han	Lo	1.1	CJK Unified Ideographs			U+8E65	
 U+8E66	蹦	CJK UNIFIED IDEOGRAPH-8E66		han	Lo	1.1	CJK Unified Ideographs			U+8E66	
 U+8E67	蹧	CJK UNIFIED IDEOGRAPH-8E67		han	Lo	1.1	CJK Unified Ideographs			U+906D	
-U+8E68	蹨	CJK UNIFIED IDEOGRAPH-8E68		han	Lo	1.1	CJK Unified Ideographs			U+8D81	
+U+8E68	蹨	CJK UNIFIED IDEOGRAPH-8E68		han	Lo	1.1	CJK Unified Ideographs			U+8E68	
 U+8E69	蹩	CJK UNIFIED IDEOGRAPH-8E69		han	Lo	1.1	CJK Unified Ideographs			U+8E69	
 U+8E6A	蹪	CJK UNIFIED IDEOGRAPH-8E6A		han	Lo	1.1	CJK Unified Ideographs			U+8E6A	
 U+8E6B	蹫	CJK UNIFIED IDEOGRAPH-8E6B		han	Lo	1.1	CJK Unified Ideographs			U+8E6B	
@@ -24157,7 +24157,7 @@ U+906F	遯	CJK UNIFIED IDEOGRAPH-906F		han	Lo	1.1	CJK Unified Ideographs			U+906
 U+9070	遰	CJK UNIFIED IDEOGRAPH-9070		han	Lo	1.1	CJK Unified Ideographs			U+9070	
 U+9071	遱	CJK UNIFIED IDEOGRAPH-9071		han	Lo	1.1	CJK Unified Ideographs			U+9071	
 U+9072	遲	CJK UNIFIED IDEOGRAPH-9072		han	Lo	1.1	CJK Unified Ideographs			U+9045	
-U+9073	遳	CJK UNIFIED IDEOGRAPH-9073		han	Lo	1.1	CJK Unified Ideographs			U+77EC	
+U+9073	遳	CJK UNIFIED IDEOGRAPH-9073		han	Lo	1.1	CJK Unified Ideographs			U+9073	
 U+9074	遴	CJK UNIFIED IDEOGRAPH-9074		han	Lo	1.1	CJK Unified Ideographs			U+9074	
 U+9075	遵	CJK UNIFIED IDEOGRAPH-9075		han	Lo	1.1	CJK Unified Ideographs			U+9075	
 U+9076	遶	CJK UNIFIED IDEOGRAPH-9076		han	Lo	1.1	CJK Unified Ideographs			U+9076	
@@ -24351,7 +24351,7 @@ U+9131	鄱	CJK UNIFIED IDEOGRAPH-9131		han	Lo	1.1	CJK Unified Ideographs			U+913
 U+9132	鄲	CJK UNIFIED IDEOGRAPH-9132		han	Lo	1.1	CJK Unified Ideographs			U+9132	
 U+9133	鄳	CJK UNIFIED IDEOGRAPH-9133		han	Lo	1.1	CJK Unified Ideographs			U+9133	
 U+9134	鄴	CJK UNIFIED IDEOGRAPH-9134		han	Lo	1.1	CJK Unified Ideographs			U+9134	
-U+9135	鄵	CJK UNIFIED IDEOGRAPH-9135		han	Lo	1.1	CJK Unified Ideographs			U+910B	
+U+9135	鄵	CJK UNIFIED IDEOGRAPH-9135		han	Lo	1.1	CJK Unified Ideographs			U+9135	
 U+9136	鄶	CJK UNIFIED IDEOGRAPH-9136		han	Lo	1.1	CJK Unified Ideographs			U+9136	
 U+9137	鄷	CJK UNIFIED IDEOGRAPH-9137		han	Lo	1.1	CJK Unified Ideographs			U+9146	
 U+9138	鄸	CJK UNIFIED IDEOGRAPH-9138		han	Lo	1.1	CJK Unified Ideographs			U+9138	
@@ -24481,7 +24481,7 @@ U+91B3	醳	CJK UNIFIED IDEOGRAPH-91B3		han	Lo	1.1	CJK Unified Ideographs			U+91B
 U+91B4	醴	CJK UNIFIED IDEOGRAPH-91B4		han	Lo	1.1	CJK Unified Ideographs			U+91B4	
 U+91B5	醵	CJK UNIFIED IDEOGRAPH-91B5		han	Lo	1.1	CJK Unified Ideographs			U+91B5	
 U+91B6	醶	CJK UNIFIED IDEOGRAPH-91B6		han	Lo	1.1	CJK Unified Ideographs			U+91B6	
-U+91B7	醷	CJK UNIFIED IDEOGRAPH-91B7		han	Lo	1.1	CJK Unified Ideographs			U+533B	
+U+91B7	醷	CJK UNIFIED IDEOGRAPH-91B7		han	Lo	1.1	CJK Unified Ideographs			U+91B7	
 U+91B8	醸	CJK UNIFIED IDEOGRAPH-91B8		han	Lo	1.1	CJK Unified Ideographs			U+91B8	
 U+91B9	醹	CJK UNIFIED IDEOGRAPH-91B9		han	Lo	1.1	CJK Unified Ideographs			U+91B9	
 U+91BA	醺	CJK UNIFIED IDEOGRAPH-91BA		han	Lo	1.1	CJK Unified Ideographs			U+91BA	
@@ -25070,7 +25070,7 @@ U+9400	鐀	CJK UNIFIED IDEOGRAPH-9400		han	Lo	1.1	CJK Unified Ideographs			U+940
 U+9401	鐁	CJK UNIFIED IDEOGRAPH-9401		han	Lo	1.1	CJK Unified Ideographs			U+9401	
 U+9402	鐂	CJK UNIFIED IDEOGRAPH-9402		han	Lo	1.1	CJK Unified Ideographs			U+9402	
 U+9403	鐃	CJK UNIFIED IDEOGRAPH-9403		han	Lo	1.1	CJK Unified Ideographs			U+9403	
-U+9404	鐄	CJK UNIFIED IDEOGRAPH-9404		han	Lo	1.1	CJK Unified Ideographs			U+7C27	
+U+9404	鐄	CJK UNIFIED IDEOGRAPH-9404		han	Lo	1.1	CJK Unified Ideographs			U+9404	
 U+9405	鐅	CJK UNIFIED IDEOGRAPH-9405		han	Lo	1.1	CJK Unified Ideographs			U+4955	
 U+9406	鐆	CJK UNIFIED IDEOGRAPH-9406		han	Lo	1.1	CJK Unified Ideographs			U+9406	
 U+9407	鐇	CJK UNIFIED IDEOGRAPH-9407		han	Lo	1.1	CJK Unified Ideographs			U+9407	
@@ -25922,7 +25922,7 @@ U+9754	靔	CJK UNIFIED IDEOGRAPH-9754		han	Lo	1.1	CJK Unified Ideographs			U+592
 U+9755	靕	CJK UNIFIED IDEOGRAPH-9755		han	Lo	1.1	CJK Unified Ideographs			U+9755	
 U+9756	靖	CJK UNIFIED IDEOGRAPH-9756		han	Lo	1.1	CJK Unified Ideographs			U+9756	
 U+9757	靗	CJK UNIFIED IDEOGRAPH-9757		han	Lo	1.1	CJK Unified Ideographs			U+9757	
-U+9758	靘	CJK UNIFIED IDEOGRAPH-9758		han	Lo	1.1	CJK Unified Ideographs			U+975A	
+U+9758	靘	CJK UNIFIED IDEOGRAPH-9758		han	Lo	1.1	CJK Unified Ideographs			U+9758	
 U+9759	静	CJK UNIFIED IDEOGRAPH-9759		han	Lo	1.1	CJK Unified Ideographs			U+9759	
 U+975A	靚	CJK UNIFIED IDEOGRAPH-975A		han	Lo	1.1	CJK Unified Ideographs			U+975A	
 U+975B	靛	CJK UNIFIED IDEOGRAPH-975B		han	Lo	1.1	CJK Unified Ideographs			U+975B	
@@ -26129,7 +26129,7 @@ U+9823	頣	CJK UNIFIED IDEOGRAPH-9823		han	Lo	1.1	CJK Unified Ideographs			U+982
 U+9824	頤	CJK UNIFIED IDEOGRAPH-9824		han	Lo	1.1	CJK Unified Ideographs			U+9824	
 U+9825	頥	CJK UNIFIED IDEOGRAPH-9825		han	Lo	1.1	CJK Unified Ideographs			U+9824	
 U+9826	頦	CJK UNIFIED IDEOGRAPH-9826		han	Lo	1.1	CJK Unified Ideographs			U+9826	
-U+9827	頧	CJK UNIFIED IDEOGRAPH-9827		han	Lo	1.1	CJK Unified Ideographs			U+8FFD	
+U+9827	頧	CJK UNIFIED IDEOGRAPH-9827		han	Lo	1.1	CJK Unified Ideographs			U+9827	
 U+9828	頨	CJK UNIFIED IDEOGRAPH-9828		han	Lo	1.1	CJK Unified Ideographs			U+9828	
 U+9829	頩	CJK UNIFIED IDEOGRAPH-9829		han	Lo	1.1	CJK Unified Ideographs			U+9829	
 U+982A	頪	CJK UNIFIED IDEOGRAPH-982A		han	Lo	1.1	CJK Unified Ideographs			U+982A	
@@ -26800,7 +26800,7 @@ U+9AC2	髂	CJK UNIFIED IDEOGRAPH-9AC2		han	Lo	1.1	CJK Unified Ideographs			U+9AC
 U+9AC3	髃	CJK UNIFIED IDEOGRAPH-9AC3		han	Lo	1.1	CJK Unified Ideographs			U+9AC3	
 U+9AC4	髄	CJK UNIFIED IDEOGRAPH-9AC4		han	Lo	1.1	CJK Unified Ideographs			U+9AC4	
 U+9AC5	髅	CJK UNIFIED IDEOGRAPH-9AC5		han	Lo	1.1	CJK Unified Ideographs			U+9ACF	
-U+9AC6	髆	CJK UNIFIED IDEOGRAPH-9AC6		han	Lo	1.1	CJK Unified Ideographs			U+80C9	
+U+9AC6	髆	CJK UNIFIED IDEOGRAPH-9AC6		han	Lo	1.1	CJK Unified Ideographs			U+9AC6	
 U+9AC7	髇	CJK UNIFIED IDEOGRAPH-9AC7		han	Lo	1.1	CJK Unified Ideographs			U+9AC7	
 U+9AC8	髈	CJK UNIFIED IDEOGRAPH-9AC8		han	Lo	1.1	CJK Unified Ideographs			U+8180	
 U+9AC9	髉	CJK UNIFIED IDEOGRAPH-9AC9		han	Lo	1.1	CJK Unified Ideographs			U+9AC9	
@@ -26850,7 +26850,7 @@ U+9AF4	髴	CJK UNIFIED IDEOGRAPH-9AF4		han	Lo	1.1	CJK Unified Ideographs			U+9AF
 U+9AF5	髵	CJK UNIFIED IDEOGRAPH-9AF5		han	Lo	1.1	CJK Unified Ideographs			U+800C	
 U+9AF6	髶	CJK UNIFIED IDEOGRAPH-9AF6		han	Lo	1.1	CJK Unified Ideographs			U+9AF6	
 U+9AF7	髷	CJK UNIFIED IDEOGRAPH-9AF7		han	Lo	1.1	CJK Unified Ideographs			U+9AF7	
-U+9AF8	髸	CJK UNIFIED IDEOGRAPH-9AF8		han	Lo	1.1	CJK Unified Ideographs			U+29B30	
+U+9AF8	髸	CJK UNIFIED IDEOGRAPH-9AF8		han	Lo	1.1	CJK Unified Ideographs			U+9AF8	
 U+9AF9	髹	CJK UNIFIED IDEOGRAPH-9AF9		han	Lo	1.1	CJK Unified Ideographs			U+9AF9	
 U+9AFA	髺	CJK UNIFIED IDEOGRAPH-9AFA		han	Lo	1.1	CJK Unified Ideographs			U+9AFA	
 U+9AFB	髻	CJK UNIFIED IDEOGRAPH-9AFB		han	Lo	1.1	CJK Unified Ideographs			U+9AFB	
@@ -27912,7 +27912,7 @@ U+9F1A	鼚	CJK UNIFIED IDEOGRAPH-9F1A		han	Lo	1.1	CJK Unified Ideographs			U+9F1
 U+9F1B	鼛	CJK UNIFIED IDEOGRAPH-9F1B		han	Lo	1.1	CJK Unified Ideographs			U+9F1B	
 U+9F1C	鼜	CJK UNIFIED IDEOGRAPH-9F1C		han	Lo	1.1	CJK Unified Ideographs			U+9F1C	
 U+9F1D	鼝	CJK UNIFIED IDEOGRAPH-9F1D		han	Lo	1.1	CJK Unified Ideographs			U+9F18	
-U+9F1E	鼞	CJK UNIFIED IDEOGRAPH-9F1E		han	Lo	1.1	CJK Unified Ideographs			U+95E3	
+U+9F1E	鼞	CJK UNIFIED IDEOGRAPH-9F1E		han	Lo	1.1	CJK Unified Ideographs			U+9F1E	
 U+9F1F	鼟	CJK UNIFIED IDEOGRAPH-9F1F		han	Lo	1.1	CJK Unified Ideographs			U+9F1F	
 U+9F20	鼠	CJK UNIFIED IDEOGRAPH-9F20		han	Lo	1.1	CJK Unified Ideographs			U+9F20	
 U+9F21	鼡	CJK UNIFIED IDEOGRAPH-9F21		han	Lo	1.1	CJK Unified Ideographs			U+9F21	
@@ -48732,7 +48732,7 @@ U+20786	𠞆	CJK UNIFIED IDEOGRAPH-20786		han	Lo	3.1	CJK Unified Ideographs Exte
 U+20787	𠞇	CJK UNIFIED IDEOGRAPH-20787		han	Lo	3.1	CJK Unified Ideographs Extension B			U+20731	
 U+20788	𠞈	CJK UNIFIED IDEOGRAPH-20788		han	Lo	3.1	CJK Unified Ideographs Extension B			U+20788	
 U+20789	𠞉	CJK UNIFIED IDEOGRAPH-20789		han	Lo	3.1	CJK Unified Ideographs Extension B			U+20789	
-U+2078A	𠞊	CJK UNIFIED IDEOGRAPH-2078A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+69CE	
+U+2078A	𠞊	CJK UNIFIED IDEOGRAPH-2078A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2078A	
 U+2078B	𠞋	CJK UNIFIED IDEOGRAPH-2078B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5247	
 U+2078C	𠞌	CJK UNIFIED IDEOGRAPH-2078C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5256	
 U+2078D	𠞍	CJK UNIFIED IDEOGRAPH-2078D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+543B	
@@ -48782,7 +48782,7 @@ U+207B8	𠞸	CJK UNIFIED IDEOGRAPH-207B8		han	Lo	3.1	CJK Unified Ideographs Exte
 U+207B9	𠞹	CJK UNIFIED IDEOGRAPH-207B9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+207B9	
 U+207BA	𠞺	CJK UNIFIED IDEOGRAPH-207BA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+207BA	
 U+207BB	𠞻	CJK UNIFIED IDEOGRAPH-207BB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5239	
-U+207BC	𠞼	CJK UNIFIED IDEOGRAPH-207BC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9103	
+U+207BC	𠞼	CJK UNIFIED IDEOGRAPH-207BC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+34F1	
 U+207BD	𠞽	CJK UNIFIED IDEOGRAPH-207BD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7FE6	
 U+207BE	𠞾	CJK UNIFIED IDEOGRAPH-207BE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+207BE	
 U+207BF	𠞿	CJK UNIFIED IDEOGRAPH-207BF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+207BF	
@@ -51206,7 +51206,7 @@ U+21130	𡄰	CJK UNIFIED IDEOGRAPH-21130		han	Lo	3.1	CJK Unified Ideographs Exte
 U+21131	𡄱	CJK UNIFIED IDEOGRAPH-21131		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21131	
 U+21132	𡄲	CJK UNIFIED IDEOGRAPH-21132		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21132	
 U+21133	𡄳	CJK UNIFIED IDEOGRAPH-21133		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21133	
-U+21134	𡄴	CJK UNIFIED IDEOGRAPH-21134		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8B97	
+U+21134	𡄴	CJK UNIFIED IDEOGRAPH-21134		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21134	
 U+21135	𡄵	CJK UNIFIED IDEOGRAPH-21135		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21135	
 U+21136	𡄶	CJK UNIFIED IDEOGRAPH-21136		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5694	
 U+21137	𡄷	CJK UNIFIED IDEOGRAPH-21137		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21137	
@@ -54606,7 +54606,7 @@ U+21E78	𡹸	CJK UNIFIED IDEOGRAPH-21E78		han	Lo	3.1	CJK Unified Ideographs Exte
 U+21E79	𡹹	CJK UNIFIED IDEOGRAPH-21E79		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21E79	
 U+21E7A	𡹺	CJK UNIFIED IDEOGRAPH-21E7A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5CED	
 U+21E7B	𡹻	CJK UNIFIED IDEOGRAPH-21E7B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5D80	
-U+21E7C	𡹼	CJK UNIFIED IDEOGRAPH-21E7C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5C75	
+U+21E7C	𡹼	CJK UNIFIED IDEOGRAPH-21E7C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21E7C	
 U+21E7D	𡹽	CJK UNIFIED IDEOGRAPH-21E7D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7F8C	
 U+21E7E	𡹾	CJK UNIFIED IDEOGRAPH-21E7E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21E7E	
 U+21E7F	𡹿	CJK UNIFIED IDEOGRAPH-21E7F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+21D1E	
@@ -55081,7 +55081,7 @@ U+22053	𢁓	CJK UNIFIED IDEOGRAPH-22053		han	Lo	3.1	CJK Unified Ideographs Exte
 U+22054	𢁔	CJK UNIFIED IDEOGRAPH-22054		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5F5D	
 U+22055	𢁕	CJK UNIFIED IDEOGRAPH-22055		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22055	
 U+22056	𢁖	CJK UNIFIED IDEOGRAPH-22056		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22056	
-U+22057	𢁗	CJK UNIFIED IDEOGRAPH-22057		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5E70	
+U+22057	𢁗	CJK UNIFIED IDEOGRAPH-22057		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22057	
 U+22058	𢁘	CJK UNIFIED IDEOGRAPH-22058		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22058	
 U+22059	𢁙	CJK UNIFIED IDEOGRAPH-22059		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22059	
 U+2205A	𢁚	CJK UNIFIED IDEOGRAPH-2205A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22058	
@@ -58254,7 +58254,7 @@ U+22CB8	𢲸	CJK UNIFIED IDEOGRAPH-22CB8		han	Lo	3.1	CJK Unified Ideographs Exte
 U+22CB9	𢲹	CJK UNIFIED IDEOGRAPH-22CB9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7B1E	
 U+22CBA	𢲺	CJK UNIFIED IDEOGRAPH-22CBA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+3A76	
 U+22CBB	𢲻	CJK UNIFIED IDEOGRAPH-22CBB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+64AE	
-U+22CBC	𢲼	CJK UNIFIED IDEOGRAPH-22CBC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6303	
+U+22CBC	𢲼	CJK UNIFIED IDEOGRAPH-22CBC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22CBC	
 U+22CBD	𢲽	CJK UNIFIED IDEOGRAPH-22CBD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22CBD	
 U+22CBE	𢲾	CJK UNIFIED IDEOGRAPH-22CBE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22CBE	
 U+22CBF	𢲿	CJK UNIFIED IDEOGRAPH-22CBF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7BEB	
@@ -59061,7 +59061,7 @@ U+22FDF	𢿟	CJK UNIFIED IDEOGRAPH-22FDF		han	Lo	3.1	CJK Unified Ideographs Exte
 U+22FE0	𢿠	CJK UNIFIED IDEOGRAPH-22FE0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9F16	
 U+22FE1	𢿡	CJK UNIFIED IDEOGRAPH-22FE1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FE1	
 U+22FE2	𢿢	CJK UNIFIED IDEOGRAPH-22FE2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FE2	
-U+22FE3	𢿣	CJK UNIFIED IDEOGRAPH-22FE3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+46AB	
+U+22FE3	𢿣	CJK UNIFIED IDEOGRAPH-22FE3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FE3	
 U+22FE4	𢿤	CJK UNIFIED IDEOGRAPH-22FE4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FE4	
 U+22FE5	𢿥	CJK UNIFIED IDEOGRAPH-22FE5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+64AD	
 U+22FE6	𢿦	CJK UNIFIED IDEOGRAPH-22FE6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FE6	
@@ -59076,7 +59076,7 @@ U+22FEE	𢿮	CJK UNIFIED IDEOGRAPH-22FEE		han	Lo	3.1	CJK Unified Ideographs Exte
 U+22FEF	𢿯	CJK UNIFIED IDEOGRAPH-22FEF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FEF	
 U+22FF0	𢿰	CJK UNIFIED IDEOGRAPH-22FF0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6579	
 U+22FF1	𢿱	CJK UNIFIED IDEOGRAPH-22FF1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6563	
-U+22FF2	𢿲	CJK UNIFIED IDEOGRAPH-22FF2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+46AB	
+U+22FF2	𢿲	CJK UNIFIED IDEOGRAPH-22FF2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FE3	
 U+22FF3	𢿳	CJK UNIFIED IDEOGRAPH-22FF3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FF3	
 U+22FF4	𢿴	CJK UNIFIED IDEOGRAPH-22FF4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FF4	
 U+22FF5	𢿵	CJK UNIFIED IDEOGRAPH-22FF5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+22FF5	
@@ -59264,7 +59264,7 @@ U+230AA	𣂪	CJK UNIFIED IDEOGRAPH-230AA		han	Lo	3.1	CJK Unified Ideographs Exte
 U+230AB	𣂫	CJK UNIFIED IDEOGRAPH-230AB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6298	
 U+230AC	𣂬	CJK UNIFIED IDEOGRAPH-230AC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+230AC	
 U+230AD	𣂭	CJK UNIFIED IDEOGRAPH-230AD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8662	
-U+230AE	𣂮	CJK UNIFIED IDEOGRAPH-230AE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9103	
+U+230AE	𣂮	CJK UNIFIED IDEOGRAPH-230AE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+34F1	
 U+230AF	𣂯	CJK UNIFIED IDEOGRAPH-230AF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8A93	
 U+230B0	𣂰	CJK UNIFIED IDEOGRAPH-230B0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+230B0	
 U+230B1	𣂱	CJK UNIFIED IDEOGRAPH-230B1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+65AD	
@@ -59396,7 +59396,7 @@ U+2312E	𣄮	CJK UNIFIED IDEOGRAPH-2312E		han	Lo	3.1	CJK Unified Ideographs Exte
 U+2312F	𣄯	CJK UNIFIED IDEOGRAPH-2312F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7121	
 U+23130	𣄰	CJK UNIFIED IDEOGRAPH-23130		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23130	
 U+23131	𣄱	CJK UNIFIED IDEOGRAPH-23131		han	Lo	3.1	CJK Unified Ideographs Extension B			U+65E2	
-U+23132	𣄲	CJK UNIFIED IDEOGRAPH-23132		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5C2F	
+U+23132	𣄲	CJK UNIFIED IDEOGRAPH-23132		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23132	
 U+23133	𣄳	CJK UNIFIED IDEOGRAPH-23133		han	Lo	3.1	CJK Unified Ideographs Extension B			U+821E	
 U+23134	𣄴	CJK UNIFIED IDEOGRAPH-23134		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23134	
 U+23135	𣄵	CJK UNIFIED IDEOGRAPH-23135		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23134	
@@ -59471,7 +59471,7 @@ U+23179	𣅹	CJK UNIFIED IDEOGRAPH-23179		han	Lo	3.1	CJK Unified Ideographs Exte
 U+2317A	𣅺	CJK UNIFIED IDEOGRAPH-2317A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+3DAD	
 U+2317B	𣅻	CJK UNIFIED IDEOGRAPH-2317B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2317B	
 U+2317C	𣅼	CJK UNIFIED IDEOGRAPH-2317C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+65E9	
-U+2317D	𣅽	CJK UNIFIED IDEOGRAPH-2317D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8274	
+U+2317D	𣅽	CJK UNIFIED IDEOGRAPH-2317D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6622	
 U+2317E	𣅾	CJK UNIFIED IDEOGRAPH-2317E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2317E	
 U+2317F	𣅿	CJK UNIFIED IDEOGRAPH-2317F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2317F	
 U+23180	𣆀	CJK UNIFIED IDEOGRAPH-23180		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23180	
@@ -60318,7 +60318,7 @@ U+234C8	𣓈	CJK UNIFIED IDEOGRAPH-234C8		han	Lo	3.1	CJK Unified Ideographs Exte
 U+234C9	𣓉	CJK UNIFIED IDEOGRAPH-234C9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6377	
 U+234CA	𣓊	CJK UNIFIED IDEOGRAPH-234CA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+234CA	
 U+234CB	𣓋	CJK UNIFIED IDEOGRAPH-234CB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+234CB	
-U+234CC	𣓌	CJK UNIFIED IDEOGRAPH-234CC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6908	
+U+234CC	𣓌	CJK UNIFIED IDEOGRAPH-234CC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6855	
 U+234CD	𣓍	CJK UNIFIED IDEOGRAPH-234CD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+234CD	
 U+234CE	𣓎	CJK UNIFIED IDEOGRAPH-234CE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6796	
 U+234CF	𣓏	CJK UNIFIED IDEOGRAPH-234CF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+234CF	
@@ -60650,7 +60650,7 @@ U+23614	𣘔	CJK UNIFIED IDEOGRAPH-23614		han	Lo	3.1	CJK Unified Ideographs Exte
 U+23615	𣘕	CJK UNIFIED IDEOGRAPH-23615		han	Lo	3.1	CJK Unified Ideographs Extension B			U+68A3	
 U+23616	𣘖	CJK UNIFIED IDEOGRAPH-23616		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23616	
 U+23617	𣘗	CJK UNIFIED IDEOGRAPH-23617		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23617	
-U+23618	𣘘	CJK UNIFIED IDEOGRAPH-23618		han	Lo	3.1	CJK Unified Ideographs Extension B			U+699B	
+U+23618	𣘘	CJK UNIFIED IDEOGRAPH-23618		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23618	
 U+23619	𣘙	CJK UNIFIED IDEOGRAPH-23619		han	Lo	3.1	CJK Unified Ideographs Extension B			U+68D3	
 U+2361A	𣘚	CJK UNIFIED IDEOGRAPH-2361A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2361A	
 U+2361B	𣘛	CJK UNIFIED IDEOGRAPH-2361B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6A77	
@@ -60867,7 +60867,7 @@ U+236ED	𣛭	CJK UNIFIED IDEOGRAPH-236ED		han	Lo	3.1	CJK Unified Ideographs Exte
 U+236EE	𣛮	CJK UNIFIED IDEOGRAPH-236EE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+236EE	
 U+236EF	𣛯	CJK UNIFIED IDEOGRAPH-236EF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+236EF	
 U+236F0	𣛰	CJK UNIFIED IDEOGRAPH-236F0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+65AB	
-U+236F1	𣛱	CJK UNIFIED IDEOGRAPH-236F1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6B16	
+U+236F1	𣛱	CJK UNIFIED IDEOGRAPH-236F1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+236F1	
 U+236F2	𣛲	CJK UNIFIED IDEOGRAPH-236F2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+236F2	
 U+236F3	𣛳	CJK UNIFIED IDEOGRAPH-236F3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+236F3	
 U+236F4	𣛴	CJK UNIFIED IDEOGRAPH-236F4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+236F4	
@@ -64776,7 +64776,7 @@ U+24632	𤘲	CJK UNIFIED IDEOGRAPH-24632		han	Lo	3.1	CJK Unified Ideographs Exte
 U+24633	𤘳	CJK UNIFIED IDEOGRAPH-24633		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7274	
 U+24634	𤘴	CJK UNIFIED IDEOGRAPH-24634		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7267	
 U+24635	𤘵	CJK UNIFIED IDEOGRAPH-24635		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24635	
-U+24636	𤘶	CJK UNIFIED IDEOGRAPH-24636		han	Lo	3.1	CJK Unified Ideographs Extension B			U+626D	
+U+24636	𤘶	CJK UNIFIED IDEOGRAPH-24636		han	Lo	3.1	CJK Unified Ideographs Extension B			U+677D	
 U+24637	𤘷	CJK UNIFIED IDEOGRAPH-24637		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24637	
 U+24638	𤘸	CJK UNIFIED IDEOGRAPH-24638		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24638	
 U+24639	𤘹	CJK UNIFIED IDEOGRAPH-24639		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24622	
@@ -66574,7 +66574,7 @@ U+24D38	𤴸	CJK UNIFIED IDEOGRAPH-24D38		han	Lo	3.1	CJK Unified Ideographs Exte
 U+24D39	𤴹	CJK UNIFIED IDEOGRAPH-24D39		han	Lo	3.1	CJK Unified Ideographs Extension B			U+3F85	
 U+24D3A	𤴺	CJK UNIFIED IDEOGRAPH-24D3A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+760E	
 U+24D3B	𤴻	CJK UNIFIED IDEOGRAPH-24D3B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24D3B	
-U+24D3C	𤴼	CJK UNIFIED IDEOGRAPH-24D3C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+23CE9	
+U+24D3C	𤴼	CJK UNIFIED IDEOGRAPH-24D3C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24D3C	
 U+24D3D	𤴽	CJK UNIFIED IDEOGRAPH-24D3D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24D3D	
 U+24D3E	𤴾	CJK UNIFIED IDEOGRAPH-24D3E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24D3E	
 U+24D3F	𤴿	CJK UNIFIED IDEOGRAPH-24D3F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+3F86	
@@ -70564,7 +70564,7 @@ U+25CCE	𥳎	CJK UNIFIED IDEOGRAPH-25CCE		han	Lo	3.1	CJK Unified Ideographs Exte
 U+25CCF	𥳏	CJK UNIFIED IDEOGRAPH-25CCF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CCF	
 U+25CD0	𥳐	CJK UNIFIED IDEOGRAPH-25CD0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CD0	
 U+25CD1	𥳑	CJK UNIFIED IDEOGRAPH-25CD1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7C21	
-U+25CD2	𥳒	CJK UNIFIED IDEOGRAPH-25CD2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7BB4	
+U+25CD2	𥳒	CJK UNIFIED IDEOGRAPH-25CD2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CD2	
 U+25CD3	𥳓	CJK UNIFIED IDEOGRAPH-25CD3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CD3	
 U+25CD4	𥳔	CJK UNIFIED IDEOGRAPH-25CD4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CD4	
 U+25CD5	𥳕	CJK UNIFIED IDEOGRAPH-25CD5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CD5	
@@ -70655,7 +70655,7 @@ U+25D29	𥴩	CJK UNIFIED IDEOGRAPH-25D29		han	Lo	3.1	CJK Unified Ideographs Exte
 U+25D2A	𥴪	CJK UNIFIED IDEOGRAPH-25D2A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25D2A	
 U+25D2B	𥴫	CJK UNIFIED IDEOGRAPH-25D2B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25CE8	
 U+25D2C	𥴬	CJK UNIFIED IDEOGRAPH-25D2C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25D2C	
-U+25D2D	𥴭	CJK UNIFIED IDEOGRAPH-25D2D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+3BAB	
+U+25D2D	𥴭	CJK UNIFIED IDEOGRAPH-25D2D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25D2D	
 U+25D2E	𥴮	CJK UNIFIED IDEOGRAPH-25D2E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25D2E	
 U+25D2F	𥴯	CJK UNIFIED IDEOGRAPH-25D2F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+422D	
 U+25D30	𥴰	CJK UNIFIED IDEOGRAPH-25D30		han	Lo	3.1	CJK Unified Ideographs Extension B			U+25D30	
@@ -72701,7 +72701,7 @@ U+26527	𦔧	CJK UNIFIED IDEOGRAPH-26527		han	Lo	3.1	CJK Unified Ideographs Exte
 U+26528	𦔨	CJK UNIFIED IDEOGRAPH-26528		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26514	
 U+26529	𦔩	CJK UNIFIED IDEOGRAPH-26529		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26529	
 U+2652A	𦔪	CJK UNIFIED IDEOGRAPH-2652A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+802C	
-U+2652B	𦔫	CJK UNIFIED IDEOGRAPH-2652B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2651C	
+U+2652B	𦔫	CJK UNIFIED IDEOGRAPH-2652B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2652B	
 U+2652C	𦔬	CJK UNIFIED IDEOGRAPH-2652C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6B0B	
 U+2652D	𦔭	CJK UNIFIED IDEOGRAPH-2652D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2652D	
 U+2652E	𦔮	CJK UNIFIED IDEOGRAPH-2652E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8037	U+8034
@@ -73036,7 +73036,7 @@ U+26676	𦙶	CJK UNIFIED IDEOGRAPH-26676		han	Lo	3.1	CJK Unified Ideographs Exte
 U+26677	𦙷	CJK UNIFIED IDEOGRAPH-26677		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5C3B	
 U+26678	𦙸	CJK UNIFIED IDEOGRAPH-26678		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26678	
 U+26679	𦙹	CJK UNIFIED IDEOGRAPH-26679		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26640	
-U+2667A	𦙺	CJK UNIFIED IDEOGRAPH-2667A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+75C2	
+U+2667A	𦙺	CJK UNIFIED IDEOGRAPH-2667A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2667A	
 U+2667B	𦙻	CJK UNIFIED IDEOGRAPH-2667B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2667B	
 U+2667C	𦙼	CJK UNIFIED IDEOGRAPH-2667C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2667C	
 U+2667D	𦙽	CJK UNIFIED IDEOGRAPH-2667D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26671	
@@ -73073,7 +73073,7 @@ U+2669B	𦚛	CJK UNIFIED IDEOGRAPH-2669B		han	Lo	3.1	CJK Unified Ideographs Exte
 U+2669C	𦚜	CJK UNIFIED IDEOGRAPH-2669C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+43DE	
 U+2669D	𦚝	CJK UNIFIED IDEOGRAPH-2669D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2669D	
 U+2669E	𦚞	CJK UNIFIED IDEOGRAPH-2669E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2669E	
-U+2669F	𦚟	CJK UNIFIED IDEOGRAPH-2669F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+80F0	
+U+2669F	𦚟	CJK UNIFIED IDEOGRAPH-2669F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2669F	
 U+266A0	𦚠	CJK UNIFIED IDEOGRAPH-266A0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+266A0	
 U+266A1	𦚡	CJK UNIFIED IDEOGRAPH-266A1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+266A1	
 U+266A2	𦚢	CJK UNIFIED IDEOGRAPH-266A2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+266A2	
@@ -73542,7 +73542,7 @@ U+26870	𦡰	CJK UNIFIED IDEOGRAPH-26870		han	Lo	3.1	CJK Unified Ideographs Exte
 U+26871	𦡱	CJK UNIFIED IDEOGRAPH-26871		han	Lo	3.1	CJK Unified Ideographs Extension B			U+43F4	
 U+26872	𦡲	CJK UNIFIED IDEOGRAPH-26872		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26872	
 U+26873	𦡳	CJK UNIFIED IDEOGRAPH-26873		han	Lo	3.1	CJK Unified Ideographs Extension B			U+81D8	
-U+26874	𦡴	CJK UNIFIED IDEOGRAPH-26874		han	Lo	3.1	CJK Unified Ideographs Extension B			U+759B	
+U+26874	𦡴	CJK UNIFIED IDEOGRAPH-26874		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26874	
 U+26875	𦡵	CJK UNIFIED IDEOGRAPH-26875		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26875	
 U+26876	𦡶	CJK UNIFIED IDEOGRAPH-26876		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26876	
 U+26877	𦡷	CJK UNIFIED IDEOGRAPH-26877		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26877	
@@ -73618,7 +73618,7 @@ U+268BC	𦢼	CJK UNIFIED IDEOGRAPH-268BC		han	Lo	3.1	CJK Unified Ideographs Exte
 U+268BD	𦢽	CJK UNIFIED IDEOGRAPH-268BD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+267A6	
 U+268BE	𦢾	CJK UNIFIED IDEOGRAPH-268BE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+268BE	
 U+268BF	𦢿	CJK UNIFIED IDEOGRAPH-268BF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+24F12	
-U+268C0	𦣀	CJK UNIFIED IDEOGRAPH-268C0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+4411	
+U+268C0	𦣀	CJK UNIFIED IDEOGRAPH-268C0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+268C0	
 U+268C1	𦣁	CJK UNIFIED IDEOGRAPH-268C1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8198	
 U+268C2	𦣂	CJK UNIFIED IDEOGRAPH-268C2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+268C2	
 U+268C3	𦣃	CJK UNIFIED IDEOGRAPH-268C3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2688A	
@@ -75395,7 +75395,7 @@ U+26FAD	𦾭	CJK UNIFIED IDEOGRAPH-26FAD		han	Lo	3.1	CJK Unified Ideographs Exte
 U+26FAE	𦾮	CJK UNIFIED IDEOGRAPH-26FAE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26FAE	
 U+26FAF	𦾯	CJK UNIFIED IDEOGRAPH-26FAF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+83C9	
 U+26FB0	𦾰	CJK UNIFIED IDEOGRAPH-26FB0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+83FB	
-U+26FB1	𦾱	CJK UNIFIED IDEOGRAPH-26FB1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+6477	
+U+26FB1	𦾱	CJK UNIFIED IDEOGRAPH-26FB1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26FB1	
 U+26FB2	𦾲	CJK UNIFIED IDEOGRAPH-26FB2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26FB2	
 U+26FB3	𦾳	CJK UNIFIED IDEOGRAPH-26FB3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+26FB3	
 U+26FB4	𦾴	CJK UNIFIED IDEOGRAPH-26FB4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8629	
@@ -75686,7 +75686,7 @@ U+270D0	𧃐	CJK UNIFIED IDEOGRAPH-270D0		han	Lo	3.1	CJK Unified Ideographs Exte
 U+270D1	𧃑	CJK UNIFIED IDEOGRAPH-270D1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+270D1	
 U+270D2	𧃒	CJK UNIFIED IDEOGRAPH-270D2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+270D2	
 U+270D3	𧃓	CJK UNIFIED IDEOGRAPH-270D3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+270D3	
-U+270D4	𧃔	CJK UNIFIED IDEOGRAPH-270D4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+85CB	
+U+270D4	𧃔	CJK UNIFIED IDEOGRAPH-270D4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+270D4	
 U+270D5	𧃕	CJK UNIFIED IDEOGRAPH-270D5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+85C6	
 U+270D6	𧃖	CJK UNIFIED IDEOGRAPH-270D6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+270D6	
 U+270D7	𧃗	CJK UNIFIED IDEOGRAPH-270D7		han	Lo	3.1	CJK Unified Ideographs Extension B			U+452F	
@@ -77181,7 +77181,7 @@ U+276A7	𧚧	CJK UNIFIED IDEOGRAPH-276A7		han	Lo	3.1	CJK Unified Ideographs Exte
 U+276A8	𧚨	CJK UNIFIED IDEOGRAPH-276A8		han	Lo	3.1	CJK Unified Ideographs Extension B			U+276A8	
 U+276A9	𧚩	CJK UNIFIED IDEOGRAPH-276A9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+276A9	
 U+276AA	𧚪	CJK UNIFIED IDEOGRAPH-276AA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+276A8	
-U+276AB	𧚫	CJK UNIFIED IDEOGRAPH-276AB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+65CC	
+U+276AB	𧚫	CJK UNIFIED IDEOGRAPH-276AB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+276AB	
 U+276AC	𧚬	CJK UNIFIED IDEOGRAPH-276AC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+276AC	
 U+276AD	𧚭	CJK UNIFIED IDEOGRAPH-276AD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+276AD	
 U+276AE	𧚮	CJK UNIFIED IDEOGRAPH-276AE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+27723	
@@ -81320,7 +81320,7 @@ U+286D2	𨛒	CJK UNIFIED IDEOGRAPH-286D2		han	Lo	3.1	CJK Unified Ideographs Exte
 U+286D3	𨛓	CJK UNIFIED IDEOGRAPH-286D3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+286D3	
 U+286D4	𨛔	CJK UNIFIED IDEOGRAPH-286D4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+286D4	
 U+286D5	𨛕	CJK UNIFIED IDEOGRAPH-286D5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+90AE	
-U+286D6	𨛖	CJK UNIFIED IDEOGRAPH-286D6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+84AF	
+U+286D6	𨛖	CJK UNIFIED IDEOGRAPH-286D6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+286D6	
 U+286D7	𨛗	CJK UNIFIED IDEOGRAPH-286D7		han	Lo	3.1	CJK Unified Ideographs Extension B			U+286D7	
 U+286D8	𨛘	CJK UNIFIED IDEOGRAPH-286D8		han	Lo	3.1	CJK Unified Ideographs Extension B			U+286D8	
 U+286D9	𨛙	CJK UNIFIED IDEOGRAPH-286D9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+48C2	
@@ -81869,7 +81869,7 @@ U+288F7	𨣷	CJK UNIFIED IDEOGRAPH-288F7		han	Lo	3.1	CJK Unified Ideographs Exte
 U+288F8	𨣸	CJK UNIFIED IDEOGRAPH-288F8		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2890B	
 U+288F9	𨣹	CJK UNIFIED IDEOGRAPH-288F9		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7CDF	
 U+288FA	𨣺	CJK UNIFIED IDEOGRAPH-288FA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9165	
-U+288FB	𨣻	CJK UNIFIED IDEOGRAPH-288FB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+371D	
+U+288FB	𨣻	CJK UNIFIED IDEOGRAPH-288FB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+288FB	
 U+288FC	𨣼	CJK UNIFIED IDEOGRAPH-288FC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+288FC	
 U+288FD	𨣽	CJK UNIFIED IDEOGRAPH-288FD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+288FD	
 U+288FE	𨣾	CJK UNIFIED IDEOGRAPH-288FE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+288FE	
@@ -82723,7 +82723,7 @@ U+28C4D	𨱍	CJK UNIFIED IDEOGRAPH-28C4D		han	Lo	3.1	CJK Unified Ideographs Exte
 U+28C4E	𨱎	CJK UNIFIED IDEOGRAPH-28C4E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+936E	
 U+28C4F	𨱏	CJK UNIFIED IDEOGRAPH-28C4F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+939D	
 U+28C50	𨱐	CJK UNIFIED IDEOGRAPH-28C50		han	Lo	3.1	CJK Unified Ideographs Extension B			U+28AD2	
-U+28C51	𨱑	CJK UNIFIED IDEOGRAPH-28C51		han	Lo	3.1	CJK Unified Ideographs Extension B			U+7C27	
+U+28C51	𨱑	CJK UNIFIED IDEOGRAPH-28C51		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9404	
 U+28C52	𨱒	CJK UNIFIED IDEOGRAPH-28C52		han	Lo	3.1	CJK Unified Ideographs Extension B			U+93C9	
 U+28C53	𨱓	CJK UNIFIED IDEOGRAPH-28C53		han	Lo	3.1	CJK Unified Ideographs Extension B			U+940E	
 U+28C54	𨱔	CJK UNIFIED IDEOGRAPH-28C54		han	Lo	3.1	CJK Unified Ideographs Extension B			U+940F	
@@ -82793,7 +82793,7 @@ U+28C93	𨲓	CJK UNIFIED IDEOGRAPH-28C93		han	Lo	3.1	CJK Unified Ideographs Exte
 U+28C94	𨲔	CJK UNIFIED IDEOGRAPH-28C94		han	Lo	3.1	CJK Unified Ideographs Extension B			U+28C94	
 U+28C95	𨲕	CJK UNIFIED IDEOGRAPH-28C95		han	Lo	3.1	CJK Unified Ideographs Extension B			U+28C95	
 U+28C96	𨲖	CJK UNIFIED IDEOGRAPH-28C96		han	Lo	3.1	CJK Unified Ideographs Extension B			U+28C96	
-U+28C97	𨲗	CJK UNIFIED IDEOGRAPH-28C97		han	Lo	3.1	CJK Unified Ideographs Extension B			U+95E3	
+U+28C97	𨲗	CJK UNIFIED IDEOGRAPH-28C97		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9F1E	
 U+28C98	𨲘	CJK UNIFIED IDEOGRAPH-28C98		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9B10	
 U+28C99	𨲙	CJK UNIFIED IDEOGRAPH-28C99		han	Lo	3.1	CJK Unified Ideographs Extension B			U+28C99	
 U+28C9A	𨲚	CJK UNIFIED IDEOGRAPH-28C9A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+8056	
@@ -84972,7 +84972,7 @@ U+29516	𩔖	CJK UNIFIED IDEOGRAPH-29516		han	Lo	3.1	CJK Unified Ideographs Exte
 U+29517	𩔗	CJK UNIFIED IDEOGRAPH-29517		han	Lo	3.1	CJK Unified Ideographs Extension B			U+985E	
 U+29518	𩔘	CJK UNIFIED IDEOGRAPH-29518		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29518	
 U+29519	𩔙	CJK UNIFIED IDEOGRAPH-29519		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29519	
-U+2951A	𩔚	CJK UNIFIED IDEOGRAPH-2951A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+52DC	
+U+2951A	𩔚	CJK UNIFIED IDEOGRAPH-2951A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2951A	
 U+2951B	𩔛	CJK UNIFIED IDEOGRAPH-2951B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29523	
 U+2951C	𩔜	CJK UNIFIED IDEOGRAPH-2951C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+980C	
 U+2951D	𩔝	CJK UNIFIED IDEOGRAPH-2951D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2951D	
@@ -85669,7 +85669,7 @@ U+297CF	𩟏	CJK UNIFIED IDEOGRAPH-297CF		han	Lo	3.1	CJK Unified Ideographs Exte
 U+297D0	𩟐	CJK UNIFIED IDEOGRAPH-297D0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+297D0	
 U+297D1	𩟑	CJK UNIFIED IDEOGRAPH-297D1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+297D1	
 U+297D2	𩟒	CJK UNIFIED IDEOGRAPH-297D2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+297D2	
-U+297D3	𩟓	CJK UNIFIED IDEOGRAPH-297D3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+5684	
+U+297D3	𩟓	CJK UNIFIED IDEOGRAPH-297D3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+297D3	
 U+297D4	𩟔	CJK UNIFIED IDEOGRAPH-297D4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+297D4	
 U+297D5	𩟕	CJK UNIFIED IDEOGRAPH-297D5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+297D5	
 U+297D6	𩟖	CJK UNIFIED IDEOGRAPH-297D6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+995E	
@@ -85894,7 +85894,7 @@ U+298B0	𩢰	CJK UNIFIED IDEOGRAPH-298B0		han	Lo	3.1	CJK Unified Ideographs Exte
 U+298B1	𩢱	CJK UNIFIED IDEOGRAPH-298B1		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B1	
 U+298B2	𩢲	CJK UNIFIED IDEOGRAPH-298B2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B2	
 U+298B3	𩢳	CJK UNIFIED IDEOGRAPH-298B3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B3	
-U+298B4	𩢴	CJK UNIFIED IDEOGRAPH-298B4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+4F76	
+U+298B4	𩢴	CJK UNIFIED IDEOGRAPH-298B4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B4	
 U+298B5	𩢵	CJK UNIFIED IDEOGRAPH-298B5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+99B2	
 U+298B6	𩢶	CJK UNIFIED IDEOGRAPH-298B6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B6	
 U+298B7	𩢷	CJK UNIFIED IDEOGRAPH-298B7		han	Lo	3.1	CJK Unified Ideographs Extension B			U+4BAE	
@@ -86215,7 +86215,7 @@ U+299F1	𩧱	CJK UNIFIED IDEOGRAPH-299F1		han	Lo	3.1	CJK Unified Ideographs Exte
 U+299F2	𩧲	CJK UNIFIED IDEOGRAPH-299F2		han	Lo	3.1	CJK Unified Ideographs Extension B			U+99E7	
 U+299F3	𩧳	CJK UNIFIED IDEOGRAPH-299F3		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B8	
 U+299F4	𩧴	CJK UNIFIED IDEOGRAPH-299F4		han	Lo	3.1	CJK Unified Ideographs Extension B			U+99E9	
-U+299F5	𩧵	CJK UNIFIED IDEOGRAPH-299F5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+4F76	
+U+299F5	𩧵	CJK UNIFIED IDEOGRAPH-299F5		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298B4	
 U+299F6	𩧶	CJK UNIFIED IDEOGRAPH-299F6		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298CF	
 U+299F7	𩧷	CJK UNIFIED IDEOGRAPH-299F7		han	Lo	3.1	CJK Unified Ideographs Extension B			U+299F7	
 U+299F8	𩧸	CJK UNIFIED IDEOGRAPH-299F8		han	Lo	3.1	CJK Unified Ideographs Extension B			U+298EB	
@@ -86635,7 +86635,7 @@ U+29B95	𩮕	CJK UNIFIED IDEOGRAPH-29B95		han	Lo	3.1	CJK Unified Ideographs Exte
 U+29B96	𩮖	CJK UNIFIED IDEOGRAPH-29B96		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B96	
 U+29B97	𩮗	CJK UNIFIED IDEOGRAPH-29B97		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B97	
 U+29B98	𩮘	CJK UNIFIED IDEOGRAPH-29B98		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B98	
-U+29B99	𩮙	CJK UNIFIED IDEOGRAPH-29B99		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9AF6	
+U+29B99	𩮙	CJK UNIFIED IDEOGRAPH-29B99		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B99	
 U+29B9A	𩮚	CJK UNIFIED IDEOGRAPH-29B9A		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B9A	
 U+29B9B	𩮛	CJK UNIFIED IDEOGRAPH-29B9B		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B9B	
 U+29B9C	𩮜	CJK UNIFIED IDEOGRAPH-29B9C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29B86	
@@ -87365,7 +87365,7 @@ U+29E6F	𩹯	CJK UNIFIED IDEOGRAPH-29E6F		han	Lo	3.1	CJK Unified Ideographs Exte
 U+29E70	𩹰	CJK UNIFIED IDEOGRAPH-29E70		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29E70	
 U+29E71	𩹱	CJK UNIFIED IDEOGRAPH-29E71		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29E71	
 U+29E72	𩹲	CJK UNIFIED IDEOGRAPH-29E72		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9BC6	
-U+29E73	𩹳	CJK UNIFIED IDEOGRAPH-29E73		han	Lo	3.1	CJK Unified Ideographs Extension B			U+4C83	
+U+29E73	𩹳	CJK UNIFIED IDEOGRAPH-29E73		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29E73	
 U+29E74	𩹴	CJK UNIFIED IDEOGRAPH-29E74		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29E74	
 U+29E75	𩹵	CJK UNIFIED IDEOGRAPH-29E75		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29E75	
 U+29E76	𩹶	CJK UNIFIED IDEOGRAPH-29E76		han	Lo	3.1	CJK Unified Ideographs Extension B			U+29E76	
@@ -87951,7 +87951,7 @@ U+2A0B9	𪂹	CJK UNIFIED IDEOGRAPH-2A0B9		han	Lo	3.1	CJK Unified Ideographs Exte
 U+2A0BA	𪂺	CJK UNIFIED IDEOGRAPH-2A0BA		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A0BA	
 U+2A0BB	𪂻	CJK UNIFIED IDEOGRAPH-2A0BB		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9D95	
 U+2A0BC	𪂼	CJK UNIFIED IDEOGRAPH-2A0BC		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A0BC	
-U+2A0BD	𪂽	CJK UNIFIED IDEOGRAPH-2A0BD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9CFB	
+U+2A0BD	𪂽	CJK UNIFIED IDEOGRAPH-2A0BD		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A0BD	
 U+2A0BE	𪂾	CJK UNIFIED IDEOGRAPH-2A0BE		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A0BE	
 U+2A0BF	𪂿	CJK UNIFIED IDEOGRAPH-2A0BF		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9D97	
 U+2A0C0	𪃀	CJK UNIFIED IDEOGRAPH-2A0C0		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A0C0	
@@ -89153,7 +89153,7 @@ U+2A56B	𪕫	CJK UNIFIED IDEOGRAPH-2A56B		han	Lo	3.1	CJK Unified Ideographs Exte
 U+2A56C	𪕬	CJK UNIFIED IDEOGRAPH-2A56C		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9F36	
 U+2A56D	𪕭	CJK UNIFIED IDEOGRAPH-2A56D		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A56D	
 U+2A56E	𪕮	CJK UNIFIED IDEOGRAPH-2A56E		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A549	
-U+2A56F	𪕯	CJK UNIFIED IDEOGRAPH-2A56F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+9F33	
+U+2A56F	𪕯	CJK UNIFIED IDEOGRAPH-2A56F		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A56F	
 U+2A570	𪕰	CJK UNIFIED IDEOGRAPH-2A570		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A570	
 U+2A571	𪕱	CJK UNIFIED IDEOGRAPH-2A571		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A549	
 U+2A572	𪕲	CJK UNIFIED IDEOGRAPH-2A572		han	Lo	3.1	CJK Unified Ideographs Extension B			U+2A572	
@@ -92391,7 +92391,7 @@ U+2B231	𫈱	CJK UNIFIED IDEOGRAPH-2B231		han	Lo	5.2	CJK Unified Ideographs Exte
 U+2B232	𫈲	CJK UNIFIED IDEOGRAPH-2B232		han	Lo	5.2	CJK Unified Ideographs Extension C			U+2B232	
 U+2B233	𫈳	CJK UNIFIED IDEOGRAPH-2B233		han	Lo	5.2	CJK Unified Ideographs Extension C			U+2B233	
 U+2B234	𫈴	CJK UNIFIED IDEOGRAPH-2B234		han	Lo	5.2	CJK Unified Ideographs Extension C			U+2B234	
-U+2B235	𫈵	CJK UNIFIED IDEOGRAPH-2B235		han	Lo	5.2	CJK Unified Ideographs Extension C			U+855E	
+U+2B235	𫈵	CJK UNIFIED IDEOGRAPH-2B235		han	Lo	5.2	CJK Unified Ideographs Extension C			U+855D	
 U+2B236	𫈶	CJK UNIFIED IDEOGRAPH-2B236		han	Lo	5.2	CJK Unified Ideographs Extension C			U+2B236	
 U+2B237	𫈷	CJK UNIFIED IDEOGRAPH-2B237		han	Lo	5.2	CJK Unified Ideographs Extension C			U+2B237	
 U+2B238	𫈸	CJK UNIFIED IDEOGRAPH-2B238		han	Lo	5.2	CJK Unified Ideographs Extension C			U+2B238	
@@ -93961,7 +93961,7 @@ U+2B854	𫡔	CJK UNIFIED IDEOGRAPH-2B854		han	Lo	8.0	CJK Unified Ideographs Exte
 U+2B855	𫡕	CJK UNIFIED IDEOGRAPH-2B855		han	Lo	8.0	CJK Unified Ideographs Extension E			U+2B855	
 U+2B856	𫡖	CJK UNIFIED IDEOGRAPH-2B856		han	Lo	8.0	CJK Unified Ideographs Extension E			U+633A	
 U+2B857	𫡗	CJK UNIFIED IDEOGRAPH-2B857		han	Lo	8.0	CJK Unified Ideographs Extension E			U+5C01	
-U+2B858	𫡘	CJK UNIFIED IDEOGRAPH-2B858		han	Lo	8.0	CJK Unified Ideographs Extension E			U+73F5	
+U+2B858	𫡘	CJK UNIFIED IDEOGRAPH-2B858		han	Lo	8.0	CJK Unified Ideographs Extension E			U+73FD	
 U+2B859	𫡙	CJK UNIFIED IDEOGRAPH-2B859		han	Lo	8.0	CJK Unified Ideographs Extension E			U+2B859	
 U+2B85A	𫡚	CJK UNIFIED IDEOGRAPH-2B85A		han	Lo	8.0	CJK Unified Ideographs Extension E			U+2B85A	
 U+2B85B	𫡛	CJK UNIFIED IDEOGRAPH-2B85B		han	Lo	8.0	CJK Unified Ideographs Extension E			U+2B85B	
@@ -101413,7 +101413,7 @@ U+2D572	𭕲	CJK UNIFIED IDEOGRAPH-2D572		han	Lo	10.0	CJK Unified Ideographs Ext
 U+2D573	𭕳	CJK UNIFIED IDEOGRAPH-2D573		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2D573	
 U+2D574	𭕴	CJK UNIFIED IDEOGRAPH-2D574		han	Lo	10.0	CJK Unified Ideographs Extension F			U+50CA	
 U+2D575	𭕵	CJK UNIFIED IDEOGRAPH-2D575		han	Lo	10.0	CJK Unified Ideographs Extension F			U+54BD	
-U+2D576	𭕶	CJK UNIFIED IDEOGRAPH-2D576		han	Lo	10.0	CJK Unified Ideographs Extension F			U+80C9	
+U+2D576	𭕶	CJK UNIFIED IDEOGRAPH-2D576		han	Lo	10.0	CJK Unified Ideographs Extension F			U+9AC6	
 U+2D577	𭕷	CJK UNIFIED IDEOGRAPH-2D577		han	Lo	10.0	CJK Unified Ideographs Extension F			U+5C69	
 U+2D578	𭕸	CJK UNIFIED IDEOGRAPH-2D578		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2D578	
 U+2D579	𭕹	CJK UNIFIED IDEOGRAPH-2D579		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2D579	
@@ -103669,7 +103669,7 @@ U+2DE42	𭹂	CJK UNIFIED IDEOGRAPH-2DE42		han	Lo	10.0	CJK Unified Ideographs Ext
 U+2DE43	𭹃	CJK UNIFIED IDEOGRAPH-2DE43		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2DE43	
 U+2DE44	𭹄	CJK UNIFIED IDEOGRAPH-2DE44		han	Lo	10.0	CJK Unified Ideographs Extension F			U+745E	
 U+2DE45	𭹅	CJK UNIFIED IDEOGRAPH-2DE45		han	Lo	10.0	CJK Unified Ideographs Extension F			U+73CA	
-U+2DE46	𭹆	CJK UNIFIED IDEOGRAPH-2DE46		han	Lo	10.0	CJK Unified Ideographs Extension F			U+73F5	
+U+2DE46	𭹆	CJK UNIFIED IDEOGRAPH-2DE46		han	Lo	10.0	CJK Unified Ideographs Extension F			U+73FD	
 U+2DE47	𭹇	CJK UNIFIED IDEOGRAPH-2DE47		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2DE47	
 U+2DE48	𭹈	CJK UNIFIED IDEOGRAPH-2DE48		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2DE48	
 U+2DE49	𭹉	CJK UNIFIED IDEOGRAPH-2DE49		han	Lo	10.0	CJK Unified Ideographs Extension F			U+746B	
@@ -104774,7 +104774,7 @@ U+2E293	𮊓	CJK UNIFIED IDEOGRAPH-2E293		han	Lo	10.0	CJK Unified Ideographs Ext
 U+2E294	𮊔	CJK UNIFIED IDEOGRAPH-2E294		han	Lo	10.0	CJK Unified Ideographs Extension F			U+7F79	
 U+2E295	𮊕	CJK UNIFIED IDEOGRAPH-2E295		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2E295	
 U+2E296	𮊖	CJK UNIFIED IDEOGRAPH-2E296		han	Lo	10.0	CJK Unified Ideographs Extension F			U+7F7B	
-U+2E297	𮊗	CJK UNIFIED IDEOGRAPH-2E297		han	Lo	10.0	CJK Unified Ideographs Extension F			U+6A14	
+U+2E297	𮊗	CJK UNIFIED IDEOGRAPH-2E297		han	Lo	10.0	CJK Unified Ideographs Extension F			U+7F7A	
 U+2E298	𮊘	CJK UNIFIED IDEOGRAPH-2E298		han	Lo	10.0	CJK Unified Ideographs Extension F			U+7F7B	
 U+2E299	𮊙	CJK UNIFIED IDEOGRAPH-2E299		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2E295	
 U+2E29A	𮊚	CJK UNIFIED IDEOGRAPH-2E29A		han	Lo	10.0	CJK Unified Ideographs Extension F			U+7F76	
@@ -107098,7 +107098,7 @@ U+2EBA7	𮮧	CJK UNIFIED IDEOGRAPH-2EBA7		han	Lo	10.0	CJK Unified Ideographs Ext
 U+2EBA8	𮮨	CJK UNIFIED IDEOGRAPH-2EBA8		han	Lo	10.0	CJK Unified Ideographs Extension F			U+9F17	
 U+2EBA9	𮮩	CJK UNIFIED IDEOGRAPH-2EBA9		han	Lo	10.0	CJK Unified Ideographs Extension F			U+9F18	
 U+2EBAA	𮮪	CJK UNIFIED IDEOGRAPH-2EBAA		han	Lo	10.0	CJK Unified Ideographs Extension F			U+9F16	
-U+2EBAB	𮮫	CJK UNIFIED IDEOGRAPH-2EBAB		han	Lo	10.0	CJK Unified Ideographs Extension F			U+95E3	
+U+2EBAB	𮮫	CJK UNIFIED IDEOGRAPH-2EBAB		han	Lo	10.0	CJK Unified Ideographs Extension F			U+9F1E	
 U+2EBAC	𮮬	CJK UNIFIED IDEOGRAPH-2EBAC		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2EBAC	
 U+2EBAD	𮮭	CJK UNIFIED IDEOGRAPH-2EBAD		han	Lo	10.0	CJK Unified Ideographs Extension F			U+9F5F	
 U+2EBAE	𮮮	CJK UNIFIED IDEOGRAPH-2EBAE		han	Lo	10.0	CJK Unified Ideographs Extension F			U+2EBAE	
@@ -108148,7 +108148,7 @@ U+2F972	𦈨	CJK COMPATIBILITY IDEOGRAPH-2F972		han	Lo	3.1	CJK Compatibility Ide
 U+2F973	𦉇	CJK COMPATIBILITY IDEOGRAPH-2F973		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+7F3E	
 U+2F974	䍙	CJK COMPATIBILITY IDEOGRAPH-2F974		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+4359	
 U+2F975	𦋙	CJK COMPATIBILITY IDEOGRAPH-2F975		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+7F68	
-U+2F976	罺	CJK COMPATIBILITY IDEOGRAPH-2F976		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+6A14	
+U+2F976	罺	CJK COMPATIBILITY IDEOGRAPH-2F976		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+7F7A	
 U+2F977	𦌾	CJK COMPATIBILITY IDEOGRAPH-2F977		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+2633E	
 U+2F978	羕	CJK COMPATIBILITY IDEOGRAPH-2F978		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+7F95	
 U+2F979	翺	CJK COMPATIBILITY IDEOGRAPH-2F979		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+7FF1	
@@ -108206,7 +108206,7 @@ U+2F9AC	蕤	CJK COMPATIBILITY IDEOGRAPH-2F9AC		han	Lo	3.1	CJK Compatibility Ide
 U+2F9AD	𦼬	CJK COMPATIBILITY IDEOGRAPH-2F9AD		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+83F9	
 U+2F9AE	䕝	CJK COMPATIBILITY IDEOGRAPH-2F9AE		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+455D	
 U+2F9AF	䕡	CJK COMPATIBILITY IDEOGRAPH-2F9AF		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+4561	
-U+2F9B0	𦾱	CJK COMPATIBILITY IDEOGRAPH-2F9B0		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+6477	
+U+2F9B0	𦾱	CJK COMPATIBILITY IDEOGRAPH-2F9B0		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+26FB1	
 U+2F9B1	𧃒	CJK COMPATIBILITY IDEOGRAPH-2F9B1		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+270D2	
 U+2F9B2	䕫	CJK COMPATIBILITY IDEOGRAPH-2F9B2		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+5914	
 U+2F9B3	虐	CJK COMPATIBILITY IDEOGRAPH-2F9B3		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+8650	
@@ -108221,7 +108221,7 @@ U+2F9BB	蝹	CJK COMPATIBILITY IDEOGRAPH-2F9BB		han	Lo	3.1	CJK Compatibility Ide
 U+2F9BC	蜨	CJK COMPATIBILITY IDEOGRAPH-2F9BC		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+8728	
 U+2F9BD	蝫	CJK COMPATIBILITY IDEOGRAPH-2F9BD		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+876B	
 U+2F9BE	螆	CJK COMPATIBILITY IDEOGRAPH-2F9BE		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+8786	
-U+2F9BF	䗗	CJK COMPATIBILITY IDEOGRAPH-2F9BF		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+8688	
+U+2F9BF	䗗	CJK COMPATIBILITY IDEOGRAPH-2F9BF		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+45D7	
 U+2F9C0	蟡	CJK COMPATIBILITY IDEOGRAPH-2F9C0		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+87E1	
 U+2F9C1	蠁	CJK COMPATIBILITY IDEOGRAPH-2F9C1		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+56AE	
 U+2F9C2	䗹	CJK COMPATIBILITY IDEOGRAPH-2F9C2		han	Lo	3.1	CJK Compatibility Ideographs Supplement			U+86D3	
@@ -121901,7 +121901,7 @@ U+3D098	𽂘	SMALL SEAL CHARACTER-3D098		seal	Lo	18.0	Seal			U+7430
 U+3D099	𽂙	SMALL SEAL CHARACTER-3D099		seal	Lo	18.0	Seal			U+73A0	
 U+3D09A	𽂚	SMALL SEAL CHARACTER-3D09A		seal	Lo	18.0	Seal			U+7452	
 U+3D09B	𽂛	SMALL SEAL CHARACTER-3D09B		seal	Lo	18.0	Seal			U+74DB	
-U+3D09C	𽂜	SMALL SEAL CHARACTER-3D09C		seal	Lo	18.0	Seal			U+73F5	
+U+3D09C	𽂜	SMALL SEAL CHARACTER-3D09C		seal	Lo	18.0	Seal			U+73FD	
 U+3D09D	𽂝	SMALL SEAL CHARACTER-3D09D		seal	Lo	18.0	Seal			U+7441	
 U+3D09E	𽂞	SMALL SEAL CHARACTER-3D09E		seal	Lo	18.0	Seal			U+7441	
 U+3D09F	𽂟	SMALL SEAL CHARACTER-3D09F		seal	Lo	18.0	Seal			U+74AC	
@@ -122191,7 +122191,7 @@ U+3D1BA	𽆺	SMALL SEAL CHARACTER-3D1BA		seal	Lo	18.0	Seal			U+27026
 U+3D1BB	𽆻	SMALL SEAL CHARACTER-3D1BB		seal	Lo	18.0	Seal			U+84FE	
 U+3D1BC	𽆼	SMALL SEAL CHARACTER-3D1BC		seal	Lo	18.0	Seal			U+26CCB	
 U+3D1BD	𽆽	SMALL SEAL CHARACTER-3D1BD		seal	Lo	18.0	Seal			U+851E	
-U+3D1BE	𽆾	SMALL SEAL CHARACTER-3D1BE		seal	Lo	18.0	Seal			U+857E	
+U+3D1BE	𽆾	SMALL SEAL CHARACTER-3D1BE		seal	Lo	18.0	Seal			U+85DF	
 U+3D1BF	𽆿	SMALL SEAL CHARACTER-3D1BF		seal	Lo	18.0	Seal			U+84AC	
 U+3D1C0	𽇀	SMALL SEAL CHARACTER-3D1C0		seal	Lo	18.0	Seal			U+8308	
 U+3D1C1	𽇁	SMALL SEAL CHARACTER-3D1C1		seal	Lo	18.0	Seal			U+85D0	
@@ -122409,7 +122409,7 @@ U+3D294	𽊔	SMALL SEAL CHARACTER-3D294		seal	Lo	18.0	Seal			U+829F
 U+3D295	𽊕	SMALL SEAL CHARACTER-3D295		seal	Lo	18.0	Seal			U+8350	
 U+3D296	𽊖	SMALL SEAL CHARACTER-3D296		seal	Lo	18.0	Seal			U+85C9	
 U+3D297	𽊗	SMALL SEAL CHARACTER-3D297		seal	Lo	18.0	Seal			U+84A9	
-U+3D298	𽊘	SMALL SEAL CHARACTER-3D298		seal	Lo	18.0	Seal			U+855E	
+U+3D298	𽊘	SMALL SEAL CHARACTER-3D298		seal	Lo	18.0	Seal			U+855D	
 U+3D299	𽊙	SMALL SEAL CHARACTER-3D299		seal	Lo	18.0	Seal			U+8328	
 U+3D29A	𽊚	SMALL SEAL CHARACTER-3D29A		seal	Lo	18.0	Seal			U+847A	
 U+3D29B	𽊛	SMALL SEAL CHARACTER-3D29B		seal	Lo	18.0	Seal			U+8462	
@@ -123322,7 +123322,7 @@ U+3D625	𽘥	SMALL SEAL CHARACTER-3D625		seal	Lo	18.0	Seal			U+8E72
 U+3D626	𽘦	SMALL SEAL CHARACTER-3D626		seal	Lo	18.0	Seal			U+8E1E	
 U+3D627	𽘧	SMALL SEAL CHARACTER-3D627		seal	Lo	18.0	Seal			U+8DE8	
 U+3D628	𽘨	SMALL SEAL CHARACTER-3D628		seal	Lo	18.0	Seal			U+8EA9	
-U+3D629	𽘩	SMALL SEAL CHARACTER-3D629		seal	Lo	18.0	Seal			U+6B95	
+U+3D629	𽘩	SMALL SEAL CHARACTER-3D629		seal	Lo	18.0	Seal			U+8E23	
 U+3D62A	𽘪	SMALL SEAL CHARACTER-3D62A		seal	Lo	18.0	Seal			U+8DDB	
 U+3D62B	𽘫	SMALL SEAL CHARACTER-3D62B		seal	Lo	18.0	Seal			U+8E47	
 U+3D62C	𽘬	SMALL SEAL CHARACTER-3D62C		seal	Lo	18.0	Seal			U+8E41	
@@ -124068,7 +124068,7 @@ U+3D90F	𽤏	SMALL SEAL CHARACTER-3D90F		seal	Lo	18.0	Seal			U+5FB9
 U+3D910	𽤐	SMALL SEAL CHARACTER-3D910		seal	Lo	18.0	Seal			U+8087	
 U+3D911	𽤑	SMALL SEAL CHARACTER-3D911		seal	Lo	18.0	Seal			U+654F	
 U+3D912	𽤒	SMALL SEAL CHARACTER-3D912		seal	Lo	18.0	Seal			U+6543	
-U+3D913	𽤓	SMALL SEAL CHARACTER-3D913		seal	Lo	18.0	Seal			U+52BA	
+U+3D913	𽤓	SMALL SEAL CHARACTER-3D913		seal	Lo	18.0	Seal			U+6544	
 U+3D914	𽤔	SMALL SEAL CHARACTER-3D914		seal	Lo	18.0	Seal			U+6540	
 U+3D915	𽤕	SMALL SEAL CHARACTER-3D915		seal	Lo	18.0	Seal			U+6574	
 U+3D916	𽤖	SMALL SEAL CHARACTER-3D916		seal	Lo	18.0	Seal			U+52B9	
@@ -124144,7 +124144,7 @@ U+3D95B	𽥛	SMALL SEAL CHARACTER-3D95B		seal	Lo	18.0	Seal			U+3A92
 U+3D95C	𽥜	SMALL SEAL CHARACTER-3D95C		seal	Lo	18.0	Seal			U+7267	
 U+3D95D	𽥝	SMALL SEAL CHARACTER-3D95D		seal	Lo	18.0	Seal			U+7B56	
 U+3D95E	𽥞	SMALL SEAL CHARACTER-3D95E		seal	Lo	18.0	Seal			U+23014	
-U+3D95F	𽥟	SMALL SEAL CHARACTER-3D95F		seal	Lo	18.0	Seal			U+46AB	
+U+3D95F	𽥟	SMALL SEAL CHARACTER-3D95F		seal	Lo	18.0	Seal			U+22FE3	
 U+3D960	𽥠	SMALL SEAL CHARACTER-3D960		seal	Lo	18.0	Seal			U+6559	
 U+3D961	𽥡	SMALL SEAL CHARACTER-3D961		seal	Lo	18.0	Seal			U+6559	
 U+3D962	𽥢	SMALL SEAL CHARACTER-3D962		seal	Lo	18.0	Seal			U+2455D	
@@ -124738,7 +124738,7 @@ U+3DBAD	𽮭	SMALL SEAL CHARACTER-3DBAD		seal	Lo	18.0	Seal			U+35D7
 U+3DBAE	𽮮	SMALL SEAL CHARACTER-3DBAE		seal	Lo	18.0	Seal			U+9AA8	
 U+3DBAF	𽮯	SMALL SEAL CHARACTER-3DBAF		seal	Lo	18.0	Seal			U+9AD1	
 U+3DBB0	𽮰	SMALL SEAL CHARACTER-3DBB0		seal	Lo	18.0	Seal			U+9ACF	
-U+3DBB1	𽮱	SMALL SEAL CHARACTER-3DBB1		seal	Lo	18.0	Seal			U+80C9	
+U+3DBB1	𽮱	SMALL SEAL CHARACTER-3DBB1		seal	Lo	18.0	Seal			U+9AC6	
 U+3DBB2	𽮲	SMALL SEAL CHARACTER-3DBB2		seal	Lo	18.0	Seal			U+9AC3	
 U+3DBB3	𽮳	SMALL SEAL CHARACTER-3DBB3		seal	Lo	18.0	Seal			U+9ABF	
 U+3DBB4	𽮴	SMALL SEAL CHARACTER-3DBB4		seal	Lo	18.0	Seal			U+9AC0	
@@ -125341,7 +125341,7 @@ U+3DE08	𽸈	SMALL SEAL CHARACTER-3DE08		seal	Lo	18.0	Seal			U+9F16
 U+3DE09	𽸉	SMALL SEAL CHARACTER-3DE09		seal	Lo	18.0	Seal			U+9F19	
 U+3DE0A	𽸊	SMALL SEAL CHARACTER-3DE0A		seal	Lo	18.0	Seal			U+23AE3	
 U+3DE0B	𽸋	SMALL SEAL CHARACTER-3DE0B		seal	Lo	18.0	Seal			U+9F18	
-U+3DE0C	𽸌	SMALL SEAL CHARACTER-3DE0C		seal	Lo	18.0	Seal			U+95E3	
+U+3DE0C	𽸌	SMALL SEAL CHARACTER-3DE0C		seal	Lo	18.0	Seal			U+9F1E	
 U+3DE0D	𽸍	SMALL SEAL CHARACTER-3DE0D		seal	Lo	18.0	Seal			U+979C	
 U+3DE0E	𽸎	SMALL SEAL CHARACTER-3DE0E		seal	Lo	18.0	Seal			U+9788	
 U+3DE0F	𽸏	SMALL SEAL CHARACTER-3DE0F		seal	Lo	18.0	Seal			U+2A524	
@@ -125611,7 +125611,7 @@ U+3DF16	𽼖	SMALL SEAL CHARACTER-3DF16		seal	Lo	18.0	Seal			U+6B20
 U+3DF17	𽼗	SMALL SEAL CHARACTER-3DF17		seal	Lo	18.0	Seal			U+7F45	
 U+3DF18	𽼘	SMALL SEAL CHARACTER-3DF18		seal	Lo	18.0	Seal			U+7F44	
 U+3DF19	𽼙	SMALL SEAL CHARACTER-3DF19		seal	Lo	18.0	Seal			U+7F4A	
-U+3DF1A	𽼚	SMALL SEAL CHARACTER-3DF1A		seal	Lo	18.0	Seal			U+9297	
+U+3DF1A	𽼚	SMALL SEAL CHARACTER-3DF1A		seal	Lo	18.0	Seal			U+7F3F	
 U+3DF1B	𽼛	SMALL SEAL CHARACTER-3DF1B		seal	Lo	18.0	Seal			U+7F36	
 U+3DF1C	𽼜	SMALL SEAL CHARACTER-3DF1C		seal	Lo	18.0	Seal			U+77E2	
 U+3DF1D	𽼝	SMALL SEAL CHARACTER-3DF1D		seal	Lo	18.0	Seal			U+5C04	
@@ -125786,7 +125786,7 @@ U+3DFC5	𽿅	SMALL SEAL CHARACTER-3DFC5		seal	Lo	18.0	Seal			U+68C6
 U+3DFC6	𽿆	SMALL SEAL CHARACTER-3DFC6		seal	Lo	18.0	Seal			U+6948	
 U+3DFC7	𽿇	SMALL SEAL CHARACTER-3DFC7		seal	Lo	18.0	Seal			U+67CD	
 U+3DFC8	𽿈	SMALL SEAL CHARACTER-3DFC8		seal	Lo	18.0	Seal			U+6951	
-U+3DFC9	𽿉	SMALL SEAL CHARACTER-3DFC9		seal	Lo	18.0	Seal			U+6908	
+U+3DFC9	𽿉	SMALL SEAL CHARACTER-3DFC9		seal	Lo	18.0	Seal			U+6855	
 U+3DFCA	𽿊	SMALL SEAL CHARACTER-3DFCA		seal	Lo	18.0	Seal			U+6906	
 U+3DFCB	𽿋	SMALL SEAL CHARACTER-3DFCB		seal	Lo	18.0	Seal			U+6A15	
 U+3DFCC	𽿌	SMALL SEAL CHARACTER-3DFCC		seal	Lo	18.0	Seal			U+3C18	
@@ -125840,7 +125840,7 @@ U+3DFFB	𽿻	SMALL SEAL CHARACTER-3DFFB		seal	Lo	18.0	Seal			U+6A5E
 U+3DFFC	𽿼	SMALL SEAL CHARACTER-3DFFC		seal	Lo	18.0	Seal			U+695B	
 U+3DFFD	𽿽	SMALL SEAL CHARACTER-3DFFD		seal	Lo	18.0	Seal			U+6AC5	
 U+3DFFE	𽿾	SMALL SEAL CHARACTER-3DFFE		seal	Lo	18.0	Seal			U+3B41	
-U+3DFFF	𽿿	SMALL SEAL CHARACTER-3DFFF		seal	Lo	18.0	Seal			U+6AB3	
+U+3DFFF	𽿿	SMALL SEAL CHARACTER-3DFFF		seal	Lo	18.0	Seal			U+3C0B	
 U+3E000	𾀀	SMALL SEAL CHARACTER-3E000		seal	Lo	18.0	Seal			U+6A32	
 U+3E001	𾀁	SMALL SEAL CHARACTER-3E001		seal	Lo	18.0	Seal			U+3BF7	
 U+3E002	𾀂	SMALL SEAL CHARACTER-3E002		seal	Lo	18.0	Seal			U+6A6A	
@@ -126201,7 +126201,7 @@ U+3E164	𾅤	SMALL SEAL CHARACTER-3E164		seal	Lo	18.0	Seal			U+5EA5
 U+3E165	𾅥	SMALL SEAL CHARACTER-3E165		seal	Lo	18.0	Seal			U+23630	
 U+3E166	𾅦	SMALL SEAL CHARACTER-3E166		seal	Lo	18.0	Seal			U+4E98	
 U+3E167	𾅧	SMALL SEAL CHARACTER-3E167		seal	Lo	18.0	Seal			U+68B0	
-U+3E168	𾅨	SMALL SEAL CHARACTER-3E168		seal	Lo	18.0	Seal			U+626D	
+U+3E168	𾅨	SMALL SEAL CHARACTER-3E168		seal	Lo	18.0	Seal			U+677D	
 U+3E169	𾅩	SMALL SEAL CHARACTER-3E169		seal	Lo	18.0	Seal			U+684E	
 U+3E16A	𾅪	SMALL SEAL CHARACTER-3E16A		seal	Lo	18.0	Seal			U+688F	
 U+3E16B	𾅫	SMALL SEAL CHARACTER-3E16B		seal	Lo	18.0	Seal			U+6AEA	
@@ -126587,7 +126587,7 @@ U+3E2E6	𾋦	SMALL SEAL CHARACTER-3E2E6		seal	Lo	18.0	Seal			U+9096
 U+3E2E7	𾋧	SMALL SEAL CHARACTER-3E2E7		seal	Lo	18.0	Seal			U+287BE	
 U+3E2E8	𾋨	SMALL SEAL CHARACTER-3E2E8		seal	Lo	18.0	Seal			U+48D8	
 U+3E2E9	𾋩	SMALL SEAL CHARACTER-3E2E9		seal	Lo	18.0	Seal			U+2876D	
-U+3E2EA	𾋪	SMALL SEAL CHARACTER-3E2EA		seal	Lo	18.0	Seal			U+84AF	
+U+3E2EA	𾋪	SMALL SEAL CHARACTER-3E2EA		seal	Lo	18.0	Seal			U+286D6	
 U+3E2EB	𾋫	SMALL SEAL CHARACTER-3E2EB		seal	Lo	18.0	Seal			U+90D9	
 U+3E2EC	𾋬	SMALL SEAL CHARACTER-3E2EC		seal	Lo	18.0	Seal			U+9148	
 U+3E2ED	𾋭	SMALL SEAL CHARACTER-3E2ED		seal	Lo	18.0	Seal			U+2874D	
@@ -128052,7 +128052,7 @@ U+3E89F	𾢟	SMALL SEAL CHARACTER-3E89F		seal	Lo	18.0	Seal			U+5144
 U+3E8A0	𾢠	SMALL SEAL CHARACTER-3E8A0		seal	Lo	18.0	Seal			U+5162	
 U+3E8A1	𾢡	SMALL SEAL CHARACTER-3E8A1		seal	Lo	18.0	Seal			U+7C2A	
 U+3E8A2	𾢢	SMALL SEAL CHARACTER-3E8A2		seal	Lo	18.0	Seal			U+7C2A	
-U+3E8A3	𾢣	SMALL SEAL CHARACTER-3E8A3		seal	Lo	18.0	Seal			U+5C16	
+U+3E8A3	𾢣	SMALL SEAL CHARACTER-3E8A3		seal	Lo	18.0	Seal			U+5153	
 U+3E8A4	𾢤	SMALL SEAL CHARACTER-3E8A4		seal	Lo	18.0	Seal			U+8C8C	
 U+3E8A5	𾢥	SMALL SEAL CHARACTER-3E8A5		seal	Lo	18.0	Seal			U+8C8C	
 U+3E8A6	𾢦	SMALL SEAL CHARACTER-3E8A6		seal	Lo	18.0	Seal			U+8C8C	
@@ -128647,7 +128647,7 @@ U+3EAF2	𾫲	SMALL SEAL CHARACTER-3EAF2		seal	Lo	18.0	Seal			U+66A6
 U+3EAF3	𾫳	SMALL SEAL CHARACTER-3EAF3		seal	Lo	18.0	Seal			U+20A99	
 U+3EAF4	𾫴	SMALL SEAL CHARACTER-3EAF4		seal	Lo	18.0	Seal			U+3546	
 U+3EAF5	𾫵	SMALL SEAL CHARACTER-3EAF5		seal	Lo	18.0	Seal			U+5397	
-U+3EAF6	𾫶	SMALL SEAL CHARACTER-3EAF6		seal	Lo	18.0	Seal			U+782C	
+U+3EAF6	𾫶	SMALL SEAL CHARACTER-3EAF6		seal	Lo	18.0	Seal			U+3547	
 U+3EAF7	𾫷	SMALL SEAL CHARACTER-3EAF7		seal	Lo	18.0	Seal			U+20A6B	
 U+3EAF8	𾫸	SMALL SEAL CHARACTER-3EAF8		seal	Lo	18.0	Seal			U+354B	
 U+3EAF9	𾫹	SMALL SEAL CHARACTER-3EAF9		seal	Lo	18.0	Seal			U+354A	
@@ -129038,7 +129038,7 @@ U+3EC79	𾱹	SMALL SEAL CHARACTER-3EC79		seal	Lo	18.0	Seal			U+3E7D
 U+3EC7A	𾱺	SMALL SEAL CHARACTER-3EC7A		seal	Lo	18.0	Seal			U+72E6	
 U+3EC7B	𾱻	SMALL SEAL CHARACTER-3EC7B		seal	Lo	18.0	Seal			U+72E0	
 U+3EC7C	𾱼	SMALL SEAL CHARACTER-3EC7C		seal	Lo	18.0	Seal			U+3E95	
-U+3EC7D	𾱽	SMALL SEAL CHARACTER-3EC7D		seal	Lo	18.0	Seal			U+737E	
+U+3EC7D	𾱽	SMALL SEAL CHARACTER-3EC7D		seal	Lo	18.0	Seal			U+72CB	
 U+3EC7E	𾱾	SMALL SEAL CHARACTER-3EC7E		seal	Lo	18.0	Seal			U+3E5E	
 U+3EC7F	𾱿	SMALL SEAL CHARACTER-3EC7F		seal	Lo	18.0	Seal			U+2486F	
 U+3EC80	𾲀	SMALL SEAL CHARACTER-3EC80		seal	Lo	18.0	Seal			U+7377	
@@ -129900,7 +129900,7 @@ U+3EFD7	𾿗	SMALL SEAL CHARACTER-3EFD7		seal	Lo	18.0	Seal			U+6CBD
 U+3EFD8	𾿘	SMALL SEAL CHARACTER-3EFD8		seal	Lo	18.0	Seal			U+6C9B	
 U+3EFD9	𾿙	SMALL SEAL CHARACTER-3EFD9		seal	Lo	18.0	Seal			U+6D7F	
 U+3EFDA	𾿚	SMALL SEAL CHARACTER-3EFDA		seal	Lo	18.0	Seal			U+7024	
-U+3EFDB	𾿛	SMALL SEAL CHARACTER-3EFDB		seal	Lo	18.0	Seal			U+6F2F	
+U+3EFDB	𾿛	SMALL SEAL CHARACTER-3EFDB		seal	Lo	18.0	Seal			U+3D9F	
 U+3EFDC	𾿜	SMALL SEAL CHARACTER-3EFDC		seal	Lo	18.0	Seal			U+23ED0	
 U+3EFDD	𾿝	SMALL SEAL CHARACTER-3EFDD		seal	Lo	18.0	Seal			U+6CD2	
 U+3EFDE	𾿞	SMALL SEAL CHARACTER-3EFDE		seal	Lo	18.0	Seal			U+6EF1	
@@ -131181,7 +131181,7 @@ U+3F4D8	𿓘	SMALL SEAL CHARACTER-3F4D8		seal	Lo	18.0	Seal			U+21826
 U+3F4D9	𿓙	SMALL SEAL CHARACTER-3F4D9		seal	Lo	18.0	Seal			U+36E5	
 U+3F4DA	𿓚	SMALL SEAL CHARACTER-3F4DA		seal	Lo	18.0	Seal			U+599F	
 U+3F4DB	𿓛	SMALL SEAL CHARACTER-3F4DB		seal	Lo	18.0	Seal			U+5B17	
-U+3F4DC	𿓜	SMALL SEAL CHARACTER-3F4DC		seal	Lo	18.0	Seal			U+4F30	
+U+3F4DC	𿓜	SMALL SEAL CHARACTER-3F4DC		seal	Lo	18.0	Seal			U+5AF4	
 U+3F4DD	𿓝	SMALL SEAL CHARACTER-3F4DD		seal	Lo	18.0	Seal			U+5A46	
 U+3F4DE	𿓞	SMALL SEAL CHARACTER-3F4DE		seal	Lo	18.0	Seal			U+5A11	
 U+3F4DF	𿓟	SMALL SEAL CHARACTER-3F4DF		seal	Lo	18.0	Seal			U+4F91	
@@ -131821,7 +131821,7 @@ U+3F758	𿝘	SMALL SEAL CHARACTER-3F758		seal	Lo	18.0	Seal			U+87D8
 U+3F759	𿝙	SMALL SEAL CHARACTER-3F759		seal	Lo	18.0	Seal			U+87D8	
 U+3F75A	𿝚	SMALL SEAL CHARACTER-3F75A		seal	Lo	18.0	Seal			U+87E3	
 U+3F75B	𿝛	SMALL SEAL CHARACTER-3F75B		seal	Lo	18.0	Seal			U+86ED	
-U+3F75C	𿝜	SMALL SEAL CHARACTER-3F75C		seal	Lo	18.0	Seal			U+7331	
+U+3F75C	𿝜	SMALL SEAL CHARACTER-3F75C		seal	Lo	18.0	Seal			U+875A	
 U+3F75D	𿝝	SMALL SEAL CHARACTER-3F75D		seal	Lo	18.0	Seal			U+86E3	
 U+3F75E	𿝞	SMALL SEAL CHARACTER-3F75E		seal	Lo	18.0	Seal			U+45A6	
 U+3F75F	𿝟	SMALL SEAL CHARACTER-3F75F		seal	Lo	18.0	Seal			U+87EB	

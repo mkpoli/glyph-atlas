@@ -758,6 +758,13 @@ def _join_yixiezi(
                 and not ruled_one(edges)):
             refuse("two Shuowen headwords on weak variant evidence alone", edges[0])
             continue
+        if (all(_weak_edge(edge) for edge in edges)
+                and any(headwords.compared((edge.a,), (edge.b,)).get(GUANGYUN) is False
+                        and not headwords.one_entry((edge.a,), (edge.b,))
+                        for edge in edges)
+                and not ruled_one(edges)):
+            refuse("two Guangyun headwords with no reading in common on weak variant evidence alone", edges[0])
+            continue
         # The pairs this join makes; its edges speak only for the leaf and its target as they were.
         if any(not (x in leaf and y in target)
                for standard in standards.values()
