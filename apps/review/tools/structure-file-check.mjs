@@ -129,8 +129,8 @@ try {
   await browser.waitFor(barUnder(to, own), 20000)
   console.log(`PASS the crop's form is dragged to ${to} and filed there, on the board and on the bar`)
 
-  // Two other readers file the form elsewhere: it stands there, and the reader's own filing is still
-  // theirs to take back.
+  // Two other readers file the form elsewhere: moving it overwrites their filings cleanly without
+  // disagreement, and taking back the reader's own filing returns it to its home structure.
   const [elsewhere, [holder]] = before.find(([label, forms]) => label && label !== to && !forms.includes(own))
   const say = async (reviewer, body) => {
     const response = await fetch(`${service.base}/atlas/forms/${encodeURIComponent(own)}/structure`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -139,32 +139,24 @@ try {
     assert(response.ok, `${reviewer} could not file ${own}: ${response.status} ${answer}`)
     return JSON.parse(answer)
   }
-  let held
-  for (const reviewer of ['bob', 'cat']) held = (await say(reviewer, { char: holder })).structures.find(value => value.label === elsewhere).structure
+  for (const reviewer of ['bob', 'cat']) await say(reviewer, { char: holder })
   const address = await browser.evaluate('location.href')
   await browser.goto(address, { waitFor: ready, timeout: 90000 })
   await browser.waitFor(barUnder(elsewhere, own), 30000)
   await open()
   await browser.waitFor(under(elsewhere, own), 20000)
-  // A move the two outweigh comes back, and the board says readers disagree.
-  await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
-  await confirmIt()
-  await browser.waitFor(`!${chip(own)}.parentElement.querySelector('.take:not(.subtle)') && !${board}.querySelector('[aria-busy="true"]')`, 20000)
-  await browser.evaluate(`(() => { window.__historyPosts = 0; const orig = window.fetch; window.__origFetch = orig; window.fetch = (input, init) => { const url = typeof input === 'string' ? input : input?.url ?? ''; if (url.includes('/atlas/structures/history') && (init?.method ?? 'GET').toUpperCase() === 'POST') window.__historyPosts += 1; return orig(input, init) } })()`)
   await browser.evaluate(`${chip(own)}.click()`)
   await browser.evaluate(`${tray(to)}.click()`)
-  await browser.waitFor(`${board}.querySelector('.structure-notice')?.textContent === ${JSON.stringify(`Readers disagree about ${own}`)}`, 20000)
-  await browser.waitFor(under(elsewhere, own), 20000)
-  assert(await browser.evaluate(`(() => { const n = window.__historyPosts; if (window.__origFetch) window.fetch = window.__origFetch; return n })()`) === 0, 'a disputed move was still recorded in structure history')
-  assert(JSON.stringify(filed(own).sort()) === JSON.stringify([elsewhere, elsewhere, to].sort()), `the outweighed filing was not saved: ${filed(own)}`)
+  await browser.waitFor(under(to, own), 20000)
+  assert(await browser.evaluate(`!${board}.querySelector('.structure-notice')`), 'an overwriting move still showed a disagreement notice')
+  assert(JSON.stringify(filed(own)) === JSON.stringify([to]), `the move did not overwrite prior filings: ${filed(own)}`)
   await browser.evaluate(`${chip(own)}.parentElement.querySelector('.take').click()`)
   await confirmIt()
   await browser.waitFor(`!${chip(own)}.parentElement.querySelector('.take:not(.subtle)') && !${board}.querySelector('[aria-busy="true"]')`, 20000)
-  assert(JSON.stringify(filed(own)) === JSON.stringify([elsewhere, elsewhere]), `the reader's own filing was not taken back alone: ${filed(own)}`)
-  for (const reviewer of ['bob', 'cat']) await say(reviewer, { structure: held, remove: true })
+  assert(JSON.stringify(filed(own)) === JSON.stringify([]), `the reader's filing was not taken back: ${filed(own)}`)
   await browser.goto(address, { waitFor: ready, timeout: 90000 })
   await browser.waitFor(barUnder(from, own), 30000)
-  console.log(`PASS a filing another reader's outweighs is still taken back with its ×`)
+  console.log(`PASS moving a form overwrites other readers' filings without conflict`)
 
   // A click on the board's own margin lets a held form go and leaves the board open.
   await open()

@@ -697,24 +697,25 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   const at = new Date().toISOString();
   if (dissociate) {
     const rawForm = representation?.value ?? formText(named.trim());
-    const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
+    const live = exists ? (await env.ATLAS.prepare(liveStructuresQuery()).bind(form).all<{ id: string; slot: string }>()).results : [];
+    const replaced = [...new Set(live.map(c => c.slot))];
     const plan: Plan = { statements: [], keys: [] };
-    for (const claim of mine) {
-      const retract = await planAction(env, { key: key + '/retract/' + claim.id, actor, target: claim.id, action: 'retract',
-        reason: 'dissociated', admin: false, at }, ledger);
-      plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
+    if (exists) {
+      plan.statements.push(retractAllStructures(env, key, actor, at, form, 'dissociated'));
+      plan.statements.push(clearAllStructureClaims(env, form));
     }
     plan.statements.push(env.ATLAS.prepare(
       `INSERT INTO form_dissociations (form, dissociated_by, dissociated_at) VALUES (?, ?, ?)
        ON CONFLICT(form) DO UPDATE SET dissociated_by=excluded.dissociated_by, dissociated_at=excluded.dissociated_at`
     ).bind(rawForm, actor, at));
-    await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced: mine.map(c => c.slot), dissociated: true }, ledger);
-    return { id: form, structures: await structuresOf(env, form), replaced: mine.map(c => c.slot), dissociated: true };
+    await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: form, replaced, dissociated: true }, ledger);
+    return { id: form, structures: await structuresOf(env, form), replaced, dissociated: true };
   }
   const { structure, source } = await namedStructure(env, input, tools, ctx, !remove);
   const mine = exists ? (await env.ATLAS.prepare(ownStructuresQuery(ownedActors(actor))).bind(form, actor).all<{ id: string; slot: string }>()).results : [];
+  const live = replace && !remove && exists ? (await env.ATLAS.prepare(liveStructuresQuery()).bind(form).all<{ id: string; slot: string }>()).results : [];
   const own = mine.find(claim => claim.slot === structure.id);
-  const others = replace ? mine.filter(claim => claim.slot !== structure.id) : [];
+  const others = replace && !remove ? live.filter(claim => claim.slot !== structure.id) : [];
   const held = exists && (await structuresOf(env, form)).some(value => value.structure === structure.id);
   if (remove && !own) tools.fail(409, 'You have not said this form has this structure.');
   if (!remove && own && held && !others.length) {
@@ -725,9 +726,12 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
   }
   const plan: Plan = { statements: [], keys: [] };
   const again = Boolean(own) && !(held && !remove);
-  const taken = [...(again ? [own!] : []), ...others];
-  for (const claim of taken) {
-    const retract = await planAction(env, { key: key + '/retract', actor, target: claim.id, action: 'retract',
+  if (replace && !remove) {
+    plan.statements.push(retractOtherStructures(env, key, actor, at, form, structure.id, 'replaced'));
+    plan.statements.push(clearOtherStructureClaims(env, form, structure.id));
+  }
+  if (again) {
+    const retract = await planAction(env, { key: key + '/retract', actor, target: own!.id, action: 'retract',
       reason: remove ? 'cleared' : 'replaced', admin: false, at }, ledger);
     plan.statements.push(...retract.statements); plan.keys.push(...retract.keys);
   }
@@ -750,17 +754,31 @@ export async function setStructure(env: Env, input: Json, named: string, actor: 
 
 export const STRUCTURE_BATCH_MAX = 48;
 export const existingFormsQuery = () => 'SELECT f.id FROM json_each(?) j JOIN forms f ON f.id=j.value';
+export const liveStructuresQuery = () => `SELECT a.id,a.slot FROM assertions a WHERE a.subject=? AND a.predicate='has_structure'
+  AND a.scope='' AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`;
+export const liveStructuresBatchQuery = () => `SELECT a.subject,a.id,a.slot FROM json_each(?1) j
+  JOIN assertions a ON a.subject=j.value AND a.predicate='has_structure' AND a.scope=''
+  WHERE NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`;
 export const ownStructuresBatchQuery = (owned: string) => `SELECT a.subject,a.id,a.slot FROM json_each(?1) j
   JOIN assertions a ON a.subject=j.value AND a.predicate='has_structure' AND a.scope=''
   WHERE (a.asserted_by=?2 OR a.asserted_by IN ${owned})
     AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`;
+const retractAllStructures = (env: Env, key: string, actor: string, at: string, form: string, reason: string) =>
+  env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+    SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
+    WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope=''
+      AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+    .bind(key + '/retract', actor, at, reason, form);
+const clearAllStructureClaims = (env: Env, form: string) =>
+  env.ATLAS.prepare(`DELETE FROM current_claims WHERE subject=?1 AND predicate='has_structure' AND scope=''`).bind(form);
 const retractOtherStructures = (env: Env, key: string, actor: string, at: string, form: string, keepSlot: string, reason: string) =>
   env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
     SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
     WHERE a.subject=?5 AND a.predicate='has_structure' AND a.scope='' AND a.slot!=?6
-      AND (a.asserted_by=?2 OR a.asserted_by IN ${ownedActors(actor)})
       AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
     .bind(key + '/retract', actor, at, reason, form, keepSlot);
+const clearOtherStructureClaims = (env: Env, form: string, keepSlot: string) =>
+  env.ATLAS.prepare(`DELETE FROM current_claims WHERE subject=?1 AND predicate='has_structure' AND scope='' AND slot!=?2`).bind(form, keepSlot);
 const retractOneStructure = (env: Env, key: string, actor: string, at: string, form: string, slot: string, reason: string) =>
   env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
     SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,?4 FROM assertions a
@@ -815,9 +833,10 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
     parsed.push({ form, representation, remove, replace: !remove, targetKey, entry: entry as Json });
   }
   const formIds = parsed.map(m => m.form);
-  const [existingRows, ownRows, currentRows] = await Promise.all([
+  const [existingRows, ownRows, liveRows, currentRows] = await Promise.all([
     env.ATLAS.prepare(existingFormsQuery()).bind(JSON.stringify(formIds)).all<{ id: string }>(),
     env.ATLAS.prepare(ownStructuresBatchQuery(ownedActors(actor))).bind(JSON.stringify(formIds), actor).all<{ subject: string; id: string; slot: string }>(),
+    env.ATLAS.prepare(liveStructuresBatchQuery()).bind(JSON.stringify(formIds)).all<{ subject: string; id: string; slot: string }>(),
     env.ATLAS.prepare(claimedStructuresQuery()).bind(JSON.stringify(formIds)).all<{ form: string; structure: string | null; status: string }>(),
   ]);
   const existing = new Set(existingRows.results.map(r => r.id));
@@ -827,6 +846,12 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
     const list = ownByForm.get(row.subject) ?? [];
     list.push({ id: row.id, slot: row.slot });
     ownByForm.set(row.subject, list);
+  }
+  const liveByForm = new Map<string, { id: string; slot: string }[]>();
+  for (const row of liveRows.results) {
+    const list = liveByForm.get(row.subject) ?? [];
+    list.push({ id: row.id, slot: row.slot });
+    liveByForm.set(row.subject, list);
   }
   const heldByForm = new Map<string, Set<string>>();
   for (const row of currentRows.results) {
@@ -849,8 +874,9 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
   for (const move of parsed) {
     const { structure, source } = resolvedTargets.get(move.targetKey)!;
     const mine = ownByForm.get(move.form) ?? [];
+    const live = liveByForm.get(move.form) ?? [];
     const own = mine.find(claim => claim.slot === structure.id);
-    const others = move.replace ? mine.filter(claim => claim.slot !== structure.id) : [];
+    const others = move.replace ? live.filter(claim => claim.slot !== structure.id) : [];
     const held = heldByForm.get(move.form)?.has(structure.id) ?? false;
     if (move.remove) {
       if (!own) continue;
@@ -859,10 +885,10 @@ export async function setStructuresBatch(env: Env, input: Json, actor: string, t
       removed += 1;
       continue;
     }
-    // Atomically retract any other live has_structure claims by this actor inside the D1 batch
-    // so concurrent moves cannot leave conflicting filings for the same form.
+    // Atomically retract any other live has_structure claims inside the D1 batch and clear their
+    // current_claims rows so concurrent moves cannot leave stale or conflicting filings.
     plan.statements.push(retractOtherStructures(env, key, actor, at, move.form, structure.id, 'replaced'));
-    for (const claim of others) plan.keys.push([move.form, 'has_structure', '', claim.slot]);
+    plan.statements.push(clearOtherStructureClaims(env, move.form, structure.id));
     if (own && held && !others.length) continue;
     const again = Boolean(own) && !held;
     if (again) {
@@ -1040,16 +1066,31 @@ export async function setFold(env: Env, input: Json, actor: string, tools: Claim
     // earlier one, which may be what leads on from `from` today.
     if ((await foldsOf(env, [into.structure.id])).get(into.structure.id)?.path.includes(from.structure.id)) tools.fail(409, 'That structure already stands under this one.');
     if (!from.source && !await env.ATLAS.prepare('SELECT 1 FROM structures WHERE id=?').bind(from.structure.id).first()) tools.fail(422, 'No claim has named this structure.');
-    // The reader's fold as it stands is not made again: a new claim would drop what others said of it.
-    if (own?.object !== into.structure.id) {
-      const member: Member = { object: into.structure.id, value: null, confidence: null, confidence_scheme: null };
-      checkClaims('folds_into', [member], { [into.structure.id]: 'structure' }, tools.fail);
-      for (const one of [from, into]) if (one.source) plan.statements.push(structureRow(env, one.structure, one.source, actor, at));
-      // A slot of one value: the claim takes back the reader's earlier fold of the structure itself.
-      const claim = await planSubjectClaim(env, { key, actor, subject: from.structure.id, predicate: 'folds_into', scope: '', members: [member],
-        at, method: 'form-picker' }, ledger);
-      plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
-    } else replaced = null;
+    // Overwrite any conflicting fold by other readers so folding never lands in a dispute.
+    const liveFolds = (await env.ATLAS.prepare(`SELECT a.id,a.object FROM assertions a WHERE a.subject=? AND a.predicate='folds_into'
+      AND a.scope='' AND a.slot='' AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract') ORDER BY a.rowid DESC`)
+      .bind(from.structure.id).all<{ id: string; object: string }>()).results;
+    const conflicting = liveFolds.filter(row => row.object !== into.structure.id);
+    if (own?.object === into.structure.id && !conflicting.length) {
+      replaced = null;
+    } else {
+      // Always retract conflicting folds atomically in the batch so concurrent folds never leave the slot disputed.
+      plan.statements.push(env.ATLAS.prepare(`INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason)
+        SELECT 'cf:'||${SQL_UUID},?1,a.id,'retract',?2,?3,'replaced' FROM assertions a
+        WHERE a.subject=?4 AND a.predicate='folds_into' AND a.scope='' AND a.slot='' AND a.object!=?5
+          AND NOT EXISTS (SELECT 1 FROM assertion_actions x WHERE x.assertion=a.id AND x.action='retract')`)
+        .bind(key + '/retract', actor, at, from.structure.id, into.structure.id));
+      plan.keys.push([from.structure.id, 'folds_into', '', '']);
+      if (own?.object !== into.structure.id) {
+        const member: Member = { object: into.structure.id, value: null, confidence: null, confidence_scheme: null };
+        checkClaims('folds_into', [member], { [into.structure.id]: 'structure' }, tools.fail);
+        for (const one of [from, into]) if (one.source) plan.statements.push(structureRow(env, one.structure, one.source, actor, at));
+        const claim = await planSubjectClaim(env, { key, actor, subject: from.structure.id, predicate: 'folds_into', scope: '', members: [member],
+          at, method: 'form-picker' }, ledger);
+        plan.statements.push(...claim.statements); plan.keys.push(...claim.keys);
+      }
+      replaced = (own?.object && own.object !== into.structure.id ? own.object : conflicting[0]?.object) ?? null;
+    }
   }
   await commitPlan(env, { key, actor, signature, at }, plan, { submission: key, subject: from.structure.id, replaced }, ledger);
   return answer(from.structure.id, replaced);
