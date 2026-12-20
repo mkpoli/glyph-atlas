@@ -125,4 +125,37 @@ describe('a reader\'s picture', () => {
     expect('/api/avatars/00000000-0000-0000-0000-000000000001'.match(PICTURE_PATH)?.[1]).toBe(me.id);
     expect('/api/avatars/00000000-0000-0000-0000-000000000001/0123456789abcdef.webp').not.toMatch(PICTURE_PATH);
   });
+
+  it('caches immutable uploaded avatars in caches.default on repeat reads', async () => {
+    let gets = 0;
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const env = {
+      MEDIA: {
+        async get() {
+          gets++;
+          return { body: new Response(bytes).body };
+        },
+      },
+    } as unknown as Env;
+    const store = new Map<string, Response>();
+    const prev = globalThis.caches;
+    const waits: Promise<unknown>[] = [];
+    const ctx = { waitUntil(p: Promise<unknown>) { waits.push(p); } } as unknown as ExecutionContext;
+    (globalThis as unknown as { caches: unknown }).caches = {
+      default: {
+        async match(req: Request) { return store.get(req.url)?.clone(); },
+        async put(req: Request, res: Response) { store.set(req.url, res.clone()); },
+      },
+    };
+    try {
+      const first = await avatar(env, '00000000-0000-0000-0000-000000000001', '0123456789abcdef', 'png', ctx);
+      await Promise.all(waits);
+      const second = await avatar(env, '00000000-0000-0000-0000-000000000001', '0123456789abcdef', 'png', ctx);
+      expect(first.status).toBe(200);
+      expect(second.status).toBe(200);
+      expect(gets).toBe(1);
+    } finally {
+      (globalThis as unknown as { caches: unknown }).caches = prev;
+    }
+  });
 });
