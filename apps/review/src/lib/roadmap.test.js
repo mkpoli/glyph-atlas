@@ -2188,3 +2188,34 @@ describe('正史 order (#2853)', () => {
     expect(zhengshiRank('通志')).toBe(ZHENGSHI_ORDER.length)
   })
 })
+
+describe('edition override on empty editions (#2986)', () => {
+  test('populates an open 版本待定 work when an edition patch targets (版本待定)', () => {
+    const merged = mergeSubmissions(STAGES, [], null, [
+      {
+        id: 'ov-2986-1',
+        target_type: 'edition',
+        work_title: '諧聲品字箋',
+        edition_match: '(版本待定)',
+        op: 'patch',
+        patch: {
+          edition: '清刊本（十冊，請求番号 278-0263）',
+          holder: '国立公文書館（内閣文庫）',
+          href: 'https://www.digital.archives.go.jp/file/1071644',
+          iiif: 'https://www.digital.archives.go.jp/api/iiif/1071644/manifest.json',
+          status: 'planned',
+        },
+      },
+    ])
+    const work = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '諧聲品字箋')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toMatchObject({
+      edition: '清刊本（十冊，請求番号 278-0263）',
+      holder: '国立公文書館（内閣文庫）',
+      href: 'https://www.digital.archives.go.jp/file/1071644',
+      iiif: 'https://www.digital.archives.go.jp/api/iiif/1071644/manifest.json',
+      credit: '千千结',
+      status: 'planned',
+    })
+  })
+})
