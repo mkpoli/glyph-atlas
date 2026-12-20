@@ -94,8 +94,9 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[T
     The covering Korean entry follows Nanum Gothic's 丈, with Noto Sans 之
     and 入 as weight references.
     All outline coordinates are an editorial adaptation of Noto Sans CJK JP;
-    Nanum Gothic, Dotum and Noto Serif supply no contours. The complete inner edge and the
-    outer sweep below the hook retain Noto's original diagonal curves.
+    Nanum Gothic, Dotum and Noto Serif supply no contours. The lowered covering
+    head carries a shorter diagonal branch; both lower edges retain Noto's
+    original curves through the crossing.
     """
     name = jp.getBestCmap()[HOOK_BASE]
     recording = RecordingPen()
@@ -111,18 +112,27 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[T
     if recording.value[6:9] != expected or jp['head'].unitsPerEm != UPEM:
         raise ValueError('The custom 丈 cut requires the Noto Sans CJK 2.004 source outline')
 
-    # The return starts at the cap itself, covering the entry without a stub.
-    # Exact subdivision preserves the lower sweep; the inner edge is untouched.
-    _, sweep = splitCubicAtT(*outer, 0.14)
-    # A steep arm with a 62-unit flat terminal stays well inside the bar's
-    # left extent. The cap and inner notch are crisp vertices without fillets.
+    # Lower the covering head and let the diagonal branch from its right edge.
+    # Keep the original lower curves through the crossing by exact subdivision.
+    inner_lower, _ = splitCubicAtT(*inner, 0.6)
+    _, outer_lower = splitCubicAtT(*outer, 0.3)
+    join = inner_lower[-1]
+    tangent_control = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i])
+                            for i in (0, 1))
+    # The 72-unit slanted head leads a down-left stroke with a 68-unit terminal.
+    # Both branch junctions are explicit, sharp vertices. The inner transition
+    # shares the original curve's tangent at the subdivision point.
     replacement = [
-        ('curveTo', ((185, 449), (157, 395), (125, 355))),
-        ('lineTo', ((174, 317),)),
-        ('curveTo', ((197, 353), (213, 405), sweep[0])),
-        ('curveTo', sweep[1:]),
+        ('curveTo', inner_lower[1:]),
+        ('curveTo', (tangent_control, (304, 412), (294, 436))),
+        ('lineTo', ((308, 465),)),
+        ('lineTo', ((241, 490),)),
+        ('curveTo', ((211, 419), (163, 362), (100, 315))),
+        ('lineTo', ((146, 265),)),
+        ('curveTo', ((187, 297), (225, 338), outer_lower[0])),
+        ('curveTo', outer_lower[1:]),
     ]
-    recording.value[8:9] = replacement
+    recording.value[6:9] = replacement
     tt_pen = TTGlyphPen(None)
     recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
     glyph = tt_pen.glyph(dropImpliedOnCurves=True)
