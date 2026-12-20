@@ -4,8 +4,8 @@ publisher: mkpoli, ids-input
 kind: reference-table
 url: https://github.com/mkpoli/ids-input/tree/a0eab3e814a8018ddfb41d1df767b4cea673ea4a/data
 version: "commit a0eab3e814a8018ddfb41d1df767b4cea673ea4a; data/ucv.json sha256:a379b596342b666df2e1ca29d9dcc9a3e4e7f1804343764e75371d326db0907e; data/ucv-outlines-sans.json.gz sha256:7ac74733a62414e1d115d46c63bbb449a600c2a9a103224ad271c6428f625298"
-licence: "Unicode Terms of Use (IRG list); GlyphWiki-License (outlines)"
-licence_evidence: "https://www.unicode.org/copyright.html; https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9"
+licence: bespoke-free
+licence_evidence: "Unicode Terms of Use (IRG list): https://www.unicode.org/copyright.html; GlyphWiki-License (outlines): https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9"
 attribution: "IRG UCV and NUCV List (version 2026-10-20); GlyphWiki contributors; ids-input, mkpoli"
 access:
   forms: https://raw.githubusercontent.com/mkpoli/ids-input/a0eab3e814a8018ddfb41d1df767b4cea673ea4a/data/ucv.json
