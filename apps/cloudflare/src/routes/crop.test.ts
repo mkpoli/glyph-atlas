@@ -130,6 +130,8 @@ function setup() {
       visual: { candidates: [{ text: '一', score: 0.9, engine: 0 }], votes: [] },
       context: { line_id: 'l', anchor: 1, source_text: '一', candidates: [['一', 0, '', '二']] } } }))],
   ]);
+  edge.set(`https://glyphatlas.org/_iiif_info/${encodeURIComponent('https://x.org/iiif/p')}`,
+    Response.json({ width: 400, height: 400 }));
   const alias = (t: string) => `v3/aliases/${createHash('sha256').update(t).digest('hex').slice(0, 3)}.json.gz`;
   const shards = new Map<string, Record<string, number>>();
   for (const [t, id] of [[text.a, a], [text.r, r], [text.glyph, glyph]] as const) shards.set(alias(t), { ...shards.get(alias(t)), [t]: id });
@@ -169,6 +171,7 @@ describe('a crop\'s record', () => {
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',
       page_box: { x: 0, y: 0, w: 400, h: 400 },
+      iiif_region_url: 'https://x.org/iiif/p/10,10,20,30/20,/0/default.jpg',
       dating: { witness: { kind: 'copied', start: 1790, end: 1790, precision: 'year', qualifier: null, uncertain: false, text: '寛政二年',
         label: '1790', status: 'single', calendar: 'japanese', source: 'src', hutime: 'q' } },
       dates: [{ id: 'd1', kind: 'copied', of: 'witness', text: '寛政二年', start: 1790, end: 1790, precision: 'year', qualifier: null,
@@ -536,6 +539,33 @@ describe('a crop\'s record', () => {
       page_box: { x: 0, y: 0, w: 5951, h: 4324 },
       crop_editable: true,
     });
+  });
+
+  it('exposes the holder\'s IIIF Image API region in page pixels, not the cached source pixels', async () => {
+    const { iiifRegionFor } = await import('../cropRecords');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'https://iiif.example/p' }))
+      .toBe('https://iiif.example/p/10,20,30,40/30,/0/default.jpg');
+    expect(await iiifRegionFor({
+      box: { x: 100, y: 200, w: 300, h: 400 },
+      crop_box: { x: 50, y: 100, w: 150, h: 200 },
+      source_scale: [0.5, 0.5],
+    }, { service: 'https://iiif.example/p' })).toBe('https://iiif.example/p/100,200,300,400/300,/0/default.jpg');
+    expect(await iiifRegionFor({
+      crop_box: { x: 50, y: 100, w: 150, h: 200 },
+      source_scale: [0.5, 0.5],
+    }, { service: 'https://iiif.example/p' })).toBe('https://iiif.example/p/100,200,300,400/300,/0/default.jpg');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 }, source: { image_service: 'https://iiif.example/c' } }, null))
+      .toBe('https://iiif.example/c/10,20,30,40/30,/0/default.jpg');
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'http://127.0.0.1/iiif' })).toBeNull();
+    expect(await iiifRegionFor({ box: { x: 0, y: 0, w: 0, h: 10 } }, { service: 'https://iiif.example/p' })).toBeNull();
+    expect(await iiifRegionFor({ box: { x: 10, y: 20, w: 30, h: 40 } }, { service: 'https://iiif.example/p/' }))
+      .toBe('https://iiif.example/p/10,20,30,40/30,/0/default.jpg');
+    edge.set(`https://glyphatlas.org/_iiif_info/${encodeURIComponent('https://iiif.example/large')}`,
+      Response.json({ width: 1600, height: 1200 }));
+    expect(await iiifRegionFor(
+      { box: { x: 50, y: 100, w: 25, h: 40 } },
+      { service: 'https://iiif.example/large', width: 800, height: 600 },
+    )).toBe('https://iiif.example/large/100,200,50,80/50,/0/default.jpg');
   });
 
   it('derives page_photo context and page_image for corpus crops from v3/corpus-pages hosted photo', async () => {
