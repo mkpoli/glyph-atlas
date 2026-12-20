@@ -73,6 +73,24 @@ try {
   await browser.waitFor(`document.querySelector('.glyph-grid')?.getAttribute('aria-busy') === 'false'
     && document.querySelectorAll('.glyph-grid .glyph-tile.selected').length === 2`)
   assert(JSON.stringify(await chosen('.glyph-grid .glyph-tile.selected')) === JSON.stringify(picked), 'browser Back restored different chosen crops')
+
+  // Select all shown adds the visible crops without dropping crops hidden by the active filter.
+  await browser.evaluate(`document.querySelector('.filter-tabs button[data-group="kanji"]').click()`)
+  await waitGroup('kanji')
+  await browser.waitFor(`document.querySelectorAll('.glyph-grid .glyph-tile').length < 5`)
+  const shownKanji = await browser.evaluate(`document.querySelectorAll('.glyph-grid .glyph-tile').length`)
+  await browser.evaluate(`[...document.querySelectorAll('.bulk-bar button')].find(b => b.textContent.trim() === 'Select all shown')?.click()`)
+  await browser.waitFor(`document.querySelector('.bulk-count')?.innerText === '${2 + shownKanji} selected'`)
+  assert(await bulkCount() === `${2 + shownKanji} selected`, 'Select all shown dropped hidden selected crops')
+
+  // Starting a new search clears selections from the previous view.
+  await browser.evaluate(`(() => {
+    const input = document.querySelector('.character-search input')
+    input.value = 'a'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await browser.waitFor(`document.querySelector('.bulk-count')?.innerText === '0 selected'`)
+  assert(await selectMode(), 'searching left multiselect mode')
   assert(!errors.length, errors.join(' | '))
   console.log('explore-selection-memory-check passed')
 } finally {

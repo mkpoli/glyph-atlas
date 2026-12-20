@@ -374,6 +374,7 @@
     clearTimeout(searchTimer); pickId += 1; catalogueRequest?.abort()
     unknown = next
     if (next) {
+      if (picked || query.trim()) clearSelection()
       choosing = false; split = null; visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       query = ''; grapheme = ''; filter = 'all'; style = ''; applyWork('')
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
@@ -1141,8 +1142,9 @@
     // intermediate spelling only competes with the list the reader is trying to choose from.
     choosing = Boolean(value.trim()) && !hasCharacterPage(value.trim()) && !/^(U\+[0-9a-f]{4,6})(\s+U\+[0-9a-f]{4,6})*$/i.test(value.trim())
     // The character that was on show is gone as soon as typing starts, and the address says so.
+    clearSelection()
     showInAddress()
-    // The candidate list draws no gallery; any remembered choices stay in the bar.
+    // The candidate list draws no gallery, so nothing chosen in it is left to act on.
     if (choosing) { loading = false; return }
     // Typing one code point at a time would otherwise search the intermediate text, and a
     // supplementary character arrives as two UTF-16 units while it is being entered.
@@ -1161,6 +1163,7 @@
   function clearQuery() {
     choosing = false
     clearTimeout(searchTimer); pickId += 1
+    clearSelection()
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
   }
@@ -1169,6 +1172,7 @@
   function searchInWork(item) {
     choosing = false
     clearTimeout(searchTimer); pickId += 1
+    clearSelection()
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
     corpusAfter = null; localAfter = null; localAnswered = false
@@ -1189,7 +1193,7 @@
       const term = query.trim()
       const explicitCode = keyText(term)
       const written = explicitCode ?? term
-      if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme')
+      if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme', null, '', { keepSelection: true })
     }
     if (!picked) { load(); return }
     visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
@@ -1223,13 +1227,14 @@
   // `of` is whether it is chosen as a character or as a grapheme, or says so for the card; `scope` is a
   // character address's, and `years` the range an address narrows it to. A grapheme is shown by its head's
   // card, whichever member names it.
-  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false } = {}) {
+  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false, keepSelection = false } = {}) {
     let expansionWillLoad = false
     // Any choice but one of the run's tabs leaves the run.
     if (!splitting) split = null
     splitting = false
     choosing = false
     clearTimeout(searchTimer)
+    if (!keepSelection) clearSelection()
     requestId += 1; bookAutoLoads = new Map(); booksRead += 1
     const current = readingPick = ++pickId
     picked = null; structure = null; form = null
@@ -1501,7 +1506,7 @@
       if (selecting && open) { event.preventDefault(); open(event) }
     } })
   function clearSelection() { setSelection(new Set()); anchor = null; bulkError = '' }
-  function selectShown() { setSelection(new Set([...tiles, ...runTiles.filter(run => run.at < tiles.length)].filter(selectable).map(tile => tile.id))); bulkError = '' }
+  function selectShown() { setSelection(new Set([...selected, ...[...tiles, ...runTiles.filter(run => run.at < tiles.length)].filter(selectable).map(tile => tile.id)])); bulkError = '' }
   // Grouped by book, a heading's box takes the crops under it that nobody has reviewed, of those on the page.
   const sectionTiles = section => section.tiles.filter(([, i]) => i < reach).map(([item]) => item)
   const sectionOffered = tiles => tiles.filter(item => selectable(item) && !reviewed(item) && !lostImages.has(item.image))
@@ -2207,6 +2212,7 @@
       const unk = UNKNOWN_LAYERS.includes(wanted.get('unknown') ?? '') ? wanted.get('unknown') : ''
       if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
+      if ((picked && q !== (picked.char ?? '')) || (!picked && q !== query.trim())) clearSelection()
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
       split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; unknown = unk; load()
