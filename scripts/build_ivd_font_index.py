@@ -21,11 +21,14 @@ IVD same-glyph relations:
   7. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
 
 A route is skipped when its glyph looks like the plain character in Noto Sans CJK JP while no
-witness says the sequence does: Noto draws its alias 交 E0101 with the Japanese crossing, while
-GlyphWiki's Korean 交 E0104 crosses high. The editorial cut draws the Korean returning head in step 5; when no route
-remains, the sequence is marked `x`, and the site draws it from the Serif figure. Two glyphs look
-alike when their difference at 192 px, eroded twice, leaves fewer than 5 pixels: a moved stroke end
-is gone, a stroke added, removed or joined is not.
+witness says the sequence does, or when it visually collides with another non-same-glyph IVD
+sequence of the same base: Noto draws its alias 交 E0101 with the Japanese crossing, while
+GlyphWiki's Korean 交 E0104 crosses high, and Noto draws several distinct AJ1 CIDs identically to
+their plain character. Registered editorial cuts take priority over blind direct IVS; when no
+non-colliding Sans route remains, the sequence is marked `x` (or left unmapped for ambiguous
+Plangothic collisions), and the site draws it from strict composition or the Serif figure. Two
+glyphs look alike when their difference at 192 px, eroded twice, leaves fewer than 5 pixels: a
+moved stroke end is gone, a stroke added, removed or joined is not.
 
 Outputs:
   - data/vocab/ivd-regional-fonts.tsv   Human-readable index of all native/regional Sans matches
@@ -464,6 +467,22 @@ def main():
                 same_seq[seq].add((other, witness))
                 same_seq[other].add((seq, witness))
 
+    # Equivalence classes of sequences attested as same-glyph (allowed to share a glyph).
+    # Distinct sequences of the same base must never resolve to visually identical Sans glyphs.
+    parent: dict[str, str] = {}
+
+    def eq_class(x: str) -> str:
+        while parent.get(x, x) != x:
+            parent[x] = parent.get(parent[x], parent[x])
+            x = parent[x]
+        return x
+
+    for a, others in same_seq.items():
+        for b, _ in others:
+            ra, rb = eq_class(a), eq_class(b)
+            if ra != rb:
+                parent[ra] = rb
+
     rasters: dict[tuple[str, str], object] = {}
 
     def raster(region: str, gname: str):
@@ -474,6 +493,14 @@ def main():
             rasters[(region, gname)] = pen.array(width=RASTER, height=RASTER,
                                                  transform=(scale, 0, 0, scale, 0, -DESCENT * scale)) > 0.5
         return rasters[(region, gname)]
+
+    def visually_alike(r1: str, g1: str, r2: str, g2: str) -> bool:
+        if (r1, g1) == (r2, g2):
+            return True
+        if r1 in glyph_sets and r2 in glyph_sets:
+            apart = raster(r1, g1) ^ raster(r2, g2)
+            return int(binary_erosion(apart, iterations=2).sum()) < ALIKE_PIXELS
+        return False
 
     def looks_plain(seq: str, base: int, seen: frozenset = frozenset()) -> bool:
         """Whether a witness says `seq` looks like its plain character as Japan draws it."""
@@ -486,8 +513,10 @@ def main():
         witnesses place the sequence only on other glyphs."""
         if base not in cmaps['J'] or not (same_reg[seq] or same_seq[seq]) or looks_plain(seq, base):
             return False
-        apart = raster(region, gname) ^ raster('J', cmaps['J'][base])
-        return int(binary_erosion(apart, iterations=2).sum()) < ALIKE_PIXELS
+        return visually_alike(region, gname, 'J', cmaps['J'][base])
+
+    def witness_rank(witness: str) -> int:
+        return 0 if witness == 'noto' else 1 if witness == 'glyphwiki' else 2
 
     tsv_rows: list[tuple[str, str, str, str, str, str, str, str]] = []
     # Runtime lookup entries for non-direct sequences: block -> { "HEX:selIdx": [code, target, regions] }
@@ -504,128 +533,240 @@ def main():
                 regs.append(REGION_NAMES[r_code])
         return '/'.join(regs) if regs else fallback
 
+    all_seqs: list[tuple[str, str, int, int]] = []
+    by_base_seqs: dict[int, list[tuple[str, str, int, int]]] = defaultdict(list)
     with gzip.open(args.ivd_dir / 'sequences.tsv.gz', 'rt', encoding='utf-8') as f:
         f.readline()
         for line in f:
             cols = line.rstrip('\n').split('\t')
             seq, text = cols[0], cols[1]
             base, sel = (int(x, 16) for x in seq.split())
-            sel_idx = sel - FIRST_VS
-            blk = f'{base >> 10:02x}'
-            key = f'{base:X}:{sel_idx}'
+            item = (seq, text, base, sel)
+            all_seqs.append(item)
+            by_base_seqs[base].append(item)
 
-            hidden = False
+    # Resolve each base's sequences across tiers together so distinct equivalence classes
+    # of the same base never collapse onto visually identical Sans glyphs.
+    results: dict[str, tuple[str, tuple[str, str, str, str, str, str, str, str], tuple | None]] = {}
 
-            # Registered native Noto Sans returning-hook cuts override blind direct JP IVS/aliases
-            if base in HOOK_CUTS and sel in HOOK_CUTS[base].selectors:
-                kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K' and _cp == base)
+    for base, items in by_base_seqs.items():
+        claimed: list[tuple[str, str, str]] = []  # (eq_cls, reg_code, gname)
+        hidden = {seq: False for seq, *_ in items}
+        resolved: dict[str, tuple[str, tuple[str, str, str, str, str, str, str, str], tuple | None]] = {}
+        rejected_jp_ivs: set[tuple[int, int]] = set()
+
+        def collides_claimed(seq: str, reg: str, gname: str) -> bool:
+            cls = eq_class(seq)
+            return any(c_cls != cls and visually_alike(reg, gname, c_reg, c_g) for c_cls, c_reg, c_g in claimed)
+
+        def commit_tier(cands: dict[str, tuple], mark_hidden: bool = True) -> set[str]:
+            """Commit non-colliding candidates; on distinct-class visual collisions, higher rank
+            wins and equal rank rejects both."""
+            seq_list = list(cands)
+            losers: set[str] = set()
+            for i, sa in enumerate(seq_list):
+                ra, rega, ga = cands[sa][:3]
+                ca = eq_class(sa)
+                for sb in seq_list[i + 1:]:
+                    rb, regb, gb = cands[sb][:3]
+                    if ca == eq_class(sb):
+                        continue
+                    if visually_alike(rega, ga, regb, gb):
+                        if ra < rb:
+                            losers.add(sb)
+                        elif rb < ra:
+                            losers.add(sa)
+                        else:
+                            losers.add(sa)
+                            losers.add(sb)
+            if mark_hidden:
+                for s in losers:
+                    hidden[s] = True
+            for s, val in cands.items():
+                if s in losers:
+                    continue
+                _, reg, gname, stat_key, row, side_effect = val
+                resolved[s] = (stat_key, row, side_effect)
+                claimed.append((eq_class(s), reg, gname))
+            return losers
+
+        # 0. Registered native Noto Sans returning-hook cuts override blind direct JP IVS/aliases
+        for seq, text, b, sel in items:
+            if b in HOOK_CUTS and sel in HOOK_CUTS[b].selectors:
+                kr_witnesses = sorted(w for cp, reg, w in same_reg[seq] if reg == 'K' and cp == b)
                 if kr_witnesses:
                     witness = kr_witnesses[0]
-                    stats['noto-cut'] += 1
-                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
-                                     f'U+{base:04X}(KR)', hook_glyph_name(base), witness))
-                    regional_entries.append((base, sel, 'N', hook_glyph_name(base), 'Noto Sans cut', key))
-                    custom_keys.add((base, sel))
-                    continue
+                    gname = hook_glyph_name(b)
+                    row = (seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
+                           f'U+{b:04X}(KR)', gname, witness)
+                    resolved[seq] = ('noto-cut', row, ('regional', 'N', gname, 'Noto Sans cut', False, True))
+                    claimed.append((eq_class(seq), 'N', gname))
 
-            # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
-            if (base, sel) in jp_uvs and blind(seq, base, 'J', jp_uvs[(base, sel)]):
-                hidden = True
-            elif (base, sel) in jp_uvs:
-                stats['jp-ivs'] += 1
-                tsv_rows.append((seq, text, 'jp-ivs', 'noto-sans-cjk', region_label_for(seq, 'JP'), seq, jp_uvs[(base, sel)], 'noto'))
+        # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
+        plain_jp = cmaps['J'].get(base)
+        t1: dict[str, tuple] = {}
+        for seq, text, b, sel in items:
+            if seq in resolved:
                 continue
+            if (b, sel) in jp_uvs:
+                gname = jp_uvs[(b, sel)]
+                if blind(seq, b, 'J', gname) or collides_claimed(seq, 'J', gname):
+                    hidden[seq] = True
+                    rejected_jp_ivs.add((b, sel))
+                else:
+                    rank = (0 if gname == plain_jp else 1,)
+                    row = (seq, text, 'jp-ivs', 'noto-sans-cjk', region_label_for(seq, 'JP'), seq, gname, 'noto')
+                    t1[seq] = (rank, 'J', gname, 'jp-ivs', row, None)
+        for s in commit_tier(t1):
+            _, sel = (int(x, 16) for x in s.split())
+            rejected_jp_ivs.add((base, sel))
 
-            # 2. Same-glyph alias to an AJ1 IVS already in Atlas Sans Figures
+        # 2. Same-glyph alias to an AJ1 IVS already in Atlas Sans Figures
+        t2: dict[str, tuple] = {}
+        for seq, text, b, sel in items:
+            if seq in resolved:
+                continue
             aj1_hits = []
             for other, witness in sorted(same_seq[seq]):
                 ob, os_ = (int(x, 16) for x in other.split())
-                if (ob, os_) in jp_uvs and blind(seq, base, 'J', jp_uvs[(ob, os_)]):
-                    hidden = True
-                elif (ob, os_) in jp_uvs:
-                    # Prefer same base, then lowest selector, then noto witness
-                    aj1_hits.append((0 if ob == base else 1, 0 if witness == 'noto' else 1, ob, os_, other, jp_uvs[(ob, os_)], witness))
+                if (ob, os_) not in jp_uvs:
+                    continue
+                gname = jp_uvs[(ob, os_)]
+                if (ob, os_) in rejected_jp_ivs or blind(seq, b, 'J', gname) or collides_claimed(seq, 'J', gname):
+                    hidden[seq] = True
+                else:
+                    aj1_hits.append((0 if ob == b else 1, witness_rank(witness), ob, os_, other, gname, witness))
             if aj1_hits:
                 aj1_hits.sort()
-                _, _, ob, os_, other, gname, witness = aj1_hits[0]
+                same_b, wr, ob, os_, other, gname, witness = aj1_hits[0]
                 alias_text = chr(ob) + chr(os_)
                 rlabel = region_label_for(seq, 'JP')
-                stats['jp-ivs-alias'] += 1
-                tsv_rows.append((seq, text, 'jp-ivs-alias', 'noto-sans-cjk', rlabel, other, gname, witness))
-                runtime_maps[blk][key] = ['a', alias_text, rlabel]
-                continue
+                row = (seq, text, 'jp-ivs-alias', 'noto-sans-cjk', rlabel, other, gname, witness)
+                t2[seq] = ((same_b, wr), 'J', gname, 'jp-ivs-alias', row, ('map', ['a', alias_text, rlabel]))
+        commit_tier(t2)
 
-            # 3. Same-glyph encoded char in Noto Sans CJK JP (Atlas Sans)
-            jp_hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, cmaps['J'][cp], w)
-                       for cp, reg, w in same_reg[seq] if reg == 'J' and cp in cmaps['J']]
-            hidden = hidden or any(blind(seq, base, 'J', hit[3]) for hit in jp_hits)
-            jp_hits = [hit for hit in jp_hits if not blind(seq, base, 'J', hit[3])]
+        # 3. Same-glyph encoded char in Noto Sans CJK JP (Atlas Sans)
+        t3: dict[str, tuple] = {}
+        for seq, text, b, sel in items:
+            if seq in resolved:
+                continue
+            jp_hits = []
+            for cp, reg, w in same_reg[seq]:
+                if reg != 'J' or cp not in cmaps['J']:
+                    continue
+                gname = cmaps['J'][cp]
+                if blind(seq, b, 'J', gname) or collides_claimed(seq, 'J', gname):
+                    hidden[seq] = True
+                else:
+                    jp_hits.append((0 if cp == b else 1, witness_rank(w), cp, gname, w))
             if jp_hits:
                 jp_hits.sort()
-                _, _, cp, gname, witness = jp_hits[0]
+                _, wr, cp, gname, witness = jp_hits[0]
                 rlabel = region_label_for(seq, 'JP')
-                stats['jp-char'] += 1
-                tsv_rows.append((seq, text, 'jp-char', 'noto-sans-cjk', rlabel, f'U+{cp:04X}', gname, witness))
-                runtime_maps[blk][key] = ['c', chr(cp), rlabel]
-                continue
+                row = (seq, text, 'jp-char', 'noto-sans-cjk', rlabel, f'U+{cp:04X}', gname, witness)
+                t3[seq] = ((wr,), 'J', gname, 'jp-char', row, ('map', ['c', chr(cp), rlabel]))
+        commit_tier(t3)
 
-            # 4. Same-glyph encoded char in Noto Sans CJK SC / TC / HK / KR
+        # 4. Same-glyph encoded char in Noto Sans CJK SC / TC / HK / KR
+        t4: dict[str, tuple] = {}
+        for seq, text, b, sel in items:
+            if seq in resolved:
+                continue
             reg_hit = None
             for pref in REGION_ORDER:
-                hits = [(0 if cp == base else 1, 0 if w == 'noto' else 1, cp, pref, cmaps[pref][cp], w)
-                        for cp, reg, w in same_reg[seq] if reg == pref and cp in cmaps[pref]]
-                hidden = hidden or any(blind(seq, base, pref, hit[4]) for hit in hits)
-                hits = [hit for hit in hits if not blind(seq, base, pref, hit[4])]
+                hits = []
+                for cp, reg, w in same_reg[seq]:
+                    if reg != pref or cp not in cmaps[pref]:
+                        continue
+                    gname = cmaps[pref][cp]
+                    if blind(seq, b, pref, gname) or collides_claimed(seq, pref, gname):
+                        hidden[seq] = True
+                    else:
+                        hits.append((0 if cp == b else 1, witness_rank(w), cp, pref, gname, w))
                 if hits:
                     hits.sort()
                     reg_hit = hits[0]
                     break
             if reg_hit:
-                _, _, cp, reg, gname, witness = reg_hit
+                _, wr, cp, reg, gname, witness = reg_hit
                 rlabel = region_label_for(seq, REGION_NAMES[reg])
-                stats[f'regional-{REGION_NAMES[reg]}'] += 1
-                tsv_rows.append((seq, text, 'regional', 'noto-sans-cjk', rlabel, f'U+{cp:04X}({REGION_NAMES[reg]})', gname, witness))
-                regional_entries.append((base, sel, reg, gname, rlabel, key))
-                continue
+                row = (seq, text, 'regional', 'noto-sans-cjk', rlabel, f'U+{cp:04X}({REGION_NAMES[reg]})', gname, witness)
+                t4[seq] = ((wr,), reg, gname, f'regional-{REGION_NAMES[reg]}', row, ('regional', reg, gname, rlabel, False, False))
+        commit_tier(t4)
 
-            # 5. Same-glyph encoded char in Dotum (Korean Sans)
+        # 5. Same-glyph encoded char in Dotum (Korean Sans)
+        t6: dict[str, tuple] = {}
+        for seq, text, b, sel in items:
+            if seq in resolved:
+                continue
             dotum_hits = []
             for cp, reg, witness in same_reg[seq]:
                 if reg != 'K' or cp not in dotum_cmap:
                     continue
                 noto_k = cmaps['K'].get(cp)
-                if noto_k is not None and not blind(seq, base, 'K', noto_k):
+                if noto_k is not None and not blind(seq, b, 'K', noto_k) and not collides_claimed(seq, 'K', noto_k):
                     continue
                 gname = dotum_cmap[cp]
-                if blind(seq, base, 'D', gname):
+                if blind(seq, b, 'D', gname) or collides_claimed(seq, 'D', gname):
+                    hidden[seq] = True
                     continue
-                dotum_hits.append((0 if cp == base else 1, 0 if witness == 'noto' else 1, cp, gname, witness))
+                dotum_hits.append((0 if cp == b else 1, witness_rank(witness), cp, gname, witness))
             if dotum_hits:
                 dotum_hits.sort()
-                _, _, cp, gname, witness = dotum_hits[0]
-                stats['dotum'] += 1
-                tsv_rows.append((seq, text, 'dotum', 'dotum', region_label_for(seq, 'KR'), f'U+{cp:04X}(KR)', gname, witness))
-                regional_entries.append((base, sel, 'D', gname, 'Dotum', key))
-                dotum_keys.add((base, sel))
-                continue
+                _, wr, cp, gname, witness = dotum_hits[0]
+                row = (seq, text, 'dotum', 'dotum', region_label_for(seq, 'KR'), f'U+{cp:04X}(KR)', gname, witness)
+                t6[seq] = ((wr,), 'D', gname, 'dotum', row, ('regional', 'D', gname, 'Dotum', True, False))
+        commit_tier(t6)
 
-            # 7. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
-            pg_hits = [(0 if cp == base else 1, cp, w)
-                       for cp, _reg, w in same_reg[seq] if cp in plangothic and cp not in cmaps['J']]
+        # 6. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)
+        t7: dict[str, tuple] = {}
+        for seq, text, b, sel in items:
+            if seq in resolved:
+                continue
+            pg_hits = []
+            for cp, _reg, w in same_reg[seq]:
+                if cp in plangothic and cp not in cmaps['J']:
+                    gname = f'U+{cp:04X}'
+                    if not collides_claimed(seq, 'P', gname):
+                        pg_hits.append((0 if cp == b else 1, cp, gname, w))
             if pg_hits:
                 pg_hits.sort()
-                _, cp, witness = pg_hits[0]
-                stats['plangothic'] += 1
-                tsv_rows.append((seq, text, 'plangothic', 'plangothic', 'Plangothic', f'U+{cp:04X}', f'U+{cp:04X}', witness))
-                runtime_maps[blk][key] = ['p', chr(cp), 'Plangothic']
-                continue
+                _, cp, gname, witness = pg_hits[0]
+                row = (seq, text, 'plangothic', 'plangothic', 'Plangothic', gname, gname, witness)
+                t7[seq] = ((0,), 'P', gname, 'plangothic', row, ('map', ['p', chr(cp), 'Plangothic']))
+        # Plangothic has no region-specific witness; leave ambiguous collisions unmapped so
+        # strict han-compose or Serif can still distinguish them.
+        commit_tier(t7, mark_hidden=False)
 
-            if hidden:
-                stats['looks-plain'] += 1
-                tsv_rows.append((seq, text, 'looks-plain', '', region_label_for(seq, ''), '', '', ''))
-                runtime_maps[blk][key] = ['x', '', '']
-                continue
+        for seq, text, b, sel in items:
+            if seq in resolved:
+                results[seq] = resolved[seq]
+            elif hidden[seq]:
+                row = (seq, text, 'looks-plain', '', region_label_for(seq, ''), '', '', '')
+                results[seq] = ('looks-plain', row, ('map', ['x', '', '']))
+
+    for seq, text, base, sel in all_seqs:
+        res = results.get(seq)
+        if res is None:
             stats['unmapped'] += 1
+            continue
+        stat_key, row, side_effect = res
+        stats[stat_key] += 1
+        tsv_rows.append(row)
+        if side_effect is None:
+            continue
+        sel_idx = sel - FIRST_VS
+        blk = f'{base >> 10:02x}'
+        key = f'{base:X}:{sel_idx}'
+        if side_effect[0] == 'map':
+            runtime_maps[blk][key] = side_effect[1]
+        elif side_effect[0] == 'regional':
+            _, reg, gname, rlabel, is_dotum, is_custom = side_effect
+            regional_entries.append((base, sel, reg, gname, rlabel, key))
+            if is_dotum:
+                dotum_keys.add((base, sel))
+            if is_custom:
+                custom_keys.add((base, sel))
 
     # Write data/vocab/ivd-regional-fonts.tsv
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
