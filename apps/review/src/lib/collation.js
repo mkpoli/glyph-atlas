@@ -30,7 +30,7 @@ export function inFilter(filter, item, answer, addedPairs = null) {
     case 'shape': return item.cls === 'shape' && !answered(answer)
     case 'added': return item.cls === 'add' || item.cls === 'grp' || answer?.label === 'added' || Boolean(addedPairs?.has(item.id))
     case 'mark': return item.cls === 'mark' && !answered(answer)
-    case 'ucv': return Boolean(item.ucv?.length)
+    case 'ucv': return Boolean(item.ucv?.length) || answer?.label === 'ucv'
     case 'style': return Boolean(answer?.style)
     case 'done': return answered(answer)
     default: return false

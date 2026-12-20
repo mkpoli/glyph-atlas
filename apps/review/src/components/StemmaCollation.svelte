@@ -413,7 +413,6 @@
       {#if score != null}<span data-tip={t('stemma.collation.score.tip')}>{Math.round(score * 100)}%</span>{/if}
       {#if current.shift != null}<span class="tag" data-tip={t('stemma.collation.shift.tip')}>{t('stemma.collation.shift', { n: `${current.shift > 0 ? '+' : ''}${current.shift}` })}</span>{/if}
       {#if current.cls === 'same-char-diff-structure'}<span class="tag" data-tip={t('stemma.collation.sameChar.tip')}>{t('stemma.collation.sameChar')}</span>{/if}
-      {#if current.ucv?.length}<span class="tag" data-tip={t('stemma.collation.ucvMatch.tip', { n: current.ucv.join(', ') })}>{t('stemma.collation.ucvMatch', { n: current.ucv.join(' ') })}</span>{/if}
       {#if current.cls === 'grp'}<span class="tag" data-tip={t('stemma.collation.group.tip')}>{t('stemma.collation.group', { group: current.group })}</span>{/if}
       {#if current.cls === 'add'}<span class="tag" data-tip={t('stemma.collation.add.tip')}>{t('stemma.collation.add')}</span>{/if}
       <span class="ids">{current.ch.join('+') || '—'} · {current.zh.join('+')}</span>
