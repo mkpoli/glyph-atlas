@@ -10,7 +10,16 @@ from PIL import Image
 np = pytest.importorskip("numpy")
 
 from glyph_atlas.detect import Detector
-from glyph_atlas.dictionary_leaf import Candidate, GlossGap, candidates, gloss_gaps, origins, split_candidates
+from glyph_atlas.dictionary_leaf import (
+    Candidate,
+    GlossGap,
+    RowGap,
+    candidates,
+    gloss_gaps,
+    origins,
+    row_gaps,
+    split_candidates,
+)
 from glyph_atlas.schema import Box
 
 
@@ -291,3 +300,68 @@ def test_gloss_gap_rounding_stays_inside_a_narrow_column():
     seen = [sight(x, y, w=8) for x, y in [(30, 20), (39, 20), (30, 40)]]
     (gap,) = gloss_gaps(page, seen, columns=[col])
     assert gap.box.x + gap.box.w == col.x + col.w
+
+
+def missing_rows():
+    page = Image.new("L", (130, 160), 240)
+    col = Box(x=30, y=10, w=40, h=140)
+    seen = [sight(31, 20), sight(51, 20), sight(31, 80), sight(51, 80)]
+    for x in (36, 56):
+        for y in (45, 65):
+            page.paste(32, (x, y, x + 5, y + 9))
+    return page, col, seen
+
+
+def test_both_lanes_missing():
+    page, col, seen = missing_rows()
+    assert gloss_gaps(page, seen, columns=[col]) == []
+    assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=40, w=40, h=40), 0, 2, ())]
+
+
+def test_row_gaps_track_the_furthest_edge_and_report_secondary_or_cross_column_boxes():
+    page, col, seen = missing_rows()
+    seen.extend([sight(30, 22, h=9), sight(55, 45, "weak"), sight(65, 44, "headword", w=38)])
+    original = [c.box.model_copy() for c in seen]
+    assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=40, w=40, h=40), 0, 2, (5, 6))]
+    assert [c.box for c in seen] == original
+
+
+def test_row_gaps_split_at_headwords_and_preserve_scan_coordinates():
+    page, col, seen = missing_rows()
+    seen.append(sight(30, 54, "headword", w=40, h=12))
+    assert row_gaps(page, seen, columns=[col]) == [
+        RowGap(Box(x=30, y=40, w=40, h=14), 0, 4, ()),
+        RowGap(Box(x=30, y=66, w=40, h=14), 4, 2, ()),
+    ]
+
+
+def test_row_gaps_require_local_scale_and_interior_ink():
+    page, col, seen = missing_rows()
+    assert not row_gaps(page, seen[:2] + [sight(80, 90)], columns=[col])
+    assert not row_gaps(page, seen + [sight(31, 51, h=20)], columns=[col])
+    page.paste(240, (30, 40, 70, 80))
+    page.paste(10, (67, 40, 70, 80))
+    assert not row_gaps(page, seen, columns=[col])
+    assert not row_gaps(page, [], columns=[col])
+    with pytest.raises(ValueError, match="overlap"):
+        row_gaps(page, seen, columns=[col, col])
+
+
+@pytest.mark.parametrize("top", [45, 166, 286])
+def test_extra_white_space_does_not_hide_a_row(top):
+    page = Image.new("L", (130, 330), 240)
+    col = Box(x=30, y=10, w=40, h=310)
+    seen = [sight(31, 20), sight(51, 20), sight(31, 300)]
+    for x in (36, 56):
+        page.paste(32, (x, top, x + 5, top + 9))
+    assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=40, w=40, h=260), 0, 2, ())]
+
+
+def test_overlapping_boxes_leave_less_than_a_character_height_between_rows():
+    page = Image.new("L", (130, 160), 240)
+    col = Box(x=30, y=10, w=40, h=140)
+    # At a pitch of 16px, hiding both boxes at y=68 leaves only 12px exposed.
+    seen = [sight(x, y) for y in (20, 36, 52, 84, 100) for x in (31, 51)]
+    page.paste(32, (36, 74, 63, 82))
+    assert row_gaps(page, seen, columns=[col]) == [RowGap(Box(x=30, y=72, w=40, h=12), 4, 6, ())]
+    assert not row_gaps(page, seen + [sight(31, 68)], columns=[col])
