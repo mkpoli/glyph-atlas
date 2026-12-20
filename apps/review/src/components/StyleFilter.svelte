@@ -1,23 +1,30 @@
 <script>
   import { onDestroy } from 'svelte'
   import { t, formatNumber } from '../lib/i18n.svelte.js'
-  import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
-  // `counts` holds the crops of each fine style, `reviewed` how many are reviewed, and `flagged` how many need fixing.
-  let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {} } = $props()
+  import { FINE_STYLES, STYLE_GROUPS, STYLES_IN, parseStyleParam, toggleStyleGroup, toggleStyleParam } from '../lib/style.js'
+  // `counts` holds the crops of each fine style, or of each style group where a listing counts by group,
+  // `reviewed` how many are reviewed, and `flagged` how many need fixing.
+  let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {}, inline = false } = $props()
   const uid = $props.id()
   const allId = `${uid}-all`
   const selected = $derived(new Set(parseStyleParam(value)))
+  // Counts by group name `formal`, which no fine style is called; then each chip is a group.
+  const grouped = $derived(Boolean(counts) && 'formal' in counts)
+  const keys = $derived(grouped ? STYLE_GROUPS : FINE_STYLES)
+  const on = style => grouped ? STYLES_IN[style].some(s => selected.has(s)) : selected.has(style)
+  const label = style => grouped && style !== 'unassessed' ? t(`styleFilter.${style}`) : t(`style.kind.${style}`)
+  const describe = style => t(grouped && style === 'cursive' ? 'styleFilter.desc.runningCursive' : `styleFilter.desc.${style}`)
   const visible = $derived(
     counts
-      ? FINE_STYLES.filter(style => (counts[style] ?? 0) > 0 || selected.has(style))
+      ? keys.filter(style => (counts[style] ?? 0) > 0 || on(style))
       : FINE_STYLES
   )
-  const total = $derived(counts ? FINE_STYLES.reduce((sum, style) => sum + (counts[style] ?? 0), 0) : null)
+  const total = $derived(counts ? keys.reduce((sum, style) => sum + (counts[style] ?? 0), 0) : null)
   const totalReviewed = $derived(
-    counts && reviewed ? FINE_STYLES.reduce((sum, style) => sum + (reviewed[style] ?? 0), 0) : null
+    counts && reviewed ? keys.reduce((sum, style) => sum + (reviewed[style] ?? 0), 0) : null
   )
   const totalFlagged = $derived(
-    counts && flagged ? FINE_STYLES.reduce((sum, style) => sum + (flagged[style] ?? 0), 0) : 0
+    counts && flagged ? keys.reduce((sum, style) => sum + (flagged[style] ?? 0), 0) : 0
   )
   const totalChecked = $derived(totalReviewed != null ? Math.max(0, totalReviewed - totalFlagged) : null)
 
@@ -75,7 +82,7 @@
   </div>
 {/snippet}
 
-<nav class="style-filter" aria-label={t('styleFilter.label')}>
+<nav class="style-filter" class:inline aria-label={t('styleFilter.label')}>
   <button class:active={!selected.size} aria-pressed={!selected.size}
           interestfor={allId} aria-describedby={allId} style:anchor-name="--{allId}"
           onpointerenter={() => showTip(allId)} onpointerleave={() => scheduleHide(allId)}
@@ -90,19 +97,20 @@
     {@const rev = counts && reviewed ? (reviewed[style] ?? 0) : null}
     {@const fix = counts && flagged ? (flagged[style] ?? 0) : 0}
     {@const chk = rev != null ? Math.max(0, rev - fix) : null}
-    <button class:active={selected.has(style)} aria-pressed={selected.has(style)} data-style={style}
+    <button class:active={on(style)} aria-pressed={on(style)} data-style={style}
             interestfor={tipId} aria-describedby={tipId} style:anchor-name="--{tipId}"
             onpointerenter={() => showTip(tipId)} onpointerleave={() => scheduleHide(tipId)}
             onfocusin={() => showTip(tipId)} onfocusout={() => scheduleHide(tipId)}
-            onclick={() => { closeTip(); onchange(toggleStyleParam(value, style, visible)) }}>
-      <span>{t(`style.kind.${style}`)}</span>{#if count != null}<small>{#if chk != null}<span class="checked" class:zero={chk === 0}>{formatNumber(chk)}</span>{#if fix > 0}+<span class="fixing">{formatNumber(fix)}</span>{/if}/{/if}{formatNumber(count)}</small>{/if}
+            onclick={() => { closeTip(); onchange(grouped ? toggleStyleGroup(value, style, visible) : toggleStyleParam(value, style, visible)) }}>
+      <span>{label(style)}</span>{#if count != null}<small>{#if chk != null}<span class="checked" class:zero={chk === 0}>{formatNumber(chk)}</span>{#if fix > 0}+<span class="fixing">{formatNumber(fix)}</span>{/if}/{/if}{formatNumber(count)}</small>{/if}
     </button>
-    {@render tipContent(tipId, t(`style.kind.${style}`), t(`styleFilter.desc.${style}`), count, chk, fix, rev)}
+    {@render tipContent(tipId, label(style), describe(style), count, chk, fix, rev)}
   {/each}
 </nav>
 
 <style>
   .style-filter{display:flex;flex-wrap:wrap;gap:8px;padding:12px 0 2px}
+  .style-filter.inline{padding:0}
   button{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;flex-shrink:0;--interest-delay-start:.15s;interest-delay-start:var(--interest-delay-start);--interest-delay-end:.1s;interest-delay-end:var(--interest-delay-end)}
   .style-filter:has([interestfor]:is(:interest-source, .interest-source)) [interestfor]{--interest-delay-start:0s}
   small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}

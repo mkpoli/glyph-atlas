@@ -295,6 +295,17 @@ class PagePhotos:
         self.packs.sync()
 
 
+def anchor_precut(cut, page, box) -> None:
+    """Anchor a separately stored thumbnail to its hosted scan in full-page coordinates."""
+    cut.pop("context_basis", None)
+    cut.pop("crop_box", None)
+    cut.update(context=False, crop_editable=False, context_image=None, context_box=None, source_scale=[1, 1])
+    if (box is None or box.x < 0 or box.y < 0 or box.w <= 0 or box.h <= 0
+            or box.x + box.w > page.width or box.y + box.h > page.height):
+        return
+    cut.update(context=True, crop_editable=True, context_basis="page_photo", crop_box=box.model_dump())
+
+
 def page_rows(db, published, units, pages, documents, photo=None):
     """Rewrite `pages` from the ids of the crops `published`: a page appears once one of its crops does.
     `photo` gives a page its hosted photograph (`PagePhotos`)."""
@@ -394,7 +405,8 @@ def freeze(dataset: Path, frozen: Path, pages: set[str] | None = None) -> None:
         shutil.copy2(path, frozen / path.name)
 
 
-def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None):
+def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
+           provenance: dict[str, str] | None = None):
     output.mkdir(parents=True, exist_ok=resume)
     lock = export_lock.hold(output)  # noqa: F841 -- held while the export writes
     frozen = output / "source"
@@ -464,12 +476,13 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             if unit.line_id not in lines:
                 lines[unit.line_id] = store.line(unit.line_id) if unit.line_id else None
             line = lines[unit.line_id]
+            key = item["image"].rsplit("/", 1)[-1].removesuffix(".webp")
+            hosted_page = page_photos.eligible(page, doc)
+            spec = None
             if cut is None:
-                key = item["image"].rsplit("/", 1)[-1].removesuffix(".webp")
                 spec = media.descriptor(key)
                 path = media.roots[spec["source"]] / spec["path"]
                 box = spec["box"]
-                hosted_page = page_photos.eligible(page, doc)
                 # Hosted pages serve their single packed page photograph as the crop's context view,
                 # avoiding ~25-50x duplicated 960x1280 context cutouts per dense page. Unhosted pages
                 # keep per-crop context cutouts.
@@ -485,8 +498,11 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                     cut["crop_box"] = dict(zip(("x", "y", "w", "h"), box, strict=True))
                     cut["source_scale"] = [box[2]/unit.box.w, box[3]/unit.box.h]
                 for url in {u for u in (item["image"], cut["context_image"]) if u}:
-                    key = url.rsplit("/", 1)[-1].removesuffix(".webp")
-                    packs.add(key, media.materialize(key))
+                    media_key = url.rsplit("/", 1)[-1].removesuffix(".webp")
+                    packs.add(media_key, media.materialize(media_key))
+            # A resumed export can reuse the thumbnail even when its placement has changed.
+            if hosted_page and unit.crop_sha256 and not (spec or media.descriptor(key))["box"]:
+                anchor_precut(cut, page, unit.box)
             if "tone" not in cut:
                 cut.update(image_tone(packs, media, item["image"]))
             detail = {**item, "source": doc.title if doc else "", "text": line.text if line else "",
@@ -593,6 +609,9 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 "collection": collection.status(Path("work").resolve()), "review_epoch": store.review_epoch()}
         for key, value in meta.items():
             db.execute("INSERT OR REPLACE INTO metadata VALUES (?,?)", (key, encoded(public_status(value))))
+        if provenance:
+            from glyph_atlas.field_locks import write_catalogue_provenance
+            write_catalogue_provenance(db, provenance, preserve_existing=resume)
         db.commit()
     packs.close()
     with (output / "catalogue.sql").open("w") as handle:
@@ -610,8 +629,21 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--pages", type=Path, help="a file of page ids, one a line: export the crops of these pages alone")
+    parser.add_argument("--cutter-version", default=None, help="optional cutter provenance version stamped in the catalogue")
+    parser.add_argument("--ocr-version", default=None, help="optional OCR provenance version stamped in the catalogue")
+    parser.add_argument("--style-version", default=None, help="optional style provenance version stamped in the catalogue")
     args = parser.parse_args()
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:
         parser.error(f"{args.pages} names no page")
-    export(args.dataset, args.output, resume=args.resume, pages=pages)
+    from glyph_atlas.field_locks import default_stage_version
+    provenance = {
+        stage: default_stage_version(
+            stage,
+            tool="export-cloudflare",
+            version=ver,
+            source="scripts/export_cloudflare.py",
+        )
+        for stage, ver in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version))
+    }
+    export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance)

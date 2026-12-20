@@ -46,7 +46,7 @@ export function graphemeChips(found, figures, focal = []) {
   ].filter(chip => !seen.has(chip.char) && seen.add(chip.char))
   const bases = new Map([...alike, ...chips].map(chip => [chip.char, chip.base]))
   const picked = rows => rows.filter(row => ofFocal(row) && !seen.has(row.char) && !apart.has(row.char))
-  return { of: found.head, chips, alike, family, bases, focal: first,
+  return { of: found.head, chips, alike, family, bases, focal: first, apart: [...apart],
     shaped: ordered.filter(member => chips.some(chip => chip.regions && chip.of === member.char)).map(member => member.char),
     related: picked(found.related).map(outside),
     derived: picked(found.derived).map(row => ({ ...outside(row), encoded: row.encoded, routes: [row.route.map(([was, became]) => ({ was, became }))] })) }

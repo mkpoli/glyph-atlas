@@ -127,3 +127,58 @@ def test_written_yao_forms_preserve_each_operand():
     assert representation.written("水" + text + "木") == ["水", text, "木"]
     with pytest.raises(ValueError):
         representation.typed("⿰木&VR-unknown;")
+
+
+def test_curated_lossless_ids_component_folds_normalize_subtrees_conservatively():
+    # apps/cloudflare/src/representation.test.ts holds the same cases.
+    assert representation.typed("⿱⿰口口命") == representation.typed("⿱吅命") == Representation("ids", "⿱吅命")
+    assert representation.typed("⿰亻⿱口⿰口口") == Representation("ids", "⿰亻品")
+    assert representation.typed("⿰亻⿱⿰口口⿰口口") == Representation("ids", "⿰亻㗊")
+    # Chaining into custom-part folds: ⿰口口 -> 吅, then ⿻土吅 -> &X-00746;.
+    assert representation.typed("⿰亻⿻土⿰口口") == Representation("ids", "⿰亻&X-00746;")
+    # The whole top-level IDS is never replaced with a single character.
+    assert representation.typed("⿰口口") == Representation("ids", "⿰口口")
+    assert representation.typed("⿱口⿰口口") == Representation("ids", "⿱口吅")
+    # Subtrees with variation selectors or design-distinct parts stay unfolded.
+    assert representation.typed("⿱⿰口\ufe00口命") == Representation("ids", "⿱⿰口\ufe00口命")
+    assert representation.typed("⿱⿰十十早") == Representation("ids", "⿱⿰十十早")
+    assert representation.typed("⿱⿰口口命").id == representation.typed("⿱吅命").id
+    assert representation.typed("⿱⿰亻匕木") == Representation("ids", "⿱⿰亻匕木")
+    assert representation.typed("⿰木⿱口口") == Representation("ids", "⿰木⿱口口")
+    # Asymmetric lossless folds (太, 犬, 𫩏): ⿳吅⿱大丶吅 -> ⿳吅太吅 and ⿳吅太⿴口丨 -> ⿳吅太𫩏,
+    # while ⿻大丶 and ⿻口丨 stay unfolded.
+    assert representation.typed("⿳吅⿱大丶吅") == representation.typed("⿳吅⿵大丶吅") == Representation("ids", "⿳吅太吅")
+    assert representation.typed("⿳吅太⿴囗丨") == representation.typed("⿳吅太⿴口丨") == Representation("ids", "⿳吅太𫩏")
+    assert representation.typed("⿳吅⿺大丶𫩏") == Representation("ids", "⿳吅犬𫩏")
+    assert representation.typed("⿳𫩏⿻大丶𫩏") == Representation("ids", "⿳𫩏⿻大丶𫩏")
+    assert representation.typed("⿰木⿻口丨") == Representation("ids", "⿰木⿻口丨")
+
+
+def test_the_workers_ids_folds_match_the_vocab_table():
+    import importlib.util
+    path = Path(__file__).resolve().parents[1] / "scripts" / "build_ids_folds.py"
+    spec = importlib.util.spec_from_file_location("build_ids_folds", path)
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    assert build.MODULE.read_text(encoding="utf-8") == build.module()
+
+
+def test_every_ids_fold_is_settled_and_unambiguous():
+    from glyph_atlas import custom_parts, ids_folds
+
+    folds = ids_folds.table()
+    assert folds
+    for sequence, component in folds.items():
+        folded = custom_parts.spelt(f"⿰{sequence}木")
+        assert folded == f"⿰{component}木"
+        assert custom_parts.spelt(folded) == folded
+        assert custom_parts.spelt(sequence) != component
+
+
+def test_compose_keeps_compatibility_ideographs_and_form_text_reads_them_as_stored():
+    # 䕃 U+4543 U+E0103 (MJ004167) is described with 艹 U+FA5E, the split grass head; NFC joins it.
+    split = "⿱\ufa5e隂\U000e0100"
+    assert representation.compose(split) == split
+    assert representation.compose("か\u3099\ufa66") == "が\ufa66"
+    assert representation.form_text("⿱\ufa5e隂") == "⿱艹\U000e0104隂"
+    assert representation.form_text("⿰\uf96f木") == "⿰說木"

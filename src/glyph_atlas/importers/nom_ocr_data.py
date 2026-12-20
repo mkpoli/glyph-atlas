@@ -85,9 +85,10 @@ def is_standard_cjk(ch: str) -> bool:
         or 0xF900 <= cp <= 0xFAFF  # Compatibility
         or 0x20000 <= cp <= 0x2A6DF  # Ext B
         or 0x2A700 <= cp <= 0x2EBEF  # Ext C–F
+        or 0x2EBF0 <= cp <= 0x2EE5F  # Ext I
         or 0x2F800 <= cp <= 0x2FA1F  # Compatibility Supplement
         or 0x30000 <= cp <= 0x323AF  # Ext G–H
-        or 0x323B0 <= cp <= 0x3347F  # Ext I–J
+        or 0x323B0 <= cp <= 0x3347F  # Ext J
     )
 
 

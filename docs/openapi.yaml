@@ -329,3 +329,26 @@ components:
           format: uri
         source:
           $ref: "#/components/schemas/CropSource"
+        field_provenance:
+          $ref: "#/components/schemas/FieldProvenance"
+    FieldProvenanceEntry:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          enum: [machine_predicted, human_verified]
+        version:
+          type: string
+    FieldProvenance:
+      type: object
+      required: [bbox, grapheme, form, style]
+      properties:
+        bbox:
+          $ref: "#/components/schemas/FieldProvenanceEntry"
+        grapheme:
+          $ref: "#/components/schemas/FieldProvenanceEntry"
+        form:
+          $ref: "#/components/schemas/FieldProvenanceEntry"
+        style:
+          $ref: "#/components/schemas/FieldProvenanceEntry"

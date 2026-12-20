@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -222,8 +223,52 @@ function localeShards() {
   }
 }
 
+// The site's typefaces (Atlas Sans and Serif with their figure faces, Sealie) are kept in R2 and served
+// by the Worker under /atlas/fonts/<version>/. A local server has no R2, so it takes them from the
+// deployed site and keeps them on disk, shared by every checkout: a version's files never change.
+// ATLAS_FONTS_ORIGIN names another site, or `none` to pass these paths on as any other API path.
+const FONTS_PATH = /^\/atlas\/fonts\/[0-9a-f]+(?:\/[\w-]+)+\.(woff2|css|json|txt)$/
+const FONT_TYPES = { woff2: 'font/woff2', css: 'text/css; charset=utf-8', json: 'application/json', txt: 'text/plain; charset=utf-8' }
+
+function siteFonts() {
+  const origin = (process.env.ATLAS_FONTS_ORIGIN ?? 'https://glyphatlas.org').replace(/\/$/, '')
+  const kept = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'glyph-atlas', 'atlas-fonts')
+  const loading = new Map()
+  const load = async path => {
+    const file = join(kept, path.slice('/atlas/fonts/'.length))
+    if (existsSync(file)) return readFileSync(file)
+    // Only a 404 means the version lacks the file; any other failure is passed on as one, to be asked again.
+    const answer = await fetch(origin + path, { signal: AbortSignal.timeout(20000) })
+    if (answer.status === 404) return null
+    if (!answer.ok) throw new Error(`${origin}${path} answered ${answer.status}`)
+    const bytes = Buffer.from(await answer.arrayBuffer())
+    const part = `${file}.${process.pid}.part`
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(part, bytes)
+      renameSync(part, file)
+    } catch {
+      rmSync(part, { force: true })
+    }
+    return bytes
+  }
+  const serve = (request, response, next) => {
+    const path = (request.url ?? '').split('?')[0]
+    const type = path.match(FONTS_PATH)?.[1]
+    if (origin === 'none' || !type) return next()
+    if (!loading.has(path)) loading.set(path, load(path).finally(() => loading.delete(path)))
+    loading.get(path).then(bytes => {
+      if (!bytes) { response.statusCode = 404; response.end(); return }
+      response.setHeader('content-type', FONT_TYPES[type])
+      response.setHeader('cache-control', 'public, max-age=31536000, immutable')
+      response.end(bytes)
+    }, () => { response.statusCode = 502; response.end() })
+  }
+  return { name: 'site-fonts', configureServer: server => { server.middlewares.use(serve) }, configurePreviewServer: server => { server.middlewares.use(serve) } }
+}
+
 export default defineConfig({
-  plugins: [externalWasm, composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
+  plugins: [externalWasm, siteFonts(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: { target: 'es2022', sourcemap: false },
   worker: { format: 'es', plugins: () => [externalWasm] },

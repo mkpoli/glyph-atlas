@@ -149,3 +149,33 @@ export function handlePositions(box) {
     { name: 'w', x: box.x, y: my },
   ]
 }
+
+/**
+ * Return true when a unit row in the page glyph list should show the active highlight.
+ * In edit mode, only the actively selected crop box is highlighted (superseding any URL `focus`).
+ */
+export function isUnitHighlighted(unitId, { editing = false, selectedId = null, focus = '' } = {}) {
+  if (!unitId) return false
+  return editing ? unitId === selectedId : unitId === focus
+}
+
+/**
+ * Compute the next `scrollTop` for a scrollable list container so `itemRect` is brought into view.
+ * `align: 'center'` centers the item in the container; `align: 'nearest'` scrolls only when clipped.
+ */
+export function computeListScrollTop(containerRect, itemRect, currentScrollTop = 0, { align = 'center' } = {}) {
+  if (!containerRect || !itemRect) return Math.max(0, currentScrollTop)
+  const containerBottom = containerRect.bottom ?? (containerRect.top + containerRect.height)
+  const itemBottom = itemRect.bottom ?? (itemRect.top + itemRect.height)
+  if (align === 'nearest') {
+    if (itemRect.top < containerRect.top) {
+      return Math.max(0, currentScrollTop + (itemRect.top - containerRect.top))
+    }
+    if (itemBottom > containerBottom) {
+      return Math.max(0, currentScrollTop + (itemBottom - containerBottom))
+    }
+    return Math.max(0, currentScrollTop)
+  }
+  const delta = itemRect.top - containerRect.top - (containerRect.height - itemRect.height) / 2
+  return Math.max(0, currentScrollTop + delta)
+}

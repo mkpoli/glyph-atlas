@@ -1,10 +1,11 @@
 <script>
   import { onMount } from 'svelte'
   import Seo from '$components/Seo.svelte'
+  import ViewSwitch from '$components/ViewSwitch.svelte'
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -25,6 +26,8 @@
   let accounts = $state(null)
   let voteCounts = $state({})
   let myVotes = $state(new Set())
+  // Until the counts and the reader's own votes are read, the vote buttons wait.
+  let votesRead = $state(false)
   let pendingVotes = $state(new Set())
   let sortMode = $state('default')
   let statusFilter = $state(null)
@@ -213,6 +216,7 @@
         }
       })
       .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) votesRead = true })
     return () => controller.abort()
   })
 </script>
@@ -221,7 +225,10 @@
 
 <article class="roadmap">
   <header class="roadmap-head">
-    <h1>{t('roadmap.title')}</h1>
+    <div class="roadmap-head-lead">
+      <h1>{t('roadmap.title')}</h1>
+      <ViewSwitch active="roadmap" label={t('nav.books')} items={[{ id: 'books', path: '/books', label: t('nav.books') }, { id: 'roadmap', path: '/roadmap', label: t('roadmap.title') }]} />
+    </div>
     <div class="roadmap-head-right">
       <div class="roadmap-tally" role="group" aria-label={t('roadmap.status')}>
         {#each STATUSES as status (status)}
@@ -382,6 +389,15 @@
                                 {#if edition.brief}
                                   <p class="edition-brief">{edition.brief}</p>
                                 {/if}
+                                {#if edition.note}
+                                  {@const note = parseCommunityNote(edition.note)}
+                                  {#if note.text}
+                                    <p class="edition-note">{note.text}</p>
+                                  {/if}
+                                  {#if note.links.length}
+                                    <p class="edition-note-links">{#each note.links as link}<a class="edition-link" href={link.href} rel="noopener" target="_blank" title={link.href}>{link.label}<span aria-hidden="true"> ↗</span></a>{/each}</p>
+                                  {/if}
+                                {/if}
                                 {#if volumesOpen}
                                   <div class="volume-list" aria-busy={volState?.status === 'loading'}>
                                     {#if volState?.status === 'loading'}
@@ -415,10 +431,10 @@
                                   {/if}
                                 </td>
                               {/if}
-                              <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
+                              <td class="status-col"><span class="status-cell"><span class="status" data-status={edition.status}>{t(`roadmap.status.${edition.status}`)}</span>{#if voteKey}<button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, edition, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={!votesRead || pendingVotes.has(voteKey)} aria-busy={!votesRead} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button>{/if}</span></td>
                             {:else}
                               <td class="open" colspan={liveTotals.crops > 0 ? 3 : 2}>{t('roadmap.edition.open')}</td>
-                              <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={pendingVotes.has(voteKey)} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
+                              <td class="status-col"><span class="status-cell"><span class="status" data-status="planned">{t('roadmap.status.planned')}</span><button type="button" class="vote-btn" class:voted={isVoted} aria-pressed={isVoted} aria-label={voteAriaLabel(work, null, voteCount)} title={isVoted ? t('roadmap.voted') : t('roadmap.vote')} disabled={!votesRead || pendingVotes.has(voteKey)} aria-busy={!votesRead} onclick={() => toggleVote(voteKey)}><span class="vote-arrow" aria-hidden="true">▲</span>{#if voteCount > 0}<span class="vote-count">{formatNumber(voteCount)}</span>{/if}</button></span></td>
                             {/if}
                           </tr>
                         {/each}
@@ -446,6 +462,7 @@
 <style>
   .roadmap { padding: 24px 24px 64px; font-size: 13px; line-height: 1.5; }
   .roadmap-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-bottom: 18px; }
+  .roadmap-head-lead { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; }
   .roadmap-head-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
   .roadmap h1 { font-size: 28px; font-weight: 500; letter-spacing: -.6px; margin: 0; }
   .roadmap-tally { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
@@ -544,6 +561,9 @@
   .edition-iiif { display: inline-block; margin-inline-start: 6px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 10px; font-weight: 600; line-height: 1.3; text-decoration: none; vertical-align: 1px; white-space: nowrap; }
   .edition-iiif:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-light); text-decoration: none; }
   .edition-brief { margin: 3px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .edition-note { margin: 3px 0 0; font-family: var(--ui-font, inherit); font-size: 11.5px; line-height: 1.45; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+  .edition-note-links { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 0; }
+  .edition-note-links .edition-link { margin-inline-start: 0; }
   .edition a { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
   .edition a:hover { text-decoration-color: currentColor; }
   .holder { width: 22%; color: var(--muted); }

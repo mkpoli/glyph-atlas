@@ -214,10 +214,26 @@ UNIT_ID_PREFIXES = {
     "ph-chenghua:": "pianhai-chenghua",
     "ph-npm-jin:": "pianhai-npm-jin",
     "ph-npm-chenghua:": "pianhai-npm-chenghua",
+    "ph-zinbun-zhengde:": "pianhai-zinbun-zhengde",
     "yayu-naj:": "yayu-zilanguan",
     "daio-ku:": "daio-kokushi-goroku",
     "hs-gzl:": "hanshu-guzilei",
     "nom-ocr:": "nom-ocr-data",
+    "og:": "open-guji",
+    "ad-cc:": "ancientdoc-chuci",
+    "ad-yj:": "ancientdoc-yijia",
+    "ad-rj:": "ancientdoc-rujia",
+    "ad-swp:": "ancientdoc-shiwenping",
+    "ad-ys:": "ancientdoc-yishu",
+    "ad-zj:": "ancientdoc-zongji",
+    "ad-bj:": "ancientdoc-bieji",
+    "ad-bjj:": "ancientdoc-bingjia",
+    "ad-zjj:": "ancientdoc-zajia",
+    "ad-zhj:": "ancientdoc-zhuanji",
+    "ad-lsh:": "ancientdoc-leishu",
+    "ad-pl:": "ancientdoc-pulu",
+    "ad-xsh:": "ancientdoc-xiaoshuo",
+    "ad-tw:": "ancientdoc-tianwen",
     "gc:": "gunjin-chokuyu",
 }
 
@@ -320,10 +336,26 @@ ID_FAMILIES = {
     "pianhai-chenghua": "pianhai-chenghua",
     "pianhai-npm-jin": "pianhai-npm-jin",
     "pianhai-npm-chenghua": "pianhai-npm-chenghua",
+    "pianhai-zinbun-zhengde": "pianhai-zinbun-zhengde",
     "yayu-zilanguan": "yayu-zilanguan",
     "daio-kokushi-goroku": "daio-kokushi-goroku",
     "hanshu-guzilei": "hanshu-guzilei",
     "nom-ocr-data": "nom-ocr-data",
+    "open-guji": "open-guji",
+    "ancientdoc-chuci": "ancientdoc-chuci",
+    "ancientdoc-yijia": "ancientdoc-yijia",
+    "ancientdoc-rujia": "ancientdoc-rujia",
+    "ancientdoc-shiwenping": "ancientdoc-shiwenping",
+    "ancientdoc-yishu": "ancientdoc-yishu",
+    "ancientdoc-zongji": "ancientdoc-zongji",
+    "ancientdoc-bieji": "ancientdoc-bieji",
+    "ancientdoc-bingjia": "ancientdoc-bingjia",
+    "ancientdoc-zajia": "ancientdoc-zajia",
+    "ancientdoc-zhuanji": "ancientdoc-zhuanji",
+    "ancientdoc-leishu": "ancientdoc-leishu",
+    "ancientdoc-pulu": "ancientdoc-pulu",
+    "ancientdoc-xiaoshuo": "ancientdoc-xiaoshuo",
+    "ancientdoc-tianwen": "ancientdoc-tianwen",
     "gunjin-chokuyu": "gunjin-chokuyu",
     "codh-tensho": "codh-tensho",
     "nogeoldae-eonhae": "nogeoldae-eonhae",
@@ -443,7 +475,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "guangyun-chongxiu",
-        "note": "大宋重修廣韻（古逸叢書覆宋本，五卷，Wikimedia Commons 重修廣韻卷一–卷五）headwords aligned against nk2028's "
+        "note": "大宋重修廣韻（四庫全書本，五卷，Wikimedia Commons 重修廣韻卷一–卷五）headwords aligned against nk2028's "
                 "廣韻 tables (scripts/cut_stream_headwords.py).",
     },
     {
@@ -623,7 +655,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "kangxi-zidian-wul",
-        "note": "康熙字典（清道光七年 1827 奉旨重刊本，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
+        "note": "康熙字典（清坊刻本，題道光七年 1827 重刊，三十二冊，早稲田大学図書館藏 WUL-ho04_02491）headwords aligned against Unicode Unihan kKangXi "
                 "(scripts/cut_stream_headwords.py --reader unihan-kangxi --mode sparse).",
     },
     {
@@ -720,6 +752,81 @@ KNOWN: tuple[dict[str, Any], ...] = (
                 "(glyph_atlas.importers.nom_ocr_data).",
     },
     {
+        "name": "open-guji",
+        "note": "開源古籍逐字書影（open-guji/book-text，CC-BY-SA-4.0）：四庫全書總目、全唐文、文淵閣本四史等十部書的逐字框與定字，"
+                "由 open-guji-cv 從書影切出，校對中的冊為機器定字 (glyph_atlas.importers.open_guji).",
+    },
+    {
+        "name": "ancientdoc-chuci",
+        "note": "AncientDoc古籍語料・楚辭類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本：《楚辭集註》《楚辭朱註》《楚辭新註》）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-yijia",
+        "note": "AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《思濟堂方書》《温疫方論》《丹方彙編》《醫門法律》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-rujia",
+        "note": "AncientDoc古籍語料・儒家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本11種：《桓寬-鹽鐵論》《二程全書》《揚雄-新纂門目五臣音註揚子法言》《明宣宗-五倫書》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-shiwenping",
+        "note": "AncientDoc古籍語料・詩文評類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本20種：《六一詩話》《唐詩品彙一》《隨園詩話一》《韻語陽秋》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-yishu",
+        "note": "AncientDoc古籍語料・藝術類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本9種：《畫禪室隨筆》《樂記》《書譜》《墨池編》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-zongji",
+        "note": "AncientDoc古籍語料・總集類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《批點明詩七言律》《唐詩紀事》《瀋國勉學書院集》《河嶽英靈集》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-bieji",
+        "note": "AncientDoc古籍語料・別集類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《安陽集》《昌谷集-李賀》《晉王右軍集》《東坡全集》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-bingjia",
+        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-zajia",
+        "note": "AncientDoc古籍語料・雜家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《同書》《徐氏筆精》《淮南子》《扉屑集》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-zhuanji",
+        "note": "AncientDoc古籍語料・傳記類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《歷代小史》《晏子春秋》《杜甫-杜工部集》《說郛-續四六》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-leishu",
+        "note": "AncientDoc古籍語料・類書類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本4種：《博雅備考》《玉海纂》《藝文類聚》《冊府元龜》）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-pulu",
+        "note": "AncientDoc古籍語料・譜錄類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《文房十二友》《文房圖贊》《曹氏墨林》《方氏墨譜》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-xiaoshuo",
+        "note": "AncientDoc古籍語料・小說家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本7種：《(新鐫)笑林廣記》《明朝小史》《山海經廣註》《枕函小史》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
+        "name": "ancientdoc-tianwen",
+        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本8種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
+                "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
+    },
+    {
         "name": "gunjin-chokuyu",
         "note": "陸海軍人へ勅諭寫（軍人勅諭，明治十五年 1882 一月四日勅諭・大阪鎮臺參謀部御用銅石版所水口臥龍舘石版，個人蔵・zeb寄贈）"
                 "detected and classified on GPU with keep-all-cuts (2,768 cuts: 2,319 labelled, 449 unlabelled).",
@@ -792,6 +899,11 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "pianhai-npm-chenghua",
         "note": "改併五音類聚四聲篇（明成化丁亥至庚寅1467–1470金臺大隆福寺集資刊本，五冊，國立故宮博物院藏 故善012372–012376）"
                 "headwords aligned against 《篇海字头索引》 (scripts/cut_stream_headwords.py --reader pianhai, keep-all-cuts).",
+    },
+    {
+        "name": "pianhai-zinbun-zhengde",
+        "note": "改併五音類聚四聲篇（明正德十年1515重刊本，京都大學人文科學研究所東方學デジタル圖書館）"
+                "headword boxes drawn by 玄晖allen (篇海两版原书与切框数据, 2026-12-18), labelled where both printings read alike.",
     },
     {
         "name": "yupian-jin",

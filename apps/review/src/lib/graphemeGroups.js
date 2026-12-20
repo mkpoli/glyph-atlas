@@ -5,6 +5,21 @@ import { keyText } from './codePoints.js'
 export const codesOf = text => [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
 /** The text a grapheme key names, or the key itself where it names none. */
 export const charOf = key => keyText(key) ?? key
+/** Two texts in code-point order; JavaScript's `<` compares UTF-16 units, which puts 𠀀 before ｱ. */
+export function byCodePoint(a, b) {
+  const x = [...a], y = [...b]
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i].codePointAt(0) - y[i].codePointAt(0)
+    if (d) return d
+  }
+  return x.length - y.length
+}
+/** Graphemes in the order asked: by their crops, most (`most`) or fewest (`fewest`) first, or by code point (`code`). */
+export function sortGraphemes(groups, order) {
+  if (order === 'code') return groups.sort((a, b) => byCodePoint(a.char, b.char) || byCodePoint(a.key, b.key))
+  const direction = order === 'fewest' ? -1 : 1
+  return groups.sort((a, b) => direction * (b.count - a.count) || a.key.localeCompare(b.key))
+}
 
 /**
  * The graphemes the site holds crops of, each with the characters it is written with (仮 and 假 are one
@@ -72,6 +87,13 @@ export function cropTotals(rows) {
     if (!keys.has(label) || more(sums, key, keys.get(label))) keys.set(label, key)
   }
   return { forms, groups, keys, shapes, under }
+}
+
+/** All attested graphemes by crop count, with a stable key order for ties. */
+export function cropRanking(rows, fewest = false) {
+  return [...cropTotals(rows).groups].filter(([key, count]) => key && count > 0)
+    .map(([key, count]) => ({ key, char: charOf(key), count }))
+    .sort((a, b) => (fewest ? a.count - b.count : b.count - a.count) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 /** The grapheme a form's tile counts it under: the one its crop names, or, where the counts file none of the form there,
  *  the one they do. Counts are the last publication's, and a crop names its grapheme as the tables stand. */

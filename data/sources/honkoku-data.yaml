@@ -3,15 +3,15 @@ name: みんなで翻刻データ
 publisher: 橋本雄太（みんなで翻刻）
 kind: transcription-corpus
 url: https://github.com/yuta1984/honkoku-data
-revision: be63dc209b65ed81d1f51ea5cd10bc09be261640
+revision: 1784a45287e53f57bd8f5b38d7519f7d87cc95f1
 licence: CC-BY-SA-4.0
 licence_evidence: https://github.com/yuta1984/honkoku-data/blob/master/README.md
 attribution: みんなで翻刻（https://honkoku.org/）翻刻データ, CC BY-SA 4.0
 counts:
   v1_characters: 5000000
-  v3_characters: 46870000
-  v3_characters_as_of: 2025-11
-  v3_projects: 70
+  v3_characters: 61352710
+  v3_characters_as_of: 2026-12
+  v3_projects: 80
 access:
   repository: https://github.com/yuta1984/honkoku-data
   platform_entry: https://app.honkoku.org/transcription/{entry}/{page}

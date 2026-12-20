@@ -4,7 +4,7 @@
 leaf, side, column (from the right) and position in the column. A headword may carry a collation
 mark: `A〈B〉` is a printed A the editors correct to B, `｛X｝` a printed X they delete, `［X］` a
 character they supply that the leaf does not print. The leaf is cut as printed, so A and X are the
-headwords there and a supplied character is none; a headword Unicode lacks is written as an IDS.
+headwords there. A supplied character has no cut. Some rows describe the printed form with an IDS.
 
 A gloss is counted in characters as the table gives it. The gloss of a 小韻's first headword already
 ends with its 反切, 切 and the count of the 小韻, so nothing is added for them.
@@ -42,7 +42,7 @@ class Entry:
 
     @property
     def encoded(self) -> bool:
-        """Whether the printed headword is one encoded character, not a description."""
+        """Whether the table supplies a single code point for the printed headword."""
         return len(self.head.char) == 1
 
 

@@ -149,8 +149,9 @@ characters:
   U+1B11E:
     letter: む
 
-# Explicit orthographic families. Only unambiguous one-modern/one-old pairs in the
-# first (character) cell of the official table are included. Multi-character old-form
+# Explicit orthographic families. Includes unambiguous one-modern/one-old pairs in the
+# first (character) cell of the official Jōyō table and curated shape-variant families
+# backed by cited lexicographical or textual attestations. Multi-character old-form
 # entries, compatibility ideographs and semantic/phonetic equivalences stay separate.
 # The representative labels a family; it never replaces an occurrence's code point.
 sources:
@@ -168,6 +169,9 @@ sources:
   cjkvi-variants:
     title: CJKVI Variants Database (cjkvi-variants)
     url: https://github.com/cjkvi/cjkvi-variants
+  kehong-yinyi:
+    title: 可洪《新集藏經音義隨函錄》（《可洪音義》「侵𥌓：常去反」），經《漢典》引錄
+    url: https://www.zdic.net/hans/%F0%A5%8C%93
 families:
   U+4E07: {members: [万, 萬], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+4E0E: {members: [与, 與], relation: shinjitai-kyujitai, sources: [joyo-2010]}
@@ -292,6 +296,7 @@ families:
   U+65E7: {members: [旧, 舊], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+663C: {members: [昼, 晝], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+6681: {members: [暁, 曉], relation: shinjitai-kyujitai, sources: [joyo-2010]}
+  U+66D9: {members: [曙, 𥌓], relation: shape-variant, sources: [kehong-yinyi]}
   U+66FD: {members: [曽, 曾], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+6761: {members: [条, 條], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+6765: {members: [来, 來], relation: shinjitai-kyujitai, sources: [joyo-2010]}
@@ -440,3 +445,25 @@ families:
   U+9ED2: {members: [黒, 黑], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+9ED9: {members: [黙, 默], relation: shinjitai-kyujitai, sources: [joyo-2010]}
   U+9F62: {members: [齢, 齡], relation: shinjitai-kyujitai, sources: [joyo-2010]}
+  # Same-word variant pairs corroborated by Shuowen, Guangyun, Unihan, MJ, and CJKVI
+  # that were kept apart solely by Wikidata specialized-semantic tags.
+  U+5AE9: {members: [嫩, 媆], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+6735: {members: [朵, 朶], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+6A90: {members: [檐, 簷], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+733F: {members: [猿, 蝯, 猨], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+7BE0: {members: [篠, 筱], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+87FB: {members: [蟻, 螘], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+8A1B: {members: [訛, 譌], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+8C8C: {members: [貌, 皃], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+98FC: {members: [飼, 飤], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+4E10: {members: [丐, 匃], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+5751: {members: [坑, 阬], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+6127: {members: [愧, 媿], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+634D: {members: [捍, 扞], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+6D8E: {members: [涎, 㳄], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+71D5: {members: [燕, 鷰], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+7827: {members: [砧, 碪], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+7C97: {members: [粗, 觕], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+8028: {members: [耨, 鎒], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+91DD: {members: [針, 鍼], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
+  U+9998: {members: [馘, 聝], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}

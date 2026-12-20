@@ -225,6 +225,16 @@ into another candidate, `touching` for ambiguous components and `unclear` for
 insufficient ink. Faint or detached strokes can still be missed. An unflagged box
 still needs independent validation before publication.
 
+For ruled columns, pass `--trim-rules` to propose narrower boxes where a thin vertical
+line continues above and below the crop and a blank column separates it from the glyph.
+The `rule` flag in `review.jsonl` covers these trims and margins stopped by ruling
+lines. Check the original scan for faint strokes or vertical components before accepting a trim.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py predictions.jsonl cache/images work/ruled --trim-rules
+uv run python models/benchmark/dictionary.py references.jsonl work/ruled/predictions.jsonl
+```
+
 ### Visible ink in dictionary cuts
 
 Use the same traced pages for both baseline cutters and each candidate. Freeze the
@@ -292,6 +302,11 @@ a single interior claim and enough contrast to distinguish the stroke from the
 paper. A component touching an existing transparency mask is ineligible. The
 input rectangle retains its visibility byte for byte. Only the accepted stroke
 pixels are visible outside it.
+
+The trial checks for broken page rules parallel to the crop edges. A long,
+straight line of ink on both sides of a proposed tip blocks the connected
+stroke, even if small gaps separate it from the rule. Faint, short, slanted or curved
+rules can escape this check. Dense aligned text can prevent a genuine extension.
 
 ```sh
 uv run --extra marks python models/benchmark/recover_ink.py predictions.jsonl cache/images expanded --alpha visibility --protect protected.jsonl

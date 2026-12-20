@@ -292,3 +292,12 @@ export function orderChanged(baselineIds, currentIds) {
   }
   return false
 }
+
+/** Merge independent page and archive sequences using the saved boxes, before any drag edits. */
+export function mixedPageOrder(units, rankedIds, writingMode) {
+  if (!rankedIds) return sortUnitsByReadingOrder(units, u => u.box, writingMode)
+  const ranked = new Set(rankedIds)
+  const existing = units.filter(u => ranked.has(u.id))
+  const additions = units.filter(u => !ranked.has(u.id))
+  return insertUnitsInReadingOrder(existing, additions, u => u.box, writingMode)
+}

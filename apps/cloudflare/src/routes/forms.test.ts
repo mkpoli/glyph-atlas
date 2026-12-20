@@ -5,9 +5,11 @@ import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { d1 } from '../forms.test';
 import { cropId, publicId } from '../atlas3';
+import { pendingReviewRowsQuery } from '../atlas3Listing';
 import { LOGICAL } from './review';
 import { DRAWN } from '../drawnFormsData';
 import { drawnHeads } from '../forms';
+import { drawnForms } from '../representation';
 import { FOLLOW_BATCH, describedClaimsQuery, clusterGlyphsQuery, clusterQuery, familyClustersQuery, familyGlyphsQuery, followCorpus, followStatements, formCropsQuery, formCropsSampleQuery, formLookupByValueQuery,
   formsRoute, glyphFamiliesQuery, listFollowQuery, memberDatesQuery, memberRowsQuery, recountQuery, stateQuery } from './forms';
 
@@ -247,6 +249,7 @@ describe('the forms routes on glyph-atlas-v3', () => {
     db.exec(`INSERT INTO representations(id,scheme,value) VALUES('r:ids','ids','⿱日𤴓'); INSERT INTO forms VALUES('f:ids','r:ids','u','t');`);
     const call = (path: string) => formsRoute(env, new Request('https://atlas.test' + path), path, new URLSearchParams(), tools, ctx());
     expect(await call('/atlas/forms/form/f%3Aids')).toMatchObject({ id: 'f:ids', scheme: 'ids', form: '⿱日𤴓', count: 0, items: [] });
+    expect(await call('/atlas/forms/form/' + encodeURIComponent('⿱日𤴓'))).toMatchObject({ id: 'f:ids', scheme: 'ids', form: '⿱日𤴓', count: 0, items: [] });
     await expect(call('/atlas/forms/form/f%3Anope')).rejects.toThrow('404 No such form.');
     expect(db.prepare(formCropsQuery()).all('f:ids')).toEqual([]);
     db.exec(`INSERT INTO current_claims(subject,predicate,scope,slot,crop,cut,status,object,members,supporting,claims,resolver,at)
@@ -459,6 +462,41 @@ describe('the forms routes on glyph-atlas-v3', () => {
     expect(fresh.db.query('SELECT crops FROM form_decisions WHERE kind=?').get('glyph')).toEqual({ crops: JSON.stringify([glyphs[2].crop]) });
   });
 
+  it('attaches pending redraw preview bounds on family, member, and split thumbnails', async () => {
+    const { fresh } = both();
+    const target = glyphs[0].crop;
+    const untouched = glyphs[1].crop;
+    const pageId = Math.floor(target / (2 ** 24));
+    const slot0 = target % (2 ** 24), slot1 = untouched % (2 ** 24);
+    const pageBody = {
+      key: 'doc:p1', book: 1, rev: 1, page: { id: 'doc:p1', document: 'doc', width: 1000, height: 1000 },
+      crops: [
+        { slot: slot0, id: 'u0', box: { x: 10, y: 10, w: 40, h: 40 }, crop_box: { x: 10, y: 10, w: 40, h: 40 }, context_image: '/atlas/media/ctx-f.webp', context_box: { x: 0, y: 0, w: 300, h: 300 } },
+        { slot: slot1, id: 'u1', box: { x: 60, y: 10, w: 40, h: 40 }, crop_box: { x: 60, y: 10, w: 40, h: 40 }, context_image: '/atlas/media/ctx-f.webp', context_box: { x: 0, y: 0, w: 300, h: 300 } },
+      ],
+    };
+    fresh.objects.set(`v3/pages/${pageId}-1.json.gz`, gzipSync(JSON.stringify(pageBody)));
+    fresh.db.exec(`INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${target},1,0,0,25,30,45,55)`);
+    const read = async (path: string, query = '') => await formsRoute(
+      fresh.env, new Request(`https://atlas.test${path}${query ? `?${query}` : ''}`), path, new URLSearchParams(query), tools, ctx(),
+    ) as any;
+
+    const fam = await read(`/atlas/forms/families/${encodeURIComponent(FAMILY)}`);
+    const rep0 = fam.items[0].representatives.find((r: any) => r.id === publicId(target));
+    const rep1 = fam.items[0].representatives.find((r: any) => r.id === publicId(untouched));
+    expect(rep0).toMatchObject({ box: { x: 25, y: 30, w: 45, h: 55 }, box_pending: true, context_image: '/atlas/media/ctx-f.webp', context_box: { x: 0, y: 0, w: 300, h: 300 } });
+    expect(rep1.box_pending).toBeUndefined();
+
+    const mem = await read(`/atlas/forms/clusters/${fam.items[0].id}`);
+    expect(mem.items.find((r: any) => r.id === publicId(target))).toMatchObject({ box: { x: 25, y: 30, w: 45, h: 55 }, box_pending: true, context_image: '/atlas/media/ctx-f.webp' });
+    expect(mem.items.find((r: any) => r.id === publicId(untouched)).box_pending).toBeUndefined();
+
+    const spl = await read(`/atlas/forms/split/${fam.items[0].id}`, 'k=2');
+    const splitItems = spl.groups.flatMap((g: any) => g.items);
+    expect(splitItems.find((r: any) => r.id === publicId(target))).toMatchObject({ box: { x: 25, y: 30, w: 45, h: 55 }, box_pending: true, context_image: '/atlas/media/ctx-f.webp' });
+    expect(splitItems.find((r: any) => r.id === publicId(untouched)).box_pending).toBeUndefined();
+  });
+
   it('read every table by an index', () => {
     const { db } = newDatabase();
     // The state reads the first row of `form_families` and of `corpus_follow`.
@@ -467,7 +505,7 @@ describe('the forms routes on glyph-atlas-v3', () => {
   const plans: [string, unknown[]][] = [ [familyClustersQuery('shape'), [FAMILY]], [familyClustersQuery('size'), [FAMILY]],
       [familyGlyphsQuery(), [FAMILY]], [describedClaimsQuery(), [FAMILY]], [clusterQuery(), ['k']], [memberRowsQuery(), ['[]']], [memberDatesQuery(), ['[]']],
       [clusterGlyphsQuery(), [1]], [glyphFamiliesQuery(), ['[]']], [recountQuery(), [FAMILY]], [listFollowQuery(), ['[]']],
-      [formLookupByValueQuery(), ['所\u{E0102}']], [formCropsSampleQuery(), ['f:ivs', 6]],
+      [formLookupByValueQuery(), ['所\u{E0102}']], [formCropsSampleQuery(), ['f:ivs', 6]], [pendingReviewRowsQuery(), ['[]']],
       ...followStatements().map(sql => [sql, []] as [string, unknown[]])];
     for (const [sql, args] of plans) {
       const scans = (db.query('EXPLAIN QUERY PLAN ' + sql).all(...(args as any[])) as { detail: string }[]).map(r => r.detail)
@@ -481,19 +519,20 @@ it('a drawn form\'s row of graphemes is filed under the grapheme it writes, once
   const db = new Database(':memory:');
   db.exec('CREATE TABLE graphemes(id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE, head INTEGER)');
   const run = () => drawnHeads().map(sql => db.prepare(sql).run().changes);
+  const expected = (changed = new Set<string>()) => drawnForms().map(char => changed.has(char) ? 1 : 0);
   const insert = db.prepare('INSERT INTO graphemes(id,text,head) VALUES(?,?,?)');
   // No row of the form, or none of its grapheme: nothing is written.
-  expect(run()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected());
   insert.run(1, '\u{F0000}', null);
-  expect(run()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected());
   // 事 heads its own family here; a member's head is followed to it.
   insert.run(7, '事', 7);
   insert.run(2, '\u{F0001}', null);
-  expect(run()).toEqual([1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected(new Set(['\u{F0000}', '\u{F0001}'])));
   expect(db.query('SELECT text,head FROM graphemes WHERE id IN (1,2) ORDER BY id').all()).toEqual([{ text: '\u{F0000}', head: 7 }, { text: '\u{F0001}', head: 7 }]);
-  expect(run()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected());
   // A head whose own row names none is its own head.
   db.exec('UPDATE graphemes SET head=NULL WHERE id IN (1,7)');
-  expect(run()).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  expect(run()).toEqual(expected(new Set(['\u{F0000}'])));
   expect(db.query('SELECT head FROM graphemes WHERE id=1').get()).toEqual({ head: 7 });
 });
