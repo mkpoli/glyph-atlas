@@ -490,8 +490,21 @@ def export_atlas_index(
                 "SELECT pr.id, mv.version FROM pipeline_runs pr JOIN model_versions mv ON mv.id=pr.model_version"
             ):
                 run_versions[int(r["id"])] = str(r["version"])
-            for r in keyset_query(source, "SELECT crop,field FROM crop_field_locks WHERE crop>? ORDER BY crop,field LIMIT ?", "crop"):
-                locked_fields.setdefault(int(r["crop"]), set()).add(int(r["field"]))
+            last_crop, last_field = -1, -1
+            while True:
+                lock_rows = source.query(
+                    "SELECT crop,field FROM crop_field_locks "
+                    "WHERE crop>? OR (crop=? AND field>?) ORDER BY crop,field LIMIT ?",
+                    [last_crop, last_crop, last_field, D1_PAGE_SIZE],
+                )
+                if not lock_rows:
+                    break
+                for r in lock_rows:
+                    locked_fields.setdefault(int(r["crop"]), set()).add(int(r["field"]))
+                last_crop = int(lock_rows[-1]["crop"])
+                last_field = int(lock_rows[-1]["field"])
+                if len(lock_rows) < D1_PAGE_SIZE:
+                    break
     except (sqlite3.OperationalError, RuntimeError):
         has_provenance = False
         run_versions.clear()
