@@ -1,3 +1,4 @@
+import { SHARDS as localeShards } from 'locale-shards'
 import enFile from '../locales/en.json'
 
 /**
@@ -28,20 +29,47 @@ const byTag = Object.assign(Object.create(null), Object.fromEntries(LOCALES.map(
 const localeLoaders = import.meta.glob('../locales/*.json', { import: 'default' })
 let catalogVersion = $state(0)
 const pendingLocales = new Map()
+const SHARD_RETRY_DELAYS = [250, 750]
+
+async function fetchLocaleShard(url, send) {
+  let last
+  for (let attempt = 0; attempt <= SHARD_RETRY_DELAYS.length; attempt++) {
+    if (attempt > 0) await new Promise(resolve => setTimeout(resolve, SHARD_RETRY_DELAYS[attempt - 1]))
+    try {
+      const response = await send(url, { headers: { accept: 'application/json' } })
+      if (response.ok) return await response.json()
+      last = new Error(`${url}: ${response.status}`)
+      if (response.status >= 400 && response.status < 500) break
+    } catch (err) {
+      last = err
+    }
+  }
+  throw last
+}
 
 /** Load a locale's message catalogue on demand; resolves immediately for English or an already-loaded locale. */
-export async function loadLocale(tag) {
+export async function loadLocale(tag, { fetch: send = globalThis.fetch } = {}) {
   const entry = byTag[tag]
   if (!entry || entry.messages) return
   if (!pendingLocales.has(tag)) {
-    const loader = localeLoaders[`../locales/${tag}.json`]
-    if (!loader) return
-    const req = loader().then(mod => {
-      const { '@locale': _about, ...messages } = mod
-      entry.messages = messages
-      catalogVersion++
-    }).finally(() => { if (pendingLocales.get(tag) === req) pendingLocales.delete(tag) })
-    pendingLocales.set(tag, req)
+    const shards = typeof window !== 'undefined' ? localeShards[tag] : null
+    let req
+    if (shards?.length) {
+      req = Promise.all(shards.map(url => fetchLocaleShard(url, send))).then(parts => {
+        entry.messages = Object.assign({}, ...parts)
+        catalogVersion++
+      })
+    } else {
+      const loader = localeLoaders[`../locales/${tag}.json`]
+      if (!loader) return
+      req = loader().then(mod => {
+        const { '@locale': _about, ...messages } = mod
+        entry.messages = messages
+        catalogVersion++
+      })
+    }
+    const tracked = req.finally(() => { if (pendingLocales.get(tag) === tracked) pendingLocales.delete(tag) })
+    pendingLocales.set(tag, tracked)
   }
   await pendingLocales.get(tag)
 }

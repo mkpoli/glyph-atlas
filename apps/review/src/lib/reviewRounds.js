@@ -1,4 +1,4 @@
-// Full rounds come first; smaller graphemes follow before any grapheme repeats.
+// Random rounds prefer full rounds; smaller graphemes follow before any grapheme repeats.
 export const MIN_ROUND_SIZE = 6
 // Crops a round deals at first.
 export const ROUND_BATCH = 48
@@ -75,12 +75,97 @@ export function groupRoundByForm(items, members = [], fallback = '') {
     return a.form < b.form ? -1 : a.form > b.form ? 1 : 0
   })
 }
+
+/** Return the round crops shown in the grid, omitting skipped crops when `hideSkipped` is enabled. */
+export function visibleRoundItems(items, skipped = {}, hideSkipped = false) {
+  if (!hideSkipped) return items
+  return items.filter(item => !skipped?.[item.id])
+}
 export const automaticCategories = categories => categories.filter(c => c.pending >= MIN_ROUND_SIZE)
 
+/** Ordered material options offered by Quick Review's material multiselect filter. */
+export const QUIZ_MATERIALS = [
+  'handwritten',
+  'inscribed',
+  'printed/woodblock',
+  'printed/type',
+  'typewritten',
+  'mixed',
+  'unknown',
+]
+/** Default material selection: everything except movable type (`not:printed/type`). */
+export const DEFAULT_QUIZ_MATERIALS = QUIZ_MATERIALS.filter(m => m !== 'printed/type')
+
+/** Parse a `production` scope string into selected `QUIZ_MATERIALS` keys. */
+export function materialsFromScope(scope) {
+  if (!scope) return [...DEFAULT_QUIZ_MATERIALS]
+  if (scope === 'all') return [...QUIZ_MATERIALS]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...DEFAULT_QUIZ_MATERIALS]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = terms.filter(t => t.startsWith('not:')).map(t => t.slice(4))
+  const within = (value, node) => value === node || value.startsWith(node + '/')
+  const matched = QUIZ_MATERIALS.filter(key => {
+    if (negatives.some(n => within(key, n))) return false
+    if (!positives.length) return true
+    return positives.some(p => within(key, p) || within(p, key))
+  })
+  return matched.length ? matched : [...DEFAULT_QUIZ_MATERIALS]
+}
+
+/** Serialize selected `QUIZ_MATERIALS` keys into a canonical `production` scope string. */
+export function scopeFromMaterials(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_MATERIALS.filter(m => picked.has(m))
+  if (!ordered.length || ordered.length === QUIZ_MATERIALS.length) return 'all'
+  if (ordered.length === DEFAULT_QUIZ_MATERIALS.length && DEFAULT_QUIZ_MATERIALS.every(m => picked.has(m))) {
+    return 'not:printed/type'
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `production` scope to a canonical scope string. */
+export function normalizeMaterialScope(scope) {
+  if (!scope) return 'not:printed/type'
+  return scopeFromMaterials(materialsFromScope(scope))
+}
+
+/** Ordered script style groups offered by Quick Review's style multiselect filter. */
+export const QUIZ_STYLES = ['cursive', 'unassessed', 'formal']
+
+/** Parse a `style` scope string into selected `QUIZ_STYLES` keys. */
+export function stylesFromScope(scope) {
+  if (!scope || scope === 'all') return [...QUIZ_STYLES]
+  const terms = String(scope).split(',').map(s => s.trim()).filter(Boolean)
+  if (!terms.length) return [...QUIZ_STYLES]
+  const positives = terms.filter(t => !t.startsWith('not:'))
+  const negatives = new Set(terms.filter(t => t.startsWith('not:')).map(t => t.slice(4)))
+  const matched = QUIZ_STYLES.filter(key => !negatives.has(key) && (!positives.length || positives.includes(key)))
+  return matched.length ? matched : [...QUIZ_STYLES]
+}
+
+/** Serialize selected `QUIZ_STYLES` keys into a canonical `style` scope string (`''` for all, `not:<group>` for 1 excluded, or `<group>`). */
+export function scopeFromStyles(selected) {
+  const picked = new Set(selected)
+  const ordered = QUIZ_STYLES.filter(s => picked.has(s))
+  if (!ordered.length || ordered.length === QUIZ_STYLES.length) return ''
+  if (ordered.length === QUIZ_STYLES.length - 1) {
+    const excluded = QUIZ_STYLES.find(s => !picked.has(s))
+    return `not:${excluded}`
+  }
+  return ordered.join(',')
+}
+
+/** Normalize a URL/stored `style` scope to a canonical scope string. */
+export function normalizeStyleScope(scope) {
+  if (!scope) return ''
+  return scopeFromStyles(stylesFromScope(scope))
+}
+
 /** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material, whether
- * it deals suspects alone, and whether it leaves out seal script. */
-export function roundAddress(key, production, suspects = false, excludeSeal = false) {
-  const query = [production && 'production=' + production, suspects && 'suspects=only', excludeSeal && 'group=not:seal'].filter(Boolean).join('&')
+ * it deals suspects alone, whether it shows small seal script (hidden by default), and its script style filter. */
+export function roundAddress(key, production, suspects = false, showSeal = false, style = '') {
+  const query = [production && 'production=' + production, style && 'style=' + style, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
   return '/review' + (key ? '/' + key.split(' ').join('-') : '') + (query ? '?' + query : '')
 }
 
@@ -88,12 +173,22 @@ export function roundAddress(key, production, suspects = false, excludeSeal = fa
 export const graphemeText = key => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('')
 const codesOf = label => [...label].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
 
+/** Compare grapheme keys by numeric code points, with a prefix before its longer sequences. */
+function unicodeOrder(a, b) {
+  const left = a.split(' ').map(point => parseInt(point.slice(2), 16))
+  const right = b.split(' ').map(point => parseInt(point.slice(2), 16))
+  for (let i = 0; i < Math.min(left.length, right.length); i++) {
+    if (left[i] !== right[i]) return left[i] - right[i]
+  }
+  return left.length - right.length
+}
+
 /**
  * The rounds a catalogue's character counts make: one per grapheme, holding its characters. 仮 and 假
  * are one round, and は's holds ハ and its hentaigana. Each is keyed by its grapheme (`label`), counts
  * every character's pending crops, and lists its characters with the most pending first.
  */
-export function roundGraphemes(categories) {
+export function roundGraphemes(categories, order = 'random') {
   const groups = new Map()
   for (const c of categories) {
     const key = c.grapheme ?? codesOf(c.label)
@@ -102,7 +197,8 @@ export function roundGraphemes(categories) {
     groups.set(key, group)
   }
   for (const group of groups.values()) group.members.sort((a, b) => b.pending - a.pending || a.label.localeCompare(b.label))
-  return [...groups.values()].sort((a, b) => b.pending - a.pending || a.label.localeCompare(b.label))
+  return [...groups.values()].sort((a, b) => order === 'unicode'
+    ? unicodeOrder(a.label, b.label) : b.pending - a.pending || a.label.localeCompare(b.label))
 }
 
 /**
@@ -122,11 +218,15 @@ export async function dealtRound(available, named, next, deal, left = () => fals
   return { chosen: null, result: null }
 }
 
-/** The next grapheme to review: an unvisited full round, then an unvisited smaller one, largest first. */
-export function nextGrapheme(categories, current, history, seed) {
+/** The next unvisited grapheme: in Unicode order when chosen, otherwise full rounds first. */
+export function nextGrapheme(categories, current, history, seed, order = 'random') {
   const others = categories.filter(c => c.pending > 0 && c.label !== current)
   const visited = new Set(history.map(round => round.grapheme))
   const fresh = others.filter(c => !visited.has(c.label))
+  if (order === 'unicode') {
+    const pool = (fresh.length ? fresh : others).sort((a, b) => unicodeOrder(a.label, b.label))
+    return (current && pool.find(c => unicodeOrder(c.label, current) > 0) || pool[0])?.label ?? null
+  }
   const full = automaticCategories(fresh)
   if (full.length) return full[seed % full.length].label
   if (fresh.length) return fresh.reduce((best, c) => c.pending > best.pending ? c : best).label

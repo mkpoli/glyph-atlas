@@ -1,11 +1,14 @@
-import { WRITTEN, underHeads, writtenRecord } from './cropRecords';
+import { WRITTEN, pendingPreviewFromBundle, resolveDerivedContext, underHeads, writtenRecord } from './cropRecords';
 import { cropForms } from './cropPanels';
 // Listing items on the new storage layout: each crop's bundle record under its row's values
 // (`cropItems`), with what the site has said of it since. A corpus glyph shows the form the forms tool
 // decided for it or its cluster, every crop the form a person named for its cut (`has_form`), and every
 // crop its book's dating.
-import { codeNames, cropItems, publicId, type CropReads } from './atlas3';
+import { bundle, codeNames, cropItems, pageOf, publicId, slotOf, type CropReads } from './atlas3';
+import { corpusPageByKey } from './corpusPages';
+import { readRecords, recordKey, type RecordPointer } from './records';
 import { codePoints } from './atlas3Answers';
+import { catalogueStamps, publicationKey } from './atlas3Stamps';
 import { axisOf } from './dating';
 import { formed, type UnitForm } from './forms';
 
@@ -35,13 +38,67 @@ const unitForm = (row: CorpusForm): UnitForm => {
 export const datingQuery = () => `SELECT b.key AS document,d.axis,d.kind,d.start,d.end,d.precision,d.qualifier,d.uncertain,
   d.text,d.label,d.status,d.calendar,d.conversion,d.source FROM json_each(?) j JOIN books b ON b.key=j.value
   JOIN book_dates d ON d.book=b.id`;
+export const allDatingQuery = () => `SELECT b.key AS document,d.axis,d.kind,d.start,d.end,d.precision,d.qualifier,d.uncertain,
+  d.text,d.label,d.status,d.calendar,d.conversion,d.source FROM book_dates d JOIN books b ON b.id=d.book`;
+// `book_dates` is read-only between publications/imports (`publicationKey`), so cached reads hold the
+// full map in Cloudflare's edge cache (24h) and in isolate memory per `(env.ATLAS, pubKey)` when
+// `CATALOGUE_LAG > 0`. Keep only settled values (never cross-request in-flight promises).
+let datingSeq = 0;
+const datingHeld = new WeakMap<D1Database, { pub: string; map: Map<string, Json>; seq: number }>();
+const pickDating = (map: Map<string, Json>, docs: string[]): Map<string, Json> => {
+  const out = new Map<string, Json>();
+  for (const doc of docs) {
+    const hit = map.get(doc);
+    if (hit) out.set(doc, hit);
+  }
+  return out;
+};
+const groupDating = (rows: Json[]): Map<string, Json> => {
+  const map = new Map<string, Json>();
+  for (const row of rows) map.set(row.document, { ...map.get(row.document), [row.axis]: axisOf(row) });
+  return map;
+};
 /** Each named book's axes, or none for a book no source dates. */
-export async function datingOf(env: Env, documents: (string | null | undefined)[]): Promise<Map<string, Json>> {
-  const wanted = [...new Set(documents.filter((d): d is string => Boolean(d)))], found = new Map<string, Json>();
-  if (!wanted.length) return found;
-  for (const row of (await env.ATLAS.prepare(datingQuery()).bind(JSON.stringify(wanted)).all<Json>()).results)
-    found.set(row.document, { ...found.get(row.document), [row.axis]: axisOf(row) });
-  return found;
+export async function datingOf(env: Env, documents: (string | null | undefined)[], pubKey?: string): Promise<Map<string, Json>> {
+  const wanted = [...new Set(documents.filter((d): d is string => Boolean(d)))];
+  if (!wanted.length) return new Map();
+
+  const lag = Number(env.CATALOGUE_LAG);
+  const keep = Number.isFinite(lag) && lag > 0;
+  const seq = keep ? ++datingSeq : 0;
+  let resolvedPub = pubKey;
+  if (keep && !resolvedPub) {
+    try { resolvedPub = publicationKey(await catalogueStamps(env)); } catch { resolvedPub = undefined; }
+  }
+  const canCache = keep && Boolean(resolvedPub);
+  if (!canCache) {
+    const rows = (await env.ATLAS.prepare(datingQuery()).bind(JSON.stringify(wanted)).all<Json>()).results;
+    return groupDating(rows);
+  }
+  const mem = datingHeld.get(env.ATLAS);
+  if (mem && mem.pub === resolvedPub) return pickDating(mem.map, wanted);
+
+  const remember = (map: Map<string, Json>) => {
+    if (seq > (datingHeld.get(env.ATLAS)?.seq ?? 0)) {
+      datingHeld.set(env.ATLAS, { pub: resolvedPub!, map, seq });
+    }
+    return map;
+  };
+  const edgeCache = typeof caches !== 'undefined' ? caches.default : null;
+  const edge = new Request(`https://glyphatlas.org/_book_dates/${encodeURIComponent(resolvedPub!)}`);
+  const kept = edgeCache
+    ? await edgeCache.match(edge).then(hit => hit ? hit.json() as Promise<unknown> : null).catch(() => null)
+    : null;
+  if (Array.isArray(kept) && kept.every(e => Array.isArray(e) && typeof e[0] === 'string' && e[1] !== null && typeof e[1] === 'object' && !Array.isArray(e[1]))) {
+    return pickDating(remember(new Map(kept as [string, Json][])), wanted);
+  }
+
+  const rows = (await env.ATLAS.prepare(allDatingQuery()).all<Json>()).results;
+  const map = remember(groupDating(rows));
+  if (edgeCache) {
+    await edgeCache.put(edge, Response.json([...map.entries()], { headers: { 'cache-control': 'public, max-age=86400' } })).catch(() => {});
+  }
+  return pickDating(map, wanted);
 }
 
 // What reviews have set on a crop since its cut: a redrawn box (`reviews`), which the crop shows until the
@@ -54,6 +111,108 @@ export const reviewedQuery = () => `SELECT j.value AS crop,r.x,r.y,r.w,r.h,g.tex
 type Reviewed = { crop: number; x: number | null; y: number | null; w: number | null; h: number | null; issue: number | null; char: string | null; head: string | null; written: number };
 // A review saved before the issue was renamed names it `reading`; a record calls it `character`.
 const issueName = (name: string | undefined) => name === 'reading' ? 'character' : name ?? null;
+
+export const pendingReviewRowsQuery = () => `SELECT r.crop AS id,r.x,r.y,r.w,r.h,pg.rev,pg.key AS page_key
+  FROM json_each(?) j JOIN reviews r ON r.crop=j.value AND r.x IS NOT NULL
+  JOIN crops c ON c.id=r.crop JOIN pages pg ON pg.id=c.id>>24`;
+type PendingRow = { id: number; x: number; y: number; w: number; h: number; rev: number; page_key: string };
+
+async function resolvePendingPreviews(
+  env: Env,
+  pageRows: PendingRow[],
+  { given, ctx }: { given?: Map<number, Json>; ctx?: ExecutionContext } = {},
+): Promise<Map<number, Record<string, unknown>>> {
+  const previews = new Map<number, Record<string, unknown>>();
+  if (!pageRows.length) return previews;
+  const pages = new Map(pageRows.map(row => [pageOf(row.id), row.rev]));
+  const bundles = new Map(await Promise.all([...pages].map(async ([page, rev]) => [page, await bundle(env, page, rev)] as const)));
+  const pointers: RecordPointer[] = [];
+  for (const row of pageRows) {
+    const entry = bundles.get(pageOf(row.id))?.bySlot.get(slotOf(row.id)) ?? given?.get(row.id);
+    if (entry?.record_place) pointers.push({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] });
+  }
+  const records = pointers.length ? await readRecords(env, pointers, ctx) : null;
+  const unresolved: { row: PendingRow; whole: Json; page: Json | null; box: { x: number; y: number; w: number; h: number } }[] = [];
+  const siblingKeys = new Set<string>();
+  for (const row of pageRows) {
+    const b = bundles.get(pageOf(row.id));
+    const entry = b?.bySlot.get(slotOf(row.id)) ?? given?.get(row.id);
+    if (!entry || entry.retired) continue;
+    const whole = entry.record_place
+      ? records?.get(recordKey({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] }))
+      : entry;
+    if (!whole) continue;
+    const box = { x: row.x, y: row.y, w: row.w, h: row.h };
+    const preview = pendingPreviewFromBundle(whole, b?.page ?? null, box);
+    if (Object.keys(preview).length) {
+      previews.set(row.id, preview);
+    } else {
+      unresolved.push({ row, whole, page: b?.page ?? null, box });
+      const sourcePageId = whole.source?.page_id;
+      if (!b?.page && typeof sourcePageId === 'string' && sourcePageId && sourcePageId !== row.page_key && !sourcePageId.startsWith('corpus:')) {
+        siblingKeys.add(sourcePageId);
+      }
+    }
+  }
+  const siblingPages = new Map<string, Json | null>();
+  if (siblingKeys.size) {
+    const sibRows = (await env.ATLAS.prepare(
+      `SELECT key,id,rev FROM pages WHERE key IN (SELECT value FROM json_each(?))`,
+    ).bind(JSON.stringify([...siblingKeys])).all<{ key: string; id: number; rev: number }>()).results;
+    await Promise.all(sibRows.map(async s => {
+      siblingPages.set(s.key, (await bundle(env, s.id, s.rev))?.page ?? null);
+    }));
+    const missingKeys = [...siblingKeys].filter(key => !siblingPages.get(key));
+    if (missingKeys.length) {
+      await Promise.all(missingKeys.map(async key => {
+        const corpus = await corpusPageByKey(env, key, ctx);
+        if (corpus?.page) {
+          siblingPages.set(key, {
+            id: corpus.page.id,
+            width: corpus.page.width,
+            height: corpus.page.height,
+            photo: corpus.page.photo,
+            service: corpus.page.service,
+          });
+        }
+      }));
+    }
+  }
+  await Promise.all(unresolved.map(async ({ row, whole, page, box }) => {
+    const sourcePageId = typeof whole.source?.page_id === 'string' ? whole.source.page_id : null;
+    const sib = !page && sourcePageId ? (siblingPages.get(sourcePageId) ?? null) : null;
+    const effectivePage = page ?? sib;
+    let preview = effectivePage ? pendingPreviewFromBundle(whole, effectivePage, box) : {};
+    if (!Object.keys(preview).length && (effectivePage || whole.source?.image_service)) {
+      // Avoid re-querying D1 for a sibling page already checked above.
+      const probe = !effectivePage && sourcePageId && siblingKeys.has(sourcePageId)
+        ? { ...whole, source: { ...whole.source, page_id: null } }
+        : whole;
+      const derived = await resolveDerivedContext(env, probe, effectivePage, row.page_key);
+      if (derived) preview = pendingPreviewFromBundle({ ...whole, ...derived }, effectivePage, box);
+    }
+    if (Object.keys(preview).length) previews.set(row.id, preview);
+  }));
+  return previews;
+}
+
+/** Pending redraw fields (`box`, `box_pending`, and covering source bounds) for any redrawn crops in `cropIds`. */
+export async function pendingPreviewsFor(
+  env: Env,
+  cropIds: number[],
+  ctx?: ExecutionContext,
+): Promise<Map<number, Record<string, unknown>>> {
+  const unique = [...new Set(cropIds.filter(id => Number.isSafeInteger(id) && id > 0))];
+  if (!unique.length) return new Map();
+  const rows = (await env.ATLAS.prepare(pendingReviewRowsQuery()).bind(JSON.stringify(unique)).all<PendingRow>()).results;
+  if (!rows.length) return new Map();
+  const bounds = await resolvePendingPreviews(env, rows, { ctx });
+  return new Map(rows.map(row => [row.id, {
+    box: { x: row.x, y: row.y, w: row.w, h: row.h },
+    box_pending: true,
+    ...(bounds.get(row.id) ?? {}),
+  }]));
+}
 
 /** The listing items of `ids`, in that order, with what reviews set since the cut (a redrawn box, a
  *  flagged crop's issue), their forms and dating. A crop `cropItems` leaves out is left out here. */
@@ -78,10 +237,23 @@ export async function listingItems(env: Env, ids: number[], reads: CropReads = {
   if (reviewed.results.some(row => row.issue !== null && !names.has(`issue:${row.issue}`))) names = await codeNames(env, true);
   const shown = items.map((item, i) => item.origin === 'corpus' ? formed(item, forms.get(listed[i]) ?? null, { codePoints }) : item);
   const filed = await underHeads(env, shown.map((record, i) => ({ record, char: since.get(listed[i])?.char ?? null, head: since.get(listed[i])?.head ?? null })));
+  const pendingRows = reviewed.results.filter(row => row.x !== null);
+  let pendingPreviews = new Map<number, Record<string, unknown>>();
+  if (pendingRows.length) {
+    const pendingIds = pendingRows.map(row => row.crop);
+    const pageRows = (await env.ATLAS.prepare(
+      `SELECT c.id,pg.rev,pg.key AS page_key FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN pages pg ON pg.id=c.id>>24`,
+    ).bind(JSON.stringify(pendingIds)).all<{ id: number; rev: number; page_key: string }>()).results;
+    const withBox: PendingRow[] = pageRows.flatMap(row => {
+      const r = since.get(row.id);
+      return r && r.x !== null ? [{ id: row.id, x: r.x, y: r.y!, w: r.w!, h: r.h!, rev: row.rev, page_key: row.page_key }] : [];
+    });
+    pendingPreviews = await resolvePendingPreviews(env, withBox, { given: reads.given, ctx: reads.ctx });
+  }
   return items.map((item, i) => {
     const id = listed[i], r = since.get(id);
     return { ...(r?.written && r.char ? writtenRecord(shown[i], r.char, r.head) : filed[i]),
-      ...(r && r.x !== null ? { box: { x: r.x, y: r.y, w: r.w, h: r.h }, box_pending: true } : {}),
+      ...(r && r.x !== null ? { box: { x: r.x, y: r.y, w: r.w, h: r.h }, box_pending: true, ...(pendingPreviews.get(id) ?? {}) } : {}),
       issue: item.state === 'flagged' && r?.issue != null ? issueName(names.get(`issue:${r.issue}`)) : null,
       form: claims.get(id) ?? null, dating: dating.get(item.document) ?? {} };
   });
@@ -96,12 +268,14 @@ export type Suspect = { p: number; reads_as: string | null; label: string; box: 
 // A mark holds while the crop keeps the label and box the classifier was shown; a crop relabelled,
 // re-cut or redrawn since is no longer what it judged. A mark from the crop's neighbours (`form`)
 // names no box: it is given on a first cut, the table drops it when the crop is cut again, and a box a
-// reviewer has redrawn (`box_pending`) hides it until then.
+// reviewer has redrawn (`box_pending`) hides it until then. A doubt about the cut itself (`cut`,
+// `atlas review cut-suspects`) is given on the current box and hides while a redrawn box is pending.
 export function suspectOf(mark: Suspect | null | undefined, item: Json): Json | null {
   if (!mark || mark.label !== item.label) return null;
   if (mark.basis === 'form') return item.box_pending ? null : { p: mark.p, reads_as: mark.reads_as, basis: 'form' };
   const a = mark.box, b = item.box ?? null;
   const same = a === null || b === null ? a === b : ['x', 'y', 'w', 'h'].every(k => Math.abs(Number(a[k]) - Number(b[k])) < 1e-6);
+  if (mark.basis === 'cut') return item.box_pending || !same ? null : { p: mark.p, reads_as: mark.reads_as, basis: 'cut' };
   return same ? { p: mark.p, reads_as: mark.reads_as } : null;
 }
 /** Each crop's suspect mark (as `suspectOf` holds it against the item) and shape order. */

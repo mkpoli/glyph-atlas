@@ -201,6 +201,71 @@ try {
   // A variant chosen from the bar is claimed alone: the crop keeps its character.
   await browser.key('Escape')
   await browser.waitFor('!document.querySelector("dialog[open] .form-picker")')
+
+  // Hovering a non-IDS form chip opens a card showing both the encoded character and its IDS
+  // structure (each with a copy button) plus a "Create IDS from this" button that opens the
+  // composer seeded with that structure. Hovering an IDS chip also offers "Create IDS from this".
+  const hoverChip = async predicate => {
+    const pos = await browser.evaluate(`(() => {
+      const chip = [...${chips}].find(${predicate})
+      if (!chip) return null
+      chip.scrollIntoView({ block: 'center', inline: 'nearest' })
+      const r = chip.getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    })()`)
+    assert(pos, 'could not locate chip for hover check')
+    await browser.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pos.x, y: pos.y })
+    await browser.waitFor('!!document.querySelector(".ids-card:popover-open")', 5000)
+  }
+  await hoverChip(`c => c.title === '所'`)
+  const nonIdsCard = await browser.evaluate(`(() => {
+    const card = document.querySelector('.ids-card:popover-open')
+    const copies = [...card.querySelectorAll('.copy-value')].map(b => b.getAttribute('aria-label'))
+    return {
+      char: card.querySelector('.encoded-char')?.textContent?.trim() ?? '',
+      meta: card.querySelector('.char-meta')?.textContent?.trim() ?? '',
+      seq: card.querySelector('.sequence')?.getAttribute('aria-label') ?? '',
+      boxes: Boolean(card.querySelector('.boxes')),
+      copies,
+      compose: card.querySelector('.compose-from')?.textContent?.trim() ?? '',
+    }
+  })()`)
+  assert(nonIdsCard.char === '所', `non-IDS hover card did not show encoded char: ${JSON.stringify(nonIdsCard)}`)
+  assert(nonIdsCard.meta.includes('U+6240'), `non-IDS hover card did not show code point: ${JSON.stringify(nonIdsCard)}`)
+  assert(nonIdsCard.seq.startsWith('⿰') && nonIdsCard.boxes, `non-IDS hover card did not show IDS structure: ${JSON.stringify(nonIdsCard)}`)
+  assert(nonIdsCard.copies.length === 2 && nonIdsCard.copies[0].includes('所') && nonIdsCard.copies[1].includes(nonIdsCard.seq),
+    `non-IDS hover card does not have copy buttons for both char and IDS: ${JSON.stringify(nonIdsCard)}`)
+  assert(nonIdsCard.compose === 'Create IDS from this', `non-IDS hover card lacks Create IDS button: ${JSON.stringify(nonIdsCard)}`)
+  await browser.screenshot(join(screenshots, 'form-hover-non-ids-light.png'))
+  await browser.setColorScheme('dark')
+  await browser.screenshot(join(screenshots, 'form-hover-non-ids-dark.png'))
+  await browser.setColorScheme('light')
+  await browser.evaluate('document.querySelector(".ids-card:popover-open .compose-from").click()')
+  await browser.waitFor(`document.querySelector('dialog[open] .ids-field input')?.value === ${JSON.stringify(nonIdsCard.seq)}`, 20000)
+  assert(!await browser.evaluate('!!document.querySelector(".ids-card:popover-open")'), 'hover card stayed open after clicking Create IDS from this')
+  console.log('PASS non-IDS form hover card shows encoded char, IDS structure, both copy buttons, and Create IDS from this')
+
+  await hoverChip(`c => Boolean(c.querySelector('.ids-tag'))`)
+  const idsHoverCard = await browser.evaluate(`(() => {
+    const card = document.querySelector('.ids-card:popover-open')
+    return {
+      hasCharLine: Boolean(card.querySelector('.char-line')),
+      seq: card.querySelector('.sequence')?.getAttribute('aria-label') ?? '',
+      compose: card.querySelector('.compose-from')?.textContent?.trim() ?? '',
+    }
+  })()`)
+  assert(!idsHoverCard.hasCharLine && Boolean(idsHoverCard.seq) && idsHoverCard.compose === 'Create IDS from this',
+    `IDS hover card did not match expected layout: ${JSON.stringify(idsHoverCard)}`)
+  await browser.screenshot(join(screenshots, 'form-hover-ids-light.png'))
+  await browser.setColorScheme('dark')
+  await browser.screenshot(join(screenshots, 'form-hover-ids-dark.png'))
+  await browser.setColorScheme('light')
+  await browser.evaluate('document.querySelector(".ids-card:popover-open .compose-from").click()')
+  await browser.waitFor(`document.querySelector('dialog[open] .ids-field input')?.value === ${JSON.stringify(idsHoverCard.seq)}`, 20000)
+  await browser.key('Escape')
+  await browser.waitFor('!document.querySelector("dialog[open] .form-picker")')
+  console.log('PASS IDS form hover card offers Create IDS from this and reloads the composer')
+
   await browser.evaluate(`[...${chips}].find(c => c.querySelector('.script-text').textContent === '所\u{E0102}').click()`)
   await browser.waitFor(`[...${chips}].some(c => c.classList.contains('chosen') && c.querySelector('.script-text').textContent === '所\u{E0102}')`)
   await browser.evaluate('document.querySelector(".save-character").click()')

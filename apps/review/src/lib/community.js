@@ -3,13 +3,12 @@
 // room alone. The Matrix door opens a picker: the space in the community's Element at chat.glyphatlas.org,
 // where a Glyph Atlas account signs in, or matrix.to for any other app. Each `mark` names a `LinkMark`.
 export const SPACE = '#glyphatlas:glyphatlas.org'
+export const SPACE_NAME = '集字淵藪｜Glyphotheca'
 // The space, addressed by matrix.to rather than by one app, for people who use a Matrix app of their own
 // or who want to see the rooms before signing in.
 export const MATRIX_TO = `https://matrix.to/#/${SPACE}`
 export const CHATS = [
-  // The Matrix door carries no member count: the picker behind it offers two ways into one space, and
-  // one head count beside two doors to one place would read as two places.
-  { name: 'Matrix', mark: 'matrix', href: 'https://chat.glyphatlas.org/#/room/#glyphatlas:glyphatlas.org', count: false },
+  { name: 'Matrix', mark: 'matrix', href: 'https://chat.glyphatlas.org/#/room/#glyphatlas:glyphatlas.org' },
   { name: 'Discord', mark: 'discord', href: 'https://discord.gg/DR25YeAYSg' },
   { name: 'Telegram', mark: 'telegram', href: 'https://t.me/+Q4wiIzMijRwzOWE1' },
   { name: 'QQ', mark: 'qq', href: 'https://qm.qq.com/q/bKrGelyYIE' },

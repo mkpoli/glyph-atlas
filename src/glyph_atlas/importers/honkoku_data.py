@@ -28,17 +28,22 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
+import threading
+import time
 import warnings
 from collections import Counter
-from collections.abc import Iterable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
+import pyarrow.parquet as pq
 
 from .. import net, rights, tables
 from ..images import INFO_SUFFIX, REQUEST_SUFFIX, service_of
@@ -65,8 +70,212 @@ MANIFEST_RETRIES = 3
 #: Manifests one host may fail in a row before the run leaves it alone. 資料編纂所 answered 500 for
 #: 941 manifests of a project, and retrying each of them five times would have taken hours.
 HOST_FAILURES = 5
+#: Seconds a recorded manifest failure is reused before retrying the host again.
+FAILURE_TTL = 86_400.0
+#: Minimum seconds between periodic progress updates within a phase.
+PROGRESS_INTERVAL = 2.0
 #: Branches of a canvas that hold no page image.
 NOT_AN_IMAGE = frozenset({"thumbnail", "rendering", "otherContent", "seeAlso", "logo", "service"})
+
+
+@dataclass(frozen=True, slots=True)
+class ManifestSummary:
+    """Compact manifest metadata retained across the import instead of the full JSON tree."""
+
+    image_rights: Rights | None
+    canvases: tuple[tuple[str | None, str, int, int], ...] = ()
+    pages_by_position: dict[int, tuple[str | None, str, int, int]] | None = None
+
+    def canvas_at(self, position: int) -> tuple[str | None, str, int, int] | None:
+        if self.pages_by_position is not None:
+            return self.pages_by_position.get(position)
+        if 1 <= position <= len(self.canvases):
+            return self.canvases[position - 1]
+        return None
+
+    @property
+    def canvas_count(self) -> int:
+        if self.pages_by_position is not None:
+            return max(self.pages_by_position, default=0)
+        return len(self.canvases)
+
+
+@dataclass(frozen=True, slots=True)
+class _ReuseEntry:
+    manifest_url: str
+    image_rights: Rights | None
+    pages: dict[int, tuple[str | None, str, int, int]]
+
+
+def summarize_manifest(document: dict) -> ManifestSummary:
+    """Extract only rights and per-canvas image geometry so raw manifests can be freed immediately."""
+    return ManifestSummary(
+        image_rights=rights.manifest_rights(document),
+        canvases=tuple(canvas_page(canvas) for canvas in canvases(document)),
+    )
+
+
+def failure_cache_path(cache: Path | None = None) -> Path:
+    """Where recent manifest failures are recorded, beside `cache/manifests/`."""
+    return (Path(cache) if cache is not None else cache_root()) / "manifest-failures.json"
+
+
+def _load_failure_cache(cache: Path | None) -> dict[str, dict[str, Any]]:
+    path = failure_cache_path(cache)
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    failures = payload.get("failures") if isinstance(payload, dict) else None
+    if not isinstance(failures, dict):
+        return {}
+    return {
+        url: entry
+        for url, entry in failures.items()
+        if isinstance(url, str)
+        and isinstance(entry, dict)
+        and isinstance(entry.get("error"), str)
+        and isinstance(entry.get("at"), (int, float))
+    }
+
+
+def _save_failure_cache(cache: Path | None, failures: dict[str, dict[str, Any]]) -> None:
+    path = failure_cache_path(cache)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    payload = {"version": 1, "failures": failures}
+    try:
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _format_duration(seconds: float) -> str:
+    total = max(0, round(seconds))
+    hours, rem = divmod(total, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours}h{minutes:02d}m{secs:02d}s"
+    if minutes:
+        return f"{minutes}m{secs:02d}s"
+    return f"{secs}s"
+
+
+def format_progress(event: dict[str, Any]) -> str:
+    """Format one progress event from `import_all` as a concise status line."""
+    phase = event.get("phase")
+    if phase == "scan":
+        return (
+            f"[scan] {event.get('entries', 0):,} entries, {event.get('unique_manifests', 0):,} manifests "
+            f"(cached={event.get('cached', 0):,}, reused={event.get('reused', 0):,}, "
+            f"to_fetch={event.get('to_fetch', 0):,} across {event.get('hosts', 0)} hosts)"
+        )
+    if phase == "parse_cache":
+        done, total = event.get("done", 0), event.get("total", 0)
+        pct = (100.0 * done / total) if total else 100.0
+        extra = f" rate={event['rate']:.1f}/s eta={_format_duration(event['eta_s'])}" if "rate" in event else ""
+        return f"[cache] {done:,}/{total:,} ({pct:.1f}%){extra}"
+    if phase == "fetch":
+        done, total = event.get("done", 0), event.get("total", 0)
+        pct = (100.0 * done / total) if total else 100.0
+        hosts = event.get("active_hosts") or []
+        host_preview = ""
+        if hosts:
+            shown = ", ".join(hosts[:3])
+            more = f" +{len(hosts) - 3}" if len(hosts) > 3 else ""
+            host_preview = f" active=[{shown}{more}]"
+        skipped = event.get("skipped_failed", 0)
+        skip_text = f" cached_err={skipped:,}" if skipped else ""
+        extra = f" rate={event['rate']:.2f}/s eta={_format_duration(event['eta_s'])}" if "rate" in event else ""
+        return (
+            f"[fetch] {done:,}/{total:,} ({pct:.1f}%) ok={event.get('ok', 0):,} "
+            f"err={event.get('failed', 0):,} abandoned={event.get('abandoned', 0)}{skip_text}{extra}{host_preview}"
+        )
+    if phase == "records":
+        done, total = event.get("done", 0), event.get("total", 0)
+        pct = (100.0 * done / total) if total else 100.0
+        return (
+            f"[records] {done:,}/{total:,} ({pct:.1f}%) pages={event.get('pages', 0):,} "
+            f"rate={event.get('rate', 0.0):.1f}/s eta={_format_duration(event.get('eta_s', 0.0))}"
+        )
+    if phase == "write":
+        return (
+            f"[write] staging documents={event.get('documents', 0):,} "
+            f"pages={event.get('pages', 0):,} page_texts={event.get('page_texts', 0):,}"
+        )
+    if phase == "done":
+        return f"[done] finished in {_format_duration(event.get('elapsed_s', 0.0))}"
+    return f"[{phase}]"
+
+
+def _write_progress_file(path: Path, event: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(event, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _load_reuse(sources: Sequence[Path]) -> dict[str, _ReuseEntry]:
+    """Load previously resolved manifest URLs, rights and page geometry from existing dataset tables."""
+    reusable: dict[str, _ReuseEntry] = {}
+    for raw_dir in sources:
+        directory = Path(raw_dir)
+        docs_path = directory / "documents.parquet"
+        pages_path = directory / "pages.parquet"
+        if not (docs_path.is_file() and pages_path.is_file()):
+            continue
+        doc_table = pq.read_table(docs_path, columns=["id", "source_refs", "image_rights"])
+        manifests_by_doc: dict[str, tuple[str, Rights | None]] = {}
+        for doc_id, refs_raw, rights_raw in zip(
+            doc_table["id"].to_pylist(),
+            doc_table["source_refs"].to_pylist(),
+            doc_table["image_rights"].to_pylist(),
+            strict=True,
+        ):
+            if not isinstance(doc_id, str) or doc_id in reusable:
+                continue
+            refs = json.loads(refs_raw) if isinstance(refs_raw, str) else refs_raw
+            if isinstance(refs, list):
+                refs = dict(refs)
+            manifest_url = refs.get("iiif-manifest") if isinstance(refs, dict) else None
+            if not isinstance(manifest_url, str) or not manifest_url.strip():
+                continue
+            parsed_rights = Rights.model_validate(rights_raw) if isinstance(rights_raw, dict) else None
+            manifests_by_doc[doc_id] = (manifest_url.strip(), parsed_rights)
+        if not manifests_by_doc:
+            continue
+        page_table = pq.read_table(pages_path, columns=["document_id", "seq", "canvas", "image", "width", "height"])
+        pages_by_doc: dict[str, dict[int, tuple[str | None, str, int, int]]] = {}
+        for doc_id, seq, canvas_id, image, width, height in zip(
+            page_table["document_id"].to_pylist(),
+            page_table["seq"].to_pylist(),
+            page_table["canvas"].to_pylist(),
+            page_table["image"].to_pylist(),
+            page_table["width"].to_pylist(),
+            page_table["height"].to_pylist(),
+            strict=True,
+        ):
+            if doc_id not in manifests_by_doc or not isinstance(image, str) or not image:
+                continue
+            if not isinstance(seq, int) or seq < 0:
+                continue
+            pages_by_doc.setdefault(doc_id, {})[seq + 1] = (
+                canvas_id if isinstance(canvas_id, str) and canvas_id else None,
+                image,
+                int(width or 0),
+                int(height or 0),
+            )
+        for doc_id, (manifest_url, parsed_rights) in manifests_by_doc.items():
+            doc_pages = pages_by_doc.get(doc_id)
+            if doc_pages:
+                reusable[doc_id] = _ReuseEntry(manifest_url=manifest_url, image_rights=parsed_rights, pages=doc_pages)
+    return reusable
 
 
 def cache_root() -> Path:
@@ -331,7 +540,14 @@ def fetch_manifest(
 
 
 def manifests(
-    urls: Iterable[str], *, cache: Path | None = None, client: httpx.Client | None = None, workers: int = WORKERS
+    urls: Iterable[str],
+    *,
+    cache: Path | None = None,
+    client: httpx.Client | None = None,
+    workers: int = WORKERS,
+    failure_ttl: float = FAILURE_TTL,
+    retry_failed: bool = False,
+    progress: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[dict[str, tuple[dict | None, str | None]], list[str]]:
     """Fetch every manifest once and return `url -> (manifest, error)` and the hosts left alone.
 
@@ -340,58 +556,301 @@ def manifests(
     raising it. A host that fails `HOST_FAILURES` manifests in a row is abandoned after that, and
     the rest of its manifests carry the failure it answered with.
     """
+    return _resolve_manifests(
+        urls,
+        transform=lambda doc: doc,
+        cache=cache,
+        client=client,
+        workers=workers,
+        failure_ttl=failure_ttl,
+        retry_failed=retry_failed,
+        progress=progress,
+    )
+
+
+def _read_cached_manifest(url: str, cache: Path | None) -> dict | None:
+    path = manifest_path(url, cache)
+    if not path.is_file():
+        return None
+    try:
+        document = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        path.unlink(missing_ok=True)
+        return None
+    if not isinstance(document, dict):
+        path.unlink(missing_ok=True)
+        return None
+    return document
+
+
+def _resolve_manifests(
+    urls: Iterable[str],
+    *,
+    transform: Callable[[dict], Any],
+    cache: Path | None = None,
+    client: httpx.Client | None = None,
+    workers: int = WORKERS,
+    failure_ttl: float = FAILURE_TTL,
+    retry_failed: bool = False,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> tuple[dict[str, tuple[Any | None, str | None]], list[str]]:
+    """Resolve manifests from cache, recent failure cache, and per-host network queues."""
     wanted = sorted({url for url in urls if url})
-    queues: dict[str, list[str]] = {}
+    if not wanted:
+        return {}, []
+
+    found: dict[str, tuple[Any | None, str | None]] = {}
+    cached_urls: list[str] = []
+    uncached_urls: list[str] = []
     for url in wanted:
+        if manifest_path(url, cache).is_file():
+            cached_urls.append(url)
+        else:
+            uncached_urls.append(url)
+
+    # Parse already-cached manifests in parallel without touching host queues.
+    corrupt_urls: list[str] = []
+    if cached_urls:
+        started = time.monotonic()
+        last_emit = 0.0
+        done_cached = 0
+        if progress is not None:
+            progress({"phase": "parse_cache", "done": 0, "total": len(cached_urls), "elapsed_s": 0.0})
+        parse_workers = max(1, min(workers, len(cached_urls)))
+        with ThreadPoolExecutor(max_workers=parse_workers) as pool:
+            future_to_url = {pool.submit(_read_cached_manifest, url, cache): url for url in cached_urls}
+            for future in as_completed(future_to_url):
+                url = future_to_url[future]
+                doc = future.result()
+                if doc is None:
+                    corrupt_urls.append(url)
+                else:
+                    found[url] = (transform(doc), None)
+                done_cached += 1
+                now = time.monotonic()
+                if progress is not None and (done_cached == len(cached_urls) or now - last_emit >= PROGRESS_INTERVAL):
+                    elapsed = now - started
+                    rate = done_cached / elapsed if elapsed > 0 else 0.0
+                    eta = (len(cached_urls) - done_cached) / rate if rate > 0 else 0.0
+                    progress(
+                        {
+                            "phase": "parse_cache",
+                            "done": done_cached,
+                            "total": len(cached_urls),
+                            "rate": round(rate, 2),
+                            "eta_s": round(eta, 1),
+                            "elapsed_s": round(elapsed, 1),
+                        }
+                    )
+                    last_emit = now
+
+    pending_urls = sorted(set(uncached_urls) | set(corrupt_urls))
+    if not pending_urls:
+        return found, []
+
+    failures = _load_failure_cache(cache) if failure_ttl > 0 else {}
+    now_wall = time.time()
+    to_fetch: list[str] = []
+    skipped_failed = 0
+    for url in pending_urls:
+        recorded = failures.get(url)
+        if not retry_failed and failure_ttl > 0 and recorded is not None and (now_wall - recorded["at"]) < failure_ttl:
+            found[url] = (None, recorded["error"])
+            skipped_failed += 1
+        else:
+            to_fetch.append(url)
+
+    queues: dict[str, list[str]] = {}
+    for url in to_fetch:
         queues.setdefault(urlsplit(url).netloc.lower(), []).append(url)
     if not queues:
-        return {}, []
+        if progress is not None:
+            progress(
+                {
+                    "phase": "fetch",
+                    "done": 0,
+                    "total": 0,
+                    "ok": 0,
+                    "failed": 0,
+                    "abandoned": 0,
+                    "skipped_failed": skipped_failed,
+                    "active_hosts": [],
+                    "elapsed_s": 0.0,
+                }
+            )
+        return found, []
+
     if client is not None:
-        return _across_hosts(queues, cache, client, workers)
-    with httpx.Client(timeout=60.0, follow_redirects=True) as shared:
-        return _across_hosts(queues, cache, shared, workers)
+        fetched, abandoned = _across_hosts(
+            queues,
+            cache,
+            client,
+            workers,
+            transform=transform,
+            failures=failures,
+            failure_ttl=failure_ttl,
+            skipped_failed=skipped_failed,
+            progress=progress,
+        )
+    else:
+        with httpx.Client(timeout=60.0, follow_redirects=True) as shared:
+            fetched, abandoned = _across_hosts(
+                queues,
+                cache,
+                shared,
+                workers,
+                transform=transform,
+                failures=failures,
+                failure_ttl=failure_ttl,
+                skipped_failed=skipped_failed,
+                progress=progress,
+            )
+    found.update(fetched)
+    return found, abandoned
 
 
 def _across_hosts(
-    queues: dict[str, list[str]], cache: Path | None, client: httpx.Client, workers: int
-) -> tuple[dict[str, tuple[dict | None, str | None]], list[str]]:
-    """Fetch the hosts with the longest queues first, so that a large host does not start last."""
-    found: dict[str, tuple[dict | None, str | None]] = {}
+    queues: dict[str, list[str]],
+    cache: Path | None,
+    client: httpx.Client,
+    workers: int,
+    *,
+    transform: Callable[[dict], Any] = lambda doc: doc,
+    failures: dict[str, dict[str, Any]] | None = None,
+    failure_ttl: float = FAILURE_TTL,
+    skipped_failed: int = 0,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+) -> tuple[dict[str, tuple[Any | None, str | None]], list[str]]:
+    """Fetch the hosts with the longest uncached queues first, reporting live progress."""
+    found: dict[str, tuple[Any | None, str | None]] = {}
     abandoned: list[str] = []
     order = sorted(queues.items(), key=lambda item: len(item[1]), reverse=True)
-    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(order)))) as pool:
-        futures = {host: pool.submit(_fetch_host, queue, cache, client) for host, queue in order}
-        for host, future in futures.items():
-            fetched, gave_up = future.result()
-            found.update(fetched)
-            if gave_up:
-                abandoned.append(host)
+    total = sum(len(q) for _, q in order)
+    state_lock = threading.Lock()
+    started = time.monotonic()
+    stats = {
+        "done": 0,
+        "ok": 0,
+        "failed": 0,
+        "abandoned": 0,
+        "last_emit": 0.0,
+        "dirty": False,
+    }
+    active_hosts: set[str] = set()
+
+    def emit(force: bool = False) -> None:
+        if progress is None:
+            return
+        now = time.monotonic()
+        if not force and now - stats["last_emit"] < PROGRESS_INTERVAL:
+            return
+        elapsed = now - started
+        rate = stats["done"] / elapsed if elapsed > 0 else 0.0
+        eta = (total - stats["done"]) / rate if rate > 0 else 0.0
+        progress(
+            {
+                "phase": "fetch",
+                "done": stats["done"],
+                "total": total,
+                "ok": stats["ok"],
+                "failed": stats["failed"],
+                "abandoned": stats["abandoned"],
+                "skipped_failed": skipped_failed,
+                "active_hosts": sorted(active_hosts),
+                "rate": round(rate, 2),
+                "eta_s": round(eta, 1),
+                "elapsed_s": round(elapsed, 1),
+            }
+        )
+        stats["last_emit"] = now
+
+    def on_item(host: str, url: str, ok: bool, error: str | None) -> None:
+        with state_lock:
+            stats["done"] += 1
+            if ok:
+                stats["ok"] += 1
+                if failures is not None and url in failures:
+                    del failures[url]
+                    stats["dirty"] = True
+            else:
+                stats["failed"] += 1
+                if failures is not None and failure_ttl > 0 and error is not None:
+                    failures[url] = {"error": error, "at": time.time()}
+                    stats["dirty"] = True
+            emit(force=stats["done"] == total)
+
+    def run_host(host: str, queue: list[str]) -> tuple[str, dict[str, tuple[Any | None, str | None]], bool]:
+        with state_lock:
+            active_hosts.add(host)
+            emit(force=False)
+        try:
+            fetched, gave_up = _fetch_host(queue, cache, client, host=host, transform=transform, on_item=on_item)
+        finally:
+            with state_lock:
+                active_hosts.discard(host)
+                if stats["dirty"] and failures is not None and failure_ttl > 0:
+                    _save_failure_cache(cache, failures)
+                    stats["dirty"] = False
+        return host, fetched, gave_up
+
+    emit(force=True)
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, min(workers, len(order)))) as pool:
+            futures = [pool.submit(run_host, host, queue) for host, queue in order]
+            for future in as_completed(futures):
+                host, fetched, gave_up = future.result()
+                found.update(fetched)
+                if gave_up:
+                    abandoned.append(host)
+                    with state_lock:
+                        stats["abandoned"] = len(abandoned)
+                        emit(force=True)
+    finally:
+        with state_lock:
+            if stats["dirty"] and failures is not None and failure_ttl > 0:
+                _save_failure_cache(cache, failures)
+                stats["dirty"] = False
+            emit(force=True)
     return found, sorted(abandoned)
 
 
 def _fetch_host(
-    urls: list[str], cache: Path | None, client: httpx.Client
-) -> tuple[dict[str, tuple[dict | None, str | None]], bool]:
+    urls: list[str],
+    cache: Path | None,
+    client: httpx.Client,
+    *,
+    host: str = "",
+    transform: Callable[[dict], Any] = lambda doc: doc,
+    on_item: Callable[[str, str, bool, str | None], None] | None = None,
+) -> tuple[dict[str, tuple[Any | None, str | None]], bool]:
     """Fetch the manifests of one host in turn, so that its pause holds.
 
     The host is abandoned once `HOST_FAILURES` of its manifests fail in a row; every manifest left
     in its queue records the failure the host answered with, so that the entries it belongs to say
     why they have no image.
     """
-    found: dict[str, tuple[dict | None, str | None]] = {}
+    found: dict[str, tuple[Any | None, str | None]] = {}
     failure = "no attempt was made"
     failed = 0
     for url in urls:
         if failed >= HOST_FAILURES:
-            found[url] = (None, f"{HOST_FAILURES} manifests of this host failed in a row; left alone ({failure})")
+            err = f"{HOST_FAILURES} manifests of this host failed in a row; left alone ({failure})"
+            found[url] = (None, err)
+            if on_item is not None:
+                on_item(host, url, False, err)
             continue
         try:
-            found[url] = (fetch_manifest(url, cache=cache, client=client), None)
+            doc = fetch_manifest(url, cache=cache, client=client)
+            found[url] = (transform(doc), None)
             failed = 0
+            if on_item is not None:
+                on_item(host, url, True, None)
         except (net.DownloadError, OSError, ValueError) as error:
             failure = f"{error.__class__.__name__}: {error}"
             found[url] = (None, failure)
             failed += 1
+            if on_item is not None:
+                on_item(host, url, False, failure)
     return found, failed >= HOST_FAILURES
 
 
@@ -405,17 +864,29 @@ def import_all(
     client: httpx.Client | None = None,
     workers: int = WORKERS,
     command: str | None = None,
+    reuse: Sequence[Path] | None = None,
+    failure_ttl: float = FAILURE_TTL,
+    retry_failed: bool = False,
+    progress: Callable[[dict[str, Any]], None] | None = None,
+    progress_file: Path | None = None,
 ) -> dict[str, int]:
     """Import the entries of a honkoku-data clone into `out` and return the counts written.
 
     `clone` is the checkout, `cache/honkoku-data` by default; `projects` limits the run to those
     project ids and `limit` to that many entries, in project and entry id order. `cache` names the
-    directory that holds `manifests/`, `$GLYPH_ATLAS_CACHE` by default. The tables hold one
-    document per entry, one page per `NNN.txt`, and one `page_texts` row per page with the clone's
-    commit as the revision; `command` is recorded in the dataset manifest. `projects` counts the
-    project directories read, `projects_with_entries` those that hold an entry, since a project may
-    ship a `info.tsv` with no rows.
+    directory that holds `manifests/`, `$GLYPH_ATLAS_CACHE` by default. `reuse` optionally names
+    existing dataset directories (such as `work/honkoku-collection/current`) whose resolved page
+    geometry and rights satisfy uncached manifests with a matching `iiif-manifest` URL.
     """
+    run_started = time.monotonic()
+
+    def report(event: dict[str, Any]) -> None:
+        payload = {**event, "updated_at": _iso(datetime.now(tz=UTC))}
+        if progress_file is not None:
+            _write_progress_file(progress_file, payload)
+        if progress is not None:
+            progress(payload)
+
     clone = Path(clone) if clone is not None else default_clone()
     root = clone / "v3"
     if not root.is_dir():
@@ -428,15 +899,71 @@ def import_all(
         rows = rows[: max(0, limit)]
 
     urls = [(row.get("manifestUrl") or "").strip() for _, row in rows]
-    fetched, abandoned = manifests(urls, cache=cache, client=client, workers=workers)
+    reuse_map = _load_reuse(reuse) if reuse else {}
+    reused_summaries: dict[str, ManifestSummary] = {}
+    urls_needed: list[str] = []
+    cached_count = 0
+    for (project, row), url in zip(rows, urls, strict=True):
+        if not url:
+            continue
+        if manifest_path(url, cache).is_file():
+            cached_count += 1
+            urls_needed.append(url)
+            continue
+        doc_id = f"hk:{(row.get('id') or '').strip()}"
+        reused = reuse_map.get(doc_id)
+        if reused is not None and reused.manifest_url == url:
+            needed_positions = {pos for pos, _ in page_files(clone / "v3" / project / (row.get("id") or "").strip())}
+            if needed_positions.issubset(reused.pages):
+                reused_summaries[doc_id] = ManifestSummary(
+                    image_rights=reused.image_rights,
+                    pages_by_position=reused.pages,
+                )
+                continue
+        urls_needed.append(url)
+
+    unique_needed = sorted(set(urls_needed))
+    uncached_hosts = sorted(
+        {urlsplit(u).netloc.lower() for u in unique_needed if not manifest_path(u, cache).is_file()}
+    )
+    report(
+        {
+            "phase": "scan",
+            "entries": len(rows),
+            "unique_manifests": len({u for u in urls if u}),
+            "cached": len({u for u in unique_needed if manifest_path(u, cache).is_file()}),
+            "reused": len(reused_summaries),
+            "to_fetch": sum(1 for u in unique_needed if not manifest_path(u, cache).is_file()),
+            "hosts": len(uncached_hosts),
+        }
+    )
+
+    fetched, abandoned = _resolve_manifests(
+        unique_needed,
+        transform=summarize_manifest,
+        cache=cache,
+        client=client,
+        workers=workers,
+        failure_ttl=failure_ttl,
+        retry_failed=retry_failed,
+        progress=report if (progress is not None or progress_file is not None) else None,
+    )
     documents: list[Document] = []
     pages: list[Page] = []
     texts: list[PageText] = []
     counts: Counter[str] = Counter()
     seen: set[str] = set()
-    for (project, row), url in zip(rows, urls, strict=True):
+    rec_started = time.monotonic()
+    last_rec_emit = 0.0
+    total_rows = len(rows)
+    for idx, ((project, row), url) in enumerate(zip(rows, urls, strict=True), start=1):
+        doc_id = f"hk:{(row.get('id') or '').strip()}"
+        if doc_id in reused_summaries:
+            manifest_result: tuple[dict | ManifestSummary | None, str | None] = (reused_summaries[doc_id], None)
+        else:
+            manifest_result = fetched.get(url, (None, None))
         document, entry_pages, entry_texts, problems = records(
-            clone, project, row, fetched.get(url, (None, None)), revision
+            clone, project, row, manifest_result, revision
         )
         seen.add(project)
         counts["manifest_errors"] += problems["manifest_error"]
@@ -445,7 +972,32 @@ def import_all(
         documents.append(document)
         pages.extend(entry_pages)
         texts.extend(entry_texts)
+        now = time.monotonic()
+        if idx == total_rows or now - last_rec_emit >= PROGRESS_INTERVAL:
+            elapsed = now - rec_started
+            rate = idx / elapsed if elapsed > 0 else 0.0
+            eta = (total_rows - idx) / rate if rate > 0 else 0.0
+            report(
+                {
+                    "phase": "records",
+                    "done": idx,
+                    "total": total_rows,
+                    "pages": len(pages),
+                    "rate": round(rate, 1),
+                    "eta_s": round(eta, 1),
+                    "elapsed_s": round(elapsed, 1),
+                }
+            )
+            last_rec_emit = now
 
+    report(
+        {
+            "phase": "write",
+            "documents": len(documents),
+            "pages": len(pages),
+            "page_texts": len(texts),
+        }
+    )
     written = _write(out, documents, pages, texts, command or f"atlas import honkoku-data --clone {clone}")
     counts["projects"] = len(selected)
     counts["projects_with_entries"] = len(seen)
@@ -453,14 +1005,17 @@ def import_all(
     counts["entries_skipped"] = skipped
     counts["entries_unlisted"] = unlisted
     counts["hosts_abandoned"] = len(abandoned)
-    return {name: counts[name] for name in sorted(counts)}
+    counts["manifests_reused"] = len(reused_summaries)
+    result = {name: counts[name] for name in sorted(counts)}
+    report({"phase": "done", "counts": result, "elapsed_s": round(time.monotonic() - run_started, 1)})
+    return result
 
 
 def records(
     clone: Path,
     project: str,
     row: dict[str, str],
-    manifest: tuple[dict | None, str | None],
+    manifest: tuple[dict | ManifestSummary | None, str | None],
     revision: str | None,
 ) -> tuple[Document, list[Page], list[PageText], dict[str, int]]:
     """The records of one entry: its document, its pages, its page texts and what went wrong.
@@ -472,10 +1027,17 @@ def records(
     project_id = (row.get("projectId") or "").strip() or project
     url = (row.get("manifestUrl") or "").strip()
     document_data, failure = manifest
+    summary = (
+        document_data
+        if isinstance(document_data, ManifestSummary)
+        else summarize_manifest(document_data)
+        if document_data is not None
+        else None
+    )
     attribution = row.get("attribution")
     holder_rights = rights.resolve(holder=attribution)
     holder = holder_rights.holder
-    image_rights = rights.manifest_rights(document_data) if document_data is not None else None
+    image_rights = summary.image_rights if summary is not None else None
     if image_rights is None:
         image_rights = holder_rights
     elif holder and not image_rights.holder:
@@ -496,8 +1058,7 @@ def records(
         meta={key: row[key] for key in ("size", "progress") if row.get(key)},
     )
 
-    found = canvases(document_data) if document_data is not None else []
-    if document_data is None and failure is None:
+    if summary is None and failure is None:
         failure = f"no manifestUrl in info.tsv of {project}"
     carried = {"source": SOURCE, "entry": entry}
     if revision:
@@ -513,15 +1074,17 @@ def records(
         canvas_id: str | None = None
         image = ""
         width = height = 0
-        if position <= len(found):
-            canvas_id, image, width, height = canvas_page(found[position - 1])
+        matched = summary.canvas_at(position) if summary is not None else None
+        if matched is not None:
+            canvas_id, image, width, height = matched
         elif failure is not None:
             meta["manifest_error"] = failure
         else:
             meta["canvas_missing"] = True
             problems["no_canvas"] += 1
+            canvas_count = summary.canvas_count if summary is not None else 0
             warnings.warn(
-                f"{page_id}: {url} has {len(found)} canvases; the page keeps no image",
+                f"{page_id}: {url} has {canvas_count} canvases; the page keeps no image",
                 RuntimeWarning,
                 stacklevel=2,
             )
@@ -660,20 +1223,27 @@ def _whole(value: Any) -> int | None:
 def _write(
     out: Path, documents: list[Document], pages: list[Page], texts: list[PageText], command: str
 ) -> dict[str, int]:
-    """Write the three tables and return their row counts, leaving the dataset manifest consistent.
+    """Stage the three tables and manifest in a sibling directory, then install them into `out`.
 
     Each list is emptied once its table is on disk, since the merge that follows reads the tables
     back and the whole corpus does not fit in memory twice.
     """
     out = Path(out)
-    out.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{out.name}.staging-", dir=out.parent))
     written = {}
-    for name, records, model in (
-        ("documents", documents, Document),
-        ("pages", pages, Page),
-        ("page_texts", texts, PageText),
-    ):
-        written[name] = tables.write(out / f"{name}.parquet", records, model)
-        records.clear()
-    tables.Dataset(out).merge([], out, command=command)
+    try:
+        for name, records, model in (
+            ("documents", documents, Document),
+            ("pages", pages, Page),
+            ("page_texts", texts, PageText),
+        ):
+            written[name] = tables.write(staging / f"{name}.parquet", records, model)
+            records.clear()
+        tables.Dataset(staging).merge([], staging, command=command)
+        out.mkdir(parents=True, exist_ok=True)
+        for filename in ("documents.parquet", "pages.parquet", "page_texts.parquet", "MANIFEST.json"):
+            os.replace(staging / filename, out / filename)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return written

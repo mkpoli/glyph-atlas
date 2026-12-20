@@ -12,6 +12,8 @@ export const ADVANCE_KEY = 'a'
 export const ADD_FORM_KEY = '/'
 export const HELP_KEY = '?'
 
+const CODE_LETTERS = { KeyV: SAVE_KEY, KeyF: FAVOURITE_KEY, KeyA: ADVANCE_KEY }
+
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"], .character-search, .ids-composer'
 const INTERACTIVE_SELECTOR = [
   'button',
@@ -51,8 +53,9 @@ export function isTopDialog(dialog, doc = typeof document !== 'undefined' ? docu
  * belongs to another control or is unavailable.
  *
  * Actions returned:
- * - `'save'`       — Ctrl/Cmd+Enter from anywhere, `V` outside text inputs, or bare `Enter`
- *                    when focus is not on another interactive control
+ * - `'save'`       — Ctrl/Cmd/Shift+Enter from anywhere, `V` outside text inputs (including
+ *                    physical `KeyV` when an active CJK IME reports `key === 'Process'`), or
+ *                    bare `Enter` when focus is not on another interactive control
  * - `'previous'`   — `ArrowLeft` (outside editable/crop-viewport surfaces)
  * - `'next'`       — `ArrowRight` (outside editable/crop-viewport surfaces)
  * - `'favourite'`  — `F` (outside editable/crop-viewport surfaces)
@@ -69,16 +72,25 @@ export function resolveInspectorKey(event, {
   interactive = isInteractiveTarget(event?.target),
   inViewport = Boolean(event?.target?.closest?.('.crop-viewport')),
 } = {}) {
-  if (!event || event.defaultPrevented || isComposing(event)) return null
+  if (!event || event.defaultPrevented) return null
 
   const key = event.key ?? ''
-  const lower = key.toLowerCase()
   const mod = Boolean(event.metaKey || event.ctrlKey)
   const alt = Boolean(event.altKey)
   const shift = Boolean(event.shiftKey)
 
-  // Ctrl+Enter / Cmd+Enter saves from anywhere inside the inspector (except during IME composition).
-  if (key === 'Enter' && mod && !alt) {
+  // Outside editable surfaces, an active CJK IME turns physical letter keys into `key === 'Process'`
+  // (`keyCode === 229`, `isComposing === false`). Resolve `event.code` so reviewers can press V/F/A
+  // without toggling their IME to English.
+  const imeProcessLetter = !editable && !inViewport && !event.isComposing && !mod && !alt && !shift
+    && key === 'Process' ? (CODE_LETTERS[event.code] ?? '') : ''
+
+  if (!imeProcessLetter && isComposing(event)) return null
+
+  const lower = imeProcessLetter || key.toLowerCase()
+
+  // Ctrl+Enter / Cmd+Enter / Shift+Enter save from anywhere inside the inspector (except during IME composition).
+  if (key === 'Enter' && (mod || shift) && !alt) {
     return !busy && canSave ? 'save' : null
   }
 

@@ -414,6 +414,12 @@ describe('runs on the new layout', () => {
     expect(longIterPlan).toContain('CO-ROUTINE a');
     expect(longIterPlan).toContain('SEARCH runs USING PRIMARY KEY (size=? AND graphemes=?)');
     expect(longIterPlan).toMatch(/INDEX run_first \(first=\?\)/);
+    // `cropRunsQuery` must use `run_second` for pair lookups instead of scanning PRIMARY KEY (size=?).
+    const cropPlan = plan(f.runsDb, cropRunsQuery(), [101]).join('; ');
+    expect(cropPlan).toMatch(/INDEX run_first \(first=\?\)/);
+    expect(cropPlan).toMatch(/INDEX run_second \(second=\?/);
+    expect(cropPlan).not.toContain('PRIMARY KEY (size=?)');
+    expect(cropPlan).not.toMatch(/SCAN runs\b/);
   });
 
   it('associates iteration-mark (踊り字) variants bidirectionally in /atlas/runs/related', async () => {
@@ -528,5 +534,69 @@ describe('a grapheme claim files a crop’s runs', () => {
     const head = plan(f.atlas, runHeadsQuery(), ['[1]']);
     expect(head.filter(d => /^SCAN /.test(d) && !/^SCAN j /.test(d))).toEqual([]);
     expect(head.join('; ')).toMatch(/current_claim_crop \(crop=\? AND predicate=\?\)/);
+  });
+
+  it('derives runPage from IIIF page.service or hosted page.photo when crops lack packed context_image', async () => {
+    const { runPage } = await import('./runs');
+    const crops = [
+      { crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true },
+      { crop_box: { x: 100, y: 255, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true },
+    ];
+    // IIIF page.service yields full-page surroundings for `image`/`box` and a tiny direct IIIF region `cut`.
+    const service = 'https://iiif.example.org/iiif/2/p1';
+    const iiifRun = runPage(crops, { width: 2000, height: 3000, service });
+    expect(iiifRun).toEqual({
+      image: `${service}/full/,3000/0/default.jpg`,
+      box: { x: 0, y: 0, w: 2000, h: 3000 },
+      region: { x: 90, y: 190, w: 60, h: 125 },
+      cut: `${service}/90,190,60,125/60,/0/default.jpg`,
+    });
+    // Hosted page.photo (no IIIF service) yields the page photo clipped to the run's region,
+    // even when crops[0] carries a legacy context_box too small to hold the whole run.
+    const photo = `/atlas/media/${'a'.repeat(64)}.webp`;
+    const mixedCrops = [
+      { ...crops[0], context_image: '/atlas/media/small.webp', context_box: { x: 90, y: 190, w: 60, h: 70 } },
+      crops[1],
+    ];
+    const photoRun = runPage(mixedCrops, { width: 2000, height: 3000, photo });
+    expect(photoRun).toEqual({
+      image: photo,
+      box: { x: 0, y: 0, w: 2000, h: 3000 },
+      region: { x: 90, y: 190, w: 60, h: 125 },
+      cut: null,
+    });
+    // Respects proxyable: false.
+    expect(runPage([{ ...crops[0], proxyable: false }, crops[1]], { width: 2000, height: 3000, photo })).toBeNull();
+  });
+
+  it('lays a run out apart rather than load a linked holder page as its card', async () => {
+    const { runPage } = await import('./runs');
+    const linked = { context_image: 'https://blob.open-guji.com/sha256/4a/4acf.png', context_box: { x: 0, y: 0, w: 2000, h: 3000 }, context_basis: 'page_photo' };
+    const crops = [
+      { crop_box: { x: 100, y: 200, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true, ...linked },
+      { crop_box: { x: 100, y: 255, w: 40, h: 50 }, source_scale: [1, 1], context: true, proxyable: true, ...linked },
+    ];
+    expect(runPage(crops, { width: 2000, height: 3000 })).toBeNull();
+    expect(runPage(crops)).toBeNull();
+  });
+});
+
+describe('a run typed with the halves of a くの字点', () => {
+  it('reads each half as the whole mark', async () => {
+    const { runCharacters } = await import('./runs');
+    expect(runCharacters('つれ〴〵')).toEqual(['つ', 'れ', '〲']);
+    expect(runCharacters('むら〳〵')).toEqual(['む', 'ら', '〱']);
+  });
+  it('finds the crops filed under the whole mark, and no run of the two halves', async () => {
+    // The fixture's し as a 〲 cut as one crop: its runs read ん〲, as runs.py indexes a 〴〵 pair.
+    const f = fixture();
+    f.atlas.exec(`UPDATE graphemes SET text='〲' WHERE id=2`);
+    f.runsDb.exec(`UPDATE runs SET graphemes=replace(graphemes,'し','〲'); DELETE FROM run_stats;
+      INSERT INTO run_stats SELECT size,graphemes,count(*),count(*) FROM runs GROUP BY size,graphemes`);
+    const found = async (text: string) => (await (await ask(f.newEnv, '/atlas/runs?text=' + encodeURIComponent(text))).json())
+      .items.map((i: Json) => i.crops.map((c: Json) => c.source_id));
+    const whole = await found('ん〲');
+    expect(whole.length).toBe(4);
+    expect(await found('ん〴〵')).toEqual(whole);
   });
 });

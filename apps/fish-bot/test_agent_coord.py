@@ -137,3 +137,40 @@ def test_config_load_ignores_legacy_herdr_keys(tmp_path):
     cfg = c.Config.load(cfg_file)
     assert cfg.label == "fish-pr"
     assert len(cfg.repos) == 1 and cfg.repos[0].name == "mkpoli/glyph-atlas"
+
+
+def test_triage_routes_live_ops_wrong_repo_and_open_ended_issues():
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Update rare.glyphatlas.org R+148E to U+314A9"}, "fish-pr") == ("live_ops", "live-ops")
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Support linking one evidence to multiple rare.glyphatlas.org entries"}, "fish-pr") == ("wrong_repo", "wrong-repo")
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Evaluate 明内府本《说文解字五音韵谱》 for roadmap"}, "fish-pr") == ("needs_spec", "needs-spec")
+    assert c.triage_issue("mkpoli/glyph-atlas", {"title": "Avoid IME conflict for Next shortcut in glyph review"}, "fish-pr") == ("label", "fish-pr")
+    assert c.triage_issue("mkpoli/unencoded-db", {"title": "Support linking one evidence to multiple rare.glyphatlas.org entries"}, "fish-pr") == ("label", "fish-pr")
+
+
+def test_collect_project_agents_strictly_filters_to_configured_repos(tmp_path):
+    ga = tmp_path / "Philology" / "glyph-atlas"
+    udb = tmp_path / "Philology" / "unencoded-db"
+    other = tmp_path / "Fonts" / "sealie"
+    wt = tmp_path / "Philology" / "worktrees" / "glyph-atlas-roadmap"
+    for p in (ga, udb, other, wt):
+        p.mkdir(parents=True)
+    repos = (c.Repo("mkpoli/glyph-atlas", ga), c.Repo("mkpoli/unencoded-db", udb))
+
+    def fake_run(args, timeout=15):
+        if args[:3] == ["herdr", "agent", "list"]:
+            return c.json.dumps({"result": {"agents": [
+                {"cwd": str(ga), "workspace_id": "wP", "tab_id": "wP:tS", "agent_status": "working"},
+                {"cwd": str(wt), "workspace_id": "wP", "tab_id": "wP:t2", "name": "policy", "agent_status": "done"},
+                {"cwd": str(other), "workspace_id": "w47", "tab_id": "w47:t1", "name": "sealie", "agent_status": "working"},
+            ]}})
+        if args[:3] == ["herdr", "tab", "list"]:
+            return c.json.dumps({"result": {"tabs": [{"tab_id": "wP:tS", "label": "roadmap"}]}})
+        return "{}"
+
+    snap = c.collect_project_agents(repos, runner=fake_run)
+    assert snap["agents"] == [
+        {"project": "glyph-atlas", "task": "roadmap", "status": "working"},
+        {"project": "glyph-atlas", "task": "policy", "status": "done"},
+    ]
+
+

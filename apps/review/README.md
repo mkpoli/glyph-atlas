@@ -2,12 +2,17 @@
 
 A character atlas over the local Atlas review journal.
 
-- **Explore** shows shuffled character crops, with character filters and kana/kanji groups.
+- **Explore** shows shuffled character crops, or lists them character by character in Unicode or stroke-count order, or grapheme by grapheme by how many crops each holds, with character filters and kana/kanji groups.
+- **Crop counts**, under **Research**, ranks graphemes by their collection and corpus crop totals, with most-first and fewest-first sorting and links to their galleries. Forms filed under the same grapheme count together, including crops without a written character that are filed under that grapheme; crops without any grapheme do not enter the ranking.
 - **Quick review** deals crops by grapheme, 48 to a round and 24 more on request. Select mismatches, choose an illustrated error type, then save. **Select all** handles rounds with widespread errors.
 - **Flagged** collects unresolved human decisions. The character reviewer advances through the visible collection after each save, preserving its order and scroll position.
 - **Books** finds a book by a word of its title or date, and opens it: the book's pages, each with its
   box count, lead to the page photo with its boxes. The Worker serves the books whose pages it holds;
   the local review service adds the fuller record with covers, shelfmarks, credits and page thumbnails.
+
+**Character order** selects random or ascending Unicode order for subsequent review rounds and is
+remembered on this device. Unicode order includes small rounds, visits unvisited graphemes first,
+and wraps to the lowest code point after the last; the character chooser also uses Unicode order.
 
 The inspector shows the character and a small surrounding region.
 
@@ -78,6 +83,10 @@ Select any crops that do not match the target. Choose **Wrong character**, **Joi
 **Cut off**, or **Not a character**. One choice applies to all selected crops.
 Save the round to record those errors and confirm the remaining loaded crops.
 Images that fail to load are excluded. Selections without an error type cannot be submitted.
+
+**Suspects only** deals the crops a computed doubt marks: the classifier's reading of the label, the
+neighbours' written form, and a box that looks cut wrong (`atlas review cut-suspects`). A doubtful
+crop carries a badge; the mark is an aid and the review stays with the reader.
 
 **Skip** leaves a crop unjudged: too faint to read, or set aside for later. Nothing is written and
 the crop stays pending for a later round.

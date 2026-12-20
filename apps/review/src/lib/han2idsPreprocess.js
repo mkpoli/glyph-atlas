@@ -37,6 +37,96 @@ export function idsComponents(ids) {
 }
 
 /**
+ * Resolve matching encoded characters and full search items for a predicted IDS.
+ * Tries the full IDS first, then supplements with stripped components when fewer than 2
+ * single-character candidates matched.
+ */
+export async function lookupIdsCandidates(ids, limit, lookup) {
+  const items = []
+  const seen = new Set()
+  const isSingleChar = text => [...(text || '')].length === 1
+  const add = list => {
+    for (const item of list ?? []) {
+      if (!item?.char || seen.has(item.char)) continue
+      seen.add(item.char)
+      items.push(item)
+    }
+  }
+  const trimmed = (ids || '').trim()
+  if (trimmed) {
+    try {
+      const exact = await lookup(trimmed, limit)
+      add(exact?.items)
+    } catch { /* fallback below */ }
+  }
+  const singleCount = items.filter(item => isSingleChar(item.char)).length
+  const parts = idsComponents(trimmed)
+  if (singleCount < 2 && [...parts].length >= 2) {
+    try {
+      const byParts = await lookup(parts, limit)
+      add(byParts?.items)
+    } catch { /* IDS reading still returned even if lookup fails */ }
+  }
+  const candidates = items
+    .filter(item => item?.char && isSingleChar(item.char))
+    .map(item => ({ text: item.char, script: item.script || 'han', item }))
+  return { items, candidates }
+}
+
+/**
+ * Resolve matching encoded characters and full search items across multiple beam readings.
+ * Queries the primary reading first (full IDS + component fallback), then supplements with
+ * unique full-IDS and component lookups from remaining beam readings in rank order.
+ */
+export async function lookupReadingsCandidates(readings, limit, lookup) {
+  const list = Array.isArray(readings) ? readings : []
+  if (!list.length) return { items: [], candidates: [] }
+
+  const primary = await lookupIdsCandidates(list[0].ids, limit, lookup)
+  const items = [...primary.items]
+  const seenChars = new Set(items.map(item => item.char))
+  const seenQueries = new Set()
+
+  const firstTrimmed = (list[0].ids || '').trim()
+  if (firstTrimmed) seenQueries.add(firstTrimmed)
+  const firstParts = idsComponents(firstTrimmed)
+  if ([...firstParts].length >= 2) seenQueries.add(firstParts)
+
+  const secondaryQueries = []
+  for (const reading of list.slice(1)) {
+    const trimmed = (reading?.ids || '').trim()
+    if (trimmed && !seenQueries.has(trimmed)) {
+      seenQueries.add(trimmed)
+      secondaryQueries.push(trimmed)
+    }
+    const parts = idsComponents(trimmed)
+    if ([...parts].length >= 2 && !seenQueries.has(parts)) {
+      seenQueries.add(parts)
+      secondaryQueries.push(parts)
+    }
+  }
+
+  if (secondaryQueries.length) {
+    const secondaryLimit = Math.min(limit, 6)
+    const lookups = await Promise.allSettled(secondaryQueries.map(q => lookup(q, secondaryLimit)))
+    for (const res of lookups) {
+      if (res.status !== 'fulfilled') continue
+      for (const item of res.value?.items ?? []) {
+        if (!item?.char || seenChars.has(item.char)) continue
+        seenChars.add(item.char)
+        items.push(item)
+      }
+    }
+  }
+
+  const isSingleChar = text => [...(text || '')].length === 1
+  const candidates = items
+    .filter(item => item?.char && isSingleChar(item.char))
+    .map(item => ({ text: item.char, script: item.script || 'han', item }))
+  return { items, candidates }
+}
+
+/**
  * Convert an RGBA crop image (already resized to fit inside 224x224) into a 3 x 224 x 224
  * Float32Array tensor normalized to [-1, 1], with border-based polarity inversion, percentile
  * auto-contrast, and optional Otsu auto-binarization.

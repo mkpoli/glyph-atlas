@@ -19,6 +19,7 @@ export type ParsedIiifManifest = {
   rights: string | null;
   page_count: number;
   iiif_version: 2 | 3;
+  volume_manifests?: string[];
 };
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MiB cap for large multi-volume manifests.
@@ -141,6 +142,82 @@ export function resolveKnownManifestUrl(raw: string): { manifestUrl: string; sou
     }
   }
 
+  // Staatsbibliothek zu Berlin (SBB):
+  // https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN334366863X(&PHYSID=...)
+  // or https://content.staatsbibliothek-berlin.de/dc/334366863X/manifest
+  if (host === 'digital.staatsbibliothek-berlin.de') {
+    const ppn = u.searchParams.get('PPN') ?? u.searchParams.get('ppn');
+    const m = ppn?.match(/^(?:PPN)?([0-9A-Za-z]+)$/i);
+    if (m) {
+      const id = m[1].toUpperCase();
+      return {
+        manifestUrl: `https://content.staatsbibliothek-berlin.de/dc/${id}/manifest`,
+        sourceUrl: `https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN${id}`,
+      };
+    }
+  }
+  if (host === 'content.staatsbibliothek-berlin.de') {
+    const m = path.match(/^\/dc\/(?:PPN)?([0-9A-Za-z]+)\/manifest(?:\.json)?$/i);
+    if (m) {
+      const id = m[1].toUpperCase();
+      return {
+        manifestUrl: `https://content.staatsbibliothek-berlin.de/dc/${id}/manifest`,
+        sourceUrl: `https://digital.staatsbibliothek-berlin.de/werkansicht?PPN=PPN${id}`,
+      };
+    }
+  }
+
+  // Bayerische Staatsbibliothek (BSB / MDZ):
+  // https://ostasien.digitale-sammlungen.de/view/bsb00067064 or https://www.digitale-sammlungen.de/view/bsb00067064
+  if (host === 'digitale-sammlungen.de' || host.endsWith('.digitale-sammlungen.de')) {
+    const viewMatch = path.match(/^\/(?:[a-z]{2}\/)?view\/(bsb[0-9]+)/i);
+    if (viewMatch) {
+      const id = viewMatch[1].toLowerCase();
+      return {
+        manifestUrl: `https://api.digitale-sammlungen.de/iiif/presentation/v2/${id}/manifest`,
+        sourceUrl: u.href,
+      };
+    }
+    const apiMatch = path.match(/^\/iiif\/presentation\/v2\/(bsb[0-9]+)\/manifest(?:\.json)?$/i);
+    if (apiMatch) {
+      const id = apiMatch[1].toLowerCase();
+      return {
+        manifestUrl: `https://api.digitale-sammlungen.de/iiif/presentation/v2/${id}/manifest`,
+        sourceUrl: `https://www.digitale-sammlungen.de/view/${id}`,
+      };
+    }
+  }
+
+  // National Archives of Japan Digital Archive (NAJDA / 內閣文庫):
+  // - /img/<id> or /api/iiif/<id>/manifest.json → single volume IIIF manifest
+  // - /file/<id> → HTML landing page (may list multiple child /img/<vol_id> volumes; resolved in fetchIiifManifest)
+  if (host === 'www.digital.archives.go.jp' || host === 'digital.archives.go.jp') {
+    const imgMatch = path.match(/^\/img\/(\d+)$/);
+    if (imgMatch) {
+      const id = imgMatch[1];
+      return {
+        manifestUrl: `https://www.digital.archives.go.jp/api/iiif/${id}/manifest.json`,
+        sourceUrl: `https://www.digital.archives.go.jp/img/${id}`,
+      };
+    }
+    const apiMatch = path.match(/^\/api\/iiif\/(\d+)\/manifest\.json$/);
+    if (apiMatch) {
+      const id = apiMatch[1];
+      return {
+        manifestUrl: `https://www.digital.archives.go.jp/api/iiif/${id}/manifest.json`,
+        sourceUrl: `https://www.digital.archives.go.jp/img/${id}`,
+      };
+    }
+    const fileMatch = path.match(/^\/file\/(\d+)$/);
+    if (fileMatch) {
+      const id = fileMatch[1];
+      return {
+        manifestUrl: `https://www.digital.archives.go.jp/file/${id}`,
+        sourceUrl: `https://www.digital.archives.go.jp/file/${id}`,
+      };
+    }
+  }
+
   return { manifestUrl: u.href, sourceUrl: null };
 }
 
@@ -221,6 +298,23 @@ function extractUrlField(value: unknown): string | null {
   return null;
 }
 
+function knownHolderForHost(rawUrl: string): string | null {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    if (host === 'content.staatsbibliothek-berlin.de' || host === 'digital.staatsbibliothek-berlin.de') {
+      return 'Staatsbibliothek zu Berlin';
+    }
+    if (host === 'digitale-sammlungen.de' || host.endsWith('.digitale-sammlungen.de')) {
+      return 'Bayerische Staatsbibliothek';
+    }
+    if (host === 'dl.ndl.go.jp') return '国立国会図書館';
+    if (host === 'www.digital.archives.go.jp' || host === 'digital.archives.go.jp') return '国立公文書館（内閣文庫）';
+    if (host === 'gallica.bnf.fr') return 'Bibliothèque nationale de France';
+    if (host === 'rmda.kulib.kyoto-u.ac.jp') return '京都大学附属図書館';
+  } catch { /* ignore */ }
+  return null;
+}
+
 /** Validate and extract metadata from a parsed IIIF Presentation v2 or v3 JSON document. */
 export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSourceUrl: string | null = null): ParsedIiifManifest {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -264,6 +358,10 @@ export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSou
       /所蔵|所藏|蔵書|藏書|館藏|機関|機關|図書館|圖書館/,
     ]);
   }
+  if (!holder) holder = knownHolderForHost(manifestUrl) ?? (fallbackSourceUrl ? knownHolderForHost(fallbackSourceUrl) : null);
+  if (holder && /^national archives of japan$/i.test(holder.trim())) {
+    holder = '国立公文書館（内閣文庫）';
+  }
   if (holder) holder = holder.slice(0, 200);
 
   const rightsRaw = doc.rights ?? doc.license;
@@ -284,6 +382,37 @@ export function parseIiifManifest(raw: unknown, manifestUrl: string, fallbackSou
     page_count: pageCount,
     iiif_version: isV3 ? 3 : 2,
   };
+}
+
+/** Extract ordered child volume IDs (/img/<id>) from a NAJDA /file/<parentId> HTML page. */
+export function extractNajdaVolumeIds(html: string, parentId: string): string[] {
+  const seen = new Set<string>();
+  const add = (id: string) => {
+    if (id && id !== parentId && !seen.has(id)) seen.add(id);
+  };
+  // Prefer explicit volume links (`result-image-link`) listed in the child items table.
+  const anchorRe = /<a\b[^>]*>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = anchorRe.exec(html)) !== null) {
+    const tag = m[0];
+    if (!/\bresult-image-link\b/.test(tag)) continue;
+    const hrefMatch = tag.match(/href=["'](?:https?:\/\/(?:www\.)?digital\.archives\.go\.jp)?\/img\/(\d+)["']/i);
+    if (hrefMatch?.[1]) add(hrefMatch[1]);
+  }
+  if (seen.size > 0) return [...seen];
+  // Fallback: any /img/<id> link other than the parent cover ID.
+  const imgRe = /\/img\/(\d+)\b/g;
+  while ((m = imgRe.exec(html)) !== null) {
+    if (m[1]) add(m[1]);
+  }
+  return [...seen];
+}
+
+function extractHtmlTitle(html: string): string | null {
+  const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (!m?.[1]) return null;
+  const cleaned = stripHtml(m[1]).slice(0, 300);
+  return cleaned || null;
 }
 
 /** Discover an embedded IIIF manifest URL from an institution HTML page. */
@@ -325,6 +454,26 @@ async function readBoundedText(response: Response): Promise<string> {
   return new TextDecoder().decode(merged);
 }
 
+/** Extract child leaf volume PIDs from an NDL Digital Collections `/api/item/kn/branch` JSON payload. */
+export function extractNdlBranchVolumeIds(raw: unknown): string[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const hits = (raw as { searchHits?: unknown }).searchHits;
+  if (!Array.isArray(hits)) return [];
+  const seen = new Set<string>();
+  for (const hit of hits) {
+    if (!hit || typeof hit !== 'object') continue;
+    const content = (hit as { content?: unknown }).content;
+    if (!content || typeof content !== 'object') continue;
+    const rec = content as { itemId?: unknown; pid?: unknown; type?: unknown };
+    if (rec.type === 'branch') continue;
+    const rawId = typeof rec.itemId === 'string' && /^\d+$/.test(rec.itemId)
+      ? rec.itemId
+      : (typeof rec.pid === 'string' ? (rec.pid.match(/pid\/(\d+)$/)?.[1] ?? '') : '');
+    if (rawId) seen.add(rawId);
+  }
+  return [...seen];
+}
+
 /** Fetch, resolve, and validate an IIIF manifest from a direct URL or institution landing page. */
 export async function fetchIiifManifest(
   inputUrl: string,
@@ -355,20 +504,106 @@ export async function fetchIiifManifest(
     return { response, text };
   };
 
-  let { response, text } = await fetchOnce(manifestUrl);
+  let response: Response;
+  let text: string;
+  try {
+    ({ response, text } = await fetchOnce(manifestUrl));
+  } catch (error) {
+    // NDL multi-volume parent records ("全号まとめ", type=branch) return 404 on /api/iiif/<pid>/manifest.json;
+    // resolve their child volume PIDs via /api/item/kn/branch and combine into one multi-volume entry.
+    const ndlMatch = manifestUrl.match(/^https:\/\/dl\.ndl\.go\.jp\/api\/iiif\/(\d+)\/manifest\.json$/i);
+    if (ndlMatch && error instanceof IiifError && /HTTP 404\b/.test(error.message)) {
+      const parentPid = ndlMatch[1];
+      const parentSourceUrl = sourceUrl ?? `https://dl.ndl.go.jp/pid/${parentPid}`;
+      const branchUrl = `https://dl.ndl.go.jp/api/item/kn/branch?pid=info:ndljp/pid/${parentPid}&pageNum=0&size=100`;
+      const branchResp = await fetchOnce(branchUrl);
+      let branchJson: unknown;
+      try {
+        branchJson = JSON.parse(branchResp.text);
+      } catch {
+        throw error;
+      }
+      const volumeIds = extractNdlBranchVolumeIds(branchJson).slice(0, 30);
+      if (volumeIds.length === 0) throw error;
+      const volumes = await Promise.all(
+        volumeIds.map(async (volId) => {
+          const volManifestUrl = `https://dl.ndl.go.jp/api/iiif/${volId}/manifest.json`;
+          const volResp = await fetchOnce(volManifestUrl);
+          let volParsed: unknown;
+          try {
+            volParsed = JSON.parse(volResp.text);
+          } catch {
+            throw new IiifError(422, `NDL volume manifest ${volId} did not return valid JSON.`);
+          }
+          return parseIiifManifest(volParsed, volResp.response.url || volManifestUrl, parentSourceUrl);
+        }),
+      );
+      const first = volumes[0];
+      const totalPages = volumes.reduce((sum, v) => sum + v.page_count, 0);
+      const cleanTitle = volumes.length > 1
+        ? (first.title.replace(/\.\s*\[\d+\]\s*$/, '').trim() || first.title)
+        : first.title;
+      return {
+        ...first,
+        title: cleanTitle,
+        source_url: parentSourceUrl,
+        page_count: totalPages,
+        ...(volumes.length > 1 ? { volume_manifests: volumes.map(v => v.manifest_url) } : {}),
+      };
+    }
+    throw error;
+  }
   let activeManifestUrl = response.url || manifestUrl;
   let activeSourceUrl = sourceUrl;
 
   const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
   if (contentType.includes('text/html') || text.trimStart().startsWith('<!') || text.trimStart().startsWith('<html')) {
-    const discovered = discoverManifestInHtml(text, activeManifestUrl);
-    if (!discovered) {
-      throw new IiifError(422, 'No IIIF manifest link was found on that page. Paste the IIIF manifest URL directly.');
+    const najdaFileMatch = activeManifestUrl.match(/^https:\/\/(?:www\.)?digital\.archives\.go\.jp\/file\/(\d+)(?:\/|$|\?)/i);
+    if (najdaFileMatch) {
+      const parentId = najdaFileMatch[1];
+      const pageSourceUrl = activeSourceUrl ?? `https://www.digital.archives.go.jp/file/${parentId}`;
+      const volumeIds = extractNajdaVolumeIds(text, parentId).slice(0, 30);
+      if (volumeIds.length > 0) {
+        const htmlTitle = extractHtmlTitle(text);
+        const volumes = await Promise.all(
+          volumeIds.map(async (volId) => {
+            const volManifestUrl = `https://www.digital.archives.go.jp/api/iiif/${volId}/manifest.json`;
+            const volResp = await fetchOnce(volManifestUrl);
+            let volParsed: unknown;
+            try {
+              volParsed = JSON.parse(volResp.text);
+            } catch {
+              throw new IiifError(422, `NAJDA volume manifest ${volId} did not return valid JSON.`);
+            }
+            return parseIiifManifest(volParsed, volResp.response.url || volManifestUrl, pageSourceUrl);
+          }),
+        );
+        const first = volumes[0];
+        const totalPages = volumes.reduce((sum, v) => sum + v.page_count, 0);
+        return {
+          ...first,
+          title: htmlTitle || first.title,
+          source_url: pageSourceUrl,
+          page_count: totalPages,
+          ...(volumes.length > 1 ? { volume_manifests: volumes.map(v => v.manifest_url) } : {}),
+        };
+      }
+      // Single-volume NAJDA /file/<id> with no child /img/<vol_id> entries: fall back to parent manifest.
+      const parentManifestUrl = `https://www.digital.archives.go.jp/api/iiif/${parentId}/manifest.json`;
+      activeSourceUrl = pageSourceUrl;
+      const second = await fetchOnce(parentManifestUrl);
+      activeManifestUrl = second.response.url || parentManifestUrl;
+      text = second.text;
+    } else {
+      const discovered = discoverManifestInHtml(text, activeManifestUrl);
+      if (!discovered) {
+        throw new IiifError(422, 'No IIIF manifest link was found on that page. Paste the IIIF manifest URL directly.');
+      }
+      activeSourceUrl = activeSourceUrl ?? activeManifestUrl;
+      const second = await fetchOnce(discovered);
+      activeManifestUrl = second.response.url || discovered;
+      text = second.text;
     }
-    activeSourceUrl = activeSourceUrl ?? activeManifestUrl;
-    const second = await fetchOnce(discovered);
-    activeManifestUrl = second.response.url || discovered;
-    text = second.text;
   }
 
   let parsed: unknown;

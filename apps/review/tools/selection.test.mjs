@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'bun:test'
-import { dragSelection, normalizeRect, rectsIntersect } from '../src/lib/selection.js'
+import { dragSelection, normalizeRect, rectsIntersect, rememberedRows } from '../src/lib/selection.js'
+
+describe('remembering selected rows across filters', () => {
+  it('refreshes selected rows from the gallery and keeps rows it no longer shows', () => {
+    const old = new Map([['a', { id: 'a', revision: 1 }], ['b', { id: 'b', revision: 1 }]])
+    const seen = new Map([['a', { id: 'a', revision: 2 }], ['c', { id: 'c', revision: 1 }]])
+    const next = rememberedRows(new Set(['a', 'b', 'c', 'gone']), old, seen)
+    expect([...next.keys()]).toEqual(['a', 'b', 'c'])
+    expect(next.get('a').revision).toBe(2)
+    expect(next.get('b').revision).toBe(1)
+    expect(next.get('c').revision).toBe(1)
+  })
+
+  it('drops a row once its id is deselected', () => {
+    const old = new Map([['a', { id: 'a' }], ['b', { id: 'b' }]])
+    expect([...rememberedRows(new Set(['b']), old, new Map()).keys()]).toEqual(['b'])
+    expect(rememberedRows(new Set(), old, new Map()).size).toBe(0)
+  })
+})
 
 describe('drag and marquee selection', () => {
   it('normalizes marquee rectangles regardless of drag direction', () => {

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import sqlite3
 from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from test_review_atlas import dataset  # noqa: F401
 
-from glyph_atlas import structures
+from glyph_atlas import custom_parts, structures
 from glyph_atlas.review.server import create_app
 
 BESIDE, ABOVE = structures.for_character("峰"), structures.for_character("峯")
@@ -140,3 +141,84 @@ def test_a_structure_folds_into_another_and_its_forms_join_that_group(dataset): 
     fold(client, {"char": "峯"}, {"char": "峰"})
     fold(client, {"char": "峯"}, {"char": "嵐"}, reviewer="bob")
     assert [group["chars"] for group in groups(client, "峰峯嵐")] == [["峰"], ["峯"], ["嵐"]]
+
+
+def test_a_reader_written_label_takes_the_canonical_structure(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    custom = structures.custom("⿰木𡗗")
+    assert custom.scheme == structures.SCHEME
+    assert custom.policy == structures.POLICY
+    # Variation selectors are dropped when reading the label.
+    filed = file(client, "峯", label="⿰木\U000e0100𡗗", replace=True)
+    assert filed["structures"] == [{"structure": custom.id, "label": "⿰木𡗗", "by": ["ann"]}]
+    assert groups(client, "峯") == [{"id": custom.id, "label": "⿰木𡗗", "chars": ["峯"], "claimed": {"峯": ["ann"]}}]
+    # A structure can fold into one named by a label, and one named by a label can fold into another.
+    folded = fold(client, {"char": "峰"}, {"label": "⿰木𡗗"})
+    assert folded == {"structure": BESIDE.id, "replaced": None, "folds_into": {"id": custom.id, "label": "⿰木𡗗", "by": ["ann"]}}
+    another = structures.custom("⿱山丰")
+    assert fold(client, {"label": "⿱山丰"}, {"char": "峰"})["structure"] == another.id
+    # Non-IDS, approximate, subtracting, and malformed labels are refused.
+    file(client, "峯", label="峰", status=422)
+    file(client, "峯", label="〾⿻一乚", status=422)
+    file(client, "峯", label="㇯鸟丶", status=422)
+    file(client, "峯", label="⿰木", status=422)
+
+
+def test_a_label_and_its_expanded_or_regional_shapes_are_one_structure(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    target = structures.for_character("䁼")
+    for label in ("⿰目墨", "⿰目⿱黑土", "⿰目⿱黒土"):
+        filed = file(client, FORM, label=label, replace=True)
+        assert filed["structures"] == [{"structure": target.id, "label": target.label, "by": ["ann"]}]
+        derived = client.get("/layers/structures", params={"c": label, "derived": 1}).json()
+        assert derived["items"] == [{"id": target.id, "label": target.label, "chars": [label]}]
+
+
+def test_a_label_with_a_numbered_part_reads_the_canonical_structure(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    for char, label in (("即", "⿰&X-00018;卩"), ("島", "⿹&X-00047;山"), ("鵖", "⿰&X-00018;鳥")):
+        target = structures.for_character(char)
+        filed = file(client, FORM, label=label, replace=True)
+        assert filed["structures"] == [{"structure": target.id, "label": target.label, "by": ["ann"]}]
+        derived = client.get("/layers/structures", params={"c": label, "derived": 1}).json()
+        assert derived["items"] == [{"id": target.id, "label": custom_parts.normalise_tokens(target.label), "chars": [label]}]
+
+
+def test_a_derived_label_keeps_its_own_structure_instead_of_its_layout(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    beside = structures.for_ids("⿰辵禺")
+    answer = client.get("/layers/structures", params={"c": "⿰辵禺", "derived": 1}).json()
+    assert answer == {"items": [{"id": beside.id, "label": beside.label, "chars": ["⿰辵禺"]}]}
+
+
+def test_a_legacy_custom_structure_keeps_its_id_and_claims(dataset):  # noqa: F811
+    client = TestClient(create_app(dataset))
+    legacy = structures._identity("⿰木𡗗", scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+    regional = structures._identity("⿰户木", scheme=structures.CUSTOM_SCHEME, policy=structures.CUSTOM_POLICY)
+    with sqlite3.connect(dataset / "review.sqlite") as conn:
+        conn.execute("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+                     "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')", (legacy, "⿰木𡗗"))
+        conn.execute("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+                     "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')", (regional, "⿰户木"))
+    assert client.get("/layers/structures", params={"c": "⿰木𡗗", "derived": 1}).json() == {
+        "items": [{"id": legacy, "label": "⿰木𡗗", "chars": ["⿰木𡗗"]}]
+    }
+    filed = file(client, FORM, label="⿰木𡗗", replace=True)
+    assert filed["structures"] == [{"structure": legacy, "label": "⿰木𡗗", "by": ["ann"]}]
+    assert file(client, FORM, label="⿰木𡗗", remove=True)["structures"] == []
+    assert client.get("/layers/structures", params={"c": "⿰户木", "derived": 1}).json() == {
+        "items": [{"id": regional, "label": "⿰户木", "chars": ["⿰户木"]}]
+    }
+    regional_filed = file(client, FORM, label="⿰户木", replace=True)
+    assert regional_filed["structures"] == [{"structure": regional, "label": "⿰户木", "by": ["ann"]}]
+    assert file(client, FORM, label="⿰户木", remove=True)["structures"] == []
+
+
+def test_encoded_for_ids_canonicalizes_exact_spellings_and_keeps_regional_shapes():
+    assert structures.encoded_for_ids("⿰目墨") == "䁼"
+    assert structures.encoded_for_ids("⿰目⿱黑土") == "䁼"
+    assert structures.encoded_for_ids("⿰目⿱黒土") is None
+    assert structures.encoded_for_ids("⿱黑土") is None
+    assert structures.encoded_for_ids("⿱黒土") is None
+    assert structures.encoded_for_ids("⿰&X-00018;卩") == "即"
+    assert structures.encoded_for_ids("⿺辶\U000e0101禺\U000e0101") is None

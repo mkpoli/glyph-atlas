@@ -7,19 +7,20 @@
   import { tick } from 'svelte'
   import CharacterSearch from './CharacterSearch.svelte'
   import ScriptText from './ScriptText.svelte'
-  import { graphemeLabel, labelParts } from '$worker/graphemeLabel.ts'
+  import { graphemeLabel, knownGraphemeHead, labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
+  import { dedupeGraphemeSuggestions, isUnassigned, UNRESOLVED } from '../lib/identity.js'
   import { graphemeAddress } from '../lib/addresses.js'
   import { hasCharacterPage } from '../lib/issues.js'
   import { keyText } from '../lib/codePoints.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
 
-  let { item, disabled = false, working = null, saved = null, suggestions = [] } = $props()
-  let offered = $state({ char: null, own: null, writes: [] }), found = $state([])
+  let { item, naming = null, disabled = false, working = null, saved = null, suggestions = [] } = $props()
+  let offered = $state({ char: null, own: null, writes: [] }), found = $state([]), resolvedSuggestions = $state({})
   let searching = $state(false), query = $state(''), error = $state(''), pending = $state(false)
   let addButton = $state(null)
-  const written = $derived(item?.written_character ?? item?.label ?? '')
+  const written = $derived(naming ?? (isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? ''))
   const shownId = $derived(item?.id ?? null)
   $effect(() => { void shownId; searching = false; query = ''; error = ''; found = [] })
   $effect(() => {
@@ -28,11 +29,29 @@
     graphemeChoices(asked).then(choices => { if (asked === written) offered = { char: asked, ...choices } })
       .catch(e => { if (asked === written) error = e.message })
   })
+  // Resolve each suggested character to its grapheme head so non-standard variants (e.g. 緫 and 總)
+  // collapse into one grapheme chip and never duplicate an existing chip.
+  $effect(() => {
+    const missing = [...new Set((suggestions ?? []).map(cand => cand?.text).filter(text => text && !Object.hasOwn(resolvedSuggestions, text)))]
+    if (!missing.length) return
+    let stale = false
+    Promise.all(missing.map(text => graphemeOf({ char: text }).then(head => [text, head], () => null))).then(entries => {
+      if (stale) return
+      const next = { ...resolvedSuggestions }
+      let changed = false
+      for (const entry of entries) {
+        if (entry && !Object.hasOwn(next, entry[0])) { next[entry[0]] = entry[1]; changed = true }
+      }
+      if (changed) resolvedSuggestions = next
+    })
+    return () => { stale = true }
+  })
   const claim = $derived(item?.grapheme_claim ?? null)
   const disputed = $derived(claim?.status === 'disputed')
   const ready = $derived(offered.char === written)
   // Immediate fallback before `graphemeChoices` resolves so the row never renders empty.
   const fallbackOwn = $derived.by(() => {
+    if (naming) return null
     const filed = item?.grapheme
     if (filed && typeof filed === 'object' && filed.char) return { code_point: filed.code_point, char: filed.char }
     if (typeof filed === 'string' && keyText(filed)) return { code_point: filed, char: keyText(filed) }
@@ -40,36 +59,43 @@
   })
   const own = $derived(ready ? offered.own : fallbackOwn)
   // The grapheme the crop is filed under: the claimed one, or its character's while nobody has claimed
-  // one or the claims disagree.
-  const current = $derived(claim?.values?.length && !disputed ? claim.values[0].grapheme : own?.code_point ?? null)
+  // one or the claims disagree; null while the grapheme is marked unknown.
+  const unknown = $derived(Boolean(claim?.values?.some(v => v.state === UNRESOLVED)))
+  const unknownCurrent = $derived(!disputed && claim?.values?.length === 1 && claim.values[0].state === UNRESOLVED)
+  const current = $derived(unknownCurrent ? null : claim?.values?.length && !disputed ? claim.values[0].grapheme : own?.code_point ?? null)
   const me = $derived(signedInUser()?.id ?? null)
   const chips = $derived.by(() => {
     const list = ready ? [offered.own, ...offered.writes].filter(Boolean) : [fallbackOwn].filter(Boolean)
-    for (const value of [...(claim?.values ?? []).map(v => ({ char: v.char, code_point: v.grapheme })), ...found])
+    for (const value of [...(claim?.values ?? []).filter(v => v.grapheme).map(v => ({ char: v.char, code_point: v.grapheme })), ...found])
       if (!list.some(chip => chip.code_point === value.code_point)) list.push(value)
     return list
   })
-  const currentChip = $derived(chips.find(chip => chip.code_point === current) ?? chips[0] ?? null)
+  const currentChip = $derived(unknownCurrent ? null : chips.find(chip => chip.code_point === current) ?? chips[0] ?? null)
   const graphemeHref = $derived(currentChip && hasCharacterPage(currentChip.char)
     ? localize(graphemeAddress(currentChip.code_point, currentChip.char)) : null)
-  // Exclude candidates that already appear as a grapheme chip (or within its display label) or match written.
-  const suggested = $derived(suggestions.filter(cand =>
-    cand?.text && cand.text !== written
-    && !chips.some(chip => chip.char === cand.text || [...graphemeLabel(chip.char)].includes(cand.text))
-  ))
+  // Collapse suggestions by grapheme (so 総 and 總 never appear together) and exclude graphemes already in `chips`.
+  const suggested = $derived(dedupeGraphemeSuggestions(suggestions, {
+    chips,
+    written,
+    resolved: resolvedSuggestions,
+    knownHead: knownGraphemeHead,
+  }))
   const claimed = key => Boolean(claim?.values?.some(v => v.grapheme === key))
   const mine = key => Boolean(me && claim?.values?.some(v => v.grapheme === key && v.by?.includes(me)))
+  const mineUnknown = $derived(Boolean(me && claim?.values?.some(v => v.state === UNRESOLVED && v.by?.includes(me))))
 
   // A pick from search or suggestions resolves its grapheme first; nothing else saves until it has.
   async function save(key, picked = null, chosenChar = null) {
     if (disabled || pending) return
-    // Capture callbacks before `onSaved` runs, since auto-selecting a form sets `naming` and unmounts this row.
     const crop = item, setWorking = working, onSaved = saved
     pending = true; setWorking?.(true); error = ''
     let done = false
     try {
       if (picked) {
-        const head = await graphemeOf(picked)
+        // A form row is filed where the search found it: a Compendium record goes under the character it is
+        // a written form of (𭗐 under 嵌), whatever grapheme its code point has elsewhere.
+        const head = picked.form_row && picked.grapheme ? { char: picked.grapheme.char, code_point: picked.grapheme.code_point }
+          : await graphemeOf(picked)
         if (!chips.some(chip => chip.code_point === head.code_point)) found = [...found, head]
         chosenChar = picked.char ?? head.char
         if (mine(head.code_point)) {
@@ -79,7 +105,8 @@
         }
         key = head.code_point
       }
-      onSaved?.(await setGrapheme(crop, key, ready ? offered.own?.code_point : null), crop, key == null ? null : chosenChar)
+      const cropOwn = naming ? null : (ready ? offered.own?.code_point : fallbackOwn?.code_point ?? null)
+      onSaved?.(await setGrapheme(crop, key, cropOwn), crop, key == null ? null : chosenChar)
       done = true
     } catch (e) { error = e.message }
     finally { pending = false; setWorking?.(false); if (done && searching) closeSearch() }
@@ -110,13 +137,16 @@
           <ScriptText {...labelParts(chip.char)} titled={false} />
         </button>
       {/each}
+      <button type="button" class="grapheme-chip grapheme-unknown" class:current={unknownCurrent} class:claimed={unknown}
+        aria-pressed={unknownCurrent} disabled={disabled || pending} title={t('grapheme.unknown.title')} aria-label={t('grapheme.unknown.title')}
+        onclick={() => save(mineUnknown ? null : UNRESOLVED)}>？</button>
       {#if disputed}<span class="grapheme-note">{t('grapheme.disputed')}</span>{/if}
       {#if suggested.length}
         <span class="grapheme-sep" aria-hidden="true"></span>
-        {#each suggested as cand (cand.text)}
+        {#each suggested as cand (cand.code_point)}
           <button type="button" class="grapheme-chip suggested" disabled={disabled || pending}
-            title={t('suggestions.heading')} onclick={() => pick({ char: cand.text })}>
-            <ScriptText text={cand.text} script={cand.script} titled={false} />
+            title={t('suggestions.heading')} onclick={() => pick({ char: cand.headChar, code_point: cand.code_point })}>
+            <ScriptText {...labelParts(cand.headChar)} titled={false} />
           </button>
         {/each}
       {/if}
@@ -128,7 +158,8 @@
   {#if searching}
     <div class="grapheme-picker" role="dialog" aria-label={t('grapheme.find')}>
       <div class="grapheme-picker-head">
-        <CharacterSearch compact codePoints autofocus bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick} />
+        <CharacterSearch compact codePoints autofocus graphemes bind:value={query} label={t('grapheme.find')} placeholder={t('grapheme.find')} onselect={pick}
+          oncreate={text => pick({ char: text, code_point: [...text].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ') })} />
         {#if graphemeHref && currentChip}
           <a class="grapheme-link" href={graphemeHref} title={currentChip.code_point}>
             <ScriptText {...labelParts(currentChip.char)} titled={false} />
@@ -153,6 +184,7 @@
   .grapheme-chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .grapheme-chip.current{border:2px solid var(--accent);padding:3px 9px;background:var(--accent-light)}
   .grapheme-chip.claimed:not(.current){border-style:dashed;border-color:var(--accent)}
+  .grapheme-chip.grapheme-unknown:not(.current){border-style:dashed;color:var(--muted)}
   .grapheme-chip.suggested{border-style:dashed;background:var(--surface-subtle);color:var(--muted)}
   .grapheme-chip.suggested:not(:disabled):hover{color:var(--ink);background:var(--surface)}
   .grapheme-sep{width:1px;height:20px;background:var(--line);margin:0 2px;flex:none}

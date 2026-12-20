@@ -142,6 +142,11 @@ async function reader() {
 // caller that wants round items says so.
 export const catalogue = ({ purpose = 'browse', ...params } = {}, options = {}) =>
   request('/atlas?' + new URLSearchParams(Object.entries({ purpose, ...params }).filter(([, v]) => v !== '' && v != null)), undefined, options)
+/** A page of crops in one unknown layer, shaped as a catalogue listing. */
+export const unknownListing = ({ layer, ...params } = {}, options = {}) =>
+  request('/atlas/unknown?' + new URLSearchParams(Object.entries({ layer, ...params }).filter(([, v]) => v !== '' && v != null)), undefined, options)
+/** How many crops each unknown layer holds: `{ grapheme, structure, form }`. */
+export const unknownCounts = options => request('/atlas/unknown/counts', undefined, options)
 /** Every crop the site holds, by character and grapheme: `[label, grapheme, collected, corpus]`, the label '' for crops with no character. */
 export const graphemeCounts = async options => (await request('/atlas/graphemes/counts', undefined, options)).items
 export const character = (id, options) => request('/atlas/characters/' + encodeURIComponent(id), undefined, options)
@@ -162,7 +167,7 @@ export function similar(id) {
 }
 export const history = (params = {}, options = {}) =>
   request('/atlas/history?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null)), undefined, options)
-import { cropPixels } from './identity.js'
+import { cropPixels } from './cropPixels.js'
 export { cropPixels }
 export const randomSeed = () => Math.floor(Math.random() * 2147483647)
 /** How many shuffles the collection is dealt in. A listing someone was dealt before is kept at the edge

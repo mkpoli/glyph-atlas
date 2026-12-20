@@ -1,8 +1,15 @@
 import { env } from '$env/dynamic/private'
+import { version as buildVersion } from '$app/environment'
 import { PASS_HEADER } from '../../cloudflare/src/rateLimit.ts'
+import { canonicalRedirectPath } from '../../cloudflare/src/urlSlug.ts'
 import { LOCALES, LOCALE_COOKIE, isLocale, loadLocale, localize, negotiate } from '$lib/i18n.svelte.js'
 import { THEME_COOKIE, colorScheme, isTheme, themeColorMedia } from '$lib/theme.js'
-import { TYPEFACE_COOKIE, isTypeface, typefaceSheet } from '$lib/typeface.js'
+import { TYPEFACE_COOKIE, isTypeface } from '$lib/typeface.js'
+import { FONT_SOURCE_COOKIE, isFontSource, noscriptTypefaceSheet, typefaceSheetAttrs } from '$lib/fontSource.js'
+import { htmlCacheKey, isCacheableHtmlRequest, isCacheableHtmlResponse, toClientHitResponse, toEdgeCachedResponse } from '$lib/htmlCache.js'
+import { formatServerError, makeErrorRef } from '$lib/errorPage.js'
+import sealFontSheet from './seal-font.css?url'
+import tangutFontSheet from './tangut-font.css?url'
 
 /** Headers that describe one connection, not the request, and are not passed on. */
 const HOP = ['connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'transfer-encoding', 'upgrade']
@@ -50,7 +57,7 @@ async function api(event) {
 }
 
 /** The files served beside the pages, which have no language. */
-const UNLOCALIZED = /^\/(robots\.txt|\.well-known\/matrix\/(server|client)|sitemap\.xml|sitemaps\/(pages|characters)\/[^/]+\.xml)$/
+const UNLOCALIZED = /^\/(robots\.txt|\.well-known\/matrix\/(server|client)|sitemap\.xml|sitemaps\/pages\/[^/]+\.xml|sitemaps\/characters\/[^/]+\/[1-9]\d*\.xml)$/
 
 /** The language a reader wants: the one they chose, else the first their browser asks for that exists. */
 function preferred(event) {
@@ -77,23 +84,64 @@ const PAGE_HEADERS = [
 
 const moved = (status, location) => new Response(null, { status, headers: { location, vary: 'Accept-Language, Cookie' } })
 
+/** Ensure every 5xx response disables caching and carries a correlation reference header. */
+function finalizeServerError(response, event) {
+  if (response.status < 500) return response
+  const ref = event?.locals?.errorRef || event?.request?.headers?.get('cf-ray') || makeErrorRef('s')
+  const headers = new Headers(response.headers)
+  headers.set('cache-control', 'no-store')
+  if (!headers.has('x-error-ref')) headers.set('x-error-ref', ref)
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
 export async function handle({ event, resolve }) {
   const { pathname, search } = event.url
-  if (API.test(pathname)) return api(event)
-  if (UNLOCALIZED.test(pathname)) return resolve(event)
+  if (API.test(pathname)) return finalizeServerError(await api(event), event)
+  if (UNLOCALIZED.test(pathname)) return finalizeServerError(await resolve(event), event)
   const [, first, ...rest] = pathname.split('/')
   if (isLocale(first)) {
     event.locals.locale = first
     await loadLocale(first)
     const theme = isTheme(event.cookies.get(THEME_COOKIE)) ? event.cookies.get(THEME_COOKIE) : 'system'
     const typeface = isTypeface(event.cookies.get(TYPEFACE_COOKIE)) ? event.cookies.get(TYPEFACE_COOKIE) : 'sans'
+    const fontSource = isFontSource(event.cookies.get(FONT_SOURCE_COOKIE)) ? event.cookies.get(FONT_SOURCE_COOKIE) : 'web'
+    const strippedPath = '/' + rest.join('/')
+    if (!event.isDataRequest) {
+      const redirected = canonicalRedirectPath(strippedPath)
+      if (redirected) return new Response(null, { status: 301, headers: { location: localize(redirected, first) + search, 'cache-control': 'public, max-age=86400' } })
+    }
+    const bridge = globalThis.__GLYPH_ATLAS_API__
+    const htmlVersion = bridge?.publicationVersion ?? bridge?.catalogueVersion
+    const edgeCache = typeof caches !== 'undefined' && !env.ATLAS_REVIEW_API && !event.isDataRequest && !event.isSubRequest && event.platform?.env && event.platform?.ctx && htmlVersion && isCacheableHtmlRequest(event.request, strippedPath)
+      ? caches.default
+      : null
+    let cacheKey = null
+    if (edgeCache) {
+      const pubVersion = await htmlVersion(event.platform.env).catch(() => null)
+      if (pubVersion) {
+        cacheKey = htmlCacheKey(event.url, { theme, typeface, fontSource, buildVersion, pubVersion })
+        const hit = await edgeCache.match(cacheKey).catch(() => null)
+        if (hit) return toClientHitResponse(hit)
+      }
+    }
     const response = await resolve(event, { transformPageChunk: ({ html }) => html.replace('%lang%', first).replace('%theme%', theme)
-      .replace('%typeface%', typeface).replaceAll('%typeface-sheet%', typefaceSheet(typeface))
+      .replace('%typeface%', typeface).replace('%font-source%', fontSource)
+      .replace('%typeface-sheet-attrs%', typefaceSheetAttrs(typeface, fontSource))
+      .replace('%noscript-typeface-sheet%', noscriptTypefaceSheet(typeface, fontSource))
+      .replaceAll('%seal-font-sheet%', sealFontSheet).replaceAll('%tangut-font-sheet%', tangutFontSheet)
       .replace('%color-scheme%', colorScheme(theme))
       .replace('%theme-color-light%', themeColorMedia(theme, 'light')).replace('%theme-color-dark%', themeColorMedia(theme, 'dark')) })
-    // A page carries who is signed in, so no shared cache may keep one reader's copy for another.
+    // Never let browsers or proxies store 5xx error pages; normal pages carry auth state so stay private.
+    if (response.status >= 500) {
+      for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
+      return finalizeServerError(response, event)
+    }
     if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'private, no-cache')
     for (const [name, value] of PAGE_HEADERS) if (!response.headers.has(name)) response.headers.set(name, value)
+    if (edgeCache && cacheKey && isCacheableHtmlResponse(response)) {
+      event.platform.ctx.waitUntil(edgeCache.put(cacheKey, toEdgeCachedResponse(response.clone())).catch(() => {}))
+      response.headers.set('x-html-cache', 'MISS')
+    }
     return response
   }
   // Every other address is sent to a language's address: a site language written in other case to that
@@ -101,5 +149,13 @@ export async function handle({ event, resolve }) {
   // Leading slashes are collapsed so the target stays on this site (`//example.com` would leave it).
   const known = LANGUAGE_TAG.test(first) && LOCALES.find(locale => locale.tag.toLowerCase() === first.toLowerCase())
   const page = '/' + (LANGUAGE_TAG.test(first) ? rest : [first, ...rest]).join('/').replace(/^[/\\]+/, '')
-  return moved(302, localize(page, known ? known.tag : preferred(event)) + search)
+  const canonical = canonicalRedirectPath(page) ?? page
+  return moved(302, localize(canonical, known ? known.tag : preferred(event)) + search)
+}
+
+export function handleError({ error, event, status, message }) {
+  const ref = event?.request?.headers?.get('cf-ray') || makeErrorRef('s')
+  if (event?.locals) event.locals.errorRef = ref
+  console.error('[ssr]', JSON.stringify(formatServerError({ error, event, status, ref, build: buildVersion })))
+  return { message, ref, source: 'server', build: buildVersion }
 }

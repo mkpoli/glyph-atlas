@@ -5,14 +5,16 @@ import { gzipSync } from 'node:zlib';
 import { IDS_DIGITS, referenceShard } from '../atlas3Reference';
 import { d1 } from '../forms.test';
 import { bundleKey, cropId, publicId } from '../atlas3';
+import { IDS_DIGITS, referenceShard } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
 import { SHARDS, phasesOf, rangeCountQuery, rangeQuery, type GalleryQuery, type Phase, type Source } from '../atlas3Gallery';
 import { corpusFormsQuery, datingQuery } from '../atlas3Listing';
 import { cropSlotsQuery } from '../cropPanels';
-import { carriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, chronologyQueries, copyOf, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
+import { carriedFormsQuery, finerFormCropsQuery, memberCarriedFormsQuery, bookCellsQuery, bookCropsQuery, booksOfQuery, composedCountQuery, composedQuery, composedYears, chronologyQueries, copyOf, familyMembers, graphemeIdsQuery, groupKeysQuery, membersQuery, productionsQuery, visualQuery, writeFamiliesQuery,
   wordSpellingsQuery, writtenVariants } from './character';
 import { publish } from './browse.fixture.test';
 import worker from '../index';
+import { WORKING_SET_TABLE } from '../irgWorkingSet';
 
 // The Workers cache.
 const edge = new Map<string, Response>();
@@ -22,6 +24,14 @@ const edge = new Map<string, Response>();
   delete: async (request: Request) => edge.delete(request.url),
 } };
 beforeEach(() => edge.clear());
+// The IRG Working Set 2024 table, as a fixture row; nothing else leaves the process.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url === WORKING_SET_TABLE) return new Response('00004\t⿰日寺\t72\t10\tVN-F0004\tpending\t\n');
+  if (url.startsWith('https://')) return new Response('', { status: 404 });
+  return realFetch(input, init);
+}) as typeof fetch;
 
 // One small collection for every test, since reference objects, bundles and count shards are held per
 // isolate: 時 (with 时 and 旹 in its family, 峕 a variant), and ね with a hentaigana and corpus glyphs
@@ -159,7 +169,7 @@ beforeAll(() => {
       members: [{ code_point: 'U+6642', char: '時' }, { code_point: 'U+65F6', char: '时' }, { code_point: 'U+65F9', char: '旹' }, { code_point: 'U+5446', char: '呆' }] },
       visual_analysis: { groups: [] } }),
     variants: [['旹', 'variant', 'src1', '', 0, 1], ['旹', 'variant', 'src2', '', 0, 1], ['峕', 'variant', 'src1', '', 1, 1], ['时', 'simplified', 'src2', '', 0, 1]],
-    derived: [['⿰日寺', [[['日', '目']]]]], substitutions: [['日', '目', 4, [{ a: '昨', b: '眲', sources: ['src3'] }]]],
+    derived: [['⿰目寺', [[['日', '目']]]]], substitutions: [['日', '目', 4, [{ a: '昨', b: '眲', sources: ['src3'] }]]],
     writes: [['旹', 1], ['峕', 1]], writers: [['时', 1]], ids: { 時: G.時, 旹: G.旹, 峕: G.峕, 时: G.时 } }));
   objects.set('v3/reference/char/U+306D.json.gz', json({ grapheme: G.ね, data: card('ね', { grapheme: { code_point: 'U+306D', char: 'ね' } }),
     detail: card('ね', { grapheme: { code_point: 'U+306D', char: 'ね', members: [{ code_point: 'U+306D', char: 'ね' }, { code_point: 'U+1B092', char: '𛂒' }] }, visual_analysis: { status: 'ready', groups: [{ code: 1, label: 'Group 1', count: 2,
@@ -212,7 +222,7 @@ describe('a character page', () => {
     // 旹 is attested twice, 峕 once; 时 is kept apart as a simplification.
     expect(body.variants.items.map((v: any) => [v.char, v.sources, v.count, v.written])).toEqual([['旹', ['src1', 'src2'], 1, false], ['峕', ['src1'], 1, true]]);
     expect(body.variants.related.map((v: any) => [v.char, v.count])).toEqual([['时', 1]]);
-    expect(body.variants.derived).toEqual([{ char: '⿰日寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
+    expect(body.variants.derived).toEqual([{ char: '⿰目寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
       routes: [[{ was: '日', became: '目', count: 4, pairs: [{ a: '昨', b: '眲', sources: ['src3'] }] }]] }]);
     expect(body.variants.writers).toEqual([{ char: '时', code_point: 'U+65F6', shared: true }]);
     expect(body.variants.sources).toEqual({ 'derived-ids': 'derived-ids', src1: 'Source One', src2: 'src2', src3: 'src3' });
@@ -225,6 +235,20 @@ describe('a character page', () => {
     expect(body.variants.writes.map((w: any) => [w.char, w.count, w.corpus_count])).toEqual([['旹', 1, 0], ['峕', 1, 0]]);
     expect(body.words.items[0].spellings.map((s: any) => [s.spelling, s.current])).toEqual([['時', true], ['刻', false]]);
     expect(body.words.sources).toEqual({ dict: 'A dictionary' });
+  });
+
+  it('lists the forms its parts take as registered figures among the derived ones, cited', async () => {
+    const shards = new Map<string, object>();
+    for (const [char, sequence] of [['峕', '⿱山巨'], ['巨', '⿷匚口']])
+      shards.set(await referenceShard(char, IDS_DIGITS), { ...shards.get(await referenceShard(char, IDS_DIGITS)), [char]: [[sequence], null] });
+    for (const [shard, held] of shards) objects.set(`v3/reference/ids/${shard}.json.gz`, json(held));
+    const { status, body } = await get('/layers/characters/U+5CD5');
+    expect(status).toBe(200);
+    expect(body.variants.derived.map((v: any) => v.char)).toEqual(['⿱山巨\u{E0101}']);
+    expect(body.variants.derived[0]).toEqual({ char: '⿱山巨\u{E0101}', code_point: null, encoded: false, count: 0, corpus_count: 0,
+      sources: ['part-figures'], routes: [[{ was: '巨', became: '巨\u{E0101}', pairs: [] }]] });
+    expect(body.variants.sources['part-figures']).toContain('Ideographic Variation Database');
+    expect(body.variants.sources['derived-ids']).toBeUndefined();
   });
 
   it('normalises BabelStone numbered parts in derived forms and substitutions to &X-NNNNN; identifiers', async () => {
@@ -260,6 +284,10 @@ describe('a character page', () => {
     expect((await get('/layers/characters/U+9F98')).status).toBe(404);
     const { status, body } = await get('/layers/characters/' + encodeURIComponent('⿰日寺'));
     expect([status, body.char]).toEqual([200, '⿰日寺']);
+    // A description in IRG Working Set 2024 carries its candidate, labelled Extension K (planned).
+    expect(body.irg).toEqual([{ set: 'WS2024', serial: '00004', code: 'WS2024-00004', ids: '⿰日寺', description: '⿰日寺', sources: ['VN-F0004'], status: 'pending',
+      unified_to: null, planned: 'ext_k', url: 'https://hc.jsecs.org/irg/ws2024/app/index.php?id=00004' }]);
+    expect((await get('/layers/characters/' + encodeURIComponent('⿰木木'))).body.irg).toBeUndefined();
   });
 
   it('lists the described forms and figures the family\'s crops are claimed to have, counted by them', async () => {
@@ -269,7 +297,7 @@ describe('a character page', () => {
       db.query('INSERT INTO representations(id,scheme,value) VALUES(?,?,?)').run(forms[value][1], scheme, value);
       db.query("INSERT INTO forms(id,anchor,created_by,created_at) VALUES(?,?,'reader','now')").run(forms[value][0], forms[value][1]);
     };
-    named('1', 'ids', '⿰木木'); named('3', 'ids', '⿰日寺'); named('5', 'ivs', '時\u{E0101}'); named('7', 'unicode', '旹');
+    named('1', 'ids', '⿰木木'); named('3', 'ids', '⿰目寺'); named('4', 'ids', '⿰日寺'); named('5', 'ivs', '時\u{E0101}'); named('7', 'unicode', '旹');
     const claim = (page: number, slot: number, value: string, status = 'asserted', cut = 0) => {
       const target = cropId(page, slot);
       db.query("DELETE FROM current_claims WHERE subject=? AND predicate='has_form'").run(publicId(target));
@@ -283,17 +311,30 @@ describe('a character page', () => {
       return (await get('/layers/characters/' + code)).body.variants;
     };
     const row = (value: string, count: number, corpus_count = 0) => ({ char: value, code_point: null, form: forms[value][0], scheme: forms[value][2], count, corpus_count });
-    claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰日寺');
-    // A code point of its own is no such form; nor is one people dispute, or one claimed on an earlier cut.
-    claim(PAGE_A, 2, '旹'); claim(PAGE_B, 2, '⿰日寺', 'disputed'); claim(PAGE_B, 3, '⿰日寺', 'asserted', -1);
+    claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰目寺');
+    // A code point of its own is no such form; nor is an IDS spelling a member (⿰日寺 → 時), or one people dispute, or one claimed on an earlier cut.
+    claim(PAGE_A, 2, '旹'); claim(PAGE_B, 1, '⿰日寺'); claim(PAGE_B, 2, '⿰目寺', 'disputed'); claim(PAGE_B, 3, '⿰目寺', 'asserted', -1);
     const found = await listed();
-    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰日寺', 1), row('時\u{E0101}', 0, 1)]);
+    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰目寺', 1), row('時\u{E0101}', 0, 1)]);
+    // Encoded member 時 excludes crops carrying distinct finer forms (2 ⿰木木 + 1 ⿰目寺 in collection, 1 時󠄁 in corpus)
+    // while keeping ⿰日寺 (which spells 時 itself); the grapheme total keeps every crop.
+    const cardNow = (await get('/layers/characters/U+6642')).body;
+    const shiMember = cardNow.grapheme.members.find((m: any) => m.char === '時');
+    expect([shiMember.count, shiMember.corpus_count]).toEqual([2, 1]);
+    expect([cardNow.grapheme.count, cardNow.grapheme.corpus_count]).toEqual([7, 2]);
+    // Character-scope gallery for 時 excludes finer-form crops; grapheme scope includes them.
+    const charOcc = (await get('/layers/occurrences?code_point=U%2B6642')).body;
+    expect(charOcc.items.map((i: any) => i.id)).not.toContain(publicId(cropId(PAGE_A, 0)));
+    expect(charOcc.items.map((i: any) => i.id)).not.toContain(publicId(cropId(PAGE_A, 1)));
+    expect(charOcc.items.map((i: any) => i.id)).toContain(publicId(cropId(PAGE_B, 1)));
+    const graphOcc = (await get('/layers/occurrences?code_point=U%2B6642&scope=grapheme')).body;
+    expect(graphOcc.items.map((i: any) => i.id)).toContain(publicId(cropId(PAGE_A, 0)));
     // The derived form is one of the family's 字体 by the crop that has it, and derived no more.
     expect(found.derived).toEqual([]);
     // Taken back on its crop, it is derived again.
     db.query("DELETE FROM current_claims WHERE subject=? AND predicate='has_form'").run(publicId(cropId(PAGE_A, 1)));
     const back = await listed();
-    expect([back.forms.map((f: any) => f.char), back.derived.map((v: any) => v.char)]).toEqual([['⿰木木', '時\u{E0101}'], ['⿰日寺']]);
+    expect([back.forms.map((f: any) => f.char), back.derived.map((v: any) => v.char)]).toEqual([['⿰木木', '時\u{E0101}'], ['⿰目寺']]);
     // A crop given another character takes its form along, and back.
     const moved = cropId(PAGE_A, 0);
     db.query('UPDATE crops SET char=? WHERE id=?').run(G.峕, moved);
@@ -374,14 +415,26 @@ describe('a character page', () => {
 });
 
 describe('a gallery of the collection', () => {
-  it('lists a character by style group, shuffle and id, leaving withheld crops out and counting them', async () => {
+  const fine = (counts: Record<string, number> = {}) => ({
+    regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 0, ...counts,
+  });
+  it('lists a character by style, shuffle and id, leaving withheld crops out and counting them', async () => {
     const { body } = await get('/layers/occurrences?code_point=U%2B6642&limit=2');
     expect(ids(body.items)).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1)]);
-    // The counts by style are of every crop, the withheld one among them.
-    expect([body.total, body.styles, body.withheld, body.scope]).toEqual([4, { cursive: 2, unassessed: 2, formal: 1 }, 1, 'character']);
+    // The counts by fine style are of every crop, the withheld one among them.
+    expect([body.total, body.styles, body.styles_reviewed, body.withheld, body.scope]).toEqual([
+      4,
+      fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }),
+      fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }),
+      1,
+      'character',
+    ]);
     expect(await every('/layers/occurrences?code_point=U%2B6642&limit=2')).toEqual([crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const shown = await get('/layers/occurrences?code_point=U%2B6642&withheld=show&style=unassessed');
     expect([ids(shown.body.items), shown.body.total, shown.body.withheld]).toEqual([[crop(PAGE_B, 0), crop(PAGE_A, 2)], 2, null]);
+    // Multi-select fine styles: cursive + running + regular.
+    const multi = await get('/layers/occurrences?code_point=U%2B6642&style=cursive,running,regular');
+    expect([ids(multi.body.items), multi.body.total]).toEqual([[crop(PAGE_A, 0), crop(PAGE_A, 1), crop(PAGE_B, 1)], 3]);
     const flagged = await get('/layers/occurrences?code_point=U%2B6642&state=flagged');
     expect([ids(flagged.body.items), flagged.body.total]).toEqual([[crop(PAGE_B, 0)], 1]);
     expect((await get('/layers/occurrences?code_point=U%2B6642&state=nothing')).body.total).toBe(0);
@@ -401,8 +454,8 @@ describe('a gallery of the collection', () => {
     expect(await every('/layers/occurrences?code_point=U%2B6642&order=year&withheld=show&limit=2')).toEqual(
       [crop(PAGE_A, 1), crop(PAGE_A, 2), crop(PAGE_A, 0), crop(PAGE_B, 0), crop(PAGE_B, 1)]);
     const ranged = await get('/layers/occurrences?code_point=U%2B6642&years=1801-1900');
-    expect([ids(ranged.body.items), ranged.body.styles, ranged.body.withheld, ranged.body.years]).toEqual(
-      [[crop(PAGE_B, 0), crop(PAGE_B, 1)], { cursive: 0, unassessed: 1, formal: 1 }, 0, { from: 1801, to: 1900 }]);
+    expect([ids(ranged.body.items), ranged.body.styles, ranged.body.styles_reviewed, ranged.body.withheld, ranged.body.years]).toEqual(
+      [[crop(PAGE_B, 0), crop(PAGE_B, 1)], fine({ unassessed: 1, regular: 1 }), fine({ unassessed: 1, regular: 1 }), 0, { from: 1801, to: 1900 }]);
     expect((await get('/layers/occurrences?code_point=U%2B6642&years=undated')).body.items).toEqual([]);
     // On the composed axis only book a is dated (1653); book b's crops have no composed year.
     expect(await every('/layers/occurrences?code_point=U%2B6642&order=year&axis=composed&limit=2')).toEqual(
@@ -417,6 +470,33 @@ describe('a gallery of the collection', () => {
     expect((await get('/layers/occurrences?code_point=U%2B6642&offset=0')).status).toBe(200);
     expect((await get('/layers/occurrences?code_point=U%2B6642&after=x')).status).toBe(422);
     expect((await get('/layers/occurrences?code_point=U%2B6642&after=9S0.1.' + crop(PAGE_A, 0))).status).toBe(422);
+  });
+
+  it('counts only reviewed states in styles_reviewed across unranged, dated, and book galleries', async () => {
+    const cid = cropId(PAGE_B, 1); // 時, style=4 (regular), year=1813, state=1
+    db.exec(`UPDATE crops SET state=0 WHERE id=${cid};
+      INSERT INTO tally(gen,kind,char,family,book,production,state,style,quiz,decade,n) VALUES
+        (5,0,${G.時},${G.時},${BOOK.b},3,1,4,1,1810,-1),
+        (5,0,${G.時},${G.時},${BOOK.b},3,0,4,1,1810,1);
+      INSERT INTO imports(stamp,at) VALUES('style-rev',0);`);
+    try {
+      const unranged = await get('/layers/occurrences?code_point=U%2B6642');
+      expect(unranged.body.styles).toEqual(fine({ cursive: 1, running: 1, unassessed: 2, regular: 1 }));
+      expect(unranged.body.styles_reviewed).toEqual(fine({ cursive: 1, running: 1, unassessed: 2, regular: 0 }));
+      expect(unranged.body.styles_flagged).toEqual(fine({ unassessed: 1 }));
+
+      const ranged = await get('/layers/occurrences?code_point=U%2B6642&years=1801-1900');
+      expect(ranged.body.styles).toEqual(fine({ unassessed: 1, regular: 1 }));
+      expect(ranged.body.styles_reviewed).toEqual(fine({ unassessed: 1, regular: 0 }));
+      expect(ranged.body.styles_flagged).toEqual(fine({ unassessed: 1 }));
+
+      const byBook = await get('/layers/books?code_point=U%2B6642&years=1801-1900');
+      expect(byBook.body.styles.local).toEqual(fine({ unassessed: 1, regular: 1 }));
+      expect(byBook.body.styles_reviewed.local).toEqual(fine({ unassessed: 1, regular: 0 }));
+      expect(byBook.body.styles_flagged.local).toEqual(fine({ unassessed: 1 }));
+    } finally {
+      db.exec(`UPDATE crops SET state=1 WHERE id=${cid}; DELETE FROM tally WHERE gen=5 AND char=${G.時}; DELETE FROM imports WHERE stamp='style-rev';`);
+    }
   });
 });
 
@@ -452,7 +532,9 @@ describe('a crop a grapheme claim files', () => {
       expect(await books('U%2B6642')).toEqual([[3, [crop(PAGE_B, 0), crop(PAGE_B, 3), crop(PAGE_B, 1)]]]);
       expect(await books('U%2B5CD5')).toEqual([[2, [crop(PAGE_B, 2), crop(PAGE_B, 4)]]]);
       const filed = await get(other);
-      expect([ids(filed.body.items), filed.body.total, filed.body.styles]).toEqual([[crop(PAGE_B, 2), crop(PAGE_B, 4)], 2, { cursive: 1, unassessed: 1, formal: 0 }]);
+      expect([ids(filed.body.items), filed.body.total, filed.body.styles]).toEqual([[crop(PAGE_B, 2), crop(PAGE_B, 4)], 2, {
+        regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
+      }]);
       // The claims are kept by the catalogue version, which every ledger write moves.
       db.exec(`UPDATE current_claims SET status='disputed' WHERE predicate='has_grapheme'; INSERT INTO ledger_submissions VALUES('disputed','u','{}','{}','t')`);
       expect((await get(time)).body.total).toBe(6);
@@ -587,7 +669,9 @@ describe('the total of a grapheme', () => {
   it('lists by book what its books hold, and reads the counts by style once, on the first page', async () => {
     const path = '/layers/books?code_point=U%2B4E38', sum = (groups: any[]) => groups.reduce((n: number, g: any) => n + g.count.local, 0);
     const before = (await get(path)).body;
-    expect([before.listed.local, sum(before.groups), before.styles.local]).toEqual([4, 4, { cursive: 1, unassessed: 2, formal: 1 }]);
+    expect([before.listed.local, sum(before.groups), before.styles.local]).toEqual([4, 4, {
+      regular: 1, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 2,
+    }]);
     // Within the hour the books stand as they are, and what they list with them; the counts by style follow the review.
     db.exec(`INSERT INTO tally(gen,kind,char,family,book,production,state,style,quiz,decade,n) VALUES(5,0,${G.丸},${G.丸},1,-1,1,4,1,1700,1); INSERT INTO imports(stamp,at) VALUES('book',0); DELETE FROM imports WHERE stamp='book';
       INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,1,0,5,1,1,1,0)`);
@@ -596,7 +680,9 @@ describe('the total of a grapheme', () => {
     const ask = async (more = '') => (await worker.fetch(new Request('https://glyphatlas.org' + path + more), counting, ctx)).json() as Promise<any>;
     try {
       const after = await ask();
-      expect([after.listed.local, sum(after.groups), after.styles.local]).toEqual([4, 4, { cursive: 1, unassessed: 2, formal: 2 }]);
+      expect([after.listed.local, sum(after.groups), after.styles.local]).toEqual([4, 4, {
+        regular: 2, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 2,
+      }]);
       const first = tallies;
       await ask('&document=hk:d&per=1'); await ask('&limit=1&after=1.5');
       expect([first, tallies]).toEqual([first, first]);
@@ -628,11 +714,17 @@ describe('a gallery of the corpus', () => {
     expect([own.body.glyph_items, own.body.family_total, own.body.unassigned_count]).toEqual([[], 4, 3]);
     const family = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme');
     expect(ids(family.body.glyph_items)).toEqual([crop(PAGE_C, 3), crop(PAGE_C, 1), crop(PAGE_C, 2), crop(PAGE_C, 4)]);
-    expect([family.body.glyphs, family.body.styles, family.body.scope]).toEqual([4, { cursive: 1, unassessed: 3, formal: 0 }, 'grapheme']);
+    expect([family.body.glyphs, family.body.styles, family.body.scope]).toEqual([4, {
+      regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 3,
+    }, 'grapheme']);
     const unassigned = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=unassigned');
     expect(ids(unassigned.body.glyph_items)).toEqual([crop(PAGE_C, 3), crop(PAGE_C, 2), crop(PAGE_C, 4)]);
     const grouped = await get('/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1');
-    expect([ids(grouped.body.glyph_items), grouped.body.styles]).toEqual([[crop(PAGE_C, 3)], { cursive: 1, unassessed: 1, formal: 0 }]);
+    expect([ids(grouped.body.glyph_items), grouped.body.styles, grouped.body.styles_reviewed]).toEqual([[crop(PAGE_C, 3)], {
+      regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
+    }, {
+      regular: 0, ming: 0, gothic: 0, running: 0, cursive: 1, clerical: 0, seal: 0, unassessed: 1,
+    }]);
     const next = await get(`/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc&limit=1&after=${grouped.body.next}`);
     expect([ids(next.body.glyph_items), next.body.next]).toEqual([[crop(PAGE_C, 2)], null]);
   });
@@ -643,6 +735,22 @@ describe('a gallery of the corpus', () => {
     expect(group.id).toBe('U+306D:abc');
     expect(group.representatives).toEqual([{ id: crop(PAGE_C, 2), image: `/layers/visual-groups/samples/${crop(PAGE_C, 2)}/image`, source_label: 'ね' }]);
     expect(group.anchors).toEqual([{ id: crop(PAGE_C, 3), distance: 0.1 }]);
+  });
+  it('attaches pending redraw preview bounds to visual group representatives', async () => {
+    const target = cropId(PAGE_C, 2);
+    db.exec(`INSERT INTO reviews(crop,gen,at,state,x,y,w,h) VALUES(${target},1,0,0,15,25,35,45)`);
+    try {
+      const { body } = await get('/layers/characters/U+306D');
+      const [group] = body.visual_analysis.groups;
+      expect(group.representatives[0]).toMatchObject({
+        id: crop(PAGE_C, 2),
+        image: `/layers/visual-groups/samples/${crop(PAGE_C, 2)}/image`,
+        box: { x: 15, y: 25, w: 35, h: 45 },
+        box_pending: true,
+      });
+    } finally {
+      db.exec(`DELETE FROM reviews WHERE crop=${target}`);
+    }
   });
 });
 
@@ -655,7 +763,14 @@ describe('a gallery grouped by book', () => {
       ['hk:b', 'B', 2, 0, [[crop(PAGE_B, 0), 'collection'], [crop(PAGE_B, 1), 'collection']]],
       ['codh:c', 'C', 0, 1, [[crop(PAGE_C, 0), 'corpus']]]]);
     expect([body.total, body.next, body.withheld]).toEqual([3, null, 1]);
-    expect(body.styles).toEqual({ local: { cursive: 2, unassessed: 2, formal: 1 }, corpus: { cursive: 0, unassessed: 2, formal: 0 } });
+    expect(body.styles).toEqual({
+      local: { regular: 1, ming: 0, gothic: 0, running: 1, cursive: 1, clerical: 0, seal: 0, unassessed: 2 },
+      corpus: { regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 2 },
+    });
+    expect(body.styles_reviewed).toEqual({
+      local: { regular: 1, ming: 0, gothic: 0, running: 1, cursive: 1, clerical: 0, seal: 0, unassessed: 2 },
+      corpus: { regular: 0, ming: 0, gothic: 0, running: 0, cursive: 0, clerical: 0, seal: 0, unassessed: 2 },
+    });
     expect(body.groups.map((g: any) => g.next)).toEqual([`0.50.${crop(PAGE_A, 0)}`, null, null]);
     expect((await get('/layers/books?code_point=U%2B6642')).body.per).toBe(60);
     expect((await get('/layers/books?code_point=U%2B6642&per=120')).body.per).toBe(120);
@@ -726,10 +841,14 @@ describe('a gallery grouped by book', () => {
     }
   });
 
-  it('narrows to a style group and to years, the withheld shown when asked for', async () => {
-    const cursive = await get('/layers/books?code_point=U%2B6642&style=cursive');
-    expect(shape(cursive.body)).toEqual([['hk:a', 'A', 2, 0, [[crop(PAGE_A, 1), 'collection'], [crop(PAGE_A, 0), 'collection']]]]);
-    expect([cursive.body.styles.local.formal, cursive.body.withheld]).toEqual([1, 0]);
+  it('narrows to a style (single or multi-select) and to years, the withheld shown when asked for', async () => {
+    const runningCursive = await get('/layers/books?code_point=U%2B6642&style=running,cursive');
+    expect(shape(runningCursive.body)).toEqual([['hk:a', 'A', 2, 0, [[crop(PAGE_A, 1), 'collection'], [crop(PAGE_A, 0), 'collection']]]]);
+    expect([runningCursive.body.styles.local.regular, runningCursive.body.withheld]).toEqual([1, 0]);
+    const runningOnly = await get('/layers/books?code_point=U%2B6642&style=running');
+    expect(shape(runningOnly.body)).toEqual([['hk:a', 'A', 1, 0, [[crop(PAGE_A, 1), 'collection']]]]);
+    const both = await get('/layers/books?code_point=U%2B6642&style=running,regular');
+    expect(both.body.groups.map((g: any) => [g.document, g.count.local])).toEqual([['hk:a', 1], ['hk:b', 1]]);
     expect(shape((await get('/layers/books?code_point=U%2B4E38&style=formal')).body)).toEqual([['hk:d', 'D', 1, 0, [[crop(PAGE_D, 1), 'collection']]]]);
     const ranged = (await get('/layers/books?code_point=U%2B4E38&years=1890-1900')).body;
     expect([ranged.groups.map((g: any) => g.document), ranged.withheld]).toEqual([['hk:d', 'hk:e'], 0]);
@@ -892,7 +1011,9 @@ describe('every query of the character routes', () => {
       [visualQuery(), [1], 'crop_visual'], [composedQuery(), [], 'book_date_axis'], [graphemeIdsQuery(), ['["時"]'], 'sqlite_autoindex_graphemes'], [writeFamiliesQuery(), ['[302]'], 'grapheme_head'],
       [corpusFormsQuery(), ['[1]'], 'INTEGER PRIMARY KEY'], [datingQuery(), ['["a"]'], 'PRIMARY KEY'], [cropSlotsQuery(), ['[1]', 'has_form'], 'current_claim_crop'],
       [wordSpellingsQuery(), ['時'], 'word_spelling_spelling'], [productionsQuery(), ['printed', 8, 'printed/'], 'SCAN productions'],
-      [carriedFormsQuery(), ['[300,301,302]', '[]', '[1]'], 'carried_form_grapheme']] as [string, unknown[], string][]) {
+      [carriedFormsQuery(), ['[300,301,302]', '[]', '[1]'], 'carried_form_grapheme'],
+      [memberCarriedFormsQuery(), ['[300,301,302]'], 'carried_form_grapheme'],
+      [finerFormCropsQuery(), [300], 'carried_form_grapheme']] as [string, unknown[], string][]) {
       const found = plan(sql, values);
       expect(found).toContain(index);
       // The productions are a few dozen rows; every other table is read by key or index.
@@ -1035,5 +1156,175 @@ describe('the forms of a whole grapheme', () => {
   it('are a kana’s members, and none for a character with no card', async () => {
     expect((await forms('𛂒')).members.map((m: any) => [m.char, m.shapes])).toEqual([['ね', []], ['𛂒', []]]);
     expect((await worker.fetch(new Request('https://glyphatlas.org/layers/graphemes/U%2B4E00/forms'), env, ctx)).status).toBe(404);
+  });
+
+  it('caches familyMembers per claimsKey scope in isolate memory up to CATALOGUE_LAG, handles reversed completion, and bypasses at lag 0', async () => {
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedAtlas = {
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === membersQuery()) reads++;
+        return basePrepare(sql);
+      },
+    } as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...env, ATLAS: countedAtlas, CATALOGUE_LAG: '0' } as Env;
+    const t0 = 1_700_000_000_000;
+
+    const first = await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:0:0:0', now: t0 });
+    expect(first.map(r => r.text)).toContain('時');
+    expect(reads).toBe(1);
+
+    // Repeat call within CATALOGUE_LAG hits isolate memory.
+    const second = await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:0:0:0', now: t0 + 10_000 });
+    expect(second).toEqual(first);
+    expect(reads).toBe(1);
+
+    // Expiry after CATALOGUE_LAG re-reads D1.
+    await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:0:0:0', now: t0 + 61_000 });
+    expect(reads).toBe(2);
+
+    // Scope change (including claims_rev bump) invalidates immediately.
+    await familyMembers(cachedEnv, G.時, { scope: 'c:0:0:1:0:0', now: t0 + 62_000 });
+    expect(reads).toBe(3);
+
+    // CATALOGUE_LAG=0 bypasses the cache.
+    await familyMembers(freshEnv, G.時, { scope: 'c:0:0:1:0:0', now: t0 + 62_000 });
+    expect(reads).toBe(4);
+
+    // Reversed completion across TTL rollover does not overwrite newer rows with stale ones.
+    let releaseStale!: (value: { results: { id: number; text: string }[] }) => void;
+    const staleWait = new Promise<{ results: { id: number; text: string }[] }>(resolve => { releaseStale = resolve; });
+    let overlapCalls = 0;
+    const overlapEnv = {
+      ...env,
+      CATALOGUE_LAG: '60',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: () => ({
+          bind: () => ({
+            all: () => ++overlapCalls === 1 ? staleWait : Promise.resolve({ results: [{ id: 1, text: '時' }, { id: 2, text: '时' }] }),
+          }),
+        }),
+      } as unknown as D1Database,
+    } as Env;
+    const slow = familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 });
+    const newer = await familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 + 61_000 });
+    expect(newer).toHaveLength(2);
+    releaseStale({ results: [{ id: 1, text: '時' }] });
+    await slow;
+    expect(await familyMembers(overlapEnv, G.時, { scope: 'c:1:1:0:0:0', now: t0 + 62_000 })).toHaveLength(2);
+    expect(overlapCalls).toBe(2);
+  });
+
+  it('keeps character edge caches across submission/undo bumps and wordsOf across events', async () => {
+    let carriedReads = 0, wordReads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const countedEnv = {
+      ...env,
+      CATALOGUE_LAG: '0',
+      ATLAS: {
+        ...env.ATLAS,
+        prepare: (sql: string) => {
+          if (sql === carriedFormsQuery()) carriedReads++;
+          if (sql === wordSpellingsQuery()) wordReads++;
+          return basePrepare(sql);
+        },
+      } as unknown as D1Database,
+    } as Env;
+    const hit = async (path: string) => {
+      const r = await worker.fetch(new Request(`https://glyphatlas.org${path}`), countedEnv, ctx);
+      expect(r.status).toBe(200);
+      return r.json();
+    };
+    try {
+      setSystemTime(Date.now() + 10_000_000);
+      await hit('/layers/characters/U%2B6642');
+      await hit('/layers/graphemes/U%2B6642/forms');
+      await hit('/layers/decades?code_point=U%2B6642&scope=grapheme&axis=witness');
+      const initialCarried = carriedReads, initialWords = wordReads, initialEdge = edge.size;
+      expect(initialCarried).toBeGreaterThan(0);
+      expect(initialWords).toBe(1);
+
+      // Pure submission + undo bumps (no event/ledger/decision) keep all character edge caches warm.
+      db.exec(`INSERT INTO submissions(key,actor,at,request,response) VALUES('sub-cache-test',1,1,'{}','{}');
+        INSERT INTO site(key,value) VALUES('undos','99') ON CONFLICT(key) DO UPDATE SET value='99'`);
+      await hit('/layers/characters/U%2B6642');
+      await hit('/layers/graphemes/U%2B6642/forms');
+      await hit('/layers/decades?code_point=U%2B6642&scope=grapheme&axis=witness');
+      expect(carriedReads).toBe(initialCarried);
+      expect(wordReads).toBe(initialWords);
+      expect(edge.size).toBe(initialEdge);
+
+      // A review event busts variants, family, grapheme-forms/carried, and witness decades, while wordsOf stays cached.
+      db.exec(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(1,999,0,5,1,(SELECT id FROM submissions WHERE key='sub-cache-test'),1,0)`);
+      const beforeEventEdge = edge.size;
+      await hit('/layers/characters/U%2B6642');
+      await hit('/layers/graphemes/U%2B6642/forms');
+      await hit('/layers/decades?code_point=U%2B6642&scope=grapheme&axis=witness');
+      expect(carriedReads).toBe(initialCarried + 2);
+      expect(wordReads).toBe(initialWords);
+      expect(edge.size).toBe(beforeEventEdge + 4);
+
+      // An import bumps publicationKey and refreshes wordsOf.
+      db.exec(`INSERT INTO imports(stamp,at) VALUES('words-cache-test',1)`);
+      await hit('/layers/characters/U%2B6642');
+      expect(wordReads).toBe(initialWords + 1);
+    } finally {
+      setSystemTime();
+      db.exec(`DELETE FROM events WHERE revision=999; DELETE FROM submissions WHERE key='sub-cache-test';
+        DELETE FROM site WHERE key='undos'; DELETE FROM imports WHERE stamp='words-cache-test'`);
+      edge.clear();
+    }
+  });
+
+  it('edge-caches and isolate-caches composedYears per publication and falls back on malformed edge payloads', async () => {
+    let reads = 0;
+    const basePrepare = env.ATLAS.prepare.bind(env.ATLAS);
+    const wrapAtlas = () => ({
+      ...env.ATLAS,
+      prepare: (sql: string) => {
+        if (sql === composedQuery()) reads++;
+        return basePrepare(sql);
+      },
+    }) as unknown as D1Database;
+    const cachedEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const coldIsolateEnv = { ...env, ATLAS: wrapAtlas(), CATALOGUE_LAG: '60' } as Env;
+    const freshEnv = { ...cachedEnv, CATALOGUE_LAG: '0' } as Env;
+
+    try {
+      const first = await composedYears(cachedEnv, '6:0');
+      expect(first.get(1)).toBe(1653);
+      expect(reads).toBe(1);
+
+      // Warm isolate hit makes 0 D1 reads even when the edge cache is cleared.
+      const savedEdge = new Map(edge);
+      edge.clear();
+      expect((await composedYears(cachedEnv, '6:0')).get(1)).toBe(1653);
+      expect(reads).toBe(1);
+      for (const [k, v] of savedEdge) edge.set(k, v);
+
+      // Cold isolate hits the edge cache with 0 D1 reads.
+      expect((await composedYears(coldIsolateEnv, '6:0')).get(1)).toBe(1653);
+      expect(reads).toBe(1);
+
+      // Malformed edge payloads (null or non-finite numbers) fall back to D1 without throwing.
+      edge.set('https://glyphatlas.org/_composed_years/6%3Abad', new Response('[[1,1e400]]'));
+      expect((await composedYears(coldIsolateEnv, '6:bad')).get(1)).toBe(1653);
+      expect(reads).toBe(2);
+
+      // New publication invalidates both caches and reads updated years.
+      db.exec(`UPDATE book_dates SET start=1660, end=1660 WHERE book=1 AND axis='composed'`);
+      expect((await composedYears(cachedEnv, '6:1')).get(1)).toBe(1660);
+      expect(reads).toBe(3);
+
+      // CATALOGUE_LAG=0 bypasses the warmed isolate cache on the same D1 binding.
+      expect((await composedYears(freshEnv, '6:1')).get(1)).toBe(1660);
+      expect(reads).toBe(4);
+    } finally {
+      db.exec(`UPDATE book_dates SET start=1653, end=1653 WHERE book=1 AND axis='composed'`);
+      edge.clear();
+    }
   });
 });

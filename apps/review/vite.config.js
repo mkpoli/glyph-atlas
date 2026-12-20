@@ -1,5 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sveltekit } from '@sveltejs/kit/vite'
 import { defineConfig } from 'vite'
@@ -38,7 +40,7 @@ const COMPOSER_MODULE = '\0composer-outlines'
 const COMPOSER_PREFIX = '/composer-data/'
 
 function composerOutlines() {
-  let emitted = false
+  let linked = false
   return {
     name: 'composer-outlines',
     resolveId: id => id === 'composer-outlines' ? COMPOSER_MODULE : null,
@@ -54,13 +56,17 @@ function composerOutlines() {
     },
     load(id) {
       if (id !== COMPOSER_MODULE) return null
-      if (!emitted && this.environment?.name === 'client' && this.meta && !this.meta.watchMode) {
-        emitted = true
-        for (const path of COMPOSER_OUTLINES) {
-          this.emitFile({ type: 'asset', fileName: `composer-data/${path}`, source: readFileSync(outlineFile(path)) })
-        }
-      }
       return `export default ${JSON.stringify(Object.fromEntries(COMPOSER_OUTLINES.map(path => [path, `${COMPOSER_PREFIX}${path}`])))}`
+    },
+    writeBundle(options) {
+      if (linked || this.environment?.name !== 'client' || !options.dir) return
+      linked = true
+      for (const path of COMPOSER_OUTLINES) {
+        const dest = join(options.dir, 'composer-data', path)
+        mkdirSync(dirname(dest), { recursive: true })
+        rmSync(dest, { force: true })
+        try { linkSync(outlineFile(path), dest) } catch { cpSync(outlineFile(path), dest) }
+      }
     },
   }
 }
@@ -153,8 +159,116 @@ function han2idsDevAssets() {
   }
 }
 
+// Each non-English locale catalogue (`src/locales/<tag>.json`), split into small content-hashed
+// JSON shards (~20–27 KB raw, ~7–9 KB compressed) so slow or lossy connections fetch and retry
+// small static files instead of one monolithic ~100 KB JS chunk.
+const LOCALES_DIR = fileURLToPath(new URL('./src/locales/', import.meta.url))
+const LOCALE_SHARDS = 4, LOCALE_PREFIX = '/locale-shards/', LOCALE_MODULE = '\0locale-shards'
+function buildLocaleShards() {
+  const byTag = {}, files = new Map()
+  for (const name of readdirSync(LOCALES_DIR).filter(f => f.endsWith('.json') && f !== 'en.json').sort()) {
+    const tag = name.slice(0, -5)
+    const { '@locale': _meta, ...messages } = JSON.parse(readFileSync(join(LOCALES_DIR, name), 'utf8'))
+    const buckets = Array.from({ length: LOCALE_SHARDS }, () => ({ data: {}, bytes: 0 }))
+    for (const [key, value] of Object.entries(messages)) {
+      let lightest = buckets[0]
+      for (const b of buckets) if (b.bytes < lightest.bytes) lightest = b
+      lightest.data[key] = value
+      lightest.bytes += Buffer.byteLength(key) + Buffer.byteLength(String(value)) + 6
+    }
+    byTag[tag] = buckets.map((bucket, n) => {
+      const source = JSON.stringify(bucket.data)
+      const hash = createHash('sha256').update(source).digest('hex').slice(0, 8)
+      const fileName = `locale-shards/${tag}.${n}.${hash}.json`
+      files.set(`/${fileName}`, source)
+      return { fileName, url: `/${fileName}`, source }
+    })
+  }
+  return { byTag, files }
+}
+function localeShards() {
+  let cache = null, emitted = false
+  const built = () => cache ??= buildLocaleShards()
+  return {
+    name: 'locale-shards',
+    resolveId: id => id === 'locale-shards' ? LOCALE_MODULE : null,
+    handleHotUpdate({ file, server }) {
+      if (!file.startsWith(LOCALES_DIR) || !file.endsWith('.json')) return
+      cache = null
+      const mod = server.moduleGraph.getModuleById(LOCALE_MODULE)
+      if (mod) server.moduleGraph.invalidateModule(mod)
+    },
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = (request.url ?? '').split('?')[0]
+        if (!path.startsWith(LOCALE_PREFIX)) return next()
+        const source = built().files.get(path)
+        if (!source) return next()
+        response.setHeader('content-type', 'application/json; charset=utf-8')
+        response.end(source)
+      })
+    },
+    load(id) {
+      if (id !== LOCALE_MODULE) return null
+      if (this.environment?.name !== 'client') return 'export const SHARDS = {}'
+      const { byTag } = built()
+      if (!emitted && this.meta && !this.meta.watchMode) {
+        emitted = true
+        for (const list of Object.values(byTag))
+          for (const shard of list) this.emitFile({ type: 'asset', fileName: shard.fileName, source: shard.source })
+      }
+      const urls = Object.fromEntries(Object.entries(byTag).map(([tag, list]) => [tag, list.map(s => s.url)]))
+      return `export const SHARDS = ${JSON.stringify(urls)}`
+    },
+  }
+}
+
+// The site's typefaces (Atlas Sans and Serif with their figure faces, Sealie) are kept in R2 and served
+// by the Worker under /atlas/fonts/<version>/. A local server has no R2, so it takes them from the
+// deployed site and keeps them on disk, shared by every checkout: a version's files never change.
+// ATLAS_FONTS_ORIGIN names another site, or `none` to pass these paths on as any other API path.
+const FONTS_PATH = /^\/atlas\/fonts\/[0-9a-f]+(?:\/[\w-]+)+\.(woff2|css|json|txt)$/
+const FONT_TYPES = { woff2: 'font/woff2', css: 'text/css; charset=utf-8', json: 'application/json', txt: 'text/plain; charset=utf-8' }
+
+function siteFonts() {
+  const origin = (process.env.ATLAS_FONTS_ORIGIN ?? 'https://glyphatlas.org').replace(/\/$/, '')
+  const kept = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'glyph-atlas', 'atlas-fonts')
+  const loading = new Map()
+  const load = async path => {
+    const file = join(kept, path.slice('/atlas/fonts/'.length))
+    if (existsSync(file)) return readFileSync(file)
+    // Only a 404 means the version lacks the file; any other failure is passed on as one, to be asked again.
+    const answer = await fetch(origin + path, { signal: AbortSignal.timeout(20000) })
+    if (answer.status === 404) return null
+    if (!answer.ok) throw new Error(`${origin}${path} answered ${answer.status}`)
+    const bytes = Buffer.from(await answer.arrayBuffer())
+    const part = `${file}.${process.pid}.part`
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(part, bytes)
+      renameSync(part, file)
+    } catch {
+      rmSync(part, { force: true })
+    }
+    return bytes
+  }
+  const serve = (request, response, next) => {
+    const path = (request.url ?? '').split('?')[0]
+    const type = path.match(FONTS_PATH)?.[1]
+    if (origin === 'none' || !type) return next()
+    if (!loading.has(path)) loading.set(path, load(path).finally(() => loading.delete(path)))
+    loading.get(path).then(bytes => {
+      if (!bytes) { response.statusCode = 404; response.end(); return }
+      response.setHeader('content-type', FONT_TYPES[type])
+      response.setHeader('cache-control', 'public, max-age=31536000, immutable')
+      response.end(bytes)
+    }, () => { response.statusCode = 502; response.end() })
+  }
+  return { name: 'site-fonts', configureServer: server => { server.middlewares.use(serve) }, configurePreviewServer: server => { server.middlewares.use(serve) } }
+}
+
 export default defineConfig({
-  plugins: [externalWasm, composerOutlines(), kanjiReadings(), han2idsDevAssets(), sveltekit()],
+  plugins: [externalWasm, siteFonts(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: { target: 'es2022', sourcemap: false },
   worker: { format: 'es', plugins: () => [externalWasm] },

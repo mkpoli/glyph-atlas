@@ -49,11 +49,25 @@ describe('inspector keyboard shortcuts', () => {
     expect(resolveInspectorKey(keyEvent('v'), { canSave: true, interactive: true })).toBe('save')
   })
 
-  test('Ctrl+Enter and Cmd+Enter save from anywhere, even inside editable fields', () => {
+  test('Ctrl+Enter, Cmd+Enter, and Shift+Enter save from anywhere, even inside editable fields', () => {
     expect(resolveInspectorKey(keyEvent('Enter', { ctrlKey: true }), { canSave: true, editable: true })).toBe('save')
     expect(resolveInspectorKey(keyEvent('Enter', { metaKey: true }), { canSave: true, editable: true })).toBe('save')
+    expect(resolveInspectorKey(keyEvent('Enter', { shiftKey: true }), { canSave: true, editable: true })).toBe('save')
+    expect(resolveInspectorKey(keyEvent('Enter', { shiftKey: true }), { canSave: true, interactive: true })).toBe('save')
     expect(resolveInspectorKey(keyEvent('Enter', { ctrlKey: true }), { canSave: false, editable: true })).toBe(null)
     expect(resolveInspectorKey(keyEvent('Enter', { ctrlKey: true }), { canSave: true, busy: true })).toBe(null)
+    expect(resolveInspectorKey(keyEvent('Enter', { shiftKey: true, keyCode: 229 }), { canSave: true, editable: true })).toBe(null)
+  })
+
+  test('physical KeyV/KeyF/KeyA work outside editable fields when CJK IME reports Process (keyCode 229)', () => {
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyV', keyCode: 229 }), { canSave: true })).toBe('save')
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyV', keyCode: 229 }), { canSave: true, interactive: true })).toBe('save')
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyF', keyCode: 229 }), { hasFavourite: true })).toBe('favourite')
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyA', keyCode: 229 }), {})).toBe('advance')
+    // Blocked inside editable fields, viewport, or during active composition
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyV', keyCode: 229 }), { canSave: true, editable: true })).toBe(null)
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyV', keyCode: 229 }), { canSave: true, inViewport: true })).toBe(null)
+    expect(resolveInspectorKey(keyEvent('Process', { code: 'KeyV', keyCode: 229, isComposing: true }), { canSave: true })).toBe(null)
   })
 
   test('bare Enter saves only when focus is not on an interactive control or editable surface', () => {

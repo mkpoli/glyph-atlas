@@ -53,8 +53,9 @@ left as it was, since retirement says nothing about whether its labels were wron
 ### sources
 
 One row per upstream, from `data/sources/*.yaml`: `id`, `name`, `publisher`, `kind`, `url`, `licence`,
-`attribution`, `version`, `doi`, `released`, and `hosted_pages`: the ids of its documents whose page
-images the site serves from its own copy (docs/licensing.md, Hosted page photographs).
+`attribution`, `version`, `doi`, `released`, `host_pages` (default `true`; set `false` to opt the
+whole source out of hosted page photographs), and `unhosted_pages`: document ids opted out of hosted
+page photographs (docs/licensing.md, Hosted page photographs).
 
 ### documents
 
@@ -256,7 +257,15 @@ several where the kanji table has several, each with the version in its table's 
 IDS.TXT, and `data/vocab/han-component-forms.tsv` the component forms that stand for another character
 (⺡ for 氵, 氵 for 水); `scripts/build_han_components.py` writes both, and search reads them to find a
 character by its components. `data/vocab/han-component-ucv.tsv`, from the same script, lists the
-component variations the IRG gives as unifiable or not (戶 户 戸), which the structure layer reads. `data/vocab/graphemes.yaml` states the curated kana assignments, 字母
+component variations the IRG gives as unifiable or not (戶 户 戸), which the structure layer reads, and
+`data/vocab/han-component-ucv-unified.tsv` the characters each entry lists as unified (東 柬 in 欄),
+which `glyph_atlas.ucv_forms` reads alongside `data/vocab/han-component-ucv-forms.json` (unencoded
+GlyphWiki and IDS shapes from ids-input, record `data/sources/ids-input-ucv-forms.yaml`) to offer a
+character written with another unified shape (儻 with 黒, 鬼 with `&GW-twedu-a04683-023;`). The review
+app draws `&GW-…;` UCV references from the UCV outlines in `hostOutlines.json.gz`.
+`data/vocab/han-component-ucv-grid.tsv` lays out the shapes of UCV 187 (曾 曽) and 188 (會 㑹) as a grid, rows by what
+stands over the box and columns by the box, and `data/vocab/han-component-ucv-figures.tsv` places each IVD figure of a
+character holding them in its cell, both read by `glyph_atlas.ucv_grid` and edited by hand. `data/vocab/graphemes.yaml` states the curated kana assignments, 字母
 overrides and cited orthographic families. A new value must state its source.
 `data/vocab/words.tsv` and `data/vocab/word-spellings.tsv` record the characters cited as writing a
 word (計, 許 and 斗 for the particle ばかり), one row per source statement; the spellings of a word are
@@ -320,3 +329,27 @@ date `disputed`, and every claim stays listed.
 keeps records whose image and text rights compose into that licence), the review states, and whether
 crops are materialised. Every release directory holds `ATTRIBUTION.md`, generated from the rights
 fields of the records it contains.
+
+### Field provenance and verification status
+
+The live collection (`glyph-atlas-v3`, migration `0054_field_provenance.sql`) tracks automated
+provenance and human verification independently for four fields per crop: `bbox` (0), `grapheme`
+(1), `form` (2), and `style` (3).
+
+- `model_versions(id, stage, version, artifact_sha256, created_at)` and
+  `pipeline_runs(id, model_version, recipe_hash, code_commit, source, started_at, finished_at)`
+  store each automated stage's version and recipe once.
+- `crops` carries four nullable integer run pointers (`bbox_run`, `grapheme_run`, `form_run`,
+  `style_run`). A `NULL` pointer resolves to `legacy` at read time.
+- `crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at)` is a sparse
+  `WITHOUT ROWID` table where row presence means `human_verified` and absence means
+  `machine_predicted`.
+- `field_lock_audit` records lock carries, redraw invalidations, explicit releases, and
+  `--force-override-human` overrides.
+
+Full Atlas Index and open-data Parquet/TSV exports (`schema_version: 2`) append eight optional
+trailing columns: `bbox_status`, `grapheme_status`, `form_status`, `style_status`
+(`machine_predicted` or `human_verified`), and `bbox_version`, `grapheme_version`, `form_version`,
+`style_version` (resolved model version or `legacy`). Older `schema_version: 1` releases omit these
+columns and read as `machine_predicted` / `legacy`. See
+[decision record 0016](decisions/0016-field-provenance-locks.md).

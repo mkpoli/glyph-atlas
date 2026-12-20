@@ -13,7 +13,26 @@ import { Problem } from '../busy';
 import { bookDatingQuery } from '../dating';
 import { FAVOURITES_HELD, FavouriteError, favouriteCountQuery, favouriteCrops, favouriteIds, favouriteIdsQuery, favouritePageQuery,
   setFavourite } from './favourites';
-import { decodeCursor, encodeCursor, history, historyQuery } from './history';
+import {
+  claimsHistoryQuery,
+  collationsHistoryQuery,
+  contributorStandingQuery,
+  decodeCursor,
+  documentsHistoryQuery,
+  encodeCursor,
+  formDecisionsHistoryQuery,
+  history,
+  historyBookTitlesQuery,
+  historyCropLabelsQuery,
+  historyFormLabelsQuery,
+  historyQuery,
+  historyRoute,
+  historyStructureLabelsQuery,
+  historyWordLabelsQuery,
+  manualHistoryQuery,
+  rulingsHistoryQuery,
+  writtenFormsHistoryQuery,
+} from './history';
 import { finishForgetting } from '../accounts';
 import { updatePreferences } from '../preferences';
 import {
@@ -115,6 +134,7 @@ const dating = { kind: 'copied', start: 1700, end: 1710, precision: 'decade', qu
 
 function newDatabases() {
   const atlas = withUndo(migrated('migrations-atlas')), accounts = migrated('migrations-accounts');
+  atlas.exec('DELETE FROM roadmap_submissions');
   const user = accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,image,createdAt,updatedAt,isAnonymous,role) VALUES(?,?,?,1,?,?,?,?,?)`);
   for (const u of users) user.run(u.id, u.name, u.email, u.image, u.created, u.created, u.anonymous, u.role);
   const actorId = new Map(actors.map((a, i) => [a.key, i + 1]));
@@ -210,11 +230,65 @@ describe('the history', () => {
       const { sql, values } = historyQuery(actors as number[] | null, label, cursor);
       const details = plan(atlas, sql, [...values, 41]);
       expect(scans(details, ['events', 'submissions', 'seen', 'graphemes', 'pages', 'crops'])).toEqual([]);
-      if (actors) expect(details.some(d => /SEARCH events USING INDEX event_actor_history/.test(d) || /SEARCH events USING INDEX event_shown/.test(d))).toBe(true);
+      if (!actors && !label) {
+        expect(details.some(d => /USING INDEX event_listed_history/.test(d))).toBe(true);
+        expect(details.some(d => /USING INDEX submission_passed_history/.test(d))).toBe(true);
+      }
+      if (actors && !label) {
+        expect(details.some(d => /SEARCH events USING INDEX event_listed_actor_history/.test(d))).toBe(true);
+        expect(details.some(d => /SEARCH submissions USING INDEX submission_passed_actor/.test(d))).toBe(true);
+      }
       if (label && !actors) expect(details.some(d => /event_shown/.test(d))).toBe(true);
       if (label && !actors) expect(details.some(d => /submission_label/.test(d))).toBe(true);
+      // Inner bounded arms must read in index order without temp B-tree sorting; only the bounded
+      // outer merge over <= limit+1 rows per arm may sort on (at, src, id).
+      const innerLines = details.filter((d, i) => !(i > 0 && /^SCAN \(subquery-\d+\)/.test(details[i - 1])));
+      expect(innerLines.some(d => d.includes('TEMP B-TREE'))).toBe(false);
     }
+    // Prove the index guard fails when the partial indexes are absent.
+    const { atlas: unindexed } = setup();
+    unindexed.exec('DROP INDEX event_listed_history; DROP INDEX submission_passed_history;');
+    const degraded = plan(unindexed, historyQuery(null, null, null).sql, [41]);
+    expect(degraded.some(d => /USING INDEX event_listed_history/.test(d))).toBe(false);
+    expect(degraded.some(d => /USING INDEX submission_passed_history/.test(d))).toBe(false);
     expect(scans(plan(atlas, bookDatingQuery(), ['[1]']), ['book_dates'])).toEqual([]);
+  });
+
+  it('edge-caches anonymous /atlas/history responses and bypasses for signed-in or fresh writers', async () => {
+    const { env } = setup();
+    const store = new Map<string, Response>();
+    const prevCaches = (globalThis as any).caches;
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => store.get(req.url)?.clone() ?? undefined,
+        put: async (req: Request, res: Response) => { store.set(req.url, res.clone()); },
+      },
+    };
+    try {
+      const cachedEnv = { ...env, CATALOGUE_LAG: '60' } as Env;
+      const url = new URL('https://glyphatlas.org/atlas/history?limit=5');
+      const r1 = await historyRoute(cachedEnv, url, null, tools);
+      expect(r1.headers.get('cache-control')).toBe('public, max-age=60');
+      expect(store.size).toBe(1);
+      const body1 = await r1.json();
+
+      // Second anonymous hit returns the cached copy without touching D1.
+      const brokenAtlas = { ...cachedEnv, ATLAS: { prepare: () => { throw new Error('D1 should not be queried on cache hit'); } } } as unknown as Env;
+      const r2 = await historyRoute(brokenAtlas, url, null, tools);
+      expect(await r2.json()).toEqual(body1);
+
+      // Signed-in request bypasses the anonymous edge cache and sets viewer-specific `mine`.
+      const r3 = await historyRoute(cachedEnv, url, 'u1', tools);
+      expect(r3.headers.get('cache-control')).toBeNull();
+      const body3 = await r3.json() as any;
+      expect(body3.items.some((i: any) => i.reviewer.mine)).toBe(true);
+
+      // Recent writer (CATALOGUE_LAG=0) bypasses the edge cache.
+      const r4 = await historyRoute({ ...env, CATALOGUE_LAG: '0' } as Env, url, null, tools);
+      expect(r4.headers.get('cache-control')).toBeNull();
+    } finally {
+      (globalThis as any).caches = prevCaches;
+    }
   });
 
   it('marks corpus targets with origin so history opens the corpus dialog', async () => {
@@ -246,7 +320,8 @@ describe('the history', () => {
 
   it('keeps a cursor to its three numbers', () => {
     expect(decodeCursor(encodeCursor({ at: 5, src: 1, id: 9 }))).toEqual({ at: 5, src: 1, id: 9 });
-    for (const bad of ['not-base64!!', btoa('[1,2]'), btoa('[1,2,3]'), btoa('["1",0,3]'), btoa('["soon","cf:x"]')]) expect(() => decodeCursor(bad)).toThrow('Invalid cursor.');
+    expect(decodeCursor(encodeCursor({ at: 5, src: 2, id: 9 }))).toEqual({ at: 5, src: 2, id: 9 });
+    for (const bad of ['not-base64!!', btoa('[1,2]'), btoa('[1,3,3]'), btoa('["1",0,3]'), btoa('["soon","cf:x"]')]) expect(() => decodeCursor(bad)).toThrow('Invalid cursor.');
   });
 
   it('goes on from a page loaded before the cutover, from before its last row\'s time', async () => {
@@ -272,6 +347,35 @@ describe('the history', () => {
       UPDATE events SET reverses=20 WHERE id=21; UPDATE events SET reverses=6 WHERE id=22;`);
     const { items } = await history(env, new URLSearchParams({ user: 'u1', limit: '3' }), 'u1', tools);
     expect(items.map((i: Json) => [i.id, i.kind, i.undoes])).toEqual([['22', 'undo', '6'], ['6', 'review', null], ['5', 'review', null]]);
+  });
+
+  it('includes active manual page_crops interleaved in history, supports pagination/filters, and uses partial indexes', async () => {
+    const { env, atlas } = setup();
+    atlas.exec(`INSERT INTO page_crops(id,page_key,document_id,x,y,w,h,character,actor,user,active,revision,created_at,updated_at) VALUES
+      ('mc:1','jiyun-song:6','jiyun-song:1',10,10,40,40,'東',1,'u1',1,0,${ms(15)},${ms(15)}),
+      ('mc:2','jiyun-song:6','jiyun-song:1',60,10,40,40,'涷',1,'u1',1,0,${ms(16)},${ms(16)}),
+      ('mc:gone','jiyun-song:6','jiyun-song:1',110,10,40,40,'凍',1,'u1',0,1,${ms(17)},${ms(17)})`);
+
+    const page1 = await history(env, new URLSearchParams({ user: 'u1', limit: '2' }), 'u1', tools);
+    expect(page1.items.map((i: Json) => [i.id, i.kind, i.label, i.page])).toEqual([
+      ['mc:2', 'manual', '涷', 'jiyun-song:6'],
+      ['mc:1', 'manual', '東', 'jiyun-song:6'],
+    ]);
+    expect(page1.next).toBeTruthy();
+
+    const page2 = await history(env, new URLSearchParams({ user: 'u1', limit: '2', before: page1.next! }), 'u1', tools);
+    expect(page2.items[0].kind).not.toBe('manual');
+
+    const byLabel = await history(env, new URLSearchParams({ label: '東' }), 'u1', tools);
+    expect(byLabel.items.map((i: Json) => [i.id, i.kind])).toEqual([['mc:1', 'manual']]);
+
+    const allPlan = plan(atlas, manualHistoryQuery(null, null, null).sql, [10]).join(' | ');
+    expect(allPlan).toContain('USING INDEX page_crops_recent');
+    expect(allPlan).not.toContain('TEMP B-TREE');
+
+    const actorPlan = plan(atlas, manualHistoryQuery([1], null, null).sql, [1, 10]).join(' | ');
+    expect(actorPlan).toContain('USING INDEX page_crops_actor_recent');
+    expect(actorPlan).not.toContain('TEMP B-TREE');
   });
 });
 
@@ -393,11 +497,87 @@ describe('the ranking', () => {
     expect((await rankingRows(env, 'all')).map(r => [r.place, r.name, r.total])).toEqual([[1, 'anon-00aa11', 3], [2, null, 1]]);
     expect(await rankingMe(env, 'u1', 'all')).toEqual({
       kind: 'all', place: 1, total: 6,
-      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, all_total: 6,
+      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, documents: 0, collations: 0, streak: 0, all_total: 6,
       hidden: true,
     });
     expect(await rankingMe(env, 'u1', 'written_forms')).toMatchObject({ kind: 'written_forms', place: null, total: 0, hidden: true });
     expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ kind: 'all', place: 2, total: 3, hidden: false });
+  });
+  it('materializes daily streaks, ranks by streak, and exposes streak badges on other ranking tabs', async () => {
+    const { atlas, accounts, env } = setup();
+    const at = (iso: string) => Date.parse(iso);
+    // u1 active on Dec 7, 8, 9 (3-day streak); u2 active on Dec 8, 9 (2-day streak, plus Dec 6 bridged by Dec 7 freeze -> 4 days? No, Dec 6 + frozen Dec 7 + Dec 8 + Dec 9 = 3 active days).
+    atlas.exec(`
+      INSERT INTO submissions(id,key,actor,request,response,at,undone) VALUES
+        (201,'u1:d7',1,'{}','{}',${at('2026-12-07T10:00:00.000Z')},0),
+        (202,'u1:d8',1,'{}','{}',${at('2026-12-08T10:00:00.000Z')},0),
+        (203,'u1:d9',1,'{}','{}',${at('2026-12-09T10:00:00.000Z')},0),
+        (204,'u2:d8',3,'{}','{}',${at('2026-12-08T10:00:00.000Z')},0),
+        (205,'u2:d9',3,'{}','{}',${at('2026-12-09T10:00:00.000Z')},0);
+      UPDATE actor_stats SET reviews=reviews+2 WHERE actor=3;
+    `);
+    accounts.prepare(`INSERT INTO streak_freezes(user,available,best_streak,frozen_dates,last_refill_at,updated_at) VALUES(?,?,?,?,?,?)`)
+      .run('u1', 2, 3, '[]', null, '2026-12-09T10:00:00.000Z');
+    await refreshStandings(env, '2026-12-09T12:00:00.000Z');
+
+    const streakBoard = await rankingRows(env, 'streak');
+    expect(streakBoard.map(r => [r.name, r.total, r.streak])).toEqual([
+      ['Ada', 3, 3],
+      ['anon-00aa11', 2, 2],
+    ]);
+
+    // Other ranking tabs carry each contributor's active streak for the streak badge.
+    const allBoard = await rankingRows(env, 'all');
+    expect(allBoard.find(r => r.user === 'u1')?.streak).toBe(3);
+    expect(allBoard.find(r => r.user === 'u2')?.streak).toBe(2);
+    expect(allBoard.find(r => r.user === null)?.streak).toBeUndefined();
+
+    expect(await rankingMe(env, 'u1', 'streak')).toMatchObject({ kind: 'streak', place: 1, total: 3, streak: 3 });
+    expect(await rankingMe(env, 'u2', 'streak')).toMatchObject({ kind: 'streak', place: 2, total: 2, streak: 2 });
+  });
+  it('assigns standard competition places and tied flag when contributors share a score', async () => {
+    const { atlas, accounts, env } = setup();
+    // u1 (Ada) has 4 reviews; unlinked actor has 1 review.
+    // Give u2 (anon-00aa11) and u3 (Bea) 2 reviews each (tied 2nd), and add u4 (Linus) with 1 review (tied 4th with unlinked).
+    accounts.exec(`
+      INSERT INTO "user"(id,name,email,emailVerified,image,createdAt,updatedAt,isAnonymous,role)
+      VALUES ('u4','Linus','linus@example.com',1,NULL,'2026-01-01','2026-01-01',0,'user');
+    `);
+    atlas.exec(`
+      INSERT INTO actors(id,key,user) VALUES (5,'u3:r','u3'), (6,'u4:r','u4');
+      INSERT INTO actor_stats(actor,reviews) VALUES (3,2), (5,2), (6,1)
+        ON CONFLICT(actor) DO UPDATE SET reviews=excluded.reviews;
+    `);
+
+    // Live (pre-refresh) path: 1st (4), tied 2nd (2, 2), tied 4th (1, 1).
+    const liveBoard = await rankingRows(env, 'all');
+    expect(liveBoard.map(r => [r.place, Boolean(r.tied), r.name, r.total])).toEqual([
+      [1, false, 'Ada', 4],
+      [2, true, 'anon-00aa11', 2],
+      [2, true, 'Bea', 2],
+      [4, true, null, 1],
+      [4, true, 'Linus', 1],
+    ]);
+    expect(await rankingMe(env, 'u1', 'all')).toMatchObject({ place: 1, total: 4 });
+    expect((await rankingMe(env, 'u1', 'all')).tied).toBeUndefined();
+    expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u3', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u4', 'all')).toMatchObject({ place: 4, tied: true, total: 1 });
+
+    // Materialized standings path should match identically.
+    await refreshStandings(env, '2026-12-09T12:00:00.000Z');
+    const matBoard = await rankingRows(env, 'all');
+    expect(matBoard.map(r => [r.place, Boolean(r.tied), r.name, r.total])).toEqual([
+      [1, false, 'Ada', 4],
+      [2, true, 'anon-00aa11', 2],
+      [2, true, 'Bea', 2],
+      [4, true, null, 1],
+      [4, true, 'Linus', 1],
+    ]);
+    expect((await rankingMe(env, 'u1', 'all')).tied).toBeUndefined();
+    expect(await rankingMe(env, 'u2', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u3', 'all')).toMatchObject({ place: 2, tied: true, total: 2 });
+    expect(await rankingMe(env, 'u4', 'all')).toMatchObject({ place: 4, tied: true, total: 1 });
   });
 });
 
@@ -566,5 +746,224 @@ describe('corpus flags', () => {
     expect(after.total).toBe(4);
     const unreadable = await flaggedCorpus(env, async (_env, ids) => ids.filter(id => id !== cropId(P, 7)).map(id => ({ id: publicId(id) })));
     expect([unreadable.items.length, unreadable.total]).toEqual([3, 3]);
+  });
+});
+
+describe('contribution history kinds', () => {
+  it('lists claims, form_decisions, rulings, written_forms, and documents with user filter and cursor pagination', async () => {
+    const { atlas, env } = setup();
+    atlas.exec(`
+      INSERT INTO assertions(id,submission,subject,crop,predicate,scope,slot,object,value,tier,asserted_by,asserted_at) VALUES
+        ('a1','s1','crop:1',${crops.a.id},'character','','','あ',NULL,'observed','u1','${minute(10)}'),
+        ('a2','s2','grapheme:い',NULL,'variant','','','伊',NULL,'attested','reviewer-0000000a','${minute(12)}'),
+        ('a3','s3','crop:2',${crops.b.id},'character','','','い',NULL,'observed','u2','${minute(11)}'),
+        ('a4','s4','crop:3',${crops.c.id},'character','','','う',NULL,'observed','u1','${minute(13)}'),
+        ('a5','s5','crop:1',${crops.a.id},'represented_by','','','f1',NULL,'observed','u1','${minute(14)}');
+      INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason) VALUES
+        ('x1','sx1','a4','retract','u1','${minute(15)}',''),
+        ('x2','sx2','a1','accept','u1','${minute(16)}','looks right'),
+        ('x3','sx3','a3','reject','u2','${minute(17)}','wrong');
+      INSERT INTO form_decisions(seq,id,at,actor,kind,family,form,cluster,revision,units,crops,note,character) VALUES
+        (1,'fd1','${minute(20)}','u1','merge','あ','f1',NULL,'r1','[]','[]','merged','あ'),
+        (2,'fd2','${minute(21)}','u2','split','い',NULL,NULL,'r2','[]','[]','','い');
+      INSERT INTO written_forms(id,submission,crop,actor,revision,pixels,label,form,request,at) VALUES
+        ('wf1','swf1',${crops.a.id},'u1',1,'{}','あ','f1','{}','${minute(25)}'),
+        ('wf2','swf2',${crops.b.id},'u2',1,'{}','い',NULL,'{}','${minute(26)}');
+      INSERT INTO roadmap_submissions(id,manifest_url,canonical_url,title,edition,holder,status,submitted_by,source_key,created_at,updated_at) VALUES
+        ('d1','https://e/1','https://e/1','說文解字','宋本','NLC','completed','u1','shuowen','${minute(30)}','${minute(30)}'),
+        ('d2','https://e/2','https://e/2','玉篇','明本','NDL','planned','u2',NULL,'${minute(31)}','${minute(31)}'),
+        ('d3','https://e/3','https://e/3','Rejected Doc',NULL,NULL,'rejected','u1',NULL,'${minute(32)}','${minute(32)}');
+    `);
+
+    // Claims: excludes retracted (a4) and represented_by (a5); merges u1 + legacy reviewer-0000000a.
+    const c1 = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', limit: '1' }), 'u1', tools);
+    expect(c1.items.map((i: Json) => [i.id, i.kind, i.label, i.reviewer.name, i.reviewer.mine])).toEqual([['a2', 'claim', '伊', 'Ada', true]]);
+    expect(c1.next).toBeTruthy();
+    const c2 = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', limit: '5', before: c1.next! }), 'u1', tools);
+    expect(c2.items.map((i: Json) => [i.id, i.target])).toEqual([['a1', publicId(crops.a.id)]]);
+    expect(c2.next).toBeNull();
+
+    // Form decisions
+    const fd = await history(env, new URLSearchParams({ kind: 'form_decisions', user: 'u1' }), 'u1', tools);
+    expect(fd.items.map((i: Json) => [i.id, i.kind, i.decision, i.family, i.form])).toEqual([['fd1', 'form_decision', 'merge', 'あ', 'f1']]);
+
+    // Rulings (excludes retract x1)
+    const ru = await history(env, new URLSearchParams({ kind: 'rulings' }), 'u1', tools);
+    expect(ru.items.map((i: Json) => [i.id, i.action, i.reason])).toEqual([['x3', 'reject', 'wrong'], ['x2', 'accept', 'looks right']]);
+
+    // Written forms
+    const wf = await history(env, new URLSearchParams({ kind: 'written_forms', user: 'u1' }), 'u1', tools);
+    expect(wf.items.map((i: Json) => [i.id, i.target, i.label])).toEqual([['wf1', publicId(crops.a.id), 'あ']]);
+
+    // Documents (excludes rejected d3)
+    const docs = await history(env, new URLSearchParams({ kind: 'documents', user: 'u1' }), 'u1', tools);
+    expect(docs.items.map((i: Json) => [i.id, i.title, i.source_key])).toEqual([['d1', '說文解字', 'shuowen']]);
+
+    await expect(history(env, new URLSearchParams({ kind: 'bogus' }), 'u1', tools)).rejects.toMatchObject({ status: 400 });
+    await expect(history(env, new URLSearchParams({ kind: 'claims', before: 'bad' }), 'u1', tools)).rejects.toMatchObject({ status: 422 });
+  });
+
+  it('resolves internal IDs in claims, rulings, and form_decisions into readable labels', async () => {
+    const { atlas, env } = setup();
+    atlas.exec(`
+      INSERT INTO representations(id,scheme,value) VALUES
+        ('rp:1','unicode','旣'),
+        ('rp:2','ids','⿰女老');
+      INSERT INTO forms(id,anchor,created_by,created_at) VALUES
+        ('fm:known','rp:1','u1','${minute(1)}'),
+        ('fm:ids','rp:2','u1','${minute(1)}');
+      INSERT INTO structures(id,label,scheme,policy,version,created_by,created_at) VALUES
+        ('st:1','⿰女老','ids','default',1,'u1','${minute(1)}');
+      INSERT INTO words(id,language,reading,class) VALUES
+        ('ja/にしん/名詞','ja','にしん','名詞');
+      INSERT INTO assertions(id,submission,subject,crop,predicate,scope,slot,object,value,tier,asserted_by,asserted_at) VALUES
+        ('c1','s1','hl-gap:1',${crops.a.id},'has_grapheme','','','U+753A',NULL,'observed','u1','${minute(40)}'),
+        ('c2','s2','ar:1',${crops.a.id},'has_form','','','fm:known',NULL,'observed','u1','${minute(41)}'),
+        ('c3','s3','ar:2',${crops.b.id},'has_form','','','fm:missing',NULL,'observed','u1','${minute(42)}'),
+        ('c4','s4','fm:ids',NULL,'has_structure','','','st:1',NULL,'observed','u1','${minute(43)}'),
+        ('c5','s5','hl-gap:2',${crops.a.id},'bears_ruby','','',NULL,'{"at":0,"ruby":["𛁠い"],"run":["鯛"]}','observed','u1','${minute(44)}'),
+        ('c6','s6','hl-gap:3',${crops.a.id},'writes_word','','','ja/にしん/名詞',NULL,'observed','u1','${minute(45)}'),
+        ('c7','s7','hl-gap:4',${crops.b.id},'writes_word','','','ja/missing/名詞',NULL,'observed','u1','${minute(45)}');
+      INSERT INTO assertion_actions(id,submission,assertion,action,actor,at,reason) VALUES
+        ('r1','sr1','c2','accept','u1','${minute(46)}','');
+      INSERT INTO form_decisions(seq,id,at,actor,kind,family,form,cluster,revision,units,crops,note,character) VALUES
+        (10,'fd10','${minute(47)}','u1','cluster','U+306B','𛂋',NULL,'r1','[]','[]','',NULL);
+    `);
+
+    const claims = await history(env, new URLSearchParams({ kind: 'claims', limit: '10' }), 'u1', tools);
+    const byId = new Map(claims.items.map((i: Json) => [i.id, i]));
+    expect(byId.get('c1')).toMatchObject({ label: '町', subject_label: 'あ', object_label: '町' });
+    expect(byId.get('c2')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: '旣' });
+    expect(byId.get('c3')).toMatchObject({ label: 'い', subject_label: 'い', object_label: null });
+    expect(byId.get('c4')).toMatchObject({ label: '⿰女老', subject_label: '⿰女老', object_label: '⿰女老' });
+    expect(byId.get('c5')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: null });
+    expect(byId.get('c6')).toMatchObject({ label: 'あ', subject_label: 'あ', object_label: 'にしん' });
+    expect(byId.get('c7')).toMatchObject({ label: 'い', subject_label: 'い', object_label: null });
+
+    const rulings = await history(env, new URLSearchParams({ kind: 'rulings', limit: '10' }), 'u1', tools);
+    expect(rulings.items[0]).toMatchObject({ id: 'r1', label: 'あ', subject_label: 'あ', object_label: '旣' });
+
+    const fd = await history(env, new URLSearchParams({ kind: 'form_decisions', limit: '10' }), 'u1', tools);
+    expect(fd.items[0]).toMatchObject({ id: 'fd10', family: 'U+306B', label: 'に', form: '𛂋' });
+  });
+
+  it('serves every contribution history kind by index without temp B-tree', () => {
+    const { atlas } = setup();
+    const tables = ['assertions', 'assertion_actions', 'form_decisions', 'written_forms', 'roadmap_submissions', 'collation_answers',
+      'crops', 'graphemes', 'forms', 'representations', 'structures', 'words'];
+    const queries = [
+      claimsHistoryQuery(null, null),
+      claimsHistoryQuery('u1', { at: minute(20), id: 'a9' }),
+      formDecisionsHistoryQuery(null, null),
+      formDecisionsHistoryQuery('u1', { at: minute(20), id: 9 }),
+      rulingsHistoryQuery(null, null),
+      rulingsHistoryQuery('u1', { at: minute(20), id: 'x9' }),
+      writtenFormsHistoryQuery(null, null),
+      writtenFormsHistoryQuery('u1', { at: minute(20), id: 'wf9' }),
+      documentsHistoryQuery(null, null),
+      documentsHistoryQuery('u1', { at: minute(20), id: 'd9' }),
+      collationsHistoryQuery(null, null),
+      collationsHistoryQuery('u1', { at: String(ms(20)), id: 'pianhai\ta|b\tu1' }),
+    ];
+    for (const q of queries) {
+      const details = plan(atlas, q.sql, [...q.values, 21]);
+      expect(scans(details, tables)).toEqual([]);
+      expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+    }
+    for (const [sql, param] of [
+      [historyCropLabelsQuery(), '[1]'],
+      [historyFormLabelsQuery(), '["fm:1"]'],
+      [historyStructureLabelsQuery(), '["st:1"]'],
+      [historyWordLabelsQuery(), '["ja/w/名詞"]'],
+      [historyBookTitlesQuery(), '["b1"]'],
+    ] as const) {
+      const details = plan(atlas, sql, [param]);
+      expect(scans(details, [...tables, 'books'])).toEqual([]);
+      expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+    }
+
+    // Prove the guard: dropping the index causes a full scan / temp B-tree.
+    const { atlas: fresh } = setup();
+    fresh.exec('DROP INDEX assertion_claim_recent');
+    const degraded = plan(fresh, claimsHistoryQuery(null, null).sql, [21]);
+    expect(scans(degraded, ['assertions']).length > 0 || degraded.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(true);
+  });
+
+  it('returns contributor standing summary on ?summary=1 and respects public_ranking opt-out', async () => {
+    const { atlas, env } = setup();
+    await refreshStandings(env, minute(40));
+
+    const summaryPlan = plan(atlas, contributorStandingQuery(), ['u1']);
+    expect(scans(summaryPlan, ['standings'])).toEqual([]);
+    expect(summaryPlan.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+
+    const res = await history(env, new URLSearchParams({ user: 'u1', summary: '1' }), 'u3', tools);
+    expect(res.contributor).toMatchObject({
+      user: 'u1',
+      name: 'Ada',
+      image: '/a.png',
+      mine: false,
+      place: 1,
+      counts: { reviews: 4, written_forms: 0, form_decisions: 0, claims: 0, rulings: 0, documents: 0 },
+    });
+
+    // Opting out of public_ranking hides `place` from other viewers while keeping it for `me`.
+    await updatePreferences(env, 'u1', { public_ranking: false });
+    const otherView = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', summary: '1' }), 'u3', tools);
+    expect(otherView.contributor.place).toBeNull();
+    expect(otherView.contributor.counts.reviews).toBe(4);
+
+    const selfView = await history(env, new URLSearchParams({ kind: 'claims', user: 'u1', summary: '1' }), 'u1', tools);
+    expect(selfView.contributor.place).toBe(1);
+    expect(selfView.contributor.mine).toBe(true);
+
+    // Tied contributors share the same place and carry `tied: true` in their summary.
+    atlas.exec(`
+      INSERT INTO actors(id,key,user) VALUES (5,'u3:r','u3');
+      INSERT INTO actor_stats(actor,reviews) VALUES (5,4);
+    `);
+    await refreshStandings(env, minute(41));
+    const tiedView = await history(env, new URLSearchParams({ user: 'u3', summary: '1' }), 'u3', tools);
+    expect(tiedView.contributor).toMatchObject({ user: 'u3', place: 1, tied: true });
+  });
+
+  it('attributes, paginates, and scores active collation answers while ignoring skipped and cleared rows', async () => {
+    const { atlas, env } = setup();
+    atlas.exec(`
+      INSERT INTO collation_answers(work,pair,user_id,label,style,wrong,created_at,updated_at) VALUES
+        ('pianhai','p1|q1','u1','diff',1,NULL,${ms(10)},${ms(10)}),
+        ('guangyun-a|guangyun-b','a1|b1','u1','added',0,'z',${ms(12)},${ms(12)}),
+        ('pianhai','p2|q2','u1','skip',0,NULL,${ms(13)},${ms(13)}),
+        ('pianhai','p3|q3','u1',NULL,0,NULL,${ms(14)},${ms(14)}),
+        ('guangyun-a|guangyun-b','a2|b2','u3','repl',0,NULL,${ms(11)},${ms(11)});
+    `);
+    await refreshStandings(env, minute(45));
+
+    // Scoring & ranking: u1 has 2 active collations (+4 reviews = 6 total); u3 has 1 collation (no reviews = 1 total).
+    expect((await rankingRows(env, 'collations')).map(r => [r.name, r.total, r.collations])).toEqual([
+      ['Ada', 2, 2],
+      ['Bea', 1, 1],
+    ]);
+    expect(await rankingMe(env, 'u3', 'collations')).toMatchObject({ kind: 'collations', place: 2, total: 1, collations: 1, all_total: 1 });
+    expect(await rankingMe(env, 'u1', 'all')).toMatchObject({ total: 6, reviews: 4, collations: 2, all_total: 6 });
+
+    // History & attribution: newest first, skip and NULL excluded, cursor pagination works cleanly.
+    const page1 = await history(env, new URLSearchParams({ kind: 'collations', limit: '2' }), 'u1', tools);
+    expect(page1.items.map((x: any) => [x.work, x.pair, x.collation_label, x.reviewer.name, x.reviewer.mine])).toEqual([
+      ['guangyun-a|guangyun-b', 'a1|b1', 'added', 'Ada', true],
+      ['guangyun-a|guangyun-b', 'a2|b2', 'repl', 'Bea', false],
+    ]);
+    expect(page1.next).toBeTruthy();
+
+    const page2 = await history(env, new URLSearchParams({ kind: 'collations', limit: '2', before: page1.next! }), 'u1', tools);
+    expect(page2.items.map((x: any) => [x.work, x.pair, x.collation_label, x.style, x.reviewer.name])).toEqual([
+      ['pianhai', 'p1|q1', 'diff', true, 'Ada'],
+    ]);
+    expect(page2.next).toBeNull();
+
+    // Per-user filter + contributor summary includes collations count.
+    const mineOnly = await history(env, new URLSearchParams({ kind: 'collations', user: 'u1', summary: '1' }), 'u1', tools);
+    expect(mineOnly.items).toHaveLength(2);
+    expect(mineOnly.contributor.counts.collations).toBe(2);
   });
 });

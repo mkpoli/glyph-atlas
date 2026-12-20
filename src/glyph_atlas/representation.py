@@ -13,9 +13,10 @@ naming it, and never its identity. A scheme says how the value is read:
   them, each with its own number of operands; its components are ideographs, radicals, strokes,
   katakana letters standing for a component of that shape (コ in ⿱コ疋, which no ideograph writes),
   private-use characters, ？ for a part no character names, or a part no code point names written as
-  its identifier (`&X-00087;`, the top of 合). A description holding such a part has one spelling
-  (`custom_parts.spelt`): ⿱{88}龴, ⿱&CDP-…;龴 and ⿱⿵𠆢一龴 are all ⿱&X-00087;龴. Any other
-  description is kept as written.
+  its identifier (`&X-00087;`, the top of 合). A description holding such a part or a curated
+  lossless component subtree (`data/vocab/ids-folds.tsv`) has one spelling (`custom_parts.spelt`):
+  `⿱{88}龴`, `⿱&CDP-…;龴` and `⿱⿵𠆢一龴` are all `⿱&X-00087;龴`, and `⿱⿰口口命` is `⿱吅命`.
+  Any other description is kept as written.
 - `mj`: an MJ 文字図形名 (`MJ012345`), with the MJ文字情報一覧表 version it was read from when known.
 - `glyphwiki`: a GlyphWiki glyph name (`u2e7c3-j`), with its version when known.
 - `pua`: one private-use character, with the namespace of the mapping it belongs to and that
@@ -67,7 +68,7 @@ COMPONENTS = (
 PRIVATE_USE = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
 MJ = re.compile(r"MJ\d{6}")
 #: A part no code point names, in the one spelling a description holds it in.
-PART = re.compile(r"&(?:X-[0-9]{5}|(?:VR|GW)-[A-Za-z0-9-]+);")
+PART = re.compile(r"&(?:X-[0-9]{5}|(?:VR|GW|CDP)-[A-Za-z0-9+_-]+);")
 GLYPHWIKI = re.compile(r"[a-z0-9][a-z0-9_@-]{0,63}")
 
 
@@ -96,8 +97,10 @@ def _length(value: str) -> int:
 
 
 def is_sequence(value: str) -> bool:
-    """Whether a value starts with an operator or names a registered variant operand on its own."""
-    return bool(value) and (_arity(value[0]) > 0 or value in custom_parts.YAO_SPELLINGS)
+    """Whether a value starts with an operator, names a registered variant operand, or is a known
+    named part on its own."""
+    return bool(value) and (_arity(value[0]) > 0 or value in custom_parts.YAO_SPELLINGS
+                            or custom_parts.identifier(value) is not None)
 
 
 def _described(value: str, at: int = 0) -> int:
@@ -184,6 +187,22 @@ def compatibility(char: str) -> bool:
             and unicodedata.normalize("NFC", char) != char)
 
 
+_COMPATIBILITY_RUNS = re.compile("[^\uF900-\uFAFF\U0002F800-\U0002FA1F]+")
+
+
+def compose(value: str) -> str:
+    """`value` in NFC with its CJK compatibility ideographs kept as written: in a description 艹
+    U+FA5E is the grass head split into 十十 and 艹 U+8279 the joined one, which NFC makes one. The
+    Worker's `compose` (apps/cloudflare/src/compose.ts) reads text the same way."""
+    return _COMPATIBILITY_RUNS.sub(lambda run: unicodedata.normalize("NFC", run.group()), value)
+
+
+def form_text(value: str) -> str:
+    """A form's text as it is stored: composed, with each compatibility ideograph as what it stands
+    for (`stands_for`), so 艹 U+FA5E in a description finds the form written with 艹 U+8279 U+E0104."""
+    return stands_for(compose(value))
+
+
 @cache
 def figures() -> dict[str, str]:
     """Each compatibility ideograph the MJ文字情報一覧表 gives as a figure's implementation, with that
@@ -204,11 +223,18 @@ def figures() -> dict[str, str]:
 
 def stands_for(char: str) -> str:
     """What a compatibility ideograph is written as: its registered figure's sequence, or with none
-    its unified ideograph. Inside a longer text, the base of a sequence or a part of a description,
-    it is its unified ideograph."""
+    its unified ideograph. When already followed by a variation selector, only the base is unified."""
     if compatibility(char):
         return figures().get(char) or unicodedata.normalize("NFC", char)
-    return "".join(unicodedata.normalize("NFC", c) if compatibility(c) else c for c in char)
+    table = figures()
+    out: list[str] = []
+    for i, c in enumerate(char):
+        if compatibility(c):
+            has_selector = i + 1 < len(char) and _selector(char[i + 1])
+            out.append(unicodedata.normalize("NFC", c) if has_selector else (table.get(c) or unicodedata.normalize("NFC", c)))
+        else:
+            out.append(c)
+    return "".join(out)
 
 
 @dataclass(frozen=True)

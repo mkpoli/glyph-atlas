@@ -197,3 +197,226 @@ the pages of `first`.
 `--ink` drops the boxes of `--scale 1.5 --fill 2` that hold none of the page's ink
 (`glyph_atlas.pigment`), 41 on the eight pages, none of them a counted box: 89.1
 (`results/counts-detector-x1.5-fill2-ink.json`).
+
+## Dictionary separator review
+
+For vertical dictionaries with two lanes of smaller 內文, run a separate pass on the
+predicted roles before refining crop boundaries. Use a fresh output directory and the original scan cache.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py --separators-only predictions.jsonl cache/images work/separators
+uv run python models/benchmark/dictionary.py references.jsonl work/separators/predictions.jsonl
+```
+
+The pass looks above 字頭 for a printed circle boxed as 內文. It skips scans with median
+字頭 width outside the open interval (34, 230) pixels. Review 一, 口, faint strokes
+and touching characters in the original scan before accepting any change.
+
+| File | Separator review |
+| --- | --- |
+| `predictions.jsonl` | Proposed `mark` roles and ring bounds on the original IDs |
+| `unflagged.jsonl` | All input cuts with their original roles and bounds |
+| `review.jsonl` | Before and after roles and boxes, nearby 字頭 ID and ring correlation |
+
+Only unambiguous proposals appear in the review file. Multiple matches leave the original cuts intact.
+Correlation measures a template match. It does not estimate the probability that a
+cut is correct. The command reads no transcriptions or reference annotations.
+
+## Dictionary crop boundaries
+
+Run the optional ink pass after assigning roles. It uses the original scan pixels and
+needs no reference annotations. Install the OCR extra and use a fresh output directory.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py predictions.jsonl cache/images work/ink
+uv run python models/benchmark/dictionary.py references.jsonl work/ink/unflagged.jsonl
+uv run python models/benchmark/dictionary.py references.jsonl work/ink/predictions.jsonl
+```
+
+Input lines follow the dictionary scorer's scan format. Each cached file must match
+the scan dimensions and SHA-256 at `cache/images/<first two hex digits>/<sha256>.<extension>`.
+Both outputs preserve every page, cut ID and role. Only 字頭 and 內文 can change bounds.
+The output directory appears after every scan passes validation.
+
+| Output | Contents |
+| --- | --- |
+| `unflagged.jsonl` | Original coordinates for every flagged cut, proposed coordinates for the rest |
+| `predictions.jsonl` | All proposed coordinates, including trims for review |
+| `review.jsonl` | Page, ID, role, original and proposed bounds, and flags for every changed or flagged cut |
+
+Review `circle` for a proposed trim above a 字頭, `neighbor` for a blocked extension
+into another candidate, `touching` for ambiguous components and `unclear` for
+insufficient ink. Faint or detached strokes can still be missed. An unflagged box
+still needs independent validation before publication.
+
+For ruled columns, pass `--trim-rules` to propose narrower boxes where a thin vertical
+line continues above and below the crop and a blank column separates it from the glyph.
+The `rule` flag in `review.jsonl` covers these trims and margins stopped by ruling
+lines. Check the original scan for faint strokes or vertical components before accepting a trim.
+
+```sh
+uv run --extra ocr python models/benchmark/refine_dictionary.py predictions.jsonl cache/images work/ruled --trim-rules
+uv run python models/benchmark/dictionary.py references.jsonl work/ruled/predictions.jsonl
+```
+
+### Visible ink in dictionary cuts
+
+Use the same traced pages for both baseline cutters and each candidate. Freeze the
+traces before examining predictions. Keep development and previously inspected pages
+separate from whole works held out of training and tuning.
+
+```sh
+uv run python models/benchmark/dictionary.py references.jsonl baseline.jsonl --ink traces --opaque
+uv run python models/benchmark/dictionary.py references.jsonl proposed.jsonl --ink traces --alpha visibility
+```
+
+Save each array with `np.save(plane_path(directory, scan), array)` using
+`plane_path` and `read_scans` from `dictionary.py`. The filename binds the array to
+the scan metadata and its ordered cuts. Include empty pages in both inputs.
+
+| Directory | Scan | Array |
+| --- | --- | --- |
+| `traces` | Reference | Integer array of shape `(height, width)`. Each traced pixel holds the one-based position of its cut, including headings and marks. Zero denotes background or excluded material. Each cut must tightly bound all its pixels. |
+| `visibility` | Prediction | Flat `uint8` array. Concatenate the row-major alpha bytes of **every** crop in order, including other roles. Use 255 throughout an opaque crop. For a page without crops save an empty array. |
+
+The original `roles` scores measure box coverage. The following stricter scores
+use the same role checks, geometric exclusions and denominators.
+
+| Score | Required for one credit |
+| --- | --- |
+| `complete` | Every traced target pixel remains fully opaque. |
+| `isolated` | A complete crop contains no visible pixel traced to another cut. |
+
+For duplicates, credit the crop with the fewest dimmed target pixels, breaking ties
+by the fewest visible foreign pixels and then cut ID. The pixel totals and issue IDs describe only
+the selected geometric matches. Inspect clipped, merged and unmatched boxes separately.
+Even a single disputed pixel can change the result. Preserve the frozen trace when
+documenting uncertain boundaries.
+
+### Shared ink in overlapping crops
+
+Use the `marks` extra for this optional pass. It reads original scans from the
+image cache and estimates which character owns a connected stroke. A proposal
+can hide peripheral ink only where a second crop keeps the same scan pixels
+fully opaque. A competing claim from another crop's interior blocks the proposal.
+Pages without gloss crops pass through unchanged. The pass leaves partially
+transparent pixels alone.
+
+```sh
+uv run --extra marks python models/benchmark/shared_ink.py predictions.jsonl cache/images trial --alpha visibility --protect protected.jsonl
+uv run python models/benchmark/dictionary.py references.jsonl predictions.jsonl --ink traces --alpha trial
+```
+
+Use `--opaque` in place of `--alpha visibility` for unmasked inputs. The optional
+protection file has one JSON object per line, for example
+`{"page":"book:7","id":"crop-12"}`. Include reviewed or otherwise locked crops.
+Protected crops retain their visibility and can supply evidence for adjacent cuts.
+
+The fresh output directory contains the visibility planes, the same ordered
+predictions in `predictions.jsonl` and `changes.jsonl`.
+Each change gives the page, crop ID and an `owners` mapping from the other crop's
+ID to zero-based row-major pixel offsets in the changed crop. Use the original
+predictions with either set of visibility planes. Compare complete and isolated
+scores separately, since a misplaced box can still lead to incorrect attribution.
+
+### Recover clipped strokes
+
+This optional trial follows connected ink across a crop edge. An extension needs
+a single interior claim and enough contrast to distinguish the stroke from the
+paper. A component touching an existing transparency mask is ineligible. The
+input rectangle retains its visibility byte for byte. Only the accepted stroke
+pixels are visible outside it.
+
+The trial checks for broken page rules parallel to the crop edges. A long,
+straight line of ink on both sides of a proposed tip blocks the connected
+stroke, even if small gaps separate it from the rule. Faint, short, slanted or curved
+rules can escape this check. Dense aligned text can prevent a genuine extension.
+
+```sh
+uv run --extra marks python models/benchmark/recover_ink.py predictions.jsonl cache/images expanded --alpha visibility --protect protected.jsonl
+uv run python models/benchmark/dictionary.py references.jsonl expanded/predictions.jsonl --ink traces --alpha expanded
+```
+
+Use the same inputs and protection file format as the shared ink pass. Use
+`--opaque` only for inputs without masks. Pair the revised boxes in
+`expanded/predictions.jsonl` with the new planes. Each line of
+`expanded/changes.jsonl` records the page, crop ID, old and new boxes (`was`,
+`box`), and zero-based row-major offsets of newly visible pixels (`added`)
+within the new box.
+
+Keep proposals separate from published cuts. Faint connections, nearby rules
+and strokes touching a neighbour can mislead the ownership check. Compare
+complete and isolated cuts and inspect changed pixels on the original scans.
+
+The trial uses two contrast windows. Thin cuts, marks and headings can block a
+claim, and a proposed pixel cannot lie inside any other input box. The pass
+also checks each protruding piece for weak contrast, rejects red extensions and
+looks for enclosed loops near the boundary. Broken circles can still escape
+these checks. A veto can leave a real stroke clipped.
+
+### Circular entry marks
+
+Run this optional trial on vertical dictionary pages with small hollow circles
+above headwords. It estimates scale from the median headword width and searches
+the original page for detached rings. Each accepted proposal appends a `mark`
+and masks its overlap with the following headword or preceding gloss. An
+unassigned ring in the gap can receive its own cut without changing a character.
+
+```sh
+uv run --extra marks python models/benchmark/separate_rings.py predictions.jsonl cache/images rings --alpha visibility --protect protected.jsonl
+```
+
+Use the shared ink pass input format. For fully opaque inputs replace
+`--alpha visibility` with `--opaque`. The trial writes `predictions.jsonl`,
+visibility planes and `changes.jsonl` in a fresh directory. Each record gives
+the page, mark ID and box, following headword ID, search method, template correlation and
+`hidden` pixel offsets by source crop ID (zero-based row-major order). Keep
+the original masks to restore partial transparency.
+
+Protected cuts, existing mark boxes and competing claims block a proposal.
+Broken circles can go undetected and a detached round component can resemble
+a mark. Inspect the original context and score visible ink before accepting a
+trial. A template correlation measures shape similarity only.
+
+The `wide` search covers centres up to 40% of the median headword width
+above the box. If it finds no ring, the `compact` search scores a tighter
+area around the rim. It retries above the box and extends up to 26% of the
+median width inside it, leaving at least 45% below the centre. It checks
+the centre and surrounding strokes again at the wider contrast scale.
+Compare scores only within the same method.
+
+The trial skips pages without headwords and median widths outside
+40–220 pixels. The log lists proposals only. An empty log gives no assurance
+that a page has no marks. A scan pixel already hidden or dimmed in every crop
+covering it blocks the proposal.
+
+The character benchmark gives no credit for marks. On traced pages, check
+each appended mask against the ownership plane separately. Count a mark
+once if the mask contains every pixel of a single reference mark and no
+other labelled ink. Report the count against both proposals and all reference
+marks for the edition, including marks outside this search.
+
+### Trim printed rules at crop edges
+
+```sh
+uv run --extra marks python models/benchmark/trim_frames.py predictions.jsonl cache/images trimmed --alpha visibility --protect protected.jsonl
+```
+
+Use the stroke recovery input format and original RGB or grayscale page scans.
+Use `--opaque` in place of `--alpha visibility` for cuts without visibility masks.
+Read the revised `trimmed/predictions.jsonl` together with its visibility planes.
+The original directory remains available for comparison and rollback.
+
+The pass proposes smaller boxes for headwords and glosses where a straight
+rule continues outside the crop. It checks for a gap before the character,
+local thickening, coloured marks and faint ink. It copies the retained
+rectangle of the original visibility mask exactly.
+
+Each line of `trimmed/changes.jsonl` gives the page, ID, previous and proposed
+bounds (`was`, `box`), sampled paper brightness (`paper`) and minimum run length
+in pixels (`run`). Compare proposals on the original scans. A stroke printed
+directly over a rule can be indistinguishable from the rule itself.
+
+The detector skips crops narrower or shorter than 10 pixels and crops whose
+longer side exceeds half the run length. Curved, broken and touching rules
+can remain. An unchanged box still needs the usual completeness checks.

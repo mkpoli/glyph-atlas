@@ -108,8 +108,7 @@ describe('new-layout images', () => {
     await mediaPlace(env, key, undefined, now);
     expect(await mediaPlace(env, bogus('c'), undefined, now + 1000)).toBeNull();
     expect(reads.filter(r => r === name)).toHaveLength(1);
-    // Misses together share one read.
-    expect(await Promise.all(['c', 'e', 'f'].map(c => mediaPlace(env, bogus(c), undefined, now + 31_000)))).toEqual([null, null, null]);
+    expect(await mediaPlace(env, bogus('c'), undefined, now + 31_000)).toBeNull();
     expect(reads.filter(r => r === name)).toHaveLength(2);
     expect(await mediaPlace(env, bogus('9'), undefined, now + 50_000)).toBeNull();
     expect(reads.filter(r => r === name)).toHaveLength(2);
@@ -182,23 +181,36 @@ describe('reads straight to R2', () => {
     expect(reads).toHaveLength(35);
   });
 
-  it('answer every request waiting on a read that fails with StorageUnavailable, and try again on the next miss', async () => {
+  it('answer a read that fails with StorageUnavailable, keep the held copy, and try again on the next miss', async () => {
     const { env, objects, reads, failing, find } = shardSet(1), lookup = heldShards<Record<string, number>>(32, rereadBudget(100, 100));
     const now = Date.now();
     expect(await lookup(env, 's0', find('k0'), undefined, now)).toBe(0);
     objects.set('s0', gzipSync(JSON.stringify({ k0: 0, later: 9 })));
     failing.add('s0');
-    const waiting = await Promise.allSettled([1, 2, 3].map(() => lookup(env, 's0', find('later'), undefined, now + 31_000)));
+    await expect(lookup(env, 's0', find('later'), undefined, now + 31_000)).rejects.toBeInstanceOf(StorageUnavailable);
     expect(reads).toHaveLength(2);
-    for (const result of waiting) {
-      expect(result.status).toBe('rejected');
-      expect((result as PromiseRejectedResult).reason).toBeInstanceOf(StorageUnavailable);
-    }
     // The held copy still answers what it has.
     expect(await lookup(env, 's0', find('k0'), undefined, now + 31_100)).toBe(0);
     failing.delete('s0');
     expect(await lookup(env, 's0', find('later'), undefined, now + 31_200)).toBe(9);
     expect(reads).toHaveLength(3);
+  });
+
+  it('keep only settled reads, so an unsettled read never blocks a later request', async () => {
+    const { env, objects, gates, find } = shardSet(1), lookup = heldShards<Record<string, number>>(32, rereadBudget(100, 100));
+    const now = Date.now();
+    // Simulate a first request whose R2 read never settles (cancelled when its request ended).
+    gates.set('s0', new Promise<void>(() => {}));
+    void lookup(env, 's0', find('k0'), undefined, now);
+    // The next request reads cleanly instead of awaiting the abandoned promise.
+    gates.delete('s0');
+    expect(await lookup(env, 's0', find('k0'), undefined, now + 100)).toBe(0);
+    // Same for an abandoned reread on a missing key.
+    objects.set('s0', gzipSync(JSON.stringify({ k0: 0, later: 9 })));
+    gates.set('s0', new Promise<void>(() => {}));
+    void lookup(env, 's0', find('later'), undefined, now + 31_000);
+    gates.delete('s0');
+    expect(await lookup(env, 's0', find('later'), undefined, now + 31_100)).toBe(9);
   });
 
   it('answer from the copy they read even when the isolate has dropped it since', async () => {

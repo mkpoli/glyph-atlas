@@ -1,0 +1,21 @@
+id: ids-input-ucv-forms
+name: ids-input UCV forms and their GlyphWiki outlines
+publisher: mkpoli, ids-input
+kind: reference-table
+url: https://github.com/mkpoli/ids-input/tree/a0eab3e814a8018ddfb41d1df767b4cea673ea4a/data
+version: "commit a0eab3e814a8018ddfb41d1df767b4cea673ea4a; data/ucv.json sha256:a379b596342b666df2e1ca29d9dcc9a3e4e7f1804343764e75371d326db0907e; data/ucv-outlines-sans.json.gz sha256:7ac74733a62414e1d115d46c63bbb449a600c2a9a103224ad271c6428f625298"
+licence: bespoke-free
+licence_evidence: "Unicode Terms of Use (IRG list): https://www.unicode.org/copyright.html; GlyphWiki-License (outlines): https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9"
+attribution: "IRG UCV and NUCV List (version 2026-10-20); GlyphWiki contributors; ids-input, mkpoli"
+access:
+  forms: https://raw.githubusercontent.com/mkpoli/ids-input/a0eab3e814a8018ddfb41d1df767b4cea673ea4a/data/ucv.json
+  outlines: https://raw.githubusercontent.com/mkpoli/ids-input/a0eab3e814a8018ddfb41d1df767b4cea673ea4a/data/ucv-outlines-sans.json.gz
+format:
+  forms: "data/vocab/han-component-ucv-forms.json, per-entry unifiable forms from ids-input's data/ucv.json and ucv-spellings.json (476 entries, 1,276 forms), excluding open-slot templates, IVS-only spellings, host-mismatched part glyphs, and partial-box positional fragments"
+  outlines: "apps/review/src/lib/ucvOutlines.json.gz (393 referenced GlyphWiki outlines), merged into hostOutlines.json.gz"
+  parts: "data/vocab/ucv-parts.tsv and apps/cloudflare/src/ucvPartsData.ts, built by scripts/build_ucv_parts_data.py"
+notes:
+  - "glyph_atlas.ucv_forms applies Glyph Atlas's IRG UCV rules (depth-3 component expansion, level-2 unified character gating, own-shape and encoded-apart filtering, frame-based part swaps) over both han-component-ucv.tsv and these ids-input forms."
+  - "The outlines are the 393 referenced GlyphWiki shapes drawn by ids-input in Gothic from their stroke data, used for UCV form labels in the composer."
+  - "The forms and outlines were read on 2026-12-20. The data table records the ids-input commit and the outlines record the source in its header."
+checked: 2026-12-20

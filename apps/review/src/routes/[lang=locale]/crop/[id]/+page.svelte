@@ -1,5 +1,6 @@
 <script>
   import { page } from '$app/state'
+  import CharacterDialog from '$components/CharacterDialog.svelte'
   import Seo from '$components/Seo.svelte'
   import { cropMeta } from '$lib/seo.js'
   import { cropEntry, linkedData } from '$worker/citation.ts'
@@ -8,6 +9,7 @@
   import { useSession } from '$lib/session.svelte.js'
   let { data } = $props()
   const inspector = useInspector(), session = useSession()
+  inspector.registerDialog(CharacterDialog)
   const record = $derived(data.record)
   const meta = $derived(cropMeta(record, t))
   const image = $derived(record.image && record.proxyable !== false ? new URL(record.image, page.url.origin).href : null)
@@ -25,5 +27,5 @@
 
 <!-- The crop itself is drawn by the layout's inspector, over the collection. -->
 {#if ExploreView}
-  <ExploreView inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />
+  <ExploreView addressed={Boolean(page.state.closed)} inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />
 {/if}

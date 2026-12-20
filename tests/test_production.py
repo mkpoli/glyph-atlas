@@ -42,6 +42,16 @@ def test_a_scope_takes_a_node_with_everything_under_it():
     assert production.in_scope("printed", "not:printed/type")
     assert not production.in_scope("printed/type/wood", production.REVIEW_SCOPE)
     assert production.in_scope("handwritten", "all")
+    assert production.in_scope("handwritten", "handwritten,printed/woodblock")
+    assert production.in_scope("printed/woodblock", "handwritten,printed/woodblock")
+    assert not production.in_scope("printed/type", "handwritten,printed/woodblock")
+    assert production.in_scope("printed/woodblock", "printed,not:printed/type")
+    assert not production.in_scope("printed/type/wood", "printed,not:printed/type")
+    assert production.check_scope("handwritten,printed/woodblock") == "handwritten,printed/woodblock"
+    with pytest.raises(ValueError):
+        production.check_scope("handwritten,")
+    with pytest.raises(ValueError):
+        production.check_scope("handwritten,bogus")
 
 
 def test_every_node_has_one_interface_label_and_no_more():

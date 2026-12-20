@@ -68,6 +68,34 @@ describe('form offers', () => {
     expect(sortForms('𠔥', figures, []).figures).toEqual(figures)
   })
 
+  it('reports offered figure descriptions in alike.described for deduplication', () => {
+    const qiFigures = [
+      { char: '器\u{E0102}', mj: 'MJ008683', default: true, ids: '⿳吅大吅' },
+      { char: '器\u{E0103}', mj: 'MJ030252', default: false, ids: '⿳吅犬吅' },
+      { char: '器\u{E0104}', mj: 'MJ057164', default: false, ids: '⿳𫩏大𫩏' },
+      { char: '器\u{E0105}', mj: 'MJ058033', default: false, ids: '⿳𫩏犬𫩏' },
+    ]
+    const sorted = sortForms('器', qiFigures, [{ text: '⿳吅犬吅', regions: 'GHTKPV' }, { text: '⿳吅大吅', regions: 'J', chars: ['𠾖'] }])
+    expect(sorted.figures.map(f => f.mj)).toEqual(['MJ030252', 'MJ057164', 'MJ058033'])
+    expect(sorted.alike.described).toEqual(['⿳吅犬吅', '⿳𫩏大𫩏', '⿳𫩏犬𫩏'])
+    expect(sorted.alike.chars).toEqual(['𠾖'])
+  })
+
+  it('deduplicates plain regional shapes against IVS-qualified finer figure descriptions and structural aliases', () => {
+    const figures = [
+      { char: '㗻\u{E0100}', mj: 'MJ000437', default: false, ids: '⿰口過\u{E0101}' },
+      { char: '㗻\u{E0101}', mj: 'MJ000436', default: true, ids: '⿰口過\u{E0100}' },
+    ]
+    const sorted = sortForms('㗻', figures, [{ text: '⿰口過', regions: 'GTK' }])
+    expect(sorted.shapes).toEqual([])
+    expect(sorted.alike.described).toEqual(['⿰口過\u{E0101}', '⿰口過'])
+
+    const kutsu = [{ char: '靴\u{E0101}', mj: 'MJ027951', default: false, ids: '⿲革亻𠤎\u{E0100}', alias: '⿰革⿰亻𠤎' }]
+    const kutsuSorted = sortForms('靴', kutsu, [{ text: '⿰革⿰亻𠤎', regions: 'K' }])
+    expect(kutsuSorted.shapes).toEqual([])
+    expect(kutsuSorted.alike.described).toEqual(['⿲革亻𠤎\u{E0100}', '⿲革亻𠤎', '⿰革⿰亻𠤎'])
+  })
+
   it('knows the ranges both faces take from Noto CJK JP', () => {
     expect(['㐀', '䶵', '一', '鿯'].map(notoDraws)).toEqual([true, true, true, true])
     expect(['䶶', '鿰', '𠀀', '邦\u{E0103}'].map(notoDraws)).toEqual([false, false, false, false])

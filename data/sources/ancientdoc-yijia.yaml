@@ -1,0 +1,63 @@
+id: ancientdoc-yijia
+corpus: ancientdoc-yijia
+prefix: ad-yj
+name: AncientDoc古籍語料・醫家類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 医家类
+genre:
+  - medicine
+works:
+  思濟堂方書:
+    short_id: sijitang-fangshu
+    title: 思濟堂方書（AncientDoc 哈佛藏刻本）
+    work: 思濟堂方書
+  温疫方論:
+    short_id: wenyi-fanglun
+    title: 温疫方論（AncientDoc 哈佛藏刻本）
+    work: 温疫方論
+  丹方彚编:
+    short_id: danfang-huibian
+    title: 丹方彙編（AncientDoc 哈佛藏刻本）
+    work: 丹方彙編
+  醫館略述四書:
+    short_id: yiguan-lueshu-sishu
+    title: 醫館略述四書（AncientDoc 哈佛藏刻本）
+    work: 醫館略述四書
+  隂海陽海二圖:
+    short_id: yinhai-yanghai-ertu
+    title: 陰海陽海二圖（AncientDoc 哈佛藏刻本）
+    work: 陰海陽海二圖
+  新刻保生心鑑:
+    short_id: baosheng-xinjian
+    title: 新刻保生心鑑（AncientDoc 哈佛藏刻本）
+    work: 新刻保生心鑑
+  合併脉訣難經太素評林:
+    short_id: maijue-nanjing-taisu
+    title: 合併脉訣難經太素評林（AncientDoc 哈佛藏刻本）
+    work: 合併脉訣難經太素評林
+  新刊仁齋直指附遺方論:
+    short_id: renzhai-zhizhi-fanglun
+    title: 新刊仁齋直指附遺方論（AncientDoc 哈佛藏刻本）
+    work: 新刊仁齋直指附遺方論
+  醫門法律:
+    short_id: yimen-falv
+    title: 醫門法律（AncientDoc 哈佛藏刻本）
+    work: 醫門法律
+  太醫院校註婦人良方大全:
+    short_id: furen-liangfang-daquan
+    title: 太醫院校註婦人良方大全（AncientDoc 哈佛藏刻本）
+    work: 太醫院校註婦人良方大全
+notes:
+  - "Category 医家类 (176 pages across 10 classical medical woodblock prints) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

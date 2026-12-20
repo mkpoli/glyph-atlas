@@ -3,6 +3,7 @@ import importlib
 import json
 import sqlite3
 import sys
+from subprocess import CompletedProcess
 
 import pytest
 from test_atlas3_publish import catalogue, layout, run, unit  # noqa: F401 -- `layout` is the fixture
@@ -65,6 +66,7 @@ def test_a_publish_maps_its_catalogues_images_before_its_bundles(layout, monkeyp
     db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (KEY, N))
     db.execute("INSERT INTO media VALUES(?, ?, 9, 9, 'image/webp')", (unit_key, N))
     db.commit()
+    remote.packs[N] = 18
     run(publish, monkeypatch, path)
     first_page = remote.prefixes.index("v3/pages/")
     assert first_page > 0 and all(p == "v3/media/" for p in remote.prefixes[:first_page])
@@ -75,7 +77,7 @@ def test_a_publish_maps_its_catalogues_images_before_its_bundles(layout, monkeyp
 def test_a_page_exported_again_names_its_images_where_the_map_serves_them(layout, monkeypatch, tmp_path):  # noqa: F811
     from test_atlas3_publish import media_url
 
-    root, publish, _remote = layout
+    root, publish, remote = layout
     image = media_url("ex:new").rsplit("/", 1)[-1].removesuffix(".webp")  # the key `unit` names ex:new's image by
     publish.media_map.merge([(image, A, 10, 9, "image/webp")])
     path = catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
@@ -83,6 +85,7 @@ def test_a_page_exported_again_names_its_images_where_the_map_serves_them(layout
     db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
     db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (image, N))
     db.commit()
+    remote.packs[A] = 19
     run(publish, monkeypatch, path)
     assert shard(root, image[:3]) == {"objects": [A], "keys": {image[3:]: [0, 10, 9]}}
     # The run's own copy of the one page it wrote.
@@ -128,3 +131,201 @@ def test_a_new_corpus_glyph_in_a_numbered_pack_stops_the_publish(layout, monkeyp
     with pytest.raises(SystemExit, match="numbered packs"):
         run(publish, monkeypatch, path)
     assert remote.uploaded == []
+
+
+def test_a_moved_corpus_glyph_in_a_numbered_pack_stops_the_publish(layout, monkeypatch, tmp_path):  # noqa: F811
+    from test_atlas3_publish import media_url, write_pack
+
+    _root, publish, remote = layout
+    record = {"id": "codh:g1", "label": "が", "proxyable": True, "image": media_url("codh:g1")}
+    columns = ("id", "character", "family", "visual_group", "shuffle", "object", "offset", "size", "production", "named",
+               "style", "document", "label")
+    off, sz = write_pack(tmp_path, C, record)
+    first = tmp_path / "first.sqlite"
+    db = sqlite3.connect(first)
+    db.execute(f"CREATE TABLE corpus_units({','.join(columns)})")
+    db.execute("INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,?,?,?,'printed',0,'unassessed','codh:b',NULL)", (C, off, sz))
+    db.commit()
+    run(publish, monkeypatch, first)
+    remote.uploaded = []
+    off, sz = write_pack(tmp_path, "corpus-0001.bin", record)
+    moved = tmp_path / "moved.sqlite"
+    db = sqlite3.connect(moved)
+    db.execute(f"CREATE TABLE corpus_units({','.join(columns)})")
+    db.execute("INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,'corpus-0001.bin',?,?,'printed',0,'unassessed','codh:b',NULL)",
+               (off, sz))
+    db.commit()
+    with pytest.raises(SystemExit, match="moves to corpus-0001.bin"):
+        run(publish, monkeypatch, moved)
+    assert remote.uploaded == []
+
+
+@pytest.mark.parametrize("listing,status", [("", 0), (f"{N[6:]} 17\n", 0), (f"{N[6:]} 18\n", 1)])
+def test_incomplete_remote_packs_stop_publication(layout, monkeypatch, tmp_path, listing, status):  # noqa: F811
+    from test_atlas3_publish import ids, media_url
+
+    root, publish, remote = layout
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (KEY, N))
+        db.execute("INSERT INTO media VALUES(?, ?, 9, 9, 'image/webp')", (key, N))
+    calls = []
+
+    def listed(args, **kwargs):
+        calls.append(args)
+        return CompletedProcess(args, status, listing, "")
+
+    monkeypatch.setattr(publish.subprocess, "run", listed)
+    run(publish, monkeypatch, path, "--dry-run")
+    assert not calls
+    with pytest.raises(SystemExit, match="image pack"):
+        run(publish, monkeypatch, path)
+    assert len(calls) == 1 and calls[0][:2] == ["rclone", "lsf"]
+    assert not remote.uploaded and "ex:new" not in ids(root)
+    assert not (root / "out" / "media" / "abc.json.gz").exists()
+    assert not sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT * FROM pending").fetchall()
+
+
+def test_map_command_checks_storage_before_writing(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    path = tmp_path / "media.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+        db.execute("INSERT INTO media VALUES(?, ?, 10, 9, 'image/webp')", (KEY, A))
+    monkeypatch.setattr(sys, "argv", ["media_map.py", str(path)])
+    with pytest.raises(SystemExit, match="image packs missing"):
+        publish.media_map.main()
+    assert not remote.uploaded and not (root / "out" / "media" / "unsent").exists()
+    remote.packs[A] = 19
+    publish.media_map.main()
+    assert remote.uploaded == ["abc.json.gz"]
+
+
+def test_existing_image_checked_on_publish_and_resume(layout, monkeypatch, tmp_path):  # noqa: F811
+    from test_atlas3_publish import ids, media_url
+
+    root, publish, remote = layout
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    publish.media_map.merge([(key, A, 10, 9, "image/webp")])
+    publish.media_map.send(lambda *args: None)
+    with pytest.raises(SystemExit, match="image packs missing"):
+        run(publish, monkeypatch, path)
+    assert "ex:new" not in ids(root)
+
+    def interrupt(*args):
+        raise RuntimeError("stopped after allocation")
+
+    with monkeypatch.context() as patch:
+        patch.setitem(remote.packs, A, 19)
+        patch.setattr(publish, "deliver", interrupt)
+        with pytest.raises(RuntimeError, match="stopped after allocation"):
+            run(publish, patch, path)
+    assert "ex:new" in ids(root)
+    with pytest.raises(SystemExit, match="image packs missing"):
+        run(publish, monkeypatch, path)
+    assert not remote.uploaded
+
+
+def test_map_command_checks_shards_waiting_to_upload(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    publish.media_map.merge([(KEY, A, 0, 10, "image/webp")])
+    path = tmp_path / "empty.sqlite"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+    monkeypatch.setattr(sys, "argv", ["media_map.py", str(path)])
+    with pytest.raises(SystemExit, match="image packs missing"):
+        publish.media_map.main()
+    assert not remote.uploaded and (root / "out" / "media" / "unsent").exists()
+    remote.packs[A] = 10
+    publish.media_map.main()
+    assert remote.uploaded == ["abc.json.gz"]
+
+
+def test_resume_checks_queued_images_even_without_a_media_table(layout, monkeypatch):  # noqa: F811
+    _root, publish, remote = layout
+    mirror = publish.Mirror()
+    mirror.ids.execute("INSERT INTO pending VALUES('queued')")
+    publish.media_map.merge([(KEY, A, 0, 10, "image/webp")])
+    monkeypatch.setattr(publish, "deliver", lambda *args: pytest.fail("unchecked delivery"))
+    with pytest.raises(SystemExit, match="image packs missing"):
+        publish.finish_unfinished(mirror)
+    remote.packs[A] = 10
+    ends = {}
+    publish.verify_media_packs(ends)
+    assert not ends
+
+
+def test_a_publish_sends_the_packs_it_serves_from_and_leaves_the_rest(layout, monkeypatch, tmp_path, capsys):  # noqa: F811
+    from test_atlas3_publish import ids, media_url
+
+    root, publish, remote = layout
+    export = tmp_path / "export"
+    (export / "packs").mkdir(parents=True)
+    path = catalogue(export / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    publish.media_map.merge([(KEY, A, 0, 9, "image/webp")])
+    publish.media_map.send(lambda *args: None)
+    remote.packs[A] = 9
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+        # KEY is mapped already, so its copy in B is never served; the new key is served from C.
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (KEY, B))
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (key, C))
+    for obj in (B, C):
+        (export / obj).write_bytes(b"w" * 9)
+    run(publish, monkeypatch, path, "--dry-run")
+    assert not getattr(remote, "sent_packs", [])
+    assert "Unused packs beside the catalogue: 1" in capsys.readouterr().out
+    run(publish, monkeypatch, path)
+    assert remote.sent_packs == [C] and B not in remote.packs
+    assert "ex:new" in ids(root)
+    # Published again, nothing is missing from R2, so nothing goes up.
+    remote.sent_packs = []
+    run(publish, monkeypatch, path)
+    assert remote.sent_packs == []
+
+
+def test_a_publish_sends_packs_named_only_by_queued_shards(layout, monkeypatch, tmp_path, capsys):  # noqa: F811
+    from test_atlas3_publish import media_url
+
+    _root, publish, remote = layout
+    export = tmp_path / "export"
+    (export / "packs").mkdir(parents=True)
+    path = catalogue(export / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    publish.media_map.merge([(key, A, 0, 9, "image/webp")])
+    remote.packs[A] = 9
+    # An interrupted command left a shard in out/media/unsent that names B.
+    publish.media_map.merge([("abc" + "9" * 61, B, 0, 9, "image/webp")])
+    (export / B).write_bytes(b"w" * 9)
+    run(publish, monkeypatch, path)
+    assert remote.sent_packs == [B] and remote.packs[B] == 9
+
+
+def test_a_publish_stopped_after_its_checks_began_sends_no_pack(layout, monkeypatch, tmp_path):  # noqa: F811
+    from test_atlas3_publish import ids, media_url
+
+    root, publish, remote = layout
+    export = tmp_path / "export"
+    (export / "packs").mkdir(parents=True)
+    path = catalogue(export / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    key = publish.hosted_media_key(media_url("ex:new"))
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE media(key, object, offset, size, content_type)")
+        db.execute("INSERT INTO media VALUES(?, ?, 0, 9, 'image/webp')", (key, C))
+    (export / C).write_bytes(b"w" * 9)
+
+    def stop(*args, **kwargs):
+        sys.exit("a later check stops the run")
+
+    # Writing the parts comes after the image checks and before the run is recorded; a check there that stops
+    # the run leaves the bucket as it was.
+    with monkeypatch.context() as patch:
+        patch.setattr(publish, "write_parts", stop)
+        with pytest.raises(SystemExit, match="later check"):
+            run(publish, patch, path)
+    assert not getattr(remote, "sent_packs", []) and C not in remote.packs
+    assert "ex:new" not in ids(root)

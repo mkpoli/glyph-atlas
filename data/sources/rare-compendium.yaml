@@ -1,0 +1,23 @@
+id: rare-compendium
+name: 珍字集覽（Rare Character Compendium）
+publisher: Rare Character Compendium
+holder: Rare Character Compendium contributors
+kind: character-dataset
+url: https://rare.glyphatlas.org
+licence: bespoke-free
+licence_evidence: https://rare.glyphatlas.org/api/export?format=json
+text_licence: CC-BY-SA-4.0
+attribution: Rare Character Compendium (珍字集覽, https://rare.glyphatlas.org)
+access:
+  export: https://rare.glyphatlas.org/api/export?format=json
+  media: https://rare.glyphatlas.org/media/v2/{key}
+  record: https://rare.glyphatlas.org/{code}
+  crop: https://rare.glyphatlas.org/crops/{path}
+format:
+  export: "JSON export (`entries[]` with `claims[]` and `evidence[]` containing `media[]` and pixel `box` rectangles)"
+  crops: "crops/s{sighting_id}_m{media_pos}_b{box_idx}.webp (or _full.webp when unboxed): single-character crops cut from RCC sighting images"
+notes:
+  - Record descriptions and metadata from Rare Character Compendium are published under CC BY-SA 4.0.
+  - Each unit is a standalone single-character crop cut from an RCC sighting's bounding box (with no full-page context window packed) so post-1900 sources are not redistributed as page excerpts.
+  - Sightings whose source or via URL points to glyphatlas.org are excluded to prevent circular re-ingestion with the RCC Atlas-evidence sync cron.
+  - Unboxed sighting images and entries lacking an IDS are kept unlabelled or flagged for review per the keep-every-cut policy.

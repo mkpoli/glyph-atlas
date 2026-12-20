@@ -268,3 +268,33 @@ def test_only_page_texts_of_a_wiki_the_reader_knows_become_lines(tmp_path):
     assert scans.write_lines(tmp_path) == 1
     [line] = tables.read(tmp_path / "lines.parquet", scans.Line)
     assert (line.page_id, line.text) == ("ws:zh:scan:k:1", "天地")
+
+
+@pytest.mark.parametrize(
+    ("file_name", "work_title", "expected"),
+    [
+        ("Sibu Congkan0443-魏徵-羣書治要-16-01.djvu", "羣書治要", "羣書治要　第1冊（四部叢刊本）"),
+        ("Sibu_Congkan0086-沈約-竹書紀年-1-1.djvu", "竹書紀年", "竹書紀年（四部叢刊本）"),
+        ("Sibu Congkan0099-司馬光-資治通鑑-80-01.djvu", "資治通鑑", "資治通鑑　第1冊（四部叢刊本）"),
+        ("Sibu Congkan Sanbian400-寇準-忠愍公詩集-1-1.djvu", "忠愍公詩集", "忠愍公詩集（四部叢刊三編本）"),
+        ("Sibu Congkan Xubian010-作者-書名-4-02.djvu", "書名", "書名　第2冊（四部叢刊續編本）"),
+        ("CADAL01060127 四明叢書·四明人鑑.djvu", "四明人鑑", "四明叢書·四明人鑑（CADAL）"),
+        ("CADAL02017155 明實錄：明穆宗實錄（一）.djvu", "明實錄", "明實錄：明穆宗實錄（一）（CADAL）"),
+        ("Harvard drs 54439402 十駁五辯歌.djvu", "十駁五辯歌", "十駁五辯歌（哈佛大學圖書館藏）"),
+        ("WUL-bunko08 d0414 景教流行中國碑頌正詮.djvu", "唐景教碑頌正詮", "景教流行中國碑頌正詮（早稻田大學圖書館藏）"),
+        (
+            "NPM外交部寄存條約影像 910000115002 中日講和條約（馬關條約） 002漢文簽署本(蓋有「皇帝之寶」印).pdf",
+            "馬關條約",
+            "中日講和條約（馬關條約）　漢文簽署本（國立故宮博物院藏）",
+        ),
+        (
+            "NPM外交部寄存條約影像 910000098001 中韓通商條約 001大清國大韓國通商條約.pdf",
+            "中韓通商條約",
+            "中韓通商條約　大清國大韓國通商條約（國立故宮博物院藏）",
+        ),
+        ("San Feng Cai Zhan Fang Zhong Miao Shu Mi Jue.pdf", "三峰採戰房中妙術秘訣", "三峰採戰房中妙術秘訣"),
+        ("조선어학회 훈민정음.pdf", None, "조선어학회 훈민정음"),
+    ],
+)
+def test_document_title_normalizes_sibu_congkan_filenames(file_name, work_title, expected):
+    assert scans.document_title(file_name, work_title) == expected

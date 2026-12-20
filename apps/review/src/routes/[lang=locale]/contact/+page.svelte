@@ -2,7 +2,7 @@
   import Seo from '$components/Seo.svelte'
   import LinkMark from '$components/LinkMark.svelte'
   import { t, around, locale, formatDateTime } from '$lib/i18n.svelte.js'
-  import { CHATS, IRC_CHANNELS, IRC_WEB, MATRIX_TO, OTHER_GROUPS, SPACE } from '$lib/community.js'
+  import { CHATS, IRC_CHANNELS, IRC_WEB, MATRIX_TO, OTHER_GROUPS, SPACE, SPACE_NAME } from '$lib/community.js'
   import { defaultRoom, groupMessages, linkify, roomLabel, roomLang } from '$lib/preview.js'
   const EMAIL = 'contact@glyphatlas.org'
   const REPO = 'https://github.com/mkpoli/glyph-atlas'
@@ -103,7 +103,7 @@
   <p class="contact-intro">{t('contact.intro')}</p>
 
   <section>
-    <h2>{t('contact.chat.title')}</h2>
+    <h2 class="chat-heading">{t('contact.chat.title')}<span class="space-name">{SPACE_NAME}</span></h2>
     <p>{t('contact.chat.body')}</p>
     <ul class="doors">
       {#each CHATS as chat (chat.name)}
@@ -111,9 +111,9 @@
           {#if chat.mark === 'irc'}
             <a href={chat.href} rel="noopener" target="_blank" aria-haspopup="dialog" onclick={event => { event.preventDefault(); irc.showModal() }}><LinkMark name={chat.mark} />{chat.name}</a>
           {:else if chat.mark === 'matrix'}
-            <a href={chat.href} rel="noopener" target="_blank" aria-haspopup="dialog" onclick={event => { event.preventDefault(); matrix.showModal() }}><LinkMark name={chat.mark} />{chat.name}</a>
+            <a href={chat.href} rel="noopener" target="_blank" aria-haspopup="dialog" onclick={event => { event.preventDefault(); matrix.showModal() }}><LinkMark name={chat.mark} />{chat.name}{#if typeof members[chat.mark] === 'number'}<small>{t('contact.chat.members', { count: members[chat.mark] })}</small>{/if}</a>
           {:else}
-            <a href={chat.href} rel="noopener" target="_blank"><LinkMark name={chat.mark} />{chat.name}{#if chat.count !== false && typeof members[chat.mark] === 'number'}<small>{t('contact.chat.members', { count: members[chat.mark] })}</small>{/if}</a>
+            <a href={chat.href} rel="noopener" target="_blank"><LinkMark name={chat.mark} />{chat.name}{#if typeof members[chat.mark] === 'number'}<small>{t('contact.chat.members', { count: members[chat.mark] })}</small>{/if}</a>
           {/if}
         </li>
       {/each}
@@ -242,6 +242,8 @@
   .contact h1 { font-size: 30px; font-weight: 500; letter-spacing: -.6px; }
   .contact-intro { color: var(--muted); margin: 6px 0 12px; }
   .contact h2 { font-size: 16px; font-weight: 600; margin: 28px 0 8px; }
+  .chat-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .space-name { font-size: 14px; font-weight: 400; color: var(--muted); }
   .contact p + p, .contact ul + p, .contact ol + p { margin-top: 10px; }
   .contact p a, .contact .apps a { text-decoration: underline; text-underline-offset: 2px; }
   .contact ol { padding-left: 1.4em; display: grid; gap: 4px; }

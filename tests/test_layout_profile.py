@@ -9,6 +9,7 @@ def test_profile_for_routes_sources() -> None:
     assert profile_for("jiyun-song:1") == "framed"
     assert profile_for("longkan-koten:1") == "framed"
     assert profile_for("guangyun-jusong:2") == "framed"
+    assert profile_for("ganlu-zishu-ndl:1") == "framed"
     assert profile_for("hl:abc:1") == "auto"
     assert profile_for("ws:def:2") == "auto"
     assert cutter_profile("framed") == "auto"
@@ -69,9 +70,20 @@ def test_stream_headwords_gutter_split_and_layout_filter() -> None:
     assert gutter_split_x(pl, 1000, enlarge=1) == pytest.approx(420.0)
     many_inside = [AtlasBox(x=200 + 30 * i, y=200, w=24, h=24) for i in range(12)]
     outside = AtlasBox(x=10, y=10, w=24, h=24)
-    kept = filter_boxes_by_layout([*many_inside, outside], pl, enlarge=1)
+    in_gutter = AtlasBox(x=415, y=300, w=10, h=90)
+    kept = filter_boxes_by_layout([*many_inside, outside, in_gutter], pl, enlarge=1)
     assert len(kept) == 12
     assert outside not in kept
+    assert in_gutter not in kept
+
+    # Even without borders, gutter boxes are dropped by both filter_on_page and filter_boxes_by_layout.
+    from glyph_atlas.layout_profile import filter_on_page
+
+    pl_unframed = gc_schema.PageLayout(
+        page_size=(1000, 700), page_box=inner, inner_areas=(), gutter_box=gutter, is_spread=True, has_border=False
+    )
+    assert in_gutter not in filter_on_page([*many_inside, in_gutter], pl_unframed)
+    assert in_gutter not in filter_boxes_by_layout([*many_inside, in_gutter], pl_unframed)
 
 
 def test_filter_on_page_and_character_proposals() -> None:
@@ -110,3 +122,53 @@ def test_filter_on_page_and_character_proposals() -> None:
     kept_dets = filter_page_detections(img, dets, "eap140:1-1:1")
     assert len(kept_dets) == 1
     assert kept_dets[0].box == on_page
+
+
+def test_find_paper_sheet_box_excludes_rulers_call_strips_and_color_charts() -> None:
+    from PIL import Image, ImageDraw
+
+    from glyph_atlas.layout_profile import find_paper_sheet_box
+
+    # 1. NDL-style neutral-gray photography table with warm paper sheet + bottom white ruler & label strip
+    ndl = Image.new("RGB", (1000, 800), (150, 150, 150))
+    dr = ImageDraw.Draw(ndl)
+    # Black letterbox sidebars on left/right
+    dr.rectangle([0, 0, 70, 800], fill=(5, 5, 5))
+    dr.rectangle([930, 0, 1000, 800], fill=(5, 5, 5))
+    # Warm yellowed book paper sheet at x=140..860, y=90..620
+    dr.rectangle([140, 90, 860, 620], fill=(224, 212, 185))
+    # Detached white ruler + call-number strip below on gray table (y=680..770)
+    dr.rectangle([100, 680, 900, 730], fill=(235, 236, 238))
+    dr.rectangle([180, 740, 600, 780], fill=(240, 240, 240))
+    box = find_paper_sheet_box(ndl)
+    assert box is not None
+    x1, y1, x2, y2 = box
+    assert 120 <= x1 <= 165
+    assert 70 <= y1 <= 115
+    assert 835 <= x2 <= 880
+    assert 595 <= y2 <= 645  # ruler (y>=680) and call strip (y>=740) excluded
+
+    # 2. Dark cutting mat with dark-blue book cover + white bottom ruler + top color bar
+    mat = Image.new("RGB", (1000, 700), (22, 22, 24))
+    dr2 = ImageDraw.Draw(mat)
+    # Dark-blue book cover at x=350..650, y=100..560
+    dr2.rectangle([350, 100, 650, 560], fill=(68, 86, 108))
+    # White ruler along bottom edge
+    dr2.rectangle([20, 635, 980, 690], fill=(235, 235, 235))
+    # Color bar along top edge
+    dr2.rectangle([280, 10, 720, 45], fill=(210, 180, 60))
+    box2 = find_paper_sheet_box(mat)
+    assert box2 is not None
+    assert 330 <= box2[0] <= 370
+    assert 80 <= box2[1] <= 120
+    assert 630 <= box2[2] <= 670
+    assert 540 <= box2[3] <= 580
+
+    # 3. Full-frame white paper scan (no table surround) -> returns None
+    full_white = Image.new("RGB", (1000, 700), (242, 240, 235))
+    assert find_paper_sheet_box(full_white) is None
+
+    # 4. Grayscale scan on neutral gray border -> returns None (never clips grayscale paper)
+    gray_scan = Image.new("RGB", (1000, 700), (150, 150, 150))
+    ImageDraw.Draw(gray_scan).rectangle([120, 80, 880, 620], fill=(175, 175, 175))
+    assert find_paper_sheet_box(gray_scan) is None

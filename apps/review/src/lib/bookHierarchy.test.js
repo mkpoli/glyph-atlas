@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'bun:test'
 import {
   GENRE_ORDER,
+  bookFilterKey,
   bookMatchesQuery,
   classifyBookCorpus,
   classifyBookGenre,
+  findWorkLabel,
+  findWorkNode,
   genreLabelKey,
   groupBookHierarchy,
   groupGenreHierarchy,
+  neighbourVolumes,
+  nextUnfinishedVolume,
   parseBookEntry,
   roadmapWorkAnchor,
   splitMidParens,
   splitTrailingParens,
+  versionFilterKey,
+  workProgress,
+  workReviewed,
 } from './bookHierarchy.js'
 
 describe('bookHierarchy', () => {
@@ -144,7 +152,7 @@ describe('bookHierarchy', () => {
       { id: 'misc:unknown', title: '斉民要術', genre: ['agriculture'], count: 400 },
       { id: 'unmatched:1', title: '未知古籍', count: 10 },
     ])
-    expect(genres.map(g => g.key)).toEqual(['dictionaries', 'corpora', 'miscellanies', 'technical', 'other'])
+    expect(genres.map(g => g.key)).toEqual(['dictionaries', 'corpora', 'miscellanies', 'agriculture', 'other'])
     expect(genres[0].books.map(b => b.title)).toEqual(['廣韻'])
     expect(genres[0].books[0].roadmapTitle).toBe('廣韻')
     expect(roadmapWorkAnchor(genres[0].books[0].roadmapTitle)).toBe('work-廣韻')
@@ -174,5 +182,105 @@ describe('bookHierarchy', () => {
     expect(genres[0].corpora.map(c => c.key)).toEqual(['hl', 'codh'])
     expect(genres[0].corpora[0].books[0].versions[0].volumes.map(v => v.id)).toEqual(['hk:2'])
     expect(genres[0].corpora[1].books[0].versions[0].volumes.map(v => v.id)).toEqual(['codh:1'])
+  })
+
+  it('builds book-level and edition-level filter keys and resolves readable labels', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'guangyun-naj:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 2000 },
+      { id: 'guangyun-naj:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，國立公文書館（內閣文庫）藏）', count: 1800 },
+      { id: 'guangyun-jusong:1', title: '廣韻卷一　上平聲（宋乾道五年刻本，上海圖書館藏）', count: 1500 },
+      { id: 'guangyun-jusong:2', title: '廣韻卷二　下平聲（宋乾道五年刻本，上海圖書館藏）', count: 1400 },
+      { id: 'hl:1', title: '諸士系譜　巻之1', count: 10 },
+      { id: 'hl:2', title: '諸士系譜　巻之2', count: 10 },
+    ])
+    const gy = genres[0].books[0]
+    expect(versionFilterKey(gy.versions[0])).toBe('guangyun-naj:*')
+    expect(versionFilterKey(gy.versions[1])).toBe('guangyun-jusong:*')
+    expect(bookFilterKey(gy)).toBe('guangyun-naj:*,guangyun-jusong:*')
+    expect(findWorkLabel(genres, 'guangyun-naj:*')).toBe('廣韻（宋乾道五年刻本，國立公文書館（內閣文庫）藏）')
+    expect(findWorkLabel(genres, 'guangyun-naj:*,guangyun-jusong:*')).toBe('廣韻')
+    const shoshi = genres[1].books[0]
+    expect(shoshi.filterKey).toBe('hl:1,hl:2')
+    // Shared prefix across two mid-title editions must not emit an overmatching `shared:*` glob.
+    const shared = groupBookHierarchy([
+      { id: 'shared:1', title: '書名（甲本）上', count: 10 },
+      { id: 'shared:2', title: '書名（甲本）下', count: 10 },
+      { id: 'shared:3', title: '書名（乙本）上', count: 10 },
+      { id: 'shared:4', title: '書名（乙本）下', count: 10 },
+    ])
+    const byLabel = new Map(shared[0].versions.map(v => [v.label, v.filterKey]))
+    expect(byLabel.get('甲本')).toBe('shared:1,shared:2')
+    expect(byLabel.get('乙本')).toBe('shared:3,shared:4')
+    expect(shared[0].filterKey).toBe('shared:3,shared:4,shared:1,shared:2')
+  })
+
+  it('groups Chinese Sibu Congkan titles by work, edition, and volume', () => {
+    const books = groupBookHierarchy([
+      { id: 'ws:zh:scan:00be5f8f65ae0117c6c56e4b', title: '羣書治要　第1冊（四部叢刊本）', count: 4666 },
+      { id: 'ws:zh:scan:7c80bf21b8466a2782a4617d', title: '羣書治要　第2冊（四部叢刊本）', count: 7300 },
+      { id: 'ws:zh:scan:b1d1bf28a13107d398779df1', title: '竹書紀年（四部叢刊本）', count: 5247 },
+      { id: 'ws:zh:scan:9bfab864b0f4324ae29bdda0', title: '忠愍公詩集（四部叢刊三編本）', count: 8363 },
+    ])
+    const byTitle = new Map(books.map(b => [b.title, b]))
+    expect([...byTitle.keys()]).toEqual(['羣書治要', '竹書紀年', '忠愍公詩集'])
+    expect(byTitle.get('羣書治要').versions).toHaveLength(1)
+    expect(byTitle.get('羣書治要').versions[0].label).toBe('四部叢刊本')
+    expect(byTitle.get('羣書治要').versions[0].volumes.map(v => v.label)).toEqual(['第1冊', '第2冊'])
+    expect(byTitle.get('竹書紀年').standalone).toBe(true)
+    expect(byTitle.get('忠愍公詩集').versions[0].label).toBe('四部叢刊三編本')
+  })
+
+  it('tells a fully reviewed work from one with crops left', () => {
+    expect(workProgress({ total: 10, checked: 6, flagged: 1, hard: 1, pending: 1, seen: 0, skipped: 1 })).toEqual({ reviewed: 8, left: 2 })
+    expect(workReviewed({ total: 8, checked: 7, flagged: 1, pending: 0, seen: 0, skipped: 0 })).toBe(true)
+    expect(workReviewed({ total: 8, checked: 7, pending: 1 })).toBe(false)
+    // Nothing collected yet is not reviewed, even with nothing left.
+    expect(workReviewed({ total: 5 })).toBe(false)
+    // Aggregated book/edition nodes carry summed reviewed/left counts.
+    const genres = groupGenreHierarchy([
+      { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100, checked: 100, pending: 0 },
+      { id: 'zzt:2', title: '正字通丑集（白鹿書院刊本）', count: 120, checked: 40, flagged: 10, pending: 70 },
+    ])
+    const book = genres[0].books[0]
+    const ver = book.versions[0]
+    expect(workProgress(ver)).toEqual({ reviewed: 150, left: 70 })
+    expect(workProgress(book)).toEqual({ reviewed: 150, left: 70 })
+    expect(workReviewed(ver)).toBe(false)
+    expect(findWorkNode(genres, book.filterKey)).toBe(book)
+  })
+
+  it('finds the volumes before and after one within its edition', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'zzt:2', title: '正字通丑集（白鹿書院刊本）', count: 117 },
+      { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100 },
+      { id: 'zzt:3', title: '正字通寅集（白鹿書院刊本）', count: 90 },
+      { id: 'other', title: '竹書紀年', count: 5 },
+    ])
+    expect(neighbourVolumes(genres, 'zzt:2')).toEqual({
+      prev: { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100 },
+      next: { id: 'zzt:3', title: '正字通寅集（白鹿書院刊本）', count: 90 },
+    })
+    expect(neighbourVolumes(genres, 'zzt:1').prev).toBeNull()
+    expect(neighbourVolumes(genres, 'zzt:3').next).toBeNull()
+    expect(neighbourVolumes(genres, 'other')).toEqual({ prev: null, next: null })
+    expect(neighbourVolumes(genres, '')).toEqual({ prev: null, next: null })
+  })
+
+  it('finds the next unfinished volume within the same edition, skipping finished ones', () => {
+    const genres = groupGenreHierarchy([
+      { id: 'zzt:1', title: '正字通子集（白鹿書院刊本）', count: 100, checked: 40, pending: 60 },
+      { id: 'zzt:2', title: '正字通丑集（白鹿書院刊本）', count: 117, checked: 117, pending: 0 },
+      { id: 'zzt:3', title: '正字通寅集（白鹿書院刊本）', count: 90, checked: 10, pending: 80 },
+      { id: 'zzt:4', title: '正字通卯集（白鹿書院刊本）', count: 50, checked: 50, pending: 0 },
+      { id: 'zzt-alt:1', title: '正字通子集（清畏堂刊本）', count: 80, checked: 0, pending: 80 },
+    ])
+    // Regression case: 子集 → 寅集 when 丑集 is finished.
+    expect(nextUnfinishedVolume(genres, 'zzt:1')?.id).toBe('zzt:3')
+    // From 丑集, next unfinished is 寅集.
+    expect(nextUnfinishedVolume(genres, 'zzt:2')?.id).toBe('zzt:3')
+    // From 寅集, 卯集 is finished and another edition (清畏堂刊本) must not be crossed into.
+    expect(nextUnfinishedVolume(genres, 'zzt:3')).toBeNull()
+    expect(nextUnfinishedVolume(genres, 'zzt:4')).toBeNull()
+    expect(nextUnfinishedVolume(genres, '')).toBeNull()
   })
 })

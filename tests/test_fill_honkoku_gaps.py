@@ -39,10 +39,16 @@ def test_select_gap_pieces_keeps_only_missing_on_page_inked_boxes():
         page_size=(500, 500),
         page_box=CutterBox(60.0, 40.0, 380.0, 420.0),
         inner_areas=(CutterBox(80.0, 60.0, 340.0, 380.0),),
+        gutter_box=CutterBox(245.0, 40.0, 10.0, 420.0),
+        is_spread=True,
     )
     existing = [CutterBox(118.0, 118.0, 44.0, 44.0)]
+    # Inked gutter line at x=245..255
+    dr.rectangle([245, 80, 255, 220], fill=(20, 20, 20))
+    gray = np.asarray(img.convert("L"), dtype=np.uint8)
     pieces = [
         SimpleNamespace(box=CutterBox(10.0, 10.0, 40.0, 40.0)),  # outside page -> drop
+        SimpleNamespace(box=CutterBox(245.0, 100.0, 10.0, 90.0)),  # inside gutter -> drop
         SimpleNamespace(box=CutterBox(120.0, 120.0, 42.0, 42.0)),  # overlaps existing -> drop
         SimpleNamespace(box=CutterBox(260.0, 260.0, 42.0, 42.0)),  # blank paper -> drop
         SimpleNamespace(box=CutterBox(258.0, 118.0, 44.0, 44.0)),  # genuine missing char -> keep
@@ -84,11 +90,82 @@ def test_document_from_bundle_falls_back_to_crop_rights_for_ws_pages():
     assert doc.image_rights.attribution == "Wikimedia Commons"
 
 
+def test_document_from_bundle_preserves_honkoku_production_override():
+    mod = _load_module()
+    doc = mod.document_from_bundle(
+        "hl:B862AA9124244EB9D088F63F0069DED3:11",
+        {"document": "hl:B862AA9124244EB9D088F63F0069DED3", "title": "豊橋志要"},
+        [],
+    )
+    assert doc.source_refs.get("honkoku-data") == "B862AA9124244EB9D088F63F0069DED3"
+    assert doc.production == "printed/type"
+
+
 def test_parse_seq_index_and_gap_unit_id():
     mod = _load_module()
     assert mod.parse_seq_index("hl:abc:51", {"canvas_index": 51}) == 51
-    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 68
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {"page_number": 68}) == 67
+    assert mod.parse_seq_index("ws:zh:scan:abc:68", {}) == 67
     assert mod.parse_seq_index("codh-tensho:TE00039:p0016", {}) == 16
     assert mod.parse_seq_index("misc:foo:bar", {}) == 0
     assert mod.gap_unit_id("hl:abc:51", 0) == "hl-gap:hl:abc:51:0"
     assert mod.gap_unit_id("ws:zh:scan:abc:68", 3) == "gap:ws:zh:scan:abc:68:3"
+    assert mod.next_gap_seq("hl:abc:51", [{"id": "ex:1"}, {"id": "hl-gap:hl:abc:51:0"}, {"id": "hl-gap:hl:abc:51:126"}]) == 127
+    assert mod.next_gap_seq("hl:abc:51", [{"id": "ex:1"}]) == 0
+
+
+def test_document_from_bundle_prefers_canonical_book_title():
+    mod = _load_module()
+    doc = mod.document_from_bundle(
+        "ws:zh:scan:ec70dc355fe3a7088d8e15e6:95",
+        {"document": "ws:zh:scan:ec70dc355fe3a7088d8e15e6", "title": "Sibu Congkan0099-司馬光-資治通鑑-80-01"},
+        [],
+        book_title="資治通鑑　第1冊（四部叢刊本）",
+    )
+    assert doc.title == "資治通鑑　第1冊（四部叢刊本）"
+
+
+def test_select_gap_pieces_keeps_thin_and_isolated_inked_glyphs():
+    mod = _load_module()
+    img = Image.new("RGB", (800, 800), (225, 215, 195))
+    dr = ImageDraw.Draw(img)
+
+    existing = [CutterBox(120.0, 200.0, 40.0, 40.0)]
+    dr.rectangle([124, 204, 156, 236], fill=(35, 35, 35))
+
+    # 1. Thin horizontal 一 (45x8) -> KEEP (寧濫毋缺)
+    dr.rectangle([200, 216, 244, 222], fill=(35, 35, 35))
+    thin_yi = SimpleNamespace(box=CutterBox(198.0, 214.0, 48.0, 10.0), kind="box", detections=(1,))
+
+    # 2. Narrow vertical く (20x48) -> KEEP
+    dr.rectangle([280, 204, 296, 248], fill=(35, 35, 35))
+    narrow_ku = SimpleNamespace(box=CutterBox(278.0, 202.0, 20.0, 48.0), kind="box", detections=(2,))
+
+    # 3. Standalone isolated inked character -> KEEP
+    dr.rectangle([600, 500, 636, 536], fill=(35, 35, 35))
+    isolated_char = SimpleNamespace(box=CutterBox(598.0, 498.0, 40.0, 40.0), kind="ink", detections=())
+
+    # 4. Tiny 3x3 pixel dust -> DROP
+    dr.rectangle([400, 400, 402, 402], fill=(35, 35, 35))
+    dust = SimpleNamespace(box=CutterBox(400.0, 400.0, 3.0, 3.0), kind="ink", detections=())
+
+    lay = PageLayout(
+        page_size=(800, 800),
+        page_box=CutterBox(0.0, 0.0, 800.0, 800.0),
+        inner_areas=(CutterBox(0.0, 0.0, 800.0, 800.0),),
+        gutter_box=None,
+        is_spread=False,
+    )
+    rgb_arr = np.asarray(img, dtype=np.uint8)
+    gray_arr = np.asarray(img.convert("L"), dtype=np.uint8)
+
+    kept = mod.select_gap_pieces(
+        pieces=[thin_yi, narrow_ku, isolated_char, dust],
+        existing_boxes=existing,
+        page_layout=lay,
+        gray=gray_arr,
+        rgb=rgb_arr,
+        width=800,
+        height=800,
+    )
+    assert [(b.x, b.y) for b in kept] == [(198, 214), (278, 202), (598, 498)]

@@ -128,6 +128,18 @@
   checked: 2026-09-11
 
 - match:
+    - CC-BY-ND-3.0-TW
+    - CC BY-ND 3.0 TW
+    - https://creativecommons.org/licenses/by-nd/3.0/tw/
+    - https://creativecommons.org/licenses/by-nd/3.0/tw/deed.zh-hant
+  licence: CC-BY-ND-3.0-TW
+  label: CC BY-ND 3.0 TW
+  evidence: https://creativecommons.org/licenses/by-nd/3.0/tw/
+  eligible: false
+  obligations: "No derivative works. Images under it are left out of a release."
+  checked: 2026-12-18
+
+- match:
     - CC-BY-NC-SA-4.0
     - CC BY-NC-SA 4.0
     - https://creativecommons.org/licenses/by-nc-sa/4.0/
@@ -227,6 +239,17 @@
   eligible: true
   obligations: "No conditions. The record keeps the public-domain mark, which describes a status and is never replaced by the dataset licence."
   checked: 2026-09-11
+
+- match:
+    - GlyphWiki-License
+    - https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9
+  licence: GlyphWiki-License
+  label: GlyphWiki
+  evidence: https://glyphwiki.org/wiki/GlyphWiki:%e3%83%a9%e3%82%a4%e3%82%bb%e3%83%b3%e3%82%b9
+  eligible: false
+  # GlyphWiki Project, LICENSE.txt (2009), distributed with the GlyphWiki data dump.
+  obligations: "The dump permits redistribution with modifications. Atlas policy retains the contributor credit and source link in the variant table and leaves this identifier out of dataset releases."
+  checked: 2026-12-17
 
 - match:
     - bespoke-free

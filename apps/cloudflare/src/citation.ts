@@ -3,7 +3,8 @@
 // schema.org for the page). The Worker serves them at /atlas/cite/<kind>/<id>, and the pages build the
 // same entry from the record they render. Nothing is stated that the record does not carry;
 // attributions stay verbatim.
-import { graphemeLabel } from './graphemeLabel';
+import { labelClusters, portableGraphemeLabel } from './graphemeLabel';
+import { slugFromCodePoint } from './urlSlug';
 
 type Json = Record<string, any>;
 
@@ -99,9 +100,9 @@ export function cropEntry(record: Json, version: string | null = record.crop_ver
 export function characterEntry(kind: 'grapheme' | 'form', card: Json): Entry {
   const named = kind === 'grapheme' && card.grapheme?.code_point ? card.grapheme : card;
   const codePoint = String(named.code_point);
-  const char = text(named.char) ?? null, label = char && kind === 'grapheme' ? graphemeLabel(char) : char;
+  const char = text(named.char) ?? null, label = char && kind === 'grapheme' ? portableGraphemeLabel(char) : char;
   return { kind, id: slug(codePoint), label, ...(char && label !== char ? { key: char } : {}), codePoint,
-    path: `/${kind === 'grapheme' ? 'grapheme' : 'character'}/${slug(codePoint)}` };
+    path: `/${kind === 'grapheme' ? 'grapheme' : 'form'}/${slugFromCodePoint(codePoint)}` };
 }
 
 export const FORMATS = ['csl', 'bibtex', 'hayagriva'] as const;
@@ -241,7 +242,7 @@ export function licenceUrl(licence: string | undefined): string | null {
 export function linkedData(entry: Entry, origin: string, image: string | null = null): Json {
   const site = { '@type': 'Dataset', name: SITE, url: origin + '/' };
   if (entry.kind !== 'crop') return { '@type': 'DefinedTerm', name: entry.key ?? entry.label ?? entry.codePoint,
-    ...(entry.key ? { alternateName: [...entry.label!].filter(char => char !== entry.key) } : {}),
+    ...(entry.key ? { alternateName: labelClusters(entry.label!).filter(char => char !== entry.key) } : {}),
     termCode: entry.codePoint, url: origin + entry.path, inDefinedTermSet: site };
   const source = entry.source ?? {};
   const licence = licenceUrl(source.licence);

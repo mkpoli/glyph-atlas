@@ -8,6 +8,7 @@
   import Explore from '$views/Explore.svelte'
   import { useInspector } from '$lib/inspector.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
+  import { styleGroupsOf } from '$lib/style.js'
   let { data } = $props()
   const inspector = useInspector(), session = useSession()
   // A character or grapheme picked here turns the view into its page, address and title with it.
@@ -17,9 +18,11 @@
     const e = data.explore
     if (!e || e.result || e.q || e.grapheme || e.work) return null
     const atlasParams = new URLSearchParams(Object.entries({
-      purpose: 'browse', group: e.group, state: 'all',
-      withheld: e.withheldShown ? 'show' : null, seed: e.seed, limit: HOME_FIRST_LIMIT, facets: 'counts',
+      purpose: 'browse', group: e.group, style: styleGroupsOf(e.style) || null, state: 'all',
+      withheld: e.withheldShown ? 'show' : null, seed: e.seed, order: e.order || null, limit: HOME_FIRST_LIMIT, facets: 'counts',
     }).filter(([, v]) => v !== '' && v != null))
+    // A listing in an order of characters has no corpus sample.
+    if (e.order) return ['/atlas?' + atlasParams]
     const sampleParams = new URLSearchParams(Object.entries({
       limit: HOME_SAMPLE_LIMIT, seed: e.seed, group: e.group === 'all' ? '' : e.group,
     }).filter(([, v]) => v !== '' && v != null))
@@ -36,6 +39,18 @@
 </svelte:head>
 
 {#if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: shown.code_point })} />
-{:else}<Seo index={indexCollection(page.url.searchParams)} data={{ '@type': 'WebSite', name: t('app.name'), url: page.url.origin + '/', inLanguage: locale() }} />{/if}
+{:else}<Seo index={indexCollection(page.url.searchParams)} data={{
+  '@type': 'WebSite',
+  name: t('app.name'),
+  alternateName: ['Glyph Atlas', '字形大圖譜', '字形大図譜'],
+  description: t('meta.description'),
+  url: page.url.origin + '/',
+  inLanguage: locale(),
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: `${page.url.origin}/${locale()}/?q={search_term_string}`,
+    'query-input': 'required name=search_term_string',
+  },
+}} />{/if}
 
 <Explore initial={data.explore} addressed bind:shown inspect={inspector.inspect.bind(inspector)} ink={session.state.ink} onink={value => session.setInk(value)} />

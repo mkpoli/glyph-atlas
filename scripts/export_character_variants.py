@@ -33,13 +33,12 @@ import json
 import multiprocessing
 import os
 import sqlite3
-import unicodedata
 from collections.abc import Iterable
 from functools import cache
 from pathlib import Path
 
 from glyph_atlas import han_components, reference_input, refs
-from glyph_atlas.representation import described
+from glyph_atlas.representation import described, form_text
 
 COLUMNS = ("a", "b", "relation", "source", "detail", "written", "widens")
 DERIVED_COLUMNS = ("a", "forms")
@@ -100,13 +99,13 @@ def ids_rows() -> tuple[tuple[str, str, str | None], ...]:
     NULL). The load gives each row its 構形, so a character with no editable description has a row too."""
     dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     return tuple((char, dump(refs.ids_sequences(char)), dump(shapes) if (shapes := refs.regional_shapes(char)) else None)
-                 for char in sorted(han_components._sequences()))
+                 for char in sorted(han_components._all_sequences()))
 
 
 def described_rows(lines: Iterable[str]) -> list[tuple[str, str, None]]:
     """`han_ids` rows for the descriptions the site names a character or a form by, one per line:
     each is its own description. A line that is no well-formed description is left out."""
-    values = sorted({unicodedata.normalize("NFC", line.strip()) for line in lines})
+    values = sorted({form_text(line.strip()) for line in lines})
     return [(value, json.dumps([value], ensure_ascii=False, separators=(",", ":")), None) for value in values if described(value)]
 
 

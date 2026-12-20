@@ -21,10 +21,17 @@ export function graphemeChoices(char) {
   return cards.get(char)
 }
 
+const heads = new Map()
 /** The grapheme a character found by search is filed under. */
-export async function graphemeOf(item) {
-  const card = await readCard(item.code_point ?? pointOf(item.char), 'none', { derived: false }).catch(error => error?.status === 404 ? null : Promise.reject(error))
-  return headOf(card) ?? { char: item.char, code_point: item.code_point ?? pointOf(item.char) }
+export function graphemeOf(item) {
+  const key = item.code_point ?? pointOf(item.char)
+  if (!heads.has(key)) {
+    const found = readCard(key, 'none', { derived: false })
+      .then(card => headOf(card) ?? { char: item.char, code_point: key },
+        error => error?.status === 404 ? { char: item.char, code_point: key } : Promise.reject(error))
+    heads.set(key, found.catch(error => { heads.delete(key); throw error }))
+  }
+  return heads.get(key)
 }
 
 // A lost answer keeps its submission id; an answered save of the same value is a new claim.

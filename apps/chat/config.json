@@ -2,7 +2,7 @@
   "default_server_config": {
     "m.homeserver": {"base_url": "https://matrix.glyphatlas.org", "server_name": "glyphatlas.org"}
   },
-  "brand": "字形大圖譜 Glyph Atlas",
+  "brand": "集字淵藪｜Glyphotheca",
   "room_directory": {"servers": ["glyphatlas.org", "matrix.org"]},
   "disable_guests": true,
   "disable_3pid_login": true,

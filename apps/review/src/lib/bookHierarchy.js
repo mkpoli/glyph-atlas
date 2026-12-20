@@ -4,7 +4,8 @@
  * Works across both `/books` (`page_count`, `box_count`) and `Explore`'s `WorkFilter`
  * (`count` / `total`), without requiring backend schema changes:
  * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
- *   `miscellanies`, `technical`, `gazetteers`) plus `other` for uncategorized books.
+ *   `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`,
+ *   `classics`, `histories`, `annals`, `otherHistories`, `geography`, `gazetteers`, `institutions`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
  * - Mid-title `（…）` followed by a volume label splits directly (e.g. `類聚名義抄（観智院本）仏上`).
  * - Volumes sharing a document key prefix (e.g. `guangyun-jusong:1..5`) merge under one VERSION
@@ -243,14 +244,19 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         count: 0,
         pageCount: 0,
         boxCount: 0,
+        reviewed: 0,
+        left: 0,
         volumeCount: 0,
         versionMap: new Map(),
       }
       bookMap.set(bookKey, bookNode)
     }
+    const progress = workProgress(item)
     bookNode.count += count
     bookNode.pageCount += pages
     bookNode.boxCount += boxes
+    bookNode.reviewed += progress.reviewed
+    bookNode.left += progress.left
     bookNode.volumeCount += 1
 
     const vKey = parsed.versionKey || parsed.version || ''
@@ -263,6 +269,8 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         count: 0,
         pageCount: 0,
         boxCount: 0,
+        reviewed: 0,
+        left: 0,
         volumes: [],
       }
       bookNode.versionMap.set(vKey, verNode)
@@ -271,6 +279,8 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
     verNode.count += count
     verNode.pageCount += pages
     verNode.boxCount += boxes
+    verNode.reviewed += progress.reviewed
+    verNode.left += progress.left
     verNode.volumes.push({
       id: item.id,
       label: parsed.volume || item.title || item.id,
@@ -278,6 +288,23 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
       item,
     })
   }
+
+  // Track which prefixes map exclusively to a single version node so `prefix:*` never overmatches
+  // when multiple mid-title editions share one ID prefix.
+  const prefixOwners = new Map()
+  for (const bookNode of bookMap.values()) {
+    for (const verNode of bookNode.versionMap.values()) {
+      const owner = `${bookNode.key}::${verNode.rawKey}`
+      for (const vol of verNode.volumes) {
+        const prefix = editionPrefix(vol.id)
+        if (!prefix) continue
+        let set = prefixOwners.get(prefix)
+        if (!set) { set = new Set(); prefixOwners.set(prefix, set) }
+        set.add(owner)
+      }
+    }
+  }
+  const uniquePrefixes = new Set([...prefixOwners.entries()].filter(([, owners]) => owners.size === 1).map(([p]) => p))
 
   const books = []
   for (const bookNode of bookMap.values()) {
@@ -294,30 +321,152 @@ export function groupBookHierarchy(items, { countOf = x => x.count ?? x.total ??
         const suffix = numericSuffix(vol.id)
         return { ...vol, label: `${vol.label} (${suffix ?? idx + 1})` }
       })
-      versions.push({
+      const versionNode = {
         key: verNode.key,
         label: majorityLabel(verNode.labels),
         count: verNode.count,
         pageCount: verNode.pageCount,
         boxCount: verNode.boxCount,
+        reviewed: verNode.reviewed,
+        left: verNode.left,
         volumes,
-      })
+        filterKey: null,
+      }
+      versionNode.filterKey = versionFilterKey(versionNode, uniquePrefixes)
+      versions.push(versionNode)
     }
     versions.sort((a, b) => b.count - a.count || naturalCollator.compare(a.label, b.label))
-    books.push({
+    const bookOut = {
       key: bookNode.key,
       title: bookNode.title,
       count: bookNode.count,
       pageCount: bookNode.pageCount,
       boxCount: bookNode.boxCount,
+      reviewed: bookNode.reviewed,
+      left: bookNode.left,
       volumeCount: bookNode.volumeCount,
       standalone: versions.length === 1 && versions[0].volumes.length === 1,
       versions,
-    })
+      filterKey: null,
+    }
+    bookOut.filterKey = bookFilterKey(bookOut, uniquePrefixes)
+    books.push(bookOut)
   }
 
   if (sortBooks) books.sort(sortBooks)
   return books
+}
+
+/** Build an exact `/atlas?document=` filter key covering all volumes of one edition, or `null`. */
+export function versionFilterKey(ver, uniquePrefixes = null) {
+  const vols = ver?.volumes ?? []
+  if (!vols.length) return null
+  if (vols.length === 1) return vols[0].id
+  const prefixes = new Set(vols.map(v => editionPrefix(v.id)))
+  if (prefixes.size === 1) {
+    const [prefix] = prefixes
+    if (prefix && (!uniquePrefixes || uniquePrefixes.has(prefix))) return `${prefix}:*`
+  }
+  if (vols.length <= 16) {
+    const joined = vols.map(v => v.id).join(',')
+    if (joined.length <= 900) return joined
+  }
+  return null
+}
+
+/** Build an exact `/atlas?document=` filter key covering all volumes of a book (across all editions), or `null`. */
+export function bookFilterKey(book, uniquePrefixes = null) {
+  if (!book?.versions?.length) return null
+  if (book.standalone) return book.versions[0].volumes[0]?.id ?? null
+  const verKeys = book.versions.map(v => v.filterKey ?? versionFilterKey(v, uniquePrefixes))
+  if (verKeys.every(Boolean)) {
+    const tokens = [...new Set(verKeys.flatMap(k => k.split(',')))]
+    const joined = tokens.join(',')
+    if (tokens.length <= 32 && joined.length <= 900) return joined
+  }
+  return null
+}
+
+/**
+ * How far review of one work has come, from the per-state counts a gallery summary gives each work:
+ * crops reviewed (confirmed, reported or marked hard) and crops still left (pending, seen or skipped).
+ */
+export function workProgress(item) {
+  if (typeof item?.reviewed === 'number' && typeof item?.left === 'number') {
+    return { reviewed: item.reviewed, left: item.left }
+  }
+  const n = key => Number(item?.[key] ?? 0)
+  return { reviewed: n('checked') + n('flagged') + n('hard'), left: n('pending') + n('seen') + n('skipped') }
+}
+
+/** Whether every crop of a work has been reviewed. */
+export function workReviewed(item) {
+  const { reviewed, left } = workProgress(item)
+  return reviewed > 0 && left === 0
+}
+
+/** Resolve the matching book or edition node for a filter `value`, or `null`. */
+export function findWorkNode(genres, value) {
+  if (!value) return null
+  for (const genre of genres) {
+    for (const book of genre.books) {
+      if (book.filterKey === value) return book
+      for (const ver of book.versions) {
+        if (ver.filterKey === value) return ver
+      }
+    }
+  }
+  return null
+}
+
+/** The volumes before and after volume `value` within its edition, as `{ prev, next }` items or `null`s. */
+export function neighbourVolumes(genres, value) {
+  if (value) {
+    for (const genre of genres) {
+      for (const book of genre.books) {
+        for (const ver of book.versions) {
+          const at = ver.volumes.findIndex(vol => vol.id === value)
+          if (at >= 0) return { prev: ver.volumes[at - 1]?.item ?? null, next: ver.volumes[at + 1]?.item ?? null }
+        }
+      }
+    }
+  }
+  return { prev: null, next: null }
+}
+
+/** The next unfinished volume after `value` within the same edition (`left > 0`), or `null`. */
+export function nextUnfinishedVolume(genres, value) {
+  if (value) {
+    for (const genre of genres) {
+      for (const book of genre.books) {
+        for (const ver of book.versions) {
+          const at = ver.volumes.findIndex(vol => vol.id === value)
+          if (at >= 0) {
+            for (let i = at + 1; i < ver.volumes.length; i++) {
+              const item = ver.volumes[i].item
+              if (workProgress(item).left > 0) return item
+            }
+            return null
+          }
+        }
+      }
+    }
+  }
+  return null
+}
+
+/** Resolve a readable label for a book-level or edition-level filter `value`, or `null`. */
+export function findWorkLabel(genres, value) {
+  if (!value) return null
+  for (const genre of genres) {
+    for (const book of genre.books) {
+      if (book.filterKey === value) return book.title
+      for (const ver of book.versions) {
+        if (ver.filterKey === value) return ver.label ? `${book.title}（${ver.label}）` : book.title
+      }
+    }
+  }
+  return null
 }
 
 /** Canonical genre order matching `roadmap.js` `STAGES`, followed by `other`. */
@@ -452,13 +601,21 @@ const GENRE_TAG_MAP = new Map([
   ['calligraphy', 'calligraphy'], ['stele', 'calligraphy'], ['inscription', 'calligraphy'],
   ['collections', 'collections'], ['collection', 'collections'], ['literature', 'collections'],
   ['miscellanies', 'miscellanies'], ['miscellany', 'miscellanies'],
-  ['technical', 'technical'], ['science', 'technical'], ['medicine', 'technical'], ['agriculture', 'technical'],
-  ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'], ['geography', 'gazetteers'],
+  ['medicine', 'medicine'], ['agriculture', 'agriculture'], ['astronomy', 'astronomy'], ['calendar', 'astronomy'],
+  ['mathematics', 'mathematics'], ['engineering', 'engineering'], ['crafts', 'engineering'],
+  ['technical', 'technical'], ['science', 'technical'],
+  ['classics', 'classics'], ['classic', 'classics'], ['jing', 'classics'],
+  ['histories', 'histories'], ['history', 'histories'], ['zhengshi', 'histories'],
+  ['annals', 'annals'], ['chronicle', 'annals'], ['chronicles', 'annals'],
+  ['otherhistories', 'otherHistories'], ['other-histories', 'otherHistories'],
+  ['geography', 'geography'], ['gazetteers', 'gazetteers'], ['gazetteer', 'gazetteers'],
+  ['institutions', 'institutions'],
 ])
 
 /**
  * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
- * `miscellanies`, `technical`, `gazetteers`, or `other`).
+ * `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`, `classics`,
+ * `histories`, `annals`, `otherHistories`, `geography`, `gazetteers`, `institutions`, or `other`).
  */
 export function classifyBookGenre(bookNode) {
   // 1. Exact or prefix match against roadmap `edition.source` keys.

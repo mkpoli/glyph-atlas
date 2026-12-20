@@ -98,6 +98,16 @@ def test_needs_a_description_to_stand_as_a_word_of_its_own():
     assert ids_bot.sequences("⿰木木是林") == []
 
 
+def test_ignores_prose_brackets_and_quotes_after_lone_operators():
+    assert ids_bot.sequences("您是说组字器不认 ⿽（U+2FFD，右下包围）吧？") == []
+    assert ids_bot.sequences("⿽(U+2FFD) is surround from lower right") == []
+    assert ids_bot.sequences("「⿰」和「⿱」都是常用符号") == []
+    assert ids_bot.sequences("⿽⟨U+2FFD⟩") == []
+    assert ids_bot.sequences("写的「⿽大⺀」的") == ["⿽大⺀"]
+    assert ids_bot.sequences("⿰木#(「)") == ["⿰木#(「)"]
+    assert ids_bot.sequences("⿰⟨⟩") == ["⿰⟨⟩"]
+
+
 def test_reads_each_description_once():
     assert ids_bot.sequences("⿰木木 and ⿰木木") == ["⿰木木"]
 
@@ -108,7 +118,7 @@ def test_reads_a_variation_selector_with_its_component():
 
 def test_reads_the_zi_tools_modifier_after_an_operator():
     assert ids_bot.sequences("⿻[1:]丨日") == ["⿻[1:]丨日"]
-    assert ids_bot.sequences("⿻[1.]丨日") == []
+    assert ids_bot.sequences("⿻[1.]丨日") == ["⿻[1.]丨日"]
 
 
 def test_reads_adjacent_descriptions_without_a_break_between_them():
@@ -130,18 +140,19 @@ def test_leaves_fragments_of_an_incomplete_operator_run_alone():
 
 
 def test_reads_separate_descriptions_around_an_incomplete_operator_run():
-    for separator in (" ", "?", "\n"):
+    for separator in (" ", "\n", "\u3000"):
         text = "⿰木木" + separator + "⿰⿱⿴排字" + separator + "⿱日月"
         assert ids_bot.sequences(text) == ["⿰木木", "⿱日月"]
     assert ids_bot.sequences("⿰⿱⿴排字木木⿱日月") == ["⿰⿱⿴排字木木", "⿱日月"]
 
 
-def test_leaves_descriptions_whose_components_would_cut_their_url_alone():
-    assert ids_bot.sequences("⿰木.木") == []
-    assert ids_bot.sequences("⿰木/木") == []
-    assert ids_bot.sequences("⿰木?木") == []
-    assert ids_bot.sequences("⿰木#木") == []
-    assert ids_bot.sequences("⿰木%木") == []
+def test_composes_descriptions_with_punctuation_components_and_safe_links():
+    assert ids_bot.sequences("⿱⿲0.9魚") == ["⿱⿲0.9魚"]
+    assert ids_bot.sequences("⿱⿲0.⿱.9魚") == ["⿱⿲0.⿱.9魚"]
+    assert ids_bot.link("⿱⿲0.9魚") == "https://ids.mkpo.li/%E2%BF%B1%E2%BF%B20.9%E9%AD%9A"
+    for seq in ("⿲木/木", "⿲木?木", "⿲木#木", "⿲木%木"):
+        assert ids_bot.sequences(seq) == [seq]
+        assert ids_bot.link(seq).startswith("https://ids.mkpo.li/?ids=")
 
 
 def test_reads_hangul_jamo_clusters_and_korean_tone_marks():
@@ -207,7 +218,8 @@ def test_reads_custom_components_and_literal_braces_fallback():
     assert ids_bot.sequences("⿾&1;") == []
     assert ids_bot.sequences("how about ⿳{1}?") == ["⿳{1}"]
     assert ids_bot.sequences("⿳{1}abc") == []
-    assert ids_bot.sequences("⿰#(-𠃌㇉)木") == []
+    assert ids_bot.sequences("⿰#(-𠃌㇉)木") == ["⿰#(-𠃌㇉)木"]
+    assert ids_bot.link("⿰#(-𠃌㇉)木").startswith("https://ids.mkpo.li/?ids=")
 
 
 def test_leaves_unassigned_ideographs_joined_to_prose_and_incomplete_slots_alone():
@@ -402,6 +414,10 @@ def test_stack_pngs_reconstructs_all_row0_filters_and_falls_back_on_mismatch():
     bot.user_id = USER
     bot.answer(ROOM, message("⿰木木 ⿱日曰"))
     assert len(matrix.uploads) == 2 and len(matrix.calls) == 2
+    matrix.answers.extend([{}, {}])
+    bot.answer(ROOM, message("⿰木木 ⿱日曰") | {"event_id": "$again"})
+    assert len(matrix.uploads) == 2
+    assert [call[3]["url"] for call in matrix.calls[2:]] == ["mxc://example/c0", "mxc://example/c1"]
 
 
 def test_falls_back_to_link_when_card_fetch_or_upload_fails():
@@ -424,6 +440,10 @@ def test_falls_back_to_link_when_card_fetch_or_upload_fails():
     assert matrix.calls[1][3]["msgtype"] == "m.text"
     assert matrix.calls[1][3]["body"] == "⿱日曰 https://ids.mkpo.li/%E2%BF%B1%E6%97%A5%E6%9B%B0"
     assert matrix.calls[1][1].endswith(f"/{ids_bot.transaction_id('$event', 'fallback')}")
+    matrix.answers.append({})
+    bot.answer(ROOM, message("⿰木木") | {"event_id": "$again"})
+    assert len(matrix.uploads) == 1
+    assert matrix.calls[2][3]["url"] == "mxc://example/card0"
 
 
 def test_answers_nothing_to_a_message_without_a_description():
@@ -570,6 +590,17 @@ def test_raises_auth_errors_on_startup():
         raise AssertionError("auth error during startup should not be retried")
 
 
+def test_fetch_card_requests_revalidation(monkeypatch):
+    from io import BytesIO
+
+    def fetch(request, *, timeout):
+        assert request.get_header("Cache-control") == "no-cache"
+        return BytesIO(SAMPLE_PNG)
+
+    monkeypatch.setattr(ids_bot.urllib.request, "urlopen", fetch)
+    assert ids_bot.fetch_card("⿰木木") == SAMPLE_PNG
+
+
 def test_fetch_card_wraps_incomplete_read_as_card_error(monkeypatch):
     import http.client
 
@@ -592,21 +623,318 @@ def test_fetch_card_wraps_incomplete_read_as_card_error(monkeypatch):
         raise AssertionError("IncompleteRead should be wrapped as CardError")
 
 
-def test_reuses_uploaded_card_for_repeated_descriptions():
-    fetches = 0
-
-    def fetch(_seq: str) -> bytes:
-        nonlocal fetches
-        fetches += 1
-        return SAMPLE_PNG
-
-    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, {"event_id": "$a2"})
-    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fetch)
+def test_rechecks_the_workshop_before_reusing_a_card():
+    old = make_png(8, 4, (0, 0, 0, 255))
+    new = make_png(8, 4, (1, 2, 3, 255))
+    images = iter([old, new, new])
+    matrix = Fake("mxc://example/old", {}, "mxc://example/new", {}, {})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
     bot.user_id = USER
-    bot.answer(ROOM, message("⿰木木"))
-    second = message("⿰木木")
-    second["event_id"] = "$event2"
-    bot.answer(ROOM, second)
-    assert fetches == 1
+    for index in range(3):
+        bot.answer(ROOM, message("⿱吅⿹⿷尤口口") | {"event_id": f"$event{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [old, new]
+    assert [call[3]["url"] for call in matrix.calls] == [
+        "mxc://example/old", "mxc://example/new", "mxc://example/new",
+    ]
+
+
+def test_reuses_a_combined_upload_until_one_image_changes():
+    first = make_png(8, 4, (1, 2, 3, 255))
+    second = make_png(8, 4, (4, 5, 6, 255))
+    changed = make_png(8, 4, (7, 8, 9, 255))
+    images = iter([first, second, first, second, first, changed])
+    matrix = Fake("mxc://example/list", {}, {}, "mxc://example/revised", {})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
+    bot.user_id = USER
+    for index in range(3):
+        bot.answer(ROOM, message("⿱吅⿹⿷尤口口 ⿱吅⿹⿷尢口口") | {"event_id": f"$list{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [
+        ids_bot.stack_pngs([first, second]), ids_bot.stack_pngs([first, changed]),
+    ]
+    assert [call[3]["url"] for call in matrix.calls] == [
+        "mxc://example/list", "mxc://example/list", "mxc://example/revised",
+    ]
+
+
+def test_failed_refresh_uses_a_link_and_retries_the_next_upload():
+    old = make_png(8, 4, (1, 2, 3, 255))
+    new = make_png(8, 4, (4, 5, 6, 255))
+    images = iter([old, b"invalid", new, new])
+    matrix = Fake("mxc://example/old", {}, {}, ids_bot.MatrixError(503, "busy"), {}, "mxc://example/new", {})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
+    bot.user_id = USER
+    for index in range(4):
+        bot.answer(ROOM, message("⿰木木") | {"event_id": f"$event{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [old, new, new]
+    assert [call[3]["msgtype"] for call in matrix.calls] == ["m.image", "m.text", "m.text", "m.image"]
+    assert matrix.calls[-1][3]["url"] == "mxc://example/new"
+
+
+def test_upload_cache_evicts_the_least_recently_used_image(monkeypatch):
+    monkeypatch.setattr(ids_bot, "CARD_CACHE_SIZE", 2)
+    a, b, c = [make_png(8, 4, (v, 0, 0, 255)) for v in range(3)]
+    images = iter([a, b, a, c, a, b])
+    matrix = Fake(
+        "mxc://example/a", {}, "mxc://example/b", {}, {},
+        "mxc://example/c", {}, {}, "mxc://example/b2", {},
+    )
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _: next(images))
+    bot.user_id = USER
+    for index in range(6):
+        bot.answer(ROOM, message("⿰木木") | {"event_id": f"$event{index}"})
+    assert [upload[0] for upload in matrix.uploads] == [a, b, c, b]
+
+
+def test_suppresses_recent_bot_echo_in_same_room_but_renders_new_ids():
+    matrix = Fake("mxc://example/card0", {"event_id": "$a1"}, {"event_id": "$a2"})
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=lambda _s: SAMPLE_PNG, dedup_seconds=90.0)
+    bot.user_id = USER
+
+    bot.answer(ROOM, message("⿴🐟🐋"))
+    echo = message("⿴🐟🐋 這回輪到小魚把本鯨圈進肚子裏了", sender="@bigfatfish:glyphatlas.org")
+    echo["event_id"] = "$fish1"
+    bot.answer(ROOM, echo)
+    assert len(matrix.calls) == 1
+
+    fresh = message("⿰木功", sender="@bigfatfish:glyphatlas.org")
+    fresh["event_id"] = "$fish2"
+    bot.answer(ROOM, fresh)
+    assert len(matrix.calls) == 2
     assert len(matrix.uploads) == 1
-    assert [call[3]["url"] for call in matrix.calls] == ["mxc://example/card0", "mxc://example/card0"]
+    assert matrix.calls[1][3]["body"].startswith("⿰木功\n")
+
+
+def test_reads_all_seventeen_zi_tools_abbreviations():
+    cases = [
+        ("LR木木", "⿰木木"),
+        ("LL亻木木", "⿲亻木木"),
+        ("UD艹木", "⿱艹木"),
+        ("UU艹冖子", "⿳艹冖子"),
+        ("RD广木", "⿸广木"),
+        ("RU辶木", "⿺辶木"),
+        ("LD勹米", "⿹勹米"),
+        ("LU大⺀", "⿽大⺀"),
+        ("OD冂木", "⿵冂木"),
+        ("OR匚木", "⿷匚木"),
+        ("OU凵木", "⿶凵木"),
+        ("OL𠃌木", "⿼𠃌木"),
+        ("OC囗玉", "⿴囗玉"),
+        ("XX十口", "⿻十口"),
+        ("MI木", "⿾木"),
+        ("RO日", "⿿日"),
+        ("SU木一", "㇯木一"),
+    ]
+    for raw, expected in cases:
+        assert ids_bot.sequences(raw) == [expected], raw
+
+
+def test_prefers_literal_ids_over_zi_tools_abbreviations_as_backup():
+    assert ids_bot.sequences("⿱UD") == ["⿱UD"]
+    assert ids_bot.sequences("（⿱UD）") == ["⿱UD"]
+    assert ids_bot.sequences("⿰LR") == ["⿰LR"]
+    assert ids_bot.sequences("⿲木UD") == ["⿲木UD"]
+    assert ids_bot.sequences("⿱MI") == ["⿱MI"]
+    assert ids_bot.sequences("⿱UD and LR木木") == ["⿱UD", "⿰木木"]
+    # When literal parsing leaves un-delimited operands, abbreviations act as backup.
+    assert ids_bot.sequences("⿱UD木木火") == ["⿱⿱木木火"]
+    assert ids_bot.sequences("⿰木木⿱UD木木火") == ["⿰木木", "⿱⿱木木火"]
+    assert ids_bot.sequences("⿱木LR木木") == ["⿱木⿰木木"]
+    assert ids_bot.sequences("⿱MI木火") == ["⿱⿾木火"]
+    assert ids_bot.sequences("UD艹LR木木") == ["⿱艹⿰木木"]
+    assert ids_bot.sequences("UDXX韦丷吋") == ["⿱⿻韦丷吋"]
+    assert ids_bot.sequences("LR木木 and ⿰木木") == ["⿰木木"]
+
+
+def test_reads_zi_tools_abbreviations_with_modifiers_customs_emoji_and_marks():
+    assert ids_bot.sequences("XX[1:]丨日") == ["⿻[1:]丨日"]
+    assert ids_bot.sequences("LR木{53}") == ["⿰木{53}"]
+    assert ids_bot.sequences("MI{1}") == ["⿾{1}"]
+    assert ids_bot.sequences("LR木&CDP-8BD0;") == ["⿰木&CDP-8BD0;"]
+    assert ids_bot.sequences("LR#(-𠃌㇉)木") == ["⿰#(-𠃌㇉)木"]
+    assert ids_bot.sequences("OC🐟🐋") == ["⿴🐟🐋"]
+    assert ids_bot.sequences("LR亻㇀") == ["⿰亻㇀"]
+    assert ids_bot.sequences("LR木\ufe0f木") == ["⿰木\ufe0f木"]
+    assert ids_bot.sequences("（LRㄅㄚˇ）") == ["⿰ㄅㄚˇ"]
+    assert ids_bot.sequences("LR\u1100\u1161木") == ["⿰\u1100\u1161木"]
+    assert ids_bot.sequences("how about LR木木?") == ["⿰木木"]
+    assert ids_bot.sequences("LR木木、是林") == ["⿰木木"]
+
+
+def test_avoids_false_positives_on_prose_acronyms_and_incomplete_abbr_runs():
+    false_positives = (
+        # Lowercase / mixed-case must not trigger
+        "lr木木", "Ud日月", "or的字", "su一下", "mi了", "ro水",
+        # Pure-ASCII English words, acronyms, and codes
+        "MIT", "MIX", "MID", "ROC", "ROM", "ROD", "ROW",
+        "SUDO", "OLED", "LDAP", "RDMA", "UDHR", "OCSP", "ODBC",
+        "ORAL", "SURE", "RULE", "LUCK", "XXXX", "XXII", "LLAMA",
+        "LD50", "MI9", "OR12",
+        # Punctuation and math/arrow/currency symbols after abbreviations
+        "MI?", "RO.", "OR...", "MI。", "RO？", "XX……", "MI→⿾", "RO→⿿", "MI￥", "MI+",
+        "MI‼", "RO⁉", "MI↔", "MI©", "MI™",
+        # URLs containing abbreviations
+        "https://example.org/search?q=LR木木", "https://zh.wikipedia.org/wiki/OR邏輯",
+        # Acronyms written against other script
+        "OCR과", "OCR과 사전", "OCR字", "OCRで読む", "SUV車", "XXL號", "LRU快取", "ORM層", "UUID值",
+        "OCR과 LLM은", "MI6的人", "⿱UD木木R火",
+        # Embedded in prose or words
+        "PRO木", "用LR木木", "LR木木是林", "aLR木木",
+        # Incomplete operator runs (must not leak inner fragments)
+        "LRUD排字", "⿰UD排字", "⿰MI木", "用⿰LR木木", "⿱LR木木", "XX[1:]LR木木", "⿻[1:]LR木木",
+        # Malformed zi.tools entries / unsupported modifiers on non-modifiable operators
+        "yi-bai/ids 裏面確實是好像有 ⿰氵.再(.);⿰氵.⿱[:-1]一.冉K(J),",
+        "lv0 洅    ⿰氵.再(.);⿰氵.⿱[:-1]一.冉K(J))",
+        "⿰[:-1]丿飞", "⿻于⿰[:-1]丿飞",
+        # RP replacement is not supported by the Workshop card renderer
+        "RP林木火", "RP[1]林木火",
+    )
+    for text in false_positives:
+        assert ids_bot.sequences(text) == [], text
+
+
+def test_skips_overly_long_abbreviated_description_whole():
+    exact = "MI" * (ids_bot.LONGEST - 1) + "木"
+    assert ids_bot.sequences(exact) == ["⿾" * (ids_bot.LONGEST - 1) + "木"]
+    assert ids_bot.sequences("MI" * ids_bot.LONGEST + "木") == []
+    assert ids_bot.sequences("LR" * 100 + "木" * 101) == []
+    assert ids_bot.sequences("LR木木 " + "MI" * 250 + "木 UD日月") == ["⿰木木", "⿱日月"]
+
+
+
+
+IDS_TABLE = (
+    "\ufeff# Ideographic Description Sequences (IDS) for CJK Unified Ideographs\r\n"
+    "U+4E00\t一\t^一$(GHTJKPV)\r\n"
+    "U+6797\t林\t^⿰木木$(GHTJKPV)\r\n"
+    "U+2D6DD\t𭛝\t^⿰彳ヱ$(J)\r\n"
+    "U+2DA21\t𭨡\t^⿰書史$(G)\r\n"
+    "U+4E0E\t与\t^⿹{22}一$(GHTKV)\t^⿻{22}一$(J)\r\n"
+)
+
+
+def test_reads_babelstone_rows_into_descriptions_of_encoded_characters():
+    rows = list(ids_bot.ids_table_rows(IDS_TABLE))
+    assert ("⿰書史", "𭨡") in rows
+    assert ("⿹{22}一", "与") in rows and ("⿻{22}一", "与") in rows
+    assert all(char != "一" for _, char in rows)
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE + "U+2F000\t𯀀\t^⿰書史$(X)\r\n")
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == ["𭨡", "𯀀"]
+
+
+def rare(answers):
+    """A fake /api/match: `answers` maps `ids=…` or `code=…` to the record ids it names."""
+    asked = []
+
+    def fetch(params):
+        asked.append(params)
+        key = next(f"{k}={v}" for k, v in params.items())
+        answer = answers.get(key, [])
+        if isinstance(answer, Exception):
+            raise answer
+        return [{"id": record, "ids": None, "layout": None, "cover_key": None} for record in answer]
+
+    fetch.asked = asked
+    return fetch
+
+
+def test_finds_the_encoded_character_and_the_records_a_description_names():
+    fetch = rare({"code=U+2D6DD": [1], "ids=⿰彳ヱ": [1, 0x2A]})
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=fetch)
+    lookup.refresh()
+    found = lookup.find("⿰彳ヱ")
+    assert found == ids_bot.Found(["𭛝"], [(1, "𭛝"), (0x2A, "")])
+    assert found.text() == (
+        "→「𭛝」U+2D6DD / 「𭛝」R+0001 https://rare.glyphatlas.org/R+0001"
+        " / R+002A https://rare.glyphatlas.org/R+002A"
+    )
+    assert ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({})).find("⿰木水") == ids_bot.Found()
+
+
+def test_captions_an_encoded_description_with_its_character_and_code():
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({}))
+    lookup.refresh()
+    found = lookup.find("⿰書史")
+    content = ids_bot.image_reply_content(
+        "⿰書史", "mxc://example/card1", size=1, width=1, height=1, event_id="$event", found=found,
+    )
+    url = "https://ids.mkpo.li/%E2%BF%B0%E6%9B%B8%E5%8F%B2"
+    assert content["body"] == f"⿰書史→「𭨡」U+2DA21\n{url}"
+    assert content["formatted_body"] == f'⿰書史→「𭨡」U+2DA21<br /><a href="{url}">{url}</a>'
+
+
+def test_links_each_record_in_the_html_caption():
+    found = ids_bot.Found([], [(0x2A, "")])
+    assert found.html() == (
+        '→R+002A <a href="https://rare.glyphatlas.org/R+002A">https://rare.glyphatlas.org/R+002A</a>'
+    )
+    content = ids_bot.reply_content(["⿰木木", "⿱日曰"], "$event", {"⿰木木": ids_bot.Found(["林"])})
+    assert content["body"].splitlines()[0] == "⿰木木→「林」U+6797 https://ids.mkpo.li/%E2%BF%B0%E6%9C%A8%E6%9C%A8"
+    assert content["body"].splitlines()[1].startswith("⿱日曰 https://")
+
+
+def test_skips_the_rcc_for_a_while_after_it_fails():
+    fetch = rare({"code=U+2D6DD": OSError("down")})
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=fetch)
+    lookup.refresh()
+    assert lookup.find("⿰彳ヱ") == ids_bot.Found(["𭛝"])
+    assert lookup.find("⿰書史") == ids_bot.Found(["𭨡"])
+    assert len(fetch.asked) == 1
+
+
+def test_bot_captions_the_card_with_what_the_description_names():
+    matrix = Fake("mxc://example/card1", {"event_id": "$answer"})
+    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({"ids=⿰書史": [3]}))
+    lookup.refresh()
+    bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card, lookup=lookup)
+    bot.user_id = USER
+    bot.answer(ROOM, message("⿰書史"))
+    content = matrix.calls[0][3]
+    assert content["body"].startswith("⿰書史→「𭨡」U+2DA21 / R+0003 https://rare.glyphatlas.org/R+0003\n")
+
+
+def offline():
+    raise OSError("offline")
+
+
+def test_keeps_the_downloaded_index_and_reads_it_back(tmp_path):
+    path = tmp_path / "ids.sqlite3"
+    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    assert path.exists() and not path.with_suffix(".sqlite3.tmp").exists()
+    lookup = ids_bot.Lookup(path, fetch_table=offline)
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == ["𭨡"]
+
+
+def test_a_stale_index_is_built_again_and_kept_when_that_fails(tmp_path):
+    path = tmp_path / "ids.sqlite3"
+    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    for fetch in (offline, lambda: "<html>busy</html>"):
+        lookup = ids_bot.Lookup(path, fetch_table=fetch, max_age=0)
+        lookup.refresh()
+        assert lookup.encoded("⿰書史") == ["𭨡"]
+    lookup = ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE.replace("⿰書史", "⿰书史"), max_age=0)
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == [] and lookup.encoded("⿰书史") == ["𭨡"]
+
+
+def test_finds_nothing_without_a_table():
+    lookup = ids_bot.Lookup(fetch_table=offline, fetch_rare=rare({}))
+    lookup.refresh()
+    assert lookup.find("⿰書史") == ids_bot.Found()
+
+
+def test_an_index_that_cannot_be_written_leaves_the_bot_running(tmp_path):
+    blocked = tmp_path / "file"
+    blocked.write_text("", encoding="utf-8")
+    lookup = ids_bot.Lookup(blocked / "ids.sqlite3", fetch_table=lambda: IDS_TABLE, fetch_rare=rare({}))
+    lookup.refresh()
+    assert lookup.find("⿰書史") == ids_bot.Found()
+
+
+def test_opens_an_index_whose_path_needs_quoting(tmp_path):
+    path = tmp_path / "a?b#c%d" / "ids.sqlite3"
+    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    lookup = ids_bot.Lookup(path, fetch_table=offline)
+    lookup.refresh()
+    assert lookup.encoded("⿰書史") == ["𭨡"]
