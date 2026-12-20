@@ -14,7 +14,7 @@ density cancel.
                             "box": {"x": x, "y": y, "w": w, "h": h}, "cut": cut}}, "reports": {...}}
 
 `scripts/atlas3/quiz_marks.py --cuts` loads the marks as suspects of basis `cut`; a mark holds while
-the crop keeps its label and box, and a crop cut again loses it (migration 0052). The command needs
+the crop keeps its label and box, and a crop cut again loses it (migration 0053). The command needs
 numpy, Pillow and page scans fetched from the pages' IIIF services.
 """
 from __future__ import annotations

@@ -283,7 +283,7 @@ def test_cut_marks_need_the_trigger_that_drops_them_on_a_recut(layout, monkeypat
     path = tmp_path / "cuts.json"
     path.write_text(json.dumps({"suspects": {"ex:a1": {"p": 0.5, "reads_as": None, "label": "あ", "box": BOX, "cut": 0}}}))
     remote.dbs["glyph-atlas-v3"].execute("DROP TRIGGER suspects_cut")
-    with pytest.raises(SystemExit, match="0052_suspect_cut"):
+    with pytest.raises(SystemExit, match="0053_suspect_cut"):
         quiz(remote, monkeypatch, "--cuts", path)
 
 

@@ -237,7 +237,7 @@ def main():
         there = query("glyph-atlas-v3", trigger)
         held = [here[0] if here else None, there[0].get("sql") if there else None]
         if not all(sql and "'cut'" in sql for sql in held):
-            sys.exit("suspects_cut does not drop cut doubts; apply migrations-atlas/0052_suspect_cut.sql to glyph-atlas-v3 and the local copy first")
+            sys.exit("suspects_cut does not drop cut doubts; apply migrations-atlas/0053_suspect_cut.sql to glyph-atlas-v3 and the local copy first")
     catch_up(atlas, keep=args.send)
     ids = dict(mirror.execute("SELECT text, id FROM ids"))
     left, wanted = {}, {}
