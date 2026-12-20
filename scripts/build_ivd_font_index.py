@@ -131,10 +131,34 @@ HOOK_CUTS = {
         ((712, 207), (670, 272), (638, 345), (615, 423)),
         ((550, 407), (579, 311), (618, 223), (667, 148)),
         ((615, 407), (675, 385)), ((470, 269), (512, 222))),
+    0x54AC: HookCut((0xE0100, 0xE0102),
+        ((646, 206), (597, 268), (558, 338), (531, 414)),
+        ((463, 394), (496, 304), (540, 223), (595, 153)),
+        ((531, 398), (592, 375)), ((395, 260), (438, 213))),
+    0x72E1: HookCut((0xE0100, 0xE0102),
+        ((651, 204), (604, 266), (568, 337), (543, 415)),
+        ((476, 397), (507, 303), (550, 220), (603, 149)),
+        ((543, 399), (604, 376)), ((408, 262), (451, 215))),
+    0x99C1: HookCut((0xE0100, 0xE0102),
+        ((719, 197), (671, 270), (635, 355), (610, 446)),
+        ((544, 430), (574, 320), (617, 222), (672, 138)),
+        ((610, 430), (670, 408)), ((496, 298), (534, 253)), 0.48, 0.4),
+    0x9BAB: HookCut((0xE0100, 0xE0104),
+        ((702, 208), (663, 270), (632, 339), (610, 414)),
+        ((546, 398), (573, 305), (611, 220), (658, 148)),
+        ((610, 398), (670, 376)), ((466, 260), (508, 213))),
     0x7236: HookCut((0xE0101, 0xE0103),
         ((502, 254), (429, 337), (372, 434), (333, 543)),
         ((259, 521), (305, 396), (366, 288), (445, 197)),
         ((333, 524), (400, 499)), ((160, 320), (210, 266)), 0.45, 0.35),
+    0x65A7: HookCut((0xE0100, 0xE0103),
+        ((498, 601), (439, 634), (388, 672), (350, 714)),
+        ((288, 684), (327, 640), (376, 600), (431, 565)),
+        ((338, 705), (398, 677)), ((188, 594), (228, 548)), 0.35, 0.5, (12, 13)),
+    0x723A: HookCut((0xE0100, 0xE0102),
+        ((498, 623), (444, 650), (399, 681), (365, 718)),
+        ((304, 692), (337, 654), (378, 621), (426, 593)),
+        ((353, 710), (413, 684)), ((204, 616), (242, 574)), 0.4, 0.5, (12, 12)),
     0x91DC: HookCut((0xE0100, 0xE0103),
         ((499, 589), (446, 623), (402, 660), (367, 701)),
         ((305, 670), (342, 627), (387, 587), (437, 551)),
@@ -492,6 +516,18 @@ def main():
 
             hidden = False
 
+            # Registered native Noto Sans returning-hook cuts override blind direct JP IVS/aliases
+            if base in HOOK_CUTS and sel in HOOK_CUTS[base].selectors:
+                kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K' and _cp == base)
+                if kr_witnesses:
+                    witness = kr_witnesses[0]
+                    stats['noto-cut'] += 1
+                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
+                                     f'U+{base:04X}(KR)', hook_glyph_name(base), witness))
+                    regional_entries.append((base, sel, 'N', hook_glyph_name(base), 'Noto Sans cut', key))
+                    custom_keys.add((base, sel))
+                    continue
+
             # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
             if (base, sel) in jp_uvs and blind(seq, base, 'J', jp_uvs[(base, sel)]):
                 hidden = True
@@ -552,19 +588,7 @@ def main():
                 regional_entries.append((base, sel, reg, gname, rlabel, key))
                 continue
 
-            # 5. Registered native Noto Sans returning-hook cuts with a Korean witness
-            if base in HOOK_CUTS and sel in HOOK_CUTS[base].selectors:
-                kr_witnesses = sorted(w for _cp, reg, w in same_reg[seq] if reg == 'K' and _cp == base)
-                if kr_witnesses:
-                    witness = kr_witnesses[0]
-                    stats['noto-cut'] += 1
-                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
-                                     f'U+{base:04X}(KR)', hook_glyph_name(base), witness))
-                    regional_entries.append((base, sel, 'N', hook_glyph_name(base), 'Noto Sans cut', key))
-                    custom_keys.add((base, sel))
-                    continue
-
-            # 6. Same-glyph encoded char in Dotum (Korean Sans)
+            # 5. Same-glyph encoded char in Dotum (Korean Sans)
             dotum_hits = []
             for cp, reg, witness in same_reg[seq]:
                 if reg != 'K' or cp not in dotum_cmap:
