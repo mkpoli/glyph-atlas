@@ -5,6 +5,24 @@ import { mount, unmount } from 'svelte'
 import GlyphMenu from '../components/GlyphMenu.svelte'
 
 let current = null
+let noticeTimer = null
+let noticeEl = null
+
+export function showGlyphMenuNotice(message, { container = null } = {}) {
+  if (typeof document === 'undefined' || !message) return
+  clearTimeout(noticeTimer)
+  noticeEl?.remove()
+  const el = document.createElement('div')
+  el.className = 'save-toast'
+  el.setAttribute('role', 'status')
+  el.setAttribute('aria-live', 'polite')
+  el.textContent = message
+  ;(container ?? document.body).append(el)
+  noticeEl = el
+  noticeTimer = setTimeout(() => {
+    if (noticeEl === el) { el.remove(); noticeEl = null }
+  }, 2000)
+}
 
 export function closeGlyphMenu({ refocus = false } = {}) {
   if (!current) return
@@ -14,14 +32,24 @@ export function closeGlyphMenu({ refocus = false } = {}) {
   if (refocus && previous?.isConnected) previous.focus({ preventScroll: true })
 }
 
-export function openGlyphMenu({ cropId = '', char = '', ids = '', image = '', x = 0, y = 0, container = null } = {}) {
+export function openGlyphMenu({
+  cropId = '', char = '', ids = '', image = '',
+  pageId = '', pageHref = '', pageImage = '',
+  x = 0, y = 0, fromKeyboard = false, container = null,
+} = {}) {
   closeGlyphMenu()
   const previous = document.activeElement
+  const target = container ?? document.body
   const component = mount(GlyphMenu, {
-    target: container ?? document.body,
-    props: { cropId, char, ids, image, x, y, onclose: refocus => {
-      if (current?.component === component) closeGlyphMenu({ refocus })
-    } },
+    target,
+    props: {
+      cropId, char, ids, image, pageId, pageHref, pageImage,
+      x, y, fromKeyboard,
+      onnotice: message => showGlyphMenuNotice(message, { container: target }),
+      onclose: refocus => {
+        if (current?.component === component) closeGlyphMenu({ refocus })
+      },
+    },
   })
   current = { component, previous }
 }
@@ -32,17 +60,23 @@ function glyphOf(node) {
   return node?.closest?.(HOLDER) ?? null
 }
 
-function openFrom(holder, x, y) {
+function resolveUrl(raw) {
+  if (!raw) return ''
+  try { return new URL(raw, location.href).href } catch { return '' }
+}
+
+function openFrom(holder, x, y, { fromKeyboard = false } = {}) {
   const img = holder.querySelector('img')
-  const raw = holder.dataset.glyphImage || img?.currentSrc || img?.src || ''
-  let image = ''
-  try { image = raw ? new URL(raw, location.href).href : '' } catch {}
+  const rawImage = holder.dataset.glyphImage || img?.currentSrc || img?.src || ''
   openGlyphMenu({
     cropId: holder.dataset.cropId ?? '',
     char: holder.dataset.glyph ?? '',
     ids: holder.dataset.glyphIds ?? '',
-    image,
-    x, y,
+    image: resolveUrl(rawImage),
+    pageId: holder.dataset.pageId ?? '',
+    pageHref: holder.dataset.pageHref ?? '',
+    pageImage: resolveUrl(holder.dataset.pageImage ?? ''),
+    x, y, fromKeyboard,
     container: holder.closest('dialog') ?? document.body,
   })
 }
@@ -69,6 +103,6 @@ if (typeof document !== 'undefined') {
     if (!holder) return
     event.preventDefault()
     const rect = holder.getBoundingClientRect()
-    openFrom(holder, rect.left + 8, rect.bottom)
+    openFrom(holder, rect.left + 8, rect.bottom, { fromKeyboard: true })
   })
 }

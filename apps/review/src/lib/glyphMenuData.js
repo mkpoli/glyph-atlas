@@ -1,5 +1,5 @@
 // What a crop glyph's context menu offers: the glyph text, the IDS description when the crop has
-// one, and the IDS Workshop address for a description or character.
+// one, the IDS Workshop address, the whole-page image address when present, and download filenames.
 import { isUnassigned } from './identity.js'
 import { isDescription } from './ids.js'
 
@@ -32,6 +32,31 @@ export function glyphMenuIds(item) {
   if (typeof ids === 'string' && isDescription(ids)) return ids
   const raw = item.written_character ?? item.label ?? item.char ?? ''
   return typeof raw === 'string' && isDescription(raw) ? raw : ''
+}
+
+/** The whole-page image address already carried by a crop record, or '' when it must be fetched. */
+export function glyphMenuPageImage(item) {
+  if (!item) return ''
+  if (typeof item.page_image === 'string' && item.page_image) return item.page_image
+  if (item.origin !== 'corpus' && item.full_page_available !== false && typeof item.image_sha256 === 'string' && item.image_sha256) {
+    return '/images/' + item.image_sha256
+  }
+  return ''
+}
+
+/** A clean filename for saving a crop or whole-page image. */
+export function glyphImageFilename(cropId, imageUrl = '', { suffix = '' } = {}) {
+  const base = (typeof cropId === 'string' && cropId.trim() ? cropId.trim().replace(/[^a-zA-Z0-9._-]+/g, '_') : 'glyph')
+    + (suffix ? `-${suffix}` : '')
+  let ext = 'png'
+  if (typeof imageUrl === 'string' && imageUrl) {
+    try {
+      const path = new URL(imageUrl, 'https://glyphatlas.org').pathname
+      const match = /\.(png|webp|jpe?g|avif|gif)$/i.exec(path)
+      if (match) ext = match[1].toLowerCase().replace('jpeg', 'jpg')
+    } catch {}
+  }
+  return `${base}.${ext}`
 }
 
 /** The Workshop page a description or character opens. Text the path cannot carry goes in `?ids=`. */

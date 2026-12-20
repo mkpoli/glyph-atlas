@@ -11,7 +11,7 @@
   import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, zoomAbout, zoomFloor } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
   import { pageRecord } from '../lib/pages.js'
-  import { glyphMenuChar, glyphMenuIds } from '../lib/glyphMenuData.js'
+  import { glyphMenuChar, glyphMenuIds, glyphMenuPageImage } from '../lib/glyphMenuData.js'
   import { barePlaces, neighbourBoxes, neighbourOf, nextSide } from '../lib/pageNeighbours.js'
   // `cropBox` is a box drawn over the crop (a redraw), in source pixels; while `editing` is active
   // the view stays pinned so dragging moves the outline and never the page, then frames on the
@@ -26,6 +26,7 @@
   const isCorpus = $derived((detail ?? item)?.origin === 'corpus')
   const menuChar = $derived(item?.id ? glyphMenuChar(detail ?? item) : '')
   const menuIds = $derived(item?.id ? glyphMenuIds(detail ?? item) : '')
+  const menuPageImage = $derived(fullPageSrc || glyphMenuPageImage(detail ?? item))
   // A supplied record names the crop shown: the same crop, revision and image (or source revision).
   const matches = (supplied, shown) => supplied.id === shown.id && supplied.revision === shown.revision
     && (shown.source_revision === undefined || supplied.source_revision === shown.source_revision)
@@ -430,6 +431,9 @@
   <div class="crop-viewport" class:ready class:dragging bind:this={viewport} tabindex="0"
        data-crop-id={item?.id ?? undefined} data-glyph={menuChar || undefined} data-glyph-ids={menuIds || undefined}
        data-glyph-image={(detail ?? item)?.image || undefined}
+       data-page-id={(detail ?? item)?.page_id ?? undefined}
+       data-page-href={pageTarget?.href || undefined}
+       data-page-image={menuPageImage || undefined}
        role="application" aria-label={t('crop.viewer.label')} aria-describedby={editing ? describedby : undefined}
        aria-busy={loading} data-ready={ready} data-pan-x={pan.x} data-pan-y={pan.y} data-zoom={zoom}
        onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
