@@ -10,7 +10,7 @@ from PIL import Image
 np = pytest.importorskip("numpy")
 
 from glyph_atlas.detect import Detector
-from glyph_atlas.dictionary_leaf import candidates, origins, split_candidates
+from glyph_atlas.dictionary_leaf import Candidate, GlossGap, candidates, gloss_gaps, origins, split_candidates
 from glyph_atlas.schema import Box
 
 
@@ -223,3 +223,71 @@ def test_invalid_frame_margin(margin):
             width=100,
             frame_margin=margin,
         )
+
+
+def sight(x, y, kind="gloss", w=18, h=20):
+    return Candidate(Box(x=x, y=y, w=w, h=h), 0.8, (0, 0), kind)
+
+
+def ruled_page():
+    page = Image.new("RGB", (130, 160), "white")
+    column = Box(x=30, y=10, w=40, h=140)
+    # Two lanes with the second row missing its right-hand glyph.
+    observed = [sight(31, 20), sight(51, 20), sight(31, 40), sight(51, 60)]
+    page.paste("black", (57, 45, 63, 56))
+    return page, column, observed
+
+
+def test_gloss_gap_in_scan_coordinates_preserves_alternatives():
+    page, col, seen = ruled_page()
+    seen.extend([sight(51, 40, "seam"), sight(51, 40, "nested"), sight(67, 40, "overlap")])
+    original = [c.box.model_copy() for c in seen]
+    assert gloss_gaps(page, seen, columns=[col]) == [GlossGap(Box(x=51, y=40, w=19, h=20), 2, (4, 5))]
+    assert [c.box for c in seen] == original
+
+
+def test_gloss_gap_respects_column_rules_and_existing_text():
+    page, col, seen = ruled_page()
+    for other in [sight(51, 40), sight(31, 40, w=38), sight(31, 42, "headword", w=37, h=35)]:
+        assert gloss_gaps(page, [*seen, other], columns=[col]) == []
+    page.paste("white", (0, 0, 130, 160))
+    page.paste("black", (68, 10, 70, 150))
+    assert gloss_gaps(page, seen, columns=[col]) == []
+
+
+def test_gloss_gap_ignores_trailing_blank_until_another_row_in_the_same_entry():
+    page, col, seen = ruled_page()
+    page.paste("black", (38, 65, 43, 75))
+    seen.append(sight(51, 123))
+    head = sight(31, 82, "headword", w=37, h=36)
+    assert [g.opposite for g in gloss_gaps(page, [*seen, head], columns=[col])] == [2]
+    assert [g.opposite for g in gloss_gaps(page, seen, columns=[col])] == [2, 3]
+
+
+def test_gloss_gap_requires_a_complete_in_column_cell():
+    page, col, seen = ruled_page()
+    assert gloss_gaps(page, [], columns=[col]) == []
+    assert gloss_gaps(page, seen[:2], columns=[col]) == []
+    assert gloss_gaps(page, seen, columns=[col.model_copy(update={"y": 41, "h": 100})]) == []
+    with pytest.raises(ValueError, match="overlap"):
+        gloss_gaps(page, seen, columns=[col, col])
+    with pytest.raises(ValueError, match="inside"):
+        gloss_gaps(page, seen, columns=[col.model_copy(update={"x": -1})])
+    with pytest.raises(ValueError, match="positive"):
+        gloss_gaps(page, [sight(31, 20, w=0)], columns=[col])
+
+
+@pytest.mark.parametrize("top", [40, 52])
+def test_duplicate_anchor_yields_one_proposal_for_shared_ink(top):
+    page, col, seen = ruled_page()
+    seen = seen[:3] + [sight(31, top)]
+    assert [g.opposite for g in gloss_gaps(page, seen, columns=[col])] == [2]
+
+
+def test_gloss_gap_rounding_stays_inside_a_narrow_column():
+    page, col, _ = ruled_page()
+    col.w = 18
+    page.paste("black", (42, 46, 45, 54))
+    seen = [sight(x, y, w=8) for x, y in [(30, 20), (39, 20), (30, 40)]]
+    (gap,) = gloss_gaps(page, seen, columns=[col])
+    assert gap.box.x + gap.box.w == col.x + col.w
