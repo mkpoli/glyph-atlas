@@ -2455,3 +2455,39 @@ def test_numbered_role_packs_require_a_trusted_digest_on_every_binding(tmp_path)
         crop_roles.read_record(tmp_path, ["../" + name, *place[1:]], verified, digest)
     with pytest.raises(ValueError, match="conflicting digest"):
         crop_roles.read_record(tmp_path, [f"packs/{digest}.bin", *place[1:]], verified, "0" * 64)
+
+
+def test_upload_skips_dest_checks_and_post_listing_on_success(monkeypatch, tmp_path):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "atlas3"))
+    import publish
+    f = tmp_path / "a.json.gz"
+    f.write_bytes(b"ok")
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=fake_run))
+    publish.upload([f], "v3/pages/")
+    assert len(calls) == 1
+    assert calls[0][:2] == ["rclone", "copy"]
+    assert "--no-check-dest" in calls[0]
+    assert "--s3-no-check-bucket" in calls[0]
+
+
+def test_upload_retries_on_failure(monkeypatch, tmp_path):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "atlas3"))
+    import publish
+    f = tmp_path / "a.json.gz"
+    f.write_bytes(b"ok")
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return CompletedProcess(args, 0 if len(calls) == 2 else 1, "", "")
+
+    monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=fake_run))
+    monkeypatch.setattr(publish.time, "sleep", lambda _: None)
+    publish.upload([f], "v3/pages/")
+    assert len(calls) == 2

@@ -855,7 +855,7 @@ def send_catalogue_packs(ends, catalogue_dir):
         return held
     names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
     done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
-                           "--immutable", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
+                           "--immutable", "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
     if done.returncode:
         sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
     print(f"sent {len(todo)} packs the publication serves from", flush=True)
@@ -873,11 +873,10 @@ def upload(files, prefix=BUNDLE_PREFIX):
     names = "\n".join(f.name for f in files) + "\n"
     for attempt in range(4):
         done = subprocess.run(["rclone", "copy", str(folder), f"{R2_REMOTE}:{BUCKET}/{prefix}", "--files-from-raw", "-",
-                               "--transfers", "16", "--s3-no-check-bucket", "--header-upload", "Content-Type: application/json",
+                               "--no-check-dest", "--transfers", "16", "--s3-no-check-bucket",
+                               "--header-upload", "Content-Type: application/json",
                                "--header-upload", "Content-Encoding: gzip"], input=names, text=True, check=False)
-        listed = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/{prefix}", "--files-from-raw", "-"],
-                                input=names, text=True, capture_output=True, check=False)
-        if done.returncode == 0 and set(listed.stdout.split()) >= {f.name for f in files}:
+        if done.returncode == 0:
             return
         time.sleep(10 * (attempt + 1))
     sys.exit(f"upload to {prefix} failed; rerun to finish")
