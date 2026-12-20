@@ -40,6 +40,7 @@ from .similar import NEIGHBOURS, shard_of
 BIN_MAGIC = b"GAS1"
 BASE_SHARD_DIGITS = 3
 DELTA_SHARD_DIGITS = 2
+PAGE_SHIFT = 24
 CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
 EMPTY_SCORE = -32768
 
@@ -194,7 +195,7 @@ def _read_page_bundle_entries(args: tuple[Path, int, int]) -> tuple[int, int, di
             slot = entry.get("slot")
             if slot is None:
                 continue
-            cid = (pid << 14) | int(slot)
+            cid = (pid << PAGE_SHIFT) | int(slot)
             src = entry.get("id")
             img_key = _extract_image_key(entry.get("image"))
             rp = entry.get("record_place")
@@ -242,7 +243,7 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
             by_page: dict[int, list[tuple[int, int, int | None]]] = defaultdict(list)
             live_count = 0
             for cid, kind, char_id in adb.execute("SELECT id, kind, char FROM crops WHERE kind < 2"):
-                by_page[cid >> 14].append((cid, kind, char_id))
+                by_page[cid >> PAGE_SHIFT].append((cid, kind, char_id))
                 live_count += 1
         _log(f"snapshot: read {live_count} live crops across {len(live_pages)} pages in {time.time() - t0:.1f}s")
 
@@ -250,6 +251,14 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
         old_encoder = _get_meta(db, "encoder")
         if old_encoder and old_encoder != encoder:
             raise ValueError(f"store encoder {old_encoder[:12]} differs from {encoder[:12]}; start a new store")
+        corrupt = db.execute(
+            f"SELECT crop_id, page_id FROM crops WHERE page_id != (crop_id >> {PAGE_SHIFT}) LIMIT 1"
+        ).fetchone()
+        if corrupt:
+            raise ValueError(
+                f"inventory row {corrupt[0]} has page_id {corrupt[1]}, expected {corrupt[0] >> PAGE_SHIFT}; "
+                "rebuild the store"
+            )
         _set_meta(db, "encoder", encoder)
 
         known_pages = dict(db.execute("SELECT page_id, rev FROM pages"))
@@ -428,6 +437,8 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
             _log(f"snapshot: built secondary indexes in {time.time() - t_idx:.1f}s")
 
         _log(f"snapshot: done in {time.time() - t0:.1f}s (live={live_count}, added={added}, label={updated_label}, recut={recut}, retired={retired})")
+        _set_meta(db, "last_live_count", str(live_count))
+        db.commit()
         return {
             "live": live_count,
             "changed_pages": len(changed_pages),
@@ -1067,6 +1078,7 @@ def _prune_old_prefixes(db: sqlite3.Connection, r2_bucket: str, *, keep: set[str
 
 def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta_age_hours: float = 24.0,
             rebase_days: float = 7.0, rebase_fraction: float = 0.05, grace_hours: float = 48.0,
+            min_coverage: float = 0.4,
             r2_bucket: str = "r2:glyph-atlas", force: bool = False, force_rebase: bool = False,
             dry_run: bool = False, now: float | None = None) -> dict:
     """Publish debounced delta shards or a weekly base rebase to R2, then prune expired prefixes."""
@@ -1079,6 +1091,12 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
         n_active = len(active)
         if n_active == 0:
             return {"published": False, "reason": "empty_gallery"}
+
+        last_live = int(_get_meta(db, "last_live_count", "0") or 0)
+        if last_live > 0 and n_active < int(last_live * min_coverage):
+            raise RuntimeError(
+                f"embedded gallery ({n_active}) covers <{min_coverage:.0%} of live crops ({last_live}); refusing to publish"
+            )
 
         prev_gallery = int(_get_meta(db, "gallery_count", "0") or 0)
         if prev_gallery > 0 and n_active < int(prev_gallery * 0.99):

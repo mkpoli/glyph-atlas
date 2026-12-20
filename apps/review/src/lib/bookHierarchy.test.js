@@ -152,7 +152,7 @@ describe('bookHierarchy', () => {
       { id: 'misc:unknown', title: '斉民要術', genre: ['agriculture'], count: 400 },
       { id: 'unmatched:1', title: '未知古籍', count: 10 },
     ])
-    expect(genres.map(g => g.key)).toEqual(['dictionaries', 'corpora', 'miscellanies', 'technical', 'other'])
+    expect(genres.map(g => g.key)).toEqual(['dictionaries', 'corpora', 'miscellanies', 'agriculture', 'other'])
     expect(genres[0].books.map(b => b.title)).toEqual(['廣韻'])
     expect(genres[0].books[0].roadmapTitle).toBe('廣韻')
     expect(roadmapWorkAnchor(genres[0].books[0].roadmapTitle)).toBe('work-廣韻')

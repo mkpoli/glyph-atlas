@@ -12,6 +12,7 @@ access:
   tsv: https://rare.glyphatlas.org/irg-ws2024.tsv
   ort_page: https://hc.jsecs.org/irg/ws2024/app/index.php?id={serial}
   evidence: https://hc.jsecs.org/irg/ws2024/data{path}
+  bitmap: https://hc.jsecs.org/irg/ws2024/data/bitmaps/{ref}.svg
   crop: https://hc.jsecs.org/irg/ws2024/crops/{path}
 format:
   tsv: "irg-ws2024.tsv: TSV of serial, ids, radical, strokes, sources, status, unifiedTo"

@@ -1,5 +1,6 @@
 import { TIAN_ALIAS, isTianComponent, units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
-import { customPart } from '../../../cloudflare/src/customParts.ts'
+import { customPart, isUcvPart } from '../../../cloudflare/src/customParts.ts'
+import { compose } from '../../../cloudflare/src/compose.ts'
 
 // Ideographic description sequences as the form picker reads and writes them, by the rules of the
 // Worker's `representation.ts` and `glyph_atlas.representation`: each operator takes its own number of
@@ -46,7 +47,7 @@ export { isTianComponent }
 const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
 /** A part no code point names, as a saved form writes it. */
-export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '')
+export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '') || isUcvPart(unit ?? '')
 export { units }
 export const isComponent = char => {
   if (isPart(char)) return true
@@ -84,8 +85,9 @@ export const isLetter = char => {
 }
 export const arity = char => ARITY.get(char) ?? 0
 
-/** Whether `text` is written as a description, which starts with an operator. */
-export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text)))
+/** Whether `text` is written as a description: it starts with an operator, or is a known named part
+ *  on its own. */
+export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text)) || namedPart(text))
 
 /**
  * A description as a tree: a component is its text (with its selector), a node `{ op, parts }`.
@@ -232,15 +234,30 @@ export function unwrap(tree, path) {
   return replaceAt(tree, path, node.parts.find(part => part !== null) ?? null)
 }
 
+const LINEAR_BINARY = new Set(['⿰', '⿱'])
+
+function flattenLinearTriple(node, n) {
+  if (n !== 3 || !LINEAR_BINARY.has(node.op) || node.parts.length !== 2) return null
+  const [first, second] = node.parts
+  const same = part => isNode(part) && part.op === node.op && !part.marks && !part.note && part.parts.length === 2
+  const left = same(first), right = same(second)
+  if (left === right) return null
+  return left ? [first.parts[0], first.parts[1], second] : [first, second.parts[0], second.parts[1]]
+}
+
 /**
  * `tree` with the node at `path` under the operator `op` instead, its parts kept in order: answers
  * `{ tree }`, or `{ problem: 'drop' }` when `op` takes fewer parts and one it would drop is filled.
  * With `drop`, filled parts move to the front and parts past `op`'s arity are dropped.
- * Parts it takes beyond the old ones are empty slots (⿰亻木 as ⿲ is ⿲亻木⬚).
+ * A nested same-axis binary chain swapped to a ternary operator flattens into its three parts
+ * (⿱⿱木人口 as ⿳ is ⿳木人口). Other parts it takes beyond the old ones are empty slots
+ * (⿰亻木 as ⿲ is ⿲亻木⬚).
  */
 export function swapOp(tree, path, op, { drop = false } = {}) {
   const node = partAt(tree, path), n = arity(op)
   if (!isNode(node) || !n) return { tree }
+  const flattened = flattenLinearTriple(node, n)
+  if (flattened) return { tree: replaceAt(tree, path, { op, parts: flattened }) }
   const surplus = node.parts.slice(n).some(part => part !== null)
   if (surplus && !drop) return { problem: 'drop' }
   const kept = surplus ? node.parts.filter(part => part !== null) : node.parts
@@ -327,11 +344,12 @@ export function rangeToken(spans, start, end) {
     .sort((a, b) => b.path.length - a.path.length)[0] ?? null
 }
 
-// The composer's drawing of a description is stored under `ids/<sha256 of its NFC form>.svg`, the
-// name its manifest gives each sequence it draws, and served under /atlas/. Each text is hashed and
-// loaded once a page, keyed by its NFC form: `drawings` holds its URL once the image has loaded, null
-// where none is made. A miss is asked again after five minutes, as long as the server answers it as
-// missing, so a sequence drawn later or a failed request does not stay as text.
+// The composer's drawing of a description is stored under `ids/<sha256 of its composed form>.svg`
+// (`compose`: NFC with compatibility ideographs kept), the name its manifest gives each sequence it
+// draws, and served under /atlas/. Each text is hashed and loaded once a page, keyed by that form:
+// `drawings` holds its URL once the image has loaded, null where none is made. A miss is asked again
+// after five minutes, as long as the server answers it as missing, so a sequence drawn later or a
+// failed request does not stay as text.
 const drawings = new Map(), loading = new Map()
 const MISS_MS = 5 * 60 * 1000
 
@@ -341,12 +359,12 @@ async function drawingUrl(text) {
 }
 
 /** The loaded drawing of the description `text`: its URL, null where none is made, undefined until known. */
-export const drawn = text => usesTianForms(text) ? null : drawings.get(text.normalize('NFC'))
+export const drawn = text => usesTianForms(text) ? null : drawings.get(compose(text))
 
 /** Loads the drawing of the description `text` once, answering its URL or null. */
 export function loadDrawing(text) {
   if (usesTianForms(text)) return Promise.resolve(null)
-  text = text.normalize('NFC')
+  text = compose(text)
   if (drawings.has(text)) return Promise.resolve(drawings.get(text))
   if (!loading.has(text)) loading.set(text, drawingUrl(text).then(async url => {
     const probe = `${url}?optional=1`

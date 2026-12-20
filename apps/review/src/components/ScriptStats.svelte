@@ -45,7 +45,12 @@
   const hasBothScopes = $derived(Boolean(allEntry && allEntry.collected?.total > 0 && allEntry.corpus?.total > 0))
   const shownScope = $derived(hasBothScopes ? scope : 'all')
   const metrics = entry => (shownScope === 'all' ? entry : entry[shownScope])
-  const visible = $derived(groups.filter(entry => entry.group !== 'other' || entry.total > 0))
+  const visible = $derived([
+    ...groups.filter(entry => entry.group === 'all'),
+    ...groups.filter(entry => entry.group !== 'all' && entry.group !== 'other')
+      .sort((a, b) => metrics(b).total - metrics(a).total),
+    ...groups.filter(entry => entry.group === 'other' && entry.total > 0),
+  ])
   const totalForShare = $derived(allEntry ? metrics(allEntry).total : 0)
   const allMetrics = $derived(allEntry ? metrics(allEntry) : null)
   const hasOther = $derived(visible.some(entry => entry.group === 'other'))

@@ -1,0 +1,67 @@
+id: ancientdoc-rujia
+corpus: ancientdoc-rujia
+prefix: ad-rj
+name: AncientDoc古籍語料・儒家類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 儒家类
+genre:
+  - confucian
+works:
+  桓寬-鹽鐵論:
+    short_id: huankuan-yantielun
+    title: 桓寬-鹽鐵論（AncientDoc 哈佛藏刻本）
+    work: 桓寬-鹽鐵論
+  二程全書:
+    short_id: erchengquanshu
+    title: 二程全書（AncientDoc 哈佛藏刻本）
+    work: 二程全書
+  揚雄-新纂門目五臣音註揚子法言:
+    short_id: yangxiong-xinzuanmenmuwuchenyinzhuyangzifayan
+    title: 揚雄-新纂門目五臣音註揚子法言（AncientDoc 哈佛藏刻本）
+    work: 揚雄-新纂門目五臣音註揚子法言
+  明宣宗-五倫書:
+    short_id: mingxuanzong-wulunshu
+    title: 明宣宗-五倫書（AncientDoc 哈佛藏刻本）
+    work: 明宣宗-五倫書
+  朱熹-分類經進近思錄集解:
+    short_id: zhuxi-fenleijingjinjinsilujijie
+    title: 朱熹-分類經進近思錄集解（AncientDoc 哈佛藏刻本）
+    work: 朱熹-分類經進近思錄集解
+  菜根譚:
+    short_id: caigentan
+    title: 菜根譚（AncientDoc 哈佛藏刻本）
+    work: 菜根譚
+  六子全書:
+    short_id: liuziquanshu
+    title: 六子全書（AncientDoc 哈佛藏刻本）
+    work: 六子全書
+  孔子家語:
+    short_id: kongzijiayu
+    title: 孔子家語（AncientDoc 哈佛藏刻本）
+    work: 孔子家語
+  王陽明先生傳習錄論:
+    short_id: wangyangmingxianshengchuanxilulun
+    title: 王陽明先生傳習錄論（AncientDoc 哈佛藏刻本）
+    work: 王陽明先生傳習錄論
+  呻吟語:
+    short_id: shenyinyu
+    title: 呻吟語（AncientDoc 哈佛藏刻本）
+    work: 呻吟語
+  程子詳本:
+    short_id: chengzixiangben
+    title: 程子詳本（AncientDoc 哈佛藏刻本）
+    work: 程子詳本
+notes:
+  - "Category 儒家类 (215 pages across 11 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { guessInsertIndex, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from './readingOrder.js'
+import { mixedPageOrder, guessInsertIndex, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from './readingOrder.js'
 
 describe('sortUnitsByReadingOrder', () => {
   it('sorts traditional vertical RTL columns right-to-left and top-to-bottom', () => {
@@ -118,4 +118,12 @@ describe('guessInsertIndex and insertUnitsInReadingOrder', () => {
     const merged = insertUnitsInReadingOrder(base, inserts, u => u.box, 'horizontal-tb')
     expect(merged.map(u => u.id)).toEqual(['r1-a', 'new:r1-b', 'r1-c', 'new:r2-a', 'r2-b'])
   })
+})
+
+it('merges archived cuts in the writing direction while respecting an earlier saved order', () => {
+  const row = (id, x) => ({ id, box: { x, y: 10, w: 40, h: 40 } })
+  const units = [row('second', 150), row('first', 250), row('archive', 200)]
+  expect(mixedPageOrder(units, null, 'vertical-rl').map(u => u.id)).toEqual(['first', 'archive', 'second'])
+  expect(mixedPageOrder(units, ['second', 'first'], 'vertical-rl').map(u => u.id)).toEqual(['second', 'first', 'archive'])
+  expect(units[0].id).toBe('second')
 })

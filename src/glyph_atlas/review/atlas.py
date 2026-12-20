@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
@@ -31,7 +31,7 @@ from ..clusters import is_one_character
 from ..context import CONTEXT_REACH, reach
 from ..damage import damage_fields
 from ..production import production_info
-from ..representation import TEXT_LONGEST
+from ..representation import TEXT_LONGEST, described, is_sequence
 from ..schema import Box, ReviewState, Script, Unit
 from . import ledger, quiz_shapes, quiz_suspects, status
 from .request_cache import file_stamp, memoize
@@ -173,7 +173,8 @@ def grapheme_members(key: str) -> list[str]:
 
 
 def single_character(text: str) -> bool:
-    return is_one_character(text)
+    """One encoded character with its marks or one complete ideographic description."""
+    return described(text) if is_sequence(text) else is_one_character(text)
 
 
 def review_priority(unit: Unit) -> int:
@@ -204,8 +205,13 @@ def character_group(unit: Unit) -> str:
         return SCRIPT_GROUPS.get(unit.script, "other")
     if unit.script is Script.SEAL and unit.meta.get("label_scope") == "grapheme":
         return "seal"
+    if described(shown):
+        return "kanji"
     # A drawn form is of the category of the grapheme it writes.
     char = drawn.written_for if (drawn := drawn_forms.drawn(shown)) else shown[0]
+    # An iteration mark (踊り字) takes the group of its script.
+    if char in refs.ITERATION_MARK_CATEGORIES:
+        return refs.ITERATION_MARK_CATEGORIES[char]
     name = unicodedata.name(char, "") if char else ""
     if name.startswith(("HIRAGANA", "KATAKANA", "HENTAIGANA")):
         return "kana"
@@ -302,7 +308,8 @@ def identity_text(value: str) -> str:
     else is kept literally, so `A` is the letter and `1` is the digit rather than U+000A and U+0001.
     NFC then makes one character of either spelling of a voiced kana, so が, U+304C and か + U+3099
     are one value without any of them being re-encoded. A compatibility ideograph is the exception
-    NFC would get wrong: U+FA10 is not U+585A, so it is kept.
+    NFC would get wrong: U+FA10 is not U+585A, so it is kept. The halves of a くの字点 are the whole
+    mark (`refs.fold_kunoji`).
 
     The notation is recognised before any case folding: upper-casing first would turn the `u` of
     `u+2a708` into a `U`, which is harmless, but it would also rewrite the hex digits of a literal
@@ -315,10 +322,10 @@ def identity_text(value: str) -> str:
             # Base 16 explicitly: `base=0` reads only `0x`-prefixed literals and raises on `2A708`,
             # which would make every `U+XXXX` query match nothing at all.
             text = "".join(chr(int(point[2:], 16)) for point in points)  # noqa: FURB166
-            return _compose(text)
+            return refs.fold_kunoji(_compose(text))
         except ValueError:
-            return _compose(term)
-    return _compose(term)
+            return refs.fold_kunoji(_compose(term))
+    return refs.fold_kunoji(_compose(term))
 
 
 def search_term(q: str) -> str:
@@ -340,13 +347,8 @@ def written_identity(unit: Unit) -> str:
 
 
 def one_character(text: str) -> str:
-    """`text` when it is one character, marks included; else the empty string.
-
-    One character is a base and the marks that belong to it: か + U+3099 is one character written
-    with two code points, so counting code points would refuse it while counting が as one, and the
-    two are the same character. The bases are counted, as `single_character` counts them.
-    """
-    return text if is_one_character(text) else ""
+    """Keep one written character, including its marks or its full ideographic description."""
+    return text if single_character(text) else ""
 
 
 def canonical_identity(value: str) -> str:
@@ -396,6 +398,8 @@ def kana_of(identity: str) -> str | None:
 
 def script_of_identity(text: str) -> str:
     """The script of a written identity: that of its base character, whatever marks it carries."""
+    if described(text):
+        return str(Script.HAN)
     if is_one_character(text):
         script = refs.script_of(text)
         if script != Script.UNKNOWN:
@@ -535,10 +539,40 @@ def image_size(path: str, stamp: int) -> tuple[int, int] | None:
     return _checked_pixels(path, stamp)[1]
 
 
+_LOSSLESS_FORMATS = frozenset({"PNG", "TIFF", "BMP", "GIF"})
+
+
+def _is_bilevel_l(image: Image.Image) -> bool:
+    """True when a lossless-container grayscale image holds only pure black/white (0 and/or 255)."""
+    if image.mode != "L" or image.format not in _LOSSLESS_FORMATS:
+        return False
+    hist = image.histogram()
+    return all(count == 0 for value, count in enumerate(hist) if value not in (0, 255))
+
+
 @lru_cache(maxsize=3)
-def decoded_image(path: str, stamp: int) -> Image.Image:
-    """Reuse nearby crops without repeatedly decoding the same manuscript image."""
+def decoded_image(path: str, stamp: int, matte: str | None = "white") -> Image.Image:
+    """Reuse nearby crops without repeatedly decoding the same manuscript image.
+
+    Genuine bilevel scans stay in mode `"1"` so display crops encode as lossless WebP
+    instead of lossy RGB. Lossy containers (such as JPEG) are never thresholded, and any
+    `tRNS` transparency metadata is stripped so bilevel outputs stay opaque.
+    """
     with Image.open(path) as image:
+        if matte and image.has_transparency_data:
+            # A masked crop still stores the original scan under its transparent pixels.
+            rgba = image.convert("RGBA")
+            paper = Image.new("RGB", rgba.size, matte)
+            paper.paste(rgba, mask=rgba.getchannel("A"))
+            return paper
+        if image.mode == "1":
+            copy = image.copy()
+            copy.info.pop("transparency", None)
+            return copy
+        if _is_bilevel_l(image):
+            bilevel = image.point(lambda v: 255 if v else 0, mode="1")
+            bilevel.info.pop("transparency", None)
+            return bilevel
         return image.convert("RGB")
 
 
@@ -553,6 +587,8 @@ def thumbnail(path: str, stamp: int, box: tuple[float, ...] | None, context: boo
             image = image.crop(crop_bounds(image, box, context))
         else:
             image = image.copy()
+        if image.mode != "RGB":
+            image = image.convert("RGB")
         image.thumbnail((640, 640) if context else (240, 280), Image.Resampling.LANCZOS)
         output = io.BytesIO()
         image.save(output, format="JPEG", quality=88)
@@ -962,6 +998,37 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                 # What ainu-records measured on this box: `{flags, box}`, or None.
                 "geometry": geometry(unit)}
 
+    @lru_cache(maxsize=256)
+    def iiif_service_width(service: str) -> int | None:
+        """A IIIF service's native pixel width, briefly cached; None when it cannot be read."""
+        try:
+            described = images.info(service, pause=0.0, timeout=1.5, retries=1)
+        except Exception:
+            return None
+        width = described.get("width")
+        return width if isinstance(width, int) and width > 0 else None
+
+    def iiif_region_url(page: Any, box: Box | None) -> str | None:
+        """The holder's direct IIIF Image API region URL, in the page's own pixels."""
+        if page is None or box is None or box.w <= 0 or box.h <= 0 or box.x < 0 or box.y < 0:
+            return None
+        service = images.service_of(page.image or "")
+        if not service or not service.startswith("https://"):
+            return None
+        host = (urlsplit(service).hostname or "").lower()
+        if (not host or host == "localhost" or host.endswith((".local", ".internal"))
+                or host.replace(".", "").isdigit() or ":" in host):
+            return None
+        scale = 1.0
+        if page.width and page.width > 0:
+            width = iiif_service_width(service)
+            if width:
+                scale = width / page.width
+        x, y, w, h = (max(0, round(value * scale)) for value in (box.x, box.y, box.w, box.h))
+        if w <= 0 or h <= 0:
+            return None
+        return f"{service.rstrip('/')}/{x},{y},{w},{h}/{w},/0/default.jpg"
+
     def one(unit_id: str) -> tuple[Unit, int]:
         records = store.unit_snapshot(unit_id)
         if not records or not records[0][0].active:
@@ -1190,6 +1257,9 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
                        "text": line.text if line else "", "source": document.title if document else "",
                        "page_number": page.seq + 1 if page else None,
                        "line": line.model_dump(mode="json") if line else None})
+        region = iiif_region_url(page, unit.box)
+        if region:
+            result["iiif_region_url"] = region
         source = image_source(unit)
         if source and media:
             result["context_image"] = media.local(source[0], source[1], context=True)
@@ -1377,7 +1447,7 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
         if issue != "character":
             raise BadRequest("A written character belongs to a wrong-character issue.")
         identity = canonical_identity(value)
-        if not one_character(identity_text(identity)):
+        if not is_one_character(identity_text(identity)):
             raise BadRequest(
                 "A character correction is one character; a ligature is one code point too.")
         return identity

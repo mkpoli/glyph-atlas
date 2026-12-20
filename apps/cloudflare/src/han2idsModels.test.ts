@@ -24,4 +24,40 @@ describe('han2idsModelFile', () => {
     expect(res!.headers.get('cache-control')).toBe('public, max-age=86400');
     expect(calls).toEqual(['https://ids.mkpo.li/ocr/models/itos.json']);
   });
+
+  test('caches each model release separately', async () => {
+    const store = new Map<string, Response>();
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'caches');
+    Object.defineProperty(globalThis, 'caches', {
+      configurable: true,
+      value: {
+        default: {
+          match: async (key: Request) => store.get(key.url)?.clone(),
+          put: async (key: Request, value: Response) => { store.set(key.url, value); },
+        },
+      },
+    });
+    try {
+      let release = 'old';
+      const fakeFetch = (async () => new Response(release)) as unknown as typeof fetch;
+      const read = async (query: string) => {
+        const waits: Promise<unknown>[] = [];
+        const ctx = { waitUntil: (wait: Promise<unknown>) => { waits.push(wait); } } as unknown as ExecutionContext;
+        const request = new Request(`https://glyphatlas.org/atlas/han2ids/models/encoder-int8.onnx${query}`);
+        const body = await (await han2idsModelFile('encoder-int8.onnx', request, ctx, fakeFetch))!.text();
+        await Promise.all(waits);
+        return body;
+      };
+      expect(await read('?v=0.13.0')).toBe('old');
+      release = 'new';
+      expect(await read('?v=0.13.0')).toBe('old');
+      expect(await read('?v=0.14.0')).toBe('new');
+      expect(await read('')).toBe('new');
+      expect(await read('?v=anything')).toBe('new');
+      expect(store.size).toBe(3);
+    } finally {
+      if (original) Object.defineProperty(globalThis, 'caches', original);
+      else delete (globalThis as { caches?: unknown }).caches;
+    }
+  });
 });

@@ -6,6 +6,7 @@
   import { savedTile } from '../lib/galleryCounts.js'
   import { isFavourite } from '../lib/favourites.svelte.js'
   import { isUnassigned } from '../lib/identity.js'
+  import { showsCropContext } from '../lib/cropContextHover.svelte.js'
   import { t } from '../lib/i18n.svelte.js'
   import { useInspector } from '../lib/inspector.svelte.js'
   import { sessionStarted, useSession } from '../lib/session.svelte.js'
@@ -44,7 +45,7 @@
   {:else}
     <div class="glyph-grid" aria-label={t('favourites.title')}>
       {#each shown as item, i (item.id)}
-        <button class="glyph-tile" class:corpus={item.origin === 'corpus'} onclick={() => open(item)} aria-label={t('explore.tile.inspect', { label: label(item) })}>
+        <button class="glyph-tile" class:corpus={item.origin === 'corpus'} use:showsCropContext={{ item }} onclick={() => open(item)} aria-label={t('explore.tile.inspect', { label: label(item) })}>
           <span class="tile-label"><span class="tile-glyph" class:unassigned={isUnassigned(item)}>{#if isUnassigned(item)}{label(item)}{:else}<ScriptText text={item.label} />{/if}</span></span>
           {#if item.image && (item.origin !== 'corpus' || item.proxyable)}<Glyph {item} eager={i < 24} />{:else}<span class="corpus-open"><b>{label(item)}</b><small>{t('character.image.unavailable')}</small></span>{/if}
           <span class="tile-footer"><span class="tile-arrow">↗</span></span>

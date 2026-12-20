@@ -13,7 +13,7 @@ format:
   table: "Unihan_DictionaryIndices.txt (kKangXi real entries) + Unihan_IRGSources.txt (GKX fallback)"
 title: 康熙字典
 work: 康熙字典
-printing: 清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）
+printing: 清坊刻本（題道光七年重刊，三十二冊）
 volumes:
   "2": 子集上
   "3": 子集中
@@ -58,8 +58,8 @@ register: kanbun
 copies:
   - id: wul
     of: 早稲田大学図書館藏
-    printing: 清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）
-    title: 康熙字典（清道光七年奉旨重刊本，早稲田大学図書館藏）
+    printing: 清坊刻本（題道光七年重刊，三十二冊）
+    title: 康熙字典（清坊刻本，題道光七年重刊，早稲田大学図書館藏）
     kind: commons-pdf
     files:
       - WUL-ho04_02491_康熙字典_01.pdf
@@ -106,7 +106,7 @@ copies:
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15, 1.3]
     dating:
-      - literal: 清道光七年（1827）奉旨重刊本（五雲堂，三十二冊）
+      - literal: 清坊刻本（題道光七年重刊，三十二冊）
         start: 1827
         end: 1827
         kind: publication

@@ -15,6 +15,7 @@ import { FAVOURITES_HELD, FavouriteError, favouriteCountQuery, favouriteCrops, f
   setFavourite } from './favourites';
 import {
   claimsHistoryQuery,
+  collationsHistoryQuery,
   contributorStandingQuery,
   decodeCursor,
   documentsHistoryQuery,
@@ -496,7 +497,7 @@ describe('the ranking', () => {
     expect((await rankingRows(env, 'all')).map(r => [r.place, r.name, r.total])).toEqual([[1, 'anon-00aa11', 3], [2, null, 1]]);
     expect(await rankingMe(env, 'u1', 'all')).toEqual({
       kind: 'all', place: 1, total: 6,
-      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, documents: 0, streak: 0, all_total: 6,
+      reviews: 4, written_forms: 0, form_decisions: 1, claims: 1, rulings: 0, documents: 0, collations: 0, streak: 0, all_total: 6,
       hidden: true,
     });
     expect(await rankingMe(env, 'u1', 'written_forms')).toMatchObject({ kind: 'written_forms', place: null, total: 0, hidden: true });
@@ -848,7 +849,7 @@ describe('contribution history kinds', () => {
 
   it('serves every contribution history kind by index without temp B-tree', () => {
     const { atlas } = setup();
-    const tables = ['assertions', 'assertion_actions', 'form_decisions', 'written_forms', 'roadmap_submissions',
+    const tables = ['assertions', 'assertion_actions', 'form_decisions', 'written_forms', 'roadmap_submissions', 'collation_answers',
       'crops', 'graphemes', 'forms', 'representations', 'structures', 'words'];
     const queries = [
       claimsHistoryQuery(null, null),
@@ -861,6 +862,8 @@ describe('contribution history kinds', () => {
       writtenFormsHistoryQuery('u1', { at: minute(20), id: 'wf9' }),
       documentsHistoryQuery(null, null),
       documentsHistoryQuery('u1', { at: minute(20), id: 'd9' }),
+      collationsHistoryQuery(null, null),
+      collationsHistoryQuery('u1', { at: String(ms(20)), id: 'pianhai\ta|b\tu1' }),
     ];
     for (const q of queries) {
       const details = plan(atlas, q.sql, [...q.values, 21]);
@@ -922,5 +925,45 @@ describe('contribution history kinds', () => {
     await refreshStandings(env, minute(41));
     const tiedView = await history(env, new URLSearchParams({ user: 'u3', summary: '1' }), 'u3', tools);
     expect(tiedView.contributor).toMatchObject({ user: 'u3', place: 1, tied: true });
+  });
+
+  it('attributes, paginates, and scores active collation answers while ignoring skipped and cleared rows', async () => {
+    const { atlas, env } = setup();
+    atlas.exec(`
+      INSERT INTO collation_answers(work,pair,user_id,label,style,wrong,created_at,updated_at) VALUES
+        ('pianhai','p1|q1','u1','diff',1,NULL,${ms(10)},${ms(10)}),
+        ('guangyun-a|guangyun-b','a1|b1','u1','added',0,'z',${ms(12)},${ms(12)}),
+        ('pianhai','p2|q2','u1','skip',0,NULL,${ms(13)},${ms(13)}),
+        ('pianhai','p3|q3','u1',NULL,0,NULL,${ms(14)},${ms(14)}),
+        ('guangyun-a|guangyun-b','a2|b2','u3','repl',0,NULL,${ms(11)},${ms(11)});
+    `);
+    await refreshStandings(env, minute(45));
+
+    // Scoring & ranking: u1 has 2 active collations (+4 reviews = 6 total); u3 has 1 collation (no reviews = 1 total).
+    expect((await rankingRows(env, 'collations')).map(r => [r.name, r.total, r.collations])).toEqual([
+      ['Ada', 2, 2],
+      ['Bea', 1, 1],
+    ]);
+    expect(await rankingMe(env, 'u3', 'collations')).toMatchObject({ kind: 'collations', place: 2, total: 1, collations: 1, all_total: 1 });
+    expect(await rankingMe(env, 'u1', 'all')).toMatchObject({ total: 6, reviews: 4, collations: 2, all_total: 6 });
+
+    // History & attribution: newest first, skip and NULL excluded, cursor pagination works cleanly.
+    const page1 = await history(env, new URLSearchParams({ kind: 'collations', limit: '2' }), 'u1', tools);
+    expect(page1.items.map((x: any) => [x.work, x.pair, x.collation_label, x.reviewer.name, x.reviewer.mine])).toEqual([
+      ['guangyun-a|guangyun-b', 'a1|b1', 'added', 'Ada', true],
+      ['guangyun-a|guangyun-b', 'a2|b2', 'repl', 'Bea', false],
+    ]);
+    expect(page1.next).toBeTruthy();
+
+    const page2 = await history(env, new URLSearchParams({ kind: 'collations', limit: '2', before: page1.next! }), 'u1', tools);
+    expect(page2.items.map((x: any) => [x.work, x.pair, x.collation_label, x.style, x.reviewer.name])).toEqual([
+      ['pianhai', 'p1|q1', 'diff', true, 'Ada'],
+    ]);
+    expect(page2.next).toBeNull();
+
+    // Per-user filter + contributor summary includes collations count.
+    const mineOnly = await history(env, new URLSearchParams({ kind: 'collations', user: 'u1', summary: '1' }), 'u1', tools);
+    expect(mineOnly.items).toHaveLength(2);
+    expect(mineOnly.contributor.counts.collations).toBe(2);
   });
 });

@@ -11,7 +11,7 @@ import { hiddenFromRanking } from '../preferences';
 import { standingPlaceQueries, type StandingRow } from './ranking';
 
 type Json = Record<string, any>;
-export const HISTORY_KINDS = ['reviews', 'claims', 'form_decisions', 'rulings', 'written_forms', 'documents'] as const;
+export const HISTORY_KINDS = ['reviews', 'claims', 'form_decisions', 'rulings', 'written_forms', 'documents', 'collations'] as const;
 export type HistoryKind = typeof HISTORY_KINDS[number];
 export function parseHistoryKind(raw: string | null | undefined): HistoryKind {
   if (!raw || raw === 'reviews') return 'reviews';
@@ -276,6 +276,36 @@ export function documentsHistoryQuery(userId: string | null, cursor: KindCursor 
   return { sql, values };
 }
 
+type CollationHistoryRow = { work: string; pair: string; user_id: string; label: string; style: number; wrong: string | null; updated_at: number };
+
+/** Keyset-paged active collation answers ordered by `(updated_at DESC, work ASC, pair ASC, user_id ASC)`. */
+export function collationsHistoryQuery(userId: string | null, cursor: KindCursor | null): { sql: string; values: (string | number)[] } {
+  const values: (string | number)[] = [];
+  const bind = (value: string | number) => `?${values.push(value)}`;
+  const where = [`label IS NOT NULL`, `label <> 'skip'`];
+  if (userId !== null) where.push(`user_id = ${bind(userId)}`);
+  if (cursor) {
+    const atMs = Number(cursor.at);
+    const parts = String(cursor.id).split('\t');
+    if (Number.isSafeInteger(atMs) && parts.length === 3) {
+      const [cWork, cPair, cUser] = parts;
+      if (userId !== null) {
+        where.push(`(updated_at < ${bind(atMs)} OR (updated_at = ${bind(atMs)} AND (work, pair) > (${bind(cWork)}, ${bind(cPair)})))`);
+      } else {
+        where.push(`(updated_at < ${bind(atMs)} OR (updated_at = ${bind(atMs)} AND (work, pair, user_id) > (${bind(cWork)}, ${bind(cPair)}, ${bind(cUser)})))`);
+      }
+    }
+  }
+  const order = userId !== null
+    ? 'ORDER BY updated_at DESC, work ASC, pair ASC'
+    : 'ORDER BY updated_at DESC, work ASC, pair ASC, user_id ASC';
+  const sql = `SELECT work, pair, user_id, label, style, wrong, updated_at
+    FROM collation_answers
+    WHERE ${where.join(' AND ')}
+    ${order} LIMIT ?${values.length + 1}`;
+  return { sql, values };
+}
+
 async function resolveActorKeys(env: Env, keys: Iterable<string | null | undefined>, me: string | null): Promise<Map<string, Reviewer & { mine: boolean }>> {
   const unique = [...new Set([...keys].filter((k): k is string => Boolean(k)))];
   const out = new Map<string, Reviewer & { mine: boolean }>();
@@ -459,6 +489,42 @@ async function kindHistory(env: Env, kind: Exclude<HistoryKind, 'reviews'>, user
     return { items, next: last ? encodeKindCursor({ at: last.at, id: last.id }) : null };
   }
 
+  if (kind === 'collations') {
+    const { sql, values } = collationsHistoryQuery(user, before);
+    const rows = (await env.ATLAS.prepare(sql).bind(...values, limit + 1).all<CollationHistoryRow>()).results;
+    const page = rows.slice(0, limit);
+    const profiles = await people(env, page.map(r => r.user_id));
+    const items = page.map(row => {
+      const person = profiles.get(row.user_id) ?? null;
+      const reviewer = {
+        user: row.user_id,
+        name: person?.name ?? null,
+        image: person?.image ?? null,
+        mine: Boolean(me && row.user_id === me),
+      };
+      return {
+        id: `${row.work}\t${row.pair}\t${row.user_id}`,
+        at: new Date(row.updated_at).toISOString(),
+        kind: 'collation',
+        work: row.work,
+        pair: row.pair,
+        collation_label: row.label,
+        style: Boolean(row.style),
+        wrong: row.wrong,
+        label: null,
+        target: null,
+        reviewer,
+        actor: row.user_id,
+        dating: {},
+      };
+    });
+    const last = rows.length > limit ? rows[limit - 1] : null;
+    return {
+      items,
+      next: last ? encodeKindCursor({ at: String(last.updated_at), id: `${last.work}\t${last.pair}\t${last.user_id}` }) : null,
+    };
+  }
+
   const actorKeys = user
     ? (await env.ATLAS.prepare('SELECT key FROM actors WHERE user=? ORDER BY key').bind(user).all<{ key: string }>()).results.map(a => a.key)
     : null;
@@ -538,7 +604,7 @@ async function kindHistory(env: Env, kind: Exclude<HistoryKind, 'reviews'>, user
 
 /** Primary-key point lookup for one contributor's materialized per-kind counts. */
 export const contributorStandingQuery = () =>
-  'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,streak,total FROM standings WHERE key=?';
+  'SELECT key,user,actor,reviews,written_forms,form_decisions,claims,rulings,documents,collations,streak,total FROM standings WHERE key=?';
 
 /** Profile, overall rank (unless opted out of public ranking), and per-kind counts for one user. */
 export async function contributorSummary(env: Env, userId: string, me: string | null): Promise<Json | null> {
@@ -577,6 +643,7 @@ export async function contributorSummary(env: Env, userId: string, me: string | 
       claims: row?.claims ?? 0,
       rulings: row?.rulings ?? 0,
       documents: row?.documents ?? 0,
+      collations: row?.collations ?? 0,
     },
   };
 }
