@@ -83,6 +83,20 @@ describe('collation answers', () => {
     expect((await addedPairs(env)).pairs).toEqual([]);
   });
 
+  test('supports arbitrary edition pairs isolated by work key', async () => {
+    const { env } = makeDb();
+    const gy = 'guangyun-naj|guangyun-photographs';
+    await saveAnswers(env, 'u1', { work: gy, answers: [{ pair: 'a12b|c34d', label: 'diff', at: 100 }, { pair: '|z99x', label: 'added', at: 100 }] }, 1000);
+    await saveAnswers(env, 'u1', { answers: [{ pair: A, label: 'added', at: 100 }] }, 1000);
+    expect((await pairAnswers(env, 'a12b|c34d', 'u1', gy)).mine?.label).toBe('diff');
+    expect((await mineAnswers(env, 'u1', gy)).answers.map(a => a.pair).sort()).toEqual(['a12b|c34d', '|z99x']);
+    expect((await addedPairs(env, gy)).pairs).toEqual(['|z99x']);
+    expect((await addedPairs(env)).pairs).toEqual([A]);
+    await expect(saveAnswers(env, 'u1', { work: 'same|same', answers: [{ pair: 'a1|b2', label: 'none' }] })).rejects.toThrow(CollationError);
+    await expect(saveAnswers(env, 'u1', { work: gy, answers: [{ pair: '|', label: 'none' }] })).rejects.toThrow(CollationError);
+    await expect(pairAnswers(env, 'a1|b2', null, '../bad')).rejects.toThrow(CollationError);
+  });
+
   test('every query reads by an index, with no temporary B-tree', () => {
     const plan = (db: Database, sql: string, ...args: unknown[]) =>
       (db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(args as any[])) as { detail: string }[]).map(r => r.detail).join(' | ');
@@ -93,10 +107,9 @@ describe('collation answers', () => {
       expect(detail).not.toContain('TEMP B-TREE');
       expect(detail).not.toMatch(/SCAN collation_answers(?! USING)/);
     }
-    // A user's answers are read by the user index; without it they would be read out of every answer
-    // to the work, which is what the test would see.
-    expect(plan(db, MINE_SQL, 'u', WORK, 10)).toContain('idx_collation_answers_user');
-    expect(plan(makeDb(false).db, MINE_SQL, 'u', WORK, 10)).toMatch(/SCAN collation_answers/);
+    // A user's answers are read by both columns of the user index; without it the query refuses to run.
+    expect(plan(db, MINE_SQL, 'u', WORK, 10)).toContain('idx_collation_answers_user (user_id=? AND work=?)');
+    expect(() => plan(makeDb(false).db, MINE_SQL, 'u', WORK, 10)).toThrow(/no such index/);
     expect(plan(db, ADDED_SQL, WORK, 'added', 10)).toContain('COVERING INDEX idx_collation_answers_work_label');
     expect(plan(makeDb(false).db, ADDED_SQL, WORK, 'added', 10)).toContain('PRIMARY KEY (work=?)');
     expect(plan(db, 'DELETE FROM collation_answers WHERE user_id=?', 'u')).toContain('idx_collation_answers_user');

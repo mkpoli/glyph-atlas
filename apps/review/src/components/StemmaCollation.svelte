@@ -7,18 +7,25 @@
   import { useSession } from '$lib/session.svelte.js'
   import { pageRecord } from '$lib/pages.js'
   import { placeBeside } from '$lib/popoverPlace.js'
-  import { BATCH, CATEGORIES, FILTERS, answered, applyAction, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '$lib/collation.js'
+  import { BATCH, CATEGORIES, FILTERS, alignEditions, answered, applyAction, filterCounts, inFilter, isEmpty, keyAction, mergeAnswers, outline, progress, stripWindow } from '$lib/collation.js'
 
-  // The 篇海 collation: the headwords of the 成化 and 正德 printings, one pair at a time
-  // (`scripts/build_pianhai_collation.py`). An account's answers are recorded on the site; a reader who
-  // has not signed in keeps them in this browser, and they are recorded once they sign in.
+  // Headword collation across two printings of any multi-edition work: the curated 篇海 成化×正德
+  // concordance (`scripts/build_pianhai_collation.py`) or any pair of editions from R2 headword
+  // streams (`scripts/build_collation_editions.py`).
+  let { work = 'pianhai', editions = [] } = $props()
+
   const session = useSession()
-  const STORE = 'atlas.collation.pianhai'
-  // Answers an account has given and the site has not yet confirmed, kept under that account's id so a
-  // reload, a failed send or a closed tab loses none and another account never sends them.
-  const OUTBOX = 'atlas.collation.pianhai.outbox'
   const SIDES = ['c', 'z']
   const LOOKAHEAD = 3
+  const editionCache = new Map()
+
+  const hasCurated = $derived(work === 'pianhai')
+  const canPickPair = $derived(editions.length >= 2)
+  let useCurated = $state(false)
+  let leftEd = $state(''), rightEd = $state('')
+  let workKey = $state('pianhai')
+  const storeKey = (wk = workKey) => `atlas.collation.${wk}`
+  const outboxKey = (wk = workKey) => `atlas.collation.${wk}.outbox`
 
   // The pairs never change once loaded, and a filter's list is replaced whole, so neither is made deeply reactive.
   let data = $state.raw(null), failed = $state(false)
@@ -31,8 +38,9 @@
   let tip = $state(null), tipEl = $state(null)
   let history = []
   const pending = new Map()
-  let flushTimer = null, tallyTimer = null, pagesTimer = null, synced = null, closed = false
+  let flushTimer = null, tallyTimer = null, pagesTimer = null, synced = null, syncedWork = null, closed = false
   let onServer = new Set()
+  let loadSeq = 0
 
   const signedIn = $derived(Boolean(session.state.user && !session.state.user.anonymous))
   const items = $derived(data?.items ?? [])
@@ -43,7 +51,10 @@
   const counted = $derived(progress(answers))
   const counts = $derived(filterCounts(items, answers, addedPairs))
   const labelOf = id => t(`stemma.collation.label.${id}`)
-  const sideName = side => t(side === 'c' ? 'stemma.collation.chenghua' : 'stemma.collation.zhengde')
+  const sideName = side => {
+    if (side === 'c') return data?.leftLabel || t('stemma.collation.chenghua')
+    return data?.rightLabel || t('stemma.collation.zhengde')
+  }
 
   function rebuild(keep = true) {
     const was = view[index]?.id
@@ -56,6 +67,13 @@
     try {
       const url = new URL(window.location.href)
       url.searchParams.set('filter', filter)
+      if (!useCurated && leftEd && rightEd) {
+        url.searchParams.set('left', leftEd)
+        url.searchParams.set('right', rightEd)
+      } else {
+        url.searchParams.delete('left')
+        url.searchParams.delete('right')
+      }
       if (current) url.searchParams.set('head', current.id)
       else url.searchParams.delete('head')
       replaceState(url, {})
@@ -64,8 +82,8 @@
 
   // -- answers ------------------------------------------------------------------------------------
 
-  const keepOutbox = () => {
-    if (synced) remember(OUTBOX, { user: synced, answers: Object.fromEntries(pending) })
+  const keepOutbox = (wk = workKey) => {
+    if (synced) remember(outboxKey(wk), { user: synced, answers: Object.fromEntries(pending) })
   }
 
   function queue(answer) {
@@ -82,7 +100,7 @@
     if (signedIn && synced) queue(answer)
     else if (signedIn) pending.set(answer.pair, answer)
     else {
-      remember(STORE, Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
+      remember(storeKey(), Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
     }
   }
 
@@ -91,14 +109,16 @@
   async function flush({ keepalive = false } = {}) {
     clearTimeout(flushTimer)
     const user = synced
+    const wk = workKey
     if (!pending.size || !signedIn || !user || session.state.user?.id !== user) return
     const batch = [...pending.values()].slice(0, BATCH)
     for (const answer of batch) pending.delete(answer.pair)
     saving += 1
     let retry = false
     try {
-      const result = await request('/api/collation/answers', { answers: batch }, keepalive ? { keepalive: true } : {})
+      const result = await request('/api/collation/answers', { work: wk, answers: batch }, keepalive ? { keepalive: true } : {})
       saveFailed = false
+      if (wk !== workKey) return
       for (const answer of batch) onServer.add(answer.pair)
       if (result?.tally && batch.length === 1) {
         const pair = batch[0].pair
@@ -114,10 +134,10 @@
       } else {
         for (const answer of batch) delete tallies[answer.pair]
         if (batch.some(a => a.label === 'added' || addedPairs.has(a.pair))) {
-          fetch('/api/collation/added', { headers: { accept: 'application/json' }, cache: 'no-store' })
+          fetch(`/api/collation/added?work=${encodeURIComponent(wk)}`, { headers: { accept: 'application/json' }, cache: 'no-store' })
             .then(r => r.ok ? r.json() : null)
             .then(body => {
-              if (!closed && Array.isArray(body?.pairs)) {
+              if (!closed && wk === workKey && Array.isArray(body?.pairs)) {
                 addedPairs = new Set(body.pairs)
                 if (filter === 'added') rebuild()
               }
@@ -129,12 +149,12 @@
       const status = error?.status ?? 0
       retry = !status || status === 429 || status >= 500
       // A newer answer to the same pair made meanwhile goes in its place.
-      if (retry && synced === user) for (const answer of batch) if (!pending.has(answer.pair)) pending.set(answer.pair, answer)
-      saveFailed = retry
+      if (retry && synced === user && wk === workKey) for (const answer of batch) if (!pending.has(answer.pair)) pending.set(answer.pair, answer)
+      if (wk === workKey) saveFailed = retry
     } finally {
       saving -= 1
-      if (synced === user) keepOutbox()
-      if (closed) return
+      if (synced === user && wk === workKey) keepOutbox(wk)
+      if (closed || wk !== workKey) return
       if (retry) flushTimer = setTimeout(() => { saveFailed = false; flush() }, 15000)
       else if (pending.size) flushTimer = setTimeout(flush, 2000)
     }
@@ -142,25 +162,25 @@
 
   // Who reads decides where answers are kept: an account reads its own from the site and sends what
   // this browser kept meanwhile; anyone else plays from this browser's.
-  async function syncAnswers(user, previous) {
+  async function syncAnswers(user, previous, wk) {
     // Another account's unsent answers and undo steps are not this reader's.
     if (previous) { pending.clear(); history = []; onServer = new Set() }
-    const local = stored(STORE, {})
+    const local = stored(storeKey(wk), {})
     if (!user) { answers = local; rebuild(); return }
     // Answers given while this loads are in `answers` already; a previous account's are not carried.
     const carried = previous ? {} : answers
-    const outbox = stored(OUTBOX, null)
+    const outbox = stored(outboxKey(wk), null)
     const unsent = outbox?.user === user ? outbox.answers ?? {} : {}
     try {
-      const { answers: list } = await request('/api/collation/mine')
-      if (synced !== user) return
+      const { answers: list } = await request(`/api/collation/mine?work=${encodeURIComponent(wk)}`)
+      if (synced !== user || workKey !== wk) return
       const server = Object.fromEntries(list.map(answer => [answer.pair, answer]))
       onServer = new Set(list.map(answer => answer.pair))
       const { merged, newer } = mergeAnswers(server, { ...unsent, ...local, ...carried })
       answers = Object.fromEntries(Object.entries(merged).filter(([pair]) => byPair.has(pair)))
       for (const pair of newer) if (byPair.has(pair)) pending.set(pair, merged[pair])
-      keepOutbox()
-      forget(STORE)
+      keepOutbox(wk)
+      forget(storeKey(wk))
       rebuild()
       if (pending.size) flush()
     } catch { saveFailed = true }
@@ -168,10 +188,11 @@
 
   $effect(() => {
     const user = signedIn ? session.state.user.id : null
-    if (!data || !session.state.ready || synced === user) return
+    if (!data || !session.state.ready || (synced === user && syncedWork === workKey)) return
     const previous = synced
     synced = user
-    syncAnswers(user, previous)
+    syncedWork = workKey
+    syncAnswers(user, previous, workKey)
   })
 
   function act(action) {
@@ -200,7 +221,7 @@
       pending.delete(step.pair)
       delete answers[step.pair]
       if (signedIn) keepOutbox()
-      else remember(STORE, Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
+      else remember(storeKey(), Object.fromEntries(Object.entries(answers).filter(([, a]) => !isEmpty(a))))
     } else record(step.prev ? { ...step.prev, at: Date.now() } : { pair: step.pair, label: null, style: false, wrong: null, at: Date.now() })
     view = items.filter(item => inFilter(filter, item, answers[item.id], addedPairs))
     const at = view.findIndex(item => item.id === step.pair)
@@ -247,7 +268,7 @@
     if (tallies[pair]) return
     tallyTimer = setTimeout(async () => {
       try {
-        const result = await request(`/api/collation/pair?pair=${encodeURIComponent(pair)}`)
+        const result = await request(`/api/collation/pair?work=${encodeURIComponent(workKey)}&pair=${encodeURIComponent(pair)}`)
         tallies[pair] = result.tally
       } catch {}
     }, 250)
@@ -321,29 +342,115 @@
     act(action)
   }
 
-  onMount(async () => {
-    const qFilter = page.url.searchParams.get('filter'), qHead = page.url.searchParams.get('head')
-    if (FILTERS.includes(qFilter)) filter = qFilter
+  async function fetchEditionStream(id) {
+    if (editionCache.has(id)) return editionCache.get(id)
+    const res = await fetch(`/atlas/stemma/editions/${encodeURIComponent(id)}.json`, { headers: { accept: 'application/json' } })
+    if (!res.ok) throw new Error(String(res.status))
+    const json = await res.json()
+    editionCache.set(id, json)
+    return json
+  }
+
+  async function loadCollation(qHead = null) {
+    const seq = ++loadSeq
+    const prevWork = workKey
+    if (pending.size) {
+      keepOutbox(prevWork)
+      await flush()
+    }
+    if (seq !== loadSeq || closed) return
+    clearTimeout(tallyTimer); clearTimeout(pagesTimer); clearTimeout(flushTimer)
+    pending.clear()
+    data = null; failed = false; saveFailed = false; tallies = {}; addedPairs = new Set(); history = []; onServer = new Set(); syncedWork = null
+    const wk = useCurated ? 'pianhai' : `${leftEd}|${rightEd}`
+    workKey = wk
     try {
-      const [response, addedRes] = await Promise.all([
-        fetch('/data/pianhai-collation.json', { headers: { accept: 'application/json' } }),
-        fetch('/api/collation/added', { headers: { accept: 'application/json' } }).catch(() => null),
-      ])
-      if (!response.ok) throw new Error(String(response.status))
-      data = await response.json()
-      if (addedRes?.ok) {
-        const body = await addedRes.json().catch(() => null)
-        if (Array.isArray(body?.pairs)) addedPairs = new Set(body.pairs)
+      const addedPromise = fetch(`/api/collation/added?work=${encodeURIComponent(wk)}`, { headers: { accept: 'application/json' } }).catch(() => null)
+      let loaded
+      if (useCurated) {
+        const response = await fetch('/data/pianhai-collation.json', { headers: { accept: 'application/json' } })
+        if (!response.ok) throw new Error(String(response.status))
+        loaded = await response.json()
+      } else {
+        const [leftStream, rightStream] = await Promise.all([fetchEditionStream(leftEd), fetchEditionStream(rightEd)])
+        loaded = alignEditions(leftStream, rightStream)
       }
-    } catch { failed = true; return }
-    answers = stored(STORE, {})
-    rebuild()
+      const addedRes = await addedPromise
+      const addedBody = addedRes?.ok ? await addedRes.json().catch(() => null) : null
+      if (seq !== loadSeq || closed) return
+      data = loaded
+      if (Array.isArray(addedBody?.pairs)) addedPairs = new Set(addedBody.pairs)
+    } catch {
+      if (seq === loadSeq) failed = true
+      return
+    }
+    answers = stored(storeKey(wk), {})
+    rebuild(false)
     if (qHead) {
       let at = view.findIndex(item => item.id === qHead)
       if (at < 0 && byPair.has(qHead)) { filter = 'all'; rebuild(false); at = view.findIndex(item => item.id === qHead) }
       if (at >= 0) index = at
     }
     syncUrl()
+  }
+
+  function pickLeft(next) {
+    if (!next || next === leftEd) return
+    if (next === rightEd) rightEd = leftEd
+    leftEd = next
+    useCurated = false
+    loadCollation()
+  }
+
+  function pickRight(next) {
+    if (!next || next === rightEd) return
+    if (next === leftEd) leftEd = rightEd
+    rightEd = next
+    useCurated = false
+    loadCollation()
+  }
+
+  function swapEditions() {
+    if (useCurated || !leftEd || !rightEd) return
+    const prev = leftEd
+    leftEd = rightEd
+    rightEd = prev
+    loadCollation()
+  }
+
+  function switchCurated(val) {
+    if (useCurated === val) return
+    useCurated = val
+    if (!val && (!leftEd || !rightEd) && editions.length >= 2) {
+      leftEd = editions[0].id
+      rightEd = editions[1].id
+    }
+    loadCollation()
+  }
+
+  onMount(async () => {
+    const qFilter = page.url.searchParams.get('filter')
+    const qHead = page.url.searchParams.get('head')
+    const qLeft = page.url.searchParams.get('left')
+    const qRight = page.url.searchParams.get('right')
+    if (FILTERS.includes(qFilter)) filter = qFilter
+    const edSet = new Set(editions.map(e => e.id))
+    if (qLeft && qRight && qLeft !== qRight && edSet.has(qLeft) && edSet.has(qRight)) {
+      leftEd = qLeft
+      rightEd = qRight
+      useCurated = false
+    } else if (hasCurated) {
+      useCurated = true
+      if (editions.length >= 2) { leftEd = editions[0].id; rightEd = editions[1].id }
+    } else if (editions.length >= 2) {
+      useCurated = false
+      leftEd = editions[0].id
+      rightEd = editions[1].id
+    } else {
+      failed = true
+      return
+    }
+    await loadCollation(qHead)
   })
   onDestroy(() => {
     clearTimeout(tallyTimer); clearTimeout(pagesTimer)
@@ -384,6 +491,27 @@
 <!-- The panel's pointer and focus handlers only place the tip of what is under them; each control keeps its own. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="panel collation" aria-label={t('stemma.collation.tab')} onpointerover={over} onpointerleave={hideTip} onfocusin={event => { const target = tipTarget(event); if (target) showTip(target) }} onfocusout={hideTip}>
+  {#if canPickPair}
+    <div class="editions-bar">
+      {#if hasCurated}
+        <div class="preset-tabs" role="group">
+          <button class:active={useCurated} onclick={() => switchCurated(true)}>{t('stemma.collation.curatedPianhai')}</button>
+          <button class:active={!useCurated} onclick={() => switchCurated(false)}>{t('stemma.collation.customPair')}</button>
+        </div>
+      {/if}
+      {#if !useCurated}
+        <div class="pair-selects">
+          <select aria-label="Left edition" value={leftEd} onchange={e => pickLeft(e.currentTarget.value)}>
+            {#each editions as ed (ed.id)}<option value={ed.id}>{ed.label}</option>{/each}
+          </select>
+          <button class="swap-btn" data-tip={t('stemma.collation.swap')} aria-label={t('stemma.collation.swap')} onclick={swapEditions}>⇄</button>
+          <select aria-label="Right edition" value={rightEd} onchange={e => pickRight(e.currentTarget.value)}>
+            {#each editions as ed (ed.id)}<option value={ed.id}>{ed.label}</option>{/each}
+          </select>
+        </div>
+      {/if}
+    </div>
+  {/if}
   <div class="bar">
     <div class="filters" role="tablist" aria-label={t('stemma.collation.tab')}>
       {#each FILTERS as f (f)}
@@ -528,6 +656,48 @@
     padding: 16px 20px 18px;
     margin-bottom: 18px;
   }
+  .editions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .preset-tabs { display: inline-flex; gap: 4px; }
+  .preset-tabs button {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--ga-text-sm);
+    padding: 4px 10px;
+    border-radius: var(--ga-radius-xs);
+    white-space: nowrap;
+  }
+  .preset-tabs button.active { background: var(--accent-light); border-color: var(--accent); color: var(--accent); font-weight: 500; }
+  .pair-selects { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  .pair-selects select {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 100%;
+    font-size: var(--ga-text-sm);
+    padding: 5px 8px;
+    border-radius: var(--ga-radius-xs);
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .swap-btn {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--ga-text-md);
+    padding: 3px 9px;
+    border-radius: var(--ga-radius-xs);
+    cursor: pointer;
+  }
+  .swap-btn:hover { background: var(--surface-subtle); color: var(--ink); }
   .bar {
     display: flex;
     flex-wrap: wrap;
