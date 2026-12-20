@@ -478,7 +478,7 @@ def export_atlas_index(
     for r in keyset_query(source, "SELECT crop,x,y,w,h FROM reviews WHERE crop>? AND x IS NOT NULL ORDER BY crop LIMIT ?", "crop"):
         redrawn[int(r["crop"])] = (int(r["x"]), int(r["y"]), int(r["w"]), int(r["h"]))
 
-    # Optional field provenance & human locks (migration 0053); defaults to machine_predicted/legacy when absent.
+    # Optional field provenance & human locks (migration 0054); defaults to machine_predicted/legacy when absent.
     has_provenance = False
     run_versions: dict[int, str] = {}
     locked_fields: dict[int, set[int]] = {}

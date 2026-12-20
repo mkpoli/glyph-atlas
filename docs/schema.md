@@ -329,7 +329,7 @@ fields of the records it contains.
 
 ### Field provenance and verification status
 
-The live collection (`glyph-atlas-v3`, migration `0053_field_provenance.sql`) tracks automated
+The live collection (`glyph-atlas-v3`, migration `0054_field_provenance.sql`) tracks automated
 provenance and human verification independently for four fields per crop: `bbox` (0), `grapheme`
 (1), `form` (2), and `style` (3).
 
