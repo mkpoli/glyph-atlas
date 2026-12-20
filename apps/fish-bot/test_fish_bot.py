@@ -11659,3 +11659,71 @@ def test_each_model_names_itself_on_the_lookup_for_its_turn(tmp_path):
     lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "label.sqlite3"), owner="mkpoli")
     Says("key").act("中文", "", [message_row("魚")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
     assert lookup.model_label == "DeepSeek Flash"
+
+
+def test_parse_tool_arguments_tolerates_raw_newlines_and_trailing_json(tmp_path):
+    # Raw newline inside string value (DeepSeek occasionally emits these in tool args).
+    parsed = fish_bot._parse_tool_arguments('{"note": "line1\nline2", "count": 2}')
+    assert parsed == {"note": "line1\nline2", "count": 2}
+    # Trailing extra object or junk after a valid object.
+    parsed2 = fish_bot._parse_tool_arguments('{"text": "魚"}\n{"text": "餘"}')
+    assert parsed2 == {"text": "魚"}
+    # Truly truncated JSON returns an actionable error through Lookup.run.
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "args.sqlite3"), owner="mkpoli")
+    res = lookup.run("characters", '{"text": "unterminated')
+    assert "error" in res and "invalid tool arguments JSON" in res["error"]
+
+
+def test_normalize_roadmap_stage_accepts_aliases_and_cjk_labels():
+    assert fish_bot._normalize_roadmap_stage("mathematics") == "mathematics"
+    assert fish_bot._normalize_roadmap_stage("otherhistories") == "otherHistories"
+    assert fish_bot._normalize_roadmap_stage("other_histories") == "otherHistories"
+    assert fish_bot._normalize_roadmap_stage("數學") == "mathematics"
+    assert fish_bot._normalize_roadmap_stage("数学") == "mathematics"
+    assert fish_bot._normalize_roadmap_stage("小學") == "dictionaries"
+    assert fish_bot._normalize_roadmap_stage("小学类") == "dictionaries"
+    assert fish_bot._normalize_roadmap_stage("經書（十三經等）") == "classics"
+    assert fish_bot._normalize_roadmap_stage("方志") == "gazetteers"
+    assert fish_bot._normalize_roadmap_stage("政书") == "institutions"
+    with pytest.raises(ValueError, match="stage must be one of"):
+        fish_bot._normalize_roadmap_stage("nonexistent-stage")
+
+
+def test_read_page_host_timeout_breaker_fails_fast_and_resets_per_turn(tmp_path, monkeypatch):
+    calls: list[str] = []
+
+    def fake_fetch(url, **_kwargs):
+        calls.append(url)
+        if "slow.example" in url:
+            raise fish_bot.ModelError(f"could not reach {url}: <urlopen error timed out>")
+        return {"title": "OK", "content": "reachable page"}
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", fake_fetch)
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda url: (_ for _ in ()).throw(fish_bot.ModelError("no render")))
+    monkeypatch.setattr(fish_bot, "_fetch_ndl_item_detail", lambda url: None)
+    monkeypatch.setattr(fish_bot, "_fetch_kokusho_manifest_detail", lambda url: None)
+    monkeypatch.setattr(fish_bot, "_fetch_guji_nlc_detail", lambda url: None)
+
+    class BreakerWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerWeb(), None, fish_bot.Store(tmp_path / "timeout.sqlite3"), owner="mkpoli")
+    r1 = lookup.run("read_page", {"url": "https://slow.example/a"})
+    r2 = lookup.run("read_page", {"url": "https://slow.example/b"})
+    r3 = lookup.run("read_page", {"url": "https://slow.example/c"})
+    assert "timed out" in r1["error"]
+    assert "timed out" in r2["error"]
+    assert "unreachable right now" in r3["error"]
+    assert len(calls) == 2
+
+    # Another host is unaffected.
+    r_ok = lookup.run("read_page", {"url": "https://fast.example/ok"})
+    assert r_ok["title"] == "OK"
+    assert len(calls) == 3
+
+    # A new turn resets the per-host timeout counter.
+    lookup.begin_roadmap_turn("new turn")
+    r4 = lookup.run("read_page", {"url": "https://slow.example/d"})
+    assert "timed out" in r4["error"]
+    assert len(calls) == 4
