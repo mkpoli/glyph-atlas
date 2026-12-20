@@ -11734,3 +11734,66 @@ def test_read_page_host_timeout_breaker_fails_fast_and_resets_per_turn(tmp_path,
     r4 = lookup.run("read_page", {"url": "https://slow.example/d"})
     assert "timed out" in r4["error"]
     assert len(calls) == 4
+
+
+def test_follow_turn_promised_note_triggers_issue_notice(tmp_path, monkeypatch):
+    bot, _matrix, store = make_bot(tmp_path / "follow_notice")
+    noticed: list[tuple[str, str, str, bool, bool]] = []
+    monkeypatch.setattr(
+        bot,
+        "_notice",
+        lambda room_id, event_id, prompt, *, direct=False, after_chat=False: noticed.append(
+            (room_id, event_id, prompt, direct, after_chat)
+        ),
+    )
+    # Partner sends a follow-up diagnosis; bot replies promising to append to #2913
+    # without setting feedback=True.
+    bot._talks[ROOM] = fish_bot.Talk(
+        until=1e12,
+        partner="@syzygy:example",
+        event_id="$follow-1",
+        sender="@syzygy:example",
+        body="好像是一个会导向 /form 一个会导向 /grapheme 导致的",
+        due=0.0,
+    )
+    monkeypatch.setattr(
+        bot,
+        "turn",
+        lambda *a, **kw: fish_bot.Act(
+            say=("本鲸把这条诊断补到 #2913 上给殿下参考 🐳",),
+            react_to=None,
+            react=None,
+            issue=False,
+            feedback=False,
+        ),
+    )
+    bot.follow()
+    assert noticed == [(ROOM, "$follow-1", "好像是一个会导向 /form 一个会导向 /grapheme 导致的", True, True)]
+
+    # Non-partner chatter with a Reference ID when the bot stays quiet must NOT trigger _notice.
+    noticed.clear()
+    bot._talks[ROOM] = fish_bot.Talk(
+        until=1e12,
+        partner="@syzygy:example",
+        event_id="$other-1",
+        sender="@other:example",
+        body="Reference ID: dbd70c74-177f-4410-ba79-d4db9c8a82c9",
+        due=0.0,
+    )
+    monkeypatch.setattr(
+        bot,
+        "turn",
+        lambda *a, **kw: fish_bot.Act(say=(), react_to=None, react=None, issue=False, feedback=False),
+    )
+    bot.follow()
+    assert noticed == []
+
+    # A silent follow-up (after_chat=False) must NOT consume stale _last_say from an earlier turn.
+    bot2, _m2, _s2 = make_bot(tmp_path / "follow_silent")
+    bot2.github = object()
+    bot2._last_say[ROOM] = "Earlier unrelated answer"
+    seen: list[tuple[str, str]] = []
+    monkeypatch.setattr(bot2, "_answer", lambda room, ev, call, **kw: seen.append((call.prompt, bot2._after_chat_event)))
+    bot2._notice(ROOM, "$silent-1", "Reference ID: dbd70c74-177f-4410-ba79-d4db9c8a82c9", direct=True, after_chat=False)
+    assert seen == [("Reference ID: dbd70c74-177f-4410-ba79-d4db9c8a82c9", "")]
+    assert bot2._last_say[ROOM] == "Earlier unrelated answer"
