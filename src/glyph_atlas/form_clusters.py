@@ -516,6 +516,8 @@ def run(root: Path, out: Path, *, checkpoint: Path, workers: int = 8, reviews: P
     for index, identity in enumerate(ids):
         by_family[family_of_unit[identity]].append(index)
     for family, indexes in sorted(by_family.items()):
+        # Sort by glyph id so seeded k-means is independent of cache/embedding arrival order.
+        indexes.sort(key=ids.__getitem__)
         x = torch.as_tensor(np.asarray(raw_memmap[indexes]), device="cuda").float()
         x = torch.nn.functional.normalize(x, dim=1)
         k = cluster_count(len(indexes))

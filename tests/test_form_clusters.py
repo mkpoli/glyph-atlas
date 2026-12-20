@@ -222,3 +222,18 @@ def test_run_reuses_matching_embeddings_from_similar_and_previous_runs(form_corp
     assert np.allclose(saved[row_of[reused_id]], reused_vec[0], atol=1e-3)
     manifest = json.loads((rev_dir / "manifest.json").read_text())
     assert manifest["reused"] == 1 and manifest["embedded"] == len(located) - 1
+
+    # A second run (forced to a new revision by a no-op decision file) reuses every vector
+    # from forms/current without re-embedding anything, and keeps deterministic cluster IDs.
+    decisions = tmp_path / "decisions.jsonl"
+    decisions.write_text(json.dumps({"id": "e0", "kind": "cluster", "cluster": "other", "at": "2026-12-20",
+                                     "units": ["nonexistent"], "form": None, "issue": "crop"}) + "\n")
+    monkeypatch.setenv("ATLAS_FORM_DECISIONS", str(decisions))
+    embedded_seen.clear()
+    summary2 = form_clusters.run(root, out, checkpoint=checkpoint, workers=0)
+    assert summary2["revision"] != summary["revision"]
+    assert summary2["reused"] == len(located) and summary2["embedded"] == 0
+    assert embedded_seen == []
+    c1 = json.loads((rev_dir / "clusters.json").read_text())["families"]
+    c2 = json.loads((out / summary2["revision"] / "clusters.json").read_text())["families"]
+    assert c1 == c2
