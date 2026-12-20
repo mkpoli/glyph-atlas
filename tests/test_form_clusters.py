@@ -137,3 +137,88 @@ def test_a_sawndip_claim_is_dropped_claim_by_claim():
 
 def test_ideographs_newer_than_the_runtime_unicode_database_have_families():
     assert "丌" in family_of_chars("\U0002cea2")
+
+
+def test_fingerprint_matches_similar_cache_format(tmp_path):
+    from glyph_atlas import similar
+
+    image = tmp_path / "page.png"
+    image.write_bytes(b"fake-image-bytes")
+    box = (10, 20, 30, 40)
+    digest = "abc123"
+    expected = similar.fingerprint({"path": str(image), "box": list(box), "range": None}, digest)
+    assert form_clusters._fingerprint(image, box, digest, {}) == expected
+
+
+def test_run_reuses_matching_embeddings_from_similar_and_previous_runs(form_corpora, tmp_path, monkeypatch):
+    import json
+
+    import numpy as np
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("form clustering uses CUDA")
+
+    root, ids = form_corpora
+    checkpoint = tmp_path / "model.pt"
+    checkpoint.write_bytes(b"fake-checkpoint")
+    checkpoint_digest = form_clusters._digest(checkpoint)
+
+    pixels = form_clusters.Pixels(root)
+    located = {g["id"]: pixels(g) for g in form_clusters.glyphs(root) if pixels(g)}
+    reused_id = ids["held"][0]
+    path, box = located[reused_id]
+    fp = form_clusters._fingerprint(path, box, checkpoint_digest, {})
+
+    # Seed root/similar/current with one matching fingerprint and one stale fingerprint.
+    sim_dir = root / "similar" / "current"
+    sim_dir.mkdir(parents=True)
+    reused_vec = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], dtype=np.float16)
+    pq.write_table(pa.table({
+        "id": [reused_id, ids["crop"]],
+        "fingerprint": [fp, "stale-fingerprint"],
+    }), sim_dir / "units.parquet")
+    np.save(sim_dir / "vectors.npy", reused_vec, allow_pickle=False)
+
+    embedded_seen: list[str] = []
+
+    class FakeEncoder:
+        size = 32
+
+        def __init__(self, _checkpoint):
+            pass
+
+        def __call__(self, batch):
+            n = len(batch)
+            out = np.zeros((n, 4), dtype=np.float32)
+            out[:, 2] = 1.0
+            return out
+
+    real_embed = form_clusters._embed
+
+    def tracking_embed(jobs, encoder, **kwargs):
+        for batch_ids, vecs in real_embed(jobs, encoder, **kwargs):
+            embedded_seen.extend(batch_ids)
+            yield batch_ids, vecs
+
+    monkeypatch.setattr(form_clusters, "Encoder", FakeEncoder)
+    monkeypatch.setattr(form_clusters, "_embed", tracking_embed)
+
+    out = tmp_path / "forms"
+    summary = form_clusters.run(root, out, checkpoint=checkpoint, workers=0)
+    assert summary["reused"] == 1
+    assert summary["embedded"] == len(located) - 1
+    assert reused_id not in embedded_seen
+    assert ids["crop"] in embedded_seen
+
+    rev_dir = out / summary["revision"]
+    assert not (rev_dir / ".raw_embeddings.npy").exists()
+    table = pq.read_table(rev_dir / "units.parquet")
+    assert "fingerprint" in table.column_names
+    row_of = {identity: i for i, identity in enumerate(table.column("id").to_pylist())}
+    saved = np.load(rev_dir / "embeddings.npy")
+    assert np.allclose(saved[row_of[reused_id]], reused_vec[0], atol=1e-3)
+    manifest = json.loads((rev_dir / "manifest.json").read_text())
+    assert manifest["reused"] == 1 and manifest["embedded"] == len(located) - 1
