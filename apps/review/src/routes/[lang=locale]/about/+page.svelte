@@ -1,6 +1,7 @@
 <script>
   import Seo from '$components/Seo.svelte'
   import LinkMark from '$components/LinkMark.svelte'
+  import ViewSwitch from '$components/ViewSwitch.svelte'
   import { t, around, locale, localize } from '$lib/i18n.svelte.js'
   const REPO = 'https://github.com/mkpoli/glyph-atlas'
   const dataLicence = $derived(around('footer.data', 'license'))
@@ -10,7 +11,10 @@
 <Seo title={t('about.title')} description={t('about.intro')} />
 
 <article class="about">
-  <h1>{t('about.title')}</h1>
+  <div class="about-head">
+    <h1>{t('about.title')}</h1>
+    <ViewSwitch active="about" label={t('about.title')} items={[{ id: 'about', path: '/about', label: t('about.title') }, { id: 'timeline', path: '/timeline', label: t('timeline.title') }, { id: 'changelog', path: '/changelog', label: t('changelog.title') }]} />
+  </div>
   <p class="about-intro">{t('about.intro')}</p>
 
   <blockquote class="about-epigraph">
@@ -59,6 +63,7 @@
 
 <style>
   .about { max-width: 720px; margin: auto; padding: 40px 20px 64px; font-size: 14px; line-height: 1.7; }
+  .about-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
   .about h1 { font-size: 30px; font-weight: 500; letter-spacing: -.6px; }
   .about-intro { color: var(--muted); margin: 6px 0 12px; }
   .about-epigraph { margin: 20px 0 24px; padding: 18px 22px; border-inline-start: 3px solid var(--line-strong); background: var(--surface); border-radius: 0 10px 10px 0; }

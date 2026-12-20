@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte'
   import Seo from '$components/Seo.svelte'
+  import ViewSwitch from '$components/ViewSwitch.svelte'
   import { t, base, localize, formatNumber, formatCompactNumber, formatDate, formatYear } from '$lib/i18n.svelte.js'
   import { CHATS } from '$lib/community.js'
   import {
@@ -222,6 +223,7 @@
     <div class="masthead-title">
       <p class="overline">{t('timeline.eyebrow')}</p>
       <h1>{t('timeline.title')}</h1>
+      <ViewSwitch active="timeline" label={t('about.title')} items={[{ id: 'about', path: '/about', label: t('about.title') }, { id: 'timeline', path: '/timeline', label: t('timeline.title') }, { id: 'changelog', path: '/changelog', label: t('changelog.title') }]} />
     </div>
     <dl class="facts">
       <div><dt class="overline">{t('timeline.fact.founded')}</dt><dd><time datetime={FOUNDED}>{longDay(FOUNDED)}</time></dd></div>

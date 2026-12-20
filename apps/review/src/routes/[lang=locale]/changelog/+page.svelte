@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import { page } from '$app/state'
   import Seo from '$components/Seo.svelte'
+  import ViewSwitch from '$components/ViewSwitch.svelte'
   import { t, locale, base, localize, formatNumber, formatDate, formatYear } from '$lib/i18n.svelte.js'
   import { CHANGELOG_KINDS, CHANGELOG_SOURCES, buildChangelogUrl, creditInitial, groupChangelogByMonth } from '$lib/changelog.js'
 
@@ -268,6 +269,7 @@
     <div class="masthead-title">
       <p class="overline">{t('changelog.eyebrow')}</p>
       <h1>{t('changelog.title')}</h1>
+      <ViewSwitch active="changelog" label={t('about.title')} items={[{ id: 'about', path: '/about', label: t('about.title') }, { id: 'timeline', path: '/timeline', label: t('timeline.title') }, { id: 'changelog', path: '/changelog', label: t('changelog.title') }]} />
     </div>
     <dl class="facts">
       <div><dt class="overline">{t('changelog.fact.updates')}</dt><dd>{figure(totals?.user_visible)}</dd></div>
