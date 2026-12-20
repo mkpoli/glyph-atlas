@@ -57,6 +57,7 @@ export const addsIssue = (chosen, id) => toggleIssue(chosen, id).length > Math.m
 export const issueFields = chosen => ({ issue: chosen[0] ?? null, ...(chosen.length > 1 ? { bad_crop: true } : {}) })
 export const issueTitle = id => issues.some(i => i.id === id) ? t(`issue.${id}.title`) : t('issue.selected')
 export const issueHint = id => t(`issue.${id}.hint`)
+export const issueNote = id => t(`issue.${id}.note`)
 export const decision = issue => ({ verdict: 'wrong', issue, correction: null })
 export const isSingle = text => [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(text)].length === 1
 const inRange = (c, ...ranges) => ranges.some(([lo, hi]) => c >= lo && c <= hi)
