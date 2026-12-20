@@ -470,29 +470,38 @@
 </script>
 
 <section class="triage">
-  <header class="triage-bar">
+  <div class="triage-topline">
     <a class="quiet-link" href={localize('/books/' + encodeURIComponent(bookId))}>← {t('triage.backToBook')}</a>
-    <h1 class="triage-title" lang="ja">{data?.book?.title || bookId}</h1>
-    <span class="triage-spacer"></span>
-    <span class="triage-keys" aria-hidden="true">
-      <kbd>↵</kbd> <kbd>x</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>d</kbd> <kbd>o</kbd> <kbd>u</kbd> <kbd>f</kbd> <kbd>n</kbd>
-    </span>
-    <div class="triage-seg" role="group" aria-label={t('triage.sort.label')}>
-      <button type="button" aria-pressed={sort === 'label'} disabled={loading} onclick={() => load('label', 0)}>{t('triage.sort.byLabel')}</button>
-      <button type="button" aria-pressed={sort === 'suspect'} disabled={loading} onclick={() => load('suspect', 0)}>{t('triage.sort.bySuspect')}</button>
-      <button type="button" aria-pressed={sort === 'reading'} disabled={loading} onclick={() => load('reading', 0)}>{t('triage.sort.byReading')}</button>
+    <div class="triage-meta">
+      <span class="live-dot"></span>
+      <span>{t('triage.pendingCount', { count: total })}</span>
+      {#if suspectCount > 0}
+        <span class="meta-divider">·</span>
+        <span class="meta-suspect">{t('triage.suspectCount', { count: suspectCount })}</span>
+      {/if}
+      <span class="meta-divider">·</span>
+      <span class:meta-err={statusError}>{statusText || t('triage.savedCount', { count: savedCount })}</span>
     </div>
-    <span class="triage-pill">{t('triage.pendingCount', { count: total })}</span>
-    {#if suspectCount > 0}
-      <span class="triage-pill suspect">{t('triage.suspectCount', { count: suspectCount })}</span>
-    {/if}
-    <span class="triage-pill" class:err={statusError}>
-      {statusText || t('triage.savedCount', { count: savedCount })}
-    </span>
     {#if undoStack.length > 0}
-      <button type="button" class="triage-btn" disabled={saving} onclick={undoLast}>{t('triage.undo')}</button>
+      <button type="button" class="undo-round" disabled={saving} onclick={undoLast}>{t('triage.undo')}</button>
     {/if}
+  </div>
+
+  <header class="triage-heading">
+    <h1 lang="ja">{data?.book?.title || bookId}</h1>
   </header>
+
+  <div class="triage-toolbar">
+    <div class="filter-tabs" role="group" aria-label={t('triage.sort.label')}>
+      <button type="button" class:active={sort === 'label'} aria-pressed={sort === 'label'} disabled={loading} onclick={() => load('label', 0)}>{t('triage.sort.byLabel')}</button>
+      <button type="button" class:active={sort === 'suspect'} aria-pressed={sort === 'suspect'} disabled={loading} onclick={() => load('suspect', 0)}>{t('triage.sort.bySuspect')}</button>
+      <button type="button" class:active={sort === 'reading'} aria-pressed={sort === 'reading'} disabled={loading} onclick={() => load('reading', 0)}>{t('triage.sort.byReading')}</button>
+    </div>
+    <span class="toolbar-space"></span>
+    <span class="keyboard-hint triage-keys" aria-hidden="true">
+      <kbd>↵</kbd><kbd>x</kbd><kbd>m</kbd><kbd>i</kbd><kbd>d</kbd><kbd>o</kbd><kbd>u</kbd><kbd>f</kbd><kbd>n</kbd>
+    </span>
+  </div>
 
   {#if error}
     <div class="error-message" role="alert">
@@ -562,17 +571,18 @@
         {/if}
       {/each}
 
-      <footer class="triage-pager">
-        <button type="button" class="triage-btn" disabled={loading || offset === 0} onclick={() => load(sort, Math.max(0, offset - LIMIT))}>
-          {t('triage.prev')}
-        </button>
-        <span class="cnt">{pageIndex} / {pageCount}</span>
-        <button type="button" class="triage-btn" disabled={loading || data?.next_offset == null} onclick={() => load(sort, data.next_offset)}>
-          {t('triage.next')}
-        </button>
-        <span class="triage-spacer"></span>
-        <button type="button" class="triage-btn primary" disabled={saving || loading} onclick={markPageReviewed} title={t('triage.pageReviewedHint')}>
-          {t('triage.pageReviewed')} <kbd>n</kbd>
+      <footer class="triage-actionbar">
+        <div class="triage-pager-nav">
+          <button type="button" class="triage-btn" disabled={loading || offset === 0} onclick={() => load(sort, Math.max(0, offset - LIMIT))}>
+            {t('triage.prev')}
+          </button>
+          <span class="cnt">{pageIndex} / {pageCount}</span>
+          <button type="button" class="triage-btn" disabled={loading || data?.next_offset == null} onclick={() => load(sort, data.next_offset)}>
+            {t('triage.next')}
+          </button>
+        </div>
+        <button type="button" class="primary triage-reviewed" disabled={saving || loading} onclick={markPageReviewed} title={t('triage.pageReviewedHint')}>
+          <span>{t('triage.pageReviewed')}</span><kbd>n</kbd>
         </button>
       </footer>
     </div>
@@ -628,87 +638,94 @@
 </dialog>
 
 <style>
-  .triage { max-width: 1360px; margin: 0 auto; padding: 12px 16px 64px; }
-  .triage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
-  .triage-title { font-size: 16px; font-weight: 600; margin: 0; }
-  .triage-spacer { flex: 1; }
-  .triage-keys { display: inline-flex; gap: 4px; color: var(--muted); font-size: 11px; }
-  .triage-bar kbd, .triage-pager kbd, .ed-acts kbd { font: 11px var(--mono, monospace); padding: 1px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--muted); }
-  .primary kbd { color: #fff; border-color: rgb(255 255 255 / 40%); }
-  .triage-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--surface); }
-  .triage-seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; padding: 5px 10px; cursor: pointer; }
-  .triage-seg button[aria-pressed='true'] { background: var(--accent-light); color: var(--accent); font-weight: 600; }
-  .triage-pill { font-size: 12px; color: var(--muted); padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .triage-pill.suspect { color: var(--uncertain, #996c1f); border-color: var(--uncertain, #996c1f); }
-  .triage-pill.err { color: var(--wrong); border-color: var(--wrong); }
-  .triage-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 7px; cursor: pointer; white-space: nowrap; }
+  .triage { padding: var(--ga-space-6) var(--ga-gutter) 0; }
+  .triage-topline { display: flex; align-items: center; gap: 20px; min-height: 32px; }
+  .triage-meta { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: var(--ga-text-sm); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meta-suspect { color: var(--uncertain); }
+  .meta-err { color: var(--wrong); }
+  .triage-heading { margin: var(--ga-space-4) 0 var(--ga-space-4); }
+  .triage-heading h1 { font-size: var(--ga-text-2xl); font-weight: 500; letter-spacing: -.5px; line-height: 1.25; }
+  .triage-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: var(--ga-space-4); }
+  .triage-keys { display: inline-flex; gap: 2px; }
+  .triage-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--ga-text-md); padding: 8px 13px; border-radius: var(--ga-radius-sm); }
   .triage-btn:hover:not(:disabled) { border-color: var(--line-strong); }
-  .triage-btn:disabled { opacity: .5; cursor: default; }
-  .triage-btn.primary { background: var(--accent-solid, #6356e5); border-color: var(--accent-solid, #6356e5); color: #fff; }
-  .triage-empty { color: var(--muted); text-align: center; padding: 48px 0; }
+  .triage-btn.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-color); font-weight: 500; }
+  .triage-btn.primary:hover:not(:disabled) { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
+  .triage-empty { color: var(--muted); text-align: center; padding: 64px 0; font-size: var(--ga-text-base); }
 
-  .triage-grp { all: unset; box-sizing: border-box; width: 100%; margin: 12px 0 6px; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; cursor: pointer; background: var(--surface); border: 1px solid var(--line); }
-  .triage-grp:hover { border-color: var(--line-strong); }
-  .triage-grp:focus-visible { outline: 2px solid var(--accent); }
-  .triage-grp .chev { color: var(--muted); transition: transform .15s; transform: rotate(90deg); }
+  .triage-grp { all: unset; box-sizing: border-box; width: 100%; margin: 18px 0 8px; display: flex; align-items: baseline; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .14s; }
+  .triage-grp:first-child { margin-top: 4px; }
+  .triage-grp:hover { background: var(--surface-subtle); }
+  .triage-grp:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--ga-radius-xs); }
+  .triage-grp .chev { color: var(--muted); font-size: var(--ga-text-md); transition: transform .15s; transform: rotate(90deg); display: inline-block; }
   .triage-grp.folded .chev { transform: none; }
-  .triage-grp.folded { opacity: .7; }
-  .triage-grp b { font-size: 20px; font-weight: 500; line-height: 1; }
-  .triage-grp .cnt { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .triage-grp .mk { font-size: 11px; color: var(--wrong); background: var(--wrong-light); padding: 1px 6px; border-radius: 999px; }
-  .triage-grp .ok { color: var(--good, #458665); font-weight: 700; margin-inline-start: auto; }
+  .triage-grp.folded { opacity: .65; margin: 4px 0; }
+  .triage-grp.folded:hover { opacity: 1; }
+  .triage-grp b { font-family: var(--char-font); font-size: 22px; font-weight: 500; line-height: 1.1; }
+  .triage-grp .cnt { font-family: var(--ga-font-mono); font-size: var(--ga-text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .triage-grp .mk { font-size: var(--ga-text-xs); color: var(--wrong); background: var(--wrong-light); padding: 2px 7px; border-radius: var(--ga-radius-full); }
+  .triage-grp .ok { color: var(--good); font-weight: 600; margin-inline-start: auto; }
 
-  .triage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; }
-  .triage-tile { position: relative; display: grid; grid-template-rows: 74px auto; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); cursor: pointer; overflow: hidden; padding: 0; font: inherit; color: inherit; text-align: center; }
-  .triage-tile:hover { border-color: var(--line-strong); }
-  .triage-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .triage-tile :global(.triage-img) { width: 100%; height: 74px; object-fit: contain; display: block; }
-  .triage-tile .lbl { font-size: 17px; line-height: 1.45; border-top: 1px solid var(--line); }
-  .triage-tile .lbl s { color: var(--muted); font-size: 12px; margin-inline-end: 3px; }
-  .triage-tile.suspect { border-color: var(--uncertain, #996c1f); }
-  .triage-tile.ok { border-color: light-dark(#9ec9b0, #2f5c43); opacity: .72; }
+  .triage-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .triage-tile { position: relative; display: grid; grid-template-rows: 84px auto; border: 1.5px solid transparent; border-radius: var(--ga-radius-sm); background: var(--surface-sunken); cursor: pointer; overflow: hidden; padding: 0; font: inherit; color: inherit; text-align: center; transition: border-color .13s, background .13s; }
+  .triage-tile:hover { border-color: var(--line-hover); background: var(--accent-tile); }
+  .triage-tile:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; z-index: 1; }
+  .triage-tile :global(.triage-img) { width: 100%; height: 84px; padding: 6px; object-fit: contain; display: block; }
+  .triage-tile .lbl { font-family: var(--char-font); font-size: var(--ga-text-xl); line-height: 1.45; border-top: 1px solid var(--line); background: var(--surface); padding: 1px 4px; }
+  .triage-tile .lbl s { color: var(--muted); font-size: var(--ga-text-md); margin-inline-end: 3px; }
+  .triage-tile.suspect { border-color: var(--uncertain); }
+  .triage-tile.ok { border-color: var(--good); background: var(--good-light); opacity: .7; }
   .triage-tile.label { border-color: var(--accent); background: var(--accent-light); }
+  .triage-tile.label .lbl { color: var(--accent); }
   .triage-tile.crop { border-color: var(--wrong); background: var(--wrong-light); }
-  .triage-tile.merged { border-color: var(--uncertain, #996c1f); }
-  .triage-tile.illegible { border-color: var(--line-strong); background: var(--surface-sunken); }
-  .triage-tile.damaged { border-color: light-dark(#b04408, #ff9748); }
-  .triage-tile .tag { position: absolute; top: 3px; right: 3px; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; color: #fff; background: var(--wrong); z-index: 1; }
-  .triage-tile.merged .tag { background: var(--uncertain, #996c1f); }
+  .triage-tile.merged { border-color: var(--uncertain); background: var(--uncertain-light); }
+  .triage-tile.illegible { border-color: var(--line-strong); background: var(--surface-skipped); }
+  .triage-tile.damaged { border-color: var(--fault); background: var(--wrong-light); }
+  .triage-tile .tag { position: absolute; top: 4px; right: 4px; font-size: var(--ga-text-xs); font-weight: 600; padding: 1px 6px; border-radius: var(--ga-radius-xs); color: var(--on-color); background: var(--wrong-solid); z-index: 1; }
+  .triage-tile.merged .tag { background: var(--uncertain); }
   .triage-tile.illegible .tag { background: var(--muted); }
-  .triage-tile.damaged .tag { background: light-dark(#b04408, #d96b27); }
-  .triage-tile .sus { position: absolute; top: 3px; left: 3px; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 4px; background: var(--uncertain, #996c1f); color: #fff; font-size: 11px; font-weight: 700; z-index: 1; }
+  .triage-tile.damaged .tag { background: var(--fault); }
+  .triage-tile .sus { position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: var(--ga-radius-xs); background: var(--uncertain-badge); color: var(--uncertain-ink); font-size: var(--ga-text-sm); font-weight: 700; z-index: 1; }
 
-  .triage-pager { display: flex; align-items: center; gap: 10px; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .triage-pager .cnt { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .triage-actionbar { position: sticky; bottom: 0; z-index: 3; background: var(--overlay-page); backdrop-filter: blur(15px); border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: var(--ga-space-6); padding: 16px 0 22px; }
+  .triage-pager-nav { display: flex; align-items: center; gap: 10px; }
+  .triage-pager-nav .cnt { font-family: var(--ga-font-mono); font-size: var(--ga-text-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .triage-reviewed { gap: 16px; padding: 11px 18px; font-size: var(--ga-text-base); }
+  .triage-reviewed span { font-size: inherit; }
+  .triage-reviewed kbd { font-family: var(--ga-font-mono); font-size: var(--ga-text-xs); padding: 1px 6px; border: 1px solid rgb(255 255 255 / 35%); border-radius: var(--ga-radius-xs); color: var(--on-color); }
 
-  .triage-dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); padding: 0; width: min(920px, 95vw); box-shadow: 0 20px 60px rgb(0 0 0 / 35%); }
+  .triage-dialog { border: 1px solid var(--line); border-radius: var(--ga-radius-lg); background: var(--surface); color: var(--ink); padding: 0; width: min(880px, 94vw); box-shadow: 0 20px 60px var(--shadow); }
   .triage-dialog:modal { overscroll-behavior: contain; }
-  .triage-dialog::backdrop { background: rgb(0 0 0 / 55%); overflow: hidden; overscroll-behavior: contain; }
-  .triage-ed { display: grid; grid-template-columns: 180px minmax(220px, 1fr); gap: 16px; padding: 16px; align-items: start; }
+  .triage-dialog::backdrop { background: var(--backdrop-inspector); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
+  .triage-ed { display: grid; grid-template-columns: 180px minmax(220px, 1fr); gap: var(--ga-space-5); padding: var(--ga-space-5); align-items: start; }
   .triage-ed.has-ctx { grid-template-columns: 180px auto minmax(220px, 1fr); }
-  .ed-crop { border: 1px solid var(--line); border-radius: 7px; height: 196px; display: grid; place-items: center; background: var(--surface-tile); overflow: hidden; }
-  .ed-crop :global(.ed-glyph) { width: 100%; height: 192px; object-fit: contain; }
-  .ed-ctx { position: relative; max-width: 100%; overflow: hidden; border-radius: 7px; border: 1px solid var(--line); line-height: 0; }
-  .ed-ctx img { height: min(420px, 58vh); max-width: 100%; object-fit: contain; display: block; }
-  .ed-ctx i { position: absolute; outline: 2px solid var(--wrong); outline-offset: 1px; box-shadow: 0 0 0 999px rgb(0 0 0 / 18%); }
-  .ed-col { display: grid; gap: 10px; align-content: start; }
+  .ed-crop { border: 1px solid var(--line); border-radius: var(--ga-radius-sm); height: 196px; display: grid; place-items: center; background: var(--surface-sunken); overflow: hidden; padding: 10px; }
+  .ed-crop :global(.ed-glyph) { width: 100%; height: 100%; object-fit: contain; }
+  .ed-ctx { position: relative; max-width: 100%; overflow: hidden; border-radius: var(--ga-radius-sm); border: 1px solid var(--line); background: var(--scan-paper); line-height: 0; }
+  .ed-ctx img { height: min(400px, 56vh); max-width: 100%; object-fit: contain; display: block; }
+  .ed-ctx i { position: absolute; border: 2px solid var(--accent-solid); background: var(--accent-wash); pointer-events: none; }
+  .ed-col { display: grid; gap: var(--ga-space-3); align-content: start; }
   .ed-meta { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
-  .ed-meta h1 { font-size: 13px; font-family: var(--mono, monospace); font-weight: 500; color: var(--muted); margin: 0; }
-  .ed-meta a { font-size: 12px; color: var(--accent); }
-  .ed-input { width: 100%; font-size: 26px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-sunken); color: var(--ink); }
-  .ed-cands { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; }
-  .ed-cands button { font-size: 20px; min-width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-tile); color: var(--ink); cursor: pointer; }
-  .ed-cands button:hover, .ed-cands button.cur { border-color: var(--accent); background: var(--accent-light); }
-  .ed-acts { display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface-sunken); }
+  .ed-meta h1 { font-size: var(--ga-text-sm); font-family: var(--ga-font-mono); font-weight: 500; color: var(--muted); margin: 0; }
+  .ed-meta a { font-size: var(--ga-text-md); color: var(--accent); }
+  .ed-input { width: 100%; font-family: var(--char-font); font-size: 28px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--ga-radius-sm); background: var(--surface-sunken); color: var(--ink); }
+  .ed-cands { display: flex; flex-wrap: wrap; gap: 7px; max-height: 150px; overflow: auto; }
+  .ed-cands button { font-family: var(--char-font); font-size: 22px; min-width: 44px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--ga-radius-md); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .ed-cands button:hover, .ed-cands button.cur { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+  .ed-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px var(--ga-space-5); border-top: 1px solid var(--line); background: var(--surface-subtle); }
+  .ed-acts kbd { font-family: var(--ga-font-mono); font-size: var(--ga-text-xs); padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--ga-radius-xs); color: var(--muted); margin-inline-start: 4px; }
+  .ed-acts .primary kbd { color: var(--on-color); border-color: rgb(255 255 255 / 35%); }
   .ed-acts .bad { color: var(--wrong); }
-  .ed-acts .mer { color: var(--uncertain, #996c1f); }
+  .ed-acts .mer { color: var(--uncertain); }
   .ed-acts .unk { color: var(--muted); }
-  .ed-acts .dmg { color: light-dark(#b04408, #ff9748); }
+  .ed-acts .dmg { color: var(--fault); }
+  .triage-spacer { flex: 1; }
 
   @media (max-width: 720px) {
+    .triage { padding: 18px 20px 0; }
     .triage-keys { display: none; }
-    .triage-ed { grid-template-columns: 1fr; }
+    .triage-ed, .triage-ed.has-ctx { grid-template-columns: 1fr; }
     .ed-crop { height: 120px; }
-    .ed-ctx img { height: 260px; }
+    .ed-ctx img { height: 240px; }
   }
 </style>
