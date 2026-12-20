@@ -1176,6 +1176,20 @@ export const STAGES = [
       { edition: '宋刻本（三卷，GJ2312292）', holder: '上海圖書館', href: commons('Shanghai 張丘建算經三卷.pdf'), credit: '千千结', status: 'planned' }] },
     { title: '五曹算經', by: '甄鸞撰，李淳風等注釋', volumes: '5卷', desc: '北周甄鸞撰，五卷，分田曹、兵曹、集曹、倉曹、金曹記實用算法，列《算經十書》之一。', sources: ['#2958 (千千结, 2026-12-20)'], credit: '千千结', editions: [
       { edition: '《四庫全書》本（CADAL06057487）', holder: '北京大學圖書館', href: commons('CADAL06057487 五曹算經·卷一~卷五.djvu'), pageCount: 54, credit: '千千结', status: 'planned' }] },
+    { title: '測圓海鏡', by: '李冶', volumes: '12卷', desc: '元李冶撰，十二卷，以天元術論勾股容圓問題。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '《四庫全書》本（四冊，CADAL06057499–06057502）', holder: '浙江大學圖書館', href: commons('CADAL06057499 測圓海鏡·卷一~卷三.djvu'), aliases: [commons('CADAL06057500 測圓海鏡·卷四~卷六.djvu'), commons('CADAL06057501 測圓海鏡·卷七~卷九.djvu'), commons('CADAL06057502 測圓海鏡·卷十~卷十二.djvu')], volumes: '4冊', credit: '千千结', status: 'planned' }] },
+    { title: '益古演段', by: '李冶', volumes: '3卷', desc: '元李冶撰，三卷，以條段法配合天元術闡釋方圓相容算題。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '清光緒二十四年（1898）算學書局《古今算學叢書》本（CADAL01020166）', holder: '清華大學圖書館', href: commons('CADAL01020166 古今算學叢書第三·益古演段.djvu'), credit: '千千结', status: 'planned' }] },
+    { title: '詳解九章算法', by: '楊輝', volumes: '12卷', desc: '南宋楊輝撰，闡釋《九章算術》並載「開方作法本源」圖等。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '三冊本（CADAL02094041–02094043）', holder: '北京大學圖書館', href: commons('CADAL02094041 詳解九章算法（一）.djvu'), aliases: [commons('CADAL02094042 詳解九章算法（二）.djvu'), commons('CADAL02094043 詳解九章算法（三）.djvu')], volumes: '3冊', credit: '千千结', status: 'planned' }] },
+    { title: '四元玉鑑', by: '朱世傑', volumes: '3卷', desc: '元朱世傑撰，三卷，以四元術解多元高次方程組，中國古代代數學代表作。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '《宛委別藏》第六十九冊《新編四元玉鑑》（江蘇古籍出版社1988影印）', holder: '', href: commons('宛委別藏 069 新編四元玉鑑 (元)朱世傑撰.pdf'), credit: '千千结', status: 'planned' }] },
+    { title: '幾何原本', by: '歐幾里得撰，利瑪竇口譯，徐光啟筆受', volumes: '6卷', desc: '明萬曆三十五年（1607）利瑪竇與徐光啟合譯歐幾里得《幾何原本》前六卷。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '明萬曆三十五年（1607）序刊本（卷一至六，四冊，イ16 01173）', holder: WUL, href: commons('WUL-i16 01173 幾何原本 1.pdf'), aliases: [commons('WUL-i16 01173 幾何原本 2.pdf'), commons('WUL-i16 01173 幾何原本 3.pdf'), commons('WUL-i16 01173 幾何原本 4.pdf')], volumes: '4冊', credit: '千千结', status: 'planned' }] },
+    { title: '同文算指', by: '利瑪竇授，李之藻演', volumes: '10卷', desc: '明李之藻據利瑪竇所授西洋筆算法編撰，分前編二卷、通編八卷。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '《廣州大典》影印《海山仙館叢書》本（前編二卷、通編八卷，GZDD050237004）', holder: '', href: commons('GZDD050237004 同文算指前編二卷同文算指通編八卷.pdf'), credit: '千千结', status: 'planned' }] },
+    { title: '數理精蘊', by: '允祿、梅穀成、何國宗等奉勅編', volumes: '53卷', desc: '清康熙間官修大型數學全書《御製數理精蘊》，分上編、下編與對數表。', sources: ['#2959 (千千结, 2026-12-20)'], credit: '千千结', editions: [
+      { edition: '清光緒八年（1882）刻本（四十冊，NLC892-312001033266）', holder: NLC, href: commons('NLC892-312001033266-280649 御製數理精蘊 第1冊.pdf'), volumes: '40冊', credit: '千千结', brief: '維基共享收全四十冊PDF。', status: 'planned' }] },
   ] },
   { key: 'engineering', works: [
     { title: '天工開物', by: '宋應星', volumes: '3卷', desc: '明宋應星撰，記農業與手工業技術並附插圖。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
