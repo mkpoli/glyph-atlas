@@ -6,7 +6,6 @@ export const SECONDARY_NAV_GROUPS = [
     id: 'research',
     labelKey: 'nav.group.research',
     items: [
-      { path: '/stemma', labelKey: 'stemma.title' },
       { path: '/datasets', labelKey: 'datasets.title' },
       { path: '/hierarchy', labelKey: 'hierarchy.title' },
     ],
@@ -15,8 +14,8 @@ export const SECONDARY_NAV_GROUPS = [
     id: 'community',
     labelKey: 'nav.group.community',
     items: [
+      { path: '/history', labelKey: 'nav.history' },
       { path: '/ranking', labelKey: 'ranking.title' },
-      { path: '/favourites', labelKey: 'favourites.title' },
       { path: '/timeline', labelKey: 'timeline.title' },
       { path: '/changelog', labelKey: 'changelog.title' },
     ],

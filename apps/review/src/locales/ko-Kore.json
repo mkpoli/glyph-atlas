@@ -1277,6 +1277,7 @@
   "nav.history": "記錄",
   "nav.more": "더 보기",
   "nav.quickReview": "迅速 檢討",
+  "nav.stemma": "版本系譜",
   "notifications.ariaUnread": "알림 (읽지 않음 {count}件)",
   "notifications.awardEarned": "褒賞 獲得: {badge}",
   "notifications.empty": "새 알림이 없습니다.",

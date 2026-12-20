@@ -1279,6 +1279,7 @@
   "nav.history": "錄",
   "nav.more": "其餘",
   "nav.quickReview": "校",
+  "nav.stemma": "版本系譜",
   "notifications.ariaUnread": "知會（未讀{count}）",
   "notifications.awardEarned": "獲獎章：{badge}",
   "notifications.empty": "無新知會。",

@@ -1280,6 +1280,7 @@
   "nav.history": "歷史",
   "nav.more": "更多",
   "nav.quickReview": "快速審閱",
+  "nav.stemma": "版本系譜",
   "notifications.ariaUnread": "通知（{count}則未讀）",
   "notifications.awardEarned": "獲得成就：{badge}",
   "notifications.empty": "沒有新通知。",

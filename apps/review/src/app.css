@@ -283,6 +283,7 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 
 /* The account in the header: the signed-in user's initial or picture, or a way to sign in. */
 .account-link{display:flex;border-radius:50%}.account-link .avatar{transition:box-shadow .15s}.account-link:hover .avatar,.account-link.current .avatar{box-shadow:0 0 0 2px var(--accent)}
+.collections-link{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;color:var(--muted);transition:background .15s,color .15s}.collections-link:hover{color:var(--ink);background:var(--surface-selected)}.collections-link.current{color:var(--accent);background:var(--accent-light)}
 .rank-chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}.rank-chip:hover,.rank-chip.current{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
 .sign-in-link{display:flex;align-items:center;gap:8px;font-size:12px;padding:10px 14px;background:transparent;white-space:nowrap}.sign-in-link svg{width:15px;height:15px}
 /* A phone's header has no room for it; the menu carries it there. */
