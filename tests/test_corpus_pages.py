@@ -382,3 +382,42 @@ def test_build_links_a_holders_page_image_for_a_linked_source(tmp_path: Path, mo
         assert page["service"] is None
         assert "link" not in page
         assert "photo" not in page
+
+
+def test_build_skips_null_typed_document_id_units(
+    tmp_path: Path, monkeypatch, corpus_pages_mod
+):
+    monkeypatch.setenv("GLYPH_ATLAS_CACHE", str(tmp_path / "cache"))
+    corpus_root = tmp_path / "work"
+    cdir = corpus_root / "null-doc-corpus"
+    cdir.mkdir(parents=True)
+
+    _write_parquet(
+        cdir / "pages.parquet",
+        [
+            {
+                "id": "demo:book:p1",
+                "document_id": "demo:book",
+                "seq": 0,
+                "canvas": None,
+                "image": None,
+                "width": 100,
+                "height": 100,
+                "sha256": None,
+                "photo": None,
+            }
+        ],
+    )
+    _write_parquet(
+        cdir / "units.parquet",
+        [{"id": "u1", "document_id": None, "page_id": "demo:book:p1"}],
+    )
+
+    atlas_path, mirror_path = _make_atlas_and_mirror(
+        tmp_path,
+        [(1, "demo:book", "Demo Book")],
+        {"u1": 1},
+    )
+    out_dir = tmp_path / "out" / "corpus-pages"
+    stats = corpus_pages_mod.build(corpus_root, atlas_path, mirror_path, out_dir)
+    assert stats == {"books": 1, "pages": 1, "units": 0, "hosted_photos": 0, "packed_photos": 0}

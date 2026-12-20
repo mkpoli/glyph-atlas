@@ -70,17 +70,27 @@ def _parquet_files(directory: Path, stem: str) -> list[Path]:
     return sorted(directory.glob(f"{stem}*.parquet")) + sorted(directory.glob(f"{stem}/*.parquet"))
 
 
-def _read_parquet_rows(files: list[Path], wanted_cols: list[str]) -> list[dict[str, Any]]:
+def _iter_parquet_batches(
+    files: list[Path],
+    wanted_cols: list[str],
+    *,
+    filter_expr: ds.Expression | None = None,
+    batch_size: int = 8192,
+):
     if not files:
-        return []
+        return
     dataset = ds.dataset([str(p) for p in files], format="parquet")
     cols = [c for c in wanted_cols if c in dataset.schema.names]
     if not cols:
-        return []
-    # Read unit metadata in bounded batches. Only the damage note belongs in the page index.
-    rows = []
-    for batch in dataset.to_batches(columns=cols, batch_size=4096):
-        for row in batch.to_pylist():
+        return
+    for batch in dataset.to_batches(columns=cols, filter=filter_expr, batch_size=batch_size):
+        yield batch.to_pylist()
+
+
+def _read_parquet_rows(files: list[Path], wanted_cols: list[str]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for batch in _iter_parquet_batches(files, wanted_cols, batch_size=4096):
+        for row in batch:
             if "meta" in row:
                 row.update(damage_fields(row.pop("meta")))
             rows.append(row)
@@ -326,7 +336,8 @@ def build(
     registered_photo_keys: set[str] = set()
 
     # Candidate directories per bookKey: pick the directory with the most published units in mirror.sqlite.
-    best_book: dict[str, tuple[int, dict[str, Any]]] = {}
+    # Store compressed JSON + lightweight page refs so large runs stay within bounded memory.
+    best_book: dict[str, tuple[int, int, list[tuple[str, str | None]], bytes]] = {}
 
     for entry in sorted(corpus_root.iterdir()):
         if not entry.is_dir():
@@ -360,18 +371,51 @@ def build(
                     docs_by_id[drow["id"]] = drow
 
         ufiles = _parquet_files(entry, "units")
-        units_by_page: dict[str, list[dict[str, Any]]] = defaultdict(list)
-        all_unit_ids: list[str] = []
+        units_by_page: dict[str, list[tuple[int, str, list[Any]]]] = defaultdict(list)
         if ufiles:
-            for urow in _read_parquet_rows(ufiles, ["id", "document_id", "page_id", "line_id", "seq", "box", "role", "meta"]):
-                doc_id = urow.get("document_id")
-                pid = urow.get("page_id")
-                uid = urow.get("id")
-                if doc_id in pages_by_doc and pid and uid:
-                    units_by_page[pid].append(urow)
-                    all_unit_ids.append(uid)
-
-        cid_map = _lookup_crop_ids(mirror, all_unit_ids) if all_unit_ids else {}
+            unit_dataset = ds.dataset([str(p) for p in ufiles], format="parquet")
+            doc_field = (
+                unit_dataset.schema.field("document_id")
+                if "document_id" in unit_dataset.schema.names
+                else None
+            )
+            unit_filter = (
+                ds.field("document_id").isin(list(pages_by_doc))
+                if doc_field is not None
+                and (pa.types.is_string(doc_field.type) or pa.types.is_large_string(doc_field.type))
+                else None
+            )
+            for batch in _iter_parquet_batches(
+                ufiles,
+                ["id", "document_id", "page_id", "line_id", "seq", "box", "role", "meta"],
+                filter_expr=unit_filter,
+            ):
+                candidates = [
+                    urow
+                    for urow in batch
+                    if urow.get("document_id") in pages_by_doc and urow.get("page_id") and urow.get("id")
+                ]
+                if not candidates:
+                    continue
+                cid_map = _lookup_crop_ids(mirror, [urow["id"] for urow in candidates])
+                if not cid_map:
+                    continue
+                for urow in candidates:
+                    uid = urow["id"]
+                    cid = cid_map.get(uid)
+                    if cid is None:
+                        continue
+                    box = _clean_box(urow.get("box"))
+                    line_id = urow.get("line_id") or None
+                    dmg = damage_fields(urow.get("meta")).get("source_damage") if "meta" in urow else None
+                    packed: list[Any] = [cid, *(box or [None] * 4), line_id]
+                    if urow.get("role") or dmg:
+                        packed.append(urow.get("role"))
+                    if dmg:
+                        packed.append(dmg)
+                    seq_val = urow.get("seq")
+                    sort_seq = seq_val if isinstance(seq_val, int) else 10**9
+                    units_by_page[urow["page_id"]].append((sort_seq, str(uid), packed))
 
         for doc_id, doc_pages in pages_by_doc.items():
             matched_units = 0
@@ -411,21 +455,9 @@ def build(
                             )
                             registered_photo_keys.add(photo.rsplit("/", 1)[-1].removesuffix(".webp"))
                 raw_units = units_by_page.get(pid, [])
-                raw_units.sort(key=lambda u: (u.get("seq") if isinstance(u.get("seq"), int) else 10**9, str(u["id"])))
-                packed_units: list[list[Any]] = []
-                for u in raw_units:
-                    cid = cid_map.get(u["id"])
-                    if cid is None:
-                        continue
-                    matched_units += 1
-                    box = _clean_box(u.get("box"))
-                    line_id = u.get("line_id") or None
-                    packed = [cid, *(box or [None] * 4), line_id]
-                    if u.get("role") or u.get("source_damage"):
-                        packed.append(u.get("role"))
-                    if u.get("source_damage"):
-                        packed.append(u["source_damage"])
-                    packed_units.append(packed)
+                raw_units.sort(key=lambda item: (item[0], item[1]))
+                packed_units = [item[2] for item in raw_units]
+                matched_units += len(packed_units)
                 page_entry: dict[str, Any] = {
                     "id": pid,
                     "seq": seq,
@@ -444,16 +476,16 @@ def build(
             if not built_pages:
                 continue
             prev = best_book.get(doc_id)
-            if prev is None or matched_units > prev[0] or (matched_units == prev[0] and len(built_pages) > len(prev[1]["pages"])):
-                best_book[doc_id] = (
-                    matched_units,
-                    {
-                        "document": doc_id,
-                        "title": corpus_books.get(doc_id) or (doc_meta.get("title") if doc_meta else None),
-                        **rights,
-                        "pages": built_pages,
-                    },
-                )
+            if prev is None or matched_units > prev[0] or (matched_units == prev[0] and len(built_pages) > prev[1]):
+                payload = {
+                    "document": doc_id,
+                    "title": corpus_books.get(doc_id) or (doc_meta.get("title") if doc_meta else None),
+                    **rights,
+                    "pages": built_pages,
+                }
+                page_refs = [(p["id"], p.get("photo")) for p in built_pages]
+                blob = gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+                best_book[doc_id] = (matched_units, len(built_pages), page_refs, blob)
 
     mirror.close()
 
@@ -472,22 +504,20 @@ def build(
     pack_keys: list[str] = []
 
     for doc_id in sorted(best_book):
-        matched_units, payload = best_book[doc_id]
+        matched_units, page_count, page_refs, blob = best_book[doc_id]
         if "/" in doc_id:
             continue
-        index[doc_id] = len(payload["pages"])
-        total_pages += len(payload["pages"])
+        index[doc_id] = page_count
+        total_pages += page_count
         total_units += matched_units
-        for p in payload["pages"]:
-            shards[fnv1a_shard(p["id"])][p["id"]] = doc_id
-            if photo_url := p.get("photo"):
+        for pid, photo_url in page_refs:
+            shards[fnv1a_shard(pid)][pid] = doc_id
+            if photo_url:
                 hosted_photos += 1
                 key = photo_url.rsplit("/", 1)[-1].removesuffix(".webp")
                 if key in registered_photo_keys:
                     pack_keys.append(key)
-        (books_dir / f"{doc_id}.json.gz").write_bytes(
-            gzip.compress(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-        )
+        (books_dir / f"{doc_id}.json.gz").write_bytes(blob)
 
     (out_dir / "index.json.gz").write_bytes(
         gzip.compress(json.dumps(index, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
