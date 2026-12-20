@@ -40,6 +40,7 @@
   import { jiboStructureMap } from '../lib/kanaJibo.js'
   import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
   import { graphemeChar, isUnassigned, readAs, UNRESOLVED } from '../lib/identity.js'
+  import { partName } from '../lib/partFigures.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import { ADD_FORM_KEY, isComposing } from '../lib/keyboard.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -299,7 +300,7 @@
   // form its entry; a
   // registered figure names its sequence and its MJ figure; a regional shape names its regions.
   const optionTitle = item => item.routes?.length
-    ? `${item.char}\n` + item.routes[0].map(sub => `${sub.was} → ${sub.became}`).join('\n') + (item.ucv ? `\nUCV ${item.ucv}` : '')
+    ? `${item.char}\n` + item.routes[0].map(sub => `${sub.was} → ${partName(sub.became)}`).join('\n') + (item.ucv ? `\nUCV ${item.ucv}` : '')
     : item.ucv ? `${item.char}\nUCV ${item.ucv}`
     : item.mj ? `${item.code_point}\n${item.mj}`
     : item.regions ? `${item.char}\n${item.regions}` : item.code_point ?? item.char
