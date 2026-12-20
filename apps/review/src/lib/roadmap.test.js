@@ -1672,6 +1672,19 @@ describe('roadmap stats', () => {
     expect(match.editions.some(e => e.source === 'kangxi-zidian-nlk2')).toBe(true)
   })
 
+  test('records the NPM 玉篇 upload reference and credit (#2907)', () => {
+    const yupian = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '大廣益會玉篇')
+    const npm = yupian.editions.find(e => e.edition.includes('故善012346-012353'))
+    expect(npm).toMatchObject({
+      holder: '國立故宮博物院',
+      credit: 'allen',
+      status: 'underway',
+    })
+    expect(npm.sources).toContain('#2907 (allen, 2026-12-20)')
+    expect(npm.sources).toContain('Reference ID: 00fbea1d-a383-459d-b119-397bbb4072bc-大广益会玉篇 明司礼监刊本 故善012346-012353.zip')
+    expect(npm.href).toContain('rarebooks-maps.npm.edu.tw')
+  })
+
   test('links NAJ records for 大廣益會玉篇 宋刊本（殘本）, 改正増補新撰字林玉篇, and 広益字林大成 (#2330)', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const yupian = dicts.find(w => w.title === '大廣益會玉篇')
