@@ -7978,6 +7978,27 @@ def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch)
     assert r3["ok"] is True
     assert "Additional volumes (3 total):" in calls[-1][1]["note"]
     assert "3438235" in calls[-1][1]["note"]
+
+    # Long multi-volume URL lists must never be truncated mid-URL or wipe out the bibliographic note.
+    long_extras = [
+        f"https://commons.wikimedia.org/wiki/File:NAJDA-%E5%88%A5054-0008_%E5%9B%BD%E6%9C%9D%E6%96%87%E9%A1%9E_vol{i:02d}.pdf"
+        for i in range(2, 14)
+    ]
+    r4 = lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:NAJDA-%E5%88%A5054-0008_%E5%9B%BD%E6%9C%9D%E6%96%87%E9%A1%9E_vol01.pdf",
+        "extra_urls": long_extras,
+        "title": "元文類",
+        "note": "請求番号 別054-0008，全十二冊",
+    })
+    assert r4["ok"] is True
+    note4 = calls[-1][1]["note"]
+    assert len(note4) <= 1000
+    assert note4.startswith("請求番号 別054-0008，全十二冊\nAdditional volumes (13 total): ")
+    vol_urls = note4.splitlines()[1].split(": ", 1)[1].split(", ")
+    assert len(vol_urls) < len(long_extras)
+    assert all(u.endswith(".pdf") and u in long_extras for u in vol_urls)
+    assert "NEVER address 千千结 or any other community member as 「殿下」" in fish_bot.PERSONA_CORE
+    assert "NEVER put chat metadata" in fish_bot.PERSONA_CORE
 def test_recent_chat_overview_spans_24h_and_orders_rooms(tmp_path):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
     now = fish_bot.now_ms()
