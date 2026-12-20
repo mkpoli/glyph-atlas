@@ -12,6 +12,18 @@ const REPLACEMENT_HOPS = 8;
 // Whether a crop has a row, and the revision of its page, whose bundle holds a retired crop's entry.
 // Two primary-key lookups.
 export const standingQuery = () => `SELECT (SELECT 1 FROM crops WHERE id=?1) AS live,(SELECT rev FROM pages WHERE id=?2) AS rev`;
+const activeMergeQuery = () => `SELECT target FROM crop_merges WHERE absorbed=?1 AND undone=0`;
+
+async function mergedTarget(env: Env, id: number): Promise<number | null> {
+  try {
+    const merged = await env.ATLAS.prepare(activeMergeQuery()).bind(id).first<{ target: number }>();
+    return typeof merged?.target === 'number' ? merged.target : null;
+  } catch (error) {
+    // Minimal unit-test schemas that load only 0001_init.sql do not have `crop_merges`.
+    if (String(error).includes('no such table')) return null;
+    throw error;
+  }
+}
 
 /** What a route parameter names: a live crop (`id`, the parameter being its public id as written),
  *  a live crop under another spelling or an old text id, or a crop retired in favour of it (`moved`),
@@ -57,6 +69,12 @@ async function resolved(env: Env, param: string, ctx?: ExecutionContext): Promis
   for (let hop = 0; ; hop++) {
     const row = await env.ATLAS.prepare(standingQuery()).bind(id, pageOf(id)).first<{ live: number | null; rev: number | null }>();
     if (row?.live) break;
+    const merged = await mergedTarget(env, id);
+    if (merged !== null) {
+      if (hop >= REPLACEMENT_HOPS) return null;
+      id = merged; replaced = true;
+      continue;
+    }
     if (row?.rev == null) return null;
     const entry = (await bundle(env, pageOf(id), row.rev))?.bySlot.get(slotOf(id));
     if (!entry?.retired) return null;

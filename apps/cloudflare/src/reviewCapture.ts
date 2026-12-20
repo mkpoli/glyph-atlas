@@ -97,6 +97,7 @@ export async function captureReviews(env: Env, inputs: ReviewedInput[], sent: Js
       suggested_character: change.named ? codePoints(change.named) : null,
       suggested_text: change.text ?? null, snapshot,
       correction: { unicode: change.label ? codePoints(change.label) : null, box: answer.box ?? character.box ?? null },
+      ...(Array.isArray(answer.merged_from) && answer.merged_from.length ? { merged_from: answer.merged_from } : {}),
       ...(answer.box ? { recrop: { from: character.box, to: answer.box, pixels: character.image_sha256 ?? character.source_revision ?? null } } : {}) };
     const event = { target_type: 'unit', target_id: row.sourceId, field: 'review',
       old: row.state === 1 ? 'reviewed' : row.state === 2 ? 'disputed' : 'machine',

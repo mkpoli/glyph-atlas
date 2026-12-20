@@ -13,6 +13,7 @@ export type CropChange = {
   style?: string | null;
   label?: string | null;
   note?: string | null;
+  merged_from?: string[];
   user: string | null;
   name: string | null;
   image: string | null;
@@ -31,6 +32,7 @@ type EventRow = {
   label: string | null;
   note: string | null;
   reverses: number | null;
+  merged_from?: string | null;
 };
 
 type AssertionRow = {
@@ -51,8 +53,11 @@ type ActionRow = {
 export const CROP_CHANGES_LIMIT = 20;
 
 export const cropEventsQuery = () => `SELECT e.id,e.revision,act.user AS actor_user,e.at,kc.key AS kind,sc.key AS state,ic.key AS issue,
-    stc.key AS style,g.text AS label,e.note,e.reverses
+    stc.key AS style,g.text AS label,e.note,e.reverses,
+    CASE WHEN json_valid(sub.request) AND json_extract(sub.request,'$.target')='@merge'
+      THEN json_extract(sub.request,'$.sources') END AS merged_from
   FROM events e
+  LEFT JOIN submissions sub ON sub.id=e.submission
   LEFT JOIN actors act ON act.id=e.actor
   LEFT JOIN codes kc ON kc.field='kind' AND kc.code=e.kind
   LEFT JOIN codes sc ON sc.field='state' AND sc.code=e.state
@@ -108,6 +113,13 @@ export async function cropChangesFromRows(
     const person = ev.actor_user ? byUser.get(ev.actor_user) : undefined;
     const named = Boolean(ev.actor_user && person) && !person?.anonymous;
     const isUndo = ev.reverses !== null || ev.kind === 'undo';
+    let mergedFrom: string[] | undefined;
+    if (!isUndo && ev.merged_from) {
+      try {
+        const parsed = JSON.parse(ev.merged_from);
+        if (Array.isArray(parsed) && parsed.length) mergedFrom = parsed.map(String);
+      } catch { /* ignore malformed */ }
+    }
     changes.push({
       id: `ev:${ev.id}`,
       at: toIso(ev.at),
@@ -118,6 +130,7 @@ export async function cropChangesFromRows(
       style: ev.style ?? null,
       label: ev.label ?? null,
       note: ev.note ?? null,
+      ...(mergedFrom?.length ? { merged_from: mergedFrom } : {}),
       user: ev.actor_user ?? null,
       name: ev.actor_user ? (person?.name ?? null) : null,
       image: named ? (person?.image ?? null) : null,

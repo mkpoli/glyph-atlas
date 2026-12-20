@@ -370,6 +370,14 @@ def ingest_cloudflare(store, payload: dict, *, apply=False) -> tuple[dict, dict]
                                 _json({"policy": POLICY, "source_event_id": remote["id"]}),
                                 remote["id"] + ":" + RECUT, role="model", actor=POLICY)
                     local_event = _append(store, conn, remote, "review", remote["new"], encoded, remote["id"])
+                    merged_from = evidence.get("merged_from")
+                    if isinstance(merged_from, list):
+                        for absorbed_id in merged_from:
+                            if not isinstance(absorbed_id, str) or not absorbed_id or absorbed_id == target:
+                                continue
+                            absorbed = store._unit_row(conn, absorbed_id)
+                            if absorbed is not None and absorbed.active and absorbed.page_id == unit.page_id:
+                                store._insert_unit(conn, absorbed.model_copy(update={"active": False, "merged_into": target}))
                     revision = store._revision(conn, target)
                     bound = {**deepcopy(record), "event": local_event, "current_revision": revision}
                     conn.execute("INSERT INTO cloudflare_imports VALUES(?,?,?,?,?,?,?,?)",

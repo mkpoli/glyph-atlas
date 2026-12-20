@@ -2309,6 +2309,11 @@ def main():
                 cid = m.allocate(r["id"], data.get("page_id") or f"book:{r['document']}", r["document"])
                 m.touched_pages[cid // PAGE][cid % PAGE] = ({"id": r["id"], "retired": True, **bundle_entry(data)}, True)
                 n += 1
+            elif entry(cid) and not entry(cid).get("retired"):
+                # Already removed from D1 `crops` by an on-site merge: write the tombstone into the R2 bundle.
+                m.touched_pages[cid // PAGE][cid % PAGE] = ({"id": r["id"], "retired": True, "cut": entry(cid).get("cut", 0),
+                                                             **bundle_entry(data)}, True)
+                n += 1
             if r["id"] in replacing:
                 naming.append((cid, r["id"]))
             continue
