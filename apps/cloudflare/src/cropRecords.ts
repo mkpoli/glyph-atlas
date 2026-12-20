@@ -64,7 +64,8 @@ export type RecordRow = DamageRow & { id: number; kind: number; book: number; st
   document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null;
   reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
   form_character: string | null; written_family: string | null; style: string | null; own_style: number | null; base_style: string | null;
-  locked_fields?: string | null };
+  locked_fields?: string | null;
+  bbox_version?: string | null; grapheme_version?: string | null; form_version?: string | null; style_version?: string | null };
 // The event of a style a reviewer gave one crop (`style` set) or took back to its publication's (`style` null),
 // and its submission's target: no review, so the export, a rejection and the counts leave it out.
 export const STYLE_KIND = 9, STYLE_TARGET = '@style';
@@ -107,7 +108,11 @@ export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.
   ${FORM_COLUMNS},st.key AS style,
   (SELECT e.style IS NOT NULL FROM events e WHERE e.crop=c.id AND e.kind=${STYLE_KIND} ORDER BY e.revision DESC LIMIT 1) AS own_style,
   (SELECT b.key FROM codes b WHERE b.field='style' AND b.code=r.base_style) AS base_style,
-  (SELECT json_group_array(field) FROM crop_field_locks WHERE crop=c.id) AS locked_fields
+  (SELECT json_group_array(field) FROM crop_field_locks WHERE crop=c.id) AS locked_fields,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.bbox_run) AS bbox_version,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.grapheme_run) AS grapheme_version,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.form_run) AS form_version,
+  (SELECT m.version FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version WHERE pr.id=c.style_run) AS style_version
   FROM crops c JOIN pages pg ON pg.id=c.id>>24 JOIN books b ON b.id=c.book
   LEFT JOIN codes s ON s.field='state' AND s.code=c.state LEFT JOIN codes k ON k.field='category' AND k.code=c.category
   LEFT JOIN codes st ON st.field='style' AND st.code=c.style
@@ -171,10 +176,24 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   if (corpus) record = formed(record, formRow(row), { codePoints });
   Object.assign(record, { id: publicId(row.id), source_id: source, ...(corpus ? { origin: 'corpus' } : {}) });
   if (!corpus) Object.assign(record, { label: row.char ?? record.label, production: row.production ?? 'unknown', page_id: row.page_key });
-  Object.assign(record, { state: recordState(row.state), revision: row.settled });
+  const fieldStatus = fieldStatusFromLocked(row.locked_fields);
+  const state = recordState(row.state);
+  const provStatus = (name: 'bbox' | 'grapheme' | 'form' | 'style') => {
+    if (fieldStatus[name] === 'human_verified') return 'human_verified';
+    if (name === 'grapheme' && state === 'flagged') return 'human_flagged';
+    if (name === 'form' && row.form_issue) return 'human_flagged';
+    return 'machine_predicted';
+  };
+  Object.assign(record, { state, revision: row.settled });
   Object.assign(record, styleFields(row), damageFields(row), {
     damage_revision: row.damage_revision ?? 0,
-    field_status: fieldStatusFromLocked(row.locked_fields),
+    field_status: fieldStatus,
+    field_provenance: {
+      bbox: { status: provStatus('bbox'), version: row.bbox_version ?? 'legacy' },
+      grapheme: { status: provStatus('grapheme'), version: row.grapheme_version ?? 'legacy' },
+      form: { status: provStatus('form'), version: row.form_version ?? 'legacy' },
+      style: { status: provStatus('style'), version: row.style_version ?? 'legacy' },
+    },
   });
   // A review keeps the crop's category on its record, and the issue it stands flagged for.
   if (row.reviewed) record.category = row.category ?? categoryOf(record.label ?? '');

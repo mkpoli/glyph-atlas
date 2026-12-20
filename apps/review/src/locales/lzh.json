@@ -2200,9 +2200,14 @@
   "ziLink.text": "zi.tools ↗",
   "locks.label": "人校諸欄",
   "locks.bbox": "框",
-  "locks.grapheme": "字位",
+  "locks.grapheme": "字種",
   "locks.form": "字形",
   "locks.style": "書體",
   "locks.verifiedTip": "人所校定，自動改易弗覆",
-  "locks.releaseField": "解「{field}」鎖"
+  "locks.releaseField": "解「{field}」鎖",
+  "provenance.title": "諸欄所出",
+  "provenance.verifiedCount": "已校{count}/{total}",
+  "provenance.status.verified": "人校",
+  "provenance.status.flagged": "標疑",
+  "provenance.status.machine": "機推"
 }

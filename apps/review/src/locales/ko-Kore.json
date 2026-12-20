@@ -2202,5 +2202,10 @@
   "locks.form": "字形",
   "locks.style": "書體",
   "locks.verifiedTip": "사람이 確認하여 自動 更新 時 덮어쓰지 않습니다",
-  "locks.releaseField": "{field} 鎖定 解除"
+  "locks.releaseField": "{field} 鎖定 解除",
+  "provenance.title": "項目 出處",
+  "provenance.verifiedCount": "{count}/{total} 確認됨",
+  "provenance.status.verified": "사람 確認",
+  "provenance.status.flagged": "標示됨",
+  "provenance.status.machine": "自動 推定"
 }

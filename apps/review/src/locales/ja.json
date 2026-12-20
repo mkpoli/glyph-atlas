@@ -2198,9 +2198,14 @@
   "ziLink.text": "zi.tools↗",
   "locks.label": "確認済みフィールド",
   "locks.bbox": "切り出し枠",
-  "locks.grapheme": "字位",
+  "locks.grapheme": "字種",
   "locks.form": "字形",
   "locks.style": "書体",
   "locks.verifiedTip": "人手で確認済みのため自動更新で上書きされません",
-  "locks.releaseField": "「{field}」のロックを解除"
+  "locks.releaseField": "「{field}」のロックを解除",
+  "provenance.title": "フィールド来歴",
+  "provenance.verifiedCount": "{count}/{total}確認済み",
+  "provenance.status.verified": "人手確認",
+  "provenance.status.flagged": "要確認",
+  "provenance.status.machine": "自動推定"
 }

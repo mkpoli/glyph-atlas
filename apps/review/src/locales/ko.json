@@ -2202,5 +2202,10 @@
   "locks.form": "자형",
   "locks.style": "서체",
   "locks.verifiedTip": "사람이 확인하여 자동 갱신 시 덮어쓰지 않습니다",
-  "locks.releaseField": "{field} 잠금 해제"
+  "locks.releaseField": "{field} 잠금 해제",
+  "provenance.title": "항목 출처",
+  "provenance.verifiedCount": "{count}/{total} 확인됨",
+  "provenance.status.verified": "사람 확인",
+  "provenance.status.flagged": "표시됨",
+  "provenance.status.machine": "자동 추정"
 }

@@ -677,10 +677,7 @@
   "explore.meta.reviewedCrops": "{count}㐌䀡𥌀",
   "explore.mobile.display": "顯示",
   "explore.mobile.filters": "𤀓",
-<<<<<<< HEAD
   "explore.mostOrder.about": "各塳割蹺曾字位，自𡗉𦤾𠃣",
-=======
->>>>>>> b0afd83d6 (feat(review): display human-verified field lock badges with release action)
   "explore.noscript": "弼JavaScript底䀡各塳割。",
   "explore.occurrencesOf.other": "{count}吝出現𧵑{character}",
   "explore.order.code": "次序Unicode",
@@ -2188,7 +2185,12 @@
   "locks.bbox": "框割",
   "locks.grapheme": "字位",
   "locks.form": "字形",
-  "locks.style": "書體",
+  "locks.style": "矯𡨸",
   "locks.verifiedTip": "㐌得𠊛確認、避記疊自動",
-  "locks.releaseField": "𨷯鎖{field}"
+  "locks.releaseField": "𨷯鎖{field}",
+  "provenance.title": "源𢵜場",
+  "provenance.verifiedCount": "㐌確認{count}/{total}",
+  "provenance.status.verified": "𠊛確認",
+  "provenance.status.flagged": "㐌𢵰旗",
+  "provenance.status.machine": "機預斷"
 }

@@ -11,13 +11,20 @@
 
   const fields = $derived(lockedFields(item?.field_status))
 
+  // Clear any prior release error when switching to a different crop.
+  $effect(() => {
+    void item?.id
+    error = ''
+  })
+
   async function release(field) {
     if (!item || disabled || releasing) return
     releasing = field
     error = ''
     working?.(true)
     try {
-      const updated = await request(releaseLockPath(item.id), { field })
+      const payload = item.revision != null ? { field, revision: item.revision } : { field }
+      const updated = await request(releaseLockPath(item.id), payload)
       saved?.(updated, item)
     } catch (e) {
       error = e?.message ?? String(e)
@@ -38,16 +45,14 @@
           <path d="M4 5.5V4a2 2 0 0 1 4 0v1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" />
         </svg>
         <span>{label}</span>
-        {#if !disabled}
-          <button
-            type="button"
-            class="lock-release"
-            disabled={releasing !== null}
-            aria-label={t('locks.releaseField', { field: label })}
-            title={t('locks.releaseField', { field: label })}
-            onclick={() => release(field)}
-          >×</button>
-        {/if}
+        <button
+          type="button"
+          class="lock-release"
+          disabled={disabled || releasing !== null}
+          aria-label={t('locks.releaseField', { field: label })}
+          title={t('locks.releaseField', { field: label })}
+          onclick={() => release(field)}
+        >×</button>
       </span>
     {/each}
     {#if error}<span class="lock-error" role="alert">{error}</span>{/if}
