@@ -7817,6 +7817,71 @@ def test_deepseek_act_with_tools_includes_cjk_vision_humility_note():
     assert "NEVER contradict, second-guess, or correct a submitter's reading" in seen_prompts[0]
     assert "do not volunteer unasked-for doubts contradicting the submitter's glyph reading" in seen_prompts[0]
 
+
+def test_deepseek_act_nudges_write_tools_before_budget_and_never_blames_missing_tools():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    round_messages = []
+
+    def fake_post(payload, **kw):
+        round_messages.append(list(payload["messages"]))
+        idx = len(round_messages)
+        if idx < 4:
+            return {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": f"call_{idx}",
+                            "type": "function",
+                            "function": {"name": "site_state", "arguments": "{}"},
+                        }],
+                    },
+                }],
+            }
+        return {
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "say": "本轮查资料用完时间了，麻烦再叫本鲸一次就帮你挂上 🐳",
+                        "react": None,
+                        "sticker": None,
+                        "issue": False,
+                        "feedback": False,
+                        "pr": False,
+                        "recap": False,
+                        "remember": False,
+                    }),
+                },
+            }],
+        }
+
+    class FakeLookup:
+        model_label = ""
+        def specs(self):
+            return [
+                {"name": "site_state", "description": "Read site state", "parameters": {"type": "object", "properties": {}}},
+                {"name": "submit_roadmap_iiif", "description": "Submit roadmap", "parameters": {"type": "object", "properties": {}}},
+                {"name": "edit_roadmap_entry", "description": "Edit roadmap", "parameters": {"type": "object", "properties": {}}},
+            ]
+        def rounds(self):
+            return 4
+        def run(self, name, args):
+            return {"ok": True}
+
+    ds._post = fake_post
+    act = ds.act("中文", "", [message_row("鱼，这两部书挂上", ts=1)], {"@reader:example": "千千结"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=FakeLookup())
+    assert act.say
+    assert len(round_messages) == 4
+    # Penultimate round (index 2, 0-based) injects the write-now nudge.
+    assert "execute any requested write tools" in round_messages[2][-1]["content"]
+    assert "submit_roadmap_iiif" in round_messages[2][-1]["content"]
+    # Final round (index 3) clarifies DeepSeek Flash DOES have Roadmap tools.
+    assert "NEVER claim that DeepSeek Flash lacks tools" in round_messages[3][-1]["content"]
+    assert fish_bot.DEEPSEEK_TURN_DEADLINE >= 240.0
+
 def test_issue_body_excludes_unrelated_bystanders_when_body_names_proposer():
     decision = fish_bot.Decision(
         open=True, confidence=0.95, title="Add Ming/Qing Erya editions",
