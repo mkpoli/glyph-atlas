@@ -676,6 +676,8 @@
   "explore.meta.graphemes.other": "字種{count}",
   "explore.meta.indexedCrops.other": "錄截{count}",
   "explore.meta.reviewedCrops": "已勘{count}",
+  "explore.mobile.display": "觀法",
+  "explore.mobile.filters": "篩",
   "explore.mostOrder.about": "依字種列截，多者先",
   "explore.noscript": "啓JavaScript以觀諸截",
   "explore.occurrencesOf.one": "「{character}」凡{count}見",

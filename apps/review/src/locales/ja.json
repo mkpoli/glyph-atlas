@@ -675,6 +675,8 @@
   "explore.meta.graphemes.other": "字種{count}件",
   "explore.meta.indexedCrops.other": "索引済みの切り出し{count}件",
   "explore.meta.reviewedCrops": "確認・指摘済み{count}件",
+  "explore.mobile.display": "表示",
+  "explore.mobile.filters": "絞り込み",
   "explore.mostOrder.about": "切り出しを字種ごとに、多い順に並べます",
   "explore.noscript": "切り出しを表示するにはJavaScriptを有効にしてください。",
   "explore.occurrencesOf.one": "「{character}」の用例{count}件",

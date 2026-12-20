@@ -674,6 +674,8 @@
   "explore.meta.graphemes.other": "{count} tự vị",
   "explore.meta.indexedCrops.other": "{count} vùng cắt đã lập chỉ mục",
   "explore.meta.reviewedCrops": "{count} đã xem xét",
+  "explore.mobile.display": "Hiển thị",
+  "explore.mobile.filters": "Lọc",
   "explore.mostOrder.about": "Các vùng cắt theo từng tự vị, từ nhiều đến ít",
   "explore.noscript": "Bật JavaScript để xem các vùng cắt.",
   "explore.occurrencesOf.other": "{count} lần xuất hiện của {character}",
