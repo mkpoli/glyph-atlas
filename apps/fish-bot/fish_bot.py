@@ -562,6 +562,27 @@ def _detect_unverified_rcc_write_claims(
     return flagged
 
 
+_RCC_ECHOED_INPUT_KEYS = frozenset({
+    "query", "queries", "queries_sent", "search", "q", "url", "input", "arguments",
+})
+
+
+def _extract_rcc_codes_from_result(value: Any) -> set[str]:
+    """Extract R+XXXX codes from returned tool content, skipping echoed input/query fields."""
+    found: set[str] = set()
+    if isinstance(value, str):
+        found.update(m.upper() for m in _RCC_CODE_RE.findall(value))
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str) and k.lower() in _RCC_ECHOED_INPUT_KEYS:
+                continue
+            found.update(_extract_rcc_codes_from_result(v))
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            found.update(_extract_rcc_codes_from_result(item))
+    return found
+
+
 def _rcc_unverified_fallback(
     say: Sequence[str],
     written: set[str],
@@ -569,7 +590,8 @@ def _rcc_unverified_fallback(
     lang: str,
 ) -> tuple[str, bool]:
     """Return (fallback_message, is_write_claim) for an unverified R+XXXX code block."""
-    if written:
+    has_write_claim = bool(_RCC_WRITE_CLAIM_RE.search("\n".join(say)))
+    if written and has_write_claim:
         written_str = "、".join(sorted(written))
         fab_str = "、".join(fabricated)
         default_msg = f"老師，這輪實際只寫入了 {written_str}，其餘條目（剛才誤報的 {fab_str}）還沒來得及寫入珍字集覽，麻煩您再叫本鯨一次，我立刻幫您補上 🐳"
@@ -579,7 +601,7 @@ def _rcc_unverified_fallback(
             "en": f"I only finished writing {written_str} in this turn; the remaining entry ({fab_str}) was not written yet — please ping me once more and I'll finish adding it 🐳",
         }.get(lang, default_msg)
         return msg, True
-    if _RCC_WRITE_CLAIM_RE.search("\n".join(say)):
+    if has_write_claim:
         default_msg = "老師，本鯨這輪其實沒把它寫進珍字集覽，差點跟您誤報了。麻煩您再叫本鯨一次，我這回一定真的建好 🐳"
         msg = {
             "zh-Hans": "老师，本鲸这轮其实没把它写进珍字集览，差点跟您误报了。麻烦您再叫本鲸一次，我这回一定真的建好 🐳",
@@ -9869,9 +9891,7 @@ class Lookup:
         if (name in ROADMAP_WRITE_TOOLS and isinstance(result, dict) and result.get("ok") is True):
             self.roadmap_writes_succeeded.add(name)
         if isinstance(result, dict) and "error" not in result:
-            self.compendium_seen_codes.update(
-                m.upper() for m in _RCC_CODE_RE.findall(json.dumps(result, ensure_ascii=False, default=str))
-            )
+            self.compendium_seen_codes.update(_extract_rcc_codes_from_result(result))
         log.info("lookup %s", name)
         return result
 

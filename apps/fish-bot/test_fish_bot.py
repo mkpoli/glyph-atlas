@@ -10421,7 +10421,7 @@ def test_rcc_unverified_fallback_distinguishes_readonly_and_write_claims():
     assert is_write_claim is True
     assert "沒把它寫進珍字集覽" in msg_write
 
-    # Partial write still reports written vs missing codes
+    # Partial write still reports written vs missing codes when a write claim is present
     msg_partial, is_partial = fish_bot._rcc_unverified_fallback(
         ("已新建 R+1A43 與 R+1A44。",),
         {"R+1A43"},
@@ -10430,6 +10430,16 @@ def test_rcc_unverified_fallback_distinguishes_readonly_and_write_claims():
     )
     assert is_partial is True
     assert "R+1A43" in msg_partial and "R+1A44" in msg_partial
+
+    # Mixed turn: a prior write succeeded, but the flagged reply has no write claim
+    msg_mixed, is_mixed_write = fish_bot._rcc_unverified_fallback(
+        ("Possible duplicate: R+9999.",),
+        {"R+1234"},
+        ["R+9999"],
+        "en",
+    )
+    assert is_mixed_write is False
+    assert "written" not in msg_mixed
 
 
 def test_lookup_run_collects_rcc_codes_from_non_rare_tools(tmp_path):
@@ -10450,6 +10460,15 @@ def test_lookup_run_collects_rcc_codes_from_non_rare_tools(tmp_path):
         seen_codes=lookup.compendium_seen_codes,
         context_codes=set(),
     ) == []
+
+    # Echoed query fields in an empty search result must not seed compendium_seen_codes
+    lookup._run = lambda name, args: {
+        "query": args["query"],
+        "queries_sent": [args["query"]],
+        "sources": [],
+    }
+    lookup.run("search_wikimedia", {"query": "R+BEEF"})
+    assert "R+BEEF" not in lookup.compendium_seen_codes
 
     # Failed lookup results must not seed compendium_seen_codes
     lookup._run = lambda name, args: {"error": "failed for R+DEAD"}
