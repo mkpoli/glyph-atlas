@@ -15,7 +15,7 @@ IVD same-glyph relations:
   4. regional      Same-glyph as an encoded character in Noto Sans CJK SC/TC/HK/KR
                    (extracted into small WOFF2 chunks under apps/review/static/fonts/ivd-sans/)
   5. noto-cut      Editorial Noto Sans CJK JP cut of Korean 丈 with a returning head;
-                   structure referenced from Dotum, drawn entirely in Sans contours
+                   covering entry referenced from Nanum Gothic, drawn in Noto Sans contours
   6. dotum         Same-glyph as the Korean character in Dotum, where Noto Sans CJK KR only
                    repeats the Japanese glyph
   7. plangothic    Same-glyph as an encoded character already in Atlas Sans (Plangothic)
@@ -91,9 +91,10 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
 def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[TTFont, object]:
     """Reshape the entry of Noto Sans CJK 2.004's 丈 into a returning head.
 
-    The Korean structure follows Dotum's 丈 (Google Fonts, Version 2.21).
+    The covering Korean entry follows Nanum Gothic's 丈, with Noto Sans 之
+    and 入 as weight references.
     All outline coordinates are an editorial adaptation of Noto Sans CJK JP;
-    Dotum and Noto Serif supply no contours. The complete inner edge and the
+    Nanum Gothic, Dotum and Noto Serif supply no contours. The complete inner edge and the
     outer sweep below the hook retain Noto's original diagonal curves.
     """
     name = jp.getBestCmap()[HOOK_BASE]
@@ -110,17 +111,15 @@ def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[T
     if recording.value[6:9] != expected or jp['head'].unitsPerEm != UPEM:
         raise ValueError('The custom 丈 cut requires the Noto Sans CJK 2.004 source outline')
 
-    # Insert the return only into the upper outer edge. Exact subdivisions
-    # preserve the source cap and diagonal sweep; the inner edge is untouched.
-    neck, _, sweep = splitCubicAtT(*outer, 0.08, 0.22)
-    # The gently curved arm meets the original outer edge directly at two
-    # sharp vertices. Its 65-unit flat terminal follows the Regular weight;
-    # neither junction has a rounded shoulder or changes the main sweep.
+    # The return starts at the cap itself, covering the entry without a stub.
+    # Exact subdivision preserves the lower sweep; the inner edge is untouched.
+    _, sweep = splitCubicAtT(*outer, 0.14)
+    # A steep arm with a 62-unit flat terminal stays well inside the bar's
+    # left extent. The cap and inner notch are crisp vertices without fillets.
     replacement = [
-        ('curveTo', neck[1:]),
-        ('curveTo', ((180, 435), (132, 394), (100, 370))),
-        ('lineTo', ((140, 319),)),
-        ('curveTo', ((174, 344), (207, 379), sweep[0])),
+        ('curveTo', ((185, 449), (157, 395), (125, 355))),
+        ('lineTo', ((174, 317),)),
+        ('curveTo', ((197, 353), (213, 405), sweep[0])),
         ('curveTo', sweep[1:]),
     ]
     recording.value[8:9] = replacement

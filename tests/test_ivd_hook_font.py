@@ -51,8 +51,8 @@ def test_cut_preserves_plain_advance_alignment_and_ink_bounds(hook_font):
 def test_return_has_ink_and_the_head_keeps_clear_of_the_bar(hook_font):
     plain = hook_font.getBestCmap()[0x4E08]
     revised = variants(hook_font)[0xE0103]
-    assert not inside(hook_font, plain, (195, 370))
-    assert inside(hook_font, revised, (195, 370))
+    assert not inside(hook_font, plain, (175, 390))
+    assert inside(hook_font, revised, (175, 390))
     # The old Serif splice intruded into this clearance with a pointed flare.
     for x in range(150, 401, 5):
         for y in range(535, 566, 5):
@@ -85,8 +85,8 @@ def test_serif_is_absent_from_regional_donor_notice(hook_font):
     assert "Noto Serif" not in notice
 
 
-@pytest.mark.parametrize("bounds", [(210, 465, 220, 477), (228, 400, 242, 416)],
-                         ids=["upper-junction", "lower-notch"])
+@pytest.mark.parametrize("bounds", [(198, 503, 208, 513), (218, 438, 228, 448)],
+                         ids=["covering-apex", "lower-notch"])
 def test_hook_junctions_are_sharp_vertices(hook_font, bounds):
     name = variants(hook_font)[0xE0103]
     coordinates, _, flags = hook_font["glyf"][name].getCoordinates(hook_font["glyf"])
@@ -103,3 +103,13 @@ def test_hook_junctions_are_sharp_vertices(hook_font, bounds):
         hypot(*incoming) * hypot(*outgoing)
     )
     assert cosine < 0.7
+
+
+def test_return_covers_the_entry_and_stays_inset_from_the_bar(hook_font):
+    name = variants(hook_font)[0xE0103]
+    # Coverage beside the cap removes the upright stub; the inset tip leaves
+    # open space beneath the bar's left end even with the longer entry stroke.
+    assert inside(hook_font, name, (200, 480))
+    for x in range(65, 121, 5):
+        for y in range(315, 531, 5):
+            assert not inside(hook_font, name, (x, y))
