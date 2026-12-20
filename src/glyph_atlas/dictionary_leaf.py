@@ -105,15 +105,19 @@ def candidates(
     pad: int = 42,
     margin: int = SEAM,
     nms: float = 0.25,
+    frame_margin: float = 0.5,
 ) -> list[Candidate]:
     """Keep every on-page detection that passes the detector score floor and per-tile cap.
 
     The input area is the inner frame in scan pixels. Padding gives edge characters context.
+    The frame margin marks possible fragments near artificial crop edges in resized pixels.
     Only primary candidates contribute to the size estimate. A narrow character can be a
     headword, so these size-based roles should be refined against the column layout.
     """
     if min(area.w, area.h, width) <= 0 or pad < 0 or not 0 <= nms <= 1:
         raise ValueError("invalid area, leaf width, padding or suppression threshold")
+    if not math.isfinite(frame_margin) or frame_margin < 0:
+        raise ValueError("invalid frame margin")
     if margin < 0 or 2 * margin >= detector.overlap:
         raise ValueError("seam margins must leave an overlap between tiles")
     x, y = max(0, area.x - pad), max(0, area.y - pad)
@@ -138,9 +142,9 @@ def candidates(
     boxes, scores, seam, starts = (np.concatenate(part) for part in zip(*parts, strict=True))
     _confirm_seams(boxes, starts, seam, tile, width, height, margin)
     # A frame boundary can cut the glyph too. Only the actual scan edge has no further context.
-    seam |= ((x > 0) & (boxes[:, 0] <= 0.5)) | ((y > 0) & (boxes[:, 1] <= 0.5))
-    seam |= (right < page.width) & (boxes[:, 2] >= width - 0.5)
-    seam |= (bottom < page.height) & (boxes[:, 3] >= height - 0.5)
+    seam |= ((x > 0) & (boxes[:, 0] <= frame_margin)) | ((y > 0) & (boxes[:, 1] <= frame_margin))
+    seam |= (right < page.width) & (boxes[:, 2] >= width - frame_margin)
+    seam |= (bottom < page.height) & (boxes[:, 3] >= height - frame_margin)
     scale = [(right - x) / width, (bottom - y) / height] * 2
     mapped = boxes * scale + [x, y, x, y]
     mapped = np.column_stack((np.floor(mapped[:, :2]), np.ceil(mapped[:, 2:]))).astype(int)
@@ -175,3 +179,41 @@ def candidates(
         for i in order
         for l, t, r, b in [mapped[i].tolist()]
     ]
+
+
+@dataclass(frozen=True)
+class SplitView:
+    """Additional observations from a strip spanning the gap between two leaves.
+
+    The area and split use original scan coordinates. Tile origins are local to the resized strip.
+    """
+
+    area: Box
+    split: int
+    candidates: tuple[Candidate, ...]
+
+    @property
+    def crossings(self) -> tuple[int, ...]:
+        """Index all scan boxes spanning the split, including seam fragments after outward rounding."""
+        return tuple(i for i, c in enumerate(self.candidates) if c.box.x < self.split < c.box.x + c.box.w)
+
+
+def split_candidates(
+    detector: detect.Detector, page: Image.Image, *, width: int, split: int | None = None
+) -> SplitView:
+    """Recheck a spread whose leaf boundary may run through a column of text.
+
+    Use the same detector width as the two original leaves. A half-scan strip gives the detector
+    comparable character sizes and context from both sides. Keep this view separate so its extra
+    observations cannot suppress a leaf candidate or change its position in the original list.
+    """
+    if split is None:
+        split = page.width // 2
+    if not 0 < split < page.width:
+        raise ValueError("split must lie inside the scan")
+    span = max(2, page.width // 2)
+    left = min(max(0, split - span // 2), page.width - span)
+    area = Box(x=left, y=0, w=span, h=page.height)
+    # The strip can end inside a column. Apply the same buffer as for an internal tile edge.
+    observations = candidates(detector, page, area, width=width, pad=0, frame_margin=SEAM)
+    return SplitView(area, split, tuple(observations))

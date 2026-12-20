@@ -10,7 +10,7 @@ from PIL import Image
 np = pytest.importorskip("numpy")
 
 from glyph_atlas.detect import Detector
-from glyph_atlas.dictionary_leaf import candidates, origins
+from glyph_atlas.dictionary_leaf import candidates, origins, split_candidates
 from glyph_atlas.schema import Box
 
 
@@ -139,3 +139,87 @@ def test_internal_frame_edge_is_not_the_page_edge():
 def test_near_equal_gloss_pair_survives_compound():
     result = leaf(detector([[10, 10, 50, 30, 0.91], [10, 10, 30, 30, 0.90], [30, 10, 50, 30, 0.89]]), 100)
     assert [p.kind for p in result] == ["gloss", "gloss", "nested"]
+
+
+def test_split_view_recovers_a_character_between_two_partial_leaf_views():
+    page = Image.new("L", (200, 100), 255)
+    model = detector(
+        [[0, 30, 16, 65, 0.99]],
+        [[82, 30, 100, 65, 0.97]],
+        [[32, 30, 66, 65, 0.8], [32, 30, 66, 65, 0.7], [0, 4, 20, 28, 0.95]],
+    )
+    halves = [candidates(model, page, Box(x=x, y=0, w=100, h=100), width=100, pad=0) for x in (100, 0)]
+    assert [leaf[0].kind for leaf in halves] == ["seam", "seam"]
+    assert all(leaf[0].box.w < 34 for leaf in halves)
+
+    view = split_candidates(model, page, width=100)
+    assert view.area == Box(x=50, y=0, w=100, h=100)
+    assert view.split == 100
+    assert [c.kind for c in view.candidates] == ["gloss", "overlap", "seam"]
+    assert view.crossings == (0, 1)
+    assert view.candidates[0].box == Box(x=82, y=30, w=34, h=35)
+
+
+@pytest.mark.parametrize(("split", "left"), [(None, 50), (65, 15), (1, 0), (200, 101)])
+def test_split_view_stays_inside_an_odd_scan(split, left):
+    page = Image.new("L", (201, 100), 255)
+    view = split_candidates(detector([]), page, width=100, split=split)
+    assert view.area == Box(x=left, y=0, w=100, h=100)
+    assert view.split == (100 if split is None else split)
+    assert not view.candidates and not view.crossings
+
+
+def test_split_view_uses_scan_pixels_and_ignores_contact_only():
+    page = Image.new("L", (400, 200), 255)
+    model = detector([[30, 5, 50, 25, 0.9], [50, 32, 70, 52, 0.9], [38, 60, 62, 84, 0.9]])
+    view = split_candidates(model, page, split=160, width=100)
+    assert len(view.candidates) == 3
+    assert [view.candidates[i].box for i in view.crossings] == [Box(x=136, y=120, w=48, h=48)]
+
+
+@pytest.mark.parametrize(("width", "split"), [(1, None), (200, 0), (200, 200), (200, -1)])
+def test_split_view_requires_two_nonempty_sides(width, split):
+    with pytest.raises(ValueError, match="split"):
+        split_candidates(detector(), Image.new("L", (width, 100)), width=100, split=split)
+
+
+def test_split_view_keeps_rounded_tile_fragments_separate_from_whole_glyphs():
+    model = detector(
+        [[84, 30, 100, 66, 0.99]],
+        [[34, 30, 66, 66, 0.7]],
+        [[0, 30, 16, 66, 0.98]],
+    )
+    view = split_candidates(model, Image.new("L", (402, 100)), width=200)
+    assert view.area == Box(x=101, y=0, w=201, h=100)
+    assert [c.origin for c in view.candidates] == [(50, 0), (0, 0), (100, 0)]
+    # At this scale the left tile ends at 201.5. Its source box spans the split by one pixel.
+    assert view.crossings == (0, 1)
+    whole, partial, other = view.candidates
+    assert whole.kind == "gloss" and partial.kind == other.kind == "seam"
+    assert partial.box.x + partial.box.w == view.split + 1
+
+
+def test_strip_boundary_fragments_do_not_set_character_scale():
+    model = detector([[2, 6, 13, 16, 0.9], [39, 30, 66, 57, 0.9], [84, 70, 96, 82, 0.9]])
+    view = split_candidates(model, Image.new("L", (200, 100)), width=100)
+    assert [c.kind for c in view.candidates] == ["gloss", "seam", "seam"]
+    assert view.crossings == (0,)
+
+
+def test_strip_at_scan_edge_preserves_real_page_margin():
+    model = detector([[1, 6, 13, 16, 0.9], [84, 70, 96, 82, 0.9]])
+    view = split_candidates(model, Image.new("L", (200, 100)), width=100, split=5)
+    assert [c.kind for c in view.candidates] == ["gloss", "seam"]
+    assert view.crossings == (0,)
+
+
+@pytest.mark.parametrize("margin", [-1, float("nan"), float("inf")])
+def test_invalid_frame_margin(margin):
+    with pytest.raises(ValueError, match="frame margin"):
+        candidates(
+            detector(),
+            Image.new("L", (200, 100)),
+            Box(x=50, y=0, w=100, h=100),
+            width=100,
+            frame_margin=margin,
+        )
