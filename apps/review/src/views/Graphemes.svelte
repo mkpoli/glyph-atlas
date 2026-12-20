@@ -165,6 +165,8 @@
         {:else}
           {t('graphemes.empty')}
         {/if}
+        <span class="meta-divider">·</span>
+        <a class="quiet-link" href={localize('/hierarchy')}>{t('hierarchy.title')} →</a>
       </p>
     {/if}
   </header>

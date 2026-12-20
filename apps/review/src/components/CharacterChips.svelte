@@ -401,6 +401,7 @@
       {#if formsFamily}<a class="forms-link" href={localize('/forms/' + slug(formsFamily))}>{t('nav.forms')} →</a>{/if}
       {#if card.code_point}<a class="forms-link" href={localize(chronologyAddress(card.code_point, { scope: whole ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>{/if}
       {#if grapheme?.code_point}<a class="forms-link" href={localize(roundAddress(grapheme.code_point))}>{t('nav.quickReview')} →</a>{/if}
+      <a class="forms-link" href={localize('/hierarchy')}>{t('hierarchy.title')} →</a>
       {#if entry}<Cite {entry} class="cite-link" />{/if}
       {#if !whole && card.candidates?.known && matchesLabel(card.candidates)}<small>{matchesLabel(card.candidates)}</small>{/if}
     </div>

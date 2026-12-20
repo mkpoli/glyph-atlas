@@ -554,7 +554,7 @@
     <h1 class="visually-hidden">{t('forms.heading')}</h1>
     <ViewSwitch active="forms" label={t('nav.forms')} items={[{ id: 'forms', path: '/forms', label: t('nav.forms') }, { id: 'graphemes', path: '/graphemes', label: t('graphemes.title') }]} />
     <SiteLinks />
-    {#if list.length}<div class="collection-meta"><span class="live-dot"></span><span>{t('explore.meta.glyphs', { count: list.reduce((n, f) => n + f.count, 0) })}</span><span class="meta-divider">/</span><span>{t('forms.clusters.count', { count: list.reduce((n, f) => n + f.clusters, 0) })}</span></div>{/if}
+    {#if list.length}<div class="collection-meta"><span class="live-dot"></span><span>{t('explore.meta.glyphs', { count: list.reduce((n, f) => n + f.count, 0) })}</span><span class="meta-divider">/</span><span>{t('forms.clusters.count', { count: list.reduce((n, f) => n + f.clusters, 0) })}</span><span class="meta-divider">·</span><a class="quiet-link" href={localize('/hierarchy')}>{t('hierarchy.title')} →</a></div>{/if}
   </div>
   {#if error}<p class="error-message">{error}</p>{/if}
   <div class="forms-layout">
