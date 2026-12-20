@@ -345,7 +345,17 @@
   async function readGroupStats() {
     try { groupStats = await request('/atlas/groups/stats') } catch { /* retry on the next interval */ }
   }
+  const FILTER_GROUP_ORDER = ['kanji', 'kana', 'seal', 'tangut', 'hangul', 'gugyeol']
   const groupMap = $derived(new Map((groupStats?.groups ?? []).map(entry => [entry.group, entry])))
+  const filterGroups = $derived([
+    'all',
+    ...[...FILTER_GROUP_ORDER].sort((a, b) => {
+      const entryA = groupMap.get(a), entryB = groupMap.get(b)
+      const countA = entryA ? (flagged ? entryA.need_fixing : entryA.total) : -1
+      const countB = entryB ? (flagged ? entryB.need_fixing : entryB.total) : -1
+      return countB - countA
+    }),
+  ])
   const activeGroup = $derived(groupMap.get(filter) ?? null)
   const browseStyles = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles ?? data?.styles ?? null) : (data?.styles ?? null))
   const browseStylesReviewed = $derived(!flagged && !query.trim() && !grapheme && !work ? (activeGroup?.styles_reviewed ?? data?.styles_reviewed ?? null) : (data?.styles_reviewed ?? null))
@@ -2524,13 +2534,14 @@
           {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
         <div class="filter-tabs" aria-label={t('explore.filter.label')}>
-          {#each [['all', () => t('explore.filter.all')], ['kana', () => t('explore.filter.kana')], ['kanji', () => t('explore.filter.kanji')], ['hangul', () => t('explore.filter.hangul')], ['gugyeol', () => t('explore.filter.gugyeol')], ['tangut', () => t('explore.filter.tangut')], ['seal', () => t('explore.filter.seal')]] as [value, text]}
+          {#each filterGroups as value (value)}
+            {@const text = t(`explore.filter.${value}`)}
             {@const entry = groupMap.get(value)}
             {@const tabCount = entry ? (flagged ? entry.need_fixing : entry.total) : null}
             <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
-                    aria-label={tabCount != null ? `${text()}, ${formatNumber(tabCount)}` : undefined}
-                    title={entry ? t('explore.filter.summary', { label: text(), crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
-                    onclick={() => { if (unknown) unknown = ''; filter = value; load() }}><span class="filter-label">{text()}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
+                    aria-label={tabCount != null ? `${text}, ${formatNumber(tabCount)}` : undefined}
+                    title={entry ? t('explore.filter.summary', { label: text, crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
+                    onclick={() => { if (unknown) unknown = ''; filter = value; load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
           {/each}
         </div>
       </div>

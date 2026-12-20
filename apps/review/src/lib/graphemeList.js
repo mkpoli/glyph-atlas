@@ -1,7 +1,7 @@
 import { categoryOf } from '../../../cloudflare/src/category.ts'
 import { byCodePoint, gatherGraphemes } from './graphemeGroups.js'
 
-export const SCRIPT_GROUPS = ['all', 'kanji', 'kana', 'hangul', 'gugyeol', 'tangut', 'seal']
+export const SCRIPT_GROUPS = ['all', 'kanji', 'kana', 'seal', 'tangut', 'hangul', 'gugyeol']
 export const LENGTH_PRESETS = ['all', '2-', '10-', '5-9', '4', '3', '2', '1']
 export const SORTS = ['crops', 'forms', 'code']
 export const ORDERS = ['desc', 'asc']
