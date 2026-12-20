@@ -235,6 +235,11 @@ def test_publish_live_d1_guards_and_force_override(tmp_path, monkeypatch):
 def test_publish_settle_redraw_carries_bbox_and_invalidates_old_cut_locks(tmp_path, monkeypatch):
     _out, atlas, _mirror, (cid0, _cid1, _cid2) = _setup_layout(tmp_path, monkeypatch)
     atlas.execute(
+        "INSERT INTO reviews(crop,gen,at,char,state,style,quiz,x,y,w,h,base_char,base_state,base_style,base_quiz) "
+        "VALUES(?,1,100,1,1,0,1,2,3,14,15,1,0,0,1)",
+        (cid0,),
+    )
+    atlas.execute(
         "INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at) VALUES(?,?,?,?,?,?,?,?)",
         (cid0, int(Field.BBOX), 0, 0, encode_lock_value({"x": 0, "y": 0, "w": 10, "h": 10}), "u1", "s1", 100),
     )
