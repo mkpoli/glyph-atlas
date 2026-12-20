@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTLINES = ROOT / "apps" / "review" / "src" / "lib" / "ucvOutlines.json.gz"
-FORMS = ROOT / "data" / "vocab" / "han-component-ucv-ids.json.gz"
+FORMS = ROOT / "data" / "vocab" / "han-component-ucv-forms.json"
 TABLE = ROOT / "data" / "vocab" / "ucv-parts.tsv"
 OUT = ROOT / "apps" / "cloudflare" / "src" / "ucvPartsData.ts"
 
@@ -22,11 +22,10 @@ OUT = ROOT / "apps" / "cloudflare" / "src" / "ucvPartsData.ts"
 def part_names() -> dict[str, str]:
     with gzip.open(OUTLINES, "rt", encoding="utf-8") as source:
         outlines = json.load(source)["records"]
-    with gzip.open(FORMS, "rt", encoding="utf-8") as source:
-        forms = json.load(source)["forms"]
+    forms = json.loads(FORMS.read_text(encoding="utf-8"))["entries"]
     names = {name: name[1:-1] for name in outlines}
     for rows in forms.values():
-        for text in (write for _, write in rows):
+        for text in rows:
             for reference in re.findall(r"&[A-Za-z][A-Za-z0-9+_-]*;", text):
                 if reference in names or not reference.startswith("&CDP-"):
                     continue

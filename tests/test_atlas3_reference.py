@@ -593,14 +593,14 @@ def test_only_ids_sends_the_descriptions_and_their_structures_and_no_other_path(
     assert rows.pop("𽓻") == [[], None, [structures.for_character("𽓻").id, "⿰辵禺"]]
     # A description the site names something by is a key of its own; one that names no structure has none.
     # A character with no description to edit keeps its structure. A regional shape another character
-    # encodes again names it (臭's ⿱自大 is 𦤀). The UCV forms are ids-input's choices: 峰 keeps the
-    # two shapes of UCV 96, and 臭 the two of UCV 239.
+    # encodes again names it (臭's ⿱自大 is 𦤀). A character's UCV forms follow its structure: UCV 5
+    # unifies 丰 with 丯 and 龶, so 峰 may be written ⿰山𡕗.
     assert rows == {"峰": [["⿰山夆"], None, [structure.id, structure.label],
-                          [["⿰屮󠄁夆", "96", "", ""], ["⿰屮󠄀夆", "96", "", ""]]],
+                          [["⿰山𡕗", "5", "丰", "丯"], ["⿰山⿱夂龶", "5", "丰", "龶"]]],
                     "一": [[], None, [one.id, one.label]],
                     "臭": [["⿱自犬"], [{"text": "⿱自犬", "regions": "GHTKPV"},
                                       {"text": "⿱自大", "regions": "J", "chars": ["𦤀"]}],
-                          [smell.id, smell.label], [["⿱自大", "239", "", ""], ["⿱自犬", "239", "", ""]]],
+                          [smell.id, smell.label]],
                     "⿰月兊": [["⿰月兊"], None, [described.id, described.label]], "〾⿰山夆": [["〾⿰山夆"], None, None]}
     assert bucket.objects["v3/reference/structure.json.gz"]["policy"] == structures.POLICY
     assert bucket.objects["v3/reference/char/U+3042.json.gz"] == char

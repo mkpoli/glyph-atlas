@@ -21,11 +21,11 @@ test('anything else names what is wrong with it', () => {
 })
 
 test('a UCV glyph reference is a form on its own and inside a description', () => {
-  expect(typed('&GW-u5eff-03;')).toEqual({ scheme: 'ids', value: '&GW-u5eff-03;', namespace: null, version: null })
-  expect(typed('⿻禾&GW-u5eff-03;')).toEqual({ scheme: 'ids', value: '⿻禾&GW-u5eff-03;', namespace: null, version: null })
-  expect(formProblem('&GW-u5eff-03;')).toBeNull()
-  expect(formProblem('⿻禾&GW-u5eff-03;')).toBeNull()
-  expect(isForm('&GW-u5eff-03;')).toBe(true)
+  expect(typed('&GW-twedu-a04683-023;')).toEqual({ scheme: 'ids', value: '&GW-twedu-a04683-023;', namespace: null, version: null })
+  expect(typed('⿰&GW-u7cf8-g;柬')).toEqual({ scheme: 'ids', value: '⿰&GW-u7cf8-g;柬', namespace: null, version: null })
+  expect(formProblem('&GW-twedu-a04683-023;')).toBeNull()
+  expect(formProblem('⿰&GW-u7cf8-g;柬')).toBeNull()
+  expect(isForm('&GW-twedu-a04683-023;')).toBe(true)
 })
 
 test('what is typed takes the scheme it is written in', () => {

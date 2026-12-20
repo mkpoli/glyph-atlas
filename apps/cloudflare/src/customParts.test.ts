@@ -30,10 +30,10 @@ describe('parts no code point names', () => {
     expect(unknownParts('{１２}')).toEqual([]);
   });
   it('knows the glyph references of the IRG UCV forms', () => {
-    expect(customPart('&GW-u5eff-03;')).toBe('GW-u5eff-03');
-    expect(customPart('&CDP-8DC1;')).toBe('CDP-8DC1');
-    expect(spelt('⿻禾&GW-u5eff-03;')).toBe('⿻禾&GW-u5eff-03;');
-    expect(unknownParts('⿻禾&GW-u5eff-03;')).toEqual([]);
+    expect(customPart('&GW-u7cf8-g;')).toBe('GW-u7cf8-g');
+    expect(customPart('&GW-twedu-a04683-023;')).toBe('GW-twedu-a04683-023');
+    expect(spelt('⿰&GW-u7cf8-g;柬')).toBe('⿰&GW-u7cf8-g;柬');
+    expect(unknownParts('⿰&GW-u7cf8-g;柬')).toEqual([]);
   });
 });
 

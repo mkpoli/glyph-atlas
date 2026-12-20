@@ -1,24 +1,35 @@
-"""A character's UCV forms, as ids-input's UCV list and engine resolves them.
+"""A character's UCV forms: its description with one component written as another shape the IRG
+unifies with it (`data/vocab/han-component-ucv.tsv`, enriched with unencoded GlyphWiki and IDS
+shapes from ids-input in `data/vocab/han-component-ucv-forms.json`), so that a crop can be filed
+under the shape it shows.
 
-The forms are read from `data/vocab/han-component-ucv-ids.json.gz`: ids-input's unifiable UCV
-choices, with the IRG's GlyphWiki shapes, applied to the character's BabelStone descriptions. A form keeps the named part
-that distinguishes it (`&GW-…;`), so the form list shows the shape the entry names rather than a
-character's default glyph that may draw the same shape.
+- A component that is one shape of a unifiable entry is written as another shape of it, at any
+  depth of the description: 儻 is ⿰亻黨, 黨 is ⿱𫩠黑, and UCV 184 unifies 黑 and 黒, so 儻 has the
+  form ⿰亻⿱𫩠黒.
+- Unencoded GlyphWiki and IDS shapes from ids-input (`&GW-…;`, drawn from `hostOutlines.json.gz`)
+  are offered both for whole-character entries (鬼 UCV 441 `&GW-twedu-a04683-023;`) and inside
+  component positions (練 UCV 46 `⿰&GW-u7cf8-g;柬`).
+- Two shapes of an entry whose BabelStone descriptions differ in one part give that part in its
+  frame (`part_rows`): 黑 ⿱{68}灬 and 黒 ⿱里灬 differ in {68} and 里 above 灬, so 黙 ⿱⿰里犬灬 has the
+  form ⿱⿰{68}犬灬 and 𭴬 ⿱里火 the form ⿱{68}火 (火 is 灬 written in full).
 
-The helpers below are shared with `ucv_grid`, which reads the site's regional-shape and structure
-data for its rows and columns.
+An entry of level 1 holds wherever its shape stands. One of level 2 holds only in the characters
+it lists as unified (`data/vocab/han-component-ucv-unified.tsv`: 東 and 柬 in 欄, 煉, 練), the
+character itself or the component the shape stands in. A form that is another character's
+description is that character and is left out, and so is an entry in a character it lists as
+encoded apart (召 and 𠮥 under UCV 149). Each form makes one change, inside at most `DEPTH`
+components opened one within another.
 """
 
 from __future__ import annotations
 
-import gzip
 import json
 import re
 import unicodedata
 from functools import cache
 from pathlib import Path as FilePath
 
-from . import han_components
+from . import custom_parts, han_components
 from .han_component_variants import FLATTENING, Tree, parse, text
 from .han_component_variants import SKIPPED as UNCOMPOSED
 
@@ -64,15 +75,31 @@ def _ideograph(char: str) -> bool:
 
 
 @cache
+def _extra_forms() -> dict[str, tuple[str, ...]]:
+    """Unencoded GlyphWiki and IDS shapes per unifiable UCV entry, from ids-input."""
+    path = FilePath(__file__).resolve().parents[2] / "data" / "vocab" / "han-component-ucv-forms.json"
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8")).get("entries", {})
+    return {entry: tuple(forms) for entry, forms in raw.items()}
+
+
+@cache
 def entries() -> dict[str, tuple[int, tuple[str, ...], frozenset[str], frozenset[str]]]:
-    """Each unifiable entry with two shapes or more that are single characters: its level, those
-    shapes, the characters it lists as unified, and those it lists as encoded apart (召 and 𠮥 under
-    UCV 149)."""
+    """Each unifiable entry with two shapes or more (counting single-character shapes and ids-input's
+    unencoded GlyphWiki/IDS forms): its level, its single-character shapes, the characters it lists
+    as unified, and those it lists as encoded apart (召 and 𠮥 under UCV 149)."""
     listed = {row[0]: frozenset(row[1]) for row in han_components.read_rows("han-component-ucv-unified.tsv")}
+    extra = _extra_forms()
     found = {}
     for entry, kind, level, components, disunified, *_ in han_components.read_rows("han-component-ucv.tsv"):
-        shapes = tuple(dict.fromkeys(shape for shape in components.split(" ") if len(shape) == 1 and _ideograph(shape)))
-        if kind == "unifiable" and len(shapes) > 1 and level.isdigit():
+        if kind != "unifiable" or not level.isdigit():
+            continue
+        tsv_shapes = [shape for shape in components.split(" ") if len(shape) == 1 and _ideograph(shape)]
+        extra_shapes = [shape for shape in extra.get(entry, ()) if len(shape) == 1 and _ideograph(shape)]
+        shapes = tuple(dict.fromkeys([*tsv_shapes, *extra_shapes]))
+        all_targets = tuple(dict.fromkeys([*shapes, *extra.get(entry, ())]))
+        if shapes and len(all_targets) > 1:
             apart = frozenset("".join(disunified.split(" "))) - set(shapes)
             found[entry] = (int(level), shapes, listed.get(entry, frozenset()), apart)
     return found
@@ -80,11 +107,13 @@ def entries() -> dict[str, tuple[int, tuple[str, ...], frozenset[str], frozenset
 
 @cache
 def _whole() -> dict[str, tuple[tuple[str, str], ...]]:
-    """Each shape and the (entry, shape) pairs it may be written as."""
+    """Each single-character shape and the (entry, target) pairs it may be written as."""
+    extra = _extra_forms()
     found: dict[str, list[tuple[str, str]]] = {}
     for entry, (_, shapes, _, _) in entries().items():
+        targets = tuple(dict.fromkeys([*shapes, *extra.get(entry, ())]))
         for shape in shapes:
-            found.setdefault(shape, []).extend((entry, other) for other in shapes if other != shape)
+            found.setdefault(shape, []).extend((entry, other) for other in targets if other != shape)
     return {shape: tuple(pairs) for shape, pairs in found.items()}
 
 
@@ -257,7 +286,9 @@ def _changes(tree: Tree, char: str, within: dict[Path, str]) -> list[tuple[Tree,
         if isinstance(part, str):
             for entry, other in _whole().get(part, ()):
                 if holds(entry):
-                    found.append((_put(tree, path, other), entry, path, part, other))
+                    replacement: Tree | None = other if (len(other) == 1 or other.startswith("&")) else _tree(other)
+                    if replacement is not None:
+                        found.append((_put(tree, path, replacement), entry, path, part, other))
         if not path:
             continue
         name = text(part)
@@ -294,22 +325,54 @@ def _folded(tree: Tree, path: Path, within: dict[Path, str]) -> Tree:
 
 
 @cache
-def _ids_input_forms() -> dict[str, list[list[str]]]:
-    """The UCV forms of every described character, from ids-input's UCV list and engine."""
-    path = FilePath(__file__).resolve().parents[2] / "data" / "vocab" / "han-component-ucv-ids.json.gz"
-    with gzip.open(path, "rt", encoding="utf-8") as source:
-        return json.load(source).get("forms", {})
-
-
-@cache
 def ucv_forms(char: str) -> tuple[dict[str, str], ...]:
-    """`char`'s UCV forms as `{"text", "ucv", "was", "became"}`: the described form, the entry, and
-    the shape changed and what it became; the forms are ids-input's UCV choices in its order."""
+    """`char`'s UCV forms as `{"text", "ucv", "was", "became"}`: the description (or standalone
+    GlyphWiki reference), the entry, and the shape changed and what it became, with numbered parts
+    written `&X-NNNNN;`; whole-character unencoded forms and the fewest components opened first."""
+    own = {_plain(sequence) for sequence in _sequences(char)}
     seen: set[str] = set()
-    forms = []
-    for entry, written in _ids_input_forms().get(char, ()):
-        if written in seen:
+    forms: list[dict[str, str]] = []
+    # Whole-character unencoded UCV variants (e.g. 鬼 UCV 441 `&GW-twedu-a04683-023;`, `⿱甶儿`).
+    # Single encoded characters are never emitted here: they are characters of their own.
+    for entry, other in _whole().get(char, ()):
+        if (len(other) == 1 and _ideograph(other)) or not _holds(entry, char):
             continue
-        seen.add(written)
-        forms.append({"text": written, "ucv": entry, "was": "", "became": ""})
+        plain = other if other.startswith("&") else _plain(other)
+        if plain in own or plain in seen or (not other.startswith("&") and _described().get(plain, {char}) - {char}):
+            continue
+        seen.add(plain)
+        normalised = custom_parts.normalise_tokens(other)
+        forms.append({"text": normalised, "ucv": entry, "was": char, "became": normalised})
+
+    states: list[tuple[Tree, dict[Path, str]]] = [(tree, {(): char}) for s in _sequences(char) if (tree := _tree(s)) is not None]
+    for _ in range(DEPTH):
+        following: list[tuple[Tree, dict[Path, str]]] = []
+        for tree, within in states:
+            for made, entry, path, was, became in _changes(tree, char, within):
+                # A component opened off the way to the change is another spelling of the same form.
+                if any(opened and path[:len(opened)] != opened for opened in within):
+                    continue
+                made = _folded(made, path, within)
+                if not isinstance(made, str):
+                    made = made[0], tuple(_spelt(part) for part in made[1])
+                written = text(made)
+                if len(written) == 1 and _ideograph(written):
+                    continue
+                plain = _plain(written)
+                if plain in own or plain in seen or _described().get(plain, {char}) - {char}:
+                    continue
+                seen.add(plain)
+                forms.append({"text": custom_parts.normalise_tokens(written), "ucv": entry,
+                              "was": custom_parts.normalise_tokens(was), "became": custom_parts.normalise_tokens(became)})
+            # Open each component once more, by its first description.
+            for path in _paths(tree):
+                part = _at(tree, path)
+                if not path or not isinstance(part, str) or part in han_components.BINARY:
+                    continue
+                described = _sequences(part)
+                opened = _tree(described[0]) if described else None
+                if opened is None or isinstance(opened, str):
+                    continue
+                following.append((_put(tree, path, opened), {**within, path: part}))
+        states = following
     return tuple(forms)
