@@ -114,4 +114,27 @@ describe('corpusPages', () => {
     expect(a).toBe(b);
     expect(c).toBe(a);
   });
+
+  it('does not re-cache in isolate memory when an edge hit has already reached EDGE_SECONDS Age', async () => {
+    let matches = 0;
+    const payload = gzipSync(JSON.stringify({ document: 'nlc:aged', title: 'Aged', pages: [] }));
+    const env = { MEDIA: { async get() { return null; } } } as unknown as Env;
+    const prev = globalThis.caches;
+    (globalThis as unknown as { caches: unknown }).caches = {
+      default: {
+        async match() {
+          matches++;
+          return new Response(payload, { headers: { age: '300' } });
+        },
+        async put() {},
+      },
+    };
+    try {
+      await corpusBookPages(env, 'nlc:aged');
+      await corpusBookPages(env, 'nlc:aged');
+      expect(matches).toBe(2);
+    } finally {
+      (globalThis as unknown as { caches: unknown }).caches = prev;
+    }
+  });
 });

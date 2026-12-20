@@ -158,4 +158,27 @@ describe('a reader\'s picture', () => {
       (globalThis as unknown as { caches: unknown }).caches = prev;
     }
   });
+
+  it('evicts the old uploaded avatar URL from caches.default when replaced', async () => {
+    const { env, me } = setup();
+    const deleted: string[] = [];
+    const prev = globalThis.caches;
+    (globalThis as unknown as { caches: unknown }).caches = {
+      default: {
+        async match() { return undefined; },
+        async put() {},
+        async delete(req: Request) { deleted.push(req.url); return true; },
+      },
+    };
+    try {
+      const first = await setAvatar(env, me, 'upload', post(new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1]), 'image/webp'));
+      expect(first.status).toBe(200);
+      const oldUrl = `https://glyphatlas.org${(first.body as { image: string }).image}`;
+      const second = await setAvatar(env, me, 'initial', post('{}'));
+      expect(second.status).toBe(200);
+      expect(deleted).toContain(oldUrl);
+    } finally {
+      (globalThis as unknown as { caches: unknown }).caches = prev;
+    }
+  });
 });

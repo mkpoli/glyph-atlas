@@ -73,9 +73,14 @@ export async function setAvatar(env: Env, me: Viewer, source: string, request: R
     image = `/api/avatars/${me.id}/${name}.${format.ext}`;
   } else return { status: 422, body: { detail: 'Unknown picture source.' } };
   await env.ACCOUNTS.prepare('UPDATE "user" SET image=?,updatedAt=? WHERE id=?').bind(image, new Date().toISOString(), me.id).run();
-  // An upload the reader has moved on from is removed.
+  // An upload the reader has moved on from is removed, and its edge-cache copy is purged.
   const old = uploadedKey(row.image, me.id);
-  if (old && old !== uploadedKey(image, me.id)) await env.MEDIA.delete(old);
+  if (old && old !== uploadedKey(image, me.id)) {
+    await env.MEDIA.delete(old);
+    if (typeof caches !== 'undefined' && typeof caches.default?.delete === 'function') {
+      await caches.default.delete(new Request(`https://glyphatlas.org/api/${old}`)).catch(() => {});
+    }
+  }
   return { status: 200, body: { image } };
 }
 
