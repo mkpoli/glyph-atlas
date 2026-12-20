@@ -1,0 +1,39 @@
+id: ancientdoc-leishu
+corpus: ancientdoc-leishu
+prefix: ad-lsh
+name: AncientDoc古籍語料・類書類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 类书类
+genre:
+  - encyclopedia
+works:
+  博雅備考:
+    short_id: boyabeikao
+    title: 博雅備考（AncientDoc 哈佛藏刻本）
+    work: 博雅備考
+  玉海纂:
+    short_id: yuhaizuan
+    title: 玉海纂（AncientDoc 哈佛藏刻本）
+    work: 玉海纂
+  藝文類聚:
+    short_id: yiwenleiju
+    title: 藝文類聚（AncientDoc 哈佛藏刻本）
+    work: 藝文類聚
+  册府元龜:
+    short_id: cefuyuangui
+    title: 冊府元龜（AncientDoc 哈佛藏刻本）
+    work: 冊府元龜
+notes:
+  - "Category 类书类 (156 pages across 4 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

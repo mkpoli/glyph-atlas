@@ -4,9 +4,10 @@
 //   1. Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
 //   2. IVD regional font index (`/fonts/ivd-sans/`): same-glyph AJ1 IVS in Atlas Sans Figures,
 //      encoded JP/Plangothic char in Atlas Sans, or non-JP regional glyph (SC/TC/HK/KR) in
-//      Atlas Sans Regional (Noto Sans CJK 2.004, Dotum for the Korean glyph Noto lacks). An entry
-//      `x` says every Sans glyph looks like the plain character while the sequence is attested in
-//      another shape: steps 1 to 3 are skipped.
+//      Atlas Sans Regional (Noto Sans CJK 2.004, a custom Noto Sans cut for 丈 that takes its
+//      returning hook from Noto Serif CJK KR, and Dotum for the other Korean glyphs Noto lacks).
+//      An entry `x` says every Sans glyph looks like the plain character while the sequence is
+//      attested in another shape: steps 1 to 3 are skipped.
 //   3. Strict han-compose Sans composition from the sequence's IVD IDS (no placeholders/approximations)
 //   4. Serif fallback (MJ Figures or Atlas Serif Figures)
 import { TYPEFACE_VERSION } from '../../../cloudflare/src/typefaceVersions.ts'
@@ -247,6 +248,13 @@ export async function figureInfo(text) {
         sansFont = FAMILIES.sansRegional
         sansText = text
         sansSource = 'Dotum'
+      }
+    } else if (regional.kind === 'h') {
+      const ok = await loadRegionalFont(regional.target).catch(() => false)
+      if (ok) {
+        sansFont = FAMILIES.sansRegional
+        sansText = text
+        sansSource = 'Noto Sans cut'
       }
     }
   })()

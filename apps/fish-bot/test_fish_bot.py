@@ -2182,6 +2182,13 @@ def test_fact_edits_reach_only_known_facts_and_present_people():
     assert fish_bot.parse_memory('{"summary": "", "facts": [{"op": "add", "about": "self", "text": "x"}]}', keys, []).edits == ()
 
 
+def test_json_object_takes_the_first_object_when_the_model_appends_another():
+    assert fish_bot._json_object('{"say": "ok"}\n{"say": "extra"}') == {"say": "ok"}
+    assert fish_bot._json_object('```json\n{"summary": "x"}\n{"summary": "y"}\n```') == {"summary": "x"}
+    memory = fish_bot.parse_memory('{"summary": "Talked.", "facts": []}\n{"summary": "More.", "facts": []}', {}, [])
+    assert memory.summary == "Talked."
+
+
 def save(store, room, *, ts, summary, facts=(), people=("@reader:example",), event_ids=None):
     rows = [{"ts": ts, "sender": people[0], "event_id": event_id, "body": ""} for event_id in event_ids or [f"$x{ts}"]]
     edits = tuple(fish_bot.Edit(op="add", subject=subject, text=text, importance=4) for subject, text in facts)
@@ -5935,11 +5942,13 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
     # 1. Non-open rights are NOT blocked by the bot (maintainers judge licensing).
     arr = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/300083291/1"})
     assert arr["ok"] is True
+    assert lookup.roadmap_writes_succeeded == {"submit_roadmap_iiif"}
     assert [c[0] for c in calls] == ["/api/roadmap/submissions/preview", "/api/roadmap/submissions"]
 
     # 2. Duplicate is returned without re-submitting.
     dup = lookup.run("submit_roadmap_iiif", {"url": "https://kokusho.nijl.ac.jp/biblio/dup/1"})
     assert dup["ok"] is False and dup["status"] == "duplicate"
+    assert lookup.roadmap_writes_succeeded == {"submit_roadmap_iiif"}
 
     # 3. Public Domain IIIF is submitted with credit_name and bearer token.
     ok = lookup.run("submit_roadmap_iiif", {
@@ -5948,6 +5957,9 @@ def test_submit_roadmap_iiif_rights_gate_duplicate_and_submission(tmp_path, monk
         "stage": "dictionaries",
     })
     assert ok["ok"] is True and ok["item"]["title"] == "解観左券"
+    lookup.roadmap_writes_succeeded.add("old")
+    lookup.begin_roadmap_turn("next turn")
+    assert lookup.roadmap_writes_succeeded == set()
     assert fish_bot._is_open_iiif_rights("https://dl.ndl.go.jp/ja/help_iiif#api-%E3%81%AE%E5%88%A9%E7%94%A8%E3%81%AB%E3%81%A4%E3%81%84%E3%81%A6") == (True, "open")
     assert calls[-1] == (
         "/api/roadmap/submissions",
@@ -8833,8 +8845,9 @@ def test_show_glyph_images_filters_diversifies_and_posts_to_matrix(tmp_path, mon
     assert miss["ok"] is False and "鉅宋廣韻" in miss["available_books"]
 
 
-def test_edition_needs_evidence_for_this_source_and_turn(tmp_path, monkeypatch):
+def test_submit_roadmap_iiif_accepts_freeform_edition(tmp_path, monkeypatch):
     writes = []
+
     def post(endpoint, path, token, payload):
         if path.endswith("/preview"):
             return 200, {"title": "字書", "duplicate": None}
@@ -8846,95 +8859,10 @@ def test_edition_needs_evidence_for_this_source_and_turn(tmp_path, monkeypatch):
                              roadmap_endpoint="https://example.org", roadmap_token="fake")
     lookup.allow_roadmap_submit = True
     source = "https://example.org/book"
-    args = {"url": source, "edition": "明成化間刻本"}
-    assert "error" in lookup.run("submit_roadmap_iiif", args)
-    assert not writes
-    lookup.gemini.fetch = lambda url: {"title": "字書", "content": "明成化間刻本"}
-    lookup.run("read_page", {"url": source + "2"})
-    assert "error" in lookup.run("submit_roadmap_iiif", args)
-    lookup.run("read_page", {"url": source})
+    args = {"url": source, "edition": "写本（20巻4冊）"}
     assert lookup.run("submit_roadmap_iiif", args)["ok"]
-    lookup.begin_roadmap_turn("自序署天順四年")
-    assert "error" in lookup.run("submit_roadmap_iiif", args)
-    assert "error" in lookup.run("submit_roadmap_iiif", {**args, "edition": "天順四年刻本"})
-    assert "error" in lookup.run("submit_roadmap_iiif", {**args, "edition": "天順四年"})
-    lookup.begin_roadmap_turn(f"明成化間刻本\n{source}2\n{source}")
-    assert "error" in lookup.run("submit_roadmap_iiif", args)
-    assert len(writes) == 1
-    lookup.begin_roadmap_turn(f"明成化間刻本 {source} {source}2")
-    assert lookup.run("submit_roadmap_iiif", {**args, "extra_urls": [source + "2"]})["ok"]
-    lookup.begin_roadmap_turn("請加這個", f"明成化間刻本 {source}")
-    assert lookup.run("submit_roadmap_iiif", args)["ok"]
-
-
-@pytest.mark.parametrize(("pid", "edition"), [
-    ("2538644", "元和3年刊"),
-    ("2532290", "室町末期写本, 龜田文庫"),
-    ("2533068", "榊原家藏写本"),
-    ("2533037", "春林本"),
-    ("13706497", "天文10年写本影写"),
-])
-def test_edition_accepts_ndl_catalog_evidence_for_manifest(tmp_path, monkeypatch, pid, edition):
-    writes = []
-
-    def post(endpoint, path, token, payload):
-        if path.endswith("/preview"):
-            return 200, {"title": "下學集", "duplicate": None}
-        writes.append(payload)
-        return 201, {"item": payload}
-
-    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
-    # Synthetic catalog text exercises source association, not historical attribution.
-    web = FakeWeb()
-    web.fetch = lambda url: {"title": "下學集", "content": edition, "rendered": True}
-    lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "test.db"), owner="example",
-                             roadmap_endpoint="https://example.org", roadmap_token="fake")
-    lookup.allow_roadmap_submit = True
-    catalog = f"https://dl.ndl.go.jp/pid/{pid}/1?viewMode=1#details"
-    manifest = f"https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json"
-    args = {"url": manifest, "edition": edition}
-
-    for unrelated in [
-        f"https://dl.ndl.go.jp/pid/{pid}0",
-        f"https://dl.ndl.go.jp.example.org/pid/{pid}",
-        f"https://example.org/pid/{pid}",
-        f"https://dl.ndl.go.jp/pid/{pid}/unrelated",
-        f"https://dl.ndl.go.jp:8443/pid/{pid}",
-        f"https://user@dl.ndl.go.jp/pid/{pid}",
-    ]:
-        lookup.run("read_page", {"url": unrelated})
-    rejected = lookup.run("submit_roadmap_iiif", args)
-    assert "error" in rejected
-    assert not writes
-
-    lookup.run("read_page", {"url": catalog})
-    assert lookup.run("submit_roadmap_iiif", args)["ok"]
-    assert writes[-1]["edition"] == edition
-    assert writes[-1]["url"] == manifest
-
-    lookup.begin_roadmap_turn("Please add this book")
-    rejected = lookup.run("submit_roadmap_iiif", args)
-    assert "edition" in rejected["error"]
-    assert edition in rejected["error"]
-    assert manifest in rejected["error"]
-    assert "read_page" in rejected["error"]
-    assert len(writes) == 1
-
-    lookup.begin_roadmap_turn(f"{edition} {catalog}")
-    assert lookup.run("submit_roadmap_iiif", args)["ok"]
-    lookup.begin_roadmap_turn("Please add this book", f"{edition} {catalog}")
-    assert lookup.run("submit_roadmap_iiif", args)["ok"]
-
-    lookup.begin_roadmap_turn("Please add this book")
-    lookup.run("read_page", {"url": manifest})
-    assert lookup.run("submit_roadmap_iiif", {**args, "url": catalog})["ok"]
-
-    for text in (f"序署{edition}", f"不是{edition}"):
-        lookup.begin_roadmap_turn("Please add this book")
-        web.fetch = lambda url, text=text: {"title": "下學集", "content": text, "rendered": True}
-        lookup.run("read_page", {"url": catalog})
-        assert "error" in lookup.run("submit_roadmap_iiif", args)
-    assert len(writes) == 4
+    assert writes[-1]["edition"] == "写本（20巻4冊）"
+    assert "error" in lookup.run("submit_roadmap_iiif", {**args, "edition": "写本 #2187"})
 
 
 def test_submit_roadmap_iiif_forwards_title_and_edition_for_existing_work(tmp_path, monkeypatch):
@@ -8984,6 +8912,8 @@ def test_sister_emoji_strict_roadmap_discipline_and_localized_low_confidence(tmp
     assert "Strict Roadmap & issue discipline" in fish_bot.PERSONA_CORE
     assert "search several library holdings" in fish_bot.PERSONA_CORE
     assert "PDF掃描已上傳，待入庫" in fish_bot.PERSONA_CORE
+    assert "both community submission `edition` and `note` are shown" in fish_bot.PERSONA_PROMPT
+    assert "a work's `desc` introduces the work itself" in fish_bot.PERSONA_PROMPT
     assert "## Work & Edition" in fish_bot.SYSTEM_PROMPT and "## Symptom" in fish_bot.SYSTEM_PROMPT
     assert "NO copyright or license gate" in fish_bot.PERSONA_CORE
 
@@ -9970,15 +9900,6 @@ def test_nlc_read_page_auto_falls_back_to_commons_and_edition_matches_same_nlc_i
     assert res["commons_mirrors"][0]["url"] == commons_url
     assert seen_q == ["site:commons.wikimedia.org 411999010864"]
 
-    lookup.begin_roadmap_turn(
-        f"鱼，roadmap上的《释名》\n明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）\n链接是这个\n{nlc_url}"
-    )
-    assert lookup._edition_supported(
-        commons_url, [], "明嘉靖間翻宋臨安府陳道人書籍鋪刻本（善04994）",
-        {"title": "釋名", "edition": "刻本 明嘉靖[1522-1566]"},
-    ) is True
-
-
 def test_deepseek_search_fallback_and_no_false_positive_hang_fallback(tmp_path, monkeypatch):
     # 1. DeepSeek.search parses POST /v1/tools/search and Lookup uses it when Gemini breaker is open.
     seen_req = []
@@ -10073,20 +9994,6 @@ def test_roadmap_source_url_normalizes_idp_kokusho_tsukuba_and_multi_message_edi
         fish_bot.Lookup._roadmap_source_url("https://dc.tulips.tsukuba.ac.jp/s/pub_ja/document/rb_10076700088")
         == fish_bot.Lookup._roadmap_source_url("https://dc.tulips.tsukuba.ac.jp/iiif/3/rb_10076700088/manifest")
     )
-
-    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "idp.sqlite3"), owner="mkpoli")
-    # Multi-message caller_text combining message 1 (edition + landing page) and message 2 (IIIF manifest)
-    caller_text = (
-        f"鱼，roadmap里的「切韵」，里头的S.2071（切三），给你补上链接\n{idp_page}\n有iiif\n"
-        f"{idp_manifest}\n"
-        "鱼，这个是manifest"
-    )
-    lookup.begin_roadmap_turn(caller_text)
-    assert lookup._edition_supported(
-        idp_manifest, [], "S.2071（切三）",
-        {"title": "Stein Dunhuang manuscript", "edition": "Or.8210/S.2071"},
-    ) is True
-
 
 def test_idp_landing_403_falls_back_to_iiif_manifest_and_follow_keeps_recent_image(tmp_path, monkeypatch):
     idp_page = "https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/"
@@ -10188,73 +10095,41 @@ def test_post_populates_matrix_mentions_for_canonical_aliases_display_names_and_
     assert "m.mentions" not in matrix.sent[-1][1]
 
 
-def test_edition_verify_reordered_clauses_url_normalization_and_unverified_feedback(tmp_path, monkeypatch):
+def test_submit_roadmap_iiif_forwards_freeform_edition_and_note(tmp_path, monkeypatch):
     writes = []
 
     def post(endpoint, path, token, payload):
         if path.endswith("/preview"):
-            return 200, {"title": "奇字韻", "duplicate": None}
+            return 200, {"title": "字鏡集", "duplicate": None}
         writes.append(payload)
         return 201, {"item": payload}
 
     monkeypatch.setattr(fish_bot, "_roadmap_post", post)
-    web = FakeWeb()
-    lookup = fish_bot.Lookup(web, None, fish_bot.Store(tmp_path / "ed.db"), owner="example",
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "ed.db"), owner="example",
                              roadmap_endpoint="https://example.org", roadmap_token="fake")
     lookup.allow_roadmap_submit = True
-
-    # 1. Reordered Commons catalog fields & bracket/dash variants
-    commons_nlc = "https://commons.wikimedia.org/wiki/File:NLC892-0122-205476_%E5%A5%87%E5%AD%97%E9%9F%BB.pdf"
-    web.fetch = lambda u: {"title": "File:NLC892-0122-205476 奇字韻.pdf", "content": "刻本 明嘉靖[1522-1566] 五卷", "rendered": True}
-    lookup.begin_roadmap_turn("加一下奇字韻")
-    lookup.run("read_page", {"url": "https://commons.wikimedia.org/wiki/File:NLC892-0122-205476_奇字韻.pdf"})
-    assert lookup.run("submit_roadmap_iiif", {"url": commons_nlc, "edition": "明嘉靖[1522-1566]刻本"})["ok"]
-    assert lookup.run("submit_roadmap_iiif", {"url": commons_nlc, "edition": "明嘉靖（1522–1566）刻本（五卷）"})["ok"]
-
-    # 2. Multi-clause attested Wikimedia Commons metadata + decoded filename matching
-    commons_npm_decoded = "https://commons.wikimedia.org/wiki/File:NPM-購帖000009_明停雲館法帖_第三冊_冊.pdf"
-    commons_npm_encoded = "https://commons.wikimedia.org/wiki/File:NPM-%E8%B3%BC%E5%B8%96000009_%E6%98%8E%E5%81%9C%E9%9B%B2%E9%A4%A8%E6%B3%95%E5%B8%96_%E7%AC%AC%E4%B8%89%E5%86%8A_%E5%86%8A.pdf"
-    web.fetch = lambda u: {"title": "NPM-購帖000009", "content": "拓本 唐孫過庭書譜 一冊三十一開", "rendered": True}
-    lookup.begin_roadmap_turn("加停雲館法帖")
-    lookup.run("read_page", {"url": commons_npm_decoded})
-    assert lookup.run("submit_roadmap_iiif", {
-        "url": commons_npm_encoded,
-        "edition": "明停雲館法帖（第三冊）拓本 唐孫過庭書譜（一冊三十一開，購帖000009）",
-    })["ok"]
-
-    # 3. UTokyo & Kyoto RMDA portal <-> IIIF manifest URL association
-    utokyo_portal = "https://da.dl.itc.u-tokyo.ac.jp/portal/item/0a6affac-a19f-40ed-b0c8-9aa4fb18a800"
-    utokyo_manifest = "https://da.dl.itc.u-tokyo.ac.jp/portal/repo/iiif/0a6affac-a19f-40ed-b0c8-9aa4fb18a800/manifest"
-    web.fetch = lambda u: {"title": "停雲館帖 卷三", "content": "東京大学附属図書館 停雲館帖十二巻 卷三 A006100-03", "rendered": True}
-    lookup.begin_roadmap_turn("加東大停雲館帖")
-    lookup.run("read_page", {"url": utokyo_portal})
-    assert lookup.run("submit_roadmap_iiif", {
-        "url": utokyo_manifest,
-        "edition": "停雲館帖十二巻（卷三 A006100-03）",
-    })["ok"]
-
-    # Unattested qualifier is still rejected AND named in error message
-    bad = lookup.run("submit_roadmap_iiif", {
-        "url": utokyo_manifest,
-        "edition": "停雲館帖十二巻（卷三 A006100-03，明代章文翻刻拓本）",
+    res = lookup.run("submit_roadmap_iiif", {
+        "url": "https://dl.ndl.go.jp/api/iiif/2574204/manifest.json",
+        "edition": "写本（20巻4冊）",
+        "note": "菅原為長；請求記号 せ-29；和装，印記「和学講談所」「温故堂文庫」",
     })
-    assert "error" in bad and "明代章文翻刻" in bad["error"]
-
-    kyoto_portal = "https://rmda.kulib.kyoto-u.ac.jp/item/rb00000123"
-    kyoto_manifest = "https://rmda.kulib.kyoto-u.ac.jp/iiif/metadata_manifest/rb00000123/manifest.json"
-    web.fetch = lambda u: {"title": "玉篇", "content": "慶長刊本", "rendered": True}
-    lookup.begin_roadmap_turn("加京大本")
-    lookup.run("read_page", {"url": kyoto_portal})
-    assert lookup.run("submit_roadmap_iiif", {"url": kyoto_manifest, "edition": "慶長刊本"})["ok"]
-
-    # 4. Preface dates and negated editions remain strictly rejected even when split
-    src = "https://example.org/preface-test"
-    web.fetch = lambda u: {"title": "字書", "content": "明嘉靖三年序，清乾隆刻本；不是明成化刻本", "rendered": True}
-    lookup.begin_roadmap_turn("加書")
-    lookup.run("read_page", {"url": src})
-    assert "error" in lookup.run("submit_roadmap_iiif", {"url": src, "edition": "明嘉靖刻本"})
-    assert "error" in lookup.run("submit_roadmap_iiif", {"url": src, "edition": "明成化刻本"})
-    assert lookup.run("submit_roadmap_iiif", {"url": src, "edition": "清乾隆刻本"})["ok"]
+    assert res["ok"] is True
+    assert writes[-1]["edition"] == "写本（20巻4冊）"
+    assert writes[-1]["note"] == "菅原為長；請求記号 せ-29；和装，印記「和学講談所」「温故堂文庫」"
+    assert "error" in lookup.run("submit_roadmap_iiif", {
+        "url": "https://dl.ndl.go.jp/api/iiif/2574204/manifest.json",
+        "edition": "写本 #2915",
+    })
+    lookup.run("submit_roadmap_iiif", {
+        "url": "https://dl.ndl.go.jp/api/iiif/2574205/manifest.json",
+        "edition": "写本（7冊）",
+        "note": "注" * 1000,
+        "extra_urls": ["https://dl.ndl.go.jp/api/iiif/2574206/manifest.json"],
+    })
+    assert len(writes[-1]["note"]) <= 1000
+    assert writes[-1]["note"].endswith(
+        "Additional volumes (2 total): https://dl.ndl.go.jp/api/iiif/2574206/manifest.json"
+    )
 
 
 def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, monkeypatch):
@@ -10304,10 +10179,12 @@ def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, 
         },
     )
 
-    # Rejects URL holder, issue number in edition, and unattested edition
+    # Rejects a URL holder and issue numbers in edition; accepts free-form edition text.
     assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "holder": "https://example.org"})
     assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "明刊本 #2187"})
-    assert "error" in lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "宋淳熙刻本"})
+    freeform = lookup.run("update_roadmap_submission", {"id": "sub-1071465", "edition": "写本（20巻4冊）"})
+    assert freeform["ok"] is True
+    assert patches[-1][1] == {"edition": "写本（20巻4冊）"}
 
 
 def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
@@ -10935,18 +10812,19 @@ def test_user_identity_set_auto_binds_caller_display_name_as_alias(tmp_path):
     assert store.canonical_name("𬭊𬭳𬭛𬭶", caller_mxid) == "小了喵了咪"
 
 
-def test_edition_verification_matches_simplified_and_cjk_era_years_from_kokusho(tmp_path):
-    store = fish_bot.Store(tmp_path / "kokusho.db")
-    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
-    url = "https://kokusho.nijl.ac.jp/biblio/100302154"
-    lookup.begin_roadmap_turn(url)
-    lookup._roadmap_pages[url] = ["Label: 倭名類聚抄\nDate: 村上 勘兵衛 寛文7\nAttribution: 広島大学図書館 国文学研究資料館"]
-    assert lookup._edition_unverified_parts(url, [], "宽文七年", {"title": "倭名類聚抄"}) == []
-    assert lookup._edition_unverified_parts(url, [], "寛文七年", {"title": "倭名類聚抄"}) == []
-    url2 = "https://kokusho.nijl.ac.jp/biblio/100390164"
-    lookup.begin_roadmap_turn(url2)
-    lookup._roadmap_pages[url2] = ["Label: 倭名類聚抄\nDate: 慶安1"]
-    assert lookup._edition_unverified_parts(url2, [], "庆安元年", {"title": "倭名類聚抄"}) == []
+def test_fold_cjk_matches_simplified_traditional_and_japanese_forms():
+    pairs = (
+        ("清光緒二十九年五洲同文書局石印本（《二十四史》本）",
+         "清光绪二十九年五洲同文书局石印本（《二十四史》本）"),
+        ("清鈔本", "清抄本"),
+        ("承應二年刊本", "承応二年刊本"),
+        ("経済雑誌社刊本", "經濟雜誌社刊本"),
+        ("民國國學圖書館傳抄本", "民国国学图书馆传抄本"),
+        ("峯", "峰"),
+    )
+    for left, right in pairs:
+        assert fish_bot._fold_cjk(left) == fish_bot._fold_cjk(right)
+
 
 def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatch):
     bot, _, store = make_bot(tmp_path)
@@ -10964,6 +10842,26 @@ def test_library_write_suppresses_extra_ref_id_issue_filing(tmp_path, monkeypatc
     ref_prompt = "傳了一篇論文 Reference ID: c02a9d0d-cd63-4969-b843-2c0b59c2f7b0-paper.pdf"
     store.add_event("$ev1", ROOM, "@asker:example", fish_bot.now_ms(), ref_prompt, "m.text", backfilled=False)
     bot.chat(ROOM, "$ev1", fish_bot.Call("called", ref_prompt), sender="@asker:example")
+    assert noticed == []
+    assert desk == []
+
+
+def test_roadmap_write_suppresses_extra_feedback_issue_filing(tmp_path, monkeypatch):
+    bot, _, store = make_bot(tmp_path)
+    bot.lookup = fish_bot.Lookup(None, None, store, owner="mkpoli", memory=False)
+    noticed = []
+    desk = []
+    monkeypatch.setattr(bot, "_notice", lambda *a, **kw: noticed.append((a, kw)))
+    monkeypatch.setattr(bot, "_to_desk", lambda *a, **kw: desk.append((a, kw)))
+
+    def fake_turn(*a, **kw):
+        bot.lookup.roadmap_writes_succeeded.add("submit_roadmap_iiif")
+        return fish_bot.Act(say=("已经加进路线图啦",), react_to=None, react="", feedback=True, issue=True)
+
+    monkeypatch.setattr(bot, "turn", fake_turn)
+    prompt = "鱼，把这几本加进 Roadmap"
+    store.add_event("$rm1", ROOM, "@asker:example", fish_bot.now_ms(), prompt, "m.text", backfilled=False)
+    bot.chat(ROOM, "$rm1", fish_bot.Call("called", prompt), sender="@asker:example")
     assert noticed == []
     assert desk == []
 
@@ -11761,3 +11659,78 @@ def test_each_model_names_itself_on_the_lookup_for_its_turn(tmp_path):
     lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "label.sqlite3"), owner="mkpoli")
     Says("key").act("中文", "", [message_row("魚")], {}, task="called", trigger=0, bot_user_id=USER, lookup=lookup)
     assert lookup.model_label == "DeepSeek Flash"
+
+
+def test_parse_tool_arguments_tolerates_raw_newlines_and_trailing_json(tmp_path):
+    # Raw newline inside string value (DeepSeek occasionally emits these in tool args).
+    parsed = fish_bot._parse_tool_arguments('{"note": "line1\nline2", "count": 2}')
+    assert parsed == {"note": "line1\nline2", "count": 2}
+    # Trailing extra object or junk after a valid object.
+    parsed2 = fish_bot._parse_tool_arguments('{"text": "魚"}\n{"text": "餘"}')
+    assert parsed2 == {"text": "魚"}
+    # Truncated outer JSON containing a complete nested object must NOT execute the nested object.
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "args.sqlite3"), owner="mkpoli")
+    res_nested = lookup.run("characters", '{"meta": {"text": "nested"}, "text": "unterminated')
+    assert "error" in res_nested and "invalid tool arguments JSON" in res_nested["error"]
+    # Truly truncated JSON returns an actionable error through Lookup.run.
+    res = lookup.run("characters", '{"text": "unterminated')
+    assert "error" in res and "invalid tool arguments JSON" in res["error"]
+
+
+def test_normalize_roadmap_stage_accepts_aliases_and_cjk_labels():
+    assert fish_bot._normalize_roadmap_stage("mathematics") == "mathematics"
+    assert fish_bot._normalize_roadmap_stage("otherhistories") == "otherHistories"
+    assert fish_bot._normalize_roadmap_stage("other_histories") == "otherHistories"
+    assert fish_bot._normalize_roadmap_stage("數學") == "mathematics"
+    assert fish_bot._normalize_roadmap_stage("数学") == "mathematics"
+    assert fish_bot._normalize_roadmap_stage("小學") == "dictionaries"
+    assert fish_bot._normalize_roadmap_stage("小学类") == "dictionaries"
+    assert fish_bot._normalize_roadmap_stage("經書（十三經等）") == "classics"
+    assert fish_bot._normalize_roadmap_stage("方志") == "gazetteers"
+    assert fish_bot._normalize_roadmap_stage("政书") == "institutions"
+    with pytest.raises(ValueError, match="stage must be one of"):
+        fish_bot._normalize_roadmap_stage("nonexistent-stage")
+
+
+def test_read_page_host_timeout_breaker_fails_fast_and_resets_per_turn(tmp_path, monkeypatch):
+    calls: list[str] = []
+
+    def fake_fetch(url, **_kwargs):
+        calls.append(url)
+        if "slow.example" in url:
+            raise fish_bot.ModelError(f"could not reach {url}: <urlopen error timed out>")
+        return {"title": "OK", "content": "reachable page"}
+
+    monkeypatch.setattr(fish_bot, "_fetch_page_text", fake_fetch)
+    monkeypatch.setattr(fish_bot, "_fetch_rendered_page", lambda url: (_ for _ in ()).throw(fish_bot.ModelError("no render")))
+    monkeypatch.setattr(fish_bot, "_fetch_ndl_item_detail", lambda url: None)
+    monkeypatch.setattr(fish_bot, "_fetch_kokusho_manifest_detail", lambda url: None)
+    monkeypatch.setattr(fish_bot, "_fetch_guji_nlc_detail", lambda url: None)
+
+    class BreakerWeb(FakeWeb):
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(BreakerWeb(), None, fish_bot.Store(tmp_path / "timeout.sqlite3"), owner="mkpoli")
+    r1 = lookup.run("read_page", {"url": "https://slow.example/a"})
+    r2 = lookup.run("read_page", {"url": "https://slow.example/b"})
+    r3 = lookup.run("read_page", {"url": "https://slow.example/c"})
+    assert "timed out" in r1["error"]
+    assert "timed out" in r2["error"]
+    assert "unreachable right now" in r3["error"]
+    assert len(calls) == 2
+
+    # Another host is unaffected.
+    r_ok = lookup.run("read_page", {"url": "https://fast.example/ok"})
+    assert r_ok["title"] == "OK"
+    assert len(calls) == 3
+
+    # A 404 whose URL path contains "timeout" must NOT trip the host timeout breaker.
+    assert not fish_bot._is_timeout_error(fish_bot.ModelError("https://example.org/timeout-a answered 404"))
+    assert fish_bot._is_timeout_error(fish_bot.ModelError("could not reach https://example.org/: <urlopen error timed out>"))
+
+    # A new turn resets the per-host timeout counter.
+    lookup.begin_roadmap_turn("new turn")
+    r4 = lookup.run("read_page", {"url": "https://slow.example/d"})
+    assert "timed out" in r4["error"]
+    assert len(calls) == 4

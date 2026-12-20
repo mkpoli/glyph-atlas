@@ -260,7 +260,7 @@ def test_a_crop_and_a_corpus_glyph_move_between_marks_of_one_script(marks, monke
                                                {"id": "hl:g1", "label": "〵", "other": "〱"}])
     db = sqlite3.connect(catalogue)
     assert db.execute("SELECT id, origin, character, category FROM units WHERE id IN ('ex:a1', 'hl:g1')").fetchall() == [
-        ("ex:a1", "local", "〱", "odoriji")]
+        ("ex:a1", "local", "〱", "kana")]
     assert db.execute("SELECT id, character, object FROM corpus_units").fetchall() == [("hl:g1", "〱", PACK[1])]
     assert db.execute("SELECT graphemes FROM unit_ngrams").fetchall() == [("あ〱",)]
     run(publish, monkeypatch, catalogue)
@@ -308,33 +308,34 @@ def test_an_upper_half_that_ends_its_line_starts_no_run(marks, monkeypatch):
     assert left == [{"n": 0}]
 
 
-def test_a_crop_moved_to_an_iteration_mark_is_filed_as_one(layout, relabel):  # noqa: F811
+def test_a_crop_moved_to_an_iteration_mark_takes_the_category_of_its_script(layout, relabel):  # noqa: F811
     atlas = sqlite3.connect(f"file:{layout[0] / 'out' / 'atlas.sqlite'}?mode=ro", uri=True)
     atlas.row_factory = sqlite3.Row
     crop = relabel.crop_of(atlas, ids(layout[0])["ex:a1"])
-    assert relabel.unit(atlas, "ex:a1", crop, ("ゝ", "ゝ"))[relabel.COLUMNS.index("category")] == "odoriji"
+    assert relabel.unit(atlas, "ex:a1", crop, ("ゝ", "ゝ"))[relabel.COLUMNS.index("category")] == "kana"
+    assert relabel.unit(atlas, "ex:a1", crop, ("々", "々"))[relabel.COLUMNS.index("category")] == "kanji"
     assert relabel.unit(atlas, "ex:a1", crop, ("う", "う"))[relabel.COLUMNS.index("category")] == "kana"
 
 
-def test_the_marks_published_under_another_category_are_filed_as_iteration_marks(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+def test_the_marks_published_under_another_category_are_filed_by_their_script(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root = layout[0]
     db = sqlite3.connect(root / "out" / "atlas.sqlite")
-    db.execute("INSERT INTO graphemes(id, text) VALUES((SELECT max(id)+1 FROM graphemes), 'ゝ')")
-    db.execute("UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='ゝ') WHERE id=?", (ids(root)["ex:a1"],))
+    db.execute("INSERT INTO graphemes(id, text) VALUES((SELECT max(id)+1 FROM graphemes), '々')")
+    db.execute("UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='々') WHERE id=?", (ids(root)["ex:a1"],))
     db.commit()
     sys.modules.pop("recategorise", None)
     recategorise = importlib.import_module("recategorise")
 
     def listed(name):
-        monkeypatch.setattr(sys, "argv", ["recategorise.py", "odoriji", str(tmp_path / name)])
+        monkeypatch.setattr(sys, "argv", ["recategorise.py", "kanji", str(tmp_path / name)])
         recategorise.main()
         return sqlite3.connect(tmp_path / name)
 
-    catalogue = listed("odoriji.sqlite")
-    assert catalogue.execute("SELECT id, character, category FROM units").fetchall() == [("ex:a1", "ゝ", "odoriji")]
+    catalogue = listed("kanji.sqlite")
+    assert catalogue.execute("SELECT id, character, category FROM units").fetchall() == [("ex:a1", "々", "kanji")]
     assert catalogue.execute("SELECT count(*) FROM unit_ngrams").fetchone() == (0,)
     # Filed once, the crop is not listed again.
-    db.execute("INSERT OR IGNORE INTO codes(field, code, key) VALUES('category', (SELECT max(code)+1 FROM codes WHERE field='category'), 'odoriji')")
-    db.execute("UPDATE crops SET category=(SELECT code FROM codes WHERE field='category' AND key='odoriji') WHERE id=?", (ids(root)["ex:a1"],))
+    db.execute("INSERT OR IGNORE INTO codes(field, code, key) VALUES('category', (SELECT max(code)+1 FROM codes WHERE field='category'), 'kanji')")
+    db.execute("UPDATE crops SET category=(SELECT code FROM codes WHERE field='category' AND key='kanji') WHERE id=?", (ids(root)["ex:a1"],))
     db.commit()
     assert listed("again.sqlite").execute("SELECT count(*) FROM units").fetchone() == (0,)

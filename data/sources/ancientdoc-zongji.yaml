@@ -1,0 +1,64 @@
+id: ancientdoc-zongji
+corpus: ancientdoc-zongji
+prefix: ad-zj
+name: AncientDoc古籍語料・總集類（ByteDance/AncientDoc，哈佛燕京圖書館藏善本）
+publisher: ByteDance / AncientDoc (Hugging Face Datasets)
+holder: Harvard-Yenching Library / ByteDance AncientDoc
+kind: transcription-corpus
+url: https://huggingface.co/datasets/ByteDance/AncientDoc
+revision: huggingface-2026-12
+licence: CC0-1.0
+licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+origin: china
+production: printed/woodblock
+register: kanbun
+category: 总集类
+genre:
+  - literature
+  - anthology
+works:
+  批點明詩七言律:
+    short_id: pidianmingshiqiyanlv
+    title: 批點明詩七言律（AncientDoc 哈佛藏刻本）
+    work: 批點明詩七言律
+  唐詩紀事:
+    short_id: tangshijishi
+    title: 唐詩紀事（AncientDoc 哈佛藏刻本）
+    work: 唐詩紀事
+  瀋國勉學書院集:
+    short_id: shenguomianxueshuyuanji
+    title: 瀋國勉學書院集（AncientDoc 哈佛藏刻本）
+    work: 瀋國勉學書院集
+  河嶽英靈集:
+    short_id: heyueyinglingji
+    title: 河嶽英靈集（AncientDoc 哈佛藏刻本）
+    work: 河嶽英靈集
+  警心錄:
+    short_id: jingxinlu
+    title: 警心錄（AncientDoc 哈佛藏刻本）
+    work: 警心錄
+  古樂府:
+    short_id: gulefu
+    title: 古樂府（AncientDoc 哈佛藏刻本）
+    work: 古樂府
+  盛明十二家詩選:
+    short_id: shengmingshierjiashixuan
+    title: 盛明十二家詩選（AncientDoc 哈佛藏刻本）
+    work: 盛明十二家詩選
+  真文忠公續文章正宗:
+    short_id: zhenwenzhonggongxuwenzhangzhengzong
+    title: 真文忠公續文章正宗（AncientDoc 哈佛藏刻本）
+    work: 真文忠公續文章正宗
+  箋註唐賢絶句三體詩法:
+    short_id: jianzhutangxianjuejusantishifa
+    title: 箋註唐賢絕句三體詩法（AncientDoc 哈佛藏刻本）
+    work: 箋註唐賢絕句三體詩法
+  擬古樂府:
+    short_id: nigulefu
+    title: 擬古樂府（AncientDoc 哈佛藏刻本）
+    work: 擬古樂府
+notes:
+  - "Category 总集类 (206 pages across 10 books) from ByteDance/AncientDoc (CC0-1.0)."
+  - "Character boxes detected on GPU (models/detector/artifacts/detector.onnx @ 1.5x) and aligned to label.csv OCR text using models/classifier/artifacts/classifier.onnx with align-v1 equivalence."
+  - "All detected boxes are kept under the keep-all-cuts policy; unmatched or low-confidence boxes remain unlabelled."

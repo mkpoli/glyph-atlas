@@ -11,6 +11,8 @@ export const LABELS = ['err', 'wrongchar', 'repl', 'diff', 'ucv', 'stroke', 'car
 export const MAX_ANSWERS = 50;
 /** Answers `mineAnswers` reads; above the number of pairs, so a user's own are always all read. */
 export const MAX_MINE = 12000;
+/** Distinct pairs `addedPairs` reads; above the number of pairs, so every marked addition is included. */
+export const MAX_ADDED = 12000;
 
 const PAIR_SET = new Set<string>(PAIRS as string[]);
 const LABEL_SET = new Set<string>(LABELS);
@@ -33,6 +35,8 @@ export const MINE_PAIR_SQL = 'SELECT label, style, wrong, updated_at FROM collat
 // A user's answers, by `idx_collation_answers_user`. The `+` keeps the planner off the primary key's
 // `work` prefix, which would read every answer to the work.
 export const MINE_SQL = 'SELECT pair, label, style, wrong, updated_at FROM collation_answers WHERE user_id = ?1 AND +work = ?2 LIMIT ?3';
+// Distinct pairs given a label (e.g. `added`), read by covering index `idx_collation_answers_work_label`.
+export const ADDED_SQL = 'SELECT DISTINCT pair FROM collation_answers WHERE work = ?1 AND label = ?2 AND label IS NOT NULL LIMIT ?3';
 // An answer replaces only an older one, so a save that arrives late never undoes a newer answer, and
 // one sent again writes nothing. A cleared answer stays as a row with no label for the same reason.
 export const UPSERT_SQL = `INSERT INTO collation_answers (work, pair, user_id, label, style, wrong, created_at, updated_at)
@@ -85,6 +89,12 @@ export async function pairAnswers(env: Env, pair: unknown, userId: string | null
 export async function mineAnswers(env: Env, userId: string): Promise<{ answers: Answer[] }> {
   const rows = (await env.ATLAS.prepare(MINE_SQL).bind(userId, WORK, MAX_MINE).all<Row & { pair: string; updated_at: number }>()).results ?? [];
   return { answers: rows.map(row => answerOf(row.pair, row)) };
+}
+
+/** Distinct pairs reviewers have marked as `added`, extending the initial concordance list dynamically. */
+export async function addedPairs(env: Env): Promise<{ pairs: string[] }> {
+  const rows = (await env.ATLAS.prepare(ADDED_SQL).bind(WORK, 'added', MAX_ADDED).all<{ pair: string }>()).results ?? [];
+  return { pairs: rows.map(row => row.pair) };
 }
 
 /** Record a user's answers, `{ answers: [...] }`; a request with one answer hears how its pair stands now. */
