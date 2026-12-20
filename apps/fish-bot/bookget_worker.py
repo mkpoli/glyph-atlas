@@ -376,7 +376,7 @@ class BookgetWorker:
         except (TypeError, ValueError):
             return 0
 
-    def _record_stall(self, number: int, *, now: float | None = None) -> tuple[int, int]:
+    def _record_stall(self, number: int, *, now: float | None = None) -> tuple[int, int] | None:
         data = self._load_retries()
         entry = data.get(str(number))
         prev = 0
@@ -387,8 +387,11 @@ class BookgetWorker:
         wait_min = self.config.stall_cooldown_minutes * stalls
         retry_after = (time.time() if now is None else now) + wait_min * 60
         data[str(number)] = {"stalls": stalls, "retry_after": retry_after}
-        with contextlib.suppress(OSError):
+        try:
             self._save_retries(data)
+        except OSError:
+            log.warning("could not persist stall retry state for #%s; failing instead of looping", number)
+            return None
         return stalls, wait_min
 
     def _is_cooling_down(self, number: int, *, now: float | None = None) -> bool:
@@ -496,15 +499,17 @@ class BookgetWorker:
                 )
                 return "continuing"
             if unfinished_existing_files and self._stall_count(number) < self.config.max_stall_retries:
-                stalls, wait_min = self._record_stall(number)
-                self._transition(number, label, known)
-                self.hub.comment(
-                    self.config.repo,
-                    number,
-                    f"bookget worker: temporary stall ({succeeded}/{len(urls)} URL(s) complete, 0 new file(s) in {elapsed}s); "
-                    f"will retry ({stalls}/{self.config.max_stall_retries}) after {wait_min}m cooldown. So far: {summary}.",
-                )
-                return "continuing"
+                recorded = self._record_stall(number)
+                if recorded is not None:
+                    stalls, wait_min = recorded
+                    self._transition(number, label, known)
+                    self.hub.comment(
+                        self.config.repo,
+                        number,
+                        f"bookget worker: temporary stall ({succeeded}/{len(urls)} URL(s) complete, 0 new file(s) in {elapsed}s); "
+                        f"will retry ({stalls}/{self.config.max_stall_retries}) after {wait_min}m cooldown. So far: {summary}.",
+                    )
+                    return "continuing"
             return self._fail(
                 number,
                 f"download incomplete ({succeeded}/{len(urls)} URL(s) succeeded, {total_new_files} new file(s), {size_mb:.1f} MB in {elapsed}s). "

@@ -305,7 +305,10 @@ def test_extract_urls_ignores_wikimedia_comments():
     assert urls == ["https://guji.nlc.cn/resource/resourceDetail?id=1402677&type=ziyuan"]
 
 
-def test_worker_retries_partial_stall_with_cooldown_and_yields_queue(tmp_path: Path):
+def test_worker_retries_partial_stall_with_cooldown_and_yields_queue(tmp_path: Path, monkeypatch):
+    clock = {"t": 1_000_000.0}
+    monkeypatch.setattr(bw.time, "time", lambda: clock["t"])
+
     stalled = {
         "number": 2901,
         "title": "bookget: 鮑氏國策",
@@ -334,10 +337,18 @@ def test_worker_retries_partial_stall_with_cooldown_and_yields_queue(tmp_path: P
             if phase["2901"] == "partial":
                 for i in range(5):
                     (dest / f"{i:04d}.jpg").write_bytes(b"img")
-                log_path.write_text("2026/12/20 02:00:00  1/2 volume, 20 pages \n", encoding="utf-8")
+                with log_path.open("a", encoding="utf-8") as out:
+                    out.write("2026/12/20 02:00:00  1/2 volume, 20 pages \n")
+                return 0
+            if phase["2901"] == "more":
+                for i in range(5, 8):
+                    (dest / f"{i:04d}.jpg").write_bytes(b"img")
+                with log_path.open("a", encoding="utf-8") as out:
+                    out.write("2026/12/20 03:00:00  1/2 volume, 20 pages \n")
                 return 0
             # Simulated NLC 404 stall: 0 new files
-            log_path.write_text("获取目录结构失败: 服务器返回错误状态码: 404\n", encoding="utf-8")
+            with log_path.open("a", encoding="utf-8") as out:
+                out.write("获取目录结构失败: 服务器返回错误状态码: 404\n")
             return 0
         ran.append(3000)
         (dest / "0001.jpg").write_bytes(b"ok")
@@ -353,25 +364,50 @@ def test_worker_retries_partial_stall_with_cooldown_and_yields_queue(tmp_path: P
     worker = bw.BookgetWorker(cfg, hub=hub, runner=runner, resolver=fake_public_dns)
 
     # Run 1: partial download makes progress (5/20 pages) -> continuing, no cooldown
-    assert worker.process_issue(stalled) == "continuing"
+    assert worker.once() == 1
+    assert ran[-1] == 2901
     assert hub.labels_by_issue[2901] == {"bookget"}
 
     # Run 2: NLC 404 stall (0 new files, 5 existing) -> retry 1/2 with 30m cooldown
     phase["2901"] = "stall"
-    assert worker.process_issue(stalled) == "continuing"
+    assert worker.once() == 1
+    assert ran[-1] == 2901
     assert hub.labels_by_issue[2901] == {"bookget"}
     assert "retry (1/2) after 30m cooldown" in hub.comments[-1][1]
 
-    # While 2901 is cooling down, once() skips it and runs #3000 instead
-    assert worker.once() == 1
+    # While 2901 is cooling down, a fresh worker instance skips 2901 and runs #3000 instead
+    worker2 = bw.BookgetWorker(cfg, hub=hub, runner=runner, resolver=fake_public_dns)
+    assert worker2.once() == 1
     assert ran[-1] == 3000
     assert hub.labels_by_issue[3000] == {"bookget-done"}
+    hub.issues = [stalled]
 
-    # Run 3 (after cooldown): stall 2/2 with 60m cooldown
-    assert worker.process_issue(stalled) == "continuing"
+    # Still cooling down -> once() returns 0
+    assert worker2.once() == 0
+
+    # After 30m cooldown expires, renewed progress resets stall count to 0
+    clock["t"] += 30 * 60 + 1
+    phase["2901"] = "more"
+    assert worker2.once() == 1
+    assert ran[-1] == 2901
+    assert worker2._stall_count(2901) == 0
+
+    # Two consecutive stalls after cooldowns, then exhaustion -> bookget-failed
+    phase["2901"] = "stall"
+    assert worker2.once() == 1
+    assert "retry (1/2) after 30m cooldown" in hub.comments[-1][1]
+    clock["t"] += 30 * 60 + 1
+    assert worker2.once() == 1
     assert "retry (2/2) after 60m cooldown" in hub.comments[-1][1]
-
-    # Run 4: retries exhausted -> bookget-failed and retry state cleared
-    assert worker.process_issue(stalled) == "failed"
+    clock["t"] += 60 * 60 + 1
+    assert worker2.once() == 1
     assert hub.labels_by_issue[2901] == {"bookget-failed"}
-    assert worker._stall_count(2901) == 0
+    assert worker2._stall_count(2901) == 0
+
+    # If retries.json cannot be written, stall fails immediately instead of looping forever
+    def broken_save(_data):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(worker2, "_save_retries", broken_save)
+    assert worker2.process_issue(stalled) == "failed"
+    assert hub.labels_by_issue[2901] == {"bookget-failed"}
