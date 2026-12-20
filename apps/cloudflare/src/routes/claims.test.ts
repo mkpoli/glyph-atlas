@@ -9,7 +9,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { claimHistoryQuery, corpusRowQuery, currentClaimsQuery, currentCropClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery,
   resolveSlots, resolveWriteQuery } from '../ledger';
 import { bookDateClaimsQuery, bookDates, bookDatesQuery, bookKeyQuery, claimRead, claimWrite, type ClaimTools, cropNow, cropNowQuery, cropSlotsQuery, formNamesQuery,
-  boardFormsOf, CUSTOM_STRUCTURE, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, recordStructureHistory, restoreStructureHistory, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureHistoryOf, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
+  boardFormsOf, dissociatedFormsOf, existingFormsQuery, formLinksOf, formOfCrop, ownClaimQuery, ownStructuresBatchQuery, recordStructureHistory, restoreStructureHistory, setCropStructure, setForm, setFormLink, setForms, setGrapheme, ownStructuresQuery, setStructure, setStructureBoardForm, setStructuresBatch, setStructureOrder, setFold, foldsOf, foldsQuery, ownFoldQuery, ownReadingsQuery, savedRunsQuery, setReading, setWrittenFor, structureHistoryOf, structureId, structureLabelsQuery, structureOrderOf, structuresOf, structuresQuery, claimedStructures, claimedStructuresQuery, wordMethodsQuery, wordNamesQuery, wordOfCrop,
   writtenForOf, writtenForQuery } from './claims';
 import { cropStructures } from '../cropPanels';
 import { cropReadings } from '../cropReadings';
@@ -390,21 +390,31 @@ describe('the crop form picker', () => {
   it('names a typed value once, claims it on the crop and takes it back', async () => {
     const { db, env, tools, local, version } = setup();
     const pick = (form: string | null, actor = 'reader') => setForm(env, { id: crypto.randomUUID(), crop_version: version(local), form }, publicId(local), actor, tools);
-    const first = await pick('⿺辶𦊷');
+    const first = await pick('⿰木𡗗');
     expect(first).toMatchObject({ id: publicId(local), replaced: null,
-      form: { status: 'asserted', values: [{ form: 'fm:9c8fb02868fdcbc3357a0b63ab17f5f4', scheme: 'ids', text: '⿺辶𦊷', confidence: null }], by: ['reader'] } });
-    expect(db.query('SELECT id,scheme,value FROM representations').all()).toEqual([{ id: 'rp:4fd4eff3084f8bbbe5489e119eea2862', scheme: 'ids', value: '⿺辶𦊷' }]);
-    expect(db.query("SELECT subject,crop,cut,object FROM current_claims WHERE predicate='represented_by'").get())
-      .toEqual({ subject: 'fm:9c8fb02868fdcbc3357a0b63ab17f5f4', crop: null, cut: null, object: 'rp:4fd4eff3084f8bbbe5489e119eea2862' });
-    await pick('⿺辶𦊷', 'other');
+      form: { status: 'asserted', values: [{ scheme: 'ids', text: '⿰木𡗗', confidence: null }], by: ['reader'] } });
+    expect(db.query('SELECT scheme,value FROM representations').all()).toEqual([{ scheme: 'ids', value: '⿰木𡗗' }]);
+    expect(db.query("SELECT crop,cut FROM current_claims WHERE predicate='represented_by'").get())
+      .toEqual({ crop: null, cut: null });
+    await pick('⿰木𡗗', 'other');
     expect(db.query('SELECT count(*) AS n FROM forms').get()).toEqual({ n: 1 });
-    expect((await pick('還')).replaced).toBe('⿺辶𦊷');
+    expect((await pick('還')).replaced).toBe('⿰木𡗗');
     const cleared = await pick(null);
     expect(cleared.replaced).toBe('還');
-    expect(cleared.form?.values.map((v: any) => v.text)).toEqual(['⿺辶𦊷']);
+    expect(cleared.form?.values.map((v: any) => v.text)).toEqual(['⿰木𡗗']);
     await expect(pick(null)).rejects.toThrow('409 You have no form on this crop to clear.');
     await expect(pick('⿰木')).rejects.toThrow('422 This description is missing a component.');
     expect(await formOfCrop(env, local)).toMatchObject({ by: ['other'] });
+  });
+
+  it('canonicalizes an IDS form that spells an encoded character while keeping regional glyph forms separate', async () => {
+    const { env, tools, local, version } = setup();
+    const pick = (form: string | null, actor = 'reader') => setForm(env, { id: crypto.randomUUID(), crop_version: version(local), form }, publicId(local), actor, tools);
+    const expanded = await pick('⿰目⿱黑土');
+    expect(expanded.form?.values).toMatchObject([{ scheme: 'unicode', text: '䁼' }]);
+    const regional = await pick('⿰目⿱黒土');
+    expect(regional.replaced).toBe('䁼');
+    expect(regional.form?.values).toMatchObject([{ scheme: 'ids', text: '⿰目⿱黒土' }]);
   });
 });
 
@@ -554,7 +564,7 @@ describe('a form filed under a structure', () => {
     // The reader's own form on the crop is taken back with it.
     const id = crypto.randomUUID(), saved = await say({ char: '峰' }, 'reader', id);
     expect(saved).toEqual({ id: crop, structure: { status: 'asserted', values: [{ structure: beside, label: '⿰山夆', by: ['reader'] }], by: ['reader'] }, form: null,
-      replaced: null, replaced_form: '⿰山夆' });
+      replaced: null, replaced_form: '峰' });
     expect(await say({ char: '峰' }, 'reader', id)).toEqual(saved);
     expect(db.query("SELECT crop,cut,object,method FROM assertions WHERE predicate='built_as'").all()).toEqual([{ crop: local, cut: 0, object: beside, method: 'form-picker' }]);
     // Another structure replaces it, named by the id of one already claimed as well.
@@ -562,10 +572,10 @@ describe('a form filed under a structure', () => {
     expect(await say({ structure: beside })).toMatchObject({ replaced: above, structure: { values: [{ structure: beside, label: '⿰山夆' }] } });
     // A form chosen later leaves it, and is nobody's dispute.
     const formed = await setForm(env, { id: crypto.randomUUID(), crop_version: version(local), form: '⿱山夆' }, crop, 'other', tools);
-    expect(formed.form).toMatchObject({ status: 'asserted', values: [{ text: '⿱山夆' }] });
+    expect(formed.form).toMatchObject({ status: 'asserted', values: [{ text: '峯' }] });
     expect((await cropStructures(env, [local])).get(local)).toMatchObject({ status: 'asserted' });
     // Readers who name two structures disagree; another reader's claim is not mine to clear.
-    expect(await say({ char: '峯' }, 'other')).toMatchObject({ structure: { status: 'disputed' }, replaced_form: '⿱山夆' });
+    expect(await say({ char: '峯' }, 'other')).toMatchObject({ structure: { status: 'disputed' }, replaced_form: '峯' });
     expect(await say({})).toMatchObject({ replaced: beside, structure: { values: [{ structure: above, by: ['other'] }] } });
     await expect(say({})).rejects.toThrow('409 You have no structure on this crop to clear.');
     await expect(say({ char: '丑' })).rejects.toThrow('422 No structure is known for 丑.');
@@ -580,10 +590,10 @@ describe('a form filed under a structure', () => {
     // Reader has a form first; marking structure unresolved retracts their own form.
     const unknown = await say({ state: 'unresolved' });
     expect(unknown).toEqual({ id: crop, structure: { status: 'asserted', values: [{ state: 'unresolved', by: ['reader'] }], by: ['reader'] },
-      form: null, replaced: null, replaced_form: '⿰山夆' });
+      form: null, replaced: null, replaced_form: '峰' });
     // Another reader's concrete form stands without disputing has_form.
     const formed = await setForm(env, { id: crypto.randomUUID(), crop_version: version(local), form: '⿱山夆' }, crop, 'other', tools);
-    expect(formed.form).toMatchObject({ status: 'asserted', values: [{ text: '⿱山夆' }] });
+    expect(formed.form).toMatchObject({ status: 'asserted', values: [{ text: '峯' }] });
     // Replacing with a named structure reports replaced: 'unresolved'.
     const named = await say({ char: '峰' });
     expect(named).toMatchObject({ replaced: 'unresolved', structure: { status: 'asserted', values: [{ structure: beside, label: '⿰山夆', by: ['reader'] }] } });
@@ -604,7 +614,7 @@ describe('a form filed under a structure', () => {
     const saved = await setCropStructure(env, { id: crypto.randomUUID(), crop_version: version(local), char: '峰' }, crop, 'reader', tools);
     expect(saved.form).toBeNull();
     await form('⿱山夆', 'other');
-    expect((await setCropStructure(env, { id: crypto.randomUUID(), crop_version: version(local), char: '峯' }, crop, 'reader', tools)).form).toMatchObject({ values: [{ text: '⿱山夆' }], by: ['other'] });
+    expect((await setCropStructure(env, { id: crypto.randomUUID(), crop_version: version(local), char: '峯' }, crop, 'reader', tools)).form).toMatchObject({ values: [{ text: '峯' }], by: ['other'] });
   });
 
   it('names by a layout the structure it stands under, which no claim has named', async () => {
@@ -693,9 +703,9 @@ describe('a form filed under a structure', () => {
 
   it('files a written value nobody has chosen yet, naming its form with the claim', async () => {
     const { db, env, tools, beside, post } = await forms();
-    const answer = await post(`/atlas/forms/${encodeURIComponent('⿰山夅')}/structure`, { id: crypto.randomUUID(), char: '峰' }) as any;
+    const answer = await post(`/atlas/forms/${encodeURIComponent('⿰木𡗗')}/structure`, { id: crypto.randomUUID(), char: '峰' }) as any;
     expect(answer.structures).toEqual([{ structure: beside, label: '⿰山夆', by: ['reader'] }]);
-    expect(db.query("SELECT r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?").get(answer.id)).toEqual({ scheme: 'ids', value: '⿰山夅' });
+    expect(db.query("SELECT r.scheme,r.value FROM forms f JOIN representations r ON r.id=f.anchor WHERE f.id=?").get(answer.id)).toEqual({ scheme: 'ids', value: '⿰木𡗗' });
     expect(db.query("SELECT count(*) AS n FROM assertions WHERE predicate='represented_by' AND subject=?").get(answer.id)).toEqual({ n: 1 });
     // A character is a value too, and a second claim names the form no second time.
     const char = await setStructure(env, { id: crypto.randomUUID(), char: '峯' }, '峰', 'reader', tools);
@@ -711,7 +721,10 @@ describe('a form filed under a structure', () => {
     const { env, tools, say, beside, above } = await forms();
     expect(await claimedStructures(env, ['⿰山夆', '峰', '⿰山'])).toEqual(new Map());
     await say('峯');
-    expect(await claimedStructures(env, ['峰', '⿰山夆'])).toEqual(new Map([['⿰山夆', [{ id: above, label: '⿱山夆', by: ['reader'] }]]]));
+    expect(await claimedStructures(env, ['峰', '⿰山夆'])).toEqual(new Map([
+      ['峰', [{ id: above, label: '⿱山夆', by: ['reader'] }]],
+      ['⿰山夆', [{ id: above, label: '⿱山夆', by: ['reader'] }]],
+    ]));
     await say('峰', false, 'other');
     await say('峰', false, 'third');
     expect((await claimedStructures(env, ['⿰山夆'])).get('⿰山夆')).toEqual([{ id: beside, label: '⿰山夆', by: expect.arrayContaining(['other', 'third']) },
@@ -807,19 +820,19 @@ describe('a form filed under a structure', () => {
     expect(db.query("SELECT count(*) AS n FROM assertions WHERE predicate='folds_into'").get()).toEqual({ n: 1 });
   });
 
-  it('files a form and folds structures under a reader-created custom 構形 label', async () => {
+  it('files a form and folds structures under a reader-written 構形 label', async () => {
     const { db, env, tools, form, fold, beside } = await forms();
-    const customId = await structureId('⿰木𡗗', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
-    // Variation selectors are stripped when creating a custom structure.
+    const customId = await structureId('⿰木𡗗', SOURCE.scheme, SOURCE.policy);
+    // Variation selectors are stripped when reading a label.
     const filed = await setStructure(env, { id: crypto.randomUUID(), label: '⿰木\u{E0100}𡗗', replace: true }, form, 'reader', tools);
     expect(filed.structures).toEqual([{ structure: customId, label: '⿰木𡗗', by: ['reader'] }]);
     expect(db.query('SELECT id,label,scheme,version,policy FROM structures WHERE id=?').get(customId)).toEqual({
-      id: customId, label: '⿰木𡗗', scheme: CUSTOM_STRUCTURE.scheme, version: CUSTOM_STRUCTURE.version, policy: CUSTOM_STRUCTURE.policy,
+      id: customId, label: '⿰木𡗗', scheme: SOURCE.scheme, version: SOURCE.version, policy: SOURCE.policy,
     });
-    // Folding an existing structure into a custom structure, and a custom structure into an existing one.
+    // Folding an existing structure into one named by a label, and one named by a label into an existing one.
     const intoCustom = await fold({ char: '峰' }, { label: '⿰木𡗗' });
     expect(intoCustom).toEqual({ structure: beside, folds_into: { id: customId, label: '⿰木𡗗', by: ['reader'] }, replaced: null });
-    const anotherId = await structureId('⿱山丰', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const anotherId = await structureId('⿱山丰', SOURCE.scheme, SOURCE.policy);
     const fromCustom = await fold({ label: '⿱山丰' }, { char: '峰' });
     expect(fromCustom).toEqual({ structure: anotherId, folds_into: { id: customId, label: '⿰木𡗗', by: ['reader'] }, replaced: null });
     // Invalid, non-IDS, approximate, and subtracting labels are refused.
@@ -833,6 +846,35 @@ describe('a form filed under a structure', () => {
       .rejects.toThrow('422 This description is missing a component.');
   });
 
+  it('reads an expanded or regional IDS label as the one canonical structure', async () => {
+    const { db, env, tools, form } = await forms();
+    const target = await structureId('⿰目墨', SOURCE.scheme, SOURCE.policy);
+    for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) {
+      const filed = await setStructure(env, { id: crypto.randomUUID(), label, replace: true }, form, 'reader', tools);
+      expect(filed.structures).toEqual([{ structure: target, label: '⿰目墨', by: ['reader'] }]);
+    }
+    expect(db.query('SELECT count(*) AS n FROM structures').get()).toEqual({ n: 1 });
+  });
+
+  it('keeps an older custom-ids row with the same label so its claims stay addressable', async () => {
+    const { db, env, tools, form } = await forms();
+    const legacy = await structureId('⿰木𡗗', 'custom-ids', 'custom-v1');
+    db.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+      + "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')").run(legacy, '⿰木𡗗');
+    const filed = await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', replace: true }, form, 'reader', tools);
+    expect(filed.structures).toEqual([{ structure: legacy, label: '⿰木𡗗', by: ['reader'] }]);
+    expect((await setStructure(env, { id: crypto.randomUUID(), label: '⿰木𡗗', remove: true }, form, 'reader', tools)).structures)
+      .toEqual([]);
+    // Also when the older custom-ids row was written with a regional/non-canonical spelling.
+    const regionalLegacy = await structureId('⿰户木', 'custom-ids', 'custom-v1');
+    db.query("INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) "
+      + "VALUES(?,?,'custom-ids','1','custom-v1','reader','2026-12-06T00:00:00Z')").run(regionalLegacy, '⿰户木');
+    const regionalFiled = await setStructure(env, { id: crypto.randomUUID(), label: '⿰户木', replace: true }, form, 'reader', tools);
+    expect(regionalFiled.structures).toEqual([{ structure: regionalLegacy, label: '⿰户木', by: ['reader'] }]);
+    expect((await setStructure(env, { id: crypto.randomUUID(), label: '⿰户木', remove: true }, form, 'reader', tools)).structures)
+      .toEqual([]);
+  });
+
   it('is written through the claim route', async () => {
     const { env, form, post, beside } = await forms();
     const answer = await post(`/atlas/forms/${form}/structure`, { id: crypto.randomUUID(), char: '峰' }) as any;
@@ -842,8 +884,8 @@ describe('a form filed under a structure', () => {
 
   it('moves and clears multiple forms atomically through /atlas/structures/batch', async () => {
     const { env, post } = await forms();
-    const firstId = await structureId('⿰木𡗗', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
-    const renamedId = await structureId('⿱山丰', CUSTOM_STRUCTURE.scheme, CUSTOM_STRUCTURE.policy);
+    const firstId = await structureId('⿰木𡗗', SOURCE.scheme, SOURCE.policy);
+    const renamedId = await structureId('⿱山丰', SOURCE.scheme, SOURCE.policy);
     const moveId = crypto.randomUUID();
     const moved = await post('/atlas/structures/batch', {
       id: moveId,
@@ -1012,7 +1054,7 @@ describe('a crop read in a run', () => {
 });
 
 describe('a batch of form picks', () => {
-  it.each(['⿺辶𦊷', '率󠄁'])('claims %s once across crops and restores each replaced value on undo', async (form) => {
+  it.each(['⿰木𡗗', '率󠄁'])('claims %s once across crops and restores each replaced value on undo', async (form) => {
     const { db, env, tools, local, corpus, version, post } = setup();
     await setForm(env, { id: crypto.randomUUID(), crop_version: version(local), form: '還' }, publicId(local), 'reader', tools);
     const batch = { id: crypto.randomUUID(), crops: [{ id: publicId(local), crop_version: version(local), form },

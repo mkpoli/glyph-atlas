@@ -23,6 +23,7 @@ import { WIDENED_CAP, addCrops, fileClaims, soleForms, type Rows } from '../grap
 import { compatibility, drawnForm, drawnFormsOf } from '../representation';
 import { WRITERS, WRITER_SOURCES } from '../writtenWithData';
 import { GRAPHEME_IDS_VARIANTS } from '../graphemeIdsVariantsData';
+import { encodedOfDescription } from '../structureCanon';
 import { irgOf, workingSet } from '../irgWorkingSet';
 
 type Json = any;
@@ -326,11 +327,16 @@ async function carriedForms(env: Env, card: Card, rows: Json[], claimed: Claimed
         .all<{ form: string; scheme: string; value: string; count: number; corpus_count: number }>()).results;
     })()
     : [];
-  // A form already on the card as a member or a static variant is not listed twice.
+  // A form already on the card as a member or a static variant is not listed twice, and an IDS form
+  // that unambiguously spells an encoded character already on the card collapses into it.
   const known = new Set([...(card.detail.grapheme?.members ?? []).map((m: Json) => m.char), ...rows.map(r => r.char)]);
-  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number }[] = carried
-    .filter(row => !known.has(row.value))
-    .map(({ value, ...row }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count }))
+  const resolved = await Promise.all(carried.map(async row => ({
+    row,
+    encoded: row.scheme === 'ids' ? await encodedOfDescription(row.value) : null,
+  })));
+  const listed: { char: string; code_point: null; form: string | null; scheme: string; count: number; corpus_count: number }[] = resolved
+    .filter(({ row, encoded }) => !known.has(row.value) && !(encoded !== null && known.has(encoded)))
+    .map(({ row: { value, ...row } }) => ({ char: value, code_point: null, form: row.form, scheme: row.scheme, count: row.count, corpus_count: row.corpus_count }))
     .sort((a, b) => (b.count + b.corpus_count) - (a.count + a.corpus_count) || (a.char < b.char ? -1 : a.char > b.char ? 1 : 0));
   const seen = new Set([...known, ...listed.map(row => row.char)]);
   for (const ids of curated) {

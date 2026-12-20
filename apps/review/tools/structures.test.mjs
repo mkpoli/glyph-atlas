@@ -5,10 +5,20 @@ const shapes = { 臭: [{ text: '⿱自犬', regions: 'GHTKPV' }, { text: '⿱自
 const asked = []
 let answer = null
 const FAIL = '鬱'
+const canonicalStructures = new Map([
+  ['⿰目墨', { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }],
+  ['⿰目⿱黑土', { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }],
+  ['⿰目⿱黒土', { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }],
+  ['⿹&X-00047;山', { id: 'st:edf056e3b2c5501c18751ee20e400d0a', label: '⿹&X-00047;山' }],
+])
 mock.module('../src/lib/layers.js', () => ({
   character: async () => null,
   ids: async char => { asked.push(char); return { shapes: shapes[char] ?? [] } },
-  structures: async (chars, of) => {
+  structures: async (chars, of, _grapheme, derived = false) => {
+    if (derived) {
+      const found = canonicalStructures.get(chars)
+      return { items: found ? [{ ...found, chars: [chars] }] : [] }
+    }
     if (answer) return { items: answer }
     calls.push({ chars, of })
     if (chars.includes(FAIL)) throw new Error('429')
@@ -166,7 +176,13 @@ describe('what names a 構形 of the form bar in a save', () => {
 })
 
 describe('customStructure', () => {
-  it('normalizes and hashes a valid IDS sequence, stripping variation selectors', async () => {
+  it('takes the canonical structure the site derives for every spelling of one IDS', async () => {
+    const expected = { id: 'st:115db74263149701ba1e785b15b3226c', label: '⿰目墨' }
+    for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) expect(await customStructure(label)).toEqual(expected)
+    expect(await customStructure('⿹{47}山')).toEqual({ id: 'st:edf056e3b2c5501c18751ee20e400d0a', label: '⿹&X-00047;山' })
+  })
+
+  it('falls back to a custom id when the site derives no structure, stripping variation selectors', async () => {
     const a = await customStructure('⿰木𡗗')
     const b = await customStructure('⿰木\u{E0100}𡗗')
     expect(a.label).toBe('⿰木𡗗')

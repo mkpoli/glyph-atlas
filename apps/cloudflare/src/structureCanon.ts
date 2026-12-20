@@ -6,6 +6,7 @@ import { arity } from './idsOperators';
 import { formProblem, isSequence } from './representation';
 import { STRUCTURE_CANON_BASE64, STRUCTURE_CANON_META } from './structureCanonData';
 import { structureId } from './structureId';
+import { CUSTOM_PART_NAMES } from './customPartsData';
 
 type Tree = string | { op: string; parts: Tree[] };
 export type StructureSource = { scheme: string; version: string; policy: string };
@@ -18,6 +19,9 @@ type CanonData = {
   writings: [string, string | null, string[]][];
   named: Record<string, string>;
   mapped: Record<string, string>;
+  nonPrimary?: string[];
+  primaryOnly?: Record<string, string>;
+  multiChars?: string;
 };
 
 type Compiled = {
@@ -26,6 +30,8 @@ type Compiled = {
   writings: Map<string, string[]>;
   named: Record<string, string>;
   mapped: Record<string, string>;
+  primary: Map<string, string>;
+  multiChars: Set<string>;
 };
 
 const SLOTS: Record<string, string[]> = {
@@ -39,6 +45,16 @@ const PASSES = 8, SPELLINGS = 64;
 const key = (char: string, position: string | null) => `${char}\0${position ?? ''}`;
 
 let loading: Promise<Compiled> | null = null;
+let babelParts: Map<string, string> | null = null;
+
+// The BabelStone number of each custom part identifier that has one: &X-00018; is {18}.
+function babelstoneParts(sequence: string): string {
+  if (!sequence.includes('&X-')) return sequence;
+  babelParts ??= new Map(Object.entries(CUSTOM_PART_NAMES)
+    .filter(([name]) => /^\{\d+\}$/.test(name))
+    .map(([name, key]) => [key, name]));
+  return sequence.replace(/&X-\d{5};/g, token => babelParts!.get(token.slice(1, -1)) ?? token);
+}
 
 function decode(bytes: Uint8Array): Promise<string> {
   return new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).text();
@@ -50,12 +66,18 @@ async function compiled(): Promise<Compiled> {
       const binary = atob(STRUCTURE_CANON_BASE64.replace(/\s+/g, ''));
       const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
       const data = JSON.parse(await decode(bytes)) as CanonData;
+      const nonPrimary = new Set(data.nonPrimary ?? []);
+      const primary = new Map<string, string>();
+      for (const [desc, char] of Object.entries(data.named)) if (!nonPrimary.has(desc)) primary.set(desc, char);
+      for (const [desc, char] of Object.entries(data.primaryOnly ?? {})) primary.set(desc, char);
       return {
         folds: new Map(data.folds.map(([form, position, char]) => [key(form, position), char])),
         ucv: new Map(data.ucv.map(([shape, head]) => [shape, parseTree(head)])),
         writings: new Map(data.writings.map(([char, position, forms]) => [key(char, position), forms])),
         named: data.named,
         mapped: data.mapped,
+        primary,
+        multiChars: new Set([...(data.multiChars ?? '')]),
       };
     })().catch(error => {
       loading = null;
@@ -192,10 +214,36 @@ export async function structureOfDescription(sequence: string, source: Structure
   let data: Compiled;
   try { data = await compiled(); } catch { return null; }
   try {
-    const label = text(canonical(parseTree(normalized), data));
+    const label = text(canonical(parseTree(babelstoneParts(normalized)), data));
     const mapped = data.mapped[label];
     if (mapped) return { id: await structureId(mapped, source.scheme, source.policy), label: mapped };
     return { id: await structureId(label, source.scheme, source.policy), label };
+  } catch {
+    return null;
+  }
+}
+
+/** The encoded character `sequence` spells using only unambiguous primary component descriptions
+ *  (no UCV or regional folding), or null when it names no single encoded character, carries a
+ *  variation selector, or is itself one of a multi-shape character's regional shapes.
+ *  Matches `glyph_atlas.structures.encoded_for_ids`. */
+export async function encodedOfDescription(sequence: string): Promise<string | null> {
+  const normalized = sequence.normalize('NFC');
+  if (!isSequence(normalized) || SELECTORS.test(normalized) || formProblem(normalized) !== null || UNSTRUCTURED.test(normalized)) return null;
+  let data: Compiled;
+  try { data = await compiled(); } catch { return null; }
+  const raw = babelstoneParts(normalized);
+  try {
+    const fold = (node: Tree): Tree => {
+      if (typeof node === 'string') return node;
+      const parts = node.parts.map(fold);
+      const spelled = text({ op: node.op, parts });
+      return data.primary.get(spelled) ?? { op: node.op, parts };
+    };
+    const result = fold(parseTree(raw));
+    if (typeof result !== 'string' || [...result].length !== 1) return null;
+    if (data.multiChars.has(result) && data.primary.get(raw) === result) return null;
+    return result;
   } catch {
     return null;
   }

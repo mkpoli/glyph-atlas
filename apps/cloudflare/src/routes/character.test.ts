@@ -168,7 +168,7 @@ beforeAll(() => {
       members: [{ code_point: 'U+6642', char: '時' }, { code_point: 'U+65F6', char: '时' }, { code_point: 'U+65F9', char: '旹' }, { code_point: 'U+5446', char: '呆' }] },
       visual_analysis: { groups: [] } }),
     variants: [['旹', 'variant', 'src1', '', 0, 1], ['旹', 'variant', 'src2', '', 0, 1], ['峕', 'variant', 'src1', '', 1, 1], ['时', 'simplified', 'src2', '', 0, 1]],
-    derived: [['⿰日寺', [[['日', '目']]]]], substitutions: [['日', '目', 4, [{ a: '昨', b: '眲', sources: ['src3'] }]]],
+    derived: [['⿰目寺', [[['日', '目']]]]], substitutions: [['日', '目', 4, [{ a: '昨', b: '眲', sources: ['src3'] }]]],
     writes: [['旹', 1], ['峕', 1]], writers: [['时', 1]], ids: { 時: G.時, 旹: G.旹, 峕: G.峕, 时: G.时 } }));
   objects.set('v3/reference/char/U+306D.json.gz', json({ grapheme: G.ね, data: card('ね', { grapheme: { code_point: 'U+306D', char: 'ね' } }),
     detail: card('ね', { grapheme: { code_point: 'U+306D', char: 'ね', members: [{ code_point: 'U+306D', char: 'ね' }, { code_point: 'U+1B092', char: '𛂒' }] }, visual_analysis: { status: 'ready', groups: [{ code: 1, label: 'Group 1', count: 2,
@@ -221,7 +221,7 @@ describe('a character page', () => {
     // 旹 is attested twice, 峕 once; 时 is kept apart as a simplification.
     expect(body.variants.items.map((v: any) => [v.char, v.sources, v.count, v.written])).toEqual([['旹', ['src1', 'src2'], 1, false], ['峕', ['src1'], 1, true]]);
     expect(body.variants.related.map((v: any) => [v.char, v.count])).toEqual([['时', 1]]);
-    expect(body.variants.derived).toEqual([{ char: '⿰日寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
+    expect(body.variants.derived).toEqual([{ char: '⿰目寺', code_point: null, encoded: false, count: 0, corpus_count: 0, sources: ['src3'],
       routes: [[{ was: '日', became: '目', count: 4, pairs: [{ a: '昨', b: '眲', sources: ['src3'] }] }]] }]);
     expect(body.variants.writers).toEqual([{ char: '时', code_point: 'U+65F6', shared: true }]);
     expect(body.variants.sources).toEqual({ 'derived-ids': 'derived-ids', src1: 'Source One', src2: 'src2', src3: 'src3' });
@@ -282,7 +282,7 @@ describe('a character page', () => {
       db.query('INSERT INTO representations(id,scheme,value) VALUES(?,?,?)').run(forms[value][1], scheme, value);
       db.query("INSERT INTO forms(id,anchor,created_by,created_at) VALUES(?,?,'reader','now')").run(forms[value][0], forms[value][1]);
     };
-    named('1', 'ids', '⿰木木'); named('3', 'ids', '⿰日寺'); named('5', 'ivs', '時\u{E0101}'); named('7', 'unicode', '旹');
+    named('1', 'ids', '⿰木木'); named('3', 'ids', '⿰目寺'); named('4', 'ids', '⿰日寺'); named('5', 'ivs', '時\u{E0101}'); named('7', 'unicode', '旹');
     const claim = (page: number, slot: number, value: string, status = 'asserted', cut = 0) => {
       const target = cropId(page, slot);
       db.query("DELETE FROM current_claims WHERE subject=? AND predicate='has_form'").run(publicId(target));
@@ -296,17 +296,17 @@ describe('a character page', () => {
       return (await get('/layers/characters/' + code)).body.variants;
     };
     const row = (value: string, count: number, corpus_count = 0) => ({ char: value, code_point: null, form: forms[value][0], scheme: forms[value][2], count, corpus_count });
-    claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰日寺');
-    // A code point of its own is no such form; nor is one people dispute, or one claimed on an earlier cut.
-    claim(PAGE_A, 2, '旹'); claim(PAGE_B, 2, '⿰日寺', 'disputed'); claim(PAGE_B, 3, '⿰日寺', 'asserted', -1);
+    claim(PAGE_A, 0, '⿰木木'); claim(PAGE_B, 0, '⿰木木'); claim(PAGE_C, 0, '時\u{E0101}'); claim(PAGE_A, 1, '⿰目寺');
+    // A code point of its own is no such form; nor is an IDS spelling a member (⿰日寺 → 時), or one people dispute, or one claimed on an earlier cut.
+    claim(PAGE_A, 2, '旹'); claim(PAGE_B, 1, '⿰日寺'); claim(PAGE_B, 2, '⿰目寺', 'disputed'); claim(PAGE_B, 3, '⿰目寺', 'asserted', -1);
     const found = await listed();
-    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰日寺', 1), row('時\u{E0101}', 0, 1)]);
+    expect(found.forms).toEqual([row('⿰木木', 2), row('⿰目寺', 1), row('時\u{E0101}', 0, 1)]);
     // The derived form is one of the family's 字体 by the crop that has it, and derived no more.
     expect(found.derived).toEqual([]);
     // Taken back on its crop, it is derived again.
     db.query("DELETE FROM current_claims WHERE subject=? AND predicate='has_form'").run(publicId(cropId(PAGE_A, 1)));
     const back = await listed();
-    expect([back.forms.map((f: any) => f.char), back.derived.map((v: any) => v.char)]).toEqual([['⿰木木', '時\u{E0101}'], ['⿰日寺']]);
+    expect([back.forms.map((f: any) => f.char), back.derived.map((v: any) => v.char)]).toEqual([['⿰木木', '時\u{E0101}'], ['⿰目寺']]);
     // A crop given another character takes its form along, and back.
     const moved = cropId(PAGE_A, 0);
     db.query('UPDATE crops SET char=? WHERE id=?').run(G.峕, moved);

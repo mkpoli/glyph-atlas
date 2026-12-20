@@ -9,14 +9,18 @@ const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
 const UNSTRUCTURED = /[〾㇯]/u
 const CUSTOM_SCHEME = 'custom-ids'
 const CUSTOM_POLICY = 'custom-v1'
-/** Validates and hashes a reader-created 構形 from a written IDS sequence, matching the Worker's
- *  `customStructureLabel` and `structureId`. Answers `{ id, label }` or `{ problem }`. */
+/** Validates a reader-written 構形 label and answers the canonical structure the site derives from
+ *  it, matching the Worker's `namedStructure`; a description the tables cannot read keeps the
+ *  custom-ids identity. Answers `{ id, label }` or `{ problem }`. */
 export async function customStructure(raw) {
   const cleaned = unalias(raw ?? '').trim().normalize('NFC').replace(SELECTORS, '')
   if (!cleaned || unknownParts(cleaned).length) return { problem: 'invalid' }
   const label = spelt(standsFor(cleaned))
   if (!isDescription(label)) return { problem: 'invalid' }
   if (UNSTRUCTURED.test(label)) return { problem: 'unstructured' }
+  const found = await readStructures(label, '', '', true)
+  const group = (found?.items ?? []).find(item => (item.chars ?? []).includes(label)) ?? found?.items?.[0]
+  if (group) return { id: group.id, label: group.label }
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`structure\n${label}\n${CUSTOM_SCHEME}\n${CUSTOM_POLICY}`)))
   const id = 'st:' + [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)
   return { id, label }

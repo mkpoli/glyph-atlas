@@ -1268,17 +1268,17 @@ describe('a form claimed with its character', () => {
     await draw(4, 1, box(2));
     expect(await shown(0)).toBeNull();
     await pick(5, 0, '⿴囗古', 'u3', version(0, text(2)));
-    expect(await shown(0)).toEqual(['⿴囗古']);
+    expect(await shown(0)).toEqual(['固']);
     // Each drawing undone, what was claimed on the box before holds again, and drawn again what was on that.
     await send(env, `/atlas/corrections/${uuid(4)}/undo`, {});
     expect(await shown(0)).toEqual(['⿴囗㐭']);
     await draw(6, 3, box(2));
-    expect(await shown(0)).toEqual(['⿴囗古']);
+    expect(await shown(0)).toEqual(['固']);
     // Drawn back to the published box, what was claimed on that.
     await draw(7, 4, { x: 0, y: 0, w: 10, h: 10 });
     expect(await shown(0)).toEqual(['⿴囗啚']);
     await send(env, `/atlas/corrections/${uuid(7)}/undo`, {});
-    expect(await shown(0)).toEqual(['⿴囗古']);
+    expect(await shown(0)).toEqual(['固']);
   });
 
   it('claimed by the save that draws a box over one claims rest on, is the one on its box', async () => {

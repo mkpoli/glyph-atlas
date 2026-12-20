@@ -550,13 +550,14 @@
   async function applyRename(tray, rawSequence) {
     if (busy || !me) return
     error = ''
-    const created = await customStructure(rawSequence)
+    let created
+    try { created = await customStructure(rawSequence) } catch (failure) { error = failure.message || t('layers.readError'); return }
     if (created.problem) {
       error = created.problem === 'unstructured' ? t('structure.unstructured') : t('structure.invalid')
       return
     }
     cancelRename()
-    if (created.label === tray.label) return
+    if (created.id === tray.id || created.label === tray.label) return
     const existing = trays.find(other => other.id !== tray.id && (other.id === created.id || other.label === created.label))
     const targetId = existing ? existing.id : created.id
     const targetLabel = existing ? existing.label : created.label
@@ -1095,7 +1096,8 @@
   async function createStructure(sequence) {
     error = ''
     notice = ''
-    const created = await customStructure(sequence)
+    let created
+    try { created = await customStructure(sequence) } catch (failure) { error = failure.message || t('layers.readError'); return }
     if (created.problem) {
       error = created.problem === 'unstructured' ? t('structure.unstructured') : t('structure.invalid')
       return

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { structureOfDescription } from './structureCanon';
+import { encodedOfDescription, structureOfDescription } from './structureCanon';
 import { structureId } from './structureId';
 
 const SOURCE = { scheme: 'babelstone-ids', version: '2025-06-27', policy: 'structure-v1' };
@@ -28,5 +28,32 @@ describe('deriving a structure from a written description', () => {
     expect(await structureOfDescription('峰', SOURCE)).toBeNull();
     expect(await structureOfDescription('⿰山今', { ...SOURCE, policy: 'structure-v0' })).toBeNull();
     expect(await structureOfDescription('⿰山今', { ...SOURCE, version: '2026-01-01' })).toBeNull();
+  });
+
+  it('reads an IDS, its expanded name and its regional component shape as one structure', async () => {
+    const one = { id: await structureId('⿰目墨', SOURCE.scheme, SOURCE.policy), label: '⿰目墨' };
+    expect(await structureOfDescription('⿰目墨', SOURCE)).toEqual(one);
+    expect(await structureOfDescription('⿰目⿱黑土', SOURCE)).toEqual(one);
+    expect(await structureOfDescription('⿰目⿱黒土', SOURCE)).toEqual(one);
+  });
+
+  it('reads a custom-part identifier as the BabelStone number the canonical tables use', async () => {
+    expect(await structureOfDescription('⿰&X-00018;卩', SOURCE)).toEqual({
+      id: await structureId('⿰{18}卩', SOURCE.scheme, SOURCE.policy), label: '⿰{18}卩' });
+    expect(await structureOfDescription('⿹&X-00047;山', SOURCE)).toEqual({
+      id: await structureId('⿹{47}山', SOURCE.scheme, SOURCE.policy), label: '⿹{47}山' });
+    // The named part joins the character whose own structure the tables spell differently.
+    expect(await structureOfDescription('⿰&X-00018;鳥', SOURCE)).toEqual({
+      id: await structureId('⿰皀鳥', SOURCE.scheme, SOURCE.policy), label: '⿰皀鳥' });
+  });
+
+  it('canonicalizes exact primary IDS spellings to their encoded character while keeping regional shapes separate', async () => {
+    expect(await encodedOfDescription('⿰目墨')).toBe('䁼');
+    expect(await encodedOfDescription('⿰目⿱黑土')).toBe('䁼');
+    expect(await encodedOfDescription('⿰目⿱黒土')).toBeNull();
+    expect(await encodedOfDescription('⿱黑土')).toBeNull();
+    expect(await encodedOfDescription('⿱黒土')).toBeNull();
+    expect(await encodedOfDescription('⿰&X-00018;卩')).toBe('即');
+    expect(await encodedOfDescription('⿺辶\u{E0101}禺\u{E0101}')).toBeNull();
   });
 });
