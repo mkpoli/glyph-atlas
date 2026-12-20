@@ -201,25 +201,39 @@ function isoMs(value: string | number | null | undefined): number {
 
 type Evidence = { cut: number; revision: number; value: unknown; actor: string; submission: string | null; at: number };
 
+export type ReconcileOptions = {
+  excludeEventIds?: ReadonlySet<number>;
+  postState?: ReadonlyMap<number, {
+    revision: number;
+    charText: string | null;
+    box: { x: number; y: number; w: number; h: number } | null;
+  }>;
+  guardRevision?: boolean;
+};
+
 /**
- * Recompute `crop_field_locks` for the given crops and fields from surviving standing human evidence
- * (review events, claims, and form decisions). Used after undo, rejection, claim retraction, and
- * form-inherit actions so earlier valid verifications survive rather than being blindly deleted.
+ * Compute `crop_field_locks` upsert/delete statements for the given crops and fields from surviving
+ * standing human evidence (review events, claims, and form decisions), respecting explicit release
+ * watermarks in `field_lock_audit` and human acceptance/adjudication of machine claims.
  */
-export async function reconcileFieldLocks(
+export async function planReconcileFieldLocks(
   env: Env,
   cropIds: number[],
   fields: readonly Field[] = FIELDS,
-): Promise<void> {
+  options: ReconcileOptions = {},
+): Promise<D1PreparedStatement[]> {
   const uniqueCrops = [...new Set(cropIds)];
   const fieldSet = new Set(fields);
-  if (!uniqueCrops.length || !fieldSet.size) return;
+  if (!uniqueCrops.length || !fieldSet.size) return [];
 
   const list = JSON.stringify(uniqueCrops);
   const needBbox = fieldSet.has(FIELD.bbox);
   const needGrapheme = fieldSet.has(FIELD.grapheme);
   const needForm = fieldSet.has(FIELD.form);
   const needStyle = fieldSet.has(FIELD.style);
+  const excludeEvents = options.excludeEventIds;
+  const postState = options.postState;
+  const guardRevision = options.guardRevision ?? !postState;
 
   type CropState = {
     id: number; cut: number; revision: number; char_text: string | null; style_key: string | null;
@@ -231,8 +245,9 @@ export async function reconcileFieldLocks(
     fc_style: string | null; fc_decision: string | null; fc_actor: string | null; fc_at: string | null;
   };
   type ExistingLock = { crop: number; field: number; cut: number };
+  type ReleaseRow = { crop: number; field: number; released_at: number };
   type EventRow = {
-    crop: number; kind: number; cut: number; revision: number; at: number;
+    id: number; crop: number; kind: number; cut: number; revision: number; at: number;
     label_text: string | null; named_text: string | null; style_key: string | null;
     x: number | null; y: number | null; w: number | null; h: number | null;
     actor_key: string | null; actor_via: string | null; submission_key: string | null;
@@ -240,6 +255,7 @@ export async function reconcileFieldLocks(
   type ClaimRow = {
     crop: number; cut: number; predicate: string; status: string; object: string | null;
     form_text: string | null; claims: string; at: string | null;
+    human_action_actor: string | null; human_action_at: string | null; human_action_id: string | null;
   };
 
   const formCols = (needGrapheme || needForm || needStyle)
@@ -267,11 +283,14 @@ export async function reconcileFieldLocks(
       LEFT JOIN reviews r ON r.crop=c.id
       ${formJoins}`).bind(list),
     env.ATLAS.prepare(`SELECT l.crop,l.field,l.cut FROM json_each(?) j JOIN crop_field_locks l ON l.crop=j.value`).bind(list),
+    env.ATLAS.prepare(`SELECT a.crop,a.field,max(a.at) AS released_at
+      FROM json_each(?) j JOIN field_lock_audit a ON a.crop=j.value
+      WHERE a.action='release' GROUP BY a.crop,a.field`).bind(list),
   ];
 
   const eventIdx = (needBbox || needGrapheme || needStyle) ? reads.length : -1;
   if (eventIdx >= 0) {
-    reads.push(env.ATLAS.prepare(`SELECT e.crop,e.kind,e.cut,e.revision,e.at,
+    reads.push(env.ATLAS.prepare(`SELECT e.id,e.crop,e.kind,e.cut,e.revision,e.at,
         gl.text AS label_text,gn.text AS named_text,ks.key AS style_key,e.x,e.y,e.w,e.h,
         a.key AS actor_key,a.via AS actor_via,s.key AS submission_key
       FROM json_each(?) j JOIN events e ON e.crop=j.value
@@ -287,7 +306,16 @@ export async function reconcileFieldLocks(
 
   const claimIdx = (needGrapheme || needForm) ? reads.length : -1;
   if (claimIdx >= 0) {
-    reads.push(env.ATLAS.prepare(`SELECT cc.crop,cc.cut,cc.predicate,cc.status,cc.object,r.value AS form_text,cc.claims,cc.at
+    reads.push(env.ATLAS.prepare(`SELECT cc.crop,cc.cut,cc.predicate,cc.status,cc.object,r.value AS form_text,cc.claims,cc.at,
+        (SELECT x.actor FROM assertion_actions x JOIN assertions a ON a.id=x.assertion
+          WHERE a.crop=cc.crop AND a.predicate=cc.predicate AND x.action IN ('accept','adjudicate')
+          ORDER BY x.rowid DESC LIMIT 1) AS human_action_actor,
+        (SELECT x.at FROM assertion_actions x JOIN assertions a ON a.id=x.assertion
+          WHERE a.crop=cc.crop AND a.predicate=cc.predicate AND x.action IN ('accept','adjudicate')
+          ORDER BY x.rowid DESC LIMIT 1) AS human_action_at,
+        (SELECT x.submission FROM assertion_actions x JOIN assertions a ON a.id=x.assertion
+          WHERE a.crop=cc.crop AND a.predicate=cc.predicate AND x.action IN ('accept','adjudicate')
+          ORDER BY x.rowid DESC LIMIT 1) AS human_action_id
       FROM json_each(?) j JOIN current_claims cc ON cc.crop=j.value
       LEFT JOIN forms f ON cc.predicate='has_form' AND f.id=cc.object
       LEFT JOIN representations r ON r.id=f.anchor
@@ -296,9 +324,27 @@ export async function reconcileFieldLocks(
   }
 
   const results = await env.ATLAS.batch(reads);
-  const crops = new Map((results[0].results as CropState[]).map(r => [r.id, r]));
+  const crops = new Map<number, CropState>();
+  for (const r of results[0].results as CropState[]) {
+    const post = postState?.get(r.id);
+    if (post) {
+      crops.set(r.id, {
+        ...r,
+        revision: post.revision,
+        char_text: post.charText,
+        x: post.box ? post.box.x : null,
+        y: post.box ? post.box.y : null,
+        w: post.box ? post.box.w : null,
+        h: post.box ? post.box.h : null,
+      });
+    } else {
+      crops.set(r.id, r);
+    }
+  }
   const existing = new Map<string, ExistingLock>();
   for (const r of results[1].results as ExistingLock[]) existing.set(`${r.crop}:${r.field}`, r);
+  const releasedAt = new Map<string, number>();
+  for (const r of results[2].results as ReleaseRow[]) releasedAt.set(`${r.crop}:${r.field}`, r.released_at);
 
   const reviewBbox = new Map<number, Evidence>();
   const reviewGrapheme = new Map<number, Evidence | null>();
@@ -308,6 +354,7 @@ export async function reconcileFieldLocks(
 
   if (eventIdx >= 0) {
     for (const r of results[eventIdx].results as EventRow[]) {
+      if (excludeEvents?.has(r.id)) continue;
       const crop = crops.get(r.crop);
       if (!crop || !isHumanActor(r.actor_key, r.actor_via)) continue;
       const actor = r.actor_key!;
@@ -360,6 +407,8 @@ export async function reconcileFieldLocks(
   const best = new Map<string, Evidence>();
   const consider = (crop: number, field: Field, candidate: Evidence) => {
     const key = `${crop}:${field}`;
+    const rel = releasedAt.get(key);
+    if (rel !== undefined && candidate.at <= rel) return;
     const prev = best.get(key);
     if (!prev || candidate.at >= prev.at) best.set(key, candidate);
   };
@@ -392,9 +441,20 @@ export async function reconcileFieldLocks(
       let parsed: { standing?: boolean; asserted_by?: string; at?: string; claim?: string }[] = [];
       try { parsed = JSON.parse(r.claims); } catch { continue; }
       const human = parsed.filter(c => c && c.standing && isHumanActor(c.asserted_by));
-      if (!human.length) continue;
-      const latest = human.reduce((a, b) => isoMs(b.at ?? r.at) >= isoMs(a.at ?? r.at) ? b : a);
-      const at = isoMs(latest.at ?? r.at);
+      let actor: string | null = null;
+      let submission: string | null = null;
+      let at = 0;
+      if (human.length) {
+        const latest = human.reduce((a, b) => isoMs(b.at ?? r.at) >= isoMs(a.at ?? r.at) ? b : a);
+        actor = latest.asserted_by!;
+        submission = latest.claim ?? null;
+        at = isoMs(latest.at ?? r.at);
+      } else if ((r.status === 'accepted' || r.status === 'adjudicated') && isHumanActor(r.human_action_actor)) {
+        actor = r.human_action_actor!;
+        submission = r.human_action_id ?? null;
+        at = isoMs(r.human_action_at ?? r.at);
+      }
+      if (!actor) continue;
       if (r.predicate === 'has_grapheme' && needGrapheme) {
         const clear = graphemeClearAt.get(r.crop) ?? -1;
         if (at >= clear) {
@@ -402,8 +462,8 @@ export async function reconcileFieldLocks(
             cut: effectiveCut,
             revision: crop.revision,
             value: graphemeCodePointText(r.object),
-            actor: latest.asserted_by!,
-            submission: latest.claim ?? null,
+            actor,
+            submission,
             at,
           });
         }
@@ -412,8 +472,8 @@ export async function reconcileFieldLocks(
           cut: effectiveCut,
           revision: crop.revision,
           value: r.form_text,
-          actor: latest.asserted_by!,
-          submission: latest.claim ?? null,
+          actor,
+          submission,
           at,
         });
       }
@@ -469,16 +529,44 @@ export async function reconcileFieldLocks(
       const key = `${cropId}:${field}`;
       const ev = best.get(key);
       if (ev) {
-        writes.push(lockFieldStatement(env, {
-          crop: cropId, field, cut: ev.cut, revision: ev.revision,
-          value: ev.value, actor: ev.actor, submission: ev.submission, at: ev.at,
-        }));
+        if (guardRevision) {
+          writes.push(env.ATLAS.prepare(`INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at)
+            SELECT c.id,?2,?3,c.revision,?4,?5,?6,?7 FROM crops c WHERE c.id=?1 AND c.revision=?8
+            ON CONFLICT(crop,field) DO UPDATE SET cut=excluded.cut,revision=excluded.revision,
+              verified_value=excluded.verified_value,actor=excluded.actor,submission=excluded.submission,at=excluded.at`)
+            .bind(cropId, field, ev.cut, encodeLockValue(ev.value), ev.actor, ev.submission ?? null, ev.at, crop.revision));
+        } else {
+          writes.push(lockFieldStatement(env, {
+            crop: cropId, field, cut: ev.cut, revision: ev.revision,
+            value: ev.value, actor: ev.actor, submission: ev.submission, at: ev.at,
+          }));
+        }
       } else if (existing.has(key)) {
         // Keep a settled bbox lock anchored to the current published cut when no pending redraw exists.
         if (field === FIELD.bbox && crop.x === null && existing.get(key)!.cut === crop.cut) continue;
-        writes.push(releaseFieldLockStatement(env, cropId, field));
+        if (guardRevision) {
+          writes.push(env.ATLAS.prepare(
+            `DELETE FROM crop_field_locks WHERE crop=?1 AND field=?2
+              AND EXISTS (SELECT 1 FROM crops c WHERE c.id=?1 AND c.revision=?3)`,
+          ).bind(cropId, field, crop.revision));
+        } else {
+          writes.push(releaseFieldLockStatement(env, cropId, field));
+        }
       }
     }
   }
+  return writes;
+}
+
+/**
+ * Recompute `crop_field_locks` for the given crops and fields from surviving standing human evidence
+ * (review events, claims, and form decisions). Used after claim retraction and form-inherit actions.
+ */
+export async function reconcileFieldLocks(
+  env: Env,
+  cropIds: number[],
+  fields: readonly Field[] = FIELDS,
+): Promise<void> {
+  const writes = await planReconcileFieldLocks(env, cropIds, fields, { guardRevision: true });
   if (writes.length) await env.ATLAS.batch(writes);
 }

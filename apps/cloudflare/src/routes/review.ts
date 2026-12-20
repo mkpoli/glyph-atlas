@@ -3,7 +3,7 @@
 // in `ATLAS`: its submission, an event per crop it changes, the crops' rows, their counts in `tally`,
 // the `reviews` overlay, seen marks and skips, and the reviewer's totals.
 import { Problem } from '../busy';
-import { FIELD, FIELD_BY_NAME, auditLockStatement, encodeLockValue, lockFieldStatement, reconcileFieldLocks, releaseFieldLockStatement } from '../fieldLocks';
+import { FIELD, FIELD_BY_NAME, auditLockStatement, encodeLockValue, lockFieldStatement, planReconcileFieldLocks, reconcileFieldLocks, releaseFieldLockStatement } from '../fieldLocks';
 import { captureReviews, priorBaselines, type ReviewedInput } from '../reviewCapture';
 import { bundle, cropEntries, pageOf, publicId } from '../atlas3';
 import { STALE_CODE, StaleCrop, cropParam, writtenCropField } from '../atlas3Crops';
@@ -540,7 +540,7 @@ function styleStatements(env: Env, { crop, key, signature, actor, actorKey, at, 
     env.ATLAS.prepare(tally('', 'c.revision=?2')).bind(crop, revision + 1),
     ...(style !== 'unassessed'
       ? [env.ATLAS.prepare(`INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at)
-          SELECT c.id,${FIELD.style},c.cut,c.revision,?3,?4,?5,?6 FROM crops c WHERE c.id=?1 AND c.revision=?2
+          SELECT c.id,${FIELD.style},c.cut+coalesce((SELECT r.x IS NOT NULL FROM reviews r WHERE r.crop=c.id),0),c.revision,?3,?4,?5,?6 FROM crops c WHERE c.id=?1 AND c.revision=?2
           ON CONFLICT(crop,field) DO UPDATE SET cut=excluded.cut,revision=excluded.revision,
             verified_value=excluded.verified_value,actor=excluded.actor,submission=excluded.submission,at=excluded.at`)
           .bind(crop, revision + 1, encodeLockValue(style), actorKey, key, at)]
@@ -831,7 +831,9 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
   const redrawn = await redrawnSlots(env, changes.filter(c => c.box !== undefined).map(c => c.crop), at);
   const lockStatements: D1PreparedStatement[] = [];
   for (const change of changes) {
-    const cut = change.box !== undefined ? change.cut + 1 : change.cut;
+    const existingRow = read.get(change.crop);
+    const hasPendingBox = change.box !== undefined || (existingRow && !(existingRow instanceof Problem) && Boolean(existingRow.data.box_pending));
+    const cut = hasPendingBox ? change.cut + 1 : change.cut;
     const nextRevision = change.expected + 1;
     if (change.box !== undefined) {
       lockStatements.push(lockFieldStatement(env, {
@@ -969,6 +971,15 @@ export async function revert(env: Env, submission: Submission, actor: number, by
   const drew = new Set(open.filter(r => r.x !== null || r.was_x !== null).map(r => r.crop));
   const redrawn = await redrawnSlots(env, changes.map(c => c.crop).filter(crop => drew.has(crop)), at);
   const forms = changes.length ? await planFormUndo(env, { key: submission.key, by, crops: changes.map(c => c.crop), at: new Date(at).toISOString() }) : [];
+  const postState = new Map(changes.map(c => [c.crop, { revision: c.expected + 1, charText: c.label, box: c.box ?? null }]));
+  const atomicFields = [...(drew.size ? [FIELD.bbox, FIELD.form] : []), FIELD.grapheme];
+  const lockReplay = changes.length
+    ? await planReconcileFieldLocks(env, changes.map(c => c.crop), atomicFields, {
+        excludeEventIds: new Set(open.map(r => r.id)),
+        postState,
+        guardRevision: false,
+      })
+    : [];
   // Undone in full, the NOT NULL guard claims it atomically, and a second claimant rolls back its batch; in
   // part, each crop's own revision guard does. The undo is counted beside the claim, which moves the
   // catalogue stamps when it changes no crop.
@@ -978,7 +989,7 @@ export async function revert(env: Env, submission: Submission, actor: number, by
     ...(shownOrSkipped.length ? [markStatement(env, actor, submission.key, at, shownOrSkipped, true)] : []),
     ...applyStatements(env, submission.key, at, [KIND.undo], changes),
     // The form a review claimed goes with it, and the reader's own it replaced comes back.
-    ...forms, ...redrawn.statements,
+    ...forms, ...redrawn.statements, ...lockReplay,
     env.ATLAS.prepare('UPDATE actor_stats SET reviews=coalesce(reviews,0)-?,rounds=coalesce(rounds,0)-? WHERE actor=?')
       .bind(changes.length, complete ? 1 : 0, submission.actor),
     ...(rejection ? [env.ATLAS.prepare('INSERT INTO rejections(submission,by,reason,at) VALUES(?,?,?,?)').bind(submission.id, by, rejection.reason, at)] : []),
@@ -994,10 +1005,7 @@ export async function revert(env: Env, submission: Submission, actor: number, by
     if (conflict(error)) throw new Problem(409, 'A later review changed this crop.');
     throw error;
   }
-  if (changes.length) {
-    const fields = [...(drew.size ? [FIELD.bbox] : []), FIELD.grapheme, ...(forms.length ? [FIELD.form] : [])];
-    await reconcileFieldLocks(env, changes.map(c => c.crop), fields);
-  }
+  if (forms.length) await reconcileFieldLocks(env, changes.map(c => c.crop), [FIELD.form]);
   if (!rejection) await redrawn.filed();
   return { results: results.map(r => r.refused ? { id: null, target_id: publicId(r.crop), refused: r.refused }
     : { id: ids.get(r.crop) ?? null, target_id: publicId(r.crop), revision: r.revision,
