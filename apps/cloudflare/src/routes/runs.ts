@@ -211,7 +211,7 @@ export function runFrom(size: number, anchor: number, book = false) {
 const writtenAs = (crop: string) => `coalesce((SELECT char FROM run_written WHERE crop=${crop}),?)`;
 // A written form (`form`) narrows a run of two or three to the rows written so, each crop tested on each
 // row the run's graphemes key reads, by the crop's key.
-const runWhere = (book: boolean, hand = false, form = 0) => `${book ? 'a.book=? AND ' : ''}a.size=? AND a.graphemes=?`
+const runWhere = (book: boolean, hand = false, form = 0) => `${book ? "a.book=? AND a.graphemes<>'' AND " : ''}a.size=? AND a.graphemes=?`
   + Array.from({ length: form }, (_, i) => ` AND ${writtenAs(`a.${RUN_COLUMNS[i]}`)}=?`).join('') + `${hand ? ' AND a.hand=?' : ''}`;
 // A group of how the letterforms were made (`hand`) and a book narrow the run; `sort=source` lists a
 // run by book instead, in the order of the books' ids.
@@ -246,11 +246,11 @@ async function runGraphemes(env: Env, parts: string[]): Promise<string[]> {
 // runs of those graphemes, as its books are (`runWorksQuery`), each crop as it is written now.
 export const bookFormsQuery = (size: number) => `SELECT text, count(*) AS n FROM (SELECT
   ${Array.from({ length: size }, (_, i) => writtenAs(RUN_COLUMNS[i])).join('||')} AS text
-  FROM runs INDEXED BY run_book WHERE size=? AND graphemes=? AND book=? LIMIT ${RUN_COUNT_MAX + 1})
+  FROM runs INDEXED BY run_book WHERE size=? AND graphemes=? AND graphemes<>'' AND book=? LIMIT ${RUN_COUNT_MAX + 1})
   GROUP BY text ORDER BY n DESC,text LIMIT ${RUN_FORMS_MAX}`;
 /** How many rows of a trigram there are, counting no further than RUN_PROBE_MAX. */
 export function runProbeQuery(book: boolean) {
-  return `SELECT count(*) AS n FROM (SELECT 1 FROM runs${book ? ' INDEXED BY run_book' : ''} WHERE ${book ? 'book=? AND ' : ''}size=3 AND graphemes=? LIMIT ${RUN_PROBE_MAX})`;
+  return `SELECT count(*) AS n FROM (SELECT 1 FROM runs${book ? ' INDEXED BY run_book' : ''} WHERE ${book ? "book=? AND graphemes<>'' AND " : ''}size=3 AND graphemes=? LIMIT ${RUN_PROBE_MAX})`;
 }
 
 // The books a page and its works name: key and title, one primary-key probe each.

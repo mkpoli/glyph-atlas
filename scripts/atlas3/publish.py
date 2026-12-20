@@ -932,10 +932,16 @@ class Mirror:
         self.runs.row_factory = sqlite3.Row
         for db in (self.atlas, self.runs):
             db.execute("CREATE TABLE IF NOT EXISTS imports(stamp TEXT PRIMARY KEY, at INTEGER NOT NULL)")
-        self.runs.execute("CREATE INDEX IF NOT EXISTS run_first_all ON runs(first)")
         # The runs' answers are written again for the books and crops a publish changes (run_answers.py).
-        for name, cols in (("run_book_all", "book, size, graphemes"), ("run_second_all", "second"), ("run_third_all", "third")):
-            self.runs.execute(f"CREATE INDEX IF NOT EXISTS {name} ON runs({cols})")
+        # `run_first` already indexes `runs(first)`; drop any legacy duplicate `run_first_all` and keep
+        # `run_third_all` partial so 2-character runs (`third IS NULL`) are not indexed.
+        self.runs.execute("DROP INDEX IF EXISTS run_first_all")
+        for name, cols, where in (
+            ("run_book_all", "book, size, graphemes", ""),
+            ("run_second_all", "second", ""),
+            ("run_third_all", "third", " WHERE third IS NOT NULL"),
+        ):
+            self.runs.execute(f"CREATE INDEX IF NOT EXISTS {name} ON runs({cols}){where}")
         self.atlas.execute(REVIEWER_STYLES)
         self.atlas.commit()
         self.runs.commit()
@@ -2870,7 +2876,8 @@ def main():
             if dn:
                 m.runs_sql.append(f"INSERT INTO run_stats(size,graphemes,n,down) VALUES({size},{lit(graphemes)},{dn},{dn}) "
                                   "ON CONFLICT(size,graphemes) DO UPDATE SET n=n+excluded.n, down=down+excluded.down;")
-                m.runs_sql.append(f"DELETE FROM run_stats WHERE size={size} AND graphemes={lit(graphemes)} AND n<=0;")
+                if dn < 0:
+                    m.runs_sql.append(f"DELETE FROM run_stats WHERE size={size} AND graphemes={lit(graphemes)} AND n<=0;")
     if m.runs_sql:
         runs_note = f", {len(m.runs_sql)} run statements"
     # How this catalogue's crops are written: a crop written apart from its family head has its row in
