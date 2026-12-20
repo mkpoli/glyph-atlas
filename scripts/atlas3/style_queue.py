@@ -1,20 +1,14 @@
-"""Publish `glyph-style` predictions: full distributions go to immutable R2 page objects
-(`v3/styles/<build>/<run>/<page>.json.gz`) and a capped sparse active-learning queue goes into D1
-(`style_runs` + `style_queue`, `migrations-atlas/0053_style_queue.sql`).
+"""Publish `glyph-style` predictions purely to immutable R2 objects with a single D1 `site` pointer:
+- Full per-crop prediction distributions: `v3/styles/<build>/<run>/<page>.json.gz`
+- Ranked active-learning queue chunks: `v3/styles/<build>/<run>/queue-XXXX.json.gz`
+- Manifest: `v3/styles/<build>/<run>/manifest.json`
+- D1 activation: 1 `site` row update (`key = 'style_queue_run'`) — zero new D1 tables, zero D1
+  migrations, zero D1 queue storage, ~1–3 D1 row writes per run regardless of queue size.
 
     ATLAS3_DIR=work/atlas-v3 python3 scripts/atlas3/style_queue.py \
         --predictions ../glyph-style/predictions.jsonl \
         [--max-queue 20000] [--max-per-book 100] [--max-confidence 0.85] \
-        [--run-id <id>] [--send]
-
-Design invariants:
-- Full prediction distributions across all crops are stored ONLY in R2 (0 D1 row writes).
-- D1 `style_queue` stores at most `--max-queue` active-learning candidates ranked offline by
-  disagreement + uncertainty (`1 - 0.65*margin - 0.35*top1`) with per-book diversity capping.
-- Old runs are pruned from `style_queue` and `style_runs` on activation so D1 storage stays flat.
-- Source crops in `crops` are never deleted or modified.
-- Dry-run is the default: writes R2 page objects locally, builds SQL parts, and prints an exact
-  D1 row-write and storage cost report without touching Cloudflare.
+        [--chunk-size 256] [--run-id <id>] [--r2-uploaded --send]
 """
 
 from __future__ import annotations
@@ -28,16 +22,16 @@ import math
 import os
 import sqlite3
 import sys
-import time
 from collections import defaultdict
 from pathlib import Path
 
 from build import OUT
-from load_history import GROUP, built, deliver
-from publish import applied, lit, query
+from load_history import built, deliver
+from publish import applied, lit
 
 PAGE_SHIFT = 24
 SLOT_MASK = (1 << PAGE_SHIFT) - 1
+DEFAULT_CHUNK_SIZE = 256
 
 # Map glyph-style taxonomy labels to Glyph Atlas `data/vocab/style.yaml` keys.
 # Unmapped paleographic labels (e.g. oracle, bronze) map to None and are kept in R2 evidence only.
@@ -60,7 +54,6 @@ COARSE_COMPATIBLE: dict[str, frozenset[str]] = {
     "printed": frozenset({"ming", "gothic"}),
 }
 
-D1_MONTHLY_INCLUDED_WRITES = 50_000_000
 RUNS = OUT / "style-queue"
 EVIDENCE_OUT = OUT / "style-runs"
 
@@ -149,11 +142,9 @@ def resolve_and_select(
     max_per_book: int = 100,
     max_confidence: float | None = 0.85,
 ) -> tuple[dict[int, dict[int, dict]], list[dict], dict[str, int]]:
-    """Resolve predictions against `mirror` + `atlas`, partition into R2 page objects and a
-    capped sparse D1 active-learning queue.
+    """Resolve predictions against `mirror` + `atlas`, returning `(r2_pages, queue_rows, stats)`.
 
     `crops` maps `crop_id -> (book, cut, style_code, revision)`.
-    Returns `(r2_pages, queue_rows, stats)`.
     """
     stats: dict[str, int] = defaultdict(int)
     stats["predictions_read"] = len(predictions)
@@ -201,8 +192,6 @@ def resolve_and_select(
             stats["dropped_high_confidence_agree"] += 1
             continue
 
-        # Priority: disagreements first (tier 0), then unassessed (tier 1), then uncertain (tier 2),
-        # highest uncertainty first, deterministic tie-break on crop_id.
         tier = 0 if reason == "disagree" else (1 if reason == "unassessed" else 2)
         candidates.append({
             "crop": crop_id,
@@ -223,7 +212,7 @@ def resolve_and_select(
     per_book: dict[int, int] = defaultdict(int)
     selected: list[dict] = []
     for item in candidates:
-        if len(selected) >= max_queue:
+        if max_queue > 0 and len(selected) >= max_queue:
             stats["capped_by_max_queue"] += 1
             continue
         if max_per_book > 0 and per_book[item["book"]] >= max_per_book:
@@ -231,11 +220,11 @@ def resolve_and_select(
             continue
         per_book[item["book"]] += 1
         selected.append({
+            "rank": len(selected) + 1,
             "crop": item["crop"],
             "cut": item["cut"],
             "revision": item["revision"],
             "input_style": item["input_style"],
-            "rank": len(selected) + 1,
             "reason": item["reason"],
             "predicted": item["predicted"],
             "predicted_alt": item["predicted_alt"],
@@ -243,49 +232,9 @@ def resolve_and_select(
             "margin": item["margin"],
         })
 
-    stats["queued_for_d1"] = len(selected)
+    stats["queued"] = len(selected)
     stats["r2_pages"] = len(r2_pages)
     return dict(r2_pages), selected, dict(stats)
-
-
-def write_r2_evidence(
-    out_dir: Path,
-    build: str,
-    run_id: str,
-    r2_pages: dict[int, dict[int, dict]],
-    *,
-    models: list[str],
-    stats: dict[str, int],
-) -> tuple[Path, int]:
-    """Write gzipped per-page R2 objects and a run manifest locally; returns `(manifest_path, total_bytes)`."""
-    run_dir = out_dir / build / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
-    total_bytes = 0
-    for page, slots in sorted(r2_pages.items()):
-        payload = gzip.compress(
-            compact({str(s): slots[s] for s in sorted(slots)}).encode("utf-8"),
-            mtime=0,
-        )
-        path = run_dir / f"{page}.json.gz"
-        part = path.with_suffix(".part")
-        part.write_bytes(payload)
-        os.replace(part, path)
-        total_bytes += len(payload)
-
-    manifest = {
-        "run": run_id,
-        "build": build,
-        "prefix": f"v3/styles/{build}/{run_id}/",
-        "models": sorted(set(models)),
-        "pages": len(r2_pages),
-        "crops": sum(len(slots) for slots in r2_pages.values()),
-        "stats": stats,
-    }
-    manifest_path = run_dir / "manifest.json"
-    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
-    manifest_path.write_bytes(manifest_bytes)
-    total_bytes += len(manifest_bytes)
-    return manifest_path, total_bytes
 
 
 def compute_run_digest(
@@ -297,9 +246,9 @@ def compute_run_digest(
     max_queue: int,
     max_per_book: int,
     max_confidence: float | None,
+    chunk_size: int,
 ) -> str:
-    """Hash the complete canonical snapshot (config, models, R2 evidence, and full queue rows)
-    so distinct cuts/revisions/probabilities never collide on the same run ID."""
+    """Hash the complete canonical snapshot (config, models, R2 evidence, and full queue rows)."""
     h = hashlib.sha256()
     h.update(compact({
         "build": build,
@@ -307,6 +256,7 @@ def compute_run_digest(
         "max_queue": max_queue,
         "max_per_book": max_per_book,
         "max_confidence": max_confidence,
+        "chunk_size": chunk_size,
         "queue": [
             (
                 r["rank"], r["crop"], r["cut"], r["revision"], r["input_style"],
@@ -321,120 +271,110 @@ def compute_run_digest(
     return h.hexdigest()[:12]
 
 
-def measure_local_queue_bytes(queue_rows: list[dict]) -> int:
-    """Measure exact SQLite allocated bytes for `style_queue` (single WITHOUT ROWID B-tree)."""
-    mem = sqlite3.connect(":memory:")
-    mem.execute(
-        """CREATE TABLE style_queue(
-          run TEXT NOT NULL, rank INTEGER NOT NULL, crop INTEGER NOT NULL,
-          cut INTEGER NOT NULL, revision INTEGER NOT NULL, input_style INTEGER,
-          reason TEXT NOT NULL, predicted TEXT, predicted_alt TEXT,
-          confidence REAL, margin REAL,
-          PRIMARY KEY(run, rank, crop)
-        ) WITHOUT ROWID"""
-    )
-    mem.executemany(
-        "INSERT INTO style_queue VALUES('style-measure',?,?,?,?,?,?,?,?,?,?)",
-        [
-            (
-                r["rank"], r["crop"], r["cut"], r["revision"], r["input_style"],
-                r["reason"], r["predicted"], r["predicted_alt"], r["confidence"], r["margin"],
-            )
-            for r in queue_rows
-        ],
-    )
-    page_count = mem.execute("PRAGMA page_count").fetchone()[0]
-    page_size = mem.execute("PRAGMA page_size").fetchone()[0]
-    mem.close()
-    return int(page_count * page_size)
-
-
-def build_sql_groups(
-    run_id: str,
+def write_r2_run(
+    out_dir: Path,
     build: str,
-    manifest_key: str,
-    created_at: int,
+    run_id: str,
+    digest: str,
+    r2_pages: dict[int, dict[int, dict]],
     queue_rows: list[dict],
     *,
-    prune_old: bool = True,
-) -> tuple[list[list[str]], int]:
-    """Build SQL statement groups for staging, populating, activating, and optionally pruning old runs.
+    models: list[str],
+    stats: dict[str, int],
+    chunk_size: int = DEFAULT_CHUNK_SIZE,
+) -> tuple[dict, int, int]:
+    """Write immutable per-page evidence objects, rank-ordered queue chunks, and manifest locally.
 
-    With `PRIMARY KEY(run, rank, crop) WITHOUT ROWID` and zero secondary indexes, each `style_queue`
-    insert or delete is 1 B-tree write. Validates crop uniqueness offline before emitting SQL.
-    Returns `(groups, new_candidate_writes)`.
+    Returns `(pointer_dict, evidence_bytes, queue_chunk_bytes)`.
     """
     seen_crops: set[int] = set()
     for r in queue_rows:
         if r["crop"] in seen_crops:
-            raise ValueError(f"duplicate crop {r['crop']} in style_queue batch")
+            raise ValueError(f"duplicate crop {r['crop']} in style queue")
         seen_crops.add(r["crop"])
 
-    groups: list[list[str]] = []
-    # 1. Stage run header
-    groups.append([
-        (
-            "INSERT OR REPLACE INTO style_runs(id, build, manifest, status, created_at) "
-            f"VALUES ({lit(run_id)}, {lit(build)}, {lit(manifest_key)}, 'staging', {lit(created_at)});"
-        ),
-        f"DELETE FROM style_queue WHERE run = {lit(run_id)};",
-    ])
-    # 2. Insert sparse queue rows in bounded groups (respecting 90 KB statement limit via load_history.built)
-    row_stmts = [
-        (
-            "INSERT INTO style_queue(run, rank, crop, cut, revision, input_style, reason, predicted, predicted_alt, confidence, margin) "
-            f"VALUES ({lit(run_id)}, {lit(r['rank'])}, {lit(r['crop'])}, {lit(r['cut'])}, {lit(r['revision'])}, "
-            f"{lit(r['input_style'])}, {lit(r['reason'])}, {lit(r['predicted'])}, "
-            f"{lit(r['predicted_alt'])}, {lit(r['confidence'])}, {lit(r['margin'])});"
-        )
-        for r in queue_rows
-    ]
-    for i in range(0, len(row_stmts), GROUP):
-        groups.append(row_stmts[i : i + GROUP])
+    run_dir = out_dir / build / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
 
-    # 3. Activate atomically + prune previous runs to keep D1 storage flat
-    finalize = [
-        f"UPDATE style_runs SET status = 'ready' WHERE id = {lit(run_id)};",
+    evidence_bytes = 0
+    for page, slots in sorted(r2_pages.items()):
+        payload = gzip.compress(
+            compact({str(s): slots[s] for s in sorted(slots)}).encode("utf-8"),
+            mtime=0,
+        )
+        path = run_dir / f"{page}.json.gz"
+        part = path.with_suffix(".part")
+        part.write_bytes(payload)
+        os.replace(part, path)
+        evidence_bytes += len(payload)
+
+    queue_bytes = 0
+    chunk_count = math.ceil(len(queue_rows) / chunk_size) if queue_rows else 0
+    for idx in range(chunk_count):
+        slice_rows = queue_rows[idx * chunk_size : (idx + 1) * chunk_size]
+        tuples = [
+            [
+                r["rank"], r["crop"], r["cut"], r["revision"], r["input_style"],
+                r["reason"], r["predicted"], r["predicted_alt"], r["confidence"], r["margin"],
+            ]
+            for r in slice_rows
+        ]
+        payload = gzip.compress(compact(tuples).encode("utf-8"), mtime=0)
+        path = run_dir / f"queue-{idx:04d}.json.gz"
+        part = path.with_suffix(".part")
+        part.write_bytes(payload)
+        os.replace(part, path)
+        queue_bytes += len(payload)
+
+    prefix = f"v3/styles/{build}/{run_id}/"
+    pointer = {
+        "run": run_id,
+        "build": build,
+        "manifest": f"{prefix}manifest.json",
+        "prefix": prefix,
+        "chunk_size": chunk_size,
+        "chunks": chunk_count,
+        "queued": len(queue_rows),
+    }
+    manifest = {
+        **pointer,
+        "digest": digest,
+        "models": sorted(set(models)),
+        "pages": len(r2_pages),
+        "crops": sum(len(slots) for slots in r2_pages.values()),
+        "stats": stats,
+    }
+    manifest_bytes = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    (run_dir / "manifest.json").write_bytes(manifest_bytes)
+    return pointer, evidence_bytes + len(manifest_bytes), queue_bytes
+
+
+def build_activation_sql(pointer: dict) -> list[list[str]]:
+    """Single-statement D1 pointer activation (`site.key = 'style_queue_run'`)."""
+    return [[
         (
             "INSERT INTO site(key, value) VALUES ('style_queue_run', "
-            f"{lit(run_id)}) ON CONFLICT(key) DO UPDATE SET value = excluded.value;"
-        ),
-    ]
-    if prune_old:
-        finalize.append(f"DELETE FROM style_queue WHERE run <> {lit(run_id)};")
-        finalize.append(f"DELETE FROM style_runs WHERE id <> {lit(run_id)};")
-    groups.append(finalize)
-
-    return groups, len(queue_rows)
+            f"{lit(compact(pointer))}) ON CONFLICT(key) DO UPDATE SET value = excluded.value;"
+        )
+    ]]
 
 
 def format_report(
-    run_id: str,
-    build: str,
+    pointer: dict,
     stats: dict[str, int],
-    r2_bytes: int,
-    d1_queue_bytes: int,
-    new_rows: int,
-    old_queue_rows: int,
-    old_run_rows: int,
-    parts_count: int | None,
+    evidence_bytes: int,
+    queue_bytes: int,
 ) -> str:
-    # Single WITHOUT ROWID B-tree on style_queue: N new + M deleted + 2*R deleted run headers
-    # + 4 run/site metadata writes + 2*P import stamps (estimated under D1's index-aware accounting).
-    p = parts_count if isinstance(parts_count, int) else 1
-    total_writes = new_rows + old_queue_rows + 2 * old_run_rows + 4 + 2 * p
-    pct_monthly = (total_writes / D1_MONTHLY_INCLUDED_WRITES) * 100
     lines = [
-        f"style-queue run: {run_id} (build {build})",
+        f"style-queue run: {pointer['run']} (build {pointer['build']})",
         f"predictions read: {stats.get('predictions_read', 0):,}",
-        f"resolved to R2 evidence: {stats.get('resolved_to_r2', 0):,} crops across {stats.get('r2_pages', 0):,} page objects ({r2_bytes / 1024:.1f} KiB gzipped)",
-        f"queued for D1 style_queue: {stats.get('queued_for_d1', 0):,} sparse candidates (measured local SQLite table: {d1_queue_bytes / 1024:.1f} KiB, 1 B-tree, 0 secondary indexes)",
+        f"R2 per-page evidence: {stats.get('resolved_to_r2', 0):,} crops across {stats.get('r2_pages', 0):,} pages ({evidence_bytes / 1024:.1f} KiB gzipped)",
+        f"R2 ranked queue chunks: {pointer['queued']:,} candidates across {pointer['chunks']} chunk(s) of {pointer['chunk_size']} ({queue_bytes / 1024:.1f} KiB gzipped)",
         f"dropped high-confidence agreeing: {stats.get('dropped_high_confidence_agree', 0):,}",
         f"capped by --max-per-book: {stats.get('capped_by_per_book', 0):,}",
         f"capped by --max-queue: {stats.get('capped_by_max_queue', 0):,}",
         f"missing from mirror/crops: {stats.get('missing_from_mirror', 0) + stats.get('missing_from_crops', 0):,}",
-        f"estimated D1 row writes: ~{total_writes:,} (N={new_rows:,} + M={old_queue_rows:,} + 2*R={2 * old_run_rows:,} + 4 + 2*P={2 * p}; {pct_monthly:.4f}% of 50M monthly included writes)",
-        f"SQL parts: {parts_count if parts_count is not None else 'existing'}",
+        "D1 writes on activation: ~3 (1 site pointer update + 2 import stamp entries; 0 queue table rows, 0 bytes D1 queue storage)",
     ]
     return "\n".join(lines) + "\n"
 
@@ -446,19 +386,19 @@ def has_table(db: sqlite3.Connection, table: str) -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--predictions", type=Path, nargs="+", required=True, help="glyph-style predictions JSONL file(s)")
-    parser.add_argument("--max-queue", type=int, default=20_000, help="maximum sparse candidates written to D1 (default: 20000)")
-    parser.add_argument("--max-per-book", type=int, default=100, help="maximum candidates per book in D1 queue (default: 100)")
+    parser.add_argument("--max-queue", type=int, default=20_000, help="maximum ranked candidates in R2 queue (0 = unlimited; default: 20000)")
+    parser.add_argument("--max-per-book", type=int, default=100, help="maximum candidates per book (default: 100)")
     parser.add_argument("--max-confidence", type=float, default=0.85, help="drop agreeing crops above this confidence (default: 0.85)")
+    parser.add_argument("--chunk-size", type=int, default=DEFAULT_CHUNK_SIZE, help="candidates per immutable R2 queue chunk (default: 256)")
     parser.add_argument("--run-id", type=str, default=None, help="explicit run id (default: content-hashed style-<digest>)")
-    parser.add_argument("--no-prune", action="store_true", help="keep previous runs in D1 style_queue instead of pruning them")
-    parser.add_argument("--r2-uploaded", action="store_true", help="confirm R2 evidence objects and manifest are uploaded before --send activates D1")
-    parser.add_argument("--send", action="store_true", help="apply SQL parts to glyph-atlas-v3 (requires --r2-uploaded)")
+    parser.add_argument("--r2-uploaded", action="store_true", help="confirm R2 objects and manifest are uploaded before --send flips the D1 site pointer")
+    parser.add_argument("--send", action="store_true", help="activate site.style_queue_run in glyph-atlas-v3 (requires --r2-uploaded)")
     args = parser.parse_args()
 
-    if args.max_queue < 0:
-        parser.error("--max-queue must be non-negative")
+    if args.max_queue < 0 or args.chunk_size < 1:
+        parser.error("--max-queue must be >= 0 and --chunk-size must be >= 1")
     if args.send and not args.r2_uploaded:
-        parser.error("--send requires --r2-uploaded after uploading the R2 evidence directory and manifest")
+        parser.error("--send requires --r2-uploaded after uploading the R2 run directory and manifest")
 
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115
     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -469,15 +409,12 @@ def main() -> None:
     build = mirror.execute("SELECT value FROM meta WHERE key='build'").fetchone()[0]
 
     atlas = sqlite3.connect(OUT / "atlas.sqlite")
-    if args.send and not has_table(atlas, "style_queue"):
-        sys.exit("the local copy has no style_queue table; apply migrations-atlas/0053_style_queue.sql to it and D1 first")
     if args.send and not applied("glyph-atlas-v3", f"build:{build}"):
         sys.exit(f"glyph-atlas-v3 was not loaded from build {build}; the local copy does not describe it")
 
     predictions = read_predictions(args.predictions)
     ids = dict(mirror.execute("SELECT text, id FROM ids"))
     style_keys = dict(atlas.execute("SELECT code, key FROM codes WHERE field='style'"))
-    # Only load crop metadata for IDs referenced in this prediction batch to keep memory small.
     resolved_ids = sorted({ids[p["id"]] for p in predictions if p["id"] in ids})
     crops: dict[int, tuple[int, int, int | None, int]] = {}
     for i in range(0, len(resolved_ids), 900):
@@ -507,52 +444,40 @@ def main() -> None:
         max_queue=args.max_queue,
         max_per_book=args.max_per_book,
         max_confidence=args.max_confidence,
+        chunk_size=args.chunk_size,
     )
     run_id = args.run_id or f"style-{digest}"
-    manifest_key = f"v3/styles/{build}/{run_id}/manifest.json"
 
-    # Refuse conflicting reuse of an explicit run_id against a different snapshot.
     existing_manifest = EVIDENCE_OUT / build / run_id / "manifest.json"
     if existing_manifest.exists():
         prev = json.loads(existing_manifest.read_text(encoding="utf-8"))
         if prev.get("digest") and prev["digest"] != digest:
             sys.exit(f"run {run_id} already exists with different snapshot digest {prev['digest']} != {digest}; choose a new --run-id")
 
-    manifest_path, r2_bytes = write_r2_evidence(EVIDENCE_OUT, build, run_id, r2_pages, models=models, stats=stats)
-    manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest_obj["digest"] = digest
-    manifest_path.write_text(json.dumps(manifest_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-    old_rows = (
-        atlas.execute("SELECT count(*) FROM style_queue WHERE run <> ?", (run_id,)).fetchone()[0]
-        if has_table(atlas, "style_queue") and not args.no_prune
-        else 0
-    )
-    old_runs = (
-        atlas.execute("SELECT count(*) FROM style_runs WHERE id <> ?", (run_id,)).fetchone()[0]
-        if has_table(atlas, "style_runs") and not args.no_prune
-        else 0
-    )
-    groups, new_rows = build_sql_groups(
-        run_id,
+    pointer, evidence_bytes, queue_bytes = write_r2_run(
+        EVIDENCE_OUT,
         build,
-        manifest_key,
-        int(time.time() * 1000),
+        run_id,
+        digest,
+        r2_pages,
         queue_rows,
-        prune_old=not args.no_prune,
+        models=models,
+        stats=stats,
+        chunk_size=args.chunk_size,
     )
+
+    groups = build_activation_sql(pointer)
     run_dir = RUNS / run_id
-    parts_count = built(run_dir, "rows", groups)
-    d1_queue_bytes = measure_local_queue_bytes(queue_rows)
-    report = format_report(run_id, build, stats, r2_bytes, d1_queue_bytes, new_rows, old_rows, old_runs, parts_count)
+    built(run_dir, "rows", groups)
+    report = format_report(pointer, stats, evidence_bytes, queue_bytes)
     (OUT / "style-queue-report.txt").write_text(report, encoding="utf-8")
     print(report, end="", flush=True)
 
     if not args.send:
-        print(f"dry run: R2 evidence -> {EVIDENCE_OUT / build / run_id}, SQL parts -> {run_dir}; nothing sent to D1", flush=True)
+        print(f"dry run: R2 run -> {EVIDENCE_OUT / build / run_id}, activation SQL -> {run_dir}; nothing sent to D1", flush=True)
         return
     deliver(run_dir, atlas)
-    print(f"style queue {run_id} loaded into D1", flush=True)
+    print(f"style queue {run_id} activated in D1 site.style_queue_run", flush=True)
 
 
 if __name__ == "__main__":

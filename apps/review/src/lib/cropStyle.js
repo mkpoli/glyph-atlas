@@ -57,10 +57,9 @@ function batchId(key) {
 export const styleOf = ({ revision, style, style_basis, style_inherited }) => ({ revision, style, style_basis, style_inherited })
 
 /** Fetch one page of the active-learning style review queue (`GET /atlas/style-queue`). */
-export async function styleQueue({ limit = STYLE_BATCH, cursor = null, run = null } = {}) {
+export async function styleQueue({ limit = STYLE_BATCH, cursor = null } = {}) {
   const params = new URLSearchParams({ limit: String(limit) })
   if (cursor) params.set('cursor', cursor)
-  if (run) params.set('run', run)
   return request(`/atlas/style-queue?${params.toString()}`)
 }
 
