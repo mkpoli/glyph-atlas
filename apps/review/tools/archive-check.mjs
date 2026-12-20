@@ -56,7 +56,7 @@ try {
   await browser.waitFor(`document.querySelectorAll('.candidate > .reference-glyph .script-char').length === 2`)
   assert(await browser.evaluate(`JSON.stringify([...document.querySelectorAll('.candidate > .reference-glyph .script-char')].map(el => [el.dataset.script,el.textContent])) === JSON.stringify([['katakana','ム'],['kanji','厶']])`), 'similar shapes have no script distinction')
   assert(await browser.evaluate(`new Set([...document.querySelectorAll('.candidate > .reference-glyph .script-char')].map(el => getComputedStyle(el).color)).size === 2`), 'character colors are indistinguishable')
-  assert(await browser.evaluate(`!document.querySelector('.script-badge') && ['Hiragana','Katakana','Kanji','Symbol'].every(name => document.querySelector('.candidate-list .script-legend')?.textContent.includes(name))`), 'tags remain or the color legend is missing')
+  assert(await browser.evaluate(`!document.querySelector('.script-badge') && ['Hiragana','Katakana','Sinograph','Symbol'].every(name => document.querySelector('.candidate-list .script-legend')?.textContent.includes(name))`), 'tags remain or the color legend is missing')
   assert(await browser.evaluate(`document.querySelector('.candidate > .reference-glyph .script-text')?.getAttribute('aria-label').includes('Katakana')`), 'script identity is only conveyed by color')
   await browser.screenshot('/tmp/atlas-script-colors.png')
   await type('トモ')
