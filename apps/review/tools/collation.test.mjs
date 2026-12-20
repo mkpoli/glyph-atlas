@@ -122,4 +122,66 @@ describe('edition alignment', () => {
       ['|b3', 'add'],
     ])
   })
+
+  it('uses character order so distant grapheme-head collisions never pair across sections', () => {
+    const left = {
+      edition: 'ed-a',
+      label: 'A',
+      heads: [
+        ['l1', '一', '', '卷1'],
+        ['l2', '䄃', '殃', '卷1'],
+        ['l3', '二', '', '卷1'],
+        ['l4', '三', '', '卷11'],
+        ['l5', '四', '', '卷11'],
+      ],
+    }
+    const right = {
+      edition: 'ed-b',
+      label: 'B',
+      heads: [
+        ['r1', '一', '', '卷1'],
+        ['r2', '二', '', '卷1'],
+        ['r3', '三', '', '卷11'],
+        ['r4', '殃', '', '卷11'],
+        ['r5', '四', '', '卷11'],
+      ],
+    }
+    const res = alignEditions(left, right)
+    expect(res.items.find(x => x.id === 'l2|r4')).toBeUndefined()
+    expect(res.items.find(x => x.id === 'l2|')?.cls).toBe('diff-char')
+    expect(res.items.find(x => x.id === '|r4')?.cls).toBe('add')
+  })
+
+  it('aligns bounded equal-length variant slots while keeping missing leaves cleanly unpaired', () => {
+    const left = {
+      edition: 'ed-a',
+      label: 'A',
+      heads: [
+        ['l1', '天', '', '卷1'],
+        ['l2', '𡉪', '坻', '卷1'],
+        ['l3', '地', '', '卷1'],
+        ['l4', '缺1', '', '卷2'],
+        ['l5', '缺2', '', '卷2'],
+        ['l6', '缺3', '', '卷2'],
+        ['l7', '缺4', '', '卷2'],
+        ['l8', '人', '', '卷3'],
+      ],
+    }
+    const right = {
+      edition: 'ed-b',
+      label: 'B',
+      heads: [
+        ['r1', '天', '', '卷1'],
+        ['r2', '𡉙', '墍', '卷1'],
+        ['r3', '地', '', '卷1'],
+        ['r4', '人', '', '卷3'],
+      ],
+    }
+    const res = alignEditions(left, right)
+    expect(res.items.find(x => x.id === 'l2|r2')?.cls).toBe('diff-char')
+    for (const id of ['l4|', 'l5|', 'l6|', 'l7|']) {
+      expect(res.items.find(x => x.id === id)?.cls).toBe('diff-char')
+    }
+    expect(res.items.find(x => x.id === 'l8|r4')?.cls).toBe('shape')
+  })
 })

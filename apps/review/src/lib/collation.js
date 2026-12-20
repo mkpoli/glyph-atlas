@@ -123,88 +123,200 @@ export function outline(head, size) {
   return `left:${pct((head.x - area.x) / area.w)};top:${pct((head.y - area.y) / area.h)};width:${pct(head.w / area.w)};height:${pct(head.h / area.h)}`
 }
 
+/** Longest increasing subsequence on `pairs[i][1]` (given `pairs` sorted by `pairs[i][0]`). */
+function lisPairs(pairs) {
+  const n = pairs.length
+  if (!n) return []
+  const tails = [], tailIdx = [], prev = new Int32Array(n).fill(-1)
+  for (let i = 0; i < n; i++) {
+    const r = pairs[i][1]
+    let lo = 0, hi = tails.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (tails[mid] < r) lo = mid + 1
+      else hi = mid
+    }
+    tails[lo] = r
+    tailIdx[lo] = i
+    if (lo > 0) prev[i] = tailIdx[lo - 1]
+  }
+  const out = []
+  for (let k = tailIdx[tails.length - 1]; k >= 0; k = prev[k]) out.push(pairs[k])
+  return out.reverse()
+}
+
+/** Unique monotonic anchors in `[l0, l1)` × `[r0, r1)` under `keyFn`. */
+function patienceAnchors(lHeads, rHeads, l0, l1, r0, r1, keyFn) {
+  const lCount = new Map(), rCount = new Map()
+  for (let i = l0; i < l1; i++) { const k = keyFn(lHeads[i]); lCount.set(k, (lCount.get(k) ?? 0) + 1) }
+  for (let j = r0; j < r1; j++) { const k = keyFn(rHeads[j]); rCount.set(k, (rCount.get(k) ?? 0) + 1) }
+  const rPos = new Map()
+  for (let j = r0; j < r1; j++) {
+    const k = keyFn(rHeads[j])
+    if (rCount.get(k) === 1 && lCount.get(k) === 1) rPos.set(k, j)
+  }
+  const pairs = []
+  for (let i = l0; i < l1; i++) {
+    const j = rPos.get(keyFn(lHeads[i]))
+    if (j !== undefined) pairs.push([i, j])
+  }
+  return lisPairs(pairs)
+}
+
+/** Small-gap monotonic LCS matching exact `ch` (+4) and local grapheme head `hd||ch` (+2). */
+function dpMatchGap(lHeads, rHeads, l0, l1, r0, r1) {
+  const m = l1 - l0, n = r1 - r0
+  if (m <= 0 || n <= 0 || m * n > 4096) return []
+  const w = n + 1
+  const dp = new Int32Array((m + 1) * w)
+  for (let i = 1; i <= m; i++) {
+    const lh = lHeads[l0 + i - 1], lch = lh[1], lhd = lh[2] || lch
+    const row = i * w, prev = (i - 1) * w
+    for (let j = 1; j <= n; j++) {
+      const rh = rHeads[r0 + j - 1], rch = rh[1], rhd = rh[2] || rch
+      let best = dp[prev + j]
+      if (dp[row + j - 1] > best) best = dp[row + j - 1]
+      const score = lch === rch ? 4 : (lhd === rhd ? 2 : 0)
+      if (score > 0 && dp[prev + j - 1] + score > best) best = dp[prev + j - 1] + score
+      dp[row + j] = best
+    }
+  }
+  const out = []
+  let i = m, j = n
+  while (i > 0 && j > 0) {
+    const lh = lHeads[l0 + i - 1], lch = lh[1], lhd = lh[2] || lch
+    const rh = rHeads[r0 + j - 1], rch = rh[1], rhd = rh[2] || rch
+    const score = lch === rch ? 4 : (lhd === rhd ? 2 : 0)
+    if (score > 0 && dp[i * w + j] === dp[(i - 1) * w + j - 1] + score) {
+      out.push([l0 + i - 1, r0 + j - 1])
+      i -= 1; j -= 1
+    } else if (dp[(i - 1) * w + j] >= dp[i * w + j - 1]) {
+      i -= 1
+    } else {
+      j -= 1
+    }
+  }
+  return out.reverse()
+}
+
 /**
  * Align two per-edition headword streams (`{ edition, label, heads: [[id, ch, hd, loc], ...] }`)
- * into collation items compatible with `StemmaCollation.svelte`.
+ * by character order (monotonic patience LIS on exact headwords, recursive gap alignment with
+ * local grapheme-head & slot matching, and exact-headword transposition fallback for `shift`).
  */
 export function alignEditions(left, right) {
-  const group = (heads) => {
-    const map = new Map()
-    for (let rank = 0; rank < heads.length; rank++) {
-      const [id, ch, hd, loc] = heads[rank]
-      const key = hd || ch
-      let list = map.get(key)
-      if (!list) { list = []; map.set(key, list) }
-      list.push({ id, ch, loc: loc || '', rank })
-    }
-    return map
-  }
   const lHeads = left?.heads ?? [], rHeads = right?.heads ?? []
-  const lMap = group(lHeads), rMap = group(rHeads)
   const lLen = Math.max(1, lHeads.length), rLen = Math.max(1, rHeads.length)
   const canShift = lHeads.length >= 20 && rHeads.length >= 20
+  const matched = []
 
-  const diffBoth = [], leftOnly = [], same = [], added = []
-  const seen = new Set()
+  const exactKey = h => h[1]
+  const headKey = h => h[2] || h[1]
 
-  for (const [key, L] of lMap) {
-    seen.add(key)
-    const R = rMap.get(key) ?? []
-    const shared = Math.min(L.length, R.length)
-    for (let i = 0; i < shared; i++) {
-      const l = L[i], r = R[i]
-      const sameForm = l.ch === r.ch
-      const item = {
-        id: `${l.id}|${r.id}`,
-        cls: sameForm ? 'shape' : 'diff-char',
-        cr: [l.ch], zr: [r.ch],
-        cl: l.loc, zl: r.loc,
-        c: [l.id], z: [r.id],
-        ch: [l.ch], zh: [r.ch],
+  const recurse = (l0, l1, r0, r1, hasLeftAnchor, hasRightAnchor) => {
+    if (l0 >= l1 || r0 >= r1) return
+    let anchors = patienceAnchors(lHeads, rHeads, l0, l1, r0, r1, exactKey)
+    if (!anchors.length) anchors = patienceAnchors(lHeads, rHeads, l0, l1, r0, r1, headKey)
+    if (anchors.length) {
+      let pl = l0, pr = r0, leftBounded = hasLeftAnchor
+      for (const [li, ri] of anchors) {
+        recurse(pl, li, pr, ri, leftBounded, true)
+        matched.push([li, ri])
+        pl = li + 1; pr = ri + 1; leftBounded = true
       }
-      if (canShift && L.length === 1 && R.length === 1) {
-        const delta = Math.round(((r.rank / rLen) - (l.rank / lLen)) * 100)
-        if (Math.abs(delta) >= 5) item.shift = delta
+      recurse(pl, l1, pr, r1, true, hasRightAnchor)
+      return
+    }
+    const local = dpMatchGap(lHeads, rHeads, l0, l1, r0, r1)
+    if (local.length) {
+      let pl = l0, pr = r0, leftBounded = hasLeftAnchor
+      for (const [li, ri] of local) {
+        recurse(pl, li, pr, ri, leftBounded, true)
+        matched.push([li, ri])
+        pl = li + 1; pr = ri + 1; leftBounded = true
       }
-      if (sameForm) same.push(item)
-      else diffBoth.push(item)
+      recurse(pl, l1, pr, r1, true, hasRightAnchor)
+      return
     }
-    for (let i = shared; i < L.length; i++) {
-      const l = L[i]
-      leftOnly.push({
-        id: `${l.id}|`,
-        cls: 'diff-char',
-        cr: [l.ch], zr: [],
-        cl: l.loc, zl: '',
-        c: [l.id], z: [],
-        ch: [l.ch], zh: [],
-      })
-    }
-    for (let i = shared; i < R.length; i++) {
-      const r = R[i]
-      added.push({
-        id: `|${r.id}`,
-        cls: 'add',
-        cr: [], zr: [r.ch],
-        cl: '', zl: r.loc,
-        c: [], z: [r.id],
-        ch: [], zh: [r.ch],
-      })
+    // Tiny equal-length slot directly bounded by confirmed neighbors on both sides: same book slot
+    // with an OCR or variant difference (never across missing leaves or unbounded ends).
+    const dl = l1 - l0, dr = r1 - r0
+    if (hasLeftAnchor && hasRightAnchor && dl === dr && dl <= 3) {
+      for (let k = 0; k < dl; k++) matched.push([l0 + k, r0 + k])
     }
   }
 
-  for (const [key, R] of rMap) {
-    if (seen.has(key)) continue
-    for (const r of R) {
-      added.push({
-        id: `|${r.id}`,
-        cls: 'add',
-        cr: [], zr: [r.ch],
-        cl: '', zl: r.loc,
-        c: [], z: [r.id],
-        ch: [], zh: [r.ch],
-      })
+  recurse(0, lHeads.length, 0, rHeads.length, false, false)
+
+  const usedL = new Uint8Array(lHeads.length), usedR = new Uint8Array(rHeads.length)
+  for (const [li, ri] of matched) { usedL[li] = 1; usedR[ri] = 1 }
+
+  // Remaining unmatched exact headwords (relocated across sections/fascicles): pair by exact `ch`
+  // only (never cross-volume grapheme-head merges) and mark relative rank `shift`.
+  const remR = new Map()
+  for (let j = 0; j < rHeads.length; j++) {
+    if (usedR[j]) continue
+    const ch = rHeads[j][1]
+    let list = remR.get(ch)
+    if (!list) { list = []; remR.set(ch, list) }
+    list.push(j)
+  }
+  for (let i = 0; i < lHeads.length; i++) {
+    if (usedL[i]) continue
+    const list = remR.get(lHeads[i][1])
+    if (!list?.length) continue
+    const j = list.shift()
+    usedL[i] = 1; usedR[j] = 1
+    matched.push([i, j])
+  }
+
+  matched.sort((a, b) => a[0] - b[0])
+  const diffBoth = [], leftOnly = [], same = [], added = []
+
+  for (const [li, ri] of matched) {
+    const [lid, lch, , lloc] = lHeads[li]
+    const [rid, rch, , rloc] = rHeads[ri]
+    const sameForm = lch === rch
+    const item = {
+      id: `${lid}|${rid}`,
+      cls: sameForm ? 'shape' : 'diff-char',
+      cr: [lch], zr: [rch],
+      cl: lloc || '', zl: rloc || '',
+      c: [lid], z: [rid],
+      ch: [lch], zh: [rch],
     }
+    if (canShift) {
+      const delta = Math.round(((ri / rLen) - (li / lLen)) * 100)
+      if (Math.abs(delta) >= 5) item.shift = delta
+    }
+    if (sameForm) same.push(item)
+    else diffBoth.push(item)
+  }
+
+  for (let i = 0; i < lHeads.length; i++) {
+    if (usedL[i]) continue
+    const [lid, lch, , lloc] = lHeads[i]
+    leftOnly.push({
+      id: `${lid}|`,
+      cls: 'diff-char',
+      cr: [lch], zr: [],
+      cl: lloc || '', zl: '',
+      c: [lid], z: [],
+      ch: [lch], zh: [],
+    })
+  }
+
+  for (let j = 0; j < rHeads.length; j++) {
+    if (usedR[j]) continue
+    const [rid, rch, , rloc] = rHeads[j]
+    added.push({
+      id: `|${rid}`,
+      cls: 'add',
+      cr: [], zr: [rch],
+      cl: '', zl: rloc || '',
+      c: [], z: [rid],
+      ch: [], zh: [rch],
+    })
   }
 
   return {
