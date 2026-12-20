@@ -58,7 +58,7 @@ def run_lane(lane: str, prompt: str) -> str:
     elif lane == "agy":
         cmd = [
             "agy",
-            "--model", "gemini-4-hydrogen-high",
+            "--model", "gemini-helium-high",
             "--effort", "high",
             "--mode", "plan",
             "-p", prompt,
