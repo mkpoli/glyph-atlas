@@ -3,7 +3,7 @@ import LABELS from '../../cloudflare/src/graphemeLabels.json'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: (key, values) => `${key} ${values.char} ${values.codePoint}`, formatDate: () => '', localize: path => path, locale: () => 'en' }))
 mock.module('../src/lib/client.js', () => ({ request: async () => ({}) }))
-const { graphemeLabel, labelClusters, labelParts, labelSize } = await import('../../cloudflare/src/graphemeLabel.ts')
+const { graphemeLabel, labelClusters, labelParts, labelSize, portableGraphemeLabel } = await import('../../cloudflare/src/graphemeLabel.ts')
 const { bibtex, characterEntry, citationKey, hayagriva, linkedData } = await import('../../cloudflare/src/citation.ts')
 const { galleryName, galleryTitle } = await import('../src/lib/citation.js')
 const { graphemeAddress } = await import('../src/lib/addresses.js')
@@ -51,6 +51,9 @@ describe('what stands for a grapheme', () => {
     expect([galleryName({ char: '仮', of: 'grapheme' }), galleryName({ char: '仮', of: 'character' })]).toEqual(['假仮𠁒', '仮'])
     expect(galleryTitle({ char: '仮', code_point: 'U+4EEE', of: 'grapheme' })).toBe('cite.label.grapheme 假仮𠁒 U+4EEE')
     expect(galleryTitle({ char: '仮', code_point: 'U+4EEE', of: 'character' })).toBe('仮 (U+4EEE)')
+    expect(portableGraphemeLabel('事')).toBe('事')
+    expect(galleryTitle({ char: '事', code_point: 'U+4E8B', of: 'grapheme' })).toBe('cite.label.grapheme 事 U+4E8B')
+    expect(characterEntry('grapheme', { code_point: 'U+4E8B', char: '事' }).label).toBe('事')
     expect(characterEntry('grapheme', card)).toEqual({ kind: 'grapheme', id: 'U+4EEE', label: '假仮𠁒', key: '仮', codePoint: 'U+4EEE', path: '/grapheme/%E4%BB%AE' })
     expect(characterEntry('form', { code_point: 'U+4EEE', char: '仮' }).label).toBe('仮')
     expect(linkedData(characterEntry('grapheme', card), 'https://glyphatlas.org')).toMatchObject({ name: '仮', alternateName: ['假', '𠁒'], termCode: 'U+4EEE', url: 'https://glyphatlas.org/grapheme/%E4%BB%AE' })

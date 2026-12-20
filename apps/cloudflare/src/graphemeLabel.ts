@@ -21,6 +21,15 @@ export function labelClusters(text: string): string[] {
 /** The label of the grapheme headed by `char`; a character that heads no such grapheme is its own. */
 export const graphemeLabel = (char: string): string => Object.hasOwn(LABELS, char) ? (LABELS as Record<string, string>)[char] : char;
 
+const isPrivateUse = (cluster: string): boolean => {
+  const cp = cluster.codePointAt(0);
+  return cp !== undefined && ((cp >= 0xE000 && cp <= 0xF8FF) || cp >= 0xF0000);
+};
+
+/** Portable grapheme label for external citations and page titles, omitting site-specific PUA drawn forms. */
+export const portableGraphemeLabel = (char: string): string =>
+  labelClusters(graphemeLabel(char)).filter(cluster => !isPrivateUse(cluster)).join('') || char;
+
 const HEAD_BY_FORM = new Map<string, string>();
 for (const [head, label] of Object.entries(LABELS as Record<string, string>)) {
   for (const form of labelClusters(label)) HEAD_BY_FORM.set(form, head);
