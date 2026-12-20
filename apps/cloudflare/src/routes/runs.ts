@@ -282,7 +282,7 @@ type Reviewed = { crop: number; marks: number; issue: string | null; x: number |
 
 /** Each crop as a run's page shows it, by id: its listing item, its box on the page, and its record's
  *  place on the page (`runPage`). A crop with no listing item is absent. */
-async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Json; whole: Json; page: Json | null }>> {
+async function runCrops(env: Env, ids: number[], ctx?: ExecutionContext): Promise<Map<number, { item: Json; whole: Json; page: Json | null }>> {
   const found = new Map<number, { item: Json; whole: Json; page: Json | null }>();
   if (!ids.length) return found;
   // The crops' rows, forms and reviews are read by id at once; the rows name the bundles to read.
@@ -298,7 +298,7 @@ async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Js
     return entry ? [[id, entry] as const] : [];
   }));
   const pointer = (entry: Entry) => ({ object: entry.record_place[0], offset: entry.record_place[1], size: entry.record_place[2] });
-  const records = await readRecords(env, [...entries.values()].filter(entry => entry.record_place).map(pointer));
+  const records = await readRecords(env, [...entries.values()].filter(entry => entry.record_place).map(pointer), ctx);
   // Each crop's whole record, in place of its bundle entry, so the listing reads nothing again.
   const given = new Map<number, Entry>();
   for (const [id, entry] of entries) {
@@ -321,7 +321,7 @@ async function runCrops(env: Env, ids: number[]): Promise<Map<number, { item: Js
   )];
   const corpusPages = corpusPageKeys.length
     ? new Map(await Promise.all(corpusPageKeys.map(async key => {
-        try { return [key, (await corpusPageByKey(env, key))?.page ?? null] as const; }
+        try { return [key, (await corpusPageByKey(env, key, ctx))?.page ?? null] as const; }
         catch { return [key, null] as const; }
       })))
     : null;
@@ -405,7 +405,7 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
   const crops = [...new Set(found.flatMap(row => Array.from({ length: size }, (_, i) => row[`m${i}`])))];
   const named = [...new Set([...found.map(row => row.book), ...(works ?? []).map(row => row.book)])];
   const [dating, records, books] = await Promise.all([timing.beside('dating', bookDating(env, found.map(row => row.book))),
-    timing.beside('records', runCrops(env, crops)),
+    timing.beside('records', runCrops(env, crops, ctx)),
     timing.beside('works', bookMeta(env, named, publicationKey(stamps)))]);
   timing.step('reads');
   const items = found.flatMap(row => {
