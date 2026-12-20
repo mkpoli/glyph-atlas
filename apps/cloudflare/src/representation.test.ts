@@ -20,6 +20,14 @@ test('anything else names what is wrong with it', () => {
   expect(['⿰⿱匕失⿱コ疋', '⿰木ア'].map(formProblem)).toEqual([null, null])
 })
 
+test('a UCV glyph reference is a form on its own and inside a description', () => {
+  expect(typed('&GW-twedu-a04683-023;')).toEqual({ scheme: 'ids', value: '&GW-twedu-a04683-023;', namespace: null, version: null })
+  expect(typed('⿰&GW-u7cf8-g;柬')).toEqual({ scheme: 'ids', value: '⿰&GW-u7cf8-g;柬', namespace: null, version: null })
+  expect(formProblem('&GW-twedu-a04683-023;')).toBeNull()
+  expect(formProblem('⿰&GW-u7cf8-g;柬')).toBeNull()
+  expect(isForm('&GW-twedu-a04683-023;')).toBe(true)
+})
+
 test('what is typed takes the scheme it is written in', () => {
   expect(typed('𮟃')).toEqual({ scheme: 'unicode', value: '𮟃', namespace: null, version: null })
   expect(typed('⿺辶𦊷')).toEqual({ scheme: 'ids', value: '⿺辶𦊷', namespace: null, version: null })

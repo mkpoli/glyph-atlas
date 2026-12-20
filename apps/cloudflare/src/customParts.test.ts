@@ -29,6 +29,12 @@ describe('parts no code point names', () => {
     expect(drawnWith('&CDP-8C78;')).toBe('コ');
     expect(unknownParts('{１２}')).toEqual([]);
   });
+  it('knows the glyph references of the IRG UCV forms', () => {
+    expect(customPart('&GW-u7cf8-g;')).toBe('GW-u7cf8-g');
+    expect(customPart('&GW-twedu-a04683-023;')).toBe('GW-twedu-a04683-023');
+    expect(spelt('⿰&GW-u7cf8-g;柬')).toBe('⿰&GW-u7cf8-g;柬');
+    expect(unknownParts('⿰&GW-u7cf8-g;柬')).toEqual([]);
+  });
 });
 
 describe('the one spelling', () => {

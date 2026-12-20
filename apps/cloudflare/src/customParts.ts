@@ -5,8 +5,10 @@
 import { CUSTOM_PARTS, CUSTOM_PART_DRAWN, CUSTOM_PART_FOLDS, CUSTOM_PART_NAMES, CUSTOM_PART_RETIRED, CUSTOM_PART_SPELLING } from './customPartsData';
 import { IDS_COMPONENT_FOLDS } from './idsFoldsData';
 import { arity, yaoSpelling } from './idsOperators';
+import { UCV_PART_NAMES } from './ucvPartsData';
 
 const IN_USE = new Set(CUSTOM_PARTS);
+const UCV_PARTS = new Set(Object.keys(UCV_PART_NAMES));
 /** One part no code point names, in ids-input's grammar (src/core/custom.js): a number of up to four
  *  digits, an entity, a stroke chain. */
 export const CUSTOM_PART = /\{[0-9]{1,4}\}|&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()[\]{}#&;]{1,44}\)/gu;
@@ -18,11 +20,15 @@ const PRIVATE = /[-]/u;
  *  `X-00087`); one merged into another answers that one, and an unknown or withdrawn one null. */
 export function customPart(name: string): string | null {
   if (Object.hasOwn(CUSTOM_PART_NAMES, name)) return CUSTOM_PART_NAMES[name];
+  if (UCV_PARTS.has(name)) return UCV_PART_NAMES[name];
   const key = IDENTIFIER.exec(name)?.[1];
   if (!key) return null;
   if (Object.hasOwn(CUSTOM_PART_RETIRED, key)) return CUSTOM_PART_RETIRED[key] || null;
   return IN_USE.has(key) ? key : null;
 }
+
+/** Whether `name` is a GlyphWiki reference an IRG UCV form names as a part. */
+export const isUcvPart = (name: string) => UCV_PARTS.has(name);
 
 /** `text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
  *  identifier (or its spelling when known only as a description), without folding encoded subtrees. */

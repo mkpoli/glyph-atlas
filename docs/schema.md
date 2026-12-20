@@ -259,7 +259,10 @@ IDS.TXT, and `data/vocab/han-component-forms.tsv` the component forms that stand
 character by its components. `data/vocab/han-component-ucv.tsv`, from the same script, lists the
 component variations the IRG gives as unifiable or not (戶 户 戸), which the structure layer reads, and
 `data/vocab/han-component-ucv-unified.tsv` the characters each entry lists as unified (東 柬 in 欄),
-which `glyph_atlas.ucv_forms` reads to offer a character written with another unified shape (儻 with 黒).
+which `glyph_atlas.ucv_forms` reads alongside `data/vocab/han-component-ucv-forms.json` (unencoded
+GlyphWiki and IDS shapes from ids-input, record `data/sources/ids-input-ucv-forms.yaml`) to offer a
+character written with another unified shape (儻 with 黒, 鬼 with `&GW-twedu-a04683-023;`). The review
+app draws `&GW-…;` UCV references from the UCV outlines in `hostOutlines.json.gz`.
 `data/vocab/han-component-ucv-grid.tsv` lays out the shapes of UCV 187 (曾 曽) and 188 (會 㑹) as a grid, rows by what
 stands over the box and columns by the box, and `data/vocab/han-component-ucv-figures.tsv` places each IVD figure of a
 character holding them in its cell, both read by `glyph_atlas.ucv_grid` and edited by hand. `data/vocab/graphemes.yaml` states the curated kana assignments, 字母

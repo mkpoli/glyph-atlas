@@ -68,7 +68,7 @@ COMPONENTS = (
 PRIVATE_USE = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
 MJ = re.compile(r"MJ\d{6}")
 #: A part no code point names, in the one spelling a description holds it in.
-PART = re.compile(r"&(?:X-[0-9]{5}|(?:VR|GW)-[A-Za-z0-9-]+);")
+PART = re.compile(r"&(?:X-[0-9]{5}|(?:VR|GW|CDP)-[A-Za-z0-9+_-]+);")
 GLYPHWIKI = re.compile(r"[a-z0-9][a-z0-9_@-]{0,63}")
 
 
@@ -97,8 +97,10 @@ def _length(value: str) -> int:
 
 
 def is_sequence(value: str) -> bool:
-    """Whether a value starts with an operator or names a registered variant operand on its own."""
-    return bool(value) and (_arity(value[0]) > 0 or value in custom_parts.YAO_SPELLINGS)
+    """Whether a value starts with an operator, names a registered variant operand, or is a known
+    named part on its own."""
+    return bool(value) and (_arity(value[0]) > 0 or value in custom_parts.YAO_SPELLINGS
+                            or custom_parts.identifier(value) is not None)
 
 
 def _described(value: str, at: int = 0) -> int:
