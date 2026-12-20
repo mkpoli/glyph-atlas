@@ -28,19 +28,21 @@ describe('htmlCache', () => {
     }
   })
 
-  test('allows non-auth preference cookies (theme, typeface, locale)', () => {
-    const r = req('https://glyphatlas.org/zh-Hant/books', { headers: { cookie: 'atlas.theme=dark; atlas.typeface=serif; atlas.locale=zh-Hant' } })
+  test('allows non-auth preference cookies (theme, typeface, fontSource, locale)', () => {
+    const r = req('https://glyphatlas.org/zh-Hant/books', { headers: { cookie: 'atlas.theme=dark; atlas.typeface=serif; atlas.fontSource=system; atlas.locale=zh-Hant' } })
     expect(isCacheableHtmlRequest(r, '/books')).toBe(true)
   })
 
-  test('isolates cache keys by buildVersion, pubVersion, theme, typeface, pathname, and search', () => {
-    const base = { theme: 'system', typeface: 'sans', buildVersion: 'b1', pubVersion: 'p1' }
+  test('isolates cache keys by buildVersion, pubVersion, theme, typeface, fontSource, pathname, and search', () => {
+    const base = { theme: 'system', typeface: 'sans', fontSource: 'web', buildVersion: 'b1', pubVersion: 'p1' }
     const u1 = new URL('https://glyphatlas.org/zh-Hant/pages/hl:1:1?crop=a')
     const u2 = new URL('https://glyphatlas.org/zh-Hant/pages/hl:1:1?crop=b')
     const k1 = htmlCacheKey(u1, base).url
     expect(k1).not.toBe(htmlCacheKey(u2, base).url)
     expect(k1).not.toBe(htmlCacheKey(u1, { ...base, theme: 'dark' }).url)
     expect(k1).not.toBe(htmlCacheKey(u1, { ...base, typeface: 'serif' }).url)
+    expect(k1).not.toBe(htmlCacheKey(u1, { ...base, fontSource: 'system' }).url)
+    expect(k1).not.toBe(htmlCacheKey(u1, { ...base, fontSource: 'browser' }).url)
     expect(k1).not.toBe(htmlCacheKey(u1, { ...base, buildVersion: 'b2' }).url)
     expect(k1).not.toBe(htmlCacheKey(u1, { ...base, pubVersion: 'p2' }).url)
   })

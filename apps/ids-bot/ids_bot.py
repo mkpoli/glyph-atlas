@@ -3,13 +3,17 @@
 The bot is the Matrix account @idsbot:glyphatlas.org. It joins every public room of its homeserver
 and follows the homeserver's sync stream; a message holding a description (⿱⿻韦丷吋) is
 answered with the rendered PNG card from https://ids.mkpo.li/og/<description>.png uploaded as a
-Matrix image (falling back to a link only if rendering or upload fails). Edits, its own messages
+Matrix image (falling back to a link only if rendering or upload fails). The caption names what the
+description already is: the encoded characters BabelStone IDS gives it (⿰書史→「𭨡」U+2DA21) and the
+records of https://rare.glyphatlas.org that it or those characters describe. Edits, its own messages
 and messages that already link the Workshop are left alone.
 
 The file uses the standard library only, so a copy of it runs on the chat server without the
 project's environment:
 
     python3 ids_bot.py --token-file /etc/ids-bot/token --state /var/lib/ids-bot/state.json
+
+The BabelStone table is downloaded into ids.sqlite3 beside the state file and again once it is a month old.
 """
 
 from __future__ import annotations
@@ -18,10 +22,12 @@ import argparse
 import hashlib
 import html
 import http.client
+import io
 import json
 import logging
 import os
 import re
+import sqlite3
 import struct
 import time
 import unicodedata
@@ -31,7 +37,7 @@ import urllib.request
 import zlib
 from bisect import bisect_right
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -45,6 +51,15 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # Cloudflare in front of the homeserver refuses the default urllib agent, so the bot names itself.
 USER_AGENT = "glyph-atlas-ids-bot/1 (+https://glyphatlas.org)"
 HOMESERVER = "https://matrix.glyphatlas.org"
+# BabelStone IDS (Andrew West; public domain facts, its header note 2): one row per encoded ideograph,
+# `U+XXXX<TAB>char<TAB>^description$(regions)...`.
+IDS_TABLE_URL = "https://www.babelstone.co.uk/CJK/IDS.TXT"
+IDS_TABLE_MAX_AGE = 30 * 86400
+IDS_TABLE_ENTRY = re.compile(r"\^(.+)\$\([^)]*\)")
+# The rare-character collection (RCC); its open /api/match answers the records a description or a code names.
+RARE = "https://rare.glyphatlas.org/"
+RARE_TIMEOUT = 5.0
+RARE_PAUSE = 60.0
 
 # The operators the Workshop reads, each with how many descriptions it takes (its `OPERATORS`).
 OPERATORS = {
@@ -441,9 +456,10 @@ def _abbr_literal_component(char: str) -> bool:
     """Whether `char` may be a literal component when reading zi.tools abbreviations.
 
     Excludes punctuation and math/currency symbols so prose like `MI。`, `OR...`, or `MI→⿾`
-    is not mistaken for a description.
+    is not mistaken for a description, and ASCII letters and digits so an acronym before other
+    script (`OCR과`, `SUV車`) is not read as an operator and its components.
     """
-    if not _component(char):
+    if not _component(char) or (char.isascii() and char.isalnum()):
         return False
     category = unicodedata.category(char)
     return not category.startswith("P") and category not in ("Sm", "Sc")
@@ -772,6 +788,234 @@ def list_filename(sequences_list: list[str]) -> str:
     return f"ids-list-{digest}.png"
 
 
+def code_point(char: str) -> str:
+    return f"U+{ord(char):04X}"
+
+
+def record_code(record: int) -> str:
+    """A rare-character record's public code, R+ and at least four hexadecimal digits (unencoded-db `recordCode`)."""
+    return f"R+{record:04X}"
+
+
+def record_url(record: int) -> str:
+    return RARE + record_code(record)
+
+
+class Found:
+    """What a description already names: encoded characters, and RCC records with the character each is encoded as."""
+
+    def __init__(self, chars: list[str] | None = None, records: list[tuple[int, str]] | None = None):
+        self.chars = chars or []
+        self.records = records or []
+
+    def __bool__(self) -> bool:
+        return bool(self.chars or self.records)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Found) and (self.chars, self.records) == (other.chars, other.records)
+
+    def __repr__(self) -> str:
+        return f"Found({self.chars!r}, {self.records!r})"
+
+    def text(self) -> str:
+        """`→「𭨡」U+2DA21 / 「𭛝」R+0001 https://rare.glyphatlas.org/R+0001`, or nothing."""
+        if not self:
+            return ""
+        parts = [f"「{char}」{code_point(char)}" for char in self.chars]
+        parts += [
+            (f"「{char}」" if char else "") + f"{record_code(record)} {record_url(record)}"
+            for record, char in self.records
+        ]
+        return "→" + " / ".join(parts)
+
+    def html(self) -> str:
+        if not self:
+            return ""
+        parts = [f"「{html.escape(char)}」{code_point(char)}" for char in self.chars]
+        parts += [
+            (f"「{html.escape(char)}」" if char else "")
+            + f'{record_code(record)} <a href="{record_url(record)}">{record_url(record)}</a>'
+            for record, char in self.records
+        ]
+        return "→" + " / ".join(parts)
+
+
+def ids_table_rows(text: str) -> Iterator[tuple[str, str]]:
+    """Each `(description, encoded character)` pair of BabelStone's IDS.TXT, a character's own form left out."""
+    for line in io.StringIO(text):
+        if not line.startswith("U+"):
+            continue
+        fields = line.rstrip("\r\n").split("\t")
+        if len(fields) < 3:
+            continue
+        char = fields[1]
+        for field in fields[2:]:
+            entry = IDS_TABLE_ENTRY.fullmatch(field.strip())
+            if entry is not None and entry.group(1) != char and entry.group(1)[0] in OPERATORS:
+                yield entry.group(1), char
+
+
+def _get(url: str, accept: str, timeout: float, limit: int) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"{url} exceeds {limit} bytes")
+    return data
+
+
+def fetch_ids_table() -> str:
+    return _get(IDS_TABLE_URL, "text/plain", 60.0, 64 * 1024 * 1024).decode("utf-8-sig")
+
+
+def fetch_rare(params: dict[str, str]) -> Any:
+    url = f"{RARE}api/match?{urllib.parse.urlencode(params)}"
+    return json.loads(_get(url, "application/json", RARE_TIMEOUT, 1024 * 1024))
+
+
+FETCH_ERRORS = (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError)
+
+
+class Lookup:
+    """Reads what a description already names, from BabelStone IDS and the RCC; a source that fails is left out.
+
+    The table is kept as an SQLite index at `index_path` (in memory without one), so its 100,000 descriptions
+    stay on disk instead of in the bot's memory.
+    """
+
+    def __init__(
+        self,
+        index_path: str | Path | None = None,
+        *,
+        fetch_table: Callable[[], str] = fetch_ids_table,
+        fetch_rare: Callable[[dict[str, str]], Any] = fetch_rare,
+        max_age: float = IDS_TABLE_MAX_AGE,
+    ):
+        self.index_path = Path(index_path) if index_path else None
+        self._fetch_table = fetch_table
+        self._fetch_rare = fetch_rare
+        self.max_age = max_age
+        self._db: sqlite3.Connection | None = None
+        self._next_read = 0.0
+        self._rare_paused_until = 0.0
+
+    def refresh(self) -> None:
+        """Open the kept index, or build it from a download when there is none or it is `max_age` old. A failed
+        or empty download keeps the index there was, stale or not, and is tried again in an hour; an index that
+        cannot be written or read leaves the captions without encoded characters, never the bot stopped."""
+        try:
+            self._refresh()
+        except (OSError, sqlite3.Error) as error:
+            log.warning("BabelStone IDS index at %s: %s", self.index_path, error)
+            self._next_read = time.time() + 3600
+
+    def _refresh(self) -> None:
+        now = time.time()
+        if now < self._next_read:
+            return
+        age = self._index_age(now)
+        if age is not None and age < self.max_age:
+            self._open()
+            self._next_read = now + self.max_age - age
+            return
+        try:
+            text = self._fetch_table()
+        except FETCH_ERRORS as error:
+            log.warning("BabelStone IDS download: %s", error)
+        else:
+            if self._build(text):
+                self._next_read = now + self.max_age
+                return
+            log.warning("BabelStone IDS download held no descriptions")
+        self._next_read = now + 3600
+        if self._db is None and age is not None:
+            self._open()
+
+    def _index_age(self, now: float) -> float | None:
+        if self.index_path is None:
+            return None
+        try:
+            return now - self.index_path.stat().st_mtime
+        except OSError:
+            return None
+
+    def _open(self) -> None:
+        if self.index_path is not None:
+            self._db = sqlite3.connect(f"{self.index_path.absolute().as_uri()}?mode=ro", uri=True)
+
+    def _build(self, text: str) -> int:
+        """Write the table's rows to a new index and put it in place of the old one; the rows written."""
+        temporary = None
+        if self.index_path is None:
+            db = sqlite3.connect(":memory:")
+        else:
+            temporary = self.index_path.with_suffix(self.index_path.suffix + ".tmp")
+            self.index_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary.unlink(missing_ok=True)
+            db = sqlite3.connect(temporary)
+        try:
+            db.execute("CREATE TABLE ids (sequence TEXT NOT NULL, char TEXT NOT NULL, UNIQUE (sequence, char))")
+            db.executemany("INSERT OR IGNORE INTO ids VALUES (?, ?)", ids_table_rows(text))
+            count = db.execute("SELECT count(*) FROM ids").fetchone()[0]
+            db.commit()
+        except sqlite3.Error as error:
+            log.warning("building the BabelStone IDS index: %s", error)
+            count = 0
+        if temporary is None:
+            if count:
+                self._db = db
+            log.info("BabelStone IDS: %d descriptions", count)
+            return count
+        db.close()
+        if count:
+            os.replace(temporary, self.index_path)
+            self._open()
+            log.info("BabelStone IDS: %d descriptions", count)
+        else:
+            temporary.unlink(missing_ok=True)
+        return count
+
+    def encoded(self, sequence: str) -> list[str]:
+        """The encoded characters BabelStone IDS describes as `sequence`, in the table's order."""
+        if self._db is None:
+            return []
+        try:
+            rows = self._db.execute("SELECT char FROM ids WHERE sequence = ? ORDER BY rowid", (sequence,))
+            return [char for (char,) in rows]
+        except sqlite3.Error as error:
+            log.warning("reading the BabelStone IDS index: %s", error)
+            return []
+
+    def _rare(self, params: dict[str, str]) -> list[int]:
+        """The live RCC records `params` names; after a failure the RCC is skipped for `RARE_PAUSE` seconds."""
+        if time.monotonic() < self._rare_paused_until:
+            return []
+        try:
+            answer = self._fetch_rare(params)
+        except FETCH_ERRORS as error:
+            log.warning("rare.glyphatlas.org match %s: %s", params, error)
+            self._rare_paused_until = time.monotonic() + RARE_PAUSE
+            return []
+        if not isinstance(answer, list):
+            return []
+        return [
+            row["id"] for row in answer
+            if isinstance(row, dict) and isinstance(row.get("id"), int) and not isinstance(row["id"], bool)
+            and row["id"] > 0
+        ]
+
+    def find(self, sequence: str) -> Found:
+        chars = self.encoded(sequence)
+        records: dict[int, str] = {}
+        for char in chars:
+            for record in self._rare({"code": code_point(char)}):
+                records.setdefault(record, char)
+        if len(sequence) <= LONGEST:
+            for record in self._rare({"ids": sequence}):
+                records.setdefault(record, "")
+        return Found(chars, sorted(records.items()))
+
+
 class CardError(Exception):
     """Fetching or reading a rendered Workshop card failed."""
 
@@ -907,15 +1151,17 @@ def image_reply_content(
     width: int,
     height: int,
     event_id: str,
+    found: Found | None = None,
 ) -> dict[str, Any]:
     """The image message that answers `event_id` with a rendered Workshop card and encoded link."""
     url = link(sequence)
+    found = found or Found()
     return {
         "msgtype": "m.image",
-        "body": f"{sequence}\n{url}",
+        "body": f"{sequence}{found.text()}\n{url}",
         "filename": card_filename(sequence),
         "format": "org.matrix.custom.html",
-        "formatted_body": f'{html.escape(sequence)}<br /><a href="{url}">{url}</a>',
+        "formatted_body": f'{html.escape(sequence)}{found.html()}<br /><a href="{url}">{url}</a>',
         "url": mxc_uri,
         "info": {
             "mimetype": "image/png",
@@ -935,13 +1181,10 @@ def image_list_reply_content(
     width: int,
     height: int,
     event_id: str,
+    found: dict[str, Found] | None = None,
 ) -> dict[str, Any]:
     """The single image message answering `event_id` with a combined list image of multiple cards."""
-    body = "\n".join(f"{sequence} {link(sequence)}" for sequence in descriptions)
-    formatted = "<br />".join(
-        f'{html.escape(sequence)} <a href="{link(sequence)}">{link(sequence)}</a>'
-        for sequence in descriptions
-    )
+    body, formatted = _listing(descriptions, found or {})
     return {
         "msgtype": "m.image",
         "body": body,
@@ -959,13 +1202,22 @@ def image_list_reply_content(
     }
 
 
-def reply_content(descriptions: list[str], event_id: str) -> dict[str, Any]:
-    """Fallback text message when a description's card could not be rendered or uploaded."""
-    body = "\n".join(f"{sequence} {link(sequence)}" for sequence in descriptions)
+def _listing(descriptions: list[str], found: dict[str, Found]) -> tuple[str, str]:
+    """One line for each description, plain and as HTML: the description, what it is, and its Workshop link."""
+    none = Found()
+    body = "\n".join(
+        f"{sequence}{found.get(sequence, none).text()} {link(sequence)}" for sequence in descriptions
+    )
     formatted = "<br />".join(
-        f'{html.escape(sequence)} <a href="{link(sequence)}">{link(sequence)}</a>'
+        f'{html.escape(sequence)}{found.get(sequence, none).html()} <a href="{link(sequence)}">{link(sequence)}</a>'
         for sequence in descriptions
     )
+    return body, formatted
+
+
+def reply_content(descriptions: list[str], event_id: str, found: dict[str, Found] | None = None) -> dict[str, Any]:
+    """Fallback text message when a description's card could not be rendered or uploaded."""
+    body, formatted = _listing(descriptions, found or {})
     return {
         "msgtype": "m.text",
         "body": body,
@@ -1092,9 +1344,11 @@ class Bot:
         refresh_seconds: float = REFRESH_SECONDS,
         fetch_card: Callable[[str], bytes] = fetch_card,
         dedup_seconds: float = 90.0,
+        lookup: Lookup | None = None,
     ):
         self.matrix = matrix
         self.state = state
+        self.lookup = lookup
         self.refresh_seconds = refresh_seconds
         self._fetch_card = fetch_card
         self._uploads: OrderedDict[bytes, str] = OrderedDict()
@@ -1121,6 +1375,8 @@ class Bot:
             "whoami", lambda: self.matrix.call("GET", "/_matrix/client/v3/account/whoami")
         )["user_id"]
         log.info("signed in as %s", self.user_id)
+        if self.lookup is not None:
+            self.lookup.refresh()
         self.join_public_rooms()
         since = self.state.load()
         if since is None:
@@ -1144,6 +1400,8 @@ class Bot:
                 wait = min(wait * 2, 60)
             if time.monotonic() - self._joined_at >= self.refresh_seconds:
                 self.join_public_rooms()
+                if self.lookup is not None:
+                    self.lookup.refresh()
 
     def initial_sync(self) -> str:
         """Read the rooms once without answering them, and keep the token the next sync resumes from."""
@@ -1193,7 +1451,16 @@ class Bot:
                     # stop the stream or replay it after a restart.
                     log.exception("answering in %s", room_id)
 
-    def _send_single_card(self, room_id: str, event_id: str, sequence: str, index: int) -> bool:
+    def _find(self, sequence: str) -> Found:
+        if self.lookup is None:
+            return Found()
+        try:
+            return self.lookup.find(sequence)
+        except Exception:
+            log.exception("looking up %s", sequence)
+            return Found()
+
+    def _send_single_card(self, room_id: str, event_id: str, sequence: str, index: int, found: Found) -> bool:
         try:
             data = self._fetch_card(sequence)
             width, height = png_dimensions(data)
@@ -1210,6 +1477,7 @@ class Bot:
             width=width,
             height=height,
             event_id=event_id,
+            found=found,
         )
         try:
             self.send(path, content)
@@ -1235,9 +1503,10 @@ class Bot:
                     return
             for seq in descriptions:
                 self._recent[(room_id, seq)] = now
+        found = {sequence: self._find(sequence) for sequence in descriptions}
         fallback: list[str] = []
         if len(descriptions) == 1:
-            if not self._send_single_card(room_id, event_id, descriptions[0], 0):
+            if not self._send_single_card(room_id, event_id, descriptions[0], 0, found[descriptions[0]]):
                 fallback.append(descriptions[0])
         else:
             fetched: list[tuple[str, bytes]] = []
@@ -1259,6 +1528,7 @@ class Bot:
                     path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
                     self.send(path, image_reply_content(
                         seq, mxc_uri, size=len(data), width=width, height=height, event_id=event_id,
+                        found=found[seq],
                     ))
                 except MatrixError as error:
                     log.warning("card upload/send for %s in %s: %s; falling back to link", seq, room_id, error)
@@ -1277,6 +1547,7 @@ class Bot:
                             path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
                             self.send(path, image_reply_content(
                                 seq, mxc_uri, size=len(data), width=width, height=height, event_id=event_id,
+                                found=found[seq],
                             ))
                         except MatrixError as send_error:
                             log.warning("card for %s in %s: %s; falling back to link", seq, room_id, send_error)
@@ -1289,6 +1560,7 @@ class Bot:
                         path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
                         self.send(path, image_list_reply_content(
                             seqs, mxc_uri, size=len(combined), width=width, height=height, event_id=event_id,
+                            found=found,
                         ))
                     except MatrixError as error:
                         log.warning("combined card in %s: %s; falling back to links", room_id, error)
@@ -1297,7 +1569,7 @@ class Bot:
             txn = transaction_id(event_id, "fallback")
             path = f"/_matrix/client/v3/rooms/{_room(room_id)}/send/m.room.message/{txn}"
             try:
-                self.send(path, reply_content(fallback, event_id))
+                self.send(path, reply_content(fallback, event_id, found))
             except MatrixError as error:
                 log.warning("fallback reply in %s: %s", room_id, error)
 
@@ -1381,6 +1653,8 @@ def main(argv: list[str] | None = None) -> None:
                         help="the bot's access token; or give --token-file")
     parser.add_argument("--token-file", type=Path, help="file holding the bot's access token")
     parser.add_argument("--state", type=Path, help="file keeping the sync position between starts")
+    parser.add_argument("--ids-index", type=Path,
+                        help="where the BabelStone IDS index is kept; ids.sqlite3 beside --state by default")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
@@ -1388,7 +1662,8 @@ def main(argv: list[str] | None = None) -> None:
     token = args.token or (read_token(args.token_file) if args.token_file else "")
     if not token:
         parser.error("a token is needed: --token-file, --token or MATRIX_ACCESS_TOKEN")
-    Bot(Matrix(args.homeserver, token), State(args.state)).run()
+    index = args.ids_index or (args.state.parent / "ids.sqlite3" if args.state else None)
+    Bot(Matrix(args.homeserver, token), State(args.state), lookup=Lookup(index)).run()
 
 
 if __name__ == "__main__":

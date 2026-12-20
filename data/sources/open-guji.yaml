@@ -1,0 +1,95 @@
+id: open-guji
+corpus: open-guji
+prefix: og
+name: 開源古籍逐字書影（open-guji/book-text）
+publisher: 開源古籍項目組（Open Guji）
+holder: 開源古籍項目組（Open Guji）
+kind: character-dataset
+url: https://github.com/open-guji/book-text
+revision: book-text dev d93329c162306b9874242c35a0832a5cec2557c4 (2026-12-18)
+licence: CC-BY-SA-4.0
+licence_evidence: https://www.openguji.com/about
+attribution: >-
+  開源古籍（Open Guji）book-text 自校本，CC BY-SA 4.0：逐字框（cord）與定字（char）由 open-guji-cv 從書影切出，
+  部分經人工校對
+image_base: https://blob.open-guji.com/sha256
+link_pages: true
+image_rights_evidence: http://creativecommons.org/publicdomain/mark/1.0/
+origin: china
+register: kanbun
+books:
+  96mid1ogzk:
+    short_id: siku-zongmu
+    title: 欽定四庫全書總目（武英殿刻本）
+    work: 欽定四庫全書總目
+    holder: 浙江大學圖書館（CADAL 掃描，Internet Archive 06061300.cn 等）
+    production: printed/woodblock
+    genre: [account]
+  995ejelvk0:
+    short_id: quan-tangwen
+    title: 欽定全唐文（嘉慶內府刻本）
+    work: 欽定全唐文
+    holder: 清華大學圖書館（CADAL 掃描，Wikimedia Commons CADAL01022799 等）
+    production: printed/woodblock
+    genre: [other]
+  988g3f0wsu:
+    short_id: shiji-wyg
+    title: 史記（文淵閣四庫全書本）
+    work: 史記
+    holder: 國立故宮博物院（景印文淵閣四庫全書，Wikimedia Commons 文淵閣四庫全書 0243冊 等）
+    production: handwritten
+    genre: [other]
+  988g89tszv:
+    short_id: hanshu-wyg
+    title: 前漢書（文淵閣四庫全書本）
+    work: 漢書
+    holder: 國立故宮博物院（景印文淵閣四庫全書，Wikimedia Commons 文淵閣四庫全書 0249冊 等）
+    production: handwritten
+    genre: [other]
+  988g25ri0x:
+    short_id: hou-hanshu-wyg
+    title: 後漢書（文淵閣四庫全書本）
+    work: 後漢書
+    holder: 國立故宮博物院（景印文淵閣四庫全書，Wikimedia Commons 文淵閣四庫全書 0252冊 等）
+    production: handwritten
+    genre: [other]
+  988g44mdch:
+    short_id: sanguozhi-wyg
+    title: 三國志（文淵閣四庫全書本）
+    work: 三國志
+    holder: 國立故宮博物院（景印文淵閣四庫全書，Wikimedia Commons 文淵閣四庫全書 0254冊 等）
+    production: handwritten
+    genre: [other]
+  98y6h42f41:
+    short_id: zhu-fenglin-ji
+    title: 朱楓林集（CADAL 藏本）
+    work: 朱楓林集
+    holder: CADAL（Wikimedia Commons CADAL02039211）
+    production: unknown
+    genre: [other]
+  988g7gsqhd:
+    short_id: beixing-rilu
+    title: 北行日錄（知不足齋叢書本）
+    work: 北行日錄
+    holder: 中國國家圖書館（Wikimedia Commons NLC403-312001066864-15647／15646）
+    production: printed/woodblock
+    genre: [travel, diary]
+  988mhdsvsz:
+    short_id: kangxi-zidian
+    title: 康熙字典（康熙五十五年內府刻本，哈佛燕京圖書館藏）第一冊
+    work: 康熙字典
+    holder: 哈佛燕京圖書館（Harvard DRS 17752267）
+    production: printed/woodblock
+    genre: [dictionary]
+  99k3i35yww:
+    short_id: maijing-naj
+    title: 脈經（內閣文庫藏明翻刻宋嘉定何大任本）
+    work: 脈經
+    holder: 國立公文書館內閣文庫（Wikimedia Commons NAJDA-303-0050）
+    production: printed/woodblock
+    genre: [medicine]
+notes:
+  - "Boxes (cord) and characters (char) come from the book's `is_original` version; other versions of a book (殆知閣 transcriptions and the like) carry no boxes and are not read."
+  - "Volumes still in proofing (`proofing: true`) are machine readings by open-guji-cv and import as review `machine`; proofed volumes import as `transcriber`."
+  - "Lacunae (□), figure cells, `unk` cells, `zi` approximations, `guess` cells and private-use characters are kept as unlabelled cuts with the upstream fields in `meta`."
+  - "Page images are Open Guji's own page images (one half-leaf, deskewed), fetched by the sha256 the cord file records; the boxes are in their pixel space."

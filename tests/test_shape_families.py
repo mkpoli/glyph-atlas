@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 
 from glyph_atlas import refs
-from glyph_atlas.shape_families import STANDS_FOR, families
+from glyph_atlas.shape_families import STANDS_FOR, Ruling, StandardForm, families
 
 OYAJI = "{figure}: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1"
 
@@ -453,3 +453,98 @@ def test_the_site_puts_utsu_variants_in_one_grapheme():
     assert utsu["code_point"] == "U+9B31"
     assert "欝" in {member["char"] for member in utsu["members"]}
     assert refs.grapheme(refs.to_code_point("欝")) == "U+9B31"
+
+
+def test_a_two_ruling_keeps_yixiezi_groups_apart():
+    """A `two` ruling in grapheme-rulings.tsv stops the 異寫字 pass from merging two groups."""
+    rows = [
+        edge("墐", "堇", "variant", "cjkvi-variants", "墐→堇 hydzd/variant"),
+        edge("墐", "𡒣", "variant", "cjkvi-variants", "墐→𡒣 hydzd/variant"),
+    ]
+    chars = set("墐堇𡒣")
+    ruled = {("墐", "堇"): Ruling(False, "owner", "2026-12-17")}
+    refused = []
+    found = families(rows, (), chars, {}, set(), rulings=ruled, refused=refused)
+    assert {family.head: "".join(sorted(family.members)) for family in found} == {"墐": "墐𡒣"}
+    assert any(reason == "ruled two characters" for reason, _ in refused)
+
+
+def test_the_site_keeps_jin_and_qin_as_separate_graphemes():
+    assert refs.grapheme(refs.to_code_point("堇")) == "U+5807"
+    assert refs.grapheme(refs.to_code_point("墐")) == "U+5890"
+    assert refs.grapheme(refs.to_code_point("𡒣")) == "U+5890"
+    assert refs.grapheme(refs.to_code_point("𿢉")) == "U+5890"
+
+
+def test_the_site_groups_shu_eye_variant_under_shu():
+    shu = refs.grapheme_info(refs.to_code_point("曙"))
+    assert shu["code_point"] == "U+66D9"
+    assert "𥌓" in {member["char"] for member in shu["members"]}
+    assert refs.grapheme(refs.to_code_point("𥌓")) == "U+66D9"
+
+
+def test_non_grouping_sources_neither_join_nor_shatter_pass_two():
+    """Flattened regional/monograph/historical sources (mcpdict, chd, hdic, classical-dicts) stay
+    in the variant graph without joining or blocking pass-2 grapheme families."""
+    rows = [
+        edge("鬱", "欝", "variant", "cjkvi-variants", "鬱→欝 hydzd/variant"),
+        edge("欝", "郁", "variant", "mcpdict", ""),
+        edge("墐", "𥡣", "variant", "chd", "疑難字續考"),
+        edge("堇", "槿", "variant", "classical-dicts", "洪武正韻:亦作"),
+    ]
+    assert grouped(rows, jis="鬱") == {"鬱": "欝鬱"}
+
+
+def test_the_site_splits_distinct_shuowen_headwords_on_weak_hydzd_only():
+    for a, b in (("宣", "瑄"), ("塞", "簺"), ("優", "瀀"), ("段", "毈"), ("坴", "陸"), ("雜", "雥"), ("零", "霝")):
+        assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), f"{a}/{b}"
+    # 淬/焠 has xinhua12 corroboration and stays merged.
+    assert refs.grapheme(refs.to_code_point("淬")) == refs.grapheme(refs.to_code_point("焠"))
+
+
+def test_the_site_unifies_the_nine_corroborated_variant_pairs():
+    for head, variant in [
+        ("嫩", "媆"), ("朵", "朶"), ("檐", "簷"), ("猿", "蝯"), ("篠", "筱"),
+        ("蟻", "螘"), ("訛", "譌"), ("貌", "皃"), ("飼", "飤"),
+    ]:
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)
+
+
+def test_the_site_unifies_the_twelve_corroborated_variant_pairs():
+    for head, variant in [
+        ("猿", "猨"), ("丐", "匃"), ("坑", "阬"), ("愧", "媿"), ("捍", "扞"), ("涎", "㳄"),
+        ("燕", "鷰"), ("砧", "碪"), ("粗", "觕"), ("耨", "鎒"), ("針", "鍼"), ("馘", "聝"),
+    ]:
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point(head)
+
+
+def test_broad_simplified_tags_do_not_block_a_pass1_reduction():
+    """cjkvi/simplified, tongyong-guifan ［异体字］, xinhua12, and chd do not block a 戸籍統一文字 reduction."""
+    base = [
+        reduction("峯", "峰", "MJ010509"),
+        edge("峯", "峰", "variant", "moedict-variants", "A01119-002"),
+        edge("峯", "峰", "simplified", "cjkvi-variants", "峯→峰 cjkvi/simplified"),
+        edge("峯", "峰", "simplified", "tongyong-guifan", ""),
+        edge("峯", "峰", "simplified", "xinhua12", ""),
+        edge("峯", "峰", "simplified", "chd", ""),
+        edge("峯", "峰", "simplified", "opencc", "STCharacters | TSCharacters"),
+    ]
+    figs = {"MJ010509": "峯"}
+    std_variant = {"峰": StandardForm("峰", 1921, frozenset(), True, frozenset({"峯"}))}
+    found = families(base, [], {"峯", "峰"}, figs, {"峯", "峰"}, familiarity={"峰": 0, "峯": 1}, standard=std_variant)
+    assert {f.head: "".join(sorted(f.members)) for f in found} == {"峰": "峯峰"}
+    # A printed 繁体字 pair in tongyong-guifan, Unihan kSimplifiedVariant, or OpenCC STANDALONE still blocks Pass 1.
+    std_full = {"峰": StandardForm("峰", 1921, frozenset({"峯"}), False, frozenset())}
+    refused: list[tuple[str, object]] = []
+    families(base, [], {"峯", "峰"}, figs, {"峯", "峰"}, refused=refused, standard=std_full)
+    assert any(reason == "a pair the relations keep apart" for reason, _ in refused)
+    refused.clear()
+    with_unihan = [*base, edge("峯", "峰", "simplified", "unihan", "峯→峰 kSimplifiedVariant")]
+    families(with_unihan, [], {"峯", "峰"}, figs, {"峯", "峰"}, refused=refused)
+    assert any(reason == "a pair the relations keep apart" for reason, _ in refused)
+
+
+def test_the_site_unifies_mine_and_variants():
+    for variant in ("峯", "𡵞", "𡷅"):
+        assert refs.grapheme(refs.to_code_point(variant)) == refs.to_code_point("峰")
+    assert refs.grapheme(refs.to_code_point("睟")) != refs.grapheme(refs.to_code_point("晬"))

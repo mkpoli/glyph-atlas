@@ -63,6 +63,29 @@ def _possible_ring(component, pitch, interior):
     return False
 
 
+def _on_rule(labels, rows, cols, pitch):
+    """Look for a broken rule continuing along an extension on both sides."""
+    reach = round(1.5 * pitch)
+    for col in np.unique(cols):
+        positions = np.sort(rows[cols == col])
+        component = labels[positions[0], col]
+        # Each tip needs its own window, including when one stroke exits twice.
+        for run in np.split(positions, np.flatnonzero(np.diff(positions) > 1) + 1):
+            start, stop = int(run[0]), int(run[-1]) + 1
+            before = labels[max(0, start - reach) : start, col]
+            after = labels[stop : stop + reach, col]
+            if min(len(before), len(after)) < 0.5 * pitch:
+                continue
+            if len(before) + len(after) < 2 * pitch:
+                continue
+            if all(
+                np.count_nonzero((side != 0) & (side != component)) >= 0.75 * len(side)
+                for side in (before, after)
+            ):
+                return True
+    return False
+
+
 def _extensions(page, box, mask, index):
     pitch, contrast, labels, stats, broad, owners, blocked = page
     x, y, r, b = box
@@ -92,8 +115,19 @@ def _extensions(page, box, mask, index):
         outside[max(y - v, 0) : min(b - v, h), max(x - u, 0) : min(r - u, w)] = False
         if np.any(blocked[region][outside]):
             continue
-        if _supported(outside, contrast[region]):
-            yield component
+        if not _supported(outside, contrast[region]):
+            continue
+        # A gap can disconnect a rule from the tip inside the component map.
+        yy, xx = np.nonzero(outside)
+        yy += v
+        xx += u
+        # Only test lines alongside the crop. Ink in the crop itself can
+        # otherwise make a clipped vertical or horizontal stroke look like a rule.
+        side = (xx < x) | (xx >= r)
+        end = (yy < y) | (yy >= b)
+        if _on_rule(labels, yy[side], xx[side], pitch) or _on_rule(labels.T, xx[end], yy[end], pitch):
+            continue
+        yield component
 
 
 def _analyse(scan, image, pitch):

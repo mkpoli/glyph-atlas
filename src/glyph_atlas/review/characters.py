@@ -62,6 +62,7 @@ from .. import (
     visual_families,
     written_with,
 )
+from ..clusters import is_one_character
 from ..damage import damage_fields
 from ..production import production_info
 from ..representation import TEXT_LONGEST, written
@@ -1136,11 +1137,20 @@ def router(store: Store) -> APIRouter:
         return suggest(q, layer(), limit=limit)
 
     @api.get("/layers/structures")
-    def structures(c: str = "", of: str = "") -> dict[str, Any]:
+    def structures(c: str = "", of: str = "", derived: bool = False) -> dict[str, Any]:
         """The 構形 groups of the characters named, as the Worker answers it. A regional shape of `of`
-        has that character's 構形."""
+        has that character's 構形; with `derived`, what the descriptions derive is kept apart from
+        reader claims and folds."""
         if not written(c):
             raise HTTPException(422, "Name a character.")
+        if derived:
+            found = refs.structure_groups(c, {}, None, of=of, standing=False)
+            for item in found["items"]:
+                legacy = store.legacy_structure(item["label"], item["id"], item["chars"])
+                if legacy is not None:
+                    item["id"] = legacy["id"]
+                    item["label"] = custom_parts.normalise_tokens(legacy["label"])
+            return found
         return refs.structure_groups(c, store.claimed_structures(list(dict.fromkeys(written(c)))[:refs.STRUCTURE_CHARS]), store.folds_of,
                                      of=of)
 
@@ -1170,7 +1180,19 @@ def router(store: Store) -> APIRouter:
             listed = {member["char"] for member in (view.get("grapheme") or {}).get("members", [])}
             for group in ("items", "related"):
                 listed |= {entry["char"] for entry in view["variants"].get(group, []) if entry.get("char")}
-            boxes = {unit.id: evidence.box_text(unit.box) for unit, *_ in layer().rows(row.code_point, expand="grapheme")}
+            grapheme_rows = layer().rows(row.code_point, expand="grapheme")
+            boxes = {unit.id: evidence.box_text(unit.box) for unit, *_ in grapheme_rows}
+            char_of = {unit.id: form for unit, _rev, form, _exact in grapheme_rows}
+            finer_ids = store.finer_form_crops(boxes, char_of)
+            if finer_ids:
+                by_char: dict[str, int] = {}
+                for unit, _rev, form, _exact in grapheme_rows:
+                    if unit.id in finer_ids:
+                        by_char[form] = by_char.get(form, 0) + 1
+                for member in (view.get("grapheme") or {}).get("members", []):
+                    drop = by_char.get(member["char"], 0)
+                    if drop:
+                        member["count"] = max(0, member.get("count", 0) - drop)
             forms = [form for form in store.carried_forms(boxes) if form["char"] not in listed]
             carried = {form["char"] for form in forms}
             view["variants"] = {**view["variants"], "forms": forms,
@@ -1201,6 +1223,14 @@ def router(store: Store) -> APIRouter:
         current = layer()
         rows = current.rows(row.code_point, expand=expand, state=state)
         counts = current.counts(row.code_point, expand=expand)
+        if expand == "none" and rows:
+            boxes = {unit.id: evidence.box_text(unit.box) for unit, *_ in rows}
+            char_of = {unit.id: form for unit, _rev, form, _exact in rows}
+            finer_ids = store.finer_form_crops(boxes, char_of)
+            if finer_ids:
+                rows = [entry for entry in rows if entry[0].id not in finer_ids]
+                counts = {**counts, "exact": max(0, counts.get("exact", 0) - len(finer_ids)),
+                          "total": max(0, counts.get("total", 0) - len(finer_ids))}
         counts["filtered"] = len(rows)
         page = rows[offset:offset + limit]
         # Each crop's form, on the version it is listed with (`crop_forms`).
@@ -1456,7 +1486,7 @@ def router(store: Store) -> APIRouter:
 
         if edit.character is not None:
             identity = canonical_identity(edit.character)
-            if not single_character(identity_text(identity)):
+            if not is_one_character(identity_text(identity)):
                 raise BadRequest("A character correction is one character; a ligature is one code point too.")
             if identity != stored_identity(unit):
                 requests.append(ReviewRequest(
@@ -1502,7 +1532,7 @@ def router(store: Store) -> APIRouter:
             "character": identity_text(written) if written else None,
             "box": (edit.box.model_dump() if "crop" in changed else before["box"]),
             "jibo": refs.jibo_of(written),
-            "script": str(refs.script_of(identity_text(written))) if written else before["script"],
+            "script": script_of_identity(identity_text(written)) if written else before["script"],
         }
         requests.append(ReviewRequest(
             target_type="unit", target_id=unit_id, field="review",

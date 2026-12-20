@@ -11,6 +11,7 @@ import { writesPaused } from './freeze.ts';
 import { receiveMail } from './contact.ts';
 import { limited } from './rateLimit.ts';
 import { refreshStandings } from './routes/ranking.ts';
+import { repairAssetCache } from './assetCache.ts';
 
 // Expose the API worker and server helpers to SvelteKit without bundling apps/cloudflare
 // (and its better-auth / zod / kysely dependency tree) a second time inside apps/review.
@@ -35,8 +36,12 @@ function bypassSite(request) {
 
 export default {
   // An address that asks too much is refused before the site or the API reads anything (`rateLimit.ts`).
-  fetch: async (request, env, ctx) => await limited(request, env)
-    ?? (bypassSite(request) ? worker.fetch(request, env, ctx) : site.fetch(request, env, ctx)),
+  fetch: async (request, env, ctx) => {
+    const refused = await limited(request, env);
+    if (refused) return refused;
+    const response = bypassSite(request) ? await worker.fetch(request, env, ctx) : await site.fetch(request, env, ctx);
+    return repairAssetCache(request, response);
+  },
   scheduled: async (_controller, env) => {
     await hourly(env);
     if (!writesPaused(env)) {

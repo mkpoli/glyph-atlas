@@ -69,6 +69,19 @@ describe('loadLazyComponent', () => {
     expect(loaded).toBe(FakeDialog)
   })
 
+  it('returns named-export modules such as bookHierarchy intact and recovers on retry', async () => {
+    const fakeHierarchy = { groupGenreHierarchy: () => [], bookMatchesQuery: () => true }
+    let attempts = 0
+    const loader = async () => {
+      attempts++
+      if (attempts === 1) throw new TypeError('Failed to fetch dynamically imported module')
+      return fakeHierarchy
+    }
+    await expect(loadLazyComponent(loader, { onOutdated: async () => false })).rejects.toThrow('Failed to fetch')
+    expect(await loadLazyComponent(loader, { onOutdated: async () => false })).toBe(fakeHierarchy)
+    expect(attempts).toBe(2)
+  })
+
   it('returns null when a failed import triggers an outdated-version reload', async () => {
     const loaded = await loadLazyComponent(
       async () => { throw new TypeError('Failed to fetch dynamically imported module') },

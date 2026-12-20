@@ -1,8 +1,13 @@
-import { claimedGrapheme, writtenLabel } from './identity.js'
+import { claimedGrapheme, graphemeState, writtenLabel } from './identity.js'
+import { builtAs, formNames } from './formState.js'
 import { fineStyleOf } from './style.js'
 
 const reviewBucket = item => item?.state === 'checked' ? 'checked'
   : item?.state === 'flagged' || item?.state === 'hard' ? 'fixing' : 'open'
+// The state values a save can move between an unknown layer and a known one: a form unresolved or
+// unreadable names no form, and structure-only names no form either.
+const formValues = form => (form?.values ?? []).map(value => value.form ?? value.state ?? '').join('\0')
+const structureValues = crop => `${crop?.structure?.status ?? ''}\0${builtAs(crop).map(value => value.structure ?? value.state ?? '').join('\0')}`
 
 // Keeping a gallery's counts true to what a save did, without reading the gallery again.
 
@@ -21,6 +26,10 @@ export function savedTile(tile, record) {
 export function countsMoved(before, after) {
   if (!before || writtenLabel(before) !== writtenLabel(after)) return 'totals'
   if (Object.hasOwn(before, 'grapheme_claim') && claimedGrapheme(before) !== claimedGrapheme(after)) return 'totals'
+  if (graphemeState(before) !== graphemeState(after)) return 'totals'
+  if (formNames(before?.form).join('\0') !== formNames(after?.form).join('\0')) return 'totals'
+  if (formValues(before?.form) !== formValues(after?.form)) return 'totals'
+  if (structureValues(before) !== structureValues(after)) return 'totals'
   return fineStyleOf(before) === fineStyleOf(after) && reviewBucket(before) === reviewBucket(after) ? null : 'facets'
 }
 
@@ -31,7 +40,8 @@ export const withSummary = (data, summary, gallery) => ({ ...(data ?? {}), count
     ...(summary.styles !== undefined ? { styles: summary.styles } : {}),
     ...(summary.styles_reviewed !== undefined ? { styles_reviewed: summary.styles_reviewed } : {}),
     ...(summary.styles_flagged !== undefined ? { styles_flagged: summary.styles_flagged } : {}) }),
-  reported_count: summary.reported_count, withheld_count: summary.withheld_count })
+  reported_count: summary.reported_count, withheld_count: summary.withheld_count,
+  ...(summary.reviewed_count !== undefined ? { reviewed_count: summary.reviewed_count } : {}) })
 
 /** Whether a list of crops read a page at a time has no more to bring: its last page named no next one, or
  *  it holds as many as it may. Its count says nothing of it, as a save moves the count and not the pages. */

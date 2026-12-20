@@ -128,3 +128,81 @@ def test_discover_bids_and_manifest_use_net_download(tmp_path: Path, monkeypatch
     missing = nijl_kokusho._fetch_manifest_meta("999999999", tmp_path, offline=False, raw=raw)
     assert missing == {}
     assert all(expected == "json" for _, expected in calls)
+
+
+def test_import_book_skips_nijl_catalog_cards(tmp_path: Path) -> None:
+    cache = tmp_path / "cache"
+    bid = "300096397"
+    repo = cache / f"{bid}_text"
+    json_dir = repo / "kotenocr3bid" / bid / "json"
+    json_dir.mkdir(parents=True, exist_ok=True)
+
+    with (repo / "kotenocr3bid" / f"corresp_{bid}.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["path", "uri"])
+        writer.writerow([
+            f"{bid}/00001.jpg",
+            f"https://kokusho.nijl.ac.jp/api/iiif/{bid}/v4/KYUS/KYUS-13969/KYUS-13969-00000.tif/full/full/0/default.jpg",
+        ])
+        writer.writerow([
+            f"{bid}/00002.jpg",
+            f"https://kokusho.nijl.ac.jp/api/iiif/{bid}/v4/KYUS/KYUS-13969/KYUS-13969-00001.tif/full/full/0/default.jpg",
+        ])
+
+    # Modern A4 400-DPI NIJL library catalog card — must be excluded.
+    card_page = {
+        "imginfo": {"img_width": 3307, "img_height": 4677, "img_name": "00001.jpg"},
+        "contents": [[100, 100, 300, 200, "書名"], [100, 300, 300, 400, "刊本"]],
+    }
+    # Real woodblock cover spread — must be kept with seq=0.
+    cover_page = {
+        "imginfo": {"img_width": 5728, "img_height": 4032, "img_name": "00002.jpg"},
+        "contents": [[200, 300, 400, 900, "物覺秘密傳"]],
+    }
+    (json_dir / "00001.json").write_text(json.dumps(card_page, ensure_ascii=False), encoding="utf-8")
+    (json_dir / "00002.json").write_text(json.dumps(cover_page, ensure_ascii=False), encoding="utf-8")
+
+    out = tmp_path / "out"
+    counts = nijl_kokusho.import_all(out, bids=[bid], cache=cache, offline=True)
+    assert counts["catalog_cards_skipped"] == 1
+    assert counts["pages"] == 1
+    assert counts["lines"] == 1
+
+    pages = list(tables.read(out / "pages.parquet", Page))
+    assert [p.id for p in pages] == [f"nijl-kokusho:{bid}:00002"]
+    assert pages[0].seq == 0
+
+    lines = list(tables.read(out / "lines.parquet", Line))
+    assert [ln.page_id for ln in lines] == [f"nijl-kokusho:{bid}:00002"]
+    assert lines[0].text == "物覺秘密傳"
+
+    assert nijl_kokusho.is_catalog_card("https://example.org/KYUS-00000.tif/full/full/0/default.jpg", 3307, 4677)
+    assert nijl_kokusho.is_catalog_card("https://example.org/KYUS-00000.tif?download=1", 2480, 3508)
+    # Non-card pages must be retained (no false-positive drops).
+    assert not nijl_kokusho.is_catalog_card("https://example.org/KYUS-00000.tif/full/full/0/default.jpg", 5728, 4032)
+    assert not nijl_kokusho.is_catalog_card("https://example.org/KYUS-00001.tif/full/full/0/default.jpg", 3307, 4677)
+    assert not nijl_kokusho.is_catalog_card("https://example.org/KYUS-00000.tif/full/full/0/default.jpg", 3307, 4677, page_index=1)
+    assert not nijl_kokusho.is_catalog_card("", 3307, 4677)
+    assert not nijl_kokusho.is_catalog_card("https://example.org/KYUS-00000.tif/full/full/0/default.jpg", 0, 0)
+    assert not nijl_kokusho.is_catalog_card("https://example.org/KYUS-00000.tif/full/full/0/default.jpg", 2000, 2200)
+
+
+def test_import_book_all_catalog_cards_skipped(tmp_path: Path) -> None:
+    cache = tmp_path / "cache"
+    bid = "300096398"
+    repo = cache / f"{bid}_text"
+    json_dir = repo / "kotenocr3bid" / bid / "json"
+    json_dir.mkdir(parents=True, exist_ok=True)
+    with (repo / "kotenocr3bid" / f"corresp_{bid}.csv").open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["path", "uri"])
+        writer.writerow([f"{bid}/00001.jpg", f"https://kokusho.nijl.ac.jp/api/iiif/{bid}/v4/KYUS/KYUS-13970-00000.tif/full/full/0/default.jpg"])
+    (json_dir / "00001.json").write_text(
+        json.dumps({"imginfo": {"img_width": 3307, "img_height": 4677, "img_name": "00001.jpg"}, "contents": [[10, 10, 50, 50, "書名"]]}),
+        encoding="utf-8",
+    )
+    out = tmp_path / "out"
+    counts = nijl_kokusho.import_all(out, bids=[bid], cache=cache, offline=True)
+    assert counts["catalog_cards_skipped"] == 1
+    assert counts["pages"] == 0
+    assert counts["lines"] == 0

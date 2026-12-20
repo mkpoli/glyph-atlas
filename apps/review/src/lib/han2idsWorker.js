@@ -36,6 +36,10 @@ function normalizeZiTools(text) {
   return [...text].map(ch => ZITOOLS_CANONICAL_COMPONENTS[ch] ?? ch).join('')
 }
 
+// The release served at ids.mkpo.li/ocr/models/. Browser and edge caches key on it, so bump it
+// after each model release is deployed there.
+const MODEL_VERSION = '0.14.0'
+
 let ready = null
 
 async function fetchProgress(target, onProgress, start, span) {
@@ -68,7 +72,7 @@ async function fetchProgress(target, onProgress, start, span) {
 }
 
 async function initialize(modelBase, wasmUrl, onProgress) {
-  const asset = name => new URL(name, modelBase).href
+  const asset = name => new URL(`${name}?v=${MODEL_VERSION}`, modelBase).href
   const [itosRes, wasmRes] = await Promise.all([fetch(asset('itos.json')), fetch(wasmUrl)])
   if (!itosRes.ok) throw new Error(`itos.json HTTP ${itosRes.status}`)
   if (!wasmRes.ok) throw new Error(`ort wasm HTTP ${wasmRes.status}`)

@@ -9,6 +9,7 @@ import { cropParam, movedPathResponse } from './atlas3Crops';
 import { drawingFile } from './drawings';
 import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
+import { stemmaRoute } from './stemma';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
 import { han2idsModelFile } from './han2idsModels';
@@ -22,6 +23,7 @@ import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
+import { CollationError, addedPairs, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
 import { timelineRoute } from './timeline';
 import { changelogRoute } from './changelog';
@@ -49,6 +51,8 @@ import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
+import { unknownCounts, unknownListing } from './routes/unknown';
+import { styleQueueListing } from './routes/styleQueue';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
 const json = (value: unknown, status = 200, headers: HeadersInit = {}) => Response.json(value, {
@@ -242,6 +246,17 @@ const routes = {
           try{return json(await toggleRoadmapVote(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
           catch(error){if(error instanceof RoadmapVoteError)throw new Problem(error.status,error.message);throw error}
         }
+        if(path==='/api/collation/answers'){
+          // Answers count for the people who gave them, so only an account records one; a reader who
+          // has not signed in plays on with the answers kept in the browser.
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to answer.');
+          if(me.anonymous)throw new Problem(401,'Sign in to record answers.');
+          const {success}=await env.CLAIMS.limit({key:`collation:${me.id}`});
+          if(!success)throw new Problem(429,'Too many answers at once. Wait a minute and try again.');
+          try{return json(await saveAnswers(env,me.id,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/account/claim'){const {status,body:out}=await claim(env,me,String((await body(request)).reviewer??''),request.headers.get('cf-connecting-ip'));return json(out,status)}
         const pageCropped=await pageCropsRoute(env,request,path,me.id);
         if(pageCropped)return pageCropped;
@@ -302,6 +317,9 @@ const routes = {
       // A round leaves out what its reviewer skipped lately, so it reads who is asking.
       if(path==='/atlas'){const timing=new Timing();const body=await browse.catalogue(env,ctx,url,q.get('purpose')==='review'?(await viewer(env,request))?.id??null:null,timing);
         return json(body,200,{'server-timing':timing.header()})}
+      if(path==='/atlas/unknown/counts')return json(await unknownCounts(env));
+      if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
+      if(path==='/atlas/style-queue')return json(await styleQueueListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
         catch(error){if(error instanceof RankingError)throw new Problem(error.status,error.message);throw error}
@@ -344,6 +362,21 @@ const routes = {
         const me=await viewer(env,request);
         return json(await listRoadmapVotes(env,me?.id??null),200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/collation/pair'){
+        const me=await viewer(env,request);
+        try{return json(await pairAnswers(env,q.get('pair'),me&&!me.anonymous?me.id:null,q.get('work')),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/collation/mine'){
+        const me=await viewer(env,request);
+        if(!me||me.anonymous)return json({answers:[]},200,{'cache-control':'private, no-store'});
+        try{return json(await mineAnswers(env,me.id,q.get('work')),200,{'cache-control':'private, no-store'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
+      if(path==='/api/collation/added'){
+        try{return json(await addedPairs(env,q.get('work')),200,{'cache-control':'public, max-age=60'})}
+        catch(error){if(error instanceof CollationError)throw new Problem(error.status,error.message);throw error}
+      }
       if(path==='/api/timeline')return await timelineRoute(env,url,ctx);
       if(path==='/api/changelog')return await changelogRoute(env,url,ctx);
       if(path==='/atlas/history')return await historyRoute(env,url,(await viewer(env,request))?.id??null,{text,integer},ctx);
@@ -358,9 +391,10 @@ const routes = {
       if(cropped)return cropped;
       const books=await booksRoute(env,url,ctx);
       if(books)return books;
-      if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'));
-      if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url));
-      if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url));
+      const PUBLIC_CACHE={'cache-control':'public, max-age=60, s-maxage=300, stale-while-revalidate=600'};
+      if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'),200,PUBLIC_CACHE);
+      if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url),200,PUBLIC_CACHE);
+      if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url),200,PUBLIC_CACHE);
       const read=await claimRead(env,url,claimTools,ctx);
       if(read)return read instanceof Response?read:json(read);
       if(path==='/atlas/reviews'||path==='/atlas/reviews.json')return json(await reviewsPage(env,q),200,
@@ -380,6 +414,8 @@ const routes = {
       }
       const dataset=await datasetsRoute(env,request,path);
       if(dataset)return dataset;
+      const stemma=await stemmaRoute(env,request,path);
+      if(stemma)return stemma;
       if(path.startsWith('/atlas/fonts/')){
         const file=await typefaceFile(env,path.slice('/atlas/fonts/'.length),request,ctx);
         if(!file)throw new Problem(404,'No such font file.');
@@ -403,8 +439,8 @@ const routes = {
 
       if(path==='/layers/word-choices')return json({items:await wordChoices(env,text(q.get('q')??'',128,'reading')??'',[...(q.get('c')??'')].slice(0,4))});
       if(path==='/layers/suggest')return json(await suggest(env,q,ctx));
-      if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''));
-      if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||''));
+      if(path==='/layers/ids')return json(await idsOf(env,ctx,url.origin,q.get('c')||''),200,PUBLIC_CACHE);
+      if(path==='/layers/structures')return json(await structuresOf(env,ctx,url.origin,q.get('c')||'',q.get('of')||'',q.get('grapheme')||'',q.get('derived')==='1'));
       const structureMatch=path.match(/^\/layers\/structures\/([^/]+)$/);
       if(structureMatch)return json(await structurePage(env,ctx,url,decodeURIComponent(structureMatch[1]),q.get('grapheme')||null,characterTools));
       if(path==='/layers/search'){const found=await suggest(env,q,ctx);return json({...found,results:found.items,match:found.items[0]||null})}
@@ -414,10 +450,10 @@ const routes = {
       if(path==='/layers/candidates'){const found=await corpusOccurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q,ctx);
         return json({...found,glyphs:found.total,glyph_items:found.items,retry:false})}
       if(path==='/layers/gallery'){const timing=new Timing();const body=await browse.gallery(env,ctx,q,timing);return json(body,200,{'server-timing':timing.header()})}
-      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools));
+      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools),200,PUBLIC_CACHE);
       if(path==='/layers/books')return json(await bookGallery(env,ctx,url,characterTools));
-      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools));
-      if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'));
+      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools),200,PUBLIC_CACHE);
+      if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'),200,PUBLIC_CACHE);
       const formed=path.match(/^\/layers\/graphemes\/([^/]+)\/forms$/);
       if(formed)return json(await graphemeForms(env,ctx,url,decodeURIComponent(formed[1]),characterTools));
       if(path==='/layers/graphemes'||path==='/layers/ligatures')return json(await cards(env,path.endsWith('ligatures')?'ligatures':'graphemes',q,ctx));

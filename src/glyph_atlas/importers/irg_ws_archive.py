@@ -18,7 +18,6 @@ import hashlib
 import json
 import re
 import subprocess
-import unicodedata
 import urllib.error
 import urllib.request
 from collections import Counter
@@ -32,6 +31,7 @@ import yaml
 
 from .. import rights, style, tables
 from ..registry import SOURCES
+from ..representation import compose
 from ..schema import (
     Classification,
     Document,
@@ -53,6 +53,7 @@ DOCUMENT_ID = "irg-ws-archive:evidence"
 TSV_FILE = "irg-ws-archive.tsv"
 ORT_DIR = "ort"
 EVIDENCE_DIR = "evidence"
+BITMAPS_DIR = "bitmaps"
 CROPS_DIR = "crops"
 
 USER_AGENT = irg_ws2024.USER_AGENT
@@ -169,7 +170,7 @@ def parse_tsv(text: str) -> dict[tuple[str, str], ArchiveRow]:
             continue
         ws = parts[0].strip().lower()
         serial = parts[1].strip().zfill(5)
-        ids = unicodedata.normalize("NFC", parts[2].strip())
+        ids = compose(parts[2].strip())
         radical = parts[3].strip()
         strokes = parts[4].strip()
         sources = tuple(s for s in parts[5].strip().split() if s)
@@ -248,6 +249,45 @@ def _ws2017_description(data: dict[str, Any]) -> str:
     if k_rev:
         parts.append(f"K Revised: {k_rev}")
     return " ".join(parts)
+
+
+def ensure_reference_glyph(
+    cache: Path,
+    ws: str,
+    region: str,
+    source_ref: str,
+    *,
+    offline: bool = False,
+) -> Any:
+    """Return the ORT reference glyph image for an archived WS2017/WS2021 source reference."""
+    safe = _safe_token(source_ref)
+    for ext in (".png", ".svg"):
+        existing = cache / BITMAPS_DIR / ws / f"{safe}{ext}"
+        if existing.is_file() and existing.stat().st_size > 0:
+            loaded = irg_ws2024.load_reference_glyph(existing)
+            if loaded is not None:
+                return loaded
+    if offline:
+        return None
+    candidates: list[tuple[str, str]]
+    if ws == "ws2017":
+        reg = region.lower() if region else "g"
+        candidates = [(f"https://hc.jsecs.org/irg/ws2017/data/{reg}-bitmap/{quote(source_ref)}.png", ".png")]
+    else:
+        candidates = [
+            (f"https://hc.jsecs.org/irg/{quote(ws)}/data/bitmaps/{quote(source_ref)}.svg", ".svg"),
+            (f"https://hc.jsecs.org/irg/{quote(ws)}/data/bitmaps/{quote(source_ref)}.png", ".png"),
+        ]
+    for url, ext in candidates:
+        dest = cache / BITMAPS_DIR / ws / f"{safe}{ext}"
+        try:
+            _download(url, dest, timeout=20.0)
+        except (urllib.error.URLError, TimeoutError, ValueError, OSError):
+            continue
+        img = irg_ws2024.load_reference_glyph(dest)
+        if img is not None:
+            return img
+    return None
 
 
 def _download(url: str, dest: Path, *, timeout: float = 30.0) -> Path:
@@ -434,6 +474,7 @@ def unit_of(
     rel_path: str,
     sha256: str,
     ambiguous_multi_box: bool = False,
+    ref_ncc: float | None = None,
 ) -> Unit:
     """Convert one materialized archived WS2017/WS2021 evidence cut into a `Unit`."""
     if ambiguous_multi_box:
@@ -492,6 +533,10 @@ def unit_of(
         meta["unboxed"] = True
     if ambiguous_multi_box:
         meta["ambiguous_multi_box"] = True
+    if ref_ncc is not None:
+        meta["ref_ncc"] = round(ref_ncc, 3)
+        if not ambiguous_multi_box and box is not None:
+            meta["box_method"] = "red_box_ref"
 
     return Unit(
         id=unit_id,
@@ -531,7 +576,13 @@ def import_all(
     src_tsv = Path(tsv_path) if tsv_path is not None else ensure_tsv(cache, raw, refresh=refresh, offline=offline)
     rows = parse_tsv(src_tsv.read_text(encoding="utf-8"))
 
-    counts: Counter[str] = Counter(red_box=0, ambiguous_multi_box=0, fallback_full=0, missing_evidence=0)
+    counts: Counter[str] = Counter(
+        red_box=0,
+        ref_disambiguated=0,
+        ambiguous_multi_box=0,
+        fallback_full=0,
+        missing_evidence=0,
+    )
     units: list[Unit] = []
     seen_keys: set[tuple[str, str]] = set()
 
@@ -560,10 +611,18 @@ def import_all(
                 break
             boxes = irg_ws2024.detect_red_boxes(page_img)
             if boxes:
-                ambiguous = len(boxes) > 1
+                ref_scores: list[float] | None = None
+                matched_indices: set[int] = set()
+                if len(boxes) > 1:
+                    ref_img = ensure_reference_glyph(cache, item.ws, item.region, item.source_ref, offline=offline)
+                    if ref_img is not None:
+                        ref_scores = irg_ws2024.score_boxes_against_reference(page_img, boxes, ref_img)
+                        matched_indices = irg_ws2024.select_matching_boxes(ref_scores)
                 for box_idx, box in enumerate(boxes):
                     if limit is not None and len(units) >= limit:
                         break
+                    ambiguous = len(boxes) > 1 and box_idx not in matched_indices
+                    score = ref_scores[box_idx] if ref_scores is not None else None
                     spec = _crop_spec_hash(item.cache_key, page_idx, box)
                     fname = (
                         f"{item.ws}_{item.serial}_{_safe_token(item.source_ref)}"
@@ -581,11 +640,14 @@ def import_all(
                             rel_path=rel_path,
                             sha256=sha256,
                             ambiguous_multi_box=ambiguous,
+                            ref_ncc=score,
                         )
                     )
                     counts["red_box"] += 1
                     if ambiguous:
                         counts["ambiguous_multi_box"] += 1
+                    elif len(boxes) > 1:
+                        counts["ref_disambiguated"] += 1
                     seen_keys.add((item.ws, item.serial))
             else:
                 spec = _crop_spec_hash(item.cache_key, page_idx, None)

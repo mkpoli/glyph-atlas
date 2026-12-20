@@ -28,11 +28,12 @@ import time
 from pathlib import Path
 
 import numpy as np
-from glyph_cutter import cut, models, segment
+from glyph_cutter import cut, models, segment, typeset
 from glyph_cutter.classify import Classifier
 from glyph_cutter.detect import Detector
 from glyph_cutter.schema import Box as CutterBox
 from glyph_cutter.schema import Detection, PageLayout
+from glyph_cutter.schema import Line as CutterLine
 from PIL import Image
 
 from glyph_atlas import cutter_meta, honkoku_align, layout_profile, production, tables, type_ocr
@@ -438,9 +439,20 @@ def main(argv: list[str] | None = None) -> int:
             # inline annotations (於保｜加倍, 和地な｜らんか) are cut into individual glyphs before
             # glyph-cutter can emit a merged multi-char box over them.
             if ndl_lines:
-                occupied = [(b.x, b.y, b.w, b.h) for b in existing_boxes]
-                for bx, by, bw, bh in type_ocr.cut_typeset_page(rgb, ndl_lines, existing_boxes=occupied):
-                    new_boxes.append(Box(x=bx, y=by, w=bw, h=bh))
+                occupied = [CutterBox(b.x, b.y, b.w, b.h) for b in existing_boxes]
+                line_boxes = [
+                    CutterLine(
+                        id=f"{pkey}:{i}",
+                        text=ln.text,
+                        vertical=ln.vertical,
+                        box=CutterBox(ln.x1, ln.y1, ln.width, ln.height),
+                    )
+                    for i, ln in enumerate(ndl_lines)
+                ]
+                for box in typeset.cut_typeset_page(rgb, line_boxes, existing_boxes=occupied):
+                    new_boxes.append(
+                        Box(x=round(box.x), y=round(box.y), w=round(box.w), h=round(box.h))
+                    )
             all_existing_for_cutter = existing_boxes + [
                 CutterBox(float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
             ]

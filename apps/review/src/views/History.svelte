@@ -9,6 +9,7 @@
   import ScriptText from '../components/ScriptText.svelte'
   import ScriptLine from '../components/ScriptLine.svelte'
   import { t, withText, formatDateTime, localize } from '../lib/i18n.svelte.js'
+  import { formAddress, slug } from '../lib/addresses.js'
   import { groupRuns } from '../lib/historyGroups.js'
   import {
     actionLabel,
@@ -39,12 +40,28 @@
     observer.observe(node)
     return { destroy() { observer.disconnect(); nearEnd = false } }
   }
-  const KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents']
+  const KINDS = ['reviews', 'written_forms', 'form_decisions', 'claims', 'rulings', 'documents', 'collations']
   const DOC_STATUSES = new Set(['planned', 'underway', 'published'])
   const docStatus = status => (DOC_STATUSES.has(status) ? t(`roadmap.status.${status}`) : status)
+  const collationHref = item => {
+    const params = new URLSearchParams({ tab: 'editions', view: 'collation' })
+    if (item.work === 'pianhai') {
+      params.set('work', 'pianhai')
+    } else if (item.work && item.work.includes('|')) {
+      const [left, right] = item.work.split('|')
+      if (left && right) { params.set('left', left); params.set('right', right) }
+    }
+    if (item.pair) params.set('head', item.pair)
+    return `${localize('/stemma')}?${params.toString()}`
+  }
+  const collationLabel = item => item.collation_label ? t(`stemma.collation.label.${item.collation_label}`) : t('ranking.kind.collations')
   const groupSummary = group => {
     if (kindFilter === 'documents') {
       return { plain: group.items.map(entry => entry.title).filter(Boolean).slice(0, 8).join(' · ') }
+    }
+    if (kindFilter === 'collations') {
+      const labels = [...new Set(group.items.map(collationLabel).filter(Boolean))].slice(0, 6)
+      return { plain: labels.join(' · ') }
     }
     const glyphs = group.items.map(entry => itemGlyph(entry)).filter(Boolean).slice(0, 40)
     if (glyphs.length) return { glyphs }
@@ -233,7 +250,7 @@
                 {@const decision = formDecisionLabel(item.decision, t)}
                 {@const formText = item.form && !isInternalId(item.form) ? decodeGraphemeKey(item.form) : null}
                 {@const issueText = formIssueLabel(item.issue, hasIssueTitle, t)}
-                <a class="history-row manual" href={item.form ? localize(`/form/${encodeURIComponent(item.form)}`) : localize(`/forms/${encodeURIComponent(item.family ?? '')}`)}>
+                <a class="history-row manual" href={item.form ? localize(formAddress(item.form, '', {}, formText ?? '')) : localize(`/forms/${slug(item.family ?? '')}`)}>
                   <span class="history-time">{when(item.at)}</span>
                   {@render reviewer(item)}
                   <span class="history-label">{@render label(glyph)}</span>
@@ -274,6 +291,13 @@
                   {@render reviewer(item)}
                   <span class="history-decision">{item.title}{#if item.edition} · {item.edition}{/if}{#if item.holder} · {item.holder}{/if}</span>
                   {#if item.status}<span class="history-year">{docStatus(item.status)}</span>{/if}
+                </a>
+              {:else if item.kind === 'collation'}
+                <a class="history-row manual" href={collationHref(item)}>
+                  <span class="history-time">{when(item.at)}</span>
+                  {@render reviewer(item)}
+                  <span class="history-decision">{collationLabel(item)}{#if item.style} · {t('stemma.collation.style')}{/if}{#if item.wrong} · {t('stemma.collation.wrong')}{/if}</span>
+                  {#if item.work}<span class="history-year">{item.work === 'pianhai' ? '篇海' : item.work.replace('|', ' × ')}</span>{/if}
                 </a>
               {:else}
                 <button class="history-row" class:undo={item.kind === 'undo'} onclick={() => inspect(item.target)}
