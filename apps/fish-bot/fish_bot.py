@@ -4875,12 +4875,10 @@ _WHALE_PUN_PROTECTED = (
 )
 _WHALE_PUN_JING_CHARS = frozenset("驚惊精兢睛晶經经荊荆涇泾")
 _WHALE_PUN_IDIOM_REPLACE = re.compile(r"[精兢睛晶經经荊荆涇泾]")
-_WHALE_PUN_SIMP_HINT = re.compile(r"[惊经荆泾尽会无细诚擞致辟准华选简业战画点转莹饱负斩谓]")
-_WHALE_PUN_TRAD_HINT = re.compile(r"[驚經荊涇盡會無細誠擻緻闢準華選簡業戰畫點轉瑩飽負斬謂]")
 _WHALE_PUN_JING_IDIOM = (
     r"精益求精|聚精會神|聚精会神|無精打采|无精打采|精疲力盡|精疲力尽|精疲力竭"
     r"|精雕細琢|精雕细琢|精打細算|精打细算|博大精深|精誠所至|精诚所至|精神抖擻|精神抖擞"
-    r"|精彩|精采|精緻|精致|精美|精妙|精巧|精闢|精辟|精準|精准|精神|精力|精通|精華|精华|精選|精选|精心|精明|精細|精细|精簡|精简"
+    r"|精彩|精采|精緻|精致|精美|精妙|精巧|精闢|精辟|精神(?![病科醫医])|精力|精通|精華|精华|精心|精明|精細|精细"
     r"|兢兢業業|兢兢业业|戰戰兢兢|战战兢兢"
     r"|畫龍點睛|画龙点睛|目不轉睛|目不转睛|火眼金睛|定睛|吸睛"
     r"|亮晶晶|晶瑩剔透|晶莹剔透"
@@ -4907,8 +4905,8 @@ def _apply_whale_puns(text: str) -> str:
     ):
         return text
 
-    simp_score = len(SIMPLIFIED.findall(text)) + len(_WHALE_PUN_SIMP_HINT.findall(text))
-    trad_score = len(TRADITIONAL.findall(text)) + len(_WHALE_PUN_TRAD_HINT.findall(text))
+    simp_score = sum(1 for ch in text if ch in _SIMP_ONLY_CHARS)
+    trad_score = sum(1 for ch in text if ch in _TRAD_ONLY_CHARS)
     default_whale = "鲸" if simp_score > trad_score else "鯨"
 
     def _replace(match: re.Match[str]) -> str:
@@ -4916,14 +4914,7 @@ def _apply_whale_puns(text: str) -> str:
             return match.group(0)
         if match.group("jing") is not None:
             return "鯨" if match.group(0) == "驚" else "鲸"
-        word = match.group(0)
-        if _WHALE_PUN_SIMP_HINT.search(word):
-            whale = "鲸"
-        elif _WHALE_PUN_TRAD_HINT.search(word):
-            whale = "鯨"
-        else:
-            whale = default_whale
-        return _WHALE_PUN_IDIOM_REPLACE.sub(whale, word)
+        return _WHALE_PUN_IDIOM_REPLACE.sub(default_whale, match.group(0))
 
     return _WHALE_PUN_RE.sub(_replace, text)
 
@@ -7634,6 +7625,9 @@ _CJK_FOLD_VALUES = (
     '黩黾鼋鳌鳖鼍冬鼹齐斋赍齑齿龀龁龂龅龇龃龆龄出龈啮咬龊龉龋腭龌龙厐庞龚龛龟'
 )
 _CJK_FOLD = str.maketrans(dict(zip(_CJK_FOLD_KEYS, _CJK_FOLD_VALUES)))
+_BOTH_SCRIPT_COMMON = frozenset("彩采致了出冬粗才只果着借板松冲表制合游系台里后面干向回并占丢斗")
+_TRAD_ONLY_CHARS = frozenset(_CJK_FOLD_KEYS) - frozenset(_CJK_FOLD_VALUES)
+_SIMP_ONLY_CHARS = frozenset(_CJK_FOLD_VALUES) - frozenset(_CJK_FOLD_KEYS) - _BOTH_SCRIPT_COMMON
 
 
 def _fold_cjk(text: str) -> str:
