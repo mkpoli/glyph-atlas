@@ -2,6 +2,42 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('列朝詩集 lists both 汲古閣 copies and deduplicates the live Commons PDF submission (#3077)', () => {
+    const collections = STAGES.find(s => s.key === 'collections').works
+    const work = collections.find(w => w.title === '列朝詩集')
+    expect(work).toMatchObject({
+      by: '錢謙益',
+      volumes: '81卷',
+      credit: '千千结',
+    })
+    expect(work.editions).toHaveLength(2)
+    expect(work.editions[0]).toMatchObject({
+      holder: '中國國家圖書館',
+      volumes: '36冊',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(work.editions[1]).toMatchObject({
+      holder: '宮内庁書陵部',
+      volumes: '40冊',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(filterStagesByQuery(STAGES, '列朝诗集').flatMap(s => s.works)).toContain(work)
+
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'liechao-zhsy-live',
+      stage: 'collections',
+      title: '列朝詩集',
+      edition: '清順治九年（1652）毛氏汲古閣刻本（《中華再造善本》影印本）',
+      holder: '中國國家圖書館',
+      source_url: 'https://upload.wikimedia.org/wikipedia/commons/1/1b/ZHSY100164_%E5%88%97%E6%9C%9D%E8%A9%A9%E9%9B%86_%E6%B8%85%E9%8C%A2%E8%AC%99%E7%9B%8A%E8%BC%AF_%E6%B8%85%E9%A0%86%E6%B2%BB%E4%B9%9D%E5%B9%B4%E6%AF%9B%E6%B0%8F%E6%B1%B2%E5%8F%A4%E9%96%A3%E5%88%BB%E6%9C%AC.pdf',
+      status: 'planned',
+      credit: { name: '千千结', image: null },
+    }])
+    const mergedWork = merged.find(s => s.key === 'collections').works.find(w => w.title === '列朝詩集')
+    expect(mergedWork.editions).toHaveLength(2)
+  })
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
