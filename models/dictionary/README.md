@@ -69,7 +69,7 @@ Store all returned candidates, including the review queue. Use the active subset
 
 A page proposal needs a winning body role and at least 0.9 combined body probability. The normal joint threshold is 0.4. A secondary body center within 0.2 pitch can confirm a split reading when both center scores reach 0.4 and their mean times the page body probability reaches 0.4. The second view needs a center score of 0.6 or the same role with at least 0.7 confidence.
 
-Previously accepted page centers take priority over recoveries. The higher body joint score resolves competing recoveries. A second view can fill uncovered locations at joint score 0.5 and role confidence 0.9. Intersecting proposals within 0.45 pitch of an active page center stay available for review.
+Previously accepted page centers take priority over recoveries. The higher body joint score resolves competing recoveries. A second view can fill uncovered locations at joint score 0.5. When a nearby page proposal has less than 0.9 body probability, the secondary reading also needs 0.9 role confidence. Intersecting proposals within 0.45 pitch of an active page center stay available for review.
 
 The separator check flags isolated rings above headwords. Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. Growth cannot increase overlap with another active box. Unlabelled ink can still enter a crop.
 

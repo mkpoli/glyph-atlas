@@ -128,13 +128,19 @@ def _neighbors(left, right, radius):
                 yield candidate, other
 
 
+def _check_secondary(primary, secondary, pitch):
+    # A weak page vote for body text needs a confident secondary reading.
+    # A leaf-only center keeps its original eligibility.
+    disputed = [c for c in primary if c["body_score"] < 0.9]
+    for _, cut in _neighbors(disputed, secondary, 0.2 * pitch):
+        if cut["role_score"] < 0.9 and cut["review"] is None:
+            cut["review"] = "low_confidence"
+
+
 def _calibrate(primary, secondary, pitch):
     """Separate evidence for a body center from confidence in its reading."""
     body = [c for c in primary if c["review"] != "non_body"]
     support = [c for c in secondary if c["review"] in (None, "low_confidence")]
-    for cut in support:
-        if cut["role_score"] < 0.9 and cut["review"] is None:
-            cut["review"] = "low_confidence"
     for cut in body:
         cut["body_joint"] = cut["score"] * cut["body_score"]
         if cut["body_score"] < 0.9:
@@ -156,9 +162,10 @@ def _calibrate(primary, secondary, pitch):
     recovered = [c for c in body if c["review"] is None and c["joint_score"] < 0.4]
     for _, cut in _neighbors(regular, recovered, 0.2 * pitch):
         cut["review"] = "overlap"
-    for a, b in _neighbors(recovered, recovered, 0.2 * pitch):
-        if a is not b and a["review"] is None and b["review"] is None:
-            min((a, b), key=lambda c: c["body_joint"])["review"] = "overlap"
+    recovered.sort(key=lambda c: c["body_joint"], reverse=True)
+    for other, best in _neighbors(recovered, recovered, 0.2 * pitch):
+        if best["review"] is None and best is not other:
+            other["review"] = "overlap"
 
 
 def _review_marks(image, active):
@@ -185,18 +192,22 @@ def _contain(active, secondary, pitch, image):
     for page, other in _neighbors(active, secondary, 0.15 * pitch):
         if page["view"] != "page" or page["role"] != other["role"]:
             continue
-        if "detected_box" in page:
+        if (
+            "detected_box" in page
+            or page.get("review")
+            or other.get("review") in ("seam", "separator", "low_confidence")
+        ):
             continue
         box = page["box"]
         gray = np.asarray(image.crop(box).convert("L"))
         paper = int(gray.max())
         for axis in (0, 1):
-            # A white margin on both edges already contains the visible stroke.
             lines = gray.T if axis == 0 else gray
-            if paper - int(min(lines[0].min(), lines[-1].min())) < 32:
-                continue
             low, high = axis, axis + 2
-            delta = max(box[low] - other["box"][low], other["box"][high] - box[high])
+            delta = max(
+                box[low] - other["box"][low] if paper - int(lines[0].min()) >= 32 else 0,
+                other["box"][high] - box[high] if paper - int(lines[-1].min()) >= 32 else 0,
+            )
             pad = min(delta, limit, box[low], size[axis] - box[high])
             if pad <= 0:
                 continue
@@ -252,6 +263,8 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None):
         for cut in cuts:
             cut["box"] = [v + shift for v, shift in zip(cut["box"], window[:2] * 2, strict=True)]
             _classify(cut, view, 0.5)
+        _check_secondary(primary, cuts, pitch)
+        for cut in cuts:
             if seam is not None and cut["review"] is None:
                 x, y = _center(cut)
                 boundary = seam[0] + (seam[1] - seam[0]) * y / image.height
@@ -267,5 +280,5 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None):
             cut["review"] = "overlap"
     active.extend(c for c in secondary if c["review"] is None)
     _review_marks(image, active)
-    _contain([c for c in active if c["review"] is None], secondary, pitch, image)
+    _contain(active, secondary, pitch, image)
     return primary + secondary

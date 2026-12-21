@@ -498,3 +498,20 @@ def test_heading_and_mark_negatives_have_stronger_role_gradients():
         torch.testing.assert_close(
             gradient[dataset.ROLES.index(role)], 3 * gradient[dataset.ROLES.index("gloss")]
         )
+
+
+def test_leaf_only_body_split_keeps_original_joint_threshold(decoder, monkeypatch):
+    leaf = dict(candidate(20, score=0.8, confidence=0.8), body_score=0.99)
+    views = iter([[], [leaf]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10)
+    assert cuts[0]["review"] is None
+
+
+def test_growth_requires_ink_on_the_supported_side(decoder):
+    page = dict(candidate(20), view="page")
+    other = dict(candidate(20), view="leaf", box=[17, 4, 24, 12])
+    image = Image.new("L", (50, 50), 255)
+    image.putpixel((17, 7), 0)
+    decoder._contain([page], [other], 20, image)
+    assert page["box"] == [17, 4, 23, 12]
