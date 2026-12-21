@@ -2805,13 +2805,14 @@ def main():
     # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
     runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if (not args.no_runs and "runless" in tables) else set()
     if not args.no_runs and ((crop_ids and "unit_ngrams" in tables) or retired):
-        want, missing = {}, 0
+        want, seen_firsts, missing = {}, set(), 0
         if "unit_ngrams" in tables:
             horizontal(src.execute("SELECT vertical FROM unit_ngrams"))
             for r in src.execute("SELECT * FROM unit_ngrams WHERE vertical"):
                 first = crop_ids.get(r["first"])
                 if first is None:
                     continue
+                seen_firsts.add(first)
                 members = [first, crop_ids.get(r["second"]) or m.known(r["second"])]
                 if r["third"]:
                     members.append(crop_ids.get(r["third"]) or m.known(r["third"]))
@@ -2820,7 +2821,13 @@ def main():
                     continue
                 if retired & set(members):
                     continue
-                key = (r["size"], refolded(r["graphemes"] or "", members, heads), r["hand_order"], shuffle(first), first)
+                graphemes = refolded(r["graphemes"] or "", members, heads)
+                # Unlabelled runs (graphemes == "") are never searchable on /atlas/runs; omit them
+                # from D1 to avoid 30-45% wasted write amplification while keeping `seen_firsts`
+                # so an anchor that becomes unlabelled still removes its prior labelled rows.
+                if not graphemes:
+                    continue
+                key = (r["size"], graphemes, r["hand_order"], shuffle(first), first)
                 want[key] = (members[1], members[2] if len(members) > 2 else None, m.book(r["document"]))
                 if r["text"] is not None:
                     texts[(first, r["size"])] = r["text"]
@@ -2829,18 +2836,18 @@ def main():
             sys.exit(f"{missing} runs name crops with no id; nothing published")
         # A crop's runs are replaced only when the catalogue lists runs for it: an incomplete table
         # must not read as "this crop has no runs".
-        firsts = sorted({k[4] for k in want} | retired | runless)
+        firsts = sorted(seen_firsts | retired | runless)
         have = {}
         for i in range(0, len(firsts), 500):
             chunk = firsts[i:i + 500]
             marks = ",".join("?" * len(chunk))
             sql = f"SELECT * FROM runs WHERE first IN ({marks})"
-            args = chunk
+            query_args = chunk
             gone = sorted(retired & set(chunk))
             if gone:
                 sql += f" OR second IN ({','.join('?' * len(gone))}) OR third IN ({','.join('?' * len(gone))})"
-                args = chunk + gone + gone
-            for r in m.runs.execute(sql, args):
+                query_args = chunk + gone + gone
+            for r in m.runs.execute(sql, query_args):
                 have[tuple(r[k] for k in RUN_KEY)] = (r["second"], r["third"], r["book"])
         # Every run is written down the page, so each counts once in `n` and in `down`.
         delta = defaultdict(int)
