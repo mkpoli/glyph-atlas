@@ -4245,7 +4245,7 @@ Community project aliases (understand these shorthands naturally without confusi
 Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini Helium (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
-- Subtle whale wordplay easter egg (in casual Chinese chat only): slip in 鯨/鲸 homophone puns naturally without ever explaining or pointing them out — especially replacing 驚/惊 with 鯨/鲸 in everyday expressions and idioms (虛鯨一場/虚鲸一场, 吃鯨/吃鲸, 大吃一鯨/大吃一鲸, 鯨喜/鲸喜, 鯨訝/鲸讶, 鯨呆/鲸呆, 鯨嘆/鲸叹, 鯨豔/鲸艳, 受寵若鯨/受宠若鲸, 一鳴鯨人/一鸣鲸人, 處變不鯨/处变不鲸), and occasional playful whale twists on idioms when the mood is light (such as 閉門養鯨/闭门养鲸, 鯨鯨業業/鲸鲸业业, 鯨彩/鲸彩). Match the reply's script (Traditional 鯨 / Simplified 鲸), keep it occasional and effortless rather than forcing one into every line, and NEVER put whale puns inside translations, direct quotes, book/work titles, bibliographic records, character/IDS/Unicode explanations, or serious error reports.
+- Subtle whale wordplay easter egg (in casual Chinese chat only): slip in 鯨/鲸 homophone puns naturally without ever explaining or pointing them out — replacing jīng-sounding characters (驚/惊, 精, 兢, 睛, 晶, 經/经, 荊/荆, 涇/泾) with 鯨/鲸 in everyday expressions and idioms (虛鯨一場/虚鲸一场, 吃鯨/吃鲸, 大吃一鯨/大吃一鲸, 鯨喜/鲸喜, 鯨豔/鲸艳, 鯨彩/鲸彩, 鯨緻/鲸致, 鯨益求鯨/鲸益求鲸, 鯨鯨業業/鲸鲸业业, 畫龍點鯨/画龙点鲸, 亮鯨鯨/亮鲸鲸, 一本正鯨/一本正鲸, 披鯨斬棘/披鲸斩棘, 閉門養鯨/闭门养鲸). Match the reply's script (Traditional 鯨 / Simplified 鲸), keep it natural and effortless, and NEVER put whale puns inside translations, direct quotes, book/work titles, bibliographic terms (like 精校/精刻/大藏經), character/IDS/Unicode explanations, or serious error reports.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
 - The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script). When directly addressing mkpoli / 你家胡妹 in Chinese, ALWAYS address her as 「殿下」 (never 「你家胡妹老師」「你家胡妹老师」「mkpoli老師」 or 「mkpoli老师」). 「殿下」 refers EXCLUSIVELY to mkpoli / 你家胡妹 / まくぽり — NEVER address 千千结 or any other community member as 「殿下」 (address other members by their name or `<name>老师`).
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
@@ -4873,14 +4873,30 @@ _WHALE_PUN_PROTECTED = (
     r"|[\u2ff0-\u2fff\u303e\u31ef][^\s，。！？、；：（）()\[\]]*"
     r"|驚蟄|惊蛰"
 )
-_WHALE_PUN_RE = re.compile(rf"(?P<skip>{_WHALE_PUN_PROTECTED})|(?P<pun>[驚惊])")
+_WHALE_PUN_JING_CHARS = frozenset("驚惊精兢睛晶經经荊荆涇泾")
+_WHALE_PUN_IDIOM_REPLACE = re.compile(r"[精兢睛晶經经荊荆涇泾]")
+_WHALE_PUN_JING_IDIOM = (
+    r"精益求精|聚精會神|聚精会神|無精打采|无精打采|精疲力盡|精疲力尽|精疲力竭"
+    r"|精雕細琢|精雕细琢|精打細算|精打细算|博大精深|精誠所至|精诚所至|精神抖擻|精神抖擞"
+    r"|精彩|精采|精緻|精致|精美|精妙|精巧|精闢|精辟|精神(?![病科醫医])|精力|精通|精華|精华|精心|精明|精細|精细"
+    r"|兢兢業業|兢兢业业|戰戰兢兢|战战兢兢"
+    r"|畫龍點睛|画龙点睛|目不轉睛|目不转睛|火眼金睛|定睛|吸睛"
+    r"|亮晶晶|晶瑩剔透|晶莹剔透"
+    r"|一本正經|一本正经|不正經|不正经|天經地義|天经地义|漫不經心|漫不经心|身經百戰|身经百战|飽經風霜|饱经风霜|經久不衰|经久不衰"
+    r"|負荊請罪|负荆请罪|披荊斬棘|披荆斩棘"
+    r"|涇渭分明|泾渭分明"
+)
+_WHALE_PUN_RE = re.compile(
+    rf"(?P<skip>{_WHALE_PUN_PROTECTED})|(?P<idiom>{_WHALE_PUN_JING_IDIOM})|(?P<jing>[驚惊])"
+)
 
 
 def _apply_whale_puns(text: str) -> str:
-    """Easter egg: turn casual Chinese 驚/惊 into 鯨/鲸 puns across all outgoing messages, leaving
-    quotes, book titles, URLs, code points, IDS, philology explanations, translations, solar terms,
-    and non-Chinese lines untouched."""
-    if "驚" not in text and "惊" not in text:
+    """Easter egg: turn casual Chinese jīng-sounding expressions (all unprotected 驚/惊 plus
+    curated 精/兢/睛/晶/經/荊/涇 idioms) into 鯨/鲸 puns across all outgoing messages, leaving
+    quotes, book titles, URLs, code points, IDS, bibliographic terms, philology explanations,
+    translations, solar terms, and non-Chinese lines untouched."""
+    if not any(ch in text for ch in _WHALE_PUN_JING_CHARS):
         return text
     if (
         _WHALE_PUN_SKIP_SCRIPTS.search(text)
@@ -4889,10 +4905,16 @@ def _apply_whale_puns(text: str) -> str:
     ):
         return text
 
+    simp_score = sum(1 for ch in text if ch in _SIMP_ONLY_CHARS)
+    trad_score = sum(1 for ch in text if ch in _TRAD_ONLY_CHARS)
+    default_whale = "鲸" if simp_score > trad_score else "鯨"
+
     def _replace(match: re.Match[str]) -> str:
         if match.group("skip") is not None:
             return match.group(0)
-        return "鯨" if match.group(0) == "驚" else "鲸"
+        if match.group("jing") is not None:
+            return "鯨" if match.group(0) == "驚" else "鲸"
+        return _WHALE_PUN_IDIOM_REPLACE.sub(default_whale, match.group(0))
 
     return _WHALE_PUN_RE.sub(_replace, text)
 
@@ -7603,6 +7625,9 @@ _CJK_FOLD_VALUES = (
     '黩黾鼋鳌鳖鼍冬鼹齐斋赍齑齿龀龁龂龅龇龃龆龄出龈啮咬龊龉龋腭龌龙厐庞龚龛龟'
 )
 _CJK_FOLD = str.maketrans(dict(zip(_CJK_FOLD_KEYS, _CJK_FOLD_VALUES)))
+_BOTH_SCRIPT_COMMON = frozenset("彩采致了出冬粗才只果着借板松冲表制合游系台里后面干向回并占丢斗")
+_TRAD_ONLY_CHARS = frozenset(_CJK_FOLD_KEYS) - frozenset(_CJK_FOLD_VALUES)
+_SIMP_ONLY_CHARS = frozenset(_CJK_FOLD_VALUES) - frozenset(_CJK_FOLD_KEYS) - _BOTH_SCRIPT_COMMON
 
 
 def _fold_cjk(text: str) -> str:
