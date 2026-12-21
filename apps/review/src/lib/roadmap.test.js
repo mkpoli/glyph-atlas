@@ -2,6 +2,38 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('神奇秘譜 lists the 3-volume NLC Ming print, notes 減字譜 deferral, and deduplicates live submission', () => {
+    const misc = STAGES.find(s => s.key === 'miscellanies').works
+    const work = misc.find(w => w.title === '神奇秘譜')
+    expect(work).toMatchObject({
+      by: '朱權',
+      volumes: '3卷',
+      credit: '宇宙微光',
+    })
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toMatchObject({
+      holder: '中國國家圖書館',
+      volumes: '3冊',
+      credit: '宇宙微光',
+      status: 'planned',
+    })
+    expect(work.editions[0].links).toHaveLength(3)
+    expect(work.editions[0].brief).toContain('減字譜')
+    expect(filterStagesByQuery(STAGES, '神奇秘谱').flatMap(s => s.works)).toContain(work)
+
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'a84712c2-65d8-47e8-b24a-9163b413b643',
+      stage: 'miscellanies',
+      title: '神奇秘譜',
+      edition: '明刻本（三冊）',
+      holder: '中國國家圖書館',
+      source_url: 'https://commons.wikimedia.org/wiki/File:NLC892-1274-206126_%E8%87%9E%E4%BB%99%E7%A5%9E%E5%A5%87%E7%A7%98%E8%AD%9C_%E7%AC%AC1%E5%86%8A.pdf',
+      status: 'planned',
+      credit: { name: '宇宙微光', image: null },
+    }])
+    const mergedWork = merged.find(s => s.key === 'miscellanies').works.find(w => w.title === '神奇秘譜')
+    expect(mergedWork.editions).toHaveLength(1)
+  })
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
