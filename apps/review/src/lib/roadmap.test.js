@@ -37,6 +37,50 @@ describe('roadmap stats', () => {
     expect(mergedWorks[0].editions).toHaveLength(1)
   })
 
+  test('改併五音類聚四聲篇海 lists 明成化內府刊本 and deduplicates the NPM submission (#3059)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const pianhai = dicts.find(w => w.title === '改併五音類聚四聲篇海')
+    const neifu = pianhai.editions.find(e => e.edition.includes('故善012362-012371'))
+    expect(neifu).toMatchObject({
+      edition: '明成化內府刊本（故善012362-012371）',
+      holder: '國立故宮博物院',
+      href: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      credit: 'allen',
+      status: 'planned',
+    })
+    expect(neifu.sources).toContain('#3059 (玄晖allen, 2026-12-21)')
+    expect(neifu.sources).toContain('Reference ID: c79adc96-9595-49ac-ace6-d309ee2b8518-篇海成化内府本原书与切框数据.zip')
+
+    const merged = mergeSubmissions(STAGES, [{
+      id: '0c372e1b-f65a-4987-a995-ee16ecb6ae51',
+      stage: 'dictionaries',
+      title: '改併五音類聚四聲篇海',
+      edition: '明成化內府刊本（故善012362-012371）',
+      holder: '國立故宮博物院',
+      source_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      canonical_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      manifest_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      status: 'planned',
+      credit: { name: 'allen', image: null },
+    }])
+    const mergedPianhai = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(mergedPianhai.editions).toHaveLength(pianhai.editions.length)
+  })
+
+  test('all calligraphy works have descriptions and audited works expose attested authors and volumes (#3098)', () => {
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
+    for (const work of calligraphy) {
+      expect(typeof work.desc, `missing desc on ${work.title}`).toBe('string')
+      expect(work.desc.length, `short desc on ${work.title}`).toBeGreaterThan(6)
+    }
+    const allWorks = new Map(STAGES.flatMap(s => s.works).map(w => [w.title, w]))
+    expect(allWorks.get('漢魏六朝一百三家集')).toMatchObject({ by: '張溥', volumes: '118卷' })
+    expect(allWorks.get('春秋地名考略')).toMatchObject({ by: '高士奇', volumes: '14卷' })
+    expect(allWorks.get('古史')).toMatchObject({ by: '蘇轍', volumes: '60卷' })
+    expect(allWorks.get('蒙古字韻')).toMatchObject({ by: '朱宗文校訂', volumes: '2卷' })
+    expect(allWorks.get('爾雅義疏')).toMatchObject({ by: '郝懿行', volumes: '20卷' })
+    expect(allWorks.get('欽定音韻述微')).toMatchObject({ by: '梁國治等', volumes: '106卷' })
+  })
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
