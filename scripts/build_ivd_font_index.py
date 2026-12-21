@@ -280,26 +280,25 @@ NOTO_REGIONAL_KR_OVERRIDES: dict[int, str] = {
 
 # Verified 4-stroke split 艹 (十十) cuts for IVD sequences that were previously
 # marked looks-plain (missing from Dotum) or inverted with their 3-stroke sibling:
-# 65 KR looks-plain sequences + 7 inverted E0101 (KS) sequences.
+# 62 KR looks-plain sequences + 6 inverted E0101 (KS) sequences.
 GRASS_EXPLICIT_CUTS: dict[int, tuple[int, ...]] = {
-    # 7 inverted SC/JP pairs where E0101 (KS) is 4-stroke 十十 and E0100 is 3-stroke 艹
+    # 6 inverted SC/JP pairs where E0101 (KS) is 4-stroke 十十 and E0100 is 3-stroke 艹
     0x44C6: (0xE0101,), 0x44C7: (0xE0101,), 0x44E1: (0xE0101,),
-    0x7479: (0xE0101,), 0x827C: (0xE0101,), 0x8372: (0xE0101,),
-    0x8480: (0xE0101,),
-    # 65 KR looks-plain 4-stroke 十十 sequences (absent from Dotum)
+    0x7479: (0xE0101,), 0x8372: (0xE0101,), 0x8480: (0xE0101,),
+    # 62 KR looks-plain 4-stroke 十十 sequences (absent from Dotum)
     0x453C: (0xE0101,), 0x454C: (0xE0101,), 0x457A: (0xE0102,),
     0x827B: (0xE0102,), 0x827D: (0xE0102,), 0x827F: (0xE0102,),
     0x8280: (0xE0102,), 0x8283: (0xE0102,), 0x8284: (0xE0102,),
     0x8287: (0xE0102,), 0x8289: (0xE0102,), 0x8291: (0xE0102,),
     0x8293: (0xE0102,), 0x829B: (0xE0102,), 0x82A4: (0xE0102,),
     0x82B4: (0xE0102,), 0x82BA: (0xE0102,), 0x82D0: (0xE0102,),
-    0x82D6: (0xE0101,), 0x82D9: (0xE0102,), 0x82E2: (0xE0102,),
+    0x82D9: (0xE0102,), 0x82E2: (0xE0102,),
     0x82E4: (0xE0102,), 0x82E8: (0xE0102,), 0x82ED: (0xE0102,),
     0x82EF: (0xE0102,), 0x82F6: (0xE0102,), 0x82F7: (0xE0102,),
-    0x82FC: (0xE0100,), 0x8306: (0xE0102,), 0x8307: (0xE0102,),
+    0x8306: (0xE0102,), 0x8307: (0xE0102,),
     0x8316: (0xE0102,), 0x8318: (0xE0102,), 0x831E: (0xE0102,),
     0x831F: (0xE0102,), 0x8322: (0xE0102,), 0x8324: (0xE0101,),
-    0x8325: (0xE0100,), 0x8326: (0xE0101,), 0x832C: (0xE0102,),
+    0x8325: (0xE0100,), 0x832C: (0xE0102,),
     0x8337: (0xE0102,), 0x8344: (0xE0103,), 0x8345: (0xE0103,),
     0x834D: (0xE0102,), 0x8354: (0xE0102,), 0x8356: (0xE0102,),
     0x8357: (0xE0102,), 0x8370: (0xE0102,), 0x837C: (0xE0102,),
@@ -311,12 +310,24 @@ GRASS_EXPLICIT_CUTS: dict[int, tuple[int, ...]] = {
     0x8640: (0xE0102,), 0x8646: (0xE0102,),
 }
 
-# 3-stroke 艹 E0100 counterparts of the 7 inverted pairs above: Noto Sans JP
-# natively draws the exact 3-stroke 艹 form for these bases.
+# 4-stroke 十十 -> 3-stroke 艹 joins for the 4 bases whose Noto Sans JP glyph is
+# already natively 4-stroke 十十 (艼 0x827C, 苖 0x82D6, 苼 0x82FC, 茦 0x8326).
+GRASS_JOIN_CUTS: dict[int, tuple[int, ...]] = {
+    0x827C: (0xE0100,), 0x82D6: (0xE0100,), 0x82FC: (0xE0101,), 0x8326: (0xE0100,),
+}
+
+
+def grass_join_glyph_name(base: int) -> str:
+    return f'noto-cut-grass-join-{base:04X}'
+
+
+# Counterparts whose exact form is already drawn natively by Noto Sans JP:
+# - 6 inverted 3-stroke 艹 E0100 counterparts (44C6, 44C7, 44E1, 7479, 8372, 8480)
+# - 4 already-4-stroke 十十 counterparts (827C E0101, 82D6 E0101, 82FC E0100, 8326 E0101)
 GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x44C6: (0xE0100,), 0x44C7: (0xE0100,), 0x44E1: (0xE0100,),
-    0x7479: (0xE0100,), 0x827C: (0xE0100,), 0x8372: (0xE0100,),
-    0x8480: (0xE0100,),
+    0x7479: (0xE0100,), 0x8372: (0xE0100,), 0x8480: (0xE0100,),
+    0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
 }
 
 # Custom Noto Sans outline cuts for the 3 KR variants absent from all Noto regions:
@@ -481,27 +492,36 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
 
 def find_grass_cut_box(recording: RecordingPen) -> tuple[int, int, int, int] | None:
     """Locate the central gap rectangle inside a 3-stroke 艹 horizontal bar."""
-    segs = []
-    cur = start = None
-    for op, pts in recording.value:
-        if op == 'moveTo':
-            cur = start = pts[0]
-        elif op == 'lineTo':
-            p = pts[0]
-            segs.append((cur, p))
-            cur = p
-        elif op == 'curveTo':
-            cur = pts[-1]
-        elif op == 'closePath':
-            if cur != start:
-                segs.append((cur, start))
+    contours = []
+    for op in recording.value:
+        if op[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(op)
     h_segs = []
-    for (x0, y0), (x1, y1) in segs:
-        if abs(y0 - y1) <= 2 and y0 >= 580 and abs(x1 - x0) >= 60:
-            h_segs.append((min(x0, x1), max(x0, x1), (y0 + y1) / 2))
+    for c in contours:
+        pts = [p for _, ps in c for p in ps]
+        c_xmin = min(p[0] for p in pts)
+        c_xmax = max(p[0] for p in pts)
+        segs = []
+        cur = start = None
+        for op, ps in c:
+            if op == 'moveTo':
+                cur = start = ps[0]
+            elif op == 'lineTo':
+                p = ps[0]
+                segs.append((cur, p))
+                cur = p
+            elif op == 'curveTo':
+                cur = ps[-1]
+            elif op == 'closePath':
+                if cur != start:
+                    segs.append((cur, start))
+        for (x0, y0), (x1, y1) in segs:
+            if abs(y0 - y1) <= 2 and y0 >= 580 and abs(x1 - x0) >= 60:
+                h_segs.append((min(x0, x1), max(x0, x1), (y0 + y1) / 2, c_xmin, c_xmax))
     best = None
-    for ax0, ax1, ay in h_segs:
-        for bx0, bx1, by in h_segs:
+    for ax0, ax1, ay, _axmin, _axmax in h_segs:
+        for bx0, bx1, by, bxmin, bxmax in h_segs:
             if by <= ay:
                 continue
             th = by - ay
@@ -510,7 +530,11 @@ def find_grass_cut_box(recording: RecordingPen) -> tuple[int, int, int, int] | N
             ox0, ox1 = max(ax0, bx0), min(ax1, bx1)
             if ox1 - ox0 < 60:
                 continue
-            if abs(ax0 - bx0) < 40 and abs(ax1 - bx1) < 40 and ox0 > 200 and ox1 < 850:
+            # Require the top bar's outer contour to extend strictly beyond both sides
+            # of the bridge (rejecting outer arms of already-split 4-stroke 十十).
+            if (abs(ax0 - bx0) < 40 and abs(ax1 - bx1) < 40
+                    and ox0 > 200 and ox1 < 850
+                    and bxmin < ox0 - 50 and bxmax > ox1 + 50):
                 score = (by, ox1 - ox0)
                 if best is None or score > best[0]:
                     best = (score, ox0, ox1, ay, by)
@@ -520,6 +544,71 @@ def find_grass_cut_box(recording: RecordingPen) -> tuple[int, int, int, int] | N
     mid = (ox0 + ox1) / 2
     gap = max(38, min(54, round(0.20 * (ox1 - ox0))))
     return (round(mid - gap / 2), round(y0 - 2), round(mid + gap / 2), round(y1 + 2))
+
+
+def join_grass_outline(recording: RecordingPen) -> tuple[int, int, int, int]:
+    """Join an already-split 4-stroke 十十 top radical into a 3-stroke 艹 bar."""
+    contours = []
+    for op in recording.value:
+        if op[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(op)
+    left_i = right_i = None
+    left_box = right_box = None
+    for ci, c in enumerate(contours):
+        pts = [p for _, ps in c for p in ps]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        if y1 > 740 and y0 > 450:
+            if x1 < 515 and x0 < 200:
+                left_i, left_box = ci, (x0, x1, y0, y1)
+            elif x0 > 485 and x1 > 800:
+                right_i, right_box = ci, (x0, x1, y0, y1)
+    if left_i is None or right_i is None:
+        raise ValueError('Could not locate left/right 十 contours for 3-stroke 艹 join')
+
+    def inner_bar_ys(c, target_x):
+        ys = []
+        cur = start = None
+        for op, ps in c:
+            if op == 'moveTo':
+                cur = start = ps[0]
+            elif op == 'lineTo':
+                p = ps[0]
+                if abs(cur[0] - target_x) <= 6 and abs(p[0] - target_x) <= 6 and abs(p[1] - cur[1]) >= 40:
+                    ys.append((min(cur[1], p[1]), max(cur[1], p[1])))
+                cur = p
+            elif op == 'curveTo':
+                cur = ps[-1]
+            elif op == 'closePath':
+                if cur != start and abs(cur[0] - target_x) <= 6 and abs(start[0] - target_x) <= 6 and abs(start[1] - cur[1]) >= 40:
+                    ys.append((min(cur[1], start[1]), max(cur[1], start[1])))
+        if not ys:
+            raise ValueError('Could not locate inner horizontal crossbar edge')
+        return max(ys, key=lambda pair: pair[1])
+
+    ly0, ly1 = inner_bar_ys(contours[left_i], left_box[1])
+    ry0, ry1 = inner_bar_ys(contours[right_i], right_box[0])
+    by0, by1 = round((ly0 + ry0) / 2), round((ly1 + ry1) / 2)
+    bx0, bx1 = round(left_box[1] - 15), round(right_box[0] + 15)
+
+    merged = pathops.Path()
+    for ci in (left_i, right_i):
+        rp = RecordingPen()
+        rp.value = contours[ci]
+        rp.replay(merged.getPen())
+    bridge = pathops.Path()
+    bp = bridge.getPen()
+    bp.moveTo((bx0, by0))
+    bp.lineTo((bx1, by0))
+    bp.lineTo((bx1, by1))
+    bp.lineTo((bx0, by1))
+    bp.closePath()
+    res = RecordingPen()
+    pathops.union([merged, bridge], res)
+    unaffected = [c for ci, c in enumerate(contours) if ci not in (left_i, right_i)]
+    recording.value = [op for c in unaffected for op in c] + res.value
+    return (bx0, by0, bx1, by1)
 
 
 def cut_grass_outline(recording: RecordingPen) -> tuple[int, int, int, int]:
@@ -655,6 +744,18 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
         glyph = tt_pen.glyph(dropImpliedOnCurves=True)
         name = grass_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
+    for base in sorted(GRASS_JOIN_CUTS):
+        source_name = jp.getBestCmap()[base]
+        recording = RecordingPen()
+        jp_glyphs[source_name].draw(recording)
+        join_grass_outline(recording)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = grass_join_glyph_name(base)
         cmap[base], glyf[name] = name, glyph
         glyph.recalcBounds(None)
         metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
@@ -919,7 +1020,20 @@ def main():
                 custom_keys.add((base, sel))
                 continue
 
-            # 3-stroke 艹 counterparts of inverted pairs: Noto Sans JP natively draws 3-stroke 艹
+            # 4-stroke 十十 -> 3-stroke 艹 joins for bases natively 4-stroke in Noto Sans JP
+            if base in GRASS_JOIN_CUTS and sel in GRASS_JOIN_CUTS[base] and base in cmaps['J']:
+                cut_name = grass_join_glyph_name(base)
+                witnesses = sorted(w for cp_, _reg, w in same_reg[seq] if cp_ == base)
+                witness = witnesses[0] if witnesses else 'noto'
+                rlabel = region_label_for(seq, 'SC')
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 f'U+{base:04X}', cut_name, witness))
+                regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
+
+            # Counterparts whose exact form is already drawn natively by Noto Sans JP
             if base in GRASS_PLAIN_JP_OVERRIDES and sel in GRASS_PLAIN_JP_OVERRIDES[base] and base in cmaps['J']:
                 gname = cmaps['J'][base]
                 witnesses = sorted(w for cp_, _reg, w in same_reg[seq] if cp_ == base)

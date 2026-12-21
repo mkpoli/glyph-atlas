@@ -41,10 +41,11 @@ def test_grass_cuts_cover_all_266_bases_and_exclude_nian_items():
     bases = {base for base, _, _ in rows}
     assert len(bases) == 266
     assert bases.isdisjoint(EXCLUDED_NON_GRASS)
-    # Key compounds, standard 艹 bases, KR looks-plain bases, and inverted KS pairs
+    # Key compounds, standard 艹 bases, KR looks-plain bases, inverted KS pairs, and 3-stroke joins
     for expected in (
         0x5854, 0x60F9, 0x614C, 0x6479, 0x82AF, 0x8349, 0x83EF, 0x842C, 0x85CF, 0x861A,
-        0x44C6, 0x44E1, 0x453C, 0x7479, 0x827B, 0x827C, 0x831F, 0x8372, 0x8480, 0x8646,
+        0x44C6, 0x44E1, 0x453C, 0x7479, 0x827B, 0x827C, 0x82D6, 0x82FC, 0x831F, 0x8326,
+        0x8372, 0x8480, 0x8646,
     ):
         assert expected in bases
 
@@ -64,14 +65,22 @@ def test_grass_cuts_cover_all_266_bases_and_exclude_nian_items():
     assert tsv == {0x66B5: "regional", 0x8332: "regional", 0x83EB: "regional"}
 
 
-def test_inverted_grass_pairs_and_ping_hk_override():
-    # 7 inverted SC/JP pairs: E0100 is 3-stroke 艹 (jp-char), E0101 is 4-stroke 十十 (noto-cut)
-    for base in (0x44C6, 0x44C7, 0x44E1, 0x7479, 0x827C, 0x8372, 0x8480):
+def test_inverted_grass_pairs_joins_and_ping_hk_override():
+    # 6 inverted SC/JP pairs: E0100 is 3-stroke 艹 (jp-char), E0101 is 4-stroke 十十 (noto-cut)
+    for base in (0x44C6, 0x44C7, 0x44E1, 0x7479, 0x8372, 0x8480):
         block = f"{base >> 10:02x}"
         mapping = json.loads((ROOT / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
         assert mapping[f"{base:X}:0"][0] == "c"
         assert mapping[f"{base:X}:1"][0] == "h"
         assert mapping[f"{base:X}:1"][2] == "Noto Sans cut"
+
+    # 4 bases natively 4-stroke 十十 in Noto Sans JP: 3-stroke selector -> joined noto-cut, 4-stroke -> jp-char
+    for base, join_idx, plain_idx in ((0x827C, 0, 1), (0x82D6, 0, 1), (0x82FC, 1, 0), (0x8326, 0, 1)):
+        block = f"{base >> 10:02x}"
+        mapping = json.loads((ROOT / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
+        assert mapping[f"{base:X}:{join_idx}"][0] == "h"
+        assert mapping[f"{base:X}:{join_idx}"][2] == "Noto Sans cut"
+        assert mapping[f"{base:X}:{plain_idx}"][0] == "c"
 
     # 荓 (U+8353 E0103): 4-stroke 十十 + 并 served natively from Noto Sans HK
     mapping = json.loads((ROOT / "apps/review/static/fonts/ivd-sans/map-20.json").read_text())
