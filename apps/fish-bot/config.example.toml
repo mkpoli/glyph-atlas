@@ -36,6 +36,13 @@ repo = "mkpoli/glyph-atlas"
 # Empty turns asking for drafts off.
 draft_label = "fish-pr"
 
+# [inbox]
+# Private maintainers' inbox room (收件 · Inbox). Messages arriving here from the contact/feedback
+# intake are triaged into GitHub issues immediately and never logged into public-room history.
+# room = "!Vg3g9ktsIY_VWsL5i6K10iqJX1cuvi-GeEWXTeLPuJw"
+# Optional allowlist of Matrix sender IDs that post intake messages (omit to match by message format).
+# senders = ["@inbox:glyphatlas.org"]
+
 [bot]
 user_id = "@bigfatfish:glyphatlas.org"
 display_name = "大肥魚"

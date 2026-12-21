@@ -1650,6 +1650,8 @@ class Config:
     aliases: tuple[str, ...] = DEFAULT_ALIASES
     intro_rooms: tuple[str, ...] = ()
     room_ids: tuple[str, ...] = ()
+    inbox_room: str = ""
+    inbox_senders: tuple[str, ...] = ()
     ignored_senders: tuple[str, ...] = (
         "@idsbot:glyphatlas.org",
         "@discordbot:glyphatlas.org",
@@ -1812,6 +1814,16 @@ class Config:
         room_ids = field(bot, "rooms", [])
         if not isinstance(room_ids, list) or any(not isinstance(item, str) or not item.startswith("!") for item in room_ids):
             raise ValueError("bot.rooms must be a list of room IDs")
+        inbox = raw.get("inbox") or {}
+        if not isinstance(inbox, dict):
+            raise TypeError("inbox must be a table")
+        inbox_room = str(field(inbox, "room", cls.inbox_room)).strip()
+        if inbox_room and not inbox_room.startswith("!"):
+            raise ValueError("inbox.room must be a Matrix room ID starting with !")
+        raw_inbox_senders = field(inbox, "senders", list(cls.inbox_senders))
+        if not isinstance(raw_inbox_senders, list) or any(
+                not isinstance(item, str) or not item.startswith("@") for item in raw_inbox_senders):
+            raise ValueError("inbox.senders must be a list of Matrix user IDs")
         ignored = field(bot, "ignored_senders", list(cls.ignored_senders))
         if not isinstance(ignored, list) or any(not isinstance(item, str) or not item.startswith("@") for item in ignored):
             raise ValueError("bot.ignored_senders must be a list of user IDs")
@@ -1882,6 +1894,8 @@ class Config:
             aliases=tuple(item.strip() for item in aliases),
             intro_rooms=tuple(intro_rooms),
             room_ids=tuple(room_ids),
+            inbox_room=inbox_room,
+            inbox_senders=tuple(raw_inbox_senders),
             ignored_senders=tuple(ignored),
             max_rooms=max(1, min(1000, int(field(limits, "max_rooms", cls.max_rooms)))),
             context_messages=max(20, min(500, int(field(limits, "context_messages", cls.context_messages)))),
@@ -13814,6 +13828,138 @@ def reply_for(decision: Decision, issue: IssueRef | None, *, prefix: str = "") -
     return text[:MAX_REPLY]
 
 
+INBOX_SITE_REPOS: dict[str, str] = {
+    "glyph-atlas": "mkpoli/glyph-atlas",
+    "glyphatlas.org": "mkpoli/glyph-atlas",
+    "unencoded-db": "mkpoli/unencoded-db",
+    "rare.glyphatlas.org": "mkpoli/unencoded-db",
+    "ids-input": "mkpoli/ids-input",
+    "ids.mkpo.li": "mkpoli/ids-input",
+    "han-input": "mkpoli/han-input",
+    "han.mkpo.li": "mkpoli/han-input",
+    "tangut-input": "mkpoli/tangut-input",
+    "tangut.mkpo.li": "mkpoli/tangut-input",
+    "khitan-input": "mkpoli/khitan-input",
+    "khitan.mkpo.li": "mkpoli/khitan-input",
+    "jurchen-input": "mkpoli/jurchen-input",
+    "jurchen.mkpo.li": "mkpoli/jurchen-input",
+    "moji": "mkpoli/moji",
+    "moji.mkpo.li": "mkpoli/moji",
+    "han-compose": "mkpoli/han-compose",
+    "han2ids": "mkpoli/han2ids",
+    "glyph-cutter": "mkpoli/glyph-cutter",
+    "han-decompose": "mkpoli/han-decompose",
+}
+_INBOX_FEEDBACK_HEAD = re.compile(
+    r"^(Feedback|Contact form)(?:\s+\(([^)]+)\))?(?:\s+\[([^\]]+)\])?$"
+)
+_INBOX_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+
+
+@dataclasses.dataclass(frozen=True)
+class InboxItem:
+    source: str
+    message: str
+    site: str = ""
+    locale: str = ""
+    kind: str = ""
+    subject: str = ""
+    page: str = ""
+    has_reply: bool = False
+
+
+def parse_inbox_message(body: str) -> InboxItem | None:
+    """Parse an intake post in 收件 · Inbox (Feedback, Contact form, or Mail). Returns None for
+    spam-held notices, operational alerts, or ordinary maintainer chat."""
+    text = body.strip()
+    if not text or text.startswith("Held as likely spam"):
+        return None
+    header_block, sep, message = text.partition("\n\n")
+    if not sep or not message.strip():
+        return None
+    lines = [line.strip() for line in header_block.splitlines() if line.strip()]
+    if not lines:
+        return None
+    first = lines[0]
+    match = _INBOX_FEEDBACK_HEAD.match(first)
+    if match:
+        source = "feedback" if match.group(1) == "Feedback" else "contact"
+        locale = (match.group(2) or "").strip()
+        site = (match.group(3) or "").strip().lower()
+        kind = subject = page = ""
+        has_reply = False
+        for line in lines[1:]:
+            key, colon, val = line.partition(":")
+            if not colon:
+                continue
+            k, v = key.strip().lower(), val.strip()
+            if k == "kind":
+                kind = v.lower()
+            elif k == "subject":
+                subject = v
+            elif k == "page":
+                page = v
+            elif k == "reply to":
+                has_reply = bool(v and v.lower() != "anonymous")
+        return InboxItem(
+            source=source, message=message.strip(), site=site, locale=locale,
+            kind=kind, subject=subject, page=page, has_reply=has_reply,
+        )
+    if first.startswith("Mail to "):
+        subject = ""
+        has_reply = False
+        for line in lines[1:]:
+            key, colon, val = line.partition(":")
+            if not colon:
+                continue
+            k, v = key.strip().lower(), val.strip()
+            if k == "subject" and v != "(none)":
+                subject = v
+            elif k == "from":
+                has_reply = bool(v)
+        return InboxItem(source="mail", message=message.strip(), subject=subject, has_reply=has_reply)
+    return None
+
+
+def _inbox_labels(kind: str) -> tuple[str, ...]:
+    if kind in ("bug", "data"):
+        return ("bug",)
+    if kind == "suggestion":
+        return ("enhancement",)
+    if kind == "other":
+        return ("question",)
+    return ()
+
+
+def _inbox_title(item: InboxItem) -> str:
+    first_line = next((line.strip() for line in item.message.splitlines() if line.strip()), "User feedback")
+    first_line = _INBOX_EMAIL_RE.sub("[redacted]", first_line)
+    if item.subject:
+        raw = f"{item.subject}: {first_line}" if item.subject.lower() not in first_line.lower() else first_line
+    else:
+        raw = first_line
+    prefix = f"[{item.kind}] " if item.kind in ("bug", "data", "suggestion") else ""
+    title = f"{prefix}{raw}".strip()
+    return title if len(title) <= MAX_TITLE else title[: MAX_TITLE - 1].rstrip() + "…"
+
+
+def _inbox_issue_body(item: InboxItem, day: str) -> str:
+    meta: list[str] = [f"- **Source:** {item.source} (收件 · Inbox, {day})"]
+    if item.site:
+        meta.append(f"- **Site:** `{item.site}`")
+    if item.kind:
+        meta.append(f"- **Kind:** `{item.kind}`")
+    if item.locale:
+        meta.append(f"- **Locale:** `{item.locale}`")
+    if item.subject:
+        meta.append(f"- **Subject:** {item.subject}")
+    if item.page:
+        meta.append(f"- **Page:** {item.page}")
+    meta.append(f"- **Reply contact:** {'provided in inbox' if item.has_reply else 'anonymous'}")
+    safe_message = _INBOX_EMAIL_RE.sub("[redacted email]", item.message)
+    return ("\n".join(meta) + "\n\n---\n\n" + safe_message)[:MAX_BODY]
+
+
 class Bot:
     """The account, the rooms it reads, and the loop that turns a call into a decision."""
 
@@ -14029,6 +14175,10 @@ class Bot:
             return
         for room_id, room in joined.items():
             if not isinstance(room_id, str) or not isinstance(room, dict):
+                continue
+            if self.config.inbox_room and room_id == self.config.inbox_room:
+                if live:
+                    self._process_inbox_room(room_id, room)
                 continue
             if room_id not in self.active_rooms:
                 continue
@@ -16507,6 +16657,62 @@ class Bot:
         self._tell(room_id, event_id, text)
         self.store.mark_handled(event_id, "opened")
 
+    def _process_inbox_room(self, room_id: str, room: dict[str, Any]) -> None:
+        """Process intake messages in the private 收件 · Inbox room and file GitHub issues immediately.
+        Inbox messages are never stored in public room logs, digests, or memories."""
+        timeline = room.get("timeline")
+        if not isinstance(timeline, dict):
+            return
+        for event in timeline.get("events") or []:
+            if not isinstance(event, dict) or event.get("type") != "m.room.message":
+                continue
+            event_id = event.get("event_id")
+            sender = event.get("sender")
+            content = event.get("content")
+            if not isinstance(event_id, str) or not isinstance(sender, str) or not isinstance(content, dict):
+                continue
+            if sender == self.user_id or self.store.handled(event_id):
+                continue
+            if self.config.inbox_senders and sender not in self.config.inbox_senders:
+                continue
+            body = content.get("body")
+            if not isinstance(body, str):
+                continue
+            item = parse_inbox_message(body)
+            if item is None:
+                continue
+            try:
+                self._file_inbox_item(room_id, event_id, item)
+            except Exception:
+                log.exception("filing inbox item %s in %s", event_id, room_id)
+
+    def _file_inbox_item(self, room_id: str, event_id: str, item: InboxItem) -> None:
+        if self.github is None:
+            self.store.mark_handled(event_id, "inbox-no-github")
+            return
+        title = _inbox_title(item)
+        labels = _inbox_labels(item.kind)
+        mapped = INBOX_SITE_REPOS.get(item.site, self.github.repo)
+        allowed = set(self.config.issue_repos or (self.github.repo,))
+        target_repo = mapped if mapped in allowed else self.github.repo
+        open_issues = self.github.open_issues() if target_repo == self.github.repo else []
+        duplicate = find_duplicate(title, open_issues) if open_issues else None
+        if duplicate is not None:
+            self._tell(room_id, event_id, f"Duplicate of #{duplicate.number}: {duplicate.url}", reply=True)
+            self.store.mark_handled(event_id, "inbox-duplicate")
+            return
+        today = local_day(now_ms())
+        body = _inbox_issue_body(item, today)
+        decision = Decision(
+            open=True, confidence=1.0, title=title, body=body, labels=labels,
+            duplicate_of=None, reply="", reason="inbox", repo=target_repo,
+        )
+        filed_repo, issue = self._create_issue_with_fallback(decision, body, target_repo)
+        self.github._issues = []
+        self.store.add_issue(filed_repo, issue.number, issue.title, issue.url, room_id, event_id)
+        self._tell(room_id, event_id, f"Filed #{issue.number} ({filed_repo}): {issue.url}", reply=True)
+        self.store.mark_handled(event_id, "inbox-opened")
+
     def _tell(self, room_id: str, event_id: str, text: str, *, tag: str = "", reply: bool = False) -> None:
         if not text.strip():
             return
@@ -16600,6 +16806,15 @@ class Bot:
                         log.info("not joining %s: %s", room_id, error)
                     else:
                         log.warning("joining %s: %s", room_id, error)
+            if self.config.inbox_room and self.config.inbox_room not in joined:
+                try:
+                    self.matrix.join(self.config.inbox_room)
+                    joined.add(self.config.inbox_room)
+                except MatrixError as error:
+                    if error.status in (403, 404):
+                        log.info("not joining inbox %s: %s", self.config.inbox_room, error)
+                    else:
+                        log.warning("joining inbox %s: %s", self.config.inbox_room, error)
             self.restore_held(joined)
         except MatrixError as error:
             self._joined_at = time.monotonic() - REFRESH_SECONDS + 60
