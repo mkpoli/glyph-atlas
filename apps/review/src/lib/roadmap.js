@@ -901,6 +901,11 @@ export const STAGES = [
       { edition: '唐時代・7～8世紀 紙本墨書（重要文化財，TB-1571）', holder: TNM, href: 'https://emuseum.nich.go.jp/detail?langId=ja&content_base_id=100857&content_part_id=001', iiif: 'https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json', pageCount: 1, credit: 'Syzygy', brief: 'e国宝；與卷二十八（個人藏）、卷二十九・三十（東京国立博物館）為同卷僚卷。', status: 'planned' }] },
   ] },
   { key: 'collections', works: [
+    { title: '全上古三代秦漢三國六朝文', by: '嚴可均', volumes: '741卷', desc: '清嚴可均輯上古至隋代散文總集，分十五代，廣泛輯錄正史、類書與金石所載古文。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '元曲選', by: '臧懋循', volumes: '100卷', desc: '明萬曆間臧懋循輯元代雜劇總集，收錄關漢卿、馬致遠等作家雜劇百種，為元雜劇最重要選本。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '明詩綜', by: '朱彝尊', volumes: '100卷', desc: '清朱彝尊編明代詩歌總集，收錄明代詩人三千四百餘家，每家附小傳並輯錄《靜志居詩話》。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '晚晴簃詩匯', by: '徐世昌等', volumes: '200卷', desc: '民國徐世昌主持編纂之清代詩歌總集（又名《清詩匯》），收錄清代詩人六千一百餘家，附詩話小傳。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '中州集', by: '元好問', volumes: '10卷（附《中州樂府》1卷）', desc: '金元好問編金代詩歌總集，以詩存史，收錄金代詩人二百四十餘家並附小傳與詩評。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '列朝詩集', by: '錢謙益', volumes: '81卷', desc: '清錢謙益編明代詩歌總集，分乾、甲、乙、丙、丁、閏六集，以詩存史，每家附錄小傳。', credit: '千千结', sources: ['#3077 (千千结, 2026-12-21)'], editions: [
       { edition: '清順治九年（1652）毛氏汲古閣刻本（《中華再造善本》影印，六函三十六冊）', holder: NLC, href: commons('ZHSY100164_列朝詩集_清錢謙益輯_清順治九年毛氏汲古閣刻本.pdf'), aliases: ['https://upload.wikimedia.org/wikipedia/commons/1/1b/ZHSY100164_%E5%88%97%E6%9C%9D%E8%A9%A9%E9%9B%86_%E6%B8%85%E9%8C%A2%E8%AC%99%E7%9B%8A%E8%BC%AF_%E6%B8%85%E9%A0%86%E6%B2%BB%E4%B9%9D%E5%B9%B4%E6%AF%9B%E6%B0%8F%E6%B1%B2%E5%8F%A4%E9%96%A3%E5%88%BB%E6%9C%AC.pdf'], volumes: '36冊', credit: '千千结', brief: '《中華再造善本》清代編影印國圖藏汲古閣初刻本，共3081頁。', sources: ['#3077 (千千结, 2026-12-21)'], status: 'planned' },
       { edition: '清順治九年（1652）毛氏汲古閣刊本（國分本，四十冊）', holder: '宮内庁書陵部', volumes: '40冊', credit: '千千结', brief: '宮內廳書陵部圖書寮文庫藏國分本；線上數位連結待補。', sources: ['#3077 (千千结, 2026-12-21)'], status: 'planned' }] },
@@ -963,6 +968,7 @@ export const STAGES = [
       { edition: '宋孝宗時（1163–1189）眉山刊大字本（存二卷，一冊，NCL-10234）', holder: NCL, href: commons('NCL-10234 蘇文定公文集.pdf'), volumes: '1冊', pageCount: 86, credit: '宇宙微光', brief: '索書號402.52 10234；9行15字，左右雙欄，白口單魚尾；沈曾植舊藏。', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
+    { title: '太平廣記', by: '李昉等', volumes: '500卷（目錄10卷）', desc: '北宋太平興國年間敕修類書體小說總集，分九十二大類，保存大量漢至宋初筆記與傳奇文獻。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '御定駢字類編', by: '張廷玉等', volumes: '240卷', desc: '清康熙敕撰分類辭書，以二字詞頭按部編排，廣引經史子集書證。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
       { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' }] },
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
