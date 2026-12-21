@@ -424,7 +424,7 @@ frame (https://ai.google.dev/gemini-api/docs/image-understanding). A posted pict
 lively moment for reading along, and memory sees up to four pictures of each stretch it summarizes.
 
 She sends stickers from 大肥鱼日常表情包 by Nobu.Mashiro ([@wr3162](https://x.com/wr3162/status/2122581552219734149),
-2026-11-17, offered with "欢迎大家取用！") and the 16 bundled images in `apps/fish-bot/stickers/`. On
+2026-11-17, offered with "欢迎大家取用！") and the 16 bundled images in `stickers/` (in [`mkpoli/fish-bot`](https://github.com/mkpoli/fish-bot)). On
 start the bot fetches the 16 images from that post and reads the bundled ones from
 `/opt/fish-bot/stickers/`, checks each against the hash in `STICKERS` and uploads it to the
 homeserver once; a sticker whose image no longer matches is left out. Discord, Telegram and QQ show
@@ -453,7 +453,7 @@ link. For one already open it posts that issue's link, once a day per room. Othe
 Such readings are paid from the money for unasked work, come at most six a day and one per room every
 half hour, and leave two of the day's issues for people who ask.
 
-Draft pull requests are written by `apps/fish-bot/pr_worker.py`, which runs on the maintainer's own machine, not on the server. Every ten minutes
+Draft pull requests are written by `pr_worker.py` in [`mkpoli/fish-bot`](https://github.com/mkpoli/fish-bot), which runs on the maintainer's own machine, not on the server. Every ten minutes
 it lists the open issues labelled `fish-pr`, oldest first, and for each one makes a worktree off
 `origin/main`, has Codex work on it there, and opens a draft pull request that closes the issue. It
 never merges. The label moves to `fish-pr-working`, then to `fish-pr-opened`, `fish-pr-declined` (the
@@ -503,7 +503,7 @@ The agent sees the directory read-only at `/opt/tools`, with its `bin` on `PATH`
 importable, and is told to try `python3 -m pytest` and `ruff check`. Add what a repository's tests
 import in the same way.
 
-The program is `apps/fish-bot/fish_bot.py`, standard library only. On the server, make its account
+The program is `fish_bot.py` in [`mkpoli/fish-bot`](https://github.com/mkpoli/fish-bot), standard library only. On the server, make its account
 and directories:
 
 ```sh
@@ -513,14 +513,14 @@ install -d -o root -g fish-bot /opt/fish-bot /opt/fish-bot/stickers
 install -d -m 750 -o root -g fish-bot /etc/fish-bot
 ```
 
-Copy the program, the stickers, the example configuration and the unit in, then give them to the
+Copy the program, the stickers, the example configuration and the unit from `mkpoli/fish-bot`, then give them to the
 service's group:
 
 ```sh
-scp apps/fish-bot/fish_bot.py apps/fish-bot/config.example.toml apps/fish-bot/fish-bot.service \
+scp fish_bot.py config.example.toml fish-bot.service \
   root@glyphatlas-matrix:/tmp/
-scp apps/fish-bot/stickers/*.png root@glyphatlas-matrix:/opt/fish-bot/stickers/
-scp apps/fish-bot/unicode-*.json.gz root@glyphatlas-matrix:/opt/fish-bot/
+scp stickers/*.png root@glyphatlas-matrix:/opt/fish-bot/stickers/
+scp unicode-*.json.gz root@glyphatlas-matrix:/opt/fish-bot/
 ssh root@glyphatlas-matrix 'set -e
   install -o root -g fish-bot -m 640 /tmp/fish_bot.py /opt/fish-bot/fish_bot.py
   chown root:fish-bot /opt/fish-bot/stickers/*.png /opt/fish-bot/unicode-*.json.gz
