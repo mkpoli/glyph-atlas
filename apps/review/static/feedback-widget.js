@@ -8,8 +8,6 @@
   const DEFAULT_ENDPOINT = 'https://glyphatlas.org/api/contact';
   const endpoint = currentScript?.getAttribute('data-endpoint') || DEFAULT_ENDPOINT;
   const defaultSite = (currentScript?.getAttribute('data-site') || location.hostname || 'unknown').trim().toLowerCase();
-  const hideFab = currentScript?.hasAttribute('data-no-fab') ?? false;
-  const position = currentScript?.getAttribute('data-position') === 'bottom-left' ? 'bottom-left' : 'bottom-right';
 
   const COPY = {
     en: {
@@ -188,30 +186,7 @@
       --gaf-ok: #4ade80;
       --gaf-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
     }
-    .fab {
-      position: fixed;
-      inset-block-end: max(1rem, env(safe-area-inset-bottom));
-      ${position === 'bottom-left' ? 'inset-inline-start' : 'inset-inline-end'}: max(1rem, env(safe-area-inset-right));
-      z-index: 9990;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.45rem;
-      min-height: 40px;
-      padding: 0.5rem 0.9rem;
-      border-radius: 999px;
-      border: 1px solid var(--gaf-border);
-      background: var(--gaf-bg);
-      color: var(--gaf-fg);
-      font: inherit;
-      font-size: 0.875rem;
-      font-weight: 500;
-      line-height: 1;
-      cursor: pointer;
-      box-shadow: var(--gaf-shadow);
-      transition: transform 120ms ease, border-color 120ms ease;
-    }
-    .fab:hover { border-color: var(--gaf-accent); transform: translateY(-1px); }
-    .fab:focus-visible, button:focus-visible, textarea:focus-visible, input:focus-visible {
+    button:focus-visible, textarea:focus-visible, input:focus-visible {
       outline: 2px solid var(--gaf-accent);
       outline-offset: 2px;
     }
@@ -367,7 +342,7 @@
     }
     .status[data-tone="ok"] { color: var(--gaf-ok); }
     .status[data-tone="error"] { color: var(--gaf-danger); }
-    @media print { .fab, dialog { display: none !important; } }
+    @media print { dialog { display: none !important; } }
   `;
 
   function syncTheme() {
@@ -387,16 +362,6 @@
     const style = document.createElement('style');
     style.textContent = STYLES;
     shadow.appendChild(style);
-
-    if (!hideFab) {
-      const fab = document.createElement('button');
-      fab.type = 'button';
-      fab.className = 'fab';
-      fab.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span></span>`;
-      fab.querySelector('span').textContent = copy.fab;
-      fab.addEventListener('click', () => open({}));
-      shadow.appendChild(fab);
-    }
 
     dialog = document.createElement('dialog');
     dialog.setAttribute('closedby', 'any');
@@ -600,11 +565,18 @@
     });
   });
 
+  function localizeTriggers() {
+    const label = (COPY[resolveLocale()] || COPY.en).fab;
+    for (const el of document.querySelectorAll('[data-feedback-label]')) {
+      el.textContent = label;
+    }
+  }
+
   window.GlyphAtlasFeedback = { open };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', ensureMounted, { once: true });
+    document.addEventListener('DOMContentLoaded', localizeTriggers, { once: true });
   } else {
-    ensureMounted();
+    localizeTriggers();
   }
 })();
