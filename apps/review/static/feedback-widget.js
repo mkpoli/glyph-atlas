@@ -160,32 +160,32 @@
 
   const STYLES = `
     :host {
-      --gaf-bg: var(--surface, var(--paper, var(--canvas, #fdfcf9)));
-      --gaf-input-bg: var(--paper, var(--canvas, var(--surface, #fafafa)));
-      --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--sunken, #f4f2ec)));
-      --gaf-fg: var(--ink, #19191c);
-      --gaf-muted: var(--muted, var(--soft, #6a655c));
-      --gaf-border: var(--line, #dfddd5);
-      --gaf-accent: var(--accent-solid, var(--accent, var(--a, #6356e5)));
+      --gaf-bg: var(--surface, var(--ui-surface, var(--paper, var(--canvas, #fdfcf9))));
+      --gaf-input-bg: var(--paper, var(--ui-bg, var(--canvas, var(--surface, #fafafa))));
+      --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--ui-surface-2, var(--sunken, #f4f2ec))));
+      --gaf-fg: var(--ink, var(--ui-ink, #19191c));
+      --gaf-muted: var(--muted, var(--ui-muted, var(--soft, #6a655c)));
+      --gaf-border: var(--line, var(--ui-line, #dfddd5));
+      --gaf-accent: var(--accent-solid, var(--accent, var(--ui-accent, var(--a, #6356e5))));
       --gaf-accent-tint: var(--accent-light, color-mix(in srgb, var(--gaf-accent) 12%, transparent));
-      --gaf-accent-fg: var(--on-color, var(--on-a, #ffffff));
+      --gaf-accent-fg: var(--on-color, var(--ui-on-accent, var(--on-a, #ffffff)));
       --gaf-danger: var(--wrong, #be3d49);
       --gaf-ok: var(--good, #458665);
       --gaf-backdrop: var(--backdrop, rgba(23, 23, 27, 0.42));
       --gaf-shadow: 0 30px 90px var(--shadow, rgba(0, 0, 0, 0.22));
       color-scheme: light;
-      font-family: var(--ga-font-ui, var(--text, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif));
+      font-family: var(--ga-font-ui, var(--ui-font, var(--text, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)));
     }
     :host([data-dark="true"]) {
-      --gaf-bg: var(--surface, var(--paper, var(--canvas, #1b1b1f)));
-      --gaf-input-bg: var(--paper, var(--canvas, var(--surface, #121215)));
-      --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--sunken, #232329)));
-      --gaf-fg: var(--ink, #e6e6ea);
-      --gaf-muted: var(--muted, var(--soft, #9d9da6));
-      --gaf-border: var(--line, #2e2e35);
-      --gaf-accent: var(--accent-solid, var(--accent, var(--a, #9c92ff)));
+      --gaf-bg: var(--surface, var(--ui-surface, var(--paper, var(--canvas, #1b1b1f))));
+      --gaf-input-bg: var(--paper, var(--ui-bg, var(--canvas, var(--surface, #121215))));
+      --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--ui-surface-2, var(--sunken, #232329))));
+      --gaf-fg: var(--ink, var(--ui-ink, #e6e6ea));
+      --gaf-muted: var(--muted, var(--ui-muted, var(--soft, #9d9da6)));
+      --gaf-border: var(--line, var(--ui-line, #2e2e35));
+      --gaf-accent: var(--accent-solid, var(--accent, var(--ui-accent, var(--a, #9c92ff))));
       --gaf-accent-tint: var(--accent-light, color-mix(in srgb, var(--gaf-accent) 16%, transparent));
-      --gaf-accent-fg: var(--on-color, var(--on-a, #ffffff));
+      --gaf-accent-fg: var(--on-color, var(--ui-on-accent, var(--on-a, #ffffff)));
       --gaf-danger: var(--wrong, #ff929f);
       --gaf-ok: var(--good, #82cda3);
       --gaf-backdrop: var(--backdrop, rgba(0, 0, 0, 0.65));
