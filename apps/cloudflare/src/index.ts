@@ -278,7 +278,7 @@ const routes = {
         throw new Problem(404,'Unknown endpoint.');
       }
       const upload=path.match(AVATAR_PATH);
-      if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt);
+      if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt,ctx);
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
       if(path==='/api/account/bootstrap'){
@@ -414,7 +414,7 @@ const routes = {
         if(!file)throw new Problem(404,'No such composer file.');
         return file;
       }
-      const dataset=await datasetsRoute(env,request,path);
+      const dataset=await datasetsRoute(env,request,path,ctx);
       if(dataset)return dataset;
       const stemma=await stemmaRoute(env,request,path);
       if(stemma)return stemma;

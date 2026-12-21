@@ -24,13 +24,14 @@ const SERVER_TO_SERVER = /^\/api\/auth\/oauth2\/(token|revoke|introspect)$/;
 // Hot read-only binary, health, and public API endpoints that have no SvelteKit page logic or CSRF check;
 // routing them straight to the API worker avoids SvelteKit router + handle hook CPU on every
 // crop tile, font chunk, avatar, public API call, and health check.
-const DIRECT_GET = /^\/(?:atlas\/(?:media|fonts)\/|api\/(?:avatars|v1)\/|health$)/;
+const DIRECT_GET = /^\/(?:atlas\/(?:media|fonts|composer|ids)\/|atlas\/datasets(?:\/|$)|api\/(?:avatars|v1)\/|health$)/;
 const PUBLIC_API = /^\/api\/v1\//;
 
 function bypassSite(request) {
   const { pathname } = new URL(request.url);
   if (SERVER_TO_SERVER.test(pathname)) return true;
   if (PUBLIC_API.test(pathname)) return true;
+  if (request.method === 'OPTIONS' && pathname.startsWith('/atlas/composer/')) return true;
   return (request.method === 'GET' || request.method === 'HEAD') && DIRECT_GET.test(pathname);
 }
 
