@@ -17,7 +17,7 @@
   import { loadLazyComponent, reloadIfOutdated } from '../lib/lazyComponent.js'
   const genreLabel = key => key === 'other' ? t('books.genre.other') : t(`roadmap.stage.${key}`)
 
-  let { works = [], value = '', loading = false, failed = false, onretry = null, onchange = () => {} } = $props()
+  let { works = [], value = '', loading = false, failed = false, onprepare = null, onretry = null, onchange = () => {} } = $props()
   let open = $state(false), find = $state(''), root = $state(null), field = $state(null), toggleButton = $state(null), list = $state(null)
   let named = $state(null), scrolled = 0, restoring = false
   // Load bookHierarchy (and its roadmap stage catalogue) only when the menu is opened or a work is active.
@@ -174,7 +174,7 @@
 
   function toggle() {
     if (open) close()
-    else { open = true; preloadHierarchy({ allowReload: true }); queueMicrotask(() => field?.focus()) }
+    else { open = true; preloadHierarchy({ allowReload: true }); onprepare?.(); queueMicrotask(() => field?.focus()) }
   }
 
   function outside(event) {
@@ -186,9 +186,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="work-control" bind:this={root} onfocusout={left} onkeydown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); close(); toggleButton?.focus() } }}>
-  <button class="work-toggle" bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')}
+  <button class="work-toggle" class:active={Boolean(chosen)} bind:this={toggleButton} aria-expanded={open} aria-label={t('explore.works.label')}
           title={chosen ? rowTitle(chosenNode, chosen.title ?? chosen.id) : undefined}
-          onpointerenter={() => preloadHierarchy()} onfocus={() => preloadHierarchy()} onclick={toggle}>
+          onpointerenter={() => { preloadHierarchy(); onprepare?.() }} onfocus={() => { preloadHierarchy(); onprepare?.() }} onclick={toggle}>
     <span class="work-name" lang={chosen ? 'ja' : undefined}>{chosen ? (chosen.title ?? chosen.id) : t('explore.works.all')}</span>
     {#if chosenProgress}
       <i class="work-pill" class:done={chosenProgress.state === 'done'} class:progress={chosenProgress.state === 'progress'}
@@ -364,6 +364,8 @@
 <style>
   .work-control{position:relative;min-width:0;padding-left:25px;border-left:1px solid var(--line)}
   .work-toggle{display:flex;align-items:center;gap:8px;max-width:320px;border:0;background:transparent;padding:8px 0;font-size:12px}
+  .work-toggle.active{color:var(--accent);font-weight:500}
+  .work-toggle.active .work-caret{color:var(--accent)}
   .work-caret{color:var(--muted);flex:none}
   .work-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .work-pill{flex:none;display:inline-flex;align-items:center;justify-content:center;min-inline-size:22px;padding:1px 6px;border-radius:999px;font-style:normal;font-size:10px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums;background:var(--surface-badge);color:var(--ink-soft)}

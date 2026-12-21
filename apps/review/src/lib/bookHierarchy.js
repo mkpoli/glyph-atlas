@@ -13,6 +13,7 @@
  * - Standalone single-volume books stay 1-level leaves (`standalone: true`).
  */
 import { STAGES } from './roadmap.js'
+import { foldCjkForSearch } from './cjkSearchFold.js'
 
 // Volume markers at the tail of a work+volume head (after stripping trailing edition parens).
 const VOLUME_SPLIT = new RegExp(
@@ -580,7 +581,7 @@ export function itemCorpus(item) {
 
 /** Client-side search matcher across title, id, shelfmark, holder, corpus name, and dates. */
 export function bookMatchesQuery(item, query) {
-  const words = String(query ?? '').trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const words = foldCjkForSearch(query).trim().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const corpus = itemCorpus(item)
   const haystacks = [
@@ -592,7 +593,7 @@ export function bookMatchesQuery(item, query) {
     corpus?.holder,
     ...(Array.isArray(item?.genre) ? item.genre : []),
     ...Object.values(item?.dating ?? {}).flatMap(d => [d?.text, d?.label]),
-  ].filter(Boolean).map(v => String(v).toLowerCase())
+  ].filter(Boolean).map(v => foldCjkForSearch(v))
   return words.every(word => haystacks.some(h => h.includes(word)))
 }
 

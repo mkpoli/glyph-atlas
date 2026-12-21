@@ -53,21 +53,23 @@ export const galleryCard = async (codePoint, options = {}) => ({ ...bare, ...awa
  * and the counts beside them. A corpus that cannot answer leaves `corpusFault` set and the occurrences
  * still shown.
  */
-export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', per = '', years = '', withheld = '' } = {}, options = {}) {
+export async function cardGallery(card, expand, { visual = '', style = '', order = '', sort = '', per = '', years = '', work = '', withheld = '' } = {}, options = {}) {
   const codePoint = card.code_point
   style = styleParam(style)
   // A variants widening lists each character in turn, and is placed by style alone.
   const rawOrder = orderParam(order)
   order = expand === 'variants' ? '' : rawOrder === 'structure' && expand !== 'grapheme' ? '' : rawOrder
-  sort = order === 'book' ? bookSortParam(sort) : ''
-  const bookPer = order === 'book' ? bookPerParam(per) : null
+  work = expand === 'variants' ? '' : String(work ?? '').trim()
+  const bookMode = order === 'book' || Boolean(work)
+  sort = bookMode ? bookSortParam(sort) : ''
+  const bookPer = bookMode ? bookPerParam(per) : null
   years = expand === 'variants' ? '' : yearsParam(years)
-  if (order === 'structure') visual = ''
+  if (order === 'structure' || work) visual = ''
   const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }, withheldShown = withheld === 'show'
-  if (order === 'book') {
-    const found = await bookGallery(codePoint, { scope: bookScope(expand), style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
+  if (bookMode) {
+    const found = await bookGallery(codePoint, { scope: bookScope(expand), document: work || undefined, style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
-    return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
+    return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, work, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
       localStylesReviewed: found.styles_reviewed?.local ?? null, corpusStylesReviewed: found.styles_reviewed?.corpus ?? null,
       localStylesFlagged: found.styles_flagged?.local ?? null, corpusStylesFlagged: found.styles_flagged?.corpus ?? null,
       local, localAfter: null, total: found.listed.local, available: found.listed.local, withheld: found.withheld, withheldShown, corpus, corpusTotal: found.listed.corpus,

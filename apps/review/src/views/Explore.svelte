@@ -249,11 +249,13 @@
   let style = $state(opened?.style ?? asked?.style ?? ''), styled = $state(opened?.styled ?? false)
   // A gallery placed by its books' dates (`year`, oldest first) instead of by style, and the years it is
   // narrowed to ('1600-1699', `undated`, or '' for all), with each decade's crops for the period filter.
-  let dateOrder = $state(opened?.order ?? ''), bookSort = $state(opened?.sort ?? ''), yearRange = $state(opened?.years ?? ''), decadeCounts = $state(null)
+  let dateOrder = $state(opened?.order ?? ''), bookSort = $state(opened?.sort ?? ''), yearRange = $state(opened?.years ?? ''), galleryWork = $state(opened?.work ?? ''), decadeCounts = $state(null)
   const dateParams = () => expand === 'variants' ? {} : { order: dateOrder === 'year' ? 'year' : undefined, years: yearRange || undefined }
-  // Grouped by book (`book`), the gallery is its books, the most crops first, each with the crops of
+  // Grouped by book (`book`) or narrowed to one work (`galleryWork`), the gallery is its books, the most crops first, each with the crops of
   // it read so far; `booksAfter` is where the next books start and a book's `next` where its own crops do.
   let galleryBooks = $state(opened?.books ?? []), booksAfter = $state(opened?.booksAfter ?? null), growingBook = $state(''), failedBook = $state(''), bookAutoLoads = $state(new Map()), booksRead = 0
+  let galleryWorkList = $state([]), galleryWorksLoading = $state(false), galleryWorksFailed = $state(false), galleryWorksFor = '', galleryWorksRequest = 0
+  const canFilterGalleryBook = $derived(Boolean(picked && !structure && !form && expand !== 'variants'))
   let bookPer = $state(opened?.per ?? untrack(() => bookPerParam(page.url.searchParams.get('per'))) ?? bookPerParam(stored(BOOK_PER_KEY, BOOK_PER_DEFAULT)) ?? BOOK_PER_DEFAULT)
   function setBookPer(value) {
     if (value === bookPer) return
@@ -261,7 +263,7 @@
     remember(BOOK_PER_KEY, value)
     if (picked && byBook) load()
   }
-  const byBook = $derived(dateOrder === 'book' && expand !== 'variants')
+  const byBook = $derived(expand !== 'variants' && (dateOrder === 'book' || Boolean(galleryWork)))
   const byStructure = $derived(dateOrder === 'structure' && expand === 'grapheme')
   let cropStructures = $state(new Map())
   // The names already asked for: one with no 構形 has no entry in `cropStructures`, and is not asked again.
@@ -305,7 +307,7 @@
     : form
       ? formAddress(form.id, form.grapheme, displayOptions(), form.form)
       : picked?.code_point
-      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() })
+      ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: byBook ? bookSort : '', per: byBook && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange, work: galleryWork }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
       : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, unknown, ...displayOptions() })
   function showInAddress() {
@@ -995,7 +997,41 @@
     if (append) return
     loadDecades(picked.code_point, expand)
   }
-  const bookParams = params => ({ scope: bookScope(expand), style: style || undefined, sort: bookSort || undefined, per: bookPer, years: yearRange || undefined, withheld: withheldParam(), ...params })
+  const bookParams = params => ({ scope: bookScope(expand), document: galleryWork || undefined, style: style || undefined, sort: bookSort || (dateOrder === 'year' ? 'year' : undefined), per: bookPer, years: yearRange || undefined, withheld: withheldParam(), ...params })
+  const galleryWorksKey = () => picked?.code_point ? `${picked.code_point}|${bookScope(expand) ?? 'character'}|${yearRange}|${withheldParam() ?? ''}` : ''
+  async function loadGalleryWorks(force = false) {
+    if (!canFilterGalleryBook || !picked?.code_point) return
+    const key = galleryWorksKey()
+    if (!force && key === galleryWorksFor && (galleryWorkList.length || galleryWorksLoading)) return
+    const id = ++galleryWorksRequest
+    galleryWorksFor = key
+    galleryWorksLoading = true
+    galleryWorksFailed = false
+    try {
+      const found = await layerBooks(picked.code_point, { scope: bookScope(expand), years: yearRange || undefined, withheld: withheldParam(), list: '1' })
+      if (closed || id !== galleryWorksRequest) return
+      galleryWorkList = (found.books ?? []).map(book => ({
+        id: book.id,
+        title: book.id === 'unrecorded' ? t('explore.book.unrecorded') : (book.title ?? book.id),
+        count: book.count,
+      }))
+    } catch {
+      if (!closed && id === galleryWorksRequest) { galleryWorksFailed = true; galleryWorksFor = '' }
+    } finally {
+      if (!closed && id === galleryWorksRequest) galleryWorksLoading = false
+    }
+  }
+  $effect(() => {
+    const key = galleryWorksKey()
+    if (!canFilterGalleryBook || !key) {
+      if (galleryWorksFor) { galleryWorkList = []; galleryWorksFor = ''; galleryWorksFailed = false }
+      return
+    }
+    if (galleryWorksFor && galleryWorksFor !== key) {
+      galleryWorkList = []; galleryWorksFor = ''; galleryWorksFailed = false
+    }
+    if (galleryWork) untrack(() => loadGalleryWorks())
+  })
   /** More of one book's crops. A read that fails is offered again on the book itself, and the rest stands. */
   async function moreOfBook(book, { auto = false } = {}) {
     if (growingBook) return
@@ -1213,7 +1249,7 @@
     choosing = false
     clearTimeout(searchTimer); pickId += 1
     clearSelection()
-    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null; galleryWork = ''
     query = ''; unknown = ''; picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false; load()
   }
   /** Choosing a candidate or form while a work is selected narrows that work's listing, keeping its
@@ -1222,17 +1258,23 @@
     choosing = false
     clearTimeout(searchTimer); pickId += 1
     clearSelection()
-    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null; galleryWork = ''
     picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
     corpusAfter = null; localAfter = null; localAnswered = false
     query = item.char ?? ''; grapheme = ''; unknown = ''; filter = 'all'
     load()
   }
-  /** A work narrows the collection's listing. Leaving a character's or grapheme's gallery for a work
-   *  keeps the query that opened the gallery, so that character is listed within the chosen work.
+  /** A work narrows the collection's listing, or filters the active character/grapheme gallery by book.
    *  Clearing the work filter while a single character is searched opens its gallery across all works,
    *  matching a reload of the address. */
   function chooseWork(value) {
+    if (canFilterGalleryBook) {
+      if (value === galleryWork) return
+      galleryWork = value
+      if (value) visual = ''
+      load()
+      return
+    }
     if (!value && !work && picked) return
     if (unknown) unknown = ''
     choosing = false
@@ -1245,7 +1287,7 @@
       if (hasCharacterPage(written)) return pick({ code_point: pointOf(written), char: written }, explicitCode ? 'character' : 'grapheme', null, '', { keepSelection: true })
     }
     if (!picked) { load(); return }
-    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
+    visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null; galleryWork = ''
     picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0
     corpusAfter = null; localAfter = null; localAnswered = false
     load()
@@ -1276,7 +1318,7 @@
   // `of` is whether it is chosen as a character or as a grapheme, or says so for the card; `scope` is a
   // character address's, and `years` the range an address narrows it to. A grapheme is shown by its head's
   // card, whichever member names it.
-  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false, keepSelection = false } = {}) {
+  async function pick(item, of = 'character', scope = null, years = '', { keepRoles = false, keepSelection = false, work: nextGalleryWork = '' } = {}) {
     let expansionWillLoad = false
     // Any choice but one of the run's tabs leaves the run.
     if (!splitting) split = null
@@ -1287,8 +1329,8 @@
     requestId += 1; bookAutoLoads = new Map(); booksRead += 1
     const current = readingPick = ++pickId
     picked = null; structure = null; form = null
-    // A year range is the last character's; another may have nothing in it.
-    yearRange = years
+    // A year range or work filter is the last character's unless explicitly passed.
+    yearRange = years; galleryWork = nextGalleryWork
     // A chip passes a code point and a candidate row passes itself; whichever it is, the card is
     // given the fields the chips read so a half-known character never renders as undefined.
     const bare = { char: '', characters: [], derived: [], jibo: [], expansions: [], candidates: null }
@@ -2246,12 +2288,13 @@
     if (named) {
       const nextSort = bookSortParam(asked('sort'))
       const nextPer = bookPerParam(asked('per'))
+      const nextWork = asked('work')
       const perChanged = nextPer !== null && nextPer !== bookPer
       if (perChanged) bookPer = nextPer
-      const widened = expandFor(named.of, scope), narrowed = withheldChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || visual !== asked('visual')
+      const widened = expandFor(named.of, scope), narrowed = withheldChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || galleryWork !== nextWork || visual !== asked('visual')
       style = asked('style'); dateOrder = asked('order'); bookSort = nextSort
-      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'), { keepRoles: true })
-      yearRange = asked('years')
+      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'), { keepRoles: true, work: nextWork })
+      yearRange = asked('years'); galleryWork = nextWork
       // A grapheme, its head and the head's variants are one character widened; the widening reads the gallery.
       if (widened !== expand) expand = widened
       else if (narrowed) { visual = asked('visual'); load() }
@@ -2262,7 +2305,7 @@
       if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       if ((picked && q !== (picked.char ?? '')) || (!picked && q !== query.trim())) clearSelection()
-      visual = ''; analysis = null; familyTotal = null; unassignedCount = null
+      visual = ''; analysis = null; familyTotal = null; unassignedCount = null; galleryWork = ''
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
       split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; unknown = unk; load()
     }
@@ -2283,7 +2326,7 @@
   let previewing = $state(false)
   let growing = false, current = entry()
   const capture = () => ({ data, items, error, grapheme, work, unknown, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
-    familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryBooks, booksAfter,
+    familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryWork, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
     runKind, homeRuns, scattered, scatteredFor: scattered.length ? scatteredFor : null, charRuns,
@@ -2301,7 +2344,7 @@
     local = back.local; corpus = back.corpus; visual = back.visual; analysis = back.analysis;
     familyTotal = back.familyTotal; unassignedCount = back.unassignedCount; corpusTotal = back.corpusTotal; corpusFault = back.corpusFault; localAfter = back.localAfter;
     corpusAfter = back.corpusAfter; localAnswered = back.localAnswered; style = back.style; styled = back.styled;
-    dateOrder = back.dateOrder; bookSort = back.bookSort ?? ''; if (back.bookPer) bookPer = back.bookPer; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
+    dateOrder = back.dateOrder; bookSort = back.bookSort ?? ''; if (back.bookPer) bookPer = back.bookPer; galleryWork = back.galleryWork ?? ''; galleryBooks = back.galleryBooks; booksAfter = back.booksAfter; failedBook = ''; bookAutoLoads = new Map(); booksRead += 1; yearRange = back.yearRange; decadeCounts = back.decadeCounts;
     decadesFor = back.decadesFor; localStyles = back.localStyles; corpusStyles = back.corpusStyles; localStylesReviewed = back.localStylesReviewed ?? null; corpusStylesReviewed = back.corpusStylesReviewed ?? null; localStylesFlagged = back.localStylesFlagged ?? null; corpusStylesFlagged = back.corpusStylesFlagged ?? null;
     corpusAnswered = back.corpusAnswered; split = back.split; sample = back.sample; sampleFault = back.sampleFault;
     collection = back.collection; groupStats = back.groupStats ?? groupStats; localWithheld = back.localWithheld; cropCounts = back.cropCounts;
@@ -2507,8 +2550,16 @@
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
                        onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
                        onimage={flagged ? null : openImageSearch} />
-      <!-- A work narrows the collection's listing; choosing one leaves a picked character's gallery. -->
-      <WorkFilter {works} value={work} loading={worksLoading} failed={summaryFailed || Boolean(error) && !loading} onretry={data ? readSummary : () => load()} onchange={chooseWork} />
+      <!-- A work narrows the collection's listing, or filters the active character/grapheme gallery by book. -->
+      <WorkFilter
+        works={canFilterGalleryBook ? galleryWorkList : works}
+        value={canFilterGalleryBook ? galleryWork : work}
+        loading={canFilterGalleryBook ? galleryWorksLoading : worksLoading}
+        failed={canFilterGalleryBook ? galleryWorksFailed : (summaryFailed || Boolean(error) && !loading)}
+        onprepare={canFilterGalleryBook ? () => loadGalleryWorks() : null}
+        onretry={canFilterGalleryBook ? () => loadGalleryWorks(true) : (data ? readSummary : () => load())}
+        onchange={chooseWork}
+      />
       <div class="mobile-fold-actions">
         <button type="button" class="mobile-fold-toggle" class:has-active={mobileFilterCount > 0} aria-expanded={mobileFiltersOpen}
                 aria-controls={!picked ? `${mobileFiltersId} ${mobileFilterStripId}` : mobileFiltersId}
@@ -2559,10 +2610,10 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if picked}
-    <CharacterChips card={picked} bind:expand {structure} {form} onstructure={chooseStructure} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: dateOrder === 'book' ? bookSort : '', per: dateOrder === 'book' && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange }), ...displayOptions() }} />
+    <CharacterChips card={picked} bind:expand {structure} {form} onstructure={chooseStructure} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: byBook ? bookSort : '', per: byBook && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange, work: galleryWork }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
     {#if !structure && !form && (styled || style)}<StyleFilter counts={styles} reviewed={stylesReviewed} flagged={stylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
-    {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = dateOrder === 'book'; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
+    {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = byBook; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && !form && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
     <p class="find-count" role="status">
       {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
