@@ -13626,14 +13626,25 @@ def _mentions_me(body: str, content: dict[str, Any], user_id: str, display_name:
             pat = _name_pattern(name)
             if re.search(rf"(?<![\w@])@{pat}", scan, re.IGNORECASE):
                 return True
-            if re.search(rf"{pat}\s*(?:[,，、:：]|[?？!！]?$)", scan, re.IGNORECASE):
-                return True
+            for match in re.finditer(pat, scan, re.IGNORECASE):
+                prefix = scan[:match.start()]
+                suffix = scan[match.end():]
+                if (
+                    not FISH_AS_SUBJECT.search(prefix)
+                    and FISH_ADDRESS.search(prefix)
+                    and re.match(r"\s*(?:[,，、:：]|[?？!！]?$)", suffix)
+                ):
+                    return True
         if re.search(rf"(?<![\w@])@{PLAYFUL_NICKNAME.pattern}", scan):
             return True
         for match in PLAYFUL_NICKNAME.finditer(scan):
             prefix = scan[:match.start()]
             suffix = scan[match.end():]
-            if not FISH_AS_SUBJECT.search(prefix) and re.match(r"\s*(?:[,，、:：]|[?？!！]?$)", suffix):
+            if (
+                not FISH_AS_SUBJECT.search(prefix)
+                and (match[0] not in ("魚", "鱼", "鲸", "鯨") or FISH_ADDRESS.search(prefix))
+                and re.match(r"\s*(?:[,，、:：]|[?？!！]?$)", suffix)
+            ):
                 return True
         return False
     for name in names:
