@@ -1181,6 +1181,8 @@ export const STAGES = [
       { edition: '清光緒二十三年（1897）然藜閣刊本', holder: '京都大學附屬圖書館', brief: '目前僅見館藏書目著錄，尚無線上圖像。', status: 'planned' }] },
   ] },
   { key: 'astronomy', works: [
+    { title: '崇玄曆', by: '邊岡', desc: '唐邊岡撰，景福元年曆成，賜名崇玄，亦稱《景福崇玄曆》。', sources: ['#3124 (千千结, 2026-12-22)', '歐陽修、宋祁等，《新唐書》卷三十下〈曆六下〉（維基文庫點校本，2026-12-22核對）: https://zh.wikisource.org/wiki/新唐書/卷030下'], credit: '千千结', editions: [
+      { edition: '《新唐書》百衲本二十四史（商務印書館，1936，v.17 no.5）', holder: '國立臺灣大學圖書館', href: commons('NTUL-9910008931 新唐書 二百二十五卷 v.17 no.5.pdf'), brief: '未見單行本；文本見《新唐書》卷三十下〈曆六下〉「景福崇玄曆」。', sources: ['Wikimedia Commons，NTUL-9910008931書目（2026-12-22核對）: https://commons.wikimedia.org/wiki/File:NTUL-9910008931_新唐書_二百二十五卷_v.17_no.5.pdf'], credit: '千千结', status: 'planned' }] },
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },
