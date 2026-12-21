@@ -1595,6 +1595,8 @@ def test_leading_at_mention_of_another_user_is_not_a_call():
         "@渚 大肥鱼好像认为 韩文ㅇ在confusable对应的是小写字母o，就觉得可以不用加了www",
         "@allen 肥鱼刚才说文献库里没有这篇",
         "@Syzygy 鱼查出来的那个条目是不是写错了",
+        "@渚 有啥資料給魚",
+        "@渚 有啥資料給大肥魚",
     ):
         assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
     # Explicit @-mention of the bot, vocative address after QQ's auto-prepended @author on replies,
@@ -1606,6 +1608,7 @@ def test_leading_at_mention_of_another_user_is_not_a_call():
         "@脱缰凯喵 大肥鱼，看下这个有没有计画",
         "@脱缰凯喵 鱼，加一下",
         "@脱缰凯喵 这个有计划吗，大肥鱼？",
+        "@脱缰凯喵 这个有计划吗，鱼？",
         "@渚 !fish review",
         "@bigfatfish look",
     ):
@@ -1621,6 +1624,13 @@ def test_empty_say_on_other_user_at_mention_stays_silent_instead_of_stall_fallba
     ev = event("@千千结 現在捏", sender="@mkpoli:example", event_id="$qqrep1", **{"m.mentions": {"user_ids": [USER]}})
     bot.ingest(ROOM, ev, backfilled=False)
     bot.chat(ROOM, "$qqrep1", fish_bot.Call("chat", "@千千结 現在捏"), sender="@mkpoli:example")
+    bot.deliver(ROOM, everything=True)
+    assert matrix.sent == []
+
+    # Third-person trailing 魚 under @other also stays silent when the model chooses not to reply.
+    ev_third = event("@渚 有啥資料給魚", sender="@mkpoli:example", event_id="$qqrep1b", **{"m.mentions": {"user_ids": [USER]}})
+    bot.ingest(ROOM, ev_third, backfilled=False)
+    bot.chat(ROOM, "$qqrep1b", fish_bot.Call("chat", "@渚 有啥資料給魚"), sender="@mkpoli:example")
     bot.deliver(ROOM, everything=True)
     assert matrix.sent == []
 
