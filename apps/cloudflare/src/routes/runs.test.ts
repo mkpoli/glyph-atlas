@@ -603,3 +603,36 @@ describe('a run typed with the halves of a くの字点', () => {
     expect(await found('ん〴〵')).toEqual(whole);
   });
 });
+
+describe('runAnswer publication caching', () => {
+  it('reuses decoded shards from isolate memory and caches.default per publication', async () => {
+    const { runAnswer } = await import('./runs');
+    const { gzipSync } = await import('node:zlib');
+    let gets = 0;
+    const payload = gzipSync(JSON.stringify({ 'んし': [2, [['んし', 5]]] }));
+    const MEDIA = {
+      get: async (key: string) => {
+        gets++;
+        return key === 'v3/runs/forms/2-3093.json.gz' ? { body: new Response(payload).body! } : null;
+      },
+    };
+    const env = { MEDIA } as unknown as Env;
+    const waits: Promise<unknown>[] = [];
+    const testCtx = { waitUntil: (p: Promise<unknown>) => waits.push(p) } as unknown as ExecutionContext;
+    const first = await runAnswer(env, 'forms/2-3093', 'pub1', testCtx);
+    await Promise.all(waits);
+    expect(first).toEqual({ 'んし': [2, [['んし', 5]]] });
+    expect(gets).toBe(1);
+    // Isolate memo hit on same publication.
+    expect(await runAnswer(env, 'forms/2-3093', 'pub1', testCtx)).toEqual(first);
+    expect(gets).toBe(1);
+    // Fresh MEDIA binding hits edge cache for same publication with zero R2 gets.
+    let gets2 = 0;
+    const env2 = { MEDIA: { get: async () => { gets2++; return null; } } } as unknown as Env;
+    expect(await runAnswer(env2, 'forms/2-3093', 'pub1', testCtx)).toEqual(first);
+    expect(gets2).toBe(0);
+    // New publication key bypasses prior cache and reads R2 again.
+    expect(await runAnswer(env, 'forms/2-3093', 'pub2', testCtx)).toEqual(first);
+    expect(gets).toBe(2);
+  });
+});
