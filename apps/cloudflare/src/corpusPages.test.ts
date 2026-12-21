@@ -94,4 +94,47 @@ describe('corpusPages', () => {
     expect(await corpusPageByKey(env, 'corpus:nlc:demo:0')).toBeNull();
     expect(await corpusBookPages(env, '../etc/passwd')).toBeNull();
   });
+
+  it('reuses decoded corpus books across concurrent and repeated reads on the same bucket', async () => {
+    let gets = 0;
+    const payload = gzipSync(JSON.stringify({ document: 'nlc:cached', title: 'Cached', pages: [] }));
+    const env = {
+      MEDIA: {
+        async get(key: string) {
+          gets++;
+          if (key !== corpusBookKey('nlc:cached')) return null;
+          return { body: new Response(payload).body };
+        },
+      },
+    } as unknown as Env;
+
+    const [a, b] = await Promise.all([corpusBookPages(env, 'nlc:cached'), corpusBookPages(env, 'nlc:cached')]);
+    const c = await corpusBookPages(env, 'nlc:cached');
+    expect(gets).toBe(1);
+    expect(a).toBe(b);
+    expect(c).toBe(a);
+  });
+
+  it('does not re-cache in isolate memory when an edge hit has already reached EDGE_SECONDS Age', async () => {
+    let matches = 0;
+    const payload = gzipSync(JSON.stringify({ document: 'nlc:aged', title: 'Aged', pages: [] }));
+    const env = { MEDIA: { async get() { return null; } } } as unknown as Env;
+    const prev = globalThis.caches;
+    (globalThis as unknown as { caches: unknown }).caches = {
+      default: {
+        async match() {
+          matches++;
+          return new Response(payload, { headers: { age: '300' } });
+        },
+        async put() {},
+      },
+    };
+    try {
+      await corpusBookPages(env, 'nlc:aged');
+      await corpusBookPages(env, 'nlc:aged');
+      expect(matches).toBe(2);
+    } finally {
+      (globalThis as unknown as { caches: unknown }).caches = prev;
+    }
+  });
 });

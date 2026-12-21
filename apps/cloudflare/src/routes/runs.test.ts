@@ -402,7 +402,10 @@ describe('runs on the new layout', () => {
     const long = plan(f.runsDb, runOccurrencesQuery(5, 1, false), ['んし', 'んし', 3, 'しんし', 48, 0]).join('; ');
     expect(long).toMatch(/INDEX run_first \(first=\?\)/);
     expect(long).toMatch(/INDEX run_second \(second=\?/);
-    // A book's rows are its range of `run_book`.
+    // A book's rows are its range of `run_book` (partial on non-empty graphemes; `run_rank` dropped).
+    expect(f.runsDb.query("SELECT name FROM sqlite_master WHERE type='index' AND name='run_rank'").get()).toBeNull();
+    expect((f.runsDb.query("SELECT sql FROM sqlite_master WHERE type='index' AND name='run_book'").get() as { sql: string }).sql)
+      .toContain("WHERE graphemes <> ''");
     for (const sql of [runOccurrencesQuery(2, 0, true, true), runCountQuery(2, 0, true), bookFormsQuery(2)])
       expect(plan(f.runsDb, sql, sql === bookFormsQuery(2) ? ['ん', 'し', 2, 'んし', 1] : [1, 2, 'んし', 0, ...(sql.includes('OFFSET') ? [48, 0] : [])]).join('; '))
         .toContain('run_book (size=? AND graphemes=? AND book=?)');

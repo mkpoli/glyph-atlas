@@ -1,0 +1,317 @@
+"""Corpus partition and dictionary detector invariants."""
+
+import hashlib
+import json
+from io import BytesIO
+
+import pytest
+from PIL import Image
+
+from models.dictionary import dataset
+
+
+def corpus():
+    return [
+        {
+            "page": f"book:{i}",
+            "edition": "book",
+            "sha256": str(i) * 64,
+            "split": split,
+            "image": "page.png",
+            **({"labels": "cuts.json", "labels_sha256": "a" * 64} if split != "blind" else {}),
+        }
+        for i, split in enumerate(("train", "dev", "blind"))
+    ]
+
+
+def parse(rows):
+    return dataset.manifest(json.dumps({"version": 1, "scans": rows}).encode())
+
+
+@pytest.mark.parametrize("field", ["page", "sha256"])
+def test_alias_cannot_leak_into_blind(field):
+    rows = corpus()
+    assert parse(rows)["train"] == rows[:1]
+    rows[2][field] = rows[0][field]
+    with pytest.raises(ValueError, match="Duplicate"):
+        parse(rows)
+
+
+def test_reserved_data_cannot_supply_training_labels(tmp_path):
+    rows = corpus()
+    rows[2]["labels"] = "hidden.json"
+    with pytest.raises(ValueError, match="Blind labels"):
+        parse(rows)
+    with pytest.raises(ValueError, match="Reserved"):
+        dataset.sample(tmp_path, rows[2])
+
+
+def scan():
+    return {
+        "page": "book:0",
+        "edition": "book",
+        "width": 160,
+        "height": 80,
+        "cuts": [{"box": [i * 10, 0, i * 10 + 10, 10], "role": "gloss"} for i in range(12)]
+        + [{"box": [10, 30, 30, 50], "role": "headword"}, {"box": [5, 15, 45, 55], "role": "unknown"}],
+    }
+
+
+def test_pitch_uses_gloss_size_and_retains_unresolved_records():
+    data = scan()
+    boxes, scale = dataset.targets(data)
+    assert len(boxes) == 14 and len(data["cuts"]) == 14
+    assert boxes[-2, 4] == dataset.ROLES.index("headword")
+    assert boxes[-1, 4] == -1
+    assert scale == pytest.approx(2.2)
+    data["cuts"] = [{"box": [0, 0, 24, 24], "role": "heading"}]
+    assert dataset.targets(data)[1] == pytest.approx(22 * 36 / 160)
+    data["cuts"][0]["box"][2] = 161
+    with pytest.raises(ValueError, match="Invalid box"):
+        dataset.targets(data)
+
+
+def fixture_row(root):
+    data = scan()
+    image = BytesIO()
+    Image.new("L", (160, 80), 255).save(image, format="PNG")
+    (root / "scan.png").write_bytes(image.getvalue())
+    data["sha256"] = hashlib.sha256(image.getvalue()).hexdigest()
+    raw = json.dumps(data).encode()
+    (root / "cuts.json").write_bytes(raw)
+    return dict(
+        corpus()[0],
+        image="scan.png",
+        sha256=data["sha256"],
+        labels="cuts.json",
+        labels_sha256=hashlib.sha256(raw).hexdigest(),
+    )
+
+
+def test_checksums_and_identity(tmp_path):
+    row = fixture_row(tmp_path)
+    with pytest.raises(ValueError, match="identity"):
+        dataset.sample(tmp_path, dict(row, page="book:4"))
+    for field in ["labels_sha256", "sha256"]:
+        if field == "sha256":
+            (tmp_path / "scan.png").write_bytes(b"changed")
+        else:
+            row = dict(row, labels_sha256="a" * 64)
+        with pytest.raises(ValueError, match="Checksum"):
+            dataset.sample(tmp_path, row)
+        row = fixture_row(tmp_path)
+
+
+def test_training_windows_and_decoding(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.predict import predict
+    from models.dictionary.train import Detector, Windows, loss
+
+    row = fixture_row(tmp_path)
+    pages = Windows(tmp_path, [row], "cpu")
+    images, labels = pages.draw(4, False)
+    assert (labels[:3, 0].amax((1, 2)) == 1).all()
+    assert images.shape == (4, 3, 512, 512)
+    assert (images == 1).all()
+    model = Detector()
+    output = model(images)
+    assert output.shape == (4, 10, 128, 128)
+    assert torch.isfinite(loss(output, labels))
+
+    class Fixed(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.out = torch.nn.Parameter(torch.zeros(1, 10, 44, 88))
+
+        def forward(self, x):
+            result = self.out.clone()
+            result[0, 0, 5, 5] = 10
+            result[0, 3:5, 5, 5] = 1
+            result[0, 6, 5, 5] = 8
+            # Two adjacent, non-overlapping marks and two tied proposals for the same headword.
+            result[0, 0, 5, 6] = 10
+            result[0, 1, 5, 6] = -1
+            result[0, 3:5, 5, 6] = 1
+            result[0, 6, 5, 6] = 8
+            # A competing gloss centered on the headword survives for review.
+            result[0, 0, 5, 4] = 9.5
+            result[0, 1, 5, 4] = 1
+            result[0, 3:5, 5, 4] = 1
+            result[0, 5, 5, 4] = 8
+            result[0, 0, 10, 10:12] = 9
+            result[0, 3:5, 10, 10:12] = 0.15
+            result[0, 9, 10, 10:12] = 8
+            return result
+
+    cuts = predict(Fixed(), Image.new("L", (160, 80)), 10)
+    assert [c["role"] for c in cuts] == ["headword", "gloss", "mark", "mark"]
+    assert cuts[0]["box"] == cuts[1]["box"] == [5, 5, 15, 15]
+
+
+def test_unresolved_centers_are_neither_positive_nor_negative():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import loss
+
+    output = torch.zeros((1, 10, 3, 3), requires_grad=True)
+    target = torch.zeros((1, 6, 3, 3))
+    target[0, 0, 0, 0] = -1
+    target[0, 0, 1, 1] = 1
+    loss(output, target).backward()
+    assert output.grad[0, :, 0, 0].count_nonzero() == 0
+    assert output.grad[0, 0, 1, 1] < 0
+    assert output.grad[0, 0, 2, 2] > 0
+
+
+def test_dataset_boundaries(tmp_path):
+    rows = corpus()
+    rows[2]["labels_sha256"] = "e" * 64
+    with pytest.raises(ValueError, match="Blind"):
+        parse(rows)
+    row = fixture_row(tmp_path)
+    with pytest.raises(ValueError, match="relative"):
+        dataset.sample(tmp_path, dict(row, labels="../cuts.json"))
+    with pytest.raises(ValueError, match="version"):
+        dataset.manifest(b'{"version":true}')
+
+
+def test_rgb_retains_seal_color_and_solid_ink():
+    pytest.importorskip("cv2")
+    img = Image.new("RGB", (64, 64), (170, 23, 45))
+    img.paste("black", (0, 0, 32, 64))
+    rgb = dataset.normalize(img, 1)
+    assert rgb[32, 16].tolist() == [0, 0, 0]
+    assert rgb[32, 48].tolist() == [170, 23, 45]
+
+
+def test_checked_targets_take_priority_and_receive_focused_windows(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import Windows, loss
+
+    row = fixture_row(tmp_path)
+    data = json.loads((tmp_path / row["labels"]).read_bytes())
+    data["cuts"].append(dict(data["cuts"][0], role="character", verified=True))
+    raw = json.dumps(data).encode()
+    row["labels_sha256"] = hashlib.sha256(raw).hexdigest()
+    (tmp_path / row["labels"]).write_bytes(raw)
+    windows = Windows(tmp_path, [row], "cpu")
+    _, dev = windows.draw(4, False)
+    assert dev[:, 0].max() == 1
+    _, target = windows.draw(4, True)
+    mask = target[0, 0] == 2
+    assert mask.sum() == 1
+    assert target[0, 5][mask].item() == dataset.CHARACTER
+    out = torch.ones(4, 10, 128, 128, requires_grad=True)
+    loss(out, target).backward()
+    assert out.grad[0, 5:, mask].count_nonzero() == 0
+    assert out.grad[0, 3:5, mask].count_nonzero() > 0
+
+
+def test_giou_accounts_for_offset_and_has_disjoint_gradient():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import giou_loss
+
+    truth = torch.tensor([[0.0, 0.0, 1, 1]])
+    assert giou_loss(truth, truth).item() == 0
+    doubled = torch.tensor([[0.0, 0.0, 2, 2]])
+    assert giou_loss(doubled, truth).item() == pytest.approx(0.75)
+    assert giou_loss(doubled, truth, clipping_weight=2.5).item() == pytest.approx(0.75)
+    assert giou_loss(truth, doubled, clipping_weight=2.5).item() == pytest.approx(2.625)
+    shifted = torch.tensor([[11.0, 0.0, 1, 1]], requires_grad=True)
+    value = giou_loss(shifted, truth)
+    assert value.item() == pytest.approx(4 / 3)
+    value.backward()
+    assert shifted.grad[0, 0] > 0
+
+
+def test_geometry_only_labels_do_not_dilute_role_gradients():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import loss
+
+    target = torch.zeros(1, 6, 1, 2)
+    target[:, 0, 0, 0] = 1
+    target[:, 3:5] = 1
+
+    def gradient():
+        output = torch.ones(1, 10, 1, 2, requires_grad=True)
+        loss(output, target).backward()
+        return output.grad[0, 5:, 0, 0]
+
+    original = gradient()
+    target[:, 0, 0, 1] = 2
+    target[:, 5, 0, 1] = dataset.CHARACTER
+    assert torch.equal(original, gradient())
+
+
+def test_checkpoint_version_and_offline_round_trip(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from safetensors.torch import save_file
+
+    from models.dictionary.model import FORMAT, Detector
+    from models.dictionary.predict import load
+
+    def offline(*args, **kwargs):
+        pytest.fail("Loading a local model attempted a download")
+
+    monkeypatch.setattr("torchvision.models._api.load_state_dict_from_url", offline)
+    file = tmp_path / "detector.safetensors"
+    save_file({}, file, metadata={"format": "dictionary-v1"})
+    with pytest.raises(ValueError, match="format"):
+        load(file, "cpu")
+    model = Detector().eval()
+    save_file(model.state_dict(), file, metadata={"format": FORMAT, "roles": ",".join(dataset.ROLES)})
+    restored = load(file, "cpu")
+    image = torch.rand(1, 3, 97, 109)
+    with torch.no_grad():
+        output = restored(image)
+        assert output.shape == (1, 10, 25, 28)
+        torch.testing.assert_close(output, model(image))
+
+
+def test_training_preserves_existing_checkpoint(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import train
+
+    checkpoint = tmp_path / "cells.safetensors"
+    checkpoint.write_bytes(b"previous checkpoint")
+    with pytest.raises(FileExistsError, match="checkpoint"):
+        train(tmp_path / "manifest.json", checkpoint, 20)
+    assert checkpoint.read_bytes() == b"previous checkpoint"
+
+
+def test_only_one_run_can_publish_the_first_checkpoint(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from safetensors.torch import load_file
+
+    from models.dictionary.train import save_checkpoint
+
+    file = tmp_path / "model.safetensors"
+    save_checkpoint(file, {"step": torch.tensor(1)}, {}, first=True)
+    with pytest.raises(FileExistsError):
+        save_checkpoint(file, {"step": torch.tensor(2)}, {}, first=True)
+    assert load_file(file)["step"].item() == 1
+    save_checkpoint(file, {"step": torch.tensor(3)}, {}, first=False)
+    assert load_file(file)["step"].item() == 3
+    assert list(tmp_path.iterdir()) == [file]

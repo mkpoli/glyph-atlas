@@ -347,6 +347,28 @@ describe('roadmap IIIF submissions API', () => {
     expect(mxcItem.holder).toBe('Matrix');
     expect(mxcItem.source_url).toBeNull();
 
+    // Taiwan National Palace Museum rare-books viewer URLs have no IIIF manifest; accept and canonicalize without page fragments.
+    const npmUrl = 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf#68F';
+    const npmItem = await createRoadmapSubmission(env, null, {
+      url: npmUrl,
+      title: '改併五音類聚四聲篇海',
+      edition: '明成化內府刊本（故善012362-012371）',
+      credit_name: 'allen',
+      stage: 'dictionaries',
+    }, forbiddenFetch);
+    expect(npmItem.manifest_url).toBe('https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf');
+    expect(npmItem.source_url).toBe('https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf');
+    expect(npmItem.holder).toBe('國立故宮博物院');
+
+    // A different page fragment on the same NPM viewer record deduplicates against the existing submission.
+    const npmDup = await previewRoadmapSubmission(
+      env,
+      'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf#12A',
+      forbiddenFetch,
+    );
+    expect(npmDup.duplicate?.kind).toBe('submission');
+    expect(npmDup.duplicate?.id).toBe(npmItem.id);
+
     const pdfUrl = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/%E5%90%8C%E6%96%87%E5%82%99%E6%94%B7.pdf';
     const pdfPreview = await previewRoadmapSubmission(env, pdfUrl, forbiddenFetch);
     expect(pdfPreview.title).toBe('同文備攷');
