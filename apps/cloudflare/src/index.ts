@@ -414,7 +414,7 @@ const routes = {
         if(!file)throw new Problem(404,'No such composer file.');
         return file;
       }
-      const dataset=await datasetsRoute(env,request,path);
+      const dataset=await datasetsRoute(env,request,path,ctx);
       if(dataset)return dataset;
       const stemma=await stemmaRoute(env,request,path);
       if(stemma)return stemma;
