@@ -15,6 +15,7 @@ from glyph_atlas.schema import Box
 from .columns import extend_strokes, relabel, review_columns
 from .dataset import PITCH, ROLES, normalize
 from .model import FORMAT, STRIDE, Detector
+from .roles import resolve_roles
 
 
 def load(path, device="cuda"):
@@ -309,4 +310,6 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     active.extend(c for c in secondary if c["review"] is None)
     _review_marks(image, active)
     _contain(active, secondary, pitch, image)
-    return _finish(primary + secondary, pitch, image, front_matter=front_matter)
+    cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
+    resolve_roles(cuts, pitch, image, layout)
+    return cuts
