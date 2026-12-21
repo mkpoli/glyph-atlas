@@ -65,14 +65,29 @@ function memGet(bucket: R2Bucket, key: string): { hit: true; value: unknown } | 
   return { hit: true, value: entry.value };
 }
 
-function memSet(bucket: R2Bucket, key: string, value: unknown) {
+function memSet(bucket: R2Bucket, key: string, value: unknown, ttlMs = MEM_TTL_MS) {
+  if (ttlMs <= 0) return;
   const store = memStore(bucket);
   store.delete(key);
-  store.set(key, { value, expires: Date.now() + MEM_TTL_MS });
+  store.set(key, { value, expires: Date.now() + ttlMs });
   while (store.size > MEM_MAX) {
     const oldest = store.keys().next().value;
     if (oldest !== undefined) store.delete(oldest);
   }
+}
+
+function remainingEdgeTtlMs(hit: Response): number {
+  const ageHeader = hit.headers.get('age');
+  if (ageHeader !== null) {
+    const age = Number(ageHeader);
+    if (Number.isFinite(age) && age >= 0) return Math.max(0, (EDGE_SECONDS - age) * 1000);
+  }
+  const dateHeader = hit.headers.get('date');
+  if (dateHeader) {
+    const sent = Date.parse(dateHeader);
+    if (Number.isFinite(sent)) return Math.max(0, EDGE_SECONDS * 1000 - Math.max(0, Date.now() - sent));
+  }
+  return MEM_TTL_MS;
 }
 
 /** 4-bit hex shard matching `fnv1a_shard()` in `scripts/atlas3/corpus_pages.py`. */
@@ -101,11 +116,16 @@ async function readGzipJson<T>(env: Env, r2Key: string, ctx?: ExecutionContext, 
   const work = (async (): Promise<T | null> => {
     const edge = new Request(`https://glyphatlas.org/_corpus_pages/${encodeURIComponent(r2Key)}`);
     let bytes: ArrayBuffer | null = null;
+    let ttlMs = MEM_TTL_MS;
     if (typeof caches !== 'undefined') {
-      bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null).catch(() => null);
+      const hit = await caches.default.match(edge).catch(() => undefined);
+      if (hit) {
+        ttlMs = remainingEdgeTtlMs(hit);
+        bytes = await hit.arrayBuffer().catch(() => null);
+      }
     }
     if (bytes?.byteLength === 0) {
-      if (bucket && typeof bucket === 'object') memSet(bucket, r2Key, null);
+      if (bucket && typeof bucket === 'object') memSet(bucket, r2Key, null, ttlMs);
       return null;
     }
     const fetched = !bytes;
@@ -117,7 +137,7 @@ async function readGzipJson<T>(env: Env, r2Key: string, ctx?: ExecutionContext, 
     const value = bytes.byteLength
       ? await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as T
       : null;
-    if (bucket && typeof bucket === 'object' && (value !== null || cacheMiss)) memSet(bucket, r2Key, value);
+    if (bucket && typeof bucket === 'object' && (value !== null || cacheMiss)) memSet(bucket, r2Key, value, ttlMs);
     if (fetched && typeof caches !== 'undefined') {
       const put = caches.default.put(edge, new Response(bytes, {
         headers: { 'cache-control': `public, max-age=${EDGE_SECONDS}` },
