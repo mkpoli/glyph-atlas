@@ -67,7 +67,8 @@ export async function cardGallery(card, expand, { visual = '', style = '', order
   if (order === 'structure' || work) visual = ''
   const dated = { order: order === 'year' ? 'year' : undefined, years: years || undefined }, withheldShown = withheld === 'show'
   if (bookMode) {
-    const found = await bookGallery(codePoint, { scope: bookScope(expand), document: work || undefined, style: style || undefined, sort: sort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
+    const effectiveSort = sort || (order === 'year' ? 'year' : '')
+    const found = await bookGallery(codePoint, { scope: bookScope(expand), document: work || undefined, style: style || undefined, sort: effectiveSort || undefined, per: bookPer ?? undefined, years: dated.years, withheld: withheldShown ? 'show' : undefined }, options)
     const { books, local, corpus } = bookPage(found)
     return { picked: card, expand, visual: '', style, order, sort, per: bookPer, years, work, styled: true, localStyles: found.styles.local, corpusStyles: found.styles.corpus,
       localStylesReviewed: found.styles_reviewed?.local ?? null, corpusStylesReviewed: found.styles_reviewed?.corpus ?? null,

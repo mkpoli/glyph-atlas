@@ -689,7 +689,7 @@
   let grid = $state(), sentinel = $state(), columns = $state(0), nearEnd = $state(false)
   // While the first page loads, the collage holds placeholders of crops' usual proportions.
   const skeleton = collage(Array.from({ length: 32 }, (_, i) => [1, 1.25, 0.85, 1.1, 1.4, 0.95, 1.2, 0.8][i % 8]))
-  const hasMore = $derived(!choosing && (picked && byBook ? Boolean(booksAfter) : picked ? !localDone || Boolean(corpusAfter) && corpus.length < listsTo
+  const hasMore = $derived(!choosing && (picked && byBook ? Boolean(booksAfter) || (byStructure && galleryBooks.some(book => Boolean(book.next))) : picked ? !localDone || Boolean(corpusAfter) && corpus.length < listsTo
     : Boolean(data?.next)))
   // The homepage's runs stand among the crops (`runTiles`), so the rows are counted with those before the cut.
   const whole = $derived.by(() => {
@@ -796,7 +796,13 @@
   }
   function more() {
     // The list whose next page goes first; with a style group chosen, the collection's own crops first.
-    if (picked && byBook) load(true)
+    if (picked && byBook) {
+      if (booksAfter) load(true)
+      else if (byStructure) {
+        const nextBook = galleryBooks.find(book => book.next && book.document !== failedBook)
+        if (nextBook) moreOfBook(nextBook)
+      }
+    }
     else if (picked) { if (!localDone && (byYear ? corpusDone || localNextYear <= corpusNextYear : !merged || localNext < corpusNext)) load(true); else moreCorpus() }
     else load(true)
   }
