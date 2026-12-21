@@ -256,22 +256,37 @@ export function insertUnitsInReadingOrder(baseUnits, insertedUnits, getBox = u =
   const base = [...(baseUnits ?? [])]
   if (!Array.isArray(insertedUnits) || !insertedUnits.length) return base
   if (!base.length) return sortUnitsByReadingOrder(insertedUnits, getBox, writingMode)
+  const withBox = []
+  const withoutBox = []
+  for (const unit of insertedUnits) {
+    if (validBox(getBox(unit))) withBox.push(unit)
+    else withoutBox.push(unit)
+  }
+  if (!withBox.length) return [...base, ...withoutBox]
   const baseIndex = new Map(base.map((u, idx) => [u, idx]))
-  const sorted = sortUnitsByReadingOrder([...base, ...insertedUnits], getBox, writingMode)
-  const buckets = Array.from({ length: base.length + 1 }, () => [])
+  const sorted = sortUnitsByReadingOrder([...base, ...withBox], getBox, writingMode)
+  const leading = []
+  const afterBuckets = Array.from({ length: base.length }, () => [])
+  let firstBaseIdx = null
   let lastBaseIdx = -1
   for (const unit of sorted) {
     const idx = baseIndex.get(unit)
     if (idx !== undefined) {
+      if (firstBaseIdx === null) firstBaseIdx = idx
       lastBaseIdx = idx
+    } else if (lastBaseIdx < 0) {
+      leading.push(unit)
     } else {
-      buckets[lastBaseIdx + 1].push(unit)
+      afterBuckets[lastBaseIdx].push(unit)
     }
   }
-  const result = [...buckets[0]]
+  const result = []
   for (let i = 0; i < base.length; i++) {
-    result.push(base[i], ...buckets[i + 1])
+    if (i === firstBaseIdx) result.push(...leading)
+    result.push(base[i], ...afterBuckets[i])
   }
+  if (firstBaseIdx === null) result.push(...leading)
+  result.push(...withoutBox)
   return result
 }
 

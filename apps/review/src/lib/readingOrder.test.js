@@ -168,4 +168,16 @@ describe('baselinePageOrder', () => {
     ]
     expect(baselinePageOrder({ units, order_custom: false }, 'vertical-rl').map(u => u.id)).toEqual(['h1', 'g_right', 'h2', 'g_left'])
   })
+
+  it('anchors leading inserts before their geometric successor and appends boxless inserts when saved order differs from geometry', () => {
+    const base = [
+      { id: 'left', box: { x: 100, y: 100, w: 40, h: 40 } },
+      { id: 'right', box: { x: 300, y: 100, w: 40, h: 40 } },
+    ]
+    const leading = insertUnitsInReadingOrder(base, [{ id: 'new-rightmost', box: { x: 500, y: 100, w: 40, h: 40 } }], unit => unit.box, 'vertical-rl')
+    expect(leading.map(x => x.id)).toEqual(['left', 'new-rightmost', 'right'])
+
+    const boxless = insertUnitsInReadingOrder(base, [{ id: 'no-box', box: null }], unit => unit.box, 'vertical-rl')
+    expect(boxless.map(x => x.id)).toEqual(['left', 'right', 'no-box'])
+  })
 })
