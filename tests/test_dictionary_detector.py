@@ -146,9 +146,12 @@ def test_training_windows_and_decoding(tmp_path):
             result[0, 9, 10, 10:12] = 8
             return result
 
-    cuts = predict(Fixed(), Image.new("L", (160, 80)), 10)
+    results = predict(Fixed(), Image.new("L", (160, 80)), 10)
+    cuts = [r for r in results if r["view"] == "page"]
     assert [c["role"] for c in cuts] == ["headword", "gloss", "mark", "mark"]
     assert cuts[0]["box"] == cuts[1]["box"] == [5, 5, 15, 15]
+    # The left mark extends from 18.34 to 19.84 in source pixels.
+    assert sorted(c["box"] for c in cuts[2:]) == [[18, 18, 20, 20], [20, 18, 22, 20]]
 
 
 def test_unresolved_centers_are_neither_positive_nor_negative():
@@ -315,3 +318,109 @@ def test_only_one_run_can_publish_the_first_checkpoint(tmp_path):
     save_checkpoint(file, {"step": torch.tensor(3)}, {}, first=False)
     assert load_file(file)["step"].item() == 3
     assert list(tmp_path.iterdir()) == [file]
+
+
+@pytest.fixture
+def decoder():
+    pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary import predict
+
+    return predict
+
+
+def candidate(x, role="gloss", score=0.9, confidence=0.9):
+    return {"box": [x - 3, 4, x + 3, 12], "score": score, "role_score": confidence, "role": role}
+
+
+def test_layout_supplements_only_uncovered_centers(decoder, monkeypatch):
+    layout = {"frame": [[1]], "spread": 0.9, "support": 0.8, "line": [0.5, 0.5]}
+    calls = []
+    batches = iter(
+        [
+            [candidate(15), candidate(65, confidence=0.42), candidate(80, "heading")],
+            [candidate(14), candidate(50)],
+            [candidate(10), candidate(25, "headword"), candidate(40, score=0.52)],
+        ]
+    )
+
+    def detect(model, image, pitch, threshold):
+        calls.append((image.size, pitch))
+        return next(batches)
+
+    monkeypatch.setattr(decoder, "_detect", detect)
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10, layout=layout)
+    assert calls == [((100, 80), 10), ((60, 80), 10), ((60, 80), 10)]
+    assert [c["review"] for c in cuts] == [
+        None,
+        "low_confidence",
+        "non_body",
+        "overlap",
+        "seam",
+        None,
+        None,
+        "low_confidence",
+    ]
+    assert cuts[1]["joint_score"] == pytest.approx(0.378)
+    assert cuts[5]["box"] == [47, 4, 53, 12]
+    assert cuts[6]["box"] == [62, 4, 68, 12]
+
+
+def test_empty_mask_and_empty_primary_use_reduced_scan(decoder, monkeypatch):
+    def detect(model, image, pitch, threshold):
+        return [] if pitch == 20 else [candidate(40)]
+
+    monkeypatch.setattr(decoder, "_detect", detect)
+    page = Image.new("RGB", (200, 100))
+    for layout in (None, {"frame": [[0]]}, {"frame": [[1]], "spread": 0}):
+        (cut,) = decoder.predict(None, page, 20, layout=layout)
+        assert cut["view"] == "reduced" and cut["review"] is None
+
+
+def test_single_frame_is_padded_and_translated(decoder, monkeypatch):
+    monkeypatch.setattr(
+        decoder,
+        "_detect",
+        lambda model, image, pitch, threshold: [candidate(10)] if image.size == (120, 120) else [],
+    )
+    layout = {"frame": [[0, 0, 0], [0, 1, 0], [0, 0, 0]], "spread": 0.0}
+    page = Image.new("RGB", (300, 300))
+    (cut,) = decoder.predict(None, page, 10, layout=layout)
+    assert cut["box"] == [97, 94, 103, 102]
+    with pytest.raises(ValueError, match="frame"):
+        decoder.predict(None, page, 10, layout={"frame": [[float("nan")]]})
+
+
+@pytest.mark.parametrize("left,right", [(49, 51), (51, 49)])
+def test_seam_jitter_keeps_one_body_cut(decoder, monkeypatch, left, right):
+    layout = {"frame": [[1]], "spread": 1, "support": 1, "line": [0.5, 0.5]}
+    views = iter([[], [candidate(left), candidate(54, "heading")], [candidate(right - 40, score=0.8)]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10, layout=layout)
+    assert len(cuts) == 3
+    assert cuts[1]["review"] == "non_body"
+    assert [c["review"] for c in cuts].count(None) == 1
+
+
+def test_reduced_view_retains_distinct_nearby_glyph(decoder, monkeypatch):
+    views = iter([[candidate(30)], [candidate(38), candidate(31)]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 20)
+    assert [c["review"] for c in cuts] == [None, None, "overlap"]
+
+
+def test_tilted_seam_uses_row_position(decoder, monkeypatch):
+    layout = {"frame": [[1]], "spread": 1, "support": 1, "line": [0.4, 0.6]}
+    sizes = []
+    views = iter([[], [candidate(95)], [candidate(25)]])
+
+    def detect(model, image, pitch, threshold):
+        sizes.append(image.size)
+        return next(views)
+
+    monkeypatch.setattr(decoder, "_detect", detect)
+    cuts = decoder.predict(None, Image.new("RGB", (200, 100)), 10, layout=layout)
+    assert sizes == [(200, 100), (130, 100), (130, 100)]
+    assert [c["review"] for c in cuts] == ["seam", None]
+    assert cuts[1]["box"] == [92, 4, 98, 12]
