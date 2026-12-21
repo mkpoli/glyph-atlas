@@ -12671,3 +12671,127 @@ def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans
     assert "虛鯨一場" in fish_bot.PERSONA_CORE
     assert "闭门养鲸" in fish_bot.PERSONA_CORE
 
+
+
+def test_parse_inbox_message_formats() -> None:
+    fb = fish_bot.parse_inbox_message(
+        "Feedback (ja) [unencoded-db]\nKind: data\nSubject: Record UDB-0012\n"
+        "Page: https://rare.glyphatlas.org/ja/UDB-0012\nReply to: user@example.org\n\n"
+        "字形が違います。contact me at foo@bar.org"
+    )
+    assert fb is not None
+    assert fb.source == "feedback"
+    assert fb.site == "unencoded-db"
+    assert fb.locale == "ja"
+    assert fb.kind == "data"
+    assert fb.subject == "Record UDB-0012"
+    assert fb.page == "https://rare.glyphatlas.org/ja/UDB-0012"
+    assert fb.has_reply is True
+    body = fish_bot._inbox_issue_body(fb, "2026-12-21")
+    assert "user@example.org" not in body
+    assert "foo@bar.org" not in body
+    assert "provided in inbox" in body
+    assert "https://rare.glyphatlas.org/ja/UDB-0012" in body
+
+    contact = fish_bot.parse_inbox_message("Contact form (en)\nReply to: anonymous\n\nSearch is slow")
+    assert contact is not None
+    assert contact.source == "contact"
+    assert contact.has_reply is False
+
+    mail = fish_bot.parse_inbox_message(
+        "Mail to contact@glyphatlas.org\nFrom: Yamada <y@example.jp>\nSubject: Typo\n\nPage 3 has a typo."
+    )
+    assert mail is not None
+    assert mail.source == "mail"
+    assert mail.subject == "Typo"
+    assert mail.has_reply is True
+
+    assert fish_bot.parse_inbox_message("Held as likely spam (92%): a@b — Buy now.") is None
+    assert fish_bot.parse_inbox_message("Just a maintainer note in inbox") is None
+
+
+def test_inbox_room_files_issue_and_stays_out_of_public_log(tmp_path: Path) -> None:
+    inbox_room = "!inbox:glyphatlas.org"
+    config = fish_bot.Config(
+        user_id=USER,
+        display_name="Big Fat Fish",
+        room_cooldown_seconds=0,
+        context_messages=20,
+        min_confidence=0.7,
+        max_issues_per_day=5,
+        inbox_room=inbox_room,
+        issue_repos=("mkpoli/glyph-atlas", "mkpoli/unencoded-db"),
+    )
+    created: list[tuple[str, str, tuple[str, ...], str]] = []
+
+    class RecordingGitHub:
+        repo = "mkpoli/glyph-atlas"
+        _issues: list[fish_bot.IssueRef] = []
+
+        def open_issues(self) -> list[fish_bot.IssueRef]:
+            return []
+
+        def create_issue(
+            self, title: str, body: str, labels: tuple[str, ...], *, repo: str | None = None
+        ) -> fish_bot.IssueRef:
+            target = repo or self.repo
+            created.append((target, title, labels, body))
+            return fish_bot.IssueRef(number=42, title=title, url=f"https://github.com/{target}/issues/42", labels=labels)
+
+    bot, matrix, store = make_bot(tmp_path, config=config, github=RecordingGitHub())
+
+    sync_resp = {
+        "rooms": {
+            "join": {
+                inbox_room: {
+                    "timeline": {
+                        "events": [
+                            {
+                                "type": "m.room.message",
+                                "event_id": "$inbox-1",
+                                "sender": "@inbox:glyphatlas.org",
+                                "origin_server_ts": fish_bot.now_ms(),
+                                "content": {
+                                    "msgtype": "m.text",
+                                    "body": (
+                                        "Feedback (en) [unencoded-db]\n"
+                                        "Kind: bug\n"
+                                        "Subject: Record UDB-0099\n"
+                                        "Page: https://rare.glyphatlas.org/en/UDB-0099\n"
+                                        "Reply to: secret@example.com\n\n"
+                                        "Broken image link on this record."
+                                    ),
+                                },
+                            },
+                            {
+                                "type": "m.room.message",
+                                "event_id": "$inbox-spam",
+                                "sender": "@inbox:glyphatlas.org",
+                                "origin_server_ts": fish_bot.now_ms(),
+                                "content": {
+                                    "msgtype": "m.text",
+                                    "body": "Held as likely spam (95%): spam@x — Free money.",
+                                },
+                            },
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    bot.process(sync_resp, live=True)
+
+    assert len(created) == 1
+    repo, title, labels, body = created[0]
+    assert repo == "mkpoli/unencoded-db"
+    assert "Record UDB-0099" in title
+    assert labels == ("bug",)
+    assert "secret@example.com" not in body
+    assert "https://rare.glyphatlas.org/en/UDB-0099" in body
+    # Never logged into public events table
+    assert store.event_count(inbox_room) == 0
+    # Replied in inbox room with issue link
+    assert any(r == inbox_room and "#42" in c["body"] for r, c, *_ in matrix.sent)
+    # Re-processing the same event does not file a duplicate
+    bot.process(sync_resp, live=True)
+    assert len(created) == 1
