@@ -10722,9 +10722,9 @@ sequence	text	tier	font	region	target	glyph	witness
 7523 E0100	産󠄀	jp-ivs	noto-sans-cjk	JP/KR	7523 E0100	cid27044	noto
 7524 E0100	甤󠄀	jp-ivs	noto-sans-cjk	JP/KR	7524 E0100	cid27046	noto
 7525 E0100	甥󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7525 E0100	cid27048	noto
-7526 E0100	甦󠄀	jp-ivs	noto-sans-cjk	KR	7526 E0100	cid61974	noto
+7526 E0100	甦󠄀	noto-cut	noto-sans	KR	U+7526(KR)	noto-cut-hook-7526	glyphwiki
 7526 E0101	甦󠄁	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7526 E0101	cid27049	noto
-7526 E0102	甦󠄂	jp-ivs-alias	noto-sans-cjk	JP/KR	7526 E0100	cid61974	glyphwiki
+7526 E0102	甦󠄂	noto-cut	noto-sans	JP/KR	U+7526(KR)	noto-cut-hook-7526	glyphwiki
 7526 E0103	甦󠄃	jp-ivs-alias	noto-sans-cjk	JP/SC	7526 E0101	cid27049	glyphwiki
 7527 E0100	甧󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7527 E0100	cid27050	noto
 7527 E0101	甧󠄁	jp-ivs-alias	noto-sans-cjk	JP	7527 E0100	cid27050	glyphwiki
