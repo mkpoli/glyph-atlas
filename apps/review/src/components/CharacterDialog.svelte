@@ -27,6 +27,7 @@
   import { cropEntry } from '$worker/citation.ts'
   import { labelParts } from '$worker/graphemeLabel.ts'
   import FavouriteButton from './FavouriteButton.svelte'
+  import FeedbackButton from './FeedbackButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
   import { cropPixels, mergeCrops, request, suggestionsBoth, undoMerge } from '../lib/client.js'
   import { buildMergePayload, unionCropBoxes } from '../lib/cropMerge.js'
@@ -606,7 +607,7 @@
 <svelte:window onkeydown={inspectorKey} />
 <dialog class="character-dialog" bind:this={dialog} open oncancel={close} onclick={e => { if (e.target === dialog) close() }} aria-label={t('character.dialog.label')}>
   <div class="inspector">
-    <header class="inspector-header">{#if data}<CopyId id={data.id}>{#if fresh}<Cite entry={cropEntry(data)} />{/if}</CopyId>{/if}<div class="inspector-navigation"><ShortcutsHelp bind:this={shortcutsHelp} />{#if data}<FavouriteButton bind:this={favouriteButton} id={data.id} shortcut />{/if}<span>{position}</span><button type="button" class="icon-button previous-character" aria-label={t('common.previousCharacter')} aria-keyshortcuts="ArrowLeft" title={`${t('common.previousCharacter')} (←)`} disabled={busy || !previous} onclick={() => previous?.()}>←</button><button type="button" class="icon-button next-character" aria-label={t('common.nextCharacter')} aria-keyshortcuts="ArrowRight" title={`${t('common.nextCharacter')} (→)`} disabled={busy || !next} onclick={() => next?.()}>→</button><button type="button" class="icon-button close-inspector" aria-label={t('common.closeReviewer')} aria-keyshortcuts="Escape" title={`${t('common.closeReviewer')} (Esc)`} onclick={close}>×</button></div></header>
+    <header class="inspector-header">{#if data}<CopyId id={data.id}>{#if fresh}<Cite entry={cropEntry(data)} />{/if}</CopyId>{/if}<div class="inspector-navigation"><ShortcutsHelp bind:this={shortcutsHelp} />{#if data}<FeedbackButton subject={`Crop ${data.id}${data.char ? ` (${data.char})` : ''}`} kind="data" compact /><FavouriteButton bind:this={favouriteButton} id={data.id} shortcut />{/if}<span>{position}</span><button type="button" class="icon-button previous-character" aria-label={t('common.previousCharacter')} aria-keyshortcuts="ArrowLeft" title={`${t('common.previousCharacter')} (←)`} disabled={busy || !previous} onclick={() => previous?.()}>←</button><button type="button" class="icon-button next-character" aria-label={t('common.nextCharacter')} aria-keyshortcuts="ArrowRight" title={`${t('common.nextCharacter')} (→)`} disabled={busy || !next} onclick={() => next?.()}>→</button><button type="button" class="icon-button close-inspector" aria-label={t('common.closeReviewer')} aria-keyshortcuts="Escape" title={`${t('common.closeReviewer')} (Esc)`} onclick={close}>×</button></div></header>
     <!-- What the page has to say before the crop: a replacement, a cited earlier cut, a failed load. -->
     <div class="inspector-notices">{#if replaced}<p class="replaced-note" role="status">{t('character.replaced')}</p>{/if}
       {#if lastMerge}<p class="merge-notice" role="status" aria-live="polite"><span>{t('character.merge.done', { count: lastMerge.merged.length + 1 })}</span><button type="button" class="merge-undo" disabled={busy} onclick={undoLastMerge}>{t('bulk.undo')}</button></p>{/if}
