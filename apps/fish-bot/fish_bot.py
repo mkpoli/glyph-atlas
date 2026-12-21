@@ -9873,16 +9873,16 @@ def _compose_evidence_sheet(tiles: list[tuple[bytes, str, list[tuple[int, int, i
 
 
 def _read_token_file(path: Path | None) -> str:
-    """Read a bearer token from a file, supporting either a raw token or KEY=value lines."""
+    """Read a bearer token from a file, supporting either a raw token or ENV_VAR=value lines."""
     if not path or not path.is_file():
         return ""
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
-        if "=" in line:
-            _, _, value = line.partition("=")
-            return value.strip().strip("'\"")
+        env_match = re.match(r"^[A-Z_][A-Z0-9_]*=(.*)$", line)
+        if env_match:
+            return env_match.group(1).strip().strip("'\"")
         return line
     return ""
 
@@ -10279,8 +10279,9 @@ class Lookup:
                 "'f8147423…-Files', '<uuid>-<filename>') or asks whether their uploaded files arrived, how many "
                 "files are in a batch, or what filenames were received.",
                 {
-                    "query": {"type": "string", "description": "Optional Reference ID / UUID prefix (e.g. 'f8147423' or '<uuid>-Files'), filename keyword (e.g. '廣韻'), or empty to list recent top-level uploads and batch folders."},
+                    "query": {"type": "string", "description": "Optional Reference ID / UUID prefix (e.g. 'f8147423' or '<uuid>-Files'), top-level filename keyword (e.g. '廣韻'), or empty to list recent top-level uploads and batch folders."},
                     "limit": {"type": "integer", "description": "Max filenames to return (1–200, default 50). Total count and size are always reported across all matched files."},
+                    "cursor": {"type": "string", "description": "Optional continuation cursor returned when a previous call was truncated."},
                 },
                 [],
             ))
@@ -10925,7 +10926,11 @@ class Lookup:
         if name == "list_received_files":
             raw_limit = args.get("limit")
             limit = raw_limit if isinstance(raw_limit, int) and not isinstance(raw_limit, bool) else 50
-            return self._list_received_files(text("query", limit=200, required=False), limit=limit)
+            return self._list_received_files(
+                text("query", limit=200, required=False),
+                limit=limit,
+                cursor=text("cursor", limit=500, required=False),
+            )
         if name == "recall" and self.memory:
             return self.recall(text("query"))
         if name == "render_diagram":
@@ -12427,7 +12432,7 @@ class Lookup:
             raise ModelError("file-receiver returned unexpected response")
         return data
 
-    def _list_received_files(self, query: str = "", *, limit: int = 50) -> dict[str, Any]:
+    def _list_received_files(self, query: str = "", *, limit: int = 50, cursor: str = "") -> dict[str, Any]:
         """List received upload filenames, counts, sizes, and upload times from file-receiver (read-only)."""
         limit = max(1, min(200, int(limit or 50)))
         cleaned = re.sub(r"^\s*reference\s*id\s*[:：]\s*", "", query or "", flags=re.IGNORECASE)
@@ -12437,16 +12442,24 @@ class Lookup:
             if re.match(r"^[0-9a-fA-F]{6,}", head):
                 cleaned = head
 
-        uuid_match = re.match(r"^([0-9a-fA-F]{6,}(?:-[0-9a-fA-F-]*)*)(.*)$", cleaned)
-        if uuid_match:
-            prefix = uuid_match.group(1).lower() + uuid_match.group(2)
+        full_uuid = re.match(
+            r"^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(.*)$",
+            cleaned,
+        )
+        short_hex = re.match(r"^([0-9a-fA-F]{6,32})$", cleaned)
+        if full_uuid or short_hex:
+            prefix = (
+                full_uuid.group(1).lower() + full_uuid.group(2)
+                if full_uuid
+                else short_hex.group(1).lower()
+            )
             matched: list[dict[str, Any]] = []
-            cursor = ""
+            cur = cursor.strip()
             truncated = False
             for _ in range(5):
                 params = {"prefix": prefix, "limit": "1000"}
-                if cursor:
-                    params["cursor"] = cursor
+                if cur:
+                    params["cursor"] = cur
                 page = self._file_receiver_get(params)
                 raw_files = page.get("files") if isinstance(page.get("files"), list) else []
                 for obj in raw_files:
@@ -12462,8 +12475,8 @@ class Lookup:
                         "uploaded": str(obj.get("uploaded") or ""),
                     })
                 truncated = bool(page.get("truncated"))
-                cursor = str(page.get("cursor") or "")
-                if not truncated or not cursor:
+                cur = str(page.get("cursor") or "")
+                if not truncated or not cur:
                     break
             batches = sorted({item["key"].split("/", 1)[0] for item in matched if "/" in item["key"]})
             single_batch = batches[0] + "/" if len(batches) == 1 else ""
@@ -12475,7 +12488,7 @@ class Lookup:
                 }
                 for item in matched[:limit]
             ]
-            return {
+            out: dict[str, Any] = {
                 "mode": "reference",
                 "query": query,
                 "prefix": prefix,
@@ -12485,15 +12498,18 @@ class Lookup:
                 "batches": batches[:20],
                 "files": shown,
             }
+            if truncated and cur:
+                out["next_cursor"] = cur
+            return out
 
         files: list[dict[str, Any]] = []
         batches_list: list[str] = []
-        cursor = ""
+        cur = cursor.strip()
         truncated = False
         for _ in range(3):
             params = {"delimiter": "/", "limit": "1000"}
-            if cursor:
-                params["cursor"] = cursor
+            if cur:
+                params["cursor"] = cur
             page = self._file_receiver_get(params)
             raw_files = page.get("files") if isinstance(page.get("files"), list) else []
             for obj in raw_files:
@@ -12512,8 +12528,8 @@ class Lookup:
                 if isinstance(pfx, str) and pfx:
                     batches_list.append(pfx)
             truncated = bool(page.get("truncated"))
-            cursor = str(page.get("cursor") or "")
-            if not truncated or not cursor:
+            cur = str(page.get("cursor") or "")
+            if not truncated or not cur:
                 break
 
         needle = cleaned.lower()
@@ -12521,7 +12537,7 @@ class Lookup:
             files = [f for f in files if needle in f["key"].lower()]
             batches_list = [b for b in batches_list if needle in b.lower()]
         files.sort(key=lambda item: item["uploaded"], reverse=True)
-        return {
+        out = {
             "mode": "list",
             "query": query,
             "total_files": len(files),
@@ -12529,8 +12545,11 @@ class Lookup:
             "truncated": truncated,
             "files": files[:limit],
             "batches": batches_list[:limit],
-            "note": "To inspect files inside a batch folder (e.g. '<uuid>-Files/'), call list_received_files with that Reference ID prefix.",
+            "note": "Searches top-level filenames and batch folder names; to inspect files inside a batch folder (e.g. '<uuid>-Files/'), call list_received_files with that Reference ID prefix.",
         }
+        if truncated and cur:
+            out["next_cursor"] = cur
+        return out
 
     def _render_diagram(self, mermaid: str, *, title: str = "", dark: bool = False) -> dict[str, Any]:
         """Render a Mermaid diagram via mermaid.ink to PNG and queue it for automatic chat posting."""

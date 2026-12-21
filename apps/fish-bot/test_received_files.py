@@ -132,5 +132,38 @@ def test_list_received_files_hidden_when_unconfigured_and_token_file_parsing(tmp
     assert fish_bot._read_token_file(raw_tok) == "my-secret-token"
 
     env_tok = tmp_path / "pull.env"
-    env_tok.write_text("# comment\nPULL_TOKEN=env-secret-123\n", encoding="utf-8")
-    assert fish_bot._read_token_file(env_tok) == "env-secret-123"
+    env_tok.write_text("# comment\nPULL_TOKEN=env-secret-123==\n", encoding="utf-8")
+    assert fish_bot._read_token_file(env_tok) == "env-secret-123=="
+
+    # Base64-padded raw token must not be split on '='.
+    b64_tok = tmp_path / "b64"
+    b64_tok.write_text("YWJjZA==\n", encoding="utf-8")
+    assert fish_bot._read_token_file(b64_tok) == "YWJjZA=="
+
+
+def test_list_received_files_preserves_batch_suffix_case_and_exposes_next_cursor(tmp_path: Path, monkeypatch):
+    seen_urls: list[str] = []
+
+    def fake_urlopen(req, timeout=15.0):
+        seen_urls.append(req.full_url)
+        return _FakeResponse({
+            "files": [{"key": "f8147423-4786-4551-ba4a-602685dcda59-Files/01.png", "size": 100}],
+            "prefixes": [],
+            "truncated": True,
+            "cursor": f"c{len(seen_urls)}",
+        })
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    lookup = fish_bot.Lookup(
+        None,
+        None,
+        fish_bot.Store(tmp_path / "recv4.sqlite3"),
+        owner="mkpoli",
+        file_receiver_url="https://file.mkpo.li",
+        file_receiver_token="tok",
+    )
+    res = lookup.run("list_received_files", {"query": "F8147423-4786-4551-BA4A-602685DCDA59-Files/"})
+    assert res["prefix"] == "f8147423-4786-4551-ba4a-602685dcda59-Files/"
+    assert res["truncated"] is True
+    assert res["next_cursor"] == "c5"
+    assert len(seen_urls) == 5
