@@ -378,6 +378,5 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 [data-role="nonheadword"]{--role-color:light-dark(#a14b03,#f4a75f)}
 [data-role="unclassified"]{--role-color:light-dark(#646879,#aeb5c7)}
 
-.feedback-header-button{background:transparent;border:0;padding:0;cursor:pointer}
 .footer-feedback-link{background:transparent;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .footer-feedback-link:hover,.footer-feedback-link:focus-visible{color:var(--accent)}
