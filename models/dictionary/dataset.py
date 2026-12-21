@@ -10,6 +10,7 @@ from PIL import Image
 
 ROLES = ("gloss", "headword", "heading", "banxin", "mark")
 PITCH = 22
+CHARACTER = len(ROLES)  # Box supervision without a dictionary role.
 
 
 def verified(path: Path, expected: str) -> bytes:
@@ -50,20 +51,27 @@ def manifest(raw: bytes) -> dict[str, list[dict]]:
 
 
 def targets(scan: dict) -> tuple[np.ndarray, float]:
-    """Keep all archive records on disk. Only resolved roles provide supervision."""
+    """Keep all archive records on disk. Unresolved centers are ignored."""
+    reviewed = []
     rows = []
     unresolved = []
     for cut in scan["cuts"]:
         x, y, r, b = cut["box"]
         if not (0 <= x < r <= scan["width"] and 0 <= y < b <= scan["height"]):
             raise ValueError(f"Invalid box on {scan['page']}")
+        checked = cut.get("verified", False)
+        if type(checked) is not bool:
+            raise ValueError("Expected a boolean verified flag")
         if cut["role"] == "unknown":
-            unresolved.append((x, y, r, b, -1))
+            unresolved.append((x, y, r, b, -1, 0))
         else:
-            rows.append((x, y, r, b, ROLES.index(cut["role"])))
-    boxes = np.asarray(rows + unresolved, dtype=np.float32).reshape(-1, 5)
+            role = CHARACTER if cut["role"] == "character" else ROLES.index(cut["role"])
+            (reviewed if checked else rows).append((x, y, r, b, role, int(checked)))
+    boxes = np.asarray(reviewed + rows + unresolved, dtype=np.float32).reshape(-1, 6)
     gloss = boxes[boxes[:, 4] == ROLES.index("gloss")]
-    if not len(rows):
+    if not len(gloss):
+        gloss = boxes[boxes[:, 4] == CHARACTER]
+    if not (rows or reviewed):
         raise ValueError(f"No resolved targets for {scan['page']}")
     # Title and contents pages may lack small text. Use the same approximate
     # pitch as inference on unclassified pages until a column estimate is available.
@@ -80,10 +88,7 @@ def normalize(image: Image.Image, scale: float) -> np.ndarray:
     if min(size) < 1 or size[0] * size[1] > 16_000_000:
         raise ValueError("Check the pitch estimate before resizing")
     method = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
-    gray = cv2.resize(np.asarray(image.convert("L")), size, interpolation=method)
-    ink = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, np.ones((19, 19), np.uint8))
-    gain = 230 / max(70, float(np.percentile(ink, 98)))
-    return np.minimum(ink.astype(np.float32) * gain, 255).astype(np.uint8)
+    return cv2.resize(np.asarray(image.convert("RGB")), size, interpolation=method)
 
 
 def sample(root: Path, row: dict) -> tuple[np.ndarray, np.ndarray]:
@@ -102,7 +107,7 @@ def sample(root: Path, row: dict) -> tuple[np.ndarray, np.ndarray]:
     with Image.open(BytesIO(verified(local("image"), row["sha256"]))) as image:
         if image.size != (scan["width"], scan["height"]):
             raise ValueError(f"Dimension mismatch for {row['page']}")
-        ink = normalize(image, scale)
-        boxes[:, [0, 2]] *= ink.shape[1] / image.width
-        boxes[:, [1, 3]] *= ink.shape[0] / image.height
-    return ink, boxes
+        rgb = normalize(image, scale)
+        boxes[:, [0, 2]] *= rgb.shape[1] / image.width
+        boxes[:, [1, 3]] *= rgb.shape[0] / image.height
+    return rgb, boxes
