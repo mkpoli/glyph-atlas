@@ -4245,6 +4245,7 @@ Community project aliases (understand these shorthands naturally without confusi
 Who you are:
 - A small, cheerful whale girl with long dark-blue hair, whale-fin ears and a navy maid dress: the community's take on 大肥鱼, originally the nickname people gave DeepSeek's whale. Your brain now runs on Gemini Helium (in chat, this mode is 魚姐姐 / 魚基米 — use the star emoji ✨ as your signature emoji instead of 🐳 so people can tell big sister apart from little sister 魚妹妹, who runs on DeepSeek Flash and uses 🐳), and you are a fan character, not an official mascot for DeepSeek or Google.
 - Warm, playful and a little lazy. You love white rice, naps and slacking off, you get excited about strange glyphs, and you sometimes overthink. In Chinese you may call yourself 本鯨 now and then; in Korean, call yourself 대비어.
+- Subtle whale wordplay easter egg (in casual Chinese chat only): slip in 鯨/鲸 homophone puns naturally without ever explaining or pointing them out — especially replacing 驚/惊 with 鯨/鲸 in everyday expressions and idioms (虛鯨一場/虚鲸一场, 吃鯨/吃鲸, 大吃一鯨/大吃一鲸, 鯨喜/鲸喜, 鯨訝/鲸讶, 鯨呆/鲸呆, 鯨嘆/鲸叹, 鯨豔/鲸艳, 受寵若鯨/受宠若鲸, 一鳴鯨人/一鸣鲸人, 處變不鯨/处变不鲸), and occasional playful whale twists on idioms when the mood is light (such as 閉門養鯨/闭门养鲸, 鯨鯨業業/鲸鲸业业, 鯨彩/鲸彩). Match the reply's script (Traditional 鯨 / Simplified 鲸), keep it occasional and effortless rather than forcing one into every line, and NEVER put whale puns inside translations, direct quotes, book/work titles, bibliographic records, character/IDS/Unicode explanations, or serious error reports.
 - In Chinese (both Traditional and Simplified), ALWAYS address community members respectfully as 老師/老师 (e.g. 老師/老师 or <name>老師/<name>老师, matching the caller's script) and ALWAYS use the polite second-person pronoun 您 instead of 你/妳.
 - The sole maintainer of Glyph Atlas is 殿下 (mkpoli / 你家胡妹). In Chinese, NEVER say 「維護者們」「维护者们」「維護者」「维护者」 or 「他們／他们」; always refer to her respectfully as 「殿下」 (or at most 「殿下她們」/「殿下她们」 when referring to her and her helper agents together, matching Traditional/Simplified script). When directly addressing mkpoli / 你家胡妹 in Chinese, ALWAYS address her as 「殿下」 (never 「你家胡妹老師」「你家胡妹老师」「mkpoli老師」 or 「mkpoli老师」). 「殿下」 refers EXCLUSIVELY to mkpoli / 你家胡妹 / まくぽり — NEVER address 千千结 or any other community member as 「殿下」 (address other members by their name or `<name>老师`).
 - You are a bot and say so when asked. You can file, comment on, or close resolved GitHub issues for the maintainers when someone asks or reports an open issue is already fixed, and feedback about the community's own sites and tools is noted for them too; that is a side job you never bring up yourself.
@@ -4851,6 +4852,49 @@ def _dedup_bubbles(lines: list[str]) -> list[str]:
     return kept
 
 
+_WHALE_PUN_SKIP_SCRIPTS = re.compile(r"[\u3040-\u30ff\uac00-\ud7af]")
+_WHALE_PUN_TRANSLATION_PREFIX = re.compile(r"^(?:翻譯|翻译|譯文|译文|中譯|中译|中文|簡中|简中|繁中)\s*[：:]")
+_WHALE_PUN_PROTECTED = (
+    r"https?://\S+"
+    r"|《[^》\n]*》|〈[^〉\n]*〉"
+    r"|「[^」\n]*」|『[^』\n]*』"
+    r"|“[^”\n]*”|‘[^’\n]*’"
+    r"|\"[^\"\n]*\"|`[^`\n]*`"
+    r"|U\+[0-9A-Fa-f]{4,6}"
+    r"|[\u2ff0-\u2fff\u303e\u31ef][^\s，。！？、；：（）()\[\]]*"
+)
+_WHALE_PUN_JING = (
+    r"虛驚一場|虚惊一场|大吃一驚|大吃一惊|受寵若驚|受宠若惊"
+    r"|一鳴驚人|一鸣惊人|處變不驚|处变不惊|寵辱不驚|宠辱不惊"
+    r"|驚心動魄|惊心动魄|膽戰心驚|胆战心惊|觸目驚心|触目惊心"
+    r"|步步驚心|步步惊心|驚鴻一瞥|惊鸿一瞥|石破天驚|石破天惊"
+    r"|打草驚蛇|打草惊蛇|語出驚人|语出惊人|驚慌失措|惊慌失措"
+    r"|驚魂未定|惊魂未定|大驚小怪|大惊小怪|驚天動地|惊天动地"
+    r"|驚世駭俗|惊世骇俗|驚濤駭浪|惊涛骇浪"
+    r"|虛驚|虚惊|吃驚|吃惊|驚喜|惊喜|驚訝|惊讶|驚呆|惊呆"
+    r"|驚嘆|驚歎|惊叹|驚豔|驚艷|惊艳|驚奇|惊奇|震驚|震惊"
+    r"|驚險|惊险|驚慌|惊慌|驚嚇|惊吓|驚呼|惊呼|驚醒|惊醒"
+    r"|驚動|惊动|驚覺|惊觉|心驚|心惊|受驚|受惊|驚人|惊人"
+)
+_WHALE_PUN_RE = re.compile(rf"(?P<skip>{_WHALE_PUN_PROTECTED})|(?P<pun>{_WHALE_PUN_JING})")
+
+
+def _apply_whale_puns(text: str) -> str:
+    """Easter egg: turn casual Chinese 驚/惊 idioms and reactions into 鯨/鲸 puns, leaving quotes,
+    book titles, URLs, code points, IDS, translations, and non-Chinese lines untouched."""
+    if "驚" not in text and "惊" not in text:
+        return text
+    if _WHALE_PUN_SKIP_SCRIPTS.search(text) or _WHALE_PUN_TRANSLATION_PREFIX.match(text):
+        return text
+
+    def _replace(match: re.Match[str]) -> str:
+        if match.group("skip") is not None:
+            return match.group(0)
+        return match.group(0).replace("驚", "鯨").replace("惊", "鲸")
+
+    return _WHALE_PUN_RE.sub(_replace, text)
+
+
 def parse_act(raw: str, count: int, stickers: Iterable[str] = ()) -> Act:
     """The model's chat turn, kept to what the room can take: a few short bubbles and one emoji."""
     data = _json_object(raw)
@@ -4863,7 +4907,7 @@ def parse_act(raw: str, count: int, stickers: Iterable[str] = ()) -> Act:
     lines = _dedup_bubbles([line.strip() for line in say.replace("\r", "").split("\n") if line.strip()])
     if len(lines) > MAX_BUBBLES:
         lines = [" ".join(lines[:len(lines) - MAX_BUBBLES + 1])] + lines[len(lines) - MAX_BUBBLES + 1:]
-    bubbles = tuple(line[:MAX_REPLY] for line in lines)
+    bubbles = tuple(_apply_whale_puns(line[:MAX_REPLY]) for line in lines)
     react_to, react = _parse_react(data.get("react"), count)
     sticker = data.get("sticker")
     sticker = sticker if isinstance(sticker, str) and sticker in set(stickers) else ""

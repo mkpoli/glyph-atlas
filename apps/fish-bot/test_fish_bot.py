@@ -12554,3 +12554,36 @@ def test_slow_catalog_and_state_tools_trigger_working_ack(tmp_path, monkeypatch)
     monkeypatch.setattr(fish_bot, "_search_rare_catalog", lambda *a, **kw: {"sources": [], "errors": []})
     lookup.run("search_rare_catalog", {"title": "授時通考"})
     assert acked == ["search_rare_catalog"]
+
+
+def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans():
+    assert fish_bot._apply_whale_puns(
+        "看到就好～小鯨還以為圖片證據沒掛上去呢，虛驚一場🐳"
+    ) == "看到就好～小鯨還以為圖片證據沒掛上去呢，虛鯨一場🐳"
+    assert fish_bot._apply_whale_puns(
+        "看到就好～小鲸还以为图片证据没挂上去呢，虚惊一场🐳"
+    ) == "看到就好～小鲸还以为图片证据没挂上去呢，虚鲸一场🐳"
+    assert fish_bot._apply_whale_puns(
+        "大吃一驚！這個字太驚豔了，真是意外驚喜～"
+    ) == "大吃一鯨！這個字太鯨豔了，真是意外鯨喜～"
+    assert fish_bot._apply_whale_puns(
+        "受宠若惊，吃惊到惊呆了"
+    ) == "受宠若鲸，吃鲸到鲸呆了"
+
+    # Protected spans: quotes, book titles, URLs, code points, IDS, standalone 驚, translations, non-Chinese
+    assert fish_bot._apply_whale_puns("《大驚小怪》裡寫著「虛驚一場」") == "《大驚小怪》裡寫著「虛驚一場」"
+    assert fish_bot._apply_whale_puns("「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字") == "「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字"
+    assert fish_bot._apply_whale_puns("https://example.com/驚喜 真是驚喜") == "https://example.com/驚喜 真是鯨喜"
+    assert fish_bot._apply_whale_puns("翻譯：真是虛驚一場") == "翻譯：真是虛驚一場"
+    assert fish_bot._apply_whale_puns("驚くほど驚喜しました") == "驚くほど驚喜しました"
+    assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
+
+    # Applied automatically inside parse_act for chat bubbles
+    act = fish_bot.parse_act(
+        '{"say": "虛驚一場，差點大吃一驚～", "react": null, "sticker": null}',
+        count=1,
+    )
+    assert act.say == ("虛鯨一場，差點大吃一鯨～",)
+    assert "虛鯨一場" in fish_bot.PERSONA_CORE
+    assert "闭门养鲸" in fish_bot.PERSONA_CORE
+
