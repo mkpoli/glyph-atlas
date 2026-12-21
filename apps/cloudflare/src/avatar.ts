@@ -73,18 +73,35 @@ export async function setAvatar(env: Env, me: Viewer, source: string, request: R
     image = `/api/avatars/${me.id}/${name}.${format.ext}`;
   } else return { status: 422, body: { detail: 'Unknown picture source.' } };
   await env.ACCOUNTS.prepare('UPDATE "user" SET image=?,updatedAt=? WHERE id=?').bind(image, new Date().toISOString(), me.id).run();
-  // An upload the reader has moved on from is removed.
+  // An upload the reader has moved on from is removed, and its edge-cache copy is purged.
   const old = uploadedKey(row.image, me.id);
-  if (old && old !== uploadedKey(image, me.id)) await env.MEDIA.delete(old);
+  if (old && old !== uploadedKey(image, me.id)) {
+    await env.MEDIA.delete(old);
+    if (typeof caches !== 'undefined' && typeof caches.default?.delete === 'function') {
+      await caches.default.delete(new Request(`https://glyphatlas.org/api/${old}`)).catch(() => {});
+    }
+  }
   return { status: 200, body: { image } };
 }
 
 /** An uploaded picture, which never changes under its name. */
-export async function avatar(env: Env, user: string, name: string, ext: AvatarExt = 'webp'): Promise<Response> {
+export async function avatar(env: Env, user: string, name: string, ext: AvatarExt = 'webp', ctx?: ExecutionContext): Promise<Response> {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = cache ? new Request(`https://glyphatlas.org/api/avatars/${user}/${name}.${ext}`) : null;
+  if (cache && cacheKey) {
+    const cached = await cache.match(cacheKey).catch(() => undefined);
+    if (cached) return cached;
+  }
   const object = await env.MEDIA.get(`avatars/${user}/${name}.${ext}`);
   if (!object) return new Response('Not found', { status: 404 });
-  return new Response(object.body, { headers: { 'content-type': EXT_TYPES[ext], 'cache-control': 'public, max-age=31536000, immutable',
+  const response = new Response(object.body, { headers: { 'content-type': EXT_TYPES[ext], 'cache-control': 'public, max-age=31536000, immutable',
     'x-content-type-options': 'nosniff' } });
+  if (cache && cacheKey) {
+    const put = cache.put(cacheKey, response.clone()).catch(() => {});
+    if (ctx) ctx.waitUntil(put);
+    else await put;
+  }
+  return response;
 }
 
 /** Where a user's picture is now, for a sister site to show beside their name. An anonymous or banned user,

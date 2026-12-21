@@ -77,7 +77,7 @@ class FakeD1:
     def list_packs(self, args, **kwargs):
         """rclone against the bucket's `packs/`: a listing, or a copy of the named packs from a folder."""
         if args[:2] == ["rclone", "copy"]:
-            assert args[3].endswith("/packs") and "--immutable" in args
+            assert args[3].endswith("/packs") and "--no-check-dest" in args and "--immutable" not in args
             for name in kwargs["input"].split():
                 self.packs[f"packs/{name}"] = (Path(args[2]) / name).stat().st_size
                 self.sent_packs = getattr(self, "sent_packs", []) + [f"packs/{name}"]
@@ -2491,3 +2491,37 @@ def test_upload_retries_on_failure(monkeypatch, tmp_path):
     monkeypatch.setattr(publish.time, "sleep", lambda _: None)
     publish.upload([f], "v3/pages/")
     assert len(calls) == 2
+
+
+def test_no_runs_skips_runs_database_and_leaves_local_runs_untouched(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    box = {"x": 50, "y": 0, "w": 10, "h": 10}
+    cat = catalogue(tmp_path / "new.sqlite", [unit("ex:n1", "hl:p1", box, character="漢")])
+
+    runs_calls = []
+    orig_send = remote.send
+    orig_query = remote.query
+
+    def spy_send(database, file, stamp):
+        if database == "glyph-atlas-v3-runs":
+            runs_calls.append(("send", stamp))
+        return orig_send(database, file, stamp)
+
+    def spy_query(database, sql):
+        if database == "glyph-atlas-v3-runs":
+            runs_calls.append(("query", sql))
+        return orig_query(database, sql)
+
+    monkeypatch.setattr(publish, "send", spy_send)
+    monkeypatch.setattr(publish, "query", spy_query)
+
+    runs_before = sqlite3.connect(root / "out" / "atlas-runs.sqlite").execute("SELECT count(*) FROM runs").fetchone()[0]
+    run(publish, monkeypatch, cat, "--no-runs")
+    runs_after = sqlite3.connect(root / "out" / "atlas-runs.sqlite").execute("SELECT count(*) FROM runs").fetchone()[0]
+
+    assert runs_calls == []
+    assert runs_after == runs_before
+    # Crop itself still landed in glyph-atlas-v3
+    assert "ex:n1" in ids(root) and ids(root)["ex:n1"] in crops(remote)
+    assert list((root / "out" / "publish").rglob("runs-*.sql")) == []
+

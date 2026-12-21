@@ -4,7 +4,7 @@ The bot is the Matrix account @idsbot:glyphatlas.org. It joins every public room
 and follows the homeserver's sync stream; a message holding a description (⿱⿻韦丷吋) is
 answered with the rendered PNG card from https://ids.mkpo.li/og/<description>.png uploaded as a
 Matrix image (falling back to a link only if rendering or upload fails). The caption names what the
-description already is: the encoded characters BabelStone IDS gives it (⿰書史→「𭨡」U+2DA21) and the
+description already is: the encoded characters the IDS Workshop corpus gives it (⿰書史→「𭨡」U+2DA21) and the
 records of https://rare.glyphatlas.org that it or those characters describe. Edits, its own messages
 and messages that already link the Workshop are left alone.
 
@@ -13,12 +13,14 @@ project's environment:
 
     python3 ids_bot.py --token-file /etc/ids-bot/token --state /var/lib/ids-bot/state.json
 
-The BabelStone table is downloaded into ids.sqlite3 beside the state file and again once it is a month old.
+The IDS Workshop corpus (`ids-corpus.json.gz`) is downloaded into ids.sqlite3 beside the state file and
+renewed once it is a month old.
 """
 
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import html
 import http.client
@@ -51,11 +53,12 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # Cloudflare in front of the homeserver refuses the default urllib agent, so the bot names itself.
 USER_AGENT = "glyph-atlas-ids-bot/1 (+https://glyphatlas.org)"
 HOMESERVER = "https://matrix.glyphatlas.org"
-# BabelStone IDS (Andrew West; public domain facts, its header note 2): one row per encoded ideograph,
-# `U+XXXX<TAB>char<TAB>^description$(regions)...`.
-IDS_TABLE_URL = "https://www.babelstone.co.uk/CJK/IDS.TXT"
+# Merged IDS corpus from ids-input (BabelStone, CHISE Basic–Ext J, Yi Bai, curated project rows).
+IDS_CORPUS_URL = "https://raw.githubusercontent.com/mkpoli/ids-input/main/data/ids-corpus.json.gz"
 IDS_TABLE_MAX_AGE = 30 * 86400
-IDS_TABLE_ENTRY = re.compile(r"\^(.+)\$\([^)]*\)")
+IDS_INDEX_VERSION = "ids-corpus-v1"
+UCS_SUBJECT = re.compile(r"^ucs:([0-9A-Fa-f]{4,6})$")
+CORPUS_STATUSES = frozenset(("ready", "unresolved", "unsupported"))
 # The rare-character collection (RCC); its open /api/match answers the records a description or a code names.
 RARE = "https://rare.glyphatlas.org/"
 RARE_TIMEOUT = 5.0
@@ -840,19 +843,64 @@ class Found:
         return "→" + " / ".join(parts)
 
 
-def ids_table_rows(text: str) -> Iterator[tuple[str, str]]:
-    """Each `(description, encoded character)` pair of BabelStone's IDS.TXT, a character's own form left out."""
-    for line in io.StringIO(text):
-        if not line.startswith("U+"):
+def _corpus_source_rank(source_id: str) -> int:
+    if source_id == "babelstone":
+        return 0
+    if source_id == "ids-project":
+        return 1
+    if source_id.startswith("chise"):
+        return 2
+    if source_id in ("yibai-lv1", "yibai-lv2"):
+        return 3
+    return 4
+
+
+def ids_corpus_rows(data: dict[str, Any]) -> Iterator[tuple[str, str]]:
+    """Each `(description, encoded character)` pair of ids-input's `ids-corpus.json.gz`, ordered by source priority and code point."""
+    if not isinstance(data, dict) or data.get("format") != "ids-input/ids-corpus":
+        return
+    descriptions = data.get("descriptions")
+    if not isinstance(descriptions, dict):
+        return
+    columns = descriptions.get("columns")
+    rows = descriptions.get("rows")
+    if not isinstance(columns, list) or not isinstance(rows, list):
+        return
+    try:
+        subject_at = columns.index("subject")
+        text_at = columns.index("text")
+        prov_at = columns.index("prov")
+        status_at = columns.index("status")
+    except ValueError:
+        return
+    ranks = [
+        _corpus_source_rank(str(source.get("id", ""))) if isinstance(source, dict) else 4
+        for source in (data.get("sources") or [])
+    ]
+    candidates: list[tuple[int, int, str, str]] = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) <= max(subject_at, text_at, prov_at, status_at):
             continue
-        fields = line.rstrip("\r\n").split("\t")
-        if len(fields) < 3:
+        if row[status_at] not in CORPUS_STATUSES:
             continue
-        char = fields[1]
-        for field in fields[2:]:
-            entry = IDS_TABLE_ENTRY.fullmatch(field.strip())
-            if entry is not None and entry.group(1) != char and entry.group(1)[0] in OPERATORS:
-                yield entry.group(1), char
+        match = UCS_SUBJECT.fullmatch(str(row[subject_at] or ""))
+        if match is None:
+            continue
+        text = str(row[text_at] or "")
+        if not text or "." in text or text[0] not in OPERATORS:
+            continue
+        cp = int(match.group(1), 16)
+        char = chr(cp)
+        if text == char:
+            continue
+        rank = 99
+        for idx in row[prov_at] or ():
+            if isinstance(idx, int) and 0 <= idx < len(ranks) and ranks[idx] < rank:
+                rank = ranks[idx]
+        candidates.append((rank, cp, text, char))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    for _, _, text, char in candidates:
+        yield text, char
 
 
 def _get(url: str, accept: str, timeout: float, limit: int) -> bytes:
@@ -864,8 +912,9 @@ def _get(url: str, accept: str, timeout: float, limit: int) -> bytes:
     return data
 
 
-def fetch_ids_table() -> str:
-    return _get(IDS_TABLE_URL, "text/plain", 60.0, 64 * 1024 * 1024).decode("utf-8-sig")
+def fetch_ids_corpus() -> dict[str, Any]:
+    raw = _get(IDS_CORPUS_URL, "application/gzip, application/octet-stream", 60.0, 32 * 1024 * 1024)
+    return json.loads(gzip.decompress(raw).decode("utf-8"))
 
 
 def fetch_rare(params: dict[str, str]) -> Any:
@@ -877,9 +926,9 @@ FETCH_ERRORS = (urllib.error.URLError, http.client.HTTPException, TimeoutError, 
 
 
 class Lookup:
-    """Reads what a description already names, from BabelStone IDS and the RCC; a source that fails is left out.
+    """Reads what a description already names, from the IDS Workshop corpus and the RCC; a source that fails is left out.
 
-    The table is kept as an SQLite index at `index_path` (in memory without one), so its 100,000 descriptions
+    The corpus is kept as an SQLite index at `index_path` (in memory without one), so its descriptions
     stay on disk instead of in the bot's memory.
     """
 
@@ -887,12 +936,12 @@ class Lookup:
         self,
         index_path: str | Path | None = None,
         *,
-        fetch_table: Callable[[], str] = fetch_ids_table,
+        fetch_corpus: Callable[[], dict[str, Any]] = fetch_ids_corpus,
         fetch_rare: Callable[[dict[str, str]], Any] = fetch_rare,
         max_age: float = IDS_TABLE_MAX_AGE,
     ):
         self.index_path = Path(index_path) if index_path else None
-        self._fetch_table = fetch_table
+        self._fetch_corpus = fetch_corpus
         self._fetch_rare = fetch_rare
         self.max_age = max_age
         self._db: sqlite3.Connection | None = None
@@ -900,13 +949,14 @@ class Lookup:
         self._rare_paused_until = 0.0
 
     def refresh(self) -> None:
-        """Open the kept index, or build it from a download when there is none or it is `max_age` old. A failed
-        or empty download keeps the index there was, stale or not, and is tried again in an hour; an index that
-        cannot be written or read leaves the captions without encoded characters, never the bot stopped."""
+        """Open the kept index, or build it from a download when there is none, it is from an older schema,
+        or it is `max_age` old. A failed or empty download keeps the index there was, stale or not, and is
+        tried again in an hour; an index that cannot be written or read leaves the captions without encoded
+        characters, never the bot stopped."""
         try:
             self._refresh()
         except (OSError, sqlite3.Error) as error:
-            log.warning("BabelStone IDS index at %s: %s", self.index_path, error)
+            log.warning("IDS corpus index at %s: %s", self.index_path, error)
             self._next_read = time.time() + 3600
 
     def _refresh(self) -> None:
@@ -914,19 +964,19 @@ class Lookup:
         if now < self._next_read:
             return
         age = self._index_age(now)
-        if age is not None and age < self.max_age:
+        if age is not None and age < self.max_age and self._index_version_matches():
             self._open()
             self._next_read = now + self.max_age - age
             return
         try:
-            text = self._fetch_table()
+            corpus = self._fetch_corpus()
         except FETCH_ERRORS as error:
-            log.warning("BabelStone IDS download: %s", error)
+            log.warning("IDS corpus download: %s", error)
         else:
-            if self._build(text):
+            if self._build(corpus):
                 self._next_read = now + self.max_age
                 return
-            log.warning("BabelStone IDS download held no descriptions")
+            log.warning("IDS corpus download held no descriptions")
         self._next_read = now + 3600
         if self._db is None and age is not None:
             self._open()
@@ -939,12 +989,27 @@ class Lookup:
         except OSError:
             return None
 
+    def _index_version_matches(self) -> bool:
+        if self.index_path is None:
+            return False
+        try:
+            db = sqlite3.connect(f"{self.index_path.absolute().as_uri()}?mode=ro", uri=True)
+            try:
+                row = db.execute("SELECT value FROM meta WHERE key = 'version'").fetchone()
+                return row is not None and row[0] == IDS_INDEX_VERSION
+            finally:
+                db.close()
+        except sqlite3.Error:
+            return False
+
     def _open(self) -> None:
         if self.index_path is not None:
+            if self._db is not None:
+                self._db.close()
             self._db = sqlite3.connect(f"{self.index_path.absolute().as_uri()}?mode=ro", uri=True)
 
-    def _build(self, text: str) -> int:
-        """Write the table's rows to a new index and put it in place of the old one; the rows written."""
+    def _build(self, corpus: dict[str, Any]) -> int:
+        """Write the corpus's rows to a new index and put it in place of the old one; the rows written."""
         temporary = None
         if self.index_path is None:
             db = sqlite3.connect(":memory:")
@@ -954,36 +1019,38 @@ class Lookup:
             temporary.unlink(missing_ok=True)
             db = sqlite3.connect(temporary)
         try:
+            db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("INSERT INTO meta VALUES ('version', ?)", (IDS_INDEX_VERSION,))
             db.execute("CREATE TABLE ids (sequence TEXT NOT NULL, char TEXT NOT NULL, UNIQUE (sequence, char))")
-            db.executemany("INSERT OR IGNORE INTO ids VALUES (?, ?)", ids_table_rows(text))
+            db.executemany("INSERT OR IGNORE INTO ids VALUES (?, ?)", ids_corpus_rows(corpus))
             count = db.execute("SELECT count(*) FROM ids").fetchone()[0]
             db.commit()
         except sqlite3.Error as error:
-            log.warning("building the BabelStone IDS index: %s", error)
+            log.warning("building the IDS corpus index: %s", error)
             count = 0
         if temporary is None:
             if count:
                 self._db = db
-            log.info("BabelStone IDS: %d descriptions", count)
+            log.info("IDS corpus: %d descriptions", count)
             return count
         db.close()
         if count:
             os.replace(temporary, self.index_path)
             self._open()
-            log.info("BabelStone IDS: %d descriptions", count)
+            log.info("IDS corpus: %d descriptions", count)
         else:
             temporary.unlink(missing_ok=True)
         return count
 
     def encoded(self, sequence: str) -> list[str]:
-        """The encoded characters BabelStone IDS describes as `sequence`, in the table's order."""
+        """The encoded characters the IDS corpus describes as `sequence`, in source-priority and code-point order."""
         if self._db is None:
             return []
         try:
             rows = self._db.execute("SELECT char FROM ids WHERE sequence = ? ORDER BY rowid", (sequence,))
             return [char for (char,) in rows]
         except sqlite3.Error as error:
-            log.warning("reading the BabelStone IDS index: %s", error)
+            log.warning("reading the IDS corpus index: %s", error)
             return []
 
     def _rare(self, params: dict[str, str]) -> list[int]:

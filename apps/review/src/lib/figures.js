@@ -4,7 +4,7 @@
 //   1. Direct IVS in Atlas Sans Figures (Noto Sans CJK JP)
 //   2. IVD regional font index (`/fonts/ivd-sans/`): same-glyph AJ1 IVS in Atlas Sans Figures,
 //      encoded JP/Plangothic char in Atlas Sans, or non-JP regional glyph (SC/TC/HK/KR) in
-//      Atlas Sans Regional (Noto Sans CJK 2.004, an editorial Sans returning-head cut for 丈,
+//      Atlas Sans Regional (Noto Sans CJK 2.004, editorial Sans returning-head cuts for 12 bases,
 //      and Dotum for the other Korean glyphs Noto lacks).
 //      An entry `x` says every Sans glyph looks like the plain character while the sequence is
 //      attested in another shape: steps 1 to 3 are skipped.
@@ -210,8 +210,10 @@ export async function figureInfo(text) {
   let sansSource = ''
 
   // Every Sans glyph of the sequence looks like the plain character: the Serif figure stands in.
+  // Any non-null regional index entry (such as a returning-hook Noto Sans cut) overrides direct
+  // Atlas Sans Figures.
   const sansHidden = regional?.kind === 'x'
-  const directSans = !sansHidden && has(sansList)
+  const directSans = !regional && has(sansList)
   const loadSansPromise = (async () => {
     if (directSans) {
       await load('sans', code)

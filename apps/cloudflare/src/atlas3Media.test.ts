@@ -55,7 +55,23 @@ describe('new-layout images', () => {
     await Promise.all(waits);
     edge.delete(url);
     expect((await mediaResponse(env, new Request(url, { headers: { 'if-none-match': `"${key}"` } }), key, ctx))!.status).toBe(304);
-    expect(await mediaResponse(env, new Request(url + 'x'), key.slice(0, 63) + 'c', ctx)).toBeNull();
+    expect(await mediaResponse(env, new Request(url), 'not-a-key', ctx)).toBeNull();
+  });
+
+  it('negative-caches 404 responses for valid missing keys without turning If-None-Match into 304', async () => {
+    const { env, key, reads, ctx, waits } = setup();
+    const missingKey = key.slice(0, 63) + 'c';
+    const url = `https://glyphatlas.org/atlas/media/${missingKey}.webp`;
+    const first = (await mediaResponse(env, new Request(url), missingKey, ctx))!;
+    expect(first.status).toBe(404);
+    expect(first.headers.get('cache-control')).toBe('public, max-age=300');
+    expect(await first.json()).toEqual({ detail: 'Image not found.' });
+    await Promise.all(waits);
+    expect(edge.has(url)).toBe(true);
+    const readsAfterFirst = reads.length;
+    const second = (await mediaResponse(env, new Request(url, { headers: { 'if-none-match': '*' } }), missingKey, ctx))!;
+    expect(second.status).toBe(404);
+    expect(reads.length).toBe(readsAfterFirst);
   });
 
   it('read a shard from R2 once, then from the isolate and the edge', async () => {
@@ -251,10 +267,14 @@ describe('the image route', () => {
   });
 
   it('answers 404 for a key the map does not hold, and for a key in a shard not yet published', async () => {
-    const { env, key, ctx } = setup();
-    const missing = await get(env, ctx, key.slice(0, 63) + 'c');
+    const { env, key, ctx, waits } = setup();
+    const missingKey = key.slice(0, 63) + 'c';
+    const missing = await get(env, ctx, missingKey);
     expect(missing.status).toBe(404);
+    expect(missing.headers.get('cache-control')).toBe('public, max-age=300');
     expect(await missing.json()).toEqual({ detail: 'Image not found.' });
+    await Promise.all(waits);
+    expect(edge.has(`https://glyphatlas.org/atlas/media/${missingKey}.webp`)).toBe(true);
     expect((await get(env, ctx, 'fff' + 'a'.repeat(61))).status).toBe(404);
   });
 

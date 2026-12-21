@@ -32,8 +32,63 @@ export type CorpusBookBundle = {
 };
 
 const EDGE_SECONDS = 300;
+const MEM_TTL_MS = EDGE_SECONDS * 1000;
+const MEM_MAX = 24;
 const PREFIX = 'v3/corpus-pages';
 const encoder = new TextEncoder();
+
+// Bounded per-bucket decoded cache + in-flight deduplication so hot corpus books and shard maps
+// do not re-gunzip and JSON.parse on every edge cache hit within a warm isolate.
+const decodedCache = new WeakMap<R2Bucket, Map<string, { value: unknown; expires: number }>>();
+const inFlight = new WeakMap<R2Bucket, Map<string, Promise<unknown>>>();
+
+function memStore(bucket: R2Bucket) {
+  let store = decodedCache.get(bucket);
+  if (!store) { store = new Map(); decodedCache.set(bucket, store); }
+  return store;
+}
+
+function memFlight(bucket: R2Bucket) {
+  let store = inFlight.get(bucket);
+  if (!store) { store = new Map(); inFlight.set(bucket, store); }
+  return store;
+}
+
+function memGet(bucket: R2Bucket, key: string): { hit: true; value: unknown } | { hit: false } {
+  const store = decodedCache.get(bucket);
+  const entry = store?.get(key);
+  if (!entry) return { hit: false };
+  if (entry.expires <= Date.now()) { store!.delete(key); return { hit: false }; }
+  // Refresh LRU order.
+  store!.delete(key);
+  store!.set(key, entry);
+  return { hit: true, value: entry.value };
+}
+
+function memSet(bucket: R2Bucket, key: string, value: unknown, ttlMs = MEM_TTL_MS) {
+  if (ttlMs <= 0) return;
+  const store = memStore(bucket);
+  store.delete(key);
+  store.set(key, { value, expires: Date.now() + ttlMs });
+  while (store.size > MEM_MAX) {
+    const oldest = store.keys().next().value;
+    if (oldest !== undefined) store.delete(oldest);
+  }
+}
+
+function remainingEdgeTtlMs(hit: Response): number {
+  const ageHeader = hit.headers.get('age');
+  if (ageHeader !== null) {
+    const age = Number(ageHeader);
+    if (Number.isFinite(age) && age >= 0) return Math.max(0, (EDGE_SECONDS - age) * 1000);
+  }
+  const dateHeader = hit.headers.get('date');
+  if (dateHeader) {
+    const sent = Date.parse(dateHeader);
+    if (Number.isFinite(sent)) return Math.max(0, EDGE_SECONDS * 1000 - Math.max(0, Date.now() - sent));
+  }
+  return MEM_TTL_MS;
+}
 
 /** 4-bit hex shard matching `fnv1a_shard()` in `scripts/atlas3/corpus_pages.py`. */
 export function corpusPageShard(pageKey: string): string {
@@ -50,29 +105,55 @@ export const corpusMapKey = (shard: string) => `${PREFIX}/map/${shard}.json.gz`;
 export const corpusBookKey = (bookKey: string) => `${PREFIX}/books/${bookKey}.json.gz`;
 
 async function readGzipJson<T>(env: Env, r2Key: string, ctx?: ExecutionContext, cacheMiss = false): Promise<T | null> {
-  const edge = new Request(`https://glyphatlas.org/_corpus_pages/${encodeURIComponent(r2Key)}`);
-  let bytes: ArrayBuffer | null = null;
-  if (typeof caches !== 'undefined') {
-    bytes = await caches.default.match(edge).then(hit => hit?.arrayBuffer() ?? null).catch(() => null);
+  const bucket = env.MEDIA;
+  const cached = bucket && typeof bucket === 'object' ? memGet(bucket, r2Key) : { hit: false as const };
+  if (cached.hit) return cached.value as T | null;
+
+  const flight = bucket && typeof bucket === 'object' ? memFlight(bucket) : null;
+  const pending = flight?.get(r2Key);
+  if (pending) return (await pending) as T | null;
+
+  const work = (async (): Promise<T | null> => {
+    const edge = new Request(`https://glyphatlas.org/_corpus_pages/${encodeURIComponent(r2Key)}`);
+    let bytes: ArrayBuffer | null = null;
+    let ttlMs = MEM_TTL_MS;
+    if (typeof caches !== 'undefined') {
+      const hit = await caches.default.match(edge).catch(() => undefined);
+      if (hit) {
+        ttlMs = remainingEdgeTtlMs(hit);
+        bytes = await hit.arrayBuffer().catch(() => null);
+      }
+    }
+    if (bytes?.byteLength === 0) {
+      if (bucket && typeof bucket === 'object') memSet(bucket, r2Key, null, ttlMs);
+      return null;
+    }
+    const fetched = !bytes;
+    if (!bytes) {
+      const object = await env.MEDIA.get(r2Key);
+      if (!object && !cacheMiss) return null;
+      bytes = object ? await new Response(object.body).arrayBuffer() : new ArrayBuffer(0);
+    }
+    const value = bytes.byteLength
+      ? await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as T
+      : null;
+    if (bucket && typeof bucket === 'object' && (value !== null || cacheMiss)) memSet(bucket, r2Key, value, ttlMs);
+    if (fetched && typeof caches !== 'undefined') {
+      const put = caches.default.put(edge, new Response(bytes, {
+        headers: { 'cache-control': `public, max-age=${EDGE_SECONDS}` },
+      })).catch(() => {});
+      if (ctx) ctx.waitUntil(put);
+      else await put;
+    }
+    return value;
+  })();
+
+  if (flight) flight.set(r2Key, work);
+  try {
+    return await work;
+  } finally {
+    if (flight?.get(r2Key) === work) flight.delete(r2Key);
   }
-  if (bytes?.byteLength === 0) return null;
-  const fetched = !bytes;
-  if (!bytes) {
-    const object = await env.MEDIA.get(r2Key);
-    if (!object && !cacheMiss) return null;
-    bytes = object ? await new Response(object.body).arrayBuffer() : new ArrayBuffer(0);
-  }
-  const value = bytes.byteLength
-    ? await new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).json() as T
-    : null;
-  if (fetched && typeof caches !== 'undefined') {
-    const put = caches.default.put(edge, new Response(bytes, {
-      headers: { 'cache-control': `public, max-age=${EDGE_SECONDS}` },
-    })).catch(() => {});
-    if (ctx) ctx.waitUntil(put);
-    else await put;
-  }
-  return value;
 }
 
 export async function corpusPageIndex(env: Env, ctx?: ExecutionContext): Promise<Record<string, number>> {
