@@ -802,24 +802,48 @@ def test_skips_overly_long_abbreviated_description_whole():
 
 
 
-IDS_TABLE = (
-    "\ufeff# Ideographic Description Sequences (IDS) for CJK Unified Ideographs\r\n"
-    "U+4E00\t一\t^一$(GHTJKPV)\r\n"
-    "U+6797\t林\t^⿰木木$(GHTJKPV)\r\n"
-    "U+2D6DD\t𭛝\t^⿰彳ヱ$(J)\r\n"
-    "U+2DA21\t𭨡\t^⿰書史$(G)\r\n"
-    "U+4E0E\t与\t^⿹{22}一$(GHTKV)\t^⿻{22}一$(J)\r\n"
-)
+def _corpus(extra_rows=()):
+    return {
+        "format": "ids-input/ids-corpus",
+        "sources": [
+            {"id": "babelstone"},
+            {"id": "ids-project"},
+            {"id": "chise-IDS-UCS-Ext-J.txt"},
+            {"id": "yibai-lv0"},
+            {"id": "yibai-lv1"},
+        ],
+        "descriptions": {
+            "columns": ["subject", "text", "resolved", "prov", "regions", "role", "status"],
+            "rows": [
+                ["ucs:4E00", "一", None, [0], "GHTJKPV", "source", "ready"],
+                ["ucs:6797", "⿰木木", None, [0], "GHTJKPV", "source", "ready"],
+                ["ucs:2D6DD", "⿰彳ヱ", None, [0], "J", "source", "ready"],
+                ["ucs:2DA21", "⿰書史", None, [0], "G", "source", "ready"],
+                ["ucs:4E0E", "⿹{22}一", None, [0], "GHTKV", "source", "ready"],
+                ["ucs:4E0E", "⿻{22}一", None, [0], "J", "source", "ready"],
+                ["ucs:32402", "⿱二.山", None, [3], "", "source", "ready"],
+                ["ucs:32402", "⿱二山", None, [2, 4], "", "source", "ready"],
+                *extra_rows,
+            ],
+        },
+    }
 
 
-def test_reads_babelstone_rows_into_descriptions_of_encoded_characters():
-    rows = list(ids_bot.ids_table_rows(IDS_TABLE))
+IDS_CORPUS = _corpus()
+
+
+def test_reads_ids_corpus_rows_including_ext_j():
+    rows = list(ids_bot.ids_corpus_rows(IDS_CORPUS))
     assert ("⿰書史", "𭨡") in rows
     assert ("⿹{22}一", "与") in rows and ("⿻{22}一", "与") in rows
+    assert ("⿱二山", "𲐂") in rows
+    assert all("." not in seq for seq, _ in rows)
     assert all(char != "一" for _, char in rows)
-    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE + "U+2F000\t𯀀\t^⿰書史$(X)\r\n")
+    extra = _corpus([["ucs:2F000", "⿰書史", None, [2], "", "source", "ready"]])
+    lookup = ids_bot.Lookup(fetch_corpus=lambda: extra)
     lookup.refresh()
     assert lookup.encoded("⿰書史") == ["𭨡", "𯀀"]
+    assert lookup.encoded("⿱二山") == ["𲐂"]
 
 
 def rare(answers):
@@ -840,7 +864,7 @@ def rare(answers):
 
 def test_finds_the_encoded_character_and_the_records_a_description_names():
     fetch = rare({"code=U+2D6DD": [1], "ids=⿰彳ヱ": [1, 0x2A]})
-    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=fetch)
+    lookup = ids_bot.Lookup(fetch_corpus=lambda: IDS_CORPUS, fetch_rare=fetch)
     lookup.refresh()
     found = lookup.find("⿰彳ヱ")
     assert found == ids_bot.Found(["𭛝"], [(1, "𭛝"), (0x2A, "")])
@@ -848,11 +872,11 @@ def test_finds_the_encoded_character_and_the_records_a_description_names():
         "→「𭛝」U+2D6DD / 「𭛝」R+0001 https://rare.glyphatlas.org/R+0001"
         " / R+002A https://rare.glyphatlas.org/R+002A"
     )
-    assert ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({})).find("⿰木水") == ids_bot.Found()
+    assert ids_bot.Lookup(fetch_corpus=lambda: IDS_CORPUS, fetch_rare=rare({})).find("⿰木水") == ids_bot.Found()
 
 
 def test_captions_an_encoded_description_with_its_character_and_code():
-    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({}))
+    lookup = ids_bot.Lookup(fetch_corpus=lambda: IDS_CORPUS, fetch_rare=rare({}))
     lookup.refresh()
     found = lookup.find("⿰書史")
     content = ids_bot.image_reply_content(
@@ -875,7 +899,7 @@ def test_links_each_record_in_the_html_caption():
 
 def test_skips_the_rcc_for_a_while_after_it_fails():
     fetch = rare({"code=U+2D6DD": OSError("down")})
-    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=fetch)
+    lookup = ids_bot.Lookup(fetch_corpus=lambda: IDS_CORPUS, fetch_rare=fetch)
     lookup.refresh()
     assert lookup.find("⿰彳ヱ") == ids_bot.Found(["𭛝"])
     assert lookup.find("⿰書史") == ids_bot.Found(["𭨡"])
@@ -884,7 +908,7 @@ def test_skips_the_rcc_for_a_while_after_it_fails():
 
 def test_bot_captions_the_card_with_what_the_description_names():
     matrix = Fake("mxc://example/card1", {"event_id": "$answer"})
-    lookup = ids_bot.Lookup(fetch_table=lambda: IDS_TABLE, fetch_rare=rare({"ids=⿰書史": [3]}))
+    lookup = ids_bot.Lookup(fetch_corpus=lambda: IDS_CORPUS, fetch_rare=rare({"ids=⿰書史": [3]}))
     lookup.refresh()
     bot = ids_bot.Bot(matrix, ids_bot.State(), fetch_card=fake_card, lookup=lookup)
     bot.user_id = USER
@@ -899,27 +923,45 @@ def offline():
 
 def test_keeps_the_downloaded_index_and_reads_it_back(tmp_path):
     path = tmp_path / "ids.sqlite3"
-    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
+    ids_bot.Lookup(path, fetch_corpus=lambda: IDS_CORPUS).refresh()
     assert path.exists() and not path.with_suffix(".sqlite3.tmp").exists()
-    lookup = ids_bot.Lookup(path, fetch_table=offline)
+    lookup = ids_bot.Lookup(path, fetch_corpus=offline)
     lookup.refresh()
     assert lookup.encoded("⿰書史") == ["𭨡"]
+    assert lookup.encoded("⿱二山") == ["𲐂"]
+
+
+def test_rebuilds_legacy_babelstone_index_without_meta_version(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "ids.sqlite3"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE ids (sequence TEXT NOT NULL, char TEXT NOT NULL, UNIQUE (sequence, char))")
+    db.execute("INSERT INTO ids VALUES ('⿰書史', '𭨡')")
+    db.commit()
+    db.close()
+
+    lookup = ids_bot.Lookup(path, fetch_corpus=lambda: IDS_CORPUS)
+    lookup.refresh()
+    assert lookup.encoded("⿱二山") == ["𲐂"]
 
 
 def test_a_stale_index_is_built_again_and_kept_when_that_fails(tmp_path):
     path = tmp_path / "ids.sqlite3"
-    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
-    for fetch in (offline, lambda: "<html>busy</html>"):
-        lookup = ids_bot.Lookup(path, fetch_table=fetch, max_age=0)
+    ids_bot.Lookup(path, fetch_corpus=lambda: IDS_CORPUS).refresh()
+    for fetch in (offline, lambda: {"format": "invalid"}):
+        lookup = ids_bot.Lookup(path, fetch_corpus=fetch, max_age=0)
         lookup.refresh()
         assert lookup.encoded("⿰書史") == ["𭨡"]
-    lookup = ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE.replace("⿰書史", "⿰书史"), max_age=0)
+    updated = _corpus()
+    updated["descriptions"]["rows"][3] = ["ucs:2DA21", "⿰书史", None, [0], "G", "source", "ready"]
+    lookup = ids_bot.Lookup(path, fetch_corpus=lambda: updated, max_age=0)
     lookup.refresh()
     assert lookup.encoded("⿰書史") == [] and lookup.encoded("⿰书史") == ["𭨡"]
 
 
 def test_finds_nothing_without_a_table():
-    lookup = ids_bot.Lookup(fetch_table=offline, fetch_rare=rare({}))
+    lookup = ids_bot.Lookup(fetch_corpus=offline, fetch_rare=rare({}))
     lookup.refresh()
     assert lookup.find("⿰書史") == ids_bot.Found()
 
@@ -927,14 +969,14 @@ def test_finds_nothing_without_a_table():
 def test_an_index_that_cannot_be_written_leaves_the_bot_running(tmp_path):
     blocked = tmp_path / "file"
     blocked.write_text("", encoding="utf-8")
-    lookup = ids_bot.Lookup(blocked / "ids.sqlite3", fetch_table=lambda: IDS_TABLE, fetch_rare=rare({}))
+    lookup = ids_bot.Lookup(blocked / "ids.sqlite3", fetch_corpus=lambda: IDS_CORPUS, fetch_rare=rare({}))
     lookup.refresh()
     assert lookup.find("⿰書史") == ids_bot.Found()
 
 
 def test_opens_an_index_whose_path_needs_quoting(tmp_path):
     path = tmp_path / "a?b#c%d" / "ids.sqlite3"
-    ids_bot.Lookup(path, fetch_table=lambda: IDS_TABLE).refresh()
-    lookup = ids_bot.Lookup(path, fetch_table=offline)
+    ids_bot.Lookup(path, fetch_corpus=lambda: IDS_CORPUS).refresh()
+    lookup = ids_bot.Lookup(path, fetch_corpus=offline)
     lookup.refresh()
     assert lookup.encoded("⿰書史") == ["𭨡"]

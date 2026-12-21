@@ -114,9 +114,12 @@ def test_training_windows_and_decoding(tmp_path):
     pages = Windows(tmp_path, [row], "cpu")
     images, labels = pages.draw(4, False)
     assert (labels[:3, 0].amax((1, 2)) == 1).all()
-    assert images.count_nonzero() == 0
+    assert images.shape == (4, 3, 512, 512)
+    assert (images == 1).all()
     model = Detector()
-    assert torch.isfinite(loss(model(images), labels))
+    output = model(images)
+    assert output.shape == (4, 10, 128, 128)
+    assert torch.isfinite(loss(output, labels))
 
     class Fixed(torch.nn.Module):
         def __init__(self):
@@ -133,19 +136,28 @@ def test_training_windows_and_decoding(tmp_path):
             result[0, 1, 5, 6] = -1
             result[0, 3:5, 5, 6] = 1
             result[0, 6, 5, 6] = 8
+            # A competing gloss centered on the headword survives for review.
+            result[0, 0, 5, 4] = 9.5
+            result[0, 1, 5, 4] = 1
+            result[0, 3:5, 5, 4] = 1
+            result[0, 5, 5, 4] = 8
             result[0, 0, 10, 10:12] = 9
             result[0, 3:5, 10, 10:12] = 0.15
             result[0, 9, 10, 10:12] = 8
             return result
 
-    cuts = predict(Fixed(), Image.new("L", (160, 80)), 10)
-    assert [c["role"] for c in cuts] == ["headword", "mark", "mark"]
-    assert cuts[0]["box"] == [5, 5, 15, 15]
+    results = predict(Fixed(), Image.new("L", (160, 80)), 10)
+    cuts = [r for r in results if r["view"] == "page"]
+    assert [c["role"] for c in cuts] == ["headword", "gloss", "mark", "mark"]
+    assert cuts[0]["box"] == cuts[1]["box"] == [5, 5, 15, 15]
+    # The left mark extends from 18.34 to 19.84 in source pixels.
+    assert sorted(c["box"] for c in cuts[2:]) == [[18, 18, 20, 20], [20, 18, 22, 20]]
 
 
 def test_unresolved_centers_are_neither_positive_nor_negative():
     torch = pytest.importorskip("torch")
     pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
     pytest.importorskip("safetensors")
     from models.dictionary.train import loss
 
@@ -169,3 +181,246 @@ def test_dataset_boundaries(tmp_path):
         dataset.sample(tmp_path, dict(row, labels="../cuts.json"))
     with pytest.raises(ValueError, match="version"):
         dataset.manifest(b'{"version":true}')
+
+
+def test_rgb_retains_seal_color_and_solid_ink():
+    pytest.importorskip("cv2")
+    img = Image.new("RGB", (64, 64), (170, 23, 45))
+    img.paste("black", (0, 0, 32, 64))
+    rgb = dataset.normalize(img, 1)
+    assert rgb[32, 16].tolist() == [0, 0, 0]
+    assert rgb[32, 48].tolist() == [170, 23, 45]
+
+
+def test_checked_targets_take_priority_and_receive_focused_windows(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import Windows, loss
+
+    row = fixture_row(tmp_path)
+    data = json.loads((tmp_path / row["labels"]).read_bytes())
+    data["cuts"].append(dict(data["cuts"][0], role="character", verified=True))
+    raw = json.dumps(data).encode()
+    row["labels_sha256"] = hashlib.sha256(raw).hexdigest()
+    (tmp_path / row["labels"]).write_bytes(raw)
+    windows = Windows(tmp_path, [row], "cpu")
+    _, dev = windows.draw(4, False)
+    assert dev[:, 0].max() == 1
+    _, target = windows.draw(4, True)
+    mask = target[0, 0] == 2
+    assert mask.sum() == 1
+    assert target[0, 5][mask].item() == dataset.CHARACTER
+    out = torch.ones(4, 10, 128, 128, requires_grad=True)
+    loss(out, target).backward()
+    assert out.grad[0, 5:, mask].count_nonzero() == 0
+    assert out.grad[0, 3:5, mask].count_nonzero() > 0
+
+
+def test_giou_accounts_for_offset_and_has_disjoint_gradient():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import giou_loss
+
+    truth = torch.tensor([[0.0, 0.0, 1, 1]])
+    assert giou_loss(truth, truth).item() == 0
+    doubled = torch.tensor([[0.0, 0.0, 2, 2]])
+    assert giou_loss(doubled, truth).item() == pytest.approx(0.75)
+    assert giou_loss(doubled, truth, clipping_weight=2.5).item() == pytest.approx(0.75)
+    assert giou_loss(truth, doubled, clipping_weight=2.5).item() == pytest.approx(2.625)
+    shifted = torch.tensor([[11.0, 0.0, 1, 1]], requires_grad=True)
+    value = giou_loss(shifted, truth)
+    assert value.item() == pytest.approx(4 / 3)
+    value.backward()
+    assert shifted.grad[0, 0] > 0
+
+
+def test_geometry_only_labels_do_not_dilute_role_gradients():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("cv2")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import loss
+
+    target = torch.zeros(1, 6, 1, 2)
+    target[:, 0, 0, 0] = 1
+    target[:, 3:5] = 1
+
+    def gradient():
+        output = torch.ones(1, 10, 1, 2, requires_grad=True)
+        loss(output, target).backward()
+        return output.grad[0, 5:, 0, 0]
+
+    original = gradient()
+    target[:, 0, 0, 1] = 2
+    target[:, 5, 0, 1] = dataset.CHARACTER
+    assert torch.equal(original, gradient())
+
+
+def test_checkpoint_version_and_offline_round_trip(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from safetensors.torch import save_file
+
+    from models.dictionary.model import FORMAT, Detector
+    from models.dictionary.predict import load
+
+    def offline(*args, **kwargs):
+        pytest.fail("Loading a local model attempted a download")
+
+    monkeypatch.setattr("torchvision.models._api.load_state_dict_from_url", offline)
+    file = tmp_path / "detector.safetensors"
+    save_file({}, file, metadata={"format": "dictionary-v1"})
+    with pytest.raises(ValueError, match="format"):
+        load(file, "cpu")
+    model = Detector().eval()
+    save_file(model.state_dict(), file, metadata={"format": FORMAT, "roles": ",".join(dataset.ROLES)})
+    restored = load(file, "cpu")
+    image = torch.rand(1, 3, 97, 109)
+    with torch.no_grad():
+        output = restored(image)
+        assert output.shape == (1, 10, 25, 28)
+        torch.testing.assert_close(output, model(image))
+
+
+def test_training_preserves_existing_checkpoint(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import train
+
+    checkpoint = tmp_path / "cells.safetensors"
+    checkpoint.write_bytes(b"previous checkpoint")
+    with pytest.raises(FileExistsError, match="checkpoint"):
+        train(tmp_path / "manifest.json", checkpoint, 20)
+    assert checkpoint.read_bytes() == b"previous checkpoint"
+
+
+def test_only_one_run_can_publish_the_first_checkpoint(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from safetensors.torch import load_file
+
+    from models.dictionary.train import save_checkpoint
+
+    file = tmp_path / "model.safetensors"
+    save_checkpoint(file, {"step": torch.tensor(1)}, {}, first=True)
+    with pytest.raises(FileExistsError):
+        save_checkpoint(file, {"step": torch.tensor(2)}, {}, first=True)
+    assert load_file(file)["step"].item() == 1
+    save_checkpoint(file, {"step": torch.tensor(3)}, {}, first=False)
+    assert load_file(file)["step"].item() == 3
+    assert list(tmp_path.iterdir()) == [file]
+
+
+@pytest.fixture
+def decoder():
+    pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("safetensors")
+    from models.dictionary import predict
+
+    return predict
+
+
+def candidate(x, role="gloss", score=0.9, confidence=0.9):
+    return {"box": [x - 3, 4, x + 3, 12], "score": score, "role_score": confidence, "role": role}
+
+
+def test_layout_supplements_only_uncovered_centers(decoder, monkeypatch):
+    layout = {"frame": [[1]], "spread": 0.9, "support": 0.8, "line": [0.5, 0.5]}
+    calls = []
+    batches = iter(
+        [
+            [candidate(15), candidate(65, confidence=0.42), candidate(80, "heading")],
+            [candidate(14), candidate(50)],
+            [candidate(10), candidate(25, "headword"), candidate(40, score=0.52)],
+        ]
+    )
+
+    def detect(model, image, pitch, threshold):
+        calls.append((image.size, pitch))
+        return next(batches)
+
+    monkeypatch.setattr(decoder, "_detect", detect)
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10, layout=layout)
+    assert calls == [((100, 80), 10), ((60, 80), 10), ((60, 80), 10)]
+    assert [c["review"] for c in cuts] == [
+        None,
+        "low_confidence",
+        "non_body",
+        "overlap",
+        "seam",
+        None,
+        None,
+        "low_confidence",
+    ]
+    assert cuts[1]["joint_score"] == pytest.approx(0.378)
+    assert cuts[5]["box"] == [47, 4, 53, 12]
+    assert cuts[6]["box"] == [62, 4, 68, 12]
+
+
+def test_empty_mask_and_empty_primary_use_reduced_scan(decoder, monkeypatch):
+    def detect(model, image, pitch, threshold):
+        return [] if pitch == 20 else [candidate(40)]
+
+    monkeypatch.setattr(decoder, "_detect", detect)
+    page = Image.new("RGB", (200, 100))
+    for layout in (None, {"frame": [[0]]}, {"frame": [[1]], "spread": 0}):
+        (cut,) = decoder.predict(None, page, 20, layout=layout)
+        assert cut["view"] == "reduced" and cut["review"] is None
+
+
+def test_single_frame_is_padded_and_translated(decoder, monkeypatch):
+    monkeypatch.setattr(
+        decoder,
+        "_detect",
+        lambda model, image, pitch, threshold: [candidate(10)] if image.size == (120, 120) else [],
+    )
+    layout = {"frame": [[0, 0, 0], [0, 1, 0], [0, 0, 0]], "spread": 0.0}
+    page = Image.new("RGB", (300, 300))
+    (cut,) = decoder.predict(None, page, 10, layout=layout)
+    assert cut["box"] == [97, 94, 103, 102]
+    with pytest.raises(ValueError, match="frame"):
+        decoder.predict(None, page, 10, layout={"frame": [[float("nan")]]})
+
+
+@pytest.mark.parametrize("left,right", [(49, 51), (51, 49)])
+def test_seam_jitter_keeps_one_body_cut(decoder, monkeypatch, left, right):
+    layout = {"frame": [[1]], "spread": 1, "support": 1, "line": [0.5, 0.5]}
+    views = iter([[], [candidate(left), candidate(54, "heading")], [candidate(right - 40, score=0.8)]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10, layout=layout)
+    assert len(cuts) == 3
+    assert cuts[1]["review"] == "non_body"
+    assert [c["review"] for c in cuts].count(None) == 1
+
+
+def test_reduced_view_retains_distinct_nearby_glyph(decoder, monkeypatch):
+    views = iter([[candidate(30)], [candidate(38), candidate(31)]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 20)
+    assert [c["review"] for c in cuts] == [None, None, "overlap"]
+
+
+def test_tilted_seam_uses_row_position(decoder, monkeypatch):
+    layout = {"frame": [[1]], "spread": 1, "support": 1, "line": [0.4, 0.6]}
+    sizes = []
+    views = iter([[], [candidate(95)], [candidate(25)]])
+
+    def detect(model, image, pitch, threshold):
+        sizes.append(image.size)
+        return next(views)
+
+    monkeypatch.setattr(decoder, "_detect", detect)
+    cuts = decoder.predict(None, Image.new("RGB", (200, 100)), 10, layout=layout)
+    assert sizes == [(200, 100), (130, 100), (130, 100)]
+    assert [c["review"] for c in cuts] == ["seam", None]
+    assert cuts[1]["box"] == [92, 4, 98, 12]

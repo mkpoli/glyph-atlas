@@ -1595,6 +1595,8 @@ def test_leading_at_mention_of_another_user_is_not_a_call():
         "@渚 大肥鱼好像认为 韩文ㅇ在confusable对应的是小写字母o，就觉得可以不用加了www",
         "@allen 肥鱼刚才说文献库里没有这篇",
         "@Syzygy 鱼查出来的那个条目是不是写错了",
+        "@渚 有啥資料給魚",
+        "@渚 有啥資料給大肥魚",
     ):
         assert fish_bot.call_of(event(text), USER, "大肥魚", aliases=fish_bot.DEFAULT_ALIASES) is None
     # Explicit @-mention of the bot, vocative address after QQ's auto-prepended @author on replies,
@@ -1606,6 +1608,7 @@ def test_leading_at_mention_of_another_user_is_not_a_call():
         "@脱缰凯喵 大肥鱼，看下这个有没有计画",
         "@脱缰凯喵 鱼，加一下",
         "@脱缰凯喵 这个有计划吗，大肥鱼？",
+        "@脱缰凯喵 这个有计划吗，鱼？",
         "@渚 !fish review",
         "@bigfatfish look",
     ):
@@ -1621,6 +1624,13 @@ def test_empty_say_on_other_user_at_mention_stays_silent_instead_of_stall_fallba
     ev = event("@千千结 現在捏", sender="@mkpoli:example", event_id="$qqrep1", **{"m.mentions": {"user_ids": [USER]}})
     bot.ingest(ROOM, ev, backfilled=False)
     bot.chat(ROOM, "$qqrep1", fish_bot.Call("chat", "@千千结 現在捏"), sender="@mkpoli:example")
+    bot.deliver(ROOM, everything=True)
+    assert matrix.sent == []
+
+    # Third-person trailing 魚 under @other also stays silent when the model chooses not to reply.
+    ev_third = event("@渚 有啥資料給魚", sender="@mkpoli:example", event_id="$qqrep1b", **{"m.mentions": {"user_ids": [USER]}})
+    bot.ingest(ROOM, ev_third, backfilled=False)
+    bot.chat(ROOM, "$qqrep1b", fish_bot.Call("chat", "@渚 有啥資料給魚"), sender="@mkpoli:example")
     bot.deliver(ROOM, everything=True)
     assert matrix.sent == []
 
@@ -5855,10 +5865,13 @@ def test_ids_lookup_encoded_unencoded_decompose_components_and_characters_enrich
     lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "ids.sqlite3"), owner="mkpoli")
     assert any(spec["name"] == "ids_lookup" for spec in lookup.specs())
 
-    # 1. Encoded IDS: ⿰惠羽 -> U+2E2CD (𮋍)
+    # 1. Encoded IDS: ⿰惠羽 -> U+2E2CD (𮋍), and Ext J ⿱二山 -> U+32402 (𲐂)
     enc = lookup.run("ids_lookup", {"query": "⿰惠羽"})
     assert enc["mode"] == "ids" and enc["encoded"] is True
     assert any(m["code_point"] == "U+2E2CD" and m["char"] == "𮋍" for m in enc["exact_matches"])
+    extj = lookup.run("ids_lookup", {"query": "⿱二山"})
+    assert extj["mode"] == "ids" and extj["encoded"] is True
+    assert any(m["code_point"] == "U+32402" and m["char"] == "𲐂" for m in extj["exact_matches"])
 
     # 2. Unencoded IDS: ⿰山凡
     unenc = lookup.run("ids_lookup", {"query": "⿰山凡"})
@@ -9541,7 +9554,7 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
 
     def fake_json(url, **_):
         seen_urls.append(url)
-        return {"status": "success", "data": {"screenshot": {"url": "https://cdn.microlink.io/shot.png", "width": 1200, "height": 900}}}
+        return {"status": "success", "statusCode": 200, "data": {"title": "Glyph Atlas", "screenshot": {"url": "https://cdn.microlink.io/shot.png", "width": 1200, "height": 900}}}
 
     monkeypatch.setattr(fish_bot, "_site_json", fake_json)
     monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
@@ -9549,6 +9562,46 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
     assert ctype == "image/png" and (w, h) == (1200, 900) and raw == PNG
     assert "waitUntil=networkidle0" in seen_urls[0]
     assert "waitForTimeout=2500" in seen_urls[0]
+    assert "meta=true" in seen_urls[0]
+
+
+def test_capture_screenshot_rejects_cloudflare_challenge_and_error_status(monkeypatch):
+    monkeypatch.setattr(
+        fish_bot,
+        "_site_json",
+        lambda url, **_: {
+            "status": "success",
+            "statusCode": 403,
+            "data": {"title": "Just a moment...", "screenshot": {"url": "https://cdn.microlink.io/cf.png", "width": 1200, "height": 900}},
+        },
+    )
+    with pytest.raises(fish_bot.ModelError, match="HTTP 403"):
+        fish_bot._capture_screenshot("https://rare.glyphatlas.org/R+2042")
+
+    monkeypatch.setattr(
+        fish_bot,
+        "_site_json",
+        lambda url, **_: {
+            "status": "success",
+            "statusCode": 200,
+            "data": {
+                "title": "Just a moment...",
+                "description": "Performing security verification",
+                "screenshot": {"url": "https://cdn.microlink.io/cf.png", "width": 1200, "height": 900},
+            },
+        },
+    )
+    with pytest.raises(fish_bot.ModelError, match="security verification"):
+        fish_bot._capture_screenshot("https://glyphatlas.org/zh-Hant/ranking")
+
+
+def test_screenshot_page_redirects_rare_record_urls_to_show_rare_evidence(tmp_path):
+    store = fish_bot.Store(tmp_path / "shot.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli")
+    lookup.allow_screenshot = True
+    res = lookup.run("screenshot_page", {"url": "https://rare.glyphatlas.org/R+2042"})
+    assert "error" in res and "show_rare_evidence(record='R+2042')" in res["error"]
+    assert lookup.pending_images == []
 
 
 def test_screenshot_page_falls_back_to_the_viewport_when_the_page_is_too_tall(tmp_path, monkeypatch):
@@ -12554,3 +12607,67 @@ def test_slow_catalog_and_state_tools_trigger_working_ack(tmp_path, monkeypatch)
     monkeypatch.setattr(fish_bot, "_search_rare_catalog", lambda *a, **kw: {"sources": [], "errors": []})
     lookup.run("search_rare_catalog", {"title": "授時通考"})
     assert acked == ["search_rare_catalog"]
+
+
+def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans(tmp_path):
+    assert fish_bot._apply_whale_puns(
+        "看到就好～小鯨還以為圖片證據沒掛上去呢，虛驚一場🐳"
+    ) == "看到就好～小鯨還以為圖片證據沒掛上去呢，虛鯨一場🐳"
+    assert fish_bot._apply_whale_puns(
+        "看到就好～小鲸还以为图片证据没挂上去呢，虚惊一场🐳"
+    ) == "看到就好～小鲸还以为图片证据没挂上去呢，虚鲸一场🐳"
+    assert fish_bot._apply_whale_puns(
+        "大吃一驚！這個字太驚豔了，真是意外驚喜～"
+    ) == "大吃一鯨！這個字太鯨豔了，真是意外鯨喜～"
+    assert fish_bot._apply_whale_puns(
+        "受宠若惊，吃惊到惊呆了，真是惊不惊喜、好惊啊"
+    ) == "受宠若鲸，吃鲸到鲸呆了，真是鲸不鲸喜、好鲸啊"
+    assert fish_bot._apply_whale_puns("驚了！有點驚詫") == "鯨了！有點鯨詫"
+
+    # Other jīng-sounding homophone puns (精/兢/睛/晶/經/荊/涇), matching Traditional vs Simplified script
+    assert fish_bot._apply_whale_puns("這張圖真是精彩又精緻，我們要精益求精！") == "這張圖真是鯨彩又鯨緻，我們要鯨益求鯨！"
+    assert fish_bot._apply_whale_puns("这张图真是精彩又精致，咱们要精益求精！") == "这张图真是鲸彩又鲸致，咱们要鲸益求鲸！"
+    assert fish_bot._apply_whale_puns("兢兢業業、畫龍點睛、亮晶晶、一本正經、披荊斬棘、涇渭分明") == "鯨鯨業業、畫龍點鯨、亮鯨鯨、一本正鯨、披鯨斬棘、鯨渭分明"
+    assert fish_bot._apply_whale_puns("兢兢业业、画龙点睛、亮晶晶、一本正经、披荆斩棘、泾渭分明") == "鲸鲸业业、画龙点鲸、亮鲸鲸、一本正鲸、披鲸斩棘、鲸渭分明"
+    assert fish_bot._apply_whale_puns("定睛一看，太吸睛了，精神抖擞") == "定鲸一看，太吸鲸了，鲸神抖擞"
+    assert fish_bot._apply_whale_puns("精彩的节目") == "鲸彩的节目"
+    # Bibliographic / medical / technical / ordinary 精/經 terms stay untouched
+    assert fish_bot._apply_whale_puns("這部明代精刻本和精校本已經收進大藏經了") == "這部明代精刻本和精校本已經收進大藏經了"
+    assert fish_bot._apply_whale_puns("本書為唐詩精選本，請勿精簡錯誤日誌，先精準定位問題。") == "本書為唐詩精選本，請勿精簡錯誤日誌，先精準定位問題。"
+    assert fish_bot._apply_whale_puns("精神病院提供精神科服務。") == "精神病院提供精神科服務。"
+
+    # Protected spans: quotes, book titles, URLs, code points, IDS, philology, solar terms, translations, non-Chinese
+    assert fish_bot._apply_whale_puns("《大驚小怪》裡寫著「虛驚一場」") == "《大驚小怪》裡寫著「虛驚一場」"
+    assert fish_bot._apply_whale_puns("他寫了 '虛驚一場'") == "他寫了 '虛驚一場'"
+    assert fish_bot._apply_whale_puns("「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字") == "「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字"
+    assert fish_bot._apply_whale_puns("今天是驚蟄節氣，惊蛰到了") == "今天是驚蟄節氣，惊蛰到了"
+    assert fish_bot._apply_whale_puns("驚喜的驚從馬，敬聲。") == "驚喜的驚從馬，敬聲。"
+    assert fish_bot._apply_whale_puns("https://example.com/驚喜 真是驚喜") == "https://example.com/驚喜 真是鯨喜"
+    assert fish_bot._apply_whale_puns("翻譯：真是虛驚一場") == "翻譯：真是虛驚一場"
+    assert fish_bot._apply_whale_puns("驚くほど驚喜しました") == "驚くほど驚喜しました"
+    assert fish_bot._apply_whale_puns("驚喜ﾃﾞｽ") == "驚喜ﾃﾞｽ"
+    assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
+    assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
+
+    # Applied automatically inside parse_act AND _post (covering digests, recaps, issue replies, etc.)
+    act = fish_bot.parse_act(
+        '{"say": "虛驚一場，差點大吃一驚～", "react": null, "sticker": null}',
+        count=1,
+    )
+    assert act.say == ("虛鯨一場，差點大吃一鯨～",)
+    bot, matrix, _store = make_bot(tmp_path)
+    bot._post(ROOM, "今日摘要：大家都很驚喜，虛驚一場～", "whale-post-1")
+    assert matrix.sent[-1][1]["body"] == "今日摘要：大家都很鯨喜，虛鯨一場～"
+    act_trans = fish_bot.parse_act(
+        '{"say": "翻譯：\\n真是虛驚一場。", "react": null, "sticker": null}',
+        count=1,
+    )
+    assert act_trans.say == ("翻譯：", "真是虛驚一場。")
+    act_quote = fish_bot.parse_act(
+        '{"say": "「第一行\\n虛驚一場」", "react": null, "sticker": null}',
+        count=1,
+    )
+    assert act_quote.say == ("「第一行", "虛驚一場」")
+    assert "虛鯨一場" in fish_bot.PERSONA_CORE
+    assert "闭门养鲸" in fish_bot.PERSONA_CORE
+

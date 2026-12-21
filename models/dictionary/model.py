@@ -1,33 +1,49 @@
-"""Center and role network shared by training and prediction."""
+"""RGB center detector with a stride-four feature pyramid."""
 
 import torch
 from torch import nn
 from torch.nn import functional as F
+from torchvision.models import ResNet18_Weights, resnet18
 
 from .dataset import ROLES
 
 STRIDE = 4
+FORMAT = "dictionary-v2"
 
 
-def conv(inputs, outputs, stride=1):
+def conv(inputs, outputs):
     return nn.Sequential(
-        nn.Conv2d(inputs, outputs, 3, stride, padding=1, bias=False), nn.BatchNorm2d(outputs), nn.SiLU()
+        nn.Conv2d(inputs, outputs, 3, padding=1, bias=False), nn.BatchNorm2d(outputs), nn.SiLU()
     )
 
 
 class Detector(nn.Module):
-    """Per cell: center score, offset, size, role logits."""
+    """Fuse C2 through C5 at P2. Inputs are float RGB in [0, 1]."""
 
-    def __init__(self):
+    def __init__(self, *, pretrained=False):
         super().__init__()
-        self.encoder = nn.Sequential(
-            conv(1, 16, 2), conv(16, 24), conv(24, 32, 2), conv(32, 48), conv(48, 48)
+        net = resnet18(weights=ResNet18_Weights.IMAGENET1K_V1 if pretrained else None)
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+        self.backbone = nn.ModuleList(
+            [
+                nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool, net.layer1),
+                net.layer2,
+                net.layer3,
+                net.layer4,
+            ]
         )
-        self.context = nn.Sequential(conv(48, 64, 2), conv(64, 64), conv(64, 64), conv(64, 48))
-        self.output = nn.Sequential(conv(96, 64), conv(64, 48), nn.Conv2d(48, 5 + len(ROLES), 1))
+        self.lateral = nn.ModuleList(nn.Conv2d(c, 64, 1) for c in (64, 128, 256, 512))
+        self.output = nn.Sequential(conv(64, 64), conv(64, 64), nn.Conv2d(64, 5 + len(ROLES), 1))
 
     def forward(self, x):
-        local = self.encoder(x)
-        wide = F.interpolate(self.context(local), size=local.shape[2:], mode="nearest")
-        out = self.output(torch.cat([local, wide], 1)).float()
+        x = (x - self.mean) / self.std
+        levels = []
+        for block, lateral in zip(self.backbone, self.lateral, strict=True):
+            x = block(x)
+            levels.append(lateral(x))
+        pyramid = levels.pop()
+        for local in reversed(levels):
+            pyramid = local + F.interpolate(pyramid, size=local.shape[2:], mode="nearest")
+        out = self.output(pyramid).float()
         return torch.cat([out[:, :3], F.softplus(out[:, 3:5]), out[:, 5:]], 1)
