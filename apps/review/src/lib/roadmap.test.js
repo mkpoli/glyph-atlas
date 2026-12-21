@@ -2,6 +2,35 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('改併五音類聚四聲篇海 lists 明成化內府刊本 and deduplicates the NPM submission (#3059)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const pianhai = dicts.find(w => w.title === '改併五音類聚四聲篇海')
+    const neifu = pianhai.editions.find(e => e.edition.includes('故善012362-012371'))
+    expect(neifu).toMatchObject({
+      edition: '明成化內府刊本（故善012362-012371）',
+      holder: '國立故宮博物院',
+      href: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      credit: 'allen',
+      status: 'planned',
+    })
+    expect(neifu.sources).toContain('#3059 (玄晖allen, 2026-12-21)')
+    expect(neifu.sources).toContain('Reference ID: c79adc96-9595-49ac-ace6-d309ee2b8518-篇海成化内府本原书与切框数据.zip')
+
+    const merged = mergeSubmissions(STAGES, [{
+      id: '0c372e1b-f65a-4987-a995-ee16ecb6ae51',
+      stage: 'dictionaries',
+      title: '改併五音類聚四聲篇海',
+      edition: '明成化內府刊本（故善012362-012371）',
+      holder: '國立故宮博物院',
+      source_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      canonical_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      manifest_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      status: 'planned',
+      credit: { name: 'allen', image: null },
+    }])
+    const mergedPianhai = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(mergedPianhai.editions).toHaveLength(pianhai.editions.length)
+  })
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
