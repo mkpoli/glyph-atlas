@@ -52,7 +52,7 @@ describe('a sequence whose Sans glyphs look like the plain character', () => {
     expect(info.sans).toBe('Atlas Sans Regional')
   })
 
-  test('maps 交 E0104 to a Noto Sans cut and 廷 E0104 to Dotum in the built Sans index', () => {
+  test('maps 交 E0104 and 廷 E0104 to Noto Sans cuts and 肺 E0101 to Dotum in the built Sans index', () => {
     const map = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-13.json', import.meta.url), 'utf8'))
     expect(map['4EA4:4']?.[0]).toBe('h')
     expect(map['4EA4:4']?.[2]).toBe('Noto Sans cut')
@@ -61,7 +61,10 @@ describe('a sequence whose Sans glyphs look like the plain character', () => {
     expect(map['4E08:3']?.[0]).toBe('h')
     expect(map['4E08:3']?.[2]).toBe('Noto Sans cut')
     const laterMap = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-17.json', import.meta.url), 'utf8'))
-    expect(laterMap['5EF7:4']?.[0]).toBe('d')
-    expect(laterMap['5EF7:4']?.[2]).toBe('Dotum')
+    expect(laterMap['5EF7:4']?.[0]).toBe('h')
+    expect(laterMap['5EF7:4']?.[2]).toBe('Noto Sans cut')
+    const dotumMap = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-20.json', import.meta.url), 'utf8'))
+    expect(dotumMap['80BA:1']?.[0]).toBe('d')
+    expect(dotumMap['80BA:1']?.[2]).toBe('Dotum')
   })
 })
