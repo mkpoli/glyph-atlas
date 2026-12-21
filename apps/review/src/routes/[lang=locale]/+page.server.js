@@ -12,9 +12,9 @@ const GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
 const READ_TIMEOUT = 15000
 
 // The collection as its view first shows it: the progress line, the most frequent pairs above it, and,
-// for a search, a grapheme or a work, one shuffle of the rows they select. Unnarrowed, the rows and the
-// corpus sample behind them are a shuffle of the whole collection, whose crops lie on dozens of pages
-// each read whole, so the page does not wait for them: the view deals them with the seed rendered here
+// for a search, a grapheme or a work with an explicit review filter, one shuffle of the rows they select.
+// Unnarrowed, the rows and the corpus sample behind them are a shuffle of the whole collection, whose
+// crops lie on dozens of pages each read whole, so the page does not wait for them: the view deals them with the seed rendered here
 // once it shows, with placeholders until they come. The rows are the crops this atlas itself collected
 // and read, and they lead, because a corpus record's label is the source's own transcription and is
 // mostly right already. A collection that cannot answer leaves the view to load and report it itself,
@@ -43,13 +43,16 @@ export async function load({ fetch, params, url }) {
   const listed = styleWholeGroups(style)
   const seed = shuffleSeed()
   const sampled = !q && !grapheme && !work && !unknown, bare = sampled && group === 'all' && !listed
+  // A document link may omit the review filter saved in the browser. Let the view use that
+  // preference for its first batch, without waiting for an all-state batch it would replace.
+  const browserFiltered = work && !['hide', 'show'].includes(display.reviewed)
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
     // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
     unknown ? unknownListing({ layer: unknown, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled || browserFiltered ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
