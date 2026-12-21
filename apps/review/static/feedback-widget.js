@@ -160,67 +160,93 @@
 
   const STYLES = `
     :host {
-      --gaf-bg: #ffffff;
-      --gaf-fg: #18181b;
-      --gaf-muted: #52525b;
-      --gaf-border: #d4d4d8;
-      --gaf-surface: #f4f4f5;
-      --gaf-accent: #1f4e79;
-      --gaf-accent-fg: #ffffff;
-      --gaf-danger: #b91c1c;
-      --gaf-ok: #15803d;
-      --gaf-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+      --gaf-bg: var(--surface, var(--paper, var(--canvas, #fdfcf9)));
+      --gaf-input-bg: var(--paper, var(--canvas, var(--surface, #fafafa)));
+      --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--sunken, #f4f2ec)));
+      --gaf-fg: var(--ink, #19191c);
+      --gaf-muted: var(--muted, var(--soft, #6a655c));
+      --gaf-border: var(--line, #dfddd5);
+      --gaf-accent: var(--accent-solid, var(--accent, var(--a, #6356e5)));
+      --gaf-accent-tint: var(--accent-light, color-mix(in srgb, var(--gaf-accent) 12%, transparent));
+      --gaf-accent-fg: var(--on-color, var(--on-a, #ffffff));
+      --gaf-danger: var(--wrong, #be3d49);
+      --gaf-ok: var(--good, #458665);
+      --gaf-backdrop: var(--backdrop, rgba(23, 23, 27, 0.42));
+      --gaf-shadow: 0 30px 90px var(--shadow, rgba(0, 0, 0, 0.22));
       color-scheme: light;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: var(--ga-font-ui, var(--text, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif));
     }
     :host([data-dark="true"]) {
+      --gaf-bg: var(--surface, var(--paper, var(--canvas, #1b1b1f)));
+      --gaf-input-bg: var(--paper, var(--canvas, var(--surface, #121215)));
+      --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--sunken, #232329)));
+      --gaf-fg: var(--ink, #e6e6ea);
+      --gaf-muted: var(--muted, var(--soft, #9d9da6));
+      --gaf-border: var(--line, #2e2e35);
+      --gaf-accent: var(--accent-solid, var(--accent, var(--a, #9c92ff)));
+      --gaf-accent-tint: var(--accent-light, color-mix(in srgb, var(--gaf-accent) 16%, transparent));
+      --gaf-accent-fg: var(--on-color, var(--on-a, #ffffff));
+      --gaf-danger: var(--wrong, #ff929f);
+      --gaf-ok: var(--good, #82cda3);
+      --gaf-backdrop: var(--backdrop, rgba(0, 0, 0, 0.65));
+      --gaf-shadow: 0 30px 90px var(--shadow, rgba(0, 0, 0, 0.5));
       color-scheme: dark;
-      --gaf-bg: #1c1c20;
-      --gaf-fg: #f4f4f5;
-      --gaf-muted: #a1a1aa;
-      --gaf-border: #3f3f46;
-      --gaf-surface: #27272a;
-      --gaf-accent: #7fb2e0;
-      --gaf-accent-fg: #0b1929;
-      --gaf-danger: #f87171;
-      --gaf-ok: #4ade80;
-      --gaf-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
     }
     button:focus-visible, textarea:focus-visible, input:focus-visible {
-      outline: 2px solid var(--gaf-accent);
+      outline: 2px solid var(--focus-ring, var(--gaf-accent));
       outline-offset: 2px;
     }
     dialog {
       margin: auto;
       padding: 0;
-      width: min(28rem, calc(100vw - 1.5rem));
-      max-height: calc(100dvh - 2rem);
+      width: min(440px, calc(100vw - 32px));
+      max-height: calc(100dvh - 32px);
       border: 1px solid var(--gaf-border);
-      border-radius: 14px;
+      border-radius: 16px;
       background: var(--gaf-bg);
       color: var(--gaf-fg);
       box-shadow: var(--gaf-shadow);
       overflow: auto;
     }
+    dialog[open] {
+      animation: gaf-arrive 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
     dialog::backdrop {
-      background: rgba(0, 0, 0, 0.48);
-      backdrop-filter: blur(2px);
+      background: var(--gaf-backdrop);
+      backdrop-filter: blur(6px);
+      animation: gaf-fade 0.22s ease;
+    }
+    @keyframes gaf-arrive {
+      from { opacity: 0; transform: translateY(12px) scale(0.985); }
+    }
+    @keyframes gaf-fade {
+      from { opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      dialog[open], dialog::backdrop { animation: none; }
     }
     .head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
-      padding: 1rem 1.15rem 0.75rem;
+      padding: 1rem 1.25rem 0.75rem;
       border-bottom: 1px solid var(--gaf-border);
     }
-    .head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; line-height: 1.3; }
+    .head h2 {
+      margin: 0;
+      font-family: var(--display, inherit);
+      font-size: 1.0625rem;
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
     .close {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
+      width: 34px;
+      height: 34px;
       border: 0;
       border-radius: 8px;
       background: transparent;
@@ -234,26 +260,27 @@
       display: flex;
       flex-direction: column;
       gap: 0.9rem;
-      padding: 1rem 1.15rem 1.15rem;
+      padding: 1rem 1.25rem 1.25rem;
     }
     .context {
       display: flex;
       align-items: baseline;
-      gap: 0.45rem;
-      padding: 0.45rem 0.65rem;
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--gaf-border);
       border-radius: 8px;
       background: var(--gaf-surface);
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       color: var(--gaf-muted);
       overflow-wrap: anywhere;
     }
     .context strong { color: var(--gaf-fg); font-weight: 600; flex-shrink: 0; }
     fieldset { border: 0; margin: 0; padding: 0; }
     legend {
-      font-size: 0.85rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      margin-block-end: 0.4rem;
-      color: var(--gaf-fg);
+      margin-block-end: 0.45rem;
+      color: var(--gaf-muted);
     }
     .kinds {
       display: flex;
@@ -264,44 +291,45 @@
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
-      min-height: 36px;
-      padding: 0.3rem 0.65rem;
+      min-height: 34px;
+      padding: 0.25rem 0.7rem;
       border: 1px solid var(--gaf-border);
       border-radius: 999px;
-      background: var(--gaf-bg);
+      background: var(--gaf-input-bg);
       color: var(--gaf-fg);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       cursor: pointer;
+      transition: border-color 120ms ease, background 120ms ease;
     }
     .kind-opt:has(input:checked) {
       border-color: var(--gaf-accent);
-      background: var(--gaf-surface);
-      font-weight: 600;
+      background: var(--gaf-accent-tint);
+      font-weight: 500;
     }
     .kind-opt input { accent-color: var(--gaf-accent); margin: 0; }
     .field {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: 0.35rem;
     }
     .field label {
-      font-size: 0.85rem;
+      font-size: 0.78rem;
       font-weight: 600;
-      color: var(--gaf-fg);
+      color: var(--gaf-muted);
     }
     textarea, input[type="text"] {
       width: 100%;
       box-sizing: border-box;
-      padding: 0.65rem 0.75rem;
+      padding: 0.6rem 0.75rem;
       border: 1px solid var(--gaf-border);
       border-radius: 8px;
-      background: var(--gaf-bg);
+      background: var(--gaf-input-bg);
       color: var(--gaf-fg);
       font: inherit;
       font-size: max(1rem, 1em);
       line-height: 1.45;
     }
-    textarea { min-height: 6.5rem; resize: vertical; }
+    textarea { min-height: 6.25rem; resize: vertical; }
     input[type="text"] { min-height: 44px; }
     textarea:user-invalid, input:user-invalid { border-color: var(--gaf-danger); }
     .visually-hidden {
@@ -322,21 +350,21 @@
       gap: 0.6rem;
     }
     .submit {
-      min-height: 44px;
-      padding: 0.6rem 1.1rem;
+      min-height: 40px;
+      padding: 0 1.15rem;
       border: 0;
       border-radius: 8px;
       background: var(--gaf-accent);
       color: var(--gaf-accent-fg);
       font: inherit;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
       font-weight: 600;
       cursor: pointer;
     }
     .submit:disabled { opacity: 0.65; cursor: progress; }
     .status {
       margin: 0;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       line-height: 1.4;
       min-height: 1.2em;
     }
