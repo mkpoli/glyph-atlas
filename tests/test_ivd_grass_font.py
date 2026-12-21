@@ -1,0 +1,80 @@
+"""Regression checks for shipped 4-stroke split 艹 Noto Sans cuts."""
+import json
+from functools import cache
+from io import BytesIO
+from pathlib import Path
+
+from fontTools.ttLib import TTFont
+
+ROOT = Path(__file__).resolve().parents[1]
+EXCLUDED_NON_GRASS = {0x66B5, 0x8332, 0x83EB}  # 暵(廿), 茲(䒑), 菫(廿)
+
+
+@cache
+def load_woff(chunk_name: str) -> TTFont:
+    return TTFont(BytesIO((ROOT / f"apps/review/static/fonts/ivd-sans/{chunk_name}.woff2").read_bytes()))
+
+
+def uvs_variants(font: TTFont, base: int) -> dict[int, str]:
+    return {
+        sel: gname
+        for table in font["cmap"].tables if table.format == 14
+        for sel, pairs in table.uvsDict.items()
+        for code, gname in pairs if code == base
+    }
+
+
+def grass_rows() -> list[tuple[int, int, list[str]]]:
+    rows = []
+    for line in (ROOT / "data/vocab/ivd-regional-fonts.tsv").read_text().splitlines():
+        if not line or line.startswith("#") or line.startswith("sequence"):
+            continue
+        cols = line.split("\t")
+        if cols[2] == "noto-cut" and cols[6].startswith("noto-cut-grass-"):
+            base, sel = (int(x, 16) for x in cols[0].split())
+            rows.append((base, sel, cols))
+    return rows
+
+
+def test_grass_cuts_cover_all_194_bases_and_exclude_nian_items():
+    rows = grass_rows()
+    bases = {base for base, _, _ in rows}
+    assert len(bases) == 194
+    assert bases.isdisjoint(EXCLUDED_NON_GRASS)
+    # Key compounds and standard 艹 bases are covered
+    for expected in (0x5854, 0x60F9, 0x614C, 0x6479, 0x82AF, 0x8349, 0x83EF, 0x842C, 0x85CF, 0x861A):
+        assert expected in bases
+
+    # Verify excluded 廿/䒑 bases remain dotum (not cut as 艹)
+    tsv = {}
+    for line in (ROOT / "data/vocab/ivd-regional-fonts.tsv").read_text().splitlines():
+        if not line or line.startswith("#") or line.startswith("sequence"):
+            continue
+        cols = line.split("\t")
+        base = int(cols[0].split()[0], 16)
+        if base in EXCLUDED_NON_GRASS and cols[2] in ("dotum", "noto-cut"):
+            tsv[base] = cols[2]
+    assert tsv == {0x66B5: "dotum", 0x8332: "dotum", 0x83EB: "dotum"}
+
+
+def test_every_grass_cut_is_shipped_with_preserved_metrics_and_bounds():
+    rows = grass_rows()
+    maps: dict[str, dict] = {}
+    for base, sel, cols in rows:
+        block = f"{base >> 10:02x}"
+        if block not in maps:
+            maps[block] = json.loads((ROOT / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
+        entry = maps[block][f"{base:X}:{sel - 0xE0100}"]
+        assert entry[0] == "h" and entry[2] == "Noto Sans cut"
+        font = load_woff(entry[1])
+        plain_name = font.getBestCmap()[base]
+        cut_name = uvs_variants(font, base)[sel]
+        assert cut_name != plain_name
+        assert font["hmtx"][cut_name][0] == font["hmtx"][plain_name][0]
+        glyf = font["glyf"]
+        g_plain, g_cut = glyf[plain_name], glyf[cut_name]
+        assert (g_cut.xMin, g_cut.yMin, g_cut.xMax, g_cut.yMax) == (
+            g_plain.xMin, g_plain.yMin, g_plain.xMax, g_plain.yMax
+        )
+        # Splitting the 艹 horizontal bar increases contour count by at least 1 (or alters contour geometry)
+        assert g_cut.getCoordinates(glyf)[0] != g_plain.getCoordinates(glyf)[0]

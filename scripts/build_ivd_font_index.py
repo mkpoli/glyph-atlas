@@ -248,6 +248,20 @@ HOOK_CUTS = {
 
 def hook_glyph_name(base: int) -> str:
     return 'noto-cut-hook' if base == 0x4E08 else f'noto-cut-hook-{base:04X}'
+
+
+# 3-stroke 艹 -> 4-stroke split 艹 (十十) cuts for Korean IVD variants that
+# otherwise fall back to Dotum. Excludes 廿/䒑 bases (暵 0x66B5, 茲 0x8332, 菫 0x83EB).
+GRASS_CUT_EXCLUDED = frozenset({0x66B5, 0x8332, 0x83EB})
+GRASS_CUT_COMPOUNDS = frozenset({0x5854, 0x60F9, 0x614C, 0x6479})
+
+
+def is_grass_cut_base(base: int) -> bool:
+    return (0x8279 <= base <= 0x864C or base in GRASS_CUT_COMPOUNDS) and base not in GRASS_CUT_EXCLUDED
+
+
+def grass_glyph_name(base: int) -> str:
+    return f'noto-cut-grass-{base:04X}'
 OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
 OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
 
@@ -394,6 +408,122 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
         pathops.union([path], merged)
         contours[oc] = merged.value
     recording.value = [operation for contour in contours for operation in contour]
+
+
+def find_grass_cut_box(recording: RecordingPen) -> tuple[int, int, int, int] | None:
+    """Locate the central gap rectangle inside a 3-stroke 艹 horizontal bar."""
+    segs = []
+    cur = start = None
+    for op, pts in recording.value:
+        if op == 'moveTo':
+            cur = start = pts[0]
+        elif op == 'lineTo':
+            p = pts[0]
+            segs.append((cur, p))
+            cur = p
+        elif op == 'curveTo':
+            cur = pts[-1]
+        elif op == 'closePath':
+            if cur != start:
+                segs.append((cur, start))
+    h_segs = []
+    for (x0, y0), (x1, y1) in segs:
+        if abs(y0 - y1) <= 2 and y0 >= 580 and abs(x1 - x0) >= 60:
+            h_segs.append((min(x0, x1), max(x0, x1), (y0 + y1) / 2))
+    best = None
+    for ax0, ax1, ay in h_segs:
+        for bx0, bx1, by in h_segs:
+            if by <= ay:
+                continue
+            th = by - ay
+            if not (40 <= th <= 95):
+                continue
+            ox0, ox1 = max(ax0, bx0), min(ax1, bx1)
+            if ox1 - ox0 < 60:
+                continue
+            if abs(ax0 - bx0) < 40 and abs(ax1 - bx1) < 40 and ox0 > 200 and ox1 < 850:
+                score = (by, ox1 - ox0)
+                if best is None or score > best[0]:
+                    best = (score, ox0, ox1, ay, by)
+    if best is None:
+        return None
+    _, ox0, ox1, y0, y1 = best
+    mid = (ox0 + ox1) / 2
+    gap = max(38, min(54, round(0.20 * (ox1 - ox0))))
+    return (round(mid - gap / 2), round(y0 - 2), round(mid + gap / 2), round(y1 + 2))
+
+
+def cut_grass_outline(recording: RecordingPen) -> tuple[int, int, int, int]:
+    """Split a 3-stroke 艹 horizontal bar into two 4-stroke 十 halves."""
+    box = find_grass_cut_box(recording)
+    if box is None:
+        raise ValueError('No 3-stroke 艹 inner bridge found in Noto Sans CJK source')
+    x0, y0, x1, y1 = box
+    contours = []
+    for op in recording.value:
+        if op[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(op)
+    cutter = pathops.Path()
+    cp_pen = cutter.getPen()
+    cp_pen.moveTo((x0, y0))
+    cp_pen.lineTo((x1, y0))
+    cp_pen.lineTo((x1, y1))
+    cp_pen.lineTo((x0, y1))
+    cp_pen.closePath()
+    affected = pathops.Path()
+    unaffected = []
+    hits = 0
+    for c in contours:
+        pts = [p for _, ps in c for p in ps]
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        if max(xs) >= x0 and min(xs) <= x1 and max(ys) >= y0 and min(ys) <= y1:
+            hits += 1
+            rp = RecordingPen()
+            rp.value = c
+            rp.replay(affected.getPen())
+        else:
+            unaffected.append(c)
+    if hits < 1:
+        raise ValueError('Grass cut box did not intersect any contour')
+    res = RecordingPen()
+    pathops.difference([affected], [cutter], res)
+    recording.value = [op for c in unaffected for op in c] + res.value
+    return box
+
+
+def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_text: str) -> tuple[TTFont, object]:
+    """Native Noto Sans 4-stroke split 艹 cuts derived from Noto Sans CJK JP 2.004."""
+    if jp['head'].unitsPerEm != UPEM:
+        raise ValueError('The custom cuts require a 1000-unit Noto Sans CJK source')
+    cmap, glyf, metrics = {}, {'.notdef': TTGlyphPen(None).glyph()}, {'.notdef': (UPEM, 0)}
+    for base in sorted(bases):
+        source_name = jp.getBestCmap()[base]
+        recording = RecordingPen()
+        jp_glyphs[source_name].draw(recording)
+        cut_grass_outline(recording)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = grass_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
+    builder = FontBuilder(UPEM, isTTF=True)
+    builder.setupGlyphOrder(list(glyf))
+    builder.setupCharacterMap(cmap)
+    builder.setupGlyf(glyf)
+    builder.setupHorizontalMetrics(metrics)
+    builder.setupHorizontalHeader(ascent=ASCENT, descent=DESCENT)
+    builder.setupNameTable({
+        'familyName': 'Atlas Sans Noto Grass', 'styleName': 'Regular', 'copyright': copyright_text,
+    })
+    builder.setupOS2(usWeightClass=400, sTypoAscender=ASCENT, sTypoDescender=DESCENT,
+                     sTypoLineGap=0, usWinAscent=ASCENT, usWinDescent=-DESCENT)
+    builder.setupPost(keepGlyphNames=False)
+    font = builder.font
+    return font, font.getGlyphSet()
 
 
 def custom_noto_hook_face(jp: TTFont, jp_glyphs, copyright_text: str) -> tuple[TTFont, object]:
@@ -575,6 +705,7 @@ def main():
     regional_entries: list[tuple[int, int, str, str, str, str]] = []  # (base, sel, reg, glyph, regions_label, seq_key)
     dotum_keys: set[tuple[int, int]] = set()
     custom_keys: set[tuple[int, int]] = set()
+    grass_cut_bases: set[int] = set()
     stats = Counter()
 
     def region_label_for(seq: str, fallback: str) -> str:
@@ -689,6 +820,15 @@ def main():
             if dotum_hits:
                 dotum_hits.sort()
                 _, _, cp, gname, witness = dotum_hits[0]
+                if cp == base and is_grass_cut_base(base) and base in cmaps['J']:
+                    grass_cut_bases.add(base)
+                    cut_name = grass_glyph_name(base)
+                    stats['noto-cut'] += 1
+                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
+                                     f'U+{cp:04X}(KR)', cut_name, witness))
+                    regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                    custom_keys.add((base, sel))
+                    continue
                 stats['dotum'] += 1
                 tsv_rows.append((seq, text, 'dotum', 'dotum', region_label_for(seq, 'KR'), f'U+{cp:04X}(KR)', gname, witness))
                 regional_entries.append((base, sel, 'D', gname, 'Dotum', key))
@@ -712,6 +852,9 @@ def main():
                 runtime_maps[blk][key] = ['x', '', '']
                 continue
             stats['unmapped'] += 1
+
+    # Build native Noto Sans 4-stroke split 艹 cuts for all matched grass bases.
+    faces['C'], glyph_sets['C'] = custom_noto_grass_face(faces['J'], glyph_sets['J'], grass_cut_bases, hook_copyright)
 
     # Write data/vocab/ivd-regional-fonts.tsv
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
