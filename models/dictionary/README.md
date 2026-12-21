@@ -65,7 +65,7 @@ Store all returned candidates, including the review queue. For body scoring, sel
 | `body_joint` | Center score times body probability on body proposals from the page |
 | `detected_box` | Original rectangle when the active crop gains an edge |
 | `view` | Whole page, cropped leaf or reduced page (`page`, `leaf`, `reduced`) |
-| `review` | `None` for active text, otherwise `non_body`, `low_confidence`, `overlap`, `seam`, `separator` or `banxin` |
+| `review` | `None` for active text, otherwise `non_body`, `low_confidence`, `overlap`, `seam`, `separator`, `banxin` or `blank` |
 
 Use `front_matter=True` on known preface or contents pages to label ordinary text as `other_text`. The checkpoint has no page-type classifier. Headings remain active as `heading` and folds, rulers and separators stay separate as `banxin` or `mark`.
 
@@ -84,6 +84,10 @@ For pitches of 96 pixels or more, a stroke reaching the edge can extend a box to
 Pass `layout=predictor(page)` to use an upright scan's layout. The predictor supplies a two-dimensional body probability mask (`frame`), spread probability (`spread`), seam confidence (`support`) and normalized seam x coordinates at the top and bottom (`line`). The layout model and its weights are external to this trainer.
 
 The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves. Center ownership follows the slope of the binding. If two views disagree at the seam, the higher joint score breaks the tie. When there is no usable crop, inference makes a second full-page pass at 80% scale.
+
+An optional `banxin` probability mask shares the `frame` grid. A confident spread needs fold evidence near the sloping seam and weak body evidence there. Fold proposals retain any earlier review reason in `previous_review`.
+
+Two active glosses can send a covering headword to overlap review when they occupy the same row, each has a stronger joint score and together they cover at least 75% of the headword. A continuous ink bridge protects a compound headword. A low-confidence left gloss on blank paper beside a printed right gloss immediately above a headword goes to `blank` review. Faint strokes and isolated components remain difficult to distinguish from paper texture.
 
 ## Training
 

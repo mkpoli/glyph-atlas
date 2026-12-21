@@ -1,0 +1,156 @@
+"""Cross-role decisions use page coordinates and never remove proposals."""
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+pytest.importorskip("cv2")
+from models.dictionary.roles import resolve_roles
+
+
+def cut(role, box, score=0.8, review=None):
+    return {"role": role, "box": box, "joint_score": score, "review": review}
+
+
+def row():
+    return [
+        cut("headword", [20, 20, 100, 75], 0.43),
+        cut("gloss", [21, 20, 62, 71], 0.68),
+        cut("gloss", [57, 23, 98, 73]),
+    ]
+
+
+def ink(cuts):
+    page = Image.new("L", (160, 180), 225)
+    for c in cuts:
+        if c["role"] == "gloss":
+            x, y, r, b = c["box"]
+            ImageDraw.Draw(page).rectangle((x + 7, y + 7, r - 7, b - 7), fill=20)
+    return page
+
+
+def test_two_glosses_outvote_covering_headword():
+    cuts = row()
+    original = [dict(c) for c in cuts]
+    resolve_roles(cuts, 42, ink(cuts))
+    assert cuts == [dict(original[0], review="overlap"), *original[1:]]
+
+
+@pytest.mark.parametrize("reason", ["weak", "overlap", "crossing", "same_side", "offset", "third"])
+def test_ambiguous_pair_keeps_whole_headword(reason):
+    cuts = row()
+    left = cuts[1]
+    if reason == "weak":
+        left["joint_score"] = 0.39
+    if reason == "overlap":
+        left["review"] = "overlap"
+    if reason == "same_side":
+        left["box"] = [45, 20, 85, 73]
+    if reason == "offset":
+        left["box"] = [20, 37, 63, 91]
+    if reason == "third":
+        cuts.append(dict(left))
+    page = ink(cuts)
+    if reason == "crossing":
+        ImageDraw.Draw(page).line((32, 46, 84, 46), fill=0, width=3)
+    resolve_roles(cuts, 42, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize(
+    ("name", "outer", "left", "right", "scores", "pitch"),
+    [
+        ("衄", [0, 0, 91, 60], [2, 2, 53, 59], [41, 6, 88, 56], (0.562, 0.555, 0.429), 42.5),
+        ("磊", [0, 0, 90, 96], [0, 46, 45, 96], [45, 46, 90, 96], (0.41, 0.9, 0.9), 45),
+        ("內閣文庫170", [0, 0, 104, 109], [2, 61, 57, 111], [51, 59, 108, 112], (0.598, 0.628, 0.403), 57.49),
+    ],
+)
+def test_whole_headwords(name, outer, left, right, scores, pitch):
+    cuts = [cut("headword", outer, scores[0]), cut("gloss", left, scores[1]), cut("gloss", right, scores[2])]
+    resolve_roles(cuts, pitch, ink(cuts))
+    assert cuts[0]["review"] is None, name
+
+
+def spread():
+    fold = np.zeros((10, 40))
+    fold[:5, 17:20] = 0.98
+    fold[5:, 20:23] = 0.98
+    return {"frame": 1 - fold, "banxin": fold, "line": [0.4, 0.6], "spread": 0.98, "support": 0.97}
+
+
+def test_fold_uses_seam_at_glyph_height_and_preserves_marks():
+    cuts = [cut(role, [65, 18, 83, 38]) for role in ["headword", "gloss", "heading", "mark"]]
+    cuts[-1]["review"] = "separator"
+    cuts.extend([cut("headword", [65, 140, 83, 160]), cut("headword", [76, 140, 96, 160])])
+    resolve_roles(cuts, 20, ink(cuts), spread())
+    assert [c["role"] for c in cuts] == ["banxin"] * 3 + ["mark", "headword", "banxin"]
+    assert [c["detected_role"] for c in cuts[:3]] == ["headword", "gloss", "heading"]
+    assert [c["review"] for c in cuts] == ["banxin"] * 3 + ["separator", None, "banxin"]
+
+
+@pytest.mark.parametrize("key", ["spread", "support", "banxin", "frame", "distant"])
+def test_fold_requires_consistent_evidence(key):
+    layout = spread()
+    if key == "banxin":
+        del layout[key]
+    elif key == "frame":
+        layout[key] = np.ones((10, 40))
+    elif key == "distant":
+        layout["line"] = [0.75, 0.75]
+    else:
+        layout[key] = 0.1
+    cuts = [cut("headword", [65, 18, 83, 38])]
+    resolve_roles(cuts, 20, ink(cuts), layout)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("stroke", [None, 0, 198, 214])
+@pytest.mark.parametrize("y", [23, 40])
+def test_short_column_protects_even_a_faint_single_stroke(stroke, y):
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    if stroke is not None:
+        ImageDraw.Draw(page).line((27, y, 54, y), fill=stroke)
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] == ("blank" if stroke is None else None)
+    assert all(c["review"] is None for c in cuts[1:])
+
+
+def test_faint_bridge_and_tall_components_protect_headword():
+    cuts = row()
+    page = ink(cuts)
+    ImageDraw.Draw(page).line((32, 46, 84, 46), fill=198, width=2)
+    resolve_roles(cuts, 42, page)
+    assert cuts[0]["review"] is None
+    resolve_roles(cuts, 29, ink(cuts))
+    assert cuts[0]["review"] is None
+
+
+def test_weak_seam_and_missing_mask_do_not_change_roles():
+    for change in ({"banxin": None}, {"frame": np.zeros((10, 40))}):
+        cuts = row()
+        resolve_roles(cuts, 42, ink(cuts), spread() | change)
+        assert cuts[0]["review"] == "overlap"
+
+
+def test_reviewed_fold_keeps_its_previous_reason():
+    cuts = [cut("gloss", [65, 18, 83, 38], review="seam")]
+    resolve_roles(cuts, 20, ink(cuts), spread())
+    assert cuts[0]["previous_review"] == "seam"
+    assert cuts[0]["role"] == "banxin"
+
+
+def test_vertical_stroke_touching_crop_boundary_is_not_blank():
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    ImageDraw.Draw(page).line((22, 20, 22, 59), fill=20)
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
