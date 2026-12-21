@@ -103,7 +103,8 @@ class Config:
     sleep_seconds: int = 3
     retries: int = 3
     # One run works on one issue for at most this long per URL; a slow source is continued by later runs.
-    timeout_minutes: int = 180
+    # Page-heavy books get six hours, below the service's eight-hour limit for a single URL.
+    timeout_minutes: int = 360
     stale_minutes: int = 420
     min_free_gb: int = MIN_FREE_GB
     max_stall_retries: int = 3
