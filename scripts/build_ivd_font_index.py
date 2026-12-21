@@ -271,10 +271,52 @@ NOTO_REGIONAL_KR_OVERRIDES: dict[int, str] = {
     0x4F7E: 'H', 0x5AB5: 'H', 0x5BD7: 'H', 0x5DCD: 'H', 0x6050: 'H',
     0x620E: 'H', 0x6460: 'H', 0x651D: 'H', 0x66B5: 'H', 0x6B72: 'H',
     0x6F51: 'H', 0x74A3: 'H', 0x7A19: 'H', 0x807E: 'H',
-    0x80AD: 'H', 0x80BA: 'H', 0x83EB: 'H', 0x885B: 'H', 0x8F2F: 'H',
-    0x9041: 'H', 0x990C: 'H', 0x9ABF: 'H', 0x9B4D: 'H', 0x9F22: 'H',
+    0x80AD: 'H', 0x80BA: 'H', 0x8353: 'H', 0x83EB: 'H', 0x885B: 'H',
+    0x8F2F: 'H', 0x9041: 'H', 0x990C: 'H', 0x9ABF: 'H', 0x9B4D: 'H',
+    0x9F22: 'H',
     0x7247: 'T', 0x8332: 'T',
     0x6998: 'G', 0x90E2: 'G',
+}
+
+# Verified 4-stroke split 艹 (十十) cuts for IVD sequences that were previously
+# marked looks-plain (missing from Dotum) or inverted with their 3-stroke sibling:
+# 65 KR looks-plain sequences + 7 inverted E0101 (KS) sequences.
+GRASS_EXPLICIT_CUTS: dict[int, tuple[int, ...]] = {
+    # 7 inverted SC/JP pairs where E0101 (KS) is 4-stroke 十十 and E0100 is 3-stroke 艹
+    0x44C6: (0xE0101,), 0x44C7: (0xE0101,), 0x44E1: (0xE0101,),
+    0x7479: (0xE0101,), 0x827C: (0xE0101,), 0x8372: (0xE0101,),
+    0x8480: (0xE0101,),
+    # 65 KR looks-plain 4-stroke 十十 sequences (absent from Dotum)
+    0x453C: (0xE0101,), 0x454C: (0xE0101,), 0x457A: (0xE0102,),
+    0x827B: (0xE0102,), 0x827D: (0xE0102,), 0x827F: (0xE0102,),
+    0x8280: (0xE0102,), 0x8283: (0xE0102,), 0x8284: (0xE0102,),
+    0x8287: (0xE0102,), 0x8289: (0xE0102,), 0x8291: (0xE0102,),
+    0x8293: (0xE0102,), 0x829B: (0xE0102,), 0x82A4: (0xE0102,),
+    0x82B4: (0xE0102,), 0x82BA: (0xE0102,), 0x82D0: (0xE0102,),
+    0x82D6: (0xE0101,), 0x82D9: (0xE0102,), 0x82E2: (0xE0102,),
+    0x82E4: (0xE0102,), 0x82E8: (0xE0102,), 0x82ED: (0xE0102,),
+    0x82EF: (0xE0102,), 0x82F6: (0xE0102,), 0x82F7: (0xE0102,),
+    0x82FC: (0xE0100,), 0x8306: (0xE0102,), 0x8307: (0xE0102,),
+    0x8316: (0xE0102,), 0x8318: (0xE0102,), 0x831E: (0xE0102,),
+    0x831F: (0xE0102,), 0x8322: (0xE0102,), 0x8324: (0xE0101,),
+    0x8325: (0xE0100,), 0x8326: (0xE0101,), 0x832C: (0xE0102,),
+    0x8337: (0xE0102,), 0x8344: (0xE0103,), 0x8345: (0xE0103,),
+    0x834D: (0xE0102,), 0x8354: (0xE0102,), 0x8356: (0xE0102,),
+    0x8357: (0xE0102,), 0x8370: (0xE0102,), 0x837C: (0xE0102,),
+    0x8394: (0xE0102,), 0x83A7: (0xE0102,), 0x83FB: (0xE0102,),
+    0x8413: (0xE0102,), 0x8436: (0xE0101,), 0x8464: (0xE0102,),
+    0x8495: (0xE0102,), 0x84A6: (0xE0102,), 0x8512: (0xE0101,),
+    0x8548: (0xE0103,), 0x856C: (0xE0101,), 0x85B5: (0xE0101,),
+    0x85DF: (0xE0102,), 0x85E1: (0xE0102,), 0x8624: (0xE0102,),
+    0x8640: (0xE0102,), 0x8646: (0xE0102,),
+}
+
+# 3-stroke 艹 E0100 counterparts of the 7 inverted pairs above: Noto Sans JP
+# natively draws the exact 3-stroke 艹 form for these bases.
+GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
+    0x44C6: (0xE0100,), 0x44C7: (0xE0100,), 0x44E1: (0xE0100,),
+    0x7479: (0xE0100,), 0x827C: (0xE0100,), 0x8372: (0xE0100,),
+    0x8480: (0xE0100,),
 }
 
 # Custom Noto Sans outline cuts for the 3 KR variants absent from all Noto regions:
@@ -863,6 +905,31 @@ def main():
                 custom_keys.add((base, sel))
                 continue
 
+            # Explicit 4-stroke split 艹 cuts (KR looks-plain + inverted KS E0101 pairs)
+            if base in GRASS_EXPLICIT_CUTS and sel in GRASS_EXPLICIT_CUTS[base] and base in cmaps['J']:
+                grass_cut_bases.add(base)
+                cut_name = grass_glyph_name(base)
+                witnesses = sorted(w for cp_, _reg, w in same_reg[seq] if cp_ == base)
+                witness = witnesses[0] if witnesses else 'noto'
+                rlabel = region_label_for(seq, 'KR')
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 f'U+{base:04X}(KR)', cut_name, witness))
+                regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
+
+            # 3-stroke 艹 counterparts of inverted pairs: Noto Sans JP natively draws 3-stroke 艹
+            if base in GRASS_PLAIN_JP_OVERRIDES and sel in GRASS_PLAIN_JP_OVERRIDES[base] and base in cmaps['J']:
+                gname = cmaps['J'][base]
+                witnesses = sorted(w for cp_, _reg, w in same_reg[seq] if cp_ == base)
+                witness = witnesses[0] if witnesses else 'noto'
+                rlabel = region_label_for(seq, 'SC')
+                stats['jp-char'] += 1
+                tsv_rows.append((seq, text, 'jp-char', 'noto-sans-cjk', rlabel, f'U+{base:04X}', gname, witness))
+                runtime_maps[blk][key] = ['c', chr(base), rlabel]
+                continue
+
             # 1. Direct IVS in Noto Sans CJK JP (Atlas Sans Figures)
             if (base, sel) in jp_uvs and blind(seq, base, 'J', jp_uvs[(base, sel)]):
                 hidden = True
@@ -968,6 +1035,19 @@ def main():
                 tsv_rows.append((seq, text, 'dotum', 'dotum', region_label_for(seq, 'KR'), f'U+{cp:04X}(KR)', gname, witness))
                 regional_entries.append((base, sel, 'D', gname, 'Dotum', key))
                 dotum_keys.add((base, sel))
+                continue
+
+            # 6. Verified native Noto Sans CJK regional overrides for KR looks-plain sequences
+            if base in NOTO_REGIONAL_KR_OVERRIDES and any(cp == base and reg == 'K' for cp, reg, _ in same_reg[seq]):
+                reg = NOTO_REGIONAL_KR_OVERRIDES[base]
+                reg_gname = cmaps[reg][base]
+                witnesses = sorted(w for cp, r_, w in same_reg[seq] if cp == base and r_ == 'K')
+                witness = witnesses[0] if witnesses else 'noto'
+                rlabel = region_label_for(seq, REGION_NAMES[reg])
+                stats[f'regional-{REGION_NAMES[reg]}'] += 1
+                tsv_rows.append((seq, text, 'regional', 'noto-sans-cjk', rlabel,
+                                 f'U+{base:04X}({REGION_NAMES[reg]})', reg_gname, witness))
+                regional_entries.append((base, sel, reg, reg_gname, rlabel, key))
                 continue
 
             # 7. Same-glyph encoded char in Plangothic P1/P2 (already in Atlas Sans)

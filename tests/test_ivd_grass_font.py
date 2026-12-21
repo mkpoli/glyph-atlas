@@ -36,13 +36,16 @@ def grass_rows() -> list[tuple[int, int, list[str]]]:
     return rows
 
 
-def test_grass_cuts_cover_all_194_bases_and_exclude_nian_items():
+def test_grass_cuts_cover_all_266_bases_and_exclude_nian_items():
     rows = grass_rows()
     bases = {base for base, _, _ in rows}
-    assert len(bases) == 194
+    assert len(bases) == 266
     assert bases.isdisjoint(EXCLUDED_NON_GRASS)
-    # Key compounds and standard 艹 bases are covered
-    for expected in (0x5854, 0x60F9, 0x614C, 0x6479, 0x82AF, 0x8349, 0x83EF, 0x842C, 0x85CF, 0x861A):
+    # Key compounds, standard 艹 bases, KR looks-plain bases, and inverted KS pairs
+    for expected in (
+        0x5854, 0x60F9, 0x614C, 0x6479, 0x82AF, 0x8349, 0x83EF, 0x842C, 0x85CF, 0x861A,
+        0x44C6, 0x44E1, 0x453C, 0x7479, 0x827B, 0x827C, 0x831F, 0x8372, 0x8480, 0x8646,
+    ):
         assert expected in bases
 
     # Verify excluded 廿/䒑 bases are NOT cut as 艹 (served from native Noto Sans regional, zero Dotum)
@@ -59,6 +62,21 @@ def test_grass_cuts_cover_all_194_bases_and_exclude_nian_items():
             tsv[base] = cols[2]
     assert dotum_rows == []
     assert tsv == {0x66B5: "regional", 0x8332: "regional", 0x83EB: "regional"}
+
+
+def test_inverted_grass_pairs_and_ping_hk_override():
+    # 7 inverted SC/JP pairs: E0100 is 3-stroke 艹 (jp-char), E0101 is 4-stroke 十十 (noto-cut)
+    for base in (0x44C6, 0x44C7, 0x44E1, 0x7479, 0x827C, 0x8372, 0x8480):
+        block = f"{base >> 10:02x}"
+        mapping = json.loads((ROOT / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
+        assert mapping[f"{base:X}:0"][0] == "c"
+        assert mapping[f"{base:X}:1"][0] == "h"
+        assert mapping[f"{base:X}:1"][2] == "Noto Sans cut"
+
+    # 荓 (U+8353 E0103): 4-stroke 十十 + 并 served natively from Noto Sans HK
+    mapping = json.loads((ROOT / "apps/review/static/fonts/ivd-sans/map-20.json").read_text())
+    entry = mapping["8353:3"]
+    assert entry[0] == "r" and "KR" in entry[2]
 
 
 def test_every_grass_cut_is_shipped_with_preserved_metrics_and_bounds():
