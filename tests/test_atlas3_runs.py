@@ -272,3 +272,26 @@ def test_the_row_the_worker_wrote_for_a_claimed_crop_stays(layout, monkeypatch):
         copy.commit()
     runs(remote, monkeypatch, "--send")
     assert written(remote.dbs["glyph-atlas-v3-runs"]) == [(a2, "い")]
+
+
+def test_empty_grapheme_runs_are_omitted_and_cleared_anchors_delete_prior_rows(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    runs_db = remote.dbs["glyph-atlas-v3-runs"]
+    a1 = ids(root)["ex:a1"]
+    assert runs_db.execute("SELECT graphemes FROM runs WHERE first=?", (a1,)).fetchall() == [("あい",)]
+
+    # Publishing an anchor whose only run is unlabelled (graphemes="") must NOT insert an empty
+    # row AND must delete its previously labelled row from D1 and run_stats.
+    cat = catalogue(tmp_path / "unlabelled.sqlite", [
+        unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}),
+        unit("ex:a2", "hl:p1", {"x": 0, "y": 10, "w": 10, "h": 10}),
+    ])
+    con = sqlite3.connect(cat)
+    con.execute("DELETE FROM unit_ngrams")
+    con.execute("INSERT INTO unit_ngrams VALUES('ex:a1', 2, 'ex:a2', NULL, '', 'book:a', 1, 1, 0, '')")
+    con.commit()
+    con.close()
+
+    run(publish, monkeypatch, cat)
+    assert runs_db.execute("SELECT graphemes FROM runs WHERE first=?", (a1,)).fetchall() == []
+    assert runs_db.execute("SELECT size, graphemes, n FROM run_stats WHERE graphemes IN ('', 'あい')").fetchall() == []
