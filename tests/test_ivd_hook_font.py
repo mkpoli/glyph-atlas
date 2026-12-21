@@ -41,9 +41,11 @@ HOOK_EXPECTED = {
     0x633A: (0xE0100, 0xE0103), 0x7B75: (0xE0100, 0xE0103, 0xE0104),
     0x8171: (0xE0100, 0xE0102), 0x8247: (0xE0101, 0xE0103),
     0x9375: (0xE0100, 0xE0103),
+    0x6268: (0xE0101, 0xE0105), 0x9771: (0xE0100, 0xE0106),
 }
 
-JP_HOOK_BASES = {0x6589, 0x658E, 0x6E08, 0x5264, 0x53C9, 0x5065, 0x5EF6}
+JP_HOOK_BASES = {0x6589, 0x658E, 0x6E08, 0x5264, 0x53C9, 0x5065, 0x5EF6, 0x9771}
+TC_HOOK_BASES = {0x6268}
 
 # Explicit on-curve landmarks computed from the cut recipes, including the
 # rounded cubic split points for the notch and tangent join.
@@ -82,6 +84,8 @@ HOOK_LANDMARKS = {
     0x8171: ((375, 331), (424, 312), (323, 202), (366, 178), (406, 296), (381, 204), (426, 240)),
     0x8247: ((436, 343), (485, 324), (376, 210), (419, 186), (467, 308), (437, 212), (486, 243)),
     0x9375: ((411, 345), (460, 326), (356, 210), (399, 186), (442, 310), (415, 212), (462, 248)),
+    0x6268: ((445, 602), (504, 578), (362, 462), (408, 434), (486, 556), (446, 480), (512, 498)),
+    0x9771: ((530, 608), (586, 585), (460, 482), (502, 456), (568, 563), (524, 483), (590, 494)),
 }
 
 
@@ -147,6 +151,9 @@ def test_all_registered_hook_cuts_are_shipped_and_indexed(base, selectors):
         assert row[2:4] == ["noto-cut", "noto-sans"]
         if base in JP_HOOK_BASES:
             assert "JP" in row[4].split("/")
+            assert row[5] == f"{base:04X} {selector:05X}"
+        elif base in TC_HOOK_BASES:
+            assert "TC" in row[4].split("/")
             assert row[5] == f"{base:04X} {selector:05X}"
         else:
             assert "KR" in row[4].split("/")
@@ -392,6 +399,8 @@ SOURCE_ENTRIES = {
     0x8171: ((443, 196), (402, 332), (351, 315), (416, 121)),
     0x8247: ((502, 191), (465, 344), (412, 329), (474, 109)),
     0x9375: ((475, 204), (441, 346), (389, 330), (445, 127)),
+    0x6268: ((546, 445), (461, 602), (397, 581), (529, 351)),
+    0x9771: ((625, 429), (546, 610), (484, 594), (608, 328)),
 }
 
 
