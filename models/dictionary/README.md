@@ -49,11 +49,28 @@ from models.dictionary.predict import load, predict
 model = load("cells-v2-run1.safetensors")
 with Image.open("page.png") as page:
     candidates = predict(model, page, pitch=45)
+    active = [cut for cut in candidates if cut["review"] is None]
 ```
 
 Supply the estimated small-character size in source pixels. Training uses the median square root of gloss box area. On pages without glosses, it uses role-free character boxes. With fewer than 12 boxes in the selected group, it uses page width divided by 36. Use the same estimate from an initial pass or column layout at inference.
 
-Predictions contain source-pixel boxes, roles, center scores and role scores. Overlapping candidates of different roles survive suppression. Store them as a separate candidate layer. Evaluate body characters against exhaustive annotations with the dictionary benchmark before promotion.
+Store all returned candidates, including the review queue. Use the active subset for body scoring. Each source-pixel rectangle rounds outward to cover the predicted extent.
+
+| Field | Meaning |
+| --- | --- |
+| `score` | Center score, with a proposal threshold of 0.4 by default |
+| `role_score` | Confidence in the predicted role |
+| `joint_score` | Product of the center and role scores |
+| `view` | Whole page, cropped leaf or reduced page (`page`, `leaf`, `reduced`) |
+| `review` | `None` for active body cuts, otherwise `non_body`, `low_confidence`, `overlap` or `seam` |
+
+The whole page supplies body cuts at joint scores of at least 0.4. A second view can fill gaps at scores of at least 0.5 if no active page center lies within 0.45 pitch. Suppression within each view is role-specific.
+
+### Layout
+
+Pass `layout=predictor(page)` to use an upright scan's layout. The predictor supplies a two-dimensional body probability mask (`frame`), spread probability (`spread`), seam confidence (`support`) and normalized seam x coordinates at the top and bottom (`line`). The layout model and its weights are external to this trainer.
+
+The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves, with each center assigned to one side. When there is no usable crop, inference makes a second full-page pass at 80% scale.
 
 ## Training
 
