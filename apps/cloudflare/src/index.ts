@@ -45,7 +45,7 @@ import { booksRoute } from './routes/books';
 import { runsRoute } from './routes/runs';
 import { Timing } from './timing';
 import { OPEN, opened, openHeaders } from './open';
-import { sendContact } from './contact';
+import { contactPreflight, feedbackCorsHeaders, sendContact } from './contact';
 import { communityCounts } from './community';
 import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
@@ -121,7 +121,8 @@ const routes = {
         try{return json(await imageQuery(env,input,listingItems,ctx))}
         catch(error){if(error instanceof QueryError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
-      // A contact-form message needs no session and writes nothing here (`contact.ts`).
+      // A contact-form / ecosystem feedback message needs no session and writes nothing here (`contact.ts`).
+      if(request.method==='OPTIONS'&&path==='/api/contact')return contactPreflight(request);
       if(request.method==='POST'&&path==='/api/contact')return await sendContact(env,request);
       // How many people each chat place has, read from the platforms and kept at the edge (`community.ts`).
       if(request.method==='GET'&&path==='/api/community')return await communityCounts(env,ctx,url);
@@ -468,7 +469,8 @@ const routes = {
       const open=openHeaders(path);
       if(error instanceof StorageUnavailable)console.error(JSON.stringify({event:'storage_unavailable',path,where:error.where,...described(error.cause)}));
       if(error instanceof Problem){
-        const headers=error.extra.code==='busy'?{...open,'retry-after':String(RETRY_AFTER)}:open;
+        const cors=path==='/api/contact'?feedbackCorsHeaders(request):{};
+        const headers=error.extra.code==='busy'?{...open,...cors,'retry-after':String(RETRY_AFTER)}:{...open,...cors};
         if(request.method==='HEAD')return new Response(null,{status:error.status,headers:{'content-type':'application/json',...headers}});
         return json({detail:error.message,...error.extra},error.status,headers);
       }
