@@ -60,11 +60,18 @@ Store all returned candidates, including the review queue. Use the active subset
 | --- | --- |
 | `score` | Center score, with a proposal threshold of 0.4 by default |
 | `role_score` | Confidence in the predicted role |
-| `joint_score` | Product of the center and role scores |
+| `joint_score` | Center score times confidence in the winning role |
+| `body_score` | Combined probability of headword and gloss |
+| `body_joint` | Center score times body probability on body proposals from the page |
+| `detected_box` | Original rectangle when the active crop gains an edge |
 | `view` | Whole page, cropped leaf or reduced page (`page`, `leaf`, `reduced`) |
-| `review` | `None` for active body cuts, otherwise `non_body`, `low_confidence`, `overlap` or `seam` |
+| `review` | `None` for active body cuts, otherwise `non_body`, `low_confidence`, `overlap`, `seam` or `separator` |
 
-The whole page supplies body cuts at joint scores of at least 0.4. A second view can fill gaps at scores of at least 0.5 unless an active page box intersects the candidate and their centers lie within 0.45 pitch. Suppression within each view is role-specific.
+A page proposal needs a winning body role and at least 0.9 combined body probability. The normal joint threshold is 0.4. A secondary body center within 0.2 pitch can confirm a split reading when both center scores reach 0.4 and their mean times the page body probability reaches 0.4. The second view needs a center score of 0.6 or the same role with at least 0.7 confidence.
+
+Previously accepted page centers take priority over recoveries. The higher body joint score resolves competing recoveries. A second view can fill uncovered locations at joint score 0.5. When a nearby page proposal has less than 0.9 body probability, the secondary reading also needs 0.9 role confidence. Intersecting proposals within 0.45 pitch of an active page center stay available for review.
+
+The separator check flags isolated rings above headwords. Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. Growth cannot increase overlap with another active box. Unlabelled ink can still enter a crop.
 
 ### Layout
 
@@ -74,6 +81,6 @@ The body rectangle includes one pitch of context. A confident seam splits the re
 
 ## Training
 
-The detector fuses strides 32, 16, 8 and 4 at P2. Box regression uses generalized IoU in pitch units, with penalties for clipped target area and center offset. Scale jitter spans 0.5× to 2× with changes to color, contrast and bleed-through.
+The detector fuses strides 32, 16, 8 and 4 at P2. Box regression uses generalized IoU in pitch units, with penalties for clipped area, the largest fractional edge shortfall and center offset. Heading and mark targets receive three times their usual role weight. Scale jitter spans 0.5× to 2× with changes to color, contrast and bleed-through.
 
 The normalized RGB pages, padded targets and eight windows per batch must fit in GPU memory. The checkpoint records the manifest hash, ordered roles and step with the lowest sampled development loss.

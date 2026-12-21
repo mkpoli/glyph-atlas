@@ -115,13 +115,20 @@ def giou_loss(pred, truth, *, clipping_weight=0.0):
     giou = intersection / union.clamp_min(1e-6) - (cover - union) / cover.clamp_min(1e-6)
     # Whole-cut credit requires every target edge to fit inside the proposal.
     clipped = 1 - intersection / area(d - c).clamp_min(1e-6)
-    return 1 - giou + clipping_weight * clipped
+    # Penalize the worst inward edge even when the lost area is a thin strip.
+    # GIoU still charges for excess area once all four edges fit.
+    inward = torch.maximum(a - c, d - b).clamp_min(0)
+    worst = (inward / (d - c).clamp_min(1e-6)).amax(1)
+    return 1 - giou + clipping_weight * (clipped + worst)
 
 
 def loss(output, target):
     hit = target[:, 0].clamp(0, 1)
     weight = hit * torch.where(target[:, 0] == 2, 24.0, 1.0)
     role_weight = weight * (target[:, 5] != CHARACTER)
+    # Headings and punctuation are scarce hard negatives for body selection.
+    negative = (target[:, 5] == ROLES.index("heading")) | (target[:, 5] == ROLES.index("mark"))
+    role_weight = role_weight * torch.where(negative, 3.0, 1.0)
     logit = output[:, 0] - 3
     near = F.max_pool2d(hit, 3, 1, 1) - hit
     focal = (hit - logit.sigmoid()).square() * F.binary_cross_entropy_with_logits(
