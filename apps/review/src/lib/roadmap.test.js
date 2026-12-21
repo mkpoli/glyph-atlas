@@ -2,6 +2,32 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('the six literature proposals remain searchable with editions open (#3097)', () => {
+    const proposals = [
+      ['collections', '全上古三代秦漢三國六朝文', '全上古三代秦汉三国六朝文'],
+      ['miscellanies', '太平廣記', '太平广记'],
+      ['collections', '元曲選', '元曲选'],
+      ['collections', '明詩綜', '明诗综'],
+      ['collections', '晚晴簃詩匯', '晚晴簃诗汇'],
+      ['collections', '中州集', '中州'],
+    ]
+    for (const [stageKey, title, query] of proposals) {
+      const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === title)
+      expect(works).toHaveLength(1)
+      expect(STAGES.find(stage => stage.key === stageKey).works).toContain(works[0])
+      expect(works[0]).toMatchObject({
+        credit: '千千结',
+        sources: ['#3097 (千千结, 2026-12-21)'],
+        editions: [],
+      })
+      for (const search of [title, query]) {
+        const matches = filterStagesByQuery(filterStagesByStatus(STAGES, 'open'), search)
+          .flatMap(stage => stage.works)
+        expect(matches).toContain(works[0])
+      }
+    }
+  })
+
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)

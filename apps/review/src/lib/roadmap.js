@@ -900,6 +900,11 @@ export const STAGES = [
       { edition: '唐時代・7～8世紀 紙本墨書（重要文化財，TB-1571）', holder: TNM, href: 'https://emuseum.nich.go.jp/detail?langId=ja&content_base_id=100857&content_part_id=001', iiif: 'https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json', pageCount: 1, credit: 'Syzygy', brief: 'e国宝；與卷二十八（個人藏）、卷二十九・三十（東京国立博物館）為同卷僚卷。', status: 'planned' }] },
   ] },
   { key: 'collections', works: [
+    { title: '全上古三代秦漢三國六朝文', desc: '文學彙編類著作。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '元曲選', desc: '文學彙編類著作。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '明詩綜', desc: '文學彙編類著作。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '晚晴簃詩匯', desc: '文學彙編類著作。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
+    { title: '中州集', desc: '文學彙編類著作。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '朱文公校昌黎先生集', by: '韓愈撰、朱熹考異、王伯大音釋', volumes: '40卷、外集10卷、遺文1卷', desc: '唐韓愈文集，宋朱熹據諸本作考異，王伯大散入正文並附音釋。', credit: 'Syzygy', sources: ['#zh (Syzygy, 2026-12-19)'], editions: [
       { edition: '《朱文公校昌黎先生文集》（四部叢刊初編景上海涵芬樓藏元刊本，八冊）', holder: '', href: commons('Sibu Congkan0677-韓愈-朱文公校昌黎先生文集-8-1.djvu'), aliases: [commons('Sibu Congkan0678-韓愈-朱文公校昌黎先生文集-8-2.djvu'), commons('Sibu Congkan0679-韓愈-朱文公校昌黎先生文集-8-3.djvu'), commons('Sibu Congkan0680-韓愈-朱文公校昌黎先生文集-8-4.djvu'), commons('Sibu Congkan0681-韓愈-朱文公校昌黎先生文集-8-5.djvu'), commons('Sibu Congkan0682-韓愈-朱文公校昌黎先生文集-8-6.djvu'), commons('Sibu Congkan0683-韓愈-朱文公校昌黎先生文集-8-7.djvu'), commons('Sibu Congkan0684-韓愈-朱文公校昌黎先生文集-8-8.djvu')], volumes: '8冊', pageCount: 1150, credit: 'Syzygy', status: 'planned' }] },
     { title: '元文類', by: '蘇天爵', volumes: '70卷（目錄3卷）', desc: '元蘇天爵編元代詩文總集，原名《國朝文類》，按文體分類選錄。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
@@ -957,6 +962,7 @@ export const STAGES = [
       { edition: '宋孝宗時（1163–1189）眉山刊大字本（存二卷，一冊，NCL-10234）', holder: NCL, href: commons('NCL-10234 蘇文定公文集.pdf'), volumes: '1冊', pageCount: 86, credit: '宇宙微光', brief: '索書號402.52 10234；9行15字，左右雙欄，白口單魚尾；沈曾植舊藏。', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
+    { title: '太平廣記', desc: '文學彙編類著作。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '御定駢字類編', volumes: '240卷', desc: '子部類書類。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
       { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' }] },
     { title: '雅余', volumes: '8卷', desc: '明萬曆間滋蘭館刊行之雜記文集，保留明代書坊刻工字體特徵。', credit: '宇宙微光', editions: [
