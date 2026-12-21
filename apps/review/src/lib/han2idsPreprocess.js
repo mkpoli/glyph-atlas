@@ -74,6 +74,59 @@ export async function lookupIdsCandidates(ids, limit, lookup) {
 }
 
 /**
+ * Resolve matching encoded characters and full search items across multiple beam readings.
+ * Queries the primary reading first (full IDS + component fallback), then supplements with
+ * unique full-IDS and component lookups from remaining beam readings in rank order.
+ */
+export async function lookupReadingsCandidates(readings, limit, lookup) {
+  const list = Array.isArray(readings) ? readings : []
+  if (!list.length) return { items: [], candidates: [] }
+
+  const primary = await lookupIdsCandidates(list[0].ids, limit, lookup)
+  const items = [...primary.items]
+  const seenChars = new Set(items.map(item => item.char))
+  const seenQueries = new Set()
+
+  const firstTrimmed = (list[0].ids || '').trim()
+  if (firstTrimmed) seenQueries.add(firstTrimmed)
+  const firstParts = idsComponents(firstTrimmed)
+  if ([...firstParts].length >= 2) seenQueries.add(firstParts)
+
+  const secondaryQueries = []
+  for (const reading of list.slice(1)) {
+    const trimmed = (reading?.ids || '').trim()
+    if (trimmed && !seenQueries.has(trimmed)) {
+      seenQueries.add(trimmed)
+      secondaryQueries.push(trimmed)
+    }
+    const parts = idsComponents(trimmed)
+    if ([...parts].length >= 2 && !seenQueries.has(parts)) {
+      seenQueries.add(parts)
+      secondaryQueries.push(parts)
+    }
+  }
+
+  if (secondaryQueries.length) {
+    const secondaryLimit = Math.min(limit, 6)
+    const lookups = await Promise.allSettled(secondaryQueries.map(q => lookup(q, secondaryLimit)))
+    for (const res of lookups) {
+      if (res.status !== 'fulfilled') continue
+      for (const item of res.value?.items ?? []) {
+        if (!item?.char || seenChars.has(item.char)) continue
+        seenChars.add(item.char)
+        items.push(item)
+      }
+    }
+  }
+
+  const isSingleChar = text => [...(text || '')].length === 1
+  const candidates = items
+    .filter(item => item?.char && isSingleChar(item.char))
+    .map(item => ({ text: item.char, script: item.script || 'han', item }))
+  return { items, candidates }
+}
+
+/**
  * Convert an RGBA crop image (already resized to fit inside 224x224) into a 3 x 224 x 224
  * Float32Array tensor normalized to [-1, 1], with border-based polarity inversion, percentile
  * auto-contrast, and optional Otsu auto-binarization.

@@ -391,27 +391,29 @@
     onupdate?.(known, heads.map(tray => tray.id))
     await tick()
     focus()
-    let saved = true
+    let saved = true, refreshed = true
     try { await save() } catch (failure) { saved = false; [known, trays, folds] = before; onupdate?.(known, heads.map(tray => tray.id)); error = failure.message }
     // Read again either way: the site may hold a save whose answer was lost.
-    try { await refresh(listed.map(form => form.char), saved && dropIds ? { dropIds } : undefined) } catch (failure) { if (saved) error = failure.message }
+    try { await refresh(listed.map(form => form.char), saved && dropIds ? { dropIds } : undefined) } catch (failure) { refreshed = false; if (saved) error = failure.message }
     busy = null
+    const stood = mark.tray ? (parentOf(mark.tray) ?? mark.tray) : innerOf(mark)
+    const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
+    const disputed = saved && refreshed && checkDispute && to && stood !== to && !laid
     if (saved) {
       onupdate?.(known, heads.map(tray => tray.id))
       changed(known)
-      logOp(action, summary || item(), baseline)
+      if (refreshed && !disputed) logOp(action, summary || item(), baseline)
     }
-    const stood = mark.tray ? (parentOf(mark.tray) ?? mark.tray) : innerOf(mark)
-    const laid = mark.tray && folds.has(mark.tray) && !folds.get(mark.tray).by.length
-    if (saved && checkDispute && to && stood !== to && !laid) notice = t('structure.disputed', { item: item() })
+    if (disputed) notice = t('structure.disputed', { item: item() })
     said = [...new Set([item(), labelOf(stood)])].filter(Boolean).join(' · ')
     await tick()
     focus()
+    return saved && refreshed && !disputed
   }
 
   function place(char, tray) {
     if (innerOf(char) === tray.id && !proposedHere(char)) return
-    if (mineOf(char) && home.get(char) === tray.id) return takeOut(char)
+    if (mineOf(char) && home.get(char) === tray.id && (known.get(char)?.by?.length ?? 0) <= 1) return takeOut(char)
     return commit(char, tray.id, () => { known = new Map([...known, [char, standsIn(tray.id, [me])]]); landed = tray.id }, () => setStructure(char, tray.target), { action: 'place', summary: `${char} → ${tray.label}` })
   }
   function takeOut(char) {
@@ -731,8 +733,8 @@
     said = t('structure.link', { a, b })
     try {
       await setFormLink(a, b, { grapheme: orderKey })
-      if (targetTray) await place(fromChar, targetTray)
-      else { changed(known); logOp('link', `${a} ↔ ${b}`, baseline) }
+      const logged = targetTray ? await place(fromChar, targetTray) : false
+      if (!logged) { changed(known); logOp('link', `${a} ↔ ${b}`, baseline) }
     } catch (failure) {
       formLinks = prevLinks
       justLinked = null

@@ -42,7 +42,7 @@ The server's Tailscale key is set never to expire (Tailscale admin console → M
 | `mautrix-telegram` | Telegram bridge | `/var/lib/mautrix-telegram` |
 | `heisenbridge` | IRC bridge to Libera.Chat | `/var/lib/heisenbridge` (Python venv, registration); its state lives in Matrix account data |
 | `qq-bridge` | QQ bridge: the official QQ bot, one group | `/var/lib/qq-bridge` (config, registration, state); program in `/opt/qq-bridge` (source, venv) |
-| `ids-bot` | Renders each description as an IDS Workshop image card, captioned with the encoded character and RCC records it names | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json`, BabelStone IDS index in `/var/lib/ids-bot/ids.sqlite3` (downloaded, renewed monthly) |
+| `ids-bot` | Renders each description as an IDS Workshop image card, captioned with the encoded character and RCC records it names | `/opt/ids-bot/ids_bot.py`; token in `/etc/ids-bot/token`, sync position in `/var/lib/ids-bot/state.json`, IDS Workshop corpus index in `/var/lib/ids-bot/ids.sqlite3` (downloaded from `ids-input`, renewed monthly) |
 | `fish-bot` | 大肥魚, the community's chat character; files an issue when asked | `/opt/fish-bot/fish_bot.py`; config and secrets in `/etc/fish-bot`, database in `/var/lib/fish-bot` |
 | `cloudflared` | The tunnel `glyphatlas-matrix` | `/etc/cloudflared/config.yml` and the tunnel's credential file beside it |
 | `tailscaled` | Tailscale | — |
@@ -419,7 +419,7 @@ hold the basic facts, and a test compares them with the data. After a new versio
 She sees pictures. The log keeps the link of each image and sticker people post, and a turn sends
 the newest few among its last lines (four when called, two on a visit) to the model as the
 homeserver's thumbnails, 640 pixels wide, or 320 when a long screenshot passes 3 MB at 640.
-`gemini-4-hydrogen` reads PNG, JPEG and WebP inline and no GIF, so a GIF goes as a PNG of its first
+`gemini-helium` reads PNG, JPEG and WebP inline and no GIF, so a GIF goes as a PNG of its first
 frame (https://ai.google.dev/gemini-api/docs/image-understanding). A posted picture also counts as a
 lively moment for reading along, and memory sees up to four pictures of each stretch it summarizes.
 
@@ -543,7 +543,7 @@ Fill them:
 - `matrix-token` — the account's access token. In `#admins`, `!admin users create bigfatfish` makes
   the account and prints a password; `!admin users issue-token bigfatfish <password>` prints a token.
   Set the account's display name to `大肥魚`.
-- `gemini-key` — the paid Google AI Studio API key for `gemini-4-hydrogen`.
+- `gemini-key` — the paid Google AI Studio API key for `gemini-helium`.
 - `deepseek-key` — the DeepSeek API key, named in `[deepseek]`. It does the work nobody hears, such as
   memory; Gemini does it when DeepSeek fails or is not configured.
 - `github-token` — a fine-grained token for `mkpoli/glyph-atlas` with **Issues: read and write** and
@@ -580,7 +580,7 @@ journalctl -u fish-bot -f
 ```
 
 Every model, search and fetch call is counted per day (JST) with its tokens, failures and an
-estimated cost from the price tables of Gemini 4 Hydrogen (Standard) and DeepSeek Flash, logged once a
+estimated cost from the price tables of Gemini Helium (Standard) and DeepSeek Flash, logged once a
 day. Google Search queries count as free up to 3,000 a month (Google gives 5,000, shared with the
 account's other projects), then at $14 per 1,000. `[budget] daily_usd` is what calls may cost a day on average. A day may also spend what earlier days
 saved, up to one day's worth, and borrow one day's worth from the next, so a busy evening is not cut off

@@ -86,9 +86,9 @@ const FILING = new Set(['asserted', 'accepted', 'adjudicated']);
 const READING_SET = new Set<string>(READING_PREDICATES);
 const STYLE_CHOICES_QUERY = `SELECT key FROM codes WHERE field='style' AND key<>'unassessed' ORDER BY key`;
 const CONTEXT_REACH = 4;
-export const prevCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label,r.x,r.y,r.w,r.h FROM crops c LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id WHERE c.id<?1 AND c.id>=?2 AND c.kind<2 ORDER BY c.id DESC LIMIT ${reach}`;
-export const nextCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,g.text AS label,r.x,r.y,r.w,r.h FROM crops c LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id WHERE c.id>?1 AND c.id<?2 AND c.kind<2 ORDER BY c.id ASC LIMIT ${reach}`;
-type ContextRow = { id: number; label: string | null; x?: number | null; y?: number | null; w?: number | null; h?: number | null };
+export const prevCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,c.revision,g.text AS label,r.x,r.y,r.w,r.h FROM crops c LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id WHERE c.id<?1 AND c.id>=?2 AND c.kind<2 ORDER BY c.id DESC LIMIT ${reach}`;
+export const nextCropsQuery = (reach = CONTEXT_REACH) => `SELECT c.id,c.revision,g.text AS label,r.x,r.y,r.w,r.h FROM crops c LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id WHERE c.id>?1 AND c.id<?2 AND c.kind<2 ORDER BY c.id ASC LIMIT ${reach}`;
+type ContextRow = { id: number; revision?: number | null; label: string | null; x?: number | null; y?: number | null; w?: number | null; h?: number | null };
 type ContextCrop = { id: string; label: string | null; image: string | null; tone: string | null; image_size: [number, number] | null; [key: string]: unknown };
 type ContextCrops = { previous: ContextCrop[]; next: ContextCrop[] };
 const placePointer = (place: unknown): RecordPointer | null =>
@@ -127,13 +127,16 @@ async function buildContextCrops(
     if (pendingBox && !Object.keys(preview).length && baseWithPage?.page_image && baseWithPage?.page_box) {
       preview = { page_image: baseWithPage.page_image, page_box: baseWithPage.page_box, ...(baseWithPage.source_scale ? { source_scale: baseWithPage.source_scale } : {}) };
     }
+    const effectiveBox = pendingBox ?? base?.box ?? null;
     return {
       id: publicId(row.id),
+      ...(row.revision != null ? { revision: row.revision } : {}),
       label: row.label ?? base?.written_character ?? base?.label ?? null,
       image: base?.image ?? null,
       tone: base?.tone ?? null,
       image_size: base?.image_size ?? null,
-      ...(pendingBox ? { box: pendingBox, box_pending: true, ...preview } : {}),
+      ...(effectiveBox ? { box: effectiveBox } : {}),
+      ...(pendingBox ? { box_pending: true, ...preview } : {}),
     };
   };
   const previous = [...prev].reverse().map(toItem).filter((item): item is ContextCrop => item !== null);

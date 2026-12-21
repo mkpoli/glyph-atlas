@@ -15,7 +15,9 @@
   import { pendingCropWindow } from '../lib/cropPaint.js'
   import { viewerLinks } from '../lib/iiifViewers.js'
   import { pageRecord, drawBox, updateManualBox, savePageOrder } from '../lib/pages.js'
-  import { character as fetchCharacter, cropPixels, request } from '../lib/client.js'
+  import { character as fetchCharacter, cropPixels, mergeCrops, request, undoMerge } from '../lib/client.js'
+  import { forgetCrop } from '../lib/cropCache.js'
+  import { buildMergePayload, unionCropBoxes } from '../lib/cropMerge.js'
   import {
     buildBatchRequest,
     computeListScrollTop,
@@ -44,6 +46,7 @@
   let stage = $state(null), asideEl = $state(null), listEl = $state(null), scale = $state(1), tx = $state(0), ty = $state(0), fitted = 1
   let drawing = $state(false), draft = $state(null), busy = $state(false), open = $state(null)
   let editing = $state(false), adding = $state(false), selectedId = $state(null), edits = $state({}), newBoxes = $state([]), saveProgress = $state(null)
+  let merging = $state(false), mergeIds = $state([]), mergeCharacter = $state(''), lastMerge = $state(null)
   let orderIds = $state(null), orderReset = $state(false), showFrames = $state(true), showNumbers = $state(false), showHelp = $state(false)
   let entryPopupId = $state(null), popupInput = $state(null)
   let dragIndex = $state(-1), dropIndex = $state(-1)
@@ -137,6 +140,9 @@
   const selectedUnit = $derived(editing && selectedId ? unitById(selectedId) : null)
   const selectedIndex = $derived(selectedUnit ? allUnits.findIndex(u => u.id === selectedUnit.id) : -1)
   const selectedBox = $derived(selectedUnit ? effectiveBox(selectedUnit) : null)
+  const isMergeableUnit = unit => Boolean(unit && !isManualCrop(unit) && !unit.proposed)
+  const mergeUnits = $derived(mergeIds.map(id => unitById(id)).filter(isMergeableUnit))
+  const mergeUnionBox = $derived(mergeUnits.length >= 2 ? unionCropBoxes(mergeUnits.map(effectiveBox)) : null)
   const badgeFontSize = $derived(Math.max(10, Math.min(28, Math.round(12 / Math.max(scale, 0.25)))))
 
   function toggleEditing() {
@@ -150,7 +156,101 @@
       }
     } else {
       adding = false
+      merging = false
+      mergeIds = []
+      mergeCharacter = ''
       selectedId = null
+    }
+  }
+
+  function toggleMerging() {
+    if (!editing || busy) return
+    if (merging) {
+      cancelMerging()
+      return
+    }
+    adding = false
+    entryPopupId = null
+    merging = true
+    if (selectedUnit && isMergeableUnit(selectedUnit)) {
+      mergeIds = [selectedUnit.id]
+      mergeCharacter = effectiveChar(selectedUnit)
+    } else {
+      mergeIds = []
+      mergeCharacter = ''
+    }
+  }
+
+  function cancelMerging() {
+    merging = false
+    mergeIds = []
+    mergeCharacter = ''
+  }
+
+  function toggleMergeUnit(unit) {
+    if (!isMergeableUnit(unit) || busy) return
+    if (mergeIds.includes(unit.id)) {
+      mergeIds = mergeIds.filter(id => id !== unit.id)
+      if (!mergeIds.length) mergeCharacter = ''
+      return
+    }
+    if (mergeIds.length >= 9) return
+    if (!mergeIds.length) mergeCharacter = effectiveChar(unit)
+    mergeIds = [...mergeIds, unit.id]
+  }
+
+  async function confirmPageMerge() {
+    if (busy || !data || mergeUnits.length < 2) return
+    busy = true
+    error = ''
+    const [targetUnit, ...sourceUnits] = mergeUnits
+    const mergeId = crypto.randomUUID()
+    const payload = buildMergePayload({
+      id: mergeId,
+      target: { id: targetUnit.id, revision: targetUnit.revision, box: effectiveBox(targetUnit) },
+      sources: sourceUnits.map(u => ({ id: u.id, revision: u.revision, box: effectiveBox(u) })),
+      box: mergeUnionBox,
+      character: mergeCharacter,
+    })
+    try {
+      const result = await mergeCrops(payload)
+      const mergedIds = result.merged ?? payload.sources
+      for (const id of [targetUnit.id, ...mergedIds]) forgetCrop(id)
+      const cleaned = { ...edits }
+      for (const id of [targetUnit.id, ...mergedIds]) delete cleaned[id]
+      edits = cleaned
+      merging = false
+      mergeIds = []
+      mergeCharacter = ''
+      selectedId = targetUnit.id
+      lastMerge = { id: result.id ?? mergeId, targetId: targetUnit.id, merged: mergedIds }
+      await loadPage(data.id, { keepView: true })
+    } catch (e) {
+      error = e.message
+    } finally {
+      busy = false
+    }
+  }
+
+  async function undoPageMerge() {
+    if (busy || !lastMerge?.id || !data) return
+    busy = true
+    error = ''
+    const current = lastMerge
+    try {
+      const res = await undoMerge(current.id)
+      const refused = res?.results?.find(item => item?.refused)
+      if (refused) {
+        error = refused.refused
+        return
+      }
+      for (const id of [current.targetId, ...(current.merged ?? [])]) forgetCrop(id)
+      lastMerge = null
+      await loadPage(data.id, { keepView: true })
+    } catch (e) {
+      error = e.message
+    } finally {
+      busy = false
     }
   }
 
@@ -435,7 +535,7 @@
       draft = rectangle(start, start)
       return
     }
-    if (editing) {
+    if (editing && !merging) {
       const handle = e.target?.dataset?.handle
       if (handle && selectedUnit && selectedBox) {
         drag = { kind: 'resize', unit: selectedUnit, handle, start: point(e), origin: { ...selectedBox } }
@@ -496,15 +596,17 @@
       return
     }
     if (finished.kind === 'pan') {
-      // A click on a box without a drag selects it in batch edit mode, or opens its inspector.
+      // A click on a box without a drag selects it in batch edit mode (or toggles it in merge mode), or opens its inspector.
       const id = !finished.moved && finished.target?.dataset?.unit
       if (id) {
         const unit = unitById(id)
-        if (editing) {
+        if (editing && merging) {
+          if (unit) toggleMergeUnit(unit)
+        } else if (editing) {
           selectedId = unit?.id ?? null
           if (unit) scrollListToUnit(unit.id)
         } else choose(unit)
-      } else if (!finished.moved && editing) {
+      } else if (!finished.moved && editing && !merging) {
         selectedId = null
       }
       return
@@ -542,6 +644,10 @@
   }
   function choose(unit) {
     if (!unit) return
+    if (editing && merging) {
+      toggleMergeUnit(unit)
+      return
+    }
     if (editing) {
       selectedId = unit.id
       centreUnit(unit)
@@ -560,17 +666,18 @@
   function keys(e) {
     if (!data || open || e.defaultPrevented || e.target.closest?.('input,textarea,select,dialog,[contenteditable="true"]')) return
     if (e.key === 'e' || e.key === 'E') { toggleEditing(); e.preventDefault() }
-    else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; e.preventDefault() }
-    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false; showFrames = true } e.preventDefault() } }
+    else if ((e.key === 'a' || e.key === 'A') && editing) { adding = !adding; if (adding) cancelMerging(); e.preventDefault() }
+    else if ((e.key === 'm' || e.key === 'M') && editing && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleMerging(); e.preventDefault() }
+    else if (e.key === 'd' || e.key === 'D') { if (data.drawable) { drawing = !drawing; if (drawing) { editing = false; adding = false; cancelMerging(); showFrames = true } e.preventDefault() } }
     else if ((e.key === 'f' || e.key === 'F') && !editing && !e.ctrlKey && !e.metaKey && !e.altKey) { showFrames = !showFrames; e.preventDefault() }
-    else if (editing && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+    else if (editing && !merging && selectedUnit && selectedBox && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const step = e.shiftKey ? 10 : 2
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
       const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
       updateEdit(selectedUnit, { box: movePageBox(selectedBox, dx, dy, data.width, data.height) })
       e.preventDefault()
     }
-    else if (editing && !busy && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit) {
+    else if (editing && !merging && !busy && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace') && selectedUnit) {
       if (isManualCrop(selectedUnit)) removeManualUnit(selectedUnit)
       else updateEdit(selectedUnit, { retire: !edits[selectedUnit.id]?.retire, badCrop: false })
       e.preventDefault()
@@ -587,6 +694,7 @@
       if (entryPopupId) entryPopupId = null
       else if (showHelp) showHelp = false
       else if (drag?.kind === 'draw' || drag?.kind === 'add-new') { drag = null; draft = null }
+      else if (merging) cancelMerging()
       else if (adding) adding = false
       else if (selectedId) selectedId = null
       else if (editing && dirtyCount === 0) editing = false
@@ -606,10 +714,10 @@
     closed = false
     if (id && initial?.id === id) {
       generation++
-      data = initial; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; orderIds = null; orderReset = false; thumbsReady = !initial.image_url
+      data = initial; drawing = false; editing = false; adding = false; merging = false; mergeIds = []; mergeCharacter = ''; lastMerge = null; selectedId = null; edits = {}; newBoxes = []; orderIds = null; orderReset = false; thumbsReady = !initial.image_url
       tick().then(() => { if (!closed) { fit(); centreFocus() } })
     } else if (id) {
-      data = null; drawing = false; editing = false; adding = false; selectedId = null; edits = {}; newBoxes = []; orderIds = null; orderReset = false; thumbsReady = false; loadPage(id)
+      data = null; drawing = false; editing = false; adding = false; merging = false; mergeIds = []; mergeCharacter = ''; lastMerge = null; selectedId = null; edits = {}; newBoxes = []; orderIds = null; orderReset = false; thumbsReady = false; loadPage(id)
     }
   })
   // If the main page photo is already cached/loaded on hydrate, or stalled on an external IIIF server,
@@ -657,8 +765,11 @@
         {editing ? t('pages.batch.on') : t('pages.batch.off')} <kbd>E</kbd>
       </button>
       {#if editing}
-        <button class="draw-toggle" class:active={adding} aria-pressed={adding} onclick={() => adding = !adding}>
+        <button type="button" class="draw-toggle" class:active={adding} aria-pressed={adding} onclick={() => { adding = !adding; if (adding) cancelMerging() }}>
           {adding ? t('pages.batch.adding') : t('pages.batch.add')} <kbd>A</kbd>
+        </button>
+        <button type="button" class="draw-toggle page-merge-toggle" class:active={merging} aria-pressed={merging} disabled={busy} onclick={toggleMerging}>
+          {merging ? t('pages.merge.on') : t('pages.merge.off')} <kbd>M</kbd>
         </button>
       {/if}
       {#if editing && dirtyCount > 0}
@@ -713,6 +824,10 @@
           <dd>{t('pages.help.add.body')}</dd>
         </div>
         <div>
+          <dt>{t('pages.help.merge.title')} <kbd>M</kbd></dt>
+          <dd>{t('pages.help.merge.body')}</dd>
+        </div>
+        <div>
           <dt>{t('pages.help.order.title')} <kbd>↑</kbd> <kbd>↓</kbd></dt>
           <dd>{t('pages.help.order.body')}</dd>
         </div>
@@ -726,6 +841,31 @@
         </div>
       </dl>
     </section>
+  {/if}
+  {#if data && editing && merging}
+    <div class="page-merge-bar" role="region" aria-label={t('pages.merge.off')}>
+      {#if mergeUnits.length < 2}
+        <span class="page-merge-hint">{t('pages.merge.pick')}</span>
+        {#if mergeUnits.length === 1}<span class="page-merge-ids">{mergeUnits[0].id}</span>{/if}
+        <button type="button" class="page-merge-cancel" disabled={busy} onclick={cancelMerging}>{t('common.cancel')}</button>
+      {:else}
+        <span class="page-merge-ids">{mergeUnits.map(u => u.id).join(' + ')}</span>
+        <label class="page-merge-char-label" for="page-merge-character">{t('character.merge.character')}</label>
+        <input id="page-merge-character" class="page-merge-char-input" type="text" maxlength="16"
+          value={mergeCharacter} disabled={busy}
+          oninput={e => mergeCharacter = e.currentTarget.value} />
+        <button type="button" class="batch-save page-merge-submit" disabled={busy} onclick={confirmPageMerge}>
+          {t('character.merge.confirm', { count: mergeUnits.length })}
+        </button>
+        <button type="button" class="page-merge-cancel" disabled={busy} onclick={cancelMerging}>{t('common.cancel')}</button>
+      {/if}
+    </div>
+  {/if}
+  {#if lastMerge}
+    <p class="page-merge-notice" role="status" aria-live="polite">
+      <span>{t('character.merge.done', { count: lastMerge.merged.length + 1 })}</span>
+      <button type="button" class="page-merge-undo" disabled={busy} onclick={undoPageMerge}>{t('bulk.undo')}</button>
+    </p>
   {/if}
   {#if data}
     {#if tagged && !editing && !drawing}
@@ -754,17 +894,21 @@
                         class:focused={!editing && unit.id === focus}
                         class:edited={isEdited(unit)}
                         class:bad-crop={Boolean(edits[unit.id]?.badCrop || edits[unit.id]?.retire)}
-                        class:selected={editing && unit.id === selectedId}
+                        class:selected={editing && !merging && unit.id === selectedId}
+                        class:merge-selected={editing && merging && mergeIds.includes(unit.id)}
                         x={box.x} y={box.y} width={box.w} height={box.h} vector-effect="non-scaling-stroke" />
                 {/if}
                 {#if editing || showNumbers}
-                  <g class="order-badge" class:selected={editing && unit.id === selectedId}>
+                  <g class="order-badge" class:selected={editing && (merging ? mergeIds.includes(unit.id) : unit.id === selectedId)}>
                     <text x={box.x + box.w - 2} y={box.y + badgeFontSize} font-size={badgeFontSize} text-anchor="end">{idx + 1}</text>
                   </g>
                 {/if}
               {/if}
             {/each}
-            {#if editing && selectedUnit && selectedBox}
+            {#if editing && merging && mergeUnionBox}
+              <rect class="merge-union-box" x={mergeUnionBox.x} y={mergeUnionBox.y} width={mergeUnionBox.w} height={mergeUnionBox.h} vector-effect="non-scaling-stroke" />
+            {/if}
+            {#if editing && !merging && selectedUnit && selectedBox}
               {@const r = Math.max(4, 5.5 / scale)}
               {#each handlePositions(selectedBox) as h (h.name)}
                 <rect data-handle={h.name} class="resize-handle handle-{h.name}"
@@ -975,9 +1119,11 @@
                 <button data-list-unit={unit.id} data-role={unitRole(unit)} title={origin(unit)} onclick={() => choose(unit)}
                         class:manual={onPage(unit) && !unit.proposed}
                         class:proposed={unit.proposed}
-                        class:focused={highlighted}
+                        class:focused={!merging && highlighted}
+                        class:merge-selected={editing && merging && mergeIds.includes(unit.id)}
                         class:edited={isEdited(unit)}
-                        aria-current={highlighted ? 'true' : undefined}>
+                        aria-pressed={editing && merging && isMergeableUnit(unit) ? mergeIds.includes(unit.id) : undefined}
+                        aria-current={!merging && highlighted ? 'true' : undefined}>
                   {#if editing}<span class="drag-grip" aria-hidden="true">⋮⋮</span>{/if}
                   <span class="box-seq">{idx + 1}</span>
                   {#if hasSidebarPreview(unit)}<span class="box-glyph" style:background={unit.tone ?? undefined}>{#if thumbsReady}<Glyph item={sidebarGlyphItem(unit)} cropBox={sidebarCropBox(unit)} alt="" />{/if}</span>{/if}
@@ -1028,6 +1174,18 @@
   .page-help-panel{margin:0 0 10px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-badge);font-size:12px}
   .page-help-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:12px;color:var(--ink)}
   .page-help-close{border:0;background:transparent;color:var(--muted);font-size:16px;line-height:1;padding:2px 6px;border-radius:4px;cursor:pointer}
+  .page-merge-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-light);font-size:12px}
+  .page-merge-hint{color:var(--ink);margin-inline-end:auto}
+  .page-merge-ids{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--muted);margin-inline-end:auto}
+  .page-merge-char-label{font-size:12px;color:var(--muted)}
+  .page-merge-char-input{width:54px;min-block-size:28px;padding:2px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-family:var(--char-font);font-size:16px;text-align:center}
+  .page-merge-cancel{min-block-size:28px;padding:4px 10px;font-size:12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}
+  .page-merge-notice{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-light);color:var(--ink);font-size:13px}
+  .page-merge-undo{min-block-size:28px;padding:4px 10px;border:1px solid var(--accent);border-radius:6px;background:var(--surface);color:var(--accent);font-size:12px;font-weight:600;cursor:pointer}
+  .page-merge-undo:focus-visible,.page-merge-cancel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .unit-box.merge-selected{stroke:var(--accent-solid);stroke-width:2.5;fill:color-mix(in srgb,var(--accent-solid) 16%,transparent)}
+  .merge-union-box{fill:none;stroke:var(--accent-solid);stroke-width:2.5;stroke-dasharray:6 4;pointer-events:none}
+  .page-boxes li button.merge-selected{border-color:var(--accent);background:var(--accent-light)}
   .page-help-close:hover{background:var(--surface);color:var(--ink)}
   .page-help-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 16px;margin:0}
   .page-help-grid dt{display:flex;align-items:center;gap:4px;font-weight:600;color:var(--ink);margin-bottom:2px}

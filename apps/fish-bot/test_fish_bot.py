@@ -693,7 +693,7 @@ token_file = "matrix-token"
 
 [gemini]
 api_key_file = "gemini-key"
-model = "gemini-4-hydrogen"
+model = "gemini-helium"
 
 [github]
 repo = "mkpoli/glyph-atlas"
@@ -710,7 +710,7 @@ min_confidence = 0.8
     config = fish_bot.Config.load(config_path)
     assert config.token_file == tmp_path / "matrix-token"
     assert config.gemini_key_file == tmp_path / "gemini-key"
-    assert config.gemini_model == "gemini-4-hydrogen"
+    assert config.gemini_model == "gemini-helium"
     assert config.github_repo == "mkpoli/glyph-atlas"
     assert config.room_ids == ("!one:example",)
     assert config.context_messages == 80
@@ -3596,7 +3596,7 @@ def test_check_queries_the_model_resource(monkeypatch):
             return False
 
         def read(self):
-            return b'{"name": "models/gemini-4-hydrogen"}'
+            return b'{"name": "models/gemini-helium"}'
 
     def urlopen(request, timeout=30):
         seen.append((request.full_url, request.get_header("X-goog-api-key")))
@@ -3604,7 +3604,7 @@ def test_check_queries_the_model_resource(monkeypatch):
 
     monkeypatch.setattr(fish_bot.urllib.request, "urlopen", urlopen)
     fish_bot.Gemini("secret-key").check()
-    assert seen == [("https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen", "secret-key")]
+    assert seen == [("https://generativelanguage.googleapis.com/v1beta/models/gemini-helium", "secret-key")]
 
 
 def test_memory_sees_the_pictures_of_a_stretch(tmp_path):
@@ -4881,12 +4881,12 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
 
     monkeypatch.setattr(fish_bot.urllib.request, "urlopen", with_agent)
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
-    agent = fish_bot._compendium_agent("大肥魚", "gemini-4-hydrogen")
-    assert agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    agent = fish_bot._compendium_agent("大肥魚", "gemini-helium")
+    assert agent == {"harness": "大肥魚", "model": "Gemini Helium"}
     assert fish_bot._agent_model_name("gemini-2.5-flash") == "Gemini 2.5 Flash"
-    assert fish_bot._agent_model_name("models/gemini-4-hydrogen") == "Gemini 4 Hydrogen"
+    assert fish_bot._agent_model_name("models/gemini-helium") == "Gemini Helium"
     assert fish_bot._agent_model_name("gemini--4") == "Gemini 4"
-    assert fish_bot._agent_model_name("Gemini 4 Hydrogen") == "Gemini 4 Hydrogen"
+    assert fish_bot._agent_model_name("Gemini Helium") == "Gemini Helium"
     assert fish_bot._agent_model_name("   ") == ""
     assert len(fish_bot._clean_agent_label("🐳" * 60).encode("utf-16-le")) // 2 == 80
 
@@ -4906,18 +4906,18 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     })
     assert "result" in res
     sent_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
-    assert sent_args["agent"] == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    assert sent_args["agent"] == {"harness": "大肥魚", "model": "Gemini Helium"}
 
     # Dedupe ignores the stamped agent so changing model or display name does not re-add within 24h.
     assert "result" in lookup.run("rare_add_sighting", {"record": "R+0009", "url": "https://example.com/1"})
-    compendium.agent = fish_bot._compendium_agent("大肥魚", "gemini-5-helium")
+    compendium.agent = fish_bot._compendium_agent("大肥魚", "gemini-4-neon")
     again = lookup.run("rare_add_sighting", {"record": "R+0009", "url": "https://example.com/1"})
     assert "already_added" in again
 
     # Moderator write tools also receive the stamped agent.
     assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": True})
     mod_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
-    assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 5 Helium"}
+    assert mod_args["agent"] == {"harness": "大肥魚", "model": "Gemini 4 Neon"}
 
     # A turn answered by DeepSeek while Gemini is down names DeepSeek.
     assert fish_bot._agent_model_name("deepseek-flash") == "DeepSeek Flash"
@@ -4925,7 +4925,7 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
     assert "result" in lookup.run("rare_set_hidden", {"record": "R+0009", "hidden": False})
     ds_args = [params["arguments"] for method, params, _ in server.requests if method == "tools/call"][-1]
     assert ds_args["agent"] == {"harness": "大肥魚", "model": "DeepSeek Flash"}
-    assert compendium.agent["model"] == "Gemini 5 Helium"
+    assert compendium.agent["model"] == "Gemini 4 Neon"
     lookup.model_label = ""
 
     # Read-only tools without an agent property are left untouched.
@@ -4945,11 +4945,11 @@ def test_compendium_writes_stamp_bot_agent_and_hide_it_from_model(tmp_path, monk
 
     # Bot.__init__ wires display_name and gemini_model into Compendium.agent.
     bot = fish_bot.Bot(
-        fish_bot.Config(compendium_endpoint="https://rare.example/mcp", display_name="大肥魚", gemini_model="gemini-4-hydrogen"),
+        fish_bot.Config(compendium_endpoint="https://rare.example/mcp", display_name="大肥魚", gemini_model="gemini-helium"),
         store, FakeMatrix(), FakeGemini(),
     )
     assert bot.lookup is not None and bot.lookup.compendium is not None
-    assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini 4 Hydrogen"}
+    assert bot.lookup.compendium.agent == {"harness": "大肥魚", "model": "Gemini Helium"}
 
 
 
@@ -5380,7 +5380,7 @@ def test_deepseek_fallback_act_identifies_as_deepseek_not_gemini():
     ds = RecordingDeepSeek("key")
     act = ds.act("中文", "", [message_row("大肥魚")], {}, task="called", trigger=0, bot_user_id=USER)
     assert act.say == ("大肥魚來啦！",)
-    assert seen and "DeepSeek Flash" in seen[0] and "Gemini 4 Hydrogen" not in seen[0]
+    assert seen and "DeepSeek Flash" in seen[0] and "Gemini Helium" not in seen[0]
     assert "魚妹妹" in seen[0] and "魚姐姐" in seen[0]
     assert "魚姐姐" in fish_bot.PERSONA_PROMPT and "魚妹妹" in fish_bot.PERSONA_PROMPT
 
@@ -7775,6 +7775,112 @@ def test_deepseek_act_includes_out_of_rice_little_sister_note_when_gemini_deplet
                  task="called", trigger=0, bot_user_id=USER, gemini_depleted=True)
     assert act.say == ("姐姐没米了，妹妹来代班！",)
     assert "ran out of 米" in captured[0]
+    assert "NEVER contradict, second-guess, or correct a submitter's reading" in captured[0]
+
+
+def test_deepseek_act_with_tools_includes_cjk_vision_humility_note():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    seen_prompts = []
+
+    def fake_post(payload, **kw):
+        seen_prompts.append(payload["messages"][0]["content"])
+        return {
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "say": "已加进 R+2028 啦 🐳",
+                        "react": None,
+                        "sticker": None,
+                        "issue": False,
+                        "feedback": False,
+                        "pr": False,
+                        "recap": False,
+                        "remember": False,
+                    }),
+                },
+            }],
+        }
+
+    class FakeLookup:
+        model_label = ""
+        def specs(self):
+            return [{"name": "rare_add_sighting", "description": "Add sighting", "parameters": {"type": "object", "properties": {}}}]
+        def rounds(self):
+            return 4
+
+    ds._post = fake_post
+    act = ds.act("中文", "", [message_row("大肥鱼，加进 R+2028", ts=1)], {"@reader:example": "渚"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=FakeLookup())
+    assert act.say == ("已加进 R+2028 啦 🐳",)
+    assert seen_prompts
+    assert "NEVER contradict, second-guess, or correct a submitter's reading" in seen_prompts[0]
+    assert "do not volunteer unasked-for doubts contradicting the submitter's glyph reading" in seen_prompts[0]
+
+
+def test_deepseek_act_nudges_write_tools_before_budget_and_never_blames_missing_tools():
+    ds = fish_bot.DeepSeek("key")
+    ds.purse = OpenPurse()
+    round_messages = []
+
+    def fake_post(payload, **kw):
+        round_messages.append(list(payload["messages"]))
+        idx = len(round_messages)
+        if idx < 4:
+            return {
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{
+                            "id": f"call_{idx}",
+                            "type": "function",
+                            "function": {"name": "site_state", "arguments": "{}"},
+                        }],
+                    },
+                }],
+            }
+        return {
+            "choices": [{
+                "message": {
+                    "content": json.dumps({
+                        "say": "本轮查资料用完时间了，麻烦再叫本鲸一次就帮你挂上 🐳",
+                        "react": None,
+                        "sticker": None,
+                        "issue": False,
+                        "feedback": False,
+                        "pr": False,
+                        "recap": False,
+                        "remember": False,
+                    }),
+                },
+            }],
+        }
+
+    class FakeLookup:
+        model_label = ""
+        def specs(self):
+            return [
+                {"name": "site_state", "description": "Read site state", "parameters": {"type": "object", "properties": {}}},
+                {"name": "submit_roadmap_iiif", "description": "Submit roadmap", "parameters": {"type": "object", "properties": {}}},
+                {"name": "edit_roadmap_entry", "description": "Edit roadmap", "parameters": {"type": "object", "properties": {}}},
+            ]
+        def rounds(self):
+            return 4
+        def run(self, name, args):
+            return {"ok": True}
+
+    ds._post = fake_post
+    act = ds.act("中文", "", [message_row("鱼，这两部书挂上", ts=1)], {"@reader:example": "千千结"},
+                 task="called", trigger=0, bot_user_id=USER, lookup=FakeLookup())
+    assert act.say
+    assert len(round_messages) == 4
+    # Penultimate round (index 2, 0-based) injects the write-now nudge.
+    assert "execute any requested write tools" in round_messages[2][-1]["content"]
+    assert "submit_roadmap_iiif" in round_messages[2][-1]["content"]
+    # Final round (index 3) clarifies DeepSeek Flash DOES have Roadmap tools.
+    assert "NEVER claim that DeepSeek Flash lacks tools" in round_messages[3][-1]["content"]
+    assert fish_bot.DEEPSEEK_TURN_DEADLINE >= 240.0
 
 def test_issue_body_excludes_unrelated_bystanders_when_body_names_proposer():
     decision = fish_bot.Decision(
@@ -7937,6 +8043,89 @@ def test_submit_roadmap_iiif_accepts_qq_file_and_room_mxc(tmp_path, monkeypatch)
     assert r3["ok"] is True
     assert "Additional volumes (3 total):" in calls[-1][1]["note"]
     assert "3438235" in calls[-1][1]["note"]
+
+    # Long multi-volume URL lists must never be truncated mid-URL or wipe out the bibliographic note.
+    long_extras = [
+        f"https://commons.wikimedia.org/wiki/File:NAJDA-%E5%88%A5054-0008_%E5%9B%BD%E6%9C%9D%E6%96%87%E9%A1%9E_vol{i:02d}.pdf"
+        for i in range(2, 14)
+    ]
+    r4 = lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:NAJDA-%E5%88%A5054-0008_%E5%9B%BD%E6%9C%9D%E6%96%87%E9%A1%9E_vol01.pdf",
+        "extra_urls": long_extras,
+        "title": "元文類",
+        "note": "請求番号 別054-0008，全十二冊",
+    })
+    assert r4["ok"] is True
+    note4 = calls[-1][1]["note"]
+    assert len(note4) <= 1000
+    assert note4.startswith("請求番号 別054-0008，全十二冊\nAdditional volumes (13 total): ")
+    vol_urls = note4.splitlines()[1].split(": ", 1)[1].split(", ")
+    assert len(vol_urls) < len(long_extras)
+    assert all(u.endswith(".pdf") and u in long_extras for u in vol_urls)
+    assert "NEVER address 千千结 or any other community member as 「殿下」" in fish_bot.PERSONA_CORE
+    assert "NEVER put chat metadata" in fish_bot.PERSONA_CORE
+
+
+def test_search_chat_cross_room_and_twitter_read_page(tmp_path, monkeypatch):
+    store = fish_bot.Store(tmp_path / "chat.sqlite3")
+    now = fish_bot.now_ms()
+    store.set_room("!zh:example", "中文", "")
+    store.set_room("!ja:example", "日本語", "")
+    store.set_display_name("!ja:example", "@tg:example", "まっくぽち")
+    store.set_display_name("!zh:example", "@qq_zhu:example", "渚")
+    store.add_event("$ja1", "!ja:example", "@tg:example", now - 30_000,
+                    "https://x.com/rion_amia/status/2134543400846410143", "m.text", backfilled=False)
+    store.add_event("$ja2", "!ja:example", "@tg:example", now - 20_000,
+                    "入珍", "m.text", backfilled=False)
+    store.add_event("$zh1", "!zh:example", "@qq_zhu:example", now - 5_000,
+                    "大肥鱼，把⿰馬キ加入到珍中", "m.text", backfilled=False)
+
+    class StubGemini:
+        def breaker_open(self):
+            return True
+
+    lookup = fish_bot.Lookup(StubGemini(), None, store, owner="mkpoli", rooms=lambda: ["!zh:example", "!ja:example"])
+    lookup.here = "!zh:example"
+
+    # Automatic cross-room fallback when current room has 0 matches.
+    res_fallback = lookup.run("search_chat", {"query": "rion_amia"})
+    assert res_fallback["total_matches"] == 1
+    assert res_fallback.get("cross_room_fallback") is True
+    assert res_fallback["messages"][0]["room"] == "日本語"
+    assert "2134543400846410143" in res_fallback["messages"][0]["body"]
+
+    # Explicit all_rooms=True browse finds recent posts across sibling rooms.
+    res_all = lookup.run("search_chat", {"all_rooms": True, "hours": 1})
+    assert res_all["total_matches"] == 3
+    assert any(m.get("room") == "日本語" and "2134543400846410143" in m["body"] for m in res_all["messages"])
+
+    # read_page resolves X/Twitter status URLs via api.fxtwitter.com and returns text + image URLs.
+    class FakeResp:
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def read(self, _n=-1):
+            return json.dumps({
+                "tweet": {
+                    "url": "https://x.com/rion_amia/status/2134543400846410143",
+                    "created_at": "2026-12-20 14:56",
+                    "text": "⿰馬キ馬\n出典：『海國兵談』\nhttps://dl.ndl.go.jp/pid/2575503/1/25?page=right",
+                    "author": {"name": "璃音", "screen_name": "rion_amia"},
+                    "media": {"photos": [{"url": "https://pbs.twimg.com/media/sample.jpg"}]},
+                }
+            }).encode()
+
+    seen_urls = []
+    def fake_urlopen(req, timeout=12.0):
+        seen_urls.append(req.full_url)
+        return FakeResp()
+
+    monkeypatch.setattr(fish_bot.urllib.request, "urlopen", fake_urlopen)
+    page = lookup.run("read_page", {"url": "https://fixupx.com/rion_amia/status/2134543400846410143"})
+    assert seen_urls == ["https://api.fxtwitter.com/status/2134543400846410143"]
+    assert "海國兵談" in page["text"]
+    assert "https://pbs.twimg.com/media/sample.jpg" in page["images"]
 def test_recent_chat_overview_spans_24h_and_orders_rooms(tmp_path):
     store = fish_bot.Store(tmp_path / "chat.sqlite3")
     now = fish_bot.now_ms()
@@ -10467,6 +10656,143 @@ def test_update_roadmap_submission_resolves_by_url_and_patches_fields(tmp_path, 
     assert patches[-1][1] == {"edition": "写本（20巻4冊）"}
 
 
+def test_update_roadmap_submission_preserves_additional_volumes_and_validates(tmp_path, monkeypatch):
+    patches: list[tuple[str, dict]] = []
+
+    def fake_patch(endpoint, path, token, payload):
+        patches.append((path, payload))
+        return 200, {"item": {"id": "sub-math-1", **payload}}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_patch", fake_patch)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "upd2.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+
+    vol2 = "https://commons.wikimedia.org/wiki/File:CADAL09000293_算經十書·（二）.djvu"
+    vol3 = "https://commons.wikimedia.org/wiki/File:CADAL09000294_算經十書·（三）.djvu"
+    vol4 = "https://commons.wikimedia.org/wiki/File:CADAL09000295_算經十書·（四）.djvu"
+    monkeypatch.setattr(
+        lookup,
+        "_cached_site_json",
+        lambda u, timeout=10.0: {
+            "items": [{
+                "id": "sub-math-1",
+                "title": "算經十書",
+                "edition": "戴震校，商務印書館（上海），民國十九年（1930）",
+                "holder": "武汉大学",
+                "source_url": "https://commons.wikimedia.org/wiki/File:CADAL09000292_算經十書·（一）.djvu",
+                "note": f"千千结 2026-12-20 要求挂进数学类\nAdditional volumes (4 total): {vol2}, {vol3}, {vol4}",
+            }],
+        },
+    )
+
+    # Updating note preserves existing Additional volumes line and normalizes holder.
+    res = lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "holder": "武汉大学",
+        "note": "全四冊，CADAL 編號 09000292–09000295",
+    })
+    assert res["ok"] is True
+    assert patches[-1][1]["holder"] == "武漢大學圖書館"
+    assert patches[-1][1]["note"] == (
+        f"全四冊，CADAL 編號 09000292–09000295\nAdditional volumes (4 total): {vol2}, {vol3}, {vol4}"
+    )
+
+    # Explicit extra_urls replaces volume links while keeping the cleaned base note when note is omitted.
+    res2 = lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "note": "全三冊",
+        "extra_urls": [vol2, vol3],
+    })
+    assert res2["ok"] is True
+    assert patches[-1][1]["note"] == f"全三冊\nAdditional volumes (3 total): {vol2}, {vol3}"
+
+    # Rejects chat attribution in note and CADAL/catalog IDs or raw URLs in edition.
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "note": "千千结 2026-12-20 要求挂进数学类；全四冊",
+    })
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "edition": "四庫全書本（浙江大學，編號 06057488）",
+    })
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "edition": "四庫全書本（CADAL 06057488）",
+    })
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "edition": "四庫全書本 https://example.org/foo",
+    })
+
+    # Null extra_urls is ignored (does not wipe links); invalid extra_urls raises instead of clearing links.
+    res_null = lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "note": "2 volumes: text and plates",
+        "extra_urls": None,
+    })
+    assert res_null["ok"] is True
+    assert patches[-1][1]["note"] == (
+        f"2 volumes: text and plates\nAdditional volumes (4 total): {vol2}, {vol3}, {vol4}"
+    )
+    assert "error" in lookup.run("update_roadmap_submission", {
+        "id": "sub-math-1",
+        "extra_urls": ["not-a-url"],
+    })
+
+    # URLs containing commas are preserved intact, and an overly long note raises instead of silently dropping links.
+    comma_url = "https://example.org/scan_1,2.pdf"
+    preserved = fish_bot._preserve_roadmap_volume_lines(
+        "短注",
+        f"舊注\nAdditional volumes (2 total): {comma_url}",
+    )
+    assert preserved == f"短注\nAdditional volumes (2 total): {comma_url}"
+    with pytest.raises(ValueError, match="too long"):
+        fish_bot._preserve_roadmap_volume_lines(
+            "注" * 950,
+            f"舊注\nAdditional volumes (2 total): {vol2}",
+        )
+
+
+def test_submit_roadmap_iiif_normalizes_holder_and_rejects_chat_note(tmp_path, monkeypatch):
+    writes: list[dict] = []
+
+    def post(endpoint, path, token, payload):
+        if path.endswith("/preview"):
+            return 200, {"title": "五經算術", "duplicate": None}
+        writes.append(payload)
+        return 201, {"item": payload}
+
+    monkeypatch.setattr(fish_bot, "_roadmap_post", post)
+    lookup = fish_bot.Lookup(FakeWeb(), None, fish_bot.Store(tmp_path / "sub_val.db"), owner="example",
+                             roadmap_endpoint="https://example.org", roadmap_token="fake")
+    lookup.allow_roadmap_submit = True
+
+    assert "error" in lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:CADAL06057488.djvu",
+        "title": "五經算術",
+        "edition": "《四庫全書》本",
+        "holder": "浙江大学",
+        "note": "千千结 2026-12-20 要求挂进数学类。",
+    })
+    assert "error" in lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:CADAL06057488.djvu",
+        "title": "五經算術",
+        "edition": "四庫全書本（编号 06057488）",
+        "holder": "浙江大学",
+    })
+    ok = lookup.run("submit_roadmap_iiif", {
+        "url": "https://commons.wikimedia.org/wiki/File:CADAL06057488.djvu",
+        "title": "五經算術",
+        "edition": "《四庫全書》本（子部天文算法類，三卷）",
+        "holder": "浙江大学",
+        "note": "CADAL 編號 06057488",
+    })
+    assert ok["ok"] is True
+    assert writes[-1]["holder"] == "浙江大學圖書館"
+    assert writes[-1]["note"] == "CADAL 編號 06057488"
+
+
 def test_fetch_ndl_item_detail_resolves_branch_volumes(monkeypatch):
     class FakeResp:
         def __init__(self, obj):
@@ -11996,6 +12322,50 @@ def test_library_refuses_a_roadmap_upload_the_caller_did_not_ask_to_shelve(tmp_p
     # 「能不能…收进书库」 asks for the library.
     lookup.begin_roadmap_turn(f"鱼 能不能把 {upload} 收进书库")
     assert lookup.run("lib_create_record", {"title": "广韵"})["result"]["id"] == "item-1"
+
+    # 「文献库」 / 「文獻庫」 / 「文献书库」 / 「文库」 / 「书房」 / 「资料库」 / 「书架」 / 「图书馆」 / 「藏书」 and English 「add ... to the library」 ask for the library.
+    for asked in (
+        f"{upload}\n鱼，我传了，你加到文献库。不开issue",
+        f"鱼，把 {upload} 加到文獻庫",
+        f"鱼，收进文献书库 {upload}",
+        f"鱼，加到文库 {upload}",
+        f"鱼，收进书房 {upload}",
+        f"鱼，放你书房 {upload}",
+        f"鱼，放到你的文库 {upload}",
+        f"鱼，存入资料库 {upload}",
+        f"鱼，归入藏书 {upload}",
+        f"鱼，收到图书馆 {upload}",
+        f"鱼，放书架上 {upload}",
+        f"fish please add {upload} to the library",
+        f"鱼，加到 library {upload}",
+    ):
+        lookup.begin_roadmap_turn(asked)
+        assert lookup.run("lib_create_record", {"title": "五音集韵版本考述", "note": upload})["result"]["id"] == "item-1"
+
+    # Refusing any library alias must still block the write, and mentioning an institutional library name alone must not unlock it.
+    for blocked in (
+        f"鱼，不是加到文献库 {upload}",
+        f"鱼，不要放进文獻庫 {upload}",
+        f"鱼，不要把 {upload} 加到文献库",
+        f"鱼，不要加到文库 {upload}",
+        f"鱼，别放书房 {upload}",
+        f"鱼，不要把 {upload} 收到书房",
+        f"fish don't add {upload} to the library",
+        f"fish National Diet Library scan {upload}",
+        f"fish Kyoto Library scan {upload}",
+        f"fish Toronto Library scan {upload}",
+        f"鱼，静嘉堂文庫扫描 {upload}",
+        f"鱼，内閣文庫本 {upload}",
+        f"鱼，山东省图书馆善本 {upload}",
+        f"鱼，南书房本 {upload}",
+    ):
+        lookup.begin_roadmap_turn(blocked)
+        assert "error" in lookup.run("lib_create_record", {"title": "广韵", "note": upload})
+
+    # Common roadmap typo「raodmap」 still routes to the Roadmap refusal hint.
+    lookup.begin_roadmap_turn(f"鱼，raodmap「改并五音集韵四声篇海」添加一个 {upload}")
+    typo_refused = lookup.run("lib_create_record", {"title": "改併五音類聚四聲篇海", "note": upload})
+    assert "error" in typo_refused and '"issue": true' in typo_refused["error"]
 
 
 def test_gunzip_keeps_what_decodes_from_a_capped_body():

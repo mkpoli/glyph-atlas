@@ -1,21 +1,38 @@
 <script>
   // Contextual previous and next crops on the same page in slot order: a consistent horizontal strip
-  // beneath the crop context view so readers can step to nearby crops without leaving the page.
+  // beneath the crop context view so readers can step to nearby crops or merge split crops in place.
   import { onMount } from 'svelte'
   import Glyph from './Glyph.svelte'
   import ScriptText from './ScriptText.svelte'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { prefetchCrop } from '../lib/cropCache.js'
+  import { t } from '../lib/i18n.svelte.js'
 
   const ORDER_KEY = 'glyph-atlas:crop-neighbors-order'
 
-  let { item, cropBox = null, disabled = false, onvisit = null } = $props()
+  let {
+    item,
+    cropBox = null,
+    disabled = false,
+    mergeable = false,
+    merging = false,
+    selectedIds = [],
+    mergeCharacter = '',
+    onvisit = null,
+    ontogglemerge = null,
+    ontoggleselect = null,
+    oncharacter = null,
+    onconfirmmerge = null,
+    oncancelmerge = null,
+  } = $props()
+
   let order = $state('rtl')
   const context = $derived(item?.context_crops ?? null)
   const previous = $derived(context?.previous ?? [])
   const next = $derived(context?.next ?? [])
   const hasAny = $derived(previous.length > 0 || next.length > 0)
   const currentLabel = $derived(item?.written_character ?? item?.label ?? '')
+  const selectedSet = $derived(new Set(selectedIds))
 
   onMount(() => {
     try {
@@ -41,36 +58,84 @@
 </script>
 
 {#if hasAny}
-  <nav class="crop-neighbors" aria-label="Contextual crops">
+  <nav class="crop-neighbors" aria-label={t('character.neighbors.label')}>
     <div class="neighbor-bar">
-      <div class="neighbor-order" role="group" aria-label="Strip reading order">
+      {#if mergeable}
+        <button type="button" class="merge-toggle" aria-pressed={merging} disabled={disabled}
+          onclick={() => ontogglemerge?.()}>
+          {t('character.merge.action')}
+        </button>
+      {/if}
+      <div class="neighbor-order" role="group" aria-label={t('character.neighbors.order')}>
         <button type="button" aria-pressed={order === 'rtl'} onclick={() => setOrder('rtl')}>R→L</button>
         <button type="button" aria-pressed={order === 'ltr'} onclick={() => setOrder('ltr')}>L→R</button>
       </div>
     </div>
+    {#if merging}
+      <div class="merge-panel" role="region" aria-label={t('character.merge.action')}>
+        {#if selectedIds.length === 0}
+          <p class="merge-hint">{t('character.merge.pick')}</p>
+        {:else}
+          <div class="merge-controls">
+            <span class="merge-ids">{item?.id} + {selectedIds.join(' + ')}</span>
+            <label class="merge-char-label" for="merge-character-input">{t('character.merge.character')}</label>
+            <input id="merge-character-input" class="merge-char-input" type="text" maxlength="16"
+              value={mergeCharacter} disabled={disabled}
+              oninput={e => oncharacter?.(e.currentTarget.value)} />
+            <button type="button" class="primary merge-submit" disabled={disabled || selectedIds.length === 0}
+              onclick={() => onconfirmmerge?.()}>
+              {t('character.merge.confirm', { count: selectedIds.length + 1 })}
+            </button>
+            <button type="button" class="merge-cancel" disabled={disabled} onclick={() => oncancelmerge?.()}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        {/if}
+      </div>
+    {/if}
     <!-- DOM stays in reading order (previous -> current -> next); dir flips visual layout for R-to-L. -->
     <div class="neighbor-strip" dir={order}>
       {#each previous as entry (entry.id)}
-        <a class="neighbor-tile" dir="ltr" href={cropAddress(entry.id)} class:disabled={disabled}
-          aria-disabled={disabled ? 'true' : undefined} tabindex={disabled ? -1 : undefined}
-          onpointerenter={() => !disabled && prefetchCrop(entry.id)} onfocus={() => !disabled && prefetchCrop(entry.id)}
-          onclick={e => open(e, entry.id)}>
-          <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
-          <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
-        </a>
+        {#if merging}
+          <button type="button" class="neighbor-tile selectable" class:selected={selectedSet.has(entry.id)}
+            dir="ltr" aria-pressed={selectedSet.has(entry.id)} disabled={disabled}
+            onclick={() => ontoggleselect?.(entry)}>
+            {#if selectedSet.has(entry.id)}<span class="select-mark" aria-hidden="true">✓</span>{/if}
+            <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
+            <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
+          </button>
+        {:else}
+          <a class="neighbor-tile" dir="ltr" href={cropAddress(entry.id)} class:disabled={disabled}
+            aria-disabled={disabled ? 'true' : undefined} tabindex={disabled ? -1 : undefined}
+            onpointerenter={() => !disabled && prefetchCrop(entry.id)} onfocus={() => !disabled && prefetchCrop(entry.id)}
+            onclick={e => open(e, entry.id)}>
+            <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
+            <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
+          </a>
+        {/if}
       {/each}
       <span class="neighbor-tile current" dir="ltr" aria-current="page">
         <span class="neighbor-thumb">{#if item?.image}<Glyph {item} {cropBox} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
         <span class="neighbor-label" lang="ja">{#if currentLabel}<ScriptText text={currentLabel} titled={false} />{:else}—{/if}</span>
       </span>
       {#each next as entry (entry.id)}
-        <a class="neighbor-tile" dir="ltr" href={cropAddress(entry.id)} class:disabled={disabled}
-          aria-disabled={disabled ? 'true' : undefined} tabindex={disabled ? -1 : undefined}
-          onpointerenter={() => !disabled && prefetchCrop(entry.id)} onfocus={() => !disabled && prefetchCrop(entry.id)}
-          onclick={e => open(e, entry.id)}>
-          <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
-          <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
-        </a>
+        {#if merging}
+          <button type="button" class="neighbor-tile selectable" class:selected={selectedSet.has(entry.id)}
+            dir="ltr" aria-pressed={selectedSet.has(entry.id)} disabled={disabled}
+            onclick={() => ontoggleselect?.(entry)}>
+            {#if selectedSet.has(entry.id)}<span class="select-mark" aria-hidden="true">✓</span>{/if}
+            <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
+            <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
+          </button>
+        {:else}
+          <a class="neighbor-tile" dir="ltr" href={cropAddress(entry.id)} class:disabled={disabled}
+            aria-disabled={disabled ? 'true' : undefined} tabindex={disabled ? -1 : undefined}
+            onpointerenter={() => !disabled && prefetchCrop(entry.id)} onfocus={() => !disabled && prefetchCrop(entry.id)}
+            onclick={e => open(e, entry.id)}>
+            <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
+            <span class="neighbor-label" lang="ja">{#if entry.label}<ScriptText text={entry.label} titled={false} />{:else}—{/if}</span>
+          </a>
+        {/if}
       {/each}
     </div>
   </nav>
@@ -78,9 +143,13 @@
 
 <style>
   .crop-neighbors{margin-top:10px}
-  .neighbor-bar{display:flex;justify-content:flex-end;margin-bottom:4px}
+  .neighbor-bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:4px}
+  .merge-toggle{margin-inline-end:auto;min-block-size:24px;padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-size:11px;line-height:1.2;cursor:pointer}
+  .merge-toggle:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+  .merge-toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent);font-weight:600}
+  .merge-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .neighbor-order{display:inline-flex;border:1px solid var(--line);border-radius:5px;background:var(--surface)}
-  .neighbor-order button{border:0;border-radius:0;background:transparent;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1;padding:3px 6px;cursor:pointer}
+  .neighbor-order button{border:0;border-radius:0;background:transparent;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1;min-block-size:24px;padding:3px 6px;cursor:pointer}
   .neighbor-order button:first-child{border-radius:4px 0 0 4px}
   .neighbor-order button:last-child{border-radius:0 4px 4px 0}
   .neighbor-order button+button{border-left:1px solid var(--line)}
@@ -88,12 +157,24 @@
   .neighbor-order button[aria-pressed="true"]{background:var(--accent-light);color:var(--accent);font-weight:600}
   .neighbor-order button:hover:not([aria-pressed="true"]){color:var(--ink)}
   .neighbor-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(48px,1fr);gap:6px;overflow-x:auto;padding:2px 0 4px}
-  .neighbor-tile{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 4px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:inherit;text-decoration:none;min-width:48px}
-  a.neighbor-tile:not(.disabled):hover{border-color:var(--accent);background:var(--accent-light)}
+  .neighbor-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 4px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:inherit;text-decoration:none;min-width:48px}
+  a.neighbor-tile:not(.disabled):hover,button.neighbor-tile.selectable:not(:disabled):hover{border-color:var(--accent);background:var(--accent-light)}
+  button.neighbor-tile.selectable{cursor:pointer;font:inherit}
+  button.neighbor-tile.selectable:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.neighbor-tile.selectable.selected{border:2px solid var(--accent);padding:4px 3px;background:var(--accent-light)}
+  .select-mark{position:absolute;top:2px;right:4px;font-size:10px;font-weight:700;color:var(--accent);line-height:1}
   .neighbor-tile.current{border:2px solid var(--accent);padding:4px 3px;background:var(--accent-light)}
   .neighbor-tile.disabled{opacity:.5;pointer-events:none}
   .neighbor-thumb{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:4px;overflow:hidden;background:var(--paper)}
   .neighbor-thumb :global(img){max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
   .neighbor-blank{width:100%;height:100%}
   .neighbor-label{font-family:var(--char-font);font-size:14px;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .merge-panel{margin:4px 0 6px;padding:6px 8px;border:1px solid var(--accent);border-radius:7px;background:var(--accent-light);display:flex;flex-direction:column;gap:6px}
+  .merge-hint{margin:0;font-size:12px;color:var(--ink)}
+  .merge-ids{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--muted);margin-inline-end:auto}
+  .merge-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .merge-char-label{font-size:12px;color:var(--muted)}
+  .merge-char-input{width:52px;min-block-size:26px;padding:2px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-family:var(--char-font);font-size:16px;text-align:center}
+  .merge-submit,.merge-cancel{min-block-size:26px;padding:3px 9px;font-size:12px;border-radius:5px;cursor:pointer}
+  .merge-cancel{border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 </style>

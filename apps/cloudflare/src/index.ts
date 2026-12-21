@@ -34,7 +34,7 @@ import { reviewsPage } from './routes/reviews';
 import { listingItems } from './atlas3Listing';
 import { StaleCrop, staleResponse } from './atlas3Crops';
 import { Problem, READ_BUDGET, RETRY_AFTER, StorageUnavailable, described, retried, transient } from './busy';
-import { reviewRoute } from './routes/review';
+import { listActiveMerges, reviewRoute } from './routes/review';
 import { pageCropsRoute } from './routes/pageCrops';
 import { pausedCallback, pausedResponse, pausedSignOut, writes, writesPaused } from './freeze';
 import { claimRead, claimWrite, type ClaimTools } from './routes/claims';
@@ -278,7 +278,7 @@ const routes = {
         throw new Problem(404,'Unknown endpoint.');
       }
       const upload=path.match(AVATAR_PATH);
-      if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt);
+      if(upload)return await avatar(env,upload[1],upload[2],upload[3] as AvatarExt,ctx);
       const pictured=path.match(PICTURE_PATH);
       if(pictured)return await picture(env,pictured[1]);
       if(path==='/api/account/bootstrap'){
@@ -399,6 +399,8 @@ const routes = {
       if(read)return read instanceof Response?read:json(read);
       if(path==='/atlas/reviews'||path==='/atlas/reviews.json')return json(await reviewsPage(env,q),200,
         path.endsWith('.json')?{'content-disposition':'attachment; filename="atlas-character-reviews.json"'}:{});
+      if(path==='/atlas/merges'||path==='/atlas/merges.json')return json(await listActiveMerges(env,q),200,
+        path.endsWith('.json')?{'content-disposition':'attachment; filename="atlas-crop-merges.json"'}:{});
       const cited=path.match(/^\/atlas\/cite\/([^/]+)\/([^/]+)$/);
       if(cited&&(cited[1]==='grapheme'||cited[1]==='form'))return await citeCharacter(env,ctx,url,cited[1],cited[2],characterTools,OPEN);
       if(path==='/atlas/similar/model')return json(await modelInfo(env));
@@ -412,7 +414,7 @@ const routes = {
         if(!file)throw new Problem(404,'No such composer file.');
         return file;
       }
-      const dataset=await datasetsRoute(env,request,path);
+      const dataset=await datasetsRoute(env,request,path,ctx);
       if(dataset)return dataset;
       const stemma=await stemmaRoute(env,request,path);
       if(stemma)return stemma;

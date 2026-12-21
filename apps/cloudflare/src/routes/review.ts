@@ -23,8 +23,8 @@ import { ROUND_MAX } from '../rounds';
 
 type Json = Record<string, any>;
 
-// Event kinds and states, as `codes` numbers them (0001, 0003, 0009).
-export const KIND = { match: 0, wrong: 1, unsure: 2, seen: 3, hard: 4, undo: 5 } as const;
+// Event kinds and states, as `codes` numbers them (0001, 0003, 0009, 0056).
+export const KIND = { match: 0, wrong: 1, unsure: 2, seen: 3, hard: 4, undo: 5, merge: 10 } as const;
 const VERDICTS = [KIND.match, KIND.wrong, KIND.unsure];
 const STATE = { pending: 0, checked: 1, flagged: 2, seen: 3, hard: 4 } as const;
 const ISSUES = ['character', 'merged', 'crop', 'blank', 'other', 'unclear', 'reading'];
@@ -64,7 +64,7 @@ export const MARKED = (e: string) => `(${e}.kind IN (3,4) OR (${e}.kind=5 AND co
 export const PUBLISHED = 8;
 // Events the store never counts: marks, the publication's own (a re-cut clearing a mark, kind 7, and its
 // changes, kind 8), and a style a reviewer gave a crop here (STYLE_KIND), which the review export leaves out.
-export const UNCOUNTED = (e: string) => `(${e}.kind IN (7,${PUBLISHED},${STYLE_KIND}) OR ${MARKED(e)})`;
+export const UNCOUNTED = (e: string) => `(${e}.kind IN (7,${PUBLISHED},${STYLE_KIND},${KIND.merge}) OR (${e}.kind=5 AND (SELECT k.kind FROM events k WHERE k.id=${e}.reverses)=${KIND.merge}) OR ${MARKED(e)})`;
 // Only events up to the crop's revision count, so a statement that writes an event before moving the crop
 // on (followCorpus) reads the same count on either side of it.
 export const LOGICAL = (c: string) => `coalesce((SELECT a.revision+(SELECT count(*) FROM events e WHERE e.crop=a.crop AND e.revision>a.at
@@ -964,6 +964,54 @@ export async function revert(env: Env, submission: Submission, actor: number, by
   const refused = results.filter(r => r.refused).length, complete = refused === 0;
   // Nothing to undo now, with crops refused: the submission stays open for an admin.
   if (!changes.length && !complete) return { results: results.map(r => ({ id: null, target_id: publicId(r.crop), refused: r.refused })) };
+  // If this submission merged split crops, restore every absorbed crop atomically when the undo completes.
+  let activeMerges: { id: number; absorbed: number; target: number; snapshot: string }[] = [];
+  if (complete) {
+    try {
+      activeMerges = (await env.ATLAS.prepare('SELECT id,absorbed,target,snapshot FROM crop_merges WHERE submission=? AND undone=0 ORDER BY id ASC')
+        .bind(submission.id).all<{ id: number; absorbed: number; target: number; snapshot: string }>()).results;
+    } catch (error) {
+      if (!String(error).includes('no such table')) throw error;
+    }
+  }
+  const restoreMergeStatements: D1PreparedStatement[] = [];
+  const tallyCell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
+  for (const m of activeMerges) {
+    const snap = JSON.parse(m.snapshot) as { crop?: Json; review?: Json | null; merge_revision?: number; was_issue?: number | null; repointed_merges?: number[] };
+    if (!snap?.crop || typeof snap.crop !== 'object') continue;
+    const nextRev = (typeof snap.merge_revision === 'number' ? snap.merge_revision : Number(snap.crop.revision ?? 0) + 1) + 1;
+    const restoredCrop: Json = { ...snap.crop, revision: nextRev };
+    const cropCols = Object.keys(restoredCrop);
+    restoreMergeStatements.push(
+      env.ATLAS.prepare(`INSERT INTO crops(${cropCols.join(',')}) VALUES (${cropCols.map(() => '?').join(',')})`)
+        .bind(...cropCols.map(k => restoredCrop[k])),
+    );
+    if (snap.review && typeof snap.review === 'object') {
+      const reviewCols = Object.keys(snap.review);
+      restoreMergeStatements.push(
+        env.ATLAS.prepare(`INSERT OR REPLACE INTO reviews(${reviewCols.join(',')}) VALUES (${reviewCols.map(() => '?').join(',')})`)
+          .bind(...reviewCols.map(k => snap.review![k])),
+      );
+    }
+    restoreMergeStatements.push(
+      env.ATLAS.prepare(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,reverses)
+        SELECT c.id,?2,c.cut,${GEN},?3,?4,?5,?6,c.char,c.state,?7,c.char,
+          (SELECT id FROM events WHERE submission=?4 AND crop=c.id AND kind=${KIND.merge} ORDER BY id DESC LIMIT 1)
+        FROM crops c WHERE c.id=?1`).bind(m.absorbed, nextRev, actor, submission.id, at, KIND.undo, snap.was_issue ?? null),
+      env.ATLAS.prepare(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)
+        SELECT ${GEN},${tallyCell},1 FROM crops c WHERE c.id=?
+        ON CONFLICT DO UPDATE SET n=n+excluded.n`).bind(m.absorbed),
+      env.ATLAS.prepare(`INSERT INTO touched(crop,gen) VALUES (?,${GEN}) ${LISTED}`).bind(m.absorbed),
+      env.ATLAS.prepare('UPDATE crop_merges SET undone=1 WHERE id=?').bind(m.id),
+    );
+    if (Array.isArray(snap.repointed_merges) && snap.repointed_merges.length) {
+      const marks = snap.repointed_merges.map(() => '?').join(',');
+      restoreMergeStatements.push(
+        env.ATLAS.prepare(`UPDATE crop_merges SET target=? WHERE undone=0 AND id IN (${marks})`)
+          .bind(m.absorbed, ...snap.repointed_merges),
+      );
+    }
+  }
   const shownOrSkipped = complete ? (await env.ATLAS.prepare(`SELECT crop FROM seen WHERE submission=?1
     UNION SELECT crop FROM skips WHERE submission=?1`).bind(submission.id).all<{ crop: number }>()).results
     .map(row => row.crop).filter(crop => !reviewed.some(r => r.crop === crop)) : [];
@@ -988,6 +1036,7 @@ export async function revert(env: Env, submission: Submission, actor: number, by
     ...eventStatements(env, actor, submission.key, at, changes),
     ...(shownOrSkipped.length ? [markStatement(env, actor, submission.key, at, shownOrSkipped, true)] : []),
     ...applyStatements(env, submission.key, at, [KIND.undo], changes),
+    ...restoreMergeStatements,
     // The form a review claimed goes with it, and the reader's own it replaced comes back.
     ...forms, ...redrawn.statements, ...lockReplay,
     env.ATLAS.prepare('UPDATE actor_stats SET reviews=coalesce(reviews,0)-?,rounds=coalesce(rounds,0)-? WHERE actor=?')
@@ -1050,6 +1099,308 @@ export async function releaseFieldLock(env: Env, sent: Json, user: string, raw: 
   return inspected(env, found);
 }
 
+// --- Merging split crops ---
+
+const MERGE_MAX_SOURCES = 8;
+
+function unionBoxes(boxes: Box[]): Box {
+  const x0 = Math.min(...boxes.map(b => b.x));
+  const y0 = Math.min(...boxes.map(b => b.y));
+  const x1 = Math.max(...boxes.map(b => b.x + b.w));
+  const y1 = Math.max(...boxes.map(b => b.y + b.h));
+  return { x: Math.round(x0), y: Math.round(y0), w: Math.max(2, Math.round(x1 - x0)), h: Math.max(2, Math.round(y1 - y0)) };
+}
+
+/** Merge two or more split crops on the same page into one surviving crop.
+ *  Updates the surviving crop's pending box (and optional character) via the standard review/redraw
+ *  pipeline, and atomically retires each absorbed crop from `crops` with a snapshot in `crop_merges`
+ *  so redirects, counts, undo, and publication retirement all stay consistent. */
+export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Json> {
+  const id = text(sent.id, 64, 'submission id', true)!;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Problem(422, 'Invalid submission id.');
+  const rawTarget = text(sent.target, 512, 'target', true)!;
+  if (!Array.isArray(sent.sources) || sent.sources.length < 1 || sent.sources.length > MERGE_MAX_SOURCES) {
+    throw new Problem(422, `Choose 1–${MERGE_MAX_SOURCES} crops to merge.`);
+  }
+  const rawSources = sent.sources.map((s: unknown) => text(s, 512, 'source crop id', true)!);
+  const character = sent.character !== undefined && sent.character !== null && String(sent.character).trim() !== ''
+    ? writtenCharacter(text(sent.character, 32, 'character', true)!) : null;
+  const note = text(sent.note ?? '', 2000, 'note') ?? null;
+
+  const targetId = await cropNamed(env, rawTarget, 'target');
+  if (targetId === null) throw new Problem(404, 'This character is not in the published collection.');
+  const sourceIds: number[] = [];
+  const seenIds = new Set<number>([targetId]);
+  for (const raw of rawSources) {
+    const sid = await cropNamed(env, raw, 'source crop id');
+    if (sid === null) throw new Problem(404, 'One of the selected crops is not in the published collection.');
+    if (seenIds.has(sid)) throw new Problem(422, 'Merged crops must all be distinct.');
+    seenIds.add(sid);
+    sourceIds.push(sid);
+  }
+
+  const key = `${user}:${id}`;
+  const signature = canonical({ target: '@merge', target_id: publicId(targetId), sources: sourceIds.map(publicId),
+    box: sent.box ?? null, character, note });
+  const previous = () => env.ATLAS.prepare('SELECT request,response FROM submissions WHERE key=?').bind(key).first<{ request: string; response: string }>();
+  const prior = await previous();
+  if (prior) {
+    if (prior.request === signature) return JSON.parse(prior.response);
+    throw new Problem(409, 'This merge id was already used for another change.');
+  }
+
+  const allIds = [targetId, ...sourceIds];
+  const read = await reviewCrops(env, allIds, allIds);
+  const targetRow = read.get(targetId)!;
+  if (targetRow instanceof Problem) throw targetRow;
+  const sourceRows: Current[] = [];
+  for (const sid of sourceIds) {
+    const row = read.get(sid)!;
+    if (row instanceof Problem) throw row;
+    sourceRows.push(row);
+  }
+
+  // Same kind and same page check.
+  for (const src of sourceRows) {
+    if (src.kind !== targetRow.kind) throw new Problem(422, 'Merged crops must come from the same page.');
+    if (targetRow.kind === 0) {
+      if (pageOf(src.id) !== pageOf(targetRow.id)) throw new Problem(422, 'Merged crops must come from the same page.');
+    } else {
+      const tp = targetRow.data.source?.page_id ?? targetRow.data.page_id ?? null;
+      const sp = src.data.source?.page_id ?? src.data.page_id ?? null;
+      if (!tp || tp !== sp) throw new Problem(422, 'Merged crops must come from the same page.');
+    }
+  }
+
+  // Optimistic concurrency check on target and every absorbed source.
+  const revisions = sent.revisions && typeof sent.revisions === 'object' ? sent.revisions as Record<string, unknown> : null;
+  if (revisions) {
+    for (const [raw, row] of [[rawTarget, targetRow], ...rawSources.map((r: string, i: number) => [r, sourceRows[i]] as const)] as [string, Current][]) {
+      const rev = revisions[publicId(row.id)] ?? revisions[raw];
+      if (rev !== undefined && !standing(row, rev)) {
+        throw new Problem(409, 'One of the selected crops changed. Reload and try again.');
+      }
+    }
+  }
+
+  // Resolve and validate merged bounding box (defaults to union of target + sources if omitted).
+  let current = targetRow.data;
+  let limits = redrawLimits(current);
+  if (limits === null && current.context !== false && current.proxyable !== false && current.crop_box) {
+    let page: Json | null = (await bundle(env, pageOf(targetRow.id), targetRow.pageRevision))?.page ?? null;
+    if (!page && targetRow.kind === 1) {
+      const pkey = current.source?.page_id ?? current.page_id ?? null;
+      if (typeof pkey === 'string' && pkey) {
+        try { page = (await corpusPageByKey(env, pkey))?.page ?? null; }
+        catch { page = null; }
+      }
+    }
+    const derived = await resolveDerivedContext(env, current, page, current.page_id ?? null);
+    if (derived) {
+      current = { ...current, ...derived };
+      targetRow.data = current;
+      limits = redrawLimits(current);
+    }
+  }
+
+  let candidateBox: Box;
+  if (sent.box !== undefined && sent.box !== null) {
+    candidateBox = sent.box;
+  } else {
+    const boxes = [targetRow, ...sourceRows]
+      .map(r => (r.data.box ?? r.cutBox) as Box | null)
+      .filter((b): b is Box => Boolean(b && Number.isFinite(b.x) && Number.isFinite(b.y) && Number.isFinite(b.w) && Number.isFinite(b.h)));
+    if (!boxes.length) throw new Problem(422, 'A merged bounding box is required.');
+    candidateBox = unionBoxes(boxes);
+  }
+  const needsPageBounds = limits !== null &&
+    typeof candidateBox === 'object' && candidateBox !== null &&
+    ['x', 'y', 'w', 'h'].every(k => Number.isSafeInteger((candidateBox as Json)[k])) &&
+    !insideBox(candidateBox, limits);
+  const pageBounds = needsPageBounds ? await pageBoundsFor(env, targetRow) : null;
+  const box = redrawnBox(candidateBox, current, pageBounds);
+
+  // Capture full D1 snapshots of each absorbed crop (and any prior merges pointing to them) for exact undo.
+  const sourceMarks = sourceIds.map(() => '?').join(',');
+  const [snapCrops, snapReviews, priorPointing] = await env.ATLAS.batch<Json>([
+    env.ATLAS.prepare(`SELECT * FROM crops WHERE id IN (${sourceMarks})`).bind(...sourceIds),
+    env.ATLAS.prepare(`SELECT * FROM reviews WHERE crop IN (${sourceMarks})`).bind(...sourceIds),
+    env.ATLAS.prepare(`SELECT id,target FROM crop_merges WHERE undone=0 AND target IN (${sourceMarks})`).bind(...sourceIds),
+  ]);
+  const cropSnapById = new Map<number, Json>(snapCrops.results.map(r => [Number(r.id), r]));
+  const reviewSnapById = new Map<number, Json>(snapReviews.results.map(r => [Number(r.crop), r]));
+  const repointedBySource = new Map<number, number[]>();
+  for (const row of priorPointing.results) {
+    const t = Number(row.target);
+    const list = repointedBySource.get(t) ?? [];
+    list.push(Number(row.id));
+    repointedBySource.set(t, list);
+  }
+  for (const src of sourceRows) {
+    if (!cropSnapById.has(src.id)) throw new Problem(409, 'One of the selected crops changed. Reload and try again.');
+  }
+
+  const at = Date.now();
+  const written = character ? unified(character) : null;
+  const renamed = Boolean(written && written !== targetRow.label);
+  const targetLabel = written ?? (targetRow.char === null ? null : targetRow.label);
+  const targetChange: CropChange = {
+    crop: targetRow.id,
+    expected: targetRow.revision,
+    cut: targetRow.cut,
+    ...(targetRow.kind === 0 ? { pageRevision: targetRow.pageRevision } : {}),
+    kind: renamed ? KIND.wrong : KIND.match,
+    label: targetLabel,
+    state: STATE.checked,
+    issue: renamed ? issueCode('character') : null,
+    note,
+    named: written,
+    ...(written ? { category: categoryOf(written) } : {}),
+    box,
+  };
+  const mergedFromSourceIds = sourceRows.map(s => s.sourceId);
+  const syntheticAnswer: Json = {
+    id: publicId(targetRow.id),
+    revision: targetRow.revision,
+    ...(targetRow.kind === 1 ? { source_revision: targetRow.data.source_revision } : { image_sha256: targetRow.data.image_sha256 }),
+    verdict: renamed ? 'wrong' : 'match',
+    ...(renamed ? { issue: 'character', character: written } : {}),
+    box,
+    note,
+  };
+
+  const reviewer = actorOf(env, user);
+  reviewer.catch(() => {});
+  const priors = await priorBaselines(env, targetRow.kind === 0 && targetRow.anchored === null ? [targetRow.id] : []);
+  const evidence = await captureReviews(env, [{ row: targetRow, change: targetChange, answer: syntheticAnswer, kept: null, mergedFrom: mergedFromSourceIds }],
+    { id, ...syntheticAnswer }, publicId(targetRow.id), user, at, priors);
+  const actor = await actorFor(env, user, reviewer);
+
+  const responsePayload = {
+    id,
+    target_id: publicId(targetRow.id),
+    revision: targetRow.revision + 1,
+    state: 'checked',
+    merged: sourceIds.map(publicId),
+  };
+
+  const redrawn = await redrawnSlots(env, [targetRow.id], at);
+  const nextCut = targetRow.cut + 1;
+  const nextRevision = targetRow.revision + 1;
+  const lockStatements: D1PreparedStatement[] = [
+    lockFieldStatement(env, {
+      crop: targetRow.id, field: FIELD.bbox, cut: nextCut, revision: nextRevision,
+      value: box, actor: user, submission: key, at,
+    }),
+  ];
+  if (targetLabel != null) {
+    lockStatements.push(lockFieldStatement(env, {
+      crop: targetRow.id, field: FIELD.grapheme, cut: nextCut, revision: nextRevision,
+      value: written ?? targetLabel, actor: user, submission: key, at,
+    }));
+  }
+
+  const tallyCell = 'c.kind,coalesce(c.char,-1),coalesce(c.family,-1),c.book,coalesce(c.production,-1),coalesce(c.style,-1),c.state,c.quiz,coalesce((c.year-CASE WHEN c.year<0 THEN 9 ELSE 0 END)/10*10,-1)';
+  const retireStatements: D1PreparedStatement[] = [];
+  for (const src of sourceRows) {
+    const repointed = repointedBySource.get(src.id) ?? [];
+    const snap = JSON.stringify({
+      crop: cropSnapById.get(src.id),
+      review: reviewSnapById.get(src.id) ?? null,
+      merge_revision: src.revision + 1,
+      was_issue: issueCode(src.data.issue ?? null),
+      source_id: src.sourceId,
+      target_source_id: targetRow.sourceId,
+      ...(repointed.length ? { repointed_merges: repointed } : {}),
+    });
+    retireStatements.push(
+      // Optimistic concurrency guard: always emits 1 row so if the absorbed crop was deleted or moved
+      // concurrently, revision evaluates to NULL and fails NOT NULL, rolling back the entire batch.
+      env.ATLAS.prepare(`INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,shown)
+        SELECT ?1,
+          (SELECT x.revision+1 FROM crops x WHERE x.id=?1 AND x.revision=?2 AND x.cut=?3
+            AND (?4 IS NULL OR (SELECT rev FROM pages WHERE id=x.id>>24)=?4)),
+          (SELECT x.cut FROM crops x WHERE x.id=?1),
+          ${GEN},?5,(SELECT id FROM submissions WHERE key=?6),?7,${KIND.merge},
+          (SELECT x.char FROM crops x WHERE x.id=?1),
+          (SELECT x.state FROM crops x WHERE x.id=?1),
+          (SELECT x.char FROM crops x WHERE x.id=?1)`)
+        .bind(src.id, src.revision, src.cut, src.kind === 0 ? src.pageRevision : null, actor, key, at),
+      env.ATLAS.prepare(`INSERT INTO crop_merges(absorbed,target,submission,actor,at,undone,snapshot)
+        VALUES (?1,?2,(SELECT id FROM submissions WHERE key=?3),?4,?5,0,?6)`)
+        .bind(src.id, targetRow.id, key, actor, at, snap),
+      ...(repointed.length ? [
+        env.ATLAS.prepare('UPDATE crop_merges SET target=?1 WHERE target=?2 AND undone=0').bind(targetRow.id, src.id),
+      ] : []),
+      env.ATLAS.prepare(`INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)
+        SELECT ${GEN},${tallyCell},-1 FROM crops c WHERE c.id=?
+        ON CONFLICT DO UPDATE SET n=n+excluded.n`).bind(src.id),
+      env.ATLAS.prepare('DELETE FROM reviews WHERE crop=?').bind(src.id),
+      env.ATLAS.prepare('DELETE FROM crops WHERE id=?').bind(src.id),
+      env.ATLAS.prepare(`INSERT INTO touched(crop,gen) VALUES (?,${GEN}) ${LISTED}`).bind(src.id),
+    );
+  }
+
+  const statements: D1PreparedStatement[] = [
+    env.ATLAS.prepare('INSERT INTO submissions(key,actor,request,response,at,evidence) VALUES (?,?,?,?,?,?)')
+      .bind(key, actor, signature, JSON.stringify(responsePayload), at, evidence),
+    ...eventStatements(env, actor, key, at, [targetChange]),
+    ...applyStatements(env, key, at, [targetChange.kind], [targetChange]),
+    ...retireStatements,
+    ...lockStatements,
+    ...redrawn.statements,
+    actorStats(env, actor, 1, 1, at),
+    env.ATLAS.prepare(undoCountQuery()),
+  ];
+
+  try {
+    await env.ATLAS.batch(statements);
+  } catch (error) {
+    const repeat = await previous();
+    if (repeat?.request === signature) return JSON.parse(repeat.response);
+    if (conflict(error)) throw new Problem(409, 'One of the selected crops changed. Reload and try again.');
+    throw error;
+  }
+  await redrawn.filed();
+  const refreshed = await foundCrop(env, targetRow.id);
+  return { ...responsePayload, ...(refreshed ? { crop: await inspected(env, refreshed) } : {}) };
+}
+
+const MERGE_PAGE = 200;
+/** Active (non-undone) site crop merges, cursor-paginated by id for publication and export tools. */
+export async function listActiveMerges(env: Env, q?: URLSearchParams): Promise<Json> {
+  const afterRaw = q?.get('after');
+  const after = afterRaw == null || afterRaw === '' ? 0 : Number(afterRaw);
+  if (!Number.isSafeInteger(after) || after < 0) throw new Problem(422, 'Invalid cursor.');
+  let rows: { id: number; absorbed: number; target: number; at: number; snapshot: string }[] = [];
+  try {
+    rows = (await env.ATLAS.prepare('SELECT id,absorbed,target,at,snapshot FROM crop_merges WHERE undone=0 AND id>?1 ORDER BY id ASC LIMIT ?2')
+      .bind(after, MERGE_PAGE + 1).all<{ id: number; absorbed: number; target: number; at: number; snapshot: string }>()).results;
+  } catch (error) {
+    if (!String(error).includes('no such table')) throw error;
+  }
+  const page = rows.slice(0, MERGE_PAGE);
+  const next = rows.length > MERGE_PAGE ? String(page[page.length - 1].id) : null;
+  return {
+    version: 1,
+    merges: page.map(row => {
+      let snap: Json = {};
+      try { snap = JSON.parse(row.snapshot); } catch { /* ignore */ }
+      return {
+        id: row.id,
+        absorbed: publicId(row.absorbed),
+        absorbed_id: row.absorbed,
+        absorbed_source_id: snap.source_id ?? null,
+        target: publicId(row.target),
+        target_id: row.target,
+        target_source_id: snap.target_source_id ?? null,
+        at: new Date(row.at).toISOString(),
+      };
+    }),
+    next,
+  };
+}
+
 // --- Routes ---
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
@@ -1063,7 +1414,12 @@ export async function reviewRoute(env: Env, request: Request, path: string, user
       if (!success) throw new Problem(429, 'Too many corrections at once. Wait a minute and try again.');
       return json(await submit(env, request, user, '@batch'));
     }
-    const undone = path.match(/^\/atlas\/(?:rounds|corrections)\/([^/]+)\/undo$/);
+    if (path === '/atlas/merges') {
+      const { success } = await env.CORRECTIONS.limit({ key: addressKey(request.headers.get('cf-connecting-ip')) });
+      if (!success) throw new Problem(429, 'Too many corrections at once. Wait a minute and try again.');
+      return json(await mergeCrops(env, await body(request), user));
+    }
+    const undone = path.match(/^\/atlas\/(?:rounds|corrections|merges)\/([^/]+)\/undo$/);
     if (undone) return json(await undo(env, request, user, decodeURIComponent(undone[1])));
     if (path === '/atlas/styles') {
       const { success } = await env.CORRECTIONS.limit({ key: addressKey(request.headers.get('cf-connecting-ip')) });

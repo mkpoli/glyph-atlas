@@ -23,7 +23,7 @@ export function publicationView(character: Json): Json {
 }
 
 /** `kept` is the issue a batch confirmation leaves the crop flagged with. */
-export type ReviewedInput = { row: Current; change: CropChange; answer: Json; kept?: string | null };
+export type ReviewedInput = { row: Current; change: CropChange; answer: Json; kept?: string | null; mergedFrom?: string[] };
 
 /** A collected crop's publication baseline, the record its reviews are imported from:
  *  - after a publication spoke for the crop (`review_revisions`): its record in the page bundle it was read
@@ -84,7 +84,7 @@ export async function captureReviews(env: Env, inputs: ReviewedInput[], sent: Js
   priors: Baselines): Promise<string | null> {
   if (!inputs.length) return null;
   const records: Record<string, Json> = {};
-  for (const { row, change, answer, kept } of inputs) {
+  for (const { row, change, answer, kept, mergedFrom } of inputs) {
     const character: Json = { ...Object.fromEntries(Object.entries(row.data).filter(([key]) => !INTERNAL.has(key))),
       id: row.sourceId, revision: row.logicalRevision };
     const snapshot = { character, image_sha256: character.image_sha256 ?? null };
@@ -97,6 +97,7 @@ export async function captureReviews(env: Env, inputs: ReviewedInput[], sent: Js
       suggested_character: change.named ? codePoints(change.named) : null,
       suggested_text: change.text ?? null, snapshot,
       correction: { unicode: change.label ? codePoints(change.label) : null, box: answer.box ?? character.box ?? null },
+      ...(Array.isArray(mergedFrom) && mergedFrom.length ? { merged_from: mergedFrom } : {}),
       ...(answer.box ? { recrop: { from: character.box, to: answer.box, pixels: character.image_sha256 ?? character.source_revision ?? null } } : {}) };
     const event = { target_type: 'unit', target_id: row.sourceId, field: 'review',
       old: row.state === 1 ? 'reviewed' : row.state === 2 ? 'disputed' : 'machine',

@@ -24,6 +24,7 @@ try {
   check(await browser.evaluate(`document.querySelector(${JSON.stringify(popup)}).matches(':popover-open')`), 'mouse hover opens')
   await browser.waitFor(`${JSON.stringify(popup)} && [...document.querySelector(${JSON.stringify(popup)}).querySelectorAll('img')].every(img => img.complete)`)
   check(await browser.evaluate(`(() => { const imgs=[...document.querySelector(${JSON.stringify(popup)}).querySelectorAll('img')]; return imgs.length===2 && imgs.every(img => img.naturalWidth > 0) })()`), 'both example images load')
+  check(await browser.evaluate(`(() => { const note=document.querySelector(${JSON.stringify(popup)}).querySelector('.issue-popover-note')?.textContent?.trim(); return Boolean(note) })()`), 'popover shows guidance note')
   check(await browser.evaluate(`(() => { const figs=[...document.querySelector(${JSON.stringify(popup)}).querySelectorAll('figure')]; return figs.length===2 && figs.every(f => f.querySelector('figcaption')?.textContent.trim()) })()`), 'each example carries a caption')
   // A crop whose file has not arrived fills its frame already, so the open popover cannot grow over its trigger.
   const openHeight = await browser.evaluate(`document.querySelector(${JSON.stringify(popup)}).getBoundingClientRect().height`)

@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sources-dir", type=Path, default=ROOT / "data/sources")
     ap.add_argument("--sources", nargs="*", help="Limit to these dictionary sources")
     ap.add_argument("--out", type=Path, required=True, help="Output JSONL path (resumable)")
-    ap.add_argument("--model", type=str, default="gemini-4-hydrogen-low", help="agy model slug (default: gemini-4-hydrogen-low)")
+    ap.add_argument("--model", type=str, default="gemini-helium-low", help="agy model slug (default: gemini-helium-low)")
     ap.add_argument("--batch-size", type=int, default=40)
     ap.add_argument("--max-batches", type=int, default=20, help="Maximum batches per invocation (0 = unlimited)")
     ap.add_argument("--timeout", type=int, default=180, help="Per-batch timeout in seconds")

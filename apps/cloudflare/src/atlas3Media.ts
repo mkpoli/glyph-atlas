@@ -8,7 +8,7 @@ import { StorageUnavailable } from './busy';
 // since it was read: a key it lacks may send one read straight to R2 before the answer is 404.
 type Shard = { objects: string[]; keys: Record<string, [number, number, number, string?]> };
 export type Place = { object: string; offset: number; size: number; type: string };
-const SHARD_SECONDS = 300, MEDIA_SHARD_SECONDS = 86400, SHARDS_HELD = 32, RECHECK_SECONDS = 30;
+const SHARD_SECONDS = 300, MEDIA_SHARD_SECONDS = 86400, SHARDS_HELD = 32, RECHECK_SECONDS = 30, NOT_FOUND_SECONDS = 300;
 // Reads straight to R2 for keys a held shard lacks: REREADS a second per isolate, REREAD_BURST at once.
 const REREADS = 2, REREAD_BURST = 4;
 // A mapped image whose pack is not in R2: the publication stopped between pack and map.
@@ -138,17 +138,25 @@ function etagMatches(header: string | null, key: string): boolean {
 }
 
 // The image as the live route answers it: immutable under its key, with its key as the ETag. Null
-// when the map does not hold the key.
+// when the key is malformed; a valid key absent from the map is negative-cached as 404.
 export async function mediaResponse(env: Env, request: Request, key: string, ctx: ExecutionContext): Promise<Response | null> {
+  if (!/^[a-f0-9]{64}$/.test(key)) return null;
   const cacheKey = new Request(`${new URL(request.url).origin}/atlas/media/${key}.webp`);
   const ifNoneMatch = request.headers.get('if-none-match');
   const cached = await caches.default.match(cacheKey);
   if (cached) {
-    if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
+    if (cached.status === 200 && etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
     return cached;
   }
   const place = await mediaPlace(env, key, ctx);
-  if (!place) return null;
+  if (!place) {
+    const missing = Response.json({ detail: 'Image not found.' }, {
+      status: 404,
+      headers: { 'cache-control': `public, max-age=${NOT_FOUND_SECONDS}` },
+    });
+    ctx.waitUntil(caches.default.put(cacheKey, missing.clone()));
+    return missing;
+  }
   if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
   let object: R2ObjectBody | null;
   try { object = await env.MEDIA.get(place.object, { range: { offset: place.offset, length: place.size } }); }

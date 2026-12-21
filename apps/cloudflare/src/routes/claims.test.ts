@@ -681,15 +681,14 @@ describe('a form filed under a structure', () => {
     await expect(by('⿱山今', '嶺')).rejects.toThrow('422 ⿱山今 is no shape of 嶺.');
   });
 
-  it('moves a form: the reader\'s claims of its other structures are taken back in the same save', async () => {
+  it('moves a form: claims of its other structures are overwritten in the same save', async () => {
     const { db, env, tools, form, say, beside, above } = await forms();
     await say('峰');
     await say('峰', false, 'other');
     const id = crypto.randomUUID();
     const moved = await setStructure(env, { id, char: '峯', replace: true }, form, 'reader', tools);
     expect(moved.replaced).toEqual([beside]);
-    expect(moved.structures.map((v: any) => [v.label, v.by])).toEqual([['⿰山夆', ['other']], ['⿱山夆', ['reader']]].sort((a, b) => a[0] < b[0] ? -1 : 1)
-      .sort((a, b) => (a[0] === '⿰山夆' ? beside : above) < (b[0] === '⿰山夆' ? beside : above) ? -1 : 1));
+    expect(moved.structures.map((v: any) => [v.label, v.by])).toEqual([['⿱山夆', ['reader']]]);
     // The same save sent again answers alike and writes nothing.
     const actions = () => (db.query("SELECT count(*) AS n FROM assertion_actions WHERE action='retract'").get() as { n: number }).n;
     const before = actions();
@@ -782,15 +781,18 @@ describe('a form filed under a structure', () => {
     await expect(setFold((await forms()).env, { id: crypto.randomUUID(), from: 'x', into: { char: '峰' } }, 'reader', (await forms()).tools)).rejects.toThrow('422 Name a structure.');
   });
 
-  it('folds nowhere while readers disagree, and stops a ring at its lowest id', async () => {
+  it('overwrites another reader\'s conflicting fold, and stops a ring at its lowest id', async () => {
     const { db, env, fold, beside, above, wind } = await forms();
     await fold({ char: '峯' }, { char: '峰' });
-    await fold({ char: '峯' }, { char: '嵐' }, 'other');
-    expect(await foldsOf(env, [above])).toEqual(new Map());
+    const overwritten = await fold({ char: '峯' }, { char: '嵐' }, 'other');
+    expect(overwritten).toEqual({ structure: above, folds_into: { id: wind, label: '⿱山風', by: ['other'] }, replaced: beside });
+    expect((await foldsOf(env, [above])).get(above)?.head.id).toBe(wind);
     await fold({ structure: above }, null, 'other');
-    expect((await foldsOf(env, [above])).get(above)?.head.id).toBe(beside);
+    expect(await foldsOf(env, [above])).toEqual(new Map());
     // A ring cannot be written through the route; rows that make one still answer.
     const at = '2026-11-16T00:00:00Z';
+    db.query("INSERT INTO current_claims(subject,predicate,scope,slot,status,object,members,supporting,claims,resolver,at) VALUES(?,'folds_into','','','asserted',?,'[]','[]','[]','ledger-r1',?)")
+      .run(above, beside, at);
     db.query("INSERT INTO current_claims(subject,predicate,scope,slot,status,object,members,supporting,claims,resolver,at) VALUES(?,'folds_into','','','asserted',?,'[]','[]','[]','ledger-r1',?)")
       .run(beside, above, at);
     const ring = await foldsOf(env, [above, beside, wind]), low = [above, beside].sort()[0];

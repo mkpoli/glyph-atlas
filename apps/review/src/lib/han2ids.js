@@ -1,12 +1,13 @@
 // On-demand crop & image-search character detection via han2ids (int8 ONNX in a Web Worker).
 // Preprocesses the glyph pixels with border polarity detection, percentile auto-contrast, and
-// Otsu auto-binarization, reads its IDS, and resolves matching encoded characters through
+// Otsu auto-binarization, reads top-K IDS beams, and resolves matching encoded characters through
 // Glyph Atlas's search (`/layers/suggest`).
 import { suggest } from './layers.js'
-import { MODEL_SIZE, lookupIdsCandidates, preprocessCropPixels } from './han2idsPreprocess.js'
+import { MODEL_SIZE, lookupReadingsCandidates, preprocessCropPixels } from './han2idsPreprocess.js'
 
 const MODEL_BASE = '/atlas/han2ids/models/'
 const RUNTIME_WASM = () => `/atlas/similar/files/runtime/onnxruntime-web-${__ORT_VERSION__}/ort-wasm-simd-threaded.asyncify.wasm`
+const EMPTY_READING = { ids: '', confidence: 0, valid: false }
 
 let worker = null
 let sequence = 0
@@ -24,7 +25,7 @@ function startWorker() {
       return
     }
     pending.delete(msg.requestId)
-    if (msg.type === 'result') item.resolve(msg.reading)
+    if (msg.type === 'result') item.resolve(msg.readings)
     else item.reject(new Error(msg.message || 'The glyph could not be read.'))
   }
   worker.onerror = event => {
@@ -70,28 +71,29 @@ function pixelsToTensor(pixels, width, height, options) {
   return drawResized(src, width, height, options)
 }
 
-async function recognizeTensor(input, { onProgress } = {}) {
+async function recognizeTensor(input, { onProgress, topK = 4 } = {}) {
   const active = startWorker()
   const requestId = ++sequence
   const modelBase = new URL(MODEL_BASE, location.href).href
   const wasmUrl = new URL(RUNTIME_WASM(), location.href).href
   return new Promise((resolve, reject) => {
     pending.set(requestId, { resolve, reject, onProgress })
-    active.postMessage({ type: 'recognize', requestId, input: input.buffer, modelBase, wasmUrl }, [input.buffer])
+    active.postMessage({ type: 'recognize', requestId, input: input.buffer, modelBase, wasmUrl, topK }, [input.buffer])
   })
 }
 
 /**
  * Run han2ids on a crop image URL and resolve matching encoded characters via `/layers/suggest`.
  * @param {string} imageUrl
- * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean }} [options]
- * @returns {Promise<{ ids: string, confidence: number, valid: boolean, candidates: { text: string, script?: string, item?: any }[], items: any[] }>}
+ * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean, topK?: number }} [options]
+ * @returns {Promise<{ ids: string, confidence: number, valid: boolean, readings: { ids: string, confidence: number, valid: boolean }[], candidates: { text: string, script?: string, item?: any }[], items: any[] }>}
  */
-export async function detectCropCharacter(imageUrl, { onProgress, binarize = true } = {}) {
+export async function detectCropCharacter(imageUrl, { onProgress, binarize = true, topK = 4 } = {}) {
   const input = await imageToTensor(imageUrl, { binarize })
-  const reading = await recognizeTensor(input, { onProgress })
-  const { items, candidates } = await lookupIdsCandidates(reading.ids, 8, suggest)
-  return { ...reading, candidates, items }
+  const readings = await recognizeTensor(input, { onProgress, topK })
+  const best = readings[0] || EMPTY_READING
+  const { items, candidates } = await lookupReadingsCandidates(readings, 8, suggest)
+  return { ...best, readings, candidates, items }
 }
 
 /**
@@ -100,11 +102,12 @@ export async function detectCropCharacter(imageUrl, { onProgress, binarize = tru
  * @param {Uint8ClampedArray} pixels
  * @param {number} width
  * @param {number} height
- * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean }} [options]
+ * @param {{ onProgress?: (fraction: number) => void, binarize?: boolean, topK?: number }} [options]
  */
-export async function detectBoxedPixels(pixels, width, height, { onProgress, binarize = true } = {}) {
+export async function detectBoxedPixels(pixels, width, height, { onProgress, binarize = true, topK = 4 } = {}) {
   const input = pixelsToTensor(pixels, width, height, { binarize })
-  const reading = await recognizeTensor(input, { onProgress })
-  const { items, candidates } = await lookupIdsCandidates(reading.ids, 12, suggest)
-  return { ...reading, candidates, items }
+  const readings = await recognizeTensor(input, { onProgress, topK })
+  const best = readings[0] || EMPTY_READING
+  const { items, candidates } = await lookupReadingsCandidates(readings, 12, suggest)
+  return { ...best, readings, candidates, items }
 }

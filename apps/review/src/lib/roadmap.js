@@ -928,8 +928,10 @@ export const STAGES = [
       { edition: '清乾隆間寫文瀾閣四庫全書本（卷40）', holder: NDL, href: commons('NDL2545999 文瀾閣四庫全書零本 集部 漢魏六朝一百三家集卷40.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '雁門集', volumes: '4卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '元薩都剌撰詩文別集，文瀾閣等四庫寫本存錄清代館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文溯閣四庫全書本（四卷）', holder: '九州大学附属図書館', href: commons('KUL202358691 雁門集四卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
-    { title: '觀林詩話', by: '吳聿', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '宋吳聿撰詩話，一卷，評品唐宋詩句用字與聲律。', editions: [] },
-    { title: '隨園詩話', by: '袁枚', volumes: '16卷（補遺10卷）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '清袁枚撰詩話，正編十六卷附補遺十卷，倡性靈說，廣錄清代詩壇掌故。', editions: [] },
+    { title: '觀林詩話', by: '吳聿', volumes: '1卷', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '宋吳聿撰詩話，一卷，評品唐宋詩句用字與聲律。', editions: [
+      { edition: '清乾隆間寫文淵閣四庫全書本（《影印文淵閣四庫全書》第1480冊）', holder: '', href: commons('文淵閣四庫全書 1480冊.djvu'), pageCount: 823, credit: '千千结', brief: '集部詩文評類，整冊掃描。', sources: ['#3042 (千千结, 2026-12-20)'], status: 'planned' }] },
+    { title: '隨園詩話', by: '袁枚', volumes: '16卷（補遺10卷）', credit: '千千结', sources: ['#2462 (千千结, 2026-12-15)'], desc: '清袁枚撰詩話，正編十六卷附補遺十卷，倡性靈說，廣錄清代詩壇掌故。', editions: [
+      { edition: '清乾隆五十七年（1792）刊本（十冊，請求番号363-0152）', holder: NAJ, href: commons('NAJDA-363-0152 随園詩話 巻1-2.pdf'), aliases: [commons('NAJDA-363-0152 随園詩話 巻3-4.pdf'), commons('NAJDA-363-0152 随園詩話 巻5-6.pdf'), commons('NAJDA-363-0152 随園詩話 巻7-8.pdf'), commons('NAJDA-363-0152 随園詩話 巻9.pdf'), commons('NAJDA-363-0152 随園詩話 巻10-11.pdf'), commons('NAJDA-363-0152 随園詩話 巻12-13.pdf'), commons('NAJDA-363-0152 随園詩話 巻14-15.pdf'), commons('NAJDA-363-0152 随園詩話 補遺巻1-2.pdf'), commons('NAJDA-363-0152 随園詩話 補遺巻3-4.pdf')], volumes: '10冊', pageCount: 642, credit: '千千结', brief: '林家大學頭舊藏；附補遺卷一至四。', sources: ['#3042 (千千结, 2026-12-20)'], status: 'planned' }] },
     { title: '唐詩紀事', by: '計有功', volumes: '81卷', credit: '千千结', sources: ['#2865 (千千结, 2026-12-19)'], desc: '南宋計有功撰，八十一卷，錄唐代詩人詩作及本事。', editions: [
       { edition: '明嘉靖清平山堂洪楩校訂刊本（十二冊，請求番号363-0103）', holder: NAJ, href: commons('NAJDA-363-0103 唐詩紀事 序・目録・巻1-4.pdf'), aliases: [commons('NAJDA-363-0103 唐詩紀事 巻5-10.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻11-17.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻18-23.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻24-29.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻30-35.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻36-42.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻43-48.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻49-55.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻56-62.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻63-69.pdf'), commons('NAJDA-363-0103 唐詩紀事 巻70-81.pdf')], volumes: '12冊', pageCount: 1289, status: 'planned' }] },
     { title: '漁洋詩話', by: '王士禛', volumes: '3卷', credit: '千千结', sources: ['#2865 (千千结, 2026-12-19)'], desc: '清王士禛撰，三卷，論詩主神韻說，記詩壇掌故與評騭。', editions: [
@@ -951,6 +953,8 @@ export const STAGES = [
     { title: '分門集註杜工部詩', by: '杜甫撰', volumes: '25卷（年譜1卷）', desc: '宋人分門類編集注的杜甫詩集，附呂大防、蔡興宗、魯訔所撰年譜。', sources: ['#2788 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '宋刻本', holder: '上海圖書館', href: commons('Shanghai 分門集註杜工部詩二十五卷年譜一卷.pdf'), pageCount: 867, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊影南海潘氏藏宋刊本（十冊）', holder: '', href: commons('Sibu Congkan0634-杜甫-分門集註杜工部詩-10-01.djvu'), aliases: Array.from({ length: 9 }, (_, i) => commons(`Sibu Congkan${String(635 + i).padStart(4, '0')}-杜甫-分門集註杜工部詩-10-${String(i + 2).padStart(2, '0')}.djvu`)), volumes: '10冊', credit: '千千结', sources: ['#2788 (千千结, 2026-12-19)'], status: 'planned' }] },
+    { title: '蘇文定公文集', by: '蘇轍', volumes: '存2卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '北宋蘇轍別集；宋孝宗時眉山刊大字本為現存珍貴蜀刻大字別集樣本。', editions: [
+      { edition: '宋孝宗時（1163–1189）眉山刊大字本（存二卷，一冊，NCL-10234）', holder: NCL, href: commons('NCL-10234 蘇文定公文集.pdf'), volumes: '1冊', pageCount: 86, credit: '宇宙微光', brief: '索書號402.52 10234；9行15字，左右雙欄，白口單魚尾；沈曾植舊藏。', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
     { title: '御定駢字類編', volumes: '240卷', desc: '子部類書類。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
@@ -1078,6 +1082,8 @@ export const STAGES = [
       { edition: '清光緒二十一年（1895）日皇核簽本・漢文簽署本（910000115001–910000115002）', holder: '中華民國外交部', href: 'https://commons.wikimedia.org/wiki/File:NPM%E5%A4%96%E4%BA%A4%E9%83%A8%E5%AF%84%E5%AD%98%E6%A2%9D%E7%B4%84%E5%BD%B1%E5%83%8F_910000115001_%E4%B8%AD%E6%97%A5%E8%AC%9B%E5%92%8C%E6%A2%9D%E7%B4%84%EF%BC%88%E9%A6%AC%E9%97%9C%E6%A2%9D%E7%B4%84%EF%BC%89_001%E6%97%A5%E7%9A%87%E6%A0%B8%E7%B0%BD%E6%9C%AC(%E5%90%AB%E6%BC%A2%E6%97%A5%E6%96%87%E6%AD%A3%E7%B4%84%E5%8F%8A%E5%8F%A6%E7%B4%84%E5%89%AF%E6%9C%AC).pdf', links: [{ label: '日皇核簽本', href: 'https://commons.wikimedia.org/wiki/File:NPM%E5%A4%96%E4%BA%A4%E9%83%A8%E5%AF%84%E5%AD%98%E6%A2%9D%E7%B4%84%E5%BD%B1%E5%83%8F_910000115001_%E4%B8%AD%E6%97%A5%E8%AC%9B%E5%92%8C%E6%A2%9D%E7%B4%84%EF%BC%88%E9%A6%AC%E9%97%9C%E6%A2%9D%E7%B4%84%EF%BC%89_001%E6%97%A5%E7%9A%87%E6%A0%B8%E7%B0%BD%E6%9C%AC(%E5%90%AB%E6%BC%A2%E6%97%A5%E6%96%87%E6%AD%A3%E7%B4%84%E5%8F%8A%E5%8F%A6%E7%B4%84%E5%89%AF%E6%9C%AC).pdf' }, { label: '漢文簽署本', href: 'https://commons.wikimedia.org/wiki/File:NPM%E5%A4%96%E4%BA%A4%E9%83%A8%E5%AF%84%E5%AD%98%E6%A2%9D%E7%B4%84%E5%BD%B1%E5%83%8F_910000115002_%E4%B8%AD%E6%97%A5%E8%AC%9B%E5%92%8C%E6%A2%9D%E7%B4%84%EF%BC%88%E9%A6%AC%E9%97%9C%E6%A2%9D%E7%B4%84%EF%BC%89_002%E6%BC%A2%E6%96%87%E7%B0%BD%E7%BD%B2%E6%9C%AC(%E8%93%8B%E6%9C%89%E3%80%8C%E7%9A%87%E5%B8%9D%E4%B9%8B%E5%AF%B6%E3%80%8D%E5%8D%B0).pdf' }], credit: 'Syzygy', brief: '國立故宮博物院寄存條約影像；日皇核簽本51頁、漢文簽署本36頁。', status: 'planned' }] },
     { title: '丹鉛總錄', by: '楊慎', volumes: '27卷', credit: 'Syzygy', sources: ['Syzygy (2026-12-16)'], desc: '明楊慎撰、梁佐類編，二十七卷，考證經史名物、字形音韻與訓詁異同，為明代考據筆記要籍。', editions: [
       { edition: '明嘉靖三十三年（1554）梁佐福建刊本（二十七卷，十二冊，NCL-07165）', holder: NCL, href: commons('NCL-07165 丹鉛總錄.pdf'), pageCount: 554, volumes: '12冊', credit: 'Syzygy', sources: ['Syzygy (2026-12-16)'], status: 'planned' }] },
+    { title: '元包經傳', by: '衛元嵩撰，蘇源明傳，張行成釋', volumes: '5卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '北周衛元嵩仿《太玄》撰易學數理書，唐蘇源明傳、宋張行成釋。', editions: [
+      { edition: '明覆刊宋紹興三十一年（1161）蜀大字本（五卷，四冊，NCL-06419）', holder: NCL, href: commons('NCL-06419 元包經傳.pdf'), volumes: '4冊', pageCount: 116, credit: '宇宙微光', brief: '索書號306.1 06419；附政和元年楊楫序與紹興三十一年張洸跋。', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'medicine', works: [
     { title: '病名集', by: '田中尚房', lang: 'ja', desc: '江戸期の医書・病名語彙写本。近世医学用語の漢字表記を伝える。', credit: 'mkpoli', editions: [
@@ -1257,6 +1263,10 @@ export const STAGES = [
       { edition: '清乾隆間寫文溯閣四庫全書本（一卷）', holder: '九州大学附属図書館', href: commons('KUL202358666 韶舞九成樂補一卷 清乾隆間寫文溯閣四庫全書本.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '毛詩講義', by: '林岊', volumes: '12卷（存卷1–2）', credit: 'Syzygy', desc: '南宋林岊撰《詩經》講義，清乾隆間文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', holder: NLC, href: commons('WDL3020-1 毛詩講義卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
+    { title: '周禮', by: '鄭玄注', volumes: '存2卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '儒家三禮之一，漢鄭玄注；靜嘉堂藏南宋蜀大字本存卷九至十。', editions: [
+      { edition: '南宋刊蜀大字本（存卷九至十，二冊，SBL004）', holder: '静嘉堂文庫', href: commons('SBL004 周禮.pdf'), volumes: '2冊', pageCount: 72, credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
+    { title: '孟子音義', by: '孫奭', volumes: '2卷', credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], desc: '北宋孫奭撰，二卷，專釋《孟子》音切字義。', editions: [
+      { edition: '《吉石庵叢書》影印覆宋蜀大字本（二卷，民國六年〔1917〕）', holder: '', href: commons('吉石庵叢書2-4 復宋蜀大字本孟子音義二卷.pdf'), pageCount: 48, credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'histories', works: [
     { title: '漢書', by: '班固撰、顏師古注', volumes: '100卷', desc: '東漢班固撰紀傳體斷代史，記西漢一代史事；唐顏師古注。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [

@@ -855,7 +855,7 @@ def send_catalogue_packs(ends, catalogue_dir):
         return held
     names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
     done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
-                           "--immutable", "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
+                           "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
     if done.returncode:
         sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
     print(f"sent {len(todo)} packs the publication serves from", flush=True)
@@ -932,10 +932,16 @@ class Mirror:
         self.runs.row_factory = sqlite3.Row
         for db in (self.atlas, self.runs):
             db.execute("CREATE TABLE IF NOT EXISTS imports(stamp TEXT PRIMARY KEY, at INTEGER NOT NULL)")
-        self.runs.execute("CREATE INDEX IF NOT EXISTS run_first_all ON runs(first)")
         # The runs' answers are written again for the books and crops a publish changes (run_answers.py).
-        for name, cols in (("run_book_all", "book, size, graphemes"), ("run_second_all", "second"), ("run_third_all", "third")):
-            self.runs.execute(f"CREATE INDEX IF NOT EXISTS {name} ON runs({cols})")
+        # `run_first` already indexes `runs(first)`; drop any legacy duplicate `run_first_all` and keep
+        # `run_third_all` partial so 2-character runs (`third IS NULL`) are not indexed.
+        self.runs.execute("DROP INDEX IF EXISTS run_first_all")
+        for name, cols, where in (
+            ("run_book_all", "book, size, graphemes", ""),
+            ("run_second_all", "second", ""),
+            ("run_third_all", "third", " WHERE third IS NOT NULL"),
+        ):
+            self.runs.execute(f"CREATE INDEX IF NOT EXISTS {name} ON runs({cols}){where}")
         self.atlas.execute(REVIEWER_STYLES)
         self.atlas.commit()
         self.runs.commit()
@@ -1694,9 +1700,10 @@ def leftover(migrated=True):
                 and query("glyph-atlas-v3", "SELECT crop FROM absorbing LIMIT 1"))
 
 
-def deliver(m, run):
+def deliver(m, run, *, no_runs=False):
     """Finish a publish whose ids are allocated. Every step can run again: bundles to R2, then each
     part to D1, then the same part to the local copy, in order; then the guarded rows are read back."""
+    skip_runs = no_runs or (run / "no-runs").exists()
     # Image places first, so no crop is listed before its image can be served. The local shards change
     # only here, in a run recorded as pending, so a run that stopped before leaves none for the next.
     if "media merged" not in journal(run):
@@ -1709,7 +1716,11 @@ def deliver(m, run):
     if "uploaded" not in journal(run):
         upload(sorted((run / "pages").iterdir()))
         mark(run, "uploaded")
-    for database, name, local in (("glyph-atlas-v3", "atlas", m.atlas), ("glyph-atlas-v3-runs", "runs", m.runs)):
+    targets = (("glyph-atlas-v3", "atlas", m.atlas),) if skip_runs else (
+        ("glyph-atlas-v3", "atlas", m.atlas),
+        ("glyph-atlas-v3-runs", "runs", m.runs),
+    )
+    for database, name, local in targets:
         for part in sorted(run.glob(f"{name}-*.sql")):
             stamp = f"{run.name}.{name}.{part.stem.rsplit('-', 1)[1]}"
             if local.execute("SELECT 1 FROM imports WHERE stamp=?", (stamp,)).fetchone():
@@ -1802,7 +1813,7 @@ def deliver(m, run):
         mark(run, "claims settled")
     # The runs of claimed and moved crops, filed from the claims as they stand once the publish's runs
     # have landed, whatever was claimed, disputed or redrawn while it was under way.
-    if "reconciled" not in journal(run):
+    if not skip_runs and "reconciled" not in journal(run):
         if m.runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_written'").fetchone():
             moved = reconcile(m, run)
             if moved:
@@ -1811,7 +1822,7 @@ def deliver(m, run):
     # The runs' answers, once both databases hold what they count: the books and shards the publish
     # changed or owed since (`answers_owed`), and Explore's grids, written again from the local copies;
     # those whose bytes R2 lacks go up.
-    if "run answers" not in journal(run):
+    if not skip_runs and "run answers" not in journal(run):
         m.runs.execute(ANSWERS_OWED)
         owed = m.runs.execute("SELECT kind, a, b FROM answers_owed").fetchall()
         if ((run / "run-answers.json").exists() or owed) and m.runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_written'").fetchone():
@@ -1925,6 +1936,8 @@ def main():
                         help="only apply migrations 0015, 0016 and 0018 where they are missing, on D1 and the local copy, stamped")
     parser.add_argument("--force-override-human", action="store_true",
                         help="override human field locks and log audit rows instead of skipping locked fields")
+    parser.add_argument("--no-runs", action="store_true",
+                        help="skip glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads")
     args = parser.parse_args()
     if args.catalogue is None and not args.replacements and not args.migrate:
         parser.error("a catalogue, --replacements, or both")
@@ -2308,6 +2321,11 @@ def main():
                 # page's bundle, so its reviews, claims and links resolve.
                 cid = m.allocate(r["id"], data.get("page_id") or f"book:{r['document']}", r["document"])
                 m.touched_pages[cid // PAGE][cid % PAGE] = ({"id": r["id"], "retired": True, **bundle_entry(data)}, True)
+                n += 1
+            elif entry(cid) and not entry(cid).get("retired"):
+                # Already removed from D1 `crops` by an on-site merge: write the tombstone into the R2 bundle.
+                m.touched_pages[cid // PAGE][cid % PAGE] = ({"id": r["id"], "retired": True, "cut": entry(cid).get("cut", 0),
+                                                             **bundle_entry(data)}, True)
                 n += 1
             if r["id"] in replacing:
                 naming.append((cid, r["id"]))
@@ -2780,20 +2798,21 @@ def main():
     # the part lands, and `reconcile` files it from the claims as they then stand.
     runs_note, scope, texts, heads, claimed = "", {"books": set(), "shards": set()}, {}, {}, set()
     recut_ids = {m.known(t) for t in recut}
-    if crop_ids or retired:
+    if not args.no_runs and (crop_ids or retired):
         claimed = take_moves(m.runs)
         heads = claimed_heads(m.atlas, recut_ids)
         claimed |= set(heads)
     # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
-    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if "runless" in tables else set()
-    if (crop_ids and "unit_ngrams" in tables) or retired:
-        want, missing = {}, 0
+    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if (not args.no_runs and "runless" in tables) else set()
+    if not args.no_runs and ((crop_ids and "unit_ngrams" in tables) or retired):
+        want, seen_firsts, missing = {}, set(), 0
         if "unit_ngrams" in tables:
             horizontal(src.execute("SELECT vertical FROM unit_ngrams"))
             for r in src.execute("SELECT * FROM unit_ngrams WHERE vertical"):
                 first = crop_ids.get(r["first"])
                 if first is None:
                     continue
+                seen_firsts.add(first)
                 members = [first, crop_ids.get(r["second"]) or m.known(r["second"])]
                 if r["third"]:
                     members.append(crop_ids.get(r["third"]) or m.known(r["third"]))
@@ -2802,7 +2821,13 @@ def main():
                     continue
                 if retired & set(members):
                     continue
-                key = (r["size"], refolded(r["graphemes"] or "", members, heads), r["hand_order"], shuffle(first), first)
+                graphemes = refolded(r["graphemes"] or "", members, heads)
+                # Unlabelled runs (graphemes == "") are never searchable on /atlas/runs; omit them
+                # from D1 to avoid 30-45% wasted write amplification while keeping `seen_firsts`
+                # so an anchor that becomes unlabelled still removes its prior labelled rows.
+                if not graphemes:
+                    continue
+                key = (r["size"], graphemes, r["hand_order"], shuffle(first), first)
                 want[key] = (members[1], members[2] if len(members) > 2 else None, m.book(r["document"]))
                 if r["text"] is not None:
                     texts[(first, r["size"])] = r["text"]
@@ -2811,18 +2836,18 @@ def main():
             sys.exit(f"{missing} runs name crops with no id; nothing published")
         # A crop's runs are replaced only when the catalogue lists runs for it: an incomplete table
         # must not read as "this crop has no runs".
-        firsts = sorted({k[4] for k in want} | retired | runless)
+        firsts = sorted(seen_firsts | retired | runless)
         have = {}
         for i in range(0, len(firsts), 500):
             chunk = firsts[i:i + 500]
             marks = ",".join("?" * len(chunk))
             sql = f"SELECT * FROM runs WHERE first IN ({marks})"
-            args = chunk
+            query_args = chunk
             gone = sorted(retired & set(chunk))
             if gone:
                 sql += f" OR second IN ({','.join('?' * len(gone))}) OR third IN ({','.join('?' * len(gone))})"
-                args = chunk + gone + gone
-            for r in m.runs.execute(sql, args):
+                query_args = chunk + gone + gone
+            for r in m.runs.execute(sql, query_args):
                 have[tuple(r[k] for k in RUN_KEY)] = (r["second"], r["third"], r["book"])
         # Every run is written down the page, so each counts once in `n` and in `down`.
         delta = defaultdict(int)
@@ -2865,16 +2890,17 @@ def main():
             if dn:
                 m.runs_sql.append(f"INSERT INTO run_stats(size,graphemes,n,down) VALUES({size},{lit(graphemes)},{dn},{dn}) "
                                   "ON CONFLICT(size,graphemes) DO UPDATE SET n=n+excluded.n, down=down+excluded.down;")
-                m.runs_sql.append(f"DELETE FROM run_stats WHERE size={size} AND graphemes={lit(graphemes)} AND n<=0;")
+                if dn < 0:
+                    m.runs_sql.append(f"DELETE FROM run_stats WHERE size={size} AND graphemes={lit(graphemes)} AND n<=0;")
     if m.runs_sql:
         runs_note = f", {len(m.runs_sql)} run statements"
     # How this catalogue's crops are written: a crop written apart from its family head has its row in
     # run_written, and the runs it is in are counted again in the answers. A crop with no character (a
     # corpus glyph known by its label) keeps its row, which only runs.py derives.
     published = sorted((set(crop_ids.values()) | retired) - {None})
-    if published and not m.runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_written'").fetchone():
+    if not args.no_runs and published and not m.runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_written'").fetchone():
         sys.exit("the local runs have no written crops yet; runs.py --send loads them first")
-    if published:
+    if not args.no_runs and published:
         written, held = {}, {}
         for i in range(0, len(published), 500):
             chunk = published[i:i + 500]
@@ -2903,16 +2929,20 @@ def main():
                     scope["shards"].add((size, ord(graphemes[0])))
     # Runs this catalogue cannot rebuild: a relabelled crop that is the second or third of a run
     # anchored on a crop outside the catalogue keeps that run's old text until its first is published.
-    rebuilt = {k[4] for k in m.runs_seen} | runless
-    behind = []
-    for i in range(0, len(m.relabelled), 500):
-        chunk = m.relabelled[i:i + 500]
-        marks = ",".join("?" * len(chunk))
-        behind += [r[0] for r in m.runs.execute(f"SELECT first FROM runs WHERE second IN ({marks}) OR third IN ({marks})", chunk + chunk)
-                   if r[0] not in rebuilt]
-    if behind:
-        (run / "runs-behind.json").write_text(json.dumps(sorted(set(behind))))
-        runs_note += f"; {len(set(behind))} runs keep an old text until their first crop is published"
+    if not args.no_runs:
+        rebuilt = {k[4] for k in m.runs_seen} | runless
+        behind = []
+        for i in range(0, len(m.relabelled), 500):
+            chunk = m.relabelled[i:i + 500]
+            marks = ",".join("?" * len(chunk))
+            behind += [r[0] for r in m.runs.execute(f"SELECT first FROM runs WHERE second IN ({marks}) OR third IN ({marks})", chunk + chunk)
+                       if r[0] not in rebuilt]
+        if behind:
+            (run / "runs-behind.json").write_text(json.dumps(sorted(set(behind))))
+            runs_note += f"; {len(set(behind))} runs keep an old text until their first crop is published"
+    else:
+        runs_note = " (runs skipped)"
+        (run / "no-runs").write_text("1\n")
 
     # Pages: those whose crops or facts changed get the next revision, the bundle merged onto the last.
     # A catalogue knows the pages of its own crops alone, so a page's links to its neighbours are set here, over
@@ -3088,9 +3118,12 @@ def main():
         m.ids.rollback()
         mark(run, "packs missing")
         raise
-    m.runs.execute(ANSWERS_OWED)
-    owed = m.runs.execute("SELECT 1 FROM answers_owed LIMIT 1").fetchone()
-    if not atlas_parts and not runs_parts and not voted and not withdraw_refused and not pending() and not owed:
+    if args.no_runs:
+        owed = None
+    else:
+        m.runs.execute(ANSWERS_OWED)
+        owed = m.runs.execute("SELECT 1 FROM answers_owed LIMIT 1").fetchone()
+    if not atlas_parts and not runs_parts and not voted and not withdraw_refused and (args.no_runs or not pending()) and not owed:
         m.ids.rollback()
         mark(run, "nothing to send")
         # Nothing else is written, so the new image keys go into the local shards here.
@@ -3103,7 +3136,7 @@ def main():
     m.ids.execute("INSERT INTO pending VALUES(?)", (run.name,))
     m.ids.commit()
     mark(run, "allocated")
-    deliver(m, run)
+    deliver(m, run, no_runs=args.no_runs)
     print(f"published {stamp}")
     answer()
     refuse_withdrawals(run)
