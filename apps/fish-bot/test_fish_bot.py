@@ -12556,7 +12556,7 @@ def test_slow_catalog_and_state_tools_trigger_working_ack(tmp_path, monkeypatch)
     assert acked == ["search_rare_catalog"]
 
 
-def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans():
+def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans(tmp_path):
     assert fish_bot._apply_whale_puns(
         "看到就好～小鯨還以為圖片證據沒掛上去呢，虛驚一場🐳"
     ) == "看到就好～小鯨還以為圖片證據沒掛上去呢，虛鯨一場🐳"
@@ -12567,13 +12567,15 @@ def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans
         "大吃一驚！這個字太驚豔了，真是意外驚喜～"
     ) == "大吃一鯨！這個字太鯨豔了，真是意外鯨喜～"
     assert fish_bot._apply_whale_puns(
-        "受宠若惊，吃惊到惊呆了"
-    ) == "受宠若鲸，吃鲸到鲸呆了"
+        "受宠若惊，吃惊到惊呆了，真是惊不惊喜、好惊啊"
+    ) == "受宠若鲸，吃鲸到鲸呆了，真是鲸不鲸喜、好鲸啊"
+    assert fish_bot._apply_whale_puns("驚了！有點驚詫") == "鯨了！有點鯨詫"
 
-    # Protected spans: quotes, book titles, URLs, code points, IDS, philology, translations, non-Chinese
+    # Protected spans: quotes, book titles, URLs, code points, IDS, philology, solar terms, translations, non-Chinese
     assert fish_bot._apply_whale_puns("《大驚小怪》裡寫著「虛驚一場」") == "《大驚小怪》裡寫著「虛驚一場」"
     assert fish_bot._apply_whale_puns("他寫了 '虛驚一場'") == "他寫了 '虛驚一場'"
     assert fish_bot._apply_whale_puns("「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字") == "「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字"
+    assert fish_bot._apply_whale_puns("今天是驚蟄節氣，惊蛰到了") == "今天是驚蟄節氣，惊蛰到了"
     assert fish_bot._apply_whale_puns("驚喜的驚從馬，敬聲。") == "驚喜的驚從馬，敬聲。"
     assert fish_bot._apply_whale_puns("https://example.com/驚喜 真是驚喜") == "https://example.com/驚喜 真是鯨喜"
     assert fish_bot._apply_whale_puns("翻譯：真是虛驚一場") == "翻譯：真是虛驚一場"
@@ -12582,12 +12584,15 @@ def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans
     assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
     assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
 
-    # Applied automatically inside parse_act for chat bubbles, while multiline translations & quotes stay intact
+    # Applied automatically inside parse_act AND _post (covering digests, recaps, issue replies, etc.)
     act = fish_bot.parse_act(
         '{"say": "虛驚一場，差點大吃一驚～", "react": null, "sticker": null}',
         count=1,
     )
     assert act.say == ("虛鯨一場，差點大吃一鯨～",)
+    bot, matrix, _store = make_bot(tmp_path)
+    bot._post(ROOM, "今日摘要：大家都很驚喜，虛驚一場～", "whale-post-1")
+    assert matrix.sent[-1][1]["body"] == "今日摘要：大家都很鯨喜，虛鯨一場～"
     act_trans = fish_bot.parse_act(
         '{"say": "翻譯：\\n真是虛驚一場。", "react": null, "sticker": null}',
         count=1,

@@ -4871,27 +4871,15 @@ _WHALE_PUN_PROTECTED = (
     r"|\"[^\"]*\"|'[^'\n]*'|`[^`]*`"
     r"|U\+[0-9A-Fa-f]{4,6}"
     r"|[\u2ff0-\u2fff\u303e\u31ef][^\s，。！？、；：（）()\[\]]*"
+    r"|驚蟄|惊蛰"
 )
-_WHALE_PUN_JING = (
-    r"虛驚一場|虚惊一场|大吃一驚|大吃一惊|受寵若驚|受宠若惊"
-    r"|一鳴驚人|一鸣惊人|處變不驚|处变不惊|寵辱不驚|宠辱不惊"
-    r"|驚心動魄|惊心动魄|膽戰心驚|胆战心惊|觸目驚心|触目惊心"
-    r"|步步驚心|步步惊心|驚鴻一瞥|惊鸿一瞥|石破天驚|石破天惊"
-    r"|打草驚蛇|打草惊蛇|語出驚人|语出惊人|驚慌失措|惊慌失措"
-    r"|驚魂未定|惊魂未定|大驚小怪|大惊小怪|驚天動地|惊天动地"
-    r"|驚世駭俗|惊世骇俗|驚濤駭浪|惊涛骇浪"
-    r"|虛驚|虚惊|吃驚|吃惊|驚喜|惊喜|驚訝|惊讶|驚呆|惊呆"
-    r"|驚嘆|驚歎|惊叹|驚豔|驚艷|惊艳|驚奇|惊奇|震驚|震惊"
-    r"|驚險|惊险|驚慌|惊慌|驚嚇|惊吓|驚呼|惊呼|驚醒|惊醒"
-    r"|驚動|惊动|驚覺|惊觉|心驚|心惊|受驚|受惊|驚人|惊人"
-)
-_WHALE_PUN_RE = re.compile(rf"(?P<skip>{_WHALE_PUN_PROTECTED})|(?P<pun>{_WHALE_PUN_JING})")
+_WHALE_PUN_RE = re.compile(rf"(?P<skip>{_WHALE_PUN_PROTECTED})|(?P<pun>[驚惊])")
 
 
 def _apply_whale_puns(text: str) -> str:
-    """Easter egg: turn casual Chinese 驚/惊 idioms and reactions into 鯨/鲸 puns, leaving quotes,
-    book titles, URLs, code points, IDS, philology explanations, translations, and non-Chinese
-    lines untouched."""
+    """Easter egg: turn casual Chinese 驚/惊 into 鯨/鲸 puns across all outgoing messages, leaving
+    quotes, book titles, URLs, code points, IDS, philology explanations, translations, solar terms,
+    and non-Chinese lines untouched."""
     if "驚" not in text and "惊" not in text:
         return text
     if (
@@ -4904,7 +4892,7 @@ def _apply_whale_puns(text: str) -> str:
     def _replace(match: re.Match[str]) -> str:
         if match.group("skip") is not None:
             return match.group(0)
-        return match.group(0).replace("驚", "鯨").replace("惊", "鲸")
+        return "鯨" if match.group(0) == "驚" else "鲸"
 
     return _WHALE_PUN_RE.sub(_replace, text)
 
@@ -15098,6 +15086,7 @@ class Bot:
         """Send a text in parts Discord accepts, the first as the reply when there is one. Only a
         failure of the first part raises: once the text has started, a retry would post it twice,
         so a later part that fails is logged and the rest is dropped."""
+        text = _apply_whale_puns(text)
         for number, part in enumerate(split_message(text)):
             content: dict[str, Any] = {"msgtype": "m.text", "body": part}
             part_reply = reply_to if number == 0 else None
