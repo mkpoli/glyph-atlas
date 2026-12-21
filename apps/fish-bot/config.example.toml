@@ -128,3 +128,8 @@ max_calls_per_user_per_hour = 5
 max_chats_per_hour = 120
 max_chats_per_user_per_hour = 20
 retention_days = 180
+
+# Optional read-only access to received upload filenames (file.mkpo.li / R2 Received bucket).
+# [file_receiver]
+# url = "https://file.mkpo.li"
+# token_file = "/etc/fish-bot/file-receiver-token"
