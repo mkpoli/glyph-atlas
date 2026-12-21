@@ -11,9 +11,11 @@
   import { page } from '$app/state'
   import DatabaseStatus from '$components/DatabaseStatus.svelte'
   import CropContextTip from '$components/CropContextTip.svelte'
+  import FeedbackDialog from '$components/FeedbackDialog.svelte'
   import SiteSelect from '$components/SiteSelect.svelte'
   import SponsorButton from '$components/SponsorButton.svelte'
   import NotificationBell from '$components/NotificationBell.svelte'
+  import { createFeedback, provideFeedback } from '$lib/feedback.svelte.js'
   import { createInspector, provideInspector } from '$lib/inspector.svelte.js'
   import { clearCropReturn, consumeCropReturn, isBrowseReturnPath, isCropPath, isPagePath, relocalizeReturnTarget, rememberCropReturn, rememberLastBrowse, shouldClearReturn } from '$lib/cropReturn.js'
   import { advanceFrom, isReviewedItem } from '$lib/inspectQueue.js'
@@ -35,6 +37,7 @@
   $effect.pre(() => useLocale(delocalize(page.url.pathname).tag))
   const inspector = provideInspector(createInspector())
   const session = provideSession(createSession(untrack(() => data.account)))
+  const feedback = provideFeedback(createFeedback())
   let menuButton, menuRoot, menu = $state(false), exporting = $state(false), savedNotice = $state(''), myPlace = $state(null), myTied = $state(false)
   let moreRoot, moreTrigger, morePanel, moreOpen = $state(false), morePreview = false
   let rankFetchedFor = null, bootstrappedFor = null, bootstrapping = $state(false), bootstrapNotifications = $state(null)
@@ -342,6 +345,11 @@
 {#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
 <CropContextTip />
+<button type="button" class="feedback-fab" aria-label={t('feedback.button')} onclick={() => feedback.open()}>
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+  <span>{t('feedback.button')}</span>
+</button>
+<FeedbackDialog />
 {#if exporting}{#await import('$components/ExportReviews.svelte') then { default: ExportReviews }}<ExportReviews close={() => { exporting = false; menuButton?.focus() }} />{/await}{/if}
 {#if session.state.signingIn}{#await import('$components/SignInDialog.svelte') then { default: SignInDialog }}<SignInDialog close={() => session.state.signingIn = false} />{/await}{/if}
 {#if session.state.progress}{#await import('$components/CollectionProgress.svelte') then { default: CollectionProgress }}<CollectionProgress close={() => session.closeProgress(menuButton)} />{/await}{/if}
