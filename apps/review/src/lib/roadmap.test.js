@@ -2,6 +2,41 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('玉臺新詠 lists the Tang manuscript fragment and merges its Gallica submission (#3073)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '玉臺新詠')
+    expect(works).toHaveLength(1)
+    const [work] = works
+    expect(STAGES.find(stage => stage.key === 'collections').works).toContain(work)
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      edition: '唐寫本殘卷（敦煌，Pelliot chinois 2503）',
+      holder: 'Bibliothèque nationale de France',
+      href: 'https://gallica.bnf.fr/ark:/12148/btv1b83041131',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(edition.iiif).toBeUndefined()
+    expect(edition.pageCount).toBeUndefined()
+    expect(edition.sources).toContain('#3073 (千千结, 2026-12-21; Gallica link: allen)')
+    for (const query of ['玉台新咏', 'Pelliot chinois 2503']) {
+      const results = filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+      expect(results).toHaveLength(1)
+      expect(results[0].works).toEqual([work])
+    }
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'pelliot-chinois-2503',
+      stage: 'collections',
+      title: '玉臺新詠',
+      edition: '唐寫本殘卷',
+      source_url: edition.href,
+      status: 'planned',
+    }])
+    const mergedWorks = merged.flatMap(stage => stage.works).filter(work => work.title === '玉臺新詠')
+    expect(mergedWorks).toHaveLength(1)
+    expect(mergedWorks[0].editions).toHaveLength(1)
+  })
+
   test('改併五音類聚四聲篇海 lists 明成化內府刊本 and deduplicates the NPM submission (#3059)', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works
     const pianhai = dicts.find(w => w.title === '改併五音類聚四聲篇海')
