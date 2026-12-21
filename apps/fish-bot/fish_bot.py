@@ -9091,6 +9091,17 @@ def _site_get(url: str, *, timeout: float = LOOKUP_TIMEOUT, limit: int = 2_000_0
         raise ModelError(f"could not reach {url}: {err}") from None
 
 
+_CHALLENGE_MARKERS = (
+    "just a moment",
+    "attention required",
+    "performing security verification",
+    "verify you are human",
+    "checking your browser",
+    "security verification",
+)
+_RARE_RECORD_PATH = re.compile(r"^/(?:[A-Za-z-]+/)?(R\+[0-9A-Fa-f]{4,})/?$")
+
+
 def _capture_screenshot(url: str, *, full_page: bool = False, dark: bool = False,
                         timeout: float = 35.0) -> tuple[bytes, str, int, int]:
     """Capture a live webpage screenshot via Microlink for an allowed community HTTPS URL."""
@@ -9100,7 +9111,7 @@ def _capture_screenshot(url: str, *, full_page: bool = False, dark: bool = False
     params: dict[str, str] = {
         "url": url.strip(),
         "screenshot": "true",
-        "meta": "false",
+        "meta": "true",
         "viewport.width": "1200",
         "viewport.height": "900",
         "waitUntil": "networkidle0",
@@ -9114,7 +9125,15 @@ def _capture_screenshot(url: str, *, full_page: bool = False, dark: bool = False
     payload = _site_json(f"{MICROLINK_URL}?{urllib.parse.urlencode(params)}", timeout=timeout)
     if not isinstance(payload, dict) or payload.get("status") != "success":
         raise ModelError(f"screenshot service returned {payload.get('message') if isinstance(payload, dict) else 'error'}")
+    status_code = payload.get("statusCode")
+    if isinstance(status_code, int) and status_code >= 400:
+        raise ModelError(f"screenshot target returned HTTP {status_code} (likely blocked by security verification)")
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    meta_text = " ".join(
+        str(data.get(k) or "") for k in ("title", "description")
+    ).lower()
+    if any(marker in meta_text for marker in _CHALLENGE_MARKERS):
+        raise ModelError("screenshot target showed a security verification challenge page; refusing to post it")
     shot = data.get("screenshot") if isinstance(data.get("screenshot"), dict) else {}
     shot_url = shot.get("url")
     if not isinstance(shot_url, str) or not shot_url.startswith("https://"):
@@ -9981,7 +10000,8 @@ class Lookup:
             tools.append(_tool(
                 "screenshot_page",
                 "Capture and post a live screenshot of a community webpage (glyphatlas.org, *.mkpo.li, or github.com). "
-                "The image is uploaded and sent automatically after your reply.",
+                "The image is uploaded and sent automatically after your reply. Never use this on rare.glyphatlas.org "
+                "record pages (use show_rare_evidence instead; third-party screenshot browsers hit Cloudflare verification).",
                 {"url": {"type": "string", "description": "full https:// URL to screenshot (e.g. https://glyphatlas.org/zh-Hans/ranking)"},
                  "full_page": {"type": "boolean", "description": "true to capture the full scrollable page instead of the viewport"},
                  "dark": {"type": "boolean", "description": "true to capture in dark mode"}},
@@ -12714,6 +12734,17 @@ class Lookup:
             raise ValueError("screenshots are only available on direct calls")
         if self.library is not None and self.library.matches_host(url):
             raise ValueError("cannot screenshot the private philology-library")
+        parsed = urllib.parse.urlsplit(url.strip())
+        if (parsed.hostname or "").lower() == "rare.glyphatlas.org":
+            m = _RARE_RECORD_PATH.match(parsed.path or "")
+            if m:
+                code = m.group(1).upper()
+                return {
+                    "error": (
+                        f"rare.glyphatlas.org blocks third-party screenshot services with a security challenge; "
+                        f"call show_rare_evidence(record='{code}') instead to post the record's sighting photos."
+                    )
+                }
         if self.pending_images:
             return {"error": "a screenshot is already queued for this turn"}
         now = time.monotonic()
