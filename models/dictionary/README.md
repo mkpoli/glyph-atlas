@@ -64,13 +64,13 @@ Store all returned candidates, including the review queue. Use the active subset
 | `view` | Whole page, cropped leaf or reduced page (`page`, `leaf`, `reduced`) |
 | `review` | `None` for active body cuts, otherwise `non_body`, `low_confidence`, `overlap` or `seam` |
 
-The whole page supplies body cuts at joint scores of at least 0.4. A second view can fill gaps at scores of at least 0.5 if no active page center lies within 0.45 pitch. Suppression within each view is role-specific.
+The whole page supplies body cuts at joint scores of at least 0.4. A second view can fill gaps at scores of at least 0.5 unless an active page box intersects the candidate and their centers lie within 0.45 pitch. Suppression within each view is role-specific.
 
 ### Layout
 
 Pass `layout=predictor(page)` to use an upright scan's layout. The predictor supplies a two-dimensional body probability mask (`frame`), spread probability (`spread`), seam confidence (`support`) and normalized seam x coordinates at the top and bottom (`line`). The layout model and its weights are external to this trainer.
 
-The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves, with each center assigned to one side. When there is no usable crop, inference makes a second full-page pass at 80% scale.
+The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves. Center ownership follows the slope of the binding. If two views disagree at the seam, the higher joint score breaks the tie. When there is no usable crop, inference makes a second full-page pass at 80% scale.
 
 ## Training
 

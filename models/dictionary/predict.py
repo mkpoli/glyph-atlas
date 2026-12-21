@@ -42,7 +42,7 @@ def _detect(model, image, pitch, threshold):
     )
     confidence, roles = values[:, 5:].softmax(1).max(1)
     # Competing roles must survive for review.
-    keep = batched_nms(corners.round(), scores[y, x], roles, 0.5)
+    keep = batched_nms(corners, scores[y, x], roles, 0.5)
     # Preserve every source pixel touched by the continuous prediction.
     boxes = torch.cat([corners[:, :2].floor(), corners[:, 2:].ceil()], 1).int()
     return [
@@ -70,13 +70,18 @@ def _windows(size, pitch, layout):
     r, b = min(w, int((x.max() + 1) * sx + pitch)), min(h, int((y.max() + 1) * sy + pitch))
     if l >= r or t >= b:
         return [], None
-    if layout["spread"] > 0.5 and layout["support"] > 0.25:
+    spread, support = layout["spread"], layout.get("support", 0)
+    if not (0 <= spread <= 1 and 0 <= support <= 1):
+        raise ValueError("Expected layout confidences in [0, 1]")
+    if spread > 0.5 and support > 0.25:
         line = np.asarray(layout["line"])
-        if line.shape != (2,) or not np.isfinite(line).all():
+        if line.shape != (2,) or not ((0 <= line) & (line <= 1)).all():
             raise ValueError("Expected normalized seam endpoints")
-        seam = int(line.mean() * w)
-        if l + 2 * pitch < seam < r - 2 * pitch:
-            return [(l, t, int(seam + pitch), b), (int(seam - pitch), t, r, b)], seam
+        seam = line * w
+        if l + 2 * pitch < seam.min() and seam.max() < r - 2 * pitch:
+            end = math.ceil(seam.max() + pitch)
+            start = math.floor(seam.min() - pitch)
+            return [(l, t, end, b), (start, t, r, b)], seam
     if (l, t, r, b) == (0, 0, w, h):
         return [], None
     return [(l, t, r, b)], None
@@ -97,6 +102,31 @@ def _classify(cut, view, floor):
         cut["review"] = "low_confidence"
 
 
+def _neighbors(left, right, radius):
+    """Pair nearby centers only where the two ink boxes also intersect."""
+    if not left or not right:
+        return
+    tree = cKDTree([_center(c) for c in left])
+    groups = tree.query_ball_point([_center(c) for c in right], radius)
+    for indices, other in zip(groups, right, strict=True):
+        x, y, r, b = other["box"]
+        for i in indices:
+            candidate = left[i]
+            l, t, u, v = candidate["box"]
+            if l < r and x < u and t < b and y < v:
+                yield candidate, other
+
+
+def _resolve_seam(left, right, pitch):
+    # The two estimates can straddle the seam in either direction.
+    for a, b in _neighbors(left, right, 0.45 * pitch):
+        if a["review"] != b["review"] or a["review"] not in (None, "seam"):
+            continue
+        winner, other = sorted((a, b), key=lambda c: c["joint_score"], reverse=True)
+        winner["review"] = None
+        other["review"] = "overlap"
+
+
 def predict(model, image, pitch, threshold=0.4, *, layout=None):
     """Return all proposals. A null review reason selects the active body layer."""
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
@@ -104,10 +134,9 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None):
     primary = _detect(model, image, pitch, threshold)
     for cut in primary:
         _classify(cut, "page", 0.4)
-    centers = [_center(cut) for cut in primary if cut["review"] is None]
-    tree = cKDTree(centers) if centers else None
+    active = [cut for cut in primary if cut["review"] is None]
     windows, seam = _windows(image.size, pitch, layout)
-    secondary = []
+    views = []
     if not windows:
         windows = [(0, 0, *image.size)]
         pitch_view = pitch / 0.8
@@ -117,15 +146,20 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None):
         view = "leaf"
     for side, window in enumerate(windows):
         crop = image.crop(window) if view == "leaf" else image
-        for cut in _detect(model, crop, pitch_view, threshold):
+        cuts = _detect(model, crop, pitch_view, threshold)
+        views.append(cuts)
+        for cut in cuts:
             cut["box"] = [v + shift for v, shift in zip(cut["box"], window[:2] * 2, strict=True)]
             _classify(cut, view, 0.5)
-            if seam is not None and int(_center(cut)[0] >= seam) != side:
-                cut["review"] = "seam"
-            secondary.append(cut)
-    if tree is not None and secondary:
-        distances, _ = tree.query([_center(cut) for cut in secondary])
-        for cut, distance in zip(secondary, distances, strict=True):
-            if cut["review"] is None and distance < 0.45 * pitch:
-                cut["review"] = "overlap"
+            if seam is not None and cut["review"] is None:
+                x, y = _center(cut)
+                boundary = seam[0] + (seam[1] - seam[0]) * y / image.height
+                if int(x >= boundary) != side:
+                    cut["review"] = "seam"
+    if seam is not None:
+        _resolve_seam(*views, pitch)
+    secondary = [cut for view_cuts in views for cut in view_cuts]
+    for _, cut in _neighbors(active, secondary, 0.45 * pitch):
+        if cut["review"] is None:
+            cut["review"] = "overlap"
     return primary + secondary
