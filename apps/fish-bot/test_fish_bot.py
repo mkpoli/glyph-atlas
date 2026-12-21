@@ -12570,20 +12570,34 @@ def test_whale_pun_easter_egg_replaces_casual_jing_and_preserves_protected_spans
         "受宠若惊，吃惊到惊呆了"
     ) == "受宠若鲸，吃鲸到鲸呆了"
 
-    # Protected spans: quotes, book titles, URLs, code points, IDS, standalone 驚, translations, non-Chinese
+    # Protected spans: quotes, book titles, URLs, code points, IDS, philology, translations, non-Chinese
     assert fish_bot._apply_whale_puns("《大驚小怪》裡寫著「虛驚一場」") == "《大驚小怪》裡寫著「虛驚一場」"
+    assert fish_bot._apply_whale_puns("他寫了 '虛驚一場'") == "他寫了 '虛驚一場'"
     assert fish_bot._apply_whale_puns("「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字") == "「驚」字（U+9A5A）從馬敬聲，驚蟄也用這個字"
+    assert fish_bot._apply_whale_puns("驚喜的驚從馬，敬聲。") == "驚喜的驚從馬，敬聲。"
     assert fish_bot._apply_whale_puns("https://example.com/驚喜 真是驚喜") == "https://example.com/驚喜 真是鯨喜"
     assert fish_bot._apply_whale_puns("翻譯：真是虛驚一場") == "翻譯：真是虛驚一場"
     assert fish_bot._apply_whale_puns("驚くほど驚喜しました") == "驚くほど驚喜しました"
+    assert fish_bot._apply_whale_puns("驚喜ﾃﾞｽ") == "驚喜ﾃﾞｽ"
     assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
+    assert fish_bot._apply_whale_puns("놀랍네요 (驚喜)") == "놀랍네요 (驚喜)"
 
-    # Applied automatically inside parse_act for chat bubbles
+    # Applied automatically inside parse_act for chat bubbles, while multiline translations & quotes stay intact
     act = fish_bot.parse_act(
         '{"say": "虛驚一場，差點大吃一驚～", "react": null, "sticker": null}',
         count=1,
     )
     assert act.say == ("虛鯨一場，差點大吃一鯨～",)
+    act_trans = fish_bot.parse_act(
+        '{"say": "翻譯：\\n真是虛驚一場。", "react": null, "sticker": null}',
+        count=1,
+    )
+    assert act_trans.say == ("翻譯：", "真是虛驚一場。")
+    act_quote = fish_bot.parse_act(
+        '{"say": "「第一行\\n虛驚一場」", "react": null, "sticker": null}',
+        count=1,
+    )
+    assert act_quote.say == ("「第一行", "虛驚一場」")
     assert "虛鯨一場" in fish_bot.PERSONA_CORE
     assert "闭门养鲸" in fish_bot.PERSONA_CORE
 

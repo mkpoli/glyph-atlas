@@ -4852,14 +4852,23 @@ def _dedup_bubbles(lines: list[str]) -> list[str]:
     return kept
 
 
-_WHALE_PUN_SKIP_SCRIPTS = re.compile(r"[\u3040-\u30ff\uac00-\ud7af]")
-_WHALE_PUN_TRANSLATION_PREFIX = re.compile(r"^(?:翻譯|翻译|譯文|译文|中譯|中译|中文|簡中|简中|繁中)\s*[：:]")
+_WHALE_PUN_SKIP_SCRIPTS = re.compile(
+    r"[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u31f0-\u31ff\ua960-\ua97f\uac00-\ud7ff\uff65-\uff9f]"
+)
+_WHALE_PUN_TRANSLATION_PREFIX = re.compile(
+    r"(?:^|\n)\s*(?:翻譯|翻译|譯文|译文|中譯|中译|中文|簡中|简中|繁中)\s*[：:]"
+)
+_WHALE_PUN_PHILOLOGY_CTX = re.compile(
+    r"U\+[0-9A-Fa-f]{4,6}|Unicode|IDS|[\u2ff0-\u2fff\u303e\u31ef]"
+    r"|[從从][^。！？\n]{1,6}[聲声]"
+    r"|(?:繁體|繁体|簡體|简体|異體|异体|俗字|正字|部首|筆畫|笔画|讀音|读音|反切|音義|音义|字形|字源|本字|通假)"
+)
 _WHALE_PUN_PROTECTED = (
     r"https?://\S+"
-    r"|《[^》\n]*》|〈[^〉\n]*〉"
-    r"|「[^」\n]*」|『[^』\n]*』"
-    r"|“[^”\n]*”|‘[^’\n]*’"
-    r"|\"[^\"\n]*\"|`[^`\n]*`"
+    r"|《[^》]*》|〈[^〉]*〉"
+    r"|「[^」]*」|『[^』]*』"
+    r"|“[^”]*”|‘[^’]*’"
+    r"|\"[^\"]*\"|'[^'\n]*'|`[^`]*`"
     r"|U\+[0-9A-Fa-f]{4,6}"
     r"|[\u2ff0-\u2fff\u303e\u31ef][^\s，。！？、；：（）()\[\]]*"
 )
@@ -4881,10 +4890,15 @@ _WHALE_PUN_RE = re.compile(rf"(?P<skip>{_WHALE_PUN_PROTECTED})|(?P<pun>{_WHALE_P
 
 def _apply_whale_puns(text: str) -> str:
     """Easter egg: turn casual Chinese 驚/惊 idioms and reactions into 鯨/鲸 puns, leaving quotes,
-    book titles, URLs, code points, IDS, translations, and non-Chinese lines untouched."""
+    book titles, URLs, code points, IDS, philology explanations, translations, and non-Chinese
+    lines untouched."""
     if "驚" not in text and "惊" not in text:
         return text
-    if _WHALE_PUN_SKIP_SCRIPTS.search(text) or _WHALE_PUN_TRANSLATION_PREFIX.match(text):
+    if (
+        _WHALE_PUN_SKIP_SCRIPTS.search(text)
+        or _WHALE_PUN_TRANSLATION_PREFIX.search(text)
+        or _WHALE_PUN_PHILOLOGY_CTX.search(text)
+    ):
         return text
 
     def _replace(match: re.Match[str]) -> str:
@@ -4903,11 +4917,11 @@ def parse_act(raw: str, count: int, stickers: Iterable[str] = ()) -> Act:
         say = ""
     if not isinstance(say, str):
         raise TypeError("say must be a string")
-    say = re.sub(r"</?ids>", "", say)
-    lines = _dedup_bubbles([line.strip() for line in say.replace("\r", "").split("\n") if line.strip()])
+    say = _apply_whale_puns(re.sub(r"</?ids>", "", say).replace("\r", ""))
+    lines = _dedup_bubbles([line.strip() for line in say.split("\n") if line.strip()])
     if len(lines) > MAX_BUBBLES:
         lines = [" ".join(lines[:len(lines) - MAX_BUBBLES + 1])] + lines[len(lines) - MAX_BUBBLES + 1:]
-    bubbles = tuple(_apply_whale_puns(line[:MAX_REPLY]) for line in lines)
+    bubbles = tuple(line[:MAX_REPLY] for line in lines)
     react_to, react = _parse_react(data.get("react"), count)
     sticker = data.get("sticker")
     sticker = sticker if isinstance(sticker, str) and sticker in set(stickers) else ""
