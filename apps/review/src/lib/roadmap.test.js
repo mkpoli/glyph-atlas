@@ -2,6 +2,20 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('all calligraphy works have descriptions and audited works expose attested authors and volumes (#3098)', () => {
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
+    for (const work of calligraphy) {
+      expect(typeof work.desc, `missing desc on ${work.title}`).toBe('string')
+      expect(work.desc.length, `short desc on ${work.title}`).toBeGreaterThan(6)
+    }
+    const allWorks = new Map(STAGES.flatMap(s => s.works).map(w => [w.title, w]))
+    expect(allWorks.get('漢魏六朝一百三家集')).toMatchObject({ by: '張溥', volumes: '118卷' })
+    expect(allWorks.get('春秋地名考略')).toMatchObject({ by: '高士奇', volumes: '14卷' })
+    expect(allWorks.get('古史')).toMatchObject({ by: '蘇轍', volumes: '60卷' })
+    expect(allWorks.get('蒙古字韻')).toMatchObject({ by: '朱宗文校訂', volumes: '2卷' })
+    expect(allWorks.get('爾雅義疏')).toMatchObject({ by: '郝懿行', volumes: '20卷' })
+    expect(allWorks.get('欽定音韻述微')).toMatchObject({ by: '梁國治等', volumes: '106卷' })
+  })
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
