@@ -1181,6 +1181,8 @@ export const STAGES = [
       { edition: '清光緒二十三年（1897）然藜閣刊本', holder: '京都大學附屬圖書館', brief: '目前僅見館藏書目著錄，尚無線上圖像。', status: 'planned' }] },
   ] },
   { key: 'astronomy', works: [
+    { title: '玉函山房輯佚書', by: '馬國翰輯', credit: '千千结', sources: ['#3126 (千千结, 2026-12-22)', 'https://zh.wikisource.org/wiki/玉函山房叢書 (維基文庫目錄，2026-12-22查閱)'], desc: '清馬國翰輯佚叢書；子編天文類收張衡《靈憲》《渾儀》。', editions: [
+      { edition: 'CADAL掃描本（刊本待考）', holder: '', href: commons('CADAL02097567 玉函山房輯佚書（一）.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:玉函山房輯佚書' }], sources: ['https://commons.wikimedia.org/wiki/Commons:Library_back_up_project/file_list/CADAL/10 (Wikimedia Commons，2026-12-22查閱)'], status: 'planned' }] },
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },

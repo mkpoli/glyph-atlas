@@ -2,6 +2,28 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('玉函山房輯佚書 is planned under astronomy with its CADAL source (#3126)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '玉函山房輯佚書')
+    expect(works).toHaveLength(1)
+    const work = works[0]
+    expect(STAGES.find(stage => stage.key === 'astronomy').works).toContain(work)
+    expect(work).toMatchObject({ by: '馬國翰輯', credit: '千千结' })
+    expect(work.sources).toContain('#3126 (千千结, 2026-12-22)')
+    expect(work.desc).toContain('《靈憲》')
+    expect(work.desc).toContain('《渾儀》')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toMatchObject({
+      edition: 'CADAL掃描本（刊本待考）',
+      status: 'planned',
+      href: 'https://commons.wikimedia.org/wiki/File:CADAL02097567_%E7%8E%89%E5%87%BD%E5%B1%B1%E6%88%BF%E8%BC%AF%E4%BD%9A%E6%9B%B8%EF%BC%88%E4%B8%80%EF%BC%89.djvu',
+      links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:玉函山房輯佚書' }],
+    })
+    for (const query of ['玉函山房輯佚書', '玉函山房辑佚书']) {
+      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+        .flatMap(stage => stage.works)).toContainEqual(work)
+    }
+  })
+
   test('神奇秘譜 lists the 3-volume NLC Ming print, notes 減字譜 deferral, and deduplicates live submission', () => {
     const misc = STAGES.find(s => s.key === 'miscellanies').works
     const work = misc.find(w => w.title === '神奇秘譜')
