@@ -5855,10 +5855,13 @@ def test_ids_lookup_encoded_unencoded_decompose_components_and_characters_enrich
     lookup = fish_bot.Lookup(FakeWeb(), FakeGitHub(), fish_bot.Store(tmp_path / "ids.sqlite3"), owner="mkpoli")
     assert any(spec["name"] == "ids_lookup" for spec in lookup.specs())
 
-    # 1. Encoded IDS: ⿰惠羽 -> U+2E2CD (𮋍)
+    # 1. Encoded IDS: ⿰惠羽 -> U+2E2CD (𮋍), and Ext J ⿱二山 -> U+32402 (𲐂)
     enc = lookup.run("ids_lookup", {"query": "⿰惠羽"})
     assert enc["mode"] == "ids" and enc["encoded"] is True
     assert any(m["code_point"] == "U+2E2CD" and m["char"] == "𮋍" for m in enc["exact_matches"])
+    extj = lookup.run("ids_lookup", {"query": "⿱二山"})
+    assert extj["mode"] == "ids" and extj["encoded"] is True
+    assert any(m["code_point"] == "U+32402" and m["char"] == "𲐂" for m in extj["exact_matches"])
 
     # 2. Unencoded IDS: ⿰山凡
     unenc = lookup.run("ids_lookup", {"query": "⿰山凡"})
