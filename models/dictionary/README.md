@@ -3,8 +3,10 @@
 Detector v2 trains a [ResNet-18](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.resnet18.html) feature pyramid on 512×512 RGB windows. The first training run downloads the ImageNet-1K weights into the Torch cache. Inference loads a local v2 checkpoint offline.
 
 ```sh
-uv run --extra detector python -m models.dictionary.train manifest.json cells.safetensors --steps 4800
+uv run --extra detector python -m models.dictionary.train manifest.json cells-v2-run1.safetensors --steps 4800
 ```
+
+Choose a fresh checkpoint path for each training run. The trainer refuses to overwrite an existing file.
 
 ## Manifest
 
@@ -44,7 +46,7 @@ Duplicate detection covers page IDs and identical bytes. Group alternate encodin
 from PIL import Image
 from models.dictionary.predict import load, predict
 
-model = load("cells.safetensors")
+model = load("cells-v2-run1.safetensors")
 with Image.open("page.png") as page:
     candidates = predict(model, page, pitch=45)
 ```

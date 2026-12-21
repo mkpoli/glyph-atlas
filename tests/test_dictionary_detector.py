@@ -282,3 +282,36 @@ def test_checkpoint_version_and_offline_round_trip(tmp_path, monkeypatch):
         output = restored(image)
         assert output.shape == (1, 10, 25, 28)
         torch.testing.assert_close(output, model(image))
+
+
+def test_training_preserves_existing_checkpoint(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import train
+
+    checkpoint = tmp_path / "cells.safetensors"
+    checkpoint.write_bytes(b"previous checkpoint")
+    with pytest.raises(FileExistsError, match="checkpoint"):
+        train(tmp_path / "manifest.json", checkpoint, 20)
+    assert checkpoint.read_bytes() == b"previous checkpoint"
+
+
+def test_only_one_run_can_publish_the_first_checkpoint(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from safetensors.torch import load_file
+
+    from models.dictionary.train import save_checkpoint
+
+    file = tmp_path / "model.safetensors"
+    save_checkpoint(file, {"step": torch.tensor(1)}, {}, first=True)
+    with pytest.raises(FileExistsError):
+        save_checkpoint(file, {"step": torch.tensor(2)}, {}, first=True)
+    assert load_file(file)["step"].item() == 1
+    save_checkpoint(file, {"step": torch.tensor(3)}, {}, first=False)
+    assert load_file(file)["step"].item() == 3
+    assert list(tmp_path.iterdir()) == [file]

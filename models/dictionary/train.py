@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import cv2
 import torch
@@ -139,11 +140,24 @@ def loss(output, target):
     )
 
 
+def save_checkpoint(checkpoint, state, metadata, *, first):
+    """Publish the first complete checkpoint exclusively, then update this run's best."""
+    with TemporaryDirectory(dir=checkpoint.parent) as folder:
+        temp = Path(folder) / checkpoint.name
+        save_file(state, temp, metadata=metadata)
+        if first:
+            checkpoint.hardlink_to(temp)
+        else:
+            temp.replace(checkpoint)
+
+
 def train(path, checkpoint, steps):
     if steps < 20:
         raise ValueError("Use at least 20 training steps for the warmup")
     if checkpoint.suffix != ".safetensors":
         raise ValueError("Expected a .safetensors output path")
+    if checkpoint.exists() or checkpoint.is_symlink():
+        raise FileExistsError(f"Choose a new checkpoint path: {checkpoint.name}")
     torch.set_num_threads(1)
     cv2.setNumThreads(1)
     torch.manual_seed(8291)
@@ -191,9 +205,8 @@ def train(path, checkpoint, steps):
                 "roles": ",".join(ROLES),
                 "step": str(step),
             }
-            temp = checkpoint.with_suffix(".partial")
-            save_file({k: v.contiguous() for k, v in model.state_dict().items()}, temp, metadata=metadata)
-            temp.replace(checkpoint)
+            state = {k: v.contiguous() for k, v in model.state_dict().items()}
+            save_checkpoint(checkpoint, state, metadata, first=best == float("inf"))
             best = score
         model.train()
     if not best < float("inf"):
