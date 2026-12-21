@@ -34,6 +34,149 @@ describe('roadmap stats', () => {
     const mergedWork = merged.find(s => s.key === 'miscellanies').works.find(w => w.title === '神奇秘譜')
     expect(mergedWork.editions).toHaveLength(1)
   })
+
+  test('the six literature proposals remain searchable with editions open (#3097)', () => {
+    const proposals = [
+      ['collections', '全上古三代秦漢三國六朝文', '全上古三代秦汉三国六朝文'],
+      ['miscellanies', '太平廣記', '太平广记'],
+      ['collections', '元曲選', '元曲选'],
+      ['collections', '明詩綜', '明诗综'],
+      ['collections', '晚晴簃詩匯', '晚晴簃诗汇'],
+      ['collections', '中州集', '中州'],
+    ]
+    for (const [stageKey, title, query] of proposals) {
+      const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === title)
+      expect(works).toHaveLength(1)
+      expect(STAGES.find(stage => stage.key === stageKey).works).toContain(works[0])
+      expect(works[0]).toMatchObject({
+        credit: '千千结',
+        sources: ['#3097 (千千结, 2026-12-21)'],
+        editions: [],
+      })
+      for (const search of [title, query]) {
+        const matches = filterStagesByQuery(filterStagesByStatus(STAGES, 'open'), search)
+          .flatMap(stage => stage.works)
+        expect(matches).toContain(works[0])
+      }
+    }
+  })
+
+  test('列朝詩集 lists both 汲古閣 copies and deduplicates the live Commons PDF submission (#3077)', () => {
+    const collections = STAGES.find(s => s.key === 'collections').works
+    const work = collections.find(w => w.title === '列朝詩集')
+    expect(work).toMatchObject({
+      by: '錢謙益',
+      volumes: '81卷',
+      credit: '千千结',
+    })
+    expect(work.editions).toHaveLength(2)
+    expect(work.editions[0]).toMatchObject({
+      holder: '中國國家圖書館',
+      volumes: '36冊',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(work.editions[1]).toMatchObject({
+      holder: '宮内庁書陵部',
+      volumes: '40冊',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(filterStagesByQuery(STAGES, '列朝诗集').flatMap(s => s.works)).toContain(work)
+
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'liechao-zhsy-live',
+      stage: 'collections',
+      title: '列朝詩集',
+      edition: '清順治九年（1652）毛氏汲古閣刻本（《中華再造善本》影印本）',
+      holder: '中國國家圖書館',
+      source_url: 'https://upload.wikimedia.org/wikipedia/commons/1/1b/ZHSY100164_%E5%88%97%E6%9C%9D%E8%A9%A9%E9%9B%86_%E6%B8%85%E9%8C%A2%E8%AC%99%E7%9B%8A%E8%BC%AF_%E6%B8%85%E9%A0%86%E6%B2%BB%E4%B9%9D%E5%B9%B4%E6%AF%9B%E6%B0%8F%E6%B1%B2%E5%8F%A4%E9%96%A3%E5%88%BB%E6%9C%AC.pdf',
+      status: 'planned',
+      credit: { name: '千千结', image: null },
+    }])
+    const mergedWork = merged.find(s => s.key === 'collections').works.find(w => w.title === '列朝詩集')
+    expect(mergedWork.editions).toHaveLength(2)
+  })
+
+  test('玉臺新詠 lists the Tang manuscript fragment and merges its Gallica submission (#3073)', () => {
+    const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '玉臺新詠')
+    expect(works).toHaveLength(1)
+    const [work] = works
+    expect(STAGES.find(stage => stage.key === 'collections').works).toContain(work)
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      edition: '唐寫本殘卷（敦煌，Pelliot chinois 2503）',
+      holder: 'Bibliothèque nationale de France',
+      href: 'https://gallica.bnf.fr/ark:/12148/btv1b83041131',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(edition.iiif).toBeUndefined()
+    expect(edition.pageCount).toBeUndefined()
+    expect(edition.sources).toContain('#3073 (千千结, 2026-12-21; Gallica link: allen)')
+    for (const query of ['玉台新咏', 'Pelliot chinois 2503']) {
+      const results = filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+      expect(results).toHaveLength(1)
+      expect(results[0].works).toEqual([work])
+    }
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'pelliot-chinois-2503',
+      stage: 'collections',
+      title: '玉臺新詠',
+      edition: '唐寫本殘卷',
+      source_url: edition.href,
+      status: 'planned',
+    }])
+    const mergedWorks = merged.flatMap(stage => stage.works).filter(work => work.title === '玉臺新詠')
+    expect(mergedWorks).toHaveLength(1)
+    expect(mergedWorks[0].editions).toHaveLength(1)
+  })
+
+  test('改併五音類聚四聲篇海 lists 明成化內府刊本 and deduplicates the NPM submission (#3059)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const pianhai = dicts.find(w => w.title === '改併五音類聚四聲篇海')
+    const neifu = pianhai.editions.find(e => e.edition.includes('故善012362-012371'))
+    expect(neifu).toMatchObject({
+      edition: '明成化內府刊本（故善012362-012371）',
+      holder: '國立故宮博物院',
+      href: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      credit: 'allen',
+      status: 'planned',
+    })
+    expect(neifu.sources).toContain('#3059 (玄晖allen, 2026-12-21)')
+    expect(neifu.sources).toContain('Reference ID: c79adc96-9595-49ac-ace6-d309ee2b8518-篇海成化内府本原书与切框数据.zip')
+
+    const merged = mergeSubmissions(STAGES, [{
+      id: '0c372e1b-f65a-4987-a995-ee16ecb6ae51',
+      stage: 'dictionaries',
+      title: '改併五音類聚四聲篇海',
+      edition: '明成化內府刊本（故善012362-012371）',
+      holder: '國立故宮博物院',
+      source_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      canonical_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      manifest_url: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
+      status: 'planned',
+      credit: { name: 'allen', image: null },
+    }])
+    const mergedPianhai = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '改併五音類聚四聲篇海')
+    expect(mergedPianhai.editions).toHaveLength(pianhai.editions.length)
+  })
+
+  test('all calligraphy works have descriptions and audited works expose attested authors and volumes (#3098)', () => {
+    const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
+    for (const work of calligraphy) {
+      expect(typeof work.desc, `missing desc on ${work.title}`).toBe('string')
+      expect(work.desc.length, `short desc on ${work.title}`).toBeGreaterThan(6)
+    }
+    const allWorks = new Map(STAGES.flatMap(s => s.works).map(w => [w.title, w]))
+    expect(allWorks.get('漢魏六朝一百三家集')).toMatchObject({ by: '張溥', volumes: '118卷' })
+    expect(allWorks.get('春秋地名考略')).toMatchObject({ by: '高士奇', volumes: '14卷' })
+    expect(allWorks.get('古史')).toMatchObject({ by: '蘇轍', volumes: '60卷' })
+    expect(allWorks.get('蒙古字韻')).toMatchObject({ by: '朱宗文校訂', volumes: '2卷' })
+    expect(allWorks.get('爾雅義疏')).toMatchObject({ by: '郝懿行', volumes: '20卷' })
+    expect(allWorks.get('欽定音韻述微')).toMatchObject({ by: '梁國治等', volumes: '106卷' })
+  })
   test('omits the redundant 爾雅注 proposal while retaining 爾雅注疏 editions (#2304)', () => {
     const works = STAGES.flatMap(stage => stage.works)
     expect(works.some(work => work.title === '爾雅注')).toBe(false)
