@@ -85,7 +85,7 @@ Pass `layout=predictor(page)` to use an upright scan's layout. The predictor sup
 
 The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves. Center ownership follows the slope of the binding. If two views disagree at the seam, the higher joint score breaks the tie. When there is no usable crop, inference makes a second full-page pass at 80% scale.
 
-An optional `banxin` probability mask shares the `frame` grid. A confident spread needs fold evidence near the sloping seam and weak body evidence there. Fold proposals retain any earlier review reason in `previous_review`.
+An optional `banxin` probability mask shares the `frame` grid. A confident spread needs fold evidence near the fitted seam (vertical or sloped) and weak body evidence there. This includes titles printed on the fold, even when their initial role is heading or other_text. Fold proposals retain any earlier review reason in `previous_review`.
 
 Two active glosses can send a covering headword to overlap review when they occupy the same row, each has a stronger joint score and together they cover at least 75% of the headword. A continuous ink bridge protects a compound headword. A low-confidence left gloss on blank paper beside a printed right gloss immediately above a headword goes to `blank` review. Faint strokes and isolated components remain difficult to distinguish from paper texture.
 

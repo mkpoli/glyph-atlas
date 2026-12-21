@@ -154,3 +154,21 @@ def test_vertical_stroke_touching_crop_boundary_is_not_blank():
     ImageDraw.Draw(page).line((22, 20, 22, 59), fill=20)
     resolve_roles(cuts, 40, page)
     assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("role", ["heading", "other_text"])
+def test_vertical_fold_distinguishes_title_from_nearby_text(role):
+    layout = spread()
+    layout["line"] = [0.5, 0.5]
+    layout["banxin"][:, 17:24] = 1
+    layout["frame"][:, 17:24] = 0
+    layout["frame"][5:, 20] = 1
+    cuts = [
+        cut(role, [70, 20, 90, 40]),
+        cut(role, [82, 20, 102, 40]),
+        cut(role, [70, 120, 90, 140]),
+    ]
+    resolve_roles(cuts, 20, ink(cuts), layout)
+    assert cuts[0]["role"] == cuts[0]["review"] == "banxin"
+    assert cuts[0]["detected_role"] == role
+    assert all(c["role"] == role and c["review"] is None for c in cuts[1:])
