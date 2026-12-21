@@ -27,7 +27,7 @@
     movePageBox,
     resizePageBox,
   } from '../lib/pageBatchEdit.js'
-  import { mixedPageOrder, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
+  import { baselinePageOrder, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from '../lib/readingOrder.js'
   import { resolvePageWritingMode } from '../lib/writingMode.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   // A page with every box drawn over its photo: on the site, the published page and its crops, the
@@ -84,9 +84,7 @@
   ))
   const effectiveChar = unit => (unit ? (unit.isNew ? (unit.character ?? '') : (edits[unit.id]?.character ?? unit.character ?? '')) : '')
   const pageWritingMode = $derived(resolvePageWritingMode(data))
-  const baselineUnits = $derived(data?.mixed
-    ? mixedPageOrder(data.units, data.ranked_ids, pageWritingMode)
-    : data?.units ?? [])
+  const baselineUnits = $derived(baselinePageOrder(data, pageWritingMode))
   const serverUnits = $derived(baselineUnits.filter(u => !edits[u.id]?.retire))
   const rawUnits = $derived([...serverUnits, ...newBoxes])
   const allUnits = $derived.by(() => {

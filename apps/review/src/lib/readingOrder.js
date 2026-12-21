@@ -253,12 +253,24 @@ export function guessInsertIndex(existingUnits, newUnit, getBox = u => u?.box ??
  * @returns {T[]}
  */
 export function insertUnitsInReadingOrder(baseUnits, insertedUnits, getBox = u => u?.box ?? null, writingMode = DEFAULT_WRITING_MODE) {
-  const result = [...(baseUnits ?? [])]
-  if (!Array.isArray(insertedUnits) || !insertedUnits.length) return result
-  const orderedInserts = sortUnitsByReadingOrder(insertedUnits, getBox, writingMode)
-  for (const unit of orderedInserts) {
-    const idx = guessInsertIndex(result, unit, getBox, writingMode)
-    result.splice(idx, 0, unit)
+  const base = [...(baseUnits ?? [])]
+  if (!Array.isArray(insertedUnits) || !insertedUnits.length) return base
+  if (!base.length) return sortUnitsByReadingOrder(insertedUnits, getBox, writingMode)
+  const baseIndex = new Map(base.map((u, idx) => [u, idx]))
+  const sorted = sortUnitsByReadingOrder([...base, ...insertedUnits], getBox, writingMode)
+  const buckets = Array.from({ length: base.length + 1 }, () => [])
+  let lastBaseIdx = -1
+  for (const unit of sorted) {
+    const idx = baseIndex.get(unit)
+    if (idx !== undefined) {
+      lastBaseIdx = idx
+    } else {
+      buckets[lastBaseIdx + 1].push(unit)
+    }
+  }
+  const result = [...buckets[0]]
+  for (let i = 0; i < base.length; i++) {
+    result.push(base[i], ...buckets[i + 1])
   }
   return result
 }
@@ -300,4 +312,37 @@ export function mixedPageOrder(units, rankedIds, writingMode) {
   const existing = units.filter(u => ranked.has(u.id))
   const additions = units.filter(u => !ranked.has(u.id))
   return insertUnitsInReadingOrder(existing, additions, u => u.box, writingMode)
+}
+
+/**
+ * Compute the default display order for a page's units before any manual drag edits:
+ * - Mixed pages or pages with a partial custom `ranked_ids` preserve the saved order of ranked
+ *   units and insert newly published unranked units at their geometric reading-order positions.
+ * - Unordered pages (no custom order and no `line_id` on any unit, e.g. detector-cut dictionary
+ *   pages) are sorted geometrically in reading order.
+ * - Line-sequenced pages and complete custom orders keep their server order verbatim.
+ */
+export function baselinePageOrder(data, writingMode) {
+  const units = data?.units ?? []
+  if (units.length < 2) return units
+  if (data?.mixed) return mixedPageOrder(units, data.ranked_ids, writingMode)
+  if (Array.isArray(data?.ranked_ids) && data.ranked_ids.length) {
+    const ranked = new Set(data.ranked_ids)
+    if (units.some(u => !ranked.has(u.id))) {
+      return mixedPageOrder(units, data.ranked_ids, writingMode)
+    }
+    return units
+  }
+  if (!data?.order_custom) {
+    const lined = []
+    const unlined = []
+    for (const u of units) {
+      if (u.line_id) lined.push(u)
+      else unlined.push(u)
+    }
+    if (!unlined.length) return units
+    if (!lined.length) return sortUnitsByReadingOrder(units, u => u.box, writingMode)
+    return insertUnitsInReadingOrder(lined, unlined, u => u.box, writingMode)
+  }
+  return units
 }

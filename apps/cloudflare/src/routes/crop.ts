@@ -439,7 +439,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
     return {
       ...base,
       units,
-      ...(savedOrder && base.mixed ? { ranked_ids: savedOrder.crop_ids } : {}),
+      ...(savedOrder ? { ranked_ids: savedOrder.crop_ids } : {}),
       order_custom: Boolean(savedOrder),
       order_revision: savedOrder?.revision ?? 0,
     };

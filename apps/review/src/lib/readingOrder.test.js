@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { mixedPageOrder, guessInsertIndex, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from './readingOrder.js'
+import { baselinePageOrder, mixedPageOrder, guessInsertIndex, insertUnitsInReadingOrder, moveUnitOrder, orderChanged, sortUnitsByReadingOrder } from './readingOrder.js'
 
 describe('sortUnitsByReadingOrder', () => {
   it('sorts traditional vertical RTL columns right-to-left and top-to-bottom', () => {
@@ -126,4 +126,46 @@ it('merges archived cuts in the writing direction while respecting an earlier sa
   expect(mixedPageOrder(units, null, 'vertical-rl').map(u => u.id)).toEqual(['first', 'archive', 'second'])
   expect(mixedPageOrder(units, ['second', 'first'], 'vertical-rl').map(u => u.id)).toEqual(['second', 'first', 'archive'])
   expect(units[0].id).toBe('second')
+})
+
+describe('baselinePageOrder', () => {
+  it('sorts unordered detector-cut pages (no line_id, no order_custom) in vertical-rl reading order', () => {
+    const units = [
+      { id: 'u1', line_id: null, box: { x: 100, y: 200, w: 40, h: 40 } },
+      { id: 'u2', line_id: null, box: { x: 300, y: 100, w: 40, h: 40 } },
+      { id: 'u3', line_id: null, box: { x: 300, y: 200, w: 40, h: 40 } },
+      { id: 'u4', line_id: null, box: { x: 100, y: 100, w: 40, h: 40 } },
+    ]
+    const ordered = baselinePageOrder({ units, order_custom: false }, 'vertical-rl')
+    expect(ordered.map(u => u.id)).toEqual(['u2', 'u3', 'u4', 'u1'])
+  })
+
+  it('inserts newly published unranked glosses around partial custom ranked_ids in reading order', () => {
+    const units = [
+      { id: 'head1', line_id: null, box: { x: 300, y: 100, w: 80, h: 80 } },
+      { id: 'head2', line_id: null, box: { x: 100, y: 100, w: 80, h: 80 } },
+      { id: 'gloss_left', line_id: null, box: { x: 120, y: 220, w: 40, h: 40 } },
+      { id: 'gloss_right', line_id: null, box: { x: 320, y: 220, w: 40, h: 40 } },
+    ]
+    const ordered = baselinePageOrder({ units, order_custom: true, ranked_ids: ['head1', 'head2'] }, 'vertical-rl')
+    expect(ordered.map(u => u.id)).toEqual(['head1', 'gloss_right', 'head2', 'gloss_left'])
+  })
+
+  it('preserves server order on line-sequenced pages', () => {
+    const units = [
+      { id: 'a', line_id: 'l1', box: { x: 100, y: 200, w: 40, h: 40 } },
+      { id: 'b', line_id: 'l1', box: { x: 300, y: 100, w: 40, h: 40 } },
+    ]
+    expect(baselinePageOrder({ units, order_custom: false }, 'vertical-rl').map(u => u.id)).toEqual(['a', 'b'])
+  })
+
+  it('inserts unlined glosses around lined headwords in reading order', () => {
+    const units = [
+      { id: 'g_left', line_id: null, box: { x: 120, y: 220, w: 40, h: 40 } },
+      { id: 'h1', line_id: 'l1', box: { x: 300, y: 100, w: 80, h: 80 } },
+      { id: 'g_right', line_id: null, box: { x: 320, y: 220, w: 40, h: 40 } },
+      { id: 'h2', line_id: 'l2', box: { x: 100, y: 100, w: 80, h: 80 } },
+    ]
+    expect(baselinePageOrder({ units, order_custom: false }, 'vertical-rl').map(u => u.id)).toEqual(['h1', 'g_right', 'h2', 'g_left'])
+  })
 })
