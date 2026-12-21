@@ -1,10 +1,15 @@
 <script>
-  import { untrack, tick } from 'svelte'
+  import { untrack } from 'svelte'
   import { replaceState } from '$app/navigation'
   import Glyph from '../components/Glyph.svelte'
-  import { request } from '../lib/client.js'
+  import { character, request } from '../lib/client.js'
+  import { forgetCrop } from '../lib/cropCache.js'
+  import { confirmationBatches, confirmationBody, confirmationOutcome, confirmationPlan, sendBatches } from '../lib/corrections.js'
+  import { savedTile } from '../lib/galleryCounts.js'
+  import { useInspector } from '../lib/inspector.svelte.js'
   import { bookTriage } from '../lib/pages.js'
   import { findSpatialCandidate } from '../lib/spatialNav.js'
+  import { decisionFromCrop, triageVerdictRequest } from '../lib/bookTriage.js'
   import { t, localize } from '../lib/i18n.svelte.js'
   import { useSession } from '../lib/session.svelte.js'
 
@@ -13,6 +18,7 @@
 
   let { bookId = '', initial = null, initialSort = 'label', initialOffset = 0 } = $props()
   const session = useSession()
+  const inspector = useInspector()
 
   let data = $state(untrack(() => initial?.book?.id === bookId ? initial : null))
   let sort = $state(untrack(() => initialSort))
@@ -25,11 +31,13 @@
   let closed = false
   let generation = 0
 
-  // Per-crop verdicts made in this session: id -> { verdict, label?, roundId?, damageRevision?, damaged? }
+  // Per-crop verdicts made in this session: id -> { verdict, label?, damageRevision?, damaged? }
   let decisions = $state({})
+  // Original label each crop had when this triage page loaded (for strike-through display after relabelling).
+  let originalLabels = $state({})
   // Folded group keys on the current page.
   let folded = $state({})
-  // Undo stack: [{ type: 'round', roundIds, items, prev } | { type: 'damage', id, prevDamaged, damageRevision }]
+  // Undo stack: [{ type: 'submissions', undoPaths, items, prev, groupKey? } | { type: 'damage', id, prevDamaged, damageRevision }]
   let undoStack = $state([])
   let savedCount = $derived(Object.keys(decisions).length)
 
@@ -37,16 +45,30 @@
   let activeId = $state(null)
   let gridEl = $state(null)
 
-  // Inline edit dialog state
-  let dialogEl = $state(null)
-  let inputEl = $state(null)
-  let editing = $state(null)
-  let editLabel = $state('')
-
   const items = $derived(data?.items ?? [])
-  const families = $derived(data?.families ?? {})
   const total = $derived(data?.total ?? 0)
   const suspectCount = $derived(data?.suspect_count ?? 0)
+
+  function recordOriginalLabels(list) {
+    const prev = untrack(() => originalLabels)
+    const next = { ...prev }
+    let changed = false
+    for (const item of list ?? []) {
+      if (!(item.id in next)) {
+        next[item.id] = item.label ?? ''
+        changed = true
+      }
+    }
+    if (changed) originalLabels = next
+  }
+
+  function patchItems(updates) {
+    if (!data?.items?.length || !updates.size) return
+    data = {
+      ...data,
+      items: data.items.map(item => updates.has(item.id) ? updates.get(item.id) : item),
+    }
+  }
 
   const groups = $derived.by(() => {
     if (!items.length) return []
@@ -54,7 +76,7 @@
     const out = []
     for (const item of items) {
       const key = sort === 'label'
-        ? (item.label || '·')
+        ? ((originalLabels[item.id] ?? item.label) || '·')
         : (item.page_number != null ? `p.${item.page_number}` : (item.page_id || '—'))
       const last = out[out.length - 1]
       if (last && last.key === key) last.items.push(item)
@@ -79,25 +101,6 @@
     }
   })
 
-  // Safari fallback for <dialog closedby="any"> light-dismiss
-  $effect(() => {
-    const dlg = dialogEl
-    if (!dlg || typeof HTMLDialogElement === 'undefined' || 'closedBy' in HTMLDialogElement.prototype) return
-    const outside = (e) => {
-      const r = dlg.getBoundingClientRect()
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom
-    }
-    let pressedOutside = false
-    const onDown = (e) => { pressedOutside = outside(e) }
-    const onUp = (e) => { if (pressedOutside && outside(e)) dlg.close('') }
-    dlg.addEventListener('pointerdown', onDown)
-    dlg.addEventListener('pointerup', onUp)
-    return () => {
-      dlg.removeEventListener('pointerdown', onDown)
-      dlg.removeEventListener('pointerup', onUp)
-    }
-  })
-
   async function load(nextSort = sort, nextOffset = offset) {
     const current = ++generation
     loading = true
@@ -106,6 +109,7 @@
       const result = await bookTriage(bookId, { sort: nextSort, offset: nextOffset, limit: LIMIT })
       if (closed || current !== generation) return
       data = result
+      recordOriginalLabels(result?.items)
       sort = result.sort
       offset = result.offset
       folded = {}
@@ -126,6 +130,7 @@
     closed = false
     if (id && initial?.book?.id === id) {
       data = initial
+      recordOriginalLabels(initial?.items)
       sort = initialSort
       offset = initialOffset
     } else if (id) {
@@ -133,19 +138,6 @@
     }
     return () => { closed = true }
   })
-
-  function cropAnswer(item, verdict, issue = null, character = null) {
-    const base = {
-      id: item.id,
-      revision: item.revision ?? 0,
-      ...(item.image_sha256 ? { image_sha256: item.image_sha256 } : {}),
-      ...(item.source_revision != null ? { source_revision: item.source_revision } : {}),
-      verdict,
-    }
-    if (issue) base.issue = issue
-    if (character) base.character = character
-    return base
-  }
 
   function uuid() {
     return typeof crypto !== 'undefined' && crypto.randomUUID
@@ -161,44 +153,47 @@
     if (!session.state.user) await session.ensure()
   }
 
-  async function submitVerdict(item, kind, newLabel = null) {
+  async function submitVerdict(item, kind) {
     if (saving) return
     const existing = decisions[item.id]
     // Pressing the same single-crop verdict again undoes it if it is the top undo entry.
     if (existing && existing.verdict === kind && kind !== 'label' && undoStack.length) {
       const top = undoStack[undoStack.length - 1]
-      if (top.type === 'round' && top.items.length === 1 && top.items[0] === item.id) {
+      if (top.type === 'submissions' && top.items.length === 1 && top.items[0] === item.id) {
         return undoLast()
       }
     }
     if (kind === 'damaged') return toggleDamage(item)
+
+    const submissionId = uuid()
+    const built = triageVerdictRequest(item, kind, submissionId)
+    if (!built) return
 
     saving = true
     statusError = false
     statusText = t('triage.saving')
     try {
       await ensureWriter()
-      const roundId = uuid()
-      let answer
-      if (kind === 'ok') answer = cropAnswer(item, 'match')
-      else if (kind === 'crop') answer = cropAnswer(item, 'wrong', 'crop')
-      else if (kind === 'merged') answer = cropAnswer(item, 'wrong', 'merged')
-      else if (kind === 'illegible') answer = cropAnswer(item, 'unsure')
-      else if (kind === 'label') answer = cropAnswer(item, 'wrong', 'character', newLabel)
-      else return
-
-      await request('/atlas/rounds', {
-        id: roundId,
-        answers: [answer],
-        seen: [item.id],
-        skipped: [],
-      })
+      const res = await request(built.route, built.body)
+      const saved = res?.results?.[0]
+      if (saved?.revision != null) {
+        patchItems(new Map([[item.id, { ...item, revision: saved.revision, state: saved.state ?? item.state }]]))
+      }
+      forgetCrop(item.id)
       const prev = decisions[item.id] ?? null
       decisions = {
         ...decisions,
-        [item.id]: { verdict: kind, label: newLabel ?? undefined, roundId },
+        [item.id]: {
+          ...(prev ?? {}),
+          verdict: kind,
+        },
       }
-      undoStack = [...undoStack, { type: 'round', roundIds: [roundId], items: [item.id], prev: { [item.id]: prev } }]
+      undoStack = [...undoStack, {
+        type: 'submissions',
+        undoPaths: [`/atlas/rounds/${encodeURIComponent(submissionId)}/undo`],
+        items: [item.id],
+        prev: { [item.id]: prev },
+      }]
       statusText = ''
     } catch (e) {
       statusError = true
@@ -225,6 +220,8 @@
         damage_revision: rev,
       })
       const nextRev = res?.damage_revision ?? rev + 1
+      patchItems(new Map([[item.id, { ...item, insect_damage: nextMarked, damage_revision: nextRev }]]))
+      forgetCrop(item.id)
       decisions = {
         ...decisions,
         [item.id]: {
@@ -251,7 +248,8 @@
 
   async function confirmItems(list, groupKey = null) {
     const unmarked = list.filter(item => !decisions[item.id])
-    if (!unmarked.length) {
+    const plan = confirmationPlan(unmarked)
+    if (!plan.crops.length) {
       if (groupKey !== null) folded = { ...folded, [groupKey]: true }
       return true
     }
@@ -261,27 +259,32 @@
     statusText = t('triage.saving')
     try {
       await ensureWriter()
-      const roundIds = []
+      const batches = confirmationBatches(plan.crops, ROUND_MAX)
+      const { answered } = await sendBatches(batches, batch => request('/atlas/corrections', confirmationBody(batch)))
+      const outcome = confirmationOutcome(answered)
       const prev = {}
       const nextDecisions = { ...decisions }
-      for (let i = 0; i < unmarked.length; i += ROUND_MAX) {
-        const chunk = unmarked.slice(i, i + ROUND_MAX)
-        const roundId = uuid()
-        await request('/atlas/rounds', {
-          id: roundId,
-          answers: chunk.map(item => cropAnswer(item, 'match')),
-          seen: chunk.map(item => item.id),
-          skipped: [],
-        })
-        roundIds.push(roundId)
-        for (const item of chunk) {
-          prev[item.id] = null
-          nextDecisions[item.id] = { verdict: 'ok', roundId }
-        }
+      const itemById = new Map(items.map(item => [item.id, item]))
+      const updates = new Map()
+      for (const [id, saved] of outcome.saved) {
+        prev[id] = decisions[id] ?? null
+        nextDecisions[id] = { ...(decisions[id] ?? {}), verdict: 'ok' }
+        const cur = itemById.get(id)
+        if (cur) updates.set(id, { ...cur, revision: saved.revision, state: saved.state })
+        forgetCrop(id)
       }
+      patchItems(updates)
       decisions = nextDecisions
       if (groupKey !== null) folded = { ...folded, [groupKey]: true }
-      undoStack = [...undoStack, { type: 'round', roundIds, items: unmarked.map(i => i.id), prev, groupKey }]
+      if (outcome.saved.size) {
+        undoStack = [...undoStack, {
+          type: 'submissions',
+          undoPaths: answered.map(({ item }) => `/atlas/corrections/${encodeURIComponent(item.id)}/undo`),
+          items: [...outcome.saved.keys()],
+          prev,
+          groupKey,
+        }]
+      }
       statusText = ''
       return true
     } catch (e) {
@@ -324,12 +327,24 @@
     statusText = t('triage.undoing')
     try {
       await ensureWriter()
-      if (entry.type === 'round') {
-        for (const roundId of [...entry.roundIds].reverse()) {
-          await request(`/atlas/rounds/${encodeURIComponent(roundId)}/undo`, {})
+      if (entry.type === 'submissions') {
+        const revisions = new Map()
+        for (const undoPath of [...entry.undoPaths].reverse()) {
+          const res = await request(undoPath, {})
+          for (const r of res?.results ?? []) {
+            if (r?.target_id && r.revision != null) revisions.set(r.target_id, r.revision)
+          }
         }
+        const updates = new Map()
+        for (const item of items) {
+          if (revisions.has(item.id)) {
+            updates.set(item.id, { ...item, revision: revisions.get(item.id), state: 'pending' })
+          }
+        }
+        patchItems(updates)
         const next = { ...decisions }
         for (const id of entry.items) {
+          forgetCrop(id)
           if (entry.prev[id]) next[id] = entry.prev[id]
           else delete next[id]
         }
@@ -345,9 +360,13 @@
           marked: entry.prevDamaged,
           damage_revision: entry.damageRevision,
         })
+        const nextRev = res?.damage_revision ?? entry.damageRevision + 1
+        const cur = items.find(i => i.id === entry.id)
+        if (cur) patchItems(new Map([[entry.id, { ...cur, insect_damage: entry.prevDamaged, damage_revision: nextRev }]]))
+        forgetCrop(entry.id)
         const next = { ...decisions }
         if (!entry.prevDamaged && next[entry.id]?.verdict === 'damaged') delete next[entry.id]
-        else if (next[entry.id]) next[entry.id] = { ...next[entry.id], damaged: entry.prevDamaged, damageRevision: res?.damage_revision ?? entry.damageRevision + 1 }
+        else if (next[entry.id]) next[entry.id] = { ...next[entry.id], damaged: entry.prevDamaged, damageRevision: nextRev }
         decisions = next
       }
       undoStack = undoStack.slice(0, -1)
@@ -360,48 +379,37 @@
     }
   }
 
-  async function openEdit(item) {
+  async function handleInspectorUpdate(id, result, how = 'saved') {
+    if (!result) return
+    try {
+      const updated = await character(id)
+      if (closed) return
+      const cur = items.find(item => item.id === id)
+      if (cur) {
+        patchItems(new Map([[id, savedTile(cur, updated)]]))
+      }
+      const nextDec = decisionFromCrop(updated, originalLabels[id] ?? cur?.label ?? '', decisions[id] ?? null, how)
+      const next = { ...decisions }
+      if (nextDec) next[id] = nextDec
+      else delete next[id]
+      decisions = next
+      statusError = false
+      statusText = ''
+    } catch (e) {
+      if (!closed) {
+        statusError = true
+        statusText = e.message || t('triage.saveFailed')
+      }
+    }
+  }
+
+  function openEdit(item) {
     activeId = item.id
-    editing = item
-    editLabel = decisions[item.id]?.label ?? item.label ?? ''
-    await tick()
-    if (dialogEl && !dialogEl.open) {
-      dialogEl.showModal()
-      inputEl?.focus()
-      inputEl?.select()
-    }
-  }
-
-  function onDialogClose() {
-    if (!dialogEl) return
-    const action = dialogEl.returnValue
-    dialogEl.returnValue = ''
-    const item = editing
-    editing = null
-    if (!item || !action || action === 'close') return
-    if (action === 'label') {
-      const next = editLabel.trim()
-      if (!next) return
-      if (next === (item.label ?? '')) submitVerdict(item, 'ok')
-      else submitVerdict(item, 'label', next)
-    } else if (['crop', 'merged', 'illegible', 'damaged'].includes(action)) {
-      submitVerdict(item, action)
-    }
-  }
-
-  function pickCandidate(ch) {
-    editLabel = ch
-    if (dialogEl?.open) dialogEl.close('label')
-  }
-
-  function contextStyle(item) {
-    const b = item?.context_box
-    if (!b || b.w == null || b.h == null) return ''
-    return `left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%`
+    inspector.inspect(item.id, visibleItems, handleInspectorUpdate)
   }
 
   function handleGridKeydown(e) {
-    if (dialogEl?.open) return
+    if (inspector.shown) return
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
     const target = e.composedPath?.()[0] ?? e.target
     if (target instanceof Element && target.matches(':read-write, select, input[type="range"], [role="slider"]')) return
@@ -542,6 +550,7 @@
               {@const dec = decisions[item.id]}
               {@const verdict = dec?.verdict ?? ''}
               {@const tag = tagFor(verdict)}
+              {@const origLabel = originalLabels[item.id] ?? item.label ?? ''}
               <button
                 type="button"
                 role="gridcell"
@@ -559,10 +568,10 @@
                 {/if}
                 <Glyph {item} class="triage-img" eager={idx < 24} />
                 <span class="lbl" lang="ja">
-                  {#if verdict === 'label'}
-                    <s>{item.label || '·'}</s>{dec.label}
+                  {#if verdict === 'label' && dec?.label}
+                    <s>{origLabel || '·'}</s>{dec.label}
                   {:else}
-                    {item.label || '·'}
+                    {item.written_character || item.label || '·'}
                   {/if}
                 </span>
               </button>
@@ -589,54 +598,6 @@
   {/if}
 </section>
 
-<dialog class="triage-dialog" closedby="any" aria-labelledby="triage-ed-title" bind:this={dialogEl} onclose={onDialogClose}>
-  {#if editing}
-    <form method="dialog" class="triage-form">
-      <div class="triage-ed" class:has-ctx={Boolean(editing.context_image)}>
-        <div class="ed-crop">
-          <Glyph item={editing} class="ed-glyph" eager />
-        </div>
-        {#if editing.context_image}
-          <div class="ed-ctx">
-            <img src={editing.context_image} alt="" />
-            {#if editing.context_box}<i style={contextStyle(editing)}></i>{/if}
-          </div>
-        {/if}
-        <div class="ed-col">
-          <div class="ed-meta">
-            <h1 id="triage-ed-title">{editing.id}{#if editing.page_number != null} · p.{editing.page_number}{/if}</h1>
-            <a href={localize('/crop/' + encodeURIComponent(editing.id))} target="_blank" rel="noopener">{t('triage.openCrop')} ↗</a>
-          </div>
-          <input
-            type="text"
-            class="ed-input"
-            bind:this={inputEl}
-            bind:value={editLabel}
-            autocomplete="off"
-            aria-label={t('triage.labelInput')}
-          />
-          {#if families[editing.label]?.length}
-            <div class="ed-cands">
-              {#each families[editing.label] as ch}
-                <button type="button" class:cur={ch === editLabel} onclick={() => pickCandidate(ch)} lang="ja">{ch}</button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </div>
-      <div class="ed-acts">
-        <button class="triage-btn primary" value="label" type="submit">{t('triage.save')} <kbd>↵</kbd></button>
-        <button class="triage-btn bad" value="crop" type="submit">{t('triage.action.crop')} <kbd>x</kbd></button>
-        <button class="triage-btn mer" value="merged" type="submit">{t('triage.action.merged')} <kbd>m</kbd></button>
-        <button class="triage-btn unk" value="illegible" type="submit">{t('triage.action.illegible')} <kbd>i</kbd></button>
-        <button class="triage-btn dmg" value="damaged" type="submit">{t('triage.action.damaged')} <kbd>d</kbd></button>
-        <span class="triage-spacer"></span>
-        <button class="triage-btn" value="close" type="submit">{t('common.close')}</button>
-      </div>
-    </form>
-  {/if}
-</dialog>
-
 <style>
   .triage { padding: var(--ga-space-6) var(--ga-gutter) 0; }
   .triage-topline { display: flex; align-items: center; gap: 20px; min-height: 32px; }
@@ -649,8 +610,6 @@
   .triage-keys { display: inline-flex; gap: 2px; }
   .triage-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--ga-text-md); padding: 8px 13px; border-radius: var(--ga-radius-sm); }
   .triage-btn:hover:not(:disabled) { border-color: var(--line-strong); }
-  .triage-btn.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--on-color); font-weight: 500; }
-  .triage-btn.primary:hover:not(:disabled) { background: var(--accent-solid-hover); border-color: var(--accent-solid-hover); }
   .triage-empty { color: var(--muted); text-align: center; padding: 64px 0; font-size: var(--ga-text-base); }
 
   .triage-grp { all: unset; box-sizing: border-box; width: 100%; margin: 18px 0 8px; display: flex; align-items: baseline; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .14s; }
@@ -694,38 +653,8 @@
   .triage-reviewed span { font-size: inherit; }
   .triage-reviewed kbd { font-family: var(--ga-font-mono); font-size: var(--ga-text-xs); padding: 1px 6px; border: 1px solid rgb(255 255 255 / 35%); border-radius: var(--ga-radius-xs); color: var(--on-color); }
 
-  .triage-dialog { border: 1px solid var(--line); border-radius: var(--ga-radius-lg); background: var(--surface); color: var(--ink); padding: 0; width: min(880px, 94vw); box-shadow: 0 20px 60px var(--shadow); }
-  .triage-dialog:modal { overscroll-behavior: contain; }
-  .triage-dialog::backdrop { background: var(--backdrop-inspector); backdrop-filter: blur(3px); overflow: hidden; overscroll-behavior: contain; }
-  .triage-ed { display: grid; grid-template-columns: 180px minmax(220px, 1fr); gap: var(--ga-space-5); padding: var(--ga-space-5); align-items: start; }
-  .triage-ed.has-ctx { grid-template-columns: 180px auto minmax(220px, 1fr); }
-  .ed-crop { border: 1px solid var(--line); border-radius: var(--ga-radius-sm); height: 196px; display: grid; place-items: center; background: var(--surface-sunken); overflow: hidden; padding: 10px; }
-  .ed-crop :global(.ed-glyph) { width: 100%; height: 100%; object-fit: contain; }
-  .ed-ctx { position: relative; max-width: 100%; overflow: hidden; border-radius: var(--ga-radius-sm); border: 1px solid var(--line); background: var(--scan-paper); line-height: 0; }
-  .ed-ctx img { height: min(400px, 56vh); max-width: 100%; object-fit: contain; display: block; }
-  .ed-ctx i { position: absolute; border: 2px solid var(--accent-solid); background: var(--accent-wash); pointer-events: none; }
-  .ed-col { display: grid; gap: var(--ga-space-3); align-content: start; }
-  .ed-meta { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; }
-  .ed-meta h1 { font-size: var(--ga-text-sm); font-family: var(--ga-font-mono); font-weight: 500; color: var(--muted); margin: 0; }
-  .ed-meta a { font-size: var(--ga-text-md); color: var(--accent); }
-  .ed-input { width: 100%; font-family: var(--char-font); font-size: 28px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--ga-radius-sm); background: var(--surface-sunken); color: var(--ink); }
-  .ed-cands { display: flex; flex-wrap: wrap; gap: 7px; max-height: 150px; overflow: auto; }
-  .ed-cands button { font-family: var(--char-font); font-size: 22px; min-width: 44px; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--ga-radius-md); background: var(--surface); color: var(--ink); cursor: pointer; }
-  .ed-cands button:hover, .ed-cands button.cur { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
-  .ed-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 14px var(--ga-space-5); border-top: 1px solid var(--line); background: var(--surface-subtle); }
-  .ed-acts kbd { font-family: var(--ga-font-mono); font-size: var(--ga-text-xs); padding: 1px 5px; border: 1px solid var(--line); border-radius: var(--ga-radius-xs); color: var(--muted); margin-inline-start: 4px; }
-  .ed-acts .primary kbd { color: var(--on-color); border-color: rgb(255 255 255 / 35%); }
-  .ed-acts .bad { color: var(--wrong); }
-  .ed-acts .mer { color: var(--uncertain); }
-  .ed-acts .unk { color: var(--muted); }
-  .ed-acts .dmg { color: var(--fault); }
-  .triage-spacer { flex: 1; }
-
   @media (max-width: 720px) {
     .triage { padding: 18px 20px 0; }
     .triage-keys { display: none; }
-    .triage-ed, .triage-ed.has-ctx { grid-template-columns: 1fr; }
-    .ed-crop { height: 120px; }
-    .ed-ctx img { height: 240px; }
   }
 </style>

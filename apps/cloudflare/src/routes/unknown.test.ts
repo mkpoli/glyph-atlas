@@ -91,6 +91,44 @@ describe('unknown-state listings', () => {
     expect(await unknownCounts(env)).toEqual({ grapheme: 1, structure: 1, form: 6 });
   });
 
+  it('caches unknown counts in caches.default keyed by catalogueVersion', async () => {
+    const { env } = setup();
+    const edge = new Map<string, Response>();
+    const prevCaches = (globalThis as any).caches;
+    (globalThis as any).caches = {
+      default: {
+        match: async (req: Request) => edge.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => { edge.set(req.url, res.clone()); },
+      },
+    };
+    const waits: Promise<unknown>[] = [];
+    const testCtx = { waitUntil: (p: Promise<unknown>) => waits.push(p) } as unknown as ExecutionContext;
+    try {
+      const first = await unknownCounts(env, testCtx, 'https://glyphatlas.org');
+      await Promise.all(waits);
+      expect(first).toEqual({ grapheme: 1, structure: 1, form: 6 });
+      expect([...edge.keys()].some(u => u.startsWith('https://glyphatlas.org/_unknown_counts?v='))).toBe(true);
+      // Second call serves from edge cache without running count queries.
+      let countQueries = 0;
+      const origPrepare = env.ATLAS.prepare.bind(env.ATLAS);
+      const wrappedEnv = {
+        ...env,
+        ATLAS: {
+          ...env.ATLAS,
+          prepare: (sql: string) => {
+            if (sql.includes('count(DISTINCT c.crop)')) countQueries++;
+            return origPrepare(sql);
+          },
+        },
+      } as unknown as Env;
+      const second = await unknownCounts(wrappedEnv, testCtx, 'https://glyphatlas.org');
+      expect(second).toEqual(first);
+      expect(countQueries).toBe(0);
+    } finally {
+      (globalThis as any).caches = prevCaches;
+    }
+  });
+
   it('lists its crops on the effective cut with the claims attached and a cursor per page', async () => {
     const { env, ids } = setup();
     const grapheme = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=grapheme'));

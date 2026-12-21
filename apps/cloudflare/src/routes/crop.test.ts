@@ -742,6 +742,18 @@ describe('a source page', () => {
       image_url: 'https://x.org/iiif/p/full/400,/0/default.jpg' });
     expect(view.crops).toBeUndefined();
   });
+  it('returns ranked_ids whenever a saved custom page order exists, even on non-mixed pages', async () => {
+    const { db, get, ids, pageKey, book } = setup();
+    const ranked = [publicId(ids.b), publicId(ids.a)];
+    db.exec(`INSERT INTO page_order(page_key, document_id, crop_ids, actor, user, revision, updated_at)
+      VALUES('${pageKey}', '${book}', '${JSON.stringify(ranked)}', 1, 'u1', 2, 1700000000)`);
+    const view = await (await get(`/atlas/pages/${encodeURIComponent(pageKey)}`)).json() as any;
+    expect(view.mixed).toBeUndefined();
+    expect(view.order_custom).toBe(true);
+    expect(view.order_revision).toBe(2);
+    expect(view.ranked_ids).toEqual(ranked);
+    expect(view.units.map((u: any) => u.id)).toEqual([publicId(ids.b), publicId(ids.a), publicId(ids.c)]);
+  });
   it('attaches pending preview bounds only for redrawn units on collected and corpus pages', () => {
     const photo = `/atlas/media/${'b'.repeat(64)}.webp`;
     const facts = { id: 'doc:p1', document: 'doc', title: 'Book', page_number: 1, width: 1000, height: 1000, service: null, photo, crops: [] };
