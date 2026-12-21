@@ -2,9 +2,15 @@
 
 import math
 
+import numpy as np
 import torch
 from safetensors import safe_open
+from scipy.spatial import cKDTree
 from torchvision.ops import batched_nms
+
+from glyph_atlas.dictionary_leaf import Candidate
+from glyph_atlas.dictionary_separators import propose
+from glyph_atlas.schema import Box
 
 from .dataset import PITCH, ROLES, normalize
 from .model import FORMAT, STRIDE, Detector
@@ -22,7 +28,7 @@ def load(path, device="cuda"):
 
 
 @torch.inference_mode()
-def predict(model, image, pitch, threshold=0.4):
+def _detect(model, image, pitch, threshold):
     if not math.isfinite(pitch) or pitch <= 0:
         raise ValueError("Expected a positive pitch")
     rgb = normalize(image, PITCH / pitch)
@@ -35,18 +41,244 @@ def predict(model, image, pitch, threshold=0.4):
     half = values[:, 3:5] * PITCH / 2
     bounds = values.new_tensor(image.size)
     scale = bounds / values.new_tensor(rgb.shape[1::-1])
-    boxes = (
-        torch.cat([torch.minimum(side * scale, bounds).clamp_min(0) for side in [mid - half, mid + half]], 1)
-        .round()
-        .int()
+    corners = torch.cat(
+        [torch.minimum(side * scale, bounds).clamp_min(0) for side in [mid - half, mid + half]], 1
     )
-    confidence, roles = values[:, 5:].softmax(1).max(1)
+    probabilities = values[:, 5:].softmax(1)
+    confidence, roles = probabilities.max(1)
+    body = probabilities[:, ROLES.index("headword")] + probabilities[:, ROLES.index("gloss")]
     # Competing roles must survive for review.
-    keep = batched_nms(boxes.float(), scores[y, x], roles, 0.5)
+    keep = batched_nms(corners, scores[y, x], roles, 0.5)
+    # Preserve every source pixel touched by the continuous prediction.
+    boxes = torch.cat([corners[:, :2].floor(), corners[:, 2:].ceil()], 1).int()
     return [
-        {"box": box, "role": ROLES[role], "score": score, "role_score": conf}
-        for box, role, score, conf in zip(
-            boxes[keep].tolist(), roles[keep].tolist(), scores[y, x][keep].tolist(), confidence[keep].tolist()
+        {"box": box, "role": ROLES[role], "score": score, "role_score": conf, "body_score": mass}
+        for box, role, score, conf, mass in zip(
+            boxes[keep].tolist(),
+            roles[keep].tolist(),
+            scores[y, x][keep].tolist(),
+            confidence[keep].tolist(),
+            body[keep].tolist(),
+            strict=True,
         )
         if box[0] < box[2] and box[1] < box[3]
     ]
+
+
+def _windows(size, pitch, layout):
+    """Use the layout predictor's body mask and normalized seam to plan overlapping views."""
+    w, h = size
+    if layout is None:
+        return [], None
+    frame = np.asarray(layout["frame"])
+    if frame.ndim != 2 or not np.isfinite(frame).all():
+        raise ValueError("Expected a finite 2D frame mask")
+    y, x = np.where(frame > 0.5)
+    if not len(x):
+        return [], None
+    sx, sy = w / frame.shape[1], h / frame.shape[0]
+    l, t = max(0, int(x.min() * sx - pitch)), max(0, int(y.min() * sy - pitch))
+    r, b = min(w, int((x.max() + 1) * sx + pitch)), min(h, int((y.max() + 1) * sy + pitch))
+    if l >= r or t >= b:
+        return [], None
+    spread, support = layout["spread"], layout.get("support", 0)
+    if not (0 <= spread <= 1 and 0 <= support <= 1):
+        raise ValueError("Expected layout confidences in [0, 1]")
+    if spread > 0.5 and support > 0.25:
+        line = np.asarray(layout["line"])
+        if line.shape != (2,) or not ((0 <= line) & (line <= 1)).all():
+            raise ValueError("Expected normalized seam endpoints")
+        seam = line * w
+        if l + 2 * pitch < seam.min() and seam.max() < r - 2 * pitch:
+            end = math.ceil(seam.max() + pitch)
+            start = math.floor(seam.min() - pitch)
+            return [(l, t, end, b), (start, t, r, b)], seam
+    if (l, t, r, b) == (0, 0, w, h):
+        return [], None
+    return [(l, t, r, b)], None
+
+
+def _center(cut):
+    l, t, r, b = cut["box"]
+    return (l + r) / 2, (t + b) / 2
+
+
+def _classify(cut, view, floor):
+    cut["view"] = view
+    cut["joint_score"] = cut["score"] * cut["role_score"]
+    cut["review"] = None
+    if cut["role"] not in ("headword", "gloss"):
+        cut["review"] = "non_body"
+    elif cut["joint_score"] < floor:
+        cut["review"] = "low_confidence"
+
+
+def _neighbors(left, right, radius):
+    """Pair nearby centers only where the two ink boxes also intersect."""
+    if not left or not right:
+        return
+    tree = cKDTree([_center(c) for c in left])
+    groups = tree.query_ball_point([_center(c) for c in right], radius)
+    for indices, other in zip(groups, right, strict=True):
+        x, y, r, b = other["box"]
+        for i in indices:
+            candidate = left[i]
+            l, t, u, v = candidate["box"]
+            if l < r and x < u and t < b and y < v:
+                yield candidate, other
+
+
+def _check_secondary(primary, secondary, pitch):
+    # A weak page vote for body text needs a confident secondary reading.
+    # A leaf-only center keeps its original eligibility.
+    disputed = [c for c in primary if c["body_score"] < 0.9]
+    for _, cut in _neighbors(disputed, secondary, 0.2 * pitch):
+        if cut["role_score"] < 0.9 and cut["review"] is None:
+            cut["review"] = "low_confidence"
+
+
+def _calibrate(primary, secondary, pitch):
+    """Separate evidence for a body center from confidence in its reading."""
+    body = [c for c in primary if c["review"] != "non_body"]
+    support = [c for c in secondary if c["review"] in (None, "low_confidence")]
+    for cut in body:
+        cut["body_joint"] = cut["score"] * cut["body_score"]
+        if cut["body_score"] < 0.9:
+            cut["review"] = "low_confidence"
+
+    for page, other in _neighbors(body, support, 0.2 * pitch):
+        if page["body_score"] < 0.9 or page["score"] < 0.4:
+            continue
+        # Require a second center for split readings. Pool center evidence only
+        # where the two views agree closely enough to refer to the same glyph.
+        mean = (page["score"] + other["score"]) / 2
+        if other["score"] < 0.4 or mean * page["body_score"] < 0.4:
+            continue
+        if other["score"] >= 0.6 or (other["role"] == page["role"] and other["role_score"] >= 0.7):
+            page["review"] = None
+
+    # High-confidence readings take precedence over newly recovered proposals.
+    regular = [c for c in body if c["review"] is None and c["joint_score"] >= 0.4]
+    recovered = [c for c in body if c["review"] is None and c["joint_score"] < 0.4]
+    for _, cut in _neighbors(regular, recovered, 0.2 * pitch):
+        cut["review"] = "overlap"
+    recovered.sort(key=lambda c: c["body_joint"], reverse=True)
+    for other, best in _neighbors(recovered, recovered, 0.2 * pitch):
+        if best["review"] is None and best is not other:
+            other["review"] = "overlap"
+
+
+def _review_marks(image, active):
+    """Use the dictionary separator checks to flag isolated rings above headwords."""
+    candidates = []
+    for cut in active:
+        l, t, r, b = cut["box"]
+        box = Box(x=l, y=t, w=r - l, h=b - t)
+        candidates.append(Candidate(box, cut["score"], (0, 0), cut["role"]))
+    for mark in propose(image, candidates):
+        # Require enough source pixels to distinguish small rings from square strokes.
+        if min(mark.box.w, mark.box.h) >= 17:
+            active[mark.gloss]["review"] = "separator"
+
+
+def _contain(active, secondary, pitch, image):
+    """Recover edges seen in both views without shifting the matched center."""
+    if not active or not secondary:
+        return
+    size = image.size
+    tree = cKDTree([_center(c) for c in active])
+    radius = max(math.hypot(r - l, b - t) for l, t, r, b in (c["box"] for c in active))
+    limit = round(0.05 * pitch)
+    for page, other in _neighbors(active, secondary, 0.15 * pitch):
+        if page["view"] != "page" or page["role"] != other["role"]:
+            continue
+        if (
+            "detected_box" in page
+            or page.get("review")
+            or other.get("review") in ("seam", "separator", "low_confidence")
+        ):
+            continue
+        box = page["box"]
+        gray = np.asarray(image.crop(box).convert("L"))
+        paper = int(gray.max())
+        for axis in (0, 1):
+            lines = gray.T if axis == 0 else gray
+            low, high = axis, axis + 2
+            delta = max(
+                box[low] - other["box"][low] if paper - int(lines[0].min()) >= 32 else 0,
+                other["box"][high] - box[high] if paper - int(lines[-1].min()) >= 32 else 0,
+            )
+            pad = min(delta, limit, box[low], size[axis] - box[high])
+            if pad <= 0:
+                continue
+            proposal = box.copy()
+            proposal[low] -= pad
+            proposal[high] += pad
+            nearby = tree.query_ball_point(_center(page), radius + 2 * limit)
+            if any(_grows_into(box, proposal, active[i]["box"]) for i in nearby if active[i] is not page):
+                continue
+            page.setdefault("detected_box", box)
+            page["box"] = box = proposal
+
+
+def _grows_into(before, after, neighbor):
+    def intersection(box):
+        w = min(box[2], neighbor[2]) - max(box[0], neighbor[0])
+        h = min(box[3], neighbor[3]) - max(box[1], neighbor[1])
+        return max(0, w) * max(0, h)
+
+    return intersection(after) > intersection(before)
+
+
+def _resolve_seam(left, right, pitch):
+    # The two estimates can straddle the seam in either direction.
+    for a, b in _neighbors(left, right, 0.45 * pitch):
+        if a["review"] != b["review"] or a["review"] not in (None, "seam"):
+            continue
+        winner, other = sorted((a, b), key=lambda c: c["joint_score"], reverse=True)
+        winner["review"] = None
+        other["review"] = "overlap"
+
+
+def predict(model, image, pitch, threshold=0.4, *, layout=None):
+    """Return all proposals. A null review reason selects the active body layer."""
+    if not math.isfinite(threshold) or not 0 < threshold <= 1:
+        raise ValueError("Expected a center threshold in (0, 1]")
+    primary = _detect(model, image, pitch, threshold)
+    for cut in primary:
+        _classify(cut, "page", 0.4)
+    windows, seam = _windows(image.size, pitch, layout)
+    views = []
+    if not windows:
+        windows = [(0, 0, *image.size)]
+        pitch_view = pitch / 0.8
+        view = "reduced"
+    else:
+        pitch_view = pitch
+        view = "leaf"
+    for side, window in enumerate(windows):
+        crop = image.crop(window) if view == "leaf" else image
+        cuts = _detect(model, crop, pitch_view, threshold)
+        views.append(cuts)
+        for cut in cuts:
+            cut["box"] = [v + shift for v, shift in zip(cut["box"], window[:2] * 2, strict=True)]
+            _classify(cut, view, 0.5)
+        _check_secondary(primary, cuts, pitch)
+        for cut in cuts:
+            if seam is not None and cut["review"] is None:
+                x, y = _center(cut)
+                boundary = seam[0] + (seam[1] - seam[0]) * y / image.height
+                if int(x >= boundary) != side:
+                    cut["review"] = "seam"
+    if seam is not None:
+        _resolve_seam(*views, pitch)
+    secondary = [cut for view_cuts in views for cut in view_cuts]
+    _calibrate(primary, secondary, pitch)
+    active = [cut for cut in primary if cut["review"] is None]
+    for _, cut in _neighbors(active, secondary, 0.45 * pitch):
+        if cut["review"] is None:
+            cut["review"] = "overlap"
+    active.extend(c for c in secondary if c["review"] is None)
+    _review_marks(image, active)
+    _contain(active, secondary, pitch, image)
+    return primary + secondary

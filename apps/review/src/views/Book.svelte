@@ -1,6 +1,7 @@
 <script>
   import { untrack } from 'svelte'
   import CopyValue from '../components/CopyValue.svelte'
+  import FeedbackButton from '../components/FeedbackButton.svelte'
   import DateMark from '../components/DateMark.svelte'
   import Glyph from '../components/Glyph.svelte'
   import ProductionBadge from '../components/ProductionBadge.svelte'
@@ -123,6 +124,7 @@
             <a class="export-link" href={localize('/') + '?' + new URLSearchParams({ work: book.id })}>{t('books.explore')} ↗</a>
             <a class="export-link" href={localize('/books/' + encodeURIComponent(book.id) + '/triage')}>{t('books.triage')} ↗</a>
           {/if}
+          <FeedbackButton subject={`Book: ${book.title || book.id} (${book.id})`} kind="data" />
           {#if zipError}<span class="export-error" role="alert">{zipError}</span>{/if}
         </div>
       {/if}

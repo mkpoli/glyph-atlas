@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { Problem } from './busy';
-import { MAX_MESSAGE, MAX_PARSED_MAIL, SPAM_THRESHOLD, heldText, htmlText, inboxText, mailText, receiveMail, sendContact } from './contact';
+import { MAX_MESSAGE, MAX_PARSED_MAIL, SPAM_THRESHOLD, contactPreflight, heldText, htmlText, inboxText, isAllowedFeedbackOrigin, mailText, receiveMail, sendContact } from './contact';
 
 const sent: { url: string; init: RequestInit }[] = [];
 const realFetch = globalThis.fetch;
@@ -102,6 +102,41 @@ describe('a contact-form message', () => {
     expect(await (await sendContact({ ...env(), AI: ai } as never, form({ message: 'buy', website: 'x' }))).json()).toEqual({ sent: true });
     expect(called).toBe(false);
     expect(sent).toHaveLength(0);
+  });
+
+  it('accepts structured feedback from sibling ecosystem origins with CORS headers', async () => {
+    answering(200);
+    const response = await sendContact(env(), form({
+      message: 'Wrong radical index on this record',
+      reply: 'user@example.org',
+      locale: 'en',
+      site: 'unencoded-db',
+      kind: 'data',
+      subject: 'Record UDB-0012',
+      page: 'https://rare.glyphatlas.org/en/UDB-0012',
+    }, 'https://rare.glyphatlas.org'));
+    expect(await response.json()).toEqual({ sent: true });
+    expect(response.headers.get('access-control-allow-origin')).toBe('https://rare.glyphatlas.org');
+    expect(response.headers.get('vary')).toBe('Origin');
+    expect(JSON.parse(sent[0].init.body as string).body).toBe(
+      'Feedback (en) [unencoded-db]\nKind: data\nSubject: Record UDB-0012\nPage: https://rare.glyphatlas.org/en/UDB-0012\nReply to: user@example.org\n\nWrong radical index on this record',
+    );
+  });
+
+  it('allows preflight for *.glyphatlas.org and *.mkpo.li and refuses external origins', () => {
+    expect(isAllowedFeedbackOrigin('https://ids.mkpo.li', 'https://glyphatlas.org')).toBe(true);
+    expect(isAllowedFeedbackOrigin('https://rare.glyphatlas.org', 'https://glyphatlas.org')).toBe(true);
+    expect(isAllowedFeedbackOrigin('https://evil.example', 'https://glyphatlas.org')).toBe(false);
+    expect(isAllowedFeedbackOrigin('http://ids.mkpo.li', 'https://glyphatlas.org')).toBe(false);
+    const ok = contactPreflight(new Request('https://glyphatlas.org/api/contact', {
+      method: 'OPTIONS', headers: { origin: 'https://han.mkpo.li' },
+    }));
+    expect(ok.status).toBe(204);
+    expect(ok.headers.get('access-control-allow-origin')).toBe('https://han.mkpo.li');
+    const bad = contactPreflight(new Request('https://glyphatlas.org/api/contact', {
+      method: 'OPTIONS', headers: { origin: 'https://elsewhere.example' },
+    }));
+    expect(bad.status).toBe(403);
   });
 });
 

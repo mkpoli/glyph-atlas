@@ -253,13 +253,40 @@ export function guessInsertIndex(existingUnits, newUnit, getBox = u => u?.box ??
  * @returns {T[]}
  */
 export function insertUnitsInReadingOrder(baseUnits, insertedUnits, getBox = u => u?.box ?? null, writingMode = DEFAULT_WRITING_MODE) {
-  const result = [...(baseUnits ?? [])]
-  if (!Array.isArray(insertedUnits) || !insertedUnits.length) return result
-  const orderedInserts = sortUnitsByReadingOrder(insertedUnits, getBox, writingMode)
-  for (const unit of orderedInserts) {
-    const idx = guessInsertIndex(result, unit, getBox, writingMode)
-    result.splice(idx, 0, unit)
+  const base = [...(baseUnits ?? [])]
+  if (!Array.isArray(insertedUnits) || !insertedUnits.length) return base
+  if (!base.length) return sortUnitsByReadingOrder(insertedUnits, getBox, writingMode)
+  const withBox = []
+  const withoutBox = []
+  for (const unit of insertedUnits) {
+    if (validBox(getBox(unit))) withBox.push(unit)
+    else withoutBox.push(unit)
   }
+  if (!withBox.length) return [...base, ...withoutBox]
+  const baseIndex = new Map(base.map((u, idx) => [u, idx]))
+  const sorted = sortUnitsByReadingOrder([...base, ...withBox], getBox, writingMode)
+  const leading = []
+  const afterBuckets = Array.from({ length: base.length }, () => [])
+  let firstBaseIdx = null
+  let lastBaseIdx = -1
+  for (const unit of sorted) {
+    const idx = baseIndex.get(unit)
+    if (idx !== undefined) {
+      if (firstBaseIdx === null) firstBaseIdx = idx
+      lastBaseIdx = idx
+    } else if (lastBaseIdx < 0) {
+      leading.push(unit)
+    } else {
+      afterBuckets[lastBaseIdx].push(unit)
+    }
+  }
+  const result = []
+  for (let i = 0; i < base.length; i++) {
+    if (i === firstBaseIdx) result.push(...leading)
+    result.push(base[i], ...afterBuckets[i])
+  }
+  if (firstBaseIdx === null) result.push(...leading)
+  result.push(...withoutBox)
   return result
 }
 
@@ -300,4 +327,37 @@ export function mixedPageOrder(units, rankedIds, writingMode) {
   const existing = units.filter(u => ranked.has(u.id))
   const additions = units.filter(u => !ranked.has(u.id))
   return insertUnitsInReadingOrder(existing, additions, u => u.box, writingMode)
+}
+
+/**
+ * Compute the default display order for a page's units before any manual drag edits:
+ * - Mixed pages or pages with a partial custom `ranked_ids` preserve the saved order of ranked
+ *   units and insert newly published unranked units at their geometric reading-order positions.
+ * - Unordered pages (no custom order and no `line_id` on any unit, e.g. detector-cut dictionary
+ *   pages) are sorted geometrically in reading order.
+ * - Line-sequenced pages and complete custom orders keep their server order verbatim.
+ */
+export function baselinePageOrder(data, writingMode) {
+  const units = data?.units ?? []
+  if (units.length < 2) return units
+  if (data?.mixed) return mixedPageOrder(units, data.ranked_ids, writingMode)
+  if (Array.isArray(data?.ranked_ids) && data.ranked_ids.length) {
+    const ranked = new Set(data.ranked_ids)
+    if (units.some(u => !ranked.has(u.id))) {
+      return mixedPageOrder(units, data.ranked_ids, writingMode)
+    }
+    return units
+  }
+  if (!data?.order_custom) {
+    const lined = []
+    const unlined = []
+    for (const u of units) {
+      if (u.line_id) lined.push(u)
+      else unlined.push(u)
+    }
+    if (!unlined.length) return units
+    if (!lined.length) return sortUnitsByReadingOrder(units, u => u.box, writingMode)
+    return insertUnitsInReadingOrder(lined, unlined, u => u.box, writingMode)
+  }
+  return units
 }

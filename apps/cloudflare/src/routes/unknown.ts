@@ -5,6 +5,7 @@
 import { publicId } from '../atlas3';
 import { STYLE_NAMES } from '../atlas3Gallery';
 import { listingItems } from '../atlas3Listing';
+import { catalogueVersion } from '../atlas3Stamps';
 import { cropFormsFromSlots, cropGraphemesFromSlots, cropSlots, cropStructuresFromSlots } from '../cropPanels';
 import { Problem } from '../busy';
 import { integer } from '../input';
@@ -51,11 +52,25 @@ export const unknownCountQuery = (layer: UnknownLayer, filter: QueryFilter = { w
 export const unknownPageQuery = (layer: UnknownLayer, filter: QueryFilter) =>
   `SELECT DISTINCT c.crop AS id ${FROM(layer, filter)} ORDER BY id LIMIT ? OFFSET ?`;
 
-/** How many crops each unknown layer holds. */
-export async function unknownCounts(env: Env): Promise<Record<UnknownLayer, number>> {
+const UNKNOWN_COUNTS_TTL = 300;
+
+/** How many crops each unknown layer holds, edge-cached by catalogue version. */
+export async function unknownCounts(env: Env, ctx?: ExecutionContext, origin?: string): Promise<Record<UnknownLayer, number>> {
+  const cache = ctx && origin && typeof caches !== 'undefined' ? caches.default : null;
+  const key = cache ? new Request(`${origin}/_unknown_counts?v=${encodeURIComponent(await catalogueVersion(env))}`) : null;
+  if (cache && key) {
+    const cached = await cache.match(key).then(r => r ? r.json() as Promise<Record<UnknownLayer, number>> : null).catch(() => null);
+    if (cached) return cached;
+  }
   const [grapheme, structure, form] = await Promise.all(UNKNOWN_LAYERS.map(layer =>
     env.ATLAS.prepare(unknownCountQuery(layer)).first<{ n: number }>()));
-  return { grapheme: grapheme?.n ?? 0, structure: structure?.n ?? 0, form: form?.n ?? 0 };
+  const counts = { grapheme: grapheme?.n ?? 0, structure: structure?.n ?? 0, form: form?.n ?? 0 };
+  if (cache && key) {
+    ctx!.waitUntil(cache.put(key, Response.json(counts, {
+      headers: { 'cache-control': `public, max-age=${UNKNOWN_COUNTS_TTL}` },
+    })).catch(() => {}));
+  }
+  return counts;
 }
 
 /** A page of crops in one unknown layer, shaped as a catalogue listing for the Explore view. */

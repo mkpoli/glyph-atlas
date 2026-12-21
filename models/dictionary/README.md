@@ -49,14 +49,38 @@ from models.dictionary.predict import load, predict
 model = load("cells-v2-run1.safetensors")
 with Image.open("page.png") as page:
     candidates = predict(model, page, pitch=45)
+    active = [cut for cut in candidates if cut["review"] is None]
 ```
 
 Supply the estimated small-character size in source pixels. Training uses the median square root of gloss box area. On pages without glosses, it uses role-free character boxes. With fewer than 12 boxes in the selected group, it uses page width divided by 36. Use the same estimate from an initial pass or column layout at inference.
 
-Predictions contain source-pixel boxes, roles, center scores and role scores. Overlapping candidates of different roles survive suppression. Store them as a separate candidate layer. Evaluate body characters against exhaustive annotations with the dictionary benchmark before promotion.
+Store all returned candidates, including the review queue. Use the active subset for body scoring. Each source-pixel rectangle rounds outward to cover the predicted extent.
+
+| Field | Meaning |
+| --- | --- |
+| `score` | Center score, with a proposal threshold of 0.4 by default |
+| `role_score` | Confidence in the predicted role |
+| `joint_score` | Center score times confidence in the winning role |
+| `body_score` | Combined probability of headword and gloss |
+| `body_joint` | Center score times body probability on body proposals from the page |
+| `detected_box` | Original rectangle when the active crop gains an edge |
+| `view` | Whole page, cropped leaf or reduced page (`page`, `leaf`, `reduced`) |
+| `review` | `None` for active body cuts, otherwise `non_body`, `low_confidence`, `overlap`, `seam` or `separator` |
+
+A page proposal needs a winning body role and at least 0.9 combined body probability. The normal joint threshold is 0.4. A secondary body center within 0.2 pitch can confirm a split reading when both center scores reach 0.4 and their mean times the page body probability reaches 0.4. The second view needs a center score of 0.6 or the same role with at least 0.7 confidence.
+
+Previously accepted page centers take priority over recoveries. The higher body joint score resolves competing recoveries. A second view can fill uncovered locations at joint score 0.5. When a nearby page proposal has less than 0.9 body probability, the secondary reading also needs 0.9 role confidence. Intersecting proposals within 0.45 pitch of an active page center stay available for review.
+
+The separator check flags isolated rings above headwords. Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. Growth cannot increase overlap with another active box. Unlabelled ink can still enter a crop.
+
+### Layout
+
+Pass `layout=predictor(page)` to use an upright scan's layout. The predictor supplies a two-dimensional body probability mask (`frame`), spread probability (`spread`), seam confidence (`support`) and normalized seam x coordinates at the top and bottom (`line`). The layout model and its weights are external to this trainer.
+
+The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves. Center ownership follows the slope of the binding. If two views disagree at the seam, the higher joint score breaks the tie. When there is no usable crop, inference makes a second full-page pass at 80% scale.
 
 ## Training
 
-The detector fuses strides 32, 16, 8 and 4 at P2. Box regression uses generalized IoU in pitch units, with penalties for clipped target area and center offset. Scale jitter spans 0.5× to 2× with changes to color, contrast and bleed-through.
+The detector fuses strides 32, 16, 8 and 4 at P2. Box regression uses generalized IoU in pitch units, with penalties for clipped area, the largest fractional edge shortfall and center offset. Heading and mark targets receive three times their usual role weight. Scale jitter spans 0.5× to 2× with changes to color, contrast and bleed-through.
 
 The normalized RGB pages, padded targets and eight windows per batch must fit in GPU memory. The checkpoint records the manifest hash, ordered roles and step with the lowest sampled development loss.

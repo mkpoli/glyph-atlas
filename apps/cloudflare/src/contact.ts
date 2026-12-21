@@ -6,13 +6,59 @@
 // one line instead of in full, and its forwarded copy is untouched.
 import PostalMime from 'postal-mime';
 import { Problem } from './busy';
-import { body, text } from './input';
+import { text } from './input';
 import { addressKey } from './reverse';
 
 export const MAX_MESSAGE = 4000;
 export const MAX_REPLY = 200;
+export const MAX_SUBJECT = 200;
+export const MAX_PAGE = 1000;
+export const MAX_SITE = 64;
+const MAX_JSON_BODY = 128 * 1024;
 /** A mail larger than this is posted by its sender and subject alone; the forwarded copy keeps all of it. */
 export const MAX_PARSED_MAIL = 2 * 1024 * 1024;
+const FEEDBACK_KINDS = new Set(['bug', 'data', 'suggestion', 'other']);
+const ALLOWED_ORIGIN_HOSTS = /^(?:(?:[a-z0-9-]+\.)?glyphatlas\.org|(?:[a-z0-9-]+\.)?mkpo\.li)$/i;
+
+export interface FeedbackContext {
+  site?: string | null;
+  page?: string | null;
+  subject?: string | null;
+  kind?: string | null;
+}
+
+/** Whether a browser Origin may post to `/api/contact` (same origin or any `glyphatlas.org` / `mkpo.li` site). */
+export function isAllowedFeedbackOrigin(origin: string | null, requestOrigin: string): boolean {
+  if (!origin) return true;
+  if (origin === requestOrigin) return true;
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === 'https:' && ALLOWED_ORIGIN_HOSTS.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** CORS headers for an allowed cross-origin feedback request, or empty for same-origin / disallowed origins. */
+export function feedbackCorsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get('origin');
+  const requestOrigin = new URL(request.url).origin;
+  if (!origin || origin === requestOrigin || !isAllowedFeedbackOrigin(origin, requestOrigin)) return {};
+  return {
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'POST, OPTIONS',
+    'access-control-allow-headers': 'content-type',
+    'access-control-max-age': '86400',
+    vary: 'Origin',
+  };
+}
+
+/** Preflight response for cross-origin feedback posts from sibling ecosystem sites. */
+export function contactPreflight(request: Request): Response {
+  const headers = feedbackCorsHeaders(request);
+  if (!headers['access-control-allow-origin']) return new Response(null, { status: 403 });
+  return new Response(null, { status: 204, headers });
+}
 
 type InboxEnv = Pick<Env, 'MATRIX_HOMESERVER' | 'MATRIX_INBOX_ROOM'> & { MATRIX_INBOX_TOKEN?: string };
 type ContactEnv = InboxEnv & Pick<Env, 'CONTACT'> & { AI?: Pick<Ai, 'run'> };
@@ -69,35 +115,110 @@ export async function postToInbox(env: InboxEnv, post: string): Promise<boolean>
   return !!sent?.ok;
 }
 
-/** The inbox post: who to answer, if anyone, then the message as written. */
-export function inboxText(message: string, reply: string | null, locale: string | null): string {
-  const head = [`Contact form${locale ? ` (${locale})` : ''}`, `Reply to: ${reply || 'anonymous'}`];
+/** The inbox post: metadata header (site, kind, subject, page, who to answer), then the message as written. */
+export function inboxText(message: string, reply: string | null, locale: string | null, context?: FeedbackContext): string {
+  const hasContext = Boolean(context && (context.site || context.page || context.subject || context.kind));
+  const title = hasContext
+    ? `Feedback${locale ? ` (${locale})` : ''}${context?.site ? ` [${context.site}]` : ''}`
+    : `Contact form${locale ? ` (${locale})` : ''}`;
+  const head = [title];
+  if (context?.kind) head.push(`Kind: ${context.kind}`);
+  if (context?.subject) head.push(`Subject: ${context.subject}`);
+  if (context?.page) head.push(`Page: ${context.page}`);
+  head.push(`Reply to: ${reply || 'anonymous'}`);
   return `${head.join('\n')}\n\n${message}`;
 }
 
+function cleanSite(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9._-]{0,63}$/.test(trimmed) && trimmed.length <= MAX_SITE ? trimmed : null;
+}
+
+function cleanPage(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > MAX_PAGE) return null;
+  if (trimmed.startsWith('/')) return trimmed.replace(/[\r\n]/g, '');
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+async function readContactJson(request: Request): Promise<Record<string, unknown>> {
+  const origin = request.headers.get('origin');
+  const requestOrigin = new URL(request.url).origin;
+  if (!isAllowedFeedbackOrigin(origin, requestOrigin)) {
+    throw new Problem(403, 'Use the feedback form on this site.');
+  }
+  if (!request.headers.get('content-type')?.startsWith('application/json')) {
+    throw new Problem(415, 'Expected JSON.');
+  }
+  const reader = request.body?.getReader();
+  if (!reader) throw new Problem(422, 'Empty request.');
+  let size = 0;
+  const chunks: Uint8Array[] = [];
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_JSON_BODY) {
+      await reader.cancel();
+      throw new Problem(413, 'Message is too large.');
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let pos = 0;
+  for (const part of chunks) { bytes.set(part, pos); pos += part.length }
+  let parsed: unknown;
+  try { parsed = JSON.parse(new TextDecoder().decode(bytes)) } catch { throw new Problem(422, 'Invalid JSON.') }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Problem(422, 'Invalid JSON.');
+  return parsed as Record<string, unknown>;
+}
+
 export async function sendContact(env: ContactEnv, request: Request): Promise<Response> {
+  const cors = feedbackCorsHeaders(request);
   const { success } = await env.CONTACT.limit({ key: addressKey(request.headers.get('cf-connecting-ip')) });
   if (!success) throw new Problem(429, 'Too many messages at once. Wait a minute and try again.');
-  const input = await body(request);
+  const input = await readContactJson(request);
   // A field people never see; a form that fills it is a bot, and it is answered as if it were sent.
-  if (input.website) return Response.json({ sent: true });
+  if (input.website) return Response.json({ sent: true }, { headers: cors });
   const message = text(input.message, MAX_MESSAGE, 'message', true)!;
   const reply = text(input.reply, MAX_REPLY, 'reply');
   const locale = typeof input.locale === 'string' && /^[A-Za-z0-9-]{1,32}$/.test(input.locale) ? input.locale : null;
+  const origin = request.headers.get('origin');
+  const originHost = origin && origin !== new URL(request.url).origin ? new URL(origin).hostname : null;
+  const site = cleanSite(input.site) ?? (originHost ? cleanSite(originHost) : null);
+  const page = cleanPage(input.page);
+  const subject = text(input.subject, MAX_SUBJECT, 'subject');
+  const kind = typeof input.kind === 'string' && FEEDBACK_KINDS.has(input.kind.trim().toLowerCase())
+    ? input.kind.trim().toLowerCase() : null;
+  const context: FeedbackContext = { site, page, subject, kind };
   // A Worker without the token (a local one, or a deploy missing the secret) cannot deliver, and says so.
   if (!env.MATRIX_INBOX_TOKEN) throw new Problem(503, 'The message form is not set up yet. Write to contact@glyphatlas.org.');
   // A message Clef rates as likely spam is answered as sent and not posted; if Clef cannot judge, it goes through.
+  const clefSubject = [
+    site ? `Feedback${locale ? ` (${locale})` : ''} [${site}]` : `Contact form${locale ? ` (${locale})` : ''}`,
+    subject,
+  ].filter(Boolean).join(' — ');
   const odds = await spamOdds(env.AI, {
     from: reply ?? 'anonymous',
-    subject: `Contact form${locale ? ` (${locale})` : ''}`,
+    subject: clefSubject,
     text: message,
   });
   if (odds !== null && odds >= SPAM_THRESHOLD) {
     console.error(JSON.stringify({ event: 'contact_spam_held', odds }));
-    return Response.json({ sent: true });
+    return Response.json({ sent: true }, { headers: cors });
   }
-  if (!await postToInbox(env, inboxText(message, reply, locale))) throw new Problem(502, 'The message could not be delivered. Try again later.');
-  return Response.json({ sent: true });
+  if (!await postToInbox(env, inboxText(message, reply, locale, context))) {
+    throw new Problem(502, 'The message could not be delivered. Try again later.');
+  }
+  return Response.json({ sent: true }, { headers: cors });
 }
 
 /** At most `limit` characters of a text, read no further than that. */

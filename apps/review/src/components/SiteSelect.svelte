@@ -6,9 +6,11 @@
   let { children } = $props()
 
   const rareHref = $derived(`${RARE_SITE}/${rareLocale(locale())}`)
+  const hansHref = $derived(`https://hans.glyphatlas.org/${rareLocale(locale())}`)
   const failsHref = $derived(`https://writing-fails.mkpo.li/${rareLocale(locale()) === 'en' ? '' : `${rareLocale(locale())}/`}`)
   const sites = $derived([
     { name: 'Rare Character Compendium', href: rareHref, logo: '/sites/rare-compendium.svg' },
+    { name: '簡化字譜', href: hansHref, logo: '/sites/han-simplified.svg' },
     { name: 'Writing Fails', href: failsHref, logo: '/sites/writing-fails.svg' },
     { name: 'Tangut Input', href: 'https://tangut.mkpo.li/', logo: '/sites/tangut-input.svg' },
     { name: 'Jurchen Input', href: 'https://jurchen.mkpo.li/', logo: '/sites/jurchen-input.svg' },
