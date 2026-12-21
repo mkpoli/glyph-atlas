@@ -230,7 +230,7 @@ def test_giou_accounts_for_offset_and_has_disjoint_gradient():
     doubled = torch.tensor([[0.0, 0.0, 2, 2]])
     assert giou_loss(doubled, truth).item() == pytest.approx(0.75)
     assert giou_loss(doubled, truth, clipping_weight=2.5).item() == pytest.approx(0.75)
-    assert giou_loss(truth, doubled, clipping_weight=2.5).item() == pytest.approx(2.625)
+    assert giou_loss(truth, doubled, clipping_weight=2.5).item() == pytest.approx(3.25)
     shifted = torch.tensor([[11.0, 0.0, 1, 1]], requires_grad=True)
     value = giou_loss(shifted, truth)
     assert value.item() == pytest.approx(4 / 3)
@@ -331,7 +331,13 @@ def decoder():
 
 
 def candidate(x, role="gloss", score=0.9, confidence=0.9):
-    return {"box": [x - 3, 4, x + 3, 12], "score": score, "role_score": confidence, "role": role}
+    return {
+        "box": [x - 3, 4, x + 3, 12],
+        "score": score,
+        "role_score": confidence,
+        "body_score": confidence,
+        "role": role,
+    }
 
 
 def test_layout_supplements_only_uncovered_centers(decoder, monkeypatch):
@@ -424,3 +430,71 @@ def test_tilted_seam_uses_row_position(decoder, monkeypatch):
     assert sizes == [(200, 100), (130, 100), (130, 100)]
     assert [c["review"] for c in cuts] == ["seam", None]
     assert cuts[1]["box"] == [92, 4, 98, 12]
+
+
+def test_center_with_split_body_votes_keeps_one_reading(decoder, monkeypatch):
+    page = dict(candidate(20, score=0.57, confidence=0.65), body_score=0.984)
+    rival = dict(candidate(21, "headword", 0.566, 0.675), body_score=0.987)
+    leaf = dict(candidate(20, "headword", 0.71, 0.535), body_score=0.984)
+    views = iter([[page, rival], [leaf]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10)
+    assert cuts == [page, rival, leaf]
+    assert page["review"] is None
+    assert rival["review"] == "overlap"
+    assert leaf["review"] == "low_confidence"
+    assert page["body_joint"] == pytest.approx(0.57 * 0.984)
+
+
+@pytest.mark.parametrize("role", ["gloss", "heading", "banxin", "mark"])
+def test_only_corresponding_body_view_can_support_a_weak_page(decoder, monkeypatch, role):
+    page = dict(candidate(20, score=0.401, confidence=0.973), body_score=0.988)
+    other = candidate(20, role, 0.424, 0.73)
+    views = iter([[page], [other]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10)
+    assert (cuts[0]["review"] is None) == (role == "gloss")
+    assert cuts[1]["review"] == ("low_confidence" if role == "gloss" else "non_body")
+
+
+def test_view_agreement_cannot_activate_high_nonbody_mass(decoder, monkeypatch):
+    page = dict(candidate(20, score=0.93, confidence=0.63), body_score=0.66)
+    other = dict(candidate(20, score=0.91, confidence=0.68), body_score=0.72)
+    views = iter([[page], [other]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10)
+    assert all(c["review"] == "low_confidence" for c in cuts)
+
+
+def test_containment_preserves_center_and_respects_neighbor(decoder):
+    page = dict(candidate(20), view="page")
+    other = dict(candidate(20), view="leaf", box=[14, 2, 26, 14])
+    neighbor = dict(candidate(26), view="page")
+    image = Image.new("L", (50, 50), 255)
+    decoder._contain([page, neighbor], [other], 20, image)
+    assert "detected_box" not in page
+    image.putpixel((22, 11), 0)
+    decoder._contain([page, neighbor], [other], 20, image)
+    assert page["detected_box"] == [17, 4, 23, 12]
+    assert page["box"] == [17, 3, 23, 13]
+    assert neighbor["box"] == [23, 4, 29, 12]
+
+
+def test_heading_and_mark_negatives_have_stronger_role_gradients():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("torchvision")
+    pytest.importorskip("cv2")
+    pytest.importorskip("safetensors")
+    from models.dictionary.train import loss
+
+    target = torch.zeros(1, 6, 1, len(dataset.ROLES))
+    target[:, 0] = 1
+    target[:, 3:5] = 1
+    target[:, 5] = torch.arange(len(dataset.ROLES))
+    output = torch.ones(1, 10, 1, len(dataset.ROLES), requires_grad=True)
+    loss(output, target).backward()
+    gradient = output.grad[0, 5:, 0].diagonal().abs()
+    for role in ("heading", "mark"):
+        torch.testing.assert_close(
+            gradient[dataset.ROLES.index(role)], 3 * gradient[dataset.ROLES.index("gloss")]
+        )
