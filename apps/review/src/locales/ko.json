@@ -320,7 +320,6 @@
   "character.glyph.alt": "글자 {label}",
   "character.image.unavailable": "이미지 없음",
   "character.merge.action": "분할 크롭 합치기",
-  "character.merge.character": "글자",
   "character.merge.confirm": "{count}개 합치기",
   "character.merge.done": "{count}개 크롭을 이 크롭으로 합쳤습니다.",
   "character.merge.pick": "이 크롭에 합칠 인접 크롭을 하나 이상 선택하세요.",

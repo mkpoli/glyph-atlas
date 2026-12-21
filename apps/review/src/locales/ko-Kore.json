@@ -320,7 +320,6 @@
   "character.glyph.alt": "文字 {label}",
   "character.image.unavailable": "이미지 없음",
   "character.merge.action": "分割 크롭 合併",
-  "character.merge.character": "文字",
   "character.merge.confirm": "{count}個 合併",
   "character.merge.done": "{count}個 크롭을 이 크롭으로 合併하였습니다.",
   "character.merge.pick": "이 크롭에 合併할 隣接 크롭을 하나 以上 選擇하십시오.",

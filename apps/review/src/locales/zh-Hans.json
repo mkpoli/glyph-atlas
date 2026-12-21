@@ -324,7 +324,6 @@
   "character.glyph.alt": "“{label}”字",
   "character.image.unavailable": "图像不可用",
   "character.merge.action": "合并拆分裁切",
-  "character.merge.character": "字符",
   "character.merge.confirm": "合并{count}个裁切",
   "character.merge.done": "已将{count}个裁切合并到此裁切。",
   "character.merge.pick": "选择一个或多个相邻裁切合并到此裁切。",

@@ -89,6 +89,14 @@ export function evaluateMergeSelection(units, { getBox = u => u?.box, isMergeabl
   return { ok: prox.ok, reason: prox.reason, units: list, union: prox.union }
 }
 
+/** Return true when `candidateBox` can be added to `baseBoxes` without exceeding proximity or crop limits. */
+export function canAddToMerge(baseBoxes, candidateBox) {
+  const base = (baseBoxes ?? []).filter(validBox)
+  if (!base.length || !validBox(candidateBox)) return false
+  if (base.length + 1 > MERGE_MAX_CROPS) return false
+  return checkMergeProximity([...base, candidateBox]).ok
+}
+
 /** Build the request body for `POST /atlas/merges`. */
 export function buildMergePayload({ id, target, sources, box = null, character = '', note = '' }) {
   const revisions = {}
