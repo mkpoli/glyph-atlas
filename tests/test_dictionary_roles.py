@@ -279,3 +279,26 @@ def test_partial_edge_stroke_and_external_specks_stay_active(vertical, dotted):
     cuts = [cut("gloss", [40, 40, 80, 80], 0.95)]
     resolve_roles(cuts, 40, page.transpose(Image.Transpose.TRANSPOSE) if vertical else page)
     assert cuts[0]["review"] is None
+
+
+def test_broken_horizontal_rim_stroke_is_not_a_blank_slot():
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    for x in range(22, 58, 9):
+        ImageDraw.Draw(page).line((x, 22, x + 6, 22), fill=20)
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+def test_isolated_dot_beside_a_rule_stays_active():
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    pen.line((40, 40, 79, 40), fill=20)
+    pen.rectangle((55, 42, 65, 45), fill=20)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None

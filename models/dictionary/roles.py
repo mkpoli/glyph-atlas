@@ -105,6 +105,8 @@ def _isolated_stroke(ink, first, last):
     for x, y, width, height, _ in cv2.connectedComponentsWithStats(ink.astype(np.uint8))[2][1:]:
         if y <= last and y + height > first:
             continue
+        if x > 0 and x + width < w and y > 0 and y + height < h and max(width / w, height / h) >= 0.12:
+            return True
         if width >= 0.3 * w and y > 0 and y + height < h:
             return True
         if height >= 0.3 * h and x > 0 and x + width < w:
@@ -112,7 +114,7 @@ def _isolated_stroke(ink, first, last):
     return False
 
 
-def _edge_rule(page, x, y, ink, threshold):
+def _edge_rule(page, x, y, ink, threshold, *, allow_corner):
     """Check horizontal lines. Transpose both arrays for vertical lines."""
     h, w = ink.shape
     rows = np.flatnonzero(ink.sum(axis=1) >= 0.75 * w)
@@ -134,7 +136,7 @@ def _edge_rule(page, x, y, ink, threshold):
 
     # A padded frame corner can put both rules inside the crop. Require a
     # detached, broken perpendicular trace aligned with a second external rule.
-    if not extended or edge < h // 6:
+    if not allow_corner or not extended or edge < h // 6:
         return False
     gap = max(1, round(0.05 * h))
     rest = ink.copy()
@@ -163,7 +165,10 @@ def _review_rules(cuts, page):
         if paper < 100:
             continue
         ink = patch < paper - 8
-        if _edge_rule(page, x, y, ink, paper - 16) or _edge_rule(page.T, y, x, ink.T, paper - 16):
+        weak = cut["joint_score"] < 0.65
+        if _edge_rule(page, x, y, ink, paper - 16, allow_corner=weak) or _edge_rule(
+            page.T, y, x, ink.T, paper - 16, allow_corner=weak
+        ):
             cut["review"] = "blank"
 
 
@@ -183,7 +188,8 @@ def _blank_slot(page, left, right):
         return False
     # Protect isolated strokes in the rim. Tips clipped by the crop can belong to a neighbor.
     faint = (patch < paper - 8).astype(np.uint8)
-    for x, y, width, height, _ in cv2.connectedComponentsWithStats(faint)[2][1:]:
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(faint)
+    for label, (x, y, width, height, _) in enumerate(stats[1:], 1):
         if width >= 0.3 * w:
             above = y == 0 and t > 0 and (page[t - 1, l + x : l + x + width] < paper - 8).sum() >= 0.3 * width
             below = (
@@ -193,10 +199,14 @@ def _blank_slot(page, left, right):
             )
             if not (above or below):
                 return False
+            faint[labels == label] = 0
         if height >= 0.3 * h and y > 0 and y + height < h:
             return False
         if height >= 0.75 * h and x > 0 and x + width < w:
             return False
+    # A broken horizontal stroke may consist entirely of short components.
+    if np.any(faint.sum(axis=1) >= 0.3 * w):
+        return False
     # Protect thinner strokes in the interior, clear of adjacent columns and rulings.
     core = _core(patch)
     dark = (core < paper - 16).astype(np.uint8)
