@@ -136,11 +136,20 @@
 
   function detectDark() {
     const root = document.documentElement;
-    const theme = (root.dataset.theme || root.getAttribute('data-color-scheme') || '').toLowerCase();
-    if (theme === 'dark') return true;
-    if (theme === 'light') return false;
+    const explicit = (
+      root.dataset.theme
+      || root.dataset.uiTheme
+      || root.dataset.scheme
+      || root.getAttribute('data-color-scheme')
+      || ''
+    ).toLowerCase();
+    if (explicit === 'dark') return true;
+    if (explicit === 'light') return false;
     if (root.classList.contains('dark')) return true;
     if (root.classList.contains('light')) return false;
+    const cs = (getComputedStyle(root).colorScheme || '').toLowerCase();
+    if (cs === 'dark') return true;
+    if (cs === 'light') return false;
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
   }
 
@@ -161,7 +170,7 @@
   const STYLES = `
     :host {
       --gaf-bg: var(--surface, var(--ui-color-surface, var(--paper, var(--canvas, #fdfcf9))));
-      --gaf-input-bg: var(--paper, var(--ui-color-surface, var(--canvas, var(--surface, #fafafa))));
+      --gaf-input-bg: var(--paper, var(--ui-color-bg, var(--ui-color-surface-sunken, var(--canvas, var(--surface, #fafafa)))));
       --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--ui-color-surface-sunken, var(--sunken, #f4f2ec))));
       --gaf-fg: var(--ink, var(--ui-color-ink, #19191c));
       --gaf-muted: var(--muted, var(--ui-color-ink-muted, var(--soft, #6a655c)));
@@ -173,19 +182,19 @@
       --gaf-ok: var(--good, #458665);
       --gaf-backdrop: var(--backdrop, rgba(23, 23, 27, 0.42));
       --gaf-shadow: 0 30px 90px var(--shadow, rgba(0, 0, 0, 0.22));
-      color-scheme: light;
+      color-scheme: inherit;
       font-family: var(--ga-font-ui, var(--ui-font-sans, var(--text, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)));
     }
     :host([data-dark="true"]) {
       --gaf-bg: var(--surface, var(--ui-color-surface, var(--paper, var(--canvas, #1b1b1f))));
-      --gaf-input-bg: var(--paper, var(--ui-color-surface, var(--canvas, var(--surface, #121215))));
+      --gaf-input-bg: var(--paper, var(--ui-color-bg, var(--ui-color-surface-sunken, var(--canvas, var(--surface, #121215)))));
       --gaf-surface: var(--surface-subtle, var(--surface-sunken, var(--ui-color-surface-sunken, var(--sunken, #232329))));
       --gaf-fg: var(--ink, var(--ui-color-ink, #e6e6ea));
       --gaf-muted: var(--muted, var(--ui-color-ink-muted, var(--soft, #9d9da6)));
       --gaf-border: var(--line, var(--ui-color-border, #2e2e35));
       --gaf-accent: var(--accent-solid, var(--accent, var(--ui-color-accent, var(--a, #9c92ff))));
       --gaf-accent-tint: var(--accent-light, var(--ui-color-accent-soft, color-mix(in srgb, var(--gaf-accent) 16%, transparent)));
-      --gaf-accent-fg: var(--on-color, var(--ui-color-on-accent, var(--on-a, #ffffff)));
+      --gaf-accent-fg: var(--on-color, var(--ui-color-on-accent, var(--on-a, #121215)));
       --gaf-danger: var(--wrong, var(--ui-color-danger, #ff929f));
       --gaf-ok: var(--good, #82cda3);
       --gaf-backdrop: var(--backdrop, rgba(0, 0, 0, 0.65));
@@ -557,7 +566,7 @@
     });
 
     const themeObs = new MutationObserver(syncTheme);
-    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'data-color-scheme'] });
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ui-theme', 'data-scheme', 'class', 'data-color-scheme', 'style'] });
     window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', syncTheme);
   }
 
