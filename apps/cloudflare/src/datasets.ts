@@ -44,11 +44,17 @@ function parseByteRange(header: string | null, size: number): ByteRange | 'inval
   return { offset: start, length: end - start + 1, end };
 }
 
-export async function datasetsRoute(env: Env, request: Request, path: string): Promise<Response | null> {
+export async function datasetsRoute(env: Env, request: Request, path: string, ctx?: ExecutionContext): Promise<Response | null> {
   if (path !== '/atlas/datasets' && !path.startsWith('/atlas/datasets/')) return null;
   const head = request.method === 'HEAD';
+  const cache = !head && typeof caches !== 'undefined' ? caches.default : null;
 
   if (path === '/atlas/datasets' || path === '/atlas/datasets/' || path === '/atlas/datasets/index.json') {
+    const cacheKey = cache ? new Request('https://glyphatlas.org/atlas/datasets/index.json') : null;
+    if (cache && cacheKey) {
+      const hit = await cache.match(cacheKey).catch(() => undefined);
+      if (hit) return hit;
+    }
     let object: R2ObjectBody | R2Object | null;
     try {
       object = head ? await env.MEDIA.head('datasets/index.json') : await env.MEDIA.get('datasets/index.json');
@@ -57,7 +63,7 @@ export async function datasetsRoute(env: Env, request: Request, path: string): P
     }
     if (!object) {
       const empty = JSON.stringify({ schema_version: 1, updated_at: null, datasets: {} });
-      return new Response(head ? null : empty, {
+      const res = new Response(head ? null : empty, {
         status: 200,
         headers: {
           ...OPEN,
@@ -66,8 +72,13 @@ export async function datasetsRoute(env: Env, request: Request, path: string): P
           'x-content-type-options': 'nosniff',
         },
       });
+      if (cache && cacheKey) {
+        const put = cache.put(cacheKey, res.clone()).catch(() => {});
+        if (ctx) ctx.waitUntil(put); else await put;
+      }
+      return res;
     }
-    return new Response(head ? null : (object as R2ObjectBody).body, {
+    const res = new Response(head ? null : (object as R2ObjectBody).body, {
       status: 200,
       headers: {
         ...OPEN,
@@ -78,6 +89,11 @@ export async function datasetsRoute(env: Env, request: Request, path: string): P
         'x-content-type-options': 'nosniff',
       },
     });
+    if (cache && cacheKey) {
+      const put = cache.put(cacheKey, res.clone()).catch(() => {});
+      if (ctx) ctx.waitUntil(put); else await put;
+    }
+    return res;
   }
 
   const rest = path.slice('/atlas/datasets/'.length);
@@ -89,6 +105,11 @@ export async function datasetsRoute(env: Env, request: Request, path: string): P
 
   const key = `datasets/${script}/${version}/${file}`;
   const rangeHeader = head ? null : request.headers.get('range');
+  const fileCacheKey = cache && !rangeHeader ? new Request(`https://glyphatlas.org/atlas/datasets/${script}/${version}/${file}`) : null;
+  if (cache && fileCacheKey) {
+    const hit = await cache.match(fileCacheKey).catch(() => undefined);
+    if (hit) return hit;
+  }
   let object: R2ObjectBody | R2Object | null;
   let range: ByteRange | null = null;
   try {
@@ -140,5 +161,10 @@ export async function datasetsRoute(env: Env, request: Request, path: string): P
     const basename = file.split('/').pop()!;
     headers['content-disposition'] = `attachment; filename="${basename}"`;
   }
-  return new Response(head ? null : (object as R2ObjectBody).body, { status: range ? 206 : 200, headers });
+  const res = new Response(head ? null : (object as R2ObjectBody).body, { status: range ? 206 : 200, headers });
+  if (cache && fileCacheKey && !range) {
+    const put = cache.put(fileCacheKey, res.clone()).catch(() => {});
+    if (ctx) ctx.waitUntil(put); else await put;
+  }
+  return res;
 }
