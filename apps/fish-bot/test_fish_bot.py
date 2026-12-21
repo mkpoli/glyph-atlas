@@ -9541,7 +9541,7 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
 
     def fake_json(url, **_):
         seen_urls.append(url)
-        return {"status": "success", "data": {"screenshot": {"url": "https://cdn.microlink.io/shot.png", "width": 1200, "height": 900}}}
+        return {"status": "success", "statusCode": 200, "data": {"title": "Glyph Atlas", "screenshot": {"url": "https://cdn.microlink.io/shot.png", "width": 1200, "height": 900}}}
 
     monkeypatch.setattr(fish_bot, "_site_json", fake_json)
     monkeypatch.setattr(fish_bot, "_site_get", lambda url, **_: (200, {}, PNG))
@@ -9549,6 +9549,46 @@ def test_capture_screenshot_waits_for_networkidle_and_avatars(monkeypatch):
     assert ctype == "image/png" and (w, h) == (1200, 900) and raw == PNG
     assert "waitUntil=networkidle0" in seen_urls[0]
     assert "waitForTimeout=2500" in seen_urls[0]
+    assert "meta=true" in seen_urls[0]
+
+
+def test_capture_screenshot_rejects_cloudflare_challenge_and_error_status(monkeypatch):
+    monkeypatch.setattr(
+        fish_bot,
+        "_site_json",
+        lambda url, **_: {
+            "status": "success",
+            "statusCode": 403,
+            "data": {"title": "Just a moment...", "screenshot": {"url": "https://cdn.microlink.io/cf.png", "width": 1200, "height": 900}},
+        },
+    )
+    with pytest.raises(fish_bot.ModelError, match="HTTP 403"):
+        fish_bot._capture_screenshot("https://rare.glyphatlas.org/R+2042")
+
+    monkeypatch.setattr(
+        fish_bot,
+        "_site_json",
+        lambda url, **_: {
+            "status": "success",
+            "statusCode": 200,
+            "data": {
+                "title": "Just a moment...",
+                "description": "Performing security verification",
+                "screenshot": {"url": "https://cdn.microlink.io/cf.png", "width": 1200, "height": 900},
+            },
+        },
+    )
+    with pytest.raises(fish_bot.ModelError, match="security verification"):
+        fish_bot._capture_screenshot("https://glyphatlas.org/zh-Hant/ranking")
+
+
+def test_screenshot_page_redirects_rare_record_urls_to_show_rare_evidence(tmp_path):
+    store = fish_bot.Store(tmp_path / "shot.db")
+    lookup = fish_bot.Lookup(None, None, store, owner="mkpoli")
+    lookup.allow_screenshot = True
+    res = lookup.run("screenshot_page", {"url": "https://rare.glyphatlas.org/R+2042"})
+    assert "error" in res and "show_rare_evidence(record='R+2042')" in res["error"]
+    assert lookup.pending_images == []
 
 
 def test_screenshot_page_falls_back_to_the_viewport_when_the_page_is_too_tall(tmp_path, monkeypatch):
