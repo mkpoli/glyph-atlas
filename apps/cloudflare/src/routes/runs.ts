@@ -60,19 +60,59 @@ export function ngramSize(value: string) {
   if (!NGRAM_SIZES.has(value)) throw new Problem(404, 'Runs of two or three characters are counted.');
   return Number(value);
 }
-/** A runs answer of the publication, or null where it has none. */
-export async function runAnswer(env: Env, name: string): Promise<Json | null> {
+const RUN_ANSWERS_HELD = 32, RUN_ANSWER_EDGE_SECONDS = 86400;
+const runAnswerMemo = new WeakMap<object, Map<string, Json>>();
+const runAnswerEdge = (pub: string, name: string) =>
+  new Request(`https://glyphatlas.org/_run_answers/${encodeURIComponent(pub)}/${encodeURIComponent(name)}`);
+/** A runs answer of the publication, or null where it has none. Cached per publication in isolate LRU and edge cache. */
+export async function runAnswer(env: Env, name: string, pub?: string, ctx?: ExecutionContext): Promise<Json | null> {
+  const memoKey = pub ? `${pub}:${name}` : null;
+  let memo = env.MEDIA ? runAnswerMemo.get(env.MEDIA) : undefined;
+  if (memoKey && memo?.has(memoKey)) {
+    const hit = memo.get(memoKey)!;
+    memo.delete(memoKey);
+    memo.set(memoKey, hit);
+    return hit;
+  }
+  const edge = pub && typeof caches !== 'undefined' ? caches.default : null;
+  const edgeKey = edge && pub ? runAnswerEdge(pub, name) : null;
+  if (edge && edgeKey) {
+    const cached = await edge.match(edgeKey).then(r => r ? r.json() as Promise<Json> : null).catch(() => null);
+    if (cached !== null) {
+      if (memoKey && env.MEDIA) {
+        if (!memo) runAnswerMemo.set(env.MEDIA, memo = new Map());
+        memo.delete(memoKey);
+        memo.set(memoKey, cached);
+        while (memo.size > RUN_ANSWERS_HELD) memo.delete(memo.keys().next().value!);
+      }
+      return cached;
+    }
+  }
   const object = await env.MEDIA.get(`v3/runs/${name}.json.gz`);
-  return object ? await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json() : null;
+  if (!object) return null;
+  const value = await new Response(object.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  if (memoKey && env.MEDIA) {
+    if (!memo) runAnswerMemo.set(env.MEDIA, memo = new Map());
+    memo.delete(memoKey);
+    memo.set(memoKey, value);
+    while (memo.size > RUN_ANSWERS_HELD) memo.delete(memo.keys().next().value!);
+  }
+  if (edge && edgeKey && ctx) {
+    ctx.waitUntil(edge.put(edgeKey, Response.json(value, {
+      headers: { 'cache-control': `public, max-age=${RUN_ANSWER_EDGE_SECONDS}, immutable` },
+    })).catch(() => {}));
+  }
+  return value;
 }
 const publication = async (env: Env) => publicationKey(await catalogueStamps(env));
 async function ngrams(env: Env, ctx: ExecutionContext, url: URL, size: number) {
   const document = text(url.searchParams.get('document'), 256, 'document');
-  const key = new Request(`${url.origin}/atlas/ngrams/${size}?document=${encodeURIComponent(document ?? '')}&v=${encodeURIComponent(await publication(env))}`);
+  const pub = await publication(env);
+  const key = new Request(`${url.origin}/atlas/ngrams/${size}?document=${encodeURIComponent(document ?? '')}&v=${encodeURIComponent(pub)}`);
   const cached = await caches.default.match(key);
   if (cached) return await cached.json() as Json;
   const book = await bookId(env, document);
-  const rows = (book === null ? await runAnswer(env, `grid-${size}`) : await runAnswer(env, `books/${book}-${size}`)) as (string | number)[][] | null;
+  const rows = (book === null ? await runAnswer(env, `grid-${size}`, pub, ctx) : await runAnswer(env, `books/${book}-${size}`, pub, ctx)) as (string | number)[][] | null;
   const body = { items: (rows ?? []).map(([text, n, down, forms]) => ({ text, n, vertical: 2 * (down as number) >= (n as number), forms: book === null ? forms : null })),
     limit: NGRAMS_MAX };
   ctx.waitUntil(caches.default.put(key, Response.json(body, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
@@ -392,8 +432,9 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     db.prepare(runWorksQuery(size, anchor, Boolean(form))).bind(...links.map(i => span(i, 2)), Math.min(size, 3), span(anchor, Math.min(size, 3)), ...written),
     ...(size <= 3 && book !== null ? [db.prepare(bookFormsQuery(size)).bind(...folded, size, span(0, size), book)] : []),
   ];
+  const pub = publicationKey(stamps);
   const [[page, ...rest], shard] = await Promise.all([db.batch([occurrences, ...first]) as Promise<D1Result<any>[]>,
-    !offset && size <= 3 && book === null ? runAnswer(env, formsShard(size, span(0, size))) : null]);
+    !offset && size <= 3 && book === null ? runAnswer(env, formsShard(size, span(0, size)), pub, ctx) : null]);
   timing.step('rows');
   const found = page.results as ({ book: number } & Record<`m${number}`, number>)[];
   const hands = rest.slice(0, HAND_NAMES.length).map(result => result.results[0] as { n: number });
@@ -455,7 +496,8 @@ async function runRelated(env: Env, ctx: ExecutionContext, url: URL) {
   const value = text(url.searchParams.get('text'), 96, 'text', true)!;
   const parts = runCharacters(value);
   if (parts.length < 2 || parts.length > RUN_MAX) throw new Problem(422, `A run is two to ${RUN_MAX} characters.`);
-  const key = new Request(`${url.origin}/atlas/runs/related?${new URLSearchParams({ text: value, v: await publication(env) })}`);
+  const pub = await publication(env);
+  const key = new Request(`${url.origin}/atlas/runs/related?${new URLSearchParams({ text: value, v: pub })}`);
   const cached = await caches.default.match(key);
   if (cached) return await cached.json() as Json;
   const db = env.ATLAS_RUNS;
@@ -501,7 +543,7 @@ async function runRelated(env: Env, ctx: ExecutionContext, url: URL) {
   const shards = new Map<string, Promise<Json | null>>();
   const readShard = (name: string) => {
     let pending = shards.get(name);
-    if (!pending) shards.set(name, pending = runAnswer(env, name));
+    if (!pending) shards.set(name, pending = runAnswer(env, name, pub, ctx));
     return pending;
   };
   const iter2Rows = iter2.results as { text: string; n: number; vertical: number }[];
