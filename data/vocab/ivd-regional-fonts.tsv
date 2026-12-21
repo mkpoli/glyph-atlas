@@ -6096,11 +6096,11 @@ sequence	text	tier	font	region	target	glyph	witness
 6263 E0100	扣󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6263 E0100	cid18665	noto
 6264 E0100	扤󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6264 E0100	cid18666	noto
 6268 E0100	扨󠄀	jp-ivs	noto-sans-cjk	JP/KR	6268 E0100	cid18671	noto
-6268 E0101	扨󠄁	jp-ivs	noto-sans-cjk	TC	6268 E0101	cid62319	noto
+6268 E0101	扨󠄁	noto-cut	noto-sans	TC	6268 E0101	noto-cut-hook-6268	noto
 6268 E0102	扨󠄂	jp-ivs-alias	noto-sans-cjk	JP/KR	6268 E0100	cid18671	glyphwiki
 6268 E0103	扨󠄃	regional	noto-sans-cjk	SC	U+6268(SC)	cid18672	glyphwiki
 6268 E0104	扨󠄄	jp-ivs-alias	noto-sans-cjk	JP/KR	6268 E0100	cid18671	glyphwiki
-6268 E0105	扨󠄅	jp-ivs-alias	noto-sans-cjk	TC	6268 E0101	cid62319	glyphwiki
+6268 E0105	扨󠄅	noto-cut	noto-sans	TC	6268 E0105	noto-cut-hook-6268	noto
 626D E0100	扭󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	626D E0100	cid18678	noto
 626E E0100	扮󠄀	jp-ivs	noto-sans-cjk	JP/KR	626E E0100	cid18680	noto
 626E E0101	扮󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	626E E0100	cid18680	glyphwiki
@@ -19791,13 +19791,13 @@ sequence	text	tier	font	region	target	glyph	witness
 976D E0104	靭󠄄	jp-ivs-alias	noto-sans-cjk	SC/KR	976D E0102	cid63007	glyphwiki
 976D E0105	靭󠄅	regional	noto-sans-cjk	TC/HK	U+976D(TC)	cid43707	glyphwiki
 976E E0100	靮󠄀	jp-ivs	noto-sans-cjk	JP/KR	976E E0100	cid43708	noto
-9771 E0100	靱󠄀	jp-ivs	noto-sans-cjk	JP	9771 E0100	cid62045	noto
+9771 E0100	靱󠄀	noto-cut	noto-sans	JP	9771 E0100	noto-cut-hook-9771	noto
 9771 E0101	靱󠄁	jp-ivs	noto-sans-cjk	JP	9771 E0101	cid63008	noto
 9771 E0102	靱󠄂	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	9771 E0102	cid43712	noto
 9771 E0103	靱󠄃	jp-ivs-alias	noto-sans-cjk	JP/SC	9771 E0102	cid43712	glyphwiki
 9771 E0104	靱󠄄	jp-ivs-alias	noto-sans-cjk	JP	9771 E0101	cid63008	glyphwiki
 9771 E0105	靱󠄅	jp-ivs-alias	noto-sans-cjk	JP/SC	9771 E0102	cid43712	glyphwiki
-9771 E0106	靱󠄆	jp-ivs-alias	noto-sans-cjk	JP	9771 E0100	cid62045	glyphwiki
+9771 E0106	靱󠄆	noto-cut	noto-sans	JP	9771 E0106	noto-cut-hook-9771	noto
 9773 E0100	靳󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	9773 E0100	cid43715	noto
 9774 E0100	靴󠄀	jp-ivs	noto-sans-cjk	JP/HK	9774 E0100	cid43717	noto
 9774 E0101	靴󠄁	jp-ivs	noto-sans-cjk	KR	9774 E0101	cid63009	noto
