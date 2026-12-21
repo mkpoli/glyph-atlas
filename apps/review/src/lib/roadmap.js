@@ -968,6 +968,8 @@ export const STAGES = [
       { edition: '宋孝宗時（1163–1189）眉山刊大字本（存二卷，一冊，NCL-10234）', holder: NCL, href: commons('NCL-10234 蘇文定公文集.pdf'), volumes: '1冊', pageCount: 86, credit: '宇宙微光', brief: '索書號402.52 10234；9行15字，左右雙欄，白口單魚尾；沈曾植舊藏。', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'miscellanies', works: [
+    { title: '神奇秘譜', by: '朱權', volumes: '3卷', desc: '明朱權編纂之現存最早古琴專譜，分《太古神品》《霞外神品》，以減字譜保存大量唐宋古曲。', credit: '宇宙微光', sources: ['#zh (宇宙微光, 2026-12-21)'], editions: [
+      { edition: '明刻本（三冊，十行本）', holder: NLC, href: commons('NLC892-1274-206126 臞仙神奇秘譜 第1冊.pdf'), links: [{ label: '冊1', href: commons('NLC892-1274-206126 臞仙神奇秘譜 第1冊.pdf') }, { label: '冊2', href: commons('NLC892-1274-206127 臞仙神奇秘譜 第2冊.pdf') }, { label: '冊3', href: commons('NLC892-1274-206157 臞仙神奇秘譜 第3冊.pdf') }], aliases: [commons('NLC892-1274-206127 臞仙神奇秘譜 第2冊.pdf'), commons('NLC892-1274-206157 臞仙神奇秘譜 第3冊.pdf')], volumes: '3冊', credit: '宇宙微光', brief: '平館藏書，縮微品CBM2162；書中含大量古琴減字譜，暫緩切字待減字譜技術適配。', sources: ['#zh (宇宙微光, 2026-12-21)'], status: 'planned' }] },
     { title: '太平廣記', by: '李昉等', volumes: '500卷（目錄10卷）', desc: '北宋太平興國年間敕修類書體小說總集，分九十二大類，保存大量漢至宋初筆記與傳奇文獻。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '御定駢字類編', by: '張廷玉等', volumes: '240卷', desc: '清康熙敕撰分類辭書，以二字詞頭按部編排，廣引經史子集書證。', credit: '千千结', sources: ['#2234 (千千结)'], editions: [
       { edition: '四庫全書本', holder: '', totalVolumes: 240, status: 'planned' }] },
