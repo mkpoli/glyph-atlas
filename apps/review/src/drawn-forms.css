@@ -2,15 +2,15 @@
    their private-use code points, in a sans and a serif cut. A page that shows none downloads neither. */
 @font-face {
   font-family: "Glyph Atlas Drawn Forms";
-  src: url("/fonts/drawn/drawn-sans-03b13519c5b5.woff2") format("woff2");
+  src: url("/fonts/drawn/drawn-sans-dd378060ec27.woff2") format("woff2");
   font-display: block;
-  unicode-range: U+F0000-F0017;
+  unicode-range: U+F0000-F0018;
 }
 @font-face {
   font-family: "Glyph Atlas Drawn Forms Serif";
-  src: url("/fonts/drawn/drawn-serif-613b6456d0f7.woff2") format("woff2");
+  src: url("/fonts/drawn/drawn-serif-660c566b71cd.woff2") format("woff2");
   font-display: block;
-  unicode-range: U+F0000-F0017;
+  unicode-range: U+F0000-F0018;
 }
 :root {
   --drawn-sans: "Glyph Atlas Drawn Forms", sans-serif;
