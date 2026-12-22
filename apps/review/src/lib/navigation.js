@@ -6,6 +6,7 @@ export const SECONDARY_NAV_GROUPS = [
     id: 'research',
     labelKey: 'nav.group.research',
     items: [
+      { path: '/compare', labelKey: 'compare.title' },
       { path: '/datasets', labelKey: 'datasets.title' },
       { path: '/crop-counts', labelKey: 'cropCounts.title' },
       { path: '/hierarchy', labelKey: 'hierarchy.title' },

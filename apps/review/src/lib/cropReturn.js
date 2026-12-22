@@ -16,7 +16,7 @@ export const isCropPath = path => /^\/crop(?:\/|$)/.test(path)
 /** Whether a delocalized path is a full-page review route. */
 export const isPagePath = path => /^\/pages(?:\/|$)/.test(path)
 
-const BROWSE_PREFIX = /^\/(?:grapheme|graphemes|character|form|forms|structure|books|review|flagged|favourites|history|sequence|chronology|stemma|timeline|hierarchy)(?:\/|$)/
+const BROWSE_PREFIX = /^\/(?:grapheme|graphemes|character|form|forms|structure|books|review|flagged|favourites|history|sequence|chronology|compare|stemma|timeline|hierarchy)(?:\/|$)/
 
 /** Whether a delocalized path is a browse/gallery/review page worth persisting across refreshes. */
 export const isBrowseReturnPath = path => path === '/' || BROWSE_PREFIX.test(path)

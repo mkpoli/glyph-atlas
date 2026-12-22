@@ -14,6 +14,7 @@
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { rewriteAddress } from '../lib/listAddress.js'
   import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
+  import { compareAddress } from '../lib/compare.js'
   import { galleryAddress } from '../lib/addresses.js'
   import { FINE_STYLES, parseStyleParam, toggleStyleParam } from '../lib/style.js'
   import { dateLabel, eventLabel, sourceName, HUTIME_FORM } from '../lib/dating.js'
@@ -120,7 +121,7 @@
 <section class="explore chronology" aria-busy={loading}>
   <div class="page-status"><SiteLinks /></div>
   <header class="heading">
-    <a class="quiet-link" href={gallery()}>← {t('chronology.gallery')}</a>
+    <div class="heading-nav"><a class="quiet-link" href={gallery()}>← {t('chronology.gallery')}</a><span aria-hidden="true">·</span><a class="quiet-link" href={localize(compareAddress({ kind: chosen.scope === 'grapheme' ? 'grapheme' : 'form', codePoint: card.code_point }, null, { style: chosen.style }))}>{t('nav.compare')} →</a></div>
     <h1><span class="glyph"><ScriptText {...named.parts} script={named.script} /></span><span class="name">{t('nav.chronology')}</span><ZiLink character={card.char} /></h1>
     <p class="summary">{t('chronology.dated', { count: dated })}{#if undated}{' · '}{t('chronology.yearless', { count: undated })}{/if}{#if buckets.length}{' · '}{dateLabel({ start: buckets[0].decade, end: buckets.at(-1).decade + 9, precision: 'years' })}{/if}</p>
   </header>
@@ -205,6 +206,7 @@
   .chronology{padding-bottom:48px}
   .chronology[aria-busy="true"] .track,.chronology[aria-busy="true"] .overview,.chronology[aria-busy="true"] .undated{opacity:.55;transition:opacity .2s}
   .heading{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding:18px 0 14px}
+  .heading-nav{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
   h1{display:flex;align-items:baseline;gap:14px;margin:0;font-weight:500}
   .glyph{font-size:48px;line-height:1}
   .name{font-size:15px;color:var(--muted);letter-spacing:.04em}
