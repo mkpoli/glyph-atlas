@@ -12,7 +12,7 @@ from glyph_atlas.dictionary_leaf import Candidate
 from glyph_atlas.dictionary_separators import propose
 from glyph_atlas.schema import Box
 
-from .columns import extend_strokes, relabel, review_columns
+from .columns import extend_strokes, recover_tips, relabel, review_columns
 from .dataset import PITCH, ROLES, normalize
 from .model import FORMAT, STRIDE, Detector
 from .roles import resolve_roles
@@ -376,4 +376,5 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
     resolve_roles(cuts, pitch, image, layout)
     _wide_headwords(cuts, pitch)
+    recover_tips(cuts, pitch, image)
     return cuts

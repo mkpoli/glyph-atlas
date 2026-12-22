@@ -169,3 +169,89 @@ def extend_strokes(cuts, pitch, image):
             else:
                 c.setdefault("detected_box", c["box"])
                 c["box"] = box
+
+
+def _stroke_tips(mask, pad):
+    """Find bounded components extending from the middle half of a character."""
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    rows, cols = mask.shape
+    dy, dx = (pad + round((size - 2 * pad) / 4) for size in mask.shape)
+    votes = np.bincount(labels[dy:-dy, dx:-dx].ravel(), minlength=count)
+    x, y, w, h, _ = stats.T
+    crossing = (x < pad) | (y < pad) | (x + w > cols - pad) | (y + h > rows - pad)
+    # A small separator ring can reach a corner of the central region.
+    # Require a stroke spanning at least half a character along one axis.
+    spans = (2 * w >= cols - 2 * pad) | (2 * h >= rows - 2 * pad)
+    strokes = crossing & spans & (votes >= 4)
+    strokes[0] = False
+    if not strokes.any():
+        return
+    x, y, w, h, _ = stats[strokes].T
+    gaps = (x.min(), y.min(), cols - (x + w).max(), rows - (y + h).max())
+    if min(gaps) == 0:  # The component continues beyond the search window.
+        return
+    l, t, r, b = (min(pad, int(gap)) for gap in gaps)
+    # Protect both the entire new strip (including its corners) and the
+    # connecting strokes inside the old box, even in an existing overlap.
+    protected = strokes[labels]
+    added = np.zeros_like(protected)
+    added[t : rows - b, l : cols - r] = True
+    added[pad:-pad, pad:-pad] = False
+    if np.any(added & (mask != 0) & ~protected):
+        return
+    # Broken column rules can join the glyph and stop just outside a corner.
+    # Stay one search radius away from the ends of each edge.
+    margin = 2 * pad - 1
+    ys, xs = np.nonzero(added & protected)
+    if np.any(((xs < margin) | (xs >= cols - margin)) & ((ys < margin) | (ys >= rows - margin))):
+        return
+    return (l, t, cols - r, rows - b), protected | added
+
+
+def recover_tips(cuts, pitch, image):
+    """Finish clipped body strokes after resolving roles on the original boxes."""
+    pad = round(0.08 * pitch) + 1  # One extra pixel to observe the end of the stroke.
+    active = [c for c in cuts if not c["review"] and c["role"] in ("headword", "gloss")]
+    if not active or pad < 2:
+        return
+    blockers = [c for c in cuts if not c["review"] or c["role"] in ("mark", "banxin")]
+    tree = cKDTree([_center(c) for c in blockers])
+    span = max(max(r - x, b - y) for x, y, r, b in (c["box"] for c in blockers))
+    gray = np.asarray(image.convert("L"))
+    for cut in active:
+        x, y, r, b = cut["box"]
+        if min(x, y, image.width - r, image.height - b) < pad:
+            continue
+        left, top = x - pad, y - pad
+        patch = gray[top : b + pad, left : r + pad]
+        level, mask = cv2.threshold(patch, 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+        result = _stroke_tips(mask, pad)
+        if result is None:
+            continue
+        (l, t, u, v), protected = result
+        # Nearby columns can shift the threshold. The proposed crop must
+        # independently support the same ends without picking up loose ink.
+        local = cv2.threshold(patch[t:v, l:u], 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[0]
+        if local != level:
+            check = _stroke_tips(cv2.threshold(patch, local, 1, cv2.THRESH_BINARY_INV)[1], pad)
+            if check is None or check[0] != result[0]:
+                continue
+            protected |= check[1]
+        rgb = np.asarray(image.crop((left, top, r + pad, b + pad)).convert("RGB"))
+        red = rgb[:, :, 0].astype(np.int16) - rgb[:, :, 1] > 42
+        if np.any(red & protected):
+            continue
+        for idx in tree.query_ball_point(_center(cut), 2 * (span + pad)):
+            other = blockers[idx]
+            if other is cut:
+                continue
+            a, m, z, n = other["box"]
+            inset = 0.10 if other["role"] in ("headword", "gloss") else 0
+            dx, dy = int((z - a) * inset), int((n - m) * inset)
+            if z - dx <= left or n - dy <= top:
+                continue
+            if protected[max(0, m + dy - top) : n - dy - top, max(0, a + dx - left) : z - dx - left].any():
+                break
+        else:
+            cut.setdefault("detected_box", cut["box"])
+            cut["box"] = [left + l, top + t, left + u, top + v]
