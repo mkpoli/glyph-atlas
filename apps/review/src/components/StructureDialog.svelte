@@ -192,12 +192,13 @@
     const parent = link?.head
     return { id: head, label, by, others: [], part: link ? { id: trayId, label: labelOverride ?? labelOf(trayId), by: link.by, ...(parent && parent !== head ? { parent } : {}) } : null }
   }
-  const attachFolds = (map, foldMap) => {
+  const attachFolds = (map, foldMap, addedList = added) => {
     const entries = [...foldMap.entries()].map(([id, link]) => {
       const root = headOf(id, foldMap)
       return { id, label: labelOf(id), head: link.head, root, rootLabel: labelOf(root), by: link.by ?? [] }
     })
     if (entries.length) map.folds = entries
+    map.added = addedList.map(form => form.char)
     return map
   }
   // The 構形 the reader's own filing of a form names: another reader's may hold the form elsewhere.

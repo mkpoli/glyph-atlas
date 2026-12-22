@@ -454,7 +454,7 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   const orderKey = grapheme.trim() || shaped[0] || '';
   const unread = <T>(empty: T) => (error: unknown) => { console.log(JSON.stringify({ event: 'structure_claims_unread', message: String(error) })); return empty };
   const added = orderKey ? await boardFormsOf(env, orderKey).catch(() => [] as string[]) : [];
-  const named = [...new Set([...baseNamed, ...added])].slice(0, STRUCTURE_CHARS);
+  const named = [...new Set([...baseNamed, ...added.slice(0, 64)])];
   const [derived, claimed, order, links, dissociated] = await Promise.all([derivedStructures(env, ctx, origin, named, shaped),
     claimedStructures(env, named).catch(unread(new Map() as Awaited<ReturnType<typeof claimedStructures>>)),
     orderKey ? structureOrderOf(env, orderKey).catch(() => [] as string[]) : Promise.resolve([] as string[]),
