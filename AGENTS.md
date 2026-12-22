@@ -17,3 +17,10 @@ Never report a PR with visible UI changes as ready without capturing, inspecting
 - Inspect every captured PNG directly (read the image) and fix any visual or data defects before pushing; do not leave screenshots as an unchecked gap.
 - Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed them in Before / After tables using `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
 - Stop the `devrun` server cleanly (`devrun stop <port>`) once capture is done.
+
+## Roadmap scope: no recent publications
+
+Never add recent publications (such as contemporary reference dictionaries or newly published books like 《字海》 2025/2026) to the Glyph Atlas Roadmap (`apps/review/src/lib/roadmap.js` or live Roadmap submissions).
+
+- Scope the Glyph Atlas Roadmap to historical books, manuscripts, inscriptions, and older editions slated for glyph cutting.
+- Route recent reference works and contemporary scholarly publications to the private Philology Library (`philology-library`).
