@@ -1092,8 +1092,19 @@ function parseBookCursor(after: string, sort: BookSort): BookKey {
   if (!at) throw new Problem(422, 'Invalid cursor.');
   return { recorded: true, year: null, n: Number(at[1]), id: Number(at[2]) };
 }
+function matchesDocumentToken(key: string, token: string): boolean {
+  return token.endsWith(':*') && token.length > 2 ? key.startsWith(token.slice(0, -1)) : key === token;
+}
+function parseDocumentTokens(document: string): string[] {
+  return [...new Set(document.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 32);
+}
+function matchesDocumentFilter(book: { key: string; records: { key: string }[] }, tokens: string[]): boolean {
+  return tokens.some(token => matchesDocumentToken(book.key, token) || book.records.some(record => matchesDocumentToken(record.key, token)));
+}
 /** `/layers/books`: a page of the books a gallery's crops come from, as many as hold `limit` crops, each
- *  with its first `per` and the cursor of its next ones; with `document`, the crops of that book from `after` on. */
+ *  with its first `per` and the cursor of its next ones; with `document`, the books matching that key,
+ *  `prefix:*` glob, or comma-separated list (and with a single book's `after`, its crops from `after` on);
+ *  with `list=1`, the compact list of matching books and counts without fetching crops. */
 export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, tools: CharacterTools) {
   const q = url.searchParams, card = await characterCard(env, q.get('code_point') || '', tools, ctx), { data } = card;
   const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : 'character', selected = parseStyleFilter(q), withheld = q.get('withheld') === 'show';
@@ -1101,40 +1112,71 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
   const rawSort = q.get('sort') || 'count';
   if (!BOOK_SORTS.has(rawSort as BookSort)) throw new Problem(422, 'Unknown sort.');
   const sort = rawSort as BookSort;
+  const listOnly = q.get('list') === '1';
   const per = Math.max(1, integer(q, 'per', 60, BOOK_CROPS)), limit = Math.max(1, integer(q, 'limit', BOOK_CROPS, BOOK_CROPS)), dated = yearOptions(q, fail), years = dated?.years ?? null, document = q.get('document'), after = q.get('after');
   if (dated?.axis === 'composed') throw new Problem(422, 'A gallery by book is narrowed by the dates of the copies.');
+  const documentTokens = document !== null ? parseDocumentTokens(document) : null;
   const [g, names] = await Promise.all([galleryOf(env, card, scope), codeNames(env)]);
   const lookup = styleLookup(names), states = stateSets(names);
   const styleCodes = selected ? lookup.codesOf(selected) : null;
+  const datedRecords = (await bookRecords(env, ctx, url.origin, g, data.code_point, scope, lookup, states)).filter(record =>
+    !years || (years === 'undated' ? record.year === null : record.year !== null && record.year >= years.from && record.year <= years.to),
+  );
+  // Group dated records by copy before document filtering so a document key matching any record of a copy selects the whole copy.
+  const allCopies = new Map<string, typeof datedRecords>();
+  for (const record of datedRecords) allCopies.set(copyOf(record), [...allCopies.get(copyOf(record)) ?? [], record]);
   const styles = { local: none(), corpus: none() }, styles_reviewed = { local: none(), corpus: none() }, styles_flagged = { local: none(), corpus: none() }, held = { local: none() };
-  const records = (await bookRecords(env, ctx, url.origin, g, data.code_point, scope, lookup, states)).flatMap(record => {
-    if (years && (years === 'undated' ? record.year !== null : record.year === null || record.year < years.from || record.year > years.to)) return [];
-    const count = { local: 0, corpus: 0 };
-    for (const [kind, of, quiz, n, rev = 0, flg = 0] of record.cells) {
-      const list = kind === 1 ? 'corpus' : 'local', back = kind === 0 && quiz === 0;
-      styles[list][of] += n;
-      styles_reviewed[list][of] += rev;
-      styles_flagged[list][of] += flg;
-      if (back) held.local[of] += n;
-      if ((!selectedSet || selectedSet.has(of)) && (withheld || !back)) count[list] += n;
+  const found = [...allCopies].flatMap(([copy, copyRecords]) => {
+    const recorded = copy !== UNRECORDED;
+    const sized = copyRecords.map(record => {
+      const count = { local: 0, corpus: 0 };
+      for (const [kind, of, quiz, n] of record.cells) {
+        const list = kind === 1 ? 'corpus' : 'local', back = kind === 0 && quiz === 0;
+        if ((!selectedSet || selectedSet.has(of)) && (withheld || !back)) count[list] += n;
+      }
+      return { ...record, count, n: count.local + count.corpus };
+    }).sort((a, b) => b.n - a.n || a.id - b.id);
+    const key = recorded ? sized[0].key : UNRECORDED;
+    if (documentTokens !== null && !matchesDocumentFilter({ key, records: sized }, documentTokens)) return [];
+    for (const record of sized) {
+      for (const [kind, of, quiz, n, rev = 0, flg = 0] of record.cells) {
+        const list = kind === 1 ? 'corpus' : 'local', back = kind === 0 && quiz === 0;
+        styles[list][of] += n;
+        styles_reviewed[list][of] += rev;
+        styles_flagged[list][of] += flg;
+        if (back) held.local[of] += n;
+      }
     }
-    return count.local + count.corpus ? [{ ...record, count, n: count.local + count.corpus }] : [];
-  }).sort((a, b) => b.n - a.n || a.id - b.id);
-  // A book is named by its record of the most crops, and opens at the one the collection cut crops from.
-  const copies = new Map<string, typeof records>();
-  for (const record of records) copies.set(copyOf(record), [...copies.get(copyOf(record)) ?? [], record]);
-  const found = [...copies].map(([copy, of]) => {
-    const recorded = copy !== UNRECORDED, count = { local: of.reduce((n, r) => n + r.count.local, 0), corpus: of.reduce((n, r) => n + r.count.corpus, 0) };
+    const of = sized.filter(record => record.n > 0);
+    if (!of.length) return [];
+    const count = { local: of.reduce((n, r) => n + r.count.local, 0), corpus: of.reduce((n, r) => n + r.count.corpus, 0) };
     const yearsOf = of.map(r => r.year).filter((y): y is number => y !== null);
     const year = recorded && yearsOf.length ? Math.min(...yearsOf) : null;
-    return { id: of[0].id, recorded, key: recorded ? of[0].key : UNRECORDED, title: recorded ? of[0].title : null, year, records: of, count, n: count.local + count.corpus,
-      page: recorded ? of.find(r => r.count.local)?.key ?? null : null };
+    return [{ id: of[0].id, recorded, key: recorded ? of[0].key : UNRECORDED, title: recorded ? of[0].title : null, year, records: of, count, n: count.local + count.corpus,
+      page: recorded ? of.find(r => r.count.local)?.key ?? null : null }];
   }).sort((a, b) => compareBooks(a, b, sort));
 
-  // A book's own pages go by list, shuffle and id; a page of books by its active sort order and id.
+  if (listOnly) {
+    return {
+      code_point: data.code_point,
+      scope,
+      total: found.length,
+      books: found.map(book => ({
+        id: book.key,
+        title: book.title,
+        records: book.records.map(record => record.key),
+        count: book.n,
+        local: book.count.local,
+        corpus: book.count.corpus,
+        year: book.year,
+      })),
+    };
+  }
+
+  // A single book's own pages go by list, shuffle and id; a page of books (or a multi-book filter) by its active sort order and id.
+  const singleBook = document !== null && !document.includes(',') && !document.endsWith(':*') && found.length <= 1;
   let books = found, from: [0 | 1, number, number] | null = null;
-  if (document !== null) {
-    books = found.filter(book => book.key === document || book.records.some(record => record.key === document));
+  if (singleBook) {
     if (after) {
       const at = /^([01])\.(\d{1,10})\.([0-9a-z]{1,11})$/.exec(after), crop = at ? cropOf(at[3]) : null;
       if (!at || crop === null) throw new Problem(422, 'Invalid cursor.');
@@ -1145,7 +1187,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
     books = found.filter(book => compareBooks(book, cursor, sort) > 0);
   }
   // What is listed, and withheld from it, are the records' as its books are, the hour's. The counts by style
-  // are the card's on the first page, where no years narrow them.
+  // are the card's on the first page, where no years or document narrow them.
   const listed = { local: total(withheld ? styles.local : plus(styles.local, held.local, -1), selected), corpus: total(styles.corpus, selected) }, back = total(held.local, selected);
   if (!years && document === null && !after) {
     const cells = await allCells(env, g);
@@ -1181,7 +1223,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
       return { document: book.key, records: book.records.map(record => record.key), title: book.title, page: book.page, count: book.count, items: list.slice(0, per).flatMap(row => { const item = items.get(publicId(row.id)); return item ? [{ ...item, origin: row.kind ? 'corpus' : 'collection' }] : [] }),
         next: list.length > per ? `${end.kind}.${end.shuffle}.${publicId(end.id)}` : null };
     }),
-    next: document === null && page.length < rest ? bookCursor(last, sort) : null };
+    next: !singleBook && page.length < rest ? bookCursor(last, sort) : null };
 }
 
 // A character's or grapheme's crops along its time axis (編年): each decade's crops counted, and a few of

@@ -902,6 +902,44 @@ describe('a gallery grouped by book', () => {
     expect(dated).toEqual([['hl:1793909603875BE815ED30CF80427250', { local: 1, corpus: 0 }], ['unrecorded', { local: 0, corpus: 5 }]]);
   });
 
+  it('filters by prefix glob or comma-separated document list, scopes counts, and returns a compact list when list=1', async () => {
+    const listed = (await get('/layers/books?code_point=U%2B6642&list=1')).body;
+    expect(listed.groups).toBeUndefined();
+    expect(listed.total).toBe(3);
+    expect(listed.books.map((b: any) => [b.id, b.title, b.count, b.local, b.corpus])).toEqual([
+      ['hk:a', 'A', 3, 2, 1],
+      ['hk:b', 'B', 2, 2, 0],
+      ['codh:c', 'C', 1, 0, 1],
+    ]);
+    const listedWithheld = (await get('/layers/books?code_point=U%2B6642&list=1&withheld=show')).body;
+    expect(listedWithheld.books[0]).toMatchObject({ id: 'hk:a', count: 4, local: 3, corpus: 1 });
+    const listedRanged = (await get('/layers/books?code_point=U%2B6642&list=1&years=1801-1900')).body;
+    expect(listedRanged.books.map((b: any) => b.id)).toEqual(['hk:b']);
+
+    // Prefix glob matches all hk:* books and pages across them with book cursors.
+    const glob = (await get('/layers/books?code_point=U%2B6642&document=hk:*')).body;
+    expect(glob.groups.map((g: any) => g.document)).toEqual(['hk:a', 'hk:b']);
+    expect(glob.listed).toEqual({ local: 4, corpus: 1 });
+    expect(glob.total).toBe(2);
+    const globSeen: string[] = [];
+    let after = '';
+    do {
+      const page = (await get('/layers/books?code_point=U%2B6642&document=hk:*&limit=1' + (after && '&after=' + after))).body;
+      expect(page.groups).toHaveLength(1);
+      globSeen.push(page.groups[0].document);
+      after = page.next ?? '';
+    } while (after);
+    expect(globSeen).toEqual(['hk:a', 'hk:b']);
+
+    // Comma-separated list combines distinct books and scopes styles/listed counts to those books.
+    const multi = (await get('/layers/books?code_point=U%2B6642&document=hk:b,codh:c')).body;
+    expect(multi.groups.map((g: any) => g.document)).toEqual(['hk:b', 'codh:c']);
+    expect(multi.listed).toEqual({ local: 2, corpus: 1 });
+    expect(multi.withheld).toBe(0);
+    expect(multi.styles.local.regular).toBe(1);
+    expect(multi.styles.local.cursive).toBe(0);
+  });
+
   it('names the copy a record is of', () => {
     const copies = (...keys: string[]) => new Set(keys.map(key => copyOf({ key, title: 'T' }))).size;
     expect(copies('hl:7970d9964e0cfeafe30321827a62beae', 'hl:6E29B9B929C04E82EA49008079FA75D8')).toBe(1);

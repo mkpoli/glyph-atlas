@@ -31,6 +31,7 @@ describe('an address', () => {
   })
   it('is the gallery\'s: the grapheme\'s under its head, the form\'s under its own', () => {
     expect(galleryAddress(ka, 'grapheme', { style: 'cursive', years: '1601-1700' })).toBe('/grapheme/%E4%BB%AE?style=cursive&years=1601-1700')
+    expect(galleryAddress(ka, 'grapheme', { work: 'guangyun-jusong:*' })).toBe('/grapheme/%E4%BB%AE?work=guangyun-jusong%3A*')
     expect(galleryAddress(ka, 'none', { order: 'book' })).toBe('/form/%E5%81%87?order=book')
     expect(galleryAddress(ka, 'variants')).toBe('/form/%E5%81%87?scope=variants')
     expect(galleryAddress({ code_point: 'U+9047', char: '遇' }, 'grapheme')).toBe('/grapheme/%E9%81%87')

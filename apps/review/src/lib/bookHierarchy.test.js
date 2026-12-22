@@ -283,4 +283,13 @@ describe('bookHierarchy', () => {
     expect(nextUnfinishedVolume(genres, 'zzt:4')).toBeNull()
     expect(nextUnfinishedVolume(genres, '')).toBeNull()
   })
+
+  it('matches Simplified, Traditional, and Japanese Shinjitai book queries via CJK folding', () => {
+    const gy = { id: 'guangyun-jusong:1', title: '廣韻卷一　上平聲（宋乾道五年刻本）' }
+    expect(bookMatchesQuery(gy, '广韵')).toBe(true)
+    expect(bookMatchesQuery(gy, '廣韻')).toBe(true)
+    expect(bookMatchesQuery(gy, '広韻')).toBe(true)
+    expect(bookMatchesQuery(gy, '广韵 上平声')).toBe(true)
+    expect(bookMatchesQuery(gy, '康熙字典')).toBe(false)
+  })
 })
