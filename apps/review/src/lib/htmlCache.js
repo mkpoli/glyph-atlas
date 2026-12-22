@@ -4,7 +4,7 @@
 // Browsers still receive `Cache-Control: private, no-cache` so signing in never shows a stale
 // anonymous page from the browser cache.
 
-export const HTML_EDGE_TTL_SECONDS = 600
+export const HTML_EDGE_TTL_SECONDS = 21600
 
 // Explicit allowlist of localized paths (after stripping `/<locale>`) whose SSR HTML depends only
 // on the URL, theme, typeface, build version, and published catalogue state.
