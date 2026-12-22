@@ -5,11 +5,12 @@
   import CharacterSearch from '../components/CharacterSearch.svelte'
   import ReferenceGlyph from '../components/ReferenceGlyph.svelte'
   import ScriptText from '../components/ScriptText.svelte'
+  import FormText from '../components/FormText.svelte'
   import Glyph from '../components/Glyph.svelte'
   import ImageStyleToggle from '../components/ImageStyleToggle.svelte'
   import ZiLink from '../components/ZiLink.svelte'
   import { t, localize, delocalize, formatNumber } from '../lib/i18n.svelte.js'
-  import { galleryAddress, graphemeOf } from '../lib/addresses.js'
+  import { formAddress, galleryAddress, graphemeOf, structureAddress } from '../lib/addresses.js'
   import { chronologyAddress } from '../lib/chronology.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { rewriteAddress } from '../lib/listAddress.js'
@@ -22,6 +23,7 @@
     mergedCrops,
     styleBreakdown,
     suggestCounterparts,
+    targetKey,
     totalCropCount,
   } from '../lib/compare.js'
   import { loadCompareSide, loadMoreCompareCrops } from '../lib/compareLoad.js'
@@ -37,9 +39,8 @@
     onink = () => {},
   } = $props()
 
-  let codeA = $state(untrack(() => options.a))
-  let codeB = $state(untrack(() => options.b))
-  let scope = $state(untrack(() => options.scope))
+  let targetA = $state(untrack(() => options.a))
+  let targetB = $state(untrack(() => options.b))
   let style = $state(untrack(() => options.style))
   let order = $state(untrack(() => options.order))
 
@@ -52,42 +53,42 @@
   let leftLoadingMore = $state(false)
   let rightLoadingMore = $state(false)
 
-  let queryA = $state(untrack(() => initialLeft?.card?.char ?? ''))
-  let queryB = $state(untrack(() => initialRight?.card?.char ?? ''))
+  let queryA = $state(untrack(() => initialLeft?.label ?? ''))
+  let queryB = $state(untrack(() => initialRight?.label ?? ''))
 
   let reqA = 0
   let reqB = 0
 
   const chosenStyles = $derived(new Set(parseStyleParam(style)))
-  const relation = $derived(compareRelation(left?.card, right?.card))
+  const relation = $derived(compareRelation(left, right))
   const leftCrops = $derived(mergedCrops(left?.gallery))
   const rightCrops = $derived(mergedCrops(right?.gallery))
   const leftStyles = $derived(styleBreakdown(left?.gallery))
   const rightStyles = $derived(styleBreakdown(right?.gallery))
-  const leftSuggestions = $derived(!left && right?.card ? suggestCounterparts(right.card) : [])
-  const rightSuggestions = $derived(!right && left?.card ? suggestCounterparts(left.card) : [])
+  const leftSuggestions = $derived(!left && right ? suggestCounterparts(right) : [])
+  const rightSuggestions = $derived(!right && left ? suggestCounterparts(left) : [])
 
   const pageTitle = $derived.by(() => {
-    const a = left?.card?.char
-    const b = right?.card?.char
+    const a = left?.label
+    const b = right?.label
     if (a && b) return `${a} · ${b} · ${t('compare.title')}`
     if (a) return `${a} · ${t('compare.title')}`
     if (b) return `${b} · ${t('compare.title')}`
     return t('compare.title')
   })
 
-  const canonicalPath = $derived(compareAddress(codeA, codeB, { scope, style, order }))
+  const canonicalPath = $derived(compareAddress(targetA, targetB, { style, order }))
 
   function syncUrl() {
-    const target = localize(compareAddress(codeA, codeB, { scope, style, order }))
+    const target = localize(compareAddress(targetA, targetB, { style, order }))
     rewriteAddress(target, {})
     rememberLastBrowse(target, p => delocalize(p).path)
   }
 
-  async function fetchSide(which, codePoint) {
+  async function fetchSide(which, nextTarget) {
     const isLeft = which === 'a'
     const id = isLeft ? ++reqA : ++reqB
-    if (!codePoint) {
+    if (!nextTarget) {
       if (isLeft) { left = null; leftError = ''; leftLoading = false }
       else { right = null; rightError = ''; rightLoading = false }
       return
@@ -95,10 +96,10 @@
     if (isLeft) { leftLoading = true; leftError = '' }
     else { rightLoading = true; rightError = '' }
     try {
-      const loaded = await loadCompareSide(codePoint, { scope, style, order })
+      const loaded = await loadCompareSide(nextTarget, { style, order })
       if ((isLeft ? reqA : reqB) !== id) return
-      if (isLeft) { left = loaded; queryA = loaded?.card?.char ?? '' }
-      else { right = loaded; queryB = loaded?.card?.char ?? '' }
+      if (isLeft) { left = loaded; queryA = loaded?.label ?? '' }
+      else { right = loaded; queryB = loaded?.label ?? '' }
     } catch (e) {
       if ((isLeft ? reqA : reqB) !== id) return
       if (isLeft) { left = null; leftError = e.message || t('layers.readError') }
@@ -111,27 +112,34 @@
     }
   }
 
-  function pickSide(which, item) {
-    const cp = item?.code_point ?? ''
+  function setTarget(which, nextTarget, label = '') {
     if (which === 'a') {
-      codeA = cp
-      queryA = item?.char ?? ''
+      targetA = nextTarget
+      if (label) queryA = label
     } else {
-      codeB = cp
-      queryB = item?.char ?? ''
+      targetB = nextTarget
+      if (label) queryB = label
     }
     syncUrl()
-    fetchSide(which, cp)
+    fetchSide(which, nextTarget)
+  }
+
+  function pickSearch(which, item) {
+    if (!item) return
+    const nextTarget = item.form
+      ? { kind: 'described', id: item.form, grapheme: item.grapheme?.code_point || '' }
+      : { kind: 'form', codePoint: item.code_point }
+    setTarget(which, nextTarget, item.char ?? '')
   }
 
   function clearSide(which) {
     if (which === 'a') {
-      codeA = ''
+      targetA = null
       queryA = ''
       left = null
       leftError = ''
     } else {
-      codeB = ''
+      targetB = null
       queryB = ''
       right = null
       rightError = ''
@@ -140,7 +148,7 @@
   }
 
   function swapSides() {
-    ;[codeA, codeB] = [codeB, codeA]
+    ;[targetA, targetB] = [targetB, targetA]
     ;[queryA, queryB] = [queryB, queryA]
     ;[left, right] = [right, left]
     ;[leftError, rightError] = [rightError, leftError]
@@ -148,22 +156,21 @@
   }
 
   function pickPreset(preset) {
-    codeA = preset.a
-    codeB = preset.b
-    queryA = preset.aChar
-    queryB = preset.bChar
+    targetA = preset.a
+    targetB = preset.b
+    queryA = preset.aLabel
+    queryB = preset.bLabel
     syncUrl()
-    fetchSide('a', codeA)
-    fetchSide('b', codeB)
+    fetchSide('a', targetA)
+    fetchSide('b', targetB)
   }
 
   function updateFilters(change) {
-    if ('scope' in change) scope = change.scope
     if ('style' in change) style = change.style
     if ('order' in change) order = change.order
     syncUrl()
-    if (codeA) fetchSide('a', codeA)
-    if (codeB) fetchSide('b', codeB)
+    if (targetA) fetchSide('a', targetA)
+    if (targetB) fetchSide('b', targetB)
   }
 
   async function loadMore(which) {
@@ -174,7 +181,7 @@
     if (isLeft) leftLoadingMore = true
     else rightLoadingMore = true
     try {
-      const updated = await loadMoreCompareCrops(current, { scope, style, order })
+      const updated = await loadMoreCompareCrops(current, { style, order })
       if ((isLeft ? reqA : reqB) !== id) return
       if (isLeft) left = updated
       else right = updated
@@ -186,6 +193,13 @@
     }
   }
 
+  function sideGalleryHref(side) {
+    if (!side) return '/'
+    if (side.structure) return structureAddress(side.structure.id, side.card?.code_point || '')
+    if (side.described) return formAddress(side.described.id, side.described.grapheme || '', {}, side.described.form)
+    return galleryAddress(side.card, side.target?.kind === 'grapheme' ? 'grapheme' : 'none', { style, order })
+  }
+
   function cropMeta(item) {
     const work = typeof item.source === 'string' ? item.source : item.source?.title ?? ''
     const date = item.dating?.witness ? dateLabel(item.dating.witness) : ''
@@ -194,25 +208,29 @@
 
   function openCrop(item, queue, which) {
     inspect(item.id, queue, (_id, result) => {
-      if (result) fetchSide(which, which === 'a' ? codeA : codeB)
+      if (result) fetchSide(which, which === 'a' ? targetA : targetB)
     })
   }
 
   const scriptName = script => script ? t(`script.${script === 'han' ? 'kanji' : script}`) : ''
+  const isIdsLike = text => /[\u2FF0-\u2FFF]/.test(text ?? '')
 </script>
 
 {#snippet sidePanel(which, side, crops, styles, loading, loadingMore, errorMsg, suggestions)}
   {@const card = side?.card}
   {@const gallery = side?.gallery}
-  {@const grapheme = card ? graphemeOf(card) : null}
+  {@const grapheme = card?.code_point ? graphemeOf(card) : null}
   {@const total = totalCropCount(gallery)}
   {@const hasMore = Boolean(gallery?.localAfter || gallery?.corpusAfter)}
+  {@const currentKind = side?.target?.kind ?? 'form'}
+  {@const currentKey = targetKey(side?.target)}
+  {@const sideStructures = side?.structures ?? []}
 
   <section class="compare-column" aria-busy={loading} aria-label={which === 'a' ? t('compare.slot.first') : t('compare.slot.second')}>
     {#if errorMsg}
       <div class="error-message" role="alert">
         <span>{errorMsg}</span>
-        <button onclick={() => fetchSide(which, which === 'a' ? codeA : codeB)}>{t('common.retry')}</button>
+        <button onclick={() => fetchSide(which, which === 'a' ? targetA : targetB)}>{t('common.retry')}</button>
       </div>
     {:else if loading && !side}
       <div class="compare-card compare-skeleton" aria-hidden="true">
@@ -224,28 +242,68 @@
     {:else if side && card}
       <article class="compare-card" class:reloading={loading}>
         <header class="card-head">
-          <div class="card-glyph-box">
-            <ReferenceGlyph char={card.char} code_point={card.code_point} script={card.script} size="lg" />
+          <div class="card-glyph-box" class:is-ids={isIdsLike(side.label)}>
+            {#if isIdsLike(side.label)}
+              <FormText text={side.label} />
+            {:else}
+              <ReferenceGlyph char={side.label} code_point={card.code_point} script={card.script} size="lg" />
+            {/if}
           </div>
           <div class="card-identity">
             <div class="card-title-row">
-              <h2><ScriptText text={card.char} script={card.script} /></h2>
-              <code class="card-cp">{card.code_point}</code>
+              <h2>
+                {#if isIdsLike(side.label)}<FormText text={side.label} />{:else}<ScriptText text={side.label} script={card.script} />{/if}
+              </h2>
+              <span class="kind-chip kind-{currentKind}">{t(`compare.kind.${currentKind}`)}</span>
+              {#if card.code_point && currentKind !== 'structure' && currentKind !== 'described'}
+                <code class="card-cp">{card.code_point}</code>
+              {/if}
               {#if card.script}<span class="meta-chip">{scriptName(card.script)}</span>{/if}
-              <ZiLink character={card.char} compact />
+              {#if card.char && !isIdsLike(card.char)}<ZiLink character={card.char} compact />{/if}
               <button class="clear-side" type="button" onclick={() => clearSide(which)} aria-label={t('compare.clear')} title={t('compare.clear')}>×</button>
             </div>
             <div class="card-links">
-              <a class="quiet-link" href={localize(galleryAddress(card, scope || 'none', { style, order }))}>{t('chronology.gallery')} →</a>
+              <a class="quiet-link" href={localize(sideGalleryHref(side))}>{t('chronology.gallery')} →</a>
               {#if card.code_point}
-                <a class="quiet-link" href={localize(chronologyAddress(card.code_point, { scope }))}>{t('nav.chronology')} →</a>
+                <a class="quiet-link" href={localize(chronologyAddress(card.code_point, { scope: currentKind === 'grapheme' ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>
               {/if}
-              {#if grapheme?.code_point && grapheme.code_point !== card.code_point}
+              {#if grapheme?.code_point && (currentKind === 'structure' || currentKind === 'described' || grapheme.code_point !== card.code_point)}
                 <span class="grapheme-note">{t('compare.graphemeHead')}: <a class="quiet-link" href={localize(galleryAddress(card, 'grapheme'))}><ScriptText text={grapheme.char} /></a></span>
               {/if}
             </div>
           </div>
         </header>
+
+        {#if card.code_point || sideStructures.length}
+          <div class="layer-switcher" role="group" aria-label={t('compare.layer.label')}>
+            {#if card.code_point}
+              <button
+                type="button"
+                class:active={currentKind === 'form'}
+                aria-pressed={currentKind === 'form'}
+                onclick={() => setTarget(which, { kind: 'form', codePoint: card.code_point }, card.char)}
+              >{t('compare.kind.form')}</button>
+              <button
+                type="button"
+                class:active={currentKind === 'grapheme'}
+                aria-pressed={currentKind === 'grapheme'}
+                onclick={() => setTarget(which, { kind: 'grapheme', codePoint: grapheme?.code_point || card.code_point }, grapheme?.char || card.char)}
+              >{t('compare.kind.grapheme')}</button>
+            {/if}
+            {#each sideStructures.slice(0, 6) as st (st.id)}
+              {@const stTarget = { kind: 'structure', id: st.id, grapheme: grapheme?.code_point || card.code_point || '' }}
+              {@const active = currentKey === targetKey(stTarget)}
+              <button
+                type="button"
+                class="structure-pill"
+                class:active
+                aria-pressed={active}
+                title={`${t('compare.kind.structure')}: ${st.label}`}
+                onclick={() => setTarget(which, stTarget, st.label)}
+              ><FormText text={st.label} /></button>
+            {/each}
+          </div>
+        {/if}
 
         <dl class="card-stats">
           <div class="stat-item">
@@ -306,7 +364,7 @@
                 {:else}
                   <span class="missing-glyph"><ScriptText text={item.label} titled={false} /></span>
                 {/if}
-                {#if item.written_form && item.written_form !== card.char}
+                {#if item.written_form && item.written_form !== side.label}
                   <span class="compare-tile-badge"><ScriptText text={item.written_form} titled={false} /></span>
                 {/if}
                 {#if meta}<span class="compare-tile-caption">{meta}</span>{/if}
@@ -331,10 +389,12 @@
           <div class="suggestion-group">
             <span class="suggestion-heading">{t('compare.suggested')}</span>
             <div class="suggestion-chips">
-              {#each suggestions as item (item.code_point)}
-                <button type="button" class="suggestion-chip" onclick={() => pickSide(which, item)}>
-                  <span class="suggestion-char"><ScriptText text={item.char} /></span>
-                  <small>{item.code_point}</small>
+              {#each suggestions as item (targetKey(item.target))}
+                <button type="button" class="suggestion-chip" onclick={() => setTarget(which, item.target, item.label)}>
+                  <span class="suggestion-char">
+                    {#if isIdsLike(item.label)}<FormText text={item.label} />{:else}<ScriptText text={item.label} />{/if}
+                  </span>
+                  <small>{item.meta === 'structure' ? t('compare.kind.structure') : item.meta === 'grapheme' ? t('compare.kind.grapheme') : item.meta}</small>
                 </button>
               {/each}
             </div>
@@ -362,7 +422,7 @@
         placeholder={t('compare.placeholder')}
         label={t('compare.slot.first')}
         compact
-        onselect={item => pickSide('a', item)}
+        onselect={item => pickSearch('a', item)}
       />
     </div>
 
@@ -370,7 +430,7 @@
       type="button"
       class="swap-button"
       onclick={swapSides}
-      disabled={!codeA && !codeB}
+      disabled={!targetA && !targetB}
       aria-label={t('compare.swap')}
       title={t('compare.swap')}
     >⇄</button>
@@ -382,19 +442,13 @@
         placeholder={t('compare.placeholder')}
         label={t('compare.slot.second')}
         compact
-        onselect={item => pickSide('b', item)}
+        onselect={item => pickSearch('b', item)}
       />
     </div>
   </div>
 
-  {#if codeA || codeB}
+  {#if targetA || targetB}
     <div class="compare-controls">
-      <div class="choice" role="group" aria-label={t('chronology.scope.label')}>
-        <span class="choice-label">{t('chronology.scope.label')}</span>
-        <button type="button" class:active={scope !== 'grapheme'} aria-pressed={scope !== 'grapheme'} onclick={() => updateFilters({ scope: '' })}>{t('chronology.scope.character')}</button>
-        <button type="button" class:active={scope === 'grapheme'} aria-pressed={scope === 'grapheme'} onclick={() => updateFilters({ scope: 'grapheme' })}>{t('chronology.scope.grapheme')}</button>
-      </div>
-
       <div class="choice" role="group" aria-label={t('chronology.filter.style')}>
         <span class="choice-label">{t('chronology.filter.style')}</span>
         <button type="button" class:active={!chosenStyles.size} aria-pressed={!chosenStyles.size} onclick={() => updateFilters({ style: '' })}>{t('chronology.all')}</button>
@@ -415,26 +469,26 @@
     </div>
   {/if}
 
-  {#if relation && left?.card && right?.card}
+  {#if relation && left && right}
     <div class="relation-strip relation-{relation}" role="status">
       <span class="relation-pair">
-        <ScriptText text={left.card.char} script={left.card.script} />
+        {#if isIdsLike(left.label)}<FormText text={left.label} />{:else}<ScriptText text={left.label} script={left.card?.script} />{/if}
         <span class="relation-vs" aria-hidden="true">↔</span>
-        <ScriptText text={right.card.char} script={right.card.script} />
+        {#if isIdsLike(right.label)}<FormText text={right.label} />{:else}<ScriptText text={right.label} script={right.card?.script} />{/if}
       </span>
       <span class="relation-badge">{t(`compare.relation.${relation}`)}</span>
     </div>
   {/if}
 
-  {#if !codeA && !codeB}
+  {#if !targetA && !targetB}
     <div class="compare-presets">
       <span class="overline">{t('compare.examples')}</span>
       <div class="preset-list">
-        {#each COMPARE_PRESETS as preset (preset.a + preset.b)}
+        {#each COMPARE_PRESETS as preset (preset.aLabel + preset.bLabel)}
           <button type="button" class="preset-button" onclick={() => pickPreset(preset)}>
-            <span class="preset-glyph"><ScriptText text={preset.aChar} /></span>
+            <span class="preset-glyph"><ScriptText text={preset.aLabel} /></span>
             <span class="preset-sep" aria-hidden="true">↔</span>
-            <span class="preset-glyph"><ScriptText text={preset.bChar} /></span>
+            <span class="preset-glyph"><ScriptText text={preset.bLabel} /></span>
           </button>
         {/each}
       </div>
@@ -581,7 +635,8 @@
   }
 
   .relation-same-grapheme .relation-badge,
-  .relation-same-form .relation-badge {
+  .relation-same-target .relation-badge,
+  .relation-same-structure .relation-badge {
     background: var(--accent-light);
     color: var(--accent);
   }
@@ -671,6 +726,13 @@
     font-family: var(--char-font);
     font-size: 38px;
     line-height: 1;
+    overflow: hidden;
+  }
+
+  .card-glyph-box.is-ids {
+    font-size: 18px;
+    padding: 4px;
+    text-align: center;
   }
 
   .card-identity {
@@ -693,6 +755,21 @@
     font-size: 24px;
     font-weight: 500;
     line-height: 1.1;
+  }
+
+  .kind-chip {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--surface-selected);
+    color: var(--ink);
+  }
+
+  .kind-chip.kind-grapheme,
+  .kind-chip.kind-structure {
+    background: var(--accent-light);
+    color: var(--accent);
   }
 
   .card-cp {
@@ -733,6 +810,37 @@
 
   .grapheme-note {
     color: var(--muted);
+  }
+
+  .layer-switcher {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .layer-switcher button {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  .layer-switcher button:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+
+  .layer-switcher button.active {
+    background: var(--accent-light);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  .layer-switcher .structure-pill {
+    font-family: var(--char-font);
   }
 
   .card-stats {

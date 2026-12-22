@@ -2329,10 +2329,16 @@
   "compare.pickSecond": "Chọn chữ thứ hai để so sánh.",
   "compare.suggested": "Chữ liên quan",
   "compare.examples": "Cặp ví dụ",
-  "compare.relation.same-form": "Cùng tự thể",
   "compare.relation.same-grapheme": "Cùng tự chủng",
   "compare.relation.variant": "Dị thể",
   "compare.relation.jibo": "Kana và tự mẫu",
   "compare.relation.derived": "Phái sinh",
-  "compare.relation.distinct": "Khác tự chủng"
+  "compare.relation.distinct": "Khác tự chủng",
+  "compare.layer.label": "Cấp độ",
+  "compare.kind.form": "Tự thể",
+  "compare.kind.grapheme": "Tự chủng",
+  "compare.kind.structure": "Cấu hình",
+  "compare.kind.described": "Tự thể mô tả",
+  "compare.relation.same-target": "Cùng mục",
+  "compare.relation.same-structure": "Cùng cấu hình"
 }

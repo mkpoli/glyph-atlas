@@ -2398,10 +2398,16 @@
   "compare.pickSecond": "Choose a second character to compare.",
   "compare.suggested": "Related characters",
   "compare.examples": "Example pairs",
-  "compare.relation.same-form": "Same form",
   "compare.relation.same-grapheme": "Same grapheme",
   "compare.relation.variant": "Variant pair",
   "compare.relation.jibo": "Kana & jibo",
   "compare.relation.derived": "Derived pair",
-  "compare.relation.distinct": "Distinct graphemes"
+  "compare.relation.distinct": "Distinct graphemes",
+  "compare.layer.label": "Layer",
+  "compare.kind.form": "Form",
+  "compare.kind.grapheme": "Grapheme",
+  "compare.kind.structure": "Structure",
+  "compare.kind.described": "Described form",
+  "compare.relation.same-target": "Same item",
+  "compare.relation.same-structure": "Same structure"
 }

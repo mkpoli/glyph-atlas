@@ -2345,10 +2345,16 @@
   "compare.pickSecond": "比較する二つ目の文字を選んでください。",
   "compare.suggested": "関連する文字",
   "compare.examples": "比較の例",
-  "compare.relation.same-form": "同一字体",
   "compare.relation.same-grapheme": "同一字種",
   "compare.relation.variant": "異体字",
   "compare.relation.jibo": "仮名と字母",
   "compare.relation.derived": "派生関係",
-  "compare.relation.distinct": "別字種"
+  "compare.relation.distinct": "別字種",
+  "compare.layer.label": "階層",
+  "compare.kind.form": "字体",
+  "compare.kind.grapheme": "字種",
+  "compare.kind.structure": "構形",
+  "compare.kind.described": "記述字体",
+  "compare.relation.same-target": "同一対象",
+  "compare.relation.same-structure": "同一構形"
 }

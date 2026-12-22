@@ -2348,10 +2348,16 @@
   "compare.pickSecond": "請選擇第二個要比較的字符。",
   "compare.suggested": "相關字符",
   "compare.examples": "比較範例",
-  "compare.relation.same-form": "同一字體",
   "compare.relation.same-grapheme": "同一字種",
   "compare.relation.variant": "異體字",
   "compare.relation.jibo": "假名與字母",
   "compare.relation.derived": "派生關係",
-  "compare.relation.distinct": "不同字種"
+  "compare.relation.distinct": "不同字種",
+  "compare.layer.label": "層級",
+  "compare.kind.form": "字體",
+  "compare.kind.grapheme": "字種",
+  "compare.kind.structure": "構形",
+  "compare.kind.described": "描述字體",
+  "compare.relation.same-target": "同一項目",
+  "compare.relation.same-structure": "同一構形"
 }

@@ -2345,10 +2345,16 @@
   "compare.pickSecond": "비교할 두 번째 문자를 선택하세요.",
   "compare.suggested": "관련 문자",
   "compare.examples": "비교 예시",
-  "compare.relation.same-form": "동일 자체",
   "compare.relation.same-grapheme": "동일 자종",
   "compare.relation.variant": "이체자",
   "compare.relation.jibo": "가나와 자모",
   "compare.relation.derived": "파생 관계",
-  "compare.relation.distinct": "다른 자종"
+  "compare.relation.distinct": "다른 자종",
+  "compare.layer.label": "계층",
+  "compare.kind.form": "자체",
+  "compare.kind.grapheme": "자종",
+  "compare.kind.structure": "구형",
+  "compare.kind.described": "기술 자체",
+  "compare.relation.same-target": "동일 대상",
+  "compare.relation.same-structure": "동일 구형"
 }

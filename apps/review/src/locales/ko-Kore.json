@@ -2345,10 +2345,16 @@
   "compare.pickSecond": "比較할 두 번째 文字를 選擇하세요.",
   "compare.suggested": "關聯 文字",
   "compare.examples": "比較 例示",
-  "compare.relation.same-form": "同一 字體",
   "compare.relation.same-grapheme": "同一 字種",
   "compare.relation.variant": "異體字",
   "compare.relation.jibo": "假名과 字母",
   "compare.relation.derived": "派生 關係",
-  "compare.relation.distinct": "다른 字種"
+  "compare.relation.distinct": "다른 字種",
+  "compare.layer.label": "階層",
+  "compare.kind.form": "字體",
+  "compare.kind.grapheme": "字種",
+  "compare.kind.structure": "構形",
+  "compare.kind.described": "記述 字體",
+  "compare.relation.same-target": "同一 對象",
+  "compare.relation.same-structure": "同一 構形"
 }

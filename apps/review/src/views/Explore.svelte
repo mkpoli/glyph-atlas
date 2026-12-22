@@ -59,6 +59,7 @@
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
   import { CHARACTER_ORDERS, LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
+  import { compareAddress } from '../lib/compare.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
   import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook, removeFromBooks } from '../lib/gallery.js'
@@ -625,6 +626,13 @@
   const listed = $derived(choosing ? [] : picked ? galleryTiles : [...items, ...homeCorpus])
   const counts = $derived(roleCounts(listed, dealtRuns))
   const hasTaggedRoles = $derived(counts.headword + counts.nonheadword > 0)
+  const currentCompareTarget = $derived.by(() => {
+    if (!picked) return null
+    if (structure?.id) return { kind: 'structure', id: structure.id, grapheme: picked.code_point || graphemeOf(picked)?.code_point || '' }
+    if (form?.id) return { kind: 'described', id: form.id, grapheme: form.grapheme || picked.code_point || '' }
+    if (expand === 'grapheme') return { kind: 'grapheme', codePoint: graphemeOf(picked)?.code_point || picked.code_point }
+    return picked.code_point ? { kind: 'form', codePoint: picked.code_point } : null
+  })
   const showRoles = $derived(!flagged && ((bookFiltered && hasTaggedRoles) || Boolean(roleParam(roles, bookFiltered))))
   const tagged = $derived(showRoles && hasTaggedRoles)
   const roleFiltered = $derived(listed.filter(roleVisible))
@@ -2633,6 +2641,7 @@
       {#if !unknown}<StyleFilter inline counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
       {#if !flagged}<UnknownFilter counts={unknownTotals} value={unknown} onchange={layer => toggleUnknown(layer)} />{/if}
       {#if !unknown}<button type="button" class="flagged-filter" class:active={flagged} aria-pressed={flagged} onclick={toggleFlagged}><span>{t('nav.flagged')}</span>{#if bottomFlagged != null}<small>{formatNumber(bottomFlagged)}</small>{/if}</button>{/if}
+      <a class="flagged-filter compare-shortcut" href={localize(compareAddress(null, null, { style }))}><span aria-hidden="true">⇄</span><span>{t('nav.compare')}</span></a>
     </div>
   {/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
@@ -2690,6 +2699,7 @@
     <div class="view-actions">
       <!-- A round asks about one written character, so it is offered only for a grapheme of one form. -->
       {#if chosenGrapheme && !flagged}<a class="quiet-link" href={localize(roundAddress(chosenGrapheme.key, '', false, isSeal(chosenGrapheme.char)))}><ScriptLine line={{ ...withText('explore.reviewGrapheme', 'grapheme', { grapheme: chosenGrapheme.char }), ...labelParts(chosenGrapheme.char) }} /></a>{/if}
+      {#if currentCompareTarget}<a class="shuffle compare-action" href={localize(compareAddress(currentCompareTarget, null, { style }))}><span aria-hidden="true">⇄</span>{t('nav.compare')}</a>{/if}
       {#if reviewer}<span class="select-anchor" bind:this={selectAnchor}>{@render selectToggle(false)}</span>{/if}
       <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
     </div>
