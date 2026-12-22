@@ -302,3 +302,83 @@ def test_isolated_dot_beside_a_rule_stays_active():
     cuts = [cut("gloss", [40, 40, 80, 80])]
     resolve_roles(cuts, 40, page)
     assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_siku_581_double_outer_border(broken):
+    # On 581 the thin rule resumes below a break, and the heavy rule ends at the tear.
+    page = Image.new("L", (258, 282), 255)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((103, 0, 109, 281), fill=0)
+    pen.rectangle((124, 0, 144, 281), fill=0)
+    if broken:
+        pen.rectangle((101, 94, 109, 105), fill=255)
+        pen.rectangle((100, 171, 110, 201), fill=255)
+        pen.rectangle((120, 180, 150, 281), fill=255)
+    gloss = cut("gloss", [86, 94, 172, 188], 0.657)
+    cuts = [dict(gloss)]
+    resolve_roles(cuts, 91.12, page)
+    assert cuts == [dict(gloss, review="blank")]
+
+
+@pytest.mark.parametrize("stroke", [False, True])
+def test_zecuntang_1_28_rule_straddles_core(stroke):
+    page = Image.new("L", (165, 141), 149)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((63, 0, 64, 140), fill=99)
+    pen.line((63, 59, 64, 61), fill=149, width=3)
+    pen.rectangle((55, 73, 58, 81), fill=40)
+    pen.rectangle((88, 46, 90, 50), fill=40)
+    pen.point((67, 54), fill=130)
+    pen.line((76, 70, 76, 71), fill=140)
+    if stroke:
+        pen.line((72, 67, 102, 67), fill=139)
+    gloss = cut("gloss", [55, 47, 110, 94], 0.57)
+    cuts = [dict(gloss)]
+    resolve_roles(cuts, 45.18, page)
+    assert cuts == [dict(gloss, review=None if stroke else "blank")]
+
+
+@pytest.mark.parametrize("crossbar", [False, True])
+def test_parallel_strokes_need_external_support_and_clear_gap(crossbar):
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    end = 119 if crossbar else 79
+    for x in (51, 69):
+        pen.line((x, 0, x, end), fill=0, width=4)
+    if crossbar:
+        pen.line((51, 60, 69, 60), fill=210)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+def test_dense_halves_of_a_glyph_are_not_a_double_border():
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    for x in (42, 61):
+        pen.line((x, 0, x, 119), fill=20, width=2)
+        pen.rectangle((x, 43, x + 15, 76), outline=20, width=4)
+        pen.line((x, 59, x + 15, 59), fill=20, width=4)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("case", ["speck", "stroke", "offset"])
+def test_double_border_requires_aligned_ink(case):
+    page = Image.new("L", (240, 240), 230)
+    pen = ImageDraw.Draw(page)
+    pen.line((94, 0, 94, 239), fill=10, width=3)
+    pen.rectangle((124, 80, 132, 159), fill=10)
+    if case == "offset":
+        pen.line((124, 0, 124, 79), fill=10)
+        pen.line((132, 160, 132, 239), fill=10)
+    else:
+        pen.rectangle((124, 0, 132, 239), fill=10)
+    if case == "stroke":
+        pen.line((122, 113, 122, 122), fill=10)
+    pen.point((83, 81), fill=220)
+    cuts = [cut("gloss", [80, 80, 160, 160])]
+    resolve_roles(cuts, 80, page)
+    assert cuts[0]["review"] == ("blank" if case == "speck" else None)

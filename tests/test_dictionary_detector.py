@@ -536,3 +536,75 @@ def test_separator_preserved_as_mark(decoder):
     cut = dict(candidate(20), review="separator")
     assert decoder._finish([cut], 10, Image.new("L", (100, 80))) == [cut]
     assert (cut["role"], cut["detected_role"], cut["review"]) == ("mark", "gloss", "separator")
+
+
+def _wide_votes(decoder, monkeypatch, page, leaf):
+    views = iter([page, leaf])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("L", (160, 160), 190), 45.18)
+    assert cuts == page + leaf
+    return [c for c in cuts if c["review"] is None]
+
+
+def test_zecuntang_4_44_lone_gloss_inside_compound(decoder, monkeypatch):
+    # ⿰力左 between 又切 and 副也. Both views see the whole entry, only one reads 力 separately.
+    head = dict(candidate(0, "headword", 0.674, 0.995), box=[28, 38, 116, 99])
+    part = dict(candidate(0, score=0.58, confidence=0.997), box=[27, 42, 74, 96])
+    leaf = dict(candidate(0, "headword", 0.686, 0.991), box=[28, 39, 114, 97])
+    assert _wide_votes(decoder, monkeypatch, [head, part], [leaf]) == [head]
+    assert part["review"] == leaf["review"] == "overlap"
+    assert part["role"] == "gloss" and part["box"] == [27, 42, 74, 96]
+
+
+@pytest.mark.parametrize(("glyph", "height"), [("吅", 53), ("一", 15), ("二", 35), ("三", 49)])
+def test_zecuntang_4_7_full_column_headword(decoder, monkeypatch, glyph, height):
+    page = dict(candidate(0, score=0.533, confidence=0.639), body_score=0.999, box=[32, 43, 114, 43 + height])
+    leaf = dict(candidate(0, "headword", 0.63, 0.785), body_score=0.999, box=[32, 43, 114, 44 + height])
+    assert _wide_votes(decoder, monkeypatch, [page], [leaf]) == [page]
+    assert page["role"] == "headword", glyph
+    assert page["detected_role"] == "gloss" and page["box"] == [32, 43, 114, 43 + height]
+    assert leaf["review"] == "low_confidence"
+
+
+def test_paired_glosses_are_not_partial_headwords(decoder, monkeypatch):
+    head = dict(candidate(0, "headword", 0.68, 0.99), box=[28, 38, 116, 99])
+    parts = [dict(candidate(0, score=0.55), box=[x, 42, x + 45, 96]) for x in (28, 71)]
+    assert _wide_votes(decoder, monkeypatch, [head, *parts], [dict(head)]) == [head, *parts]
+
+
+def test_weak_whole_reading_keeps_possible_gloss(decoder, monkeypatch):
+    # 倉石文庫3:41 has a separate gloss center in the point reference.
+    head = dict(candidate(0, "headword", 0.53, 1.0), box=[31, 39, 92, 88])
+    part = dict(candidate(0, score=0.46, confidence=1.0), box=[30, 40, 63, 80])
+    leaf = dict(candidate(0, "headword", 0.61, 1.0), box=[31, 40, 91, 87])
+    views = iter([[head, part], [leaf]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    decoder.predict(None, Image.new("L", (120, 120), 190), 30)
+    assert head["review"] is part["review"] is None
+
+
+@pytest.mark.parametrize("mate", [False, True])
+def test_component_votes_are_counted_by_center(decoder, monkeypatch, mate):
+    head = dict(candidate(0, "headword", 0.68, 0.99), box=[28, 38, 116, 99])
+    part = dict(candidate(0, score=0.58, confidence=0.997), box=[27, 42, 74, 96])
+    x = 69 if mate else 28
+    alternate = dict(candidate(0, score=0.44), box=[x, 43, x + 47, 97])
+    active = _wide_votes(decoder, monkeypatch, [head, part], [dict(head), alternate])
+    assert active == ([head, part] if mate else [head])
+    assert alternate["review"] == "low_confidence"
+
+
+@pytest.mark.parametrize("conflict", ["strong gloss", "two centers", "weak body"])
+def test_wide_headword_requires_unambiguous_evidence(decoder, monkeypatch, conflict):
+    page = dict(candidate(0, score=0.41, confidence=0.95), body_score=0.999, box=[32, 43, 114, 96])
+    leaf = dict(candidate(0, "headword", 0.8, 0.55), body_score=0.999, box=[32, 43, 114, 97])
+    row = [page]
+    if conflict != "strong gloss":
+        page.update(score=0.53, role_score=0.64)
+        leaf.update(role_score=0.78, score=0.63)
+    if conflict == "two centers":
+        row.extend(dict(candidate(0), box=[x, 43, x + 40, 96]) for x in (32, 74))
+    if conflict == "weak body":
+        leaf["body_score"] = 0.8
+    _wide_votes(decoder, monkeypatch, row, [leaf])
+    assert page["role"] == "gloss" and page["review"] is None

@@ -90,20 +90,22 @@ def _core(mask):
     return mask[dy:-dy, dx:-dx]
 
 
-def _continues(strip, threshold, span):
+def _supported_rows(strip, threshold, span):
     """Look for a collinear run beyond the crop, without padding at page edges."""
-    if not strip.size:
-        return False
     ink = strip < threshold
     # Broken rules can have gaps, but scattered dots provide no support.
     adjacent = (ink[:, 1:] & ink[:, :-1]).sum(axis=1)
-    return np.any((ink.sum(axis=1) >= 0.4 * span) & (adjacent >= 0.2 * span))
+    return (ink.sum(axis=1) >= 0.4 * span) & (adjacent >= 0.2 * span)
 
 
-def _isolated_stroke(ink, first, last):
+def _continues(strip, threshold, span):
+    return _supported_rows(strip, threshold, span).any()
+
+
+def _isolated_stroke(ink, first=None, last=None):
     h, w = ink.shape
     for x, y, width, height, _ in cv2.connectedComponentsWithStats(ink.astype(np.uint8))[2][1:]:
-        if y <= last and y + height > first:
+        if first is not None and y <= last and y + height > first:
             continue
         if x > 0 and x + width < w and y > 0 and y + height < h and max(width / w, height / h) >= 0.12:
             return True
@@ -152,6 +154,65 @@ def _edge_rule(page, x, y, ink, threshold, *, allow_corner):
     )
 
 
+def _vertical_rules(page, x, y, ink, threshold, *, weak):
+    """Follow a column ruling or both rails of a double frame through a damaged print."""
+    h, w = ink.shape
+    density = ink.sum(axis=0)
+    if density.max() < 0.6 * h:
+        return False
+    # Group the dark columns of each rail, including its less regular edges.
+    columns = np.flatnonzero(density >= 0.2 * h)
+    groups = np.split(columns, np.flatnonzero(np.diff(columns) > 1) + 1)
+    if len(groups) > 2 or any(density[g].max() < 0.6 * h for g in groups):
+        return False
+    if len(groups) == 1:
+        # Even a single vertical stroke inside a cell can be 丨.
+        g = groups[0]
+        if not weak or len(g) > 0.1 * w or min(g[-1], w - 1 - g[0]) > 0.2 * w:
+            return False
+    else:
+        # A glyph can have two dense halves. Require distinct straight bands
+        # separated by open paper, with at least one narrow ruling.
+        thin, thick = sorted(range(2), key=lambda i: len(groups[i]))
+        if len(groups[thin]) > 0.12 * w or len(groups[thick]) > 0.3 * w:
+            return False
+        if groups[1][0] - groups[0][-1] < 0.12 * w:
+            return False
+    rest = ink.copy()
+    through = []
+    ends = []
+    for g in groups:
+        strip = page[:, x + g[0] : x + g[-1] + 1].T
+        above = _supported_rows(strip[:, max(0, y - h) : y], threshold, h)
+        below = _supported_rows(strip[:, y + h : y + 2 * h], threshold, h)
+        # A thin rule may drift one pixel in the neighboring cell.
+        aligned = above & below
+        through.append(aligned.any() or (above[1:] & below[:-1]).any() or (above[:-1] & below[1:]).any())
+        ends.append(max(above.mean(), below.mean()) >= 0.5)
+        # Remove the rail and only the ink directly attached to its edges.
+        rest[:, g] = False
+        for edge, step in ((g[0], -1), (g[-1], 1)):
+            attached = ink[:, edge].copy()
+            for delta in range(1, 1 + round(0.03 * w)):
+                col = edge + step * delta
+                if 0 <= col < w:
+                    attached &= ink[:, col]
+                    rest[attached, col] = False
+
+    if len(groups) == 1:
+        if not through[0]:
+            return False
+        # Paper texture can leave isolated specks inside the inset.
+        core = _core(rest)
+        dark = _core(page[y : y + h, x : x + w]) < threshold
+        return core.mean() <= 0.01 and (core & dark).sum() <= 1 and not _isolated_stroke(rest)
+
+    # At a torn outer edge a heavy rail may end while its thin partner continues.
+    if rest.sum() > 1:
+        return False
+    return through[thin] and (through[thick] or (ends[thick] and len(groups[thick]) >= 2 * len(groups[thin])))
+
+
 def _review_rules(cuts, page):
     """Retain ruled blanks as proposals even without a following headword."""
     for cut in cuts:
@@ -166,8 +227,10 @@ def _review_rules(cuts, page):
             continue
         ink = patch < paper - 8
         weak = cut["joint_score"] < 0.65
-        if _edge_rule(page, x, y, ink, paper - 16, allow_corner=weak) or _edge_rule(
-            page.T, y, x, ink.T, paper - 16, allow_corner=weak
+        if (
+            _vertical_rules(page, x, y, ink, paper - 16, weak=weak)
+            or _edge_rule(page, x, y, ink, paper - 16, allow_corner=weak)
+            or _edge_rule(page.T, y, x, ink.T, paper - 16, allow_corner=weak)
         ):
             cut["review"] = "blank"
 
