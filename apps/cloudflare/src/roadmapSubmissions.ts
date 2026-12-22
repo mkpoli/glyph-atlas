@@ -12,9 +12,13 @@ import {
 
 export const ROADMAP_STAGES = [
   'dictionaries',
+  'glossaries',
+  'vulgarForms',
   'corpora',
   'calligraphy',
   'collections',
+  'anthologies',
+  'criticism',
   'miscellanies',
   'medicine',
   'agriculture',
