@@ -14,6 +14,7 @@ from glyph_atlas.schema import Box
 
 from .columns import extend_strokes, recover_tips, relabel, review_columns
 from .dataset import PITCH, ROLES, normalize
+from .margins import review_margins
 from .model import FORMAT, STRIDE, Detector
 from .roles import resolve_roles
 
@@ -376,5 +377,6 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
     resolve_roles(cuts, pitch, image, layout)
     _wide_headwords(cuts, pitch)
+    review_margins(cuts, pitch, image, layout)
     recover_tips(cuts, pitch, image)
     return cuts
