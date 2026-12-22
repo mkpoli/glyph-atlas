@@ -782,6 +782,18 @@
       needsDraw = true
     }
 
+    const onContextLost = e => {
+      e.preventDefault()
+    }
+    const onContextRestored = () => {
+      if (disposed || !META) return
+      initGL()
+      needsColorUpload = true
+      needsDraw = true
+    }
+    glCanvas.addEventListener('webglcontextlost', onContextLost)
+    glCanvas.addEventListener('webglcontextrestored', onContextRestored)
+
     ovCanvas.addEventListener('contextmenu', onContextMenu)
     ovCanvas.addEventListener('pointerdown', onPointerDown)
     ovCanvas.addEventListener('pointermove', onPointerMove)
@@ -844,7 +856,9 @@
           try {
             const res = await fetch(`${DATA_BASE}/sheets/sheet_${String(idx).padStart(2, '0')}.webp`, { signal: abort.signal })
             if (res.ok && !disposed) {
-              sheets[idx] = await createImageBitmap(await res.blob())
+              const bmp = await createImageBitmap(await res.blob())
+              if (disposed) { bmp.close(); return }
+              sheets[idx] = bmp
             }
           } catch {
             if (disposed) return
@@ -876,6 +890,7 @@
 
       const m = META.meta
       N = m.count
+      if (buf.byteLength < N * 16) throw new Error('Style space binary buffer truncated')
 
       const dv = new DataView(buf)
       posArr = new Float32Array(N * 3)
@@ -947,6 +962,8 @@
       themeObserver.disconnect()
       resizeObserver.disconnect()
       darkMq.removeEventListener('change', refreshTheme)
+      glCanvas.removeEventListener('webglcontextlost', onContextLost)
+      glCanvas.removeEventListener('webglcontextrestored', onContextRestored)
       ovCanvas.removeEventListener('contextmenu', onContextMenu)
       ovCanvas.removeEventListener('pointerdown', onPointerDown)
       ovCanvas.removeEventListener('pointermove', onPointerMove)

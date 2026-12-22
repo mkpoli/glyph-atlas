@@ -295,7 +295,7 @@ function styleSpaceAssets() {
       response.setHeader('content-type', type)
       response.setHeader('cache-control', 'public, max-age=3600')
       response.end(Buffer.from(await answer.arrayBuffer()))
-    }, () => { response.statusCode = 502; response.end() })
+    }).catch(() => { if (!response.writableEnded) { response.statusCode = 502; response.end() } })
   }
   return { name: 'style-space-assets', configureServer: server => { server.middlewares.use(serve) }, configurePreviewServer: server => { server.middlewares.use(serve) } }
 }

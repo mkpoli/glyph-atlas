@@ -83,7 +83,12 @@ export async function styleSpaceRoute(
   if (contentLength) headers['content-length'] = contentLength;
 
   if (etagMatches(request.headers.get('if-none-match'), etag)) {
+    cached.body?.cancel().catch(() => {});
     return new Response(null, { status: 304, headers });
   }
-  return new Response(head ? null : cached.body, { headers });
+  if (head) {
+    cached.body?.cancel().catch(() => {});
+    return new Response(null, { headers });
+  }
+  return new Response(cached.body, { headers });
 }
