@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { NO_FORMS, barKey, foldGroups, graphemeChips, listedOf } from '../src/lib/graphemeBar.js'
+import { NO_FORMS, barKey, foldGroups, graphemeChips, isAttestedForm, isAttestedGroup, listedOf, measureRowFit } from '../src/lib/graphemeBar.js'
 import { chipsOf, groupForms } from '../src/lib/formOffers.js'
 
 // 図's family, cut: 圖 has two regional shapes and a figure, 图 a loan, 啚 is a variant of 圖 outside it, and
@@ -122,5 +122,74 @@ describe('the bar of a crop given another character', () => {
     const { ready, listed } = listedOf({ key: 'other' }, 'key', '転', true, '転')
     expect([ready, listed.chips.map(chip => [chip.char, chip.base]), listed.bases.get('転')]).toEqual([false, [['転', '転']], '転'])
     expect(listedOf({ key: 'other' }, 'key', '転', true).listed.members).toEqual([])
+  })
+})
+
+describe('attested structure filtering and row capping (#3172)', () => {
+  const forms = [
+    { char: '一', count: 8474, corpus_count: 14316 },
+    { char: '弌', count: 6, corpus_count: 14 },
+    { char: '𠤪', count: 0, corpus_count: 2 },
+    { char: '𫜢', count: 0, corpus_count: 0 },
+    { char: '𭍶', count: 0, corpus_count: 0 },
+    { char: '壹', count: 47, corpus_count: 62 },
+    { char: '𭟮', count: 0, corpus_count: 0 },
+    { char: '佌', count: 23, corpus_count: 30 },
+    { char: '⼀', count: 0, corpus_count: 0 },
+    { char: '〡', count: 0, corpus_count: 0 },
+  ]
+  const structureOf = new Map([
+    ['一', { id: 'st:yi', label: '一' }],
+    ['弌', { id: 'st:yi2', label: '⿹弋一' }],
+    ['𠤪', { id: 'st:g3', label: '⿱⿰𪟩圣𣅍' }],
+    ['𫜢', { id: 'st:shu', label: '⿺鼠一' }],
+    ['𭍶', { id: 'st:g5', label: '⿱⿰𠤕圣回' }],
+    ['壹', { id: 'st:yi3', label: '⿳士冖豆' }],
+    ['𭟮', { id: 'st:ge', label: '⿹戈一' }],
+    ['佌', { id: 'st:ci', label: '⿰人此' }],
+  ])
+  const groups = groupForms(forms, { structureOf })
+
+  it('distinguishes attested forms from zero-count forms and treats missing counts as attested', () => {
+    expect(isAttestedForm({ char: '一', count: 1, corpus_count: 0 })).toBe(true)
+    expect(isAttestedForm({ char: '𠤪', count: 0, corpus_count: 2 })).toBe(true)
+    expect(isAttestedForm({ char: '𫜢', count: 0, corpus_count: 0 })).toBe(false)
+    expect(isAttestedForm({ char: '圖\u{E0101}', mj: 'MJ000002' })).toBe(true)
+    expect(isAttestedGroup(groups.find(g => g.id === 'st:yi'))).toBe(true)
+    expect(isAttestedGroup(groups.find(g => g.id === 'st:shu'))).toBe(false)
+  })
+
+  it('hides unattested structures by default while always keeping selected form or structure', () => {
+    const { shown, hidden } = foldGroups(groups, { attestedOnly: true, keep: new Set(['一']) })
+    expect(shown.map(g => g.id)).toEqual(['st:yi', 'st:yi2', 'st:g3', 'st:yi3', 'st:ci'])
+    expect(hidden.map(g => g.id)).toEqual(['st:shu', 'st:g5', 'st:ge', ''])
+    expect(chipsOf(hidden).length).toBe(5)
+
+    // Keeping an unattested selected form keeps its structure visible.
+    const withSelected = foldGroups(groups, { attestedOnly: true, keep: new Set(['一', '𫜢']) })
+    expect(withSelected.shown.map(g => g.id)).toContain('st:shu')
+    expect(withSelected.hidden.map(g => g.id)).not.toContain('st:shu')
+
+    // Keeping an unattested selected structure keeps it visible.
+    const withStructure = foldGroups(groups, { attestedOnly: true, structures: new Set(['st:ge']) })
+    expect(withStructure.shown.map(g => g.id)).toContain('st:ge')
+  })
+
+  it('caps visible groups by maxGroups while preserving kept groups', () => {
+    const { shown, hidden } = foldGroups(groups, { attestedOnly: true, keep: new Set(['佌']), maxGroups: 3 })
+    expect(shown.map(g => g.id)).toEqual(['st:yi', 'st:yi2', 'st:ci'])
+    expect(hidden.map(g => g.id)).toEqual(['st:g3', 'st:shu', 'st:g5', 'st:yi3', 'st:ge', ''])
+  })
+
+  it('measures wrapped visual rows and computes the group cap to fit within 3 rows', () => {
+    const row = (r, indices) => indices.map(groupIndex => ({ top: r * 70, bottom: r * 70 + 50, groupIndex }))
+    // Fits in 3 rows -> no cap needed.
+    expect(measureRowFit([...row(0, [0, 1]), ...row(1, [2, 3]), ...row(2, [4, null])], 3)).toEqual({ rows: 3, fitGroups: null })
+    // Overflows onto row 4 -> cap to groups fitting in rows 1-3.
+    expect(measureRowFit([...row(0, [0, 1]), ...row(1, [2, 3, 4]), ...row(2, [5, 6, 7]), ...row(3, [8, 9, null])], 3)).toEqual({ rows: 4, fitGroups: 8 })
+    // Group 5 starts on row 3 and spills onto row 4 -> drop group 5 whole.
+    expect(measureRowFit([...row(0, [0, 1]), ...row(1, [2, 3]), ...row(2, [4, 5]), ...row(3, [5, null])], 3)).toEqual({ rows: 4, fitGroups: 5 })
+    // All groups fit on rows 1-3, but trailing Unknown/Copy wraps onto row 4 -> drop 1 group.
+    expect(measureRowFit([...row(0, [0, 1]), ...row(1, [2, 3, 4]), ...row(2, [5, 6, 7]), ...row(3, [null, null])], 3)).toEqual({ rows: 4, fitGroups: 7 })
   })
 })

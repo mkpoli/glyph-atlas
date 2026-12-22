@@ -36,7 +36,16 @@ export function graphemeChips(found, figures, focal = []) {
   const apart = new Set([...alike.map(form => form.char), ...ordered.flatMap(member => sorted.get(member.char).alike.described ?? [])])
   const ofFocal = row => row.via.some(char => first.includes(char))
   const outside = row => ({ char: row.char, code_point: row.code_point, script: '', base: null, of: null })
-  const carried = form => ({ char: form.char, code_point: null, script: 'han', lang: '', base: isFigure(form.char) && own.has([...form.char][0]) ? [...form.char][0] : null, of: null })
+  const carried = form => ({
+    char: form.char,
+    code_point: null,
+    script: 'han',
+    lang: '',
+    base: isFigure(form.char) && own.has([...form.char][0]) ? [...form.char][0] : null,
+    of: null,
+    ...(form.count != null ? { count: form.count } : {}),
+    ...(form.corpus_count != null ? { corpus_count: form.corpus_count } : {}),
+  })
   const seen = new Set()
   const chips = [
     ...ordered.filter(member => !twins.has(member.char)).flatMap(member => [entry(member),
@@ -66,13 +75,78 @@ export function listedOf(offered, key, char, whole, subject = null) {
   return { ready: read || !whole, listed: read ? offered : subject ? alone(subject) : { ...NO_FORMS, members: whole ? [] : [{ char }] } }
 }
 
-/** The 構形 groups a bar of more than `limit` chips shows, and those it folds away: every group with a form in
- *  `keep` or a 構形 in `structures`, by id, and of the rest as many from the start as fit, whole. */
-export function foldGroups(groups, { keep = new Set(), structures = new Set(), limit = 40 } = {}) {
+/** Whether a form has recorded crop/corpus attestations, or carries no count metadata. */
+export function isAttestedForm(form) {
+  if (!form || (form.count == null && form.corpus_count == null)) return true
+  return (form.count ?? 0) + (form.corpus_count ?? 0) > 0
+}
+
+/** Whether a 構形 group contains at least one attested form. */
+export const isAttestedGroup = group => formsOf(group).some(isAttestedForm)
+
+/** The 構形 groups a bar shows, and those it folds away: every group with a form in `keep` or a 構形
+ *  in `structures` (by id) is always kept; when `attestedOnly` is set, unattested non-kept groups are
+ *  hidden; of the remaining groups, as many from the start as fit within `limit` chips and `maxGroups`
+ *  groups are shown, whole. */
+export function foldGroups(groups, { keep = new Set(), structures = new Set(), limit = 40, attestedOnly = false, maxGroups = Infinity } = {}) {
   const size = group => formsOf(group).length
   const kept = group => formsOf(group).some(form => keep.has(form.char)) || group.blocks.some(block => structures.has(block.id))
-  if (groups.reduce((n, group) => n + size(group), 0) <= limit) return { shown: groups, hidden: [] }
-  let n = groups.filter(kept).reduce((sum, group) => sum + size(group), 0), full = false
-  const shown = new Set(groups.filter(group => kept(group) || !full && (n + size(group) <= limit ? (n += size(group), true) : (full = true, false))))
+  const candidates = attestedOnly ? groups.filter(group => kept(group) || isAttestedGroup(group)) : groups
+  const fitsAll = candidates.length <= maxGroups && candidates.reduce((n, group) => n + size(group), 0) <= limit
+  let shown
+  if (fitsAll) {
+    shown = new Set(candidates)
+  } else {
+    const keptGroups = candidates.filter(kept)
+    let n = keptGroups.reduce((sum, group) => sum + size(group), 0)
+    let count = keptGroups.length
+    let full = false
+    shown = new Set(candidates.filter(group => {
+      if (kept(group)) return true
+      if (full) return false
+      if (count + 1 <= maxGroups && n + size(group) <= limit) {
+        n += size(group)
+        count += 1
+        return true
+      }
+      full = true
+      return false
+    }))
+  }
   return { shown: groups.filter(group => shown.has(group)), hidden: groups.filter(group => !shown.has(group)) }
+}
+
+/**
+ * Given measured visual rects `{ top, bottom, groupIndex }` of items inside `.form-chips` in DOM order
+ * (`groupIndex` is the 0-based index in `shownGroups`, or `null` for trailing controls like Unknown/Copy),
+ * returns `{ rows, fitGroups }` where `rows` is the number of wrapped visual rows and `fitGroups` is the
+ * number of leading groups that fit within `maxRows` (or `null` when everything already fits).
+ */
+export function measureRowFit(items, maxRows = 3) {
+  if (!items.length) return { rows: 0, fitGroups: null }
+  let rows = 1
+  let rowBottom = items[0].bottom
+  let totalGroups = 0
+  let fitGroups = 0
+  let overflowGroup = null
+  for (const item of items) {
+    if (item.top >= rowBottom - 2) {
+      rows += 1
+      rowBottom = item.bottom
+    } else {
+      rowBottom = Math.max(rowBottom, item.bottom)
+    }
+    if (item.groupIndex != null) {
+      if (item.groupIndex + 1 > totalGroups) totalGroups = item.groupIndex + 1
+      if (rows <= maxRows && overflowGroup == null) {
+        if (item.groupIndex + 1 > fitGroups) fitGroups = item.groupIndex + 1
+      } else if (overflowGroup == null) {
+        overflowGroup = item.groupIndex
+        if (fitGroups > item.groupIndex) fitGroups = item.groupIndex
+      }
+    }
+  }
+  if (rows <= maxRows) return { rows, fitGroups: null }
+  const next = overflowGroup != null ? fitGroups : Math.max(0, totalGroups - 1)
+  return { rows, fitGroups: next }
 }

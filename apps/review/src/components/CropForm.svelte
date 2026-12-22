@@ -38,7 +38,7 @@
   import { idsCard } from '../lib/idsCard.js'
   import { chipsOf, groupForms } from '../lib/formOffers.js'
   import { jiboStructureMap } from '../lib/kanaJibo.js'
-  import { NO_FORMS, barKey, foldGroups, listedOf } from '../lib/graphemeBar.js'
+  import { NO_FORMS, barKey, foldGroups, listedOf, measureRowFit } from '../lib/graphemeBar.js'
   import { graphemeChar, isUnassigned, readAs, UNRESOLVED } from '../lib/identity.js'
   import { partName } from '../lib/partFigures.js'
   import { signedInUser } from '../lib/session.svelte.js'
@@ -67,7 +67,9 @@
     listDerivedForms(target).then(items => { if (asked === target) pickerDerived = { char: target, items } }, () => {})
   })
   let composing = $state(false), composeStart = $state(null), composeSeq = $state(0), templateChar = $state(null), composerEl = $state(null)
-  let arranging = $state(false), expanded = $state(false)
+  let arranging = $state(false), expanded = $state(false), rowCap = $state(null), chipsWidth = $state(0)
+  const MAX_COLLAPSED_ROWS = 3
+  const MAX_INITIAL_GROUPS = 24
   let structureDialog = $state(null), arrangeBoard = $state(null), loadingArrange = $state(false), arrangeFailed = $state(false)
   async function openArrange() {
     if (disabled || loadingArrange) return
@@ -136,7 +138,7 @@
   $effect(() => {
     const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
     attempt
-    added = []; picking = false; pickerDerived = { char: '', items: [] }; pickerGrid = { char: '', grid: null }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false
+    added = []; picking = false; pickerDerived = { char: '', items: [] }; pickerGrid = { char: '', grid: null }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false; rowCap = null
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()
@@ -198,15 +200,71 @@
   const barStructure = $derived(jiboStructureMap(bar, structureOf))
   const ownGroup = $derived((ownStructure?.part ?? ownStructure)?.id ?? barStructure.get(current)?.id ?? built[0]?.structure)
   const barGroups = $derived(groupForms(bar, { structureOf: barStructure, related: relatedChars, own: ownGroup, proposed }))
-  // Fold excess 構形 groups on any long bar so the error-type cards stay visible above the fold:
-  // never hide a form or 構形 the crop has or the reader chose, nor a focal or similar form.
+  // Default view shows attested structures only (always keeping selected/focal/similar forms) and caps
+  // the collapsed Forms area to at most 3 visual rows without an inner scrollbar.
+  const keepForms = $derived(new Set([...(listed.focal ?? []), current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)].filter(Boolean)))
+  const keepStructures = $derived(new Set([open?.structure, ...builtShown.map(value => value.structure)].filter(Boolean)))
+  const keptGroupCount = $derived(barGroups.filter(group =>
+    group.blocks.some(block => keepStructures.has(block.id) || block.forms.some(form => keepForms.has(form.char)))
+  ).length)
   const folded = $derived(foldGroups(barGroups, {
-    keep: new Set([...(listed.focal ?? []), current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)].filter(Boolean)),
-    structures: new Set([open?.structure, ...builtShown.map(value => value.structure)].filter(Boolean)),
-    limit: 6,
+    keep: keepForms,
+    structures: keepStructures,
+    attestedOnly: true,
+    limit: 40,
+    maxGroups: rowCap ?? MAX_INITIAL_GROUPS,
   }))
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
+  const hiddenStructures = $derived(folded.hidden.filter(group => group.label).length)
+  // Reset row cap only when the underlying group list or container width changes (avoid flicker when toggling chips).
+  $effect(() => {
+    barGroups; chipsWidth
+    rowCap = null
+  })
+  // Observe `.form-chips` width so resizing recalculates the 3-row cap cleanly.
+  $effect(() => {
+    const el = root?.querySelector('.form-chips')
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let last = Math.round(el.getBoundingClientRect().width)
+    const ro = new ResizeObserver(entries => {
+      const next = Math.round(entries[0]?.contentRect?.width ?? 0)
+      if (next > 0 && Math.abs(next - last) > 2) {
+        last = next
+        chipsWidth = next
+      }
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+  // Measure rendered rows when collapsed and shrink `rowCap` until `.form-chips` fits within 3 rows.
+  $effect(() => {
+    chipsWidth
+    if (expanded) return
+    const currentShown = folded.shown.length
+    const minGroups = Math.max(1, keptGroupCount)
+    if (currentShown <= minGroups) return
+    const chipsEl = root?.querySelector('.form-chips')
+    if (!chipsEl) return
+    let cancelled = false
+    tick().then(() => {
+      if (cancelled || expanded) return
+      const nodes = chipsEl.querySelectorAll('.form-chip, .copy-value')
+      const items = []
+      for (const node of nodes) {
+        const rect = node.getBoundingClientRect()
+        if (!rect.width && !rect.height) continue
+        const groupEl = node.closest('.form-group[data-group-index]')
+        const groupIndex = groupEl ? Number(groupEl.dataset.groupIndex) : null
+        items.push({ top: rect.top, bottom: rect.bottom, groupIndex })
+      }
+      const { fitGroups } = measureRowFit(items, MAX_COLLAPSED_ROWS)
+      if (fitGroups == null) return
+      const nextCap = Math.max(minGroups, fitGroups)
+      if (nextCap < currentShown && (rowCap == null || nextCap < rowCap)) rowCap = nextCap
+    })
+    return () => { cancelled = true }
+  })
   const captioned = $derived(shownGroups.some(group => group.label))
   // The bar's forms in the order the number keys reach them.
   const ordered = $derived(chipsOf(shownGroups))
@@ -364,7 +422,6 @@
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
     </FormChips>
     <div class="form-actions">
-      {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
       <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
       <button type="button" class="form-add-ids" bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
     </div>
@@ -379,10 +436,21 @@
         aria-label={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')} title={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')}>×</button>{/if}
     </div>
   {/if}
-  {#if me && !others && bar.length}
+  {#if hidden || (me && !others && bar.length)}
     <div class="form-arrange-row">
-      <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
-      {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
+      {#if hidden}
+        <button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+          {#if expanded}
+            <span aria-hidden="true">−</span> {t('graphemes.showLess')}
+          {:else}
+            <span>+{hidden} {t('chips.forms')}</span>{#if hiddenStructures}<small>· {t('chips.structure')} {hiddenStructures}</small>{/if}
+          {/if}
+        </button>
+      {/if}
+      {#if me && !others && bar.length}
+        <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
+        {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
+      {/if}
     </div>
   {/if}
   {#if arranging && structureDialog && arrangeBoard}
@@ -502,10 +570,12 @@
   .form-own{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-own sup{font-size:11px;line-height:1;color:var(--muted);margin-left:2px}
   .form-own-label{font-size:11px;color:var(--muted)}
-  .crop-form :global(.form-chips){flex:1 1 0;max-block-size:min(132px,20dvh);overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;padding:2px}
+  .crop-form :global(.form-chips){flex:1 1 0}
   .form-unread{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;align-self:center;margin:0;font-size:12px;color:var(--muted)}
-  .form-more{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:4px 9px;font-size:13px;line-height:1.2;border-style:dashed;color:var(--muted);white-space:nowrap}
-  .form-more small{font-size:11px}
+  .form-more{display:inline-flex;align-items:baseline;gap:6px;padding:3px 10px;font-size:12px;line-height:1.4;border:1px dashed var(--line-strong);border-radius:6px;background:var(--surface-subtle);color:var(--ink-soft);font-variant-numeric:tabular-nums}
+  .form-more:hover{border-color:var(--accent);border-style:solid;color:var(--accent);background:var(--accent-light)}
+  .form-more small{font-size:11px;color:var(--muted)}
+  .form-more:hover small{color:var(--accent)}
   .form-add{flex:none;display:inline-flex;align-items:baseline;gap:5px;min-width:40px;min-height:36px;padding:4px 10px;font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed}
   .form-add-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--muted)}
   @media(hover:none) and (pointer:coarse){.form-add-key{display:none}}
@@ -549,7 +619,7 @@
   .form-option:not(:disabled):hover{border-color:var(--accent)}
   .form-compose{align-self:flex-start;font-size:13px;padding:4px 10px}
   .form-note{margin:0;font-size:11px;color:var(--muted)}
-  .form-arrange-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+  .form-arrange-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
   .form-arrange{border:0;background:transparent;color:var(--accent);padding:0;font:inherit;font-size:12px;text-align:left;
     text-decoration:underline;text-underline-offset:3px;align-self:flex-start;line-height:1.4}
   .form-arrange:not(:disabled):hover{color:var(--ink)}
