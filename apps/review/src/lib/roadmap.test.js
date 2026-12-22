@@ -35,23 +35,9 @@ describe('roadmap stats', () => {
     expect(mergedWork.editions).toHaveLength(1)
   })
 
-  test('字海 (2025/2026 上海辭書出版社, 6冊) and 97c8a630 duplicate upload links are tracked under dictionaries', () => {
+  test('97c8a630 duplicate upload links are tracked under dictionaries and modern 字海 is omitted', () => {
     const dictionaries = STAGES.find(stage => stage.key === 'dictionaries').works
-    const zihai = dictionaries.find(work => work.title === '字海')
-    expect(zihai).toMatchObject({ by: '冷玉龍、韋一心主編', volumes: '6冊', credit: '千千结' })
-    expect(zihai.sources).toContain('#zh (千千结, 2026-12-22)')
-    expect(zihai.sources).toContain('Reference ID: 77912fb6-9e30-45f2-ae05-91210c0c71e7-字海 5 600G P1228等6项文件')
-    expect(zihai.editions).toHaveLength(1)
-    expect(zihai.editions[0]).toMatchObject({
-      volumes: '6冊',
-      pageCount: 7337,
-      credit: '千千结',
-      status: 'planned',
-    })
-    for (const query of ['字海', '冷玉龙', '上海辞书出版社']) {
-      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
-        .flatMap(stage => stage.works)).toContainEqual(zihai)
-    }
+    expect(STAGES.flatMap(stage => stage.works).some(work => work.title === '字海')).toBe(false)
     for (const title of ['常用簡體字彙', '簡筆字']) {
       const work = dictionaries.find(item => item.title === title)
       expect(work.sources).toContain('Reference ID: 97c8a630-0e30-4247-be51-09f869073d3d-Files')
@@ -1050,7 +1036,6 @@ describe('roadmap stats', () => {
       '康熙字典考異正誤',
       '康熙字典音讀訂誤',
       '漢書古字類',
-      '字海',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')

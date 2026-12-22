@@ -713,8 +713,6 @@ export const STAGES = [
       { edition: '1952年鉛印本', holder: '', pageCount: 487, brief: '來件含兩份487頁掃描檔。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
     { title: '大眾學習字典', by: '朱翊新、江強、陳綠葑', desc: '1952年增訂一版之大眾學習字典，反映1950年代初期鉛印常用字形與簡體寫法。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
       { edition: '1952年增訂一版鉛印本', holder: '', pageCount: 244, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
-    { title: '字海', by: '冷玉龍、韋一心主編', volumes: '6冊', desc: '冷玉龍、韋一心主編，上海辭書出版社出版之大型漢字字書（全六卷），廣收歷代字書、典籍、碑刻、敦煌文獻及少數民族與域外漢字三十餘萬字。', credit: '千千结', sources: ['#zh (千千结, 2026-12-22)', 'Reference ID: 77912fb6-9e30-45f2-ae05-91210c0c71e7-字海 5 600G P1228等6项文件'], editions: [
-      { edition: '2025年12月第1版（2026年8月第2次印刷，上海辭書出版社，全六冊）', holder: '', volumes: '6冊', pageCount: 7337, credit: '千千结', brief: 'ISBN 978-7-5326-6420-7；600dpi掃描，六冊頁數1122、1222、1226、1232、1228、1307頁。', sources: ['#zh (千千结, 2026-12-22)', 'Reference ID: 77912fb6-9e30-45f2-ae05-91210c0c71e7-字海 5 600G P1228等6项文件'], status: 'planned' }] },
   ] },
   { key: 'corpora', works: [
     { title: '日本古典籍くずし字データセット', lang: 'ja', desc: 'CODH公開の江戸期以前古典籍くずし字単字画像データセット。', credit: 'mkpoli', editions: [
