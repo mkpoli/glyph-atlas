@@ -2682,3 +2682,37 @@ describe('add_work and add_edition roadmap overrides', () => {
     })
   })
 })
+
+describe('modern copyrighted publication guard', () => {
+  const ISBN_RE = /\bISBN(?:-1[03])?[:：\s-]*[0-9X-]{10,}/i
+  const COPYRIGHT_NOTICE_RE = /(?:©|\bcopyright\b|版權所有|版权所有|all\s+rights\s+reserved)/i
+  const RECENT_COMMERCIAL_PRESS_RE = /(?:(?:19[89]\d|20[0-2]\d)\s*年?[^\n]{0,20}(?:出版社|書店|书店|印書館|印书馆|Publishing\s+House)|(?:出版社|書店|书店|印書館|印书馆|Publishing\s+House)[^\n]{0,20}(?:19[89]\d|20[0-2]\d)\s*年?)/i
+  const FACSIMILE_OR_REPRINT_RE = /(?:影印|複製|复制|翻刻|再造善本|叢刊|丛刊|叢書|丛书|四庫全書|四库全書|四库全书|縮印|缩印|影本)/
+
+  test('non-corpora Roadmap entries exclude modern copyrighted publications (ISBN / recent commercial press)', () => {
+    const violations = []
+    for (const stage of STAGES) {
+      if (stage.key === 'corpora') continue
+      for (const work of stage.works) {
+        if (work.title === '字海') violations.push(`forbidden work: ${work.title}`)
+        const workText = [work.title, work.desc].filter(Boolean).join(' ')
+        if (ISBN_RE.test(workText) || COPYRIGHT_NOTICE_RE.test(workText)) {
+          violations.push(`work ${work.title}: modern copyright marker`)
+        }
+        if (RECENT_COMMERCIAL_PRESS_RE.test(workText) && !FACSIMILE_OR_REPRINT_RE.test(workText)) {
+          violations.push(`work ${work.title}: recent commercial press`)
+        }
+        for (const ed of work.editions ?? []) {
+          const edText = [ed.edition, ed.brief, ed.note].filter(Boolean).join(' ')
+          if (ISBN_RE.test(edText) || COPYRIGHT_NOTICE_RE.test(edText)) {
+            violations.push(`edition ${work.title} / ${ed.edition}: modern copyright marker`)
+          }
+          if (RECENT_COMMERCIAL_PRESS_RE.test(edText) && !FACSIMILE_OR_REPRINT_RE.test(edText)) {
+            violations.push(`edition ${work.title} / ${ed.edition}: recent commercial press`)
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([])
+  })
+})
