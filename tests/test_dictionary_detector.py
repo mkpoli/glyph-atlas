@@ -571,6 +571,26 @@ def test_zecuntang_4_7_full_column_headword(decoder, monkeypatch, glyph, height)
     assert leaf["review"] == "low_confidence"
 
 
+@pytest.mark.parametrize("split", [True, False])
+def test_secondary_gloss_pair_requires_one_crop(decoder, monkeypatch, split):
+    # The fold can separate votes into two crops even though both are tagged "leaf".
+    head = dict(candidate(0, "headword", 0.7, 1), box=[80, 20, 160, 75])
+    parts = [dict(candidate(0, score=0.55, confidence=1), box=[x, 22, x + 40, 73]) for x in (80, 120)]
+    left, right = [dict(c, score=0.85) for c in parts]
+    layout = None
+    if split:
+        layout = {"frame": [[1]], "spread": 1, "support": 1, "line": [0.5, 0.5]}
+        right["box"] = [40, 22, 80, 73]
+    views = iter([[head, *parts], [left], [right]] if split else [[head, *parts], [left, right]])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    page = Image.new("L", (240, 100), 225)
+    for x in (80, 120):
+        ImageDraw.Draw(page).rectangle((x + 7, 29, x + 33, 66), fill=20)
+    cuts = decoder.predict(None, page, 40, layout=layout)
+    assert cuts == [head, *parts, left, right]
+    assert [c["review"] for c in cuts] == [None if split else "overlap", None, None, "overlap", "overlap"]
+
+
 def test_paired_glosses_are_not_partial_headwords(decoder, monkeypatch):
     head = dict(candidate(0, "headword", 0.68, 0.99), box=[28, 38, 116, 99])
     parts = [dict(candidate(0, score=0.55), box=[x, 42, x + 45, 96]) for x in (28, 71)]

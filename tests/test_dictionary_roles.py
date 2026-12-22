@@ -73,6 +73,102 @@ def test_shaoxing_0038_overlapping_headwords(index, outer, left, right, scores):
     assert cuts == expected
 
 
+@pytest.mark.parametrize(
+    ("pitch", "boxes", "scores"),
+    [
+        # 鉅宋・內閣文庫119 #1163. Uneven paper connects the two masks.
+        (
+            57.49,
+            [
+                [16, 52, 136, 136],
+                [23, 57, 86, 132],
+                [69, 57, 129, 132],
+                [24, 59, 83, 131],
+                [71, 57, 130, 135],
+            ],
+            [0.314, 0.709, 0.719, 0.600, 0.692],
+        ),
+        # 廣韻・宋刊本3:26 #576. Only the leaf scores both glosses above the whole.
+        (
+            130.60,
+            [
+                [16, 270, 250, 450],
+                [8, 279, 131, 445],
+                [122, 280, 243, 443],
+                [14, 280, 134, 440],
+                [125, 279, 244, 439],
+            ],
+            [0.683, 0.549, 0.789, 0.687, 0.736],
+        ),
+    ],
+)
+def test_tongshang_pair_confirmed_in_both_views(pitch, boxes, scores):
+    cuts = [
+        dict(
+            cut("gloss" if i else "headword", box, score, "overlap" if i >= 3 else None),
+            view="leaf" if i >= 3 else "page",
+            body_score=0.99,
+        )
+        for i, (box, score) in enumerate(zip(boxes, scores, strict=True))
+    ]
+    expected = [dict(c) for c in cuts]
+    expected[0]["review"] = "overlap"
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-tongshang.png") as page:
+        resolve_roles(cuts, pitch, page, views=[cuts[3:]])
+    assert cuts == expected
+
+
+def disputed_pair():
+    head, left, right = [dict(c, view="page") for c in row()]
+    head["joint_score"] = 0.70
+    votes = [
+        dict(c, view="reduced", review="overlap", joint_score=0.81, body_score=0.99) for c in (left, right)
+    ]
+    return [head, left, right], votes
+
+
+def assert_headword_preserved(primary, votes, page):
+    cuts = primary + votes
+    expected = [dict(c) for c in cuts]
+    resolve_roles(cuts, 42, page, views=[votes])
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("conflict", ["one vote", "same half", "shifted", "tie", "weak body", "missing body"])
+def test_secondary_view_must_confirm_each_gloss(conflict):
+    primary, votes = disputed_pair()
+    if conflict == "one vote":
+        votes.pop()
+    elif conflict == "same half":
+        votes[1] = dict(votes[0])
+    elif conflict == "shifted":
+        votes[1]["box"] = [64, 23, 105, 73]
+    elif conflict == "tie":
+        votes[1]["joint_score"] = primary[0]["joint_score"]
+    elif conflict == "weak body":
+        votes[1]["body_score"] = 0.7
+    else:
+        votes[1].pop("body_score")
+    assert_headword_preserved(primary, votes, ink(primary))
+
+
+@pytest.mark.parametrize("review", ["overlap", "seam", "low_confidence"])
+def test_full_width_vote_protects_original_detection(review):
+    primary, votes = disputed_pair()
+    primary[0]["detected_box"] = [23, 20, 97, 75]
+    votes.append(dict(primary[0], view="reduced", review=review, box=[27, 20, 93, 75]))
+    assert_headword_preserved(primary, votes, ink(primary))
+
+
+@pytest.mark.parametrize("shade", [20, 205])
+def test_connected_wide_glyph_survives_two_views(shade):
+    primary, votes = disputed_pair()
+    primary[0]["joint_score"] = 0.32
+    page = ink(primary)
+    ImageDraw.Draw(page).line((32, 46, 84, 46), fill=shade)
+    assert_headword_preserved(primary, votes, page)
+
+
 @pytest.mark.parametrize("reason", ["tied score", "inactive mate"])
 def test_single_wide_headword_needs_two_stronger_active_glosses(reason):
     head, left, right = row()
