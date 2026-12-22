@@ -711,10 +711,13 @@
     }
 
     const onContextMenu = e => e.preventDefault()
+    const onMouseDown = e => { if (e.button === 1) e.preventDefault() }
+    const onAuxClick = e => { if (e.button === 1) e.preventDefault() }
     const onPointerDown = e => {
+      if (e.button === 1) e.preventDefault()
       const pt = localPoint(e)
       pointers.set(e.pointerId, pt)
-      dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit'
+      dragMode = (e.button === 1 || e.button === 2 || e.shiftKey) ? 'pan' : 'orbit'
       dragMoved = false
       targetCam = null
       if (spinning) { spinning = false; autoSpin = false }
@@ -795,6 +798,8 @@
     glCanvas.addEventListener('webglcontextrestored', onContextRestored)
 
     ovCanvas.addEventListener('contextmenu', onContextMenu)
+    ovCanvas.addEventListener('mousedown', onMouseDown)
+    ovCanvas.addEventListener('auxclick', onAuxClick)
     ovCanvas.addEventListener('pointerdown', onPointerDown)
     ovCanvas.addEventListener('pointermove', onPointerMove)
     ovCanvas.addEventListener('pointercancel', onPointerCancel)
@@ -965,6 +970,8 @@
       glCanvas.removeEventListener('webglcontextlost', onContextLost)
       glCanvas.removeEventListener('webglcontextrestored', onContextRestored)
       ovCanvas.removeEventListener('contextmenu', onContextMenu)
+      ovCanvas.removeEventListener('mousedown', onMouseDown)
+      ovCanvas.removeEventListener('auxclick', onAuxClick)
       ovCanvas.removeEventListener('pointerdown', onPointerDown)
       ovCanvas.removeEventListener('pointermove', onPointerMove)
       ovCanvas.removeEventListener('pointercancel', onPointerCancel)
