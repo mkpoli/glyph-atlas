@@ -42,7 +42,8 @@ class _Page(NamedTuple):
     stats: np.ndarray
     broad: np.ndarray
     owners: np.ndarray
-    blocked: np.ndarray
+    covered: np.ndarray
+    red: np.ndarray
 
 
 def _possible_ring(component, pitch, interior):
@@ -86,8 +87,37 @@ def _on_rule(labels, rows, cols, pitch):
     return False
 
 
-def _extensions(page, box, mask, index):
-    pitch, contrast, labels, stats, broad, owners, blocked = page
+def _margin_tip(page, scan, masks, protected, yy, xx):
+    """A single neighbouring margin may contain the tip of an otherwise owned stroke."""
+    left, top, right, bottom = xx.min(), yy.min(), xx.max(), yy.max()
+    if max(right - left, bottom - top) >= 0.2 * page.pitch:
+        return False
+    neighbour = None
+    for cut in scan.cuts:
+        x, y, r, b = cut.box
+        if right < x or bottom < y or left >= r or top >= b:
+            continue
+        hit = (xx >= x) & (xx < r) & (yy >= y) & (yy < b)
+        if not hit.any():
+            continue
+        if neighbour is not None or not hit.all() or cut.role not in TARGETS or cut.id in protected:
+            return False
+        if min(r - x, b - y) < 0.6 * page.pitch or not (masks[cut.id][yy - y, xx - x] == 255).all():
+            return False
+        # The adjacent character must have separate, visible ink of its own.
+        pad = max(2, round(0.2 * min(r - x, b - y)))
+        core = np.s_[y + pad : b - pad, x + pad : r - pad]
+        visible = masks[cut.id][pad:-pad, pad:-pad] == 255
+        if np.count_nonzero(visible & (page.contrast[core] >= 48)) < 3:
+            return False
+        neighbour = cut
+    return neighbour is not None
+
+
+def _extensions(page, scan, masks, protected, index):
+    pitch, contrast, labels, stats, broad, owners, covered, red = page
+    cut = scan.cuts[index - 1]
+    box, mask = cut.box, masks[cut.id]
     x, y, r, b = box
     tile = labels[y:b, x:r]
     edge = np.unique(np.concatenate([tile[0], tile[-1], tile[:, 0], tile[:, -1]]))
@@ -113,7 +143,7 @@ def _extensions(page, box, mask, index):
         ):
             continue
         outside[max(y - v, 0) : min(b - v, h), max(x - u, 0) : min(r - u, w)] = False
-        if np.any(blocked[region][outside]):
+        if np.any(red[region][outside]):
             continue
         if not _supported(outside, contrast[region]):
             continue
@@ -121,6 +151,15 @@ def _extensions(page, box, mask, index):
         yy, xx = np.nonzero(outside)
         yy += v
         xx += u
+        if covered[yy, xx].any():
+            # Only copy a short, connected tip. A broad claim reaching another
+            # interior has already been rejected, even through a faint bridge.
+            if reach > 2 or np.count_nonzero(contrast[yy, xx] >= 48) < 3:
+                continue
+            if cv2.connectedComponents(outside.astype(np.uint8))[0] != 2:
+                continue
+            if not _margin_tip(page, scan, masks, protected, yy, xx):
+                continue
         # Only test lines alongside the crop. Ink in the crop itself can
         # otherwise make a clipped vertical or horizontal stroke look like a rule.
         side = (xx < x) | (xx >= r)
@@ -142,7 +181,7 @@ def _analyse(scan, image, pitch):
     owners, covered = _conflicts(scan, broad, count, max(2, round(0.065 * pitch)))
     rgb = np.asarray(image.convert("RGB"))
     red = rgb[:, :, 0].astype(np.int16) - rgb[:, :, 1] > 42
-    return _Page(pitch, contrast, labels, stats, broad, owners, covered | red)
+    return _Page(pitch, contrast, labels, stats, broad, owners, covered, red)
 
 
 def process(scan: Scan, image: Image.Image, masks: dict[str, np.ndarray], protected):
@@ -161,7 +200,7 @@ def process(scan: Scan, image: Image.Image, masks: dict[str, np.ndarray], protec
         if cut.role not in TARGETS or cut.id in protected:
             continue
         mask = masks[cut.id]
-        ids = list(_extensions(page, cut.box, mask, index))
+        ids = list(_extensions(page, scan, masks, protected, index))
         if not ids:
             continue
         x, y, r, b = cut.box
