@@ -18,6 +18,14 @@ Never report a PR with visible UI changes as ready without capturing, inspecting
 - Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed them in Before / After tables using `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
 - Stop the `devrun` server cleanly (`devrun stop <port>`) once capture is done.
 
+## Atlas v3 crop IDs (never link legacy text IDs)
+
+In Atlas v3 (`docs/decisions/0005-storage-rebuild.md`, `0006-cutover-history-accounts.md`), every crop's canonical identity is its integer `crop_id = page_id * 2^24 + slot`, and its public URL is lower-case Crockford base32 (`/crop/<public_id>`, e.g. `/en/crop/c400020`):
+
+- The string `entry["id"]` inside page bundles (`work/atlas-v3/out/pages/<page>-<rev>.json.gz`) and `mirror.sqlite.ids.text` (`ex:...`, `hk:...`, `hl-gap:...`) is an **internal publisher ingestion key**, never a public URL.
+- The R2 alias redirect map (`v3/aliases/`) is a closed pre-cutover snapshot; any crop published after the cutover (`hl-gap:`, etc.) returns **404** under its text ID.
+- Always compute public crop IDs and URLs via `glyph_atlas.crop_ids` (`public_id`, `crop_id`, `bundle_public_id`, `crop_url`) in Python or `publicId` in `apps/cloudflare/src/atlas3.ts` in TypeScript.
+
 ## Roadmap scope: no modern copyrighted publications
 
 Never add modern copyrighted publications (such as contemporary commercial reference dictionaries, ISBN-bearing editions, or newly published books like 《字海》 2025/2026) to the Glyph Atlas Roadmap (`apps/review/src/lib/roadmap.js` or live Roadmap submissions/overrides).
