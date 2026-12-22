@@ -45,16 +45,20 @@ def test_grass_cuts_cover_all_194_bases_and_exclude_nian_items():
     for expected in (0x5854, 0x60F9, 0x614C, 0x6479, 0x82AF, 0x8349, 0x83EF, 0x842C, 0x85CF, 0x861A):
         assert expected in bases
 
-    # Verify excluded 廿/䒑 bases remain dotum (not cut as 艹)
+    # Verify excluded 廿/䒑 bases are NOT cut as 艹 (served from native Noto Sans regional, zero Dotum)
     tsv = {}
+    dotum_rows = []
     for line in (ROOT / "data/vocab/ivd-regional-fonts.tsv").read_text().splitlines():
         if not line or line.startswith("#") or line.startswith("sequence"):
             continue
         cols = line.split("\t")
+        if cols[2] == "dotum":
+            dotum_rows.append(cols[0])
         base = int(cols[0].split()[0], 16)
-        if base in EXCLUDED_NON_GRASS and cols[2] in ("dotum", "noto-cut"):
+        if base in EXCLUDED_NON_GRASS and cols[2] in ("dotum", "noto-cut", "regional"):
             tsv[base] = cols[2]
-    assert tsv == {0x66B5: "dotum", 0x8332: "dotum", 0x83EB: "dotum"}
+    assert dotum_rows == []
+    assert tsv == {0x66B5: "regional", 0x8332: "regional", 0x83EB: "regional"}
 
 
 def test_every_grass_cut_is_shipped_with_preserved_metrics_and_bounds():
@@ -78,3 +82,16 @@ def test_every_grass_cut_is_shipped_with_preserved_metrics_and_bounds():
         )
         # Splitting the 艹 horizontal bar increases contour count by at least 1 (or alters contour geometry)
         assert g_cut.getCoordinates(glyf)[0] != g_plain.getCoordinates(glyf)[0]
+
+
+def test_misc_noto_cuts_for_hao_zhuo_and_yu_are_shipped():
+    for base, sel in ((0x6DCF, 0xE0102), (0x72B3, 0xE0100), (0x7AAC, 0xE0103)):
+        block = f"{base >> 10:02x}"
+        mapping = json.loads((ROOT / f"apps/review/static/fonts/ivd-sans/map-{block}.json").read_text())
+        entry = mapping[f"{base:X}:{sel - 0xE0100}"]
+        assert entry[0] == "h" and entry[2] == "Noto Sans cut"
+        font = load_woff(entry[1])
+        plain_name = font.getBestCmap()[base]
+        cut_name = uvs_variants(font, base)[sel]
+        assert cut_name != plain_name
+        assert font["hmtx"][cut_name][0] == font["hmtx"][plain_name][0]

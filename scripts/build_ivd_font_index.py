@@ -262,6 +262,33 @@ def is_grass_cut_base(base: int) -> bool:
 
 def grass_glyph_name(base: int) -> str:
     return f'noto-cut-grass-{base:04X}'
+
+
+# Verified native Noto Sans CJK regional faces ('H'=HK, 'T'=TC, 'G'=SC) for
+# Korean IVD variants whose KR glyph in Noto Sans matches JP but whose exact
+# traditional/variant form already exists natively in another Noto Sans region.
+NOTO_REGIONAL_KR_OVERRIDES: dict[int, str] = {
+    0x4F7E: 'H', 0x5AB5: 'H', 0x5BD7: 'H', 0x5DCD: 'H', 0x6050: 'H',
+    0x620E: 'H', 0x6460: 'H', 0x651D: 'H', 0x66B5: 'H', 0x6B72: 'H',
+    0x6F51: 'H', 0x74A3: 'H', 0x7A19: 'H', 0x807E: 'H',
+    0x80AD: 'H', 0x80BA: 'H', 0x83EB: 'H', 0x885B: 'H', 0x8F2F: 'H',
+    0x9041: 'H', 0x990C: 'H', 0x9ABF: 'H', 0x9B4D: 'H', 0x9F22: 'H',
+    0x7247: 'T', 0x8332: 'T',
+    0x6998: 'G', 0x90E2: 'G',
+}
+
+# Custom Noto Sans outline cuts for the 3 KR variants absent from all Noto regions:
+# 淏 (U+6DCF E0102): 天 -> 夭 top sweep; 犳 (U+72B3 E0100): 勺 dot -> horizontal bar;
+# 窬 (U+7AAC E0103): keep JP 巜 while replacing 兪's 人 roof with Noto Sans HK's 入 roof.
+MISC_NOTO_CUTS: dict[int, tuple[int, ...]] = {
+    0x6DCF: (0xE0102,),
+    0x72B3: (0xE0100,),
+    0x7AAC: (0xE0103,),
+}
+
+
+def misc_glyph_name(base: int) -> str:
+    return f'noto-cut-misc-{base:04X}'
 OUT_TSV = ROOT / 'data/vocab/ivd-regional-fonts.tsv'
 OUT_DIR = ROOT / 'apps/review/static/fonts/ivd-sans'
 
@@ -493,7 +520,86 @@ def cut_grass_outline(recording: RecordingPen) -> tuple[int, int, int, int]:
     return box
 
 
-def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_text: str) -> tuple[TTFont, object]:
+def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap=None) -> None:
+    """Apply targeted Noto Sans outline cuts for 淏 (天->夭), 犳 (勺 丶->一), and 窬 (人->入)."""
+    contours = []
+    for op in recording.value:
+        if op[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(op)
+    if base == 0x72B3:
+        # Replace the isolated dot contour inside 勺 (x=[475,726], y=[198,460]) with a
+        # horizontal Noto Sans bar (64u stroke height).
+        replaced = False
+        for ci, c in enumerate(contours):
+            pts = [p for _, ps in c for p in ps]
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            if 450 <= min(xs) and max(xs) <= 760 and 180 <= min(ys) and max(ys) <= 480:
+                contours[ci] = [
+                    ('moveTo', ((472, 362),)),
+                    ('lineTo', ((472, 298),)),
+                    ('lineTo', ((756, 298),)),
+                    ('lineTo', ((756, 362),)),
+                    ('closePath', ()),
+                ]
+                replaced = True
+                break
+        if not replaced:
+            raise ValueError('Could not locate 勺 dot contour in Noto Sans CJK 犳')
+    elif base == 0x6DCF:
+        # Replace the flat top bar of 天 in 淏 (x=[341,915], y=[314,379]) with a slanted
+        # 夭 top sweep matching Noto Sans 笑/沃.
+        replaced = False
+        for ci, c in enumerate(contours):
+            if len(c) == 20 and c[13] == ('lineTo', ((915, 314),)) and c[15] == ('lineTo', ((341, 379),)):
+                c[13:18] = [
+                    ('curveTo', ((742, 323), (822, 336), (886, 353))),
+                    ('lineTo', ((846, 408),)),
+                    ('curveTo', ((722, 372), (512, 352), (336, 344))),
+                    ('curveTo', ((342, 329), (347, 305), (347, 290))),
+                    ('curveTo', ((428, 294), (508, 300), (586, 308))),
+                ]
+                replaced = True
+                break
+        if not replaced:
+            raise ValueError('Could not locate 天 top bar in Noto Sans CJK 淏')
+    elif base == 0x7AAC:
+        # Replace JP 窬's isolated 人 roof contour (y=[301,544]) with HK 窬's native 入 roof
+        # contour shifted down -24u so it sits cleanly under JP 穴 while keeping JP 巜 intact.
+        hk_rec = RecordingPen()
+        hk_glyphs[hk_cmap[0x7AAC]].draw(hk_rec)
+        hk_contours = []
+        for op in hk_rec.value:
+            if op[0] == 'moveTo':
+                hk_contours.append([])
+            hk_contours[-1].append(op)
+        ru_roof = None
+        for c in hk_contours:
+            pts = [p for _, ps in c for p in ps]
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            if 580 <= max(ys) <= 640 and 280 <= min(ys) <= 360 and (max(xs) - min(xs)) > 800:
+                ru_roof = [(op, tuple((pt[0], pt[1] - 24) for pt in ps)) for op, ps in c]
+                break
+        if ru_roof is None:
+            raise ValueError('Could not locate 入 roof contour in Noto Sans CJK HK 窬')
+        replaced = False
+        for ci, c in enumerate(contours):
+            pts = [p for _, ps in c for p in ps]
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            if 520 <= max(ys) <= 570 and 280 <= min(ys) <= 340 and (max(xs) - min(xs)) > 800:
+                contours[ci] = ru_roof
+                replaced = True
+                break
+        if not replaced:
+            raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
+    else:
+        raise ValueError(f'Unsupported misc cut U+{base:04X}')
+    recording.value = [op for c in contours for op in c]
+
+
+def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_text: str,
+                           hk_glyphs=None, hk_cmap=None) -> tuple[TTFont, object]:
     """Native Noto Sans 4-stroke split 艹 cuts derived from Noto Sans CJK JP 2.004."""
     if jp['head'].unitsPerEm != UPEM:
         raise ValueError('The custom cuts require a 1000-unit Noto Sans CJK source')
@@ -507,6 +613,18 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
         glyph = tt_pen.glyph(dropImpliedOnCurves=True)
         name = grass_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
+    for base in sorted(MISC_NOTO_CUTS):
+        source_name = jp.getBestCmap()[base]
+        recording = RecordingPen()
+        jp_glyphs[source_name].draw(recording)
+        cut_misc_outline(base, recording, hk_glyphs=hk_glyphs, hk_cmap=hk_cmap)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = misc_glyph_name(base)
         cmap[base], glyf[name] = name, glyph
         glyph.recalcBounds(None)
         metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
@@ -829,6 +947,23 @@ def main():
                     regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
                     custom_keys.add((base, sel))
                     continue
+                if cp == base and base in MISC_NOTO_CUTS and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
+                    cut_name = misc_glyph_name(base)
+                    stats['noto-cut'] += 1
+                    tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', region_label_for(seq, 'KR'),
+                                     f'U+{cp:04X}(KR)', cut_name, witness))
+                    regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                    custom_keys.add((base, sel))
+                    continue
+                if cp == base and base in NOTO_REGIONAL_KR_OVERRIDES:
+                    reg = NOTO_REGIONAL_KR_OVERRIDES[base]
+                    reg_gname = cmaps[reg][base]
+                    rlabel = region_label_for(seq, REGION_NAMES[reg])
+                    stats[f'regional-{REGION_NAMES[reg]}'] += 1
+                    tsv_rows.append((seq, text, 'regional', 'noto-sans-cjk', rlabel,
+                                     f'U+{base:04X}({REGION_NAMES[reg]})', reg_gname, witness))
+                    regional_entries.append((base, sel, reg, reg_gname, rlabel, key))
+                    continue
                 stats['dotum'] += 1
                 tsv_rows.append((seq, text, 'dotum', 'dotum', region_label_for(seq, 'KR'), f'U+{cp:04X}(KR)', gname, witness))
                 regional_entries.append((base, sel, 'D', gname, 'Dotum', key))
@@ -854,7 +989,10 @@ def main():
             stats['unmapped'] += 1
 
     # Build native Noto Sans 4-stroke split 艹 cuts for all matched grass bases.
-    faces['C'], glyph_sets['C'] = custom_noto_grass_face(faces['J'], glyph_sets['J'], grass_cut_bases, hook_copyright)
+    faces['C'], glyph_sets['C'] = custom_noto_grass_face(
+        faces['J'], glyph_sets['J'], grass_cut_bases, hook_copyright,
+        hk_glyphs=glyph_sets['H'], hk_cmap=cmaps['H'],
+    )
 
     # Write data/vocab/ivd-regional-fonts.tsv
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
