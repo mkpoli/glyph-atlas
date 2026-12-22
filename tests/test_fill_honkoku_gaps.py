@@ -169,3 +169,43 @@ def test_select_gap_pieces_keeps_thin_and_isolated_inked_glyphs():
         height=800,
     )
     assert [(b.x, b.y) for b in kept] == [(198, 214), (278, 202), (598, 498)]
+
+
+def test_partition_existing_crops_replaces_only_live_unreviewed_gaps():
+    mod = _load_module()
+    crops = [
+        {"id": "ex:hl:abc:1:0", "slot": 1},
+        {"id": "hl-gap:hl:abc:1:0", "slot": 2},
+        {"id": "hl-gap:hl:abc:1:1", "slot": 3},
+        {"id": "gap:ws:abc:1:0", "slot": 4},
+        {"id": "hl-gap:hl:abc:1:2", "slot": 5, "retired": True},
+        {"id": "hl-gap:hl:abc:1:3", "slot": 6, "withdrawn": True},
+    ]
+    crop_meta = {
+        1: (0, 0),  # unreviewed ex: -> keep
+        2: (0, 2),  # unreviewed hl-gap: -> replace (rev 2)
+        3: (1, 4),  # human-reviewed hl-gap: -> keep
+        4: (0, 1),  # unreviewed gap: -> replace (rev 1)
+        5: (0, 0),  # retired -> keep (not withdrawn again)
+        6: (0, 0),  # already withdrawn -> keep
+    }
+
+    kept_default, replaced_default = mod.partition_existing_crops(
+        crops, crop_meta, replace_unreviewed_gaps=False
+    )
+    assert len(kept_default) == len(crops)
+    assert replaced_default == []
+
+    kept, replaced = mod.partition_existing_crops(
+        crops, crop_meta, replace_unreviewed_gaps=True
+    )
+    assert [c["id"] for c in kept] == [
+        "ex:hl:abc:1:0",
+        "hl-gap:hl:abc:1:1",
+        "hl-gap:hl:abc:1:2",
+        "hl-gap:hl:abc:1:3",
+    ]
+    assert [(c["id"], rev) for c, rev in replaced] == [
+        ("hl-gap:hl:abc:1:0", 2),
+        ("gap:ws:abc:1:0", 1),
+    ]
