@@ -209,3 +209,23 @@ def test_partition_existing_crops_replaces_only_live_unreviewed_gaps():
         ("hl-gap:hl:abc:1:0", 2),
         ("gap:ws:abc:1:0", 1),
     ]
+
+
+def test_merge_detector_and_typeset_boxes_prefers_detector_but_splits_merged_warichu_and_fills_gaps():
+    mod = _load_module()
+    Box = mod.Box
+    # 1. Clean single char from detector (kept even when typeset box is slightly shifted)
+    clean_det = Box(x=100, y=100, w=26, h=28)
+    shifted_ts = Box(x=103, y=100, w=25, h=28)
+    # 2. Merged 2-char warichū box from detector (replaced by 2 smaller typeset boxes inside it)
+    merged_det = Box(x=200, y=100, w=50, h=28)
+    ts_right = Box(x=226, y=101, w=22, h=26)
+    ts_left = Box(x=202, y=101, w=22, h=26)
+    # 3. Missed thin kana (ノ) only found by typeset (appended)
+    missed_kana_ts = Box(x=300, y=100, w=18, h=20)
+
+    out = mod.merge_detector_and_typeset_boxes(
+        [clean_det, merged_det],
+        [shifted_ts, ts_right, ts_left, missed_kana_ts],
+    )
+    assert out == [clean_det, ts_right, ts_left, missed_kana_ts]

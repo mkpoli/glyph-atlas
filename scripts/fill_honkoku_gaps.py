@@ -145,6 +145,72 @@ def _clamp_box(box: CutterBox, width: int, height: int) -> Box | None:
     return Box(x=x1, y=y1, w=x2 - x1, h=y2 - y1)
 
 
+def _box_overlap_metrics(a: Box, b: Box) -> tuple[float, float, float]:
+    """Return `(iou, inter / min(area_a, area_b), inter / area_b)`."""
+    ix1 = max(a.x, b.x)
+    iy1 = max(a.y, b.y)
+    ix2 = min(a.x + a.w, b.x + b.w)
+    iy2 = min(a.y + a.h, b.y + b.h)
+    if ix2 <= ix1 or iy2 <= iy1:
+        return 0.0, 0.0, 0.0
+    inter = float((ix2 - ix1) * (iy2 - iy1))
+    area_a = float(max(1, a.w * a.h))
+    area_b = float(max(1, b.w * b.h))
+    return inter / max(1.0, area_a + area_b - inter), inter / min(area_a, area_b), inter / area_b
+
+
+def merge_detector_and_typeset_boxes(
+    detector_boxes: list[Box],
+    typeset_boxes: list[Box],
+) -> list[Box]:
+    """Merge character-first detector boxes with line-strip typeset boxes.
+
+    Character-first detections (`detector.onnx` + `segment.cut_page`) stay primary because they
+    handle tight warichū sub-columns and columns missed by NDLOCR-Lite without line-box clipping.
+    When `typeset.cut_typeset_page` cleanly splits a single merged detector box (e.g. a 2-char
+    warichū pair) into 2+ smaller boxes contained within it, those split boxes replace the merged
+    box; any remaining non-overlapping typeset boxes fill thin kana and strokes missed by the
+    detector.
+    """
+    if not typeset_boxes:
+        return list(detector_boxes)
+    if not detector_boxes:
+        return list(typeset_boxes)
+
+    merged: list[Box] = []
+    used_ts: set[int] = set()
+    for db in detector_boxes:
+        d_area = max(1, db.w * db.h)
+        children: list[int] = []
+        for ti, tb in enumerate(typeset_boxes):
+            if ti in used_ts:
+                continue
+            t_area = max(1, tb.w * tb.h)
+            if t_area >= 0.85 * d_area:
+                continue
+            _, _, share_of_tb = _box_overlap_metrics(db, tb)
+            if share_of_tb >= 0.60:
+                children.append(ti)
+        if len(children) >= 2:
+            for ti in children:
+                used_ts.add(ti)
+                merged.append(typeset_boxes[ti])
+        else:
+            merged.append(db)
+
+    for ti, tb in enumerate(typeset_boxes):
+        if ti in used_ts:
+            continue
+        if any(
+            iou >= 0.15 or ov >= 0.35
+            for kb in merged
+            for iou, ov, _ in (_box_overlap_metrics(kb, tb),)
+        ):
+            continue
+        merged.append(tb)
+    return merged
+
+
 def select_gap_pieces(
     *,
     pieces: list,
@@ -497,10 +563,20 @@ def main(argv: list[str] | None = None) -> int:
             pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")
             gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
             rgb_arr = np.asarray(rgb, dtype=np.uint8)
-            new_boxes: list[Box] = []
-            # On typeset pages, run the warichū-aware 1D line-strip cutter FIRST so double-column
-            # inline annotations (於保｜加倍, 和地な｜らんか) are cut into individual glyphs before
-            # glyph-cutter can emit a merged multi-char box over them.
+            # Run the character-first detector/cutter first so tight warichū sub-columns and
+            # columns missed by NDLOCR-Lite get clean character-centered boxes, then merge with
+            # `typeset.cut_typeset_page`: split any merged multi-char detector box into 2+ smaller
+            # typeset boxes and fill remaining thin kana/strokes missed by the detector.
+            detector_boxes = select_gap_pieces(
+                pieces=pieces,
+                existing_boxes=existing_boxes,
+                page_layout=lay,
+                gray=gray,
+                rgb=rgb_arr,
+                width=iw,
+                height=ih,
+            )
+            typeset_boxes: list[Box] = []
             if ndl_lines:
                 occupied = [CutterBox(b.x, b.y, b.w, b.h) for b in existing_boxes]
                 line_boxes = [
@@ -513,23 +589,10 @@ def main(argv: list[str] | None = None) -> int:
                     for i, ln in enumerate(ndl_lines)
                 ]
                 for box in typeset.cut_typeset_page(rgb, line_boxes, existing_boxes=occupied):
-                    new_boxes.append(
+                    typeset_boxes.append(
                         Box(x=round(box.x), y=round(box.y), w=round(box.w), h=round(box.h))
                     )
-            all_existing_for_cutter = existing_boxes + [
-                CutterBox(float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
-            ]
-            new_boxes.extend(
-                select_gap_pieces(
-                    pieces=pieces,
-                    existing_boxes=all_existing_for_cutter,
-                    page_layout=lay,
-                    gray=gray,
-                    rgb=rgb_arr,
-                    width=iw,
-                    height=ih,
-                )
-            )
+            new_boxes = merge_detector_and_typeset_boxes(detector_boxes, typeset_boxes)
 
         if len(new_boxes) < args.min_new:
             continue
