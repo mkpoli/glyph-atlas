@@ -28,7 +28,7 @@ class Cut(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     id: Identifier
-    role: Literal["headword", "gloss", "heading", "mark", "unknown"]
+    role: Literal["headword", "gloss", "heading", "other_text", "banxin", "mark", "unknown"]
     box: tuple[int, int, int, int]
 
 

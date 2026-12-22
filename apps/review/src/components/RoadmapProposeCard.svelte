@@ -20,6 +20,7 @@
   let holder = $state('')
   let stage = $state('dictionaries')
   let note = $state('')
+  let volumeUrls = $state('')
 
   const signedIn = $derived(Boolean(session.state.user && !session.state.user.anonymous))
 
@@ -42,6 +43,7 @@
         return
       }
       preview = payload
+      volumeUrls = (payload.volume_manifests ?? [payload.manifest_url]).join('\n')
       title = payload.title || ''
       holder = payload.holder || ''
       edition = ''
@@ -64,6 +66,7 @@
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           url: preview.manifest_url,
+          volume_manifests: volumeUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean),
           title: title.trim() || preview.title,
           edition: edition.trim() || null,
           holder: holder.trim() || preview.holder || null,
@@ -79,6 +82,7 @@
       if (payload.item) oncreated(payload.item)
       success = t('roadmap.propose.submitted', { title: payload.item?.title ?? title })
       url = ''
+      volumeUrls = ''
       preview = null
       title = ''
       edition = ''
@@ -141,6 +145,10 @@
         {/if}
 
         <div class="preview-fields">
+          <label class="wide">
+            <span>IIIF</span>
+            <textarea bind:value={volumeUrls} rows="3" placeholder={'https://example.org/volume-1/manifest.json\nhttps://example.org/volume-2/manifest.json'}></textarea>
+          </label>
           <label>
             <span>{t('roadmap.work')}</span>
             <input type="text" bind:value={title} maxlength="300" required />
@@ -203,7 +211,7 @@
   .preview-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
   .preview-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
   .preview-fields label.wide { grid-column: 1 / -1; }
-  .preview-fields input, .preview-fields select { padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 13px; }
+  .preview-fields input, .preview-fields select, .preview-fields textarea { padding: 6px 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-size: 13px; }
   .preview-actions { display: flex; gap: 8px; margin-top: 14px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
   @media (max-width: 640px) { .propose-url-row { flex-direction: column; } }

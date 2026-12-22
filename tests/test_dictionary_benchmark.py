@@ -71,7 +71,7 @@ def test_thin_glyph_can_have_whitespace():
     assert issues == {"oversized": ["page"]}
 
 
-@pytest.mark.parametrize("role", ["mark", "heading"])
+@pytest.mark.parametrize("role", ["mark", "heading", "other_text", "banxin"])
 def test_non_entry_and_uncertain_roles(role):
     truth = scan(cut("a", role=role), cut("b", (50, 150, 100, 200)))
     counts, issues = score_scan(
