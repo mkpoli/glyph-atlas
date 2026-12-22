@@ -106,16 +106,27 @@ def _locate(field: np.ndarray, head: Box, pitch: float, *, straddling: bool = Fa
     return best
 
 
-def is_separator_cap(page: Image.Image, head: Box, pitch: float, strip: np.ndarray) -> bool:
-    """Check the full-width ink mask immediately above a headword for a ring's upper arc."""
-    # Only a few cuts grow upwards. Keep contrast estimation local to the search.
+def _head_field(page: Image.Image, head: Box, pitch: float) -> tuple[np.ndarray, Box]:
     margin = round(pitch)
     left, top = max(0, head.x - margin), max(0, head.y - margin)
     crop = page.crop(
         (left, top, min(page.width, head.x + head.w + margin), min(page.height, head.y + margin))
     )
     local = Box(x=head.x - left, y=head.y - top, w=head.w, h=head.h)
-    ring = _locate(_contrast(crop, pitch), local, pitch, straddling=True)
+    return _contrast(crop, pitch), local
+
+
+def has_headword_separator(page: Image.Image, box: list[int], pitch: float) -> bool:
+    """A ring above a wide reading distinguishes it from two adjacent glosses."""
+    x, y, r, b = box
+    field, local = _head_field(page, Box(x=x, y=y, w=r - x, h=b - y), pitch)
+    return _locate(field, local, pitch) is not None
+
+
+def is_separator_cap(page: Image.Image, head: Box, pitch: float, strip: np.ndarray) -> bool:
+    """Check the full-width ink mask immediately above a headword for a ring's upper arc."""
+    field, local = _head_field(page, head, pitch)
+    ring = _locate(field, local, pitch, straddling=True)
     if ring is None:
         return False
     # A separate stroke beside the ring still needs the extension.
