@@ -291,6 +291,51 @@ def _reaches_rim(band):
     return band[:margin].any(axis=0) | band[-margin:].any(axis=0)
 
 
+def _detached_rule(page, x, y, ink, threshold):
+    """Test a narrow segment that ends inside the box, as on 四庫全書407."""
+    h, w = ink.shape
+    cols = np.flatnonzero(ink.any(axis=0))
+    if cols[-1] - cols[0] + 1 > 0.12 * w:
+        return False
+    left, right = x + cols[0], x + cols[-1] + 1
+    pad = max(2, round(0.08 * w))
+    if left < pad or right + pad > page.shape[1]:
+        return False
+
+    # Even a thin crossbar can identify the stem of a neighboring 十.
+    # Exclude the entire connected stroke when it reaches either flank.
+    start = max(0, y - 3 * h)
+    region = page[start : y + 4 * h]
+    band = region[:, left - pad : right + pad] < threshold
+    count, labels = cv2.connectedComponents(band.astype(np.uint8))
+    touches = np.zeros(count, dtype=bool)
+    touches[labels[:, [0, -1]]] = True
+    strip = region[:, left:right].copy()
+    strip[touches[labels[:, pad:-pad]]] = 255
+    sides = (strip[: y - start][::-1], strip[y - start + h :])
+    support = [
+        _supported_rows(side[:h].T, threshold, h) & _supported_rows(side[h : 2 * h].T, threshold, h)
+        for side in sides
+    ]
+    if (support[0] & support[1]).any():
+        return True
+
+    # A torn outer frame may survive on just one side. Require open
+    # margin all the way to the page edge and a run longer than one cell.
+    margin = min(x, page.shape[1] - x - w)
+    if not w // 2 <= margin <= 3 * w:
+        return False
+    exterior = region[:, :margin] if margin == x else region[:, -margin:]
+    if (exterior < threshold).any():
+        return False
+    for side, aligned in zip(sides, support, strict=True):
+        if aligned.any():
+            gaps = np.flatnonzero(np.r_[True, (side >= threshold).all(axis=1), True])
+            if np.diff(gaps).max() - 1 > 1.2 * h:
+                return True
+    return False
+
+
 def _vertical_rules(page, x, y, ink, threshold, dark_threshold):
     """Follow a column ruling or both rails of a double frame through a damaged print."""
     h, w = ink.shape
@@ -305,10 +350,10 @@ def _vertical_rules(page, x, y, ink, threshold, dark_threshold):
     if len(groups) == 1:
         # Even a single vertical stroke inside a cell can be 丨.
         g = groups[0]
-        if not _reaches_rim(ink[:, g]).any():
+        if len(g) > 0.1 * w:
             return False
-        if len(g) > 0.1 * w or min(g[-1], w - 1 - g[0]) > 0.2 * w:
-            return False
+        if not _reaches_rim(ink[:, g]).any() or min(g[-1], w - 1 - g[0]) > 0.2 * w:
+            return _detached_rule(page, x, y, ink, dark_threshold)
     else:
         # A glyph can have two dense halves. Require distinct straight bands
         # separated by open paper, with at least one narrow ruling.

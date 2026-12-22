@@ -740,3 +740,65 @@ def test_terminal_column_rule_with_neighbor_tip(top):
     cuts = [cut("gloss", [50, 50, 100, 100], 0.90)]
     resolve_roles(cuts, 50, page)
     assert cuts[0]["review"] == "blank"
+
+
+def test_siku_0407_detached_rule_keeps_its_proposal():
+    # Source x=1836..2235 translated to x=400..799. Both ends stop inside the box.
+    gloss = cut("gloss", [458, 1961, 560, 2070], 0.508)
+    cuts = [dict(gloss)]
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-siku-0407.png") as image:
+        resolve_roles(cuts, 88.7, image)
+    assert cuts == [dict(gloss, review="blank")]
+
+
+@pytest.mark.parametrize("glyph", [None, "一", "丨", "十", "卜", "川", "丶"])
+def test_dashed_rule_needs_clear_paper_around_it(glyph):
+    page = Image.new("L", (320, 280), 235)
+    pen = ImageDraw.Draw(page)
+    for y in range(0, 280, 40):
+        pen.rectangle((158, y + 5, 160, y + 32), fill=20)
+    if glyph in ("一", "十"):
+        pen.line((144, 138, 175, 138), fill=225)
+    if glyph in ("丨", "川"):
+        pen.line((168, 126, 168, 153), fill=215)
+    if glyph == "川":
+        pen.line((148, 125, 146, 154), fill=20)
+    if glyph == "卜":
+        pen.line((160, 137, 172, 145), fill=210)
+    if glyph == "丶":
+        pen.rectangle((169, 134, 171, 136), fill=210)
+    cuts = [cut("gloss", [140, 120, 180, 160])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] == (None if glyph else "blank")
+
+
+@pytest.mark.parametrize("neighbors", ["none", "aligned stems", "thin crosses", "one side", "offset"])
+def test_standalone_vertical_stroke_is_not_a_rule(neighbors):
+    page = Image.new("L", (320, 280), 255)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((158, 124, 160, 154), fill=20)
+    if neighbors in ("aligned stems", "thin crosses"):
+        for y in (40, 80, 160, 200):
+            pen.rectangle((158, y + 5, 160, y + 32), fill=20)
+            bar = 16 if neighbors == "aligned stems" else 1
+            pen.rectangle((146, y + 8, 174, y + 8 + bar), fill=20)
+    if neighbors in ("one side", "offset"):
+        pen.rectangle((158, 0, 160, 110), fill=20)
+    if neighbors == "offset":
+        pen.rectangle((163, 165, 165, 275), fill=20)
+    cuts = [cut("gloss", [140, 120, 180, 160])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("margin", ["clear", "text"])
+def test_torn_outer_rule_requires_open_margin(margin):
+    page = Image.new("L", (260, 280), 255)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((78, 124, 80, 154), fill=20)
+    pen.rectangle((78, 175, 80, 270), fill=20)
+    if margin == "text":
+        pen.line((20, 130, 50, 130), fill=20)
+    cuts = [cut("gloss", [60, 120, 100, 160])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] == ("blank" if margin == "clear" else None)

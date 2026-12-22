@@ -1,12 +1,14 @@
 """Review non-body ink and unfilled half rows in printed dictionaries."""
 
+from itertools import pairwise
+
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from glyph_atlas.dictionary_separators import separates_heading
+from glyph_atlas.dictionary_separators import has_headword_separator, separates_heading
 
-from .columns import _center, relabel
+from .columns import _center, _glyph_mask, relabel
 from .roles import _core, _isolated_stroke, _small_stroke
 
 
@@ -232,8 +234,124 @@ def _outer_folds(active, page, pitch):
             c["review"] = "banxin"
 
 
-def _section_numbers(active, pitch, image):
-    """Recognize a short single-file title before the first circled headword."""
+def _title_gap(image, x, y, pitch):
+    """Require clear paper between two printed column rules."""
+    if y < 0 or y + 2 * pitch > image.height or min(x, image.width - x) < 1.5 * pitch:
+        return False
+    box = (round(x - 1.5 * pitch), round(y), round(x + 1.5 * pitch), round(y + 2 * pitch))
+    gray = np.asarray(image.crop(box).convert("L"))
+    ink = gray < np.median(gray) - 24
+    margin = round(0.8 * pitch)
+    return (
+        ink[:, margin:-margin].mean() < 0.01
+        and ink[:, :margin].mean(axis=0).max() >= 0.4
+        and ink[:, -margin:].mean(axis=0).max() >= 0.4
+    )
+
+
+def _title_numeral(image, cut):
+    """Recognize long horizontal bars or a central 十 in a sparse number."""
+    mask = _glyph_mask(image, cut)
+    rows, cols = mask.mean(axis=1), mask.mean(axis=0)
+    if mask.mean() > 0.24 or rows[5:-5].max() < 0.55:
+        return False
+    if cols.max() < 0.48:
+        stats = cv2.connectedComponentsWithStats(mask)[2][1:]
+        bars = [(w, h) for _, _, w, h, area in stats if area >= 8]
+        return 1 <= len(bars) <= 3 and all(w >= 2 * h for w, h in bars)
+    if cols[10:30].max() < 0.7:
+        return False
+    # A 十 has little ink outside the two principal strokes.
+    y, x = rows.argmax(), cols.argmax()
+    rest = mask.copy()
+    rest[max(0, y - 5) : y + 6] = 0
+    rest[:, max(0, x - 5) : x + 6] = 0
+    return rest.sum() < 0.08 * mask.sum()
+
+
+def _rhyme_title(column, head, pitch, image):
+    """Find an indented title like 十九隱 with a short right-hand annotation."""
+    if not 3 <= len(column) <= 8:
+        return False
+    column.sort(key=lambda c: _center(c)[1])
+    n = column.index(head)
+    notes = column[n + 1 :]
+    if not 1 <= n <= 3 or not 1 <= len(notes) <= 4:
+        return False
+    x, _ = _center(head)
+    top, bottom = column[0]["box"][1], column[-1]["box"][3]
+    if not 0.16 * image.height <= top <= 0.30 * image.height or bottom > 0.62 * image.height:
+        return False
+    for c in column[: n + 1]:
+        if c["role"] not in ("heading", "gloss", "headword"):
+            return False
+        if abs(_center(c)[0] - x) > 0.28 * pitch or c["box"][2] - c["box"][0] < 1.3 * pitch:
+            return False
+    if len(notes) == 1 and notes[0]["role"] != "heading":
+        return False
+    for c in notes:
+        if c["role"] not in ("heading", "gloss") or c["box"][2] - c["box"][0] > 1.35 * pitch:
+            return False
+        if not 0.2 * pitch < _center(c)[0] - x < 0.65 * pitch:
+            return False
+    # A low-confidence numeral or annotation may leave a single gap.
+    gaps = np.diff([_center(c)[1] for c in column])
+    if gaps.min() < 0.75 * pitch or gaps.max() > 3 * pitch:
+        return False
+    # A missed left-hand gloss must not make a body pair look like 獨用.
+    start = head["box"][3] + round(0.08 * pitch)
+    if start >= bottom:
+        return False
+    lane = image.crop((round(x - 0.72 * pitch), start, round(x - 0.17 * pitch), bottom))
+    gray = np.asarray(lane.convert("L"))
+    if (gray < np.median(gray) - 24).mean() > 0.01:
+        return False
+    return (
+        any(_title_numeral(image, c) for c in column[:n])
+        and _title_gap(image, x, top - 2.4 * pitch, pitch)
+        and _title_gap(image, x, bottom + 1.5 * pitch, pitch)
+        and not any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1])
+    )
+
+
+def _title_gap_candidates(column, cuts, pitch, image):
+    """Recover a missing interior title cell only when both views locate it."""
+    for above, below in pairwise(column):
+        x, y = _center(below)
+        gap = y - _center(above)[1]
+        if gap < 2.1 * pitch:
+            continue
+        # A missing number follows the title axis. A missing annotation
+        # shares the right-hand lane with the following character.
+        candidates = [
+            c
+            for c in cuts
+            if c["review"] == "low_confidence"
+            and c["role"] in ("headword", "gloss", "heading")
+            and c.get("score", 0) >= 0.6
+            and abs(_center(c)[0] - x) < 0.2 * pitch
+            and abs(_center(c)[1] - (y - gap / 2)) < 0.2 * pitch
+        ]
+        primary = [c for c in candidates if c.get("view") == "page"]
+        secondary = [c for c in candidates if c.get("view") in ("leaf", "reduced")]
+        if len(primary) != 1 or len(secondary) != 1:
+            continue
+        cut = primary[0]
+        if any(abs(a - b) > 0.12 * pitch for a, b in zip(cut["box"], secondary[0]["box"], strict=True)):
+            continue
+        l, t, r, b = cut["box"]
+        if max(abs(t - above["box"][3]), abs(b - below["box"][1])) > 0.2 * pitch:
+            continue
+        if max(abs(l - below["box"][0]), abs(r - below["box"][2])) > 0.25 * pitch:
+            continue
+        if _glyph_mask(image, cut).mean() < 0.1:
+            continue
+        yield cut
+
+
+def _section_headings(cuts, pitch, image):
+    """Recognize isolated title columns and numbers above circled entries."""
+    active = [c for c in cuts if not c["review"]]
     if len(active) < 2:
         return
     centers = np.array([_center(c) for c in active]) / pitch
@@ -242,6 +360,18 @@ def _section_numbers(active, pitch, image):
         if head["role"] != "headword" or y * pitch > 0.45 * image.height:
             continue
         indices = tree.query_ball_point([x], 0.82)
+        column = [active[i] for i in indices]
+        if _rhyme_title(column, head, pitch, image):
+            recovered = list(_title_gap_candidates(column, cuts, pitch, image))
+            if any(has_headword_separator(image, c["box"], pitch) for c in recovered):
+                continue
+            for c in column + recovered:
+                if c["review"]:
+                    c["previous_review"] = c["review"]
+                    c["review"] = None
+                if c["role"] != "heading":
+                    relabel(c, "heading")
+            continue
         above = sorted((i for i in indices if centers[i, 1] < y - 0.4), key=lambda i: centers[i, 1])
         if not above or not any(active[i]["role"] == "gloss" for i in above):
             continue
@@ -323,9 +453,6 @@ def review_margins(cuts, pitch, image, layout):
 
 def review_page_roles(cuts, pitch, image):
     """Resolve page structure after tip recovery so role changes cannot clip strokes."""
-    active = [c for c in cuts if not c["review"]]
-    body = [c for c in active if c["role"] in ("gloss", "headword")]
-    if len(body) < 2:
-        return
+    body = [c for c in cuts if not c["review"] and c["role"] in ("gloss", "headword")]
     _outer_folds(body, np.asarray(image.convert("L")), pitch)
-    _section_numbers([c for c in active if not c["review"]], pitch, image)
+    _section_headings(cuts, pitch, image)
