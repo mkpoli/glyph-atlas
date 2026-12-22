@@ -269,6 +269,69 @@ def _finish(cuts, pitch, image, *, front_matter=False):
     return cuts
 
 
+def _wide_headwords(cuts, pitch):
+    """Use independent full-column votes after resolving actual pairs of glosses."""
+    wide = [
+        c for c in cuts if c["role"] in ("headword", "gloss") and c["box"][2] - c["box"][0] >= 1.6 * pitch
+    ]
+    pages = [c for c in wide if c["view"] == "page" and c["review"] is None]
+    votes = [
+        c
+        for c in wide
+        if c["view"] != "page"
+        and c["role"] == "headword"
+        and c["review"] in ("overlap", "low_confidence")
+        and c["joint_score"] >= 0.4
+        and c["body_score"] >= 0.9
+    ]
+    confirmed = {}
+    for page, vote in _neighbors(pages, votes, 0.15 * pitch):
+        box = page.get("detected_box", page["box"])
+        if any(abs(a - b) > 0.2 * pitch for a, b in zip(box, vote["box"], strict=True)):
+            continue
+        if page["role"] == "gloss":
+            # Calibration rescued the center. Only prefer a stronger role vote.
+            if page["joint_score"] >= 0.4 or vote["role_score"] <= page["role_score"]:
+                continue
+        elif min(page["joint_score"], vote["joint_score"]) < 0.6:
+            continue
+        confirmed[id(page)] = page
+
+    if not confirmed:
+        return
+    # A mate can already be in review because its center was close to the head.
+    glosses = [c for c in cuts if c["role"] == "gloss" and c["review"] in (None, "overlap", "low_confidence")]
+    parts = {}
+    for head, gloss in _neighbors(list(confirmed.values()), glosses, pitch):
+        l, t, r, b = head["box"]
+        x, y = _center(gloss)
+        if l < x < r and t < y < b and gloss["box"][2] - gloss["box"][0] < 0.8 * (r - l):
+            parts.setdefault(id(head), []).append(gloss)
+    for key, head in confirmed.items():
+        group = parts.get(key, [])
+        active = [c for c in group if c["review"] is None]
+        if head["role"] == "gloss":
+            if not active:
+                relabel(head, "headword")
+            continue
+        # Multiple views of a single component count as one center.
+        if len(active) != 1:
+            continue
+        part = active[0]
+        if any(math.dist(_center(part), _center(c)) > 0.2 * pitch for c in group):
+            continue
+        l, t, r, b = head["box"]
+        x, y, u, v = part["box"]
+        if (
+            part["joint_score"] < head["joint_score"]
+            and 0.2 * pitch < abs(_center(head)[0] - _center(part)[0]) < 0.7 * pitch
+            and abs(_center(head)[1] - _center(part)[1]) < 0.2 * pitch
+            and u - x <= 0.65 * (r - l)
+            and (min(r, u) - max(l, x)) * (min(b, v) - max(t, y)) >= 0.9 * (u - x) * (v - y)
+        ):
+            part["review"] = "overlap"
+
+
 def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=False):
     """Return every proposal. Set front_matter for known preface or contents pages."""
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
@@ -312,4 +375,5 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     _contain(active, secondary, pitch, image)
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
     resolve_roles(cuts, pitch, image, layout)
+    _wide_headwords(cuts, pitch)
     return cuts
