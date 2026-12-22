@@ -697,3 +697,21 @@ def test_short_gloss_with_weak_support_for_combined_box(decoder):
     ]
     decoder._review_gloss_overlaps(cuts, 117.49)
     assert [c["review"] for c in cuts] == [None, None, "overlap"]
+
+
+def test_shaoxing_0038_separator_above_song_keeps_headword(decoder):
+    # Source coordinates relative to (700, 3200). A pale streak crosses the lower arc above 松.
+    image = Image.new("L", (940, 400), 205)
+    pen = ImageDraw.Draw(image)
+    heads = []
+    for offset in (0, 300, 600):
+        pen.line((offset + 135, 203, offset + 266, 203), fill=35, width=7)
+        pen.line((offset + 176, 172, offset + 176, 297), fill=35, width=8)
+        pen.ellipse((offset + 194, 134, offset + 234, 174), outline=35, width=5)
+        heads.append(dict(candidate(0, "headword"), box=[offset + 103, 174, offset + 301, 344], review=None))
+    pen.line((157, 191, 326, 136), fill=128, width=14)
+    ring = dict(candidate(0, score=0.639), box=[183, 98, 307, 197], review=None)
+    cuts = [ring, *heads]
+    before = [dict(c) for c in cuts]
+    decoder._review_standalone(cuts, 116.84, image)
+    assert cuts == [dict(before[0], role="mark", detected_role="gloss", review="separator"), *before[1:]]

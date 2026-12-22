@@ -73,7 +73,9 @@ A body proposal on the page needs a winning body role and at least 0.9 combined 
 
 Previously accepted page centers take priority over recoveries. The higher body joint score resolves competing recoveries. A second view can fill uncovered locations at joint score 0.5. When a nearby page proposal has less than 0.9 body probability, the secondary reading also needs 0.9 role confidence. Intersecting proposals within 0.45 pitch of an active page center stay available for review.
 
-The separator check flags isolated rings above headwords. Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. This symmetric adjustment cannot increase overlap with another active box.
+The separator check flags isolated rings above headwords. After layout, the decoder checks for repeated rings of similar size above different entries, including rings at a column boundary against the frame. Each qualifying gloss crop moves to `separator` review as a `mark` with its original box and detected role, even when several crops show the same ring.
+
+Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. This symmetric adjustment cannot increase overlap with another active box.
 
 A printed fish-tail beside a vertical frame line identifies the fold on single leaves. The decoder flags proposals beyond the line as `banxin` and checks for stacked title characters near the tops of columns. A wide numeral prefix can also indicate a heading on other scans. The output uses `role` for the effective classification and `detected_role` for any superseded model reading. Confidence scores refer to the original reading.
 

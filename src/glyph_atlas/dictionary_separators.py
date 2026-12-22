@@ -6,6 +6,7 @@ Proposals refer to input indices. Keep the original candidates for review.
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -71,10 +72,15 @@ def _square(tile: np.ndarray, radius: int, peak: float) -> bool:
 
 def _locate(field: np.ndarray, head: Box, pitch: float, *, straddling: bool = False) -> _Ring | None:
     """Search around the headword axis, including rings that straddle two gloss lanes."""
-    center = head.x + head.w / 2
+    return _match_ring(field, head.x + head.w / 2, head.y, pitch, straddling=straddling)
+
+
+def _match_ring(
+    field: np.ndarray, center: float, baseline: float, pitch: float, *, straddling: bool = False
+) -> _Ring | None:
     left = max(0, round(center - 0.6 * pitch))
-    top = max(0, round(head.y - 0.83 * pitch))
-    roi = field[top : round(head.y + 0.58 * pitch), left : round(center + 0.6 * pitch)]
+    top = max(0, round(baseline - 0.83 * pitch))
+    roi = field[top : round(baseline + 0.58 * pitch), left : round(center + 0.6 * pitch)]
     values = np.minimum(roi, 100).astype(np.float32)
     best = None
     for radius in range(max(3, round(0.125 * pitch)), round(0.234 * pitch) + 1):
@@ -86,7 +92,7 @@ def _locate(field: np.ndarray, head: Box, pitch: float, *, straddling: bool = Fa
         offset = size // 2
         yy, xx = np.ogrid[: score.shape[0], : score.shape[1]]
         dx = (xx + offset + left - center) / pitch
-        dy = yy + offset + top - head.y
+        dy = yy + offset + top - baseline
         low, high = (0, radius) if straddling else (-0.47 * pitch, 0.16 * pitch)
         score[(abs(dx) > 0.29) | (dy < low) | (dy > high)] = -1
         _, peak, _, (x, y) = cv2.minMaxLoc(score)
@@ -181,7 +187,7 @@ def _has_numeral(field: np.ndarray, box: Box, ring: _Ring) -> bool:
     return bool(centers[:, max(0, box.x - left - pad) : box.x + box.w - left + pad].any())
 
 
-def _isolated(field: np.ndarray, box: Box, ring: _Ring) -> bool:
+def _isolated(field: np.ndarray, box: Box, ring: _Ring, *, repeated: bool = False) -> bool:
     x, y = ring.x - box.x, ring.y - box.y
     if not -0.85 * ring.radius <= x <= box.w + 0.85 * ring.radius or not 0.26 <= y / box.h <= 0.84:
         return False
@@ -208,8 +214,167 @@ def _isolated(field: np.ndarray, box: Box, ring: _Ring) -> bool:
         top = col[max(0, box.y - ring.radius) : box.y]
         bottom = col[box.y + box.h : box.y + box.h + ring.radius]
         if any(len(a) == 0 or (a.max(axis=1) >= 38).mean() < 0.75 for a in (top, bottom)):
-            return False
+            # A broken rule at the very edge can resume just beyond the gap.
+            if not repeated or (u > 0.2 * box.w and u + w < 0.8 * box.w):
+                return False
+            top = col[max(0, box.y - 2 * ring.radius) : box.y]
+            bottom = col[box.y + box.h : box.y + box.h + 2 * ring.radius]
+            if any(len(a) < 2 * ring.radius or (a.max(axis=1) >= 38).mean() < 0.6 for a in (top, bottom)):
+                return False
     return not _has_numeral(field, box, ring)
+
+
+def _ring_cell(field: np.ndarray, box: Box, ring: _Ring, pitch: float) -> bool:
+    """Check each detector crop separately, including neighbors clipped by its edges."""
+    x, y = ring.x - box.x, ring.y - box.y
+    if not 0.32 * box.h <= y <= 0.68 * box.h or not -0.15 * box.w <= x <= 1.15 * box.w:
+        return False
+    if _isolated(field, box, ring, repeated=True):
+        return True
+    # A partly visible ring needs the full numeral and adjacent-lane checks.
+    if ring.score < 0.6 or not 0.18 * box.w < x < 0.82 * box.w:
+        return False
+    pad = round(0.4 * box.w)
+    left = max(0, box.x - pad)
+    rows = field[box.y : box.y + box.h, left : box.x + box.w + pad]
+    ink = rows[:, box.x - left : box.x - left + box.w]
+    yy, xx = np.ogrid[: box.h, : box.w]
+    distance = np.hypot(xx - x, yy - y)
+    # A top frame rule continues well past both sides of the gloss.
+    rule = (rows >= 38).sum(axis=1) > 0.78 * (box.w + 2 * pad)
+    rule = cv2.dilate(rule[:, None].astype(np.uint8), np.ones((5, 1), np.uint8))
+    strokes = (ink >= 38) & (rule == 0)
+    outside = distance > 1.35 * ring.radius
+    # A pale streak can cross the lower arc (紹興本0038). Follow it through
+    # the ring before testing the slope and contrast of the two exposed ends.
+    if strokes[:, 0].any() and strokes[:, -1].any():
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(strokes.astype(np.uint8))
+        for k, (_, _, w, h, _) in enumerate(stats[1:], 1):
+            if w != box.w or h <= 0.3 * box.h:
+                continue
+            v, u = np.nonzero((labels == k) & outside)
+            arc = ink[np.abs(distance - ring.radius) <= 0.25 * ring.radius]
+            if (
+                u.size
+                and np.ptp(u) == box.w - 1
+                and np.ptp(v) > 0.3 * box.h
+                and abs(np.corrcoef(u, v)[0, 1]) > 0.8
+                and np.median(v) > y
+                and np.percentile(ink[v, u], 90) < 0.7 * np.percentile(arc, 90)
+            ):
+                strokes[v, u] = False
+    bridge = np.ones((1, 3), np.uint8)
+    strokes = cv2.morphologyEx(strokes.astype(np.uint8), cv2.MORPH_CLOSE, bridge)
+    _, _, stats, _ = cv2.connectedComponentsWithStats((outside & strokes).astype(np.uint8))
+    for start, top, w, h, area in stats[1:]:
+        if max(w, h) < 0.26 * pitch or area < 3:
+            continue
+        # The headword's first stroke may enter the very bottom of the box.
+        if top + h == box.h and top >= 0.75 * box.h and w < 0.55 * box.w:
+            base = box.y + box.h
+            below = field[base : base + ring.radius, box.x + start : box.x + start + w]
+            if len(below) and (below.max(axis=1) >= 38).mean() >= 0.5:
+                continue
+        if w >= 2 * ring.radius and h <= 0.38 * w:
+            return False
+        if top == 0 and h <= 0.28 * box.h and w < 0.45 * box.w:
+            continue
+        return False
+    # Removing the ring can split a touching 一 into two short fragments.
+    # Check the intact band as well before accepting a noisy cell.
+    band = cv2.dilate(strokes, np.ones((3, 1), np.uint8))
+    runs = cv2.erode(band, np.ones((1, 3 * ring.radius), np.uint8), borderValue=0)
+    return not runs.any()
+
+
+def _frame_ring(field: np.ndarray, box: Box, pitch: float) -> _Ring | None:
+    """A column can start or end with a ring against the horizontal frame."""
+    x, y = box.x + box.w / 2, box.y + box.h / 2
+    pad = round(pitch)
+    left, top = round(x) - pad, round(y) - pad
+    if left < 0 or top < 0:
+        return None
+    patch = field[top : top + 2 * pad, left : left + 2 * pad]
+    if patch.shape != (2 * pad, 2 * pad):
+        return None
+    density = (patch >= 38).mean(axis=1)
+    for rows in (density, density[::-1]):
+        edge = rows[: round(0.65 * pad)]
+        if edge.max() < 0.56 or rows[: max(1, edge.argmax() - round(0.1 * pad))].mean() > 0.10:
+            continue
+        ring = _match_ring(field, x, y, pitch)
+        if ring and ring.score >= 0.6 and abs(ring.x - x) < 0.2 * pitch:
+            return ring
+        break
+    return None
+
+
+def standalone_glosses(
+    page: Image.Image, heads: Sequence[Box], glosses: Sequence[Box], pitch: float
+) -> list[int]:
+    """Find residual ring-only crops after layout, including several cuts of one mark."""
+    if not heads or not glosses or pitch < 20:
+        return []
+    rings = []
+    axes = []
+    for head in heads:
+        if not 1.4 * pitch <= head.w <= 2.6 * pitch:
+            continue
+        axes.append(head.x + head.w / 2)
+        field, local = _head_field(page, head, pitch)
+        ring = _locate(field, local, pitch)
+        if ring and ring.radius >= 5:
+            absolute = _Ring(ring.x + head.x - local.x, ring.y + head.y - local.y, ring.radius, ring.score)
+            rings.append((absolute, head.y))
+
+    # The page must show the same convention at distinct locations. Small
+    # rings need stronger support because a few pixels can round off a 口.
+    good = [r for r, _ in rings if r.score >= 0.6]
+    if not good or not any(np.hypot(r.x - good[0].x, r.y - good[0].y) > pitch for r in good):
+        return []
+    typical = float(np.median([r.radius for r in good]))
+    axes.sort()
+    bins = {}
+    for ring, head_top in rings:
+        if abs(ring.radius - typical) <= 0.3 * typical and (ring.radius > 5 or ring.score >= 0.6):
+            bins.setdefault((ring.x // pitch, ring.y // pitch), []).append((ring, head_top))
+
+    result = []
+    for i, box in enumerate(glosses):
+        if not (0.7 * pitch <= box.w <= 1.5 * pitch and 0.55 * pitch <= box.h <= 1.2 * pitch):
+            continue
+        x, y = box.x + box.w / 2, box.y + box.h / 2
+        col, row = int(x // pitch), int(y // pitch)
+        nearby = [
+            (r, head_top)
+            for u in range(col - 1, col + 2)
+            for v in range(row - 1, row + 2)
+            for r, head_top in bins.get((u, v), ())
+            if abs(x - r.x) < pitch and abs(y - r.y) < 0.2 * box.h
+        ]
+        # A small 〇 can occupy its own full cell above an entry. A stroke
+        # of the following headword must not be mistaken for the frame.
+        if box.h >= 0.9 * pitch and any(
+            abs(x - r.x) < 0.2 * pitch and head_top - r.y > 1.5 * r.radius for r, head_top in nearby
+        ):
+            continue
+        axis = bisect_left(axes, x - 0.25 * pitch)
+        centered = axis < len(axes) and axes[axis] <= x + 0.25 * pitch
+        if not nearby and not centered:
+            continue
+        pad = round(pitch)
+        l, t = max(0, box.x - pad), max(0, box.y - pad)
+        crop = page.crop((l, t, min(page.width, box.x + box.w + pad), min(page.height, box.y + box.h + pad)))
+        field = _contrast(crop, pitch)
+        local = Box(x=box.x - l, y=box.y - t, w=box.w, h=box.h)
+        candidates = [_Ring(r.x - l, r.y - t, r.radius, r.score) for r, _ in nearby]
+        if not candidates and centered:
+            ring = _frame_ring(field, local, pitch)
+            if ring and ring.radius >= 5 and abs(ring.radius - typical) <= 0.3 * typical:
+                candidates.append(ring)
+        if any(_ring_cell(field, local, r, pitch) for r in candidates):
+            result.append(i)
+    return result
 
 
 def separates_heading(page: Image.Image, last: list[int], head: list[int], pitch: float) -> bool:

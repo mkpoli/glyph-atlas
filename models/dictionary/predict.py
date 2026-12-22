@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 from torchvision.ops import batched_nms
 
 from glyph_atlas.dictionary_leaf import Candidate
-from glyph_atlas.dictionary_separators import propose
+from glyph_atlas.dictionary_separators import propose, standalone_glosses
 from glyph_atlas.schema import Box
 
 from .columns import extend_strokes, recover_tips, relabel, review_columns
@@ -182,6 +182,17 @@ def _review_marks(image, active):
         # Require enough source pixels to distinguish small rings from square strokes.
         if min(mark.box.w, mark.box.h) >= 17:
             active[mark.gloss]["review"] = "separator"
+
+
+def _review_standalone(cuts, pitch, image):
+    def boxes(rows):
+        return [Box(x=x, y=y, w=r - x, h=b - y) for x, y, r, b in (c["box"] for c in rows)]
+
+    heads = [c for c in cuts if c["role"] == "headword" and c["review"] is None]
+    glosses = [c for c in cuts if c["role"] == "gloss" and c["review"] is None]
+    for i in standalone_glosses(image, boxes(heads), boxes(glosses), pitch):
+        relabel(glosses[i], "mark")
+        glosses[i]["review"] = "separator"
 
 
 def _contain(active, secondary, pitch, image):
@@ -474,4 +485,5 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     recover_tips(cuts, pitch, image)
     review_page_roles(cuts, pitch, image)
     _review_gloss_overlaps(cuts, pitch)
+    _review_standalone(cuts, pitch, image)
     return cuts

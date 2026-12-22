@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw
 pytest.importorskip("cv2")
 
 from glyph_atlas.dictionary_leaf import Candidate
-from glyph_atlas.dictionary_separators import propose
+from glyph_atlas.dictionary_separators import propose, standalone_glosses
 from glyph_atlas.schema import Box
 
 
@@ -195,3 +195,76 @@ def test_sparse_gloss_next_to_ring_in_adjacent_lane(shade):
     cuts[1] = candidate("gloss", 40, 27, 39, 40)
     ImageDraw.Draw(page).line((56, 30, 56, 62), fill=(shade,) * 3, width=2)
     assert not propose(page, cuts)
+
+
+def repeated_page():
+    """A gloss cell above a headword, with two other separators for scale."""
+    page = Image.new("L", (480, 220), 235)
+    pen = ImageDraw.Draw(page)
+    for x in (80, 240, 400):
+        pen.line((x - 30, 76, x + 30, 76), fill=15, width=4)
+        pen.line((x, 66, x, 122), fill=15, width=4)
+        if x != 80:
+            pen.ellipse((x - 8, 42, x + 8, 58), outline=15, width=2)
+    heads = [Box(x=x - 40, y=65, w=80, h=77) for x in (80, 240, 400)]
+    return page, heads, Box(x=56, y=27, w=48, h=40)
+
+
+@pytest.mark.parametrize("glyph", ["口", "〇", "日", "回", "四", "囗"])
+def test_enclosures_above_headword_stay_active(glyph):
+    page, heads, _ = repeated_page()
+    cell = Box(x=56, y=32, w=48, h=36)
+    pen = ImageDraw.Draw(page)
+    if glyph == "〇":
+        pen.ellipse((65, 35, 95, 65), outline=15, width=3)
+    else:
+        radius = 8 if glyph == "口" else 15
+        pen.rectangle((80 - radius, 50 - radius, 80 + radius, 50 + radius), outline=15, width=2)
+        if glyph == "日":
+            pen.line((65, 50, 95, 50), fill=15, width=2)
+        elif glyph == "回":
+            pen.rectangle((73, 43, 87, 57), outline=15, width=2)
+        elif glyph == "四":
+            pen.line((76, 35, 76, 49, 66, 57), fill=15, width=2)
+            pen.line((84, 35, 84, 53, 95, 53), fill=15, width=2)
+    assert standalone_glosses(page, heads, [cell], 42.8) == []
+
+
+@pytest.mark.parametrize(
+    "line", [(64, 45, 94, 40), (67, 42, 96, 42), (59, 32, 99, 32), (72, 32, 90, 32), (64, 34, 64, 62)]
+)
+@pytest.mark.parametrize("shade", [15, 180])
+def test_neighboring_stroke_is_not_part_of_separator(line, shade):
+    page, heads, _ = repeated_page()
+    cell = Box(x=56, y=32, w=48, h=36)
+    pen = ImageDraw.Draw(page)
+    pen.ellipse((72, 42, 88, 58), outline=15, width=2)
+    pen.line(line, fill=shade, width=2)
+    assert standalone_glosses(page, heads, [cell], 42.8) == []
+
+
+def test_multiple_gloss_boxes_on_one_ring_need_independent_context():
+    page, heads, cell = repeated_page()
+    ImageDraw.Draw(page).ellipse((72, 42, 88, 58), outline=15, width=2)
+    assert standalone_glosses(page, heads, [cell], 42.8) == []  # Possible 〇 in its own cell.
+    boxes = [Box(x=56, y=33, w=48, h=34), Box(x=40, y=33, w=42, h=34)]
+    assert standalone_glosses(page, heads[:1], boxes, 42.8) == []
+    assert standalone_glosses(page, heads, boxes, 42.8) == [0, 1]
+    # The publishing tool still needs a unique source box for each observation.
+    assert (
+        propose(
+            page, [Candidate(b, 0.9, (0, 0), "headword" if b in heads else "gloss") for b in heads + boxes]
+        )
+        == []
+    )
+
+
+def test_column_end_needs_a_frame_and_a_matching_headword_axis():
+    page, heads, _ = repeated_page()
+    cell = Box(x=56, y=139, w=48, h=40)
+    pen = ImageDraw.Draw(page)
+    pen.ellipse((72, 151, 88, 167), outline=15, width=2)
+    assert standalone_glosses(page, heads, [cell], 42.8) == []
+    pen.line((0, 182, 479, 182), fill=15, width=3)
+    assert standalone_glosses(page, heads[1:], [cell], 42.8) == []
+    assert standalone_glosses(page, heads, [cell], 42.8) == [0]
