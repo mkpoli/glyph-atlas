@@ -9,7 +9,7 @@
 import { Database } from 'bun:sqlite'
 import { join } from 'node:path'
 import Browser from './browser.mjs'
-import { boot, options, units } from './harness.mjs'
+import { boot, events, options, units } from './harness.mjs'
 
 const config = options()
 const service = await boot(config)
@@ -90,11 +90,45 @@ try {
 
   const hasIdsAfterOff = await browser.evaluate(hasChip)
   assert(hasIdsAfterOff, `toggling Worm damage OFF dropped the newly added IDS form ${idsForm}`)
+  const styleKeptAfterOff = await browser.evaluate(`[...document.querySelectorAll('dialog[open] .style-field button')].some(b => b.textContent.trim() === ${JSON.stringify(pickedStyle)} && b.getAttribute('aria-pressed') === 'true')`)
+  assert(styleKeptAfterOff, `toggling Worm damage OFF dropped the unsaved style selection ${pickedStyle}`)
 
-  // Save and verify the newly added IDS form is persisted.
+  // Save and verify both the newly added IDS form and the pending style are persisted.
+  const beforeSave = events(config.directory).length
   await browser.evaluate('document.querySelector(".save-character").click()')
   await browser.waitFor('document.querySelector("dialog[open]") === null', 30000)
   assert(JSON.stringify(claimed(targetId)) === JSON.stringify([idsForm]), `the IDS form was not persisted after toggling Worm damage: ${claimed(targetId)}`)
+  const styleEvent = events(config.directory).slice(beforeSave).find(e => e.target_id === targetId && e.field === 'style')
+  assert(Boolean(styleEvent), 'the pending style selection was not persisted after toggling Worm damage')
+
+  // Also cover the whole-grapheme branch (whole === true, where focal is read): choose a wrong
+  // character on a second crop so `subject` / `whole` is active, add an IDS form via +IDS, and
+  // toggle Worm damage ON.
+  const secondId = Object.entries(stored).find(([id, unit]) => id !== targetId && unit.active && unit.unicode === 'U+3042')?.[0]
+  assert(secondId, 'the fixture has a second active crop written as あ')
+  await fetch(`${service.base}/layers/characters/${encodeURIComponent('U+3044')}?expand=none`)
+  await browser.goto(`${service.base}/en/crop/${encodeURIComponent(secondId)}`, { waitFor: ready, timeout: 90000 })
+  await browser.waitFor(`${chips}.length > 2`, 30000)
+  await browser.evaluate('document.querySelector("dialog[open] .issue-card[data-issue=\\"character\\"]").click()')
+  await browser.waitFor('!!document.querySelector("dialog[open] .crop-review .character-search input")', 10000)
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .crop-review .character-search input'); i.focus(); i.value = 'い'; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await browser.waitFor(`[...document.querySelectorAll('dialog[open] .crop-review .candidate')].some(c => c.textContent.includes('U+3044'))`, 20000)
+  await browser.evaluate(`[...document.querySelectorAll('dialog[open] .crop-review .candidate')].find(c => c.textContent.includes('U+3044')).click()`)
+  await browser.waitFor(`[...${chips}].some(c => c.dataset.form === 'い') && !document.querySelector("dialog[open] .form-add-ids")?.disabled`, 20000)
+
+  const idsFormWhole = '⿰氵木'
+  const hasWholeChip = `[...${chips}].some(c => c.dataset.form === ${JSON.stringify(idsFormWhole)} && c.getAttribute('aria-pressed') === 'true')`
+  await browser.evaluate('document.querySelector("dialog[open] .form-add-ids").click()')
+  await browser.waitFor('!!document.querySelector("dialog[open] .ids-field input")', 20000)
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-field input'); i.focus(); i.value = ${JSON.stringify(idsFormWhole)}; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await browser.waitFor('!document.querySelector("dialog[open] .ids-pending") && !!document.querySelector("dialog[open] .ids-tree") && (() => { const b = document.querySelector("dialog[open] .ids-use"); return Boolean(b && !b.disabled) })()', 15000)
+  await browser.evaluate('document.querySelector("dialog[open] .ids-use").click()')
+  await browser.waitFor(hasWholeChip, 10000)
+
+  await browser.evaluate('document.querySelector("dialog[open] .damage-toggle").click()')
+  await browser.waitFor('document.querySelector("dialog[open] .damage-toggle")?.getAttribute("aria-checked") === "true" && !document.querySelector("dialog[open] .damage-toggle")?.disabled', 15000)
+  await new Promise(resolve => setTimeout(resolve, 400))
+  assert(await browser.evaluate(hasWholeChip), `toggling Worm damage ON on a whole-grapheme bar dropped the newly added IDS form ${idsFormWhole}`)
 
   assert(!errors.length, 'page errors: ' + errors.join('; '))
   console.log('PASS toggling Worm damage preserves newly added IDS form and unsaved inspector selections')
