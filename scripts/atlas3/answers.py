@@ -77,6 +77,7 @@ import gzip
 import hashlib
 import hmac
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -118,6 +119,8 @@ CORPUS_INDEX = Path(__file__).resolve().parents[2] / "work/corpus-index/index.js
 SHARDS = 256
 PUB_PREFIX = "v3/pub/"
 POINTER_PREFIX = "v3/"
+KEEP_PUBLICATIONS = 5
+PUB_NAME_RE = re.compile(r"^\d{8}T\d{6}Z$")
 CELL = ("kind", "style", "state", "quiz", "decade", "visual_group", "n")
 STYLE_GROUP = "CASE WHEN style BETWEEN 0 AND 1 THEN 0 WHEN style BETWEEN 2 AND 3 THEN 1 ELSE 2 END"
 STYLE_GROUP_NAMES = ("cursive", "unassessed", "formal")
@@ -483,6 +486,48 @@ def write(path, body):
     return path
 
 
+def stale_publications(names, current_pub, keep=KEEP_PUBLICATIONS):
+    """Return timestamped publication directory names older than the latest `keep`, never including `current_pub`."""
+    valid = sorted({n.rstrip("/") for n in names if PUB_NAME_RE.match(n.rstrip("/"))}, reverse=True)
+    preserved = set(valid[: max(1, keep)])
+    if current_pub:
+        preserved.add(current_pub)
+    return [n for n in valid if n not in preserved]
+
+
+def live_pointer_pub():
+    """Read the active `pub` name from `v3/pointer.json` in R2."""
+    raw = subprocess.run(
+        ["rclone", "cat", f"{R2_REMOTE}:{BUCKET}/{POINTER_PREFIX}pointer.json"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    data = gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
+    return json.loads(data)["pub"]
+
+
+def prune_old_publications(current_pub, keep=KEEP_PUBLICATIONS, dry_run=False):
+    """Remove superseded `v3/pub/<pub>/` directories from R2, keeping `current_pub` and the latest `keep`."""
+    out = subprocess.run(
+        ["rclone", "lsf", "--dirs-only", f"{R2_REMOTE}:{BUCKET}/{PUB_PREFIX}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    stale = stale_publications(out.splitlines(), current_pub, keep=keep)
+    if not stale:
+        print(f"prune: nothing to remove (active {current_pub}, keep {keep})", flush=True)
+        return []
+    if dry_run:
+        print(f"prune dry run: would remove {len(stale)} old publications (active {current_pub}, keep {keep}): "
+              f"{stale[-1]} .. {stale[0]}", flush=True)
+        return stale
+    for name in stale:
+        subprocess.run(["rclone", "purge", f"{R2_REMOTE}:{BUCKET}/{PUB_PREFIX}{name}"], check=True)
+    print(f"prune: removed {len(stale)} old publications (active {current_pub}, keep {keep})", flush=True)
+    return stale
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true",
@@ -490,7 +535,14 @@ def main():
     parser.add_argument("--seed", action="store_true",
                         help="list the crops changed before the Worker listed them (migration 0019), once, and publish "
                              "nothing; with --dry-run, print how many it would list")
+    parser.add_argument("--prune", action="store_true",
+                        help="remove superseded v3/pub/ publications from R2 while keeping the active pointer and latest --keep")
+    parser.add_argument("--keep", type=int, default=KEEP_PUBLICATIONS,
+                        help=f"number of recent v3/pub/ publications to retain when pruning (default {KEEP_PUBLICATIONS})")
     args = parser.parse_args()
+    if args.prune:
+        prune_old_publications(live_pointer_pub(), keep=args.keep, dry_run=args.dry_run)
+        return
     lock = open(OUT / "mirror.lock", "w")  # noqa: SIM115 -- held until the process exits
     fcntl.flock(lock, fcntl.LOCK_EX)
     if args.seed:
@@ -666,6 +718,10 @@ def publication(dry_run, read=None):
     upload([pointer], POINTER_PREFIX)
     last.write_text(json.dumps({"pub": pub, "digest": built["digest"]}) + "\n")
     print(f"v3/pointer.json names {pub}", flush=True)
+    try:
+        prune_old_publications(pub)
+    except Exception as exc:
+        print(f"prune skipped: {exc}", file=sys.stderr, flush=True)
 
 
 if __name__ == "__main__":
