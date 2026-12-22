@@ -361,8 +361,9 @@ paper. A component touching an existing transparency mask is ineligible. The
 input rectangle retains its visibility byte for byte. Only the accepted stroke
 pixels are visible outside it.
 
-A tip inside a single adjacent body crop can extend at most two pixels into
-its margin. The connected tip must be short, have strong contrast and stay
+An extension can reach up to two pixels beyond the original crop when
+one adjacent body margin covers it. Existing overlap does not count toward
+that limit. The connected tip must be short, have strong contrast and stay
 fully visible there. The neighbour needs separate visible interior ink.
 A competing interior claim, a protected neighbour or partial coverage vetoes
 the extension. Both crops retain their original pixels.

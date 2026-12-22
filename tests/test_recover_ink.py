@@ -358,3 +358,17 @@ def test_margin_tip_must_be_short_and_uncontested(api, case):
     else:
         pen.line((52, 25, 61, 25), fill=232)
     assert not api.process(scan, image, masks, set())[2]
+
+
+@pytest.mark.parametrize("evidence", ["red", "other", "hidden"])
+def test_neighbour_must_have_its_own_ink(api, evidence):
+    scan, image, masks = rim_pair(api)
+    if evidence == "red":
+        image = image.convert("RGB")
+        ImageDraw.Draw(image).rectangle((62, 17, 68, 38), fill="red")
+    elif evidence == "other":
+        scan.cuts.append(scan.cuts[1].model_copy(update={"id": "c", "box": (56, 10, 96, 50)}))
+        masks["c"] = masks["b"].copy()
+    else:
+        masks["b"][7:29, 12:19] = 0
+    assert not api.process(scan, image, masks, set())[2]

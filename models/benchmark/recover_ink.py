@@ -93,7 +93,7 @@ def _margin_tip(page, scan, masks, protected, yy, xx):
     if max(right - left, bottom - top) >= 0.2 * page.pitch:
         return False
     neighbour = None
-    for cut in scan.cuts:
+    for index, cut in enumerate(scan.cuts, 1):
         x, y, r, b = cut.box
         if right < x or bottom < y or left >= r or top >= b:
             continue
@@ -108,7 +108,8 @@ def _margin_tip(page, scan, masks, protected, yy, xx):
         pad = max(2, round(0.2 * min(r - x, b - y)))
         core = np.s_[y + pad : b - pad, x + pad : r - pad]
         visible = masks[cut.id][pad:-pad, pad:-pad] == 255
-        if np.count_nonzero(visible & (page.contrast[core] >= 48)) < 3:
+        owned = page.owners[page.broad[core]] == index
+        if np.count_nonzero(visible & owned & ~page.red[core] & (page.contrast[core] >= 48)) < 3:
             return False
         neighbour = cut
     return neighbour is not None
