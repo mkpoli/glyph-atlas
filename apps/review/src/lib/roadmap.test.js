@@ -2784,7 +2784,7 @@ describe('#3160 and #3163 roadmap additions', () => {
       ['聲韻雜著', '北京大學圖書館', '聲韻襍箸.djvu', 95],
       ['聲表', '北京大學圖書館', '聲表(一).djvu', 241],
       ['元韻譜', '北京大學圖書館', '元韻譜(一).djvu', 2315],
-      ['古今字考', '', 'CADAL02033103', 965],
+      ['古今字考', '北京大學圖書館', 'CADAL02033103', 965],
       ['字辨', '北京大學圖書館', 'CADAL02046387', 376],
     ]
     for (const [title, holder, hrefPart, pageCount] of expected) {
@@ -2829,12 +2829,18 @@ describe('#3160 and #3163 roadmap additions', () => {
 
     const classics = STAGES.find(s => s.key === 'classics').works
     expect(classics.find(w => w.title === '三體石經')).toMatchObject({ credit: 'Misura' })
+    expect(decodeURIComponent(classics.find(w => w.title === '三體石經').editions[0].href)).toContain('NPM-購拓000441')
     expect(classics.find(w => w.title === '漢石經集存')).toMatchObject({ by: '馬衡', credit: 'Misura' })
 
     const calligraphy = STAGES.find(s => s.key === 'calligraphy').works
     for (const title of ['虞恭公溫彥博碑', '蕭山大成殿記', '豐樂亭記', '醉翁亭記']) {
-      expect(calligraphy.find(w => w.title === title)).toMatchObject({ credit: 'Syzygy' })
+      const work = calligraphy.find(w => w.title === title)
+      expect(work).toMatchObject({ credit: 'Syzygy' })
+      expect(work.editions.length).toBeGreaterThanOrEqual(1)
     }
     expect(decodeURIComponent(calligraphy.find(w => w.title === '虞恭公溫彥博碑').editions[0].href)).toContain('NDL1182115')
+    expect(decodeURIComponent(calligraphy.find(w => w.title === '豐樂亭記').editions[0].href)).toContain('NDL853167')
+    expect(decodeURIComponent(calligraphy.find(w => w.title === '醉翁亭記').editions[0].href)).toContain('SSID-12800254')
+    expect(decodeURIComponent(calligraphy.find(w => w.title === '蕭山大成殿記').editions[0].href)).toContain('CNTS-00047978095')
   })
 })
