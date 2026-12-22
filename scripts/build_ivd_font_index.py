@@ -384,12 +384,26 @@ def grass_join_glyph_name(base: int) -> str:
 # - 6 inverted 3-stroke 艹 E0100 counterparts (44C6, 44C7, 44E1, 7479, 8372, 8480)
 # - 4 already-4-stroke 十十 counterparts (827C E0101, 82D6 E0101, 82FC E0100, 8326 E0101)
 # - 1 hookless 更 counterpart (7CB3 E0102, whose E0100/E0101 siblings get a returning-hook cut)
+# - 3 no-dot 者 counterparts (556B E0100, 743D E0101, 876B E0101, whose 者 siblings get native dot cuts)
 GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x44C6: (0xE0100,), 0x44C7: (0xE0100,), 0x44E1: (0xE0100,),
     0x7479: (0xE0100,), 0x8372: (0xE0100,), 0x8480: (0xE0100,),
     0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
     0x7CB3: (0xE0102,),
+    0x556B: (0xE0100,), 0x743D: (0xE0101,), 0x876B: (0xE0101,),
 }
+
+# Dotted 者 cuts for left-right 者 bases whose Noto Sans JP glyph lacks the dot
+# (keeps each base's left radical verbatim and transplants Noto Sans JP's native 者 from U+FA22 諸).
+ZHE_DOT_CUTS: dict[int, tuple[tuple[int, ...], int]] = {
+    0x556B: ((0xE0101,), -10),  # 啫 (MSARG:ME_556B_001)
+    0x743D: ((0xE0100,), -6),   # 琽 (Hanyo-Denshi:IP743D)
+    0x876B: ((0xE0100,), 0),    # 蝫 (Hanyo-Denshi:IP876B)
+}
+
+
+def zhe_dot_glyph_name(base: int) -> str:
+    return f'noto-cut-zhe-{base:04X}'
 
 # Custom Noto Sans outline cuts for the 3 KR variants absent from all Noto regions:
 # 淏 (U+6DCF E0102): 天 -> 夭 top sweep; 犳 (U+72B3 E0100): 勺 dot -> horizontal bar;
@@ -832,6 +846,43 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         cmap[base], glyf[name] = name, glyph
         glyph.recalcBounds(None)
         metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
+    # Build dotted 者 cuts by combining each base's left radical with Noto Sans JP's native 者 from U+FA22 (諸)
+    def _rect(x0, y0, x1, y1):
+        p = pathops.Path()
+        pen = p.getPen()
+        pen.moveTo((x0, y0)); pen.lineTo((x1, y0)); pen.lineTo((x1, y1)); pen.lineTo((x0, y1)); pen.closePath()
+        return p
+    fa22_path = pathops.Path()
+    jp_glyphs[jp.getBestCmap()[0xFA22]].draw(fa22_path.getPen())
+    zhe_right = pathops.Path()
+    pathops.difference([fa22_path], [_rect(-50, -150, 376, 260), _rect(-50, 260, 420, 900)], zhe_right.getPen())
+    for base, (_sels, dx) in sorted(ZHE_DOT_CUTS.items()):
+        source_name = jp.getBestCmap()[base]
+        src_rec = RecordingPen()
+        jp_glyphs[source_name].draw(src_rec)
+        contours = []
+        for op in src_rec.value:
+            if op[0] == 'moveTo':
+                contours.append([])
+            contours[-1].append(op)
+        left_path = pathops.Path()
+        lpen = left_path.getPen()
+        for contour in contours[4:]:
+            for op, pts in contour:
+                getattr(lpen, op)(*pts)
+        right_shifted = pathops.Path()
+        zhe_right.draw(TransformPen(right_shifted.getPen(), (1, 0, 0, 1, dx, 0)))
+        merged = pathops.Path()
+        pathops.union([left_path, right_shifted], merged.getPen())
+        recording = RecordingPen()
+        merged.draw(recording)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = zhe_dot_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
     builder = FontBuilder(UPEM, isTTF=True)
     builder.setupGlyphOrder(list(glyf))
     builder.setupCharacterMap(cmap)
@@ -1090,6 +1141,19 @@ def main():
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  f'U+{base:04X}', cut_name, witness))
+                regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
+
+            # Dotted 者 cuts (啫 E0101, 琽 E0100, 蝫 E0100)
+            if base in ZHE_DOT_CUTS and sel in ZHE_DOT_CUTS[base][0] and base in cmaps['J']:
+                cut_name = zhe_dot_glyph_name(base)
+                witnesses = sorted(w for cp_, _reg, w in same_reg[seq] if cp_ == base)
+                witness = witnesses[0] if witnesses else 'glyphwiki'
+                rlabel = region_label_for(seq, 'JP')
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 seq, cut_name, witness))
                 regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
                 custom_keys.add((base, sel))
                 continue
