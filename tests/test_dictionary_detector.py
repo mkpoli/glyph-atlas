@@ -622,3 +622,78 @@ def test_asymmetric_tip_after_identical_page_and_leaf_votes(decoder, monkeypatch
     assert page["box"] == [50, 45, 102, 95]
     assert page["detected_box"] == duplicate["box"] == box
     assert (page["review"], duplicate["review"]) == (None, "overlap")
+
+
+def test_zecuntang_5_005_component_of_gloss(decoder, monkeypatch):
+    # 𦝫 and its lower component, translated into the test window.
+    whole = dict(candidate(0, score=0.69, confidence=1), box=[46, 32, 92, 94])
+    part = dict(candidate(0, score=0.42, confidence=1), box=[48, 59, 90, 98])
+    leaf = dict(candidate(0, score=0.64, confidence=1), box=[45, 33, 93, 94])
+    assert _wide_votes(decoder, monkeypatch, [whole, part], [leaf]) == [whole]
+    assert part["review"] == leaf["review"] == "overlap"
+    assert part["box"] == [48, 59, 90, 98]
+
+
+def _gloss(box, score, view="page", review=None):
+    return dict(candidate(0, score=score, confidence=1), box=box, joint_score=score, view=view, review=review)
+
+
+@pytest.mark.parametrize("conflict", ["none", "tie", "confirmed", "missing", "mate", "compact"])
+def test_shaoxing_0200_requires_one_confirmed_gloss(decoder, conflict):
+    # Two readings of 膏. A second short character in the same cell protects both.
+    whole = _gloss([452, 2471, 567, 2640], 0.64)
+    part = _gloss([457, 2555, 560, 2647], 0.52)
+    leaf = _gloss([450, 2472, 567, 2641], 0.74, "leaf", "overlap")
+    alt = _gloss([456, 2552, 561, 2645], 0.74 if conflict == "tie" else 0.59, "leaf", "overlap")
+    if conflict == "confirmed":
+        alt["joint_score"] = 0.62
+    cuts = [part, whole, alt]
+    if conflict != "missing":
+        cuts.append(leaf)
+    if conflict == "mate":
+        cuts.append(_gloss([456, 2474, 559, 2550], 0.58))
+    if conflict == "compact":
+        cuts.append(_gloss([457, 2660, 560, 2730], 0.81))
+        cuts.extend(_gloss([1000, y, 1100, y + 100], 0.8) for y in (0, 200))
+    expected = [dict(c) for c in cuts]
+    if conflict == "none":
+        expected[0]["review"] = "overlap"
+    decoder._review_gloss_overlaps(cuts, 118.93)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("conflict", ["none", "inactive", "unconfirmed", "third", "gap", "tip"])
+def test_jusong_185_stacked_glosses(decoder, conflict):
+    # 玉篇 and a weaker box across their boundary.
+    top = _gloss([469, 718, 503, 752], 0.83)
+    bottom = _gloss([468, 746, 506, 792], 0.64)
+    across = _gloss([468, 722, 505, 775], 0.49)
+    cuts = [top, bottom, across, _gloss([469, 719, 504, 753], 0.82, "leaf", "overlap")]
+    if conflict == "inactive":
+        bottom["review"] = "blank"
+    if conflict == "gap":
+        top["box"][3] = 735
+        cuts[-1]["box"][3] = 736
+    if conflict != "unconfirmed":
+        cuts.append(_gloss([468, 745, 506, 794], 0.75, "leaf", "overlap"))
+    if conflict == "third":
+        cuts.append(_gloss(across["box"], 0.61, "leaf", "overlap"))
+    if conflict == "tip":
+        across["detected_box"] = [468, 726, 505, 771]
+        cuts.append(_gloss([468, 730, 505, 767], 0.53, "leaf", "overlap"))
+    expected = [dict(c) for c in cuts]
+    if conflict == "none":
+        expected[2]["review"] = "overlap"
+    decoder._review_gloss_overlaps(cuts, 37.32)
+    assert cuts == expected
+
+
+def test_short_gloss_with_weak_support_for_combined_box(decoder):
+    # 此 above 水. Only the page view confidently supports the combined box.
+    cuts = [
+        _gloss([92, 3304, 220, 3474], 0.73),
+        _gloss([101, 3301, 212, 3395], 0.56),
+        _gloss([93, 3302, 218, 3469], 0.56, "leaf", "overlap"),
+    ]
+    decoder._review_gloss_overlaps(cuts, 117.49)
+    assert [c["review"] for c in cuts] == [None, None, "overlap"]
