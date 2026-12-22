@@ -621,10 +621,13 @@ describe('roadmap IIIF submissions API', () => {
   it('rejects modern copyrighted publications on Roadmap submissions and overrides while allowing historical facsimiles and open corpora', async () => {
     expect(isModernCopyrightedPublication(['字海', '上海辭書出版社 2025年版（ISBN 978-7-5326-6420-7）'], 'dictionaries')).toBe(true);
     expect(isModernCopyrightedPublication(['某現代辭典', '2024年上海辞书出版社'], 'dictionaries')).toBe(true);
+    expect(isModernCopyrightedPublication(['某現代全書', '上海辞书出版社 2024年'], 'dictionaries')).toBe(true);
+    expect(isModernCopyrightedPublication(['字海', 'ISBN 978-7-5326-6420-7'], 'corpora')).toBe(true);
     expect(isModernCopyrightedPublication(['某現代書', '© 2025 All Rights Reserved'], 'miscellanies')).toBe(true);
     // Historical facsimiles and open-licensed corpora remain allowed.
     expect(isModernCopyrightedPublication(['大廣益會玉篇', '元延祐二年圓沙書院刻本（國家圖書館出版社2010年中華再造善本影印）'], 'dictionaries')).toBe(false);
-    expect(isModernCopyrightedPublication(['Nom OCR Dataset', 'CC-BY-4.0 dataset (2024)'], 'corpora')).toBe(false);
+    expect(isModernCopyrightedPublication(['Nom OCR Dataset', '© 2024 Albert Errickson, CC BY 4.0'], 'corpora')).toBe(false);
+    expect(isModernCopyrightedPublication(['Nom OCR Dataset', '© 2024 Albert Errickson, CC BY 4.0'])).toBe(false);
 
     const { env } = setup();
     const forbiddenFetch = (() => { throw new Error('should not fetch'); }) as unknown as typeof fetch;
@@ -635,18 +638,18 @@ describe('roadmap IIIF submissions API', () => {
       stage: 'dictionaries',
     }, forbiddenFetch)).rejects.toMatchObject({ status: 400 });
 
-    await expect(createRoadmapOverride(env, 'mkpoli', {
+    await expect(createRoadmapOverride(env, {
       target_type: 'work',
-      work_title: '字海',
+      work_title: '字海（ISBN 978-7-5326-6420-7）',
       op: 'add_work',
-      patch: { stage: 'dictionaries', desc: '上海辭書出版社2025年出版（ISBN 978-7-5326-6420-7）。' },
-    })).rejects.toMatchObject({ status: 400 });
+      patch: { stage: 'dictionaries' },
+    }, 'mkpoli')).rejects.toMatchObject({ status: 400 });
 
-    await expect(createRoadmapOverride(env, 'mkpoli', {
+    await expect(createRoadmapOverride(env, {
       target_type: 'edition',
       work_title: '字海',
       op: 'add_edition',
       patch: { edition: '2025年上海辭書出版社精裝本' },
-    })).rejects.toMatchObject({ status: 400 });
+    }, 'mkpoli')).rejects.toMatchObject({ status: 400 });
   });
 });
