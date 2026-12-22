@@ -100,6 +100,8 @@ describe('historyClaims', () => {
       .toBe('state.flagged · history.claim.state.unreadable')
     expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'other' }, hasIssue, t))
       .toBe('state.flagged · issue.selected')
+    expect(describeCropChange({ type: 'review', state: 'flagged', label: null, style: null, issue: 'removed' }, hasIssue, t))
+      .toBe('state.flagged · pages.box.removed')
     expect(describeCropChange({ type: 'claim', kind: 'bears_ruby' }, hasIssue, t)).toBe('history.claim.bears_ruby')
     expect(describeCropChange({ type: 'action', kind: 'accept' }, hasIssue, t)).toBe('crop.changes.action.accept')
     expect(describeCropChange({ type: 'undo' }, hasIssue, t)).toBe('crop.changes.undo')

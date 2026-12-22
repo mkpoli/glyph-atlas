@@ -145,7 +145,7 @@ class LayerEdit(BaseModel):
     box: Box | None = Field(default=None, description="a corrected crop, in page pixels")
     note: str = Field(default="", max_length=2000)
     verdict: Literal["match", "wrong", "unsure"] = "wrong"
-    issue: Literal["character", "crop", "merged", "blank", "unclear", "other"] = "character"
+    issue: Literal["character", "crop", "merged", "blank", "removed", "unclear", "other"] = "character"
     #: The box is wrong too, beside a wrong or joined character: the crop stays reported for it.
     bad_crop: bool = False
     #: A form claimed with the character it is a form of, on the evidence version the reviewer saw.

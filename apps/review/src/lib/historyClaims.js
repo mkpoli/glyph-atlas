@@ -155,6 +155,7 @@ export function describeCropChange(item, hasIssueTitle, t) {
   if (item.issue) {
     const issueId = item.issue === 'reading' ? 'character' : item.issue
     const issueText = hasIssueTitle(issueId) ? t(`issue.${issueId}.title`)
+      : issueId === 'removed' ? t('pages.box.removed')
       : issueId === 'unclear' ? t('history.claim.state.unreadable')
       : issueId === 'other' ? t('issue.selected')
       : formIssueLabel(issueId, hasIssueTitle, t)

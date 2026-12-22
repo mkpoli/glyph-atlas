@@ -198,10 +198,13 @@
   const barStructure = $derived(jiboStructureMap(bar, structureOf))
   const ownGroup = $derived((ownStructure?.part ?? ownStructure)?.id ?? barStructure.get(current)?.id ?? built[0]?.structure)
   const barGroups = $derived(groupForms(bar, { structureOf: barStructure, related: relatedChars, own: ownGroup, proposed }))
-  // What a whole grapheme's bar folds away: never a form or a 構形 the crop has or the reader chose, nor a
-  // form its source names, nor a form similarity points to.
-  const folded = $derived(listed.chips ? foldGroups(barGroups, { keep: new Set([...listed.focal, current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)]),
-    structures: new Set([open?.structure, ...builtShown.map(value => value.structure)]) }) : { shown: barGroups, hidden: [] })
+  // Fold excess 構形 groups on any long bar so the error-type cards stay visible above the fold:
+  // never hide a form or 構形 the crop has or the reader chose, nor a focal or similar form.
+  const folded = $derived(foldGroups(barGroups, {
+    keep: new Set([...(listed.focal ?? []), current, typeof chosen === 'string' ? chosen : '', ...added.map(form => form.char), ...likely.map(item => item.char)].filter(Boolean)),
+    structures: new Set([open?.structure, ...builtShown.map(value => value.structure)].filter(Boolean)),
+    limit: 6,
+  }))
   const shownGroups = $derived(expanded ? barGroups : folded.shown)
   const hidden = $derived(chipsOf(folded.hidden).length)
   const captioned = $derived(shownGroups.some(group => group.label))
@@ -359,9 +362,9 @@
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
     <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} unknown={unknownStructure} onunknown={chooseUnknownStructure} {chosen} {current} {confirmed} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} card={chipCard} oncompose={disabled || !ready ? null : composeFrom} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
-      {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
     </FormChips>
     <div class="form-actions">
+      {#if hidden}<button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>{expanded ? '−' : '+'}{hidden}<small>· {t('chips.structure')} {folded.hidden.length}</small></button>{/if}
       <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
       <button type="button" class="form-add-ids" bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
     </div>
@@ -395,51 +398,55 @@
   {#if picking}
     <div class="form-picker" role="dialog" aria-label={t('form.add')}>
       <CharacterSearch compact codePoints autofocus bind:value={query} label={t('form.add')} placeholder={t('search.placeholder')} onselect={add} />
-      {#if grid && !q}
-        <div class="form-section">
-          <span class="form-section-title">UCV {grid.ucv}</span>
-          <div class="ucv-grid" role="group" aria-label={`UCV ${grid.ucv}`} style:--cols={grid.cols.length}>
-            <span></span>
-            {#each grid.cols as col (col)}<span class="ucv-col" lang="zh-Hant">{col}</span>{/each}
-            {#each grid.rows as row (row)}
-              <span class="ucv-row" lang="zh-Hant">{row}</span>
-              {#each grid.cols as col (col)}
-                <div class="ucv-cell">
-                  {#each cellOf(row, col) as form (form.text)}
-                    {@const selected = typeof chosen === 'string' ? form.text === chosen : hasSelectedForm(crop) && form.text === own}
-                    <button type="button" class="form-option" class:chosen={selected} aria-pressed={selected} {disabled} title={`${form.text}\nUCV ${grid.ucv} · ${row} · ${col}${form.mj ? ` · ${form.mj}` : ''}`}
-                      onclick={() => form.text === chosen ? choose(form.text) : add({ char: form.text, code_point: null, script: 'han', lang: '' })}>
-                      <FormText text={form.text} script="han" />{#if form.mj}<small>{form.mj}</small>{/if}
-                    </button>
+      {#if (grid && !q) || sections.length || (blocks.length && !q)}
+        <div class="form-picker-body">
+          {#if grid && !q}
+            <div class="form-section">
+              <span class="form-section-title">UCV {grid.ucv}</span>
+              <div class="ucv-grid" role="group" aria-label={`UCV ${grid.ucv}`} style:--cols={grid.cols.length}>
+                <span></span>
+                {#each grid.cols as col (col)}<span class="ucv-col" lang="zh-Hant">{col}</span>{/each}
+                {#each grid.rows as row (row)}
+                  <span class="ucv-row" lang="zh-Hant">{row}</span>
+                  {#each grid.cols as col (col)}
+                    <div class="ucv-cell">
+                      {#each cellOf(row, col) as form (form.text)}
+                        {@const selected = typeof chosen === 'string' ? form.text === chosen : hasSelectedForm(crop) && form.text === own}
+                        <button type="button" class="form-option" class:chosen={selected} aria-pressed={selected} {disabled} title={`${form.text}\nUCV ${grid.ucv} · ${row} · ${col}${form.mj ? ` · ${form.mj}` : ''}`}
+                          onclick={() => form.text === chosen ? choose(form.text) : add({ char: form.text, code_point: null, script: 'han', lang: '' })}>
+                          <FormText text={form.text} script="han" />{#if form.mj}<small>{form.mj}</small>{/if}
+                        </button>
+                      {/each}
+                    </div>
                   {/each}
-                </div>
-              {/each}
-            {/each}
-          </div>
-        </div>
-      {/if}
-      {#each sections as [key, title, items] (key)}
-        <div class="form-section">
-          <span class="form-section-title">{title}</span>
-          <div class="form-options">
-            {#each items as item (item.char)}
-              <button type="button" class="form-option" {disabled} title={optionTitle(item)} onclick={() => add(item)}>
-                <FormText text={item.char} script={item.script} lang={item.lang} />{#if item.mj}<small>{item.mj}</small>{:else if item.encoded !== false && item.code_point}<small>{item.code_point}</small>{:else if item.regions}<small>{item.regions}</small>{:else if item.ucv}<small>UCV {item.ucv}</small>{/if}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/each}
-      {#if blocks.length && !q}
-        <div class="form-section">
-          <span class="form-section-title">{t('form.structureOnly')}</span>
-          <div class="form-options">
-            {#each blocks as block (block.id)}
-              {@const structureSelected = open?.structure === block.id || shapes.get(block.id)?.current}
-              <button type="button" class="form-option form-structure" class:chosen={structureSelected} {disabled} aria-pressed={structureSelected}
-                title={t('form.structureOnly.title', { structure: block.label })} onclick={() => { picking = false; leaveOpen(block) }}><span lang="zh">{block.label}</span></button>
-            {/each}
-          </div>
+                {/each}
+              </div>
+            </div>
+          {/if}
+          {#each sections as [key, title, items] (key)}
+            <div class="form-section">
+              <span class="form-section-title">{title}</span>
+              <div class="form-options">
+                {#each items as item (item.char)}
+                  <button type="button" class="form-option" {disabled} title={optionTitle(item)} onclick={() => add(item)}>
+                    <FormText text={item.char} script={item.script} lang={item.lang} />{#if item.mj}<small>{item.mj}</small>{:else if item.encoded !== false && item.code_point}<small>{item.code_point}</small>{:else if item.regions}<small>{item.regions}</small>{:else if item.ucv}<small>UCV {item.ucv}</small>{/if}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          {/each}
+          {#if blocks.length && !q}
+            <div class="form-section">
+              <span class="form-section-title">{t('form.structureOnly')}</span>
+              <div class="form-options">
+                {#each blocks as block (block.id)}
+                  {@const structureSelected = open?.structure === block.id || shapes.get(block.id)?.current}
+                  <button type="button" class="form-option form-structure" class:chosen={structureSelected} {disabled} aria-pressed={structureSelected}
+                    title={t('form.structureOnly.title', { structure: block.label })} onclick={() => { picking = false; leaveOpen(block) }}><span lang="zh">{block.label}</span></button>
+                {/each}
+              </div>
+            </div>
+          {/if}
         </div>
       {/if}
       <button type="button" class="form-compose" {disabled} onclick={() => openComposer(query.trim() || null)}>{t('form.ids.compose')}</button>
@@ -495,9 +502,9 @@
   .form-own{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-own sup{font-size:11px;line-height:1;color:var(--muted);margin-left:2px}
   .form-own-label{font-size:11px;color:var(--muted)}
-  .crop-form :global(.form-chips){flex:1 1 0}
+  .crop-form :global(.form-chips){flex:1 1 0;max-block-size:min(132px,20dvh);overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;padding:2px}
   .form-unread{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;align-self:center;margin:0;font-size:12px;color:var(--muted)}
-  .form-more{display:inline-flex;align-items:baseline;gap:8px;align-self:flex-end;padding:4px 10px;font-size:15px;line-height:1.75;border-style:dashed;color:var(--muted)}
+  .form-more{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:4px 9px;font-size:13px;line-height:1.2;border-style:dashed;color:var(--muted);white-space:nowrap}
   .form-more small{font-size:11px}
   .form-add{flex:none;display:inline-flex;align-items:baseline;gap:5px;min-width:40px;min-height:36px;padding:4px 10px;font-size:20px;line-height:1.2;color:var(--muted);border-style:dashed}
   .form-add-key{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9px;color:var(--muted)}
@@ -509,6 +516,7 @@
     color:var(--muted);border-style:dashed}
   .form-add-ids:not(:disabled):hover{color:var(--accent);border-color:var(--accent)}
   .form-picker,.form-composer{display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+  .form-picker-body{display:flex;flex-direction:column;gap:12px;max-block-size:min(260px,34dvh);overflow-y:auto;overscroll-behavior:contain}
   .composer-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
   .composer-close{border:0;background:transparent;color:var(--muted);padding:2px 6px;font-size:18px;line-height:1;border-radius:5px}
   .composer-close:hover{color:var(--ink);background:var(--surface-subtle)}

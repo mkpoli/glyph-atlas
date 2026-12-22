@@ -75,7 +75,7 @@ export function buildBatchRequest(detail, edit, pixels = {}, submissionId = cryp
         revision: detail.revision,
         ...pixels,
         verdict: 'wrong',
-        issue: 'blank',
+        issue: 'removed',
       },
     }
   }
