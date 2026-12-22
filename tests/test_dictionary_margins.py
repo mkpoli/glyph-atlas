@@ -264,3 +264,19 @@ def test_circled_entry_needs_a_separate_title(hazard):
     expected = [c.copy() for c in cuts]
     review_page_roles(cuts, 50, image)
     assert cuts == expected
+
+
+def test_zecuntang_4_044_left_edge():
+    # Left strip from source x=315..589. Proposal indices 876, 878 and
+    # 871 are quiz boxes active:852, active:853 and active:850 respectively.
+    source = FIXTURE.with_name("dictionary-4-044")
+    proposals = json.loads(source.with_suffix(".json").read_text())
+    cuts = [cut([x - 315, y, r - 315, b], role) for _, role, (x, y, r, b) in proposals]
+    expected = [c.copy() for c in cuts]
+    for (index, _, _), c in zip(proposals, expected, strict=True):
+        if index in (876, 878, 871):
+            c.update(role="banxin", review="banxin", detected_role="gloss")
+    with Image.open(source.with_suffix(".png")) as image:
+        review_page_roles(cuts, 45.177036202831495, image)
+    assert cuts == expected
+    assert sum(c["role"] == "banxin" for c in cuts) == 3
