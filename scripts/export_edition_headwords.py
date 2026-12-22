@@ -30,10 +30,10 @@ DEFAULT_DB = REPO / "work/atlas-v3/out/atlas.sqlite"
 DEFAULT_SOURCES = REPO / "data/sources"
 DEFAULT_OUT = REPO / "out/edition-headwords"
 
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
+from glyph_atlas.crop_ids import public_id
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from edition_stemma import DICTIONARY_EDITIONS, EDITION_LABELS, public_id
+from edition_stemma import DICTIONARY_EDITIONS, EDITION_LABELS
 
 
 def parse_vol_key(book_key: str) -> tuple[int, str]:

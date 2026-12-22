@@ -315,18 +315,15 @@ def public_crop_ids(source_ids: list[str], mirror: Path) -> dict[str, str]:
         return {}
     if not mirror.is_file():
         raise ValueError("the v3 mirror is required to publish new similarity entries")
-    digits = "0123456789abcdefghjkmnpqrstvwxyz"
+    from .crop_ids import public_id
+
     result = {}
     with sqlite3.connect(f"file:{mirror}?mode=ro", uri=True) as db:
         for source in source_ids:
             row = db.execute("SELECT id FROM ids WHERE text=?", (source,)).fetchone()
             if row is None or not isinstance(row[0], int) or not 2**24 <= row[0] < 2**53:
                 raise ValueError(f"crop {source!r} has no valid v3 id; publish the crop first")
-            number, encoded = row[0], ""
-            while number:
-                number, digit = divmod(number, 32)
-                encoded = digits[digit] + encoded
-            result[source] = encoded
+            result[source] = public_id(row[0])
     if len(set(result.values())) != len(result):
         raise ValueError("similarity entries name the same v3 crop more than once")
     return result

@@ -22,9 +22,13 @@ from typing import Any
 
 import yaml
 
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
-PAGE_SHIFT = 24
-SLOT_MASK = (1 << PAGE_SHIFT) - 1
+from glyph_atlas.crop_ids import (
+    PAGE_SHIFT as PAGE_SHIFT,
+)
+from glyph_atlas.crop_ids import (
+    SLOT_MASK as SLOT_MASK,
+)
+from glyph_atlas.crop_ids import public_id as public_id
 
 MIN_UNIQUE_CHARS = 100  # editions below this are fragments and stay out of the cross-book matrices
 LOW_COVERAGE = 0.35  # share of the work's headword union under which an edition is marked partial
@@ -156,19 +160,6 @@ UNICODE_REF_SPECS: list[tuple[str, str]] = [
     ("ref-ext-bj", "Unicode Ext.B–J (U+20000+)"),
     ("ref-unencoded", "Unencoded / IDS"),
 ]
-
-
-def public_id(crop_id: int) -> str:
-    """Crockford base-32 public crop id, as /crop/<id> uses."""
-    if crop_id < 0:
-        raise ValueError(f"negative crop_id: {crop_id}")
-    if crop_id == 0:
-        return "0"
-    out = []
-    while crop_id:
-        crop_id, r = divmod(crop_id, 32)
-        out.append(CROCKFORD[r])
-    return "".join(reversed(out))
 
 
 # ---------------------------------------------------------------------------------------------------

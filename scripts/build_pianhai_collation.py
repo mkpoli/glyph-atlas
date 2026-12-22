@@ -28,18 +28,9 @@ OUT = ROOT / "apps/review/static/data/pianhai-collation.json"
 PAIRS = ROOT / "apps/cloudflare/src/collationPairs.json"
 ANSWERS = ROOT / "data/collation/pianhai-owner-answers.json"
 EXAMPLES = 6
-DIGITS = "0123456789abcdefghjkmnpqrstvwxyz"
+from glyph_atlas.crop_ids import public_id
+
 CREDIT = {"author": "玄晖allen", "title": "篇海两版原书与切框数据", "date": "2026-12-18"}
-
-
-def public_id(crop: int) -> str:
-    """A crop's id as public URLs write it: Crockford base 32, lower case (`atlas3.ts` `publicId`)."""
-    out = ""
-    while True:
-        out = DIGITS[crop % 32] + out
-        crop //= 32
-        if crop == 0:
-            return out
 
 
 def resolver(mirror: Path):

@@ -32,24 +32,7 @@ DEFAULT_SUGGESTIONS = REPO / "out/edition-headwords/cross-edition-suggestions.js
 DEFAULT_ATLAS = ATLAS3_OUT / "atlas.sqlite"
 DEFAULT_VOTES = ATLAS3_OUT / "votes"
 
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
-CROCKFORD_VAL = {ch: i for i, ch in enumerate(CROCKFORD)}
-MAX_SAFE_INT = (1 << 53) - 1
-
-
-def decode_crop_id(public_id: str) -> int:
-    """Decode a Crockford base-32 public crop ID into its 64-bit integer key."""
-    text = public_id.strip().lower().replace("o", "0").replace("i", "1").replace("l", "1")
-    if not text or len(text) > 11 or text[0] == "0":
-        raise ValueError(f"invalid crop_id {public_id!r}")
-    value = 0
-    for ch in text:
-        if ch not in CROCKFORD_VAL:
-            raise ValueError(f"invalid Crockford base-32 character {ch!r} in {public_id!r}")
-        value = value * 32 + CROCKFORD_VAL[ch]
-    if value > MAX_SAFE_INT or (value >> 24) <= 0:
-        raise ValueError(f"crop_id out of range: {public_id!r}")
-    return value
+from glyph_atlas.crop_ids import crop_of as decode_crop_id
 
 
 @contextlib.contextmanager
