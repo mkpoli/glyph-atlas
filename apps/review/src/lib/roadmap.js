@@ -1200,6 +1200,8 @@ export const STAGES = [
       { edition: '清光緒二十三年（1897）然藜閣刊本', holder: '京都大學附屬圖書館', brief: '目前僅見館藏書目著錄，尚無線上圖像。', status: 'planned' }] },
   ] },
   { key: 'astronomy', works: [
+    { title: '玉函山房輯佚書', by: '馬國翰輯', credit: '千千结', sources: ['#3126 (千千结, 2026-12-22)', 'https://zh.wikisource.org/wiki/玉函山房叢書 (維基文庫目錄，2026-12-22查閱)'], desc: '清馬國翰輯佚叢書；子編天文類收張衡《靈憲》《渾儀》。', editions: [
+      { edition: 'CADAL掃描本（刊本待考）', holder: '', href: commons('CADAL02097567 玉函山房輯佚書（一）.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:玉函山房輯佚書' }], sources: ['https://commons.wikimedia.org/wiki/Commons:Library_back_up_project/file_list/CADAL/10 (Wikimedia Commons，2026-12-22查閱)'], status: 'planned' }] },
     { title: '崇玄曆', by: '邊岡', desc: '唐邊岡撰，景福元年曆成，賜名崇玄，亦稱《景福崇玄曆》。', sources: ['#3124 (千千结, 2026-12-22)', '歐陽修、宋祁等，《新唐書》卷三十下〈曆六下〉（維基文庫點校本，2026-12-22核對）: https://zh.wikisource.org/wiki/新唐書/卷030下'], credit: '千千结', editions: [
       { edition: '《新唐書》百衲本二十四史（商務印書館，1936，v.17 no.5）', holder: '國立臺灣大學圖書館', href: commons('NTUL-9910008931 新唐書 二百二十五卷 v.17 no.5.pdf'), brief: '未見單行本；文本見《新唐書》卷三十下〈曆六下〉「景福崇玄曆」。', sources: ['Wikimedia Commons，NTUL-9910008931書目（2026-12-22核對）: https://commons.wikimedia.org/wiki/File:NTUL-9910008931_新唐書_二百二十五卷_v.17_no.5.pdf'], credit: '千千结', status: 'planned' }] },
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
