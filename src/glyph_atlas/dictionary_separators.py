@@ -201,6 +201,32 @@ def _isolated(field: np.ndarray, box: Box, ring: _Ring) -> bool:
     return not _has_numeral(field, box, ring)
 
 
+def separates_heading(page: Image.Image, last: list[int], head: list[int], pitch: float) -> bool:
+    """Require a separator below the final title character, protecting 一 beside the ring."""
+    x, y, r, b = head
+    l, t, u, v = last
+    margin = round(pitch)
+    left, top = max(0, min(l, x) - margin), max(0, t - margin)
+    patch = page.crop((left, top, min(page.width, max(r, u) + margin), min(page.height, b + margin)))
+    field = _contrast(patch, pitch)
+    ring = _locate(field, Box(x=x - left, y=y - top, w=r - x, h=b - y), pitch)
+    if ring is None or ring.score < 0.65:
+        return False
+    # Disregard the upper frame where it continues beyond both sides.
+    width = round(pitch * 0.25)
+    band = field[t - top : ring.y, max(0, l - left - width) : u - left + width]
+    rule = (band >= 48).mean(axis=1) > 0.8
+    if ring.y + top > (t + v) / 2 + 0.35 * pitch:
+        # An off-centre separator can occupy the foot of an empty box.
+        dx, dy = (u - l) // 8, (v - t) // 8
+        end = min(v - top - dy, ring.y - round(1.35 * ring.radius))
+        core = field[t - top + dy : end, l - left + dx : u - left - dx]
+        return bool(core.size and ((core >= 48) & ~rule[dy : dy + len(core), None]).mean() > 0.025)
+    # A circle can share a box with 一. Require a separate horizontal stroke.
+    box = Box(x=l - left, y=t - top, w=u - l, h=v - t)
+    return ring.y > box.y and not rule.any() and _has_numeral(field, box, ring)
+
+
 def propose(
     page: Image.Image, candidates: Sequence[Candidate], *, known_marks: Sequence[Box] = ()
 ) -> list[Separator]:
