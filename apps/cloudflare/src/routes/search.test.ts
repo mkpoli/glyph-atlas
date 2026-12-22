@@ -674,6 +674,18 @@ describe("the IDS editor's structure", () => {
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ items: [{ ...one, chars: ['一'] }] });
   });
 
+  it('keeps board-added forms in structuresOf even when base chars fill the 48-char chunk limit', async () => {
+    atlasDb.query(`INSERT OR REPLACE INTO structure_board_forms (grapheme, form, added_by, added_at) VALUES ('觀', '⿰山今', 'reader', '2026-12-22T00:00:00.000Z')`).run();
+    try {
+      const filler = Array.from({ length: 48 }, (_, i) => String.fromCodePoint(0x4E00 + i)).join('');
+      const found = await structuresOf(newEnv, ctx, 'https://new.test', filler, '', '觀');
+      expect(found.added).toContain('⿰山今');
+      expect(found.items.some(group => group.chars.includes('⿰山今'))).toBe(true);
+    } finally {
+      atlasDb.query(`DELETE FROM structure_board_forms WHERE grapheme='觀' AND form='⿰山今'`).run();
+    }
+  });
+
   it('lists a substitute once where the description names both ends of its pair', async () => {
     // 骨 names 冂 and 月, which stand for each other.
     expect((await idsOf(newEnv, ctx, 'https://new.test', '骨') as { substitutes: unknown }).substitutes).toEqual({

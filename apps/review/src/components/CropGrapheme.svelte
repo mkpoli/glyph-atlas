@@ -9,7 +9,7 @@
   import ScriptText from './ScriptText.svelte'
   import { graphemeLabel, knownGraphemeHead, labelParts } from '$worker/graphemeLabel.ts'
   import { graphemeChoices, graphemeOf, setGrapheme } from '../lib/cropGraphemes.js'
-  import { dedupeGraphemeSuggestions, isUnassigned, UNRESOLVED } from '../lib/identity.js'
+  import { dedupeGraphemeSuggestions, isPlaceholderChar, isUnassigned, UNRESOLVED } from '../lib/identity.js'
   import { graphemeAddress } from '../lib/addresses.js'
   import { hasCharacterPage } from '../lib/issues.js'
   import { keyText } from '../lib/codePoints.js'
@@ -20,7 +20,8 @@
   let offered = $state({ char: null, own: null, writes: [] }), found = $state([]), resolvedSuggestions = $state({})
   let searching = $state(false), query = $state(''), error = $state(''), pending = $state(false)
   let addButton = $state(null)
-  const written = $derived(naming ?? (isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? ''))
+  const rawWritten = $derived(naming ?? (isUnassigned(item) ? '' : item?.written_character ?? item?.label ?? ''))
+  const written = $derived(isPlaceholderChar(rawWritten) ? '' : rawWritten)
   const shownId = $derived(item?.id ?? null)
   $effect(() => { void shownId; searching = false; query = ''; error = ''; found = [] })
   $effect(() => {
@@ -53,8 +54,11 @@
   const fallbackOwn = $derived.by(() => {
     if (naming) return null
     const filed = item?.grapheme
-    if (filed && typeof filed === 'object' && filed.char) return { code_point: filed.code_point, char: filed.char }
-    if (typeof filed === 'string' && keyText(filed)) return { code_point: filed, char: keyText(filed) }
+    if (filed && typeof filed === 'object' && filed.char) return isPlaceholderChar(filed.char) ? null : { code_point: filed.code_point, char: filed.char }
+    if (typeof filed === 'string' && keyText(filed)) {
+      const char = keyText(filed)
+      return isPlaceholderChar(char) ? null : { code_point: filed, char }
+    }
     return null
   })
   const own = $derived(ready ? offered.own : fallbackOwn)

@@ -36,3 +36,19 @@ export const hasSelectedForm = crop => {
   if (formNames(crop.form).length > 0) return true
   return isCheckedCrop(crop) && Boolean(formOf(crop))
 }
+
+/** Merge a live `StructureDialog` standing map into a parent's `structureOf`, preserving metadata
+ *  (`.folds`, `.links`, `.order`, `.added`) that `new Map(...)` alone would drop. */
+export function mergeStanding(prev, live) {
+  if (!live) return prev
+  const merged = new Map([...(prev ?? []), ...live])
+  const folds = live.folds ?? prev?.folds
+  if (folds?.length) merged.folds = folds
+  const links = live.links ?? prev?.links
+  if (links?.length) merged.links = links
+  const order = live.order ?? prev?.order
+  if (order?.length) merged.order = order
+  const added = Object.hasOwn(live, 'added') ? live.added : prev?.added
+  if (added?.length) merged.added = added
+  return merged
+}

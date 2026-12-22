@@ -29,7 +29,7 @@
   import { baseOf, builtAs, hasSelectedForm, listDerivedForms, listForms, listGrapheme, listGrid, formOf } from '../lib/cropForms.js'
   import { similar } from '../lib/client.js'
   import { needsFormHint, preselectForm, similarForms } from '../lib/lookAlikes.js'
-  import { composable, loadArrangeBoard, proposed, standing, structureTarget } from '../lib/structures.js'
+  import { composable, loadArrangeBoard, mergeStanding, proposed, standing, structureTarget } from '../lib/structures.js'
   import { loadLazyComponent } from '../lib/lazyComponent.js'
   import { isComponent, isDescription } from '../lib/ids.js'
   import { decomposable } from '../lib/decompose.js'
@@ -112,8 +112,9 @@
   const HAN = /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u
   // The characters whose regional shapes are among a bar's forms.
   const shapedIn = (found, char) => found.shaped ? found.shaped.join('') : HAN.test(char) ? char : ''
-  const stands = (names, known, of = shapedIn(listed, asked)) => standing(names, known, of)
-  const composed = (names, known = new Map(), of) => stands(names, known, of).catch(() => known)
+  const graphemeOf = (found, char) => found?.head ?? found?.of ?? char ?? ''
+  const stands = (names, known, of = shapedIn(listed, asked), grapheme = graphemeOf(listed, asked)) => standing(names, known, of, grapheme)
+  const composed = (names, known = new Map(), of, grapheme) => stands(names, known, of, grapheme).catch(() => known)
   const formsIn = found => found.chips ?? [...found.members, ...found.variants, ...found.related]
   const { ready, listed } = $derived(listedOf(offered, key, asked, whole, subject))
   // The crop's own form: on a grapheme it is read as, the one of it the bar offers, or a form claimed on it that is none of
@@ -141,7 +142,7 @@
     added = []; picking = false; pickerDerived = { char: '', items: [] }; pickerGrid = { char: '', grid: null }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false; rowCap = null
     list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
-        const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char)) : new Map()
+        const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char), graphemeOf(found, char)) : new Map()
         if (id !== crop?.id || bar !== key) return
         if (found) { structureOf = read; offered = { key: bar, ...found } }
         failed = unread
@@ -160,6 +161,7 @@
     const has = char => chips.some(chip => chip.char === char)
     if (current && !others && !has(current)) chips.push(listed.alike.find(form => form.char === current) ?? { char: current, script: '', lang: '' })
     for (const form of added) if (!has(form.char)) chips.push(form)
+    for (const char of structureOf?.added ?? []) if ((!others || char !== current) && !has(char)) chips.push({ char, code_point: null, script: '', lang: '' })
     return chips
   })
   // The 構形 of the crop's own form, which Quick Review's bar leaves off.
@@ -460,7 +462,7 @@
       read={(names, known) => standing(names, known, shapedIn(listed, asked), arrangeBoard.grapheme || asked)}
       current={open ? current : chosen ?? current}
       close={() => { arranging = false; arrangeBoard = null }}
-      onupdate={liveKnown => { if (liveKnown) structureOf = new Map([...structureOf, ...liveKnown]) }}
+      onupdate={liveKnown => { if (liveKnown) structureOf = mergeStanding(structureOf, liveKnown) }}
       changed={rearranged} />
   {/if}
   {#if picking}
