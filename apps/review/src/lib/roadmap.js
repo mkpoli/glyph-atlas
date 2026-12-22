@@ -93,7 +93,7 @@ export const STAGES = [
     { title: '古本節用集（乾本）', lang: 'ja', desc: '室町末期成立のいろは引国語辞書群のうち、乾坤門から始まる乾本系諸本。近世節用集の祖となった。', credit: '小隹', editions: [
       { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。近世節用集の祖となった。', status: 'planned' }] },
     { title: '温故知新書', by: '大伴広公', lang: 'ja', volumes: '3巻', desc: '文明十六年（1484）成立の国語辞書。語を五十音順に排列する。', sources: ['#zh (玄晖allen, 2026-12-18)', 'submission 5beaba7b (allen, 2026-12-18)'], credit: 'allen', editions: [
-      { edition: '尊経閣叢刊（侯爵前田家育徳財団複製、1939、三冊、請求記号303-108）', holder: NDL, href: ndl(1144163), iiif: ndlIiif(1144163), links: [{ label: '上', href: ndl(1144163) }, { label: '中', href: ndl(1144167) }, { label: '下', href: ndl(1144171) }], aliases: [ndl(1144167), ndlIiif(1144167), ndl(1144171), ndlIiif(1144171)], volumes: '3冊', pageCount: 145, credit: 'allen', sources: ['#2735 (玄晖allen, 2026-12-18)'], status: 'planned' }] },
+      { edition: '尊経閣叢刊（侯爵前田家育徳財団複製、1939、三冊、請求記号303-108）', holder: NDL, href: ndl(1144163), iiif: ndlIiif(1144163), volume_manifests: [ndlIiif(1144163), ndlIiif(1144167), ndlIiif(1144171)], links: [{ label: '上', href: ndl(1144163) }, { label: '中', href: ndl(1144167) }, { label: '下', href: ndl(1144171) }], aliases: [ndl(1144167), ndlIiif(1144167), ndl(1144171), ndlIiif(1144171)], volumes: '3冊', pageCount: 145, credit: 'allen', sources: ['#2735 (玄晖allen, 2026-12-18)'], status: 'planned' }] },
     { title: '合類節用集', by: '若耶三胤子', lang: 'ja', volumes: '8巻（10冊）', desc: '江戸前期・延宝八年（1680）刊の増補節用集。', sources: ['#2026 (玄晖allen)', '#2054 (玄晖allen)'], credit: 'allen', editions: [
       { edition: '延宝八年（1680）村上勘兵衛刊本（巻之一〜八，十冊，DIG-RKIL-10051）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/300070548', aliases: ['https://kokusho.nijl.ac.jp/biblio/300070548/1', 'https://kokusho.nijl.ac.jp/biblio/300070548/manifest'], credit: 'allen', sources: ['#2026 (玄晖allen)', '#2054 (玄晖allen)'], status: 'planned' }] },
     { title: '和漢音釈書言字考節用集', by: '槙島昭武', lang: 'ja', volumes: '10巻', desc: '江戸中期・槙島昭武編の増補節用集（別名『合類大節用集』）。近世漢字字体と和訓を豊富に収める。', sources: ['#2025 (玄晖allen)', '#2054 (玄晖allen)'], credit: '小隹', editions: [
@@ -1709,6 +1709,10 @@ export function applyRoadmapOverrides(stages, overrides = []) {
   return stages
 }
 
+export function editionManifests(edition) {
+  return [...new Set([edition.iiif, ...(edition.volume_manifests ?? [])].filter(Boolean))]
+}
+
 export function mergeSubmissions(stages = STAGES, submissions = [], accounts = null, overrides = []) {
   const cloned = stages.map(stage => ({
     ...stage,
@@ -1753,8 +1757,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
-        const normIiif = normalizeUrl(edition.iiif)
-        if (normIiif) byUrl.set(normIiif, edition)
+        for (const manifest of editionManifests(edition)) byUrl.set(normalizeUrl(manifest), edition)
         for (const alias of edition.aliases ?? []) {
           const normAlias = normalizeUrl(alias)
           if (normAlias) byUrl.set(normAlias, edition)
@@ -1770,6 +1773,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
 
   for (const item of submissions) {
     if (!item || item.status === 'rejected' || isTemporaryUploadSubmission(item)) continue
+    const manifests = item.volume_manifests?.length > 1
+      ? item.volume_manifests : [item.manifest_url].filter(isIiifManifestUrl)
     const creditName = item.credit?.name ?? null
     const creditImage = item.credit?.image ?? null
     const isBackfill = typeof item.id === 'string' && (item.id.startsWith('static-') || item.id.startsWith('backfill-'))
@@ -1785,6 +1790,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
 
     if (matched) {
       if (!matched.iiif && isIiifManifestUrl(item.manifest_url)) matched.iiif = item.manifest_url
+      matched.volume_manifests = [...new Set([...editionManifests(matched), ...manifests])]
+      for (const manifest of manifests) byUrl.set(normalizeUrl(manifest), matched)
       if (!matched.credit && creditName) {
         matched.credit = creditName
         hydrateAccount(matched, accounts)
@@ -1811,6 +1818,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       holder: normalizeSubmissionHolder(item.holder),
       href: catalogueHref,
       iiif,
+      volume_manifests: manifests,
       source: item.source_key || undefined,
       credit: creditName || undefined,
       creditImage,
@@ -1840,7 +1848,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       if (!byWorkTitle.has(item.title)) byWorkTitle.set(item.title, created)
     }
     if (newEdition.source) bySource.set(newEdition.source, newEdition)
-    for (const u of [newEdition.href, item.source_url, item.manifest_url, item.canonical_url]) {
+    for (const u of [newEdition.href, item.source_url, item.manifest_url, item.canonical_url, ...manifests]) {
       const norm = normalizeUrl(u)
       if (norm) byUrl.set(norm, newEdition)
     }
