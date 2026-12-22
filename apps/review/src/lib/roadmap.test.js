@@ -2,6 +2,63 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('文獻通考 lists 明嘉靖三年司禮監刻本 (08868, 100冊) and deduplicates Commons submission', () => {
+    const institutions = STAGES.find(stage => stage.key === 'institutions').works
+    const work = institutions.find(item => item.title === '文獻通考')
+    expect(work).toMatchObject({ by: '馬端臨', volumes: '348卷', credit: '千千结' })
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      edition: '明嘉靖三年（1524）司禮監刻本（三百四十八卷，一百冊，善本書號08868）',
+      holder: '中國國家圖書館',
+      volumes: '100冊',
+      credit: 'Syzygy',
+      status: 'planned',
+    })
+    expect(decodeURIComponent(edition.href)).toBe('https://commons.wikimedia.org/wiki/File:NLC892-411999015552-1551_文獻通考_第1冊.pdf')
+    expect(edition.links).toEqual([
+      { label: '各冊掃描（100冊）', href: 'https://commons.wikimedia.org/wiki/Category:%E6%96%87%E7%8D%BB%E9%80%9A%E8%80%83' },
+    ])
+    for (const query of ['文献通考', '08868', '司礼监']) {
+      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+        .flatMap(stage => stage.works)).toContainEqual(work)
+    }
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'wenxian-tongkao-nlc-08868',
+      stage: 'institutions',
+      title: '文獻通考',
+      edition: '明嘉靖三年司禮監刻本',
+      source_url: edition.href,
+      status: 'planned',
+    }])
+    const mergedWork = merged.find(stage => stage.key === 'institutions').works.find(item => item.title === '文獻通考')
+    expect(mergedWork.editions).toHaveLength(1)
+  })
+
+  test('字海 (2025/2026 上海辭書出版社, 6冊) and 97c8a630 duplicate upload links are tracked under dictionaries', () => {
+    const dictionaries = STAGES.find(stage => stage.key === 'dictionaries').works
+    const zihai = dictionaries.find(work => work.title === '字海')
+    expect(zihai).toMatchObject({ by: '冷玉龍、韋一心主編', volumes: '6冊', credit: '千千结' })
+    expect(zihai.sources).toContain('#zh (千千结, 2026-12-22)')
+    expect(zihai.sources).toContain('Reference ID: 77912fb6-9e30-45f2-ae05-91210c0c71e7-字海 5 600G P1228等6项文件')
+    expect(zihai.editions).toHaveLength(1)
+    expect(zihai.editions[0]).toMatchObject({
+      volumes: '6冊',
+      pageCount: 7337,
+      credit: '千千结',
+      status: 'planned',
+    })
+    for (const query of ['字海', '冷玉龙', '上海辞书出版社']) {
+      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+        .flatMap(stage => stage.works)).toContainEqual(zihai)
+    }
+    for (const title of ['常用簡體字彙', '簡筆字']) {
+      const work = dictionaries.find(item => item.title === title)
+      expect(work.sources).toContain('Reference ID: 97c8a630-0e30-4247-be51-09f869073d3d-Files')
+      expect(work.editions[0].sources).toContain('Reference ID: 97c8a630-0e30-4247-be51-09f869073d3d-Files')
+    }
+  })
+
   test('1920s–1950s simplification and variant dictionaries from #3116 and #3117 are planned under dictionaries', () => {
     const dictionaries = STAGES.find(stage => stage.key === 'dictionaries').works
     const ziku = dictionaries.find(work => work.title === '字庫·異體字表')
@@ -248,39 +305,70 @@ describe('roadmap stats', () => {
     expect(mergedWork.editions).toHaveLength(2)
   })
 
-  test('玉臺新詠 lists the Tang manuscript fragment and merges its Gallica submission (#3073)', () => {
+  test('玉臺新詠 lists the Tang manuscript fragment and Harvard-Yenching 1633 print and deduplicates submissions (#3073)', () => {
     const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '玉臺新詠')
     expect(works).toHaveLength(1)
     const [work] = works
     expect(STAGES.find(stage => stage.key === 'collections').works).toContain(work)
-    expect(work.editions).toHaveLength(1)
-    const [edition] = work.editions
-    expect(edition).toMatchObject({
+    expect(work.editions).toHaveLength(2)
+    const [tang, harvardEd] = work.editions
+    expect(tang).toMatchObject({
       edition: '唐寫本殘卷（敦煌，Pelliot chinois 2503）',
       holder: 'Bibliothèque nationale de France',
       href: 'https://gallica.bnf.fr/ark:/12148/btv1b83041131',
       credit: '千千结',
       status: 'planned',
     })
-    expect(edition.iiif).toBeUndefined()
-    expect(edition.pageCount).toBeUndefined()
-    expect(edition.sources).toContain('#3073 (千千结, 2026-12-21; Gallica link: allen)')
-    for (const query of ['玉台新咏', 'Pelliot chinois 2503']) {
+    expect(tang.iiif).toBeUndefined()
+    expect(tang.pageCount).toBeUndefined()
+    expect(tang.sources).toContain('#3073 (千千结, 2026-12-21; Gallica link: allen)')
+    expect(harvardEd).toMatchObject({
+      edition: '明崇禎六年（1633）趙均刊本（十卷，二冊，T 5237.0329 74b）',
+      holder: 'Harvard-Yenching Library',
+      volumes: '2冊',
+      pageCount: 93,
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(decodeURIComponent(harvardEd.href)).toBe('https://commons.wikimedia.org/wiki/File:Harvard_drs_48743770_玉臺新詠_v.1卷一至卷五.pdf')
+    expect(harvardEd.links).toHaveLength(3)
+    for (const query of ['玉台新咏', 'Pelliot chinois 2503', '48743770']) {
       const results = filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
       expect(results).toHaveLength(1)
       expect(results[0].works).toEqual([work])
     }
-    const merged = mergeSubmissions(STAGES, [{
-      id: 'pelliot-chinois-2503',
-      stage: 'collections',
-      title: '玉臺新詠',
-      edition: '唐寫本殘卷',
-      source_url: edition.href,
-      status: 'planned',
-    }])
+    expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), '赵均')
+      .flatMap(stage => stage.works)).toContainEqual(work)
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'pelliot-chinois-2503',
+        stage: 'collections',
+        title: '玉臺新詠',
+        edition: '唐寫本殘卷',
+        source_url: tang.href,
+        status: 'planned',
+      },
+      {
+        id: '618b325f-d16e-4802-b6de-9c43c0d3cf7d',
+        stage: 'collections',
+        title: '玉臺新詠',
+        edition: '明崇禎六年趙均小宛堂覆宋刻本（十卷）',
+        holder: '哈佛燕京圖書館',
+        source_url: 'https://commons.wikimedia.org/wiki/File:Harvard_drs_48743770_%E7%8E%89%E8%87%BA%E6%96%B0%E8%A9%A0_v.1%E5%8D%B7%E4%B8%80%E8%87%B3%E5%8D%B7%E4%BA%94.pdf',
+        status: 'planned',
+      },
+      {
+        id: 'harvard-48743770',
+        stage: 'collections',
+        title: '玉臺新詠',
+        edition: '明崇禎六年趙均刊本',
+        source_url: 'https://id.lib.harvard.edu/alma/990080981430203941/catalog',
+        status: 'planned',
+      },
+    ])
     const mergedWorks = merged.flatMap(stage => stage.works).filter(work => work.title === '玉臺新詠')
     expect(mergedWorks).toHaveLength(1)
-    expect(mergedWorks[0].editions).toHaveLength(1)
+    expect(mergedWorks[0].editions).toHaveLength(2)
   })
 
   test('改併五音類聚四聲篇海 lists 明成化內府刊本 and deduplicates the NPM submission (#3059)', () => {
@@ -962,6 +1050,7 @@ describe('roadmap stats', () => {
       '康熙字典考異正誤',
       '康熙字典音讀訂誤',
       '漢書古字類',
+      '字海',
     ])
 
     const yupian = dictionaries.find(w => w.title === '大廣益會玉篇')
