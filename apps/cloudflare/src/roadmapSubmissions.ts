@@ -333,6 +333,39 @@ export function isUrlLikeHolder(value: string | null | undefined): boolean {
   return URL_OR_DOMAIN_RE.test(trimmed) || /https?:\/\//i.test(trimmed);
 }
 
+const MODERN_COPYRIGHT_ISBN_RE = /\bISBN(?:-1[03])?[:：\s-]*[0-9X-]{10,}/i;
+const MODERN_COPYRIGHT_NOTICE_RE = /(?:©|\bcopyright\b|版權所有|版权所有|all\s+rights\s+reserved)/i;
+const MODERN_COMMERCIAL_PRESS_RE = /(?:19[89]\d|20[0-2]\d)\s*年?[^\n]{0,20}(?:出版社|書店|书店|印書館|印书馆|Publishing\s+House)/i;
+const FACSIMILE_OR_REPRINT_RE = /(?:影印|複製|复制|翻刻|再造善本|叢刊|丛刊|叢書|丛书|全書|全书|縮印|缩印|影本)/;
+
+/** Detect modern copyrighted publications (e.g. ISBN-bearing or recent commercial press books) that
+ *  belong in the private Philology Library rather than the public Glyph Atlas Roadmap.
+ *  Open-licensed datasets in `corpora` and institutional IIIF `rights` fields are excluded. */
+export function isModernCopyrightedPublication(
+  fields: Array<string | null | undefined>,
+  stage?: string | null,
+): boolean {
+  if (stage === 'corpora') return false;
+  const combined = fields.filter((v): v is string => Boolean(v && v.trim())).join(' ');
+  if (!combined) return false;
+  if (MODERN_COPYRIGHT_ISBN_RE.test(combined) || MODERN_COPYRIGHT_NOTICE_RE.test(combined)) {
+    return true;
+  }
+  return MODERN_COMMERCIAL_PRESS_RE.test(combined) && !FACSIMILE_OR_REPRINT_RE.test(combined);
+}
+
+function assertNotModernCopyrighted(
+  fields: Array<string | null | undefined>,
+  stage?: string | null,
+): void {
+  if (isModernCopyrightedPublication(fields, stage)) {
+    throw new RoadmapSubmissionError(
+      400,
+      'Modern copyrighted publications are not eligible for the Glyph Atlas Roadmap; route them to the Philology Library instead.',
+    );
+  }
+}
+
 /** Recognize Matrix mxc:// uploads, QQ group file links (*.ftn.qq.com), and direct PDF/ZIP/DJVU URLs
  *  so chat-shared scans can be added to the Roadmap without fetching multi-hundred-MB payloads as IIIF JSON. */
 export function parseDirectFileSubmission(rawUrl: string): ParsedIiifManifest | null {
@@ -510,6 +543,7 @@ export async function createRoadmapSubmission(
   const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
   const stage = parseStage(input.stage);
   const note = cleanOptionalText(input.note, 1000);
+  assertNotModernCopyrighted([title, edition, note], stage);
   const volumes = await volumeManifests(env, preview, input.volume_manifests ?? preview.volume_manifests ?? []);
   const creditName = userId === null ? cleanOptionalText(input.credit_name, 100) : null;
   const submittedBy = userId ?? (creditName ? await matchUserByDisplayName(env, creditName) : null);
@@ -734,6 +768,7 @@ function sanitizeOverridePatch(
     if (Object.hasOwn(src, 'desc')) out.desc = cleanOptionalText(src.desc, 1000) ?? '';
     if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
     if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
+    assertNotModernCopyrighted([typeof out.desc === 'string' ? out.desc : null], String(out.stage));
     return out;
   }
   if (op === 'add_edition') {
@@ -774,6 +809,7 @@ function sanitizeOverridePatch(
       const next = cleanOptionalText(src.credit, 100) ?? '';
       if (next) out.credit = next;
     }
+    assertNotModernCopyrighted([edition, typeof out.brief === 'string' ? out.brief : null]);
     const st = Object.hasOwn(src, 'status') ? String(src.status ?? '').trim() : 'planned';
     if (!VALID_OVERRIDE_STATUSES.has(st)) {
       throw new RoadmapSubmissionError(400, `Unknown edition status: ${st}`);
