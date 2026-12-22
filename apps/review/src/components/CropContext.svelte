@@ -47,7 +47,7 @@
   const BESIDE_MAX = 8, RETRY_MS = 5000
   let pageSize = $state({ width: 0, height: 0 }), contextSize = $state({ width: 0, height: 0 }), cropSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
-  let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
+  let cropReady = $state(false), cropFailed = $state(false), cropDetailFailed = $state(false), notified = $state(null)
   // `pointer` pans with one finger or the mouse; a second finger turns it into a `pinch`.
   let pointer = null, pinch = null, dragged = false, lastDragAt = -Infinity
   const touches = new Map()
@@ -71,7 +71,7 @@
     data = null; loading = true; detailFailed = false
     contextReady = false; contextFailed = false; fullReady = false; fullFailed = false
     expandPage = false
-    cropReady = false; cropFailed = false; notified = null
+    cropReady = false; cropFailed = false; cropDetailFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; contextSize = { width: 0, height: 0 }; cropSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
     beside = { left: [], right: [] }; besideEnd = { left: false, right: false }; besideBusy = { left: false, right: false }
@@ -232,7 +232,7 @@
   // Keep higher-resolution local images layered above coarser page photos when scaled up:
   // a downscaled 3000px page photo or 900px IIIF context must not replace a sharper crop cutout.
   const contextSharper = $derived(shouldLayerImage(contextSize, data?.context_box, pageSize, fullPageBounds))
-  const showContext = $derived(Boolean(!contextFailed && (!fullReady || contextSharper)))
+  const showContext = $derived(Boolean(!contextFailed && (!fullReady || !contextReady || contextSharper)))
   const activeBg = $derived(
     fullReady && !contextSharper ? { size: pageSize, box: fullPageBounds }
       : contextReady ? { size: contextSize, box: data?.context_box }
@@ -241,7 +241,7 @@
   )
   const cropDetailSrc = $derived(data?.image || item?.image || null)
   const cropSharper = $derived(Boolean(
-    ready && cut && data?.crop_box && cropDetailSrc && !cropFailed && activeBg
+    ready && cut && data?.crop_box && cropDetailSrc && !cropDetailFailed && activeBg
     && shouldLayerImage(cropSize, cut, activeBg.size, activeBg.box),
   ))
   const cropClip = $derived(cut && data?.crop_box ? clipInset(data.crop_box, cut) : '')
@@ -477,10 +477,10 @@
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={event => onContextLoad(event.currentTarget)} onerror={() => contextFailed = true}
           {@attach settledImg(onContextLoad, () => contextFailed = true)} />{/if}
-        {#if cut && data?.crop_box && cropDetailSrc && !cropFailed}<img class="crop-detail" src={cropDetailSrc} alt="" draggable="false"
+        {#if cut && data?.crop_box && cropDetailSrc && !cropDetailFailed}<img class="crop-detail" src={cropDetailSrc} alt="" draggable="false"
           style={`left:${cut.x}px;top:${cut.y}px;width:${cut.w}px;height:${cut.h}px;${cropClip ? `clip-path:${cropClip};` : ''}visibility:${cropSharper ? 'visible' : 'hidden'}`}
-          onload={event => onCropDetailLoad(event.currentTarget)} onerror={() => cropFailed = true}
-          {@attach settledImg(onCropDetailLoad, () => cropFailed = true)} />{/if}
+          onload={event => onCropDetailLoad(event.currentTarget)} onerror={() => cropDetailFailed = true}
+          {@attach settledImg(onCropDetailLoad, () => cropDetailFailed = true)} />{/if}
       </div>
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>
