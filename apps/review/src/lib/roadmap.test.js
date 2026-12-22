@@ -2510,3 +2510,67 @@ describe('edition override on empty editions (#2986)', () => {
     })
   })
 })
+
+
+describe('add_work and add_edition roadmap overrides', () => {
+  test('adds a new planned work and attaches non-IIIF editions without duplicating', () => {
+    const merged = mergeSubmissions(STAGES, [], null, [
+      {
+        id: 'ov-add-work-1',
+        target_type: 'work',
+        work_title: '測試新書',
+        edition_match: '',
+        op: 'add_work',
+        patch: {
+          stage: 'dictionaries',
+          by: '某氏',
+          volumes: '四卷',
+          desc: '測試用字書。',
+          credit: 'Syzygy',
+        },
+      },
+      {
+        id: 'ov-add-ed-1',
+        target_type: 'edition',
+        work_title: '測試新書',
+        edition_match: '',
+        op: 'add_edition',
+        patch: {
+          edition: '明刊本（四冊）',
+          holder: '國立故宮博物院',
+          href: 'https://example.org/work/1',
+          status: 'planned',
+        },
+      },
+      {
+        id: 'ov-add-ed-dup',
+        target_type: 'edition',
+        work_title: '測試新書',
+        edition_match: '',
+        op: 'add_edition',
+        patch: {
+          edition: '明刊本（四冊）',
+          holder: '國立故宮博物院',
+          href: 'https://example.org/work/1',
+          status: 'planned',
+        },
+      },
+    ])
+    const work = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '測試新書')
+    expect(work).toMatchObject({
+      title: '測試新書',
+      by: '某氏',
+      volumes: '四卷',
+      desc: '測試用字書。',
+      credit: 'Syzygy',
+    })
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toMatchObject({
+      edition: '明刊本（四冊）',
+      holder: '國立故宮博物院',
+      href: 'https://example.org/work/1',
+      credit: 'Syzygy',
+      status: 'planned',
+    })
+  })
+})
