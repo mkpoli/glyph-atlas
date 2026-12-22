@@ -270,7 +270,7 @@ function siteFonts() {
 // /style-space's data (meta.json, points.bin, sheets/sheet_XX.webp) is stored in R2 under
 // style-space/ and served by the Worker at /atlas/style-space/. Locally, serve from STYLE_SPACE_DIR
 // (or the local show page folder if present), falling back to the deployed site.
-const STYLE_SPACE_PATH = /^\/atlas\/style-space\/(meta\.json|points\.bin|sheets\/sheet_\d{2,3}\.webp)$/
+const STYLE_SPACE_PATH = /^\/atlas\/style-space\/[0-9a-f]{12}\/(meta\.json|points\.bin|sheets\/sheet_\d{2,3}\.webp)$/
 const STYLE_SPACE_TYPES = { json: 'application/json; charset=utf-8', bin: 'application/octet-stream', webp: 'image/webp' }
 
 function styleSpaceAssets() {

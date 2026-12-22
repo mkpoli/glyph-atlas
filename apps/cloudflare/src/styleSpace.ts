@@ -1,6 +1,8 @@
 // /style-space's data: 3D UMAP coordinates, metadata, and WebP glyph sprite sheets built by
-// glyph-style and uploaded to R2 under `style-space/`.
+// glyph-style and uploaded to R2 under `style-space/<version>/`. Each version is immutable so
+// meta.json, points.bin, and sprite sheets can never mix across rebuilds.
 import { StorageUnavailable } from './busy';
+import { STYLE_SPACE_VERSIONS } from './styleSpaceVersion';
 
 export const STYLE_SPACE_PREFIX = '/atlas/style-space/';
 const FILE = /^(?:meta\.json|points\.bin|sheets\/sheet_\d{2,3}\.webp)$/;
@@ -10,7 +12,7 @@ const TYPES: Record<string, string> = {
   webp: 'image/webp',
 };
 const EDGE_ORIGIN = 'https://glyphatlas.org/_style-space/';
-const EDGE_SECONDS = 3600;
+const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 
 type Edge = {
   match(request: Request): Promise<Response | undefined>;
@@ -30,13 +32,19 @@ export async function styleSpaceRoute(
   request: Request,
   path: string,
   ctx?: ExecutionContext,
+  versions: readonly string[] = STYLE_SPACE_VERSIONS,
 ): Promise<Response | null> {
   if (!path.startsWith(STYLE_SPACE_PREFIX)) return null;
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
-  const file = path.slice(STYLE_SPACE_PREFIX.length);
-  if (!FILE.test(file)) return null;
 
-  const key = `style-space/${file}`;
+  const rest = path.slice(STYLE_SPACE_PREFIX.length);
+  const slash = rest.indexOf('/');
+  if (slash < 0) return null;
+  const version = rest.slice(0, slash);
+  const file = rest.slice(slash + 1);
+  if (!versions.includes(version) || !FILE.test(file)) return null;
+
+  const key = `style-space/${version}/${file}`;
   const head = request.method === 'HEAD';
   const contentType = TYPES[file.split('.').pop()!] ?? 'application/octet-stream';
   const edge = edgeCache();
@@ -65,7 +73,7 @@ export async function styleSpaceRoute(
         'content-length': String(object.size),
         etag: object.httpEtag,
         'last-modified': object.uploaded.toUTCString(),
-        'cache-control': `public, max-age=${EDGE_SECONDS}`,
+        'cache-control': IMMUTABLE_CACHE,
       },
     });
     if (edge && ctx) ctx.waitUntil(edge.put(edgeKey, cached.clone()).catch(() => {}));
@@ -76,7 +84,7 @@ export async function styleSpaceRoute(
     'content-type': contentType,
     etag,
     'last-modified': cached.headers.get('last-modified') ?? '',
-    'cache-control': `public, max-age=${EDGE_SECONDS}, stale-while-revalidate=86400`,
+    'cache-control': IMMUTABLE_CACHE,
     'x-content-type-options': 'nosniff',
   };
   const contentLength = cached.headers.get('content-length');
