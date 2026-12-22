@@ -163,9 +163,17 @@ export function normalizeStyleScope(scope) {
 }
 
 /** A round's address, as the site writes a grapheme's (`U+85CF`, `U+304B-U+309A`), with its material, whether
- * it deals suspects alone, whether it shows small seal script (hidden by default), and its script style filter. */
-export function roundAddress(key, production, suspects = false, showSeal = false, style = '') {
-  const query = [production && 'production=' + production, style && 'style=' + style, suspects && 'suspects=only', showSeal && 'group=all'].filter(Boolean).join('&')
+ * it deals suspects alone, whether it shows small seal script (hidden by default), its script style filter,
+ * optional book/work filter, and optional order (`page` or `random`). */
+export function roundAddress(key, production, suspects = false, showSeal = false, style = '', work = '', order = '') {
+  const query = [
+    production && 'production=' + production,
+    style && 'style=' + style,
+    work && 'work=' + encodeURIComponent(work),
+    work && (order === 'page' || order === 'random') && 'order=' + order,
+    suspects && 'suspects=only',
+    showSeal && 'group=all',
+  ].filter(Boolean).join('&')
   return '/review' + (key ? '/' + key.split(' ').join('-') : '') + (query ? '?' + query : '')
 }
 

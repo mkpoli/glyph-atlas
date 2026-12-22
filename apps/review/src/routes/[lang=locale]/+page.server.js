@@ -23,7 +23,10 @@ export async function load({ fetch, params, url }) {
   const q = url.searchParams.get('q')?.trim() ?? '', grapheme = url.searchParams.get('grapheme') ?? '', work = url.searchParams.get('work') ?? ''
   const group = GROUPS.includes(url.searchParams.get('group')) ? url.searchParams.get('group') : 'all'
   const style = styleParam(url.searchParams.get('style') ?? '')
-  const order = LISTING_ORDERS.includes(url.searchParams.get('order')) ? url.searchParams.get('order') : ''
+  const rawOrder = url.searchParams.get('order')
+  const order = rawOrder === 'random' ? 'random'
+    : LISTING_ORDERS.includes(rawOrder) && (rawOrder !== 'page' || Boolean(work)) ? rawOrder
+    : (work && !rawOrder ? 'page' : '')
   const unknown = ['grapheme', 'structure', 'form'].includes(url.searchParams.get('unknown') ?? '') ? url.searchParams.get('unknown') : ''
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
@@ -49,7 +52,7 @@ export async function load({ fetch, params, url }) {
     // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
     unknown ? unknownListing({ layer: unknown, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && !grapheme ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, seed, order: order && order !== 'random' && (order === 'page' ? Boolean(work) : !grapheme) ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
