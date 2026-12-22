@@ -882,7 +882,7 @@ export async function pageOrderPage(
   exclude: Set<number>,
   pubKey: string,
   bookSizes: Map<number, [number, number]>,
-): Promise<{ ids: number[]; next: string | null }> {
+): Promise<{ ids: number[]; next: string | null; pageIndexById: Map<number, number> }> {
   const bookIds = [...books].sort((a, b) => a - b);
   const [metaMap, pageBatches] = await Promise.all([
     bookMeta(env, bookIds, pubKey),
@@ -933,7 +933,7 @@ export async function pageOrderPage(
     }
   }
 
-  if (!slots.length || place.pageIndex >= slots.length) return { ids: [], next: null };
+  if (!slots.length || place.pageIndex >= slots.length) return { ids: [], next: null, pageIndexById: new Map() };
 
   // When filtering by character(s), jump directly to matching crops via covering index `crop_char_book`.
   let prematchedByPage: Map<number, number[]> | null = null;
@@ -963,26 +963,29 @@ export async function pageOrderPage(
     return mixedCache.get(bookKey)!;
   };
 
-  // Order a single page's matched crop IDs to match `/pages/[id]` crop-box order verbatim.
-  const orderSlot = async (slot: PageSlot, matchedIds: number[], mixedMatchedIds: number[] = []): Promise<number[]> => {
+  // Order a single page's matched crop IDs to match `/pages/[id]` crop-box order verbatim,
+  // returning each matched crop together with its 1-based crop-box index on the full page.
+  const orderSlot = async (slot: PageSlot, matchedIds: number[], mixedMatchedIds: number[] = []): Promise<{ id: number; pageIndex: number }[]> => {
     const kept = matchedIds.filter(id => !exclude.has(id));
     const keptMixed = mixedMatchedIds.filter(id => !exclude.has(id));
     if (!kept.length && !keptMixed.length) return [];
-    if (slot.kind === 'chunk') return kept.sort((a, b) => a - b);
+    if (slot.kind === 'chunk') return kept.sort((a, b) => a - b).map((id, i) => ({ id, pageIndex: i + 1 }));
     if (slot.kind === 'corpus') {
       const savedOrder = await getPageOrder(env, slot.pageKey);
       const set = new Set(kept);
-      const units = slot.unitIds
-        .filter(id => set.has(id))
-        .map(id => ({ id: publicId(id), numericId: id, line_id: 'corpus', box: null }));
-      const ordered = orderPageUnits(units, { savedIds: savedOrder?.crop_ids ?? null });
-      return ordered.map(u => u.numericId);
+      const allUnits = slot.unitIds.map(id => ({ id: publicId(id), numericId: id, line_id: 'corpus', box: null }));
+      const ordered = orderPageUnits(allUnits, { savedIds: savedOrder?.crop_ids ?? null });
+      const out: { id: number; pageIndex: number }[] = [];
+      for (let i = 0; i < ordered.length; i++) {
+        if (set.has(ordered[i].numericId)) out.push({ id: ordered[i].numericId, pageIndex: i + 1 });
+      }
+      return out;
     }
     const [read, savedOrder] = await Promise.all([
       bundle(env, slot.pageId, slot.rev),
       getPageOrder(env, slot.pageKey),
     ]);
-    const matchedSet = new Set(kept);
+    const matchedSet = new Set([...kept, ...keptMixed]);
     const bySlot = read?.bySlot;
     const textToSlot = bySlot ? new Map([...bySlot.values()].map(entry => [entry.id, entry.slot])) : null;
     const publishedIds: number[] = [];
@@ -991,8 +994,20 @@ export async function pageOrderPage(
       for (const textId of read.page.crops as string[]) {
         const s = textToSlot.get(textId);
         if (s === undefined) continue;
+        const entry = bySlot?.get(s);
+        if (entry?.retired) continue;
         const cid = cropId(slot.pageId, s);
-        if (matchedSet.has(cid) && !seen.has(cid)) {
+        if (!seen.has(cid)) {
+          seen.add(cid);
+          publishedIds.push(cid);
+        }
+      }
+    }
+    if (bySlot) {
+      for (const [s, entry] of [...bySlot.entries()].sort((a, b) => a[0] - b[0])) {
+        if (entry?.retired) continue;
+        const cid = cropId(slot.pageId, s);
+        if (!seen.has(cid)) {
           seen.add(cid);
           publishedIds.push(cid);
         }
@@ -1013,12 +1028,13 @@ export async function pageOrderPage(
         box: entry?.box ?? null,
       };
     });
-    if (keptMixed.length) {
+    let hasMixed = false;
+    if (booksWithMixed.has(slot.bookId)) {
       const mixedMap = await getMixed(slot.bookKey);
       const entries = mixedMap?.get(slot.pageKey) ?? [];
-      const mixedSet = new Set(keptMixed);
+      if (entries.length) hasMixed = true;
       for (const entry of entries) {
-        if (mixedSet.has(entry.id) && !seen.has(entry.id)) {
+        if (!seen.has(entry.id)) {
           seen.add(entry.id);
           units.push({
             id: publicId(entry.id),
@@ -1032,9 +1048,13 @@ export async function pageOrderPage(
     const ordered = orderPageUnits(units, {
       savedIds: savedOrder?.crop_ids ?? null,
       writingMode: read?.page?.writing_mode,
-      mixed: keptMixed.length > 0,
+      mixed: hasMixed,
     });
-    return ordered.map(u => u.numericId);
+    const out: { id: number; pageIndex: number }[] = [];
+    for (let i = 0; i < ordered.length; i++) {
+      if (matchedSet.has(ordered[i].numericId)) out.push({ id: ordered[i].numericId, pageIndex: i + 1 });
+    }
+    return out;
   };
 
   const rangeQuery = pageCropsRangeQuery(f);
@@ -1044,6 +1064,7 @@ export async function pageOrderPage(
   }, 0);
 
   const ids: number[] = [];
+  const pageIndexById = new Map<number, number>();
   let idx = place.pageIndex;
   let offset = place.offset;
   let batchesUsed = 0;
@@ -1070,9 +1091,12 @@ export async function pageOrderPage(
       }
       const ordered = await orderSlot(slot, matched, mixedMatched);
       const taken = ordered.slice(offset, offset + (limit - ids.length));
-      ids.push(...taken);
+      for (const entry of taken) {
+        ids.push(entry.id);
+        pageIndexById.set(entry.id, entry.pageIndex);
+      }
       if (offset + taken.length < ordered.length) {
-        return { ids, next: pageCursorText(idx, offset + taken.length) };
+        return { ids, next: pageCursorText(idx, offset + taken.length), pageIndexById };
       }
       idx++;
       offset = 0;
@@ -1080,7 +1104,7 @@ export async function pageOrderPage(
     }
 
     if (batchesUsed >= PAGE_MAX_BATCHES) {
-      return { ids, next: idx < slots.length ? pageCursorText(idx, offset) : null };
+      return { ids, next: idx < slots.length ? pageCursorText(idx, offset) : null, pageIndexById };
     }
 
     const slice = slots.slice(idx, idx + PAGE_SCAN_BATCH);
@@ -1123,9 +1147,12 @@ export async function pageOrderPage(
         foundAnyInBatch = true;
         const ordered = await orderSlot(slot, matched, mixedMatched);
         const taken = ordered.slice(offset, offset + (limit - ids.length));
-        ids.push(...taken);
+        for (const entry of taken) {
+          ids.push(entry.id);
+          pageIndexById.set(entry.id, entry.pageIndex);
+        }
         if (offset + taken.length < ordered.length) {
-          return { ids, next: pageCursorText(idx + s, offset + taken.length) };
+          return { ids, next: pageCursorText(idx + s, offset + taken.length), pageIndexById };
         }
       }
       offset = 0;
@@ -1153,12 +1180,12 @@ export async function pageOrderPage(
         const entries = mixedMap?.get(slot.pageKey) ?? [];
         hasMixed = entries.some(e => prematchedSet!.has(e.id));
       }
-      if (hasPhysical || hasCorpus || hasMixed) return { ids, next: pageCursorText(idx, 0) };
+      if (hasPhysical || hasCorpus || hasMixed) return { ids, next: pageCursorText(idx, 0), pageIndexById };
       idx++;
     }
-    return { ids, next: null };
+    return { ids, next: null, pageIndexById };
   }
-  return { ids, next: idx < slots.length ? pageCursorText(idx, 0) : null };
+  return { ids, next: idx < slots.length ? pageCursorText(idx, 0) : null, pageIndexById };
 }
 
 // The members of a grapheme a round names, by the grapheme table: は's family is は, ハ and its
@@ -1567,13 +1594,13 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     : coded && isPageCursor ? true
     : place !== null ? place.from !== null && place.lead !== lead
     : isPageCursor || (ordered !== null && cursor !== null && /^(u|s|r[0-9a-f]{8})\./.test(cursor));
-  const dealt: { ids: number[]; next: string | null; from?: number; to?: number } = !wantsRows || moved ? { ids: [], next: null }
+  const dealt: { ids: number[]; next: string | null; from?: number; to?: number; pageIndexById?: Map<number, number> } = !wantsRows || moved ? { ids: [], next: null }
     : pageOrdered ? await pageOrderPage(env, ctx, books!, filter, pagePlace!, limit, pageExclude, publicationKey(stamps), (await bookCounts(env, publication)).books)
     : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, lead)
     : await page(env, stages, start(seed), cursor, limit, exclude);
   timing.step('page');
   const ids = dealt.ids;
-  let items = wantsRows ? await listed(env, ctx, ids, new Set(own.map(row => row.id)), timing) : [];
+  let items = wantsRows ? await listed(env, ctx, ids, new Set(own.map(row => row.id)), timing, dealt.pageIndexById) : [];
   // A page that came back short of a crop it dealt (a bundle not yet stored) is answered but not kept.
   const whole = items.length === ids.length;
   timing.step('items');
@@ -1778,13 +1805,14 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
 
 // A page's items with each crop's suspect mark and shape order, and its state as the reviewer sees it:
 // a crop of their own recent skips is `skipped` for them.
-async function listed(env: Env, ctx: ExecutionContext, ids: number[], skipped: Set<number>, timing: Timing): Promise<Json[]> {
+async function listed(env: Env, ctx: ExecutionContext, ids: number[], skipped: Set<number>, timing: Timing, pageIndexById?: Map<number, number>): Promise<Json[]> {
   if (!ids.length) return [];
   const [items, marks] = await Promise.all([listingItems(env, ids, { timing, ctx }), timing.beside('marks', marksOf(env, ids))]);
   const crops = new Map(ids.map(id => [publicId(id), id]));
   return items.map(item => {
-    const id = crops.get(item.id)!, mark = marks.get(id);
+    const id = crops.get(item.id)!, mark = marks.get(id), pageIndex = pageIndexById?.get(id);
     return { ...item, state: skipped.has(id) && item.state === 'pending' ? 'skipped' : item.state, shape_order: mark?.shape_order ?? null,
+      ...(pageIndex !== undefined ? { page_index: pageIndex } : {}),
       suspect: suspectOf(mark?.suspect, item) };
   });
 }

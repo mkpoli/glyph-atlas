@@ -1703,5 +1703,8 @@ describe('page typesetting / reading order (order=page)', () => {
     const round = await every(env, '/atlas?purpose=review&document=hk:a&grapheme=U%2B306F&state=pending&order=page&production=all', 1);
     expect(round.body.order).toBe('page');
     expect(round.seen).toEqual([publicId(crop(a, 3)), publicId(crop(a, 1)), publicId(crop(a, 0))]);
+    // Full-page 1-based crop-box indices are returned on each item (slots 11..0 => slot 3 is #9, slot 1 is #11, slot 0 is #12).
+    const full = await get(env, '/atlas?purpose=review&document=hk:a&grapheme=U%2B306F&state=pending&order=page&production=all&limit=10');
+    expect(full.items.map((i: any) => i.page_index)).toEqual([9, 11, 12]);
   });
 });
