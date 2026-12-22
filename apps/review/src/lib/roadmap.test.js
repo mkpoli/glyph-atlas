@@ -653,13 +653,13 @@ describe('roadmap stats', () => {
     expect(nlc).toMatchObject({
       edition: '金刻本（十二冊，存二十九卷，國圖索書號11540，珍貴古籍00355）',
       holder: '中國國家圖書館',
-      status: 'planned',
+      source: 'yupian-jin-nlc',
+      status: 'published',
       sources: ['#2273 (玄晖allen, 2026-12-14)'],
     })
     expect(nlc.sources.some(source => /\.zip$/i.test(source))).toBe(false)
     expect(nlc.brief).toContain('陳昂批註')
     expect(nlc.href).toBeUndefined()
-    expect(nlc.source).toBeUndefined()
   })
 
   test('detailedTally matches tally and tracks works, holders and stages', () => {
@@ -728,7 +728,7 @@ describe('roadmap stats', () => {
     expect(sample.editions[0].status).toBe('planned')
 
     const calligraphy = merged.find(s => s.key === 'calligraphy')
-    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['篆書千字文殘卷', 'Syzygy'], ['大般涅槃經', '老赵'], ['薛廷珪撰潁川郡王韓遜生祠文', 'Syzygy'], ['王勃集巻第二十九残巻', 'Syzygy']])
+    expect(calligraphy.works.filter(w => w.credit != null).map(w => [w.title, w.credit])).toEqual([['篆書千字文殘卷', 'Syzygy'], ['大般涅槃經', '老赵'], ['薛廷珪撰潁川郡王韓遜生祠文', 'Syzygy'], ['王勃集巻第二十九残巻', 'Syzygy'], ['AncientDoc 子部・藝術類（哈佛藏刻本）', 'mkpoli']])
 
     const corpora = merged.find(s => s.key === 'corpora')
     expect(corpora).toBeTruthy()
@@ -1725,7 +1725,7 @@ describe('roadmap stats', () => {
       const work = dicts.find(w => w.title === title)
       expect(work?.credit).toBe('千千结')
       expect(work?.editions).toHaveLength(1)
-      expect(work?.editions[0].status).toBe('planned')
+      expect(work?.editions[0].status).toBe(title === '全補切義玉篇廣韻' ? 'published' : 'planned')
     }
   })
 
@@ -2680,5 +2680,54 @@ describe('add_work and add_edition roadmap overrides', () => {
       credit: 'Syzygy',
       status: 'planned',
     })
+  })
+})
+
+describe('published sources coverage and 四部 categorization', () => {
+  test('links previously published dictionaries, datasets, and Harvard AncientDoc sets into their matching 四部 stages', () => {
+    const bySource = new Map()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        for (const ed of work.editions ?? []) {
+          if (ed.source) bySource.set(ed.source, { stage: stage.key, work, ed })
+        }
+      }
+    }
+    const expected = [
+      ['daijiten', 'dictionaries', 'published'],
+      ['guangyun-shaoxing', 'dictionaries', 'published'],
+      ['longkan-npm', 'dictionaries', 'published'],
+      ['wuyin-jiyun-npm-chenghua', 'dictionaries', 'published'],
+      ['leipian-npm', 'dictionaries', 'published'],
+      ['leipian-zhsy', 'dictionaries', 'published'],
+      ['pianhai-npm-jin', 'dictionaries', 'underway'],
+      ['yupian-jin-nlc', 'dictionaries', 'published'],
+      ['yupian-ncl-yuansha', 'dictionaries', 'published'],
+      ['yupian-quanbu', 'dictionaries', 'published'],
+      ['irg-ws-archive', 'corpora', 'published'],
+      ['rare-compendium', 'corpora', 'published'],
+      ['ndl', 'collections', 'published'],
+      ['daio-kokushi-goroku', 'miscellanies', 'published'],
+      ['ancientdoc-chuci', 'collections', 'published'],
+      ['ancientdoc-bieji', 'collections', 'published'],
+      ['ancientdoc-zongji', 'collections', 'published'],
+      ['ancientdoc-shiwenping', 'collections', 'published'],
+      ['ancientdoc-zhuanji', 'otherHistories', 'published'],
+      ['ancientdoc-yishu', 'calligraphy', 'published'],
+      ['ancientdoc-yijia', 'medicine', 'published'],
+      ['ancientdoc-tianwen', 'astronomy', 'published'],
+      ['ancientdoc-rujia', 'miscellanies', 'published'],
+      ['ancientdoc-bingjia', 'miscellanies', 'published'],
+      ['ancientdoc-zajia', 'miscellanies', 'published'],
+      ['ancientdoc-leishu', 'miscellanies', 'published'],
+      ['ancientdoc-pulu', 'miscellanies', 'published'],
+      ['ancientdoc-xiaoshuo', 'miscellanies', 'published'],
+    ]
+    for (const [src, stage, status] of expected) {
+      const hit = bySource.get(src)
+      expect(hit, `missing source ${src}`).toBeTruthy()
+      expect(hit.stage).toBe(stage)
+      expect(hit.ed.status).toBe(status)
+    }
   })
 })
