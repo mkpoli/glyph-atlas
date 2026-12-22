@@ -1,5 +1,7 @@
 """Cross-role decisions use page coordinates and never remove proposals."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
@@ -37,6 +39,114 @@ def test_two_glosses_outvote_covering_headword():
     original = [dict(c) for c in cuts]
     resolve_roles(cuts, 42, ink(cuts))
     assert cuts == [dict(original[0], review="overlap"), *original[1:]]
+
+
+@pytest.mark.parametrize(
+    ("index", "outer", "left", "right", "scores"),
+    [
+        (
+            403,
+            [1020, 1963, 1263, 2132],
+            [1029, 1972, 1145, 2116],
+            [1134, 1971, 1253, 2133],
+            (0.563, 0.731, 0.569),
+        ),
+        (414, [331, 2937, 543, 3095], [336, 2941, 438, 3090], [435, 2942, 545, 3088], (0.422, 0.542, 0.487)),
+    ],
+)
+def test_shaoxing_0038_overlapping_headwords(index, outer, left, right, scores):
+    # Two grayscale strips from 紹興本0038. Keep the source coordinates and joint scores.
+    x, y = (1010, 1953) if index == 403 else (321, 2927 - 185)
+
+    def local(box):
+        return [box[0] - x, box[1] - y, box[2] - x, box[3] - y]
+
+    cuts = [
+        cut("headword", local(outer), scores[0]),
+        cut("gloss", local(left), scores[1]),
+        cut("gloss", local(right), scores[2]),
+    ]
+    expected = [dict(c) for c in cuts]
+    expected[0]["review"] = "overlap"
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-shaoxing-0038.png") as page:
+        resolve_roles(cuts, 116.84, page)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("reason", ["tied score", "inactive mate"])
+def test_single_wide_headword_needs_two_stronger_active_glosses(reason):
+    head, left, right = row()
+    head["joint_score"] = 0.56
+    if reason == "tied score":
+        right["joint_score"] = head["joint_score"]
+    else:
+        left["review"] = "overlap"
+    cuts = [head, left, right]
+    expected = [dict(c) for c in cuts]
+    resolve_roles(cuts, 42, ink(cuts))
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("count", [3, 6])
+def test_side_by_side_glosses_cover_one_weak_headword(count):
+    head = cut("headword", [10, 20, 10 + 40 * count, 75], 0.46)
+    parts = [cut("gloss", [x, 21, x + 40, 74], 0.49) for x in reversed(range(10, 10 + 40 * count, 40))]
+    cuts = [head, *parts]
+    page = Image.new("L", (40 * count + 20, 100), 225)
+    for part in parts:
+        x, y, r, b = part["box"]
+        ImageDraw.Draw(page).rectangle((x + 5, y + 5, r - 5, b - 5), fill=20)
+    resolve_roles(cuts, 42, page)
+    assert [c["review"] for c in cuts] == ["overlap"] + [None] * count
+
+
+def test_kuraishi_4_55_separator_protects_whole_headword():
+    # Both parts of 釤 outscore the whole glyph. The circle starts an entry.
+    cuts = [
+        cut("headword", [24, 30, 86, 76], 0.471),
+        cut("gloss", [25, 33, 59, 73], 0.748),
+        cut("gloss", [54, 39, 85, 76], 0.596),
+    ]
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-kuraishi-4-55.png") as page:
+        resolve_roles(cuts, 30.496, page)
+    assert cuts[0]["review"] is None
+
+
+def test_neighbor_clipped_by_the_top_of_the_wide_box():
+    cuts = row()
+    page = ink(cuts)
+    ImageDraw.Draw(page).rectangle((42, 13, 80, 22), fill=0)
+    resolve_roles(cuts, 42, page)
+    assert cuts[0]["review"] == "overlap"
+
+
+def test_weaker_middle_gloss_leaves_row_ambiguous():
+    cuts = [
+        cut("headword", [0, 0, 120, 60], 0.50),
+        cut("gloss", [0, 0, 46, 60], 0.51),
+        cut("gloss", [46, 0, 74, 60], 0.45),
+        cut("gloss", [74, 0, 120, 60], 0.51),
+    ]
+    resolve_roles(cuts, 40, ink(cuts))
+    assert cuts[0]["review"] is None
+
+
+def test_multiple_views_of_overlapping_parts_cannot_inflate_coverage():
+    cuts = [cut("headword", [0, 0, 102, 60], 0.45)]
+    cuts.extend(cut("gloss", box) for box in ([0, 19, 52, 41], [40, 1, 62, 59], [50, 19, 102, 41]))
+    resolve_roles(cuts, 40, ink(cuts))
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("touches_neighbor", [False, True])
+def test_thin_bridge_above_one_gloss_protects_whole_headword(touches_neighbor):
+    cuts = row()
+    page = ink(cuts)
+    if touches_neighbor:
+        ImageDraw.Draw(page).line((60, 10, 60, 22), fill=0)
+    ImageDraw.Draw(page).line([(32, 35), (32, 22), (84, 22), (84, 35)], fill=0)
+    resolve_roles(cuts, 42, page)
+    assert cuts[0]["review"] is None
 
 
 @pytest.mark.parametrize("reason", ["weak", "overlap", "crossing", "same_side", "offset", "third"])

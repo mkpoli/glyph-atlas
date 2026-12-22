@@ -1,8 +1,12 @@
 """Resolve competing dictionary readings without removing detector proposals."""
 
+from itertools import pairwise
+
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
+
+from glyph_atlas.dictionary_separators import has_headword_separator
 
 from .columns import _center, relabel
 
@@ -47,41 +51,78 @@ def _intersection(a, b):
     return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
 
 
-def _pair(head, glosses, pitch, image):
-    """Two independent gloss readings must account for the same row of ink."""
+def _covering_glosses(head, glosses, pitch, image):
+    """Find a stronger row of separate readings covering one wide proposal."""
     box = head["box"]
     l, t, r, b = box
     x, y = _center(head)
-    inside = [g for g in glosses if l < _center(g)[0] < r and t < _center(g)[1] < b]
-    if len(inside) != 2:
+    if r - l < 1.6 * pitch:
         return None
-    left, right = sorted(inside, key=_center)
-    u, v = _center(left)
-    z, w = _center(right)
-    if not u < x - 0.2 * pitch < x + 0.2 * pitch < z or max(abs(v - y), abs(w - y), abs(v - w)) > 0.2 * pitch:
+    row = []
+    for gloss in glosses:
+        u, v = _center(gloss)
+        if l < u < r and t < v < b and abs(v - y) <= 0.2 * pitch:
+            row.append(gloss)
+    if len(row) < 2 or any(g["joint_score"] <= head["joint_score"] for g in row):
         return None
-    if min(g["joint_score"] for g in inside) < max(0.60, head["joint_score"] + 0.10):
+    row.sort(key=_center)
+    if not _center(row[0])[0] < x - 0.2 * pitch < x + 0.2 * pitch < _center(row[-1])[0]:
         return None
-    if any(
-        not 0.55 * pitch <= g["box"][2] - g["box"][0] <= 1.5 * pitch
-        or not 0.55 * pitch <= g["box"][3] - g["box"][1] <= 1.5 * pitch
-        for g in inside
-    ):
+    centers_y = [_center(g)[1] for g in row]
+    if max(centers_y) - min(centers_y) > 0.2 * pitch:
         return None
-    a, c = (_intersection(box, g["box"]) for g in (left, right))
-    if _area(a) < 0.80 * _area(left["box"]) or _area(c) < 0.80 * _area(right["box"]):
+
+    clipped = []
+    for gloss in row:
+        a = gloss["box"]
+        if not all(0.55 * pitch <= size <= round(1.5 * pitch) for size in (a[2] - a[0], a[3] - a[1])):
+            return None
+        part = _intersection(box, a)
+        if _area(part) < 0.80 * _area(a):
+            return None
+        if len(clipped) >= 2 and part[0] < clipped[-2][2]:
+            return None
+        clipped.append(part)
+
+    # Count shared area once. Duplicate views of one cell cannot outvote a headword.
+    covered = sum(map(_area, clipped))
+    for left, right in pairwise(clipped):
+        common = _area(_intersection(left, right))
+        if 3 * common > min(_area(left), _area(right)):
+            return None
+        covered -= common
+    if covered < 0.75 * _area(box) or has_headword_separator(image, box, pitch):
         return None
-    common = _area(_intersection(a, c))
-    if common > 0.25 * min(_area(a), _area(c)) or _area(a) + _area(c) - common < 0.75 * _area(box):
-        return None
-    # A stroke joining both halves is evidence for a single compound character.
+
+    return None if _joined_strokes(image, box, row) else row
+
+
+def _joined_strokes(image, box, row):
+    """Check for a continuous stroke between neighboring gloss centers."""
+    l, t, r, b = box
     gray = np.asarray(image.crop(box).convert("L"))
     ink = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
     ink[gray.astype(int) < np.percentile(gray, 85) - 16] = 1
-    mid = round((u + z) / 2 - l)
-    radius = max(1, round(0.08 * (r - l)))
-    gap = ~ink[:, max(0, mid - radius) : mid + radius + 1].any(axis=0)
-    return (left, right) if gap.any() else None
+    radius = max(1, round(0.16 * (r - l) / len(row)))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink)
+    for left, right in pairwise(row):
+        mid = round((_center(left)[0] + _center(right)[0]) / 2 - l)
+        top = max(t, left["box"][1], right["box"][1]) - t
+        bottom = min(b, left["box"][3], right["box"][3]) - t
+        for k, (x, start, width, height, _) in enumerate(stats[1:], 1):
+            if x > mid - radius or x + width <= mid + radius:
+                continue
+            # A clipped neighbor may reach into the gap from above or below.
+            # Keep a connecting arch if both sides enter the shared row.
+            if start == 0 or start + height == b - t:
+                inset = (bottom - top) // 6
+                shared = labels[top + inset : bottom - inset]
+                if not (
+                    np.any(shared[:, : mid - radius + 1] == k) and np.any(shared[:, mid + radius :] == k)
+                ):
+                    continue
+            return True
+    return False
 
 
 def _core(mask):
@@ -413,14 +454,15 @@ def resolve_roles(cuts, pitch, image, layout=None):
     if not heads or not glosses:
         return
     tree = cKDTree([_center(c) for c in glosses])
-    pairs = []
+    rows = []
     blanks = []
     for head in heads:
         x, y = _center(head)
-        nearby = [glosses[i] for i in tree.query_ball_point([x, y], 2 * pitch)]
-        pair = _pair(head, nearby, pitch, image)
-        if pair:
-            pairs.append((head, pair))
+        radius = max(2 * pitch, (head["box"][2] - head["box"][0]) / 2 + 0.2 * pitch)
+        nearby = [glosses[i] for i in tree.query_ball_point([x, y], radius)]
+        row = _covering_glosses(head, nearby, pitch, image)
+        if row:
+            rows.append((head, row))
             continue
         # An odd gloss count can leave the last left-hand cell empty before a large entry.
         above = [
@@ -443,6 +485,6 @@ def resolve_roles(cuts, pitch, image, layout=None):
             blanks.append(left)
     for left in blanks:
         left["review"] = "blank"
-    for head, pair in pairs:
-        if all(g["review"] is None for g in pair):
+    for head, row in rows:
+        if all(g["review"] is None for g in row):
             head["review"] = "overlap"
