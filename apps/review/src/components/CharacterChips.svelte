@@ -1,6 +1,7 @@
 <script>
   import ScriptLegend from './ScriptLegend.svelte'
   import { chronologyAddress } from '../lib/chronology.js'
+  import { compareAddress } from '../lib/compare.js'
   import ZiLink from './ZiLink.svelte'
   import RareLink from './RareLink.svelte'
   import IrgLink from './IrgLink.svelte'
@@ -404,6 +405,7 @@
       {#if !whole && !members.some(m => m.code_point === card.code_point) && !seals.some(m => m.code_point === card.code_point)}<ZiLink character={card.char} compact />{/if}
       {#if formsFamily}<a class="forms-link" href={localize('/forms/' + slug(formsFamily))}>{t('nav.forms')} →</a>{/if}
       {#if card.code_point}<a class="forms-link" href={localize(chronologyAddress(card.code_point, { scope: whole ? 'grapheme' : '' }))}>{t('nav.chronology')} →</a>{/if}
+      {#if card.code_point}<a class="forms-link" href={localize(compareAddress(card.code_point, '', { scope: whole ? 'grapheme' : '' }))}>{t('nav.compare')} →</a>{/if}
       {#if grapheme?.code_point}<a class="forms-link" href={localize(roundAddress(grapheme.code_point))}>{t('nav.quickReview')} →</a>{/if}
       <a class="forms-link" href={localize('/hierarchy')}>{t('hierarchy.title')} →</a>
       {#if entry}<Cite {entry} class="cite-link" />{/if}
