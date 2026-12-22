@@ -666,6 +666,53 @@ export const STAGES = [
       { edition: '清末刻本（一卷一冊，NCPSSD-70042200）', holder: '中國社會科學院圖書館', href: commons('NCPSSD-70042200 漢書古字類一卷 第一册.pdf'), volumes: '1冊', pageCount: 26, source: 'hanshu-guzilei', status: 'published' }] },
     { title: '同文千字文', by: '汪以成輯', desc: '明代輯錄多體古文與篆隸字形之《千字文》字學本。', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], editions: [
       { edition: '明萬曆十年（1582）刊本', holder: NDL, href: 'https://ndlsearch.ndl.go.jp/books/R100000002-I000007537078', credit: 'Syzygy', sources: ['#2480 (Syzygy, 2026-12-16)'], status: 'planned' }] },
+    { title: '字庫·異體字表', by: '建新出版社編', desc: '1950年代初建新出版社《字庫》附錄異體字表（pp. 421–452），按筆畫自二畫至三十三畫編排並標註古、本、同、通、俗、借、簡、畧八類。', credit: '渚', sources: ['#3117 (渚, 2026-12-21)', 'Reference ID: f8147423-4786-4551-ba4a-602685dcda59-Files'], editions: [
+      { edition: '建新出版社鉛印本（附錄pp. 421–452，17張彩色掃描）', holder: '', pageCount: 17, credit: '渚', sources: ['#3117 (渚, 2026-12-21)', 'Reference ID: f8147423-4786-4551-ba4a-602685dcda59-Files'], status: 'planned' }] },
+    { title: '平民字典', by: '馬瀛、方毅', desc: '民國時期面向大眾的通行鉛印字典，反映1920至1930年代常用漢字字形與注音。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1927年初版鉛印本', holder: '', pageCount: 645, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' },
+      { edition: '1933年再版鉛印本', holder: '', pageCount: 642, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '宋元以來俗字譜', by: '劉復、李家瑞', desc: '1930年國立中央研究院歷史語言研究所編印，輯錄十二種宋元明清刻本中之俗體與簡化字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1930年鉛印本（原色掃描）', holder: '', pageCount: 174, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' },
+      { edition: '1930年鉛印本（黑白掃描）', holder: '', pageCount: 168, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '國音常用字彙', by: '教育部國語統一籌備委員會', desc: '1932年教育部公布之國音標準字彙，收字萬餘並標注注音符號與羅馬字拼音。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1932年鉛印本', holder: '', pageCount: 200, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '字辨（顧雄藻）', by: '顧雄藻', desc: '1933年顧雄藻編撰的民國正字辨析工具書，辨別形近、音近及正俗異體用字。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1933年3月初版鉛印本', holder: '', pageCount: 219, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' },
+      { edition: '1933年8月再版鉛印本', holder: '', pageCount: 253, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '小朋友字辨', by: '費潔心', desc: '1934年兒童書局印行之兒童識字辨誤工具書，對照常見誤寫與正俗字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1934年兒童書局鉛印本', holder: '', pageCount: 221, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '白話字辨', by: '周天籟', desc: '1934年華文書店印行之白話正字工具書，辨析常用易混字與俗寫異體。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1934年華文書店鉛印本', holder: '', pageCount: 377, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '字別辭典', by: '陶友白', desc: '1936年三江書店印行之別字正字辭典，收錄民國通行字形與常見別字辨析。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1936年三江書店鉛印本', holder: '', pageCount: 297, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '簡體字典', by: '容庚', desc: '1936年容庚編印之簡體字典，彙錄四千餘常用簡體字與正體對照。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1936年印本', holder: '', pageCount: 60, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '簡體字表', by: '國立北平研究院字體研究會', desc: '1937年國立北平研究院字體研究會編印之簡體字彙表，分部對照正簡字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1937年國立北平研究院印本', holder: '', pageCount: 189, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '國民大字典', by: '馮家勳', desc: '1945年軍民書店印行之通行鉛印字典，反映抗戰末期鉛字字形面貌。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1945年軍民書店第2版鉛印本', holder: '', pageCount: 402, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '少年字典', by: '白動生', desc: '1947年印行之學生字典，兼收常用字與簡俗異體。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1947年鉛印本', holder: '', pageCount: 540, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '實用大眾字典', by: '張雁', desc: '1948年東北書店印行之大眾字典，保留解放區時期常用簡化字與鉛字字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1948年東北書店鉛印本', holder: '', pageCount: 449, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '寫話求解兩用字典', by: '林漢達', desc: '1949年新中國書局印行之兩用字典，兼顧查音寫字與查形求解。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1949年新中國書局鉛印本', holder: '', pageCount: 505, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '萬字學生字典', by: '董文', desc: '1949年印行之學生鉛印字典，收字約萬餘。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1949年鉛印本', holder: '', pageCount: 786, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '大眾字典', by: '王貽泰', desc: '1949年再版之大眾鉛印字典，收字豐富並兼注常用簡俗字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1949年再版鉛印本', holder: '', pageCount: 909, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '人民新字典', by: '梁君度、錢公俠', desc: '1951年印行之小型鉛印字典，記錄1950年代初簡化方案公布前夕之通行字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1951年鉛印本', holder: '', pageCount: 218, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '大眾語字典', by: '婁冰、孫銓', desc: '1951年印行之大眾語字典，兼收常用簡體與異體字形。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1951年鉛印本', holder: '', pageCount: 170, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '常用簡體字彙', by: '黃若舟', desc: '1951年初版之常用簡體字彙編，並列正簡字形對照。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1951年初版鉛印本', holder: '', pageCount: 27, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '簡筆字', by: '上海學習出版社', desc: '1951年上海學習出版社編印之簡筆字小冊，彙錄通行簡體字表。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1951年上海學習出版社鉛印本', holder: '', pageCount: 27, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '學文化字典', by: '黎錦熙、北京師範大學中國大辭典編纂處', desc: '1952年北京師範大學中國大辭典編纂處編纂之工農速成識字字典，收錄大量通行簡俗字。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1952年鉛印本', holder: '', pageCount: 487, brief: '來件含兩份487頁掃描檔。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '大眾學習字典', by: '朱翊新、江強、陳綠葑', desc: '1952年增訂一版之大眾學習字典，反映1950年代初期鉛印常用字形與簡體寫法。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
+      { edition: '1952年增訂一版鉛印本', holder: '', pageCount: 244, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
   ] },
   { key: 'corpora', works: [
     { title: '日本古典籍くずし字データセット', lang: 'ja', desc: 'CODH公開の江戸期以前古典籍くずし字単字画像データセット。', credit: 'mkpoli', editions: [

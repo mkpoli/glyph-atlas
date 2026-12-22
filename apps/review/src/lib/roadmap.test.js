@@ -2,6 +2,40 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('1920s–1950s simplification and variant dictionaries from #3116 and #3117 are planned under dictionaries', () => {
+    const dictionaries = STAGES.find(stage => stage.key === 'dictionaries').works
+    const ziku = dictionaries.find(work => work.title === '字庫·異體字表')
+    expect(ziku).toMatchObject({ by: '建新出版社編', credit: '渚' })
+    expect(ziku.sources).toContain('#3117 (渚, 2026-12-21)')
+    expect(ziku.sources).toContain('Reference ID: f8147423-4786-4551-ba4a-602685dcda59-Files')
+    expect(ziku.editions).toHaveLength(1)
+    expect(ziku.editions[0]).toMatchObject({ pageCount: 17, credit: '渚', status: 'planned' })
+
+    const titles3116 = [
+      '平民字典', '宋元以來俗字譜', '國音常用字彙', '字辨（顧雄藻）', '小朋友字辨',
+      '白話字辨', '字別辭典', '簡體字典', '簡體字表', '國民大字典', '少年字典',
+      '實用大眾字典', '寫話求解兩用字典', '萬字學生字典', '大眾字典', '人民新字典',
+      '大眾語字典', '常用簡體字彙', '簡筆字', '學文化字典', '大眾學習字典',
+    ]
+    for (const title of titles3116) {
+      const matches = STAGES.flatMap(stage => stage.works).filter(work => work.title === title)
+      expect(matches).toHaveLength(1)
+      expect(dictionaries).toContain(matches[0])
+      expect(matches[0].credit).toBe('渚')
+      expect(matches[0].sources).toContain('#3116 (渚, 2026-12-21)')
+      expect(matches[0].sources).toContain('Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files')
+      expect(matches[0].editions.length).toBeGreaterThanOrEqual(1)
+      for (const edition of matches[0].editions) {
+        expect(edition.status).toBe('planned')
+        expect(edition.pageCount).toBeGreaterThan(0)
+      }
+    }
+    for (const query of ['字库', '宋元以来俗字谱', '顾雄藻', '学文化字典']) {
+      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+        .flatMap(stage => stage.works).length).toBeGreaterThanOrEqual(1)
+    }
+  })
+
   test('玉函山房輯佚書 is planned under astronomy with its CADAL source (#3126)', () => {
     const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '玉函山房輯佚書')
     expect(works).toHaveLength(1)
