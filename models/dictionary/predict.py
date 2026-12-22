@@ -479,7 +479,7 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     _review_marks(image, active)
     _contain(active, secondary, pitch, image)
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
-    resolve_roles(cuts, pitch, image, layout)
+    resolve_roles(cuts, pitch, image, layout, views=views)
     _wide_headwords(cuts, pitch)
     review_margins(cuts, pitch, image, layout)
     recover_tips(cuts, pitch, image)

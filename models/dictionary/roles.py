@@ -51,7 +51,54 @@ def _intersection(a, b):
     return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
 
 
-def _covering_glosses(head, glosses, pitch, image):
+def _confirmed_pair(head, row, views, pitch):
+    """Require both glosses to beat the whole within one secondary crop."""
+    if len(row) != 2 or any(c.get("view") != "page" for c in (head, *row)):
+        return False
+    if any(g["joint_score"] < 0.5 for g in row):
+        return False
+
+    def matches(page, other):
+        # Ink recovery can extend the active box after detection.
+        box = page.get("detected_box", page["box"])
+        return all(abs(x - y) <= 0.15 * pitch for x, y in zip(box, other["box"], strict=True))
+
+    whole = head["joint_score"]
+    pair = 0.0
+    for view in views:
+        # Overlapping leaves at the fold are separate observations.
+        scores = [0.0, 0.0]
+        for other in view:
+            if other["role"] == "headword" and matches(head, other):
+                if other["joint_score"] >= 0.6:
+                    return False
+                whole = max(whole, other["joint_score"])
+            if other["role"] != "gloss" or other["review"] != "overlap":
+                continue
+            if other["joint_score"] < 0.5 or other.get("body_score", 0) < 0.9:
+                continue
+            for i, gloss in enumerate(row):
+                if matches(gloss, other):
+                    scores[i] = max(scores[i], other["joint_score"])
+                    break
+        pair = max(pair, min(scores))
+    return pair > whole
+
+
+def _paper_gap(image, box, row, pitch):
+    """Look for an uninterrupted strip of paper between two corroborated glosses."""
+    gray = np.asarray(image.crop(box).convert("L"))
+    threshold = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[0]
+    mid = round(sum(_center(g)[0] for g in row) / 2 - box[0])
+    radius = round(0.16 * pitch)
+    strip = gray[:, mid - radius : mid + radius + 1]
+    # A bright patch elsewhere in the box can make the paper look like faint ink.
+    clear = strip.min(axis=0) > max(threshold, np.median(gray) - 16)
+    width = max(2, round(0.08 * pitch))
+    return np.any(np.convolve(clear, np.ones(width), "valid") == width)
+
+
+def _covering_glosses(head, glosses, pitch, image, views):
     """Find a stronger row of separate readings covering one wide proposal."""
     box = head["box"]
     l, t, r, b = box
@@ -63,7 +110,7 @@ def _covering_glosses(head, glosses, pitch, image):
         u, v = _center(gloss)
         if l < u < r and t < v < b and abs(v - y) <= 0.2 * pitch:
             row.append(gloss)
-    if len(row) < 2 or any(g["joint_score"] <= head["joint_score"] for g in row):
+    if len(row) < 2:
         return None
     row.sort(key=_center)
     if not _center(row[0])[0] < x - 0.2 * pitch < x + 0.2 * pitch < _center(row[-1])[0]:
@@ -94,7 +141,16 @@ def _covering_glosses(head, glosses, pitch, image):
     if covered < 0.75 * _area(box) or has_headword_separator(image, box, pitch):
         return None
 
-    return None if _joined_strokes(image, box, row) else row
+    stronger = all(g["joint_score"] > head["joint_score"] for g in row)
+    joined = _joined_strokes(image, box, row)
+    if stronger and not joined:
+        return row
+    # Only a recovered, sub-threshold headword can use the paper-gap check.
+    if joined and (head["joint_score"] >= 0.4 or not stronger):
+        return None
+    if not _confirmed_pair(head, row, views, pitch):
+        return None
+    return row if not joined or _paper_gap(image, box, row, pitch) else None
 
 
 def _joined_strokes(image, box, row):
@@ -444,7 +500,7 @@ def _blank_slot(page, left, right):
     return not (np.any(faint_core.sum(axis=0) >= 0.3 * h) or np.any(faint_core.sum(axis=1) >= 0.3 * w))
 
 
-def resolve_roles(cuts, pitch, image, layout=None):
+def resolve_roles(cuts, pitch, image, layout=None, *, views=()):
     """Refine fold, paired-gloss and end-of-column decisions in source coordinates."""
     _fold_strip(cuts, layout, image, pitch)
     page = np.asarray(image.convert("L"))
@@ -460,7 +516,7 @@ def resolve_roles(cuts, pitch, image, layout=None):
         x, y = _center(head)
         radius = max(2 * pitch, (head["box"][2] - head["box"][0]) / 2 + 0.2 * pitch)
         nearby = [glosses[i] for i in tree.query_ball_point([x, y], radius)]
-        row = _covering_glosses(head, nearby, pitch, image)
+        row = _covering_glosses(head, nearby, pitch, image, views)
         if row:
             rows.append((head, row))
             continue
