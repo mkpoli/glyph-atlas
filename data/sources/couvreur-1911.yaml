@@ -1,0 +1,29 @@
+id: couvreur-1911
+corpus: couvreur-1911
+prefix: couv
+name: Dictionnaire classique de la langue chinoise (Séraphin Couvreur, 1911)
+publisher: Imprimerie de la Mission Catholique (Ho Kien Fou / 河間府)
+holder: Internet Archive (University of Toronto Library scan)
+kind: image-collection
+url: https://archive.org/details/dictionnairecla00couv
+licence: PD
+licence_evidence: https://archive.org/details/dictionnairecla00couv
+attribution: Séraphin Couvreur (1835–1919), Dictionnaire classique de la langue chinoise, 3rd ed., Ho Kien Fou, Imprimerie de la Mission Catholique, 1911; digitised on Internet Archive (dictionnairecla00couv).
+production: printed/type/metal/lead
+origin: china
+genre:
+  - dictionary
+register: kanbun
+dating:
+  - literal: "1911"
+    start: 1911
+    end: 1911
+    kind: printed
+    evidence: Title page (Ho Kien Fou, Imprimerie de la Mission Catholique, 1911)
+access:
+  archive_id: dictionnairecla00couv
+  jp2_zip: https://archive.org/download/dictionnairecla00couv/dictionnairecla00couv_jp2.zip
+  iiif_base: https://iiif.archive.org/image/iiif/2/dictionnairecla00couv%2Fdictionnairecla00couv_jp2.zip%2Fdictionnairecla00couv_jp2%2Fdictionnairecla00couv_{leaf:04d}.jp2
+notes:
+  - 3-column movable-type classical Chinese–French dictionary (~21,000 Hanzi headwords including rare and variant forms).
+  - Strictly Hanzi headwords (字頭) only; Latin text, inline gloss Hanzi, illustrations, and the back radical index (Table des lettres) are excluded.
