@@ -94,6 +94,7 @@
     }
     arranging = true
   }
+  const cropId = $derived(crop?.id ?? null)
   const unassigned = $derived(isUnassigned(crop))
   // Where choosing a form marks the crop at once, the crop keeps the bar of its character.
   const claimed = $derived(others ? null : readAs(crop))
@@ -104,8 +105,7 @@
   // its grapheme's where it has none.
   const asked = $derived(subject ?? claimed?.char ?? (unassigned ? graphemeChar(crop) ?? '' : crop?.written_character ?? crop?.label ?? ''))
   const focal = $derived(subject ? [subject] : [crop?.source_label ?? null, crop?.label ?? null])
-  const key = $derived(barKey(crop?.id, asked, whole, focal))
-  const list = char => whole ? listGrapheme(char, focal) : listForms(char)
+  const key = $derived(barKey(cropId, asked, whole, focal))
   // The 構形 each form stands under, by the form's text; a form the site knows no structure of has
   // none. The crop's character is named too, for its regional shapes.
   let structureOf = $state(new Map())
@@ -133,17 +133,17 @@
   })
   $effect(() => {
     const name = naming
-    crop?.id
+    void cropId
     untrack(() => { if (!name) { subject = null; held.height = 0 } else if (!ready || listed.bases?.get(name) !== name) { held.height = Math.max(held.height, root?.offsetHeight ?? 0); subject = name } })
   })
   $effect(() => {
-    const id = crop?.id, bar = key, char = asked, all = whole, own = untrack(() => current)
+    const id = cropId, bar = key, char = asked, all = whole, focus = untrack(() => focal), own = untrack(() => current)
     attempt
     added = []; picking = false; pickerDerived = { char: '', items: [] }; pickerGrid = { char: '', grid: null }; query = ''; failed = false; composing = false; composeStart = null; templateChar = null; arranging = false; arrangeFailed = false; expanded = false; rowCap = null
-    list(char).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
+    ;(all ? listGrapheme(char, focus) : listForms(char)).then(found => [found, false], () => [all ? null : { ...NO_FORMS, members: [{ char }] }, true])
       .then(async ([found, unread]) => {
         const read = found ? await composed([own, ...formsIn(found).map(form => form.char)], new Map(), shapedIn(found, char), graphemeOf(found, char)) : new Map()
-        if (id !== crop?.id || bar !== key) return
+        if (id !== cropId || bar !== key) return
         if (found) { structureOf = read; offered = { key: bar, ...found } }
         failed = unread
       })
@@ -179,20 +179,20 @@
   const confirmed = $derived(!subject && !others && hasSelectedForm(crop) && Boolean(current || built.length))
   // Visually similar neighbours point to likely forms when the crop has no specific form of its grapheme yet.
   const graphemeHead = $derived(listed.head ?? listed.of ?? graphemeChar(crop))
-  const hinted = $derived(Boolean(crop?.id && ready && bar.length > 1
+  const hinted = $derived(Boolean(cropId && ready && bar.length > 1
     && needsFormHint(crop, graphemeHead, { unformed: Boolean(subject || (claimed && apart)) })))
   let alikeResult = $state({ id: null, result: null })
   let hoveredSimilar = $state(null)
   let preselectedFor = null
   $effect(() => {
-    const id = crop?.id
+    const id = cropId
     if (!hinted || !id || alikeResult.id === id) return
-    similar(id).then(result => { if (crop?.id === id) alikeResult = { id, result } }, () => {})
+    similar(id).then(result => { if (cropId === id) alikeResult = { id, result } }, () => {})
   })
-  const likely = $derived(hinted && alikeResult.id === crop?.id
+  const likely = $derived(hinted && alikeResult.id === cropId
     ? similarForms(alikeResult.result, bar.map(chip => chip.char), { alike: listed.alike }) : [])
   $effect(() => {
-    const id = crop?.id
+    const id = cropId
     if (others || disabled || subject || confirmed || !id || preselectedFor === id || chosen != null || built.length || !likely.length) return
     const pick = preselectForm(likely)
     preselectedFor = id
