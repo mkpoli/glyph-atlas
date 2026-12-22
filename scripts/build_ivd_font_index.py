@@ -396,9 +396,9 @@ GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
 # Dotted 者 cuts for left-right 者 bases whose Noto Sans JP glyph lacks the dot
 # (keeps each base's left radical verbatim and transplants Noto Sans JP's native 者 from U+FA22 諸).
 ZHE_DOT_CUTS: dict[int, tuple[tuple[int, ...], int]] = {
-    0x556B: ((0xE0101,), -10),  # 啫 (MSARG:ME_556B_001)
-    0x743D: ((0xE0100,), -6),   # 琽 (Hanyo-Denshi:IP743D)
-    0x876B: ((0xE0100,), 0),    # 蝫 (Hanyo-Denshi:IP876B)
+    0x556B: ((0xE0101,), -16),  # 啫 (MSARG:ME_556B_001)
+    0x743D: ((0xE0100,), -12),  # 琽 (Hanyo-Denshi:IP743D)
+    0x876B: ((0xE0100,), -2),   # 蝫 (Hanyo-Denshi:IP876B)
 }
 
 
@@ -846,16 +846,21 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         cmap[base], glyf[name] = name, glyph
         glyph.recalcBounds(None)
         metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
-    # Build dotted 者 cuts by combining each base's left radical with Noto Sans JP's native 者 from U+FA22 (諸)
-    def _rect(x0, y0, x1, y1):
-        p = pathops.Path()
-        pen = p.getPen()
-        pen.moveTo((x0, y0)); pen.lineTo((x1, y0)); pen.lineTo((x1, y1)); pen.lineTo((x0, y1)); pen.closePath()
-        return p
-    fa22_path = pathops.Path()
-    jp_glyphs[jp.getBestCmap()[0xFA22]].draw(fa22_path.getPen())
+    # Build dotted 者 cuts by combining each base's left radical with Noto Sans JP's pure native 者
+    # extracted from U+FA22 (諸) contours 4..7 (omitting 言's 口 loop [23:30] in contour 4 so 丿 stays intact).
+    fa22_rec = RecordingPen()
+    jp_glyphs[jp.getBestCmap()[0xFA22]].draw(fa22_rec)
+    fa22_cs = []
+    for op in fa22_rec.value:
+        if op[0] == 'moveTo':
+            fa22_cs.append([])
+        fa22_cs[-1].append(op)
+    c4_clean = fa22_cs[4][:23] + [('lineTo', ((371, 258),))] + fa22_cs[4][30:]
     zhe_right = pathops.Path()
-    pathops.difference([fa22_path], [_rect(-50, -150, 376, 260), _rect(-50, 260, 420, 900)], zhe_right.getPen())
+    zpen = zhe_right.getPen()
+    for contour in (c4_clean, fa22_cs[5], fa22_cs[6], fa22_cs[7]):
+        for op, pts in contour:
+            getattr(zpen, op)(*pts)
     for base, (_sels, dx) in sorted(ZHE_DOT_CUTS.items()):
         source_name = jp.getBestCmap()[base]
         src_rec = RecordingPen()
