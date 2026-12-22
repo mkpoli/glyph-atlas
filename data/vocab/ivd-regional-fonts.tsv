@@ -1210,9 +1210,9 @@ sequence	text	tier	font	region	target	glyph	witness
 4FBD E0100	侽󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4FBD E0100	cid10134	noto
 4FBE E0100	侾󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4FBE E0100	cid10135	noto
 4FBF E0100	便󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	4FBF E0100	cid10136	noto
-4FBF E0101	便󠄁	jp-ivs	noto-sans-cjk	KR	4FBF E0101	cid62083	noto
+4FBF E0101	便󠄁	noto-cut	noto-sans	KR	U+4FBF(KR)	noto-cut-hook-4FBF	glyphwiki
 4FBF E0102	便󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC/TC/HK	4FBF E0100	cid10136	glyphwiki
-4FBF E0103	便󠄃	jp-ivs-alias	noto-sans-cjk	KR	4FBF E0101	cid62083	glyphwiki
+4FBF E0103	便󠄃	noto-cut	noto-sans	KR	U+4FBF(KR)	noto-cut-hook-4FBF	glyphwiki
 4FC0 E0100	俀󠄀	jp-ivs	noto-sans-cjk	JP/KR	4FC0 E0100	cid10137	noto
 4FC1 E0100	俁󠄀	jp-ivs	noto-sans-cjk	JP/KR	4FC1 E0100	cid10140	noto
 4FC2 E0100	係󠄀	jp-ivs	noto-sans-cjk	JP/KR	4FC2 E0100	cid10143	noto
@@ -2748,8 +2748,8 @@ sequence	text	tier	font	region	target	glyph	witness
 54F6 E0100	哶󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	54F6 E0100	cid12294	noto
 54FA E0100	哺󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	54FA E0100	cid12299	noto
 54FC E0100	哼󠄀	jp-ivs	noto-sans-cjk	JP/KR	54FC E0100	cid12301	noto
-54FD E0100	哽󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	54FD E0100	cid12303	noto
-54FD E0101	哽󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	54FD E0100	cid12303	glyphwiki
+54FD E0100	哽󠄀	noto-cut	noto-sans	JP/SC/TC/HK/KR	U+54FD(KR)	noto-cut-hook-54FD	glyphwiki
+54FD E0101	哽󠄁	noto-cut	noto-sans	JP/KR	U+54FD(KR)	noto-cut-hook-54FD	glyphwiki
 54FD E0102	哽󠄂	regional	noto-sans-cjk	SC	U+54FD(SC)	cid12303	glyphwiki
 54FE E0100	哾󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	54FE E0100	cid12304	noto
 54FE E0101	哾󠄁	jp-ivs-alias	noto-sans-cjk	KR	54FE E0100	cid12304	glyphwiki
@@ -4601,8 +4601,8 @@ sequence	text	tier	font	region	target	glyph	witness
 5CF5 E0100	峵󠄀	jp-ivs	noto-sans-cjk	JP/KR	5CF5 E0100	cid16147	noto
 5CF6 E0100	島󠄀	jp-ivs	noto-sans-cjk	JP/KR	5CF6 E0100	cid16150	noto
 5CF6 E0101	島󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	5CF6 E0100	cid16150	glyphwiki
-5CFA E0100	峺󠄀	jp-ivs	noto-sans-cjk	JP/KR	5CFA E0100	cid16157	noto
-5CFA E0101	峺󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	5CFA E0100	cid16157	glyphwiki
+5CFA E0100	峺󠄀	noto-cut	noto-sans	JP/KR	U+5CFA(KR)	noto-cut-hook-5CFA	glyphwiki
+5CFA E0101	峺󠄁	noto-cut	noto-sans	JP/KR	U+5CFA(KR)	noto-cut-hook-5CFA	glyphwiki
 5CFB E0100	峻󠄀	jp-ivs	noto-sans-cjk	JP/KR	5CFB E0100	cid16159	noto
 5CFB E0101	峻󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	5CFB E0100	cid16159	glyphwiki
 5CFC E0100	峼󠄀	jp-char	noto-sans-cjk	JP	U+5CFC	cid16163	glyphwiki
@@ -7264,9 +7264,9 @@ sequence	text	tier	font	region	target	glyph	witness
 66F2 E0100	曲󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	66F2 E0100	cid20650	noto
 66F3 E0100	曳󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	66F3 E0100	cid20651	noto
 66F4 E0100	更󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	66F4 E0100	cid20652	noto
-66F4 E0101	更󠄁	jp-ivs	noto-sans-cjk	KR	66F4 E0101	cid62378	noto
+66F4 E0101	更󠄁	noto-cut	noto-sans	KR	U+66F4(KR)	noto-cut-hook-66F4	glyphwiki
 66F4 E0102	更󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC/TC/HK	66F4 E0100	cid20652	glyphwiki
-66F4 E0103	更󠄃	jp-ivs-alias	noto-sans-cjk	KR	66F4 E0101	cid62378	glyphwiki
+66F4 E0103	更󠄃	noto-cut	noto-sans	KR	U+66F4(KR)	noto-cut-hook-66F4	glyphwiki
 66F5 E0100	曵󠄀	jp-ivs	noto-sans-cjk	JP/KR	66F5 E0100	cid20653	noto
 66F5 E0101	曵󠄁	jp-ivs	noto-sans-cjk	SC/TC/HK	66F5 E0101	cid62379	noto
 66F5 E0102	曵󠄂	jp-ivs-alias	noto-sans-cjk	JP	66F5 E0100	cid20653	glyphwiki
@@ -7755,10 +7755,10 @@ sequence	text	tier	font	region	target	glyph	witness
 6893 E0100	梓󠄀	jp-ivs	noto-sans-cjk	JP/KR	6893 E0100	cid21308	noto
 6894 E0100	梔󠄀	jp-ivs	noto-sans-cjk	JP/KR	6894 E0100	cid21310	noto
 6896 E0100	梖󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6896 E0100	cid21313	noto
-6897 E0100	梗󠄀	jp-ivs	noto-sans-cjk	KR	6897 E0100	cid61942	noto
+6897 E0100	梗󠄀	noto-cut	noto-sans	KR	U+6897(KR)	noto-cut-hook-6897	glyphwiki
 6897 E0101	梗󠄁	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6897 E0101	cid21314	noto
 6897 E0102	梗󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC	6897 E0101	cid21314	glyphwiki
-6897 E0103	梗󠄃	jp-ivs-alias	noto-sans-cjk	KR	6897 E0100	cid61942	glyphwiki
+6897 E0103	梗󠄃	noto-cut	noto-sans	KR	U+6897(KR)	noto-cut-hook-6897	glyphwiki
 6898 E0100	梘󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6898 E0100	cid21315	noto
 6899 E0100	梙󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6899 E0100	cid21316	noto
 689A E0100	梚󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	689A E0100	cid21317	noto
@@ -11474,9 +11474,9 @@ sequence	text	tier	font	region	target	glyph	witness
 786B E0100	硫󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	786B E0100	cid28463	noto
 786B E0101	硫󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	786B E0100	cid28463	glyphwiki
 786C E0100	硬󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	786C E0100	cid28466	noto
-786C E0101	硬󠄁	jp-ivs	noto-sans-cjk	KR	786C E0101	cid62557	noto
+786C E0101	硬󠄁	noto-cut	noto-sans	KR	U+786C(KR)	noto-cut-hook-786C	glyphwiki
 786C E0102	硬󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC	786C E0100	cid28466	glyphwiki
-786C E0103	硬󠄃	jp-ivs-alias	noto-sans-cjk	KR	786C E0101	cid62557	glyphwiki
+786C E0103	硬󠄃	noto-cut	noto-sans	KR	U+786C(KR)	noto-cut-hook-786C	glyphwiki
 786E E0100	确󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	786E E0100	cid28469	noto
 786E E0101	确󠄁	jp-ivs-alias	noto-sans-cjk	JP	786E E0100	cid28469	glyphwiki
 786F E0100	硯󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	786F E0100	cid28471	noto
@@ -11938,8 +11938,8 @@ sequence	text	tier	font	region	target	glyph	witness
 7A05 E0101	稅󠄁	jp-ivs-alias	noto-sans-cjk	JP	7A05 E0100	cid29183	glyphwiki
 7A07 E0100	稇󠄀	jp-ivs	noto-sans-cjk	JP/KR	7A07 E0100	cid29188	noto
 7A08 E0100	稈󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7A08 E0100	cid29190	noto
-7A09 E0100	稉󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7A09 E0100	cid29191	noto
-7A09 E0101	稉󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	7A09 E0100	cid29191	glyphwiki
+7A09 E0100	稉󠄀	noto-cut	noto-sans	JP/SC/TC/HK/KR	U+7A09(KR)	noto-cut-hook-7A09	glyphwiki
+7A09 E0101	稉󠄁	noto-cut	noto-sans	JP/KR	U+7A09(KR)	noto-cut-hook-7A09	glyphwiki
 7A09 E0102	稉󠄂	regional	noto-sans-cjk	SC/TC	U+7A09(SC)	cid29191	glyphwiki
 7A0A E0100	稊󠄀	jp-ivs	noto-sans-cjk	JP/KR	7A0A E0100	cid29192	noto
 7A0B E0100	程󠄀	jp-ivs	noto-sans-cjk	JP/SC	7A0B E0100	cid29194	noto
@@ -12631,9 +12631,9 @@ sequence	text	tier	font	region	target	glyph	witness
 7CB0 E0101	粰󠄁	jp-ivs-alias	noto-sans-cjk	JP	7CB0 E0100	cid30621	glyphwiki
 7CB1 E0100	粱󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	7CB1 E0100	cid30623	noto
 7CB2 E0100	粲󠄀	jp-ivs	noto-sans-cjk	JP/KR	7CB2 E0100	cid30626	noto
-7CB3 E0100	粳󠄀	jp-ivs	noto-sans-cjk	JP/SC/HK/KR	7CB3 E0100	cid30630	noto
-7CB3 E0101	粳󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	7CB3 E0100	cid30630	glyphwiki
-7CB3 E0102	粳󠄂	looks-plain		SC/HK			
+7CB3 E0100	粳󠄀	noto-cut	noto-sans	JP/SC/HK/KR	U+7CB3(KR)	noto-cut-hook-7CB3	glyphwiki
+7CB3 E0101	粳󠄁	noto-cut	noto-sans	JP/KR	U+7CB3(KR)	noto-cut-hook-7CB3	glyphwiki
+7CB3 E0102	粳󠄂	jp-char	noto-sans-cjk	SC/HK	U+7CB3	cid30630	glyphwiki
 7CB6 E0100	粶󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	7CB6 E0100	cid30636	noto
 7CB7 E0100	粷󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7CB7 E0100	cid30638	noto
 7CB9 E0100	粹󠄀	jp-ivs	noto-sans-cjk	JP/KR	7CB9 E0100	cid30640	noto
@@ -12866,8 +12866,8 @@ sequence	text	tier	font	region	target	glyph	witness
 7D83 E0100	綃󠄀	jp-ivs	noto-sans-cjk	JP/KR	7D83 E0100	cid31066	noto
 7D83 E0101	綃󠄁	jp-ivs-alias	noto-sans-cjk	JP	7D83 E0100	cid31066	glyphwiki
 7D85 E0100	綅󠄀	jp-ivs	noto-sans-cjk	JP/KR	7D85 E0100	cid31070	noto
-7D86 E0100	綆󠄀	jp-ivs	noto-sans-cjk	JP/KR	7D86 E0100	cid31073	noto
-7D86 E0101	綆󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	7D86 E0100	cid31073	glyphwiki
+7D86 E0100	綆󠄀	noto-cut	noto-sans	JP/KR	U+7D86(KR)	noto-cut-hook-7D86	glyphwiki
+7D86 E0101	綆󠄁	noto-cut	noto-sans	JP/KR	U+7D86(KR)	noto-cut-hook-7D86	glyphwiki
 7D88 E0100	綈󠄀	jp-ivs	noto-sans-cjk	JP/KR	7D88 E0100	cid31076	noto
 7D89 E0100	綉󠄀	jp-ivs	noto-sans-cjk	JP/KR	7D89 E0100	cid31078	noto
 7D89 E0101	綉󠄁	regional	noto-sans-cjk	TC	U+7D89(TC)	cid31080	glyphwiki
@@ -14636,7 +14636,7 @@ sequence	text	tier	font	region	target	glyph	witness
 8380 E0101	莀󠄁	jp-char	noto-sans-cjk	JP	U+8380	cid34154	ipamj
 8382 E0100	莂󠄀	jp-ivs	noto-sans-cjk	JP/KR	8382 E0100	cid34157	noto
 8382 E0101	莂󠄁	jp-ivs-alias	noto-sans-cjk	JP	8382 E0100	cid34157	glyphwiki
-8384 E0100	莄󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	8384 E0100	cid34161	noto
+8384 E0100	莄󠄀	noto-cut	noto-sans	JP/SC/TC/HK/KR	U+8384(KR)	noto-cut-hook-8384	noto
 8384 E0101	莄󠄁	jp-char	noto-sans-cjk	JP/SC	U+8384	cid34161	ipamj
 8385 E0100	莅󠄀	jp-ivs	noto-sans-cjk	JP/KR	8385 E0100	cid34162	noto
 8385 E0101	莅󠄁	jp-ivs-alias	noto-sans-cjk	JP	8385 E0100	cid34162	glyphwiki
@@ -19852,10 +19852,10 @@ sequence	text	tier	font	region	target	glyph	witness
 97A8 E0101	鞨󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	97A8 E0100	cid43794	glyphwiki
 97AB E0100	鞫󠄀	jp-ivs	noto-sans-cjk	JP/KR	97AB E0100	cid43800	noto
 97AC E0100	鞬󠄀	jp-ivs	noto-sans-cjk	JP/KR	97AC E0100	cid43802	noto
-97AD E0100	鞭󠄀	jp-ivs	noto-sans-cjk	KR	97AD E0100	cid62048	noto
+97AD E0100	鞭󠄀	noto-cut	noto-sans	KR	U+97AD(KR)	noto-cut-hook-97AD	glyphwiki
 97AD E0101	鞭󠄁	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	97AD E0101	cid43804	noto
 97AD E0102	鞭󠄂	jp-ivs-alias	noto-sans-cjk	JP/SC	97AD E0101	cid43804	glyphwiki
-97AD E0103	鞭󠄃	jp-ivs-alias	noto-sans-cjk	JP/KR	97AD E0100	cid62048	glyphwiki
+97AD E0103	鞭󠄃	noto-cut	noto-sans	JP/KR	U+97AD(KR)	noto-cut-hook-97AD	glyphwiki
 97AE E0100	鞮󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	97AE E0100	cid43805	noto
 97B1 E0100	鞱󠄀	jp-ivs	noto-sans-cjk	JP/KR	97B1 E0100	cid43808	noto
 97B2 E0100	鞲󠄀	jp-ivs	noto-sans-cjk	JP/KR	97B2 E0100	cid43810	noto
@@ -20575,8 +20575,8 @@ sequence	text	tier	font	region	target	glyph	witness
 9ABB E0100	骻󠄀	jp-ivs	noto-sans-cjk	JP/KR	9ABB E0100	cid45186	noto
 9ABC E0100	骼󠄀	jp-ivs	noto-sans-cjk	JP/HK/KR	9ABC E0100	cid45190	noto
 9ABD E0100	骽󠄀	jp-ivs	noto-sans-cjk	JP/KR	9ABD E0100	cid45193	noto
-9ABE E0100	骾󠄀	jp-ivs	noto-sans-cjk	JP/HK/KR	9ABE E0100	cid45196	noto
-9ABE E0101	骾󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	9ABE E0100	cid45196	glyphwiki
+9ABE E0100	骾󠄀	noto-cut	noto-sans	JP/HK/KR	U+9ABE(KR)	noto-cut-hook-9ABE	glyphwiki
+9ABE E0101	骾󠄁	noto-cut	noto-sans	JP/KR	U+9ABE(KR)	noto-cut-hook-9ABE	glyphwiki
 9ABE E0102	骾󠄂	regional	noto-sans-cjk	HK	U+9ABE(HK)	cid45196	glyphwiki
 9ABF E0100	骿󠄀	jp-ivs	noto-sans-cjk	JP/KR	9ABF E0100	cid45199	noto
 9ABF E0101	骿󠄁	jp-ivs-alias	noto-sans-cjk	JP	9ABF E0100	cid45199	glyphwiki
@@ -20837,8 +20837,8 @@ sequence	text	tier	font	region	target	glyph	witness
 9BBE E0100	鮾󠄀	jp-ivs	noto-sans-cjk	JP/KR	9BBE E0100	cid45703	noto
 9BBF E0100	鮿󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	9BBF E0100	cid45705	noto
 9BC0 E0100	鯀󠄀	jp-ivs	noto-sans-cjk	JP/KR	9BC0 E0100	cid45707	noto
-9BC1 E0100	鯁󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	9BC1 E0100	cid45710	noto
-9BC1 E0101	鯁󠄁	jp-ivs-alias	noto-sans-cjk	JP/KR	9BC1 E0100	cid45710	glyphwiki
+9BC1 E0100	鯁󠄀	noto-cut	noto-sans	JP/SC/TC/HK/KR	U+9BC1(KR)	noto-cut-hook-9BC1	glyphwiki
+9BC1 E0101	鯁󠄁	noto-cut	noto-sans	JP/KR	U+9BC1(KR)	noto-cut-hook-9BC1	glyphwiki
 9BC1 E0102	鯁󠄂	regional	noto-sans-cjk	SC/TC/HK	U+9BC1(SC)	cid45710	glyphwiki
 9BC6 E0100	鯆󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	9BC6 E0100	cid45716	noto
 9BC6 E0101	鯆󠄁	jp-ivs	noto-sans-cjk	JP	9BC6 E0101	cid63058	noto
