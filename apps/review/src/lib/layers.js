@@ -31,10 +31,12 @@ afterWrite(() => inflightStructures.clear())
  *  `claimed` naming who filed a form there, `folded` the 構形 that stand under the group's, folded by a
  *  reader (`by`) or as a layout of it (⿰辵禺 of ⿺辶禺, nobody named), and `filed` the other 構形 readers filed a form under. `of` are the characters whose regional shapes are
  *  among the names. */
-export function structures(chars, of = '', grapheme = '', derived = false) {
+export function structures(chars, of = '', grapheme = '', derived = false, options = {}) {
+  const params = { c: chars, of, ...(grapheme ? { grapheme } : {}), ...(derived ? { derived: '1' } : {}) }
+  if (options?.fetch) return get('/layers/structures', params, options)
   const key = `${chars}\0${of}\0${grapheme}\0${derived ? 1 : 0}`
   if (!inflightStructures.has(key)) {
-    const req = get('/layers/structures', { c: chars, of, ...(grapheme ? { grapheme } : {}), ...(derived ? { derived: '1' } : {}) }).finally(() => {
+    const req = get('/layers/structures', params, options).finally(() => {
       if (inflightStructures.get(key) === req) inflightStructures.delete(key)
     })
     inflightStructures.set(key, req)

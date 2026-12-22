@@ -28,13 +28,13 @@ function filterAndSortItems(items, style, order) {
   return list
 }
 
-async function loadStructuresForCard(card) {
+async function loadStructuresForCard(card, options = {}) {
   if (!card?.code_point) return []
   const g = graphemeOf(card)
   const chars = [...new Set([card.char, ...(g?.members ?? []).map(m => m.char)].filter(Boolean))].join('')
   if (!chars) return []
   try {
-    const res = await fetchStructures(chars, card.char, g?.char || card.char)
+    const res = await fetchStructures(chars, card.char, g?.char || card.char, false, options)
     return (res?.items ?? []).map(s => ({ id: s.id, label: s.label, chars: s.chars ?? [] }))
   } catch {
     return []
@@ -57,7 +57,7 @@ export async function loadCompareSide(rawTarget, { style = '', order = '' } = {}
     const rawCorpus = (found.items ?? []).filter(item => item.origin === 'corpus').map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
     const local = filterAndSortItems(rawLocal, cleanStyle, order)
     const corpus = filterAndSortItems(rawCorpus, cleanStyle, order)
-    const structuresList = await loadStructuresForCard(card)
+    const structuresList = await loadStructuresForCard(card, options)
     return {
       target,
       label: found.label,
@@ -90,7 +90,7 @@ export async function loadCompareSide(rawTarget, { style = '', order = '' } = {}
     const rawCorpus = (found.items ?? []).filter(item => item.origin === 'corpus').map(item => ({ ...item, label: writtenLabel(item), origin: 'corpus' }))
     const local = filterAndSortItems(rawLocal, cleanStyle, order)
     const corpus = filterAndSortItems(rawCorpus, cleanStyle, order)
-    const structuresList = await loadStructuresForCard(card)
+    const structuresList = await loadStructuresForCard(card, options)
     return {
       target,
       label: found.form,
@@ -118,7 +118,7 @@ export async function loadCompareSide(rawTarget, { style = '', order = '' } = {}
   const expand = target.kind === 'grapheme' ? 'grapheme' : 'none'
   const [gallery, structuresList] = await Promise.all([
     cardGallery(card, expand, { style: cleanStyle, order }, options),
-    loadStructuresForCard(card),
+    loadStructuresForCard(card, options),
   ])
   const label = target.kind === 'grapheme' ? (graphemeOf(card)?.char || card.char) : card.char
   return {
