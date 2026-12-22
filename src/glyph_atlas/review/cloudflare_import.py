@@ -166,7 +166,7 @@ def _step(record, before):
     issue = recorded_terms.issue(issue)
     if verdict not in ("match", "wrong") or (evidence.get("kind") == "visual-quiz" and verdict != "wrong"):
         raise Rejected("skipped or implicit round confirmations are not imported")
-    if issue not in (None, "character", "merged", "crop", "blank", "other"):
+    if issue not in (None, "character", "merged", "crop", "blank", "removed", "other"):
         raise Rejected("unsupported issue")
     if verdict == "wrong" and not issue:
         raise Rejected("missing issue")
@@ -201,7 +201,7 @@ def _step(record, before):
     # batch confirmation leaves a crop reported for its box, a blank or a merge reported (`kept_issue`).
     kept = evidence.get("kept_issue")
     # It stands beside whatever the batch saved for the crop, which leaves it disputed.
-    if kept is not None and recorded_terms.issue(kept) not in ("merged", "crop", "blank", "other"):
+    if kept is not None and recorded_terms.issue(kept) not in ("merged", "crop", "blank", "removed", "other"):
         raise Rejected("unsupported kept issue")
     resolved = (verdict == "match" or bool(issue == "character" and written)) and kept is None
     if event.get("new") != ("reviewed" if resolved else "disputed"):
