@@ -2,6 +2,41 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('Chữ nôm mới (1932) is listed under dictionaries with BnF Gallica and NLV links (#2547)', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const work = dicts.find(w => w.title === 'Chữ nôm mới')
+    expect(work).toMatchObject({
+      by: 'Nguyễn Kinh Chu（阮京周）',
+      lang: 'vi',
+      volumes: '1冊',
+      credit: '渚',
+    })
+    expect(work.editions).toHaveLength(1)
+    const [ed] = work.editions
+    expect(ed).toMatchObject({
+      holder: 'Bibliothèque nationale de France',
+      href: 'https://gallica.bnf.fr/ark:/12148/bpt6k4227903b',
+      credit: '渚',
+      status: 'planned',
+    })
+    expect(ed.edition).toContain('Imprimerie Mỹ-Thắng')
+    expect(ed.links).toHaveLength(2)
+    expect(ed.sources).toContain('Reference ID: 9f78d165-77c9-4327-8c45-4f87f08b47f4-Nguy(1).pdf')
+    for (const q of ['Chữ nôm mới', '阮京周', 'S87.6334']) {
+      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), q).flatMap(s => s.works)).toContainEqual(work)
+    }
+    const merged = mergeSubmissions(STAGES, [{
+      id: 'chu-nom-moi-gallica',
+      stage: 'dictionaries',
+      title: 'Chữ nôm mới',
+      edition: '1932',
+      source_url: 'https://gallica.bnf.fr/ark:/12148/bpt6k4227903b',
+      status: 'planned',
+      credit: { name: '渚', image: null },
+    }])
+    const mergedWork = merged.find(s => s.key === 'dictionaries').works.find(w => w.title === 'Chữ nôm mới')
+    expect(mergedWork.editions).toHaveLength(1)
+  })
   test('玉函山房輯佚書 is planned under astronomy with its CADAL source (#3126)', () => {
     const works = STAGES.flatMap(stage => stage.works).filter(work => work.title === '玉函山房輯佚書')
     expect(works).toHaveLength(1)
