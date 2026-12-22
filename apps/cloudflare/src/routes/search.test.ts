@@ -621,6 +621,17 @@ describe("the IDS editor's structure", () => {
       { id: await structureId('⿱自犬', 'babelstone-ids', 'structure-v1'), label: '⿱自犬', chars: ['⿱自大'] }] });
   });
 
+  it('auto-assigns supplemental Extension J and seal-ids characters while leaving undecomposable ones unassigned', async () => {
+    const res = await structuresOf(newEnv, ctx, 'https://new.test', '\u{33053}\u{33059}\u{3E8BD}\u{3E8BE}');
+    expect(res).toEqual({
+      items: [
+        { id: await structureId('⿸𬼀見', 'babelstone-ids', 'structure-v1'), label: '⿸𬼀見', chars: ['\u{33053}'] },
+        { id: await structureId('⿰雐見', 'babelstone-ids', 'structure-v1'), label: '⿰雐見', chars: ['\u{33059}'] },
+        { id: await structureId('⿰雚見', 'babelstone-ids', 'structure-v1'), label: '⿰雚見', chars: ['\u{3E8BD}'] },
+      ],
+    });
+  });
+
   it('derives one structure for an IDS, its expanded name and its regional component shape', async () => {
     const one = { id: await structureId('⿰目墨', 'babelstone-ids', 'structure-v1'), label: '⿰目墨' };
     for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) {
@@ -672,6 +683,18 @@ describe("the IDS editor's structure", () => {
     const one = { id: 'st:00000000000000000000000000000002', label: '一' };
     expect(await idsOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ char: '一', sequences: [], shapes: [], structure: one, ucv: [], grid: null, substitutes: {} });
     expect(await structuresOf(newEnv, ctx, 'https://new.test', '一')).toEqual({ items: [{ ...one, chars: ['一'] }] });
+  });
+
+  it('keeps board-added forms in structuresOf even when base chars fill the 48-char chunk limit', async () => {
+    atlasDb.query(`INSERT OR REPLACE INTO structure_board_forms (grapheme, form, added_by, added_at) VALUES ('觀', '⿰山今', 'reader', '2026-12-22T00:00:00.000Z')`).run();
+    try {
+      const filler = Array.from({ length: 48 }, (_, i) => String.fromCodePoint(0x4E00 + i)).join('');
+      const found = await structuresOf(newEnv, ctx, 'https://new.test', filler, '', '觀');
+      expect(found.added).toContain('⿰山今');
+      expect(found.items.some(group => group.chars.includes('⿰山今'))).toBe(true);
+    } finally {
+      atlasDb.query(`DELETE FROM structure_board_forms WHERE grapheme='觀' AND form='⿰山今'`).run();
+    }
   });
 
   it('lists a substitute once where the description names both ends of its pair', async () => {

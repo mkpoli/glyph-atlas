@@ -63,6 +63,7 @@
     merged: 'issue.merged.title',
     crop: 'issue.crop.title',
     blank: 'issue.blank.title',
+    removed: 'pages.box.removed',
   }
   const cropLabel = crop => crop.written_character ?? crop.label ?? ''
   const stateTone = crop => crop.state === 'checked' ? 'checked'

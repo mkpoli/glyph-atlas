@@ -16,6 +16,7 @@
     getSeq = () => null,
     getGlyphItem = u => u,
     getCropBox = () => null,
+    lockTarget = false,
     busy = false,
     error = '',
     onconfirm = null,
@@ -30,7 +31,9 @@
   // Initialize surviving target and suggested character from the selected units.
   $effect(() => {
     if (!units.length) return
-    if (!targetId || !units.some(u => u.id === targetId)) {
+    if (lockTarget) {
+      targetId = units[0].id
+    } else if (!targetId || !units.some(u => u.id === targetId)) {
       targetId = units[0].id
     }
     if (!userEditedChar) {
@@ -66,6 +69,7 @@
   })
 
   function pickTarget(unit) {
+    if (lockTarget) return
     targetId = unit.id
     if (!userEditedChar) {
       const ch = getChar(unit)
@@ -144,7 +148,8 @@
               aria-checked={isTarget}
               class="merge-source-card"
               class:target={isTarget}
-              disabled={busy}
+              class:locked={lockTarget}
+              disabled={busy || (lockTarget && !isTarget)}
               onclick={() => pickTarget(unit)}
             >
               <span class="merge-source-thumb" style:background={unit.tone ?? undefined}>

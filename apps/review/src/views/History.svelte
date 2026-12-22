@@ -135,6 +135,7 @@
     if (item.character) return withText('history.decision.wrongCharacter', 'character', { character: item.character })
     // A wrong-character review saved before characters were named on their own kept the typed text.
     if (item.issue === 'character' && item.text) return withText('history.decision.wrongCharacter', 'character', { character: item.text })
+    if (item.issue === 'removed') return t('pages.box.removed')
     if (item.issue && hasIssueTitle(item.issue)) return t(`issue.${item.issue}.title`)
     if (item.verdict === 'match') return t('history.decision.match')
     if (item.verdict === 'unsure') return t('history.decision.unsure')

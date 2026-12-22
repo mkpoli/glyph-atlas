@@ -49,9 +49,7 @@ D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
-PAGE_SHIFT = 24
-SLOT_MASK = (1 << PAGE_SHIFT) - 1
+from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
 SCRIPT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 
@@ -97,20 +95,6 @@ SCRIPT_METADATA: dict[str, dict[str, Any]] = {
         "description": "Historical Small Seal character crop image-label pairs from Glyph Atlas.",
     },
 }
-
-
-def public_id(crop_id: int) -> str:
-    """Encode an integer crop id in Crockford base32 (matches apps/cloudflare/src/atlas3.ts)."""
-    if crop_id < 0:
-        raise ValueError(f"negative crop id: {crop_id}")
-    out: list[str] = []
-    n = crop_id
-    while True:
-        out.append(CROCKFORD[n % 32])
-        n //= 32
-        if n == 0:
-            break
-    return "".join(reversed(out))
 
 
 def codepoints_str(text: str) -> str:

@@ -89,6 +89,8 @@ An optional `banxin` probability mask shares the `frame` grid. A confident sprea
 
 Two active glosses can send a covering headword to overlap review when they occupy the same row, each has a stronger joint score and together they cover at least 75% of the headword. A continuous ink bridge protects a compound headword.
 
+Within a column, a weak gloss can cover part of one glyph or straddle two stacked glyphs. It goes to overlap review only when the second view confirms the stronger active reading or pair and those boxes cover at least 85% of the weak proposal. On pages or nearby columns where most glosses are wider than tall, short readings stay active.
+
 A low-confidence left gloss on blank paper beside a printed right gloss immediately above a headword goes to `blank` review. The ink check leaves about one sixth of each side outside the core. An isolated stroke at the rim still counts, while ink from a neighboring character can extend over the crop boundary.
 
 A straight rule on an otherwise empty gloss can trigger `blank` review anywhere on the page. It must span the full outer edge or continue alongside the crop. A padded frame corner needs a joint score below 0.65, evidence of both lines outside the crop and a detached, broken trace inside. Faint ink and broken rulings can still be ambiguous.

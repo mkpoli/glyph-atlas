@@ -226,10 +226,15 @@ export async function standing(names, known = new Map(), of = '', grapheme = '')
   map.links = [...seenLinks.values()]
   const order = found.find(answer => answer.order?.length)?.order ?? known?.order ?? []
   if (order.length) map.order = order
-  const seenAdded = new Set([...(known?.added ?? []), ...found.flatMap(answer => answer.added ?? [])])
+  const seenAdded = new Set([
+    ...(grapheme && found.length ? [] : known?.added ?? []),
+    ...found.flatMap(answer => answer.added ?? []),
+  ])
   if (seenAdded.size) map.added = [...seenAdded]
   return map
 }
+
+export { mergeStanding } from './formState.js'
 
 const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
 /** A form the 構形 board lists: any form, as for `composable`. */

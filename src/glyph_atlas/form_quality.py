@@ -168,7 +168,7 @@ class Admission:
                 if evidence.get("verdict") == "uncertain" and not reassigned:
                     return "review-uncertain"
                 confirmed = (evidence.get("verdict") == "match" and evidence.get("kind") != "visual-quiz"
-                             and evidence.get("issue") not in {"character", "crop", "merged", "blank"}
+                             and evidence.get("issue") not in {"character", "crop", "merged", "blank", "removed"}
                              and (evidence.get("character") or request.get("character")
                                   or evidence.get("suggested_character")) in {None, label, row["unicode"]})
         document = self.documents.get(row.get("document_id"), {})

@@ -45,7 +45,7 @@ FETCH = 96
 PAGE_BITS = 24
 #: `events.kind` and `events.issue` of the site's database, as its `codes` table numbers them.
 MATCH, WRONG, CHARACTER_ISSUE = 0, 1, 0
-ISSUES = ("character", "merged", "crop", "blank", "other", "unclear", "reading")
+ISSUES = ("character", "merged", "crop", "blank", "other", "unclear", "reading", "removed")
 
 
 def streak(label: str | None, neighbours: Iterable[str | None]) -> int:

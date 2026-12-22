@@ -35,13 +35,13 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 
+from .crop_ids import PAGE_SHIFT
+from .crop_ids import public_id as _public_id
 from .similar import NEIGHBOURS, shard_of
 
 BIN_MAGIC = b"GAS1"
 BASE_SHARD_DIGITS = 3
 DELTA_SHARD_DIGITS = 2
-PAGE_SHIFT = 24
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
 EMPTY_SCORE = -32768
 
 
@@ -49,11 +49,7 @@ def public_id(crop_id: int) -> str:
     """Encode an integer v3 crop id using the same Crockford base32 as `atlas3.ts`."""
     if not isinstance(crop_id, int) or crop_id <= 0:
         raise ValueError(f"invalid crop id: {crop_id!r}")
-    number, encoded = crop_id, ""
-    while number:
-        number, digit = divmod(number, 32)
-        encoded = CROCKFORD[digit] + encoded
-    return encoded
+    return _public_id(crop_id)
 
 
 def encode_bin_shard(entries: dict[int, tuple[list[tuple[int, float]], list[tuple[int, float]]]],

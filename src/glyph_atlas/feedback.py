@@ -430,7 +430,7 @@ def _decide(parts: Mapping[str, Any], trusted: bool) -> tuple[str, list[str], li
         # record, so one appearing here came from somewhere that did not, and it cannot
         # be read as agreement.
         changed = bool(proposed) and proposed != original_identity
-        if issue in ("crop", "blank", "character") or changed:
+        if issue in ("crop", "blank", "removed", "character") or changed:
             quarantine.append(QUARANTINE_MATCH_CHANGED)
             return "ambiguous", quarantine, flags, proposed
         if issue == "reading" and (not proposed or proposed == original_identity):

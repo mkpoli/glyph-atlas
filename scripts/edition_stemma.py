@@ -22,9 +22,13 @@ from typing import Any
 
 import yaml
 
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
-PAGE_SHIFT = 24
-SLOT_MASK = (1 << PAGE_SHIFT) - 1
+from glyph_atlas.crop_ids import (
+    PAGE_SHIFT as PAGE_SHIFT,
+)
+from glyph_atlas.crop_ids import (
+    SLOT_MASK as SLOT_MASK,
+)
+from glyph_atlas.crop_ids import public_id as public_id
 
 MIN_UNIQUE_CHARS = 100  # editions below this are fragments and stay out of the cross-book matrices
 LOW_COVERAGE = 0.35  # share of the work's headword union under which an edition is marked partial
@@ -47,7 +51,6 @@ DICTIONARY_EDITIONS: dict[str, tuple[str, str, str]] = {
     "jiyun-song": ("jiyun", "集韻", "rhyme"),
     "jiyun-wul": ("jiyun", "集韻", "rhyme"),
     "jiyun-tianyige": ("jiyun", "集韻", "rhyme"),
-    "jiyun-qing": ("jiyun", "集韻", "rhyme"),
     "wuyin-jiyun-jin": ("wuyin-jiyun", "改併五音集韻", "rhyme"),
     "wuyin-jiyun-yuan": ("wuyin-jiyun", "改併五音集韻", "rhyme"),
     "wuyin-jiyun-ming": ("wuyin-jiyun", "改併五音集韻", "rhyme"),
@@ -106,7 +109,6 @@ EDITION_LABELS: dict[str, str] = {
     "jiyun-song": "宋刻本（國圖・再造善本）",
     "jiyun-wul": "清康熙揚州使院刊本（早大）",
     "jiyun-tianyige": "清影宋抄本（天一閣）",
-    "jiyun-qing": "清康熙揚州使院刊本（國圖臺北）",
     "wuyin-jiyun-jin": "金崇慶元年荊珍刻本（國圖）",
     "wuyin-jiyun-yuan": "元前至元廿六年琴臺張仁刊本（國圖臺北）",
     "wuyin-jiyun-ming": "明成化大隆福寺刊本（國圖臺北）",
@@ -158,19 +160,6 @@ UNICODE_REF_SPECS: list[tuple[str, str]] = [
     ("ref-ext-bj", "Unicode Ext.B–J (U+20000+)"),
     ("ref-unencoded", "Unencoded / IDS"),
 ]
-
-
-def public_id(crop_id: int) -> str:
-    """Crockford base-32 public crop id, as /crop/<id> uses."""
-    if crop_id < 0:
-        raise ValueError(f"negative crop_id: {crop_id}")
-    if crop_id == 0:
-        return "0"
-    out = []
-    while crop_id:
-        crop_id, r = divmod(crop_id, 32)
-        out.append(CROCKFORD[r])
-    return "".join(reversed(out))
 
 
 # ---------------------------------------------------------------------------------------------------

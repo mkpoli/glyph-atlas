@@ -399,13 +399,63 @@ def _seal(structure: Structure | None) -> Structure | None:
     return structure
 
 
+@cache
+def _seal_han_map() -> dict[str, str]:
+    """The unique kSEAL_MCJK Han equivalent of each Small Seal character in SealSources.txt,
+    including those whose Han equivalent is shared by multiple seal forms (unlike `seal_equivalents`)."""
+    seals: dict[str, set[str]] = {}
+    for row in refs.variant_edges():
+        if row["relation"] == "small-seal" and row["source"] == SEAL_SOURCE:
+            seal, han = (row["a"], row["b"]) if ord(row["a"][0]) in SEAL else (row["b"], row["a"])
+            seals.setdefault(seal, set()).add(han)
+    return {seal: next(iter(hans)) for seal, hans in seals.items() if len(hans) == 1}
+
+
+def _from_seal_ids(char: str) -> Structure | None:
+    """Derive a Small Seal character's structure from its `seal-ids.tsv` decomposition by translating
+    each Small Seal leaf to its kSEAL_MCJK Han equivalent and canonicalizing the resulting IDS."""
+    sequences = han_components._seal_sequences().get(char)
+    if not sequences:
+        return None
+    seal_han = _seal_han_map()
+
+    def translate(node: Tree) -> Tree | None:
+        if isinstance(node, str):
+            if ord(node) in SEAL:
+                return seal_han.get(node)
+            return node
+        op, parts = node
+        mapped = tuple(translate(part) for part in parts)
+        if any(part is None for part in mapped):
+            return None
+        return op, mapped
+
+    for sequence in sequences:
+        if han_component_variants.SKIPPED & set(sequence):
+            continue
+        try:
+            translated = translate(han_component_variants.parse(sequence))
+        except ValueError:
+            continue
+        if translated is None:
+            continue
+        try:
+            return for_ids(text(translated))
+        except ValueError:
+            continue
+    return None
+
+
 def for_character(char: str) -> Structure | None:
     """The structure of a character: its own (`_own`), or that of the character it joins as one
     character encoded twice (`_joined`: 𦤀 has 臭's ⿱自犬). A small seal character is proposed that of
-    its Han equivalent (`seal_equivalents`), with 辵 beside its phonetic where that has 之繞."""
+    its Han equivalent (`seal_equivalents`), with 辵 beside its phonetic where that has 之繞; one whose
+    Han equivalent is shared by several seal forms falls back to its `seal-ids.tsv` decomposition."""
     char = unicodedata.normalize("NFC", char)
     if han := seal_equivalents().get(char):
         return _seal(for_character(han))
+    if char and ord(char[0]) in SEAL:
+        return _from_seal_ids(char)
     head = _joined().get(char) or _joined().get(_whole(char))
     return _own(head) if head else _own(char)
 
@@ -609,6 +659,22 @@ def canon_data() -> dict[str, Any]:
     primary, multi = _primary_descriptions()
     non_primary = sorted(k for k, v in named.items() if primary.get(k) != v)
     primary_only = {k: v for k, v in primary.items() if named.get(k) != v}
+    # Supplemental character -> canonical label table for characters absent from BabelStone IDS.TXT
+    # (yi-bai/ids rows appended after U+323AF in han-ids.tsv, and Small Seal characters resolved via
+    # seal-ids.tsv when not in seal_equivalents) so the Worker can derive them even before R2 shards
+    # are rebuilt.
+    supplemental: dict[str, str] = {}
+    after_ext_i = False
+    for char in han_components._sequences():
+        if after_ext_i:
+            if (found := for_character(char)) is not None:
+                supplemental[char] = found.label
+        elif char == "\U000323af":
+            after_ext_i = True
+    eq = seal_equivalents()
+    for seal in sorted(han_components._seal_sequences(), key=ord):
+        if seal not in eq and (found := _from_seal_ids(seal)) is not None:
+            supplemental[seal] = found.label
     return {
         "scheme": SCHEME,
         "version": VERSION,
@@ -621,6 +687,7 @@ def canon_data() -> dict[str, Any]:
         "nonPrimary": non_primary,
         "primaryOnly": primary_only,
         "multiChars": "".join(sorted(multi)),
+        "supplemental": supplemental,
     }
 
 

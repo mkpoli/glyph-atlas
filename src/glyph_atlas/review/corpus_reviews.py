@@ -27,7 +27,7 @@ class CorpusEdit(BaseModel):
     revision: int = Field(ge=0)
     source_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
     verdict: Literal["match", "wrong"]
-    issue: Literal["character", "merged", "crop", "blank", "other"] | None = None
+    issue: Literal["character", "merged", "crop", "blank", "removed", "other"] | None = None
     character: str | None = Field(default=None, max_length=32)
     correction: str | None = Field(default=None, max_length=32)
     note: str = Field(default="", max_length=2000)

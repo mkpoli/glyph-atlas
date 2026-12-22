@@ -42,9 +42,7 @@ D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
-CROCKFORD = "0123456789abcdefghjkmnpqrstvwxyz"
-PAGE_SHIFT = 24
-SLOT_MASK = (1 << PAGE_SHIFT) - 1
+from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
 PAGE_IMAGE_MAX = 3000
 RECORD_MAX = 128 * 1024
 RECORD_SPAN = 1024 * 1024
@@ -126,19 +124,6 @@ PARQUET_SCHEMA = pa.schema(
         ("style_version", pa.string()),
     ]
 )
-
-
-def public_id(crop_id: int) -> str:
-    if crop_id < 0:
-        raise ValueError(f"negative crop id: {crop_id}")
-    out: list[str] = []
-    n = crop_id
-    while True:
-        out.append(CROCKFORD[n % 32])
-        n //= 32
-        if n == 0:
-            break
-    return "".join(reversed(out))
 
 
 def codepoints_str(text: str) -> str:

@@ -69,7 +69,7 @@ def _square(tile: np.ndarray, radius: int, peak: float) -> bool:
     return False
 
 
-def _locate(field: np.ndarray, head: Box, pitch: float) -> _Ring | None:
+def _locate(field: np.ndarray, head: Box, pitch: float, *, straddling: bool = False) -> _Ring | None:
     """Search around the headword axis, including rings that straddle two gloss lanes."""
     center = head.x + head.w / 2
     left = max(0, round(center - 0.6 * pitch))
@@ -86,8 +86,9 @@ def _locate(field: np.ndarray, head: Box, pitch: float) -> _Ring | None:
         offset = size // 2
         yy, xx = np.ogrid[: score.shape[0], : score.shape[1]]
         dx = (xx + offset + left - center) / pitch
-        dy = (yy + offset + top - head.y) / pitch
-        score[(abs(dx) > 0.29) | (dy < -0.47) | (dy > 0.16)] = -1
+        dy = yy + offset + top - head.y
+        low, high = (0, radius) if straddling else (-0.47 * pitch, 0.16 * pitch)
+        score[(abs(dx) > 0.29) | (dy < low) | (dy > high)] = -1
         _, peak, _, (x, y) = cv2.minMaxLoc(score)
         if peak < 0.54 or (best and peak <= best.score):
             continue
@@ -103,6 +104,41 @@ def _locate(field: np.ndarray, head: Box, pitch: float) -> _Ring | None:
             continue
         best = _Ring(x + left + offset, y + top + offset, radius, peak)
     return best
+
+
+def _head_field(page: Image.Image, head: Box, pitch: float) -> tuple[np.ndarray, Box]:
+    margin = round(pitch)
+    left, top = max(0, head.x - margin), max(0, head.y - margin)
+    crop = page.crop(
+        (left, top, min(page.width, head.x + head.w + margin), min(page.height, head.y + margin))
+    )
+    local = Box(x=head.x - left, y=head.y - top, w=head.w, h=head.h)
+    return _contrast(crop, pitch), local
+
+
+def has_headword_separator(page: Image.Image, box: list[int], pitch: float) -> bool:
+    """A ring above a wide reading distinguishes it from two adjacent glosses."""
+    x, y, r, b = box
+    field, local = _head_field(page, Box(x=x, y=y, w=r - x, h=b - y), pitch)
+    return _locate(field, local, pitch) is not None
+
+
+def is_separator_cap(page: Image.Image, head: Box, pitch: float, strip: np.ndarray) -> bool:
+    """Check the full-width ink mask immediately above a headword for a ring's upper arc."""
+    field, local = _head_field(page, head, pitch)
+    ring = _locate(field, local, pitch, straddling=True)
+    if ring is None:
+        return False
+    # A separate stroke beside the ring still needs the extension.
+    y, x = np.nonzero(strip)
+    dx = x + local.x - ring.x
+    # A short vertical stem can project above a round component. Require
+    # ink on both sides of the centre and keep all of it on the arc.
+    wing = max(3, round(ring.radius / 4))
+    if not dx.size or dx.min() > -wing or dx.max() < wing:
+        return False
+    distance = np.hypot(dx, y + local.y - len(strip) - ring.y) / ring.radius
+    return bool(np.all((distance >= 0.65) & (distance <= 1.38)))
 
 
 def _has_numeral(field: np.ndarray, box: Box, ring: _Ring) -> bool:
@@ -174,6 +210,32 @@ def _isolated(field: np.ndarray, box: Box, ring: _Ring) -> bool:
         if any(len(a) == 0 or (a.max(axis=1) >= 38).mean() < 0.75 for a in (top, bottom)):
             return False
     return not _has_numeral(field, box, ring)
+
+
+def separates_heading(page: Image.Image, last: list[int], head: list[int], pitch: float) -> bool:
+    """Require a separator below the final title character, protecting 一 beside the ring."""
+    x, y, r, b = head
+    l, t, u, v = last
+    margin = round(pitch)
+    left, top = max(0, min(l, x) - margin), max(0, t - margin)
+    patch = page.crop((left, top, min(page.width, max(r, u) + margin), min(page.height, b + margin)))
+    field = _contrast(patch, pitch)
+    ring = _locate(field, Box(x=x - left, y=y - top, w=r - x, h=b - y), pitch)
+    if ring is None or ring.score < 0.65:
+        return False
+    # Disregard the upper frame where it continues beyond both sides.
+    width = round(pitch * 0.25)
+    band = field[t - top : ring.y, max(0, l - left - width) : u - left + width]
+    rule = (band >= 48).mean(axis=1) > 0.8
+    if ring.y + top > (t + v) / 2 + 0.35 * pitch:
+        # An off-centre separator can occupy the foot of an empty box.
+        dx, dy = (u - l) // 8, (v - t) // 8
+        end = min(v - top - dy, ring.y - round(1.35 * ring.radius))
+        core = field[t - top + dy : end, l - left + dx : u - left - dx]
+        return bool(core.size and ((core >= 48) & ~rule[dy : dy + len(core), None]).mean() > 0.025)
+    # A circle can share a box with 一. Require a separate horizontal stroke.
+    box = Box(x=l - left, y=t - top, w=u - l, h=v - t)
+    return ring.y > box.y and not rule.any() and _has_numeral(field, box, ring)
 
 
 def propose(

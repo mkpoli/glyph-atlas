@@ -1,9 +1,10 @@
 <script>
   // Contextual previous and next crops on the same page in slot order: a consistent horizontal strip
-  // beneath the crop context view so readers can step to nearby crops or merge split crops in place.
+  // beneath the crop context view so readers can step to nearby crops or merge nearby split crops.
   import { onMount } from 'svelte'
   import Glyph from './Glyph.svelte'
   import ScriptText from './ScriptText.svelte'
+  import { canAddToMerge } from '../lib/cropMerge.js'
   import { cropAddress } from '../lib/inspector.svelte.js'
   import { prefetchCrop } from '../lib/cropCache.js'
   import { t } from '../lib/i18n.svelte.js'
@@ -17,12 +18,12 @@
     mergeable = false,
     merging = false,
     selectedIds = [],
-    mergeCharacter = '',
+    mergeDisabledReason = '',
+    canPreviewMerge = false,
     onvisit = null,
     ontogglemerge = null,
     ontoggleselect = null,
-    oncharacter = null,
-    onconfirmmerge = null,
+    onpreviewmerge = null,
     oncancelmerge = null,
   } = $props()
 
@@ -30,9 +31,24 @@
   const context = $derived(item?.context_crops ?? null)
   const previous = $derived(context?.previous ?? [])
   const next = $derived(context?.next ?? [])
-  const hasAny = $derived(previous.length > 0 || next.length > 0)
+  const allNeighbors = $derived([...previous, ...next])
+  const hasAny = $derived(allNeighbors.length > 0)
   const currentLabel = $derived(item?.written_character ?? item?.label ?? '')
   const selectedSet = $derived(new Set(selectedIds))
+  const activeBoxes = $derived([
+    item?.box,
+    ...allNeighbors.filter(e => selectedSet.has(e.id)).map(e => e.box),
+  ].filter(Boolean))
+  const isFarNeighbor = entry => Boolean(
+    merging
+    && !selectedSet.has(entry.id)
+    && item?.box
+    && entry?.box
+    && !canAddToMerge(activeBoxes, entry.box),
+  )
+  const anySelectableNeighbor = $derived(
+    selectedIds.length > 0 || allNeighbors.some(entry => !isFarNeighbor(entry)),
+  )
 
   onMount(() => {
     try {
@@ -73,18 +89,29 @@
     </div>
     {#if merging}
       <div class="merge-panel" role="region" aria-label={t('character.merge.action')}>
-        {#if selectedIds.length === 0}
-          <p class="merge-hint">{t('character.merge.pick')}</p>
-        {:else}
+        {#if !anySelectableNeighbor}
           <div class="merge-controls">
-            <span class="merge-ids">{item?.id} + {selectedIds.join(' + ')}</span>
-            <label class="merge-char-label" for="merge-character-input">{t('character.merge.character')}</label>
-            <input id="merge-character-input" class="merge-char-input" type="text" maxlength="16"
-              value={mergeCharacter} disabled={disabled}
-              oninput={e => oncharacter?.(e.currentTarget.value)} />
-            <button type="button" class="primary merge-submit" disabled={disabled || selectedIds.length === 0}
-              onclick={() => onconfirmmerge?.()}>
-              {t('character.merge.confirm', { count: selectedIds.length + 1 })}
+            <p class="merge-warning" role="status">{t('pages.merge.tooFar')}</p>
+            <button type="button" class="merge-cancel" disabled={disabled} onclick={() => oncancelmerge?.()}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        {:else if selectedIds.length === 0}
+          <div class="merge-controls">
+            <p class="merge-hint">{t('character.merge.pick')}</p>
+            <button type="button" class="merge-cancel" disabled={disabled} onclick={() => oncancelmerge?.()}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        {:else}
+          {#if mergeDisabledReason}
+            <p class="merge-warning" role="status">{mergeDisabledReason}</p>
+          {/if}
+          <div class="merge-controls">
+            <span class="merge-count">{t('pages.merge.selectedCount', { count: selectedIds.length + 1 })}</span>
+            <button type="button" class="primary merge-submit" disabled={disabled || !canPreviewMerge}
+              onclick={() => onpreviewmerge?.()}>
+              {t('pages.merge.previewAction', { count: selectedIds.length + 1 })}
             </button>
             <button type="button" class="merge-cancel" disabled={disabled} onclick={() => oncancelmerge?.()}>
               {t('common.cancel')}
@@ -97,8 +124,10 @@
     <div class="neighbor-strip" dir={order}>
       {#each previous as entry (entry.id)}
         {#if merging}
-          <button type="button" class="neighbor-tile selectable" class:selected={selectedSet.has(entry.id)}
-            dir="ltr" aria-pressed={selectedSet.has(entry.id)} disabled={disabled}
+          {@const far = isFarNeighbor(entry)}
+          <button type="button" class="neighbor-tile selectable" class:selected={selectedSet.has(entry.id)} class:far={far}
+            dir="ltr" aria-pressed={selectedSet.has(entry.id)} disabled={disabled || far}
+            title={far ? t('pages.merge.tooFar') : undefined}
             onclick={() => ontoggleselect?.(entry)}>
             {#if selectedSet.has(entry.id)}<span class="select-mark" aria-hidden="true">✓</span>{/if}
             <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
@@ -120,8 +149,10 @@
       </span>
       {#each next as entry (entry.id)}
         {#if merging}
-          <button type="button" class="neighbor-tile selectable" class:selected={selectedSet.has(entry.id)}
-            dir="ltr" aria-pressed={selectedSet.has(entry.id)} disabled={disabled}
+          {@const far = isFarNeighbor(entry)}
+          <button type="button" class="neighbor-tile selectable" class:selected={selectedSet.has(entry.id)} class:far={far}
+            dir="ltr" aria-pressed={selectedSet.has(entry.id)} disabled={disabled || far}
+            title={far ? t('pages.merge.tooFar') : undefined}
             onclick={() => ontoggleselect?.(entry)}>
             {#if selectedSet.has(entry.id)}<span class="select-mark" aria-hidden="true">✓</span>{/if}
             <span class="neighbor-thumb">{#if entry.image}<Glyph item={entry} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
@@ -162,19 +193,19 @@
   button.neighbor-tile.selectable{cursor:pointer;font:inherit}
   button.neighbor-tile.selectable:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   button.neighbor-tile.selectable.selected{border:2px solid var(--accent);padding:4px 3px;background:var(--accent-light)}
+  button.neighbor-tile.selectable.far{opacity:.42;cursor:not-allowed;border-style:dashed}
   .select-mark{position:absolute;top:2px;right:4px;font-size:10px;font-weight:700;color:var(--accent);line-height:1}
   .neighbor-tile.current{border:2px solid var(--accent);padding:4px 3px;background:var(--accent-light)}
   .neighbor-tile.disabled{opacity:.5;pointer-events:none}
   .neighbor-thumb{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:4px;overflow:hidden;background:var(--paper)}
-  .neighbor-thumb :global(img){max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
   .neighbor-blank{width:100%;height:100%}
   .neighbor-label{font-family:var(--char-font);font-size:14px;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .merge-panel{margin:4px 0 6px;padding:6px 8px;border:1px solid var(--accent);border-radius:7px;background:var(--accent-light);display:flex;flex-direction:column;gap:6px}
-  .merge-hint{margin:0;font-size:12px;color:var(--ink)}
-  .merge-ids{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--muted);margin-inline-end:auto}
+  .merge-hint{margin:0;font-size:12px;color:var(--ink);margin-inline-end:auto}
+  .merge-warning{margin:0;padding:4px 8px;border-radius:5px;background:light-dark(#fdecea,#3b1d1b);color:light-dark(#b3261e,#ffb4ab);font-size:11px;line-height:1.35;margin-inline-end:auto}
+  .merge-count{font-size:12px;font-weight:600;color:var(--ink);margin-inline-end:auto}
   .merge-controls{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-  .merge-char-label{font-size:12px;color:var(--muted)}
-  .merge-char-input{width:52px;min-block-size:26px;padding:2px 6px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-family:var(--char-font);font-size:16px;text-align:center}
-  .merge-submit,.merge-cancel{min-block-size:26px;padding:3px 9px;font-size:12px;border-radius:5px;cursor:pointer}
+  .merge-submit,.merge-cancel{min-block-size:26px;padding:3px 10px;font-size:12px;border-radius:5px;cursor:pointer}
+  .merge-submit:disabled{opacity:.5;cursor:not-allowed}
   .merge-cancel{border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 </style>

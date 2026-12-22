@@ -95,5 +95,8 @@ drawn again were each tried first and set aside.
   582865e3b2b68c53 on https://glyphatlas.org/ja/forms/U+7533, U+88AB, U+69D8 and U+5100, read
   2026-12-15 and approved by mkpoli on 2026-12-15, 16 and 20. Cluster keys and provenance are in
   `data/vocab/drawn-forms.yaml`.
+- The cursive form of 目 (U+F0018): the clusters of forms revision 582865e3b2b68c53 on
+  https://glyphatlas.org/ja/forms/U+76EE, read and approved by mkpoli on 2026-12-22. Cluster keys and
+  provenance are in `data/vocab/drawn-forms.yaml`.
 - `docs/decisions/0013-finer-forms.md`, `docs/design/form-model.md` (the `pua` scheme and its
   namespace and version).

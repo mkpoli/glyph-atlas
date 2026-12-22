@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
-import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookDatesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, workCharsQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
+import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookAllCropsQuery, bookCharCropsQuery, bookDatesQuery, bookPagesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, corpusPageCropsQuery, pageCropsRangeQuery, workCharsQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
   catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
@@ -1579,4 +1579,132 @@ describe('the queries', () => {
     }
   });
 
+  it('reads every order=page query from an existing covering or primary-key index with zero temp B-tree, and fails if pages_book is dropped', async () => {
+    const { db } = await setup();
+    const plan = (sql: string, values: unknown[] = []) => {
+      const stmt = db.prepare(`EXPLAIN QUERY PLAN ${sql}`);
+      try { return (stmt.all(...(values as any[])) as { detail: string }[]).map(r => r.detail).join(' | '); }
+      finally { stmt.finalize(); }
+    };
+    const base: Filter = { chars: null, book: 1, books: new Set([1]), category: null, state: null, withheld: false, productions: null, named: false };
+
+    const pagesPlan = plan(bookPagesQuery(), [1]);
+    expect(pagesPlan).toContain('USING COVERING INDEX pages_book');
+    expect(pagesPlan).not.toContain('TEMP B-TREE');
+
+    const range = pageCropsRangeQuery(base);
+    const rangePlan = plan(range.sql, [1 * 2 ** 24, 2 * 2 ** 24, 1, ...range.values]);
+    expect(rangePlan).toContain('USING INTEGER PRIMARY KEY');
+    expect(rangePlan).not.toContain('TEMP B-TREE');
+    expect(rangePlan).not.toMatch(/SCAN crops(?! USING)/);
+
+    const charQ = bookCharCropsQuery({ ...base, chars: new Set([1, 2]) }, 1);
+    const charPlan = plan(charQ.sql, charQ.values);
+    expect(charPlan).toContain('USING COVERING INDEX crop_char_book');
+    expect(charPlan).not.toContain('TEMP B-TREE');
+    expect(charPlan).not.toMatch(/SCAN crops(?! USING)/);
+
+    const allQ = bookAllCropsQuery({ ...base, style: 'formal' }, 1);
+    const allPlan = plan(allQ.sql, allQ.values);
+    expect(allPlan).toContain('USING COVERING INDEX crop_book_style');
+    expect(allPlan).not.toContain('TEMP B-TREE');
+    expect(allPlan).not.toMatch(/SCAN crops(?! USING)/);
+
+    const corpusQ = corpusPageCropsQuery(base, 3);
+    const corpusPlan = plan(corpusQ.sql, [JSON.stringify([1, 2]), ...corpusQ.values]);
+    expect(corpusPlan).toContain('SEARCH c USING INTEGER PRIMARY KEY');
+    expect(corpusPlan).not.toContain('TEMP B-TREE');
+
+    // Prove the guard fails if `pages_book` is missing.
+    db.exec('DROP INDEX pages_book');
+    const withoutIndex = plan(bookPagesQuery(), [1]);
+    expect(withoutIndex).not.toContain('USING COVERING INDEX pages_book');
+    expect(withoutIndex).toMatch(/SCAN pages/);
+  });
+
+});
+
+describe('page typesetting / reading order (order=page)', () => {
+  it('lists a book in published page.crops order across pages and page sizes, and falls back without a book', async () => {
+    const { env, a, crop } = await setup();
+    // Without a book filter, order=page falls back to random/seed deal without advertising order=page.
+    expect((await get(env, '/atlas?order=page&limit=5')).order).toBeUndefined();
+
+    // With a book filter, order=page returns crops in exact page order regardless of limit or seed.
+    const whole = await every(env, '/atlas?order=page&document=hk:a&seed=1', 60);
+    expect(whole.body.order).toBe('page');
+    expect(whole.seen.length).toBeGreaterThan(0);
+    // Different seed produces the exact same deterministic page order.
+    const otherSeed = await every(env, '/atlas?order=page&document=hk:a&seed=999', 60);
+    expect(otherSeed.seen).toEqual(whole.seen);
+    // Paginating with small limits reproduces the exact same sequence with zero drops or duplicates.
+    for (const limit of [1, 2, 3, 5]) {
+      const paged = await every(env, '/atlas?order=page&document=hk:a&seed=7', limit);
+      expect(paged.seen).toEqual(whole.seen);
+      expect(new Set(paged.seen).size).toBe(whole.seen.length);
+    }
+    // Switching cursor across orders signals moved: true.
+    const first = await get(env, '/atlas?order=page&document=hk:a&limit=2');
+    expect(first.next).toMatch(/^p\.\d+\.\d+$/);
+    expect((await get(env, `/atlas?order=code&document=hk:a&limit=2&cursor=${first.next}`)).moved).toBe(true);
+    const coded = await get(env, '/atlas?order=code&document=hk:a&limit=2');
+    expect((await get(env, `/atlas?order=page&document=hk:a&limit=2&cursor=${coded.next}`)).moved).toBe(true);
+    // Fixture page `hk:a:1` has unlined boxes at x=slot (0..11): in vertical-rl (right-to-left),
+    // higher x precedes lower x (slot 1 precedes slot 0).
+    expect(whole.seen.indexOf(publicId(crop(a, 1)))).toBeLessThan(whole.seen.indexOf(publicId(crop(a, 0))));
+  });
+
+  it('respects saved page_order overrides and geometric reading order on unlined pages', async () => {
+    const { env, db, objects, a, crop } = await setup();
+    const c0 = publicId(crop(a, 0));
+    const c1 = publicId(crop(a, 1));
+    const c2 = publicId(crop(a, 2));
+    // Apply a complete custom page_order override for page `hk:a:1` putting [c2, c1, c0] first.
+    const allSlots = [2, 1, 0, 3, 4, 5, 6, 8, 9, 11].map(s => publicId(crop(a, s)));
+    db.exec(`CREATE TABLE IF NOT EXISTS page_order (
+      page_key TEXT PRIMARY KEY, document_id TEXT, crop_ids TEXT NOT NULL,
+      actor INTEGER NOT NULL, user TEXT, revision INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL
+    )`);
+    db.prepare(`INSERT INTO page_order(page_key,document_id,crop_ids,actor,user,revision,updated_at) VALUES(?,?,?,?,?,?,?)`)
+      .run('hk:a:1', 'hk:a', JSON.stringify(allSlots), 1, 'u1', 1, Date.now());
+
+    const overridden = await every(env, '/atlas?order=page&document=hk:a', 2);
+    expect(overridden.seen.slice(0, 3)).toEqual([c2, c1, c0]);
+
+    // Remove the override and make page `hk:a:1` unlined with explicit boxes in vertical-rl order:
+    // right column (x=200) top-to-bottom should precede left column (x=50) top-to-bottom.
+    db.exec(`DELETE FROM page_order`);
+    const key = bundleKey(a, 1);
+    const raw = await new Response(new Response(objects.get(key)!).body!.pipeThrough(new DecompressionStream('gzip'))).json() as any;
+    raw.page = { writing_mode: 'vertical-rl' };
+    for (const entry of raw.crops) {
+      delete entry.line_id;
+      if (entry.slot === 0) entry.box = { x: 50, y: 20, w: 40, h: 40 };  // left col, top
+      else if (entry.slot === 1) entry.box = { x: 200, y: 80, w: 40, h: 40 }; // right col, bottom
+      else if (entry.slot === 2) entry.box = { x: 200, y: 20, w: 40, h: 40 }; // right col, top
+      else entry.box = { x: 10, y: 200 + entry.slot * 50, w: 40, h: 40 };
+    }
+    // Bump page rev to bypass isolate bundle cache.
+    db.exec(`UPDATE pages SET rev=2 WHERE id=${a}`);
+    objects.set(bundleKey(a, 2), gz({ ...raw, rev: 2 }));
+
+    const geo = await every(env, '/atlas?order=page&document=hk:a', 3);
+    expect(geo.seen.slice(0, 3)).toEqual([c2, c1, c0]);
+  });
+
+  it('supports purpose=review with document filter and order=page, scoping facets to that book', async () => {
+    const { env, a, crop } = await setup();
+    const summaryAll = await get(env, '/atlas?purpose=review&limit=0&state=pending&production=all');
+    const summaryBook = await get(env, '/atlas?purpose=review&document=hk:a&limit=0&state=pending&production=all');
+    expect(summaryBook.counts.pending).toBeGreaterThan(0);
+    expect(summaryBook.counts.pending).toBeLessThan(summaryAll.counts.pending);
+
+    // Pending U+306F members on hk:a:1 are slots 3 (ハ, x=3), 1 (は, x=1), 0 (は, x=0) in vertical-rl order.
+    const round = await every(env, '/atlas?purpose=review&document=hk:a&grapheme=U%2B306F&state=pending&order=page&production=all', 1);
+    expect(round.body.order).toBe('page');
+    expect(round.seen).toEqual([publicId(crop(a, 3)), publicId(crop(a, 1)), publicId(crop(a, 0))]);
+    // Full-page 1-based crop-box indices are returned on each item (slots 11..0 => slot 3 is #9, slot 1 is #11, slot 0 is #12).
+    const full = await get(env, '/atlas?purpose=review&document=hk:a&grapheme=U%2B306F&state=pending&order=page&production=all&limit=10');
+    expect(full.items.map((i: any) => i.page_index)).toEqual([9, 11, 12]);
+  });
 });

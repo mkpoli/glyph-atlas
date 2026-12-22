@@ -812,12 +812,22 @@ describe('a bad crop beside what the crop holds', () => {
   it.each([
     ['alone', { verdict: 'wrong', issue: 'crop', bad_crop: true }],
     ['beside a blank', { verdict: 'wrong', issue: 'blank', bad_crop: true }],
+    ['beside a box removal', { verdict: 'wrong', issue: 'removed', bad_crop: true }],
     ['on a match', { verdict: 'match', bad_crop: true }],
     ['with a redrawn box', { verdict: 'wrong', issue: 'character', character: 'あ', bad_crop: true, box }],
     ['as anything but true', { verdict: 'wrong', issue: 'character', character: 'あ', bad_crop: false }],
   ])('refuses one %s', async (_, answer) => {
     const { env, ids } = setup();
     expect((await send(env, path(ids[0]), { ...local(ids[0]), id: uuid(1), ...answer })).body.detail).toBe('A bad crop is reported beside a wrong or joined character.');
+  });
+
+  it('records pre-existing box removal as issue=removed distinct from blank (#3161)', async () => {
+    const { db, env, ids } = setup();
+    const saved = await send(env, path(ids[0]), { ...local(ids[0]), id: uuid(1), verdict: 'wrong', issue: 'removed' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.results[0].state).toBe('flagged');
+    const row = db.query('SELECT i.key AS issue FROM events e JOIN codes i ON i.field=\'issue\' AND i.code=e.issue WHERE e.crop=? ORDER BY e.revision DESC LIMIT 1').get(ids[0]) as any;
+    expect(row?.issue).toBe('removed');
   });
 
   it('leaves a corpus glyph named beside a bad crop flagged for its box', async () => {

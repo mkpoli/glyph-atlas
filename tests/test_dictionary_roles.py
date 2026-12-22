@@ -1,5 +1,7 @@
 """Cross-role decisions use page coordinates and never remove proposals."""
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
@@ -23,6 +25,9 @@ def row():
 def ink(cuts):
     page = Image.new("L", (160, 180), 225)
     for c in cuts:
+        if c["role"] == "headword":
+            x, y, r, b = c["box"]
+            ImageDraw.Draw(page).line((x + 7, y + 7, x + 7, b - 7), fill=20)
         if c["role"] == "gloss":
             x, y, r, b = c["box"]
             ImageDraw.Draw(page).rectangle((x + 7, y + 7, r - 7, b - 7), fill=20)
@@ -34,6 +39,114 @@ def test_two_glosses_outvote_covering_headword():
     original = [dict(c) for c in cuts]
     resolve_roles(cuts, 42, ink(cuts))
     assert cuts == [dict(original[0], review="overlap"), *original[1:]]
+
+
+@pytest.mark.parametrize(
+    ("index", "outer", "left", "right", "scores"),
+    [
+        (
+            403,
+            [1020, 1963, 1263, 2132],
+            [1029, 1972, 1145, 2116],
+            [1134, 1971, 1253, 2133],
+            (0.563, 0.731, 0.569),
+        ),
+        (414, [331, 2937, 543, 3095], [336, 2941, 438, 3090], [435, 2942, 545, 3088], (0.422, 0.542, 0.487)),
+    ],
+)
+def test_shaoxing_0038_overlapping_headwords(index, outer, left, right, scores):
+    # Two grayscale strips from 紹興本0038. Keep the source coordinates and joint scores.
+    x, y = (1010, 1953) if index == 403 else (321, 2927 - 185)
+
+    def local(box):
+        return [box[0] - x, box[1] - y, box[2] - x, box[3] - y]
+
+    cuts = [
+        cut("headword", local(outer), scores[0]),
+        cut("gloss", local(left), scores[1]),
+        cut("gloss", local(right), scores[2]),
+    ]
+    expected = [dict(c) for c in cuts]
+    expected[0]["review"] = "overlap"
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-shaoxing-0038.png") as page:
+        resolve_roles(cuts, 116.84, page)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("reason", ["tied score", "inactive mate"])
+def test_single_wide_headword_needs_two_stronger_active_glosses(reason):
+    head, left, right = row()
+    head["joint_score"] = 0.56
+    if reason == "tied score":
+        right["joint_score"] = head["joint_score"]
+    else:
+        left["review"] = "overlap"
+    cuts = [head, left, right]
+    expected = [dict(c) for c in cuts]
+    resolve_roles(cuts, 42, ink(cuts))
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("count", [3, 6])
+def test_side_by_side_glosses_cover_one_weak_headword(count):
+    head = cut("headword", [10, 20, 10 + 40 * count, 75], 0.46)
+    parts = [cut("gloss", [x, 21, x + 40, 74], 0.49) for x in reversed(range(10, 10 + 40 * count, 40))]
+    cuts = [head, *parts]
+    page = Image.new("L", (40 * count + 20, 100), 225)
+    for part in parts:
+        x, y, r, b = part["box"]
+        ImageDraw.Draw(page).rectangle((x + 5, y + 5, r - 5, b - 5), fill=20)
+    resolve_roles(cuts, 42, page)
+    assert [c["review"] for c in cuts] == ["overlap"] + [None] * count
+
+
+def test_kuraishi_4_55_separator_protects_whole_headword():
+    # Both parts of 釤 outscore the whole glyph. The circle starts an entry.
+    cuts = [
+        cut("headword", [24, 30, 86, 76], 0.471),
+        cut("gloss", [25, 33, 59, 73], 0.748),
+        cut("gloss", [54, 39, 85, 76], 0.596),
+    ]
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-kuraishi-4-55.png") as page:
+        resolve_roles(cuts, 30.496, page)
+    assert cuts[0]["review"] is None
+
+
+def test_neighbor_clipped_by_the_top_of_the_wide_box():
+    cuts = row()
+    page = ink(cuts)
+    ImageDraw.Draw(page).rectangle((42, 13, 80, 22), fill=0)
+    resolve_roles(cuts, 42, page)
+    assert cuts[0]["review"] == "overlap"
+
+
+def test_weaker_middle_gloss_leaves_row_ambiguous():
+    cuts = [
+        cut("headword", [0, 0, 120, 60], 0.50),
+        cut("gloss", [0, 0, 46, 60], 0.51),
+        cut("gloss", [46, 0, 74, 60], 0.45),
+        cut("gloss", [74, 0, 120, 60], 0.51),
+    ]
+    resolve_roles(cuts, 40, ink(cuts))
+    assert cuts[0]["review"] is None
+
+
+def test_multiple_views_of_overlapping_parts_cannot_inflate_coverage():
+    cuts = [cut("headword", [0, 0, 102, 60], 0.45)]
+    cuts.extend(cut("gloss", box) for box in ([0, 19, 52, 41], [40, 1, 62, 59], [50, 19, 102, 41]))
+    resolve_roles(cuts, 40, ink(cuts))
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("touches_neighbor", [False, True])
+def test_thin_bridge_above_one_gloss_protects_whole_headword(touches_neighbor):
+    cuts = row()
+    page = ink(cuts)
+    if touches_neighbor:
+        ImageDraw.Draw(page).line((60, 10, 60, 22), fill=0)
+    ImageDraw.Draw(page).line([(32, 35), (32, 22), (84, 22), (84, 35)], fill=0)
+    resolve_roles(cuts, 42, page)
+    assert cuts[0]["review"] is None
 
 
 @pytest.mark.parametrize("reason", ["weak", "overlap", "crossing", "same_side", "offset", "third"])
@@ -302,3 +415,232 @@ def test_isolated_dot_beside_a_rule_stays_active():
     cuts = [cut("gloss", [40, 40, 80, 80])]
     resolve_roles(cuts, 40, page)
     assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_siku_581_double_outer_border(broken):
+    # On 581 the thin rule resumes below a break, and the heavy rule ends at the tear.
+    page = Image.new("L", (258, 282), 255)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((103, 0, 109, 281), fill=0)
+    pen.rectangle((124, 0, 144, 281), fill=0)
+    if broken:
+        pen.rectangle((101, 94, 109, 105), fill=255)
+        pen.rectangle((100, 171, 110, 201), fill=255)
+        pen.rectangle((120, 180, 150, 281), fill=255)
+    gloss = cut("gloss", [86, 94, 172, 188], 0.657)
+    cuts = [dict(gloss)]
+    resolve_roles(cuts, 91.12, page)
+    assert cuts == [dict(gloss, review="blank")]
+
+
+@pytest.mark.parametrize("stroke", [False, True])
+def test_zecuntang_1_28_rule_straddles_core(stroke):
+    page = Image.new("L", (165, 141), 149)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((63, 0, 64, 140), fill=99)
+    pen.line((63, 59, 64, 61), fill=149, width=3)
+    pen.rectangle((55, 73, 58, 81), fill=40)
+    pen.rectangle((88, 46, 90, 50), fill=40)
+    pen.point((67, 54), fill=130)
+    pen.line((76, 70, 76, 71), fill=140)
+    if stroke:
+        pen.line((72, 67, 102, 67), fill=139)
+    gloss = cut("gloss", [55, 47, 110, 94], 0.57)
+    cuts = [dict(gloss)]
+    resolve_roles(cuts, 45.18, page)
+    assert cuts == [dict(gloss, review=None if stroke else "blank")]
+
+
+@pytest.mark.parametrize("crossbar", [False, True])
+def test_parallel_strokes_need_external_support_and_clear_gap(crossbar):
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    end = 119 if crossbar else 79
+    for x in (51, 69):
+        pen.line((x, 0, x, end), fill=0, width=4)
+    if crossbar:
+        pen.line((51, 60, 69, 60), fill=210)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+def test_dense_halves_of_a_glyph_are_not_a_double_border():
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    for x in (42, 61):
+        pen.line((x, 0, x, 119), fill=20, width=2)
+        pen.rectangle((x, 43, x + 15, 76), outline=20, width=4)
+        pen.line((x, 59, x + 15, 59), fill=20, width=4)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("case", ["speck", "stroke", "offset"])
+def test_double_border_requires_aligned_ink(case):
+    page = Image.new("L", (240, 240), 230)
+    pen = ImageDraw.Draw(page)
+    pen.line((94, 0, 94, 239), fill=10, width=3)
+    pen.rectangle((124, 80, 132, 159), fill=10)
+    if case == "offset":
+        pen.line((124, 0, 124, 79), fill=10)
+        pen.line((132, 160, 132, 239), fill=10)
+    else:
+        pen.rectangle((124, 0, 132, 239), fill=10)
+    if case == "stroke":
+        pen.line((122, 113, 122, 122), fill=10)
+    pen.point((83, 81), fill=220)
+    cuts = [cut("gloss", [80, 80, 160, 160])]
+    resolve_roles(cuts, 80, page)
+    assert cuts[0]["review"] == ("blank" if case == "speck" else None)
+
+
+@pytest.mark.parametrize(
+    ("scan", "size", "paper", "band", "score"),
+    [
+        ("集韻宋刻本70 (752,1230)", (51, 43), 245, (2, 4), 0.4525),
+        ("集韻天一閣223 (609,2097)", (76, 82), 215, (8, 12), 0.4816),
+    ],
+)
+def test_jiyun_empty_cells(scan, size, paper, band, score):
+    # Measured ruling positions within the box. The scan skews across three rows.
+    w, h = size
+    page = Image.new("L", (3 * w, 3 * h), paper)
+    pen = ImageDraw.Draw(page)
+    x0, x1 = band
+    pen.rectangle((w + x0, h, w + x1, h + int(h * 0.68)), fill=paper - 38)
+    pen.line((w + (x0 + x1) // 2, h, w + (x0 + x1) // 2, 2 * h - 1), fill=20)
+    pen.rectangle((w + x0, 0, w + x1 - 2, h - 1), fill=20)
+    pen.rectangle((w + x0 + 2, 2 * h, w + x1, 3 * h - 1), fill=20)
+    pen.rectangle((w + 16, h, w + 18, h + 3), fill=30)
+    gloss = cut("gloss", [w, h, 2 * w, 2 * h], score)
+    cuts = [dict(gloss)]
+    resolve_roles(cuts, h, page)
+    assert cuts == [dict(gloss, review="blank")], scan
+
+
+@pytest.mark.parametrize("role", ["gloss", "headword"])
+@pytest.mark.parametrize("rule", [None, 30, 216])
+@pytest.mark.parametrize("glyph", [None, "一", "二", "丨", "十", "丶"])
+def test_high_confidence_body_ink(role, rule, glyph):
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((85, 45, 110, 75), fill=20)
+    if rule is not None:
+        pen.rectangle((46, 0, 47, 119), fill=rule)
+    pen.point((78, 41), fill=20)
+    if glyph in ("一", "十"):
+        pen.line((45, 60, 74, 60), fill=215)
+    if glyph == "二":
+        for y in (53, 67):
+            pen.line((49, y, 70, y), fill=215)
+    if glyph in ("丨", "十"):
+        pen.line((60, 40, 60, 79), fill=215)
+    if glyph == "丶":
+        pen.rectangle((57, 55, 59, 57), fill=215)
+    original = cut(role, [40, 40, 80, 80], 0.90)
+    cuts = [dict(original)]
+    resolve_roles(cuts, 40, page)
+    assert cuts == [dict(original, review=None if glyph else "blank")]
+
+
+def test_low_contrast_paper_distinguishes_faint_dot_from_noise():
+    page = Image.new("L", (180, 120), 88)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((145, 40, 170, 80), fill=50)
+    pen.point((40, 60), fill=20)
+    pen.rectangle((106, 58, 108, 60), fill=83)
+    cuts = [cut("gloss", [10, 30, 70, 90], 0.90), cut("headword", [80, 30, 140, 90], 0.90)]
+    resolve_roles(cuts, 60, page)
+    assert [c["review"] for c in cuts] == ["blank", None]
+
+
+def test_existing_review_and_non_body_roles_are_untouched():
+    box = [25, 25, 65, 65]
+    cuts = [cut(role, box) for role in ("mark", "banxin", "heading")]
+    cuts.append(cut("gloss", box, review="overlap"))
+    before = [dict(c) for c in cuts]
+    resolve_roles(cuts, 40, Image.new("L", (100, 100), 230))
+    assert cuts == before
+
+
+def test_faint_dot_beside_a_column_rule_in_a_short_column():
+    cuts = [
+        cut("gloss", [20, 20, 80, 80], 0.48),
+        cut("gloss", [80, 20, 140, 80]),
+        cut("headword", [20, 80, 140, 165]),
+    ]
+    page = ink(cuts[1:])
+    pen = ImageDraw.Draw(page)
+    pen.line((28, 0, 28, 179), fill=25)
+    pen.rectangle((50, 45, 52, 47), fill=215)
+    resolve_roles(cuts, 60, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("case", ["narrow dot", "rim dot", "faint line", "shade"])
+def test_sparse_strokes_survive_all_blank_checks(case):
+    page = Image.new("L", (180, 180), 225)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((145, 40, 170, 80), fill=20)
+    if case == "narrow dot":
+        pen.line((65, 0, 65, 179), fill=20)
+        pen.rectangle((88, 88, 89, 91), fill=215)
+    elif case == "rim dot":
+        pen.rectangle((63, 88, 65, 90), fill=20)
+    elif case == "faint line":
+        pen.line((75, 90, 104, 90), fill=218)
+    else:
+        pen.rectangle((60, 60, 119, 119), fill=110)
+    cuts = [cut("headword", [60, 60, 120, 120], 0.90)]
+    resolve_roles(cuts, 60, page)
+    assert cuts[0]["review"] == ("blank" if case == "shade" else None)
+
+
+def test_small_piece_of_broken_ruling_is_not_an_independent_dot():
+    page = Image.new("L", (180, 180), 225)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((67, 0, 68, 179), fill=20)
+    for y in (77, 85):
+        pen.rectangle((67, y, 68, y + 3), fill=225)
+    cuts = [cut("gloss", [60, 60, 120, 120], 0.90)]
+    resolve_roles(cuts, 60, page)
+    assert cuts[0]["review"] == "blank"
+
+
+@pytest.mark.parametrize("case", ["slanted dot", "thin dot", "broken line", "rim stem", "heavy ink", "tight"])
+def test_sparse_or_tightly_cropped_character(case):
+    page = Image.new("L", (180, 180), 225)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((145, 40, 170, 80), fill=20)
+    box = [60, 60, 120, 120]
+    if case in ("slanted dot", "thin dot"):
+        pen.line((65, 0, 65, 179), fill=20)
+        pen.line((88, 88, 92 if case == "slanted dot" else 88, 92), fill=215)
+    elif case == "broken line":
+        for x in range(74, 103, 4):
+            pen.line((x, 90, x + 1, 90), fill=20)
+    elif case == "rim stem":
+        for start, end in [(0, 59), (70, 110), (120, 179)]:
+            pen.line((64, start, 64, end), fill=20)
+    elif case == "heavy ink":
+        pen.rectangle((62, 62, 118, 118), outline=105, width=12)
+    else:
+        box = [40, 39, 51, 43]
+        pen.rectangle((40, 40, 50, 43), fill=150)
+    cuts = [cut("gloss", box, 0.90)]
+    resolve_roles(cuts, 60, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("top", [True, False])
+def test_terminal_column_rule_with_neighbor_tip(top):
+    page = Image.new("L", (150, 150), 225)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((54, 0 if top else 50, 55, 99 if top else 149), fill=20)
+    pen.rectangle((65, 45, 88, 53), fill=30)
+    cuts = [cut("gloss", [50, 50, 100, 100], 0.90)]
+    resolve_roles(cuts, 50, page)
+    assert cuts[0]["review"] == "blank"

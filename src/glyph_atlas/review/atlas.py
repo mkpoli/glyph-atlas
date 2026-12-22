@@ -601,7 +601,7 @@ class Answer(BaseModel):
     revision: int = Field(ge=0)
     image_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     verdict: Literal["match", "wrong", "unsure"]
-    issue: Literal["character", "crop", "merged", "blank", "unclear", "other"] | None = None
+    issue: Literal["character", "crop", "merged", "blank", "removed", "unclear", "other"] | None = None
     #: The characters a joined crop holds, as the reviewer typed or chose them.
     correction: str | None = Field(default=None, max_length=32)
     #: The written identity the reviewer says this crop is, as a character or a `U+XXXX` sequence.
@@ -667,7 +667,7 @@ class CharacterEdit(BaseModel):
     revision: int = Field(ge=0)
     image_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     verdict: Literal["match", "wrong", "unsure"]
-    issue: Literal["character", "crop", "merged", "blank", "unclear", "other"] | None = None
+    issue: Literal["character", "crop", "merged", "blank", "removed", "unclear", "other"] | None = None
     #: The characters a joined crop holds, as the reviewer typed or chose them.
     correction: str | None = Field(default=None, max_length=32)
     note: str = Field(default="", max_length=2000)

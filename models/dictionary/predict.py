@@ -12,10 +12,11 @@ from glyph_atlas.dictionary_leaf import Candidate
 from glyph_atlas.dictionary_separators import propose
 from glyph_atlas.schema import Box
 
-from .columns import extend_strokes, relabel, review_columns
+from .columns import extend_strokes, recover_tips, relabel, review_columns
 from .dataset import PITCH, ROLES, normalize
+from .margins import review_margins, review_page_roles
 from .model import FORMAT, STRIDE, Detector
-from .roles import resolve_roles
+from .roles import _area, _intersection, resolve_roles
 
 
 def load(path, device="cuda"):
@@ -269,6 +270,162 @@ def _finish(cuts, pitch, image, *, front_matter=False):
     return cuts
 
 
+def _wide_headwords(cuts, pitch):
+    """Use independent full-column votes after resolving actual pairs of glosses."""
+    wide = [
+        c for c in cuts if c["role"] in ("headword", "gloss") and c["box"][2] - c["box"][0] >= 1.6 * pitch
+    ]
+    pages = [c for c in wide if c["view"] == "page" and c["review"] is None]
+    votes = [
+        c
+        for c in wide
+        if c["view"] != "page"
+        and c["role"] == "headword"
+        and c["review"] in ("overlap", "low_confidence")
+        and c["joint_score"] >= 0.4
+        and c["body_score"] >= 0.9
+    ]
+    confirmed = {}
+    for page, vote in _neighbors(pages, votes, 0.15 * pitch):
+        box = page.get("detected_box", page["box"])
+        if any(abs(a - b) > 0.2 * pitch for a, b in zip(box, vote["box"], strict=True)):
+            continue
+        if page["role"] == "gloss":
+            # Calibration rescued the center. Only prefer a stronger role vote.
+            if page["joint_score"] >= 0.4 or vote["role_score"] <= page["role_score"]:
+                continue
+        elif min(page["joint_score"], vote["joint_score"]) < 0.6:
+            continue
+        confirmed[id(page)] = page
+
+    if not confirmed:
+        return
+    # A mate can already be in review because its center was close to the head.
+    glosses = [c for c in cuts if c["role"] == "gloss" and c["review"] in (None, "overlap", "low_confidence")]
+    parts = {}
+    for head, gloss in _neighbors(list(confirmed.values()), glosses, pitch):
+        l, t, r, b = head["box"]
+        x, y = _center(gloss)
+        if l < x < r and t < y < b and gloss["box"][2] - gloss["box"][0] < 0.8 * (r - l):
+            parts.setdefault(id(head), []).append(gloss)
+    for key, head in confirmed.items():
+        group = parts.get(key, [])
+        active = [c for c in group if c["review"] is None]
+        if head["role"] == "gloss":
+            if not active:
+                relabel(head, "headword")
+            continue
+        # Multiple views of a single component count as one center.
+        if len(active) != 1:
+            continue
+        part = active[0]
+        if any(math.dist(_center(part), _center(c)) > 0.2 * pitch for c in group):
+            continue
+        l, t, r, b = head["box"]
+        x, y, u, v = part["box"]
+        if (
+            part["joint_score"] < head["joint_score"]
+            and 0.2 * pitch < abs(_center(head)[0] - _center(part)[0]) < 0.7 * pitch
+            and abs(_center(head)[1] - _center(part)[1]) < 0.2 * pitch
+            and u - x <= 0.65 * (r - l)
+            and (min(r, u) - max(l, x)) * (min(b, v) - max(t, y)) >= 0.9 * (u - x) * (v - y)
+        ):
+            part["review"] = "overlap"
+
+
+def _compact_glosses(cuts):
+    """Compressed type can fit two short characters in one normal cell."""
+    return 2 * sum(b - t < r - l for l, t, r, b in (c["box"] for c in cuts)) > len(cuts)
+
+
+def _gloss_component(part, whole, pitch, tree, active):
+    """Require a short box at one end of a single full-size glyph."""
+    box, full = part["box"], whole["box"]
+    height = full[3] - full[1]
+    if not (
+        pitch <= height <= 1.5 * pitch
+        and box[3] - box[1] <= 2 / 3 * height
+        and _area(_intersection(box, full)) >= 0.85 * _area(box)
+        and min(abs(box[1] - full[1]), abs(box[3] - full[3])) <= 0.15 * pitch
+    ):
+        return False
+    # A second center inside the whole box suggests two real glyphs.
+    column = []
+    for i in tree.query_ball_point(_center(whole), 4 * pitch):
+        other = active[i]
+        x, y = _center(other)
+        if other is not whole and other is not part and full[0] < x < full[2] and full[1] < y < full[3]:
+            return False
+        if abs(x - _center(whole)[0]) <= 0.35 * pitch:
+            column.append(other)
+    return not _compact_glosses(column)
+
+
+def _straddles_glosses(box, stronger):
+    """Count shared area only once when two stacked glyphs cover a third box."""
+    if len(stronger) != 2 or not all(box[1] < _center(c)[1] < box[3] for c in stronger):
+        return False
+    top, bottom = sorted((c["box"] for c in stronger), key=lambda a: a[1])
+    if top[1] > box[1] or bottom[3] < box[3]:
+        return False
+    if _area(_intersection(top, bottom)) > 0.25 * min(_area(top), _area(bottom)):
+        return False
+    upper, lower = _intersection(box, top), _intersection(box, bottom)
+    covered = _area(upper) + _area(lower) - _area(_intersection(upper, lower))
+    return covered >= 0.85 * _area(box)
+
+
+def _review_gloss_overlaps(cuts, pitch):
+    """Prefer stronger same-column readings corroborated by the second view."""
+    active = [c for c in cuts if c["role"] == "gloss" and c["review"] is None]
+    pages = [c for c in active if c["view"] == "page"]
+    secondary = [
+        c
+        for c in cuts
+        if c["view"] != "page"
+        and c["role"] == "gloss"
+        and c["review"] in ("overlap", "low_confidence")
+        and c["body_score"] >= 0.9
+        and c["joint_score"] >= 0.4
+    ]
+    votes = {}
+    for page, other in _neighbors(pages, secondary, 0.15 * pitch):
+        box = page.get("detected_box", page["box"])
+        if all(abs(a - b) <= 0.2 * pitch for a, b in zip(box, other["box"], strict=True)):
+            votes[id(page)] = max(votes.get(id(page), 0), other["joint_score"])
+    if not votes:
+        return
+
+    compact = _compact_glosses(pages)
+    tree = cKDTree([_center(c) for c in active])
+    # Resolve strongest first so a box in review never supports another.
+    for cut in sorted(pages, key=lambda c: -c["joint_score"]):
+        l, t, r, b = box = cut["box"]
+        vote = votes.get(id(cut), 0)
+        component = not compact and 0.5 * pitch <= b - t <= 0.9 * pitch and vote < 0.6
+        straddle = not vote and 1.2 * pitch <= b - t <= 1.7 * pitch
+        if not (component or straddle) or not 0.65 * pitch <= r - l <= 1.4 * pitch:
+            continue
+        stronger = []
+        for i in tree.query_ball_point(_center(cut), 1.2 * pitch):
+            other = active[i]
+            if other["review"] or other["joint_score"] < cut["joint_score"] + 0.1:
+                continue
+            if votes.get(id(other), 0) < max(0.6, vote + 0.1):
+                continue
+            alt = other["box"]
+            if abs(_center(cut)[0] - _center(other)[0]) > 0.18 * pitch:
+                continue
+            if max(abs(l - alt[0]), abs(r - alt[2])) > 0.25 * pitch:
+                continue
+            if _area(_intersection(box, alt)) >= 0.3 * _area(box):
+                stronger.append(other)
+        if (component and any(_gloss_component(cut, c, pitch, tree, active) for c in stronger)) or (
+            straddle and _straddles_glosses(box, stronger)
+        ):
+            cut["review"] = "overlap"
+
+
 def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=False):
     """Return every proposal. Set front_matter for known preface or contents pages."""
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
@@ -312,4 +469,9 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     _contain(active, secondary, pitch, image)
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
     resolve_roles(cuts, pitch, image, layout)
+    _wide_headwords(cuts, pitch)
+    review_margins(cuts, pitch, image, layout)
+    recover_tips(cuts, pitch, image)
+    review_page_roles(cuts, pitch, image)
+    _review_gloss_overlaps(cuts, pitch)
     return cuts

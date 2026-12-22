@@ -28,4 +28,5 @@ export const DRAWN: Record<string, { for: string; script: string; name: string }
   '\u{F0015}': { for: '儀', script: 'han', name: "儀 in cursive, a left 亻 stroke beside a crossed 義 body that sweeps down to the lower left" },
   '\u{F0016}': { for: '儀', script: 'han', name: "儀 reduced to a tall left stroke hooking up to the right beneath a crossed X-shaped right side" },
   '\u{F0017}': { for: '儀', script: 'han', name: "儀 reduced to a tall curved left stroke beside an open looped right side" },
+  '\u{F0018}': { for: '目', script: 'han', name: "目 in cursive, an arched 冂 outer frame with a gently curved left stem enclosing a continuous double-bend stroke that sweeps down to the bottom of the right stem" },
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, redrawable, sameBox, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout, zoomFloor } from '../src/lib/cropBox.js'
+import { boxInside, boxOverlaps, canOpenPageOnDoubleClick, clipInset, displayedBox, DOUBLE_CLICK_DRAG_GUARD_MS, frameTargetBox, nextFrameState, pendingSourceBox, pixelDensity, redrawable, sameBox, shouldLayerImage, wheelFactor, ZOOM_MAX, ZOOM_MIN, zoomAbout, zoomFloor } from '../src/lib/cropBox.js'
 import { cropPixels } from '../src/lib/identity.js'
 
 const box = { x: 10, y: 20, w: 30, h: 40 }
@@ -166,5 +166,53 @@ describe('crop viewer zoom', () => {
     expect(wheelFactor({ deltaY: -3, deltaMode: 1 })).toBeGreaterThan(1)
     expect(wheelFactor({ deltaY: -5, ctrlKey: true })).toBeCloseTo(Math.exp(.05))
     expect(wheelFactor({ deltaY: 0 })).toBe(1)
+  })
+})
+
+describe('crop and context pixel-density layering', () => {
+  it('computes natural pixels per source pixel and guards invalid dimensions', () => {
+    expect(pixelDensity({ width: 90, height: 96 }, { w: 90, h: 96 })).toBe(1)
+    expect(pixelDensity({ width: 3000, height: 2000 }, { w: 5616, h: 3744 })).toBeCloseTo(3000 / 5616)
+    expect(pixelDensity({ width: 0, height: 96 }, { w: 90, h: 96 })).toBe(0)
+    expect(pixelDensity(null, { w: 90, h: 96 })).toBe(0)
+  })
+
+  it('layers a sharper crop cutout over a downscaled page_photo context', () => {
+    expect(shouldLayerImage(
+      { width: 90, height: 96 }, { w: 90, h: 96 },
+      { width: 3000, height: 2000 }, { w: 5616, h: 3744 },
+    )).toBe(true)
+  })
+
+  it('layers a sharper local context over a coarser full-page photo', () => {
+    expect(shouldLayerImage(
+      { width: 900, height: 2026 }, { w: 782, h: 1760 },
+      { width: 1900, height: 3000 }, { w: 1942, h: 3067 },
+    )).toBe(true)
+  })
+
+  it('skips layering when the base image is already as sharp or sharper, or when aspect ratios disagree', () => {
+    // Native 1:1 page photo: no gain from overlaying a same-density cutout.
+    expect(shouldLayerImage(
+      { width: 90, height: 96 }, { w: 90, h: 96 },
+      { width: 2000, height: 1500 }, { w: 2000, h: 1500 },
+    )).toBe(false)
+    // Huge glyph whose thumbnail was capped at 240×280 while page photo is 1:1.
+    expect(shouldLayerImage(
+      { width: 240, height: 270 }, { w: 400, h: 450 },
+      { width: 2000, height: 3000 }, { w: 2000, h: 3000 },
+    )).toBe(false)
+    // Mismatched aspect ratio (e.g. differently cropped external image).
+    expect(shouldLayerImage(
+      { width: 120, height: 60 }, { w: 90, h: 96 },
+      { width: 3000, height: 2000 }, { w: 5616, h: 3744 },
+    )).toBe(false)
+  })
+
+  it('computes CSS inset clipping from padded cut bounds to the exact crop box', () => {
+    expect(clipInset({ x: 3760, y: 2107, w: 77, h: 83 }, { x: 3753, y: 2100, w: 90, h: 96 }))
+      .toBe('inset(7px 6px 6px 7px)')
+    expect(clipInset({ x: 10, y: 20, w: 30, h: 40 }, { x: 10, y: 20, w: 30, h: 40 })).toBe('')
+    expect(clipInset(null, { x: 10, y: 20, w: 30, h: 40 })).toBe('')
   })
 })

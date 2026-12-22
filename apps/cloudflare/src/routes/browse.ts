@@ -3,9 +3,10 @@
 // `/layers/gallery`, `/atlas/dates/stats`, `/atlas/groups/stats`, `/atlas/collection/status`, `/layers/summary` and
 // `/health`. Counts come from the publication's answers plus the reviews since (`atlas3Answers.ts`);
 // listings deal crops in shuffle order from the indexes of migration 0011.
-import { codeNames, cropOf, publicId, type Entry } from '../atlas3';
+import { bundle, codeNames, cropId, cropOf, PAGE, pageOf, publicId, type Entry } from '../atlas3';
 import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, deltasVersion, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
 import { FLAGGED_STATES, REVIEWED_STATES, STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
+import { corpusBookPages, mixedPages } from '../corpusPages';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
 import { listingItems, marksOf, suspectOf } from '../atlas3Listing';
 import { catalogueKey, catalogueStamps, claimsKey, publicationKey, type CatalogueStamps } from '../atlas3Stamps';
@@ -13,10 +14,12 @@ import { Problem } from '../busy';
 import { categoryOf, isSeal } from '../category';
 import { tallyDates } from '../dating';
 import { compose, graphemeKey, graphemeText, integer, literal, text } from '../input';
+import { orderPageUnits, pageSeq } from '../pageOrder';
 import { digest } from '../representation';
 import { ROUND_MAX } from '../rounds';
 import { strokesOf } from '../strokes';
 import { Timing } from '../timing';
+import { getPageOrder } from './pageCrops';
 
 type Json = any;
 
@@ -615,10 +618,21 @@ export async function page(env: Env, stages: Stage[], start: number, cursor: str
 // pages moves no grapheme past the cursor; a ranked cursor begins `r<tag>` in place of `u`, the tag naming
 // the publication it ranks by, and once another is current the listing says the order moved. A cursor in
 // stroke order begins `s`; a cursor of another order than the one asked for says the order moved too.
-export const ORDERS = ['code', 'strokes', 'most', 'fewest'] as const;
+export const ORDERS = ['code', 'strokes', 'most', 'fewest', 'page'] as const;
 export type OrderName = typeof ORDERS[number];
 export const orderOf = (value: string | null): OrderName | null => (ORDERS as readonly string[]).includes(value ?? '') ? value as OrderName : null;
 export type CodePlace = { from: number[] | null; after: { shuffle: number; id: number } | null; lead?: string | null };
+export type PagePlace = { pageIndex: number; offset: number; isPage: boolean };
+export const pageCursorText = (pageIndex: number, offset: number) => `p.${pageIndex}.${offset}`;
+export function pageCursorOf(text: string | null): PagePlace {
+  if (text === null) return { pageIndex: 0, offset: 0, isPage: true };
+  const m = /^p\.(\d{1,6})\.(\d{1,6})$/.exec(text);
+  if (m) return { pageIndex: Number(m[1]), offset: Number(m[2]), isPage: true };
+  if (/^(u|s|r[0-9a-f]{8})\./.test(text) || /^\d{1,2}(\.|$)/.test(text)) {
+    return { pageIndex: 0, offset: 0, isPage: false };
+  }
+  throw new Problem(422, 'Invalid cursor.');
+}
 /** A publication's tag in a ranked cursor: eight hex digits of its FNV-1a hash. */
 export const publicationTag = (pub: string) => {
   let hash = 0x811c9dc5;
@@ -807,6 +821,372 @@ export async function codePage(env: Env, order: Coded[], f: Filter, categories: 
 /** The heading of each character a page reached: its head and the head's crops, and in stroke order its strokes. */
 export const codeHeads = (order: Coded[], from: number, to: number) =>
   Object.fromEntries(order.slice(from, to).map(entry => [entry.text, entry.strokes !== undefined ? [entry.head, entry.total, entry.strokes] : [entry.head, entry.total]]));
+
+// ---- A listing in original page typesetting / reading order (`order=page`).
+// For one or a few works (`books.size <= CODE_WORKS`), lists crops page by page in natural page
+// sequence, and within each page in the exact crop-box order shown on `/pages/[id]` (saved
+// `page_order` override, published `page.crops` order, or geometric reading order via
+// `orderPageUnits`). Every D1 read uses an existing covering or primary-key index:
+// - `bookPagesQuery`: `COVERING INDEX pages_book (book=?)`
+// - `pageCropsRangeQuery`: `INTEGER PRIMARY KEY (rowid>=? AND rowid<?)`
+// - `bookCharCropsQuery`: `COVERING INDEX crop_char_book (char=? AND kind=? AND book=?)`
+// - `bookAllCropsQuery`: `COVERING INDEX crop_book_style (book=? AND style_group=?)`
+// - `corpusPageCropsQuery`: `INTEGER PRIMARY KEY (rowid=?)`
+export const bookPagesQuery = () => 'SELECT id,book,key,rev FROM pages WHERE book=?';
+export function pageCropsRangeQuery(f: Filter) {
+  const rest = conditions(f, { book: true });
+  return {
+    sql: `SELECT id FROM crops WHERE id>=? AND id<? AND +book=? AND kind<2${rest.sql} ORDER BY id`,
+    values: rest.values,
+  };
+}
+export function bookCharCropsQuery(f: Filter, book: number) {
+  const rest = conditions(f, { chars: true, book: true });
+  return {
+    sql: `SELECT id FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind IN (0,1) AND kind<2 AND book=?${rest.sql} LIMIT ${BOOK_ROWS}`,
+    values: [JSON.stringify([...f.chars!].sort((a, b) => a - b)), book, ...rest.values],
+  };
+}
+export function bookAllCropsQuery(f: Filter, book: number) {
+  const styles = filterStyleIndices(f) ?? [...STYLE_GROUP_INDICES];
+  const rest = conditions(f, { book: true, style: true });
+  return {
+    sql: `SELECT id FROM crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR}) IN (${styles.map(() => '?').join(',')}) AND kind<2${rest.sql} LIMIT ${BOOK_ROWS}`,
+    values: [book, ...styles, ...rest.values],
+  };
+}
+export function corpusPageCropsQuery(f: Filter, book: number) {
+  const rest = conditions(f, { book: true }, name => `c.${name}`);
+  return {
+    sql: `SELECT c.id FROM json_each(?) j CROSS JOIN crops c ON c.id=j.value WHERE +c.book=? AND c.kind<2${rest.sql}`,
+    values: [book, ...rest.values],
+  };
+}
+
+type PageSlot =
+  | { kind: 'physical'; bookId: number; bookKey: string; pageId: number; pageKey: string; rev: number; pageNum: number | null }
+  | { kind: 'corpus'; bookId: number; bookKey: string; pageKey: string; pageNum: number | null; unitIds: number[] }
+  | { kind: 'chunk'; bookId: number; bookKey: string; pageId: number; pageKey: string; rev: number; pageNum: null };
+
+const PAGE_SCAN_BATCH = 8;
+const PAGE_MAX_BATCHES = 4;
+
+/** One page of a book-scoped listing in original page typesetting / reading order (`order=page`). */
+export async function pageOrderPage(
+  env: Env,
+  ctx: ExecutionContext,
+  books: Set<number>,
+  f: Filter,
+  place: PagePlace,
+  limit: number,
+  exclude: Set<number>,
+  pubKey: string,
+  bookSizes: Map<number, [number, number]>,
+): Promise<{ ids: number[]; next: string | null; pageIndexById: Map<number, number> }> {
+  const bookIds = [...books].sort((a, b) => a - b);
+  const [metaMap, pageBatches] = await Promise.all([
+    bookMeta(env, bookIds, pubKey),
+    env.ATLAS.batch<{ id: number; book: number; key: string; rev: number }>(
+      bookIds.map(id => env.ATLAS.prepare(bookPagesQuery()).bind(id)),
+    ),
+  ]);
+  const bookKeyOf = (id: number) => metaMap.get(id)?.key ?? String(id);
+  const orderedBooks = [...bookIds].sort((a, b) => byCodePoint(bookKeyOf(a), bookKeyOf(b)) || a - b);
+  const pagesByBook = new Map<number, { id: number; book: number; key: string; rev: number }[]>();
+  bookIds.forEach((id, i) => pagesByBook.set(id, pageBatches[i]?.results ?? []));
+
+  // Build the deterministic ordered list of pages across the selected work(s).
+  const slots: PageSlot[] = [];
+  const booksWithMixed = new Set<number>();
+  for (const bookId of orderedBooks) {
+    const bKey = bookKeyOf(bookId);
+    const rows = pagesByBook.get(bookId) ?? [];
+    const physical = rows.filter(r => !r.key.startsWith('corpus:'));
+    const chunks = rows.filter(r => r.key.startsWith('corpus:'));
+    if (physical.length) {
+      if (chunks.length || (bookSizes.get(bookId)?.[1] ?? 0) > 0) booksWithMixed.add(bookId);
+      const sorted = physical
+        .map(row => ({ row, seq: pageSeq(row.key) }))
+        .sort((a, b) => (a.seq ?? Number.MAX_SAFE_INTEGER) - (b.seq ?? Number.MAX_SAFE_INTEGER) || byCodePoint(a.row.key, b.row.key) || a.row.id - b.row.id);
+      for (const { row, seq } of sorted) {
+        slots.push({ kind: 'physical', bookId, bookKey: bKey, pageId: row.id, pageKey: row.key, rev: row.rev, pageNum: seq });
+      }
+    } else {
+      const corpus = await corpusBookPages(env, bKey, ctx);
+      if (corpus?.pages.length) {
+        for (const cp of corpus.pages) {
+          slots.push({
+            kind: 'corpus',
+            bookId,
+            bookKey: bKey,
+            pageKey: cp.id,
+            pageNum: typeof cp.seq === 'number' ? cp.seq + 1 : pageSeq(cp.id),
+            unitIds: cp.units.map(u => u[0]),
+          });
+        }
+      } else {
+        chunks.sort((a, b) => a.id - b.id);
+        for (const row of chunks) {
+          slots.push({ kind: 'chunk', bookId, bookKey: bKey, pageId: row.id, pageKey: row.key, rev: row.rev, pageNum: null });
+        }
+      }
+    }
+  }
+
+  if (!slots.length || place.pageIndex >= slots.length) return { ids: [], next: null, pageIndexById: new Map() };
+
+  // When filtering by character(s), jump directly to matching crops via covering index `crop_char_book`.
+  let prematchedByPage: Map<number, number[]> | null = null;
+  let prematchedSet: Set<number> | null = null;
+  const populatePrematched = (rows: { id: number }[]) => {
+    prematchedByPage = new Map();
+    prematchedSet = new Set();
+    for (const row of rows) {
+      if (exclude.has(row.id)) continue;
+      prematchedSet.add(row.id);
+      const pid = pageOf(row.id);
+      const list = prematchedByPage.get(pid);
+      if (list) list.push(row.id);
+      else prematchedByPage.set(pid, [row.id]);
+    }
+  };
+  if (f.chars !== null) {
+    const queries = orderedBooks.map(bookId => bookCharCropsQuery(f, bookId));
+    const res = await env.ATLAS.batch<{ id: number }>(queries.map(q => env.ATLAS.prepare(q.sql).bind(...q.values)));
+    populatePrematched(res.flatMap(r => r.results));
+  }
+
+  // Lazily load `mixedPages` per book only when needed for a book that has both physical pages and corpus cuts.
+  const mixedCache = new Map<string, Awaited<ReturnType<typeof mixedPages>>>();
+  const getMixed = async (bookKey: string) => {
+    if (!mixedCache.has(bookKey)) mixedCache.set(bookKey, await mixedPages(env, bookKey, ctx));
+    return mixedCache.get(bookKey)!;
+  };
+
+  // Order a single page's matched crop IDs to match `/pages/[id]` crop-box order verbatim,
+  // returning each matched crop together with its 1-based crop-box index on the full page.
+  const orderSlot = async (slot: PageSlot, matchedIds: number[], mixedMatchedIds: number[] = []): Promise<{ id: number; pageIndex: number }[]> => {
+    const kept = matchedIds.filter(id => !exclude.has(id));
+    const keptMixed = mixedMatchedIds.filter(id => !exclude.has(id));
+    if (!kept.length && !keptMixed.length) return [];
+    if (slot.kind === 'chunk') return kept.sort((a, b) => a - b).map((id, i) => ({ id, pageIndex: i + 1 }));
+    if (slot.kind === 'corpus') {
+      const savedOrder = await getPageOrder(env, slot.pageKey);
+      const set = new Set(kept);
+      const allUnits = slot.unitIds.map(id => ({ id: publicId(id), numericId: id, line_id: 'corpus', box: null }));
+      const ordered = orderPageUnits(allUnits, { savedIds: savedOrder?.crop_ids ?? null });
+      const out: { id: number; pageIndex: number }[] = [];
+      for (let i = 0; i < ordered.length; i++) {
+        if (set.has(ordered[i].numericId)) out.push({ id: ordered[i].numericId, pageIndex: i + 1 });
+      }
+      return out;
+    }
+    const [read, savedOrder] = await Promise.all([
+      bundle(env, slot.pageId, slot.rev),
+      getPageOrder(env, slot.pageKey),
+    ]);
+    const matchedSet = new Set([...kept, ...keptMixed]);
+    const bySlot = read?.bySlot;
+    const textToSlot = bySlot ? new Map([...bySlot.values()].map(entry => [entry.id, entry.slot])) : null;
+    const publishedIds: number[] = [];
+    const seen = new Set<number>();
+    if (textToSlot && Array.isArray(read?.page?.crops)) {
+      for (const textId of read.page.crops as string[]) {
+        const s = textToSlot.get(textId);
+        if (s === undefined) continue;
+        const entry = bySlot?.get(s);
+        if (entry?.retired) continue;
+        const cid = cropId(slot.pageId, s);
+        if (!seen.has(cid)) {
+          seen.add(cid);
+          publishedIds.push(cid);
+        }
+      }
+    }
+    if (bySlot) {
+      for (const [s, entry] of [...bySlot.entries()].sort((a, b) => a[0] - b[0])) {
+        if (entry?.retired) continue;
+        const cid = cropId(slot.pageId, s);
+        if (!seen.has(cid)) {
+          seen.add(cid);
+          publishedIds.push(cid);
+        }
+      }
+    }
+    for (const cid of kept.sort((a, b) => a - b)) {
+      if (!seen.has(cid)) {
+        seen.add(cid);
+        publishedIds.push(cid);
+      }
+    }
+    const units = publishedIds.map(cid => {
+      const entry = bySlot?.get(cid % PAGE);
+      return {
+        id: publicId(cid),
+        numericId: cid,
+        line_id: typeof entry?.line_id === 'string' && entry.line_id ? entry.line_id : null,
+        box: entry?.box ?? null,
+      };
+    });
+    let hasMixed = false;
+    if (booksWithMixed.has(slot.bookId)) {
+      const mixedMap = await getMixed(slot.bookKey);
+      const entries = mixedMap?.get(slot.pageKey) ?? [];
+      if (entries.length) hasMixed = true;
+      for (const entry of entries) {
+        if (!seen.has(entry.id)) {
+          seen.add(entry.id);
+          units.push({
+            id: publicId(entry.id),
+            numericId: entry.id,
+            line_id: null,
+            box: entry.box ?? null,
+          });
+        }
+      }
+    }
+    const ordered = orderPageUnits(units, {
+      savedIds: savedOrder?.crop_ids ?? null,
+      writingMode: read?.page?.writing_mode,
+      mixed: hasMixed,
+    });
+    const out: { id: number; pageIndex: number }[] = [];
+    for (let i = 0; i < ordered.length; i++) {
+      if (matchedSet.has(ordered[i].numericId)) out.push({ id: ordered[i].numericId, pageIndex: i + 1 });
+    }
+    return out;
+  };
+
+  const rangeQuery = pageCropsRangeQuery(f);
+  const totalBookCrops = orderedBooks.reduce((sum, id) => {
+    const pair = bookSizes.get(id);
+    return sum + (pair ? pair[0] + pair[1] : BOOK_ROWS + 1);
+  }, 0);
+
+  const ids: number[] = [];
+  const pageIndexById = new Map<number, number>();
+  let idx = place.pageIndex;
+  let offset = place.offset;
+  let batchesUsed = 0;
+
+  while (ids.length < limit && idx < slots.length) {
+    if (prematchedSet !== null) {
+      const slot = slots[idx];
+      let matched: number[] = [];
+      let mixedMatched: number[] = [];
+      if (slot.kind === 'corpus') {
+        matched = slot.unitIds.filter(id => prematchedSet!.has(id));
+      } else {
+        matched = prematchedByPage!.get(slot.pageId) ?? [];
+        if (slot.kind === 'physical' && booksWithMixed.has(slot.bookId)) {
+          const mixedMap = await getMixed(slot.bookKey);
+          const entries = mixedMap?.get(slot.pageKey) ?? [];
+          mixedMatched = entries.map(e => e.id).filter(id => prematchedSet!.has(id));
+        }
+      }
+      if (!matched.length && !mixedMatched.length) {
+        idx++;
+        offset = 0;
+        continue;
+      }
+      const ordered = await orderSlot(slot, matched, mixedMatched);
+      const taken = ordered.slice(offset, offset + (limit - ids.length));
+      for (const entry of taken) {
+        ids.push(entry.id);
+        pageIndexById.set(entry.id, entry.pageIndex);
+      }
+      if (offset + taken.length < ordered.length) {
+        return { ids, next: pageCursorText(idx, offset + taken.length), pageIndexById };
+      }
+      idx++;
+      offset = 0;
+      continue;
+    }
+
+    if (batchesUsed >= PAGE_MAX_BATCHES) {
+      return { ids, next: idx < slots.length ? pageCursorText(idx, offset) : null, pageIndexById };
+    }
+
+    const slice = slots.slice(idx, idx + PAGE_SCAN_BATCH);
+    const statements: D1PreparedStatement[] = [];
+    const mixedSlices: (number[] | null)[] = [];
+    for (const slot of slice) {
+      if (slot.kind === 'corpus') {
+        const cq = corpusPageCropsQuery(f, slot.bookId);
+        statements.push(env.ATLAS.prepare(cq.sql).bind(JSON.stringify(slot.unitIds), ...cq.values));
+        mixedSlices.push(null);
+      } else {
+        const lo = slot.pageId * PAGE;
+        statements.push(env.ATLAS.prepare(rangeQuery.sql).bind(lo, lo + PAGE, slot.bookId, ...rangeQuery.values));
+        if (slot.kind === 'physical' && booksWithMixed.has(slot.bookId)) {
+          const mixedMap = await getMixed(slot.bookKey);
+          const entries = mixedMap?.get(slot.pageKey) ?? [];
+          if (entries.length) {
+            const cq = corpusPageCropsQuery(f, slot.bookId);
+            const entryIds = entries.map(e => e.id);
+            statements.push(env.ATLAS.prepare(cq.sql).bind(JSON.stringify(entryIds), ...cq.values));
+            mixedSlices.push(entryIds);
+          } else {
+            mixedSlices.push(null);
+          }
+        } else {
+          mixedSlices.push(null);
+        }
+      }
+    }
+    const results = await env.ATLAS.batch<{ id: number }>(statements);
+    batchesUsed++;
+
+    let resPos = 0;
+    let foundAnyInBatch = false;
+    for (let s = 0; s < slice.length && ids.length < limit; s++) {
+      const slot = slice[s];
+      const matched = (results[resPos++]?.results ?? []).map(r => r.id);
+      const mixedMatched = mixedSlices[s] ? (results[resPos++]?.results ?? []).map(r => r.id) : [];
+      if (matched.length || mixedMatched.length) {
+        foundAnyInBatch = true;
+        const ordered = await orderSlot(slot, matched, mixedMatched);
+        const taken = ordered.slice(offset, offset + (limit - ids.length));
+        for (const entry of taken) {
+          ids.push(entry.id);
+          pageIndexById.set(entry.id, entry.pageIndex);
+        }
+        if (offset + taken.length < ordered.length) {
+          return { ids, next: pageCursorText(idx + s, offset + taken.length), pageIndexById };
+        }
+      }
+      offset = 0;
+    }
+    idx += slice.length;
+
+    // Sparse filter fast-path: if the first batch of pages was completely empty and the book(s) fit
+    // inside BOOK_ROWS, switch to a single covering-index read on `crop_book_style` to jump over empty pages.
+    if (!foundAnyInBatch && idx < slots.length && totalBookCrops <= BOOK_ROWS) {
+      const queries = orderedBooks.map(bookId => bookAllCropsQuery(f, bookId));
+      const res = await env.ATLAS.batch<{ id: number }>(queries.map(q => env.ATLAS.prepare(q.sql).bind(...q.values)));
+      populatePrematched(res.flatMap(r => r.results));
+    }
+  }
+
+  // If we know the exact prematched set, check if any later page actually has matches before returning `next`.
+  if (prematchedSet !== null) {
+    while (idx < slots.length) {
+      const slot = slots[idx];
+      const hasPhysical = slot.kind !== 'corpus' && (prematchedByPage!.get(slot.pageId)?.length ?? 0) > 0;
+      const hasCorpus = slot.kind === 'corpus' && slot.unitIds.some(id => prematchedSet!.has(id));
+      let hasMixed = false;
+      if (!hasPhysical && slot.kind === 'physical' && booksWithMixed.has(slot.bookId)) {
+        const mixedMap = await getMixed(slot.bookKey);
+        const entries = mixedMap?.get(slot.pageKey) ?? [];
+        hasMixed = entries.some(e => prematchedSet!.has(e.id));
+      }
+      if (hasPhysical || hasCorpus || hasMixed) return { ids, next: pageCursorText(idx, 0), pageIndexById };
+      idx++;
+    }
+    return { ids, next: null, pageIndexById };
+  }
+  return { ids, next: idx < slots.length ? pageCursorText(idx, 0) : null, pageIndexById };
+}
 
 // The members of a grapheme a round names, by the grapheme table: は's family is は, ハ and its
 // hentaigana. A key that names no family is its own text alone, and so is one that names a family's
@@ -1009,18 +1389,50 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     : [];
   const glyphs = review ? await corpusCounts(env, version) : null;
   // Counts by character and state, and for browsing by book as well. A round counts only the crops it
-  // may deal (named, not withheld) and, naming a grapheme, only its members'.
-  const counted: Filter = { chars: members ? new Set(members.ids) : null, book: null, category: null,
+  // may deal (named, not withheld) and, naming a grapheme, only its members'; narrowed to a book, only that book's.
+  const counted: Filter = { chars: members ? new Set(members.ids) : null, book: review ? book : null, books: review ? books : null, category: null,
     excludeCategory: review ? excludeCategory : null, styles: review ? styles : null, state: null, withheld, productions, named: review };
   const facetsKey = review ? null : new Request(`${url.origin}/atlas/facets?s=2&pub=${encodeURIComponent(pub)}&production=${encodeURIComponent(production)}&withheld=${
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()
-    : await countFacets(env, { cells, chars, glyphs, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
+    : await countFacets(env, { cells, chars, glyphs: review && books === null ? glyphs : null, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
       books: review ? null : (await bookCounts(env, publication)).books,
       corpusBooks: review ? null : await corpusBookStateCounts(env, version, publication),
       excludeGroup: review ? excludeGroup : null,
       pubKey: publicationKey(stamps) });
+  // When a review round is narrowed to a work that holds corpus glyphs, count its pending corpus characters too.
+  if (review && books !== null && books.size <= CODE_WORKS) {
+    const counts = (await bookCounts(env, publication)).books;
+    const corpusOnlyBooks = [...books].filter(id => (counts.get(id)?.[1] ?? 0) > 0);
+    const totalSize = corpusOnlyBooks.reduce((sum, id) => sum + (counts.get(id)?.[0] ?? 0) + (counts.get(id)?.[1] ?? 0), 0);
+    if (corpusOnlyBooks.length && totalSize <= BOOK_ROWS) {
+      const pendingCode = code('state', 'pending') ?? 0;
+      const corpusWorkFilter: Filter = { chars: members ? new Set(members.ids) : null, book, books, category: null, excludeCategory, styles, state: pendingCode, withheld: false, productions, named: true };
+      const reads = corpusOnlyBooks.map(id => workCharsQuery(corpusWorkFilter, id));
+      const rows = (await env.ATLAS.batch<{ char: number; n: number }>(reads.map(r => env.ATLAS.prepare(r.sql).bind(...r.values)))).flatMap(r => r.results);
+      const known = new Map([...(glyphs?.chars ?? []), ...chars]);
+      const byKey = new Map(facets.categories.map(c => [`${c.label} ${c.grapheme}`, c]));
+      const collectedByChar = new Map<number, number>();
+      for (const c of cells) if (c.char !== -1 && matches({ ...corpusWorkFilter, state: pendingCode }, c)) collectedByChar.set(c.char, (collectedByChar.get(c.char) ?? 0) + c.n);
+      for (const row of rows) {
+        const info = known.get(row.char);
+        if (!info) continue;
+        const extra = Math.max(0, row.n - (collectedByChar.get(row.char) ?? 0));
+        if (!extra) continue;
+        const k = `${info.text} ${info.grapheme}`;
+        const existing = byKey.get(k);
+        if (existing) { existing.pending += extra; existing.total += extra; }
+        else {
+          const entry: Category = { label: info.text, grapheme: info.grapheme, ...empty(), pending: extra, total: extra };
+          byKey.set(k, entry);
+          facets.categories.push(entry);
+        }
+        facets.counts.pending += extra;
+      }
+      facets.categories.sort((a, b) => b.total - a.total || a.label.localeCompare(b.label));
+    }
+  }
   timing.step(hit ? 'facets-hit' : 'facets');
   if (facetsKey && !hit) ctx.waitUntil(caches.default.put(facetsKey, Response.json(facets, { headers: { 'cache-control': `public, max-age=${FACETS_TTL}` } })));
 
@@ -1030,6 +1442,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // A page reads past the crops it leaves out, so a round's are those of its own characters.
   const inRound = members && new Set(members.ids);
   const exclude = new Set<number>(own.filter(row => !inRound || (row.char !== null && inRound.has(row.char))).map(row => row.id));
+  // `pageExclude` keeps only the reviewer's own skips and claims moved away (never `head`, which page order deals in place).
+  const pageExclude = new Set<number>(exclude);
+  for (const id of away) pageExclude.add(id);
   const wantsRows = limit > 0;
   // The review priorities a crop may hold (`review_priority` gives 0 to 2), and any other a count names.
   const priorities = meta.priorities;
@@ -1149,13 +1564,14 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // listing, and larger works, stay dealt from the seed. A state narrows no index range, so a listing by
   // state stays dealt from the seed too.
   const ordered = orderOf(q.get('order'));
+  const pageOrdered = ordered === 'page' && books !== null && books.size <= CODE_WORKS && !flaggedView && stateParam !== 'skipped';
   let inWorks: 'published' | 'counted' | null = books === null ? 'published' : null;
-  if (ordered && books !== null && !review && books.size <= CODE_WORKS) {
+  if (ordered && ordered !== 'page' && books !== null && !review && books.size <= CODE_WORKS) {
     const counted = (await bookCounts(env)).books, sizes = [...books].map(id => counted.get(id));
     if (sizes.every(n => n !== undefined && n[1] === 0)) inWorks = 'published';
     else if (sizes.every(n => n !== undefined) && sizes.reduce((sum, n) => sum + n![0] + n![1], 0) <= BOOK_ROWS) inWorks = 'counted';
   }
-  const coded = ordered && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && inWorks !== null && family === null
+  const coded = ordered && ordered !== 'page' && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && inWorks !== null && family === null
     ? await codeOrderKept(env, JSON.stringify([pub, ordered, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.states && [...filter.states], filter.withheld, filter.productions && [...filter.productions]]), async () => {
         if (inWorks === 'published') return codeOrder(cells, chars, filter, ordered, published);
@@ -1170,16 +1586,21 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // Ranked by counts read from the works themselves, an order moves with a review that relabels one of their
   // crops, so its cursor holds those ranks as well as the publication.
   const ranks = coded && inWorks === 'counted' && (ordered === 'most' || ordered === 'fewest') ? '|' + coded.map(entry => entry.at.join('.')).join(',') : '';
-  const place = coded ? codeCursorOf(cursor) : null, lead = coded ? codeLead(ordered!, pub + ranks) : 'u';
-  // A cursor of an order the listing is no longer in (a work that gained corpus glyphs) moved it too.
-  const moved = place !== null ? place.from !== null && place.lead !== lead
-    : ordered !== null && cursor !== null && /^(u|s|r[0-9a-f]{8})\./.test(cursor);
-  const dealt: { ids: number[]; next: string | null; from?: number; to?: number } = !wantsRows || moved ? { ids: [], next: null }
+  const isPageCursor = cursor !== null && /^p\.\d{1,6}\.\d{1,6}$/.test(cursor);
+  const place = coded && !isPageCursor ? codeCursorOf(cursor) : null, lead = coded ? codeLead(ordered!, pub + ranks) : 'u';
+  const pagePlace = pageOrdered ? pageCursorOf(cursor) : null;
+  // A cursor of an order the listing is no longer in (a work that gained corpus glyphs, or switching to/from page order) moved it too.
+  const moved = pagePlace !== null ? !pagePlace.isPage
+    : coded && isPageCursor ? true
+    : place !== null ? place.from !== null && place.lead !== lead
+    : isPageCursor || (ordered !== null && cursor !== null && /^(u|s|r[0-9a-f]{8})\./.test(cursor));
+  const dealt: { ids: number[]; next: string | null; from?: number; to?: number; pageIndexById?: Map<number, number> } = !wantsRows || moved ? { ids: [], next: null }
+    : pageOrdered ? await pageOrderPage(env, ctx, books!, filter, pagePlace!, limit, pageExclude, publicationKey(stamps), (await bookCounts(env, publication)).books)
     : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, lead)
     : await page(env, stages, start(seed), cursor, limit, exclude);
   timing.step('page');
   const ids = dealt.ids;
-  let items = wantsRows ? await listed(env, ctx, ids, new Set(own.map(row => row.id)), timing) : [];
+  let items = wantsRows ? await listed(env, ctx, ids, new Set(own.map(row => row.id)), timing, dealt.pageIndexById) : [];
   // A page that came back short of a crop it dealt (a bundle not yet stored) is answered but not kept.
   const whole = items.length === ids.length;
   timing.step('items');
@@ -1248,7 +1669,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const roundMembers = members ? (excludeGroup ? members.texts.filter(t => categoryOf(t) !== excludeGroup) : members.texts) : null;
   // `order` names the order of characters a listing is in, and `heads` the heading each character of the page
   // stands under with its crops; a listing without is dealt from the seed.
-  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
+  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(pageOrdered ? { order: 'page' } : coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
     query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     categories: withCategories ? categories : [], documents: withDocuments ? facets.documents : [],
@@ -1384,13 +1805,14 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
 
 // A page's items with each crop's suspect mark and shape order, and its state as the reviewer sees it:
 // a crop of their own recent skips is `skipped` for them.
-async function listed(env: Env, ctx: ExecutionContext, ids: number[], skipped: Set<number>, timing: Timing): Promise<Json[]> {
+async function listed(env: Env, ctx: ExecutionContext, ids: number[], skipped: Set<number>, timing: Timing, pageIndexById?: Map<number, number>): Promise<Json[]> {
   if (!ids.length) return [];
   const [items, marks] = await Promise.all([listingItems(env, ids, { timing, ctx }), timing.beside('marks', marksOf(env, ids))]);
   const crops = new Map(ids.map(id => [publicId(id), id]));
   return items.map(item => {
-    const id = crops.get(item.id)!, mark = marks.get(id);
+    const id = crops.get(item.id)!, mark = marks.get(id), pageIndex = pageIndexById?.get(id);
     return { ...item, state: skipped.has(id) && item.state === 'pending' ? 'skipped' : item.state, shape_order: mark?.shape_order ?? null,
+      ...(pageIndex !== undefined ? { page_index: pageIndex } : {}),
       suspect: suspectOf(mark?.suspect, item) };
   });
 }

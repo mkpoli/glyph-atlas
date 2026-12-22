@@ -186,6 +186,12 @@ copies:
     pitch: [55, 95]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15]
+    boxes:
+      by: 玄晖allen
+      package: 篇海两版原书与切框数据
+      received: "2026-12-18"
+      revision: "2026-12-21"
+      revision_package: 篇海成化丁亥本与正德本切框及对应修订-2026-12-21
     dating:
       - literal: 明成化丁亥至庚寅（1467–1470）金臺大隆福寺集資刊本
         start: 1467
@@ -210,12 +216,39 @@ copies:
       by: 玄晖allen
       package: 篇海两版原书与切框数据
       received: "2026-12-18"
+      revision: "2026-12-21"
+      revision_package: 篇海成化丁亥本与正德本切框及对应修订-2026-12-21
     dating:
       - literal: 明正德十年（1515）重刊本
         start: 1515
         end: 1515
         kind: publication
         evidence: 京都大學人文科學研究所東方學デジタル圖書館《改併五音類聚四聲篇》正德十年刊本
+  - id: npm-neifu
+    of: 國立故宮博物院藏
+    printing: 明成化內府刊本（十冊）
+    title: 改併五音類聚四聲篇 十五卷（明成化內府刊本，國立故宮博物院藏，十冊）
+    kind: local-pdf
+    edition: 內
+    file: 改併五音類聚四聲篇.明成化內府刊本.故善012362-012371.pdf
+    sha256: 3f9a03367f7f02b04d9ca19ca5fc2645c4052bb0dde60999fe691bee45d74797
+    repository: https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf
+    holder: 國立故宮博物院
+    shelfmark: 故善012362-012371
+    attribution: 國立故宮博物院藏明成化內府刊本《改併五音類聚四聲篇》（故善012362–012371）
+    licence: PD
+    licence_evidence: https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf
+    image_kind: flat-reproduction
+    boxes:
+      by: 玄晖allen
+      package: 篇海成化内府本原书与切框数据
+      received: "2026-12-21"
+    dating:
+      - literal: 明成化內府刊本
+        start: 1465
+        end: 1487
+        kind: publication
+        evidence: 國立故宮博物院善本古籍著錄（故善012362–012371，明成化內府刊本；參見 #3059）
 dating:
   - literal: 金泰和戊辰（1208）韓道昭改併序
     start: 1208
@@ -228,3 +261,5 @@ notes:
   - "The National Palace Museum (國立故宮博物院) Jin Chongqing print with Yuan repairs (泰和五音新改併類聚四聲篇, 故善004077–004086, 1212–1213, 10 fascicles, 375 pages at ~1900×1270 px, `top_cut: 0.14`, `bottom_cut: 0.88`, `left_cut: 0.15`, `right_cut: 0.85`, `enlarge: 2`, `pitch: [48, 82]`) was aligned as an ordered stream (`scripts/cut_stream_headwords.py --reader pianhai`, 2026-12-15): 68 of 750 half-leaves used against the 5,810-entry 卷二 index (56 `no grid`, 623 `no anchor chain`, 3 `out of order`), keeping 5,886 units (744 aligned, 1,660 backfilled, 3,482 unpaired)."
   - "The National Palace Museum (國立故宮博物院) Ming Chenghua Longfusi print (改併五音類聚四聲篇 十五卷, 故善012372–012376, 1467–1470, 5 fascicles, 580 pages at ~2686×1993 px, `top_cut: 0.15`, `bottom_cut: 0.88`, `left_cut: 0.14`, `right_cut: 0.86`, `enlarge: 2`, `pitch: [55, 95]`) was aligned as an ordered stream (`scripts/cut_stream_headwords.py --reader pianhai`, 2026-12-15): 110 of 1,155 half-leaves used against the 5,810-entry 卷二 index (66 `no grid`, 934 `no anchor chain`, 43 `out of order`, 2 `page not borne out`), keeping 5,881 units (3,079 aligned, 673 backfilled, 2,129 unpaired)."
   - Both local PDF copies (`zhiyuan` and `taihe`) have different pagination from the 成化 edition that dominates the sheet's coordinate column, so they are aligned as an ordered headword stream (`scripts/cut_stream_headwords.py --reader pianhai`).
+  - "The National Palace Museum (國立故宮博物院) Ming Chenghua Neifu print (改併五音類聚四聲篇 十五卷, 故善012362–012371, 10 fascicles, 411 scans, 370 annotated scans across 卷二–十五, 444 radicals, 55,914 headwords) is ingested from 玄晖allen's cut-box package (`篇海成化内府本原书与切框数据`, 2026-12-21) via `scripts/ingest_pianhai_allen.py neifu`, retaining every headword cut unlabelled with 成化丁亥本 correspondence kept as reference metadata."
+  - "The 2026-12-21 revision package (`篇海成化丁亥本与正德本切框及对应修订-2026-12-21`) updates 9 headword boxes and adds 8 supplemented headwords to `pianhai-npm-chenghua`, adds 8 supplemented headwords to `pianhai-zinbun-zhengde`, and audits the 酉部 col. 17 cross-edition pairing (`c0529-17-y0834`/`z0555-17-y0840` and `c0529-17-02`/`z0555-17-y1054`) via `scripts/ingest_pianhai_allen.py patch` (rebuilding `pianhai-collation.json` separately after dataset publication)."

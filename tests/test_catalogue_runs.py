@@ -241,6 +241,24 @@ def test_a_resumed_export_drops_the_runs_of_a_document_withdrawn_since(tmp_path,
     assert db.execute("SELECT first FROM unit_ngrams").fetchall() == [("kept_1_1:0",)]
 
 
+def test_a_resumed_export_drops_withdrawn_rows_by_document_when_id_prefix_differs(monkeypatch):
+    db = export_db()
+    held(db, [("jy-qing:v01-00001:0", "東"), ("jy-qing:v01-00002:0", "冬")], document="jiyun-qing:1")
+    held(db, [("jy-wul:v01-00001:0", "東"), ("jy-wul:v01-00002:0", "冬")], document="jiyun-wul:1")
+    db.execute(
+        "INSERT INTO unit_ngrams(first,size,second,text,document) VALUES"
+        "('jy-qing:v01-00001:0',2,'jy-qing:v01-00002:0','東冬','jiyun-qing:1'),"
+        "('jy-wul:v01-00001:0',2,'jy-wul:v01-00002:0','東冬','jiyun-wul:1')"
+    )
+    monkeypatch.setattr(withdrawn, "documents", lambda: frozenset({"jiyun-qing:1"}))
+    assert export.drop_withdrawn(db) == 2
+    assert db.execute("SELECT id FROM corpus_units ORDER BY id").fetchall() == [
+        ("jy-wul:v01-00001:0",),
+        ("jy-wul:v01-00002:0",),
+    ]
+    assert db.execute("SELECT first FROM unit_ngrams").fetchall() == [("jy-wul:v01-00001:0",)]
+
+
 def test_an_export_run_again_replaces_its_corpus_runs_and_leaves_the_others(tmp_path):
     db = export_db()
     held(db, [("K:0", "申"), ("K:1", "上"), ("K:2", "候")], document="kept")

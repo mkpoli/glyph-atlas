@@ -160,7 +160,8 @@ main:focus{outline:none}
    left while the question, the suggestions and the source scroll on the right. The inspector fills the
    dialog edge to edge, so a click beside the content is not a click on the dialog, which closes it. */
 @media(min-width:1000px){
-.character-dialog{inset:0;width:100vw;max-width:100vw;background:var(--paper);box-shadow:none}
+.character-dialog{inset:0;width:100vw;max-width:100vw;background:var(--paper);box-shadow:none;--inspector-savebar-reserve:84px;--inspector-viewport-height:clamp(260px,calc(100dvh - 220px - var(--inspector-savebar-reserve)),560px)}
+.character-dialog:has(.contribution-terms){--inspector-savebar-reserve:112px}
 .character-dialog[open]{display:flex;flex-direction:column}
 .character-dialog[open]>.inspector{flex:1 0 auto;width:100%}
 .character-dialog .inspector{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);column-gap:48px;align-items:start;padding:18px max(4.4vw,calc((100vw - 1440px)/2 + 4.4vw)) 28px}
@@ -171,7 +172,7 @@ main:focus{outline:none}
 .character-dialog .inspector{align-content:start}
 .character-dialog .inspector>.inspector-page{grid-column:1;grid-row:3}
 .character-dialog .inspector>.inspector-right{grid-column:2;grid-row:3}
-.character-dialog .inspector-figure .crop-viewport{height:560px}
+.character-dialog .inspector-figure .crop-viewport{block-size:var(--inspector-viewport-height)}
 .character-dialog .context-text{max-height:72px;overflow:hidden}.character-dialog .context-text p{max-height:3.6em}
 .character-dialog .inspector-title{margin-top:0}
 .character-dialog .inspector-savebar{background:var(--overlay-page);flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center;padding:14px max(4.4vw,calc((100vw - 1440px)/2 + 4.4vw))}
@@ -193,7 +194,7 @@ main:focus{outline:none}
 /* The crop's ID, out of the decision: small and quiet in the header, still selectable and copyable. */
 .inspector-header .record-id{margin:0 auto 0 0;min-width:0}.inspector-header .record-id code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .inspector-production{min-height:22px}
-@media(min-width:1000px){.character-dialog .inspector-figure.shimmer,.character-dialog .figure-note{height:560px}}
+@media(min-width:1000px){.character-dialog .inspector-figure.shimmer,.character-dialog .figure-note{block-size:var(--inspector-viewport-height)}}
 @media(max-width:999px){.inspector-page+.inspector-right{margin-top:16px}.inspector-production:empty{display:none}}
 /* The source line sits under the crop on a wide screen and after everything else on a narrow one, so
    it never pushes the decision down. */

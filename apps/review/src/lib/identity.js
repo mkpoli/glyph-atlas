@@ -7,6 +7,10 @@ import { graphemeText } from './reviewRounds.js'
 export const isUnassigned = item => item?.identity_status === 'unassigned'
   || (item?.written_character === null && item?.identity_basis === 'normalized_transcription')
 
+const PLACEHOLDER_CHARS = new Set(['■', '□', '〓', '\uFFFD'])
+/** Transcription placeholder symbols for unreadable, missing, or unencoded characters — never real graphemes. */
+export const isPlaceholderChar = char => typeof char === 'string' && PLACEHOLDER_CHARS.has(char.trim())
+
 /** The grapheme a crop belongs to, as a character ('U+3042' → 'あ'), or null when it is not known.
  * A crop can know its grapheme while its written form is still unassigned. */
 export function graphemeChar(item) {

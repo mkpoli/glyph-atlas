@@ -284,3 +284,91 @@ def test_second_tip_near_scan_edge_cannot_hide_a_rule(api):
         cuts=[{"id": "head", "role": "headword", "box": (60, 20, 100, 60)}],
     )
     assert not api.process(scan, page, api.ink_pass.opaque_masks(scan), set())[2]
+
+
+def rim_pair(api):
+    image = Image.new("L", (102, 60), 255)
+    pen = ImageDraw.Draw(image)
+    pen.rectangle((18, 24, 51, 27), fill=0)
+    pen.rectangle((62, 17, 68, 38), fill=0)
+    scan = api.Scan(
+        page="book:1",
+        edition="book",
+        width=image.width,
+        height=image.height,
+        sha256="a" * 64,
+        cuts=[
+            {"id": "a", "role": "headword", "box": (10, 10, 50, 50)},
+            {"id": "b", "role": "gloss", "box": (50, 10, 90, 50)},
+        ],
+    )
+    return scan, image, api.ink_pass.opaque_masks(scan)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_connected_tip_inside_one_gloss_margin(api, reverse):
+    scan, image, masks = rim_pair(api)
+    if reverse:
+        scan.cuts.reverse()
+    revised, planes, changes = api.process(scan, image, masks, set())
+    assert [c["id"] for c in changes] == ["a"]
+    assert changes[0]["box"] == (10, 10, 52, 50)
+    assert len(changes[0]["added"]) == 8
+    assert (planes["a"][14:18, 40:] == 255).all()
+    assert np.count_nonzero(planes["a"]) == 1608
+    assert (planes["b"] == 255).all()
+    assert not api.process(revised, image, planes, set())[2]
+
+
+@pytest.mark.parametrize("veto", ["protected", "masked", "third", "heading", "deep", "weak", "empty"])
+def test_ambiguous_margin_keeps_original_box(api, veto):
+    scan, image, masks = rim_pair(api)
+    protected = set()
+    if veto == "protected":
+        protected.add("b")
+    elif veto == "masked":
+        masks["b"][14, 0] = 254
+    elif veto == "third":
+        scan.cuts.append(scan.cuts[1].model_copy(update={"id": "c"}))
+        masks["c"] = masks["b"].copy()
+    elif veto == "heading":
+        scan.cuts[1].role = "heading"
+    elif veto == "deep":
+        ImageDraw.Draw(image).line((52, 25, 58, 25), fill=0)
+    elif veto == "weak":
+        ImageDraw.Draw(image).rectangle((50, 24, 51, 27), fill=210)
+    else:
+        ImageDraw.Draw(image).rectangle((62, 17, 68, 38), fill=255)
+    assert not api.process(scan, image, masks, protected)[2]
+
+
+@pytest.mark.parametrize("case", ["partial", "long", "split", "red", "bridge"])
+def test_margin_tip_must_be_short_and_uncontested(api, case):
+    scan, image, masks = rim_pair(api)
+    pen = ImageDraw.Draw(image)
+    if case == "partial":
+        scan.cuts[1].box = (51, 10, 91, 50)
+    elif case == "long":
+        pen.line((50, 25, 50, 36), fill=0)
+    elif case == "split":
+        pen.line((50, 26, 51, 26), fill=255)
+    elif case == "red":
+        image = image.convert("RGB")
+        ImageDraw.Draw(image).point((51, 25), fill="red")
+    else:
+        pen.line((52, 25, 61, 25), fill=232)
+    assert not api.process(scan, image, masks, set())[2]
+
+
+@pytest.mark.parametrize("evidence", ["red", "other", "hidden"])
+def test_neighbour_must_have_its_own_ink(api, evidence):
+    scan, image, masks = rim_pair(api)
+    if evidence == "red":
+        image = image.convert("RGB")
+        ImageDraw.Draw(image).rectangle((62, 17, 68, 38), fill="red")
+    elif evidence == "other":
+        scan.cuts.append(scan.cuts[1].model_copy(update={"id": "c", "box": (56, 10, 96, 50)}))
+        masks["c"] = masks["b"].copy()
+    else:
+        masks["b"][7:29, 12:19] = 0
+    assert not api.process(scan, image, masks, set())[2]
