@@ -31,3 +31,35 @@ export function nextEmptyBook(sections, { failedBook = '', autoLoads = new Map()
   }
   return null
 }
+
+/** Adjust loaded by-book counts immediately when tiles leave the gallery (e.g. headword edits),
+ *  dropping books that reach zero with no remaining pages on the server. */
+export function removeFromBooks(books, removed) {
+  if (!books?.length || !removed?.length) return books
+  const byRecord = new Map()
+  books.forEach((book, index) => {
+    byRecord.set(book.document, index)
+    for (const record of book.records ?? []) byRecord.set(record, index)
+  })
+  const deltas = new Map()
+  for (const item of removed) {
+    const index = byRecord.get(item?.document)
+    if (index === undefined) continue
+    const delta = deltas.get(index) ?? { local: 0, corpus: 0 }
+    if (item.origin === 'corpus') delta.corpus += 1
+    else delta.local += 1
+    deltas.set(index, delta)
+  }
+  if (!deltas.size) return books
+  const next = []
+  books.forEach((book, index) => {
+    const delta = deltas.get(index)
+    if (!delta) { next.push(book); return }
+    const count = {
+      local: Math.max(0, (book.count?.local ?? 0) - delta.local),
+      corpus: Math.max(0, (book.count?.corpus ?? 0) - delta.corpus),
+    }
+    if (count.local + count.corpus > 0 || book.next) next.push({ ...book, count })
+  })
+  return next
+}

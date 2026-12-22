@@ -6,6 +6,7 @@ import { type FormTools } from './forms';
 import { formsRoute } from './routes/forms';
 import { similarCrops } from './similar';
 import { cropParam, movedPathResponse } from './atlas3Crops';
+import { isFreshEnv, markFreshEnv } from './atlas3Stamps';
 import { drawingFile } from './drawings';
 import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
@@ -453,9 +454,10 @@ const routes = {
       if(path==='/layers/candidates'){const found=await corpusOccurrences(env,await characterCard(env,q.get('code_point')||'',characterTools,ctx),q,ctx);
         return json({...found,glyphs:found.total,glyph_items:found.items,retry:false})}
       if(path==='/layers/gallery'){const timing=new Timing();const body=await browse.gallery(env,ctx,q,timing);return json(body,200,{'server-timing':timing.header()})}
-      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools),200,PUBLIC_CACHE);
+      const publicOrFresh = isFreshEnv(env) ? {} : PUBLIC_CACHE;
+      if(path==='/layers/decades')return json(await decades(env,ctx,url,characterTools),200,publicOrFresh);
       if(path==='/layers/books')return json(await bookGallery(env,ctx,url,characterTools));
-      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools),200,PUBLIC_CACHE);
+      if(path==='/layers/chronology')return json(await chronology(env,ctx,url,characterTools),200,publicOrFresh);
       if(path==='/layers/summary')return json(await browse.siteValue(env,'corpus_index'),200,PUBLIC_CACHE);
       const formed=path.match(/^\/layers\/graphemes\/([^/]+)\/forms$/);
       if(formed)return json(await graphemeForms(env,ctx,url,decodeURIComponent(formed[1]),characterTools));
@@ -497,7 +499,7 @@ export default {
     // until the database is back.
     const read=request.method==='GET'||request.method==='HEAD';
     const isPublicApi=new URL(request.url).pathname.startsWith('/api/v1/');
-    const scoped=!isPublicApi&&wroteLately(request.headers.get('cookie'))?{...env,CATALOGUE_LAG:'0' as string} as Env:env;
+    const scoped=!isPublicApi&&wroteLately(request.headers.get('cookie'))?markFreshEnv({...env,CATALOGUE_LAG:'0' as string} as Env):env;
     const outcome=await retried(()=>routes.fetch(request,scoped,ctx),read?READ_BUDGET:0);
     if('value' in outcome)return read||isPublicApi?outcome.value:markWriter(outcome.value,Number(env.CATALOGUE_LAG),browse.KEPT_SECONDS);
     const path=new URL(request.url).pathname,open=openHeaders(path);

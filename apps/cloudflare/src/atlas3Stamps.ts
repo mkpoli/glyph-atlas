@@ -52,3 +52,9 @@ export const characterKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 
   stamps?.event ?? 0, stamps?.ledger ?? 0, stamps?.decision ?? 0].join(':');
 // The stamps that can change `graphemes.head`: publications, reference imports, and form decisions (`drawnHeads`).
 export const headsKey = (stamps: CatalogueStamps | null) => [stamps?.gen ?? 0, stamps?.import ?? 0, stamps?.decision ?? 0].join(':');
+
+// Marks a request-scoped `Env` constructed for a browser carrying the `atlas-wrote=1` cookie so
+// edge-cached routes (books, chronology, decades) bypass hourly/public caches for that writer alone.
+const freshEnvs = new WeakSet<object>();
+export function markFreshEnv<T extends object>(env: T): T { freshEnvs.add(env); return env }
+export function isFreshEnv(env: object | null | undefined): boolean { return Boolean(env && freshEnvs.has(env)) }
