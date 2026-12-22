@@ -10,6 +10,7 @@ It is trained on boxes moved off CODH's ground truth the ways a detector moves t
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,79 @@ def pixels(windows: np.ndarray) -> np.ndarray:
     return (windows.astype(np.float32) / 127.5 - 1.0)[:, None, :, :]
 
 
+@dataclass(frozen=True)
+class InPlaceProposal:
+    """One non-destructive in-place box adjustment proposal."""
+
+    original: Box
+    box: Box
+    changed: bool
+    expected_before: float
+    expected_after: float
+    vetoed_sides: tuple[str, ...] = ()
+
+
+def box_iou(a: Box, b: Box) -> float:
+    """Intersection-over-union of two integer boxes."""
+    ix1, iy1 = max(a.x, b.x), max(a.y, b.y)
+    ix2, iy2 = min(a.x + a.w, b.x + b.w), min(a.y + a.h, b.y + b.h)
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    union = a.w * a.h + b.w * b.h - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _strip_holds_radical(strip: np.ndarray, orig_w: int, orig_h: int, paper: int) -> bool:
+    """Return True if a horizontally dropped strip contains a substantial radical rather than a rule or speck."""
+    import cv2
+
+    if strip.size == 0 or strip.shape[1] < max(4, round(0.14 * orig_w)):
+        return False
+    threshold = max(26.0, paper * 0.18)
+    ink = ((paper - strip.astype(np.float32)) > threshold).astype(np.uint8)
+    if not ink.any():
+        return False
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink)
+    max_rule_w = max(3, round(0.08 * orig_w))
+    kept = np.zeros_like(ink)
+    for i in range(1, count):
+        w = int(stats[i, cv2.CC_STAT_WIDTH])
+        h = int(stats[i, cv2.CC_STAT_HEIGHT])
+        area = int(stats[i, cv2.CC_STAT_AREA])
+        # Ignore thin vertical column rules and tiny specks.
+        if area < 6 or (w <= max_rule_w and h >= 0.70 * orig_h and h / max(1, w) >= 6.0):
+            continue
+        kept[labels == i] = 1
+    if not kept.any():
+        return False
+    rows = np.flatnonzero(kept.any(axis=1))
+    span_y = (int(rows[-1]) - int(rows[0]) + 1) / max(1, orig_h)
+    density = float(kept.sum()) / float(strip.size)
+    return span_y >= 0.50 and density >= 0.07
+
+
+def horizontal_radical_veto(grey: np.ndarray, orig: Box, proposed: Box, paper: int) -> tuple[Box, tuple[str, ...]]:
+    """Keep the original left/right edge when an inward horizontal shrink would drop a full-height radical."""
+    left, top = proposed.x, proposed.y
+    right, bottom = proposed.x + proposed.w, proposed.y + proposed.h
+    ox1, oy1, ox2, oy2 = orig.x, orig.y, orig.x + orig.w, orig.y + orig.h
+    vetoed: list[str] = []
+
+    if left > ox1 and (left - ox1) >= max(4, round(0.15 * orig.w)):
+        strip = grey[oy1:oy2, ox1:left]
+        if _strip_holds_radical(strip, orig.w, orig.h, paper):
+            left = ox1
+            vetoed.append("left")
+    if right < ox2 and (ox2 - right) >= max(4, round(0.15 * orig.w)):
+        strip = grey[oy1:oy2, right:ox2]
+        if _strip_holds_radical(strip, orig.w, orig.h, paper):
+            right = ox2
+            vetoed.append("right")
+
+    if not vetoed:
+        return proposed, ()
+    return Box(x=left, y=top, w=max(1, right - left), h=max(1, bottom - top)), tuple(vetoed)
+
+
 class Refiner:
     """The exported refiner. `refine` moves boxes and returns each with its expected IoU."""
 
@@ -109,3 +183,40 @@ class Refiner:
             right, bottom = min(width, round(x + w)), min(height, round(y + h))
             out.append((Box(x=left, y=top, w=max(1, right - left), h=max(1, bottom - top)), float(after), float(before)))
         return out
+
+    def refine_inplace(
+        self,
+        grey: np.ndarray,
+        boxes: Sequence[Box],
+        *,
+        min_gain: float = 0.04,
+        min_overlap: float = 0.35,
+        guard_radicals: bool = True,
+    ) -> list[InPlaceProposal]:
+        """Conservatively readjust existing boxes in place without recropping or dropping split radicals."""
+        if not boxes:
+            return []
+        paper = int(np.median(grey[::16, ::16]))
+        raw = self.refine(grey, boxes)
+        proposals: list[InPlaceProposal] = []
+        for orig, (moved_box, after, before) in zip(boxes, raw, strict=True):
+            guarded, vetoed = (
+                horizontal_radical_veto(grey, orig, moved_box, paper) if guard_radicals else (moved_box, ())
+            )
+            accept = (
+                guarded != orig
+                and (after - before) >= min_gain
+                and box_iou(orig, guarded) >= min_overlap
+            )
+            final_box = guarded if accept else orig
+            proposals.append(
+                InPlaceProposal(
+                    original=orig,
+                    box=final_box,
+                    changed=accept,
+                    expected_before=before,
+                    expected_after=after,
+                    vetoed_sides=vetoed if accept or vetoed else (),
+                )
+            )
+        return proposals
