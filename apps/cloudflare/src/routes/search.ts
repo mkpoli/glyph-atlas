@@ -6,7 +6,7 @@
 // summary shards of the families the query names; the kanji of a kana reading come with their families
 // in the reading's shard, and the 異体字 of a one-character query with theirs in its card's object.
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
-import { structureCanonMatches, structureOfDescription } from '../structureCanon';
+import { structureCanonMatches, structureOfCharacter, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
 import { compatibility, isSequence, structureKey, written } from '../representation';
 import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructuresFor, standingOf, structureOrderOf } from './claims';
@@ -503,7 +503,7 @@ export async function structuresOf(env: Env, ctx: ExecutionContext, origin: stri
   return { items, ...(Object.keys(filed).length ? { filed } : {}), ...(order.length ? { order } : {}), ...(links.length ? { links } : {}), ...(added.length ? { added } : {}) };
 }
 // Raised when derivedStructures answers differently for the same catalogue, so no older answer is served.
-const DERIVED_SHAPE = 4;
+const DERIVED_SHAPE = 5;
 // The structure each name's description gives, by name; a name with none is left out. A name that is
 // a regional shape of one of the characters `of` has that character's structure.
 async function derivedStructures(env: Env, ctx: ExecutionContext, origin: string, named: string[], of: string[]): Promise<Record<string, { id: string; label: string }>> {
@@ -515,14 +515,15 @@ async function derivedStructures(env: Env, ctx: ExecutionContext, origin: string
   // A shape two of them share is neither's.
   const shapes = new Map<string, Structure | null>();
   for (const whole of wholes) for (const { text } of whole?.shapes ?? []) shapes.set(text, shapes.has(text) ? null : whole!.structure);
-  // A description the reference shards do not hold yet (a form typed since the last load) has its
-  // structure derived from its IDS, as the local review service derives it.
-  const missing = named.filter((char, i) => !shapes.get(char) && !described[i]?.structure && isSequence(structureKey(char)));
+  // A description or supplemental encoded character the reference shards do not hold yet has its
+  // structure derived from its IDS or supplemental table, as the local review service derives it.
+  const missing = named.filter((char, i) => !shapes.get(char) && !described[i]?.structure);
   const source = missing.length ? await structureSource(env, ctx) : null;
   if (source && !structureCanonMatches(source)) console.log(JSON.stringify({ event: 'structure_canon_mismatch', source }));
   const derived = new Map(await Promise.all(missing.map(async char => {
+    if (!source) return [char, null] as const;
     const key = structureKey(char);
-    const structure = source ? await structureOfDescription(key, source) : null;
+    const structure = isSequence(key) ? await structureOfDescription(key, source) : await structureOfCharacter(key, source);
     return [char, structure] as const;
   })));
   const found = Object.fromEntries(named.flatMap((char, i) => {

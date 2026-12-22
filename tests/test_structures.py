@@ -225,10 +225,21 @@ def test_a_seal_character_has_its_han_equivalents_structure():
     equivalents = structures.seal_equivalents()
     held = {row["b"] for row in stated if row["a"] in shared}
     assert held.isdisjoint(equivalents) and len(equivalents) == 11328 - len(held) - 3 == 11133
-    # The seal form of 書 is 聿 over 者.
+    # The seal form of 書 is 聿 over 者 and has no seal-ids.tsv entry.
     assert structures.for_character("𽣆") is None
-    assert structures.for_character("𽋎") is None and structures.for_character("𽋏") is None
+    # Seal characters whose kSEAL_MCJK is shared fall back to seal-ids.tsv when available (𽋎/𽋏 → 折, 𾢽 → 觀);
+    # ones absent from seal-ids.tsv (𾢾, the ancient seal variant of 觀) stay unassigned.
+    assert structures.for_character("𽋎") == structures.for_character("折")
+    assert structures.for_character("𽋏") == structures.for_character("折")
+    assert structures.for_character("𾢽") == structures.for_character("觀")
+    assert structures.for_character("𾢾") is None
     assert all(structures.for_character(seal) for seal in structures.seal_equivalents())
+
+
+def test_extension_j_characters_from_yi_bai_ids_derive_structures():
+    # Extension J characters absent from BabelStone IDS.TXT are supplemented from yi-bai/ids.
+    assert structures.for_character("𳁓").label == "⿸𬼀見"
+    assert structures.for_character("𳁙").label == "⿰雐見"
 
 
 def test_a_seal_character_writes_辵_beside_the_rest():

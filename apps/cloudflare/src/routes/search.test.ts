@@ -621,6 +621,17 @@ describe("the IDS editor's structure", () => {
       { id: await structureId('⿱自犬', 'babelstone-ids', 'structure-v1'), label: '⿱自犬', chars: ['⿱自大'] }] });
   });
 
+  it('auto-assigns supplemental Extension J and seal-ids characters while leaving undecomposable ones unassigned', async () => {
+    const res = await structuresOf(newEnv, ctx, 'https://new.test', '\u{33053}\u{33059}\u{3E8BD}\u{3E8BE}');
+    expect(res).toEqual({
+      items: [
+        { id: await structureId('⿸𬼀見', 'babelstone-ids', 'structure-v1'), label: '⿸𬼀見', chars: ['\u{33053}'] },
+        { id: await structureId('⿰雐見', 'babelstone-ids', 'structure-v1'), label: '⿰雐見', chars: ['\u{33059}'] },
+        { id: await structureId('⿰雚見', 'babelstone-ids', 'structure-v1'), label: '⿰雚見', chars: ['\u{3E8BD}'] },
+      ],
+    });
+  });
+
   it('derives one structure for an IDS, its expanded name and its regional component shape', async () => {
     const one = { id: await structureId('⿰目墨', 'babelstone-ids', 'structure-v1'), label: '⿰目墨' };
     for (const label of ['⿰目墨', '⿰目⿱黑土', '⿰目⿱黒土']) {

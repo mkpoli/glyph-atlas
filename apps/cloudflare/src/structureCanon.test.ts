@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { encodedOfDescription, structureOfDescription } from './structureCanon';
+import { encodedOfDescription, structureOfCharacter, structureOfDescription } from './structureCanon';
 import { structureId } from './structureId';
 
 const SOURCE = { scheme: 'babelstone-ids', version: '2025-06-27', policy: 'structure-v1' };
@@ -55,5 +55,15 @@ describe('deriving a structure from a written description', () => {
     expect(await encodedOfDescription('⿱黒土')).toBeNull();
     expect(await encodedOfDescription('⿰&X-00018;卩')).toBe('即');
     expect(await encodedOfDescription('⿺辶\u{E0101}禺\u{E0101}')).toBeNull();
+  });
+
+  it('derives structures for supplemental Extension J and Small Seal characters from the bundled canon', async () => {
+    expect(await structureOfCharacter('\u{33053}', SOURCE)).toEqual({
+      id: await structureId('⿸𬼀見', SOURCE.scheme, SOURCE.policy), label: '⿸𬼀見' });
+    expect(await structureOfCharacter('\u{33059}', SOURCE)).toEqual({
+      id: await structureId('⿰雐見', SOURCE.scheme, SOURCE.policy), label: '⿰雐見' });
+    expect(await structureOfCharacter('\u{3E8BD}', SOURCE)).toEqual({
+      id: await structureId('⿰雚見', SOURCE.scheme, SOURCE.policy), label: '⿰雚見' });
+    expect(await structureOfCharacter('\u{3E8BE}', SOURCE)).toBeNull();
   });
 });
