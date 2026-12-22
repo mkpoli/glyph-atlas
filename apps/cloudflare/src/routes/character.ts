@@ -11,7 +11,7 @@ import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, compos
 import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
 import { currentPointer } from '../atlas3Answers';
-import { catalogueStamps, catalogueVersion, characterKey, claimsKey, publicationKey } from '../atlas3Stamps';
+import { catalogueStamps, catalogueVersion, characterKey, claimsKey, isFreshEnv, publicationKey } from '../atlas3Stamps';
 import { siteValue } from './browse';
 import { answerDue } from '../atlas3Media';
 import { Problem } from '../busy';
@@ -950,7 +950,9 @@ export async function corpusOccurrences(env: Env, card: Card, q: URLSearchParams
 // moves a crop to another decade, book or character there within the hour. The decades of the copies'
 // dates stand beside the card, so they are kept by what the card is, and always add up to it.
 async function axisVersion(env: Env, now = Date.now()) {
-  return `${publicationKey(await catalogueStamps(env, now))}:${Math.floor(now / 3_600_000)}`;
+  const stamps = await catalogueStamps(env, now);
+  if (isFreshEnv(env)) return `w:${characterKey(stamps)}`;
+  return `${publicationKey(stamps)}:${Math.floor(now / 3_600_000)}`;
 }
 const decadeOf = (year: number) => year - (((year % 10) + 10) % 10);
 const byDecade = (a: number | null, b: number | null) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a - b;
@@ -1222,7 +1224,7 @@ export async function bookGallery(env: Env, ctx: ExecutionContext, url: URL, too
       const list = rows.get(book)!, end = list[per - 1];
       return { document: book.key, records: book.records.map(record => record.key), title: book.title, page: book.page, count: book.count, items: list.slice(0, per).flatMap(row => { const item = items.get(publicId(row.id)); return item ? [{ ...item, origin: row.kind ? 'corpus' : 'collection' }] : [] }),
         next: list.length > per ? `${end.kind}.${end.shuffle}.${publicId(end.id)}` : null };
-    }),
+    }).filter(group => from !== null || group.items.length > 0),
     next: !singleBook && page.length < rest ? bookCursor(last, sort) : null };
 }
 

@@ -1365,4 +1365,55 @@ describe('the forms of a whole grapheme', () => {
       edge.clear();
     }
   });
+
+  it('serves fresh books, chronology, and decades to a recent writer (atlas-wrote=1) after a headword edit', async () => {
+    const prodEnv = { ...env, CATALOGUE_LAG: '60' } as Env;
+    const req = (path: string, writer = false) => worker.fetch(
+      new Request(`https://glyphatlas.org${path}`, writer ? { headers: { cookie: 'atlas-wrote=1' } } : undefined),
+      prodEnv,
+      ctx,
+    );
+    const cropRow = db.prepare(`SELECT id,book,style,state,quiz,year FROM crops WHERE char=${G.丸} AND kind=0 LIMIT 1`).get() as { id: number; book: number; style: number; state: number; quiz: number; year: number | null };
+    const cropPubId = publicId(cropRow.id);
+    const cropDecade = cropRow.year == null ? -1 : Math.floor(cropRow.year / 10) * 10;
+    try {
+      // Warm hourly edge caches for 丸 (U+4E38) as an anonymous visitor.
+      const beforeBooks = await (await req('/layers/books?code_point=U%2B4E38')).json() as any;
+      const beforeChronRes = await req('/layers/chronology?code_point=U%2B4E38');
+      const beforeChron = await beforeChronRes.json() as any;
+      const beforeDecadesRes = await req('/layers/decades?code_point=U%2B4E38&axis=composed');
+      const beforeDecades = await beforeDecadesRes.json() as any;
+      expect(beforeChronRes.headers.get('cache-control')).toContain('public, max-age=60');
+      expect(beforeDecadesRes.headers.get('cache-control')).toContain('public, max-age=60');
+      const beforeLocalTotal = beforeBooks.listed.local;
+      const beforeChronIds = [...beforeChron.buckets, beforeChron.undated].flatMap((b: any) => b.items.map((i: any) => i.id));
+      expect(beforeChronIds).toContain(cropPubId);
+
+      // Simulate editing the crop's headword from 丸 to 時 (updating crops.char, tally delta, and events).
+      db.exec(`UPDATE crops SET char=${G.時} WHERE id=${cropRow.id};
+        INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)
+          VALUES(5,0,${G.丸},${G.丸},${cropRow.book},-1,${cropRow.style},${cropRow.state},${cropRow.quiz},${cropDecade},-1);
+        INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(${cropRow.id},998,0,5,1,1,1,0)`);
+
+      // A recent writer (atlas-wrote=1) must immediately see the moved crop gone from 丸 across books, chronology, and decades.
+      const writerBooks = await (await req('/layers/books?code_point=U%2B4E38', true)).json() as any;
+      expect(writerBooks.listed.local).toBe(beforeLocalTotal - 1);
+      expect(writerBooks.groups.flatMap((g: any) => g.items.map((i: any) => i.id))).not.toContain(cropPubId);
+
+      const writerChronRes = await req('/layers/chronology?code_point=U%2B4E38', true);
+      expect(writerChronRes.headers.get('cache-control')).toBe('no-store');
+      const writerChron = await writerChronRes.json() as any;
+      const writerChronIds = [...writerChron.buckets, writerChron.undated].flatMap((b: any) => b.items.map((i: any) => i.id));
+      expect(writerChronIds).not.toContain(cropPubId);
+
+      const writerDecadesRes = await req('/layers/decades?code_point=U%2B4E38&axis=composed', true);
+      expect(writerDecadesRes.headers.get('cache-control')).toBe('no-store');
+      const writerDecades = await writerDecadesRes.json() as any;
+      const sumDecades = (list: [number | null, number][]) => list.reduce((n, [, count]) => n + count, 0);
+      expect(sumDecades(writerDecades.local)).toBe(sumDecades(beforeDecades.local) - 1);
+    } finally {
+      db.exec(`UPDATE crops SET char=${G.丸} WHERE id=${cropRow.id}; DELETE FROM tally WHERE gen=5 AND char=${G.丸}; DELETE FROM events WHERE revision=998`);
+      edge.clear();
+    }
+  });
 });

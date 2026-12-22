@@ -61,7 +61,7 @@
   import { LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
-  import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
+  import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook, removeFromBooks } from '../lib/gallery.js'
   import { keyText } from '../lib/codePoints.js'
   import { useSession } from '../lib/session.svelte.js'
   import { galleryName, galleryTitle } from '../lib/citation.js'
@@ -1447,10 +1447,12 @@
       const updated = await character(id)
       const before = tileById(id)
       moved(countsMoved(was ?? before, savedTile(was ?? before, updated)))
+      let removed = false
       const replace = item => {
         if (item.id !== id) return [item]
         const next = savedTile(item, updated)
-        return (flagged && !waiting(updated.state)) || !fitsGallery(next) ? [] : [next]
+        if ((flagged && !waiting(updated.state)) || !fitsGallery(next)) { removed = true; return [] }
+        return [next]
       }
       keepPlace(id, () => {
         if (Array.isArray(corpus)) corpus = corpus.flatMap(replace)
@@ -1458,6 +1460,7 @@
         local = local.flatMap(replace)
         items = items.flatMap(replace)
       })
+      if (removed && byBook && before) galleryBooks = removeFromBooks(galleryBooks, [before])
       if (structure || form) {
         corpusTotal = corpus.length
         familyTotal = local.length + corpus.length
@@ -1660,9 +1663,11 @@
   }
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
+    const removed = byBook ? Object.entries(change).filter(([, next]) => next == null).map(([id]) => tileById(id)).filter(Boolean) : []
     for (const [id, next] of Object.entries(now)) moved(next ? countsMoved(tileById(id), next) : 'totals')
     const apply = list => list.flatMap(item => (item.id in change ? (change[item.id] ? [change[item.id]] : []) : [item]))
     items = apply(items); local = apply(local); corpus = apply(corpus); sample = apply(sample)
+    if (removed.length) galleryBooks = removeFromBooks(galleryBooks, removed)
     runCrops(now)
   }
   /** A run's crops take what a save or a read says of them, and keep their box on the page, which only a
