@@ -262,20 +262,38 @@ def _mask_rim(page, x, y, ink, threshold):
     margin = w // 6
     if not margin:
         return
-    for start in (0, w - margin):
+    for start, col, neighbor in ((0, 0, x - 1), (w - margin, -1, x + w)):
         band = ink[:, start : start + margin]
         if not band.any():
             continue
         strip = page[:, x + start : x + start + margin]
-        # A sloping rule can shift between columns within a single cell.
-        # Check the run along its axis on each side of the crop.
-        above = strip[max(0, y - h) : y]
-        below = strip[y + h : y + 2 * h]
-        if not all(_continues(side.min(axis=1, keepdims=True).T, threshold, h) for side in (above, below)):
+        # The last ruling in a column may continue on just one side. Require
+        # aligned ink at that end and support outside, allowing for skew.
+        dense = band.sum(axis=0) >= 0.2 * h
+        if dense.any() and band.any(axis=1).sum() >= 0.3 * h:
+            depth = max(1, h // 12)
+            for end, outside in (
+                (band[:depth], strip[max(0, y - h) : y]),
+                (band[-depth:], strip[y + h : y + 2 * h]),
+            ):
+                cols = np.flatnonzero(dense & end.any(axis=0))
+                if not len(cols):
+                    continue
+                run = outside[:, max(0, cols[0] - 1) : cols[-1] + 2].min(axis=1, keepdims=True)
+                if _continues(run.T, threshold, h):
+                    # A separate stroke in the same rim still counts.
+                    band[:, cols] = False
+        # A wide tip from the adjacent cell can lie entirely within the rim.
+        # Only remove a component whose cut edge is visibly attached outside.
+        if not 0 <= neighbor < page.shape[1]:
             continue
-        columns = band.sum(axis=0) >= 0.2 * h
-        if _reaches_rim(band[:, columns]).any() and band.any(axis=1).sum() >= 0.3 * h:
-            band[:, columns] = False
+        joins = band[:, col] & (page[y : y + h, neighbor] < threshold)
+        if not joins.any():
+            continue
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(band.astype(np.uint8))
+        for label in np.unique(labels[joins, col]):
+            if (labels[joins, col] == label).sum() >= 0.3 * stats[label, cv2.CC_STAT_HEIGHT]:
+                band[labels == label] = False
 
 
 def _inkless(page, x, y, ink, threshold):

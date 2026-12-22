@@ -523,3 +523,14 @@ def test_sparse_or_tightly_cropped_character(case):
     cuts = [cut("gloss", box, 0.90)]
     resolve_roles(cuts, 60, page)
     assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("top", [True, False])
+def test_terminal_column_rule_with_neighbor_tip(top):
+    page = Image.new("L", (150, 150), 225)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((54, 0 if top else 50, 55, 99 if top else 149), fill=20)
+    pen.rectangle((65, 45, 88, 53), fill=30)
+    cuts = [cut("gloss", [50, 50, 100, 100], 0.90)]
+    resolve_roles(cuts, 50, page)
+    assert cuts[0]["review"] == "blank"
