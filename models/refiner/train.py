@@ -96,11 +96,11 @@ def disturbed(truth: np.ndarray, index: int, rng: random.Random) -> tuple[float,
     return (left, top, right - left, bottom - top)
 
 
-def samples_of(page: dict, rng: random.Random, count: int, *, augment: bool):
+def samples_of(page: dict, rng: random.Random, count: int, *, augment: bool, bench: Path = BENCH):
     """`count` samples of one page: windows, edge targets, whether the edges count, and the IoU."""
     from PIL import Image, ImageFilter
 
-    with Image.open(BENCH / page["image"]) as handle:
+    with Image.open(bench / page["image"]) as handle:
         image = handle.convert("L")
         if augment and rng.random() < 0.3:
             image = image.filter(ImageFilter.GaussianBlur(rng.uniform(0.5, 1.6)))
@@ -128,8 +128,8 @@ def samples_of(page: dict, rng: random.Random, count: int, *, augment: bool):
 
 
 class Pages(torch.utils.data.IterableDataset):
-    def __init__(self, pages: list[dict], *, seed: int, augment: bool, endless: bool):
-        self.pages, self.seed, self.augment, self.endless = pages, seed, augment, endless
+    def __init__(self, pages: list[dict], *, seed: int, augment: bool, endless: bool, bench: Path = BENCH):
+        self.pages, self.seed, self.augment, self.endless, self.bench = pages, seed, augment, endless, bench
 
     def __iter__(self):
         info = torch.utils.data.get_worker_info()
@@ -142,7 +142,7 @@ class Pages(torch.utils.data.IterableDataset):
             if self.endless:
                 rng.shuffle(order)
             for page in order:
-                windows, targets, counted, ious = samples_of(page, rng, PER_PAGE, augment=self.augment)
+                windows, targets, counted, ious = samples_of(page, rng, PER_PAGE, augment=self.augment, bench=self.bench)
                 yield (torch.from_numpy(refine.pixels(windows)), torch.from_numpy(targets),
                        torch.from_numpy(counted), torch.from_numpy(ious))
             if not self.endless:
@@ -222,30 +222,109 @@ def export(model, path: Path):
                       dynamic_axes={"pixels": {0: "batch"}, "deltas": {0: "batch"}, "quality": {0: "batch"}})
 
 
+def _human_batch(
+    rows: list[dict],
+    rng: random.Random,
+    count: int,
+    *,
+    augment: bool,
+    cache: dict[str, np.ndarray],
+):
+    """Sample real human recrop pairs and lightly disturbed human truth boxes."""
+    from PIL import Image, ImageFilter
+
+    windows, targets, counted, ious = [], [], [], []
+    for _ in range(count):
+        row = rng.choice(rows)
+        path = row["image"]
+        base = cache.get(path)
+        if base is None:
+            with Image.open(path) as handle:
+                base = np.asarray(handle.convert("L"))
+            cache[path] = base
+        if augment and rng.random() < 0.25:
+            grey = np.asarray(Image.fromarray(base).filter(ImageFilter.GaussianBlur(rng.uniform(0.4, 1.2))))
+        else:
+            grey = base
+        if augment:
+            gain, shift = rng.uniform(0.8, 1.2), rng.uniform(-20, 20)
+            grey = np.clip(grey.astype(np.float32) * gain + shift, 0, 255).astype(np.uint8)
+        paper = int(np.median(grey[::16, ::16]))
+        goal = np.array(row["human"], dtype=np.float64)
+        orig = np.array(row["orig"], dtype=np.float64)
+        # Half the time train directly on the real detector->human correction (when IoU >= 0.3);
+        # half the time jitter around the verified human box to teach tight woodblock framing.
+        if row.get("iou", 0.0) >= 0.3 and rng.random() < 0.55:
+            box = tuple(orig.tolist())
+        else:
+            box = disturbed(goal[None, :], 0, rng)
+        iou = float(overlaps(box, goal[None, :])[0])
+        windows.append(refine.window(grey, box, paper))
+        targets.append([
+            (goal[0] - box[0]) / box[2],
+            (goal[1] - box[1]) / box[3],
+            (goal[0] + goal[2] - box[0] - box[2]) / box[2],
+            (goal[1] + goal[3] - box[1] - box[3]) / box[3],
+        ])
+        counted.append(iou >= 0.3)
+        ious.append(iou)
+    return (
+        torch.from_numpy(refine.pixels(np.stack(windows))),
+        torch.from_numpy(np.clip(np.array(targets, dtype=np.float32), -refine.REACH, refine.REACH)),
+        torch.from_numpy(np.array(counted, dtype=np.float32)),
+        torch.from_numpy(np.array(ious, dtype=np.float32)),
+    )
+
+
 def main():
+    global BENCH
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--steps", type=int, default=4000)
     parser.add_argument("--batch-pages", type=int, default=6, help=f"pages a batch, {PER_PAGE} boxes each")
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--lr", type=float, default=2e-3)
+    parser.add_argument("--init", type=Path, help="checkpoint to fine-tune from")
+    parser.add_argument("--human-jsonl", type=Path, help="JSONL of human recrop pairs to mix into training")
+    parser.add_argument("--human-batch", type=int, default=96, help="human recrop samples mixed per step")
+    parser.add_argument("--out", type=Path, default=OUT, help="artifact output directory")
+    parser.add_argument("--bench", type=Path, default=BENCH, help="cut-bench directory containing train-pages.jsonl")
     parser.add_argument("--evaluate", type=Path)
     args = parser.parse_args()
+    BENCH = args.bench
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = network().to(device)
-    OUT.mkdir(parents=True, exist_ok=True)
+    args.out.mkdir(parents=True, exist_ok=True)
     if args.evaluate:
         model.load_state_dict(torch.load(args.evaluate, map_location=device))
         print(json.dumps(evaluate(model, device), indent=1))
         return
+    if args.init:
+        model.load_state_dict(torch.load(args.init, map_location=device))
+    human_rows = (
+        [json.loads(line) for line in args.human_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
+        if args.human_jsonl
+        else []
+    )
+    human_rng = random.Random(42)
+    human_cache: dict[str, np.ndarray] = {}
     loader = torch.utils.data.DataLoader(
-        Pages(pages_of("train-pages.jsonl"), seed=0, augment=True, endless=True), batch_size=args.batch_pages,
-        num_workers=args.workers, collate_fn=joined)
+        Pages(pages_of("train-pages.jsonl"), seed=0, augment=True, endless=True, bench=args.bench),
+        batch_size=args.batch_pages,
+        num_workers=args.workers,
+        collate_fn=joined,
+    )
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     schedule = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=args.lr, total_steps=args.steps, pct_start=0.05)
     started = time.time()
     running = 0.0
     model.train()
     for step, (pixels, targets, counted, ious) in enumerate(loader, start=1):
+        if human_rows and args.human_batch > 0:
+            hp, ht, hc, hi = _human_batch(human_rows, human_rng, args.human_batch, augment=True, cache=human_cache)
+            pixels = torch.cat([pixels, hp])
+            targets = torch.cat([targets, ht])
+            counted = torch.cat([counted, hc])
+            ious = torch.cat([ious, hi])
         with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
             out = model(pixels.to(device, non_blocking=True))
         loss = loss_of(out.float(), targets.to(device), counted.to(device), ious.to(device))
@@ -253,19 +332,19 @@ def main():
         loss.backward()
         optimizer.step()
         schedule.step()
-        running += float(loss)
-        if step % 200 == 0:
-            print(f"step {step}/{args.steps} loss {running / 200:.4f} {time.time() - started:.0f} s", flush=True)
+        running += float(loss.detach())
+        if step % 100 == 0 or step == args.steps:
+            print(f"step {step}/{args.steps} loss {running / min(100, step):.4f} {time.time() - started:.0f} s", flush=True)
             running = 0.0
         if step >= args.steps:
             break
-    torch.save(model.state_dict(), OUT / "refiner.pt")
+    torch.save(model.state_dict(), args.out / "refiner.pt")
     report = evaluate(model, device)
     report["steps"] = args.steps
-    report["boxes_seen"] = args.steps * args.batch_pages * PER_PAGE
-    (OUT / "metrics.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+    report["boxes_seen"] = args.steps * (args.batch_pages * PER_PAGE + (args.human_batch if human_rows else 0))
+    (args.out / "metrics.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=1))
-    export(model, OUT / "refiner.onnx")
+    export(model, args.out / "refiner.onnx")
 
 
 if __name__ == "__main__":
