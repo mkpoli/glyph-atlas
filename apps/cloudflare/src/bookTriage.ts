@@ -1,16 +1,18 @@
 // Per-book pending crop triage feed: serves one book's unreviewed collected crops sorted by
 // character frequency (`label`), held suspect score (`suspect`), or page reading order (`reading`),
 // together with character-family candidates for inline relabelling.
-import { pageOf } from './atlas3';
+import { bundle, cropId, PAGE, pageOf, publicId } from './atlas3';
 import { listingItems, marksOf, suspectOf } from './atlas3Listing';
 import { Problem } from './busy';
 import { integer } from './input';
+import { orderPageUnits, pageSeq } from './pageOrder';
+import { getPageOrder } from './routes/pageCrops';
 
 type Json = Record<string, any>;
 export type TriageSort = 'label' | 'suspect' | 'reading';
 
 type BookRow = { id: number; key: string; title: string | null };
-type PageRow = { id: number; key: string };
+type PageRow = { id: number; key: string; rev: number };
 type TriageCropRow = {
   id: number;
   char: number | null;
@@ -49,12 +51,6 @@ export function parseTriageSort(raw: string | null): TriageSort {
   throw new Problem(422, 'Unsupported triage sort. Use label, suspect or reading.');
 }
 
-function pageSeq(key: string): number | null {
-  const tail = key.slice(key.lastIndexOf(':') + 1);
-  return /^\d+$/.test(tail) ? Number(tail) : null;
-}
-
-/** Whether a suspect row is held on a pending crop for triage ranking (mirrors `markHeld` / `suspectOf`). */
 function heldScore(row: TriageCropRow): number | null {
   if (row.sp === null || row.label === null || row.slabel !== row.label) return null;
   if (row.rx !== null && (row.sbasis === 'form' || row.sbasis === 'cut' || row.sbox === null)) return null;
@@ -83,7 +79,7 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   if (!book) throw new Problem(404, `No book ${key}.`);
 
   const [pagesResult, cropsResult] = await env.ATLAS.batch([
-    env.ATLAS.prepare("SELECT id,key FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
+    env.ATLAS.prepare("SELECT id,key,rev FROM pages WHERE book=? AND substr(key,1,7)<>'corpus:'").bind(book.id),
     env.ATLAS.prepare(bookTriageCropsQuery()).bind(book.id),
   ]);
 
@@ -143,7 +139,70 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   }
 
   const total = decorated.length;
-  const slice = decorated.slice(offset, offset + limit);
+  let slice: typeof decorated;
+  if (sort === 'reading') {
+    const byPage = new Map<number, typeof decorated>();
+    for (const item of decorated) {
+      const pid = pageOf(item.row.id);
+      const list = byPage.get(pid);
+      if (list) list.push(item);
+      else byPage.set(pid, [item]);
+    }
+    const pageRowById = new Map(orderedPages.map(({ row }) => [row.id, row]));
+    const pageOrderIds = [...byPage.keys()].sort((a, b) => (pageRank.get(a) ?? Number.MAX_SAFE_INTEGER) - (pageRank.get(b) ?? Number.MAX_SAFE_INTEGER) || a - b);
+    slice = [];
+    let cursor = 0;
+    for (const pid of pageOrderIds) {
+      const group = byPage.get(pid)!;
+      const end = cursor + group.length;
+      if (end <= offset) { cursor = end; continue; }
+      if (cursor >= offset + limit) break;
+      const pRow = pageRowById.get(pid);
+      let orderedGroup = group;
+      if (pRow) {
+        const [read, savedOrder] = await Promise.all([
+          bundle(env, pRow.id, pRow.rev),
+          getPageOrder(env, pRow.key),
+        ]);
+        const bySlot = read?.bySlot;
+        const textToSlot = bySlot ? new Map([...bySlot.values()].map(e => [e.id, e.slot])) : null;
+        const byId = new Map(group.map(item => [item.row.id, item]));
+        const published: typeof decorated = [];
+        const seen = new Set<number>();
+        if (textToSlot && Array.isArray(read?.page?.crops)) {
+          for (const textId of read.page.crops as string[]) {
+            const s = textToSlot.get(textId);
+            if (s === undefined) continue;
+            const cid = cropId(pRow.id, s);
+            const found = byId.get(cid);
+            if (found && !seen.has(cid)) { seen.add(cid); published.push(found); }
+          }
+        }
+        for (const item of group) {
+          if (!seen.has(item.row.id)) { seen.add(item.row.id); published.push(item); }
+        }
+        const units = published.map(item => {
+          const entry = bySlot?.get(item.row.id % PAGE);
+          return {
+            id: publicId(item.row.id),
+            line_id: typeof entry?.line_id === 'string' && entry.line_id ? entry.line_id : null,
+            box: entry?.box ?? null,
+            item,
+          };
+        });
+        orderedGroup = orderPageUnits(units, {
+          savedIds: savedOrder?.crop_ids ?? null,
+          writingMode: read?.page?.writing_mode,
+        }).map(u => u.item);
+      }
+      const startInGroup = Math.max(0, offset - cursor);
+      const take = Math.min(orderedGroup.length - startInGroup, (offset + limit) - (cursor + startInGroup));
+      slice.push(...orderedGroup.slice(startInGroup, startInGroup + take));
+      cursor = end;
+    }
+  } else {
+    slice = decorated.slice(offset, offset + limit);
+  }
   const sliceIds = slice.map(d => d.row.id);
   const pageNoById = new Map<number, number | null>(slice.map(d => [d.row.id, d.pageNo]));
   const headByLabel = new Map<string, number>();
