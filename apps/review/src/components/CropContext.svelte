@@ -8,7 +8,7 @@
   import { pageLink } from '../lib/licence.js'
   import { lineRubies } from '../lib/cropReadings.js'
   import ReadingRuby from './ReadingRuby.svelte'
-  import { boxInside, canOpenPageOnDoubleClick, displayedBox, frameTargetBox, nextFrameState, toSource, wheelFactor, ZOOM_MAX, zoomAbout, zoomFloor } from '../lib/cropBox.js'
+  import { boxInside, canOpenPageOnDoubleClick, clipInset, displayedBox, frameTargetBox, nextFrameState, shouldLayerImage, toSource, wheelFactor, ZOOM_MAX, zoomAbout, zoomFloor } from '../lib/cropBox.js'
   import { cropCut, isPaddedCrop } from '../lib/cropPaint.js'
   import { pageRecord } from '../lib/pages.js'
   import { glyphMenuChar, glyphMenuIds, glyphMenuPageImage } from '../lib/glyphMenuData.js'
@@ -45,7 +45,7 @@
   let home = null, besideRun = 0, sideRun = { left: 0, right: 0 }, retryAt = { left: 0, right: 0 }
   const pageRecords = new Map()
   const BESIDE_MAX = 8, RETRY_MS = 5000
-  let pageSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
+  let pageSize = $state({ width: 0, height: 0 }), contextSize = $state({ width: 0, height: 0 }), cropSize = $state({ width: 0, height: 0 }), size = $state({ width: 400, height: 380 })
   let zoom = $state(1), pan = $state({ x: 0, y: 0 }), dragging = $state(false)
   let cropReady = $state(false), cropFailed = $state(false), notified = $state(null)
   // `pointer` pans with one finger or the mouse; a second finger turns it into a `pinch`.
@@ -72,7 +72,7 @@
     contextReady = false; contextFailed = false; fullReady = false; fullFailed = false
     expandPage = false
     cropReady = false; cropFailed = false; notified = null
-    pageSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
+    pageSize = { width: 0, height: 0 }; contextSize = { width: 0, height: 0 }; cropSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
     beside = { left: [], right: [] }; besideEnd = { left: false, right: false }; besideBusy = { left: false, right: false }
     home = null; besideRun += 1; sideRun = { left: 0, right: 0 }; retryAt = { left: 0, right: 0 }; pageRecords.clear()
@@ -229,6 +229,28 @@
     ].join(';')
   })
   const transform = $derived(`translate(${origin.x}px, ${origin.y}px) scale(${scale})`)
+  // Keep higher-resolution local images layered above coarser page photos when scaled up:
+  // a downscaled 3000px page photo or 900px IIIF context must not replace a sharper crop cutout.
+  const contextSharper = $derived(shouldLayerImage(contextSize, data?.context_box, pageSize, fullPageBounds))
+  const showContext = $derived(Boolean(!contextFailed && (!fullReady || contextSharper)))
+  const activeBg = $derived(
+    fullReady && !contextSharper ? { size: pageSize, box: fullPageBounds }
+      : contextReady ? { size: contextSize, box: data?.context_box }
+      : fullReady ? { size: pageSize, box: fullPageBounds }
+      : null,
+  )
+  const cropDetailSrc = $derived(data?.image || item?.image || null)
+  const cropSharper = $derived(Boolean(
+    ready && cut && data?.crop_box && cropDetailSrc && !cropFailed && activeBg
+    && shouldLayerImage(cropSize, cut, activeBg.size, activeBg.box),
+  ))
+  const cropClip = $derived(cut && data?.crop_box ? clipInset(data.crop_box, cut) : '')
+  const onContextLoad = img => { contextSize = { width: img.naturalWidth, height: img.naturalHeight }; contextReady = true }
+  const onPageLoad = img => { pageSize = { width: img.naturalWidth, height: img.naturalHeight }; fullReady = true }
+  const onCropDetailLoad = img => { cropSize = { width: img.naturalWidth, height: img.naturalHeight } }
+  const settledImg = (onLoad, onError) => img => untrack(() => {
+    if (img.complete) { if (img.naturalWidth) onLoad(img); else onError?.() }
+  })
   const mask = $derived(crop ? `left:${origin.x + crop.x * scale}px;top:${origin.y + crop.y * scale}px;width:${crop.w * scale}px;height:${crop.h * scale}px` : '')
   // A viewport-sized shade stays complete even when the crop is panned far off screen.
   const shadePath = $derived(crop ? `M0 0H${size.width}V${size.height}H0Z M${origin.x + crop.x * scale} ${origin.y + crop.y * scale}h${crop.w * scale}v${crop.h * scale}h${-crop.w * scale}Z` : '')
@@ -444,15 +466,21 @@
       alt={contextual ? '' : t('character.glyph.alt', { label: item.label })} draggable="false" onload={() => cropReady = true} onerror={() => cropFailed = true} />{/if}
     {#if contextual}
       <div class="crop-plane" style={`transform:${transform}`} aria-hidden="true">
-        {#if !fullReady && !contextFailed}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
-          style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
-          onload={() => contextReady = true} onerror={() => contextFailed = true} />{/if}
         {#if fullPage && !fullFailed && fullPageSrc}<img class="page-photo" src={fullPageSrc} alt="" draggable="false" fetchpriority={outsideContext ? 'high' : 'low'}
           style={`width:${fullPageBounds?.w ?? pageSize.width}px;height:${fullPageBounds?.h ?? pageSize.height}px;visibility:${fullReady ? 'visible' : 'hidden'}`}
-          onload={event => { pageSize = { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight }; fullReady = true }}
-          onerror={() => fullFailed = true} />{/if}
+          onload={event => onPageLoad(event.currentTarget)}
+          onerror={() => fullFailed = true}
+          {@attach settledImg(onPageLoad, () => fullFailed = true)} />{/if}
         {#each ['left', 'right'] as side}{#each besideBoxes[side] as box, index (beside[side][index].id)}<img class="beside-photo" src={beside[side][index].src} alt="" draggable="false"
           style={`left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`} onerror={() => dropBeside(side, index)} />{/each}{/each}
+        {#if showContext}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
+          style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
+          onload={event => onContextLoad(event.currentTarget)} onerror={() => contextFailed = true}
+          {@attach settledImg(onContextLoad, () => contextFailed = true)} />{/if}
+        {#if cut && data?.crop_box && cropDetailSrc && !cropFailed}<img class="crop-detail" src={cropDetailSrc} alt="" draggable="false"
+          style={`left:${cut.x}px;top:${cut.y}px;width:${cut.w}px;height:${cut.h}px;${cropClip ? `clip-path:${cropClip};` : ''}visibility:${cropSharper ? 'visible' : 'hidden'}`}
+          onload={event => onCropDetailLoad(event.currentTarget)} onerror={() => cropFailed = true}
+          {@attach settledImg(onCropDetailLoad, () => cropFailed = true)} />{/if}
       </div>
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>

@@ -161,3 +161,34 @@ export function zoomAbout({ zoom, pan, factor, point, size, min = ZOOM_MIN }) {
     },
   }
 }
+
+/** Natural pixels per source pixel of an image covering `box`, or 0 when either size is missing. */
+export function pixelDensity(natural, box) {
+  if (!(natural?.width > 0 && natural?.height > 0 && box?.w > 0 && box?.h > 0)) return 0
+  return Math.min(natural.width / box.w, natural.height / box.h)
+}
+
+/**
+ * Whether an overlay image (e.g. the crop cutout or local context) should stay layered above a
+ * coarser base image (e.g. a downscaled page photo): true when its aspect ratio matches its source
+ * box and its linear pixel density exceeds the base image's by more than `minGain`.
+ */
+export function shouldLayerImage(overlayNatural, overlayBox, baseNatural, baseBox, { minGain = 1.05, aspectTolerance = 0.08 } = {}) {
+  const overlayDensity = pixelDensity(overlayNatural, overlayBox)
+  const baseDensity = pixelDensity(baseNatural, baseBox)
+  if (!(overlayDensity > 0 && baseDensity > 0)) return false
+  const ratioDiff = Math.abs((overlayNatural.width / overlayNatural.height) / (overlayBox.w / overlayBox.h) - 1)
+  if (ratioDiff > aspectTolerance) return false
+  return overlayDensity > baseDensity * minGain
+}
+
+/** CSS `inset(...)` in source pixels clipping an `outer` image rectangle down to `inner`. */
+export function clipInset(inner, outer) {
+  if (!(inner?.w > 0 && inner?.h > 0 && outer?.w > 0 && outer?.h > 0)) return ''
+  const top = Math.max(0, inner.y - outer.y)
+  const right = Math.max(0, (outer.x + outer.w) - (inner.x + inner.w))
+  const bottom = Math.max(0, (outer.y + outer.h) - (inner.y + inner.h))
+  const left = Math.max(0, inner.x - outer.x)
+  if (!(top || right || bottom || left)) return ''
+  return `inset(${top}px ${right}px ${bottom}px ${left}px)`
+}
