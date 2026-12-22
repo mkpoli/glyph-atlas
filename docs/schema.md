@@ -50,6 +50,12 @@ left as it was, since retirement says nothing about whether its labels were wron
 
 ## Tables
 
+### Roadmap volume manifests (D1)
+
+`roadmap_submission_manifests` stores each submission's ordered manifest URLs with a unique canonical URL and cascading deletion.
+The submissions API returns `volume_manifests`; creation and metadata updates accept this array of public HTTPS manifest URLs (at most 50), always retaining the primary `manifest_url` first.
+Existing single-link submissions remain valid; volume links are independent of remarks and do not change the primary manifest's metadata or page count.
+
 ### sources
 
 One row per upstream, from `data/sources/*.yaml`: `id`, `name`, `publisher`, `kind`, `url`, `licence`,

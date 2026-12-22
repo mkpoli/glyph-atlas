@@ -12,8 +12,10 @@ from glyph_atlas.dictionary_leaf import Candidate
 from glyph_atlas.dictionary_separators import propose
 from glyph_atlas.schema import Box
 
+from .columns import extend_strokes, relabel, review_columns
 from .dataset import PITCH, ROLES, normalize
 from .model import FORMAT, STRIDE, Detector
+from .roles import resolve_roles
 
 
 def load(path, device="cuda"):
@@ -240,8 +242,35 @@ def _resolve_seam(left, right, pitch):
         other["review"] = "overlap"
 
 
-def predict(model, image, pitch, threshold=0.4, *, layout=None):
-    """Return all proposals. A null review reason selects the active body layer."""
+def _finish(cuts, pitch, image, *, front_matter=False):
+    """Resolve text roles after the body-only confidence and seam checks."""
+    for cut in cuts:
+        if cut["review"] == "separator":
+            relabel(cut, "mark")
+
+    # Keep one active reading per center across page and overlapping leaf views.
+    active = [c for c in cuts if c["review"] is None]
+    titles = [c for c in cuts if c["role"] == "heading" and c["review"] == "non_body"]
+    for cut in titles:
+        cut["review"] = None
+    for _, cut in _neighbors(active, titles, 0.45 * pitch):
+        cut["review"] = "overlap"
+    titles.sort(key=lambda c: c["joint_score"], reverse=True)
+    for other, best in _neighbors(titles, titles, 0.45 * pitch):
+        if best["review"] is None and best is not other:
+            other["review"] = "overlap"
+
+    review_columns(cuts, pitch, image)
+    if front_matter:
+        for cut in cuts:
+            if cut["role"] in ("headword", "gloss"):
+                relabel(cut, "other_text")
+    extend_strokes(cuts, pitch, image)
+    return cuts
+
+
+def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=False):
+    """Return every proposal. Set front_matter for known preface or contents pages."""
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
         raise ValueError("Expected a center threshold in (0, 1]")
     primary = _detect(model, image, pitch, threshold)
@@ -281,4 +310,6 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None):
     active.extend(c for c in secondary if c["review"] is None)
     _review_marks(image, active)
     _contain(active, secondary, pitch, image)
-    return primary + secondary
+    cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
+    resolve_roles(cuts, pitch, image, layout)
+    return cuts
