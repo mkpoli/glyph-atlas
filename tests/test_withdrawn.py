@@ -34,3 +34,15 @@ def test_form_clustering_admits_no_glyph_of_a_withdrawn_document(tmp_path, monke
     admission = form_quality.Admission(tmp_path)
     monkeypatch.setattr(withdrawn, "documents", lambda: frozenset({"hl:gone"}))
     assert admission.reason({"id": "hl:gone_0_000:x:1", "document_id": "hl:gone"}) == "withdrawn"
+
+
+def test_jiyun_ncl_01074_is_withdrawn_and_waseda_is_kept():
+    gone = withdrawn.documents()
+    for vol in range(1, 11):
+        assert f"jiyun-qing:{vol}" in gone
+        assert f"jiyun-wul:{vol}" not in gone
+
+    from glyph_atlas.corpus import index
+
+    assert "jiyun-qing" not in index.UNIT_CORPORA
+    assert "jiyun-wul" in index.UNIT_CORPORA
