@@ -58,7 +58,7 @@
   import { t, around, withText, localName, locale, localize, delocalize, formatNumber, formatCompactNumber } from '../lib/i18n.svelte.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { SearchGroups, groupOf } from '../lib/searchGroups.svelte.js'
-  import { LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
+  import { CHARACTER_ORDERS, LISTING_ORDERS, collectionAddress, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, graphemeOf, readDisplayParams, structureAddress } from '../lib/addresses.js'
   import { structureDetail } from '../lib/layers.js'
   import { formGlyphs } from '../lib/forms.js'
   import { corpusScope, bookPage, bookScope, bookSortParam, styleCounts, BOOK_MORE_PER, BOOK_PER_OPTIONS, BOOK_PER_DEFAULT, BOOK_PER_KEY, bookPerParam, bookRemaining, nextEmptyBook } from '../lib/gallery.js'
@@ -91,9 +91,14 @@
   // `LISTING_ORDERS` (code-point order, or grapheme by grapheme by their crops), which the address names. A
   // grapheme is always dealt from the seed, and so is a work the server lists in no order (more than eight
   // works, or works too large to count by character): the reader's order stays chosen, and comes back with another work or none.
-  let deal = $state(LISTING_ORDERS.includes(asked?.order) ? asked.order : 'random')
+  let deal = $state(
+    LISTING_ORDERS.includes(asked?.order) && (asked.order !== 'page' || Boolean(asked?.work))
+      ? asked.order
+      : (asked?.work && asked?.order !== 'random' ? 'page' : 'random')
+  )
   const orderable = $derived(!flagged && !picked && !grapheme && !unknown)
-  const ordered = $derived(deal !== 'random' && orderable)
+  const pageOrderable = $derived(!flagged && !picked && !unknown && Boolean(work))
+  const ordered = $derived(deal === 'page' ? pageOrderable : deal !== 'random' && orderable)
   // On phones, secondary query filters and display controls fold behind compact disclosure toggles so
   // the search box and gallery tiles appear immediately without scrolling past a wall of controls.
   const foldId = $props.id()
@@ -119,7 +124,7 @@
    *  crops, which head it wherever a save relabels it to. A heading already on show keeps the count it came
    *  with, so a count that moved between pages does not split it. A listing without an order is as it came. */
   function listedRows(result, order, shown = []) {
-    if (!LISTING_ORDERS.includes(order)) return result.items
+    if (!LISTING_ORDERS.includes(order) || order === 'page') return result.items
     const earlier = new Map(shown.filter(item => item.listedUnder !== undefined).map(item => [item.listedUnder, item.listedTotal]))
     return result.items.map(item => {
       const [under, total, strokes] = result.heads?.[item.label] ?? [item.label, null]
@@ -188,6 +193,8 @@
       roles = defaultRolesFor(isBook)
       roleLoads = 0
     }
+    if (isBook && deal === 'random') deal = 'page'
+    else if (!isBook && deal === 'page') deal = 'random'
   }
   // The Flagged view hides crops already reviewed in the inspector by default; the choice is
   // remembered across visits, and an explicit URL param overrides it.
@@ -662,6 +669,12 @@
     // stroke count, a band over the headings names each count, and a shared heading stays within its count.
     if (orderedRows) {
       if (item.origin === 'run') return null
+      if (orderedRows === 'page') {
+        const pid = item.page_id || item.source?.page_id || ''
+        if (!pid) return null
+        const pnum = item.page_number ?? (() => { const m = /:p?(\d+)$/i.exec(pid); return m ? Number(m[1]) : null })()
+        return { key: 'page:' + pid, text: pnum != null ? `p. ${pnum}` : pid.slice(pid.lastIndexOf(':') + 1), pageId: pid }
+      }
       const under = codeLabel(item), total = item.listedTotal ?? codeCounts.get(under) ?? 0
       if (orderedRows === 'code') return total < FEW ? { key: 'few', code: true } : { key: 'char:' + under, text: under, code: true }
       if (orderedRows === 'strokes') {
@@ -2306,7 +2319,10 @@
       else if (narrowed) { visual = asked('visual'); load() }
     } else if (path === '/') {
       const q = wanted.get('q') ?? '', g = wanted.get('grapheme') ?? '', w = wanted.get('work') ?? '', group = wanted.get('group') ?? 'all', st = styleWholeGroups(wanted.get('style') ?? '')
-      const o = LISTING_ORDERS.includes(wanted.get('order')) ? wanted.get('order') : 'random'
+      const rawO = wanted.get('order')
+      const o = rawO === 'random' ? 'random'
+        : LISTING_ORDERS.includes(rawO) && (rawO !== 'page' || Boolean(w)) ? rawO
+        : (w && !rawO ? 'page' : 'random')
       const unk = UNKNOWN_LAYERS.includes(wanted.get('unknown') ?? '') ? wanted.get('unknown') : ''
       if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
@@ -2494,10 +2510,12 @@
       {#if head.form}<span class="sub-form"><FormText text={head.form} /></span>{:else if head.structure?.unresolved}<span class="sub-form unassigned">{t('form.structureUnknown')}</span>{:else}<span class="sub-form unassigned">{t('corpus.unassigned')}</span>{/if}
       <span>{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.book}<span class="book-title" lang={head.book.document === 'unrecorded' ? undefined : 'ja'}>{head.text}</span>
+    {:else if head.pageId}<span class="book-title">{head.text}</span>
     {:else if head.ranked}<span class="code-char"><ScriptText text={head.text} /></span><span class="code-point">{t('explore.meta.glyphs', { count: head.count })}</span>
     {:else if head.code}<span class="code-char"><ScriptText text={head.first} />{#if head.last !== head.first}–<ScriptText text={head.last} />{/if}</span><span class="code-point">{codesOf(head.first)}{#if head.last !== head.first}–{codesOf(head.last)}{/if}</span>{:else}<span>{section.heading}</span>{/if}
     {#if head.date}<span>{head.date}</span>{/if}{#if head.book}<span>{t('explore.meta.glyphs', { count: head.count })}</span>{/if}
     {#if head.book?.page}<a class="book-page-link" href={localize('/books/' + encodeURIComponent(head.book.page))} aria-label={`${head.text} — ${t('nav.books')}`} title={`${head.text} — ${t('nav.books')}`}><span aria-hidden="true">↗</span></a>{/if}
+    {#if head.pageId}<a class="book-page-link" href={localize('/pages/' + encodeURIComponent(head.pageId))} aria-label={`${head.text} — ${t('explore.order.page')}`} title={`${head.text} — ${t('explore.order.page')}`}><span aria-hidden="true">↗</span></a>{/if}
     {#if state !== 'none'}<span class="section-count">{formatNumber(tiles.filter(item => selected.has(item.id)).length)} / {formatNumber(tiles.length)}</span>{/if}
   </div>
 {/snippet}
@@ -2587,8 +2605,9 @@
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
         <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
-          <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
-          {#if orderable}{#each LISTING_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
+          {#if pageOrderable}<button type="button" class="shuffle list-order" aria-pressed={deal === 'page' && !unordered} title={t('explore.pageOrder.about')} onclick={() => deal !== 'page' && listIn('page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M16 7v10M12 7v10M8 7v6"/></svg>{t('explore.order.page')}</button>{/if}
+          <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(unknown)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+          {#if orderable}{#each CHARACTER_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
         <div class="filter-tabs" aria-label={t('explore.filter.label')}>
           {#each filterGroups as value (value)}

@@ -11,9 +11,11 @@
   // Quick Review moves the address along as rounds change without navigating, so this is read once a visit.
   const grapheme = $derived(page.params.grapheme ? unslug(page.params.grapheme) : '')
   const production = $derived(page.url.searchParams.get('production') || '')
+  const work = $derived(page.url.searchParams.get('work') || '')
+  const order = $derived(page.url.searchParams.get('order') || '')
 </script>
 
 <Seo title={t('nav.quickReview')} index={false} />
 
 <!-- A round is dealt for one reviewer, who is known once the page runs in a browser. -->
-{#if session.state.ready}{#key grapheme + '?' + production}<Quiz initialGrapheme={grapheme} initialProduction={production} inspect={inspector.inspect.bind(inspector)} />{/key}{/if}
+{#if session.state.ready}{#key grapheme + '?' + production + '&' + work}<Quiz initialGrapheme={grapheme} initialProduction={production} initialWork={work} initialOrder={order} inspect={inspector.inspect.bind(inspector)} />{/key}{/if}
