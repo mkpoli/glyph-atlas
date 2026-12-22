@@ -22,6 +22,7 @@ type CanonData = {
   nonPrimary?: string[];
   primaryOnly?: Record<string, string>;
   multiChars?: string;
+  supplemental?: Record<string, string>;
 };
 
 type Compiled = {
@@ -32,6 +33,7 @@ type Compiled = {
   mapped: Record<string, string>;
   primary: Map<string, string>;
   multiChars: Set<string>;
+  supplemental: Record<string, string>;
 };
 
 const SLOTS: Record<string, string[]> = {
@@ -78,6 +80,7 @@ async function compiled(): Promise<Compiled> {
         mapped: data.mapped,
         primary,
         multiChars: new Set([...(data.multiChars ?? '')]),
+        supplemental: data.supplemental ?? {},
       };
     })().catch(error => {
       loading = null;
@@ -221,6 +224,19 @@ export async function structureOfDescription(sequence: string, source: Structure
   } catch {
     return null;
   }
+}
+
+/** The structure of a supplemental encoded character (e.g. Extension J from yi-bai/ids or a
+ *  Small Seal character resolved via seal-ids.tsv) not yet present in the R2 IDS reference shards,
+ *  or null when unknown or the bundled tables do not match `source`. */
+export async function structureOfCharacter(char: string, source: StructureSource): Promise<DerivedStructure | null> {
+  const normalized = char.normalize('NFC');
+  if (!normalized || isSequence(normalized) || !structureCanonMatches(source)) return null;
+  let data: Compiled;
+  try { data = await compiled(); } catch { return null; }
+  const label = data.supplemental[normalized];
+  if (!label) return null;
+  return { id: await structureId(label, source.scheme, source.policy), label };
 }
 
 /** The encoded character `sequence` spells using only unambiguous primary component descriptions

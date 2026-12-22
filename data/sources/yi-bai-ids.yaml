@@ -1,0 +1,17 @@
+id: yi-bai-ids
+name: Yi Bai IDS (zi.tools Ideographic Description Sequences, level 1)
+publisher: Yi Bai (白易), zi.tools
+kind: reference-table
+url: https://github.com/yi-bai/ids/blob/da1e9f8a09e2ec8faaf176bac99203f978282041/ids_lv1.txt
+version: "commit da1e9f8a09e2ec8faaf176bac99203f978282041, sha256:51f78d7d84f52fd73e5bc155c2239b737c58ce627d446894a809f1a36547ae18"
+licence: MIT
+licence_evidence: https://github.com/yi-bai/ids/blob/da1e9f8a09e2ec8faaf176bac99203f978282041/LICENSE
+attribution: Copyright (c) 2021 Yi Bai
+access:
+  file: https://raw.githubusercontent.com/yi-bai/ids/da1e9f8a09e2ec8faaf176bac99203f978282041/ids_lv1.txt
+format:
+  line: "char<TAB>IDS[;IDS...][<TAB>IDS...]"
+notes:
+  - Supplements BabelStone IDS.TXT in data/vocab/han-ids.tsv for CJK Unified Ideographs absent from BabelStone (primarily Unicode 17.0 Extension J, U+323B0–U+3347F, and Unicode 16.0/17.0 block additions).
+  - Existing BabelStone rows are kept untouched; only characters missing from BabelStone IDS.TXT are appended.
+checked: 2026-12-22

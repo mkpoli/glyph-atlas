@@ -42,12 +42,16 @@ import yaml
 
 from glyph_atlas.han_components import TOKEN, _parse
 from glyph_atlas.net import download
+from glyph_atlas.representation import described
 
 ROOT = Path(__file__).resolve().parents[1]
 VOCAB = ROOT / "data" / "vocab"
 SOURCES = ROOT / "data" / "sources"
 
 IDS_URL = "https://www.babelstone.co.uk/CJK/IDS.TXT"
+YI_BAI_IDS_REVISION = "da1e9f8a09e2ec8faaf176bac99203f978282041"
+YI_BAI_IDS_URL = f"https://raw.githubusercontent.com/yi-bai/ids/{YI_BAI_IDS_REVISION}/ids_lv1.txt"
+YI_BAI_IDS_SHA256 = "51f78d7d84f52fd73e5bc155c2239b737c58ce627d446894a809f1a36547ae18"
 UNICODE_VERSION = "18.0.0"
 EQUIVALENT_URL = f"https://www.unicode.org/Public/{UNICODE_VERSION}/ucd/EquivalentUnifiedIdeograph.txt"
 CJKVI_REVISION = "e4f1da248c9737a243f9930b5dc497cef5d5ae16"
@@ -58,6 +62,79 @@ IWDS_URL = f"https://raw.githubusercontent.com/yi-bai/iwds/{IWDS_REVISION}/iwds.
 IWDS_SHA256 = "886b426ea3d1d329749e02b32cccd5082d31d6cf1b996ea37bdae5ac593ca491"
 
 SEQUENCE = re.compile(r"^\^(?P<ids>[^$]+)\$(?:\((?P<regions>[^)]*)\))?$")
+YI_BAI_REGIONS = frozenset("GHTJKPVSUBM")
+YI_BAI_TRAILING_TAG = re.compile(r"\(([^()]*)\)$")
+YI_BAI_LEADING_LABEL = re.compile(r"^\{[^}]+\}")
+YI_BAI_BRACKET_HINT = re.compile(r"\[[^\]]*\]")
+YI_BAI_STROKE_CHAIN = re.compile(r"#\([^)]*\)")
+
+
+def _clean_yi_bai_sequence(raw: str) -> str | None:
+    """Convert one zi.tools/yi-bai IDS segment into a BabelStone-compatible IDS with optional region tag."""
+    text = raw.strip()
+    if not text or text.startswith("#"):
+        return None
+    regions = ""
+    if match := YI_BAI_TRAILING_TAG.search(text):
+        tags = [tok.strip() for tok in match.group(1).split(",")]
+        letters = "".join(dict.fromkeys(ch for tok in tags if len(tok) == 1 and tok in YI_BAI_REGIONS for ch in tok))
+        regions = letters
+        text = text[:match.start()]
+    text = YI_BAI_LEADING_LABEL.sub("", text)
+    text = YI_BAI_BRACKET_HINT.sub("", text)
+    text = YI_BAI_STROKE_CHAIN.sub("？", text)
+    if not text or any(ch in text for ch in "#[]{}@();"):
+        return None
+    tokens = TOKEN.findall(text)
+    if not tokens:
+        return None
+    try:
+        _, end = _parse(tokens, 0)
+    except (IndexError, ValueError):
+        return None
+    if end != len(tokens) or not described(text):
+        return None
+    return text + (f"({regions})" if regions else "")
+
+
+CJK_IDEOGRAPH_RANGES = (
+    (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF),
+    (0x20000, 0x2A6DF), (0x2A700, 0x2B73F), (0x2B740, 0x2B81F),
+    (0x2B820, 0x2CEAF), (0x2CEB0, 0x2EBEF), (0x2EBF0, 0x2EE5F),
+    (0x2F800, 0x2FA1F), (0x30000, 0x3134F), (0x31350, 0x323AF),
+    (0x323B0, 0x3347F),
+)
+
+
+def _is_cjk_ideograph(char: str) -> bool:
+    code = ord(char)
+    return any(lo <= code <= hi for lo, hi in CJK_IDEOGRAPH_RANGES)
+
+
+def yi_bai_ids_rows(text: str, existing: set[str]) -> list[tuple[str, str, str]]:
+    """(code point, character, sequences) for CJK ideographs in yi-bai/ids absent from `existing`."""
+    rows = []
+    for line in text.lstrip("\ufeff").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.rstrip("\r").split("\t")
+        if len(parts) < 2:
+            continue
+        char = parts[0]
+        if len(char) != 1 or char in existing or not _is_cjk_ideograph(char):
+            continue
+        written: list[str] = []
+        seen: set[str] = set()
+        for alt in parts[1:]:
+            for segment in alt.split(";"):
+                cleaned = _clean_yi_bai_sequence(segment)
+                if cleaned and cleaned not in seen:
+                    seen.add(cleaned)
+                    written.append(cleaned)
+        if written:
+            rows.append((f"U+{ord(char):04X}", char, " ".join(written)))
+    rows.sort(key=lambda row: ord(row[1]))
+    return rows
 
 
 def ids_rows(text: str) -> list[tuple[str, str, str]]:
@@ -196,6 +273,9 @@ def main(argv: list[str] | None = None) -> int:
         return download(url, dest, expected="text", refresh=args.refresh, timeout=300)
 
     ids_path = fetch(IDS_URL, cache / "IDS.TXT")
+    yi_bai_path = fetch(YI_BAI_IDS_URL, cache / "yi-bai-ids" / YI_BAI_IDS_REVISION / "ids_lv1.txt")
+    if hashlib.sha256(yi_bai_path.read_bytes()).hexdigest() != YI_BAI_IDS_SHA256:
+        raise ValueError(f"{yi_bai_path} is not the pinned yi-bai ids_lv1.txt")
     equivalent_path = fetch(EQUIVALENT_URL, cache / UNICODE_VERSION / "EquivalentUnifiedIdeograph.txt")
     radicals_path = fetch(RADICALS_URL, cache / "cjkvi" / "radical-variants.txt")
     iwds_path = fetch(IWDS_URL, cache / "iwds" / IWDS_REVISION / "iwds.xml")
@@ -203,7 +283,9 @@ def main(argv: list[str] | None = None) -> int:
         raise ValueError(f"{iwds_path} is not the pinned iwds.xml")
 
     ids_text = ids_path.read_text(encoding="utf-8")
-    rows = ids_rows(ids_text)
+    babel_rows = ids_rows(ids_text)
+    yi_bai_rows = yi_bai_ids_rows(yi_bai_path.read_text(encoding="utf-8"), {row[1] for row in babel_rows})
+    rows = babel_rows + yi_bai_rows
     forms = component_forms(
         unified_forms(equivalent_path.read_text(encoding="utf-8")),
         radical_forms(radicals_path.read_text(encoding="utf-8")),
@@ -212,9 +294,10 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     ids_lines = header(
         "Ideographic Description Sequences, one row per ideograph",
-        ["babelstone-ids"],
+        ["babelstone-ids", "yi-bai-ids"],
         [
             f"#   babelstone-ids: {IDS_URL}, File Date {file_date(ids_text)}, sha256:{digest(ids_path)}",
+            f"#   yi-bai-ids: {YI_BAI_IDS_URL} sha256:{YI_BAI_IDS_SHA256[:16]} ({len(yi_bai_rows)} supplemental rows)",
             (
                 "# sequences: space-separated, each with the source regions it describes; {n} is BabelStone's "
                 "unencoded component n, ？ an unrepresentable one."
