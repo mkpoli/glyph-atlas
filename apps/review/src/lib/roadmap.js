@@ -175,7 +175,7 @@ export const STAGES = [
     { title: '四声音訓明治字林玉篇大成', by: '飯沼守一', lang: 'ja', desc: '明治期に飯沼守一が編纂した四声・音訓併載の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
       { edition: '明治間刊本', holder: NAJ, href: naj(1236682), iiif: 'https://www.digital.archives.go.jp/api/iiif/1236682/manifest.json', pageCount: 520, credit: '千千结', sources: ['#2004 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
-      { edition: '明鈔本（故善014139-014145）', holder: NPM, source: 'leipian-npm', credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', status: 'published' },
+      { edition: '明鈔本（故善014139-014145）', holder: NPM, volumes: '7冊', pageCount: 1127, source: 'leipian-npm', credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', sources: ['#3162 (玄晖allen, 2026-12-06)', 'Reference ID: 074b5e5f-41a2-4025-ab37-c5973d47e7e1-类篇 景抄宋刊大字本 故善014139-014145.zip'], status: 'published' },
       { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', holder: NLC, source: 'leipian-zhsy', brief: '清初毛氏汲古閣影宋抄本，中國國家圖書館藏。', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', credit: 'allen', brief: '曹寅揚州詩局刻本，清代通行本之祖。', status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本（二十四冊）', holder: NAJ, href: commons('NAJDA-278-0093_類篇1.pdf'), source: 'leipian-naj', status: 'published' },
@@ -205,7 +205,7 @@ export const STAGES = [
       { edition: '清康熙四十三年（1704）序張氏澤存堂刊本（韻典網照片）', holder: WUL, href: commons('WUL-ho04 01757 廣韻 1.pdf'), aliases: [commons('WUL-ho04 01757 廣韻 2.pdf'), commons('WUL-ho04 01757 廣韻 3.pdf'), commons('WUL-ho04 01757 廣韻 4.pdf'), commons('WUL-ho04 01757 廣韻 5.pdf')], source: 'guangyun-photographs', brief: '韻典網照片出自早稲田大学図書館藏本，請求番号ホ04 01757（WUL-ho04 01757），五冊；維基共享有全五冊掃描（WUL-ho04 01757 廣韻 1–5.pdf）。', status: 'published' },
       { edition: '大宋重修廣韻 宋刊本', holder: NDL, href: ndl(2545272), source: 'guangyun-song', brief: '日本國會圖書館藏宋刊中箱本。', status: 'published' },
       { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本（中華再造善本影印，卷四配元刻本）', holder: '上海圖書館', href: commons('ZHSY000074 鉅宋廣韻五卷 (宋)陳彭年等 撰 宋乾道五年建寧府黃三八郎刻本.pdf'), source: 'guangyun-jusong', brief: '南宋建陽略注本代表，卷四以元刻本配補。', status: 'published' },
-      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', source: 'guangyun-naj', status: 'published' },
+      { edition: '鉅宋廣韻 宋乾道五年（1169）建寧府黃三八郎刻本', holder: '国立公文書館（内閣文庫）', href: 'https://www.digital.archives.go.jp/file/2324014', volumes: '5冊', pageCount: 194, source: 'guangyun-naj', brief: '內閣文庫藏完本；另收玄晖allen人工校對切框數據（194頁正文、25,333字頭、25,232字條）。', sources: ['#3162 (玄晖allen, 2026-12-20)', 'Reference ID: 0bf0c8fd-ef6b-4a57-8fab-c89c3d8f3b79-钜宋广韵.zip'], status: 'published' },
       { edition: '大宋重修廣韻（四庫全書本，五卷）', holder: '', href: commons('重修廣韻卷一.pdf'), source: 'guangyun-chongxiu', sources: ['#1735'], status: 'published' },
       { edition: '原本廣韻（四庫全書本，五卷）', holder: '', href: commons('原本廣韻卷一.pdf'), source: 'guangyun-siku', brief: '四庫全書所收略注本系統，題《原本廣韻》。', sources: ['#1623 (玄晖allen)'], status: 'published' }] },
     { title: '集韻', by: '丁度等', volumes: '10卷', desc: '北宋景祐四年（1037）奉勅編纂、治平四年（1067）刊行的大型官修韻書，收字逾五萬，廣收異體。', credit: '千千结', editions: [
@@ -283,7 +283,7 @@ export const STAGES = [
     { title: '全補切義玉篇廣韻', by: '題梁 顧野王', volumes: '30卷（首1卷）', sources: ['#2004 (千千结)', '#2185 (千千结, 玄晖allen)'], credit: '千千结', editions: [
       { edition: '明刊本（國圖ID 312002104666）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1002618&type=ziyuan', volumes: '4冊', source: 'yupian-quanbu', credit: '千千结', brief: '12行大小字不一，白口，四周單邊，雙魚尾，卷三有抄配。', sources: ['#2004 (千千结)', '#2337 (玄晖allen, 2026-12-15)'], status: 'published' }] },
     { title: '直音篇', by: '章黼', volumes: '7卷', desc: '明正統間章黼撰部首直音字書，與《併音連聲韻學集成》相表裏。', credit: '千千结', editions: [
-      { edition: '題韻直音篇 明成化間刻本（自序署天順四年）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402113/', iiif: 'https://www.loc.gov/item/2012402113/manifest.json', credit: 'allen', brief: '依《說文》部次，共474部，末附雜字；音用直音，間用反切；卷內有「亦政堂藏書」印記。', sources: ['#2232 (千千结, 玄晖allen, 2026-12-12)', 'Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip'], status: 'planned' },
+      { edition: '題韻直音篇 明成化間刻本（自序署天順四年）', holder: 'Library of Congress', href: 'https://www.loc.gov/item/2012402113/', iiif: 'https://www.loc.gov/item/2012402113/manifest.json', volumes: '7冊', pageCount: 674, credit: 'allen', brief: '依《說文》部次，共474部，末附雜字；音用直音，間用反切；卷內有「亦政堂藏書」印記。', sources: ['#2232 (千千结, 玄晖allen, 2026-12-12)', '#3162 (玄晖allen, 2026-12-13)', 'Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip'], status: 'planned' },
       { edition: '明成化十七年（1481）刻，嘉靖二十四年、萬曆九年遞修本', holder: HYL, href: harvard(2530911), status: 'planned' },
       { edition: '明萬曆六年（1578）資政左室刊本', holder: NAJ, href: naj(1071459), credit: 'allen', status: 'planned' }] },
     { title: '經史通用古今直音', by: '邵真人', credit: '千千结', sources: ['#2231 (千千结)'], desc: '明代直音字書，收錄經史常用字並以直音注讀。', editions: [] },
@@ -607,7 +607,7 @@ export const STAGES = [
       { edition: '八十韻本 明初刊本（十六卷，卷四至六配明抄本，索書號16636）', holder: NLC, credit: 'allen', brief: '明初八十韻本孤罕見證，卷四至六配明抄本。', sources: ['#1834 (玄晖allen)'], status: 'underway' },
       { edition: '明刊本（十六卷，附李畿《玉鍵釋義》二卷，請求番号 経044-0019，八冊）', holder: NAJ, href: naj(1071828), iiif: 'https://www.digital.archives.go.jp/api/iiif/2318950/manifest.json', aliases: Array.from({ length: 7 }, (_, i) => `https://www.digital.archives.go.jp/api/iiif/${2318951 + i}/manifest.json`), pageCount: 708, credit: 'allen', brief: '紅葉山文庫舊藏，第七至八冊附李畿《玉鍵釋義》二卷。', sources: ['#zh (allen, 2026-12-17)', naj(1071828)], status: 'planned' },
       { edition: '明嘉靖四十年（1561）劉以節刊本（十六卷）', holder: HYL, credit: '千千结', sources: ['#zh (千千结, 2026-12-17)', 'Reference ID: 72dccf67-682a-40d8-9880-58de621c25a0-洪武正韵.十六卷.明.乐韶凤等奉敕撰.明嘉靖四十年刘以节刊本.pdf'], status: 'planned' },
-      { edition: '明萬曆刻本（十六卷）', holder: '天一閣博物院', credit: '千千结', sources: ['#zh (千千结, 2026-12-17)', 'Reference ID: a1788b50-a59a-4f05-a8dd-094a592687ac-洪武正韻十六卷.明樂韶鳳.宋濂等撰.明萬曆刻本.pdf'], status: 'planned' }] },
+      { edition: '明萬曆刻本（十六卷）', holder: '天一閣博物院', pageCount: 478, credit: '千千结', sources: ['#zh (千千结, 2026-12-17)', '#2718 (千千结, 2026-12-18)', '#3162 (千千结, 2026-12-18)', 'Reference ID: a1788b50-a59a-4f05-a8dd-094a592687ac-洪武正韻十六卷.明樂韶鳳.宋濂等撰.明萬曆刻本.pdf'], status: 'planned' }] },
     { title: '洪武正韻彙編', by: '周家棟', volumes: '4卷', desc: '明萬曆三十年（1602）周家棟依《洪武正韻》改編之字書，部首與部內字俱按筆畫排列。', sources: ['#zh (allen, 2026-12-17)'], credit: 'allen', editions: [
       { edition: '明萬曆刻本（四卷四冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb860aa54158f3941171-1 洪武正韻彙編四卷 第1冊.pdf'), aliases: Array.from({ length: 3 }, (_, i) => commons(`ZJLib-6264eb860aa54158f3941171-${i + 2} 洪武正韻彙編四卷 第${i + 2}冊.pdf`)), credit: 'allen', sources: ['#zh (allen, 2026-12-17)'], status: 'planned' }] },
     { title: '洪武正韻玉鍵', by: '張士佩', volumes: '1卷', desc: '明萬曆間張士佩為《洪武正韻》所編檢字索引，以部首統字、部內仍循韻序，後另有李畿增補《洪武正韻玉鍵釋義》。', sources: ['#zh (allen, 2026-12-17)'], credit: 'allen', editions: [] },
@@ -1161,7 +1161,7 @@ export const STAGES = [
       { edition: '清道光十五年殿試卷', holder: WUL, href: commons('WUL-ri08_07648_道光十五年殿試卷.pdf'), pageCount: 17, credit: 'Syzygy', brief: '請求記号リ08 07648。', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清顧厚焜殿試策', holder: '上海圖書館', href: commons('Shanghai_顧厚焜殿試策.pdf'), pageCount: 12, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清光緒五科狀元殿試策', holder: '上海圖書館', href: commons('Shanghai_光緒五科狀元殿試策.pdf'), pageCount: 89, credit: 'Syzygy', sources: ['#2420 (Syzygy, 2026-12-15)'], status: 'planned' },
-      { edition: '清夏壽田殿試卷（手寫樣本，待補清晰影像）', holder: '', credit: 'Syzygy', sources: ['#2315 (Syzygy, 2026-12-15)'], status: 'planned' }] },
+      { edition: '清光緒二十四年（1898）夏壽田殿試卷（首段單幅掃描）', holder: '', pageCount: 1, credit: 'Syzygy', brief: '清光緒二十四年（1898）戊戌科第一甲第二名榜眼夏壽田殿試卷首段（5535×1691 px單幅掃描，含封面、履歷、策文起首及印卷官鈐印）。', sources: ['#2315 (Syzygy, 2026-12-15)', '#3162 (Syzygy, 2026-12-15)', 'Reference ID: 6027334f-80fb-4e91-86fd-c643342850af-13_23.jpg'], status: 'planned' }] },
     { title: '內閣大庫奏檔', desc: '清代內閣大庫官私奏摺檔案寫本。', credit: 'Syzygy', sources: ['#2397 (Syzygy, 2026-12-15)'], editions: [
       { edition: '清寫本（第1冊）', holder: NLC, href: commons('NLC892-411999002843-138138 內閣大庫奏檔 第1冊.pdf'), pageCount: 4, credit: 'Syzygy', brief: '不分卷，善本書號00838；Commons分類共101冊，先行收錄第1冊。', sources: ['#2397 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '八譜', by: '海上随鷗', lang: 'ja', volumes: '6冊', desc: '江戸後期・海上随鷗の写本資料。多数の新造字・奇字を収める。', credit: 'MethylOrange', editions: [
@@ -1328,8 +1328,10 @@ export const STAGES = [
     { title: '河防通議', by: '瞻思（沙克什）', volumes: '2卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '元瞻思（沙克什）編，二卷，分河議、制度等門類記黃河河防與水利制度。', editions: [
       { edition: '清傳鈔四庫全書本（二卷，二冊，索書號210.531 03972）', holder: NCL, href: commons('NCL-03972 河防通議.pdf'), volumes: '2冊', pageCount: 65, brief: '8行21字，小字雙行，雙欄，白口，單魚尾。', status: 'planned' },
       { edition: '民國間抄本（二卷，一冊，地721/465）', holder: NLC, href: commons('NLC403-312001072391-26448 河防通議 卷一.pdf'), aliases: [commons('NLC403-312001072391-16267 河防通議 卷二.pdf')], volumes: '1冊', pageCount: 53, status: 'planned' }] },
-    { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', editions: [
-      { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), credit: 'allen', status: 'planned' }] },
+    { title: '中國化學會歐洲支會記錄', volumes: '1冊', desc: '清光緒三十四年（1908）印行之近代早期化學術語與造字史料。', credit: 'MethylOrange', sources: ['#3162 (MethylOrange, 2026-12-06)', 'Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files'], editions: [
+      { edition: '清光緒三十四年（1908）印本（一冊）', holder: NLC, href: commons('NLC416-13jh009201-62277 中國化學會歐洲支會記錄.pdf'), pageCount: 70, credit: 'allen', sources: ['#3162 (MethylOrange, 2026-12-06)', 'Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files'], status: 'planned' }] },
+    { title: '有機化學命名例', by: '李景鎬譯訂', volumes: '1冊', desc: '清宣統二年（1910）中國化學會歐洲支會印行之有機化學譯名與造字專書，分前後卷並附新譯名列對照表。', credit: 'MethylOrange', sources: ['#3162 (MethylOrange, 2026-12-06)', 'Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files'], editions: [
+      { edition: '清宣統二年（1910）中國化學會歐洲支會石印本（一冊）', holder: '上海圖書館', pageCount: 113, credit: 'MethylOrange', brief: '上海圖書館藏書（索書號A541 212 0018 24118），收錄近代早期有機化學術語及大量新造漢字。', sources: ['#3162 (MethylOrange, 2026-12-06)', 'Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files'], status: 'planned' }] },
   ] },
   { key: 'classics', works: [
     { title: '開成石經', volumes: '十二經', desc: '唐開成二年（837）長安國子監刊刻之十二經標準楷書石經。', editions: [

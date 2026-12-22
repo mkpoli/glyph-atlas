@@ -2,6 +2,59 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('all six contributor uploads from #3162 are tracked with Reference IDs and metadata', () => {
+    const dictionaries = STAGES.find(stage => stage.key === 'dictionaries').works
+    const miscellanies = STAGES.find(stage => stage.key === 'miscellanies').works
+    const technical = STAGES.find(stage => stage.key === 'technical').works
+
+    // 1. 0bf0c8fd Naikaku Bunko 鉅宋廣韻 cut-box dataset
+    const gyNaj = dictionaries.find(w => w.title === '廣韻').editions.find(e => e.source === 'guangyun-naj')
+    expect(gyNaj).toMatchObject({ volumes: '5冊', pageCount: 194, status: 'published' })
+    expect(gyNaj.sources).toContain('Reference ID: 0bf0c8fd-ef6b-4a57-8fab-c89c3d8f3b79-钜宋广韵.zip')
+
+    // 2. 1783908c 題韻直音篇
+    const zhiyin = dictionaries.find(w => w.title === '直音篇').editions.find(e => e.edition.includes('題韻直音篇'))
+    expect(zhiyin).toMatchObject({ volumes: '7冊', pageCount: 674, status: 'planned' })
+    expect(zhiyin.sources).toContain('Reference ID: 1783908c-4514-4d5c-81d4-db6459ec9722-题韵直音篇 明天顺4年.zip')
+
+    // 3. 074b5e5f 類篇 景抄宋刊大字本
+    const leipianNpm = dictionaries.find(w => w.title === '類篇').editions.find(e => e.source === 'leipian-npm')
+    expect(leipianNpm).toMatchObject({ volumes: '7冊', pageCount: 1127, status: 'published' })
+    expect(leipianNpm.sources).toContain('Reference ID: 074b5e5f-41a2-4025-ab37-c5973d47e7e1-类篇 景抄宋刊大字本 故善014139-014145.zip')
+
+    // 4. 28f93a38-Files: 1908 中國化學會歐洲支會記錄 + 1910 有機化學命名例
+    const chem1908 = technical.find(w => w.title === '中國化學會歐洲支會記錄')
+    expect(chem1908.sources).toContain('Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files')
+    expect(chem1908.editions[0]).toMatchObject({ pageCount: 70, status: 'planned' })
+    expect(chem1908.editions[0].sources).toContain('Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files')
+
+    const chem1910 = technical.find(w => w.title === '有機化學命名例')
+    expect(chem1910).toMatchObject({ by: '李景鎬譯訂', volumes: '1冊', credit: 'MethylOrange' })
+    expect(chem1910.sources).toContain('Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files')
+    expect(chem1910.editions).toHaveLength(1)
+    expect(chem1910.editions[0]).toMatchObject({
+      holder: '上海圖書館',
+      pageCount: 113,
+      credit: 'MethylOrange',
+      status: 'planned',
+    })
+    expect(chem1910.editions[0].sources).toContain('Reference ID: 28f93a38-80cc-4fd7-b1c9-c8152fe7a99b-Files')
+    for (const query of ['有机化学命名例', '李景镐']) {
+      expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+        .flatMap(stage => stage.works)).toContainEqual(chem1910)
+    }
+
+    // 5. 6027334f 夏壽田殿試卷
+    const xia = miscellanies.find(w => w.title === '明清試卷').editions.find(e => e.edition.includes('夏壽田'))
+    expect(xia).toMatchObject({ pageCount: 1, status: 'planned' })
+    expect(xia.sources).toContain('Reference ID: 6027334f-80fb-4e91-86fd-c643342850af-13_23.jpg')
+
+    // 6. a1788b50 洪武正韻 明萬曆刻本
+    const hongwu = dictionaries.find(w => w.title === '洪武正韻').editions.find(e => e.holder === '天一閣博物院')
+    expect(hongwu).toMatchObject({ pageCount: 478, status: 'planned' })
+    expect(hongwu.sources).toContain('Reference ID: a1788b50-a59a-4f05-a8dd-094a592687ac-洪武正韻十六卷.明樂韶鳳.宋濂等撰.明萬曆刻本.pdf')
+  })
+
   test('文獻通考 lists 明嘉靖三年司禮監刻本 (08868, 100冊) and deduplicates Commons submission', () => {
     const institutions = STAGES.find(stage => stage.key === 'institutions').works
     const work = institutions.find(item => item.title === '文獻通考')
