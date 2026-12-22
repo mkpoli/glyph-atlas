@@ -9,6 +9,7 @@ export const SECONDARY_NAV_GROUPS = [
       { path: '/datasets', labelKey: 'datasets.title' },
       { path: '/crop-counts', labelKey: 'cropCounts.title' },
       { path: '/hierarchy', labelKey: 'hierarchy.title' },
+      { path: '/style-space', labelKey: 'styleSpace.title' },
     ],
   },
   {

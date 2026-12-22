@@ -10,6 +10,7 @@ import { drawingFile } from './drawings';
 import { composerFile, composerPreflight } from './composer';
 import { datasetsRoute } from './datasets';
 import { stemmaRoute } from './stemma';
+import { styleSpaceRoute } from './styleSpace';
 import { typefaceFile } from './typefaces';
 import { MAX_BODY, QueryError, addressKey, boundedText, modelFile, modelInfo, query as imageQuery } from './reverse';
 import { han2idsModelFile } from './han2idsModels';
@@ -419,6 +420,8 @@ const routes = {
       if(dataset)return dataset;
       const stemma=await stemmaRoute(env,request,path);
       if(stemma)return stemma;
+      const styleSpace=await styleSpaceRoute(env,request,path,ctx);
+      if(styleSpace)return styleSpace;
       if(path.startsWith('/atlas/fonts/')){
         const file=await typefaceFile(env,path.slice('/atlas/fonts/'.length),request,ctx);
         if(!file)throw new Problem(404,'No such font file.');
