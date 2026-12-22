@@ -37,8 +37,8 @@ def _outer_rule(page, box):
         if _line(side) or _line(side.T, supported):
             return False
         components = cv2.connectedComponentsWithStats((side < paper - delta).astype(np.uint8))[2]
-        for l, _, width, _, _ in components[1:]:
-            if not supported[l : l + width].any() and width >= 0.25 * side.shape[1]:
+        for l, _, width, _, area in components[1:]:
+            if not supported[l : l + width].any() and (width >= 0.25 * side.shape[1] or area >= 0.01 * h * w):
                 return False
     return True
 
@@ -46,7 +46,7 @@ def _outer_rule(page, box):
 def _marginalia(cuts, image, frame):
     """Check for predominantly red ink in the exterior of the layout mask."""
     rows, cols = frame.shape
-    # Close single-cell gaps before tracing the exterior from a padded edge.
+    # Close narrow gaps before tracing the exterior from a padded edge.
     body = np.pad((frame >= 0.5).astype(np.uint8), 1)
     outside = 1 - cv2.morphologyEx(body, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8), borderValue=0)
     cv2.floodFill(outside, None, (0, 0), 2)

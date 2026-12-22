@@ -157,3 +157,13 @@ def test_vertical_stroke_in_narrow_gap_beside_frame():
     c = cut([0, 40, 40, 80])
     review_margins([c], 40, image, None)
     assert c == cut([0, 40, 40, 80])
+
+
+def test_compact_ink_beside_outer_rail():
+    image = Image.new("L", (120, 120), 250)
+    pen = ImageDraw.Draw(image)
+    pen.rectangle((0, 0, 7, 119), fill=0)
+    pen.rectangle((20, 50, 25, 55), fill=0)
+    c = cut([0, 40, 40, 80])
+    review_margins([c], 40, image, None)
+    assert c == cut([0, 40, 40, 80])
