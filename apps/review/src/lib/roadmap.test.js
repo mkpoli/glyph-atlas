@@ -2,6 +2,30 @@ import { describe, expect, test } from 'bun:test'
 import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
+  test('崇玄曆 is a separate planned calendar preserved in 新唐書 (#3124)', () => {
+    const work = STAGES.find(stage => stage.key === 'astronomy').works.find(work => work.title === '崇玄曆')
+    expect(work).toMatchObject({ by: '邊岡', credit: '千千结' })
+    expect(work.desc).toContain('景福崇玄曆')
+    expect(work.sources).toContain('#3124 (千千结, 2026-12-22)')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      holder: '國立臺灣大學圖書館',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(decodeURIComponent(edition.href)).toBe('https://commons.wikimedia.org/wiki/File:NTUL-9910008931_新唐書_二百二十五卷_v.17_no.5.pdf')
+    expect(edition.edition).toContain('1936')
+    expect(edition.brief).toContain('卷三十下')
+    expect(edition.brief).toContain('未見單行本')
+    for (const query of ['崇玄曆', '景福崇玄曆', '崇玄历', '景福崇玄历']) {
+      const matches = filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+      expect(matches).toHaveLength(1)
+      expect(matches[0].key).toBe('astronomy')
+      expect(matches[0].works).toEqual([work])
+    }
+  })
+
   test('文紀 collections remain individually searchable with credit and edition gaps (#3121)', () => {
     const expected = [
       ['皇霸文紀', '13卷'], ['西漢文紀', '24卷'], ['東漢文紀', '32卷'],
