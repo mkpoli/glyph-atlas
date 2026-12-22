@@ -267,8 +267,41 @@ function siteFonts() {
   return { name: 'site-fonts', configureServer: server => { server.middlewares.use(serve) }, configurePreviewServer: server => { server.middlewares.use(serve) } }
 }
 
+// /style-space's data (meta.json, points.bin, sheets/sheet_XX.webp) is stored in R2 under
+// style-space/ and served by the Worker at /atlas/style-space/. Locally, serve from STYLE_SPACE_DIR
+// (or the local show page folder if present), falling back to the deployed site.
+const STYLE_SPACE_PATH = /^\/atlas\/style-space\/(meta\.json|points\.bin|sheets\/sheet_\d{2,3}\.webp)$/
+const STYLE_SPACE_TYPES = { json: 'application/json; charset=utf-8', bin: 'application/octet-stream', webp: 'image/webp' }
+
+function styleSpaceAssets() {
+  const origin = (process.env.ATLAS_STYLE_SPACE_ORIGIN ?? process.env.ATLAS_FONTS_ORIGIN ?? 'https://glyphatlas.org').replace(/\/$/, '')
+  const localDir = process.env.STYLE_SPACE_DIR || join(homedir(), '.local', 'share', 'show', 'pages', 'glyph-style-latent-3d')
+  const serve = (request, response, next) => {
+    const path = (request.url ?? '').split('?')[0]
+    const match = path.match(STYLE_SPACE_PATH)
+    if (!match) return next()
+    const rel = match[1]
+    const type = STYLE_SPACE_TYPES[rel.split('.').pop()] ?? 'application/octet-stream'
+    const localFile = join(localDir, rel)
+    if (existsSync(localFile)) {
+      response.setHeader('content-type', type)
+      response.setHeader('cache-control', 'public, max-age=3600')
+      response.end(readFileSync(localFile))
+      return
+    }
+    if (origin === 'none') return next()
+    fetch(origin + path, { signal: AbortSignal.timeout(20000) }).then(async answer => {
+      if (!answer.ok) { response.statusCode = answer.status; response.end(); return }
+      response.setHeader('content-type', type)
+      response.setHeader('cache-control', 'public, max-age=3600')
+      response.end(Buffer.from(await answer.arrayBuffer()))
+    }).catch(() => { if (!response.writableEnded) { response.statusCode = 502; response.end() } })
+  }
+  return { name: 'style-space-assets', configureServer: server => { server.middlewares.use(serve) }, configurePreviewServer: server => { server.middlewares.use(serve) } }
+}
+
 export default defineConfig({
-  plugins: [externalWasm, siteFonts(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
+  plugins: [externalWasm, siteFonts(), styleSpaceAssets(), composerOutlines(), kanjiReadings(), localeShards(), han2idsDevAssets(), sveltekit()],
   define: { __ORT_VERSION__: JSON.stringify(ort.version) },
   build: { target: 'es2022', sourcemap: false },
   worker: { format: 'es', plugins: () => [externalWasm] },
