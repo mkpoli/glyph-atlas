@@ -2854,7 +2854,8 @@ sequence	text	tier	font	region	target	glyph	witness
 5564 E0100	啤󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	5564 E0100	cid12472	noto
 5566 E0100	啦󠄀	jp-ivs	noto-sans-cjk	JP/KR	5566 E0100	cid12474	noto
 5568 E0101	啨󠄁	jp-char	noto-sans-cjk	JP/SC	U+5568	cid12477	glyphwiki
-556B E0100	啫󠄀	looks-plain		TC/HK			
+556B E0100	啫󠄀	jp-char	noto-sans-cjk	TC/HK	U+556B	cid12480	glyphwiki
+556B E0101	啫󠄁	noto-cut	noto-sans	JP	556B E0101	noto-cut-zhe-556B	glyphwiki
 557B E0100	啻󠄀	jp-ivs	noto-sans-cjk	JP/KR	557B E0100	cid12496	noto
 557C E0100	啼󠄀	jp-ivs	noto-sans-cjk	JP/KR	557C E0100	cid12498	noto
 557C E0101	啼󠄁	jp-ivs-alias	noto-sans-cjk	JP	557C E0100	cid12498	glyphwiki
@@ -10462,7 +10463,8 @@ sequence	text	tier	font	region	target	glyph	witness
 7436 E0100	琶󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	7436 E0100	cid26577	noto
 7439 E0100	琹󠄀	jp-ivs	noto-sans-cjk	JP/HK/KR	7439 E0100	cid26582	noto
 743A E0100	琺󠄀	jp-ivs	noto-sans-cjk	JP/KR	743A E0100	cid26584	noto
-743D E0100	琽󠄀	jp-char	noto-sans-cjk	JP	U+743D	cid26588	glyphwiki
+743D E0100	琽󠄀	noto-cut	noto-sans	JP	743D E0100	noto-cut-zhe-743D	glyphwiki
+743D E0101	琽󠄁	jp-char	noto-sans-cjk	SC	U+743D	cid26588	noto
 743F E0100	琿󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	743F E0100	cid26590	noto
 7440 E0100	瑀󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	7440 E0100	cid26591	noto
 7441 E0100	瑁󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	7441 E0100	cid26593	noto
@@ -15995,8 +15997,8 @@ sequence	text	tier	font	region	target	glyph	witness
 8766 E0100	蝦󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	8766 E0100	cid36283	noto
 8768 E0100	蝨󠄀	jp-ivs	noto-sans-cjk	JP/KR	8768 E0100	cid36286	noto
 876A E0100	蝪󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	876A E0100	cid36290	noto
-876B E0100	蝫󠄀	jp-char	noto-sans-cjk	JP	U+876B	cid36291	glyphwiki
-876B E0101	蝫󠄁	looks-plain		SC			
+876B E0100	蝫󠄀	noto-cut	noto-sans	JP	876B E0100	noto-cut-zhe-876B	glyphwiki
+876B E0101	蝫󠄁	jp-char	noto-sans-cjk	SC	U+876B	cid36291	glyphwiki
 876E E0100	蝮󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	876E E0100	cid36296	noto
 876F E0100	蝯󠄀	jp-ivs	noto-sans-cjk	JP/KR	876F E0100	cid36299	noto
 8771 E0100	蝱󠄀	jp-ivs	noto-sans-cjk	JP/KR	8771 E0100	cid36302	noto
