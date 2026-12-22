@@ -611,3 +611,14 @@ def test_wide_headword_requires_unambiguous_evidence(decoder, monkeypatch, confl
         leaf["body_score"] = 0.8
     _wide_votes(decoder, monkeypatch, row, [leaf])
     assert page["role"] == "gloss" and page["review"] is None
+
+
+def test_asymmetric_tip_after_identical_page_and_leaf_votes(decoder, monkeypatch):
+    image = Image.new("L", (180, 150), 255)
+    ImageDraw.Draw(image).line((52, 70, 101, 70), fill=0, width=3)
+    box = [50, 45, 100, 95]
+    monkeypatch.setattr(decoder, "_detect", lambda *args: [dict(candidate(75), box=box.copy())])
+    page, duplicate = decoder.predict(None, image, 50)
+    assert page["box"] == [50, 45, 102, 95]
+    assert page["detected_box"] == duplicate["box"] == box
+    assert (page["review"], duplicate["review"]) == (None, "overlap")
