@@ -198,7 +198,6 @@
   .neighbor-tile.current{border:2px solid var(--accent);padding:4px 3px;background:var(--accent-light)}
   .neighbor-tile.disabled{opacity:.5;pointer-events:none}
   .neighbor-thumb{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:4px;overflow:hidden;background:var(--paper)}
-  .neighbor-thumb :global(img){max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block}
   .neighbor-blank{width:100%;height:100%}
   .neighbor-label{font-family:var(--char-font);font-size:14px;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .merge-panel{margin:4px 0 6px;padding:6px 8px;border:1px solid var(--accent);border-radius:7px;background:var(--accent-light);display:flex;flex-direction:column;gap:6px}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import { cropCut, cropPaint, cropShape, cropTone, isPaddedCrop, pendingCropWindow } from '../src/lib/cropPaint.js'
 
 const box = { x: 10, y: 20, w: 40, h: 50 }
@@ -119,5 +120,13 @@ describe('pending redrawn crop window for thumbnails', () => {
   it('prefers the pending redrawn box over stale image_size in cropShape', () => {
     const item = { ...base, box: { x: 100, y: 100, w: 80, h: 40 }, box_pending: true }
     expect(cropShape(item)).toEqual([92.8, 52.8])
+  })
+})
+
+describe('crop-paint img sizing invariants', () => {
+  it('does not override .crop-paint img dimensions with width/height:auto in CropNeighbors', () => {
+    const source = readFileSync(new URL('../src/components/CropNeighbors.svelte', import.meta.url), 'utf8')
+    const style = source.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? ''
+    expect(style).not.toMatch(/\.neighbor-thumb\s+:global\(img\)/)
   })
 })
