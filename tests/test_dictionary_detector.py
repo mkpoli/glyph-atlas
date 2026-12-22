@@ -361,7 +361,7 @@ def test_layout_supplements_only_uncovered_centers(decoder, monkeypatch):
     assert [c["review"] for c in cuts] == [
         None,
         "low_confidence",
-        "non_body",
+        None,
         "overlap",
         "seam",
         None,
@@ -405,8 +405,8 @@ def test_seam_jitter_keeps_one_body_cut(decoder, monkeypatch, left, right):
     monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
     cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10, layout=layout)
     assert len(cuts) == 3
-    assert cuts[1]["review"] == "non_body"
-    assert [c["review"] for c in cuts].count(None) == 1
+    assert cuts[1]["review"] == ("overlap" if left == 51 else None)
+    assert sum(c["review"] is None for c in cuts if c["role"] == "gloss") == 1
 
 
 def test_reduced_view_retains_distinct_nearby_glyph(decoder, monkeypatch):
@@ -454,7 +454,7 @@ def test_only_corresponding_body_view_can_support_a_weak_page(decoder, monkeypat
     monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
     cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10)
     assert (cuts[0]["review"] is None) == (role == "gloss")
-    assert cuts[1]["review"] == ("low_confidence" if role == "gloss" else "non_body")
+    assert cuts[1]["review"] == {"gloss": "low_confidence", "heading": None}.get(role, "non_body")
 
 
 def test_view_agreement_cannot_activate_high_nonbody_mass(decoder, monkeypatch):
@@ -515,3 +515,24 @@ def test_growth_requires_ink_on_the_supported_side(decoder):
     image.putpixel((17, 7), 0)
     decoder._contain([page], [other], 20, image)
     assert page["box"] == [17, 4, 23, 12]
+
+
+def test_front_matter_keeps_text_and_title_active(decoder, monkeypatch):
+    views = iter(
+        [
+            [candidate(15), candidate(40, "heading"), candidate(60, "banxin"), candidate(80, "mark")],
+            [candidate(42, "heading"), candidate(92, "heading")],
+        ]
+    )
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
+    cuts = decoder.predict(None, Image.new("RGB", (100, 80)), 10, front_matter=True)
+    assert [c["role"] for c in cuts if c["review"] is None] == ["other_text", "heading", "heading"]
+    assert cuts[0]["detected_role"] == "gloss"
+    assert [c["review"] for c in cuts[2:5]] == ["non_body", "non_body", "overlap"]
+    assert len(cuts) == 6
+
+
+def test_separator_preserved_as_mark(decoder):
+    cut = dict(candidate(20), review="separator")
+    assert decoder._finish([cut], 10, Image.new("L", (100, 80))) == [cut]
+    assert (cut["role"], cut["detected_role"], cut["review"]) == ("mark", "gloss", "separator")

@@ -1,0 +1,262 @@
+"""Resolve competing dictionary readings without removing detector proposals."""
+
+import cv2
+import numpy as np
+from scipy.spatial import cKDTree
+
+from .columns import _center, relabel
+
+
+def _fold_strip(cuts, layout, image, pitch):
+    if layout is None or layout.get("banxin") is None:
+        return
+    if layout.get("spread", 0) <= 0.5 or layout.get("support", 0) <= 0.25:
+        return
+    mask = np.asarray(layout["banxin"])
+    frame = np.asarray(layout["frame"])
+    if mask.ndim != 2 or not mask.size or mask.shape != frame.shape or not np.isfinite(mask).all():
+        raise ValueError("Expected a finite banxin mask on the frame grid")
+    if not (frame > 0.5).any() or "line" not in layout:
+        return
+    top, bottom = layout["line"]
+    if min(top, 1 - top, bottom, 1 - bottom) * image.width <= 2 * pitch:
+        return
+    rows, cols = mask.shape
+    for cut in cuts:
+        if cut["role"] in ("mark", "banxin"):
+            continue
+        x, y = _center(cut)
+        fy = y / image.height
+        seam = (top + (bottom - top) * fy) * image.width
+        if abs(x - seam) > 0.45 * pitch:
+            continue
+        row, col = int(fy * rows), int(x / image.width * cols)
+        if mask[row, col] >= 0.8 and frame[row, col] < 0.5:
+            if cut["review"] is not None:
+                cut["previous_review"] = cut["review"]
+            relabel(cut, "banxin")
+            cut["review"] = "banxin"
+
+
+def _area(box):
+    l, t, r, b = box
+    return max(0, r - l) * max(0, b - t)
+
+
+def _intersection(a, b):
+    return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
+
+
+def _pair(head, glosses, pitch, image):
+    """Two independent gloss readings must account for the same row of ink."""
+    box = head["box"]
+    l, t, r, b = box
+    x, y = _center(head)
+    inside = [g for g in glosses if l < _center(g)[0] < r and t < _center(g)[1] < b]
+    if len(inside) != 2:
+        return None
+    left, right = sorted(inside, key=_center)
+    u, v = _center(left)
+    z, w = _center(right)
+    if not u < x - 0.2 * pitch < x + 0.2 * pitch < z or max(abs(v - y), abs(w - y), abs(v - w)) > 0.2 * pitch:
+        return None
+    if min(g["joint_score"] for g in inside) < max(0.60, head["joint_score"] + 0.10):
+        return None
+    if any(
+        not 0.55 * pitch <= g["box"][2] - g["box"][0] <= 1.5 * pitch
+        or not 0.55 * pitch <= g["box"][3] - g["box"][1] <= 1.5 * pitch
+        for g in inside
+    ):
+        return None
+    a, c = (_intersection(box, g["box"]) for g in (left, right))
+    if _area(a) < 0.80 * _area(left["box"]) or _area(c) < 0.80 * _area(right["box"]):
+        return None
+    common = _area(_intersection(a, c))
+    if common > 0.25 * min(_area(a), _area(c)) or _area(a) + _area(c) - common < 0.75 * _area(box):
+        return None
+    # A stroke joining both halves is evidence for a single compound character.
+    gray = np.asarray(image.crop(box).convert("L"))
+    ink = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    ink[gray.astype(int) < np.percentile(gray, 85) - 16] = 1
+    mid = round((u + z) / 2 - l)
+    radius = max(1, round(0.08 * (r - l)))
+    gap = ~ink[:, max(0, mid - radius) : mid + radius + 1].any(axis=0)
+    return (left, right) if gap.any() else None
+
+
+def _core(mask):
+    h, w = mask.shape
+    dy, dx = h // 6, w // 6
+    return mask[dy:-dy, dx:-dx]
+
+
+def _continues(strip, threshold, span):
+    """Look for a collinear run beyond the crop, without padding at page edges."""
+    if not strip.size:
+        return False
+    ink = strip < threshold
+    # Broken rules can have gaps, but scattered dots provide no support.
+    adjacent = (ink[:, 1:] & ink[:, :-1]).sum(axis=1)
+    return np.any((ink.sum(axis=1) >= 0.4 * span) & (adjacent >= 0.2 * span))
+
+
+def _isolated_stroke(ink, first, last):
+    h, w = ink.shape
+    for x, y, width, height, _ in cv2.connectedComponentsWithStats(ink.astype(np.uint8))[2][1:]:
+        if y <= last and y + height > first:
+            continue
+        if x > 0 and x + width < w and y > 0 and y + height < h and max(width / w, height / h) >= 0.12:
+            return True
+        if width >= 0.3 * w and y > 0 and y + height < h:
+            return True
+        if height >= 0.3 * h and x > 0 and x + width < w:
+            return True
+    return False
+
+
+def _edge_rule(page, x, y, ink, threshold, *, allow_corner):
+    """Check horizontal lines. Transpose both arrays for vertical lines."""
+    h, w = ink.shape
+    rows = np.flatnonzero(ink.sum(axis=1) >= 0.75 * w)
+    if not len(rows) or rows[-1] - rows[0] > 0.10 * h:
+        return False
+    first, last = int(rows[0]), int(rows[-1])
+    edge = min(first, h - 1 - last)
+    if edge > 0.25 * h:
+        return False
+    band = page[y + first : y + last + 1]
+    extended = _continues(band[:, max(0, x - w) : x], threshold, w) or _continues(
+        band[:, x + w : x + 2 * w], threshold, w
+    )
+    if not extended and (edge or not (ink[0].all() or ink[-1].all())):
+        return False
+    # Ignore one isolated paper speck. A separate stroke near the rim still counts.
+    if edge < h // 6 and _core(ink).sum() <= 1:
+        return not _isolated_stroke(ink, first, last)
+
+    # A padded frame corner can put both rules inside the crop. Require a
+    # detached, broken perpendicular trace aligned with a second external rule.
+    if not allow_corner or not extended or edge < h // 6:
+        return False
+    gap = max(1, round(0.05 * h))
+    rest = ink.copy()
+    rest[first - gap : last + gap + 1] = False
+    ys, xs = np.nonzero(rest)
+    if not len(xs) or np.ptp(xs) > 0.10 * w or len(np.unique(ys)) > 0.35 * h:
+        return False
+    if rest[first - gap - 1 : last + gap + 2].any() or np.ptp(ys) < 0.25 * h:
+        return False
+    stem = page[:, x + xs.min() : x + xs.max() + 1].T
+    return _continues(
+        stem[:, max(0, y - h) : y] if first > h / 2 else stem[:, y + h : y + 2 * h], threshold, h
+    )
+
+
+def _review_rules(cuts, page):
+    """Retain ruled blanks as proposals even without a following headword."""
+    for cut in cuts:
+        if cut["role"] != "gloss" or cut["review"] is not None:
+            continue
+        x, y, r, b = cut["box"]
+        patch = page[y:b, x:r]
+        if min(patch.shape) < 16:
+            continue
+        paper = int(np.median(patch))
+        if paper < 100:
+            continue
+        ink = patch < paper - 8
+        weak = cut["joint_score"] < 0.65
+        if _edge_rule(page, x, y, ink, paper - 16, allow_corner=weak) or _edge_rule(
+            page.T, y, x, ink.T, paper - 16, allow_corner=weak
+        ):
+            cut["review"] = "blank"
+
+
+def _blank_slot(page, left, right):
+    """Require uniform paper beside a clearly printed right-hand gloss."""
+    l, t, r, b = left["box"]
+    patch = page[t:b, l:r]
+    h, w = patch.shape
+    if min(w, h) < 16:
+        return False
+    x0, y0, x1, y1 = right["box"]
+    other = page[y0:y1, x0:x1]
+    paper = int(np.median(patch))
+    if abs(paper - int(np.percentile(other, 85))) > 24:
+        return False
+    if paper < 100 or paper - int(np.percentile(other, 5)) < 48:
+        return False
+    # Protect isolated strokes in the rim. Tips clipped by the crop can belong to a neighbor.
+    faint = (patch < paper - 8).astype(np.uint8)
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(faint)
+    for label, (x, y, width, height, _) in enumerate(stats[1:], 1):
+        if width >= 0.3 * w:
+            above = y == 0 and t > 0 and (page[t - 1, l + x : l + x + width] < paper - 8).sum() >= 0.3 * width
+            below = (
+                y + height == h
+                and b < len(page)
+                and (page[b, l + x : l + x + width] < paper - 8).sum() >= 0.3 * width
+            )
+            if not (above or below):
+                return False
+            faint[labels == label] = 0
+        if height >= 0.3 * h and y > 0 and y + height < h:
+            return False
+        if height >= 0.75 * h and x > 0 and x + width < w:
+            return False
+    # A broken horizontal stroke may consist entirely of short components.
+    if np.any(faint.sum(axis=1) >= 0.3 * w):
+        return False
+    # Protect thinner strokes in the interior, clear of adjacent columns and rulings.
+    core = _core(patch)
+    dark = (core < paper - 16).astype(np.uint8)
+    stats = cv2.connectedComponentsWithStats(dark)[2][1:]
+    if np.any(stats[:, 2:4] >= 0.12 * min(w, h)):
+        return False
+    faint_core = core < paper - 8
+    return not (np.any(faint_core.sum(axis=0) >= 0.3 * h) or np.any(faint_core.sum(axis=1) >= 0.3 * w))
+
+
+def resolve_roles(cuts, pitch, image, layout=None):
+    """Refine fold, paired-gloss and end-of-column decisions in source coordinates."""
+    _fold_strip(cuts, layout, image, pitch)
+    page = np.asarray(image.convert("L"))
+    _review_rules(cuts, page)
+    heads = [c for c in cuts if c["role"] == "headword" and c["review"] is None]
+    glosses = [c for c in cuts if c["role"] == "gloss" and c["review"] is None]
+    if not heads or not glosses:
+        return
+    tree = cKDTree([_center(c) for c in glosses])
+    pairs = []
+    blanks = []
+    for head in heads:
+        x, y = _center(head)
+        nearby = [glosses[i] for i in tree.query_ball_point([x, y], 2 * pitch)]
+        pair = _pair(head, nearby, pitch, image)
+        if pair:
+            pairs.append((head, pair))
+            continue
+        # An odd gloss count can leave the last left-hand cell empty before a large entry.
+        above = [
+            g
+            for g in nearby
+            if 0.75 * pitch < y - _center(g)[1] < 1.6 * pitch and abs(_center(g)[0] - x) < 0.75 * pitch
+        ]
+        if len(above) != 2:
+            continue
+        left, right = sorted(above, key=_center)
+        u, v = _center(left)
+        z, w = _center(right)
+        if (
+            u < x < z
+            and 0.7 * pitch < z - u < 1.3 * pitch
+            and abs(v - w) < 0.25 * pitch
+            and left["joint_score"] < 0.65
+            and _blank_slot(page, left, right)
+        ):
+            blanks.append(left)
+    for left in blanks:
+        left["review"] = "blank"
+    for head, pair in pairs:
+        if all(g["review"] is None for g in pair):
+            head["review"] = "overlap"

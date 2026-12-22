@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('玉函山房輯佚書 is planned under astronomy with its CADAL source (#3126)', () => {
@@ -22,6 +22,100 @@ describe('roadmap stats', () => {
       expect(filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
         .flatMap(stage => stage.works)).toContainEqual(work)
     }
+  })
+
+  test('崇玄曆 is a separate planned calendar preserved in 新唐書 (#3124)', () => {
+    const work = STAGES.find(stage => stage.key === 'astronomy').works.find(work => work.title === '崇玄曆')
+    expect(work).toMatchObject({ by: '邊岡', credit: '千千结' })
+    expect(work.desc).toContain('景福崇玄曆')
+    expect(work.sources).toContain('#3124 (千千结, 2026-12-22)')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({
+      holder: '國立臺灣大學圖書館',
+      credit: '千千结',
+      status: 'planned',
+    })
+    expect(decodeURIComponent(edition.href)).toBe('https://commons.wikimedia.org/wiki/File:NTUL-9910008931_新唐書_二百二十五卷_v.17_no.5.pdf')
+    expect(edition.edition).toContain('1936')
+    expect(edition.brief).toContain('卷三十下')
+    expect(edition.brief).toContain('未見單行本')
+    for (const query of ['崇玄曆', '景福崇玄曆', '崇玄历', '景福崇玄历']) {
+      const matches = filterStagesByQuery(filterStagesByStatus(STAGES, 'planned'), query)
+      expect(matches).toHaveLength(1)
+      expect(matches[0].key).toBe('astronomy')
+      expect(matches[0].works).toEqual([work])
+    }
+  })
+
+  test('文紀 collections remain individually searchable with credit and edition gaps (#3121)', () => {
+    const expected = [
+      ['皇霸文紀', '13卷'], ['西漢文紀', '24卷'], ['東漢文紀', '32卷'],
+      ['三國文紀', '魏18卷、蜀漢2卷、吳4卷'], ['西晉文紀', '20卷'],
+      ['宋文紀', '18卷'], ['南齊文紀', '10卷'], ['梁文紀', '14卷'],
+      ['陳文紀', '8卷'], ['北齊文紀', '3卷'], ['後周文紀', '8卷'],
+      ['隋文紀', '8卷'], ['釋文紀', '45卷'],
+    ]
+    const collections = STAGES.find(stage => stage.key === 'collections').works
+    for (const [title, volumes] of expected) {
+      const matches = STAGES.flatMap(stage => stage.works).filter(work => work.title === title)
+      expect(matches).toHaveLength(1)
+      const [work] = matches
+      expect(collections).toContain(work)
+      expect(work).toMatchObject({ by: '梅鼎祚', volumes, credit: '千千结' })
+      expect(work.sources).toContain('#3121 (千千结, 2026-12-22)')
+      for (const query of [title, '历代文纪', '梅鼎祚']) {
+        expect(filterStagesByQuery(STAGES, query).flatMap(stage => stage.works)).toContain(work)
+      }
+    }
+    const open = filterStagesByQuery(filterStagesByStatus(STAGES, 'open'), '历代文纪')
+      .flatMap(stage => stage.works).map(work => work.title)
+    expect(open).toEqual(['東漢文紀', '宋文紀', '南齊文紀', '陳文紀', '北齊文紀', '後周文紀', '釋文紀'])
+    const huangba = collections.find(work => work.title === '皇霸文紀')
+    for (const candidate of ['CADAL06070502', 'NLC892-411999011166', '天一閣']) {
+      expect(huangba.sources.some(source => source.includes(candidate))).toBe(true)
+    }
+  })
+
+  test('文紀 Harvard records attach only to the six held collections and deduplicate submissions (#3121)', () => {
+    const records = [
+      ['皇霸文紀', '990077779540203941'], ['西漢文紀', '990077779560203941'],
+      ['三國文紀', '990077779570203941'], ['西晉文紀', '990077779580203941'],
+      ['梁文紀', '990077779600203941'], ['隋文紀', '990077779610203941'],
+    ]
+    const submissions = records.map(([title, record]) => ({
+      id: record, stage: 'collections', title, edition: '崇禎本',
+      source_url: `https://id.lib.harvard.edu/alma/${record}/catalog`, status: 'planned',
+    }))
+    const merged = mergeSubmissions(STAGES, submissions).find(stage => stage.key === 'collections').works
+    for (const { title, source_url } of submissions) {
+      const matches = merged.filter(work => work.title === title)
+      expect(matches).toHaveLength(1)
+      expect(matches[0].editions).toHaveLength(1)
+      expect(matches[0].editions[0]).toMatchObject({
+        holder: 'Harvard-Yenching Library', href: source_url, credit: '千千结', status: 'planned',
+      })
+      expect(matches[0].editions[0].iiif).toBeUndefined()
+      expect(matches[0].editions[0].pageCount).toBeUndefined()
+    }
+  })
+
+  test('retains every volume on new and curated submissions and matches secondary manifests', () => {
+    const urls = [1, 2, 3].map(n => `https://example.org/${n}/manifest.json`)
+    urls[2] = 'https://example.org/presentation/third'
+    const item = { id: 'volumes', stage: 'dictionaries', title: 'Volumes', edition: 'Copy', manifest_url: urls[0], volume_manifests: urls }
+    for (const works of [[], [{ title: 'Volumes', editions: [{ edition: 'Copy', iiif: urls[0] }] }]]) {
+      const stages = [{ key: 'dictionaries', works }]
+      const merged = mergeSubmissions(stages, [item, { ...item, id: 'sibling', manifest_url: urls[2], volume_manifests: undefined }])
+      expect(merged[0].works).toHaveLength(1)
+      expect(merged[0].works[0].editions).toHaveLength(1)
+      expect(editionManifests(merged[0].works[0].editions[0])).toEqual(urls)
+      expect(stages[0].works).toEqual(works)
+    }
+    expect(editionManifests({ iiif: urls[0] })).toEqual([urls[0]])
+    expect(editionManifests({})).toEqual([])
+    const onko = STAGES.flatMap(s => s.works).find(w => w.title === '温故知新書')
+    expect(editionManifests(onko.editions[0])).toEqual([1144163, 1144167, 1144171].map(id => `https://dl.ndl.go.jp/api/iiif/${id}/manifest.json`))
   })
 
   test('神奇秘譜 lists the 3-volume NLC Ming print, notes 減字譜 deferral, and deduplicates live submission', () => {

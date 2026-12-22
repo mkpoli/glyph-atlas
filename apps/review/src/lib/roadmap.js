@@ -93,7 +93,7 @@ export const STAGES = [
     { title: '古本節用集（乾本）', lang: 'ja', desc: '室町末期成立のいろは引国語辞書群のうち、乾坤門から始まる乾本系諸本。近世節用集の祖となった。', credit: '小隹', editions: [
       { edition: '易林本（慶長二年・1597刊，日本古典全集複製，1929）', holder: NDL, href: ndl(1112421), brief: '乾本系の代表版本。近世節用集の祖となった。', status: 'planned' }] },
     { title: '温故知新書', by: '大伴広公', lang: 'ja', volumes: '3巻', desc: '文明十六年（1484）成立の国語辞書。語を五十音順に排列する。', sources: ['#zh (玄晖allen, 2026-12-18)', 'submission 5beaba7b (allen, 2026-12-18)'], credit: 'allen', editions: [
-      { edition: '尊経閣叢刊（侯爵前田家育徳財団複製、1939、三冊、請求記号303-108）', holder: NDL, href: ndl(1144163), iiif: ndlIiif(1144163), links: [{ label: '上', href: ndl(1144163) }, { label: '中', href: ndl(1144167) }, { label: '下', href: ndl(1144171) }], aliases: [ndl(1144167), ndlIiif(1144167), ndl(1144171), ndlIiif(1144171)], volumes: '3冊', pageCount: 145, credit: 'allen', sources: ['#2735 (玄晖allen, 2026-12-18)'], status: 'planned' }] },
+      { edition: '尊経閣叢刊（侯爵前田家育徳財団複製、1939、三冊、請求記号303-108）', holder: NDL, href: ndl(1144163), iiif: ndlIiif(1144163), volume_manifests: [ndlIiif(1144163), ndlIiif(1144167), ndlIiif(1144171)], links: [{ label: '上', href: ndl(1144163) }, { label: '中', href: ndl(1144167) }, { label: '下', href: ndl(1144171) }], aliases: [ndl(1144167), ndlIiif(1144167), ndl(1144171), ndlIiif(1144171)], volumes: '3冊', pageCount: 145, credit: 'allen', sources: ['#2735 (玄晖allen, 2026-12-18)'], status: 'planned' }] },
     { title: '合類節用集', by: '若耶三胤子', lang: 'ja', volumes: '8巻（10冊）', desc: '江戸前期・延宝八年（1680）刊の増補節用集。', sources: ['#2026 (玄晖allen)', '#2054 (玄晖allen)'], credit: 'allen', editions: [
       { edition: '延宝八年（1680）村上勘兵衛刊本（巻之一〜八，十冊，DIG-RKIL-10051）', holder: '立教大学池袋図書館', href: 'https://kokusho.nijl.ac.jp/biblio/300070548', aliases: ['https://kokusho.nijl.ac.jp/biblio/300070548/1', 'https://kokusho.nijl.ac.jp/biblio/300070548/manifest'], credit: 'allen', sources: ['#2026 (玄晖allen)', '#2054 (玄晖allen)'], status: 'planned' }] },
     { title: '和漢音釈書言字考節用集', by: '槙島昭武', lang: 'ja', volumes: '10巻', desc: '江戸中期・槙島昭武編の増補節用集（別名『合類大節用集』）。近世漢字字体と和訓を豊富に収める。', sources: ['#2025 (玄晖allen)', '#2054 (玄晖allen)'], credit: '小隹', editions: [
@@ -901,6 +901,25 @@ export const STAGES = [
       { edition: '唐時代・7～8世紀 紙本墨書（重要文化財，TB-1571）', holder: TNM, href: 'https://emuseum.nich.go.jp/detail?langId=ja&content_base_id=100857&content_part_id=001', iiif: 'https://emuseum.nich.go.jp/iiifapi/100857001/manifest.json', pageCount: 1, credit: 'Syzygy', brief: 'e国宝；與卷二十八（個人藏）、卷二十九・三十（東京国立博物館）為同卷僚卷。', status: 'planned' }] },
   ] },
   { key: 'collections', works: [
+    { title: '皇霸文紀', by: '梅鼎祚', volumes: '13卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《皇霸文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '候選本（#3121）：CADAL06070502–06070506分卷DjVu，刊本及藏所待核；Wikimedia Commons文件目錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/Commons:Library_back_up_project/file_list/CADAL/15', '候選本（#3121）：國圖NLC892-411999011166分冊PDF；天一閣藏崇禎本；書目及影像完整性待核。國圖第3冊線索（IRG WS2024 03534，2026-12-22查閱）: https://hc.jsecs.org/irg/ws2024/app/?id=03534'], editions: [
+      { edition: '明崇禎刻本（《文紀》冊1–5）', holder: HYL, href: 'https://id.lib.harvard.edu/alma/990077779540203941/catalog', credit: '千千结', brief: '合訂本DRS 49682944存六種，各冊影像對應待核。', sources: ['Harvard-Yenching Library書目，Wikimedia Commons轉錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:Harvard_drs_49682944_文紀_v.22.pdf', '合訂本影像: https://iiif.lib.harvard.edu/manifests/view/drs:49682944'], status: 'planned' }] },
+    { title: '西漢文紀', by: '梅鼎祚', volumes: '24卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《西漢文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4'], editions: [
+      { edition: '明崇禎刻本（《文紀》冊6–13）', holder: HYL, href: 'https://id.lib.harvard.edu/alma/990077779560203941/catalog', credit: '千千结', brief: '合訂本DRS 49682944存六種，各冊影像對應待核。', sources: ['Harvard-Yenching Library書目，Wikimedia Commons轉錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:Harvard_drs_49682944_文紀_v.22.pdf', '合訂本影像: https://iiif.lib.harvard.edu/manifests/view/drs:49682944'], status: 'planned' }] },
+    { title: '東漢文紀', by: '梅鼎祚', volumes: '32卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《東漢文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '四庫本全文線索（#3121，底本影像待核）: https://zh.wikisource.org/wiki/東漢文紀_(四庫全書本)'], editions: [] },
+    { title: '三國文紀', by: '梅鼎祚', volumes: '魏18卷、蜀漢2卷、吳4卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《三國文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4'], editions: [
+      { edition: '明崇禎刻本（《文紀》冊14–25）', holder: HYL, href: 'https://id.lib.harvard.edu/alma/990077779570203941/catalog', credit: '千千结', brief: '合訂本DRS 49682944存六種，各冊影像對應待核。', sources: ['Harvard-Yenching Library書目，Wikimedia Commons轉錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:Harvard_drs_49682944_文紀_v.22.pdf', '合訂本影像: https://iiif.lib.harvard.edu/manifests/view/drs:49682944'], status: 'planned' }] },
+    { title: '西晉文紀', by: '梅鼎祚', volumes: '20卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《西晉文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4'], editions: [
+      { edition: '明崇禎刻本（《文紀》冊26–45）', holder: HYL, href: 'https://id.lib.harvard.edu/alma/990077779580203941/catalog', credit: '千千结', brief: '合訂本DRS 49682944存六種，各冊影像對應待核。', sources: ['Harvard-Yenching Library書目，Wikimedia Commons轉錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:Harvard_drs_49682944_文紀_v.22.pdf', '合訂本影像: https://iiif.lib.harvard.edu/manifests/view/drs:49682944'], status: 'planned' }] },
+    { title: '宋文紀', by: '梅鼎祚', volumes: '18卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《宋文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '四庫本全文線索（#3121，底本影像待核）: https://zh.wikisource.org/wiki/宋文紀_(四庫全書本)'], editions: [] },
+    { title: '南齊文紀', by: '梅鼎祚', volumes: '10卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《南齊文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '四庫本全文線索（#3121，底本影像待核）: https://zh.wikisource.org/wiki/南齊文紀_(四庫全書本)'], editions: [] },
+    { title: '梁文紀', by: '梅鼎祚', volumes: '14卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《梁文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4'], editions: [
+      { edition: '明崇禎刻本（《文紀》冊46–57）', holder: HYL, href: 'https://id.lib.harvard.edu/alma/990077779600203941/catalog', credit: '千千结', brief: '合訂本DRS 49682944存六種，各冊影像對應待核。', sources: ['Harvard-Yenching Library書目，Wikimedia Commons轉錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:Harvard_drs_49682944_文紀_v.22.pdf', '合訂本影像: https://iiif.lib.harvard.edu/manifests/view/drs:49682944'], status: 'planned' }] },
+    { title: '陳文紀', by: '梅鼎祚', volumes: '8卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《陳文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '四庫本全文線索（#3121，底本影像待核）: https://zh.wikisource.org/wiki/陳文紀_(四庫全書本)'], editions: [] },
+    { title: '北齊文紀', by: '梅鼎祚', volumes: '3卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《北齊文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '四庫本全文線索（#3121，底本影像待核）: https://zh.wikisource.org/wiki/北齊文紀_(四庫全書本)'], editions: [] },
+    { title: '後周文紀', by: '梅鼎祚', volumes: '8卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《後周文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4', '四庫本全文線索（#3121，底本影像待核）: https://zh.wikisource.org/wiki/後周文紀_(四庫全書本)'], editions: [] },
+    { title: '隋文紀', by: '梅鼎祚', volumes: '8卷', desc: '明梅鼎祚輯《文紀》（《歷代文紀》）之《隋文紀》。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4'], editions: [
+      { edition: '明崇禎刻本（《文紀》冊58–63）', holder: HYL, href: 'https://id.lib.harvard.edu/alma/990077779610203941/catalog', credit: '千千结', brief: '合訂本DRS 49682944存六種，各冊影像對應待核。', sources: ['Harvard-Yenching Library書目，Wikimedia Commons轉錄（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:Harvard_drs_49682944_文紀_v.22.pdf', '合訂本影像: https://iiif.lib.harvard.edu/manifests/view/drs:49682944'], status: 'planned' }] },
+    { title: '釋文紀', by: '梅鼎祚', volumes: '45卷', desc: '明梅鼎祚別輯佛教文獻總集，與《文紀》（《歷代文紀》）相關。', credit: '千千结', sources: ['#3121 (千千结, 2026-12-22)', '法式善《陶廬雜錄》卷四，維基文庫轉錄（2026-12-22查閱）: https://zh.wikisource.org/wiki/陶廬雜錄/卷4'], editions: [] },
     { title: '全上古三代秦漢三國六朝文', by: '嚴可均', volumes: '741卷', desc: '清嚴可均輯上古至隋代散文總集，分十五代，廣泛輯錄正史、類書與金石所載古文。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '元曲選', by: '臧懋循', volumes: '100卷', desc: '明萬曆間臧懋循輯元代雜劇總集，收錄關漢卿、馬致遠等作家雜劇百種，為元雜劇最重要選本。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
     { title: '明詩綜', by: '朱彝尊', volumes: '100卷', desc: '清朱彝尊編明代詩歌總集，收錄明代詩人三千四百餘家，每家附小傳並輯錄《靜志居詩話》。', credit: '千千结', sources: ['#3097 (千千结, 2026-12-21)'], editions: [] },
@@ -1183,6 +1202,8 @@ export const STAGES = [
   { key: 'astronomy', works: [
     { title: '玉函山房輯佚書', by: '馬國翰輯', credit: '千千结', sources: ['#3126 (千千结, 2026-12-22)', 'https://zh.wikisource.org/wiki/玉函山房叢書 (維基文庫目錄，2026-12-22查閱)'], desc: '清馬國翰輯佚叢書；子編天文類收張衡《靈憲》《渾儀》。', editions: [
       { edition: 'CADAL掃描本（刊本待考）', holder: '', href: commons('CADAL02097567 玉函山房輯佚書（一）.djvu'), links: [{ label: '各冊掃描', href: 'https://commons.wikimedia.org/wiki/Category:玉函山房輯佚書' }], sources: ['https://commons.wikimedia.org/wiki/Commons:Library_back_up_project/file_list/CADAL/10 (Wikimedia Commons，2026-12-22查閱)'], status: 'planned' }] },
+    { title: '崇玄曆', by: '邊岡', desc: '唐邊岡撰，景福元年曆成，賜名崇玄，亦稱《景福崇玄曆》。', sources: ['#3124 (千千结, 2026-12-22)', '歐陽修、宋祁等，《新唐書》卷三十下〈曆六下〉（維基文庫點校本，2026-12-22核對）: https://zh.wikisource.org/wiki/新唐書/卷030下'], credit: '千千结', editions: [
+      { edition: '《新唐書》百衲本二十四史（商務印書館，1936，v.17 no.5）', holder: '國立臺灣大學圖書館', href: commons('NTUL-9910008931 新唐書 二百二十五卷 v.17 no.5.pdf'), brief: '未見單行本；文本見《新唐書》卷三十下〈曆六下〉「景福崇玄曆」。', sources: ['Wikimedia Commons，NTUL-9910008931書目（2026-12-22核對）: https://commons.wikimedia.org/wiki/File:NTUL-9910008931_新唐書_二百二十五卷_v.17_no.5.pdf'], credit: '千千结', status: 'planned' }] },
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },
@@ -1711,6 +1732,10 @@ export function applyRoadmapOverrides(stages, overrides = []) {
   return stages
 }
 
+export function editionManifests(edition) {
+  return [...new Set([edition.iiif, ...(edition.volume_manifests ?? [])].filter(Boolean))]
+}
+
 export function mergeSubmissions(stages = STAGES, submissions = [], accounts = null, overrides = []) {
   const cloned = stages.map(stage => ({
     ...stage,
@@ -1755,8 +1780,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
-        const normIiif = normalizeUrl(edition.iiif)
-        if (normIiif) byUrl.set(normIiif, edition)
+        for (const manifest of editionManifests(edition)) byUrl.set(normalizeUrl(manifest), edition)
         for (const alias of edition.aliases ?? []) {
           const normAlias = normalizeUrl(alias)
           if (normAlias) byUrl.set(normAlias, edition)
@@ -1772,6 +1796,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
 
   for (const item of submissions) {
     if (!item || item.status === 'rejected' || isTemporaryUploadSubmission(item)) continue
+    const manifests = item.volume_manifests?.length > 1
+      ? item.volume_manifests : [item.manifest_url].filter(isIiifManifestUrl)
     const creditName = item.credit?.name ?? null
     const creditImage = item.credit?.image ?? null
     const isBackfill = typeof item.id === 'string' && (item.id.startsWith('static-') || item.id.startsWith('backfill-'))
@@ -1787,6 +1813,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
 
     if (matched) {
       if (!matched.iiif && isIiifManifestUrl(item.manifest_url)) matched.iiif = item.manifest_url
+      matched.volume_manifests = [...new Set([...editionManifests(matched), ...manifests])]
+      for (const manifest of manifests) byUrl.set(normalizeUrl(manifest), matched)
       if (!matched.credit && creditName) {
         matched.credit = creditName
         hydrateAccount(matched, accounts)
@@ -1813,6 +1841,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       holder: normalizeSubmissionHolder(item.holder),
       href: catalogueHref,
       iiif,
+      volume_manifests: manifests,
       source: item.source_key || undefined,
       credit: creditName || undefined,
       creditImage,
@@ -1842,7 +1871,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       if (!byWorkTitle.has(item.title)) byWorkTitle.set(item.title, created)
     }
     if (newEdition.source) bySource.set(newEdition.source, newEdition)
-    for (const u of [newEdition.href, item.source_url, item.manifest_url, item.canonical_url]) {
+    for (const u of [newEdition.href, item.source_url, item.manifest_url, item.canonical_url, ...manifests]) {
       const norm = normalizeUrl(u)
       if (norm) byUrl.set(norm, newEdition)
     }

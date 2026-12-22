@@ -54,7 +54,7 @@ with Image.open("page.png") as page:
 
 Supply the estimated small-character size in source pixels. Training uses the median square root of gloss box area. On pages without glosses, it uses role-free character boxes. With fewer than 12 boxes in the selected group, it uses page width divided by 36. Use the same estimate from an initial pass or column layout at inference.
 
-Store all returned candidates, including the review queue. Use the active subset for body scoring. Each source-pixel rectangle rounds outward to cover the predicted extent.
+Store all returned candidates, including the review queue. For body scoring, select active cuts with role `headword` or `gloss`. Each source-pixel rectangle rounds outward to cover the predicted extent.
 
 | Field | Meaning |
 | --- | --- |
@@ -65,19 +65,33 @@ Store all returned candidates, including the review queue. Use the active subset
 | `body_joint` | Center score times body probability on body proposals from the page |
 | `detected_box` | Original rectangle when the active crop gains an edge |
 | `view` | Whole page, cropped leaf or reduced page (`page`, `leaf`, `reduced`) |
-| `review` | `None` for active body cuts, otherwise `non_body`, `low_confidence`, `overlap`, `seam` or `separator` |
+| `review` | `None` for active text, otherwise `non_body`, `low_confidence`, `overlap`, `seam`, `separator`, `banxin` or `blank` |
 
-A page proposal needs a winning body role and at least 0.9 combined body probability. The normal joint threshold is 0.4. A secondary body center within 0.2 pitch can confirm a split reading when both center scores reach 0.4 and their mean times the page body probability reaches 0.4. The second view needs a center score of 0.6 or the same role with at least 0.7 confidence.
+Use `front_matter=True` on known preface or contents pages to label ordinary text as `other_text`. The checkpoint has no page-type classifier. Headings remain active as `heading` and folds, rulers and separators stay separate as `banxin` or `mark`.
+
+A body proposal on the page needs a winning body role and at least 0.9 combined body probability. The normal joint threshold is 0.4. A secondary body center within 0.2 pitch can confirm a split reading when both center scores reach 0.4 and their mean times the page body probability reaches 0.4. The second view needs a center score of 0.6 or the same role with at least 0.7 confidence.
 
 Previously accepted page centers take priority over recoveries. The higher body joint score resolves competing recoveries. A second view can fill uncovered locations at joint score 0.5. When a nearby page proposal has less than 0.9 body probability, the secondary reading also needs 0.9 role confidence. Intersecting proposals within 0.45 pitch of an active page center stay available for review.
 
-The separator check flags isolated rings above headwords. Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. Growth cannot increase overlap with another active box. Unlabelled ink can still enter a crop.
+The separator check flags isolated rings above headwords. Where another view supports an extension and ink reaches an edge, the crop may expand symmetrically by up to 5% of a pitch on each side. This symmetric adjustment cannot increase overlap with another active box.
+
+A printed fish-tail beside a vertical frame line identifies the fold on single leaves. The decoder flags proposals beyond the line as `banxin` and checks for stacked title characters near the tops of columns. A wide numeral prefix can also indicate a heading on other scans. The output uses `role` for the effective classification and `detected_role` for any superseded model reading. Confidence scores refer to the original reading.
+
+For pitches of 96 pixels or more, a stroke reaching the edge can extend a box to a nearby blank line within 10% of a pitch. The expanded box must avoid the inner 80% of each other active box. Faint strokes and ink belonging to a neighbor can still be ambiguous.
 
 ### Layout
 
 Pass `layout=predictor(page)` to use an upright scan's layout. The predictor supplies a two-dimensional body probability mask (`frame`), spread probability (`spread`), seam confidence (`support`) and normalized seam x coordinates at the top and bottom (`line`). The layout model and its weights are external to this trainer.
 
 The body rectangle includes one pitch of context. A confident seam splits the rectangle into overlapping leaves. Center ownership follows the slope of the binding. If two views disagree at the seam, the higher joint score breaks the tie. When there is no usable crop, inference makes a second full-page pass at 80% scale.
+
+An optional `banxin` probability mask shares the `frame` grid. A confident spread needs fold evidence near the fitted seam (vertical or sloped) and weak body evidence there. This includes titles printed on the fold, even when their initial role is heading or other_text. Fold proposals retain any earlier review reason in `previous_review`.
+
+Two active glosses can send a covering headword to overlap review when they occupy the same row, each has a stronger joint score and together they cover at least 75% of the headword. A continuous ink bridge protects a compound headword.
+
+A low-confidence left gloss on blank paper beside a printed right gloss immediately above a headword goes to `blank` review. The ink check leaves about one sixth of each side outside the core. An isolated stroke at the rim still counts, while ink from a neighboring character can extend over the crop boundary.
+
+A straight rule on an otherwise empty gloss can trigger `blank` review anywhere on the page. It must span the full outer edge or continue alongside the crop. A padded frame corner needs a joint score below 0.65, evidence of both lines outside the crop and a detached, broken trace inside. Faint ink and broken rulings can still be ambiguous.
 
 ## Training
 

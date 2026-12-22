@@ -1,0 +1,111 @@
+"""Original-pixel evidence for dictionary headings, margins and cut edges."""
+
+import pytest
+from PIL import Image, ImageDraw, ImageOps
+
+pytest.importorskip("cv2")
+from models.dictionary.columns import extend_strokes, review_columns
+
+
+def cut(x, y, w=38, h=40, role="headword"):
+    return {"box": [x, y, x + w, y + h], "role": role, "review": None}
+
+
+def leaf():
+    image = Image.new("L", (480, 640), 255)
+    pen = ImageDraw.Draw(image)
+    pen.line((70, 60, 70, 560), fill=0, width=2)
+    pen.polygon([(54, 218), (70, 218), (70, 237), (54, 226)], fill=0)
+    for y in range(80, 540, 25):
+        pen.rectangle((78, y, 92, y + 10), fill=0)
+    return image
+
+
+@pytest.mark.parametrize("mirror", [True, False])
+def test_printed_fold_and_initial_title_have_distinct_roles(mirror):
+    image = leaf()
+    cuts = [
+        cut(51, 112, 16, 20, "gloss"),
+        cut(180, 90),
+        cut(180, 135),
+        cut(175, 178, 20, 20, "gloss"),
+        cut(180, 224),
+    ]
+    if mirror:
+        image = ImageOps.mirror(image)
+        for c in cuts:
+            l, t, r, b = c["box"]
+            c["box"] = [480 - r, t, 480 - l, b]
+    boxes = [c["box"] for c in cuts]
+    review_columns(cuts, 20, image)
+    assert [c["review"] for c in cuts] == ["banxin", None, None, None, None]
+    assert [c["box"] for c in cuts] == boxes
+    assert [c["role"] for c in cuts] == ["banxin", "heading", "heading", "gloss", "headword"]
+    assert [c["detected_role"] for c in cuts[:3]] == ["gloss", "headword", "headword"]
+
+
+def test_stacked_characters_need_fold_or_numeric_evidence():
+    cuts = [cut(80, y) for y in (80, 125, 170)]
+    review_columns(cuts, 20, Image.new("L", (480, 640), 255))
+    assert not any(c["review"] for c in cuts)
+
+
+def test_number_at_column_start_only():
+    im = Image.new("L", (480, 640), 255)
+    d = ImageDraw.Draw(im)
+    for x in [120, 240]:
+        d.line((x + 20, 80, x + 20, 118), fill=0, width=2)
+        d.line((x + 2, 98, x + 36, 98), fill=0, width=2)
+    cuts = [
+        cut(120, 80, role="gloss"),
+        cut(120, 123),
+        cut(240, 80, role="gloss"),
+        cut(240, 123),
+        cut(240, 42, 18, 21, "gloss"),
+    ]
+    review_columns(cuts, 20, im)
+    assert not any(c["review"] for c in cuts)
+    assert [c["role"] for c in cuts] == ["heading", "headword", "gloss", "headword", "gloss"]
+
+
+def test_extension_stops_before_next_stroke_and_retains_detector_box():
+    im = Image.new("L", (300, 360), 255)
+    pen = ImageDraw.Draw(im)
+    pen.line((91, 81, 91, 154), fill=0, width=4)
+    pen.line((90, 158, 90, 241), fill=0, width=4)
+    a = cut(40, 50, 100, 100, "gloss")
+    extend_strokes([a], 100, im)
+    assert a["box"] == [40, 50, 140, 155]
+    assert a["detected_box"] == [40, 50, 140, 150]
+    a = cut(40, 50, 100, 100, "gloss")
+    extend_strokes([a, cut(46, 141, 100, 100)], 100, im)
+    assert a["box"] == [40, 50, 140, 150]
+
+
+@pytest.mark.parametrize("role", ["mark", "banxin"])
+def test_growth_respects_separate_material(role):
+    im = Image.new("L", (300, 360), 255)
+    ImageDraw.Draw(im).line((91, 81, 91, 154), fill=0, width=4)
+    c = cut(40, 50, 100, 100, "gloss")
+    marker = dict(cut(89, 150, 5, 6, role), review="non_body")
+    extend_strokes([c, marker], 100, im)
+    assert c["box"] == [40, 50, 140, 150]
+
+
+def test_rule_without_wedge_and_mixed_body_column():
+    im = leaf()
+    cuts = [cut(180, 80), cut(180, 125), cut(180, 170, role="gloss")]
+    review_columns(cuts, 20, im)
+    assert [c["role"] for c in cuts] == ["headword", "headword", "gloss"]
+    pen = ImageDraw.Draw(im)
+    pen.rectangle((45, 60, 74, 560), fill=255)
+    pen.line((70, 60, 70, 560), fill=0, width=8)
+    c = cut(51, 112, 16, 20, "gloss")
+    review_columns([c], 20, im)
+    assert c["role"] == "gloss"
+
+
+def test_active_heading_blocks_another_title_below():
+    cuts = [cut(180, 80, role="heading"), cut(180, 125), cut(180, 170)]
+    review_columns(cuts, 20, leaf())
+    assert [c["role"] for c in cuts] == ["heading", "headword", "headword"]
