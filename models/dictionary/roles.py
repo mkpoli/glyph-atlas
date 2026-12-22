@@ -87,7 +87,7 @@ def _pair(head, glosses, pitch, image):
 def _core(mask):
     h, w = mask.shape
     dy, dx = h // 6, w // 6
-    return mask[dy:-dy, dx:-dx]
+    return mask[dy : h - dy, dx : w - dx]
 
 
 def _supported_rows(strip, threshold, span):
@@ -116,6 +116,39 @@ def _isolated_stroke(ink, first=None, last=None):
     return False
 
 
+def _small_stroke(patch, paper):
+    """Protect compact dots and hairlines even on a ruled or shaded cell."""
+    # Test the contrast against surrounding paper. Scanned texture can make
+    # tiny connected islands which barely differ from their immediate neighbors.
+    h, w = patch.shape
+    noise = int(np.median(cv2.absdiff(patch, paper)))
+    delta = min(8, 3 + 3 * noise)
+    faint = patch < paper - delta
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(faint.astype(np.uint8))
+    for label, (x, y, width, height, area) in enumerate(stats[1:], 1):
+        if min(x, y, w - x - width, h - y - height) < 2:
+            continue
+        extent = max(width / w, height / h)
+        dot = area >= max(4, 0.0012 * w * h) and extent < 0.12
+        hairline = min(width, height) <= 2 and extent >= 0.3
+        if not (dot or hairline):
+            continue
+        # A broken rule or neighboring stroke can leave little islands along
+        # its path. A detached dot has clear paper around its contour.
+        if dot and faint[:, x : x + width].sum(axis=0).max() - height >= 0.15 * h:
+            continue
+        margin = max(2, min(h, w) // 12) if dot else 2
+        window = np.s_[max(0, y - margin) : y + height + margin, max(0, x - margin) : x + width + margin]
+        region = patch[window]
+        component = labels[window] == label
+        inside = region[component]
+        if hairline and inside.min() < paper - 8:
+            continue  # Already visible to the line and frame geometry checks.
+        if int(region[~component].min()) - int(inside.max()) > delta:
+            return True
+    return False
+
+
 def _edge_rule(page, x, y, ink, threshold, *, allow_corner):
     """Check horizontal lines. Transpose both arrays for vertical lines."""
     h, w = ink.shape
@@ -134,7 +167,8 @@ def _edge_rule(page, x, y, ink, threshold, *, allow_corner):
         return False
     # Ignore one isolated paper speck. A separate stroke near the rim still counts.
     if edge < h // 6 and _core(ink).sum() <= 1:
-        return not _isolated_stroke(ink, first, last)
+        patch = page[y : y + h, x : x + w]
+        return not _isolated_stroke(ink, first, last) and not _small_stroke(patch, int(np.median(patch)))
 
     # A padded frame corner can put both rules inside the crop. Require a
     # detached, broken perpendicular trace aligned with a second external rule.
@@ -154,21 +188,29 @@ def _edge_rule(page, x, y, ink, threshold, *, allow_corner):
     )
 
 
-def _vertical_rules(page, x, y, ink, threshold, *, weak):
+def _reaches_rim(band):
+    """A rule reaches a crop boundary even when its print breaks in the middle."""
+    margin = max(1, len(band) // 12)
+    return band[:margin].any(axis=0) | band[-margin:].any(axis=0)
+
+
+def _vertical_rules(page, x, y, ink, threshold, dark_threshold):
     """Follow a column ruling or both rails of a double frame through a damaged print."""
     h, w = ink.shape
     density = ink.sum(axis=0)
-    if density.max() < 0.6 * h:
+    if density.max() < 0.5 * h:
         return False
     # Group the dark columns of each rail, including its less regular edges.
     columns = np.flatnonzero(density >= 0.2 * h)
     groups = np.split(columns, np.flatnonzero(np.diff(columns) > 1) + 1)
-    if len(groups) > 2 or any(density[g].max() < 0.6 * h for g in groups):
+    if len(groups) > 2 or (len(groups) == 2 and any(density[g].max() < 0.6 * h for g in groups)):
         return False
     if len(groups) == 1:
         # Even a single vertical stroke inside a cell can be 丨.
         g = groups[0]
-        if not weak or len(g) > 0.1 * w or min(g[-1], w - 1 - g[0]) > 0.2 * w:
+        if not _reaches_rim(ink[:, g]).any():
+            return False
+        if len(g) > 0.1 * w or min(g[-1], w - 1 - g[0]) > 0.2 * w:
             return False
     else:
         # A glyph can have two dense halves. Require distinct straight bands
@@ -185,9 +227,10 @@ def _vertical_rules(page, x, y, ink, threshold, *, weak):
         strip = page[:, x + g[0] : x + g[-1] + 1].T
         above = _supported_rows(strip[:, max(0, y - h) : y], threshold, h)
         below = _supported_rows(strip[:, y + h : y + 2 * h], threshold, h)
-        # A thin rule may drift one pixel in the neighboring cell.
-        aligned = above & below
-        through.append(aligned.any() or (above[1:] & below[:-1]).any() or (above[:-1] & below[1:]).any())
+        # The single ruling can lean across the band. Keep stricter alignment
+        # for a double border, where either rail could be part of a character.
+        drift = 2 if len(groups) == 1 and min(g[-1], w - 1 - g[0]) < w / 6 else 1
+        through.append(any(abs(a - b) <= drift for a in np.flatnonzero(above) for b in np.flatnonzero(below)))
         ends.append(max(above.mean(), below.mean()) >= 0.5)
         # Remove the rail and only the ink directly attached to its edges.
         rest[:, g] = False
@@ -204,7 +247,7 @@ def _vertical_rules(page, x, y, ink, threshold, *, weak):
             return False
         # Paper texture can leave isolated specks inside the inset.
         core = _core(rest)
-        dark = _core(page[y : y + h, x : x + w]) < threshold
+        dark = _core(page[y : y + h, x : x + w]) < dark_threshold
         return core.mean() <= 0.01 and (core & dark).sum() <= 1 and not _isolated_stroke(rest)
 
     # At a torn outer edge a heavy rail may end while its thin partner continues.
@@ -213,24 +256,84 @@ def _vertical_rules(page, x, y, ink, threshold, *, weak):
     return through[thin] and (through[thick] or (ends[thick] and len(groups[thick]) >= 2 * len(groups[thin])))
 
 
+def _mask_rim(page, x, y, ink, threshold):
+    """Mask rulings inside the rim only, allowing for skew and broken print."""
+    h, w = ink.shape
+    margin = w // 6
+    if not margin:
+        return
+    for start in (0, w - margin):
+        band = ink[:, start : start + margin]
+        if not band.any():
+            continue
+        strip = page[:, x + start : x + start + margin]
+        # A sloping rule can shift between columns within a single cell.
+        # Check the run along its axis on each side of the crop.
+        above = strip[max(0, y - h) : y]
+        below = strip[y + h : y + 2 * h]
+        if not all(_continues(side.min(axis=1, keepdims=True).T, threshold, h) for side in (above, below)):
+            continue
+        columns = band.sum(axis=0) >= 0.2 * h
+        if _reaches_rim(band[:, columns]).any() and band.any(axis=1).sum() >= 0.3 * h:
+            band[:, columns] = False
+
+
+def _inkless(page, x, y, ink, threshold):
+    """Distinguish paper and clipped neighbor tips from sparse character strokes."""
+    h, w = ink.shape
+    core = _core(ink)
+    if core.sum() > 0.01 * core.size:
+        return False
+    # Even a small cluster can be 丶. Ignore only disconnected paper specks.
+    if core.any():
+        if cv2.connectedComponentsWithStats(core.astype(np.uint8))[2][1:, 4].max() >= 3:
+            return False
+        if core.mean(axis=0).max() >= 0.3 or core.mean(axis=1).max() >= 0.3:
+            return False
+    if not ink.any():
+        return True
+    rest = ink.copy()
+    _mask_rim(page, x, y, rest, threshold)
+    _mask_rim(page.T, y, x, rest.T, threshold)
+    # A broken 一 or 丨 can sit entirely in the rim.
+    if np.any(rest.sum(axis=1) >= 0.3 * w) or np.any(rest.sum(axis=0) >= 0.3 * h):
+        return False
+    return not _isolated_stroke(rest)
+
+
 def _review_rules(cuts, page):
-    """Retain ruled blanks as proposals even without a following headword."""
+    """Review empty body cells independently of role confidence or column layout."""
+    dark, light = np.percentile(page[::4, ::4], [1, 85])
+    # Scale the faint-stroke threshold to print contrast and use local paper
+    # for uneven lighting. Cap it to preserve washed-out strokes on dark prints.
+    delta = int(np.clip(round((light - dark) / 12), 3, 8))
     for cut in cuts:
-        if cut["role"] != "gloss" or cut["review"] is not None:
+        if cut["role"] not in ("headword", "gloss") or cut["review"] is not None:
             continue
         x, y, r, b = cut["box"]
         patch = page[y:b, x:r]
-        if min(patch.shape) < 16:
+        if not patch.size:
             continue
         paper = int(np.median(patch))
-        if paper < 100:
+        # A tight or heavy stroke can occupy more than half the patch and
+        # become its median. Bright paper elsewhere in the patch exposes it.
+        if paper < 1 or np.count_nonzero(patch > min(255, paper + 2 * delta)) > 0.15 * patch.size:
             continue
-        ink = patch < paper - 8
-        weak = cut["joint_score"] < 0.65
-        if (
-            _vertical_rules(page, x, y, ink, paper - 16, weak=weak)
-            or _edge_rule(page, x, y, ink, paper - 16, allow_corner=weak)
-            or _edge_rule(page.T, y, x, ink.T, paper - 16, allow_corner=weak)
+        threshold = paper - delta
+        ink = patch < threshold
+        ruled = min(patch.shape) >= 16
+        if _inkless(page, x, y, ink, threshold) or (
+            ruled and _vertical_rules(page, x, y, ink, threshold, paper - 16)
+        ):
+            if not _small_stroke(patch, paper):
+                cut["review"] = "blank"
+            continue
+        # Only the ambiguous padded corner needs a weak detector vote.
+        corner = cut["joint_score"] < 0.65
+        support = max(paper - 16, int(patch.min()) + 1)
+        if ruled and (
+            _edge_rule(page, x, y, ink, support, allow_corner=corner)
+            or _edge_rule(page.T, y, x, ink.T, support, allow_corner=corner)
         ):
             cut["review"] = "blank"
 
@@ -275,6 +378,8 @@ def _blank_slot(page, left, right):
     dark = (core < paper - 16).astype(np.uint8)
     stats = cv2.connectedComponentsWithStats(dark)[2][1:]
     if np.any(stats[:, 2:4] >= 0.12 * min(w, h)):
+        return False
+    if _small_stroke(patch, paper):
         return False
     faint_core = core < paper - 8
     return not (np.any(faint_core.sum(axis=0) >= 0.3 * h) or np.any(faint_core.sum(axis=1) >= 0.3 * w))

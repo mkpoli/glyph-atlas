@@ -5,7 +5,7 @@ import json
 from io import BytesIO
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from models.dictionary import dataset
 
@@ -538,10 +538,15 @@ def test_separator_preserved_as_mark(decoder):
     assert (cut["role"], cut["detected_role"], cut["review"]) == ("mark", "gloss", "separator")
 
 
-def _wide_votes(decoder, monkeypatch, page, leaf):
+def _wide_votes(decoder, monkeypatch, page, leaf, pitch=45.18):
     views = iter([page, leaf])
     monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
-    cuts = decoder.predict(None, Image.new("L", (160, 160), 190), 45.18)
+    image = Image.new("L", (160, 160), 190)
+    for vote in page:
+        x, y, r, b = vote["box"]
+        middle = (y + b) // 2
+        ImageDraw.Draw(image).line((x + 5, middle, r - 5, middle), fill=20, width=2)
+    cuts = decoder.predict(None, image, pitch)
     assert cuts == page + leaf
     return [c for c in cuts if c["review"] is None]
 
@@ -577,9 +582,7 @@ def test_weak_whole_reading_keeps_possible_gloss(decoder, monkeypatch):
     head = dict(candidate(0, "headword", 0.53, 1.0), box=[31, 39, 92, 88])
     part = dict(candidate(0, score=0.46, confidence=1.0), box=[30, 40, 63, 80])
     leaf = dict(candidate(0, "headword", 0.61, 1.0), box=[31, 40, 91, 87])
-    views = iter([[head, part], [leaf]])
-    monkeypatch.setattr(decoder, "_detect", lambda *args: next(views))
-    decoder.predict(None, Image.new("L", (120, 120), 190), 30)
+    _wide_votes(decoder, monkeypatch, [head, part], [leaf], pitch=30)
     assert head["review"] is part["review"] is None
 
 
