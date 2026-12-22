@@ -3,7 +3,7 @@
  *
  * Works across both `/books` (`page_count`, `box_count`) and `Explore`'s `WorkFilter`
  * (`count` / `total`), without requiring backend schema changes:
- * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `calligraphy`, `collections`,
+ * - Genres follow `roadmap.js`'s `STAGES` (`dictionaries`, `glossaries`, `vulgarForms`, `calligraphy`, `collections`, `anthologies`, `criticism`,
  *   `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`,
  *   `classics`, `histories`, `annals`, `otherHistories`, `geography`, `gazetteers`, `institutions`) plus `other` for uncategorized books.
  * - Trailing balanced `（…）` carries the edition/version label (e.g. `廣韻卷一　上平聲（宋乾道五年刻本，…）`).
@@ -598,9 +598,13 @@ export function bookMatchesQuery(item, query) {
 }
 
 const GENRE_TAG_MAP = new Map([
-  ['dictionaries', 'dictionaries'], ['dictionary', 'dictionaries'], ['lexicon', 'dictionaries'], ['rhyme', 'dictionaries'], ['glossary', 'dictionaries'],
+  ['dictionaries', 'dictionaries'], ['dictionary', 'dictionaries'], ['lexicon', 'dictionaries'], ['rhyme', 'dictionaries'], ['rhymes', 'dictionaries'],
+  ['glossaries', 'glossaries'], ['glossary', 'glossaries'], ['soundglosses', 'glossaries'], ['sound-glosses', 'glossaries'],
+  ['vulgarforms', 'vulgarForms'], ['vulgar-forms', 'vulgarForms'], ['simplified', 'vulgarForms'],
   ['calligraphy', 'calligraphy'], ['stele', 'calligraphy'], ['inscription', 'calligraphy'],
   ['collections', 'collections'], ['collection', 'collections'], ['literature', 'collections'],
+  ['anthologies', 'anthologies'], ['anthology', 'anthologies'],
+  ['criticism', 'criticism'], ['poetics', 'criticism'],
   ['miscellanies', 'miscellanies'], ['miscellany', 'miscellanies'],
   ['medicine', 'medicine'], ['agriculture', 'agriculture'], ['astronomy', 'astronomy'], ['calendar', 'astronomy'],
   ['mathematics', 'mathematics'], ['engineering', 'engineering'], ['crafts', 'engineering'],
@@ -614,9 +618,10 @@ const GENRE_TAG_MAP = new Map([
 ])
 
 /**
- * Resolve a book node's roadmap genre key (`dictionaries`, `calligraphy`, `collections`,
- * `miscellanies`, `medicine`, `agriculture`, `astronomy`, `mathematics`, `engineering`, `technical`, `classics`,
- * `histories`, `annals`, `otherHistories`, `geography`, `gazetteers`, `institutions`, or `other`).
+ * Resolve a book node's roadmap genre key (`dictionaries`, `glossaries`, `vulgarForms`, `calligraphy`,
+ * `collections`, `anthologies`, `criticism`, `miscellanies`, `medicine`, `agriculture`, `astronomy`,
+ * `mathematics`, `engineering`, `technical`, `classics`, `histories`, `annals`, `otherHistories`,
+ * `geography`, `gazetteers`, `institutions`, or `other`).
  */
 export function classifyBookGenre(bookNode) {
   // 1. Exact or prefix match against roadmap `edition.source` keys.
