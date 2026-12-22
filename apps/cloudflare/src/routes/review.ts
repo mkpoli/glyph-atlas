@@ -23,11 +23,11 @@ import { ROUND_MAX } from '../rounds';
 
 type Json = Record<string, any>;
 
-// Event kinds and states, as `codes` numbers them (0001, 0003, 0009, 0056).
+// Event kinds and states, as `codes` numbers them (0001, 0003, 0009, 0056, 0058).
 export const KIND = { match: 0, wrong: 1, unsure: 2, seen: 3, hard: 4, undo: 5, merge: 10 } as const;
 const VERDICTS = [KIND.match, KIND.wrong, KIND.unsure];
 const STATE = { pending: 0, checked: 1, flagged: 2, seen: 3, hard: 4 } as const;
-const ISSUES = ['character', 'merged', 'crop', 'blank', 'other', 'unclear', 'reading'];
+const ISSUES = ['character', 'merged', 'crop', 'blank', 'other', 'unclear', 'reading', 'removed'];
 // What a crop holds can be wrong while its box is wrong too.
 const BESIDE_A_BAD_CROP = ['character', 'merged'];
 const issueCode = (issue: string | null | undefined) => issue == null ? null : ISSUES.indexOf(issue);
@@ -261,7 +261,7 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
   if (!standing(row, answer.revision)) throw new Problem(409, 'This character changed. Reload it.');
   if (corpus ? answer.source_revision !== current.source_revision : answer.image_sha256 !== current.image_sha256) throw new Problem(409, 'The source image changed. Reload it.');
   if (!['match', 'wrong', 'unsure'].includes(answer.verdict)) throw new Problem(422, 'Choose a review decision.');
-  if (answer.issue != null && !['character', 'merged', 'crop', 'blank', 'other', 'unclear'].includes(answer.issue)) throw new Problem(422, 'Unknown issue.');
+  if (answer.issue != null && !['character', 'merged', 'crop', 'blank', 'other', 'unclear', 'removed'].includes(answer.issue)) throw new Problem(422, 'Unknown issue.');
   if (answer.verdict === 'match' && (answer.character || answer.correction || answer.issue))
     throw new Problem(422, 'A matching crop cannot also have an issue.');
   if (answer.verdict === 'wrong' && !answer.issue) throw new Problem(422, 'Choose an issue.');

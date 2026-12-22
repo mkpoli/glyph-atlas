@@ -394,7 +394,7 @@ export function pageView(record: Json, crops: { row: Listed; entry: Json }[]): J
     ...(honkoku ? { honkoku_url: honkoku } : {}),
     image_url: imageUrl, drawable: true,
     units: crops
-      .filter(({ row }) => !(recordState(row.state) === 'flagged' && recordIssue(row.issue) === 'blank'))
+      .filter(({ row }) => !(recordState(row.state) === 'flagged' && (recordIssue(row.issue) === 'blank' || recordIssue(row.issue) === 'removed')))
       .map(({ row, entry }) => {
         const box = boxOf(row, entry);
         let pending: Record<string, unknown> = {};

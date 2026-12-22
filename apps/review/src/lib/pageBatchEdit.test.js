@@ -106,7 +106,7 @@ describe('pageBatchEdit request builder', () => {
     expect(idsReq?.payload.character).toBe('⿰亻反')
   })
 
-  it('routes retire/remove on pre-existing dataset crops to /atlas/characters/:id with issue blank (#2031)', () => {
+  it('routes retire/remove on pre-existing dataset crops to /atlas/characters/:id with issue removed (#2031, #3161)', () => {
     const edit = { box: detail.box, character: '鯼', badCrop: false, retire: true }
     expect(editHasChanges({ box: detail.box, character: '鯼' }, edit)).toBe(true)
     const req = buildBatchRequest(detail, edit, pixels, 'sub-5')
@@ -117,7 +117,7 @@ describe('pageBatchEdit request builder', () => {
         revision: 2,
         source_revision: 'abc123',
         verdict: 'wrong',
-        issue: 'blank',
+        issue: 'removed',
       },
     })
   })
