@@ -228,6 +228,34 @@ this interpreter and its source build fails on a C++ standard older than the ins
 for. The GPU is 16 GB; the detector peaks at 7.9 GiB and the classifier at 1.2 GiB, and they are run
 one at a time.
 
+### Per-half-page deskewing for book cuts
+
+Bound spreads and microfilm scans frequently carry independent tilt on the left and right leaves
+(typically 0.5°–2.5°). Cutting a slanted spread directly degrades character recall and warichū
+column separation on the tilted leaf. Preprocess each leaf independently and map predictions back to
+the original scan's coordinates so stored crops stay aligned with existing annotations and media
+assets without saving rotated copies of page images:
+
+1. **Split by leaf:** Partition the spread at the gutter (`W // 2` or the fitted layout seam) into
+   separate left and right leaf images.
+2. **Estimate leaf skew:** Crop the inner text area (`x ∈ [0.12W, 0.88W]`, `y ∈ [0.15H, 0.85H]`) to
+   exclude outer scan borders, downsample 2×, and binarise against `max(30, p85 - 35)`. Sweep
+   rotation angles over `[-4.0°, +4.0°]` (0.25° coarse step, then 0.05° fine step around the peak)
+   and pick the angle that maximizes vertical ink-projection variance `np.var(rot.sum(axis=0))`.
+3. **Rotate for inference:** Deskew each leaf with `cv2.warpAffine(..., flags=cv2.INTER_CUBIC)`
+   using the leaf's 85th-percentile RGB paper colour as the border fill, then run the character
+   detector (such as `models.dictionary.predict.predict(model, rot_img, pitch=...)`) on each upright
+   leaf.
+4. **Invert back to original spread coordinates:** Apply the inverse 2D affine matrix
+   (`cv2.getRotationMatrix2D(center, -angle, 1.0)`) to each predicted box center `(cx, cy)`, add the
+   leaf's horizontal offset `x_off`, reconstruct `[cx - w/2, cy - h/2, cx + w/2, cy + h/2]`, and
+   clamp to `[0, W] × [0, H]`.
+5. **Bootstrap verified training/benchmark cuts:** When using a zero-shot checkpoint (for example,
+   running Dictionary Detector v2 on movable-type spreads to seed ground-truth labels), drop any
+   spurious covering `headword` box that encloses 2+ `gloss` boxes, inspect the rendered overlays,
+   fix remaining edge cases manually, and freeze the resulting `verified: true` cuts into
+   `train / dev / blind` manifests.
+
 ## 5. Alignment
 
 ```sh
