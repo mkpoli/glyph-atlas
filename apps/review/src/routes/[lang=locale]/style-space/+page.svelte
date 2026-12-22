@@ -2,8 +2,9 @@
   import { onMount } from 'svelte'
   import Seo from '$components/Seo.svelte'
   import { t, localize, formatNumber as number } from '$lib/i18n.svelte.js'
+  import { STYLE_SPACE_VERSION } from '$worker/styleSpaceVersion.ts'
 
-  const DATA_BASE = '/atlas/style-space'
+  const DATA_BASE = `/atlas/style-space/${STYLE_SPACE_VERSION}`
 
   // Palette tuned for both light (#fafafa) and dark (#121215) Glyph Atlas surfaces;
   // Regular uses the site's signature indigo (--accent).
