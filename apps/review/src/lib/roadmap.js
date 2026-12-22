@@ -1662,9 +1662,20 @@ export function applyRoadmapOverrides(stages, overrides = []) {
 
   for (const ov of overrides) {
     if (!ov || typeof ov !== 'object') continue
-    const found = findWork(ov.work_title)
-    if (!found) continue
     const patch = (ov.patch && typeof ov.patch === 'object') ? ov.patch : {}
+    const found = findWork(ov.work_title)
+    if (ov.target_type === 'work' && ov.op === 'add_work') {
+      if (found || !ov.work_title) continue
+      const targetStage = byStage.get(patch.stage)
+      if (!targetStage) continue
+      const created = { title: ov.work_title, editions: [] }
+      for (const key of ['by', 'volumes', 'desc', 'credit', 'lang']) {
+        if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
+      }
+      targetStage.works.push(created)
+      continue
+    }
+    if (!found) continue
     if (ov.target_type === 'work') {
       if (ov.op === 'delete') {
         found.stage.works.splice(found.idx, 1)
@@ -1698,6 +1709,25 @@ export function applyRoadmapOverrides(stages, overrides = []) {
         }
       }
     } else if (ov.target_type === 'edition') {
+      if (ov.op === 'add_edition') {
+        const created = {
+          edition: patch.edition || '',
+          holder: patch.holder ?? '',
+          status: patch.status || 'planned',
+        }
+        for (const key of ['href', 'iiif', 'brief', 'volumes', 'credit']) {
+          if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
+        }
+        if (!created.credit && found.work.credit) created.credit = found.work.credit
+        const normHref = normalizeUrl(created.href)
+        const dup = found.work.editions.some(
+          e => (normHref && normalizeUrl(e.href) === normHref) || (created.edition && e.edition === created.edition),
+        )
+        if (!dup && (created.edition || created.href || created.iiif)) {
+          found.work.editions.push(created)
+        }
+        continue
+      }
       const edIdx = matchEditionIdx(found.work.editions, ov.edition_match)
       if (edIdx === -1) {
         const matchStr = String(ov.edition_match || '').trim()

@@ -673,7 +673,7 @@ export async function deleteRoadmapSubmission(env: Env, submissionId: string): P
 }
 
 export type RoadmapOverrideTarget = 'work' | 'edition';
-export type RoadmapOverrideOp = 'patch' | 'delete' | 'merge_work';
+export type RoadmapOverrideOp = 'patch' | 'delete' | 'merge_work' | 'add_work' | 'add_edition';
 
 export type RoadmapOverrideItem = {
   id: string;
@@ -719,6 +719,66 @@ function sanitizeOverridePatch(
     const targetTitle = cleanOptionalText(src.merge_into, 300);
     if (!targetTitle) throw new RoadmapSubmissionError(400, 'merge_work requires patch.merge_into (target work title).');
     out.merge_into = targetTitle;
+    return out;
+  }
+  if (op === 'add_work') {
+    if (targetType !== 'work') {
+      throw new RoadmapSubmissionError(400, 'add_work is only supported for target_type="work".');
+    }
+    if (!Object.hasOwn(src, 'stage')) {
+      throw new RoadmapSubmissionError(400, 'add_work requires patch.stage.');
+    }
+    out.stage = parseStage(src.stage);
+    if (Object.hasOwn(src, 'by')) out.by = cleanOptionalText(src.by, 200) ?? '';
+    if (Object.hasOwn(src, 'volumes')) out.volumes = cleanOptionalText(src.volumes, 100) ?? '';
+    if (Object.hasOwn(src, 'desc')) out.desc = cleanOptionalText(src.desc, 1000) ?? '';
+    if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
+    if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
+    return out;
+  }
+  if (op === 'add_edition') {
+    if (targetType !== 'edition') {
+      throw new RoadmapSubmissionError(400, 'add_edition is only supported for target_type="edition".');
+    }
+    const edition = cleanOptionalText(src.edition, 300);
+    if (!edition) throw new RoadmapSubmissionError(400, 'add_edition requires patch.edition.');
+    out.edition = edition;
+    if (Object.hasOwn(src, 'holder')) {
+      const next = cleanOptionalText(src.holder, 200) ?? '';
+      if (next && isUrlLikeHolder(next)) {
+        throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
+      }
+      out.holder = next;
+    } else {
+      out.holder = '';
+    }
+    if (Object.hasOwn(src, 'href')) {
+      const next = cleanOptionalText(src.href, 1000) ?? '';
+      if (next) validatePublicHttpsUrl(next);
+      if (next) out.href = next;
+    }
+    if (Object.hasOwn(src, 'iiif')) {
+      const next = cleanOptionalText(src.iiif, 1000) ?? '';
+      if (next) validatePublicHttpsUrl(next);
+      if (next) out.iiif = next;
+    }
+    if (Object.hasOwn(src, 'brief')) {
+      const next = cleanOptionalText(src.brief, 1000) ?? '';
+      if (next) out.brief = next;
+    }
+    if (Object.hasOwn(src, 'volumes')) {
+      const next = cleanOptionalText(src.volumes, 100) ?? '';
+      if (next) out.volumes = next;
+    }
+    if (Object.hasOwn(src, 'credit')) {
+      const next = cleanOptionalText(src.credit, 100) ?? '';
+      if (next) out.credit = next;
+    }
+    const st = Object.hasOwn(src, 'status') ? String(src.status ?? '').trim() : 'planned';
+    if (!VALID_OVERRIDE_STATUSES.has(st)) {
+      throw new RoadmapSubmissionError(400, `Unknown edition status: ${st}`);
+    }
+    out.status = st;
     return out;
   }
   if (targetType === 'work') {
@@ -819,13 +879,13 @@ export async function createRoadmapOverride(
     throw new RoadmapSubmissionError(400, 'target_type must be "work" or "edition".');
   }
   const op = String(input.op ?? 'patch').trim() as RoadmapOverrideOp;
-  if (op !== 'patch' && op !== 'delete' && op !== 'merge_work') {
-    throw new RoadmapSubmissionError(400, 'op must be "patch", "delete", or "merge_work".');
+  if (op !== 'patch' && op !== 'delete' && op !== 'merge_work' && op !== 'add_work' && op !== 'add_edition') {
+    throw new RoadmapSubmissionError(400, 'op must be "patch", "delete", "merge_work", "add_work", or "add_edition".');
   }
   const workTitle = cleanOptionalText(input.work_title, 300);
   if (!workTitle) throw new RoadmapSubmissionError(400, 'work_title is required.');
   const editionMatch = cleanOptionalText(input.edition_match, 300) ?? '';
-  if (targetType === 'edition' && !editionMatch) {
+  if (targetType === 'edition' && op !== 'add_edition' && !editionMatch) {
     throw new RoadmapSubmissionError(400, 'edition_match is required when target_type="edition".');
   }
   const patch = sanitizeOverridePatch(targetType, op, input.patch);
