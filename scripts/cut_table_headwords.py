@@ -104,9 +104,32 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
     )
 
 
-def leaves(copy: dict, folder: Path | None, only: set[int] | None) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
+IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp"})
+
+
+def leaves(
+    copy: dict,
+    folder: Path | None,
+    only: set[int] | None,
+    *,
+    images_dir: Path | None = None,
+) -> Iterator[tuple[int, str, str | None, Image.Image | None]]:
     """The scan's pages in order: the page number, the URL its image is cached under, its IIIF canvas id
     (if any), and the image (or None when a remote fetch fails)."""
+    if copy.get("kind") == "local-images":
+        root = images_dir or folder
+        if root is None:
+            raise SystemExit("--images (or --pdf) is required for local-images copies")
+        url_prefix = str(copy.get("url_prefix") or f"file://{root.resolve()}").rstrip("/")
+        files = sorted(p for p in root.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES)
+        for index, path in enumerate(files, 1):
+            if only is not None and index not in only:
+                continue
+            url = f"{url_prefix}/{path.name}"
+            if images.path_for(url) is None:
+                images.register(path, url)
+            yield index, url, None, Image.open(path).convert("RGB")
+        return
     if copy.get("kind") == "ndl-iiif":
         pids = [str(p) for p in copy["pids"]] if copy.get("pids") else [str(copy["pid"])]
         cache = images.images_root()
@@ -190,13 +213,45 @@ def native(box: Box, times: int) -> Box:
     return Box(x=x0, y=y0, w=x1 - x0, h=y1 - y0)
 
 
-def ordered(found: list[tuple[int, int, bool]]) -> set[int]:
-    """Which of the half-leaves (index, table page, borne out) run in the book's order: the longest run of rising pages."""
+def expected_centre(leaf: int, side: str, last: tuple[int, int] | None) -> tuple[int, int]:
+    """The half-leaf's monotonic index and expected table page.
+
+    Portrait single-half-leaf scans (`side == "single"`) advance by one table page per image;
+    two-half-leaf spreads (`"right"` then `"left"`) advance by two per image.
+    """
+    if side == "single":
+        index = leaf
+        default_centre = leaf
+    else:
+        index = 2 * leaf + (side == "left")
+        default_centre = 2 * leaf - (2 if side == "left" else 3)
+    centre = last[1] + index - last[0] if last is not None else default_centre
+    return index, centre
+
+
+def ordered(found: list[tuple[int, int, bool] | tuple[int, int, bool, float]]) -> set[int]:
+    """Which of the half-leaves run in the book's order: the longest run of strictly rising table pages.
+
+    When multiple good half-leaves match the same table page (e.g. a duplicated scan leaf),
+    keeps the lowest-cost match for that table page (tie-breaking by earliest index).
+    """
+    best_by_page: dict[int, tuple[float, int]] = {}
+    for item in found:
+        index, page, good = item[0], item[1], item[2]
+        cost = float(item[3]) if len(item) > 3 else 0.0
+        if not good:
+            continue
+        prev = best_by_page.get(page)
+        if prev is None or cost < prev[0] or (cost == prev[0] and index < prev[1]):
+            best_by_page[page] = (cost, index)
+    winners = {idx for _, idx in best_by_page.values()}
+
     tails: list[int] = []
     chain: dict[int, tuple[int, int | None]] = {}
     last_of: list[int] = []
-    for index, page, good in found:
-        if not good:
+    for item in found:
+        index, page, good = item[0], item[1], item[2]
+        if not good or index not in winners:
             continue
         at = bisect_left(tails, page)
         chain[index] = (page, last_of[at - 1] if at else None)
@@ -213,6 +268,127 @@ def ordered(found: list[tuple[int, int, bool]]) -> set[int]:
     return kept
 
 
+def supplement_missing_pages(
+    source: dict,
+    copy: dict,
+    entries: dict[int, list],
+    documents: dict[str, Document],
+    pages: dict[int | str, Page],
+    lines: list[Line],
+    units: list[Unit],
+    matched_table_pages: set[int],
+    fallback_dir: Path,
+) -> tuple[int, int, list[dict]]:
+    """Supply table pages missing from this copy using a same-edition fallback dataset, aligned strictly
+    by table_page and entry_id (character order) rather than raw page numbers."""
+    fb_pages = {p.id: p for p in tables.read(fallback_dir / "pages.parquet", Page)}
+    fb_lines = tables.read(fallback_dir / "lines.parquet", Line)
+    fb_units = tables.read(fallback_dir / "units.parquet", Unit)
+
+    units_by_line: dict[str, list[Unit]] = {}
+    for u in fb_units:
+        units_by_line.setdefault(u.line_id, []).append(u)
+
+    existing_entries = {
+        (str((u.upstream or {}).get("entry_id", "")), u.line_id.rsplit("-", 1)[-1])
+        for u in units
+        if (u.upstream or {}).get("entry_id") is not None
+    }
+
+    lines_by_tp: dict[int, list[Line]] = {}
+    for ln in fb_lines:
+        tp = (ln.meta or {}).get("table_page")
+        if isinstance(tp, int) and tp in entries and tp not in matched_table_pages:
+            lines_by_tp.setdefault(tp, []).append(ln)
+
+    supplied_pages = 0
+    supplied_units = 0
+    report_rows: list[dict] = []
+    prefix = f"{source['prefix']}-{copy['id']}"
+    corpus_copy = f"{source['corpus']}-{copy['id']}"
+    fallback_label = fallback_dir.name
+
+    for tp in sorted(lines_by_tp):
+        tp_lines = lines_by_tp[tp]
+        # Skip if every entry on this table page is already covered by the primary copy.
+        new_pairs: list[tuple[Line, Unit]] = []
+        for ln in tp_lines:
+            sub = ln.id.rsplit("-", 1)[-1] if "-" in ln.id else "0"
+            for u in units_by_line.get(ln.id, ()):
+                eid = str((u.upstream or {}).get("entry_id", ""))
+                if eid and (eid, sub) in existing_entries:
+                    continue
+                new_pairs.append((ln, u))
+        if not new_pairs:
+            continue
+
+        first_ln, first_u = new_pairs[0]
+        fb_page = fb_pages.get(first_ln.page_id)
+        if fb_page is None:
+            continue
+        volume = first_u.document_id.rsplit(":", 1)[-1]
+        if volume not in source["volumes"]:
+            volume = entries[tp][0].volume
+        documents.setdefault(volume, document_of(source, copy, volume))
+        page_key = f"supp-{tp}"
+        page_id = f"{corpus_copy}:{page_key}"
+        pages[page_key] = Page(
+            id=page_id,
+            document_id=documents[volume].id,
+            seq=len(pages),
+            canvas=fb_page.canvas,
+            image=fb_page.image,
+            width=fb_page.width,
+            height=fb_page.height,
+            image_kind=fb_page.image_kind,
+            transcription=fb_page.transcription,
+            meta={**(fb_page.meta or {}), "supplied_from": fallback_label, "fallback_page_id": fb_page.id, "table_page": tp},
+        )
+        supplied_pages += 1
+        page_units = 0
+        for ln, u in new_pairs:
+            suffix = ln.id.split(":", 1)[1] if ":" in ln.id else ln.id
+            new_line_id = f"{prefix}:{suffix}"
+            lines.append(Line(
+                id=new_line_id,
+                page_id=page_id,
+                seq=len(lines),
+                vertical=ln.vertical,
+                box=ln.box,
+                text_raw=ln.text_raw,
+                text=ln.text,
+                match_method=ln.match_method,
+                match_confidence=ln.match_confidence,
+                meta={**(ln.meta or {}), "supplied_from": fallback_label, "fallback_line_id": ln.id},
+            ))
+            units.append(Unit(
+                id=f"{new_line_id}:0",
+                document_id=documents[volume].id,
+                page_id=page_id,
+                line_id=new_line_id,
+                seq=0,
+                box=u.box,
+                role=u.role,
+                text_source=u.text_source,
+                unicode=u.unicode,
+                classification=u.classification,
+                script=u.script,
+                method=u.method,
+                review=u.review,
+                upstream={**(u.upstream or {}), "copy": copy["id"], "supplied_from": fallback_label},
+                meta={**(u.meta or {}), "supplied_from": fallback_label, "fallback_unit_id": u.id},
+            ))
+            eid = str((u.upstream or {}).get("entry_id", ""))
+            sub = ln.id.rsplit("-", 1)[-1] if "-" in ln.id else "0"
+            if eid:
+                existing_entries.add((eid, sub))
+            supplied_units += 1
+            page_units += 1
+        report_rows.append({"table_page": tp, "supplied_from": fallback_label, "fallback_page_id": fb_page.id, "kept": page_units})
+
+    return supplied_pages, supplied_units, report_rows
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("source")
@@ -220,6 +396,9 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--table", type=Path, required=True)
     parser.add_argument("--pdf", type=Path)
+    parser.add_argument("--images", type=Path, help="folder of sorted local page images for local-images copies")
+    parser.add_argument("--supplement-from", type=Path,
+                        help="fallback dataset directory (same edition, e.g. work/yupian-jin) to supply missing table pages by character order")
     parser.add_argument("--fonts", required=True, help="comma-separated font files that draw the headwords, the first that has one used")
     parser.add_argument("--leaves", help="comma-separated page numbers or ranges (e.g. 107-217)")
     parser.add_argument("--layout", action=argparse.BooleanOptionalAction, default=True,
@@ -260,8 +439,8 @@ def main() -> int:
 
     top_cut = float(copy["top_cut"]) if copy.get("top_cut") else None
     bottom_cut = float(copy["bottom_cut"]) if copy.get("bottom_cut") else None
-    found, last = [], None  # `last`: the half-leaf last borne out, as its index in the book (two to a scan page), and its table page
-    for leaf, url, canvas, image in leaves(copy, args.pdf, only):
+    found, last = [], None  # `last`: the half-leaf last borne out, as its monotonic index and its table page
+    for leaf, url, canvas, image in leaves(copy, args.pdf, only, images_dir=args.images):
         if image is None:
             found.append({"leaf": leaf, "side": "both", "url": url, "skipped": "download failed"})
             continue
@@ -291,8 +470,7 @@ def main() -> int:
                 continue
             page.candidates = tape.recut(big, page)
             crops = np.stack([classifier.features(big.crop((b.x, b.y, b.x + b.w, b.y + b.h))) for _, _, b in page.candidates])
-            index = 2 * leaf + (side == "left")
-            centre = last[1] + index - last[0] if last is not None else 2 * leaf - (2 if side == "left" else 3)
+            index, centre = expected_centre(leaf, side, last)
             for reach in (REACH, WIDE_REACH):
                 costs = {}
                 for number in range(centre - reach, centre + reach + 1):
@@ -330,10 +508,11 @@ def main() -> int:
                 last = (index, number)
             print(json.dumps({"leaf": leaf, "side": side, "page": number, "cost": round(cost, 2), "margin": round(found[-1]["margin"], 2),
                               "good": found[-1]["good"]}), flush=True)
-    in_order = ordered([(k, f["table_page"], f["good"]) for k, f in enumerate(found) if "table_page" in f])
+    in_order = ordered([(k, f["table_page"], f["good"], f["cost"]) for k, f in enumerate(found) if "table_page" in f])
+    matched_table_pages = {found[k]["table_page"] for k in in_order}
 
     documents: dict[str, Document] = {}
-    pages: dict[int, Page] = {}
+    pages: dict[int | str, Page] = {}
     lines: list[Line] = []
     units: list[Unit] = []
     report = []
@@ -390,7 +569,13 @@ def main() -> int:
                 placed[spot] = sim_val
                 chosen.append((f, row, slot, j, float(chance[n, j]), sim_val, spot in unsettled or spot in held))
         else:
-            row.setdefault("skipped", "page not borne out" if not f.get("good") else "out of order")
+            if not f.get("good"):
+                reason = "page not borne out"
+            elif f.get("table_page") in matched_table_pages:
+                reason = "duplicate table page"
+            else:
+                reason = "out of order"
+            row.setdefault("skipped", reason)
         report.append(row)
     for f, row, slot, j, chance, alike, by_kin in chosen:
         spot = (slot.entry, slot.sub)
@@ -407,6 +592,14 @@ def main() -> int:
                 if scope:
                     row["variants"] = row.get("variants", 0) + 1
 
+    supplied_pages = 0
+    supplied_units = 0
+    if args.supplement_from is not None:
+        supplied_pages, supplied_units, supp_rows = supplement_missing_pages(
+            source, copy, entries, documents, pages, lines, units, matched_table_pages, args.supplement_from,
+        )
+        report.extend(supp_rows)
+
     args.output.mkdir(parents=True, exist_ok=True)
     command = " ".join(["scripts/cut_table_headwords.py", *sys.argv[1:]])
     order = sorted(documents, key=lambda volume: (len(volume), volume))  # "2" before "10"
@@ -422,12 +615,14 @@ def main() -> int:
         ),
     )
     tables.write(args.output / "documents.parquet", stamped_docs, Document)
-    tables.write(args.output / "pages.parquet", [pages[leaf] for leaf in sorted(pages)], Page)
+    page_order = sorted(pages, key=lambda key: (0, key) if isinstance(key, int) else (1, str(key)))
+    tables.write(args.output / "pages.parquet", [pages[key] for key in page_order], Page)
     tables.write(args.output / "lines.parquet", lines, Line)
     tables.write(args.output / "units.parquet", units, Unit, command=command)
     totals = {"half_leaves": len(found), "used": len(in_order), "kept": len(units), "unsettled": sum(r.get("unsettled", 0) for r in report),
               "kin": sum(r.get("kin", 0) for r in report), "variants": sum(r.get("variants", 0) for r in report),
               "headwords": sum(1 for k in in_order for s in slots_of[found[k]["table_page"]] if s.entry >= 0),
+              "supplied_pages": supplied_pages, "supplied_units": supplied_units,
               "skipped": dict(Counter(r["skipped"] for r in report if "skipped" in r))}
     if args.report:
         fonts = {Path(p).name: hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in args.fonts.split(",")}
