@@ -69,7 +69,7 @@ def _square(tile: np.ndarray, radius: int, peak: float) -> bool:
     return False
 
 
-def _locate(field: np.ndarray, head: Box, pitch: float) -> _Ring | None:
+def _locate(field: np.ndarray, head: Box, pitch: float, *, straddling: bool = False) -> _Ring | None:
     """Search around the headword axis, including rings that straddle two gloss lanes."""
     center = head.x + head.w / 2
     left = max(0, round(center - 0.6 * pitch))
@@ -86,8 +86,9 @@ def _locate(field: np.ndarray, head: Box, pitch: float) -> _Ring | None:
         offset = size // 2
         yy, xx = np.ogrid[: score.shape[0], : score.shape[1]]
         dx = (xx + offset + left - center) / pitch
-        dy = (yy + offset + top - head.y) / pitch
-        score[(abs(dx) > 0.29) | (dy < -0.47) | (dy > 0.16)] = -1
+        dy = yy + offset + top - head.y
+        low, high = (0, radius) if straddling else (-0.47 * pitch, 0.16 * pitch)
+        score[(abs(dx) > 0.29) | (dy < low) | (dy > high)] = -1
         _, peak, _, (x, y) = cv2.minMaxLoc(score)
         if peak < 0.54 or (best and peak <= best.score):
             continue
@@ -103,6 +104,30 @@ def _locate(field: np.ndarray, head: Box, pitch: float) -> _Ring | None:
             continue
         best = _Ring(x + left + offset, y + top + offset, radius, peak)
     return best
+
+
+def is_separator_cap(page: Image.Image, head: Box, pitch: float, strip: np.ndarray) -> bool:
+    """Check the full-width ink mask immediately above a headword for a ring's upper arc."""
+    # Only a few cuts grow upwards. Keep contrast estimation local to the search.
+    margin = round(pitch)
+    left, top = max(0, head.x - margin), max(0, head.y - margin)
+    crop = page.crop(
+        (left, top, min(page.width, head.x + head.w + margin), min(page.height, head.y + margin))
+    )
+    local = Box(x=head.x - left, y=head.y - top, w=head.w, h=head.h)
+    ring = _locate(_contrast(crop, pitch), local, pitch, straddling=True)
+    if ring is None:
+        return False
+    # A separate stroke beside the ring still needs the extension.
+    y, x = np.nonzero(strip)
+    dx = x + local.x - ring.x
+    # A short vertical stem can project above a round component. Require
+    # ink on both sides of the centre and keep all of it on the arc.
+    wing = max(3, round(ring.radius / 4))
+    if not dx.size or dx.min() > -wing or dx.max() < wing:
+        return False
+    distance = np.hypot(dx, y + local.y - len(strip) - ring.y) / ring.radius
+    return bool(np.all((distance >= 0.65) & (distance <= 1.38)))
 
 
 def _has_numeral(field: np.ndarray, box: Box, ring: _Ring) -> bool:
