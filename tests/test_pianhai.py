@@ -113,3 +113,285 @@ def test_stream_keep_all_helpers():
     assert id1 == "u0019-l-0112-0208"
     assert id2 == "u0019-l-0112-0208-2"
 
+
+def _load_ingest_allen():
+    import importlib.util
+    import sys
+
+    spec = importlib.util.spec_from_file_location(
+        "ingest_pianhai_allen",
+        Path(__file__).resolve().parents[1] / "scripts" / "ingest_pianhai_allen.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules["ingest_pianhai_allen"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _make_pdf_with_jpeg(width: int, height: int) -> tuple[bytes, bytes, str, str]:
+    import hashlib
+    import io
+
+    import pymupdf
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), color=(240, 235, 220)).save(buf, format="JPEG")
+    jpeg_bytes = buf.getvalue()
+
+    doc = pymupdf.open()
+    page = doc.new_page(width=width, height=height)
+    page.insert_image(pymupdf.Rect(0, 0, width, height), stream=jpeg_bytes)
+    pdf_bytes = doc.tobytes()
+    doc.close()
+    # Extract the embedded JPEG stream as PyMuPDF stores it so SHA matches exact extraction.
+    check = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    extracted = check.extract_image(check[0].get_images()[0][0])["image"]
+    check.close()
+    return pdf_bytes, extracted, hashlib.sha256(pdf_bytes).hexdigest(), hashlib.sha256(extracted).hexdigest()
+
+
+def test_ingest_neifu_keeps_every_cut_and_validates(tmp_path):
+    import json
+    import zipfile
+
+    import pyarrow.parquet as pq
+
+    from glyph_atlas import tables
+
+    mod = _load_ingest_allen()
+    pdf_bytes, _jpeg, pdf_sha, jpeg_sha = _make_pdf_with_jpeg(400, 300)
+
+    zip_path = tmp_path / "neifu.zip"
+    root = "篇海成化内府本原书与切框数据"
+    with zipfile.ZipFile(zip_path, "w") as z:
+        z.writestr(f"{root}/成化内府本/原书/neifu.pdf", pdf_bytes)
+        z.writestr(
+            f"{root}/成化内府本/书册.csv",
+            "\ufeff册序,书名,版本,馆藏,馆藏号或原册名,起图,止图,图数,文件或目录,合册PDF_SHA256\n"
+            f"1,改併五音類聚四聲篇海,明成化內府刊本,國立故宮博物院（臺北）,故善012362,1,1,1,原书/neifu.pdf,{pdf_sha}\n",
+        )
+        z.writestr(
+            f"{root}/成化内府本/卷次.csv",
+            "\ufeff卷,卷目,起册,止册,卷目起图,校对起图,起栏,校对止图,止栏,校对图数,首部,末部,部数,实切字头,实切字条\n"
+            "2,卷第二牙音見溪二母,1,1,1,1,16,1,16,1,金部,金部,1,2,2\n",
+        )
+        z.writestr(
+            f"{root}/成化内府本/原图.csv",
+            "\ufeff图号,册序,册内图序,校对卷,原书路径,PDF页序,宽,高,原图JPEG_SHA256,起栏,止栏,右叶左界,左叶右界\n"
+            f"20,1,1,2,原书/neifu.pdf,1,400,300,{jpeg_sha},16,16,,\n",
+        )
+        z.writestr(
+            f"{root}/成化内府本/字头框.csv",
+            "\ufeff全书字序,字头ID,卷,部ID,部名,余笔段,图号,栏,栏内字次,条ID,条内字次,同条头数,左,上,右,下,原印状况\n"
+            "1,n0020-16-01,2,N02.01,金部,四画前,20,16,1,n02-00001,1,1,10,20,60,80,\n"
+            "2,n0020-16-02,2,N02.01,金部,四画前,20,16,2,n02-00002,1,1,10,100,60,160,严重漫漶，位置估定\n",
+        )
+        z.writestr(
+            f"{root}/两版字头对应.csv",
+            "\ufeff关系,内府字头ID,内府全书字序,内府卷,内府部ID,内府部名,内府条ID,内府条内字次,内府图号,内府栏,内府栏内字次,"
+            "丁亥字头ID,丁亥全书字序,丁亥卷,丁亥部ID,丁亥部名,丁亥条ID,丁亥条内字次,丁亥图号,丁亥栏,丁亥栏内字次,"
+            "内府后锚ID,丁亥后锚ID,内府单侧参照状况,丁亥原印状况,人工确认记录,丁亥原包全书字序,丁亥原包栏内字次\n"
+            "顺序对应,n0020-16-01,1,2,N02.01,金部,n02-00001,1,20,16,1,c0037-12-04,1,2,C02.01,金部,C02-00001,1,37,12,4,,,,,,,\n"
+            "暂定丁亥删字,n0020-16-02,2,2,N02.01,金部,n02-00002,1,20,16,2,,,,,,,,,,,,,,,,,\n",
+        )
+
+    out_dir = tmp_path / "ds-neifu"
+    cache_dir = tmp_path / "cache"
+    report = mod.ingest_neifu(zip_path, out_dir, verify_pdf=True, stage_images=True, cache_dir=cache_dir)
+
+    assert report["documents"] == 1
+    assert report["pages"] == 1
+    assert report["units"] == 2
+    assert report["verified_jpegs"] == 1
+    assert report["staged_images"] == 1
+    assert report["validation_errors"] == 0
+    assert tables.Dataset(out_dir).validate() == []
+
+    units = pq.read_table(out_dir / "units.parquet").to_pylist()
+    assert len(units) == 2
+    assert all(u["classification"] == "unassessed" and u["text_source"] is None for u in units)
+    by_id = {u["id"]: u for u in units}
+    m1 = json.loads(by_id["ph-npm-neifu:allen-n0020-16-01:0"]["meta"])
+    assert m1["allen"]["correspondence"]["chenghua_head"] == "c0037-12-04"
+    m2 = json.loads(by_id["ph-npm-neifu:allen-n0020-16-02:0"]["meta"])
+    assert m2["allen"]["condition"] == "严重漫漶，位置估定"
+    assert m2["allen"]["correspondence"]["relation"] == "暂定丁亥删字"
+
+
+def test_apply_revision_patch_updates_adds_and_is_idempotent(tmp_path):
+    import json
+    import zipfile
+
+    import pyarrow.parquet as pq
+
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Box, Document, Line, Page, Rights, Unit
+
+    mod = _load_ingest_allen()
+
+    def make_dataset(ds_dir: Path, book: str, prefix: str, page_no: int, units: list[Unit]) -> None:
+        ds_dir.mkdir(parents=True, exist_ok=True)
+        doc = Document(
+            id=f"{book}:14",
+            title=f"{book} 卷十四",
+            holder="test",
+            production="printed/woodblock",
+            origin="china",
+            genre=["dictionary"],
+            image_kind="flat-reproduction",
+            image_rights=Rights(licence="PD", holder="test", attribution="test"),
+            text_rights=Rights(licence="unknown", holder="玄晖allen", attribution="test"),
+        )
+        page = Page(
+            id=f"{book}:{page_no}",
+            document_id=f"{book}:14",
+            seq=page_no - 1,
+            image=f"https://example.org/{book}/{page_no}.jpg",
+            width=2500,
+            height=2000,
+            sha256="0" * 64,
+            image_kind="flat-reproduction",
+        )
+        tables.write(ds_dir / "documents.parquet", [doc], Document)
+        tables.write(ds_dir / "pages.parquet", [page], Page)
+        tables.write(ds_dir / "lines.parquet", [], Line)
+        tables.write(ds_dir / "units.parquet", units, Unit)
+
+    ch_in = tmp_path / "ch_in"
+    zd_in = tmp_path / "zd_in"
+    make_dataset(
+        ch_in,
+        "pianhai-npm-chenghua",
+        "ph-npm-chenghua",
+        529,
+        [
+            # Exact match to 原包 box -> should be revised.
+            Unit(
+                id="ph-npm-chenghua:allen-c0529-17-01:0",
+                document_id="pianhai-npm-chenghua:14",
+                page_id="pianhai-npm-chenghua:529",
+                box=Box(x=100, y=100, w=80, h=70),
+                kind="char",
+                role="headword",
+                granularity="char",
+                classification="unassessed",
+                script="han",
+                method="detect-align",
+                review="machine",
+                active=True,
+                meta={"boxes": "allen"},
+            ),
+            # Locally edited box -> must NOT be clobbered.
+            Unit(
+                id="ph-npm-chenghua:allen-c0529-17-02:0",
+                document_id="pianhai-npm-chenghua:14",
+                page_id="pianhai-npm-chenghua:529",
+                box=Box(x=305, y=305, w=75, h=75),
+                kind="char",
+                role="headword",
+                granularity="char",
+                classification="unassessed",
+                script="han",
+                method="detect-align",
+                review="machine",
+                active=True,
+                meta={"boxes": "allen"},
+            ),
+        ],
+    )
+    make_dataset(
+        zd_in,
+        "pianhai-zinbun-zhengde",
+        "ph-zinbun-zhengde",
+        555,
+        [
+            Unit(
+                id="ph-zinbun-zhengde:allen-z0555-17-y0840:0",
+                document_id="pianhai-zinbun-zhengde:14",
+                page_id="pianhai-zinbun-zhengde:555",
+                box=Box(x=508, y=838, w=89, h=71),
+                kind="char",
+                role="headword",
+                granularity="char",
+                classification="unassessed",
+                script="han",
+                method="detect-align",
+                review="machine",
+                active=True,
+                meta={"boxes": "allen"},
+            ),
+        ],
+    )
+
+    patch_zip = tmp_path / "patch.zip"
+    root = "篇海成化丁亥本与正德本切框及对应修订-2026-12-21"
+    with zipfile.ZipFile(patch_zip, "w") as z:
+        z.writestr(
+            f"{root}/成化本/已有框修订对照.csv",
+            "\ufeff对象,卷,图号,栏,字头ID,条ID,条内字次,段次,原包左,原包上,原包右,原包下,修订左,修订上,修订右,修订下\n"
+            "字头,14,529,17,c0529-17-01,C14-48689,1,,100,100,180,170,100,100,180,185\n"
+            "字头,14,529,17,c0529-17-02,C14-48690,1,,300,300,380,380,300,300,380,395\n",
+        )
+        z.writestr(
+            f"{root}/成化本/补切字头.csv",
+            "\ufeff字头ID,卷,部名,余笔段,图号,栏,左,上,右,下,本次条ID,条内字次,补切方式,前一字头参考ID,前头图号,前头栏,前头上坐标\n"
+            "c0529-17-y0834,14,酉部,十六,529,17,773,834,849,901,C14-48689a0001,1,独立字条,c0529-17-01,529,17,537\n",
+        )
+        z.writestr(
+            f"{root}/正德本/补切字头.csv",
+            "\ufeff字头ID,卷,部名,余笔段,图号,栏,左,上,右,下,本次条ID,条内字次,补切方式,前一字头参考ID,前头图号,前头栏,前头上坐标\n"
+            "z0555-17-y1054,14,酉部,十六,555,17,509,1054,600,1136,Z14-48787a0001,1,独立字条,z0555-17-y0840,555,17,838\n",
+        )
+        z.writestr(
+            f"{root}/补切相关对应.csv",
+            "\ufeff类型,成化字头ID,成化来源,成化图号,成化栏,成化左,成化上,成化右,成化下,"
+            "正德字头ID,正德来源,正德图号,正德栏,正德左,正德上,正德右,正德下\n"
+            "成化补切,c0529-17-y0834,补切,529,17,773,834,849,901,z0555-17-y0840,已有参照,555,17,508,838,597,909\n"
+            "正德补切,c0529-17-02,已有参照,529,17,774,1036,853,1098,z0555-17-y1054,补切,555,17,509,1054,600,1136\n",
+        )
+
+    collation_file = tmp_path / "collation.json"
+    collation_file.write_text(
+        json.dumps(
+            {
+                "items": [
+                    {
+                        "id": "c0529-17-02|z0555-17-y0840",
+                        "cls": "diff-char",
+                        "ch": ["c0529-17-02"],
+                        "zh": ["z0555-17-y0840"],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    out1 = tmp_path / "patched1"
+    rep1 = mod.apply_revision_patch(patch_zip, ch_in, zd_in, out1, collation_path=collation_file)
+    assert len(rep1["chenghua"]["revised_applied"]) == 1
+    assert rep1["chenghua"]["revised_skipped"][0]["reason"] == "local_box_differs"
+    assert len(rep1["chenghua"]["added_applied"]) == 1
+    assert len(rep1["zhengde"]["added_applied"]) == 1
+    assert rep1["collation_conflicts"][0]["pair_id"] == "c0529-17-02|z0555-17-y0840"
+
+    ch_units = {u["id"]: u for u in pq.read_table(out1 / "pianhai-npm-chenghua/units.parquet").to_pylist()}
+    assert ch_units["ph-npm-chenghua:allen-c0529-17-01:0"]["box"] == {"x": 100, "y": 100, "w": 80, "h": 85}
+    assert ch_units["ph-npm-chenghua:allen-c0529-17-02:0"]["box"] == {"x": 305, "y": 305, "w": 75, "h": 75}
+    assert "ph-npm-chenghua:allen-c0529-17-y0834:0" in ch_units
+
+    # Second pass on patched output must be idempotent.
+    out2 = tmp_path / "patched2"
+    rep2 = mod.apply_revision_patch(
+        patch_zip,
+        out1 / "pianhai-npm-chenghua",
+        out1 / "pianhai-zinbun-zhengde",
+        out2,
+    )
+    assert len(rep2["chenghua"]["revised_applied"]) == 0
+    assert len(rep2["chenghua"]["added_applied"]) == 0
+    assert len(rep2["zhengde"]["added_applied"]) == 0
+
+
