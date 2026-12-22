@@ -4,6 +4,9 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
+from glyph_atlas.dictionary_separators import is_separator_cap
+from glyph_atlas.schema import Box
+
 
 def _fold(image, pitch):
     """Find the half fish-tail outside the long printed edge of a single leaf."""
@@ -171,7 +174,7 @@ def extend_strokes(cuts, pitch, image):
                 c["box"] = box
 
 
-def _stroke_tips(mask, pad):
+def _stroke_tips(mask, pad, cut, pitch, image):
     """Find bounded components extending from the middle half of a character."""
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
     rows, cols = mask.shape
@@ -205,7 +208,17 @@ def _stroke_tips(mask, pad):
     ys, xs = np.nonzero(added & protected)
     if np.any(((xs < margin) | (xs >= cols - margin)) & ((ys < margin) | (ys >= rows - margin))):
         return
-    return (l, t, cols - r, rows - b), protected | added
+    protected |= added
+    if t < pad and cut["role"] == "headword":
+        x, y, right, bottom = cut["box"]
+        head = Box(x=x, y=y, w=right - x, h=bottom - y)
+        if is_separator_cap(image, head, pitch, mask[t:pad, pad:-pad]):
+            if l == r == b == pad:
+                return
+            # Check blockers and the crop threshold only on the retained edges.
+            t = pad
+            protected[:pad] = False
+    return (l, t, cols - r, rows - b), protected
 
 
 def recover_tips(cuts, pitch, image):
@@ -225,7 +238,7 @@ def recover_tips(cuts, pitch, image):
         left, top = x - pad, y - pad
         patch = gray[top : b + pad, left : r + pad]
         level, mask = cv2.threshold(patch, 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
-        result = _stroke_tips(mask, pad)
+        result = _stroke_tips(mask, pad, cut, pitch, image)
         if result is None:
             continue
         (l, t, u, v), protected = result
@@ -233,7 +246,8 @@ def recover_tips(cuts, pitch, image):
         # independently support the same ends without picking up loose ink.
         local = cv2.threshold(patch[t:v, l:u], 0, 1, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[0]
         if local != level:
-            check = _stroke_tips(cv2.threshold(patch, local, 1, cv2.THRESH_BINARY_INV)[1], pad)
+            local_mask = cv2.threshold(patch, local, 1, cv2.THRESH_BINARY_INV)[1]
+            check = _stroke_tips(local_mask, pad, cut, pitch, image)
             if check is None or check[0] != result[0]:
                 continue
             protected |= check[1]

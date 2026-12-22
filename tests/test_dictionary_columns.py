@@ -170,3 +170,57 @@ def test_broken_ruling_joined_to_outer_stroke():
     target = cut(30, 30, 50, 50)
     recover_tips([target], 50, image)
     assert target == cut(30, 30, 50, 50)
+
+
+@pytest.mark.parametrize("shape", ["touching", "above", "square", "beside", "gloss", "two_edges"])
+def test_top_tip_at_separator(shape):
+    # 澤存堂 4:34 #862. The lower arc touches the central stroke, so the
+    # connected component reaches well into the headword.
+    image = Image.new("L", (160, 160), 255)
+    pen = ImageDraw.Draw(image)
+    target = cut(40, 50, 80, 80, "gloss" if shape == "gloss" else "headword")
+    original = target.copy()
+    if shape == "above":
+        pen.ellipse((72, 22, 88, 38), outline=0, width=3)
+        pen.line((80, 46, 80, 112), fill=0, width=3)
+    else:
+        draw = pen.rectangle if shape == "square" else pen.ellipse
+        draw((72, 46, 88, 62), outline=0, width=3)
+        pen.line((80, 62, 80, 112), fill=0, width=3)
+    if shape == "beside":
+        pen.line((63, 46, 63, 112), fill=0, width=3)
+    if shape == "two_edges":
+        pen.line((80, 86, 122, 86), fill=0, width=3)
+    recover_tips([target], 50, image)
+    if shape == "touching":
+        assert target == original
+    else:
+        box = [40, 50, 123, 130] if shape == "two_edges" else [40, 46, 120, 130]
+        assert target == dict(original, box=box, detected_box=original["box"])
+
+
+@pytest.mark.parametrize("shape", ["stem", "thick", "large", "marked"])
+def test_separator_cap_evidence(shape):
+    image = Image.new("L", (160, 160), 255)
+    pen = ImageDraw.Draw(image)
+    target = cut(40, 50, 80, 80)
+    original = target.copy()
+    cuts = [target]
+    if shape in ("stem", "thick"):
+        pen.ellipse((73, 50, 87, 64), outline=0, width=2)
+        pen.line((80, 49, 80, 50), fill=0, width=5 if shape == "thick" else 3)
+        pen.line((80, 64, 80, 112), fill=0, width=3)
+    elif shape == "large":
+        pen.ellipse((68, 49, 92, 73), outline=0, width=3)
+        pen.line((80, 73, 80, 112), fill=0, width=3)
+    else:
+        pen.ellipse((72, 46, 88, 62), outline=0, width=3)
+        pen.line((80, 62, 80, 112), fill=0, width=3)
+        pen.line((80, 86, 122, 86), fill=0, width=3)
+        cuts.append(dict(cut(79, 46, 3, 3, "mark"), review="non_body"))
+    recover_tips(cuts, 50, image)
+    if shape == "large":
+        assert target == original
+    else:
+        box = [40, 50, 123, 130] if shape == "marked" else [40, 49, 120, 130]
+        assert target == dict(original, box=box, detected_box=original["box"])
