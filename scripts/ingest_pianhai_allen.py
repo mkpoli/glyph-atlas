@@ -1,0 +1,817 @@
+#!/usr/bin/env python3
+"""Ingest 玄晖allen's 《篇海》 cut-box packages and revision patches into Glyph Atlas datasets.
+
+Subcommands:
+  neifu   Build the `pianhai-npm-neifu` dataset from `篇海成化内府本原书与切框数据` (.zip or dir).
+  patch   Apply `篇海成化丁亥本与正德本切框及对应修订-2026-12-21` (.zip or dir) to existing
+          `pianhai-npm-chenghua` and `pianhai-zinbun-zhengde` datasets without mutating inputs.
+
+Every headword cut is retained (寧濫毋缺); doubtful or reference-only correspondences are stored
+in unit metadata while keeping crops unlabelled (`classification='unassessed'`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import csv
+import hashlib
+import io
+import json
+import os
+import shutil
+import tempfile
+import zipfile
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, Self
+from urllib.parse import quote
+
+import pyarrow.parquet as pq
+import pymupdf
+from PIL import Image
+
+from glyph_atlas import images, tables
+from glyph_atlas.schema import Box, Dating, Document, Line, Page, Rights, Unit
+
+NEIFU_BOOK = "pianhai-npm-neifu"
+NEIFU_PREFIX = "ph-npm-neifu"
+NEIFU_COPY = "npm-neifu"
+NEIFU_PACKAGE = "篇海成化内府本原书与切框数据"
+NEIFU_RECEIVED = "2026-12-21"
+NEIFU_REPOSITORY = "https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf"
+NEIFU_SHELFMARK = "故善012362-012371"
+NEIFU_EDITION = "改併五音類聚四聲篇 十五卷（明成化內府刊本，國立故宮博物院藏，十冊）"
+
+PATCH_PACKAGE = "篇海成化丁亥本与正德本切框及对应修订-2026-12-21"
+PATCH_DATE = "2026-12-21"
+
+CHENGHUA_BOOK = "pianhai-npm-chenghua"
+CHENGHUA_PREFIX = "ph-npm-chenghua"
+CHENGHUA_COPY = "npm-chenghua"
+
+ZHENGDE_BOOK = "pianhai-zinbun-zhengde"
+ZHENGDE_PREFIX = "ph-zinbun-zhengde"
+ZHENGDE_COPY = "zinbun-zhengde"
+
+_NUMERALS = "一二三四五六七八九十"
+
+
+def volume_label(vol: int | str) -> str:
+    """Format a volume integer (1..19) as 卷一..卷十五."""
+    n = int(vol)
+    if n <= 10:
+        return f"卷{_NUMERALS[n - 1]}"
+    return f"卷十{_NUMERALS[n - 11]}"
+
+
+def box_iom(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> float:
+    """Intersection-over-minimum-area between two (left, top, right, bottom) boxes."""
+    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    if inter <= 0:
+        return 0.0
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    denom = min(area_a, area_b)
+    return inter / denom if denom > 0 else 0.0
+
+
+class PackageSource:
+    """Uniform read-only reader over an extracted directory or a `.zip` archive."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._zip: zipfile.ZipFile | None = None
+        self._prefix = ""
+        if path.is_file() and path.suffix.lower() == ".zip":
+            self._zip = zipfile.ZipFile(path)
+            names = [n for n in self._zip.namelist() if not n.endswith("/")]
+            top_dirs = {n.split("/", 1)[0] for n in names if "/" in n}
+            if len(top_dirs) == 1:
+                self._prefix = f"{next(iter(top_dirs))}/"
+        elif not path.is_dir():
+            raise FileNotFoundError(f"Package not found: {path}")
+
+    def close(self) -> None:
+        if self._zip is not None:
+            self._zip.close()
+            self._zip = None
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def read_bytes(self, relpath: str) -> bytes:
+        rel = relpath.lstrip("/")
+        if self._zip is not None:
+            return self._zip.read(f"{self._prefix}{rel}")
+        return (self.path / rel).read_bytes()
+
+    def read_csv(self, relpath: str) -> list[dict[str, str]]:
+        text = self.read_bytes(relpath).decode("utf-8-sig")
+        return list(csv.DictReader(io.StringIO(text)))
+
+    def materialize_file(self, relpath: str, tmp_dir: Path) -> Path:
+        rel = relpath.lstrip("/")
+        if self._zip is None:
+            return self.path / rel
+        target = tmp_dir / Path(rel).name
+        if not target.exists():
+            with self._zip.open(f"{self._prefix}{rel}") as src, target.open("wb") as dst:
+                shutil.copyfileobj(src, dst)
+        return target
+
+
+def _stage_jpeg_bytes(
+    data: bytes,
+    url: str,
+    width: int,
+    height: int,
+    cache_root: Path,
+    staged: list[images.ImageRecord],
+) -> images.ImageRecord:
+    digest = hashlib.sha256(data).hexdigest()
+    target = cache_root / digest[:2] / f"{digest}.jpg"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    needs_write = not (target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == digest)
+    if needs_write:
+        fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{digest}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            os.replace(tmp_name, target)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
+    rec = images.ImageRecord(
+        url=url,
+        service=images.service_of(url),
+        sha256=digest,
+        bytes=len(data),
+        fetched_at=datetime.now(UTC),
+        width=width,
+        height=height,
+    )
+    staged.append(rec)
+    return rec
+
+
+def _commit_staged(cache_root: Path, staged: list[images.ImageRecord]) -> int:
+    if not staged:
+        return 0
+    new_by_url = {r.url: r for r in staged}
+    with tables.locked(cache_root / "index.parquet"):
+        rows: list[images.ImageRecord] = []
+        for row in images._read_index(cache_root):
+            if row.url in new_by_url and row.superseded_by is None:
+                if row.sha256 == new_by_url[row.url].sha256:
+                    continue
+                row = row.model_copy(update={"superseded_by": new_by_url[row.url].sha256})
+            rows.append(row)
+        rows.extend(new_by_url.values())
+        images._write_index(cache_root, rows)
+    count = len(new_by_url)
+    staged.clear()
+    return count
+
+
+def _build_neifu_document(vol: str, *, volume_title: str | None = None) -> Document:
+    vlabel = volume_label(vol)
+    meta: dict[str, Any] = {
+        "copy": NEIFU_COPY,
+        "edition": NEIFU_EDITION,
+        "volume": vlabel,
+        "boxes": {
+            "source": "allen",
+            "package": NEIFU_PACKAGE,
+            "received": NEIFU_RECEIVED,
+        },
+    }
+    if volume_title:
+        meta["volume_title"] = volume_title
+    return Document(
+        id=f"{NEIFU_BOOK}:{vol}",
+        title=f"改併五音類聚四聲篇海{vlabel}（明成化內府刊本（十冊），國立故宮博物院藏）",
+        source_refs={"images": NEIFU_REPOSITORY, "boxes": "allen"},
+        holder="國立故宮博物院",
+        shelfmark=NEIFU_SHELFMARK,
+        production="printed/woodblock",
+        origin="china",
+        style="unassessed",
+        genre=["dictionary"],
+        text_register="kanbun",
+        dating=[
+            Dating(
+                literal="明成化內府刊本",
+                start=1465,
+                end=1487,
+                kind="publication",
+                evidence="國立故宮博物院善本古籍著錄（故善012362–012371，明成化內府刊本；參見 #3059）",
+            ),
+            Dating(
+                literal="金泰和戊辰（1208）韓道昭改併序",
+                start=1208,
+                end=1208,
+                kind="composition",
+                evidence="韓道昭《改併五音類聚四聲篇海》序（泰和八年戊辰）",
+            ),
+        ],
+        hands=[],
+        image_kind="flat-reproduction",
+        image_rights=Rights(
+            licence="PD",
+            holder="國立故宮博物院",
+            attribution="國立故宮博物院藏明成化內府刊本《改併五音類聚四聲篇》（故善012362–012371）",
+            evidence=NEIFU_REPOSITORY,
+            checked=date(2026, 12, 21),
+        ),
+        text_rights=Rights(
+            licence="unknown",
+            holder="玄晖allen",
+            attribution=f"玄晖allen《{NEIFU_PACKAGE}》（{NEIFU_RECEIVED}）",
+        ),
+        meta=meta,
+    )
+
+
+def _correspondence_meta(row: dict[str, str]) -> dict[str, Any]:
+    corr: dict[str, Any] = {"relation": row["关系"]}
+    if row.get("丁亥字头ID"):
+        corr["chenghua_head"] = row["丁亥字头ID"]
+    if row.get("丁亥条ID"):
+        corr["chenghua_entry"] = row["丁亥条ID"]
+    if row.get("内府后锚ID"):
+        corr["neifu_anchor"] = row["内府后锚ID"]
+    if row.get("丁亥后锚ID"):
+        corr["chenghua_anchor"] = row["丁亥后锚ID"]
+    if row.get("人工确认记录"):
+        corr["confirmed"] = row["人工确认记录"]
+    if row.get("内府单侧参照状况"):
+        corr["note"] = row["内府单侧参照状况"]
+    return corr
+
+
+def ingest_neifu(
+    package: Path,
+    out_dir: Path,
+    *,
+    verify_pdf: bool = True,
+    stage_images: bool = False,
+    cache_dir: Path | None = None,
+    all_pages: bool = False,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Ingest `篇海成化内府本原书与切框数据` into a validated Glyph Atlas dataset."""
+    if out_dir.exists():
+        if not overwrite:
+            raise FileExistsError(f"Output directory already exists: {out_dir}")
+        shutil.rmtree(out_dir)
+
+    with PackageSource(package) as src:
+        books_rows = src.read_csv("成化内府本/书册.csv")
+        vol_rows = src.read_csv("成化内府本/卷次.csv")
+        scan_rows = src.read_csv("成化内府本/原图.csv")
+        head_rows = src.read_csv("成化内府本/字头框.csv")
+        pair_rows = src.read_csv("两版字头对应.csv")
+
+        vol_titles = {r["卷"]: r["卷目"] for r in vol_rows if r.get("卷")}
+        scans = {r["图号"]: r for r in scan_rows}
+        corr_by_neifu: dict[str, dict[str, str]] = {}
+        pair_counts: collections.Counter[str] = collections.Counter()
+        for row in pair_rows:
+            pair_counts[row["关系"]] += 1
+            nid = row.get("内府字头ID", "").strip()
+            if nid:
+                if nid in corr_by_neifu:
+                    raise ValueError(f"Duplicate 内府字头ID in 两版字头对应.csv: {nid}")
+                corr_by_neifu[nid] = row
+
+        vol_of_page: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+        for h in head_rows:
+            vol_of_page[h["图号"]][h["卷"]] += 1
+
+        if all_pages:
+            target_scan_ids = [r["图号"] for r in scan_rows]
+        else:
+            target_scan_ids = sorted(vol_of_page.keys(), key=int)
+
+        pdf_sha_expected = {
+            r["文件或目录"]: r["合册PDF_SHA256"]
+            for r in books_rows
+            if r.get("文件或目录") and r.get("合册PDF_SHA256")
+        }
+
+        staged: list[images.ImageRecord] = []
+        cache_root = images.images_root(cache_dir) if stage_images else None
+        pages_by_id: dict[str, Page] = {}
+        verified_jpegs = 0
+
+        with tempfile.TemporaryDirectory(prefix="pianhai-neifu-") as tmp_str:
+            tmp_dir = Path(tmp_str)
+            pdf_docs: dict[str, pymupdf.Document] = {}
+            try:
+                if verify_pdf or stage_images:
+                    for rel_pdf, expected_sha in pdf_sha_expected.items():
+                        pdf_path = src.materialize_file(f"成化内府本/{rel_pdf}", tmp_dir)
+                        actual_sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+                        if actual_sha != expected_sha:
+                            raise ValueError(
+                                f"PDF SHA-256 mismatch for {rel_pdf}: expected {expected_sha}, got {actual_sha}"
+                            )
+                        pdf_docs[rel_pdf] = pymupdf.open(pdf_path)
+
+                for scan_id in target_scan_ids:
+                    s = scans[scan_id]
+                    pdf_rel = s["原书路径"]
+                    pdf_name = Path(pdf_rel).name
+                    pdf_page = int(s["PDF页序"])
+                    expected_w = int(s["宽"])
+                    expected_h = int(s["高"])
+                    expected_sha = s["原图JPEG_SHA256"]
+
+                    if verify_pdf or stage_images:
+                        doc = pdf_docs[pdf_rel]
+                        page_obj = doc[pdf_page - 1]
+                        imgs = page_obj.get_images()
+                        if len(imgs) != 1:
+                            raise ValueError(
+                                f"Scan {scan_id} (PDF page {pdf_page}) expected 1 embedded image, found {len(imgs)}"
+                            )
+                        img_bytes = doc.extract_image(imgs[0][0])["image"]
+                        actual_sha = hashlib.sha256(img_bytes).hexdigest()
+                        if actual_sha != expected_sha:
+                            raise ValueError(
+                                f"JPEG SHA-256 mismatch on scan {scan_id}: expected {expected_sha}, got {actual_sha}"
+                            )
+                        with Image.open(io.BytesIO(img_bytes)) as im:
+                            if im.size != (expected_w, expected_h):
+                                raise ValueError(
+                                    f"Image size mismatch on scan {scan_id}: expected {(expected_w, expected_h)}, got {im.size}"
+                                )
+                        verified_jpegs += 1
+                    else:
+                        img_bytes = None
+
+                    url = f"https://rarebooks-maps.npm.edu.tw/#file={quote(pdf_name)}&page={pdf_page}"
+                    if stage_images and cache_root is not None and img_bytes is not None:
+                        _stage_jpeg_bytes(img_bytes, url, expected_w, expected_h, cache_root, staged)
+
+                    if scan_id in vol_of_page:
+                        page_vol = vol_of_page[scan_id].most_common(1)[0][0]
+                    else:
+                        page_vol = s.get("校对卷") or "1"
+
+                    pid = f"{NEIFU_BOOK}:{scan_id}"
+                    page_meta: dict[str, Any] = {
+                        "fascicle": int(s["册序"]),
+                        "fascicle_page": int(s["册内图序"]),
+                    }
+                    pages_by_id[pid] = Page(
+                        id=pid,
+                        document_id=f"{NEIFU_BOOK}:{page_vol}",
+                        seq=int(scan_id) - 1,
+                        image=url,
+                        width=expected_w,
+                        height=expected_h,
+                        sha256=expected_sha,
+                        style="unassessed",
+                        image_kind="flat-reproduction",
+                        meta=page_meta,
+                    )
+            finally:
+                for doc in pdf_docs.values():
+                    doc.close()
+
+        # Build every headword unit (寧濫毋缺: zero filtering).
+        units: list[Unit] = []
+        seen_head_ids: set[str] = set()
+        condition_counts: collections.Counter[str] = collections.Counter()
+        for h in head_rows:
+            hid = h["字头ID"]
+            if hid in seen_head_ids:
+                raise ValueError(f"Duplicate 字头ID in 字头框.csv: {hid}")
+            seen_head_ids.add(hid)
+
+            scan_id = h["图号"]
+            pid = f"{NEIFU_BOOK}:{scan_id}"
+            page = pages_by_id[pid]
+            left, top, right, bottom = int(h["左"]), int(h["上"]), int(h["右"]), int(h["下"])
+            if not (0 <= left < right <= page.width and 0 <= top < bottom <= page.height):
+                raise ValueError(
+                    f"Out-of-bounds headword {hid} on scan {scan_id}: "
+                    f"({left}, {top}, {right}, {bottom}) vs ({page.width}, {page.height})"
+                )
+
+            allen_meta: dict[str, Any] = {
+                "head": hid,
+                "seq": int(h["全书字序"]),
+                "volume": int(h["卷"]),
+                "radical_id": h["部ID"],
+                "radical": h["部名"],
+                "entry": h["条ID"],
+                "entry_pos": int(h["条内字次"]),
+                "entry_heads": int(h["同条头数"]),
+                "column": int(h["栏"]),
+                "at": int(h["栏内字次"]),
+            }
+            if h.get("余笔段"):
+                allen_meta["strokes"] = h["余笔段"]
+            if h.get("原印状况"):
+                allen_meta["condition"] = h["原印状况"]
+                condition_counts[h["原印状况"]] += 1
+            if hid in corr_by_neifu:
+                allen_meta["correspondence"] = _correspondence_meta(corr_by_neifu[hid])
+
+            units.append(
+                Unit(
+                    id=f"{NEIFU_PREFIX}:allen-{hid}:0",
+                    document_id=page.document_id,
+                    page_id=pid,
+                    box=Box(x=left, y=top, w=right - left, h=bottom - top),
+                    kind="char",
+                    role="headword",
+                    granularity="char",
+                    text_source=None,
+                    unicode=None,
+                    classification="unassessed",
+                    script="han",
+                    style="unassessed",
+                    method="detect-align",
+                    review="machine",
+                    upstream={"copy": NEIFU_COPY, "source": "allen-pianhai-neifu-boxes"},
+                    active=True,
+                    meta={"boxes": "allen", "allen": allen_meta},
+                )
+            )
+
+        used_vols = sorted({p.document_id.split(":", 1)[1] for p in pages_by_id.values()}, key=int)
+        documents = [_build_neifu_document(v, volume_title=vol_titles.get(v)) for v in used_vols]
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        cmd = "scripts/ingest_pianhai_allen.py neifu"
+        tables.write(out_dir / "documents.parquet", documents, Document, command=cmd)
+        tables.write(out_dir / "pages.parquet", list(pages_by_id.values()), Page, command=cmd)
+        tables.write(out_dir / "lines.parquet", [], Line, command=cmd)
+        tables.write(out_dir / "units.parquet", units, Unit, command=cmd)
+
+        errors = tables.Dataset(out_dir).validate()
+        if errors:
+            raise ValueError(f"Dataset validation failed with {len(errors)} errors: {errors[:5]}")
+
+        staged_count = _commit_staged(cache_root, staged) if (stage_images and cache_root is not None) else 0
+
+        report = {
+            "book": NEIFU_BOOK,
+            "package": NEIFU_PACKAGE,
+            "received": NEIFU_RECEIVED,
+            "documents": len(documents),
+            "pages": len(pages_by_id),
+            "units": len(units),
+            "verified_jpegs": verified_jpegs,
+            "staged_images": staged_count,
+            "correspondence_counts": dict(pair_counts),
+            "condition_counts": dict(condition_counts),
+            "validation_errors": len(errors),
+        }
+        (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return report
+
+
+def _copy_passthrough_tables(src_dir: Path, dst_dir: Path) -> None:
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("documents.parquet", "pages.parquet", "lines.parquet"):
+        src_file = src_dir / name
+        if src_file.exists():
+            shutil.copyfile(src_file, dst_dir / name)
+
+
+def _patch_edition_units(
+    src_dir: Path,
+    dst_dir: Path,
+    *,
+    book: str,
+    prefix: str,
+    copy_id: str,
+    revised_rows: list[dict[str, str]],
+    added_rows: list[dict[str, str]],
+) -> dict[str, Any]:
+    _copy_passthrough_tables(src_dir, dst_dir)
+
+    pages_by_id = {p["id"]: p for p in pq.read_table(src_dir / "pages.parquet").to_pylist()}
+    raw_units = pq.read_table(src_dir / "units.parquet").to_pylist()
+    units_by_id: dict[str, dict[str, Any]] = {u["id"]: u for u in raw_units}
+    active_by_page: dict[str, list[tuple[str, tuple[int, int, int, int]]]] = collections.defaultdict(list)
+    for u in raw_units:
+        if u["active"] and u["box"]:
+            b = u["box"]
+            active_by_page[u["page_id"]].append((u["id"], (b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"])))
+
+    revised_applied: list[dict[str, Any]] = []
+    revised_skipped: list[dict[str, Any]] = []
+    entry_seg_notes: list[dict[str, Any]] = []
+
+    for r in revised_rows:
+        if r["对象"] != "字头":
+            entry_seg_notes.append(
+                {
+                    "object": r["对象"],
+                    "entry_id": r["条ID"],
+                    "page": int(r["图号"]),
+                    "column": int(r["栏"]),
+                    "old_box": [int(r["原包左"]), int(r["原包上"]), int(r["原包右"]), int(r["原包下"])],
+                    "new_box": [int(r["修订左"]), int(r["修订上"]), int(r["修订右"]), int(r["修订下"])],
+                }
+            )
+            continue
+
+        hid = r["字头ID"]
+        uid = f"{prefix}:allen-{hid}:0"
+        old_box = (int(r["原包左"]), int(r["原包上"]), int(r["原包右"]), int(r["原包下"]))
+        new_box = (int(r["修订左"]), int(r["修订上"]), int(r["修订右"]), int(r["修订下"]))
+
+        u = units_by_id.get(uid)
+        if u is None:
+            revised_skipped.append({"head": hid, "unit_id": uid, "reason": "not_found"})
+            continue
+
+        page = pages_by_id[u["page_id"]]
+        if not (0 <= new_box[0] < new_box[2] <= page["width"] and 0 <= new_box[1] < new_box[3] <= page["height"]):
+            raise ValueError(
+                f"Revised box out of bounds for {uid}: {new_box} vs ({page['width']}, {page['height']})"
+            )
+
+        b = u["box"]
+        cur_box = (b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"])
+        meta = json.loads(u["meta"]) if isinstance(u["meta"], str) and u["meta"] else {}
+        box_allen = tuple(meta["box_allen"]) if isinstance(meta.get("box_allen"), list) else None
+
+        if cur_box == new_box:
+            revised_skipped.append({"head": hid, "unit_id": uid, "reason": "already_revised"})
+            continue
+        if cur_box != old_box and box_allen != old_box:
+            revised_skipped.append(
+                {
+                    "head": hid,
+                    "unit_id": uid,
+                    "reason": "local_box_differs",
+                    "current_box": list(cur_box),
+                    "expected_old_box": list(old_box),
+                }
+            )
+            continue
+
+        meta["box_prev"] = list(cur_box)
+        meta["box_allen"] = list(new_box)
+        meta["allen_revision"] = PATCH_DATE
+        u["box"] = {"x": new_box[0], "y": new_box[1], "w": new_box[2] - new_box[0], "h": new_box[3] - new_box[1]}
+        u["meta"] = json.dumps(meta, ensure_ascii=False, separators=(",", ":"))
+        revised_applied.append(
+            {
+                "head": hid,
+                "unit_id": uid,
+                "prev_box": list(cur_box),
+                "new_box": list(new_box),
+            }
+        )
+
+    added_applied: list[dict[str, Any]] = []
+    added_skipped: list[dict[str, Any]] = []
+
+    for r in added_rows:
+        hid = r["字头ID"]
+        uid = f"{prefix}:allen-{hid}:0"
+        scan_id = r["图号"]
+        pid = f"{book}:{scan_id}"
+        new_box = (int(r["左"]), int(r["上"]), int(r["右"]), int(r["下"]))
+
+        if uid in units_by_id:
+            added_skipped.append({"head": hid, "unit_id": uid, "reason": "id_exists"})
+            continue
+        page = pages_by_id.get(pid)
+        if page is None:
+            raise ValueError(f"Page {pid} not found in {src_dir / 'pages.parquet'} for supplemented head {hid}")
+        if not (0 <= new_box[0] < new_box[2] <= page["width"] and 0 <= new_box[1] < new_box[3] <= page["height"]):
+            raise ValueError(
+                f"Supplemented box out of bounds for {uid}: {new_box} vs ({page['width']}, {page['height']})"
+            )
+
+        overlaps = [existing_id for existing_id, eb in active_by_page.get(pid, ()) if box_iom(new_box, eb) > 0.5]
+        if overlaps:
+            added_skipped.append({"head": hid, "unit_id": uid, "reason": "overlap_exists", "overlaps": overlaps})
+            continue
+
+        allen_meta: dict[str, Any] = {
+            "head": hid,
+            "volume": int(r["卷"]),
+            "radical": r["部名"],
+            "entry": r["本次条ID"],
+            "entry_pos": int(r["条内字次"]),
+            "column": int(r["栏"]),
+            "patch": PATCH_DATE,
+            "patch_mode": r["补切方式"],
+            "prev_head": r["前一字头参考ID"],
+        }
+        if r.get("余笔段"):
+            allen_meta["strokes"] = r["余笔段"]
+
+        unit = Unit(
+            id=uid,
+            document_id=page["document_id"],
+            page_id=pid,
+            box=Box(x=new_box[0], y=new_box[1], w=new_box[2] - new_box[0], h=new_box[3] - new_box[1]),
+            kind="char",
+            role="headword",
+            granularity="char",
+            text_source=None,
+            unicode=None,
+            classification="unassessed",
+            script="han",
+            style="unassessed",
+            method="detect-align",
+            review="machine",
+            upstream={"copy": copy_id, "source": "allen-pianhai-boxes-patch-2026-12-21"},
+            active=True,
+            meta={"boxes": "allen", "allen": allen_meta},
+        )
+        raw_row = tables._json_row(unit, Unit)
+        raw_units.append(raw_row)
+        units_by_id[uid] = raw_row
+        active_by_page[pid].append((uid, new_box))
+        added_applied.append({"head": hid, "unit_id": uid, "page_id": pid, "box": list(new_box)})
+
+    # Validate and write using canonical tables.write.
+    unit_models = [Unit.model_validate(_decode_unit_row(row)) for row in raw_units]
+    tables.write(
+        dst_dir / "units.parquet",
+        unit_models,
+        Unit,
+        command="scripts/ingest_pianhai_allen.py patch",
+    )
+    errors = tables.Dataset(dst_dir).validate()
+    if errors:
+        raise ValueError(f"Patched dataset {book} validation failed: {errors[:5]}")
+
+    return {
+        "book": book,
+        "units_before": len(raw_units) - len(added_applied),
+        "units_after": len(raw_units),
+        "revised_applied": revised_applied,
+        "revised_skipped": revised_skipped,
+        "added_applied": added_applied,
+        "added_skipped": added_skipped,
+        "entry_segment_revisions": entry_seg_notes,
+        "validation_errors": len(errors),
+    }
+
+
+def _decode_unit_row(row: dict[str, Any]) -> dict[str, Any]:
+    out = dict(row)
+    for field in ("upstream", "meta"):
+        val = out.get(field)
+        if isinstance(val, str):
+            out[field] = json.loads(val) if val else {}
+    return out
+
+
+def apply_revision_patch(
+    patch_package: Path,
+    chenghua_in: Path,
+    zhengde_in: Path,
+    out_dir: Path,
+    *,
+    collation_path: Path | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Apply `篇海成化丁亥本与正德本切框及对应修订-2026-12-21` to both edition datasets."""
+    if out_dir.exists():
+        if not overwrite:
+            raise FileExistsError(f"Output directory already exists: {out_dir}")
+        shutil.rmtree(out_dir)
+
+    with PackageSource(patch_package) as src:
+        ch_rev = src.read_csv("成化本/已有框修订对照.csv")
+        ch_add = src.read_csv("成化本/补切字头.csv")
+        zd_add = src.read_csv("正德本/补切字头.csv")
+        pair_rev = src.read_csv("补切相关对应.csv")
+
+    ch_report = _patch_edition_units(
+        chenghua_in,
+        out_dir / CHENGHUA_BOOK,
+        book=CHENGHUA_BOOK,
+        prefix=CHENGHUA_PREFIX,
+        copy_id=CHENGHUA_COPY,
+        revised_rows=ch_rev,
+        added_rows=ch_add,
+    )
+    zd_report = _patch_edition_units(
+        zhengde_in,
+        out_dir / ZHENGDE_BOOK,
+        book=ZHENGDE_BOOK,
+        prefix=ZHENGDE_PREFIX,
+        copy_id=ZHENGDE_COPY,
+        revised_rows=[],
+        added_rows=zd_add,
+    )
+
+    # Audit collation against the corrected pairs (notably 酉部 c0529-17 / z0555-17).
+    corrected_by_c: dict[str, str] = {}
+    corrected_by_z: dict[str, str] = {}
+    for row in pair_rev:
+        c_id = row["成化字头ID"].strip()
+        z_id = row["正德字头ID"].strip()
+        if c_id and z_id:
+            corrected_by_c[c_id] = z_id
+            corrected_by_z[z_id] = c_id
+
+    collation_conflicts: list[dict[str, Any]] = []
+    if collation_path is not None and collation_path.is_file():
+        collation_data = json.loads(collation_path.read_text(encoding="utf-8"))
+        for item in collation_data.get("items", []):
+            ch_heads = item.get("ch") or []
+            zh_heads = item.get("zh") or []
+            for ch in ch_heads:
+                expected_z = corrected_by_c.get(ch)
+                if expected_z and expected_z not in zh_heads:
+                    collation_conflicts.append(
+                        {
+                            "pair_id": item["id"],
+                            "cls": item.get("cls"),
+                            "chenghua_head": ch,
+                            "current_zhengde_heads": zh_heads,
+                            "expected_zhengde_head": expected_z,
+                        }
+                    )
+
+    report = {
+        "package": PATCH_PACKAGE,
+        "patch_date": PATCH_DATE,
+        "chenghua": ch_report,
+        "zhengde": zd_report,
+        "correspondence_rows": len(pair_rev),
+        "collation_conflicts": collation_conflicts,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "patch-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_neifu = sub.add_parser("neifu", help="Ingest 成化内府本 cut-box package into pianhai-npm-neifu dataset.")
+    p_neifu.add_argument("package", type=Path, help="Path to 篇海成化内府本原书与切框数据 (.zip or directory)")
+    p_neifu.add_argument("--out", type=Path, required=True, help="Output dataset directory")
+    p_neifu.add_argument("--skip-pdf-verify", action="store_true", help="Skip PDF/JPEG SHA-256 verification")
+    p_neifu.add_argument("--stage-images", action="store_true", help="Stage extracted JPEGs into Glyph Atlas image cache")
+    p_neifu.add_argument("--cache-dir", type=Path, default=None, help="Override image cache directory")
+    p_neifu.add_argument("--all-pages", action="store_true", help="Include unannotated scans (all 411) in pages.parquet")
+    p_neifu.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
+
+    p_patch = sub.add_parser("patch", help="Apply 2026-12-21 成化丁亥/正德 revision patch to datasets.")
+    p_patch.add_argument("package", type=Path, help="Path to 篇海成化丁亥本与正德本切框及对应修订-2026-12-21 (.zip or dir)")
+    p_patch.add_argument("--chenghua", type=Path, required=True, help="Input pianhai-npm-chenghua dataset directory")
+    p_patch.add_argument("--zhengde", type=Path, required=True, help="Input pianhai-zinbun-zhengde dataset directory")
+    p_patch.add_argument("--out", type=Path, required=True, help="Output directory for patched datasets and report")
+    p_patch.add_argument(
+        "--collation",
+        type=Path,
+        default=Path("apps/review/static/data/pianhai-collation.json"),
+        help="Optional pianhai-collation.json to audit for stale pairings",
+    )
+    p_patch.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
+
+    args = parser.parse_args(argv)
+    if args.command == "neifu":
+        report = ingest_neifu(
+            args.package,
+            args.out,
+            verify_pdf=not args.skip_pdf_verify,
+            stage_images=args.stage_images,
+            cache_dir=args.cache_dir,
+            all_pages=args.all_pages,
+            overwrite=args.overwrite,
+        )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
+
+    report = apply_revision_patch(
+        args.package,
+        args.chenghua,
+        args.zhengde,
+        args.out,
+        collation_path=args.collation if args.collation and args.collation.exists() else None,
+        overwrite=args.overwrite,
+    )
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
