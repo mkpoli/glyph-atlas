@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ingest 玄晖allen's Naikaku Bunko 《鉅宋廣韻》 cut-box package into a Glyph Atlas dataset.
 
-Reads `0bf0c8fd-ef6b-4a57-8fab-c89c3d8f3b79-钜宋广韵.zip` (or an extracted directory)
+Reads the contributor `钜宋广韵` cut-box package (`.zip` or extracted directory)
 containing:
   - `字头坐标.csv`: 25,333 headword bounding boxes + Unicode/IDS labels + notes
   - `字条坐标.csv`: 28,520 entry rectangular segments covering 25,232 entries
@@ -38,7 +38,7 @@ from glyph_atlas.schema import Box, Dating, Document, Line, Page, Rights, Unit
 BOOK = "guangyun-naj"
 PREFIX = "gy-naj"
 COPY = "naj"
-PACKAGE_NAME = "0bf0c8fd-ef6b-4a57-8fab-c89c3d8f3b79-钜宋广韵.zip"
+PACKAGE_NAME = "钜宋广韵"
 RECEIVED = "2026-12-20"
 REPOSITORY = "https://www.digital.archives.go.jp/file/2324014"
 HOLDER = "国立公文書館（内閣文庫）"
@@ -448,7 +448,7 @@ def ingest_guangyun_allen(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("package", type=Path, help="Path to 0bf0c8fd-...-钜宋广韵.zip or extracted directory")
+    parser.add_argument("package", type=Path, help="Path to 钜宋广韵 cut-box .zip or extracted directory")
     parser.add_argument("out_dir", type=Path, help="Output Glyph Atlas dataset directory")
     parser.add_argument("--no-verify-images", action="store_true", help="Skip reading/verifying JPEG dimensions & SHA-256")
     parser.add_argument("--stage-images", action="store_true", help="Stage JPEGs into the local image cache")
