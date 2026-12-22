@@ -41,6 +41,45 @@ from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Box, Document, Licence, Line, Page, ReviewState, Rights, Script, Unit
 
 PROPOSER = "glyph-cutter-gapfill-v1"
+PAGE_STRIDE = 1 << 24
+WITHDRAW_COLUMNS = (
+    "id", "origin", "character", "visual_group", "production", "category",
+    "state", "revision", "quiz", "document", "style", "data",
+)
+
+
+def partition_existing_crops(
+    crops: list[dict],
+    crop_meta: dict[int, tuple[int, int]],
+    *,
+    replace_unreviewed_gaps: bool,
+) -> tuple[list[dict], list[tuple[dict, int]]]:
+    """Split a page bundle's crops into `(kept, replaced_with_revision)`.
+
+    When `replace_unreviewed_gaps` is enabled, live unreviewed (`state == 0`) prior gap-fill crops
+    (`hl-gap:` / `gap:`) are moved to `replaced` so the cutter re-segments their regions and writes
+    a matching `withdraw.sqlite`. All `ex:` crops and every human-reviewed crop (`state != 0`) stay
+    in `kept`.
+    """
+    if not replace_unreviewed_gaps:
+        return list(crops), []
+    kept: list[dict] = []
+    replaced: list[tuple[dict, int]] = []
+    for c in crops:
+        cid = str(c.get("id") or "")
+        slot = c.get("slot")
+        if (
+            not c.get("retired")
+            and not c.get("withdrawn")
+            and cid.startswith(("hl-gap:", "gap:"))
+            and slot is not None
+            and int(slot) in crop_meta
+            and crop_meta[int(slot)][0] == 0
+        ):
+            replaced.append((c, int(crop_meta[int(slot)][1])))
+        else:
+            kept.append(c)
+    return kept, replaced
 
 
 def _ink_density(gray: np.ndarray, box: CutterBox, *, page_bg: float | None = None) -> float:
@@ -325,6 +364,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Allow --ocr-type to assign blind OCR labels on pages with Honkoku transcriptions (not recommended)",
     )
+    parser.add_argument(
+        "--replace-unreviewed-gaps",
+        action="store_true",
+        help=(
+            "Redo unreviewed (state=0) prior hl-gap:/gap: crops instead of only supplementing around them; "
+            "writes <output>/withdraw.sqlite for replaced crops while keeping ex: and all reviewed crops"
+        ),
+    )
     args = parser.parse_args(argv)
 
     t0 = time.monotonic()
@@ -349,7 +396,8 @@ def main(argv: list[str] | None = None) -> int:
             "WHERE p.key LIKE ? ORDER BY p.id",
             (f"{args.prefix}%",),
         ).fetchall()
-    conn.close()
+    if not args.replace_unreviewed_gaps:
+        conn.close()
 
     providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if args.device == "cuda" else ["CPUExecutionProvider"]
     mdir = models.ensure()
@@ -364,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
     out_pages: list[Page] = []
     out_lines: list[Line] = []
     out_units: list[Unit] = []
+    withdraw_rows: list[tuple] = []
     scanned = 0
     gapped_checked = 0
     pages_filled = 0
@@ -390,8 +439,22 @@ def main(argv: list[str] | None = None) -> int:
                 pw = im_head.size[0]
 
         gapped_checked += 1
+        crop_meta: dict[int, tuple[int, int]] = {}
+        if args.replace_unreviewed_gaps:
+            crop_meta = {
+                cid % PAGE_STRIDE: (state, revision)
+                for cid, state, revision in conn.execute(
+                    "SELECT id, state, revision FROM crops WHERE id >= ? AND id < ?",
+                    (pid_num * PAGE_STRIDE, (pid_num + 1) * PAGE_STRIDE),
+                ).fetchall()
+            }
+        kept_crops, replaced_crops = partition_existing_crops(
+            crops, crop_meta, replace_unreviewed_gaps=args.replace_unreviewed_gaps
+        )
         existing_boxes: list[CutterBox] = []
-        for c in crops:
+        for c in kept_crops:
+            if c.get("retired") or c.get("withdrawn"):
+                continue
             b = c.get("box")
             if not b or b.get("w", 0) <= 0 or b.get("h", 0) <= 0:
                 continue
@@ -503,12 +566,16 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         start_seq = next_gap_seq(pkey, crops)
+        for rc, rev_num in replaced_crops:
+            withdraw_rows.append(
+                (rc["id"], "withdrawn", None, None, None, None, None, rev_num, None, doc_id, None, "{}")
+            )
         ocr_preds: dict[str, type_ocr.CropPrediction] = {}
         if args.ocr_type and is_typeset and (
             args.allow_transcribed_ocr
             or not honkoku_align.has_ground_truth_transcription(pkey, honkoku_root=args.honkoku_root)
         ):
-            existing_items = type_ocr.crops_from_bundle(crops)
+            existing_items = type_ocr.crops_from_bundle(kept_crops)
             new_items = [
                 type_ocr.CropItem(
                     id=gap_unit_id(pkey, start_seq + seq),
@@ -556,7 +623,20 @@ def main(argv: list[str] | None = None) -> int:
                 flush=True,
             )
 
+    if args.replace_unreviewed_gaps:
+        conn.close()
+
     args.output.mkdir(parents=True, exist_ok=True)
+    if args.replace_unreviewed_gaps:
+        withdraw_db = args.output / "withdraw.sqlite"
+        if withdraw_db.exists():
+            withdraw_db.unlink()
+        wdb = sqlite3.connect(withdraw_db)
+        wdb.execute(f"CREATE TABLE units({','.join(WITHDRAW_COLUMNS)})")
+        wdb.executemany(f"INSERT INTO units VALUES({','.join('?' * len(WITHDRAW_COLUMNS))})", withdraw_rows)
+        wdb.commit()
+        wdb.close()
+
     stamped_docs = cutter_meta.stamp_documents(
         list(docs_by_id.values()),
         cutter_meta.build_cutter_meta(
@@ -570,18 +650,17 @@ def main(argv: list[str] | None = None) -> int:
     tables.write(args.output / "pages.parquet", out_pages, Page)
     tables.write(args.output / "lines.parquet", out_lines, Line)
     tables.write(args.output / "units.parquet", out_units, Unit)
-    print(
-        json.dumps(
-            {
-                "scanned": scanned,
-                "gapped_checked": gapped_checked,
-                "pages_filled": pages_filled,
-                "documents": len(docs_by_id),
-                "new_units": len(out_units),
-                "elapsed_s": round(time.monotonic() - t0, 2),
-            }
-        )
-    )
+    summary: dict[str, object] = {
+        "scanned": scanned,
+        "gapped_checked": gapped_checked,
+        "pages_filled": pages_filled,
+        "documents": len(docs_by_id),
+        "new_units": len(out_units),
+        "elapsed_s": round(time.monotonic() - t0, 2),
+    }
+    if args.replace_unreviewed_gaps:
+        summary["withdrawn_crops"] = len(withdraw_rows)
+    print(json.dumps(summary))
     return 0
 
 
