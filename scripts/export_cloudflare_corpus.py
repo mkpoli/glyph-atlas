@@ -131,8 +131,14 @@ def drop_withdrawn(db) -> int:
     dropped = 0
     for doc in withdrawn.documents():
         low, high = withdrawn.corpus_range(doc)
-        dropped += db.execute("DELETE FROM corpus_units WHERE id>=? AND id<?", (low, high)).rowcount
-        db.execute("DELETE FROM unit_ngrams WHERE first>=? AND first<?", (low, high))
+        dropped += db.execute(
+            "DELETE FROM corpus_units WHERE document=? OR (id>=? AND id<?)",
+            (doc, low, high),
+        ).rowcount
+        db.execute(
+            "DELETE FROM unit_ngrams WHERE document=? OR (first>=? AND first<?)",
+            (doc, low, high),
+        )
     return dropped
 
 

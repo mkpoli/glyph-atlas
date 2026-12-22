@@ -18,6 +18,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import shutil
 import tempfile
 import zipfile
@@ -136,8 +137,16 @@ def _stage_jpeg_bytes(
     digest = hashlib.sha256(data).hexdigest()
     target = cache_root / digest[:2] / f"{digest}.jpg"
     target.parent.mkdir(parents=True, exist_ok=True)
-    if not target.exists():
-        target.write_bytes(data)
+    needs_write = not (target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == digest)
+    if needs_write:
+        fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{digest}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            os.replace(tmp_name, target)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
     rec = images.ImageRecord(
         url=url,
         service=images.service_of(url),
@@ -377,8 +386,6 @@ def ingest_neifu(
                 for doc in pdf_docs.values():
                     doc.close()
 
-        staged_count = _commit_staged(cache_root, staged) if (stage_images and cache_root is not None) else 0
-
         # Build every headword unit (寧濫毋缺: zero filtering).
         units: list[Unit] = []
         seen_head_ids: set[str] = set()
@@ -454,6 +461,8 @@ def ingest_neifu(
         errors = tables.Dataset(out_dir).validate()
         if errors:
             raise ValueError(f"Dataset validation failed with {len(errors)} errors: {errors[:5]}")
+
+        staged_count = _commit_staged(cache_root, staged) if (stage_images and cache_root is not None) else 0
 
         report = {
             "book": NEIFU_BOOK,
