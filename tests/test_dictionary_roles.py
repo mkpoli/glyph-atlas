@@ -172,3 +172,133 @@ def test_vertical_fold_distinguishes_title_from_nearby_text(role):
     assert cuts[0]["role"] == cuts[0]["review"] == "banxin"
     assert cuts[0]["detected_role"] == role
     assert all(c["role"] == role and c["review"] is None for c in cuts[1:])
+
+
+@pytest.mark.parametrize(
+    ("scan", "size", "score", "lines"),
+    [
+        ("澤存堂5:28", (58, 53), 0.532, [(7, -45, 7, 46), (7, 49, 7, 95), (23, 0, 46, 0), (46, 49, 50, 52)]),
+        ("澤存堂4:36", (52, 44), 0.766, [(5, -40, 5, 24), (5, 27, 5, 84), (17, 0, 21, 0)]),
+        (
+            "四庫原本88",
+            (101, 85),
+            0.527,
+            [
+                (9, 64, 92, 64),
+                (110, 64, 170, 64),
+                (42, -80, 42, -12),
+                (42, 11, 42, 16),
+                (42, 20, 42, 30),
+                (46, 47, 46, 50),
+            ],
+        ),
+    ],
+)
+def test_interrupted_rulings_preserve_the_proposal(scan, size, score, lines):
+    # Measured crop geometry with schematic strokes and adjacent page context.
+    w, h = size
+    page = Image.new("L", (3 * w, 3 * h), 145)
+    for x, y, r, b in lines:
+        ImageDraw.Draw(page).line((x + w, y + h, r + w, b + h), fill=40, width=2)
+    gloss = cut("gloss", [w, h, 2 * w, 2 * h], score)
+    cuts = [dict(gloss)]
+    resolve_roles(cuts, h, page)
+    assert cuts == [dict(gloss, review="blank")], scan
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+@pytest.mark.parametrize("edge", [0, 39])
+@pytest.mark.parametrize("character", [None, "一", "二", "丨", "十"])
+def test_frame_review_protects_core_strokes(vertical, edge, character):
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    pen = ImageDraw.Draw(page)
+    side = 20 + edge
+    pen.line((side, 20, side, 59) if vertical else (20, side, 59, side), fill=20)
+    if character in ("一", "十"):
+        pen.line((20, 40, 59, 40), fill=214)
+    if character == "二":
+        for y in (30, 50):
+            pen.line((27, y, 54, y), fill=214)
+    if character in ("丨", "十"):
+        pen.line((40, 20, 40, 59), fill=214)
+    resolve_roles(cuts, 40, page)
+    assert [c["review"] for c in cuts] == ["blank" if character is None else None, None, None]
+
+
+def test_clipped_neighbor_tip_without_ruling():
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    ImageDraw.Draw(page).rectangle((24, 17, 46, 22), fill=20)
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] == "blank"
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_inset_single_stroke_without_continuation_stays_active(vertical):
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    pen.line((45, 40, 45, 79) if vertical else (40, 45, 79, 45), fill=20)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("y, end", [(23, 20), (56, 59)])
+def test_rim_stroke_with_a_hook_is_not_a_neighbor_tip(y, end):
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    ImageDraw.Draw(page).line([(27, end), (27, y), (54, y)], fill=20)
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+@pytest.mark.parametrize("dotted", [False, True])
+def test_partial_edge_stroke_and_external_specks_stay_active(vertical, dotted):
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    if dotted:
+        pen.line((40, 45, 79, 45), fill=20)
+        for x in range(1, 32, 2):
+            pen.point((x, 45), fill=20)
+    else:
+        pen.line((44, 40, 75, 40), fill=20)
+    cuts = [cut("gloss", [40, 40, 80, 80], 0.95)]
+    resolve_roles(cuts, 40, page.transpose(Image.Transpose.TRANSPOSE) if vertical else page)
+    assert cuts[0]["review"] is None
+
+
+def test_broken_horizontal_rim_stroke_is_not_a_blank_slot():
+    cuts = [
+        cut("gloss", [20, 20, 60, 60], 0.49),
+        cut("gloss", [60, 20, 100, 60]),
+        cut("headword", [20, 60, 100, 126]),
+    ]
+    page = ink(cuts[1:])
+    for x in range(22, 58, 9):
+        ImageDraw.Draw(page).line((x, 22, x + 6, 22), fill=20)
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
+
+
+def test_isolated_dot_beside_a_rule_stays_active():
+    page = Image.new("L", (120, 120), 225)
+    pen = ImageDraw.Draw(page)
+    pen.line((40, 40, 79, 40), fill=20)
+    pen.rectangle((55, 42, 65, 45), fill=20)
+    cuts = [cut("gloss", [40, 40, 80, 80])]
+    resolve_roles(cuts, 40, page)
+    assert cuts[0]["review"] is None
