@@ -22,3 +22,24 @@ withdrawals:
       hl:3b6eadec5da5dcc8a7b9d2eba4f1e714: 風俗畫報臨時増刊第百九十七號　明治三十二年八月諸國災害圖會
       hl:718132e0033c2253f10126854f4de25d: 風俗畫報臨時増刊第百九十七号　明治三十二年諸國災害圖會
       hl:855e22cfecfc2ea76e37a06ef2abd081: 風俗畫報臨時増刊第百九十九號　明治三十二年十月各地災害圖會（前編之續）
+  - decided: 2026-12-19
+    reason: >-
+      Duplicate copy of the same 清康熙四十五年（1706）揚州使院刊本 edition of 集韻 already published
+      in full from Waseda University Library (`jiyun-wul`, WUL-ho04 00021, 10 volumes). The
+      National Central Library (Taipei) copy (`jiyun-qing`, NCL-01074) only covers volumes 1–7
+      with volume 7 incomplete. Keep Waseda only and retire NCL-01074.
+    evidence:
+      - https://github.com/mkpoli/glyph-atlas/issues/2874
+      - https://commons.wikimedia.org/wiki/File:NCL-01074_01_%E9%9B%86%E9%9F%BB.pdf
+      - https://commons.wikimedia.org/wiki/File:WUL-ho04_00021_%E9%9B%86%E9%9F%BB_01.pdf
+    documents:
+      jiyun-qing:1: 集韻卷一　平聲一（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:2: 集韻卷二　平聲二（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:3: 集韻卷三　平聲三（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:4: 集韻卷四　平聲四（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:5: 集韻卷五　上聲上（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:6: 集韻卷六　上聲下（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:7: 集韻卷七　去聲上（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:8: 集韻卷八　去聲下（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:9: 集韻卷九　入聲上（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
+      jiyun-qing:10: 集韻卷十　入聲下（清康熙四十五年揚州使院刊本，國家圖書館（臺灣）藏）
