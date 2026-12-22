@@ -321,7 +321,6 @@
   "character.glyph.alt": "文字{label}",
   "character.image.unavailable": "画像なし",
   "character.merge.action": "分割切り出しを統合",
-  "character.merge.character": "文字",
   "character.merge.confirm": "{count}件を統合",
   "character.merge.done": "{count}件の切り出しをこの切り出しに統合しました。",
   "character.merge.pick": "この切り出しに統合する前後の切り出しを選択してください。",

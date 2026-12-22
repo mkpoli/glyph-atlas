@@ -322,7 +322,6 @@
   "character.glyph.alt": "字{label}",
   "character.image.unavailable": "圖不可得",
   "character.merge.action": "合分切",
-  "character.merge.character": "字",
   "character.merge.confirm": "合{count}切",
   "character.merge.done": "已合{count}切於此。",
   "character.merge.pick": "擇前後之切以合於此。",

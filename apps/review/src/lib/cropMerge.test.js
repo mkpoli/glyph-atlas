@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import {
   boxEdgeDistance,
   buildMergePayload,
+  canAddToMerge,
   checkMergeProximity,
   evaluateMergeSelection,
   unionCropBoxes,
@@ -85,6 +86,10 @@ describe('cropMerge helpers', () => {
     const ok = evaluateMergeSelection([u1, u2], { isMergeable: u => !u.manual })
     expect(ok.ok).toBe(true)
     expect(ok.union).toEqual({ x: 10, y: 10, w: 56, h: 50 })
+
+    expect(canAddToMerge([u1.box], u2.box)).toBe(true)
+    expect(canAddToMerge([u1.box], uFar.box)).toBe(false)
+    expect(canAddToMerge([u1.box], null)).toBe(false)
   })
 
   it('builds a clean /atlas/merges payload with revisions and fallback union box', () => {

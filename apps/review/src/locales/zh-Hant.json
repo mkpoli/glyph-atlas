@@ -324,7 +324,6 @@
   "character.glyph.alt": "「{label}」字",
   "character.image.unavailable": "影像無法顯示",
   "character.merge.action": "合併拆分裁切",
-  "character.merge.character": "字元",
   "character.merge.confirm": "合併{count}個裁切",
   "character.merge.done": "已將{count}個裁切合併至此裁切。",
   "character.merge.pick": "選擇一個或多個相鄰裁切合併至此裁切。",

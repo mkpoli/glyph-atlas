@@ -321,7 +321,6 @@
   "character.glyph.alt": "Chữ {label}",
   "character.image.unavailable": "Không có ảnh",
   "character.merge.action": "Gộp cắt bị tách",
-  "character.merge.character": "Chữ",
   "character.merge.confirm": "Gộp {count} cắt",
   "character.merge.done": "Đã gộp {count} cắt vào cắt này.",
   "character.merge.pick": "Chọn một hoặc nhiều cắt lân cận để gộp vào cắt này.",

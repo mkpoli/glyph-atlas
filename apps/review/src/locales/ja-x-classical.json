@@ -321,7 +321,6 @@
   "character.glyph.alt": "字{label}",
   "character.image.unavailable": "畫像無之",
   "character.merge.action": "分割切抜を合はす",
-  "character.merge.character": "文字",
   "character.merge.confirm": "{count}件を合はす",
   "character.merge.done": "{count}件の切抜を此の切抜に合はせたり。",
   "character.merge.pick": "此の切抜に合はすべき前後の切抜を選ぶべし。",

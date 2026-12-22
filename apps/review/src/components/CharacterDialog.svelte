@@ -30,7 +30,7 @@
   import FeedbackButton from './FeedbackButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
   import { cropPixels, mergeCrops, request, suggestionsBoth, undoMerge } from '../lib/client.js'
-  import { buildMergePayload, unionCropBoxes } from '../lib/cropMerge.js'
+  import { MERGE_MAX_CROPS, buildMergePayload, evaluateMergeSelection } from '../lib/cropMerge.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
   import { keepCurrentRecord } from '../lib/inspectQueue.js'
   import { decision, isSingle, offersSuggestions, greetSuggestions, toggleIssue } from '../lib/issues.js'
@@ -102,8 +102,19 @@
   const naming = $derived(issue === 'character' && writtenDirty && written !== charOf(data) && isSingle(written) ? written : null)
   let byForm = false
   let editingBox = $state(false), box = $state(null)
-  let merging = $state(false), mergeSelected = $state([]), mergeCharacter = $state(''), lastMerge = $state(null)
+  let merging = $state(false), mergeSelected = $state([]), mergeDialogOpen = $state(false), mergeError = $state(''), lastMerge = $state(null)
   const mergeSelectedIds = $derived(mergeSelected.map(entry => entry.id))
+  const mergeUnits = $derived(data ? [data, ...mergeSelected] : [])
+  const mergeCheck = $derived(evaluateMergeSelection(mergeUnits, { getBox: u => u?.box }))
+  const mergeDisabledReason = $derived.by(() => {
+    if (!merging || mergeSelected.length === 0 || mergeCheck.ok) return ''
+    if (mergeCheck.reason === 'too_far') return t('pages.merge.tooFar')
+    if (mergeCheck.reason === 'too_many') return t('pages.merge.tooMany', { max: MERGE_MAX_CROPS })
+    return ''
+  })
+  const mergePage = $derived(data?.page_image && data?.page_box?.w > 0 && data?.page_box?.h > 0
+    ? { image_url: data.page_image, width: data.page_box.w, height: data.page_box.h }
+    : null)
   const mergeable = $derived(Boolean(data && fresh && !unavailable && redrawable(data) && (data.context_crops?.previous?.length || data.context_crops?.next?.length)))
   // The other crops of the run the reader is reading this one in, on the page.
   let runBoxes = $state.raw([])
@@ -144,7 +155,7 @@
     data = preloaded ?? (preview?.id === target ? preview : null); fresh = Boolean(preloaded)
     if (!samePreloaded) { asked = false; suggestionsAsked = false }
     error = ''; form = null; base = null; style = null; issues = []; correction = null; noneSelected = false; box = null; editingBox = false
-    merging = false; mergeSelected = []; mergeCharacter = ''; lastMerge = null
+    merging = false; mergeSelected = []; mergeDialogOpen = false; mergeError = ''; lastMerge = null
     written = ''; writtenDirty = false; kept = null
     if (!samePreloaded) { contextSuggestions = null; contextSuggesting = false }
     // The server-rendered record's image is already mounted; its load may have come before this effect,
@@ -202,6 +213,7 @@
   // Full keyboard control inside the inspector: V / Ctrl+Enter / Cmd+Enter (and bare Enter off other
   // controls) save, ←/→ step through the list, F stars, A toggles advance, and ? opens the key reference.
   function inspectorKey(event) {
+    if (mergeDialogOpen) return
     if (!isTopDialog(dialog)) return
     const action = resolveInspectorKey(event, {
       busy,
@@ -517,13 +529,15 @@
     if (merging) { cancelMerge(); return }
     merging = true
     mergeSelected = []
-    mergeCharacter = charOf(data)
+    mergeDialogOpen = false
+    mergeError = ''
     lastMerge = null
   }
   function cancelMerge() {
     merging = false
     mergeSelected = []
-    mergeCharacter = ''
+    mergeDialogOpen = false
+    mergeError = ''
     box = null
     editingBox = false
     tick().then(() => contextView?.reset())
@@ -531,30 +545,41 @@
   async function toggleMergeEntry(entry) {
     if (busy || !data || !entry?.id) return
     const exists = mergeSelected.some(item => item.id === entry.id)
-    mergeSelected = exists ? mergeSelected.filter(item => item.id !== entry.id) : [...mergeSelected, entry]
+    const nextSelected = exists ? mergeSelected.filter(item => item.id !== entry.id) : [...mergeSelected, entry]
+    if (!exists) {
+      const check = evaluateMergeSelection([data, ...nextSelected], { getBox: u => u?.box })
+      if (!check.ok) return
+    }
+    mergeSelected = nextSelected
     if (!mergeSelected.length) {
       box = null
       editingBox = false
       tick().then(() => contextView?.reset())
       return
     }
-    const union = unionCropBoxes([data.box, ...mergeSelected.map(item => item.box)])
-    if (union) {
-      box = union
+    const check = evaluateMergeSelection([data, ...mergeSelected], { getBox: u => u?.box })
+    if (check.ok && check.union) {
+      box = check.union
       if (!editingBox) await beginCrop()
     }
   }
-  async function confirmMerge() {
-    if (busy || !data || !mergeSelected.length) return
+  function openMergePreview() {
+    if (busy || !data || !mergeCheck.ok) return
+    mergeError = ''
+    mergeDialogOpen = true
+  }
+  async function confirmMerge({ character } = {}) {
+    if (busy || !data || !mergeSelected.length || !mergeCheck.ok) return
     busy = true
+    mergeError = ''
     error = ''
     const mergeId = crypto.randomUUID()
     const payload = buildMergePayload({
       id: mergeId,
       target: data,
       sources: mergeSelected,
-      box: drawn,
-      character: mergeCharacter,
+      box: drawn ?? mergeCheck.union,
+      character: character ?? '',
     })
     try {
       const result = await mergeCrops(payload)
@@ -562,7 +587,8 @@
       forgetCrop(data.id)
       merging = false
       mergeSelected = []
-      mergeCharacter = ''
+      mergeDialogOpen = false
+      mergeError = ''
       box = null
       editingBox = false
       if (result.crop) {
@@ -574,7 +600,7 @@
       reviewed?.(data.id, data)
       tick().then(() => contextView?.reset())
     } catch (e) {
-      error = e.message
+      mergeError = e.message
     } finally {
       busy = false
     }
@@ -624,11 +650,12 @@
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
         <CropNeighbors item={data} cropBox={drawn} disabled={busy} {mergeable} {merging}
-          selectedIds={mergeSelectedIds} {mergeCharacter}
+          selectedIds={mergeSelectedIds}
+          {mergeDisabledReason}
+          canPreviewMerge={mergeCheck.ok}
           onvisit={targetId => inspector.visit(targetId)}
           ontogglemerge={toggleMerge} ontoggleselect={toggleMergeEntry}
-          oncharacter={value => mergeCharacter = value}
-          onconfirmmerge={confirmMerge} oncancelmerge={cancelMerge} />
+          onpreviewmerge={openMergePreview} oncancelmerge={cancelMerge} />
         <div class="credit-beside"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
       </div>
       <div class="inspector-right">
@@ -667,6 +694,22 @@
     <ContributionTerms />
   </footer>
 </dialog>
+{#if mergeDialogOpen && mergeCheck.ok && data}
+  {#await import('./PageMergeDialog.svelte') then { default: PageMergeDialog }}
+    <PageMergeDialog
+      units={mergeUnits}
+      page={mergePage}
+      unionBox={drawn ?? mergeCheck.union}
+      getBox={u => u?.box}
+      getChar={u => u?.written_character ?? u?.label ?? ''}
+      lockTarget={true}
+      {busy}
+      error={mergeError}
+      onconfirm={confirmMerge}
+      onclose={() => { mergeDialogOpen = false; mergeError = '' }}
+    />
+  {/await}
+{/if}
 
 <style>
   .damage-toggle{display:inline-flex;align-items:center;gap:7px;margin-inline-start:auto;min-height:34px;padding:4px 6px;border:0;background:transparent;font-size:13px;color:var(--muted)}

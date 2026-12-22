@@ -327,7 +327,6 @@
   "character.glyph.alt": "Character {label}",
   "character.image.unavailable": "Image unavailable",
   "character.merge.action": "Merge split crop",
-  "character.merge.character": "Character",
   "character.merge.confirm": "Merge {count} crops",
   "character.merge.done": "Merged {count} crops into this crop.",
   "character.merge.pick": "Select one or more adjacent crops to merge into this crop.",
