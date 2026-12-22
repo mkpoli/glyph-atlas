@@ -107,3 +107,128 @@ def test_longkan_song_vol2_uses_qing_manuscript_override(cut):
     assert koten2.id == "longkan-koten:2"
     assert koten2.production == "printed/woodblock"
     assert "續古逸叢書影印" in koten2.title
+
+
+def test_ordered_prefers_lowest_cost_on_duplicate_table_page(cut):
+    # Two consecutive leaves matching table page 42 (duplicated scan leaf): keep the lower-cost match.
+    found = [
+        (0, 41, True, 0.12),
+        (1, 42, True, 0.35),
+        (2, 42, True, 0.08),
+        (3, 43, True, 0.15),
+    ]
+    assert cut.ordered(found) == {0, 2, 3}
+
+
+def test_expected_centre_handles_single_half_leaf_and_spreads(cut):
+    # Portrait single-half-leaf scans advance by +1 per leaf.
+    assert cut.expected_centre(34, "single", None) == (34, 34)
+    assert cut.expected_centre(35, "single", (34, 34)) == (35, 35)
+    # After a duplicated leaf (leaf 501 skipped, leaf 502 matches table page 501), next leaf expects 502.
+    assert cut.expected_centre(503, "single", (502, 501)) == (503, 502)
+    # Two-half-leaf spreads advance by +2 per scan page.
+    assert cut.expected_centre(18, "right", None) == (36, 33)
+    assert cut.expected_centre(18, "left", (36, 33)) == (37, 34)
+
+
+def test_leaves_loads_local_images_in_sorted_order(cut, tmp_path, monkeypatch):
+    from PIL import Image
+
+    img_dir = tmp_path / "nlc"
+    img_dir.mkdir()
+    for name in ("v01-0002.jpg", "v01-0001.jpg", "notes.txt"):
+        if name.endswith(".jpg"):
+            Image.new("RGB", (20, 30), (255, 255, 255)).save(img_dir / name)
+        else:
+            (img_dir / name).write_text("ignore", encoding="utf-8")
+
+    monkeypatch.setattr(cut.images, "path_for", lambda url: img_dir / "v01-0001.jpg")
+    copy = {"id": "jin-nlc", "kind": "local-images", "url_prefix": "https://guji.nlc.cn/local/11540"}
+    got = [(leaf, url, canvas, img.size) for leaf, url, canvas, img in cut.leaves(copy, None, None, images_dir=img_dir)]
+    assert got == [
+        (1, "https://guji.nlc.cn/local/11540/v01-0001.jpg", None, (20, 30)),
+        (2, "https://guji.nlc.cn/local/11540/v01-0002.jpg", None, (20, 30)),
+    ]
+
+
+def test_supplement_missing_pages_aligns_by_table_page_and_entry_id(cut, tmp_path):
+    import yaml
+
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Classification, Line, Page, ReviewState, Script, Unit, UnitRole
+
+    source = yaml.safe_load((Path(__file__).parents[1] / "data" / "sources" / "xinxiu-yupian.yaml").read_text("utf-8"))
+    copy_nlc = next(c for c in source["copies"] if c["id"] == "jin-nlc")
+
+    # Fallback dataset (ZHSY000526 / yupian-jin) has table pages 45 (present in NLC) and 46 (missing in NLC).
+    fb_dir = tmp_path / "yupian-jin"
+    fb_dir.mkdir()
+    fb_pages = [
+        Page(id="yupian-jin:24", document_id="yupian-jin:1", seq=23, image="https://example.test/zhsy#page=24",
+             width=1600, height=1400, image_kind="flat-reproduction"),
+    ]
+    fb_lines = [
+        Line(id="yp-jin:1035-0", page_id="yupian-jin:24", seq=0, vertical=True, box=Box(x=700, y=200, w=50, h=55),
+             text_raw="神", text="神", match_method="tape", match_confidence=0.95,
+             meta={"source": "xinxiu-yupian", "row": 1035, "table_page": 45, "leaf": 24, "side": "right"}),
+        Line(id="yp-jin:1037-0", page_id="yupian-jin:24", seq=1, vertical=True, box=Box(x=710, y=1200, w=55, h=55),
+             text_raw="祖", text="祖", match_method="tape", match_confidence=0.96,
+             meta={"source": "xinxiu-yupian", "row": 1037, "table_page": 46, "leaf": 24, "side": "left"}),
+    ]
+    fb_units = [
+        Unit(id="yp-jin:1035-0:0", document_id="yupian-jin:1", page_id="yupian-jin:24", line_id="yp-jin:1035-0", seq=0,
+             box=Box(x=700, y=200, w=50, h=55), role=UnitRole.HEADWORD, text_source="神", unicode="U+795E",
+             classification=Classification.IDENTIFIED, script=Script.HAN, method="detect-align",
+             review=ReviewState.MACHINE, upstream={"source": "xinxiu-yupian", "entry_id": "1035", "copy": "jin"}, meta={}),
+        Unit(id="yp-jin:1037-0:0", document_id="yupian-jin:1", page_id="yupian-jin:24", line_id="yp-jin:1037-0", seq=0,
+             box=Box(x=710, y=1200, w=55, h=55), role=UnitRole.HEADWORD, text_source="祖", unicode="U+7956",
+             classification=Classification.IDENTIFIED, script=Script.HAN, method="detect-align",
+             review=ReviewState.MACHINE, upstream={"source": "xinxiu-yupian", "entry_id": "1037", "copy": "jin"}, meta={}),
+    ]
+    tables.write(fb_dir / "pages.parquet", fb_pages, Page)
+    tables.write(fb_dir / "lines.parquet", fb_lines, Line)
+    tables.write(fb_dir / "units.parquet", fb_units, Unit)
+
+    # Primary NLC copy already matched table page 45 on NLC leaf 47 (shifted page number!), and is missing table page 46.
+    entries = {
+        45: [longkan.Entry(1035, "神", "", "1", "示", "", 45, "")],
+        46: [longkan.Entry(1037, "祖", "", "1", "示", "", 46, "")],
+    }
+    documents = {"1": cut.document_of(source, copy_nlc, "1")}
+    pages = {
+        47: Page(id="yupian-jin-nlc:47", document_id="yupian-jin-nlc:1", seq=46, image="https://guji.nlc.cn/local/11540/v01-0047.jpg",
+                 width=2840, height=4615, image_kind="flat-reproduction"),
+    }
+    lines = [
+        Line(id="yp-jin-nlc:1035-0", page_id="yupian-jin-nlc:47", seq=0, vertical=True, box=Box(x=1800, y=1030, w=160, h=140),
+             text_raw="神", text="神", match_method="tape", match_confidence=0.94,
+             meta={"source": "xinxiu-yupian", "row": 1035, "table_page": 45, "leaf": 47, "side": "single"}),
+    ]
+    units = [
+        Unit(id="yp-jin-nlc:1035-0:0", document_id="yupian-jin-nlc:1", page_id="yupian-jin-nlc:47", line_id="yp-jin-nlc:1035-0", seq=0,
+             box=Box(x=1800, y=1030, w=160, h=140), role=UnitRole.HEADWORD, text_source="神", unicode="U+795E",
+             classification=Classification.IDENTIFIED, script=Script.HAN, method="detect-align",
+             review=ReviewState.MACHINE, upstream={"source": "xinxiu-yupian", "entry_id": "1035", "copy": "jin-nlc"}, meta={}),
+    ]
+
+    supp_pages, supp_units, supp_rows = cut.supplement_missing_pages(
+        source, copy_nlc, entries, documents, pages, lines, units, matched_table_pages={45}, fallback_dir=fb_dir,
+    )
+    assert supp_pages == 1
+    assert supp_units == 1
+    assert supp_rows == [{"table_page": 46, "supplied_from": "yupian-jin", "fallback_page_id": "yupian-jin:24", "kept": 1}]
+    assert "supp-46" in pages
+    assert pages["supp-46"].image == "https://example.test/zhsy#page=24"
+    assert pages["supp-46"].meta["supplied_from"] == "yupian-jin"
+    assert [u.text_source for u in units] == ["神", "祖"]
+    assert units[-1].id == "yp-jin-nlc:1037-0:0"
+    assert units[-1].meta["supplied_from"] == "yupian-jin"
+
+
+def test_xinxiu_yupian_jin_nlc_pitch_covers_measured_grid():
+    import yaml
+
+    source = yaml.safe_load((Path(__file__).parents[1] / "data" / "sources" / "xinxiu-yupian.yaml").read_text("utf-8"))
+    nlc = next(c for c in source["copies"] if c["id"] == "jin-nlc")
+    lo, hi = nlc["pitch"]
+    assert lo <= 86 and hi >= 88, "NLC 11540 half-column pitch measures 86-88 px across all 12 fascicles"

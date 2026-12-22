@@ -63,7 +63,7 @@ copies:
     image_kind: flat-reproduction
     enlarge: 1
     scale: 0.45
-    pitch: [95, 155]
+    pitch: [70, 115]
     heads: [1.5, 1.7, 1.9, 2.1, 2.3, 2.5]
     rows: [0.85, 0.95, 1.05, 1.15, 1.25]
     first: [2.0, 1.1]
