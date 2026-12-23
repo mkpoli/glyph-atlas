@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { bundleKey, codeNames, cropId, publicId } from '../atlas3';
 import { d1 } from '../forms.test';
-import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, type LayerFilter } from './layerFilter';
+import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, unassignedFamilyQuery, type LayerFilter } from './layerFilter';
 
 const databases: Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -37,24 +37,28 @@ function setup() {
     INSERT INTO site VALUES('collection','{"crops":8}'),('review_epoch','3');
     INSERT INTO structures(id,label,scheme,version,policy,created_by,created_at) VALUES('st:x','⿰口口','ids','v1','p1','test','now');`);
 
-  const ids = Array.from({ length: 8 }, (_, slot) => cropId(PAGE, slot));
-  const insert = db.prepare('INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision,flags) VALUES(?,?,?,?,?,?,0,?,1,?,0,0,0)');
-  // 0: char=1, pending, no claims -> g=has, st=none, fm=none
-  insert.run(ids[0], 0, BOOK, 1, 2, 3, 0, ids[0]);
+  const ids = Array.from({ length: 10 }, (_, slot) => cropId(PAGE, slot));
+  const insert = db.prepare('INSERT INTO crops(id,kind,book,char,family,production,category,style,state,quiz,shuffle,cut,revision,flags) VALUES(?,?,?,?,?,?,?,0,?,1,?,0,0,0)');
+  // 0: char=1, pending (state=0), no claims -> g=has, st=none, fm=has (assigned regardless of review status)
+  insert.run(ids[0], 0, BOOK, 1, null, 2, 3, 0, ids[0]);
   // 1: char=1, checked (state=1), no claims -> g=has, st=none, fm=has
-  insert.run(ids[1], 0, BOOK, 1, 2, 3, 1, ids[1]);
-  // 2: char=NULL, pending, no claims -> g=none, st=none, fm=none
-  insert.run(ids[2], 0, BOOK, null, 2, 3, 0, ids[2]);
-  // 3: char=NULL, has_grapheme unresolved -> g=unknown (and g=none since char is null & no named claim), st=none, fm=none
-  insert.run(ids[3], 0, BOOK, null, 2, 3, 2, ids[3]);
+  insert.run(ids[1], 0, BOOK, 1, null, 2, 3, 1, ids[1]);
+  // 2: char=NULL, family=NULL, pending -> g=none, st=none, fm=none (unlabelled)
+  insert.run(ids[2], 0, BOOK, null, null, 2, 3, 0, ids[2]);
+  // 3: char=NULL, has_grapheme unresolved -> g=unknown (and g=none since char/family null & no named claim), st=none, fm=none
+  insert.run(ids[3], 0, BOOK, null, null, 2, 3, 2, ids[3]);
   // 4: char=2, book=2, built_as=st:x (structure only, no form) -> g=has, st=has, fm=none & fm=unknown
-  insert.run(ids[4], 0, 2, 2, 2, 1, 0, ids[4]);
+  insert.run(ids[4], 0, 2, 2, null, 2, 1, 0, ids[4]);
   // 5: char=2, book=2, built_as=st:x + has_form=fm:y -> g=has, st=has, fm=has
-  insert.run(ids[5], 0, 2, 2, 2, 1, 1, ids[5]);
+  insert.run(ids[5], 0, 2, 2, null, 2, 1, 1, ids[5]);
   // 6: char=1, built_as unresolved -> g=has, st=unknown, fm=none
-  insert.run(ids[6], 0, BOOK, 1, 2, 3, 0, ids[6]);
+  insert.run(ids[6], 0, BOOK, 1, null, 2, 3, 0, ids[6]);
   // 7: char=NULL, has_grapheme=U+6F22 (named claim) + has_form=fm:y -> g=has, st=none, fm=has
-  insert.run(ids[7], 0, BOOK, null, 2, 1, 0, ids[7]);
+  insert.run(ids[7], 0, BOOK, null, null, 2, 1, 0, ids[7]);
+  // 8: char=NULL, family=1, pending -> unassigned (g=has, st=none, fm=none)
+  insert.run(ids[8], 0, BOOK, null, 1, 2, 3, 0, ids[8]);
+  // 9: char=NULL, family=2, book=2, checked (state=1) -> unassigned even if reviewed (g=has, st=none, fm=none)
+  insert.run(ids[9], 0, 2, null, 2, 2, 1, 1, ids[9]);
 
   const insertClaim = (v: ReturnType<typeof claim>) => db.prepare(`INSERT INTO current_claims
     (subject,predicate,scope,slot,crop,cut,status,object,value,members,supporting,claims,resolver,at)
@@ -85,17 +89,17 @@ describe('composable layer filter (/atlas/filter)', () => {
     await codeNames(env, true);
     const listIds = async (qs: string) => (await layerFilterListing(env, ctx, new URL(`https://x/atlas/filter?${qs}`))).items.map((i: any) => i.id);
 
-    // With grapheme (all except ids[2] unassigned and ids[3] unknown grapheme)
-    expect(await listIds('g=has')).toEqual([ids[0], ids[1], ids[4], ids[5], ids[6], ids[7]].map(publicId));
-    // Without grapheme (ids[2] unassigned + ids[3] unresolved)
+    // With grapheme (all except ids[2] unlabelled and ids[3] unknown grapheme)
+    expect(await listIds('g=has')).toEqual([ids[0], ids[1], ids[4], ids[5], ids[6], ids[7], ids[8], ids[9]].map(publicId));
+    // Without grapheme (ids[2] unlabelled + ids[3] unresolved)
     expect(await listIds('g=none')).toEqual([ids[2], ids[3]].map(publicId));
     // Unknown grapheme
     expect(await listIds('g=unknown')).toEqual([ids[3]].map(publicId));
 
-    // Grapheme yes, no form (ids[0] pending, ids[4] structure-only, ids[6] structure-unknown)
-    expect(await listIds('g=has&fm=none')).toEqual([ids[0], ids[4], ids[6]].map(publicId));
-    // Grapheme yes, form yes (ids[1] checked, ids[5] named form, ids[7] claimed grapheme + named form)
-    expect(await listIds('g=has&fm=has')).toEqual([ids[1], ids[5], ids[7]].map(publicId));
+    // Grapheme yes, no form: unassigned items (ids[8] pending, ids[9] reviewed) + structure-only/unknown (ids[4], ids[6])
+    expect(await listIds('g=has&fm=none')).toEqual([ids[4], ids[6], ids[8], ids[9]].map(publicId));
+    // Grapheme yes, form yes: assigned items regardless of review status (ids[0] pending, ids[1] checked, ids[5] named form, ids[7] claimed grapheme + named form)
+    expect(await listIds('g=has&fm=has')).toEqual([ids[0], ids[1], ids[5], ids[7]].map(publicId));
     // Structure yes, no form (structure only: ids[4])
     expect(await listIds('st=has&fm=none')).toEqual([ids[4]].map(publicId));
     // Structure yes, form yes (ids[5])
@@ -110,8 +114,11 @@ describe('composable layer filter (/atlas/filter)', () => {
     const { env, ids } = setup();
     await codeNames(env, true);
     const doc = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&document=couvreur-1911%3Amain'));
-    expect(doc.total).toBe(2);
-    expect(doc.items.map((i: any) => i.id)).toEqual([publicId(ids[4]), publicId(ids[5])]);
+    expect(doc.total).toBe(3);
+    expect(doc.items.map((i: any) => i.id)).toEqual([publicId(ids[4]), publicId(ids[5]), publicId(ids[9])]);
+
+    const docUnassigned = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=none&document=couvreur-1911%3Amain'));
+    expect(docUnassigned.items.map((i: any) => i.id)).toEqual([publicId(ids[4]), publicId(ids[9])]);
 
     const p1 = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&limit=2'));
     expect(p1.has_more).toBe(true);
@@ -178,6 +185,15 @@ describe('composable layer filter (/atlas/filter)', () => {
           }
         }
       }
+    }
+    // Verify unassignedFamilyQuery uses the partial `crop_family` index without full scan or temp B-tree.
+    for (const books of [null, new Set([2])]) {
+      const uq = unassignedFamilyQuery({ g: 'has', st: null, fm: 'none' }, { withheld: false, open: false, books }, 'all', null, 1000, 61);
+      const plan = db.query(`EXPLAIN QUERY PLAN ${uq.sql}`).all(...uq.values) as { detail: string }[];
+      const details = plan.map(r => r.detail);
+      expect(details.some(d => d.includes('USING INDEX crop_family') || d.includes('USING COVERING INDEX crop_family'))).toBe(true);
+      expect(details.some(d => /\bSCAN crops\b/.test(d) && !d.includes('USING INDEX') && !d.includes('USING COVERING INDEX'))).toBe(false);
+      expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
     }
   });
 });
