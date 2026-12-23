@@ -1858,6 +1858,7 @@
   "roadmap.acknowledgements.title": "Acknowledgements",
   "roadmap.collapseAll": "Collapse all",
   "roadmap.creditTag": "Proposed by {name}",
+  "roadmap.stoneYear": "Stone {year}",
   "roadmap.division.corpora": "Corpora & public datasets",
   "roadmap.division.ji": "Collections (集部)",
   "roadmap.division.jing": "Classics (經部)",

@@ -72,6 +72,14 @@ describe('roadmap editions in date order', () => {
     expect(editions.filter(e => e.year === undefined && statedEditionYear(e.edition)).map(e => `${e.work}: ${e.edition}`)).toEqual([])
   })
 
+  test('the year a stone was cut is well formed and leaves the rubbing where its own date puts it', () => {
+    const stones = STAGES.flatMap(stage => stage.works.flatMap(work => work.editions)).filter(edition => edition.stone !== undefined)
+    expect(stones.length).toBeGreaterThan(20)
+    for (const edition of stones) expect(parseEditionYear(edition.stone)).not.toBeNull()
+    const rubbings = [{ edition: '整拓本', stone: '631' }, { edition: '宋拓本', year: '960/1279' }]
+    expect(sortEditionsByYear(rubbings).map(edition => edition.edition)).toEqual(['宋拓本', '整拓本'])
+  })
+
   test('sorts curated, override and submitted editions together', () => {
     const stages = catalogue([
       { edition: '無年刊本', holder: '', status: 'planned' },
