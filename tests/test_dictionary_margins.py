@@ -169,6 +169,110 @@ def test_compact_ink_beside_outer_rail():
     assert c == cut([0, 40, 40, 80])
 
 
+@pytest.mark.parametrize(
+    "hazard",
+    [
+        None,
+        "missing vote",
+        "ambiguous",
+        "headword vote",
+        "weak vote",
+        "weak entry",
+        "no rail",
+        "unboxed ink",
+        "second numeral",
+        "offset",
+        "no numeral",
+        "intervening gloss",
+        "one lane",
+        "circle",
+    ],
+)
+def test_shaoxing_0038_uncircled_rhyme_number(hazard):
+    # 三鍾, scan origin (2140, 770). Only 三 changes role.
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-top.png")) as strip:
+        page = Image.new("L", (340, 1500), 255)
+        page.paste(strip.crop((0, 0, 340, 620)))
+    number = dict(cut([77, 87, 282, 263], "headword"), view="page", joint_score=0.426)
+    head = dict(cut([68, 251, 280, 436], "headword"), view="page", joint_score=0.802)
+    vote = dict(cut([83, 88, 275, 260], "gloss", "overlap"), view="leaf", joint_score=0.606)
+    alternate = dict(cut([71, 89, 275, 261], "gloss", "overlap"), view="page", joint_score=0.382)
+    cuts = [head, cut([164, 445, 286, 593]), number, cut([58, 438, 177, 591]), vote, alternate]
+    if hazard == "missing vote":
+        cuts.remove(vote)
+    if hazard == "ambiguous":
+        cuts.append(dict(vote, role="headword"))
+    if hazard == "headword vote":
+        vote["role"] = "headword"
+    if hazard == "weak vote":
+        vote["joint_score"] = 0.51
+    if hazard == "weak entry":
+        head["joint_score"] = 0.44
+    if hazard == "no rail":
+        page.paste(255, (0, 0, 340, 72))
+    if hazard == "unboxed ink":
+        ImageDraw.Draw(page).line((104, 255, 157, 255), fill=0, width=5)
+    if hazard == "second numeral":
+        page.paste(page.crop(number["box"]).resize((212, 185)), head["box"])
+    if hazard == "offset":
+        vote["box"] = [112, 88, 304, 260]
+    if hazard == "no numeral":
+        page.paste(page.crop(head["box"]).resize((205, 176)), number["box"])
+    if hazard == "intervening gloss":
+        cuts.append(cut([76, 219, 183, 310]))
+    if hazard == "one lane":
+        cuts.pop(1)
+    if hazard == "circle":
+        pen = ImageDraw.Draw(page)
+        pen.rectangle((135, 22, 222, 95), fill=255)
+        pen.ellipse((156, 35, 202, 81), outline=0, width=6)
+    expected = [dict(c) for c in cuts]
+    if hazard is None:
+        expected[2].update(role="heading", detected_role="headword")
+    review_page_roles(cuts, 116.84, page)
+    assert cuts == expected
+
+
+def test_siku_0321_three_is_a_dictionary_entry():
+    # 三 immediately followed by its own two lanes of commentary.
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-top.png")) as strip:
+        page = Image.new("L", (340, 1200), 255)
+        page.paste(strip.crop((0, 620, 340, 1000)))
+    cuts = [cut([79, 90, 238, 245], "headword"), cut([157, 253, 263, 359]), cut([59, 260, 149, 360])]
+    expected = [dict(c) for c in cuts]
+    review_page_roles(cuts, 93, page)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("numeral", "一二三四五")
+def test_lone_crop_vote_cannot_demote_a_numeral_entry(numeral):
+    # Stress the same geometry as 三鍾 with a stronger crop vote but no
+    # competing page gloss. The second headword still has paired glosses.
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-top.png")) as strip:
+        page = Image.new("L", (340, 1500), 255)
+        page.paste(strip.crop((0, 0, 340, 620)))
+    box = [77, 87, 282, 263]
+    if numeral in "一二":
+        page.paste(180, (77, 87, 282, 205 if numeral == "一" else 170))
+    if numeral in "四五":
+        source = FIXTURE.with_name("dictionary-rhyme-numerals")
+        index = 0 if numeral == "四" else 4
+        cells = json.loads(source.with_suffix(".json").read_text())[index][3]
+        with Image.open(source.with_suffix(".png")) as strip:
+            glyph = strip.crop((370 * index, 0, 370 * (index + 1), strip.height)).crop(cells[0][0])
+            page.paste(glyph.resize((205, 176)).crop((0, 0, 205, 158)), box[:2])
+    cuts = [
+        dict(cut(box, "headword"), view="page"),
+        dict(cut([68, 251, 280, 436], "headword"), view="page", joint_score=0.8),
+        cut([164, 445, 286, 593]),
+        cut([58, 438, 177, 591]),
+        dict(cut(box, "gloss", "overlap"), view="leaf", joint_score=0.72),
+    ]
+    expected = [dict(c) for c in cuts]
+    review_page_roles(cuts, 116.84, page)
+    assert cuts == expected
+
+
 def test_rhyme_numbers_above_first_headword():
     # Source coordinates and original proposal indices. The two negative
     # controls are a half-column gloss run and a circle under the top rule.
@@ -336,8 +440,13 @@ def test_siku_0407_rhyme_name_between_number_and_annotation(evidence):
         "body",
         "paired",
         "no numeral",
+        "blank numeral",
         "工",
         "大",
+        "田",
+        "口",
+        "人",
+        "入",
         "unboxed gloss",
         "no indent",
         "ring",
@@ -357,6 +466,8 @@ def test_isolated_rhyme_title_requires_a_number_and_annotation(hazard):
         cut([195, 405, 239, 449]),
     ]
     pen.line((176, 266, 224, 266), fill=0, width=4)
+    if hazard == "blank numeral":
+        pen.rectangle((168, 240, 232, 292), fill=255)
     if hazard == "no numeral":
         pen.rectangle((176, 244, 224, 287), fill=20)
     if hazard == "工":
@@ -365,6 +476,18 @@ def test_isolated_rhyme_title_requires_a_number_and_annotation(hazard):
     if hazard == "大":
         pen.line([(200, 245), (198, 268), (177, 284)], fill=0, width=3)
         pen.line((200, 268, 221, 285), fill=0, width=3)
+    if hazard in ("田", "口", "人", "入"):
+        pen.rectangle((168, 240, 232, 292), fill=255)
+        if hazard in ("田", "口"):
+            pen.rectangle((176, 249, 224, 282), outline=0, width=5)
+            if hazard == "田":
+                pen.line((200, 250, 200, 280), fill=0, width=4)
+                pen.line((176, 265, 224, 265), fill=0, width=4)
+        else:
+            pen.line([(197, 247), (201, 261), (224, 284)], fill=0, width=5)
+            pen.line([(201, 261), (190, 276), (175, 284)], fill=0, width=4)
+            if hazard == "入":
+                pen.line((186, 246, 197, 247), fill=0, width=4)
     if hazard == "unboxed gloss":
         pen.rectangle((173, 365, 191, 398), outline=20, width=3)
     if hazard == "earlier ring":
@@ -452,3 +575,113 @@ def test_seven_requires_a_rising_bar_and_attached_foot(variant):
             c.update(role="heading", detected_role=c["role"])
     review_page_roles(cuts, 40, page)
     assert cuts == expected
+
+
+@pytest.mark.parametrize(
+    "index, case",
+    list(enumerate(json.loads(FIXTURE.with_name("dictionary-rhyme-numerals.json").read_text()))),
+)
+def test_siku_rhyme_numerals(index, case):
+    # Strips use the same left-to-right order as the source page manifest.
+    key, pitch, height, cells = case
+    left = 370 * index
+    cuts = [cut(box, role) for box, role in cells]
+    expected = [
+        dict(c, role="heading", detected_role=c["role"]) if c["role"] != "heading" else c.copy() for c in cuts
+    ]
+    if key == "0689":
+        # The two 五 surround a missing 十. Only the page proposal should return.
+        number = dict(cut([110, 827, 236, 937], "gloss", "low_confidence"), view="page", score=0.75)
+        vote = dict(cut([108, 826, 236, 938], "gloss", "low_confidence"), view="leaf", score=0.77)
+        cuts.extend([number, vote])
+        expected.extend(
+            [
+                dict(
+                    number,
+                    role="heading",
+                    detected_role="gloss",
+                    previous_review="low_confidence",
+                    review=None,
+                ),
+                vote.copy(),
+            ]
+        )
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-numerals.png")) as strip:
+        review_page_roles(cuts, pitch, strip.crop((left, 0, left + 370, height)))
+    assert cuts == expected, key
+
+
+@pytest.mark.parametrize(
+    "index, case",
+    list(enumerate(json.loads(FIXTURE.with_name("dictionary-rhyme-ending.json").read_text()))),
+)
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "match",
+        "one view",
+        "ambiguous",
+        "shift",
+        "weak",
+        "other role",
+        "other review",
+        "active neighbor",
+        "overlap neighbor",
+        "two weak views",
+        "wrong ending",
+        "wrong prefix",
+        "left lane",
+        "separator",
+    ],
+)
+def test_siku_terminal_yong(index, case, evidence):
+    key, pitch, height, cells, box, score, second_box, second_score = case
+    left = 370 * index
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-ending.png")) as strip:
+        page = strip.crop((left, 0, left + 370, height))
+    column = [cut(bounds, role) for bounds, role in cells]
+    primary = dict(cut(box, "gloss", "low_confidence"), view="page", score=score)
+    second = dict(cut(second_box, "gloss", "low_confidence"), view="leaf", score=second_score)
+    votes = [primary, second]
+    if evidence == "one view":
+        votes.pop()
+    if evidence == "ambiguous":
+        votes.append(second.copy())
+    if evidence == "shift":
+        second["box"] = [v + 18 if i % 2 == 0 else v for i, v in enumerate(second_box)]
+    if evidence == "weak":
+        primary["score"] = 0.3
+    if evidence == "other role":
+        second["role"] = "headword"
+    if evidence == "other review":
+        primary["review"] = "overlap"
+    if evidence == "active neighbor":
+        # A neighboring column can overlap 用 without entering the title's center search.
+        votes.append(cut([v + 64 if i % 2 == 0 else v for i, v in enumerate(box)], "headword"))
+    if evidence == "overlap neighbor":
+        votes.append(cut(box.copy(), "headword", "overlap"))
+    if evidence == "two weak views":
+        primary["score"] = second["score"] = 0.6
+    last = column[-1]["box"]
+    if evidence in ("wrong ending", "wrong prefix"):
+        source, target = (last, box) if evidence == "wrong ending" else (box, last)
+        page.paste(page.crop(source).resize((target[2] - target[0], target[3] - target[1])), target)
+    if evidence == "left lane":
+        ImageDraw.Draw(page).rectangle((125, box[1] + 15, 157, box[3] - 15), fill=0)
+    if evidence == "separator":
+        x, y = (box[0] + box[2]) // 2, box[1] - 5
+        pen = ImageDraw.Draw(page)
+        pen.rectangle((x - 24, y - 24, x + 24, y + 24), fill=255)
+        pen.ellipse((x - 16, y - 16, x + 16, y + 16), outline=0, width=5)
+    expected = [
+        dict(c, role="heading", detected_role=c["role"]) if c["role"] != "heading" else c.copy()
+        for c in column
+    ]
+    expected.extend(c.copy() for c in votes)
+    if evidence == "match":
+        expected[len(column)].update(
+            role="heading", detected_role="gloss", review=None, previous_review="low_confidence"
+        )
+    cuts = column + votes
+    review_page_roles(cuts, pitch, page)
+    assert cuts == expected, key

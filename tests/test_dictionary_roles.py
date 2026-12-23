@@ -118,6 +118,134 @@ def test_tongshang_pair_confirmed_in_both_views(pitch, boxes, scores):
     assert cuts == expected
 
 
+@pytest.mark.parametrize(
+    "pitch,boxes,scores",
+    [
+        # 集韻・天一閣271 #934 and 鉅宋・內閣文庫119 #1256. In both scans
+        # the paper between the glyphs bends around projecting strokes.
+        (
+            65.42,
+            [
+                [12, 10, 139, 97],
+                [16, 15, 79, 92],
+                [72, 15, 136, 94],
+                [16, 16, 79, 91],
+                [69, 16, 137, 95],
+                [16, 11, 141, 99],
+            ],
+            [0.480, 0.831, 0.619, 0.868, 0.762, 0.555],
+        ),
+        (
+            57.49,
+            [
+                [12, 120, 123, 196],
+                [8, 123, 69, 194],
+                [60, 122, 120, 193],
+                [9, 122, 71, 194],
+                [62, 119, 120, 193],
+                [15, 118, 125, 196],
+            ],
+            [0.274, 0.636, 0.727, 0.695, 0.692, 0.466],
+        ),
+    ],
+)
+@pytest.mark.parametrize("hazard", [None, "strong whole", "strong page", "split views", "bridge", "tie"])
+def test_glosses_on_uneven_paper(pitch, boxes, scores, hazard):
+    cuts = [
+        dict(
+            cut("headword" if i in (0, 5) else "gloss", box, score, "overlap" if i >= 3 else None),
+            view="leaf" if i >= 3 else "page",
+            body_score=0.99,
+        )
+        for i, (box, score) in enumerate(zip(boxes, scores, strict=True))
+    ]
+    if hazard == "strong whole":
+        cuts[-1]["joint_score"] = 0.65
+    if hazard == "strong page":
+        cuts[0]["joint_score"] = 0.60
+    if hazard == "tie":
+        cuts[2]["joint_score"] = cuts[0]["joint_score"]
+    views = [cuts[3:4], cuts[4:]] if hazard == "split views" else [cuts[3:]]
+    expected = [dict(c) for c in cuts]
+    if hazard is None:
+        expected[0]["review"] = "overlap"
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-gloss-gap.png") as page:
+        if hazard == "bridge":
+            l, t, r, b = boxes[0]
+            ImageDraw.Draw(page).line((l + 20, (t + b) // 2, r - 20, (t + b) // 2), fill=30)
+        resolve_roles(cuts, pitch, page, views=views)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize(
+    "hazard",
+    [
+        None,
+        "no ring",
+        "ring above both",
+        "square",
+        "touching",
+        "bridge",
+        "faint",
+        "no entry",
+        "two entries",
+        "weak entry",
+        "strong whole",
+        "another vote",
+        "split views",
+        "weak mate",
+        "third",
+    ],
+)
+def test_tianyige_11_glosses_above_separator(hazard):
+    # 集韻・天一閣11 at (2610, 1880). The extra box #1013 covers 女 and 字
+    # and extends over the separator belonging to the next entry 龍.
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-tianyige-11.png") as scan:
+        page = scan.copy()
+    wide = dict(cut("headword", [35, 58, 163, 164], 0.414), view="page")
+    left = dict(cut("gloss", [38, 60, 103, 147], 0.576), view="page")
+    right = dict(cut("gloss", [95, 59, 158, 133], 0.649), view="page")
+    entry = dict(cut("headword", [37, 158, 159, 275], 0.69), view="page")
+    leaf = [
+        dict(cut("gloss", [37, 61, 103, 150], 0.706, "overlap"), view="leaf", body_score=1),
+        dict(cut("gloss", [95, 58, 158, 131], 0.793, "overlap"), view="leaf", body_score=1),
+        dict(cut("gloss", [61, 119, 135, 167], 0.411, "low_confidence"), view="leaf", body_score=0.97),
+    ]
+    pen = ImageDraw.Draw(page)
+    if hazard == "ring above both":
+        page.paste(page.crop((79, 122, 119, 162)), (79, 18))
+    if hazard in ("no ring", "square"):
+        pen.rectangle((82, 125, 116, 158), fill=215)
+    if hazard == "square":
+        pen.rectangle((86, 129, 112, 155), outline=60, width=3)
+    if hazard == "touching":
+        pen.line((99, 115, 99, 130), fill=50, width=2)
+    if hazard in ("bridge", "faint"):
+        pen.line((63, 100, 136, 100), fill=50 if hazard == "bridge" else 175, width=2)
+    if hazard == "no entry":
+        entry["review"] = "overlap"
+    if hazard == "weak entry":
+        entry["joint_score"] = 0.45
+    if hazard == "strong whole":
+        wide["joint_score"] = 0.61
+        left["joint_score"] = 0.70
+    if hazard == "another vote":
+        leaf.append(dict(wide, view="leaf", review="overlap", joint_score=0.75))
+    if hazard == "weak mate":
+        right["joint_score"] = 0.40
+    views = [leaf[:1], leaf[1:]] if hazard == "split views" else [leaf]
+    cuts = [entry, right, wide, left, *leaf]
+    if hazard == "two entries":
+        cuts.append(dict(entry, box=[36, 160, 158, 270]))
+    if hazard == "third":
+        cuts.append(cut("gloss", [76, 90, 122, 145]))
+    expected = [dict(c) for c in cuts]
+    if hazard is None:
+        expected[2]["review"] = "overlap"
+    resolve_roles(cuts, 66.966, page, views=views)
+    assert cuts == expected
+
+
 def disputed_pair():
     head, left, right = [dict(c, view="page") for c in row()]
     head["joint_score"] = 0.70
@@ -166,6 +294,29 @@ def test_connected_wide_glyph_survives_two_views(shade):
     primary[0]["joint_score"] = 0.32
     page = ink(primary)
     ImageDraw.Draw(page).line((32, 46, 84, 46), fill=shade)
+    assert_headword_preserved(primary, votes, page)
+
+
+@pytest.mark.parametrize("break_width", [1, 2])
+def test_small_break_in_horizontal_stroke_keeps_wide_headword(break_width):
+    primary, votes = disputed_pair()
+    primary[0]["joint_score"] = 0.46
+    page = ink(primary)
+    pen = ImageDraw.Draw(page)
+    # The shadow joins the strokes in the detector's faint-ink mask.
+    pen.rectangle((32, 39, 84, 53), fill=200)
+    pen.line((32, 46, 84, 46), fill=20)
+    pen.line((60, 46, 59 + break_width, 46), fill=200)
+    assert_headword_preserved(primary, votes, page)
+
+
+def test_faint_bridge_on_shaded_paper_keeps_headword():
+    primary, votes = disputed_pair()
+    primary[0]["joint_score"] = 0.46
+    page = ink(primary)
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((57, 20, 63, 74), fill=200)
+    pen.line((32, 46, 84, 46), fill=180)
     assert_headword_preserved(primary, votes, page)
 
 

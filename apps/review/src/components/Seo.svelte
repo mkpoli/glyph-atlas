@@ -16,14 +16,16 @@
   const alternates = $derived(HREFLANG.some(locale => locale.tag === tag)
     ? HREFLANG.map(locale => ({ tag: locale.tag, href: page.url.origin + localize(path, locale.tag) })) : [])
   const DEFAULT_IMAGE = '/og-image.png'
-  const OG_PAGES = new Set(['/about', '/changelog', '/contact', '/datasets', '/hierarchy', '/ranking', '/roadmap', '/stemma', '/timeline'])
+  const OG_PAGES = new Set(['/about', '/blog', '/books', '/changelog', '/contact', '/crop-counts', '/datasets', '/graphemes', '/hierarchy', '/ranking', '/roadmap', '/stemma', '/style-space', '/timeline'])
   const OG_LOCALE = { en: 'en_US', ja: 'ja_JP', 'zh-Hant': 'zh_TW', 'zh-Hans': 'zh_CN', ko: 'ko_KR', vi: 'vi_VN' }
   const ogLocale = $derived(OG_LOCALE[tag] ?? null)
   const ogAlternates = $derived(ogLocale ? HREFLANG.map(locale => OG_LOCALE[locale.tag]).filter(code => code && code !== ogLocale) : [])
   const pageCard = $derived(!image && OG_PAGES.has(path) ? `/og/${tag || 'en'}/${path.slice(1)}.jpg` : null)
   const picture = $derived(new URL(image || pageCard || DEFAULT_IMAGE, page.url.origin).href)
+  const isDynamicCard = $derived(Boolean(image && new URL(image, page.url.origin).pathname.startsWith('/og/v1/')))
   const cardMeta = $derived(
-    pageCard ? { type: 'image/jpeg', width: '1200', height: '630', alt: title ? `${title} · ${site}` : site }
+    isDynamicCard ? { type: 'image/png', width: '1200', height: '630', alt: title ? `${title} · ${site}` : site }
+      : pageCard ? { type: 'image/jpeg', width: '1200', height: '630', alt: title ? `${title} · ${site}` : site }
       : !image ? { type: 'image/png', width: '1344', height: '756', alt: site }
       : null,
   )

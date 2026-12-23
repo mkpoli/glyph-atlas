@@ -34,6 +34,13 @@ export function glyphMenuIds(item) {
   return typeof raw === 'string' && isDescription(raw) ? raw : ''
 }
 
+/** The source work key (`document`) carried by a crop record, or '' when absent. */
+export function glyphMenuWork(item) {
+  if (!item) return ''
+  const work = item.document ?? item.document_id ?? ''
+  return typeof work === 'string' ? work.trim() : ''
+}
+
 /** The whole-page image address already carried by a crop record, or '' when it must be fetched. */
 export function glyphMenuPageImage(item) {
   if (!item) return ''

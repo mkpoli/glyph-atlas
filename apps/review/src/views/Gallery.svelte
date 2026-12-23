@@ -8,11 +8,12 @@
   import { useSession } from '$lib/session.svelte.js'
   import { canonicalAddress, formAddress, graphemeOf, structureAddress } from '$lib/addresses.js'
   import { galleryName, galleryTitle } from '$lib/citation.js'
-  import { t } from '$lib/i18n.svelte.js'
+  import { t, delocalize } from '$lib/i18n.svelte.js'
+  import { ogCardPath } from '$lib/seo.js'
   import { characterEntry, linkedData } from '$worker/citation.ts'
   let { gallery } = $props()
   const inspector = useInspector(), session = useSession()
-  const image = $derived([...gallery.local, ...gallery.corpus].find(item => item.image && item.proxyable !== false)?.image)
+  const tag = $derived(delocalize(page.url.pathname).tag || 'en')
   // The view can move to another character or to a search in place; the title follows what it shows.
   // Until the view reports one, it shows what the page was rendered for.
   let moved = $state(undefined)
@@ -27,15 +28,18 @@
   const structured = $derived(gallery.structure ?? null)
   const formed = $derived(gallery.form ?? null)
   const entry = $derived(structured || formed || gallery.expand === 'variants' ? null : characterEntry(own.of === 'grapheme' ? 'grapheme' : 'form', gallery.picked))
+  const structureCard = $derived(structured ? ogCardPath('structure', structured.id, tag, { grapheme: gallery.picked?.code_point || '' }) : null)
+  const formCard = $derived(formed ? ogCardPath('form', formed.id, tag) : null)
+  const charCard = $derived(here ? ogCardPath(own.of === 'grapheme' ? 'grapheme' : 'character', own.code_point || own.char, tag) : null)
 </script>
 
 {#if structured && here}<Seo title={`${structured.label} · ${t('chips.structure')}`} description={t('forms.glyphs.count', { count: gallery.familyTotal ?? gallery.local.length + gallery.corpus.length })}
      path={structureAddress(structured.id, gallery.picked?.code_point)}
-     image={image ? new URL(image, page.url.origin).href : null} />{:else if formed && here}<Seo title={`${formed.form} · ${t('nav.forms')}`} description={t('forms.glyphs.count', { count: gallery.familyTotal ?? gallery.local.length + gallery.corpus.length })}
+     image={structureCard} />{:else if formed && here}<Seo title={`${formed.form} · ${t('nav.forms')}`} description={t('forms.glyphs.count', { count: gallery.familyTotal ?? gallery.local.length + gallery.corpus.length })}
      path={formAddress(formed.id, formed.grapheme, {}, formed.form)}
-     image={image ? new URL(image, page.url.origin).href : null} />{:else if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: named })}
+     image={formCard} />{:else if shown}<Seo title={galleryTitle(shown)} description={t('meta.character.description', { character: galleryName(shown), codePoint: named })}
      path={here ? canonicalAddress(gallery.picked, gallery.expand) : undefined}
-     image={image && here ? new URL(image, page.url.origin).href : null} data={here && entry ? linkedData(entry, page.url.origin) : null} />{:else}<Seo />{/if}
+     image={charCard} data={here && entry ? linkedData(entry, page.url.origin) : null} />{:else}<Seo />{/if}
 
 <!-- Each navigation brings a gallery of its own, so the view starts again from it. -->
 {#key gallery}

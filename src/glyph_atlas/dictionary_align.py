@@ -60,6 +60,18 @@ COMPONENT_VARIANTS: dict[str, str] = {
 GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
     "慙": ("慚",),
     "慚": ("慙",),
+    "崐": ("崑",),
+    "崑": ("崐",),
+    "崘": ("崙",),
+    "崙": ("崘",),
+    "高": ("髙",),
+    "髙": ("高",),
+    "國": ("国",),
+    "国": ("國",),
+    "獸": ("獣",),
+    "獣": ("獸",),
+    "聲": ("声",),
+    "声": ("聲",),
     "皃": ("貌", "兒"),
     "貌": ("皃",),
     "爲": ("為",),
@@ -90,6 +102,12 @@ GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
     "譌": ("訛",),
     "訛": ("譌",),
 }
+
+# Forms whose Japanese/simplified classifier classes can fire on traditional woodblock crops;
+# disambiguate visually via han2ids IDS similarity rather than blindly converting.
+DISAMBIGUATE_SHINJITAI: frozenset[str] = frozenset({"声", "聲", "国", "國", "獣", "獸"})
+
+_FANQIE_TAIL_RE = re.compile(r"^(.+?)([一-龥𠀀-𯿽]{2}切)([一二三四五六七八九十百又]+)?$")
 
 
 def clean_printed(text: str) -> str:
@@ -447,16 +465,44 @@ def order_page_stream(
     return hw_indices, stream
 
 
+def _decode_class_label(label: str) -> str | None:
+    if not label or label == "other":
+        return None
+    if len(label) == 1:
+        return label
+    if label.startswith("U+"):
+        try:
+            return chr(int("0x" + label.removeprefix("U+"), 0))
+        except ValueError:
+            return None
+    return None
+
+
+def gloss_order_candidates(gloss_text: str) -> list[str]:
+    """Return gloss text in original order plus 反切-first order (e.g. 去宮切高也七 for 四庫全書)."""
+    if not gloss_text:
+        return []
+    out = [gloss_text]
+    m = _FANQIE_TAIL_RE.match(gloss_text)
+    if m:
+        body, fanqie, count = m.group(1), m.group(2), m.group(3) or ""
+        reordered = f"{fanqie}{body}{count}"
+        if reordered != gloss_text:
+            out.append(reordered)
+    return out
+
+
 def char_probability(
     probs_row: np.ndarray,
     ch: str,
     class_to_idx: Mapping[str, int],
     other_idx: int,
     variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
-) -> tuple[float, bool]:
-    """Return (best_prob_across_char_and_allographs, is_in_vocab)."""
+) -> tuple[float, bool, str]:
+    """Return (best_prob_across_char_and_allographs, is_in_vocab, winning_printed_char)."""
     cands = [ch, *variant_map.get(ch, ())]
-    best = 0.0
+    best = -1.0
+    best_cand = ch
     in_vocab = False
     for cand in cands:
         idx = class_to_idx.get(cand)
@@ -464,10 +510,29 @@ def char_probability(
             idx = class_to_idx.get(f"U+{ord(cand):04X}")
         if idx is not None:
             in_vocab = True
-            best = max(best, float(probs_row[idx]))
+            p = float(probs_row[idx])
+            if p > best:
+                best = p
+                best_cand = cand
     if not in_vocab:
-        return float(probs_row[other_idx]), False
-    return best, True
+        return float(probs_row[other_idx]), False, ch
+    return max(best, 0.0), True, best_cand
+
+
+def _best_ids_candidate(
+    pred_ids: str,
+    ch: str,
+    c2ids: Mapping[str, Sequence[str]],
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> tuple[float, str]:
+    best_sim = -1.0
+    best_cand = ch
+    for cand in (ch, *variant_map.get(ch, ())):
+        sc = ids_similarity(pred_ids, cand, c2ids)
+        if sc > best_sim:
+            best_sim = sc
+            best_cand = cand
+    return max(best_sim, 0.0), best_cand
 
 
 def align_gloss_sequence(
@@ -480,11 +545,51 @@ def align_gloss_sequence(
     skip_box_pen: float = -3.0,
     skip_char_pen: float = -2.2,
     variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+    oov_ids: Mapping[int, str] | None = None,
+    c2ids: Mapping[str, Sequence[str]] | None = None,
+    idx_to_class: Sequence[str] | None = None,
+    veto_thresh: float = 0.85,
+    visual_fallback_thresh: float = 0.80,
 ) -> dict[int, tuple[str, float, bool]]:
-    """Bounded DP aligning gloss boxes to target characters with allograph support."""
+    """Bounded DP aligning gloss boxes to target characters with allograph emission,
+    optional han2ids OOV scoring, and high-confidence visual veto/fallback."""
+    out, _ = _align_gloss_dp(
+        probs,
+        box_indices,
+        target_chars,
+        class_to_idx,
+        other_idx,
+        skip_box_pen=skip_box_pen,
+        skip_char_pen=skip_char_pen,
+        variant_map=variant_map,
+        oov_ids=oov_ids,
+        c2ids=c2ids,
+        idx_to_class=idx_to_class,
+        veto_thresh=veto_thresh,
+        visual_fallback_thresh=visual_fallback_thresh,
+    )
+    return out
+
+
+def _align_gloss_dp(
+    probs: np.ndarray,
+    box_indices: Sequence[int],
+    target_chars: Sequence[str],
+    class_to_idx: Mapping[str, int],
+    other_idx: int,
+    *,
+    skip_box_pen: float = -3.0,
+    skip_char_pen: float = -2.2,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+    oov_ids: Mapping[int, str] | None = None,
+    c2ids: Mapping[str, Sequence[str]] | None = None,
+    idx_to_class: Sequence[str] | None = None,
+    veto_thresh: float = 0.85,
+    visual_fallback_thresh: float = 0.80,
+) -> tuple[dict[int, tuple[str, float, bool]], float]:
     n, m = len(box_indices), len(target_chars)
     if n == 0 or m == 0:
-        return {}
+        return {}, 0.0
     neg = -1e18
     dp = np.full((n + 1, m + 1), neg, dtype=np.float64)
     bt = np.zeros((n + 1, m + 1), dtype=np.int8)
@@ -496,11 +601,26 @@ def align_gloss_sequence(
         dp[0, j] = dp[0, j - 1] + skip_char_pen
         bt[0, j] = 3
 
+    def score_cell(bidx: int, ch: str) -> tuple[float, float, bool, str]:
+        row = probs[bidx]
+        p, in_vocab, cand = char_probability(row, ch, class_to_idx, other_idx, variant_map)
+        if oov_ids and c2ids and bidx in oov_ids:
+            if not in_vocab or p < 0.05:
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
+                if sim >= 0.55:
+                    return math.log(max(sim, 1e-4)), sim, True, ids_cand
+            elif cand in DISAMBIGUATE_SHINJITAI:
+                # Inspect the actual printed structure (e.g. 聲 vs 声) via han2ids instead of blindly converting
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
+                if sim >= 0.45:
+                    cand = ids_cand
+        emit = math.log(max(p, 1e-4)) if in_vocab else math.log(max(p, 0.05)) - 0.5
+        return emit, p, in_vocab, cand
+
     for i in range(1, n + 1):
-        row = probs[box_indices[i - 1]]
+        bidx = box_indices[i - 1]
         for j in range(1, m + 1):
-            p, in_vocab = char_probability(row, target_chars[j - 1], class_to_idx, other_idx, variant_map)
-            emit = math.log(max(p, 1e-4)) if in_vocab else math.log(max(p, 0.05)) - 0.5
+            emit, _, _, _ = score_cell(bidx, target_chars[j - 1])
             m_sc = dp[i - 1, j - 1] + emit
             sb = dp[i - 1, j] + skip_box_pen
             se = dp[i, j - 1] + skip_char_pen
@@ -516,17 +636,83 @@ def align_gloss_sequence(
     while i > 0 or j > 0:
         op = int(bt[i, j])
         if op == 1 and i > 0 and j > 0:
-            p, in_vocab = char_probability(
-                probs[box_indices[i - 1]], target_chars[j - 1], class_to_idx, other_idx, variant_map
-            )
-            out[box_indices[i - 1]] = (target_chars[j - 1], p, in_vocab)
+            bidx = box_indices[i - 1]
+            _, p, in_vocab, cand = score_cell(bidx, target_chars[j - 1])
+            out[bidx] = (cand, p, in_vocab)
             i -= 1
             j -= 1
         elif op == 2 and i > 0:
             i -= 1
         else:
             j -= 1
-    return out
+
+    # High-confidence visual veto and fallback for edition textual variants (e.g. 獸如豕 vs 獸似豕)
+    if idx_to_class is not None:
+        for bidx in box_indices:
+            row = probs[bidx]
+            top_k = int(np.argmax(row))
+            top_p = float(row[top_k])
+            vis_ch = _decode_class_label(idx_to_class[top_k]) if top_k < len(idx_to_class) else None
+            if not vis_ch:
+                continue
+            if oov_ids and c2ids and bidx in oov_ids and vis_ch in DISAMBIGUATE_SHINJITAI:
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], vis_ch, c2ids, variant_map)
+                if sim >= 0.45:
+                    vis_ch = ids_cand
+            if bidx in out:
+                al_ch, al_p, _ = out[bidx]
+                equiv = {al_ch, *variant_map.get(al_ch, ())}
+                if vis_ch not in equiv and top_p >= veto_thresh and al_p < 0.05:
+                    out[bidx] = (vis_ch, top_p, True)
+            elif top_p >= visual_fallback_thresh:
+                out[bidx] = (vis_ch, top_p, True)
+
+    return out, float(dp[n, m])
+
+
+def align_gloss_best_order(
+    probs: np.ndarray,
+    box_indices: Sequence[int],
+    gloss_text: str,
+    class_to_idx: Mapping[str, int],
+    other_idx: int,
+    *,
+    skip_box_pen: float = -3.0,
+    skip_char_pen: float = -2.2,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+    oov_ids: Mapping[int, str] | None = None,
+    c2ids: Mapping[str, Sequence[str]] | None = None,
+    idx_to_class: Sequence[str] | None = None,
+    is_page_end: bool = False,
+) -> dict[int, tuple[str, float, bool]]:
+    """Align gloss boxes against both 釋義+反切 and 反切+釋義 orderings, returning the higher-scoring fit.
+
+    Only truncates the candidate gloss when `is_page_end=True` (where the final entry may spill onto
+    the next page); mid-page entries are kept in full so edition abbreviations (e.g. 四庫's 楓 gloss
+    omitting middle clauses before 山海經曰黃帝殺蚩尤…) still reach the trailing text.
+    """
+    best_out: dict[int, tuple[str, float, bool]] = {}
+    best_score = -1e18
+    cap = max(len(box_indices) + 8, int(len(box_indices) * 1.4)) if is_page_end else None
+    for cand_text in gloss_order_candidates(gloss_text):
+        seq = list(cand_text[:cap]) if cap is not None else list(cand_text)
+        out, sc = _align_gloss_dp(
+            probs,
+            box_indices,
+            seq,
+            class_to_idx,
+            other_idx,
+            skip_box_pen=skip_box_pen,
+            skip_char_pen=skip_char_pen,
+            variant_map=variant_map,
+            oov_ids=oov_ids,
+            c2ids=c2ids,
+            idx_to_class=idx_to_class,
+        )
+        if sc > best_score:
+            best_score = sc
+            best_out = out
+    return best_out
 
 
 def align_leading_gloss(
@@ -539,6 +725,9 @@ def align_leading_gloss(
     *,
     lookback: int = 6,
     variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+    oov_ids: Mapping[int, str] | None = None,
+    c2ids: Mapping[str, Sequence[str]] | None = None,
+    idx_to_class: Sequence[str] | None = None,
 ) -> dict[int, tuple[str, float, bool]]:
     """Align top-of-page continuation gloss boxes (hw_idx < 0) against entries preceding first_entry_idx."""
     if not gloss_boxes or first_entry_idx <= 0:
@@ -558,6 +747,9 @@ def align_leading_gloss(
             skip_box_pen=-3.0,
             skip_char_pen=-1.6,
             variant_map=variant_map,
+            oov_ids=oov_ids,
+            c2ids=c2ids,
+            idx_to_class=idx_to_class,
         )
         hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
         if hits > best_hits:

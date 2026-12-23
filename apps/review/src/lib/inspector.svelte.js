@@ -62,8 +62,10 @@ export function createInspector() {
   }
   function show(inspect, push = false) {
     closing = false
+    const prevDepth = page.state.inspect ? (page.state.inspect.depth ?? 1) : 0
+    const depth = push ? prevDepth + 1 : prevDepth
     const standalone = !push && (!page.state.inspect || Boolean(page.state.inspect.standalone))
-    const entry = { ...page.state, inspect: { ...inspect, ...(standalone ? { standalone: true } : {}) } }
+    const entry = { ...page.state, inspect: { ...inspect, ...(depth ? { depth } : {}), ...(standalone ? { standalone: true } : {}) } }
     ;(push ? pushState : replaceState)(cropAddress(inspect.id), entry)
   }
   return {
@@ -107,10 +109,10 @@ export function createInspector() {
       const { key, queue } = place(), item = queue[index]
       if (item) show({ id: item.id, key })
     },
-    /** Open a contextual neighbour crop in place. The list goes on from the crop it was reached from (`at`). */
+    /** Open a contextual neighbour crop in a new history entry so browser Back returns to the previous crop. */
     visit(id) {
       const { key, queue, anchor } = place()
-      show({ id, ...(key ? { key } : {}), ...(anchor >= 0 ? { at: queue[anchor].id } : {}) })
+      show({ id, ...(key ? { key } : {}), ...(anchor >= 0 ? { at: queue[anchor].id } : {}) }, true)
     },
     /** The list's crop on show is where the review has got to, should the reader leave for a page and come back by a link. */
     track() {
@@ -131,7 +133,9 @@ export function createInspector() {
       closing = true
       clearCropReturn()
       if (page.state.inspect.key) lists.leave(page.state.inspect.key)
-      history.back()
+      const depth = page.state.inspect.depth ?? 1
+      if (depth > 1 && typeof history.go === 'function') history.go(-depth)
+      else history.back()
     },
     /** The crop on show opened as another id (an old one, or a retired crop's replacement); the entry names
      *  the one on screen, `source` its source id, and keeps the id the list asked for. */

@@ -307,6 +307,17 @@ HOOK_CUTS = {
         ((466, 178), (446, 220), (429, 272), (417, 337)),
         ((360, 319), (378, 228), (402, 158), (432, 105)),
         ((391, 336), (443, 316)), ((329, 200), (373, 175)), 0.34, 0.4, (20, 18)),
+    # 又 returning-hook cuts (隻, 雙): inner_t=1.0 retains 100% of Noto Sans's untouched inner curve
+    0x96BB: HookCut((0xE0101, 0xE0103),
+        ((509, 72), (433, 101), (369, 137), (322, 180)),
+        ((247, 164), (292, 116), (350, 76), (417, 43)),
+        ((264, 180), (322, 180)), ((186, 98), (224, 62)), 1.0, 0.294495, (10, 29),
+        entry_controls=(((250, 152), (224, 120)), ((253.01, 78.79), (275.02, 101.42)), (322, 180))),
+    0x96D9: HookCut((0xE0101, 0xE0102),
+        ((511, 91), (427, 126), (357, 171), (307, 224)),
+        ((228, 203), (278, 145), (342, 97), (416, 56)),
+        ((248, 224), (307, 224)), ((168, 134), (208, 96)), 1.0, 0.271545, (10, 29),
+        entry_controls=(((234, 194), (206, 158)), ((234.62, 112.81), (256.33, 135.51)), (307, 224))),
 }
 
 
@@ -453,17 +464,32 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
     return pen.glyph(dropImpliedOnCurves=True), round(font['hmtx'][name][0] * scale)
 
 
-def hook_entry(cut: HookCut):
+def hook_entry(cut: HookCut, connected: bool | None = None):
     """Retain exact lower cubics and join the branch along the inner tangent."""
-    inner_lower, _ = splitCubicAtT(*cut.inner, cut.inner_t)
     _, outer_lower = splitCubicAtT(*cut.outer, cut.outer_t)
-    join = inner_lower[-1]
-    tangent = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i]) for i in (0, 1))
     left, right = cut.head
     tip, heel = cut.terminal
-    shoulder = cut.shoulder
     notch = outer_lower[0]
-    connected = cut.inner[-1][1] == cut.outer[0][1]
+    if connected is None:
+        connected = cut.inner[-1][1] == cut.outer[0][1]
+    if connected and cut.inner_t >= 1.0 and cut.entry_controls is not None:
+        # Retain 100% of the source inner cubic untouched and start the returning
+        # arm directly at the bar bottom, burying only a rectangular cap inside the bar.
+        top_controls, bottom_controls, _ = cut.entry_controls
+        bar_y = left[1]
+        return [
+            ('curveTo', cut.inner[1:]),
+            ('lineTo', ((cut.inner[-1][0], bar_y + 30),)),
+            ('lineTo', ((left[0], bar_y + 30),)),
+            ('lineTo', (left,)),
+            ('curveTo', (*top_controls, tip)), ('lineTo', (heel,)),
+            ('curveTo', (*bottom_controls, notch)),
+            ('curveTo', outer_lower[1:]),
+        ]
+    inner_lower, _ = splitCubicAtT(*cut.inner, cut.inner_t)
+    join = inner_lower[-1]
+    tangent = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i]) for i in (0, 1))
+    shoulder = cut.shoulder
     if connected:
         # Bury the cap and shoulder inside the bar before cubic union.
         left = (left[0], left[1] + 40)
@@ -521,7 +547,7 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
         return matches[0]
     ic, ii = locate(cut.inner)
     oc, oi = locate(cut.outer)
-    replacement = hook_entry(cut)
+    replacement = hook_entry(cut, connected=(ic != oc))
     if ic == oc:
         # Rotate a closed contour to the inner crossing endpoint, then walk
         # the replacement and the untouched remainder back to that endpoint.
@@ -547,8 +573,6 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
     else:
         # Open the old attachment, then union the replacement's overlapping
         # cap with the bar while the outlines still contain native cubics.
-        if cut.inner[-1][1] != cut.outer[0][1]:
-            raise ValueError('The connected entry requires a horizontal bar')
         if contours[oc][oi - 1] != ('lineTo', (cut.outer[0],)):
             raise ValueError('Unexpected bar-connected entry')
         hole = contours[ic]
@@ -807,24 +831,28 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
     elif base == 0x270F0:
-        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): shift 丿 bottom-right
-        # so ㇏'s crossing head protrudes cleanly above 丿 to form crossing 夊.
+        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): rigidly shift 丿 by (+18, -16) onto outer
+        # at t=0.165 so 丿 keeps its native Noto curve with zero pinch, then extend ㇏ past 丿.
         c9 = list(contours[9])
-        c9[0] = ('moveTo', ((426, 248),))
-        c9[1] = ('curveTo', ((376, 184), (288, 118), (152, 72)))
-        c9[2] = ('curveTo', ((165, 61), (182, 42), (191, 28)))
-        c9[3] = ('curveTo', ((238, 49), (278, 74), (305, 116)))
-        c9[15] = ('curveTo', ((450, 210), (468, 224), (484, 238)))
+        dx, dy = 18, -16
+        sh = lambda pt: (pt[0] + dx, pt[1] + dy)
+        _, outer_rem = splitCubicAtT((305, 116), (339, 84), (379, 57), (426, 34), 0.165)
+        c9[0] = ('moveTo', (sh((413, 266)),))
+        c9[1] = ('curveTo', tuple(sh(p) for p in ((359, 205), (259, 142), (121, 99))))
+        c9[2] = ('curveTo', tuple(sh(p) for p in ((135, 88), (153, 67), (162, 52))))
+        c9[3] = ('curveTo', (sh((215, 71)), sh((263, 93)), outer_rem[0]))
+        c9[4] = ('curveTo', outer_rem[1:])
+        c9[15] = ('curveTo', ((450, 206), (470, 220), sh((481, 251))))
         p9 = pathops.Path()
         r9 = RecordingPen()
         r9.value = c9
         r9.replay(p9.getPen())
         ext = pathops.Path()
         epen = ext.getPen()
-        epen.moveTo((388, 120))
-        epen.lineTo((312, 214))
-        epen.lineTo((266, 182))
-        epen.lineTo((344, 96))
+        epen.moveTo((390, 118))
+        epen.lineTo((310, 206))
+        epen.lineTo((266, 174))
+        epen.lineTo((344, 88))
         epen.closePath()
         merged = RecordingPen()
         pathops.union([p9, ext], merged)

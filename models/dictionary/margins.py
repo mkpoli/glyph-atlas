@@ -1,15 +1,18 @@
 """Review non-body ink and unfilled half rows in printed dictionaries."""
 
+from functools import cache
 from itertools import pairwise
+from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
 from scipy.spatial import cKDTree
 
 from glyph_atlas.dictionary_separators import has_headword_separator, separates_heading
 
 from .columns import _center, _glyph_mask, relabel
-from .roles import _core, _isolated_stroke, _small_stroke
+from .roles import _area, _core, _intersection, _isolated_stroke, _small_stroke
 
 
 def _outer_rule(page, box):
@@ -271,9 +274,24 @@ def _title_seven(mask):
     )
 
 
-def _title_numeral(image, cut):
+@cache
+def _printed_forms(filename):
+    """Each 40px panel averages ink masks from other 四庫 titles."""
+    with Image.open(Path(__file__).with_name(filename)) as strip:
+        masks = np.hsplit(np.asarray(strip.convert("L"), dtype=np.float32), strip.width // 40)
+    return tuple(cv2.GaussianBlur(mask, (5, 5), 1.1) for mask in masks)
+
+
+def _matches_print(mask, forms):
+    if not np.ptp(mask):
+        return False
+    # Allow a three-pixel shift in the 40px glyph without stretching narrow strokes.
+    padded = np.pad(cv2.GaussianBlur(mask.astype(np.float32), (5, 5), 1.1), 3)
+    return any(cv2.matchTemplate(padded, template, cv2.TM_CCOEFF_NORMED).max() >= 0.8 for template in forms)
+
+
+def _sparse_numeral(mask):
     """Recognize horizontal bars, 十 or 七 in a sparse number."""
-    mask = _glyph_mask(image, cut)
     rows, cols = mask.mean(axis=1), mask.mean(axis=0)
     if mask.mean() > 0.24:
         return False
@@ -293,6 +311,10 @@ def _title_numeral(image, cut):
     rest[max(0, y - 5) : y + 6] = 0
     rest[:, max(0, x - 5) : x + 6] = 0
     return rest.sum() < 0.08 * mask.sum()
+
+
+def _title_numeral(mask):
+    return _sparse_numeral(mask) or _matches_print(mask, _printed_forms("rhyme-numerals.png"))
 
 
 def _rhyme_title(column, head, pitch, image):
@@ -332,12 +354,70 @@ def _rhyme_title(column, head, pitch, image):
     gray = np.asarray(lane.convert("L"))
     if (gray < np.median(gray) - 24).mean() > 0.01:
         return False
-    return (
-        any(_title_numeral(image, c) for c in column[:n])
-        and _title_gap(image, x, top - 2.4 * pitch, pitch)
-        and _title_gap(image, x, bottom + 1.5 * pitch, pitch)
-        and not any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1])
-    )
+    if not (
+        _title_gap(image, x, top - 2.4 * pitch, pitch) and _title_gap(image, x, bottom + 1.5 * pitch, pitch)
+    ):
+        return False
+    if any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1]):
+        return False
+    return any(_title_numeral(_glyph_mask(image, c)) for c in column[:n])
+
+
+def _title_views(candidates, pitch):
+    """Require a unique page reading and one corroborating crop."""
+    primary = [c for c in candidates if c.get("view") == "page"]
+    secondary = [c for c in candidates if c.get("view") in ("leaf", "reduced")]
+    if len(primary) != 1 or len(secondary) != 1:
+        return None
+    page, other = primary[0], secondary[0]
+    if any(abs(a - b) > 0.12 * pitch for a, b in zip(page["box"], other["box"], strict=True)):
+        return None
+    return page, other
+
+
+def _title_ending(column, head, cuts, pitch, image):
+    """Complete a right-hand 同用 note only from two existing gloss readings."""
+    if len(column) - column.index(head) - 1 not in (2, 3):
+        return None
+    last = column[-1]
+    l, t, r, b = last["box"]
+    x, y = _center(last)
+    next_y = y + (b - t)
+    candidates = [
+        c
+        for c in cuts
+        if c["review"] == "low_confidence"
+        and abs(_center(c)[0] - x) < 0.2 * pitch
+        and abs(_center(c)[1] - next_y) < 0.3 * pitch
+    ]
+    pair = _title_views(candidates, pitch)
+    if not pair or any(c["role"] != "gloss" for c in pair):
+        return None
+    scores = [c.get("score", 0) for c in pair]
+    if min(scores) < 0.55 or max(scores) < 0.75:
+        return None
+    cut = pair[0]
+    left, top, right, bottom = cut["box"]
+    if max(abs(left - l), abs(right - r), abs(top - b), abs(bottom - top - (b - t))) > 0.2 * pitch:
+        return None
+    # Leave the ending in review if any competing box reaches its interior.
+    pad = 0.15 * pitch
+    interior = (left + pad, top + pad, right - pad, bottom - pad)
+    if any(_area(_intersection(c["box"], interior)) for c in cuts if c is not cut and c is not pair[1]):
+        return None
+    # The outer frames look alike. Only 用 has a long central stem.
+    tong, yong = _printed_forms("rhyme-ending.png")
+    prefix = _glyph_mask(image, last)
+    if prefix[:, 13:27].mean(axis=0).max() >= 0.55 or not _matches_print(prefix, (tong,)):
+        return None
+    for c in pair:
+        mask = _glyph_mask(image, c)
+        if mask[:, 13:27].mean(axis=0).max() < 0.6 or not _matches_print(mask, (yong,)):
+            return None
+    if has_headword_separator(image, cut["box"], pitch):
+        return None
+    # Recheck the left lane and trailing whitespace with the proposed ending.
+    return cut if _rhyme_title([*column, cut], head, pitch, image) else None
 
 
 def _title_gap_candidates(column, cuts, pitch, image):
@@ -358,13 +438,10 @@ def _title_gap_candidates(column, cuts, pitch, image):
             and abs(_center(c)[0] - x) < 0.2 * pitch
             and abs(_center(c)[1] - (y - gap / 2)) < 0.2 * pitch
         ]
-        primary = [c for c in candidates if c.get("view") == "page"]
-        secondary = [c for c in candidates if c.get("view") in ("leaf", "reduced")]
-        if len(primary) != 1 or len(secondary) != 1:
+        pair = _title_views(candidates, pitch)
+        if not pair:
             continue
-        cut = primary[0]
-        if any(abs(a - b) > 0.12 * pitch for a, b in zip(cut["box"], secondary[0]["box"], strict=True)):
-            continue
+        cut = pair[0]
         l, t, r, b = cut["box"]
         if max(abs(t - above["box"][3]), abs(b - below["box"][1])) > 0.2 * pitch:
             continue
@@ -375,8 +452,73 @@ def _title_gap_candidates(column, cuts, pitch, image):
         yield cut
 
 
+def _under_top_rule(image, number, head, pitch):
+    """Check the top rail and the paper where the two cells meet."""
+    x, _ = _center(number)
+    l, t, r, b = number["box"]
+    # The rail continues past both column edges, unlike a stroke of 一.
+    span = round(1.25 * pitch)
+    if min(x, image.width - x) < span or t < 1:
+        return False
+    top = max(0, t - max(1, round(0.75 * pitch)))
+    strip = image.crop((round(x) - span, top, round(x) + span, t))
+    gray = np.asarray(strip.convert("L"))
+    if (gray < np.median(gray) - 24).mean(axis=1).max() < 0.9:
+        return False
+    # Reject unboxed commentary or ink crossing the shared boundary.
+    start, end = sorted((b, head["box"][1]))
+    pad = max(1, round(0.03 * pitch))
+    l, r = min(l, head["box"][0]), max(r, head["box"][2])
+    joint = np.asarray(image.crop((l, start - pad, r, end + pad)).convert("L"))
+    paper = np.median(joint)
+    return paper >= np.median(gray) - 24 and (joint < paper - 24).mean() < 0.01
+
+
+def _uncircled_prefix(column, head, cuts, pitch, image):
+    """Recognize a lone section number in a run like 三鍾 followed by paired glosses."""
+    if len(column) < 4:
+        return False
+    number, entry, *row = sorted(column, key=lambda c: _center(c)[1])[:4]
+    if entry is not head or number.get("view") != "page":
+        return False
+    x, _ = _center(head)
+    if abs(_center(number)[0] - x) > 0.2 * pitch:
+        return False
+    for c in (number, head):
+        l, t, r, b = c["box"]
+        if r - l < 1.32 * pitch or not pitch <= b - t <= 2 * pitch:
+            return False
+    if abs(number["box"][3] - head["box"][1]) > 0.2 * pitch:
+        return False
+    # A numeral entry has its own glosses. Here both lanes start under the
+    # next full-width character, with no intervening text or separator.
+    for c, side in zip(sorted(row, key=lambda c: _center(c)[0]), (-1, 1), strict=True):
+        if c["role"] != "gloss" or not 0.2 * pitch < side * (_center(c)[0] - x) < 0.75 * pitch:
+            return False
+        if abs(c["box"][1] - head["box"][3]) > 0.25 * pitch:
+            return False
+    if any(has_headword_separator(image, c["box"], pitch) for c in (number, head)):
+        return False
+    if not _title_numeral(_glyph_mask(image, number)) or _title_numeral(_glyph_mask(image, head)):
+        return False
+    if not _under_top_rule(image, number, head, pitch):
+        return False
+    # A numeral can itself be a dictionary entry. Require a competing gloss
+    # for this exact box on the page and in a second view.
+    votes = [
+        c
+        for c in cuts
+        if c["review"] == "overlap"
+        and all(abs(a - b) <= 0.15 * pitch for a, b in zip(c["box"], number["box"], strict=True))
+    ]
+    pair = _title_views(votes, pitch)
+    if not pair or any(c["role"] != "gloss" for c in pair):
+        return False
+    return min(head["joint_score"], pair[1]["joint_score"]) >= max(0.5, number["joint_score"] + 0.1)
+
+
 def _section_headings(cuts, pitch, image):
-    """Recognize isolated title columns and numbers above circled entries."""
+    """Recognize isolated title columns and numbers above the first entry."""
     active = [c for c in cuts if not c["review"]]
     if len(active) < 2:
         return
@@ -391,6 +533,9 @@ def _section_headings(cuts, pitch, image):
             recovered = list(_title_gap_candidates(column, cuts, pitch, image))
             if any(has_headword_separator(image, c["box"], pitch) for c in recovered):
                 continue
+            ending = _title_ending(column, head, cuts, pitch, image)
+            if ending is not None:
+                recovered.append(ending)
             for c in column + recovered:
                 if c["review"]:
                     c["previous_review"] = c["review"]
@@ -399,9 +544,13 @@ def _section_headings(cuts, pitch, image):
                     relabel(c, "heading")
             continue
         above = sorted((i for i in indices if centers[i, 1] < y - 0.4), key=lambda i: centers[i, 1])
-        if not above or not any(active[i]["role"] == "gloss" for i in above):
+        if not above or centers[above[0], 1] * pitch > 0.30 * image.height:
             continue
-        if centers[above[0], 1] * pitch > 0.30 * image.height:
+        if len(above) == 1 and active[above[0]]["role"] == "headword":
+            if _uncircled_prefix(column, head, cuts, pitch, image):
+                relabel(active[above[0]], "heading")
+            continue
+        if not any(active[i]["role"] == "gloss" for i in above):
             continue
         rows = []
         for i in above:

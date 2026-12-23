@@ -1,10 +1,11 @@
 import { describe, expect, it, mock } from 'bun:test'
 import { plugin } from 'bun'
 import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { compile } from 'svelte/compiler'
 import { render } from 'svelte/server'
 import * as seo from '../src/lib/seo.js'
-const { cropMeta, indexCollection } = seo
+const { bookDescription, cropMeta, indexCollection, ogCardPath, pageDescription } = seo
 mock.module('$lib/seo.js', () => seo)
 mock.module('$lib/citation.js', () => ({ galleryName: shown => shown.char, galleryTitle: shown => shown.char }))
 
@@ -37,6 +38,7 @@ mock.module('$components/Seo.svelte', () => ({ default: Seo }))
 mock.module('$views/Explore.svelte', () => ({ default: () => {} }))
 mock.module('$lib/inspector.svelte.js', () => ({ useInspector: () => ({ inspect() {} }) }))
 mock.module('$lib/session.svelte.js', () => ({ useSession: () => ({ state: { ink: 'original' }, setInk() {} }) }))
+mock.module('$lib/style.js', () => ({ styleGroupsOf: () => [] }))
 const { default: Collection } = await import('../src/routes/[lang=locale]/+page.svelte')
 const { characterPaths, characterShardCount, CHARACTER_SHARD_SIZE, pagePaths, urlset } = await import('../src/lib/sitemap.js')
 const { GET: robots } = await import('../src/routes/robots.txt/+server.js')
@@ -130,6 +132,30 @@ describe('search indexing', () => {
     expect(roadmapHead).toContain('property="og:image:width" content="1200"')
     expect(roadmapHead).toContain('property="og:image:height" content="630"')
     expect(roadmapHead).toContain('name="twitter:image" content="https://atlas.test/og/zh-Hant/roadmap.jpg"')
+
+    page.url = new URL('https://atlas.test/en/books/couvreur-1911%3Amain')
+    const dynamicHead = render(Seo, { props: { title: 'Couvreur', image: ogCardPath('book', 'couvreur-1911:main', 'en') } }).head
+    expect(dynamicHead).toContain('property="og:image" content="https://atlas.test/og/v1/book/couvreur-1911%3Amain.png?lang=en"')
+    expect(dynamicHead).toContain('property="og:image:type" content="image/png"')
+    expect(dynamicHead).toContain('property="og:image:width" content="1200"')
+    expect(dynamicHead).toContain('property="og:image:height" content="630"')
+    expect(dynamicHead).toContain('name="twitter:image:alt" content="Couvreur · app.name"')
+  })
+  it('has a generated static OG card on disk for every page in OG_PAGES', () => {
+    for (const slug of ['about', 'blog', 'books', 'changelog', 'contact', 'crop-counts', 'datasets', 'graphemes', 'hierarchy', 'ranking', 'roadmap', 'stemma', 'style-space', 'timeline']) {
+      const file = new URL(`../static/og/en/${slug}.jpg`, import.meta.url).pathname
+      expect(existsSync(file)).toBe(true)
+    }
+  })
+  it('formats book and page OG descriptions from published metadata', () => {
+    const t = (key, params = {}) => key === 'books.pages.other' ? `${params.count} pages`
+      : key === 'forms.glyphs.count' ? `${params.count} crops`
+      : key === 'pages.pageNumber' ? `Page ${params.number}`
+      : key
+    expect(bookDescription({ dating: { witness: { start: 1911 } }, page_count: 1053, box_count: 42810, holder: 'BnF', licence: 'PD' }, t))
+      .toBe('1911 · 1053 pages · 42810 crops · BnF · PD')
+    expect(pageDescription({ document_title: 'Couvreur', seq: 0, units: [{}, {}], holder: 'BnF' }, t))
+      .toBe('Couvreur · Page 1 · 2 crops · BnF')
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})

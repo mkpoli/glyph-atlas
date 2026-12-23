@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from glyph_atlas.dictionary_separators import has_headword_separator
+from glyph_atlas.dictionary_separators import has_headword_separator, isolated_separator_above
 
 from .columns import _center, relabel
 
@@ -91,11 +91,25 @@ def _paper_gap(image, box, row, pitch):
     threshold = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[0]
     mid = round(sum(_center(g)[0] for g in row) / 2 - box[0])
     radius = round(0.16 * pitch)
-    strip = gray[:, mid - radius : mid + radius + 1]
-    # A bright patch elsewhere in the box can make the paper look like faint ink.
-    clear = strip.min(axis=0) > max(threshold, np.median(gray) - 16)
-    width = max(2, round(0.08 * pitch))
-    return np.any(np.convolve(clear, np.ones(width), "valid") == width)
+    band = slice(max(0, mid - radius), mid + radius + 1)
+    strip = gray[:, band]
+
+    def spans(mask):
+        # Four-way paths can bend around strokes but cannot cross diagonal ink.
+        stats = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=4)[2]
+        return np.any(stats[1:, cv2.CC_STAT_HEIGHT] == len(strip))
+
+    # Require clearance on both sides of the path. A single missing ink
+    # pixel in a horizontal stroke must not split the character.
+    width = max(3, round(0.05 * pitch))
+    clear = cv2.erode(gray, np.ones((width, width), np.uint8))
+    if strip.shape[1] < width or not spans(clear[:, band] > threshold):
+        return False
+    # Look for faint bridges against the local paper above and below each
+    # pixel, even when the global threshold missed the connecting stroke.
+    height = 2 * round(0.1 * pitch) + 1
+    contrast = cv2.morphologyEx(strip, cv2.MORPH_BLACKHAT, np.ones((height, 1), np.uint8))
+    return spans((strip > threshold) & (contrast < 16))
 
 
 def _covering_glosses(head, glosses, pitch, image, views):
@@ -145,12 +159,41 @@ def _covering_glosses(head, glosses, pitch, image, views):
     joined = _joined_strokes(image, box, row)
     if stronger and not joined:
         return row
-    # Only a recovered, sub-threshold headword can use the paper-gap check.
-    if joined and (head["joint_score"] >= 0.4 or not stronger):
+    # Apparent joins need stronger glosses in both views and a clear path.
+    if joined and (head["joint_score"] >= 0.6 or not stronger):
         return None
     if not _confirmed_pair(head, row, views, pitch):
         return None
     return row if not joined or _paper_gap(image, box, row, pitch) else None
+
+
+def _glosses_before_separator(head, nearby, heads, tops, pitch, image, views):
+    """Check whether a wide proposal extends over the next entry's separator."""
+    l, t, r, b = head["box"]
+    if head["joint_score"] >= 0.6 or r - l < 1.6 * pitch:
+        return None
+    row = [g for g in nearby if l < _center(g)[0] < r and t < _center(g)[1] < b]
+    if len(row) != 2 or any(g["joint_score"] <= head["joint_score"] for g in row):
+        return None
+    x = (l + r) / 2
+    following = tops.query_ball_point([x, b], 0.25 * pitch)
+    if len(following) != 1:
+        return None
+    entry = heads[following[0]]
+    if entry["joint_score"] < 0.6 or not _confirmed_pair(head, row, views, pitch):
+        return None
+    mark = isolated_separator_above(image, entry["box"], pitch)
+    if mark is None or not mark.x < x < mark.x + mark.w:
+        return None
+    end = mark.y + mark.h // 2
+    if not t + pitch < end < b or max(g["box"][3] for g in row) > mark.y + mark.h:
+        return None
+    # Measure coverage to the ring centre, and check the paper between the
+    # two readings only above the arc. Keep every detector box intact.
+    upper = dict(head, box=[l, t, r, end])
+    if not _covering_glosses(upper, row, pitch, image, ()):
+        return None
+    return row if _paper_gap(image, [l, t, r, mark.y], row, pitch) else None
 
 
 def _joined_strokes(image, box, row):
@@ -555,6 +598,7 @@ def resolve_roles(cuts, pitch, image, layout=None, *, views=()):
     if not heads or not glosses:
         return
     tree = cKDTree([_center(c) for c in glosses])
+    tops = cKDTree([(_center(c)[0], c["box"][1]) for c in heads])
     rows = []
     blanks = []
     for head in heads:
@@ -562,6 +606,8 @@ def resolve_roles(cuts, pitch, image, layout=None, *, views=()):
         radius = max(2 * pitch, (head["box"][2] - head["box"][0]) / 2 + 0.2 * pitch)
         nearby = [glosses[i] for i in tree.query_ball_point([x, y], radius)]
         row = _covering_glosses(head, nearby, pitch, image, views)
+        if not row and views:
+            row = _glosses_before_separator(head, nearby, heads, tops, pitch, image, views)
         if row:
             rows.append((head, row))
             continue

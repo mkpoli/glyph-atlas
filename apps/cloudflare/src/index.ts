@@ -44,6 +44,7 @@ import { FavouriteError, favouriteCrops, favouriteIds, setFavourite } from './ro
 import { MediaIncomplete, mediaResponse } from './atlas3Media';
 import { cropRoute } from './routes/crop';
 import { booksRoute } from './routes/books';
+import { ogRoute } from './routes/og';
 import { runsRoute } from './routes/runs';
 import { Timing } from './timing';
 import { OPEN, opened, openHeaders } from './open';
@@ -54,6 +55,7 @@ import { bookGallery, cards, characterCard, characterPage, graphemeForms, chrono
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
 import { unknownCounts, unknownListing } from './routes/unknown';
+import { layerFilterListing } from './routes/layerFilter';
 import { styleQueueListing } from './routes/styleQueue';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
@@ -102,6 +104,10 @@ const routes = {
       // Public read-only v1 API: handles its own OPTIONS preflight, rate limits, and API_PAUSED kill switch.
       const v1=await apiV1Route(env,request,url,characterTools,ctx);
       if(v1)return v1;
+      if(path.startsWith('/og/v1/')){
+        const og=await ogRoute(env,request,url,characterTools,formTools,ctx);
+        if(og)return og;
+      }
       // Another site asking before it reads the composer's export; this writes nothing, so it is answered under the freeze too.
       if(request.method==='OPTIONS'&&path.startsWith('/atlas/composer/'))return composerPreflight();
       // The write freeze: one check before any route, so no write is reached while it holds.
@@ -320,8 +326,9 @@ const routes = {
       // A round leaves out what its reviewer skipped lately, so it reads who is asking.
       if(path==='/atlas'){const timing=new Timing();const body=await browse.catalogue(env,ctx,url,q.get('purpose')==='review'?(await viewer(env,request))?.id??null:null,timing);
         return json(body,200,{'server-timing':timing.header()})}
-      if(path==='/atlas/unknown/counts')return json(await unknownCounts(env,ctx,url.origin),200,{'cache-control':'public, max-age=30, stale-while-revalidate=60'});
+      if(path==='/atlas/unknown/counts')return json(await unknownCounts(env,ctx,url.origin,url),200,{'cache-control':'public, max-age=30, stale-while-revalidate=60'});
       if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
+      if(path==='/atlas/filter')return json(await layerFilterListing(env,ctx,url));
       if(path==='/atlas/style-queue')return json(await styleQueueListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
