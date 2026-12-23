@@ -1,7 +1,7 @@
 // User-submitted Roadmap documents via IIIF manifests (and backfilled document credits).
 // Keeps a clean JSON API so both the /roadmap UI and chat bots (e.g. fish-bot) can preview
 // and submit IIIF manifests with account-linked contributor credit and indexed duplicate checks.
-import { people } from './accounts';
+import { MAX_IDS, people } from './accounts';
 import {
   canonicalizeManifestUrl,
   fetchIiifManifest,
@@ -265,8 +265,11 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
   }
   const effectiveUserId = (r: SubmissionRow): string | null =>
     r.submitted_by ?? (r.credit_name ? STATIC_ROADMAP_CREDIT_ACCOUNTS[r.credit_name] ?? null : null);
-  const userIds = rows.map(effectiveUserId).filter((id): id is string => Boolean(id));
-  const byUser = userIds.length ? await people(env, userIds) : new Map();
+  const userIds = [...new Set(rows.map(effectiveUserId).filter((id): id is string => Boolean(id)))];
+  const byUser: Awaited<ReturnType<typeof people>> = new Map();
+  for (let i = 0; i < userIds.length; i += MAX_IDS) {
+    for (const [id, person] of await people(env, userIds.slice(i, i + MAX_IDS))) byUser.set(id, person);
+  }
 
   return rows.map(row => {
     const uid = effectiveUserId(row);

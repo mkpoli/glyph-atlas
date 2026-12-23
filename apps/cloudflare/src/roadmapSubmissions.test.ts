@@ -57,10 +57,10 @@ describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
     const { atlas, env } = setup();
     const before = (await listRoadmapSubmissions(env)).length;
     const insert = atlas.prepare(`INSERT INTO roadmap_submissions
-      (id,manifest_url,canonical_url,title,stage,status,created_at,updated_at) VALUES(?,?,?,?,'dictionaries','planned',?,?)`);
+      (id,manifest_url,canonical_url,title,submitted_by,stage,status,created_at,updated_at) VALUES(?,?,?,?,?,'dictionaries','planned',?,?)`);
     const at = '2001-01-01T00:00:00.000Z';
-    for (let i = 0; i < 450; i++) insert.run(`old-${i}`, `https://example.org/${i}`, `https://example.org/${i}`, `書${i}`, at, at);
-    expect(await listRoadmapSubmissions(env)).toHaveLength(before + 450);
+    for (let i = 0; i < 1100; i++) insert.run(`old-${i}`, `https://example.org/${i}`, `https://example.org/${i}`, `書${i}`, `user-${i}`, at, at);
+    expect(await listRoadmapSubmissions(env)).toHaveLength(before + 1100);
     expect(await listRoadmapSubmissions(env, 20)).toHaveLength(20);
   });
 
