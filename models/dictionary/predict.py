@@ -398,18 +398,123 @@ def _gloss_component(part, whole, pitch, tree, active):
     return not _compact_glosses(column)
 
 
-def _straddles_glosses(box, stronger):
+def _same_gloss(page, other, pitch):
+    box = page.get("detected_box", page["box"])
+    return all(abs(a - b) <= 0.2 * pitch for a, b in zip(box, other["box"], strict=True))
+
+
+def _stack_covers(box, top, bottom, *, max_overlap, coverage, min_overlap=0):
     """Count shared area only once when two stacked glyphs cover a third box."""
-    if len(stronger) != 2 or not all(box[1] < _center(c)[1] < box[3] for c in stronger):
-        return False
-    top, bottom = sorted((c["box"] for c in stronger), key=lambda a: a[1])
     if top[1] > box[1] or bottom[3] < box[3]:
         return False
-    if _area(_intersection(top, bottom)) > 0.25 * min(_area(top), _area(bottom)):
+    shared = _area(_intersection(top, bottom))
+    smaller = min(_area(top), _area(bottom))
+    if not min_overlap * smaller <= shared <= max_overlap * smaller:
         return False
     upper, lower = _intersection(box, top), _intersection(box, bottom)
     covered = _area(upper) + _area(lower) - _area(_intersection(upper, lower))
-    return covered >= 0.85 * _area(box)
+    return covered >= coverage * _area(box)
+
+
+def _stack_member(box, part, pitch):
+    """Require a single cell mostly inside the tall proposal in the same lane."""
+    l, t, r, b = part["box"]
+    return (
+        0.65 * pitch <= b - t <= 1.25 * pitch
+        and max(abs(box[0] - l), abs(box[2] - r)) <= 0.2 * pitch
+        and _area(_intersection(box, part["box"])) >= 0.8 * _area(part["box"])
+    )
+
+
+def _prefer_stacked_glosses(cuts, views, pitch):
+    """Recover a tighter second glyph when a tall page box suppressed it."""
+    active = [c for c in cuts if c["review"] is None]
+    pages = [c for c in active if c["view"] == "page" and c["role"] == "gloss"]
+    if _compact_glosses(pages):
+        return
+    tall = [
+        c
+        for c in pages
+        if 1.25 * pitch <= c["box"][3] - c["box"][1] <= 1.8 * pitch
+        and 0.65 * pitch <= c["box"][2] - c["box"][0] <= 1.4 * pitch
+    ]
+    if not tall:
+        return
+    # Keep the crop identity at the fold. Both readings must win in one view.
+    votes = {}
+    for index, view in enumerate(views):
+        eligible = [
+            c
+            for c in view
+            if c["role"] == "gloss"
+            and c["review"] in ("overlap", "low_confidence")
+            and c["body_score"] >= 0.9
+            and c["joint_score"] >= 0.4
+        ]
+        for across, vote in _neighbors(tall, eligible, 0.75 * pitch):
+            votes.setdefault(id(across), []).append((index, vote))
+
+    for across, first in _neighbors(tall, pages, 0.6 * pitch):
+        if across["review"] or first["review"] or first["joint_score"] < across["joint_score"] + 0.1:
+            continue
+        box = across["box"]
+        if not _stack_member(box, first, pitch):
+            continue
+        nearby = votes.get(id(across), [])
+        if any(_same_gloss(across, c, pitch) for _, c in nearby):
+            continue
+        # Two weak component votes can split one tall glyph (蒼 in 埤蒼云).
+        winners = [
+            (i, c)
+            for i, c in nearby
+            if c["review"] == "overlap"
+            and c["joint_score"] >= 0.6
+            and c["joint_score"] > across["joint_score"]
+        ]
+        confirmed = {i for i, c in winners if _same_gloss(first, c, pitch)}
+        options = []
+        for i, other in winners:
+            if i not in confirmed or not _stack_member(box, other, pitch):
+                continue
+            if math.dist(_center(across), _center(other)) > 0.45 * pitch:
+                continue
+            if abs(_center(first)[1] - _center(other)[1]) < 0.6 * pitch:
+                continue
+            top, bottom = sorted((first["box"], other["box"]), key=lambda a: a[1])
+            if _stack_covers(box, top, bottom, max_overlap=0.4, coverage=0.9):
+                options.append(other)
+        if not options:
+            continue
+        second = max(options, key=lambda c: c["joint_score"])
+        if any(not _same_gloss(second, c, pitch) for c in options):
+            continue
+        if any(
+            c is not across and not c["review"] and math.dist(_center(c), _center(second)) <= 0.45 * pitch
+            for c in active
+        ):
+            continue
+        across["review"] = "overlap"
+        second["review"] = None
+        active.append(second)
+
+
+def _straddles_glosses(box, stronger, pitch, *, short):
+    if len(stronger) != 2:
+        return False
+    top, bottom = sorted((c["box"] for c in stronger), key=lambda a: a[1])
+    if short:
+        # A short fragment must mostly duplicate one neighbor and straddle
+        # a substantial shared boundary. A narrow gap can contain 一 or 二.
+        if min(top[3] - top[1], bottom[3] - bottom[1]) < 0.85 * pitch:
+            return False
+        if not box[1] < bottom[1] <= top[3] < box[3]:
+            return False
+        if max(_area(_intersection(box, c)) for c in (top, bottom)) < 0.6 * _area(box):
+            return False
+        return _stack_covers(box, top, bottom, min_overlap=0.1, max_overlap=0.25, coverage=0.95)
+    if not all(box[1] < _center(c)[1] < box[3] for c in stronger):
+        return False
+    return _stack_covers(box, top, bottom, max_overlap=0.25, coverage=0.85)
 
 
 def _review_gloss_overlaps(cuts, pitch):
@@ -427,8 +532,7 @@ def _review_gloss_overlaps(cuts, pitch):
     ]
     votes = {}
     for page, other in _neighbors(pages, secondary, 0.15 * pitch):
-        box = page.get("detected_box", page["box"])
-        if all(abs(a - b) <= 0.2 * pitch for a, b in zip(box, other["box"], strict=True)):
+        if _same_gloss(page, other, pitch):
             votes[id(page)] = max(votes.get(id(page), 0), other["joint_score"])
     if not votes:
         return
@@ -441,7 +545,8 @@ def _review_gloss_overlaps(cuts, pitch):
         vote = votes.get(id(cut), 0)
         component = not compact and 0.5 * pitch <= b - t <= 0.9 * pitch and vote < 0.6
         straddle = not vote and 1.2 * pitch <= b - t <= 1.7 * pitch
-        if not (component or straddle) or not 0.65 * pitch <= r - l <= 1.4 * pitch:
+        short = not compact and vote < 0.5 and 0.5 * pitch <= b - t <= 1.1 * pitch
+        if not (component or straddle or short) or not 0.65 * pitch <= r - l <= 1.4 * pitch:
             continue
         stronger = []
         for i in tree.query_ball_point(_center(cut), 1.2 * pitch):
@@ -458,7 +563,7 @@ def _review_gloss_overlaps(cuts, pitch):
             if _area(_intersection(box, alt)) >= 0.3 * _area(box):
                 stronger.append(other)
         if (component and any(_gloss_component(cut, c, pitch, tree, active) for c in stronger)) or (
-            straddle and _straddles_glosses(box, stronger)
+            (straddle or short) and _straddles_glosses(box, stronger, pitch, short=short)
         ):
             cut["review"] = "overlap"
 
@@ -505,6 +610,7 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     _review_marks(image, active)
     _contain(active, secondary, pitch, image)
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
+    _prefer_stacked_glosses(cuts, views, pitch)
     resolve_roles(cuts, pitch, image, layout, views=views)
     _wide_headwords(cuts, pitch)
     review_margins(cuts, pitch, image, layout)
