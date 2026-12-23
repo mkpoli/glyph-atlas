@@ -7,7 +7,8 @@ Conventions for contributing to the repository.
 - Python 3.12, `uv`, `ruff`, `pytest`. Run `uv sync --all-extras --group dev`, then
   `uv run ruff check src tests scripts` and `uv run pytest -q` before opening a pull request.
 - One logical change per branch and per pull request, branch `feat/<slug>` from `main`, title
-  `feat(honkoku-lines): import Honkoku-Lines`. CI runs lint and tests on every pull request.
+  `feat(honkoku-lines): import Honkoku-Lines`. CI runs the Worker's type check and tests on pull requests
+  that touch its sources.
 - Every record goes through the models in `src/glyph_atlas/schema.py` and every table through
   `tables.write`. Update `docs/schema.md` in the same pull request as a schema change.
 - Ids of imported records are deterministic from the upstream identity (see `docs/schema.md`), so a

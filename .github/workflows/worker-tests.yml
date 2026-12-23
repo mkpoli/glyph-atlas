@@ -4,7 +4,7 @@ name: worker-tests
 
 on:
   pull_request:
-    paths: &sources
+    paths:
       - "apps/cloudflare/**"
       - "apps/review/src/**"
       - "apps/review/tools/i18n-check.mjs"
@@ -13,9 +13,6 @@ on:
       - "data/ledger.json"
       - "data/vocab/**"
       - ".github/workflows/worker-tests.yml"
-  push:
-    branches: [main]
-    paths: *sources
 
 permissions:
   contents: read
