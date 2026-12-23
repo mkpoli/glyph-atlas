@@ -109,7 +109,13 @@ const crossedFamily = {
 }
 
 /** 夂, 夊, 攵, 文 and 攴; the hooked 夊 and 文 have no code point and show by outline. */
-const SUI_FORMS = suiFamily.forms.map(({ id, text }) => ({ id, text, ...(text.startsWith('&') ? {} : { glyph: text }), outline: suiIcons[id] }))
+/** The UCV entries listing each form of the families whose forms come from several. */
+const FORM_ENTRIES = {
+  夂: '92, 194', 夊: '92', 攵: '194, 405', 文: '194', 攴: '405',
+  巳: '121, 123', 己: '120, 121, 122', 已: '122', 㔾: '120, 123',
+}
+const entriesOf = text => FORM_ENTRIES[text] ? { ucv: FORM_ENTRIES[text] } : {}
+const SUI_FORMS = suiFamily.forms.map(({ id, text }) => ({ id, text, ...entriesOf(text), ...(text.startsWith('&') ? {} : { glyph: text }), outline: suiIcons[id] }))
 
 /** 告 with its stem on the bar, clear of 口 or joined to it, and with 龴 for 口. UCV 70 lists all but the joined one. */
 const GAO_FORMS = [
@@ -137,6 +143,14 @@ export const variationOutlines = new Map([
   ['&VR-7CF9-02;', silkBottomIcons.straight],
   ['&VR-7CF9-03;', silkBottomIcons.dots],
 ])
+
+/** The UCV entries whose shapes each family offers itself. */
+const FAMILY_ENTRIES = {
+  silk: ['46'], yao: ['129'], si: ['120', '121', '122', '123'], sui: ['92', '194', '405'], zhe: ['241'], gao: ['70'], grass: ['152'],
+}
+
+/** The UCV entries `families` cover, which a list of forms beside them leaves out. */
+export const coveredEntries = families => new Set(families.flatMap(family => FAMILY_ENTRIES[family.occurrence?.kind] ?? []))
 
 export const variationOutline = part => (typeof part === 'string' ? variationOutlines.get(part) ?? null : null)
 
@@ -486,8 +500,7 @@ export function variationFamiliesOfPart(part, context = {}) {
   for (const [index, site] of suiSites.entries()) {
     available.push({
       id: `${suiFamily.id}@${site.path.join('.')}`,
-      label: '夂 · UCV 92',
-      ucv: '92',
+      label: '夂',
       subjects: suiFamily.subjects,
       forms: SUI_FORMS,
       occurrence: { kind: 'sui', path: site.path, form: site.form, index, count: suiSites.length },
@@ -495,12 +508,11 @@ export function variationFamiliesOfPart(part, context = {}) {
   }
 
   const siSites = siOccurrences(text)
-  const siForms = siFamily.forms.map(form => ({ id: form.id, text: form.text, glyph: form.text }))
+  const siForms = siFamily.forms.map(form => ({ id: form.id, text: form.text, glyph: form.text, ...entriesOf(form.text) }))
   for (const [index, site] of siSites.entries()) {
     available.push({
       id: `${siFamily.id}@${site.path.join('.')}`,
-      label: '巳 · UCV 120',
-      ucv: '120',
+      label: '巳',
       subjects: siFamily.subjects,
       forms: siForms,
       occurrence: { kind: 'si', path: site.path, form: site.form, index, count: siSites.length },

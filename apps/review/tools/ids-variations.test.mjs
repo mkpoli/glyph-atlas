@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createUcvIndex, partChoices, ucvComponentForms } from '../src/lib/idsUcv.js'
-import { chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../src/lib/idsVariations.js'
+import { coveredEntries, chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../src/lib/idsVariations.js'
 import { isComponent, isDescription, parse, write } from '../src/lib/ids.js'
 
 const ucvData = JSON.parse(readFileSync(new URL('../static/palette/ucv.json', import.meta.url), 'utf8'))
@@ -118,6 +118,19 @@ assert.equal(huForms[0].unifiable, true)
   assert.ok(choices.some(c => c.to === '&X-00067;'), '里 above 灬 should offer &X-00067;')
 }
 
+// Each form of 夂 and 巳 names the UCV entries that list it.
+{
+  const { entries } = ucvData
+  const bare = text => text.replace(/[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu, '')
+  for (const [part, kind] of [['攵', 'sui'], ['巳', 'si']]) {
+    const family = variationFamiliesOfPart(part).find(item => item.occurrence?.kind === kind)
+    const covered = coveredEntries([family])
+    for (const form of family.forms.filter(item => !item.text.startsWith('&'))) {
+      const listing = entries.filter(entry => covered.has(entry.id) && entry.forms.some(item => item.text && bare(item.text) === form.text)).map(entry => entry.id)
+      assert.deepEqual((form.ucv ?? '').split(', ').filter(Boolean).sort(), listing.sort(), `UCV entries of ${form.text}`)
+    }
+  }
+}
 // 夂/夊/攵/文/攴 (VR/5902, UCV 92) and the stem of 告 (UCV 70), also inside a character.
 for (const [text, kind, form, expected] of [['⿰方攵', 'sui', 'sui-hooked', '⿰方&VR-5902-02;'], ['⿰氵告', 'gao', 'gap', '⿰氵&VR-544A-02;'], ['造', 'gao', 'joined', '⿺辶&VR-544A-03;']]) {
   const tree = parse(text, { open: true }).tree
