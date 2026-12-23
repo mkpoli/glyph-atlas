@@ -407,6 +407,7 @@ GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
     0x7CB3: (0xE0102,),
     0x556B: (0xE0100,), 0x743D: (0xE0101,), 0x876B: (0xE0101,),
+    0x6721: (0xE0100,),
     0x270F0: (0xE0102,),
 }
 
@@ -426,6 +427,8 @@ def zhe_dot_glyph_name(base: int) -> str:
 # 淏 (U+6DCF E0102): 天 -> 夭 top sweep; 犳 (U+72B3 E0100): 勺 dot -> horizontal bar;
 # 窬 (U+7AAC E0103): keep JP 巜 while replacing 兪's 人 roof with Noto Sans HK's 入 roof.
 MISC_NOTO_CUTS: dict[int, tuple[int, ...]] = {
+    0x5910: (0xE0103,),
+    0x6721: (0xE0101,),
     0x6DCF: (0xE0102,),
     0x72B3: (0xE0100,),
     0x7AAC: (0xE0103,),
@@ -831,6 +834,133 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
                 break
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
+    elif base == 0x5910:
+        # 夐 (U+5910 E0103, TC): separate 目 bottom bar at y=206, shift native 丿 down-right
+        # (+75, -22) flush into 目, and extend native ㇏ up-left across 丿 for crossing 夊.
+        c3, c4 = contours[3], contours[4]
+        c3_upper = [c3[0], c3[1], ('lineTo', ((819, 206),)), *c3[19:]]
+        dx, dy = 75, -22
+        def sh(pt):
+            return (pt[0] + dx, pt[1] + dy)
+        def sh_op(op):
+            return (op[0], tuple(sh(p) for p in op[1]))
+        need_y = max(6, 212 - (206 + dy))
+        top_l = (round(350 + dx + 1.51 * need_y), 212)
+        top_r = (round(449 + dx + 1.15 * need_y), 212)
+        pie = [
+            ('moveTo', (top_l,)),
+            ('lineTo', (sh((350, 206)),)),
+            sh_op(c3[3]),
+            sh_op(c3[4]),
+            sh_op(c3[5]),
+            ('curveTo', (sh((310, 118)), sh((360, 144)), sh((400, 169)))),
+            sh_op(c3[17]),
+            ('lineTo', (top_r,)),
+            ('closePath', ()),
+        ]
+        body = [
+            ('moveTo', ((256, 166),)),
+            ('lineTo', ((206, 135),)),
+            ('lineTo', ((263, 94),)),
+            *c3[6:16],
+            ('lineTo', ((min(650, 385 + dx), 169),)),
+            ('lineTo', ((min(650, 325 + dx), 124),)),
+            ('lineTo', ((665, 124),)),
+            c4[4],
+            c4[1],
+            ('closePath', ()),
+        ]
+        p = pathops.Path()
+        for c in (c3_upper, pie, body):
+            pen = p.getPen()
+            for op, pts in c:
+                getattr(pen, op)(*pts)
+        p = pathops.simplify(p, fix_winding=True)
+        u_rec = RecordingPen()
+        p.draw(u_rec)
+        u_contours = []
+        for op in u_rec.value:
+            if op[0] == 'moveTo':
+                u_contours.append([])
+            u_contours[-1].append(op)
+        contours = [c for i, c in enumerate(contours) if i not in (3, 4)] + u_contours
+    elif base == 0x6721:
+        # 朡 (U+6721 E0101, JP): keep JP flat 月 + upper 㚇, shift JP's unbroken native 丿
+        # down-right (+35, -24), and union with TC 朡's native ㇇+㇏ body (crossing head
+        # trimmed to 5% along its exact native cubics) for clean clearance below 八.
+        if tc_glyphs is None or tc_cmap is None:
+            raise ValueError('朡 cut requires Noto Sans CJK TC glyph set')
+        tc_rec = RecordingPen()
+        tc_glyphs[tc_cmap[0x6721]].draw(tc_rec)
+        tc_contours = []
+        for op in tc_rec.value:
+            if op[0] == 'moveTo':
+                tc_contours.append([])
+            tc_contours[-1].append(op)
+        sui_tc = [
+            c for c in tc_contours
+            if min(p[0] for _, ps in c for p in ps) >= 350
+            and min(p[1] for _, ps in c for p in ps) < 250
+        ]
+        jp_zhi = [
+            c for c in contours
+            if min(p[0] for _, ps in c for p in ps) >= 350
+            and min(p[1] for _, ps in c for p in ps) < 250
+        ]
+        if len(sui_tc) != 2 or not jp_zhi:
+            raise ValueError('Could not locate native 夊/夂 contours for 朡')
+        tc_c1, tc_c2 = sui_tc[0], sui_tc[1]
+        jp_c7 = jp_zhi[0]
+        dx, dy, head_frac = 35, -24, 0.05
+        def sh(pt):
+            return (pt[0] + dx, pt[1] + dy)
+        def sh_op(op):
+            return (op[0], tuple(sh(p) for p in op[1]))
+        pie = [
+            ('moveTo', (sh((595, 383)),)),
+            sh_op(jp_c7[1]),
+            sh_op(jp_c7[2]),
+            sh_op(jp_c7[3]),
+            ('curveTo', (sh((548, 224)), sh((585, 260)), sh((615, 296)))),
+            sh_op(jp_c7[15]),
+            ('closePath', ()),
+        ]
+        top_pt = (round(506 + head_frac * (486 - 506)), round(268 + head_frac * (308 - 268)))
+        _, bot_part = splitCubicAtT((425, 289), (436, 266), (447, 243), (460, 222), 1.0 - head_frac)
+        body = [
+            ('moveTo', ((506, 268),)),
+            ('lineTo', (top_pt,)),
+            ('lineTo', (bot_part[0],)),
+            ('curveTo', bot_part[1:]),
+            ('lineTo', ((496, 170),)),
+            *tc_c1[8:18],
+            ('lineTo', ((580 + dx, 302),)),
+            ('lineTo', ((530 + dx, 244),)),
+            ('lineTo', ((791, 244),)),
+            tc_c2[1],
+            tc_c2[2],
+            ('closePath', ()),
+        ]
+        p = pathops.Path()
+        for c in (pie, body):
+            pen = p.getPen()
+            for op, pts in c:
+                getattr(pen, op)(*pts)
+        p = pathops.simplify(p, fix_winding=True)
+        u_rec = RecordingPen()
+        p.draw(u_rec)
+        u_contours = []
+        for op in u_rec.value:
+            if op[0] == 'moveTo':
+                u_contours.append([])
+            u_contours[-1].append(op)
+        contours = [
+            c for c in contours
+            if not (
+                min(p[0] for _, ps in c for p in ps) >= 350
+                and min(p[1] for _, ps in c for p in ps) < 250
+            )
+        ] + u_contours
     elif base == 0x270F0:
         # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): compose native Noto Sans crossing 夊
         # from JP 𧃰's unbroken native 丿 shifted down-right (+35, -20) and TC 夔's (U+5914)
@@ -1259,10 +1389,10 @@ def main():
                 custom_keys.add((base, sel))
                 continue
 
-            # Direct custom Noto Sans outline cuts (e.g. 𧃰 270F0 E0103 crossing 夊)
-            if base == 0x270F0 and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
+            # Direct custom Noto Sans outline cuts (夐 5910 E0103, 朡 6721 E0101, 𧃰 270F0 E0103 crossing 夊)
+            if base in (0x5910, 0x6721, 0x270F0) and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
                 cut_name = misc_glyph_name(base)
-                rlabel = region_label_for(seq, 'TC')
+                rlabel = region_label_for(seq, 'JP' if base == 0x6721 else 'TC')
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  seq, cut_name, 'noto'))

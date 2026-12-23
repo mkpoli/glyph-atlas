@@ -3733,7 +3733,7 @@ sequence	text	tier	font	region	target	glyph	witness
 5910 E0100	夐󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	5910 E0100	cid14027	noto
 5910 E0101	夐󠄁	jp-ivs-alias	noto-sans-cjk	JP	5910 E0100	cid14027	glyphwiki
 5910 E0102	夐󠄂	jp-char	noto-sans-cjk	JP	U+657B	cid20015	glyphwiki
-5910 E0103	夐󠄃	looks-plain		TC			
+5910 E0103	夐󠄃	noto-cut	noto-sans	TC	5910 E0103	noto-cut-misc-5910	noto
 5912 E0100	夒󠄀	jp-ivs	noto-sans-cjk	JP/KR	5912 E0100	cid14030	noto
 5912 E0101	夒󠄁	jp-ivs-alias	noto-sans-cjk	JP	5912 E0100	cid14030	glyphwiki
 5913 E0100	夓󠄀	jp-ivs	noto-sans-cjk	JP/KR	5913 E0100	cid14033	noto
@@ -7365,8 +7365,8 @@ sequence	text	tier	font	region	target	glyph	witness
 671F E0103	期󠄃	jp-ivs-alias	noto-sans-cjk	JP	671F E0101	cid62395	glyphwiki
 6720 E0100	朠󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	6720 E0100	cid20736	noto
 6720 E0101	朠󠄁	jp-ivs-alias	noto-sans-cjk	JP	6720 E0100	cid20736	glyphwiki
-6721 E0100	朡󠄀	looks-plain		KR			
-6721 E0101	朡󠄁	jp-char	noto-sans-cjk	JP	U+6721	cid20738	glyphwiki
+6721 E0100	朡󠄀	jp-char	noto-sans-cjk	KR	U+6721	cid20738	glyphwiki
+6721 E0101	朡󠄁	noto-cut	noto-sans	JP	6721 E0101	noto-cut-misc-6721	noto
 6722 E0100	朢󠄀	jp-ivs	noto-sans-cjk	JP/TC/HK/KR	6722 E0100	cid20741	noto
 6722 E0101	朢󠄁	jp-ivs-alias	noto-sans-cjk	JP	6722 E0100	cid20741	glyphwiki
 6723 E0100	朣󠄀	jp-char	noto-sans-cjk	JP/KR	U+6723	cid20743	glyphwiki
