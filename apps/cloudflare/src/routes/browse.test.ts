@@ -5,7 +5,7 @@ import { bundle, bundleKey, cropId, cropOf, publicId } from '../atlas3';
 import { allBooksMetaQuery, bookMeta, bookMetaQuery, charsQuery, deltasVersion, tallyDeltas, tallyDeltasQuery } from '../atlas3Answers';
 import { allDatingQuery, corpusFormsQuery, datingOf, datingQuery, marksQuery, reviewedQuery } from '../atlas3Listing';
 import { REVIEWED_IN_INSPECTOR, STYLE_GROUP_EXPR, bookAllCropsQuery, bookCharCropsQuery, bookDatesQuery, bookPagesQuery, booksQuery, codeCursorOf, codeGroupQuery, codeOrder, codeOrderKept, codePage, corpusPageCropsQuery, pageCropsRangeQuery, workCharsQuery, cursorOf, cursorText, dateStats, doubtedQuery, flaggedQuery, byCodePoint, gallery, graphemeCounts, groupStats, page, type Stage,
-  catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
+  catalogue, familyQuery, graphemeQuery, health, keptFor, membersQuery, namedCharsQuery, othersSkipsQuery, ownSkipsQuery, publishedAt, ranges, sideQuery, siteValue, type Filter, bookGlyphsQuery, bookGlyphsStylesQuery, BOOK_ROWS } from './browse';
 import { Timing } from '../timing';
 import worker from '../index';
 import { ctx, databases, every, get, gz, setup } from './browse.fixture.test';
@@ -1767,6 +1767,26 @@ describe('a listing narrowed by an IDS pattern', () => {
   it('refuses a grapheme beside a pattern', async () => {
     const { env } = await patterned();
     await expect(get(env, `/atlas?ids=${ids('⿰⬚斤')}&grapheme=U%2B6240`)).rejects.toMatchObject({ status: 422 });
+  });
+  // `n` more corpus glyphs of a character in the work codh:c.
+  const crowded = (text: string, n: number) => patterned(db => db.prepare(`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM i WHERE n<?)
+    INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision,flags)
+    SELECT ?+n,1,3,(SELECT id FROM graphemes WHERE text=?),2,NULL,0,0,1,n,0,0,0 FROM i`).run(n, cropId(4_000_000, 0), text));
+  it('counts a work too large to read whole by the characters found alone', async () => {
+    const small = await get((await patterned()).env, `/atlas?document=codh:c&ids=${ids('⿰⬚斤')}&order=code&limit=60`);
+    const { env, db } = await crowded('は', 100_001), sql: string[] = [], prepare = env.ATLAS.prepare.bind(env.ATLAS);
+    env.ATLAS.prepare = (text: string) => { sql.push(text); return prepare(text); };
+    const large = await get(env, `/atlas?document=codh:c&ids=${ids('⿰⬚斤')}&order=code&limit=60`);
+    expect(small.matched.length).toBe(1);
+    expect(large.matched).toEqual(small.matched);
+    expect(large.total).toBe(small.total);
+    const { sql: named, values } = namedCharsQuery({ chars: new Set([4]), book: 3, category: null, state: null, withheld: false, productions: null, named: false }, 3);
+    expect(sql).toContain(named);
+    expect(JSON.stringify(db.query(`EXPLAIN QUERY PLAN ${named}`).all(...values))).toContain('crop_char_book (char=? AND kind=? AND book=?');
+  });
+  it('refuses a pattern whose characters are too many to count in such a work', async () => {
+    const { env } = await crowded('所', 200_001);
+    await expect(get(env, `/atlas?document=codh:c&ids=${ids('⿰⬚斤')}&order=code&limit=60`)).rejects.toMatchObject({ status: 422 });
   });
   it('names the characters found to the Flagged view, which filters the corpus’s flagged glyphs by them', async () => {
     const { env } = await patterned();

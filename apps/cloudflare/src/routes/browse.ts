@@ -761,7 +761,15 @@ export function codeRanges(f: Filter, char: number, categories: number[], priori
 export const CODE_WORKS = 8;
 // The works an IDS pattern is narrowed to at most, and the crops they hold together where corpus glyphs are
 // among them, which are counted by character from the works' own index ranges.
-const PATTERN_WORKS = 64, PATTERN_ROWS = 100_000;
+// In works that hold more, the pattern's characters are counted from their own index ranges, as long as the crops
+// they have on the whole site and those ranges come to `PATTERN_READS` at most.
+const PATTERN_WORKS = 64, PATTERN_ROWS = 100_000, PATTERN_READS = 200_000;
+/** The characters named that a work holds, each with its crops, from one index range a character and kind. */
+export const namedCharsQuery = (f: Filter, book: number) => {
+  const rest = conditions(f, { chars: true, book: true });
+  return { sql: `SELECT char,count(*) AS n FROM (SELECT char FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL AND kind IN (0,1) AND kind<2 AND book=?${rest.sql} LIMIT ${PATTERN_READS}) GROUP BY char`,
+    values: [JSON.stringify([...f.chars!]), book, ...rest.values] };
+};
 /** One page of a listing in an order of characters from `place`: the crops, the cursor of the next page,
  *  null past the last character, and the characters the page reached (`from` up to `to`). */
 export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>, lead = 'u') {
@@ -1579,17 +1587,23 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // or in a work's page order; dealt from the seed, a page would read a range of every one of them.
   const asOrder = orderOf(q.get('order')), ordered = pattern && (asOrder === null || (asOrder === 'page' && books === null)) ? 'code' : asOrder;
   const characterOrder = ordered === 'page' ? (pattern ? 'code' : null) : ordered;
-  let inWorks: 'published' | 'counted' | null = books === null ? 'published' : null;
+  let inWorks: 'published' | 'counted' | 'named' | null = books === null ? 'published' : null;
   if (characterOrder && books !== null && !review && books.size <= (pattern ? PATTERN_WORKS : CODE_WORKS)) {
     const counted = (await bookCounts(env)).books, sizes = [...books].map(id => counted.get(id));
     if (sizes.every(n => n !== undefined && n[1] === 0)) inWorks = 'published';
     else if (sizes.every(n => n !== undefined) && sizes.reduce((sum, n) => sum + n![0] + n![1], 0) <= (pattern ? PATTERN_ROWS : BOOK_ROWS)) inWorks = 'counted';
+    else if (built && sizes.every(n => n !== undefined)) {
+      let reads = built.size * 2 * books.size;
+      for (const c of cells) if (built.has(c.char)) reads += c.n;
+      for (const c of (await corpusCounts(env, version)).cells) if (built.has(c.char)) reads += c.n;
+      if (reads <= PATTERN_READS) inWorks = 'named';
+    }
   }
   const coded = characterOrder && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && inWorks !== null && family === null
     ? await (pattern && books === null ? (_: Env, __: string, work: () => Coded[] | Promise<Coded[]>) => work() : codeOrderKept)(env, JSON.stringify([pub, characterOrder, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.states && [...filter.states], filter.withheld, filter.productions && [...filter.productions]]), async () => {
         if (inWorks === 'published') return codeOrder(cells, chars, filter, characterOrder, published);
-        const reads = [...books!].map(book => workCharsQuery(filter, book, pattern ? PATTERN_ROWS : BOOK_ROWS));
+        const reads = [...books!].map(book => inWorks === 'named' ? namedCharsQuery(filter, book) : workCharsQuery(filter, book, pattern ? PATTERN_ROWS : BOOK_ROWS));
         const rows = (await env.ATLAS.batch<{ char: number; n: number }>(reads.map(read => env.ATLAS.prepare(read.sql).bind(...read.values)))).flatMap(result => result.results);
         const known = new Map([...(await corpusCounts(env, version)).chars, ...chars]);
         return codeOrder(rows as unknown as (Row & { n: number })[], known, filter, characterOrder, rows.length, true);
@@ -1603,7 +1617,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // order moved, and the reader starts it again.
   // Ranked by counts read from the works themselves, an order moves with a review that relabels one of their
   // crops, so its cursor holds those ranks as well as the publication.
-  const ranks = coded && inWorks === 'counted' && (ordered === 'most' || ordered === 'fewest') ? '|' + coded.map(entry => entry.at.join('.')).join(',') : '';
+  const ranks = coded && (inWorks === 'counted' || inWorks === 'named') && (ordered === 'most' || ordered === 'fewest') ? '|' + coded.map(entry => entry.at.join('.')).join(',') : '';
   const isPageCursor = cursor !== null && /^p\.\d{1,6}\.\d{1,6}$/.test(cursor);
   const place = coded && !isPageCursor ? codeCursorOf(cursor) : null, lead = coded ? codeLead(characterOrder!, pub + ranks) : 'u';
   const pagePlace = pageOrdered ? pageCursorOf(cursor) : null;
