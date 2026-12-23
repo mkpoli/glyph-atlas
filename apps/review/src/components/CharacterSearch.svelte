@@ -61,7 +61,14 @@
     // A box that can file under a grapheme nobody has made yet gives `oncreate`: the list then ends in a
     // button that makes the typed character or description one, where no row is it already.
     oncreate = null,
+    // When viewing a character page, `onaddtab` lets the user add another character as a tab via `+`.
+    onaddtab = null,
+    addTabMode = $bindable(false),
   } = $props()
+
+  export function focus() {
+    input?.focus()
+  }
 
   const listId = `candidates-${Math.random().toString(36).slice(2, 9)}`
   let root = $state(null), input = $state(null), open = $state(false), active = $state(-1), items = $state([])
@@ -269,7 +276,30 @@
     const picked = graphemes && item.grapheme && !item.form_row ? { ...item, char: item.grapheme.char ?? item.char, code_point: item.grapheme.code_point ?? item.code_point } : item
     value = picked.char
     open = false
-    onselect(picked)
+    if (onaddtab && addTabMode) {
+      addTabMode = false
+      onaddtab(picked)
+    } else {
+      onselect(picked)
+    }
+  }
+
+  function addCandidate(item, event) {
+    event?.stopPropagation()
+    if (!item || !onaddtab) return
+    value = item.char ?? value
+    open = false
+    addTabMode = false
+    onaddtab(item)
+  }
+
+  function toggleAddTabMode() {
+    addTabMode = !addTabMode
+    input?.focus()
+    if (addTabMode) {
+      if (value.trim() && !items.length) seek(value)
+      else if (items.length || browse) open = true
+    }
   }
 
   function keys(event) {
@@ -458,7 +488,7 @@
       </span>
       <span class="candidate-counts">{rowCount(item)}{#if !grouped && item.grapheme?.character_count > 1}<span> · <ScriptText {...labelParts(item.grapheme.char)} /></span>{/if}</span>
     </span>
-  </button></div>
+  </button>{#if onaddtab}<button type="button" class="candidate-add-tab" aria-label={t('explore.tabs.addCandidate', { char: item.char })} title={t('explore.tabs.addCandidate', { char: item.char })} onclick={e => addCandidate(item, e)}>+</button>{/if}</div>
 {/snippet}
 
 {#snippet graphemeRow(item, index)}
@@ -479,7 +509,7 @@
       </span>
       <span class="candidate-counts">{#if item.grapheme?.character_count > 1}{t('explore.grapheme.forms', { count: item.grapheme.character_count })}{:else}{rowCount(item)}{/if}</span>
     </span>
-  </button></div>
+  </button>{#if onaddtab}<button type="button" class="candidate-add-tab" aria-label={t('explore.tabs.addCandidate', { char: head })} title={t('explore.tabs.addCandidate', { char: head })} onclick={e => addCandidate({ ...item, char: head, code_point: headCode }, e)}>+</button>{/if}</div>
 {/snippet}
 
 {#snippet formRow(item, index)}
@@ -538,6 +568,7 @@
            ondragover={e => { if (onimage) e.preventDefault() }}
            ondrop={e => { const image = imageOf(e.dataTransfer); if (image) { e.preventDefault(); onimage(image) } }} />
     {#if value}<button type="button" class="find-clear" aria-label={t('search.clear')} onclick={clear}>×</button>{/if}
+    {#if onaddtab}<button type="button" class="find-add-tab" aria-pressed={addTabMode} aria-label={t('explore.tabs.addMode')} title={t('explore.tabs.addMode')} onclick={toggleAddTabMode}>+</button>{/if}
     {#if onimage}<button type="button" class="find-image" aria-label={t('imageSearch.open')} title={t('imageSearch.open')} onclick={() => onimage(null)}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.4-2h5.8l1.4 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.5" r="3.4"/></svg></button>{/if}
   </form>
 
@@ -557,7 +588,7 @@
       {#if failed}<p class="candidate-status" role="alert">{t('search.failed')} <button type="button" onclick={() => seek(value)}>{t('common.tryAgain')}</button></p>{/if}
       {#if carded}
         {#each cards as group (group.key)}
-          <div class="search-card"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>
+          <div class="search-card"><div class="search-card-body"><GraphemeCard {group} onform={form => chose(onform, form)} /></div>{#if onaddtab}<button type="button" class="candidate-add-tab" aria-label={t('explore.tabs.addCandidate', { char: group.char })} title={t('explore.tabs.addCandidate', { char: group.char })} onclick={e => addCandidate({ code_point: group.key, char: group.char }, e)}>+</button>{/if}</div>
         {/each}
         {#if cards.length && others.length}
           <details class="candidate-others"><summary>{t('search.others', { count: others.length })}</summary>{@render unheldCards()}</details>
@@ -607,12 +638,18 @@
   .find-image{flex-shrink:0;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted)}
   .find-image:hover{color:var(--accent);background:var(--accent-light)}
   .find-image svg{width:19px;height:19px}
+  .find-add-tab{flex-shrink:0;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--muted);font-size:17px;line-height:1}
+  .find-add-tab:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
+  .find-add-tab[aria-pressed='true']{color:var(--on-color);border-color:var(--accent-solid);background:var(--accent-solid)}
+  .candidate-add-tab{flex-shrink:0;display:grid;place-items:center;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--muted);font-size:16px;line-height:1;align-self:center}
+  .candidate-add-tab:hover{color:var(--accent);border-color:var(--accent);background:var(--accent-light)}
   .candidate-row{display:flex;align-items:center;gap:8px;padding-right:12px}
   .candidate-row .candidate{flex:1;min-width:0}
   .candidate-legend{padding:10px 14px;border-top:1px solid var(--line)}
   .candidate-list.carded{padding:8px}
   .carded .candidate-legend{margin-top:8px}
-  .search-card{padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:12px}
+  .search-card{display:flex;align-items:flex-start;gap:8px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);font-size:12px}
+  .search-card-body{flex:1;min-width:0}
   .search-card + .search-card,:global(.search-card) + .candidate-others{margin-top:8px}
   .candidate-others{margin-top:8px;color:var(--muted)}
   .candidate-others summary{cursor:pointer;padding:8px 6px;font-size:12px}
