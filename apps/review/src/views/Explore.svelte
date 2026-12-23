@@ -231,12 +231,17 @@
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
-  const hidden = item => hideReviewed && !flagged && !unknown && reviewed(item)
+  const layerIncludesReviewed = $derived(Boolean(
+    unknown || layerFm === 'has' || layerSt === 'has'
+    || layerG === 'unknown' || layerSt === 'unknown' || layerFm === 'unknown'
+  ))
+  const hidden = item => hideReviewed && !flagged && !layerIncludesReviewed && reviewed(item)
   // A listing of the collection asks for the crops still to review alone while the reviewed ones are hidden, so
   // it never reads pages of crops it would not show (`open`); the state it was read in stays with its rows, and
-  // a further page asks in that state. Unknown-layer crops are marked by reviewers themselves, so like Flagged
-  // they are shown regardless of `hideReviewed` while keeping `reviewed=hide` in the URL for when turned off.
-  const listState = () => flagged ? 'attention' : !unknown && hideReviewed ? 'open' : 'all'
+  // a further page asks in that state. Unknown-layer, structure-present, and form-present filters target crops
+  // that are typically reviewed or marked by reviewers, so like Flagged they are shown regardless of `hideReviewed`
+  // while keeping `reviewed=hide` in the URL for when turned off.
+  const listState = () => flagged ? 'attention' : !layerIncludesReviewed && hideReviewed ? 'open' : 'all'
   // Whether a listing found no crop at all, those it left out as reviewed counted.
   const foundNone = result => result.total + (result.reviewed_count ?? 0) <= 0
   const unreviewed = list => list.filter(item => !hidden(item))
