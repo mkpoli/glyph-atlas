@@ -142,7 +142,7 @@ describe('search indexing', () => {
     expect(dynamicHead).toContain('name="twitter:image:alt" content="Couvreur · app.name"')
   })
   it('has a generated static OG card on disk for every page in OG_PAGES', () => {
-    for (const slug of ['about', 'blog', 'books', 'changelog', 'contact', 'crop-counts', 'datasets', 'graphemes', 'hierarchy', 'ranking', 'roadmap', 'stemma', 'timeline']) {
+    for (const slug of ['about', 'blog', 'books', 'changelog', 'contact', 'crop-counts', 'datasets', 'graphemes', 'hierarchy', 'ranking', 'roadmap', 'stemma', 'style-space', 'timeline']) {
       const file = new URL(`../static/og/en/${slug}.jpg`, import.meta.url).pathname
       expect(existsSync(file)).toBe(true)
     }

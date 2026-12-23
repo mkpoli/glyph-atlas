@@ -61,6 +61,7 @@ const PAGES = [
   { slug: 'graphemes', titleKey: 'graphemes.title', descKey: 'graphemes.description', visual: 'grid' },
   { slug: 'crop-counts', titleKey: 'cropCounts.title', descKey: 'meta.description', visual: 'datasets' },
   { slug: 'blog', titleKey: 'blog.title', descKey: 'blog.intro', visual: 'grid' },
+  { slug: 'style-space', titleKey: 'styleSpace.title', descKey: 'styleSpace.description', visual: 'grid' },
 ]
 
 function rightVisual(page, t) {

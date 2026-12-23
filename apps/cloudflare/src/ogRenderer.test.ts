@@ -7,6 +7,7 @@ import {
   collectCardChars,
   downsampleRgba,
   extractMediaKey,
+  fontFamiliesForLang,
   fontFamilyForLang,
   renderOgPng,
   renderOgSvg,
@@ -26,13 +27,15 @@ describe('ogRenderer utilities', () => {
     expect(extractMediaKey(null)).toBeNull();
   });
 
-  it('picks locale-appropriate Noto Sans CJK font families', () => {
+  it('picks locale-appropriate Noto Sans CJK font families with cross-CJK fallbacks', () => {
     expect(fontFamilyForLang('ja')).toBe('Noto Sans JP');
     expect(fontFamilyForLang('ko')).toBe('Noto Sans KR');
     expect(fontFamilyForLang('zh-Hans')).toBe('Noto Sans SC');
     expect(fontFamilyForLang('zh-Hant')).toBe('Noto Sans TC');
     expect(fontFamilyForLang('en')).toBe('Noto Sans TC');
     expect(fontFamilyForLang(undefined)).toBe('Noto Sans TC');
+    expect(fontFamiliesForLang('en')).toEqual(['Noto Sans TC', 'Noto Sans JP', 'Noto Sans SC']);
+    expect(fontFamiliesForLang('ja')).toEqual(['Noto Sans JP', 'Noto Sans TC']);
   });
 
   it('wraps mixed CJK and Latin titles cleanly within line limits', () => {

@@ -217,16 +217,22 @@ export async function mediaToDataUri(
 
 // --- Dynamic Google Fonts TTF subsetting ---
 
-const FONT_FAMILIES: Record<string, string> = {
-  ja: 'Noto Sans JP',
-  'ja-x-classical': 'Noto Sans JP',
-  ko: 'Noto Sans KR',
-  'ko-Kore': 'Noto Sans KR',
-  'zh-Hans': 'Noto Sans SC',
+const FONT_FAMILIES: Record<string, string[]> = {
+  ja: ['Noto Sans JP', 'Noto Sans TC'],
+  'ja-x-classical': ['Noto Sans JP', 'Noto Sans TC'],
+  ko: ['Noto Sans KR', 'Noto Sans TC', 'Noto Sans JP'],
+  'ko-Kore': ['Noto Sans KR', 'Noto Sans TC', 'Noto Sans JP'],
+  'zh-Hans': ['Noto Sans SC', 'Noto Sans TC', 'Noto Sans JP'],
 };
 
+const DEFAULT_FONT_FAMILIES = ['Noto Sans TC', 'Noto Sans JP', 'Noto Sans SC'];
+
+export function fontFamiliesForLang(lang?: string): string[] {
+  return (lang && FONT_FAMILIES[lang]) || DEFAULT_FONT_FAMILIES;
+}
+
 export function fontFamilyForLang(lang?: string): string {
-  return (lang && FONT_FAMILIES[lang]) || 'Noto Sans TC';
+  return fontFamiliesForLang(lang)[0];
 }
 
 export function collectCardChars(spec: OgCardSpec): string {
@@ -509,7 +515,7 @@ function renderHeroSingle(tiles: OgTile[], fontFamily: string): string {
 
 /** Build the deterministic 1200x630 SVG string for a dynamic OG card. */
 export function renderOgSvg(spec: OgCardSpec): string {
-  const fontFamily = fontFamilyForLang(spec.lang);
+  const fontFamily = fontFamiliesForLang(spec.lang).join(', ');
   const site = spec.site ?? 'Glyph Atlas';
   const eyebrow = clipUnits(spec.eyebrow ?? 'glyphatlas.org', 46);
   const footer = clipUnits(spec.footer ?? 'glyphatlas.org', 48);
@@ -592,17 +598,17 @@ export async function renderOgPng(
   options: { fetchFonts?: (family: string, chars: string) => Promise<Uint8Array[]> } = {},
 ): Promise<Uint8Array> {
   await ensureResvg();
-  const family = fontFamilyForLang(spec.lang);
+  const families = fontFamiliesForLang(spec.lang);
   const chars = collectCardChars(spec);
   const fetchFonts = options.fetchFonts ?? fetchSubsetFonts;
-  const fontBuffers = await fetchFonts(family, chars);
+  const fontBuffers = (await Promise.all(families.map(family => fetchFonts(family, chars)))).flat();
   const svg = renderOgSvg(spec);
   const resvg = new Resvg(svg, {
     fitTo: { mode: 'width', value: WIDTH },
     font: {
       fontBuffers,
       loadSystemFonts: false,
-      defaultFontFamily: family,
+      defaultFontFamily: families[0],
     },
   });
   return resvg.render().asPng();
