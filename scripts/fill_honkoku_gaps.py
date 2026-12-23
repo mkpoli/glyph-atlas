@@ -24,6 +24,7 @@ import glob
 import gzip
 import json
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -479,21 +480,44 @@ def main(argv: list[str] | None = None) -> int:
         type_ocr.RapidCropRecognizer(use_cuda=(args.device == "cuda")) if args.ocr_type else None
     )
 
+    default_ts_dir = Path.home() / ".local/share/glyph-atlas/models/typeset"
+    ts_ckpt_path = args.typeset_model or (default_ts_dir / "typeset-v2.safetensors")
+    ts_head_path = args.typeset_header_head or (default_ts_dir / "header-head.json")
+    if not args.no_typeset_model:
+        if args.typeset_model is not None and not ts_ckpt_path.exists():
+            raise FileNotFoundError(f"Typeset checkpoint not found: {ts_ckpt_path}")
+        if args.typeset_header_head is not None and not ts_head_path.exists():
+            raise FileNotFoundError(f"Typeset header head not found: {ts_head_path}")
+
+    typeset_loaded = False
     typeset_detector = None
     typeset_header_head = None
     typeset_predict_fn = None
-    if not args.no_typeset_model:
-        from models.typeset import predict as typeset_predict_mod
 
-        ckpt_path = args.typeset_model or typeset_predict_mod.DEFAULT_CHECKPOINT
-        head_path = args.typeset_header_head or typeset_predict_mod.DEFAULT_HEADER_HEAD
-        if ckpt_path.exists():
-            typeset_detector, typeset_header_head = typeset_predict_mod.load(
-                ckpt_path,
-                header_head_path=head_path if head_path.exists() else None,
-                device=args.device,
-            )
-            typeset_predict_fn = typeset_predict_mod.predict
+    def _ensure_typeset_model() -> None:
+        nonlocal typeset_loaded, typeset_detector, typeset_header_head, typeset_predict_fn
+        if typeset_loaded or args.no_typeset_model or not ts_ckpt_path.exists():
+            typeset_loaded = True
+            return
+        typeset_loaded = True
+        repo_root = str(Path(__file__).resolve().parents[1])
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        try:
+            import torch
+
+            from models.typeset import predict as typeset_predict_mod
+        except ImportError:
+            if args.typeset_model is not None:
+                raise
+            return
+        ts_device = "cuda" if (args.device == "cuda" and torch.cuda.is_available()) else "cpu"
+        typeset_detector, typeset_header_head = typeset_predict_mod.load(
+            ts_ckpt_path,
+            header_head_path=ts_head_path if ts_head_path.exists() else None,
+            device=ts_device,
+        )
+        typeset_predict_fn = typeset_predict_mod.predict
 
     docs_by_id: dict[str, Document] = {}
     out_pages: list[Page] = []
@@ -575,6 +599,8 @@ def main(argv: list[str] | None = None) -> int:
             iw, ih = rgb.size
             new_boxes: list[Box] = []
             typeset_meta_by_idx: dict[int, dict] = {}
+            if is_typeset:
+                _ensure_typeset_model()
             if is_typeset and typeset_detector is not None and typeset_predict_fn is not None:
                 style = "typeset-v2"
                 pitch = _estimate_ndl_pitch(ndl_lines)

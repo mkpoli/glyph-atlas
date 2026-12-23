@@ -49,6 +49,8 @@ def estimate_skew(half_rgb: Image.Image) -> float:
     )
     bg = float(np.percentile(small, 85))
     ink = (small < max(30.0, bg - 35.0)).astype(np.uint8)
+    if int(ink.sum()) < 50:
+        return 0.0
     sh, sw = ink.shape
     center = (sw / 2.0, sh / 2.0)
     best_ang, best_s = 0.0, -1.0
@@ -157,6 +159,27 @@ def estimate_pitch(model: Detector, norm_arr: np.ndarray, *, threshold: float = 
     return max(18.0, min(72.0, round(med_sz * 0.78, 1)))
 
 
+def _inverse_rotate_box(
+    box: list[int],
+    m_inv: np.ndarray,
+    *,
+    x_off: int,
+    width: int,
+    height: int,
+) -> list[int] | None:
+    """Map all four corners of a deskewed-crop box back to source coordinates and round outward."""
+    x1, y1, x2, y2 = box
+    corners = np.array([[x1, y1, 1.0], [x2, y1, 1.0], [x2, y2, 1.0], [x1, y2, 1.0]], dtype=np.float64)
+    mapped = corners @ m_inv.T
+    ox1 = max(0, math.floor(float(mapped[:, 0].min()) + x_off))
+    oy1 = max(0, math.floor(float(mapped[:, 1].min())))
+    ox2 = min(width, math.ceil(float(mapped[:, 0].max()) + x_off))
+    oy2 = min(height, math.ceil(float(mapped[:, 1].max())))
+    if ox2 <= ox1 or oy2 <= oy1:
+        return None
+    return [ox1, oy1, ox2, oy2]
+
+
 def predict(
     model: Detector,
     image: Image.Image,
@@ -164,6 +187,7 @@ def predict(
     pitch: float | None = None,
     threshold: float = 0.45,
     deskew: bool = True,
+    spread: bool | None = None,
     header_head: HeaderHead | None = None,
 ) -> list[dict]:
     """Detect characters and roles on a movable-type spread or single leaf."""
@@ -173,13 +197,14 @@ def predict(
     h, w = norm_arr.shape[:2]
     eff_pitch = float(pitch) if pitch is not None else estimate_pitch(model, norm_arr, threshold=threshold)
 
-    if not deskew or w < h:
+    if not deskew:
         cuts = _detect_normalized(model, norm_arr, pitch=eff_pitch, threshold=threshold)
     else:
-        mid_x = w // 2
+        is_spread = (w >= h) if spread is None else spread
+        spans = ((0, w // 2), (w // 2, w)) if is_spread else ((0, w),)
         cuts = []
         norm_full = Image.fromarray(norm_arr)
-        for x_off, x_end in ((0, mid_x), (mid_x, w)):
+        for x_off, x_end in spans:
             half = norm_full.crop((x_off, 0, x_end, h))
             ang = estimate_skew(half)
             hw, hh = half.size
@@ -195,17 +220,11 @@ def predict(
             )
             m_inv = cv2.getRotationMatrix2D(center, -ang, 1.0)
             for cut in _detect_normalized(model, rot_arr, pitch=eff_pitch, threshold=threshold):
-                x1, y1, x2, y2 = cut["box"]
-                cx, cy = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
-                bw, bh = x2 - x1, y2 - y1
-                ocx = m_inv[0, 0] * cx + m_inv[0, 1] * cy + m_inv[0, 2] + x_off
-                ocy = m_inv[1, 0] * cx + m_inv[1, 1] * cy + m_inv[1, 2]
-                ox1, oy1 = max(0, round(ocx - bw / 2)), max(0, round(ocy - bh / 2))
-                ox2, oy2 = min(w, round(ocx + bw / 2)), min(h, round(ocy + bh / 2))
-                if ox2 > ox1 and oy2 > oy1:
+                mapped = _inverse_rotate_box(cut["box"], m_inv, x_off=x_off, width=w, height=h)
+                if mapped is not None:
                     cuts.append(
                         {
-                            "box": [ox1, oy1, ox2, oy2],
+                            "box": mapped,
                             "role": cut["role"],
                             "score": cut["score"],
                             "role_score": cut["role_score"],

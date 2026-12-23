@@ -101,3 +101,22 @@ def test_select_typeset_gap_boxes_preserves_roles_and_skips_overlaps() -> None:
     selected = select_typeset_gap_boxes(cuts=cuts, existing_boxes=existing, width=1000, height=800)
     assert len(selected) == 3
     assert [meta["role"] for _, meta in selected] == ["warichu", "header", "ruby"]
+
+
+def test_inverse_rotate_box_encloses_all_four_corners_and_blank_skew_is_zero() -> None:
+    pytest.importorskip("torch")
+    import cv2
+    from PIL import Image
+
+    from models.typeset.predict import _inverse_rotate_box, estimate_skew
+
+    # Blank page must return 0.0 instead of scanning to -4.0
+    assert estimate_skew(Image.new("RGB", (400, 500), "white")) == 0.0
+
+    # 40x80 box rotated back by 4 degrees must expand to enclose all 4 corners (~45.5x82.6)
+    m_inv = cv2.getRotationMatrix2D((250.0, 250.0), -4.0, 1.0)
+    mapped = _inverse_rotate_box([100, 100, 140, 180], m_inv, x_off=0, width=1000, height=1000)
+    assert mapped is not None
+    assert (mapped[2] - mapped[0]) >= 45
+    assert (mapped[3] - mapped[1]) >= 82
+
