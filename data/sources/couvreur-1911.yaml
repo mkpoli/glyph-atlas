@@ -1,14 +1,14 @@
 id: couvreur-1911
 corpus: couvreur-1911
 prefix: couv
-name: Dictionnaire classique de la langue chinoise (Séraphin Couvreur, 1911)
+name: 古典漢法字典（Dictionnaire classique de la langue chinoise, Séraphin Couvreur, 1911）
 publisher: Imprimerie de la Mission Catholique (Ho Kien Fou / 河間府)
-holder: Internet Archive (University of Toronto Library scan)
+holder: Smithsonian Libraries and Archives (Freer Gallery of Art, barcode 39088018213900; digitised on Internet Archive)
 kind: image-collection
 url: https://archive.org/details/dictionnairecla00couv
 licence: PD
 licence_evidence: https://archive.org/details/dictionnairecla00couv
-attribution: Séraphin Couvreur (1835–1919), Dictionnaire classique de la langue chinoise, 3rd ed., Ho Kien Fou, Imprimerie de la Mission Catholique, 1911; digitised on Internet Archive (dictionnairecla00couv).
+attribution: Séraphin Couvreur (1835–1919), Dictionnaire classique de la langue chinoise, 3rd ed., Ho Kien Fou, Imprimerie de la Mission Catholique, 1911; Smithsonian Libraries and Archives (Freer Gallery of Art, OCLC 182706461), digitised on Internet Archive (dictionnairecla00couv).
 production: printed/type/metal/lead
 origin: china
 genre:
@@ -27,3 +27,4 @@ access:
 notes:
   - 3-column movable-type classical Chinese–French dictionary (~21,000 Hanzi headwords including rare and variant forms).
   - Strictly Hanzi headwords (字頭) only; Latin text, inline gloss Hanzi, illustrations, and the back radical index (Table des lettres) are excluded.
+  - Typeface note (discussion by 小隹 & クリス in #zh, 2026-12-23; unverified against press specimen books): large headwords appear to be 築地二號 (Tsukiji No. 2 Ming lead type, derived from 美華二號 with forms such as 官 matching 築地二號 rather than 美華書館 specimens) with supplemented rare sorts, and small inline Hanzi resemble 香港四號 (Hong Kong No. 4).

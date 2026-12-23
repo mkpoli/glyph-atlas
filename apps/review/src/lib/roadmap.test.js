@@ -2942,6 +2942,53 @@ describe('小學類 and 集部 splits (#3159)', () => {
   })
 })
 
+describe('#3210 滄浪詩話 and 原詩 Roadmap additions', () => {
+  test('lists 滄浪詩話 (Harvard DRS 47750194) and 原詩 (NLC 01896) under criticism and deduplicates live submissions', () => {
+    const criticism = STAGES.find(s => s.key === 'criticism').works
+
+    const canglang = criticism.find(w => w.title === '滄浪詩話')
+    expect(canglang).toMatchObject({ by: '嚴羽', credit: '千千结' })
+    expect(canglang.editions[0]).toMatchObject({
+      holder: 'Harvard-Yenching Library',
+      href: 'https://nrs.lib.harvard.edu/URN-3:FHCL:11691885',
+      iiif: 'https://nrs.lib.harvard.edu/URN-3:FHCL:11691885:MANIFEST:2',
+      pageCount: 136,
+      status: 'planned',
+    })
+    expect(canglang.editions[0].links).toHaveLength(2)
+
+    const yuanshi = criticism.find(w => w.title === '原詩')
+    expect(yuanshi).toMatchObject({ by: '葉燮', volumes: '4卷', credit: '千千结' })
+    expect(yuanshi.editions[0]).toMatchObject({
+      holder: '中國國家圖書館',
+      href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=all&showType=1&indexName=data_892&fid=411999004456',
+      status: 'planned',
+    })
+    expect(yuanshi.editions[0].links).toHaveLength(4)
+
+    const merged = mergeSubmissions(STAGES, [
+      {
+        id: 'sub-canglang',
+        stage: 'criticism',
+        title: '滄浪詩話',
+        edition: '閩杉易一石軒刊後印本',
+        manifest_url: 'https://iiif.lib.harvard.edu/manifests/drs:47750194',
+        status: 'planned',
+      },
+      {
+        id: 'sub-yuanshi',
+        stage: 'criticism',
+        title: '原詩',
+        edition: '清康熙二棄草堂刻本',
+        source_url: 'https://commons.wikimedia.org/wiki/File:NLC892-411999004456-104684_%E5%B7%B2%E7%95%A6%E9%9B%86_%E7%AC%AC1%E5%86%8A.pdf',
+        status: 'planned',
+      },
+    ])
+    expect(merged.find(s => s.key === 'criticism').works.find(w => w.title === '滄浪詩話').editions).toHaveLength(1)
+    expect(merged.find(s => s.key === 'criticism').works.find(w => w.title === '原詩').editions).toHaveLength(1)
+  })
+})
+
 describe('美華書館 and #3228 Roadmap additions', () => {
   test('includes 漢英韻府 (1874 IA IIIF), 耶蘇降世伝 (1870 Bodleian), and 附釋文互註禮部韻略 (#3228) without duplicating D1 overrides', () => {
     const dicts = STAGES.find(s => s.key === 'dictionaries').works

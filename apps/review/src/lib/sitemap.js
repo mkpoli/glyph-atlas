@@ -44,7 +44,7 @@ ${paths.map(entry).join('\n')}
 
 /** Public landing pages and each character's forms; /forms itself redirects to a family. */
 export async function pagePaths(fetch) {
-  const paths = ['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/style-space', '/timeline']
+  const paths = ['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/style-space', '/timeline', '/typeset']
   paths.push(...((await familyCodes(fetch)) ?? []).map(code => '/forms/' + slug(code)))
   return paths
 }

@@ -504,6 +504,78 @@ def _inkless(page, x, y, ink, threshold):
     return not _isolated_stroke(rest)
 
 
+def _horizontal_frame_rule(page, x, y, ink, threshold):
+    """Route broken top/bottom horizontal page-frame strips with open exterior margin to blank review."""
+    h, w = ink.shape
+    page_h, page_w = page.shape
+    ext_x0, ext_x1 = max(0, x - w), min(page_w, x + 2 * w)
+    below_start, below_end = min(page_h, y + h + h // 2), min(page_h, y + 3 * h)
+    below_blank = (below_end - below_start >= h // 2) and (
+        page[below_start:below_end, ext_x0:ext_x1] < threshold
+    ).mean() < 0.005
+    above_start, above_end = max(0, y - 2 * h), max(0, y - h // 2)
+    above_blank = (above_end - above_start >= h // 2) and (
+        page[above_start:above_end, ext_x0:ext_x1] < threshold
+    ).mean() < 0.005
+    if not (below_blank or above_blank):
+        return False
+
+    rest = ink.copy()
+    _mask_rim(page, x, y, rest, threshold)
+    _mask_rim(page.T, y, x, rest.T, threshold)
+    # Remove narrow vertical column-ruling stubs near the inner rim that continue into the column
+    if rest.any():
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8))
+        for lbl, (cx, cy, cw, ch, _) in enumerate(stats[1:], 1):
+            if cw > max(6, round(0.12 * w)) or ch > h // 3:
+                continue
+            near_inner = (below_blank and cy <= 2) or (above_blank and cy + ch >= h - 2)
+            if not near_inner:
+                continue
+            col_band = page[max(0, y - h) : y, x + cx : x + cx + cw] if below_blank else page[
+                y + h : min(page_h, y + 2 * h), x + cx : x + cx + cw
+            ]
+            if col_band.size and _continues(col_band.T, threshold, h):
+                rest[labels == lbl] = False
+    if not rest.any():
+        return True
+    _, _, stats, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8))
+    if len(stats) > 1 and int(stats[1:, cv2.CC_STAT_HEIGHT].max()) > max(10, round(0.16 * h)):
+        return False
+    if rest.mean() > 0.12:
+        return False
+
+    x0, x1 = max(0, x - 3 * w), min(page_w, x + 4 * w)
+    if x1 - x0 < 3 * w:
+        return False
+    outside = np.concatenate([page[y : y + h, x0:x], page[y : y + h, x + w : x1]], axis=1)
+    # Use _supported_rows (collinear horizontal adjacency) so vertical strokes of neighbor
+    # characters (e.g. 馬/若 flanking 一/二) never masquerade as a horizontal frame rail.
+    out_ink = outside < threshold
+    dil_ink = cv2.dilate(out_ink.astype(np.uint8), np.ones((3, 1), np.uint8)) > 0
+    span = outside.shape[1]
+    adj = (dil_ink[:, 1:] & dil_ink[:, :-1]).sum(axis=1)
+    rail_rows = (dil_ink.sum(axis=1) >= 0.40 * span) & (adj >= 0.32 * span)
+    if not rail_rows.any():
+        return False
+    # Outside flanking rows away from the thin horizontal rail must be mostly open paper
+    # (rejects text rows flanked by full-height neighbor characters such as 一/二/三).
+    pad_rail = cv2.dilate(rail_rows.astype(np.uint8).reshape(-1, 1), np.ones((9, 1), np.uint8)).ravel() > 0
+    clear_mask = pad_rail.copy()
+    if below_blank:
+        clear_mask[: max(1, h // 6)] = True
+    else:
+        clear_mask[h - max(1, h // 6) :] = True
+    clear_rows = ~clear_mask
+    if clear_rows.sum() < max(6, h // 6) or float(out_ink[clear_rows].mean()) > 0.04:
+        return False
+    # Every interior stroke must belong to the continuing horizontal rail itself;
+    # if a detached glyph (e.g. 一/二/文 inside the frame rim) remains after masking rails, keep it active.
+    after_rails = rest.copy()
+    after_rails[pad_rail, :] = False
+    return after_rails.mean() <= 0.005 and not _isolated_stroke(after_rails)
+
+
 def _review_rules(cuts, page):
     """Review empty body cells independently of role confidence or column layout."""
     dark, light = np.percentile(page[::4, ::4], [1, 85])
@@ -537,6 +609,7 @@ def _review_rules(cuts, page):
         if ruled and (
             _edge_rule(page, x, y, ink, support, allow_corner=corner)
             or _edge_rule(page.T, y, x, ink.T, support, allow_corner=corner)
+            or (corner and _horizontal_frame_rule(page, x, y, ink, threshold))
         ):
             cut["review"] = "blank"
 

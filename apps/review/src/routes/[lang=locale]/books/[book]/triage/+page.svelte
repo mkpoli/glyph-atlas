@@ -9,4 +9,4 @@
 
 <Seo {title} index={false} />
 
-<BookTriage bookId={page.params.book ?? ''} initial={data.initial} initialSort={data.sort} initialOffset={data.offset} />
+<BookTriage bookId={page.params.book ?? ''} initial={data.initial} initialSort={data.sort} initialG={data.g} initialOffset={data.offset} />

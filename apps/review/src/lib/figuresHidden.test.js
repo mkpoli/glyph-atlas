@@ -126,4 +126,15 @@ describe('a sequence whose Sans glyphs look like the plain character', () => {
     expect(map9c['270F0:2']?.[0]).toBe('c')
     expect(map9c['270F0:2']?.[1]).toBe('𧃰')
   })
+
+  test('maps 夐 E0103 and 朡 E0101 crossing 夊 to Noto Sans cuts and 朡 E0100 non-crossing 夂 to plain JP char', () => {
+    const map16 = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-16.json', import.meta.url), 'utf8'))
+    expect(map16['5910:3']?.[0]).toBe('h')
+    expect(map16['5910:3']?.[2]).toBe('Noto Sans cut')
+    const map19 = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-19.json', import.meta.url), 'utf8'))
+    expect(map19['6721:1']?.[0]).toBe('h')
+    expect(map19['6721:1']?.[2]).toBe('Noto Sans cut')
+    expect(map19['6721:0']?.[0]).toBe('c')
+    expect(map19['6721:0']?.[1]).toBe('朡')
+  })
 })
