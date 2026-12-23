@@ -9,6 +9,8 @@
 //
 // `year` dates the printing or manuscript shown (grammar in editionYear.js). An entry without one is undated;
 // `year: null` marks a label whose stated year belongs to a modern reproduction or to another copy.
+// `stone` (same grammar) is the year the stone behind a rubbing was cut. It is shown and never sorted by, since the
+// rubbing is later; the stone classics, editions in themselves, give that year as `year` too.
 //
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
@@ -43,7 +45,7 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, year?: string | null, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
@@ -470,11 +472,11 @@ export const STAGES = [
       { edition: '宋重刻石拓本（殘泐不全）', year: '960/1279', holder: NLK, credit: 'Syzygy', status: 'planned' }] },
     { title: '五經文字', by: '張參', volumes: '3卷', desc: '唐大曆十一年（776）張參奉勅刊定五經字樣，分160部，正定經典楷體。', editions: [
       { edition: '五經文字三卷刻本', year: '1810', holder: WUL, href: commons('WUL-ro12_00250_五經文字_1.pdf'), source: 'wujing-wenzi-wul', sources: ['早稲田大学図書館書誌: 文化7[1810]'], status: 'published' },
-      { edition: '唐開成石經本（京大人文研石刻拓本TOU1544A–J）', year: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1544a.html', credit: 'Syzygy', brief: '屬原石系統（與早稻田藏刻本同屬原石系統）；開成二年（837）刻石，拓本反映嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '唐開成石經本（京大人文研石刻拓本TOU1544A–J）', year: '837', stone: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1544a.html', credit: 'Syzygy', brief: '屬原石系統（與早稻田藏刻本同屬原石系統）；開成二年（837）刻石，拓本反映嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清初席氏釀華艸堂影宋抄本（中華再造善本影印，ZHSY100012）', year: '1644/1911', holder: ZHSY, href: commons('ZHSY100012 五經文字 唐張參撰 清初席氏釀華艸堂影宋抄本.pdf'), pageCount: 85, credit: 'Syzygy', sources: ['#3163 (Misura, Syzygy, 2026-12-08)'], status: 'planned' }] },
     { title: '九經字樣', by: '唐玄度', volumes: '1卷', desc: '唐開成二年（837）唐玄度撰，補《五經文字》未備，與《五經文字》同刻於開成石經。', editions: [
       { edition: '新加九經字樣一卷刻本', holder: WUL, href: commons('WUL-i04_01919_0805_新加九經字樣.pdf'), source: 'jiujing-ziyang-wul', status: 'published' },
-      { edition: '唐開成石經本（京大人文研石刻拓本TOU1544A–J）', year: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1544a.html', credit: 'Syzygy', brief: '屬原石系統（與早稻田藏刻本同屬原石系統）；開成二年（837）刻石，拓本反映嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '唐開成石經本（京大人文研石刻拓本TOU1544A–J）', year: '837', stone: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1544a.html', credit: 'Syzygy', brief: '屬原石系統（與早稻田藏刻本同屬原石系統）；開成二年（837）刻石，拓本反映嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '清抄本（底本待補）', year: '1644/1911', holder: '', credit: 'Syzygy', brief: '清代抄本系統，公開掃描連結待補。', sources: ['#3163 (Misura, Syzygy, 2026-12-08)'], status: 'planned' }] },
     { title: '佩觿', by: '郭忠恕', volumes: '3卷', desc: '北宋郭忠恕撰正字辨似專書，辨析形近、音近易混之字。', editions: [
       { edition: '佩觿三卷刻本', year: '1710', holder: NLC, href: commons('NLC892-411999016491-35201 佩觿.pdf'), source: 'peixi-nlc', sources: ['中國國家圖書館著錄: 張士俊清康熙49年[1710]刻本，澤存堂五種本'], status: 'published' }] },
@@ -825,7 +827,7 @@ export const STAGES = [
     { title: '本願寺本三十六人家集', lang: 'ja', desc: '平安時代後期制作の三十六歌仙家集の装飾写本群。多数の能書家によるかな書風の集成。', editions: [
       { edition: '三十六人家集写真帖（後奈良天皇恩賜）', holder: NDL, href: ndl(852360), status: 'planned' }] },
     { title: '廣開土大王陵碑', desc: '高句麗長壽王二年（414）立碑，隸楷過渡期方整渾厚書風，為高句麗石刻代表作。', editions: [
-      { edition: '廣開土王碑拓本', holder: KYU, href: colbase('kyuhaku/P15015'), status: 'planned' }] },
+      { edition: '廣開土王碑拓本', year: '1920/1938?', stone: '414', holder: KYU, href: colbase('kyuhaku/P15015'), sources: ['ColBase P15015: 碑:414年、採拓:1920年頃～1938年頃'], status: 'planned' }] },
     { title: '石峯千字文', by: '韓濩', desc: '朝鮮宣祖十六年（1583）韓濩（石峯）奉命書寫的楷書千字文，為朝鮮時代習字範本。', editions: [
       { edition: '筆寫本（三中堂書店，1943）', year: null, holder: NLK, href: commons('CNTS-00047985113 千字文.pdf'), status: 'planned' }] },
     { title: '歲寒圖', by: '金正喜', desc: '朝鮮憲宗十年（1844）金正喜（秋史）謫居濟州時所繪並題跋，反映清代碑學與秋史體書風。', editions: [] },
@@ -836,32 +838,32 @@ export const STAGES = [
     { title: '泰山刻石', by: '李斯', desc: '秦始皇二十八年（前219）封禪泰山所立小篆刻石，相傳李斯書，為秦代標準小篆範本。', editions: [
       { edition: '泰山刻石', holder: TNM, href: colbase('tnm/TB-764'), status: 'planned' }] },
     { title: '嶧山刻石', by: '李斯', desc: '秦始皇二十八年（前219）東巡鄒嶧山所立刻石，原石已毀，今傳北宋徐鉉摹刻本，呈現典雅小篆字形。', editions: [
-      { edition: '嶧山刻石', holder: TNM, href: colbase('tnm/TB-60'), status: 'planned' }] },
+      { edition: '嶧山刻石', stone: '993', holder: TNM, href: colbase('tnm/TB-60'), sources: ['ColBase TB-60: 原石：秦時代・前219年、北宋時代・淳化4年(993)'], status: 'planned' }] },
     { title: '琅邪臺刻石', by: '李斯', desc: '秦始皇二十八年（前219）刻石並附二世詔書，為現存原石存字較多之秦代小篆碑刻。', editions: [] },
     { title: '石門頌', desc: '東漢建和二年（148）摩崖刻石，書風奔放舒展，為漢隸摩崖之傑作。', editions: [
-      { edition: '石門頌', holder: TNM, href: colbase('tnm/TB-233'), status: 'planned' }] },
+      { edition: '石門頌', stone: '148', holder: TNM, href: colbase('tnm/TB-233'), sources: ['ColBase TB-233: 後漢時代・建和2年(148)'], status: 'planned' }] },
     { title: '乙瑛碑', desc: '東漢永興元年（153）立於曲阜孔廟，記魯相乙瑛請置百石卒史事，為漢隸方整典雅之代表。', editions: [
-      { edition: '漢乙瑛碑 軸', holder: NPM, href: commons('NPM-故帖000111 漢乙瑛碑 軸.pdf'), status: 'planned' },
-      { edition: '乙瑛碑', holder: TNM, href: colbase('tnm/TB-1349'), status: 'planned' }] },
+      { edition: '漢乙瑛碑 軸', stone: '153', holder: NPM, href: commons('NPM-故帖000111 漢乙瑛碑 軸.pdf'), sources: ['ColBase TB-1349（同碑）: 後漢時代・永興元年(153)'], status: 'planned' },
+      { edition: '乙瑛碑', year: '960/1279?', stone: '153', holder: TNM, href: colbase('tnm/TB-1349'), sources: ['ColBase TB-1349: 後漢時代・永興元年(153)', 'TNM 拓本―３館同時開催による名品展（2004）作品リスト TB-1349: 魯相乙瑛碑（伝宋拓）'], status: 'planned' }] },
     { title: '禮器碑', desc: '東漢永壽二年（156）立於曲阜孔廟，記韓敕造孔廟禮器事，結體瘦勁精嚴，譽為漢隸第一。', editions: [
-      { edition: '禮器碑', holder: TNM, href: colbase('tnm/TB-882'), status: 'planned' }] },
+      { edition: '禮器碑', year: '1368/1644', stone: '156', holder: TNM, href: colbase('tnm/TB-882'), sources: ['ColBase TB-882: 後漢時代・永寿2年(156)', 'TNM 展示作品リスト TB-882: 孔廟礼器碑（明拓）'], status: 'planned' }] },
     { title: '史晨碑', desc: '東漢建寧二年（169）刻於曲阜孔廟，分前後碑，法度謹嚴，為漢隸成熟期標準範本。', editions: [
-      { edition: '漢史晨碑 冊', holder: NPM, href: commons('NPM-故帖000069 漢史晨碑 冊.pdf'), status: 'planned' },
-      { edition: '史晨碑', holder: TNM, href: colbase('tnm/TB-886'), status: 'planned' }] },
+      { edition: '漢史晨碑 冊', stone: '169', holder: NPM, href: commons('NPM-故帖000069 漢史晨碑 冊.pdf'), sources: ['ColBase TB-886（同碑）: 後漢時代・建寧2年(169)'], status: 'planned' },
+      { edition: '史晨碑', stone: '169', holder: TNM, href: colbase('tnm/TB-886'), sources: ['ColBase TB-886: 後漢時代・建寧2年(169)'], status: 'planned' }] },
     { title: '西狹頌', desc: '東漢建寧四年（171）摩崖刻石，頌揚武都太守李翕修治西狹棧道，隸書方整雄渾。', editions: [
       { edition: '西狹頌摩崖（京大人文研石刻拓本KAN0036X）', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/kan0036x.html', status: 'planned' }] },
     { title: '曹全碑', desc: '東漢中平二年（185）立於郃陽，紀縣令曹全事蹟，波磔秀逸圓潤，為漢隸秀美一路代表。', editions: [
-      { edition: '曹全碑', holder: TNM, href: colbase('tnm/TB-880'), status: 'planned' }] },
+      { edition: '曹全碑', stone: '185', holder: TNM, href: colbase('tnm/TB-880'), sources: ['ColBase TB-880: 後漢時代・中平2年(185)'], status: 'planned' }] },
     { title: '張遷碑', desc: '東漢中平三年（186）立，紀穀城長張遷政績，筆致方勁古樸，為漢隸朴拙一路代表。', editions: [
-      { edition: '張遷碑', holder: TNM, href: colbase('tnm/TB-236'), status: 'planned' }] },
+      { edition: '張遷碑', stone: '186', holder: TNM, href: colbase('tnm/TB-236'), sources: ['ColBase TB-236: 後漢時代・中平3年(186)'], status: 'planned' }] },
     { title: '宣示表', by: '鍾繇', desc: '三國魏鍾繇小楷名作，結體寬博古雅，仍存隸意，開後世楷書法度之先河。', editions: [
       { edition: '魏鍾繇宣示表', holder: KNM, href: colbase('kyohaku/B%E4%B9%99275'), status: 'planned' }] },
     { title: '天發神讖碑', desc: '三國吳天璽元年（276）立石，以隸筆作篆，方折峻拔，為漢晉之際奇特石刻書風。', editions: [
-      { edition: '天發神讖碑', holder: TNM, href: colbase('tnm/TB-1375'), status: 'planned' }] },
+      { edition: '天發神讖碑', stone: '276', holder: TNM, href: colbase('tnm/TB-1375'), sources: ['ColBase TB-1375: 呉時代・天璽元年(276)'], status: 'planned' }] },
     { title: '平復帖', by: '陸機', desc: '西晉陸機致友人信札，為現存年代最早的名人墨跡真本，呈現章草向今草過渡面貌。', editions: [
       { edition: '平復帖卷', holder: PM, status: 'planned' }] },
     { title: '蘭亭序', by: '王羲之', desc: '東晉永和九年（353）王羲之於會稽蘭亭修禊所作序文，譽為「天下第一行書」。', editions: [
-      { edition: '定武蘭亭序（獨孤本）', holder: TNM, href: colbase('tnm/TB-1351'), status: 'planned' },
+      { edition: '定武蘭亭序（獨孤本）', year: '960/1279', holder: TNM, href: colbase('tnm/TB-1351'), sources: ['TNM 拓本―３館同時開催による名品展（2004）作品リスト TB-1351: 定武蘭亭叙－独孤本－（宋拓）'], status: 'planned' },
       { edition: '馮承素摹本（神龍本）', holder: PM, status: 'planned' }] },
     { title: '快雪時晴帖', by: '王羲之', desc: '東晉王羲之行楷書尺牘，筆法圓勁溫潤，與《中秋帖》《伯遠帖》並稱「三希」。', editions: [
       { edition: '晉王羲之快雪時晴帖 冊', holder: NPM, href: commons('NPM-故書000141 晉王羲之快雪時晴帖 冊.pdf'), status: 'planned' }] },
@@ -879,7 +881,7 @@ export const STAGES = [
     { title: '洛神賦十三行', by: '王獻之', desc: '東晉王獻之小楷書曹植〈洛神賦〉，今僅存十三行（碧玉版本），秀美流麗。', editions: [
       { edition: '洛神賦十三行', holder: TNM, href: colbase('tnm/TB-1360'), status: 'planned' }] },
     { title: '爨寶子碑', desc: '東晉義熙元年（405）立於雲南曲靖，隸楷參半、體勢奇倔，反映邊疆漢晉書體過渡。', editions: [
-      { edition: '爨寶子碑', holder: TNM, href: colbase('tnm/TB-626'), status: 'planned' }] },
+      { edition: '爨寶子碑', stone: '405', holder: TNM, href: colbase('tnm/TB-626'), sources: ['ColBase TB-626: 東晋時代・義熙元年(405)'], status: 'planned' }] },
     { title: '爨龍顏碑', desc: '南朝劉宋大明二年（458）立於雲南陸良，書風雄強峻茂，與《爨寶子碑》並稱「二爨」。', editions: [
       { edition: '劉宋爨龍顏碑拓本', holder: KNM, href: colbase('kyohaku/B%E4%B9%99305'), status: 'planned' }] },
     { title: '龍門二十品', desc: '北魏洛陽龍門石窟造像題記精選二十種，方筆峻利、結體險絕，為魏碑楷書代表。', editions: [
@@ -890,7 +892,7 @@ export const STAGES = [
       { edition: '明至清初早拓本（底本待選）', year: null, holder: '', credit: 'Syzygy', brief: '擬補收明或清初早拓本作為主要字形見證。', sources: ['#2047 (Syzygy)'], status: 'planned' },
       { edition: '民國時期整拓本（張猛龍碑）', year: '1912/1949', holder: TNM, href: colbase('tnm/TB-453'), sources: ['#2047 (Syzygy)'], status: 'planned' }] },
     { title: '瘞鶴銘', desc: '南朝梁摩崖楷書石刻，刻於鎮江焦山，筆勢寬博飛動，譽為「大字之祖」。', editions: [
-      { edition: '瘞鶴銘', holder: TNM, href: colbase('tnm/TB-65'), status: 'planned' }] },
+      { edition: '瘞鶴銘', stone: '514', holder: TNM, href: colbase('tnm/TB-65'), sources: ['ColBase TB-65: 梁時代・天監13年(514)'], status: 'planned' }] },
     { title: '真草千字文', by: '智永', desc: '隋僧智永以真書、草書二體並寫《千字文》，承二王法乳，為隋唐楷草過渡重要範本。', editions: [
       { edition: '墨拓智永書真草千文 冊', holder: NPM, href: commons('NPM-故帖000004 墨拓智永書真草千文 冊.pdf'), status: 'planned' },
       { edition: '宋拓智永真草千字文', year: '960/1279', holder: KNM, href: colbase('kyohaku/B%E7%94%B2338'), status: 'planned' }] },
@@ -903,16 +905,16 @@ export const STAGES = [
       { edition: '昭和十五年（1940）清雅堂影印端方舊藏南宋拓本（NDL1145008，27丁）', year: '1127/1279', holder: NDL, href: commons('NDL1145008 九成宮醴泉銘 - 海内第一唐拓本.pdf'), credit: 'Syzygy', sources: ['#2043 (Syzygy)'], status: 'planned' },
       { edition: '北宋拓李祺本（原石早拓底本候選）', year: '960/1127', holder: PM, href: 'https://www.dpm.org.cn/collection/impres/234546.html', credit: 'Syzygy', brief: '北京故宮藏北宋拓李祺本，作原石早拓底本候選。', sources: ['#2042 (Syzygy)', '#2052 (Syzygy)'], status: 'planned' },
       { edition: '清順治十三年（1656）翻刻本〔參考〕（故帖000075）', year: '1656', holder: NPM, href: commons('NPM-故帖000075 九成宮醴泉銘 冊.pdf'), credit: 'Syzygy', brief: '順治十三年翻刻本，字形瘦硬，僅作參考。', sources: ['#2042 (Syzygy)', '#2052'], status: 'planned' },
-      { edition: '九成宮醴泉銘', holder: TNM, href: colbase('tnm/TB-75'), status: 'planned' }] },
+      { edition: '九成宮醴泉銘', stone: '632', holder: TNM, href: colbase('tnm/TB-75'), sources: ['ColBase TB-75: 唐時代・貞観6年(632)'], status: 'planned' }] },
     { title: '皇甫誕碑', by: '歐陽詢', desc: '唐于志寧撰、歐陽詢早年書，結體緊勁峭拔，兼存隋碑遺意。', editions: [
       { edition: '北宋拓皇甫明公碑（大正二年油谷博文堂影印劉健之舊藏本，NDL1185445）', year: '960/1127', holder: NDL, href: commons('NDL1185445 北宋拓皇甫明公碑.pdf'), aliases: [ndl(1185445)], credit: 'Syzygy', brief: '劉健之舊藏北宋拓本影印，作為辨別存字之早拓基準。', sources: ['#2041 (Syzygy)'], status: 'planned' },
-      { edition: '清道光以後剪裱墨拓本〔晚拓參考〕（贈拓000302）', holder: NPM, href: commons('NPM-贈拓000302 唐歐陽詢書皇甫誕府君碑墨拓本 冊.pdf'), credit: 'Syzygy', sources: ['#2041 (Syzygy)'], status: 'planned' },
-      { edition: '清道光以後整拓本〔晚拓參考〕（TB-351）', holder: TNM, href: colbase('tnm/TB-351'), credit: 'Syzygy', sources: ['#2041 (Syzygy)'], status: 'planned' }] },
+      { edition: '清道光以後剪裱墨拓本〔晚拓參考〕（贈拓000302）', stone: '627/641', holder: NPM, href: commons('NPM-贈拓000302 唐歐陽詢書皇甫誕府君碑墨拓本 冊.pdf'), credit: 'Syzygy', sources: ['ColBase TB-351（同碑）: 唐時代・貞観元～15年(627～641)', '#2041 (Syzygy)'], status: 'planned' },
+      { edition: '清道光以後整拓本〔晚拓參考〕（TB-351）', stone: '627/641', holder: TNM, href: colbase('tnm/TB-351'), credit: 'Syzygy', sources: ['ColBase TB-351: 唐時代・貞観元～15年(627～641)', '#2041 (Syzygy)'], status: 'planned' }] },
     { title: '化度寺碑', by: '歐陽詢', desc: '唐貞觀五年（631）李百藥撰、歐陽詢書，記化度寺僧邕禪師塔銘，楷法精嚴秀勁。', editions: [
       { edition: '敦煌唐拓殘卷（Pelliot chinois 4510）', year: '618/907', holder: BNF, credit: 'Syzygy', sources: ['#2044 (Syzygy)'], status: 'planned' },
       { edition: '敦煌唐拓殘卷（Stein 5791）', year: '618/907', holder: BL, credit: 'Syzygy', sources: ['#2044 (Syzygy)'], status: 'planned' },
       { edition: '宋拓化度寺碑 冊', year: '960/1279', holder: NPM, href: commons('NPM-故帖000020 宋拓化度寺碑 冊.pdf'), status: 'planned' },
-      { edition: '化度寺碑', holder: TNM, href: colbase('tnm/TB-74'), status: 'planned' }] },
+      { edition: '化度寺碑', stone: '631', holder: TNM, href: colbase('tnm/TB-74'), sources: ['ColBase TB-74: 唐時代・貞観5年(631)'], status: 'planned' }] },
     { title: '虞恭公溫彥博碑', by: '歐陽詢', credit: 'Syzygy', sources: ['#3163 (Syzygy, 2026-12-10)'], desc: '唐貞觀十一年（637）岑文本撰、歐陽詢晚年楷書，法度平正清穆，為歐楷晚年代表作。', editions: [
       { edition: '宋搨虞恭公碑（西東書房影印，1926，NDL1182115）', year: '960/1279', holder: NDL, href: commons('NDL1182115 宋搨虞恭公碑.pdf'), aliases: [ndl(1182115)], pageCount: 55, credit: 'Syzygy', sources: ['#3163 (Syzygy, 2026-12-10)'], status: 'planned' }] },
     { title: '溫泉銘', by: '李世民', desc: '唐貞觀二十二年（648）唐太宗李世民撰並書，以行書入碑，開唐代行書刻碑之先河。', editions: [
@@ -925,7 +927,7 @@ export const STAGES = [
       { edition: '影印本（影印剪裱唐拓本）', holder: NDL, href: commons('NDL924688 孟法師碑.pdf'), aliases: [ndl(924688)], credit: 'Syzygy', sources: ['#2294 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '集王聖教序', by: '王羲之集字、懷仁', desc: '唐咸亨三年（672）弘福寺僧懷仁集王羲之行書刻石，完整保存王氏行書字形面貌。', editions: [
       { edition: '宋拓聖教序 冊（南宋拓，故帖000012）', year: '960/1279', holder: NPM, href: commons('NPM-故帖000012 宋拓聖教序 冊.pdf'), brief: '「聖慈」之「慈」字首三筆及「勝緣」之「緣」字左下以墨描補，仿北宋拓本特徵，使用宜慎。', sources: ['#2291 (Syzygy, 2026-12-14; 展覽說明20081012，轉引)', 'https://commons.wikimedia.org/wiki/File:NPM-%E6%95%85%E5%B8%96000012_%E5%AE%8B%E6%8B%93%E8%81%96%E6%95%99%E5%BA%8F_%E5%86%8A.pdf'], status: 'planned' },
-      { edition: '集王聖教序', holder: TNM, href: colbase('tnm/TB-1633'), status: 'planned' }] },
+      { edition: '集王聖教序', year: '960/1279', stone: '672', holder: TNM, href: colbase('tnm/TB-1633'), sources: ['ColBase TB-1633: 唐時代・咸亨3年(672)', 'TNM 拓本―３館同時開催による名品展（2004）作品リスト TB-1633: 懐仁集王聖教序（宋拓）'], status: 'planned' }] },
     { title: '書譜', by: '孫過庭', desc: '唐垂拱三年（687）孫過庭撰並草書，既是重要書學理論名著，亦為唐代今草典範。', editions: [
       { edition: '唐孫過庭書譜 卷', year: '687', holder: NPM, href: commons('NPM-故書000058 唐孫過庭書譜 卷.pdf'), status: 'underway' },
       { edition: '宋拓孫過庭書譜（太清樓本，北宋大觀年間內府刻，文物號 新00166130）', year: '1107/1110', holder: '故宮博物院', href: 'https://www.dpm.org.cn/collection/impres/234584.html', credit: 'Syzygy', brief: '上卷殘本，存十四頁，每頁八行、行十至十四字；首行至第二行比墨跡多十七字，有張伯英、羅惇曧、林志均、馬敘倫、齊燕銘等跋。', sources: ['Syzygy (2026-12-15)', 'https://www.dpm.org.cn/collection/impres/234584.html'], status: 'planned' },
@@ -944,16 +946,16 @@ export const STAGES = [
       { edition: '顏真卿多寶塔碑（日本書道學院，1944）', year: null, holder: NDL, href: ndl(1139185), status: 'planned' }] },
     { title: '麻姑仙壇記', by: '顏真卿', desc: '唐大曆六年（771）顏真卿撰並書，分大字、小字兩本，雄渾厚重，為顏楷成熟期名作。', editions: [
       { edition: '唐搨顏真卿麻姑仙壇記 卷', year: '618/907', holder: NPM, href: commons('NPM-故帖000003 唐搨顏真卿麻姑仙壇記 卷.pdf'), status: 'planned' },
-      { edition: '麻姑仙壇記', holder: TNM, href: colbase('tnm/TB-1372'), status: 'planned' }] },
+      { edition: '麻姑仙壇記', year: '960/1279', holder: TNM, href: colbase('tnm/TB-1372'), sources: ['亜東書店 9787550834637（TNM本影印）: 宋拓横木刻本', 'TNM 拓本―３館同時開催による名品展（2004）作品リスト TB-1372: 麻姑仙壇碑（宋拓）'], status: 'planned' }] },
     { title: '顏勤禮碑', by: '顏真卿', desc: '唐大曆十四年（779）顏真卿為曾祖顏勤禮所撰並書神道碑，近代出土，字口清晰完好。', editions: [
       { edition: '顏勤禮碑拓本（Wikimedia Commons分冊）', holder: '', href: commons('SSID-13034969 顏勤禮碑 1.pdf'), links: [{ label: '1', href: commons('SSID-13034969 顏勤禮碑 1.pdf') }, { label: '2', href: commons('SSID-13034970 顏勤禮碑 2.pdf') }], status: 'planned' }] },
     { title: '顏氏家廟碑', by: '顏真卿', desc: '唐建中元年（780）顏真卿晚年為父顏惟貞立碑，寬博厚重，集顏體楷書之大成。', editions: [
-      { edition: '顏氏家廟碑 一 冊', holder: NPM, href: commons('NPM-故帖000072 顏氏家廟碑 一 冊.pdf'), status: 'planned' },
-      { edition: '顏氏家廟碑', holder: TNM, href: colbase('tnm/TB-366'), status: 'planned' }] },
+      { edition: '顏氏家廟碑 一 冊', stone: '780', holder: NPM, href: commons('NPM-故帖000072 顏氏家廟碑 一 冊.pdf'), sources: ['ColBase TB-366（同碑）: 唐時代・建中元年(780)'], status: 'planned' },
+      { edition: '顏氏家廟碑', stone: '780', holder: TNM, href: colbase('tnm/TB-366'), sources: ['ColBase TB-366: 唐時代・建中元年(780)'], status: 'planned' }] },
     { title: '自敘帖', by: '懷素', desc: '唐大曆十二年（777）懷素狂草長卷，錄諸家贈詩自敘書學歷程，筆走龍蛇、圓轉奔逸。', editions: [
       { edition: '唐懷素自敘帖 卷', year: '777', holder: NPM, href: commons('NPM-故書000381 唐懷素自敘帖 卷.pdf'), status: 'planned' }] },
     { title: '玄秘塔碑', by: '柳公權', desc: '唐會昌元年（841）裴休撰、柳公權書，骨力遒勁、結體緊嚴，為「柳體」楷書代表作。', editions: [
-      { edition: '玄秘塔碑', holder: TNM, href: colbase('tnm/TB-205'), status: 'planned' },
+      { edition: '玄秘塔碑', stone: '841', holder: TNM, href: colbase('tnm/TB-205'), sources: ['ColBase TB-205: 唐時代・会昌元年(841)'], status: 'planned' },
       { edition: '玄秘塔碑（明治十二年一月九日章盛館翻刻本，小林久兵衛，1879）', year: '1879', holder: NDL, href: ndl(852279), sources: ['#2138 (Syzygy)'], status: 'planned' }] },
     { title: '神策軍碑', by: '柳公權', desc: '唐會昌三年（843）崔鉉撰、柳公權奉敕書，原石久佚，今存北宋拓本孤本，展現柳楷精嚴風貌。', editions: [
       { edition: '宋拓神策軍碑（Wikimedia Commons）', year: '960/1279', holder: NLC, href: commons('唐 柳公权 神策军碑.pdf'), status: 'planned' }] },
@@ -1398,13 +1400,13 @@ export const STAGES = [
   ] },
   { key: 'classics', works: [
     { title: '開成石經', volumes: '十二經', desc: '唐開成二年（837）長安國子監刊刻之十二經標準楷書石經。', editions: [
-      { edition: '京大人文研石刻拓本整拓', year: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/t_menu.html', credit: 'Syzygy', brief: '開成石經整拓基準來源；拓本反映明嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
-      { edition: '唐開成石經儀禮碑墨拓本（購拓000237）', year: '837', holder: NPM, href: commons('NPM-購拓000237 唐開成石經儀禮碑墨拓本.pdf'), pageCount: 17, status: 'planned' }] },
+      { edition: '京大人文研石刻拓本整拓', year: '837', stone: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/t_menu.html', credit: 'Syzygy', brief: '開成石經整拓基準來源；拓本反映明嘉靖地震後石刻現狀。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '唐開成石經儀禮碑墨拓本（購拓000237）', year: '837', stone: '837', holder: NPM, href: commons('NPM-購拓000237 唐開成石經儀禮碑墨拓本.pdf'), pageCount: 17, status: 'planned' }] },
     { title: '三體石經', desc: '曹魏正始年間（240–248）刻立於洛陽太學之石經（又稱《正始石經》），每字並列古文、小篆、隸書三體。', credit: 'Misura', sources: ['#3163 (Misura, Syzygy, 2026-12-08)'], editions: [
-      { edition: '魏三體石經墨拓本尚書傳 一 軸（購拓000441）', year: '240/248', holder: NPM, href: commons('NPM-購拓000441 魏三體石經墨拓本尚書傳 一 軸.pdf'), pageCount: 10, credit: 'Misura', sources: ['#3163 (Misura, Syzygy, 2026-12-08)'], status: 'planned' }] },
+      { edition: '魏三體石經墨拓本尚書傳 一 軸（購拓000441）', year: '240/248', stone: '240/248', holder: NPM, href: commons('NPM-購拓000441 魏三體石經墨拓本尚書傳 一 軸.pdf'), pageCount: 10, credit: 'Misura', sources: ['#3163 (Misura, Syzygy, 2026-12-08)'], status: 'planned' }] },
     { title: '漢石經集存', by: '馬衡', desc: '馬衡輯考東漢熹平石經殘石拓本彙編（1957年科學出版社初版），彙集漢隸石經字形。', credit: 'Misura', sources: ['#3163 (Misura, Syzygy, 2026-12-08)'], editions: [] },
     { title: '孝經', volumes: '1卷（18章）', desc: '儒家論孝道之經典，凡十八章，列為十三經之一。', editions: [
-      { edition: '唐開成石經本（唐開成二年（837）刻石，京大人文研石刻拓本TOU1549A–B）', year: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html', links: [{ label: '一', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html' }, { label: '二', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549b.html' }], credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
+      { edition: '唐開成石經本（唐開成二年（837）刻石，京大人文研石刻拓本TOU1549A–B）', year: '837', stone: '837', holder: '京都大学人文科学研究所', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html', links: [{ label: '一', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549a.html' }, { label: '二', href: 'http://kanji.zinbun.kyoto-u.ac.jp/db-machine/imgsrv/takuhon/type_a/html/tou1549b.html' }], credit: 'Syzygy', brief: '唐開成石經本（九經並孝經論語爾雅），楷書上石，供唐代定本字形參照。', sources: ['#2365 (Syzygy, 2026-12-15)'], status: 'planned' },
       { edition: '北宋刻本', year: '960/1127', holder: '', credit: 'Syzygy', sources: ['#1885 (Syzygy)'], status: 'planned' },
       { edition: '永仁五年（1297）寫本《古文孝經》（舊題孔安國傳，一冊，函架番号503.168）', year: '1297', holder: '宮内庁書陵部', href: 'https://db2.sido.keio.ac.jp/kanseki/bib_detail?bibid=044820', iiif: 'https://db2.sido.keio.ac.jp/iiif/manifests/kanseki/044820/044820-001/manifest.json', volumes: '1冊', pageCount: 52, credit: 'Zhiyu Yuan', brief: '刊寫事項作「永仁5年寫（宋錢塘吳三郎入道）」。', sources: ['submission 1edd6419 (Zhiyu Yuan, 2026-12-18)'], status: 'planned' },
       { edition: '敦煌寫本 P.3382（佚名注）', holder: BNF, credit: 'Syzygy', sources: ['#2740 (Syzygy, 2026-12-18)'], status: 'planned' },
