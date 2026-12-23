@@ -21,12 +21,17 @@ from glyph_atlas.dictionary_align import (
     DISAMBIGUATE_SHINJITAI,
     align_gloss_best_order,
     align_leading_gloss,
+    entry_head_count,
+    fill_headword_slots,
+    gloss_supports_entry,
     load_guangyun_entries,
     load_ids_table,
+    load_rhyme_starts,
     locate_page_window,
     match_headwords_bipartite,
     order_page_stream,
     resolve_low_prob_gloss,
+    rhyme_number_heads,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ckpt = args.checkpoint or (args.han2ids_root / "models/han2ids-v0.15-zitools-soup.pt")
     entries = load_guangyun_entries(args.guangyun_csv)
+    rhyme_starts = load_rhyme_starts(args.guangyun_csv)
     c2ids = load_ids_table(args.ids_corpus)
     reader = Han2IDS(ckpt)
 
@@ -108,15 +114,28 @@ def main(argv: list[str] | None = None) -> int:
             other_idx=other_idx,
         )
 
+        matched = {pos: start + ej for pos, (ej, _, _) in aligned.items()}
+        n_entry = entry_head_count(matched, len(hw_indices), len(entries) - 1)
+        matched = {pos: epos for pos, epos in matched.items() if pos < n_entry}
+        slots = fill_headword_slots(matched, n_entry)
+        slot_heads = {hw_indices[pos] for pos in slots}
+        for pos in rhyme_number_heads(matched, rhyme_starts):
+            active[hw_indices[pos]]["r"] = "heading"
+        if n_entry < len(hw_indices):
+            cut = next(i for i, (h, _) in enumerate(stream) if h == hw_indices[n_entry])
+            stream = stream[:cut] if n_entry else []
+
         pmap: dict[int, int] = {}
+        written: set[int] = set()
         for pos, bidx in enumerate(hw_indices):
             if args.overwrite:
                 active[bidx]["t"] = ""
-            if pos in aligned:
-                ej, ch, _ = aligned[pos]
-                pmap[bidx] = start + ej
+            epos = matched.get(pos, slots.get(pos))
+            if epos is not None:
+                pmap[bidx] = epos
                 if args.overwrite or not active[bidx].get("t"):
-                    active[bidx]["t"] = ch
+                    written.add(bidx)
+                    active[bidx]["t"] = entries[epos][0]
 
         gl_all = [i for i, c in enumerate(active) if c["r"] == "gloss"]
         if clf is not None and probs is not None:
@@ -168,6 +187,10 @@ def main(argv: list[str] | None = None) -> int:
                     idx_to_class=clf.classes,
                     is_page_end=(seg_idx == len(stream) - 1),
                 )
+                if hw_idx in slot_heads and not gloss_supports_entry(al, len(gloss_boxes)):
+                    if hw_idx in written:
+                        active[hw_idx]["t"] = ""
+                    continue
                 exact_len = len(gloss_boxes) == len(gloss_text)
                 seg_hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
                 seg_confident = exact_len or (len(gloss_boxes) >= 3 and seg_hits >= max(2, len(gloss_boxes) // 2))
@@ -192,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
                         if resolved:
                             active[gidx]["t"] = resolved
 
+        hw_indices = [i for i in hw_indices if active[i]["r"] == "headword"]
         hw_m = sum(1 for i in hw_indices if active[i].get("t"))
         gl_m = sum(1 for i in gl_all if active[i].get("t"))
         page["counts"]["mapped"] = sum(1 for c in active if c.get("t"))

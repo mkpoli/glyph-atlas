@@ -17,6 +17,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +142,23 @@ def load_guangyun_entries(csv_path: Path) -> list[tuple[str, str]]:
                 continue
             entries.append((hw[0] if len(hw) == 1 else hw, gl))
     return entries
+
+
+def load_rhyme_starts(csv_path: Path) -> set[int]:
+    """Indices, as numbered by `load_guangyun_entries`, of each rhyme's first entry."""
+    starts: set[int] = set()
+    index = 0
+    previous = None
+    with csv_path.open(encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            if not clean_printed(row.get("字頭", "")):
+                continue
+            rhyme = row.get("韻目原貌", "")
+            if rhyme != previous:
+                starts.add(index)
+                previous = rhyme
+            index += 1
+    return starts
 
 
 def load_ids_table(ids_corpus_gz: Path) -> dict[str, list[str]]:
@@ -406,6 +424,77 @@ def match_headwords_bipartite(
                 used_c.add(c)
                 out[r] = (c, cand_hws[c], float(sim[r, c]))
     return out
+
+
+def fill_headword_slots(
+    matched: Mapping[int, int],
+    n_heads: int,
+) -> dict[int, int]:
+    """Place unmatched headwords whose entry is fixed by their matched neighbours.
+
+    `matched` maps reading position to entry index. A run of unmatched positions is placed
+    only when the entries still free between its two neighbours number exactly the run.
+    """
+    used = set(matched.values())
+    placed: dict[int, int] = {}
+    known = sorted(matched)
+    for left, right in pairwise(known):
+        run = range(left + 1, right)
+        free = [e for e in range(matched[left] + 1, matched[right]) if e not in used]
+        if run and len(free) == len(run):
+            placed.update(zip(run, free, strict=True))
+            used.update(free)
+    return {pos: entry for pos, entry in placed.items() if pos < n_heads}
+
+
+def rhyme_number_heads(matched: Mapping[int, int], rhyme_starts: set[int]) -> set[int]:
+    """Positions of rhyme numbers (五○支) that were cut as headwords.
+
+    They stand directly before a rhyme's first entry, with no entry missing in between.
+    """
+    used = set(matched.values())
+    found: set[int] = set()
+    known = sorted(matched)
+    for left, right in pairwise(known):
+        first = matched[right]
+        missing = any(e not in used for e in range(matched[left] + 1, first))
+        if first in rhyme_starts and matched[left] < first and not missing:
+            found.update(range(left + 1, right))
+    return found
+
+
+def entry_head_count(
+    matched: Mapping[int, int],
+    n_heads: int,
+    last_entry: int,
+    *,
+    min_share: float = 0.75,
+) -> int:
+    """Count the leading headwords on a page that belong to dictionary entries.
+
+    Text after the book's last entry is back matter; heads that directly follow it and match
+    entries of its group are printed out of order and still count. A page whose heads mostly fail to match
+    (prefaces, appendices, 類隔 lists) holds no entries, and the count is 0.
+    """
+    ends = [pos for pos, entry in matched.items() if entry == last_entry]
+    count = n_heads
+    if ends:
+        count = min(ends) + 1
+        while count < n_heads and matched.get(count, -1) >= last_entry - 12:
+            count += 1
+    hits = sum(1 for pos in matched if pos < count)
+    return count if count and hits / count >= min_share else 0
+
+
+def gloss_supports_entry(
+    alignment: Mapping[int, tuple[str, float, bool]],
+    n_boxes: int,
+    *,
+    min_prob: float = 0.05,
+) -> bool:
+    """Whether at least half of the gloss boxes read as the entry's own gloss."""
+    hits = sum(1 for _, prob, _ in alignment.values() if prob >= min_prob)
+    return n_boxes == 0 or hits * 2 >= n_boxes
 
 
 def group_columns(cuts: Sequence[tuple[int, Mapping[str, Any]]]) -> list[list[tuple[int, Mapping[str, Any]]]]:

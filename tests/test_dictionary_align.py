@@ -9,11 +9,16 @@ from glyph_atlas.dictionary_align import (
     align_gloss_sequence,
     align_leading_gloss,
     clean_printed,
+    entry_head_count,
+    fill_headword_slots,
     gloss_order_candidates,
+    gloss_supports_entry,
     ids_similarity,
+    load_rhyme_starts,
     match_headwords_bipartite,
     order_page_stream,
     resolve_low_prob_gloss,
+    rhyme_number_heads,
 )
 
 
@@ -272,3 +277,60 @@ def test_match_headwords_fuses_charid_probabilities():
     )
     out = match_headwords_bipartite(preds, cand_hws, c2ids, hw_probs=hw_probs, class_to_idx=class_to_idx, other_idx=4)
     assert [out[i][1] for i in range(4)] == ["甲", "烏", "麤", "乙"]
+
+
+def test_fill_headword_slots_places_a_single_gap():
+    # 終(73) □ 潀(75): the box between them can only be 眾(74)
+    assert fill_headword_slots({0: 73, 2: 75}, 3) == {1: 74}
+
+
+def test_fill_headword_slots_skips_entries_used_out_of_order():
+    # Entry 84 is printed after 85, so only 83 is free between 82 and 85
+    assert fill_headword_slots({0: 82, 2: 85, 3: 84, 4: 86}, 5) == {1: 83}
+
+
+def test_fill_headword_slots_leaves_surplus_and_ambiguous_runs():
+    assert fill_headword_slots({0: 10, 2: 11}, 3) == {}
+    assert fill_headword_slots({0: 10, 2: 14}, 3) == {}
+    assert fill_headword_slots({1: 10}, 3) == {}
+
+
+def test_entry_head_count_drops_back_matter():
+    entry_page = {i: 100 + i for i in range(20)}
+    assert entry_head_count(entry_page, 21, 999) == 21
+    # The last entry sits at position 4; the appendix after it matched by chance
+    assert entry_head_count({0: 95, 1: 96, 2: 97, 3: 98, 4: 99, 7: 95}, 12, 99) == 5
+    # An appendix page where fewer than three quarters of the heads match
+    assert entry_head_count({0: 40, 3: 45, 5: 41}, 10, 999) == 0
+    assert entry_head_count({}, 0, 999) == 0
+
+
+def test_gloss_supports_entry_needs_half_of_the_boxes():
+    al = {0: ("又", 0.9, True), 1: ("之", 0.8, True), 2: ("仲", 0.0, True), 3: ("切", 0.7, True)}
+    assert gloss_supports_entry(al, 4)
+    assert not gloss_supports_entry({0: ("又", 0.9, True)}, 4)
+    assert gloss_supports_entry({}, 0)
+
+
+def test_rhyme_number_heads_precede_a_rhyme_without_missing_entries():
+    # 五 stands between the last entry of one rhyme (764) and 支 (765)
+    assert rhyme_number_heads({0: 763, 1: 764, 3: 765}, {765}) == {2}
+    assert rhyme_number_heads({0: 764, 3: 765}, {765}) == {1, 2}
+    # An entry is missing, or the next entry does not open a rhyme
+    assert rhyme_number_heads({0: 763, 2: 765}, {765}) == set()
+    assert rhyme_number_heads({0: 763, 2: 764}, {765}) == set()
+
+
+def test_load_rhyme_starts_counts_as_entries_do(tmp_path):
+    path = tmp_path / "rhymes.csv"
+    path.write_text("韻目原貌,字頭,釋義\n東,東,\n東,,\n東,菄,\n冬,冬,\n", encoding="utf-8")
+    assert load_rhyme_starts(path) == {0, 2}
+
+
+def test_fill_headword_slots_gives_each_entry_once():
+    slots = fill_headword_slots({0: 10, 2: 14, 3: 11, 5: 15, 6: 12, 7: 16}, 8)
+    assert slots == {1: 13}
+
+
+def test_entry_head_count_keeps_a_reordered_last_group():
+    assert entry_head_count({0: 95, 1: 96, 2: 99, 3: 97, 4: 98}, 5, 99) == 5
