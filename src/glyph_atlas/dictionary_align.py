@@ -144,6 +144,23 @@ def load_guangyun_entries(csv_path: Path) -> list[tuple[str, str]]:
     return entries
 
 
+def load_rhyme_starts(csv_path: Path) -> set[int]:
+    """Indices, as numbered by `load_guangyun_entries`, of each rhyme's first entry."""
+    starts: set[int] = set()
+    index = 0
+    previous = None
+    with csv_path.open(encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            if not clean_printed(row.get("字頭", "")):
+                continue
+            rhyme = row.get("韻目原貌", "")
+            if rhyme != previous:
+                starts.add(index)
+                previous = rhyme
+            index += 1
+    return starts
+
+
 def load_ids_table(ids_corpus_gz: Path) -> dict[str, list[str]]:
     """Load character -> list of IDS decompositions from ids-input's `ids-corpus.json.gz`."""
     c2ids: dict[str, list[str]] = {}
@@ -427,6 +444,22 @@ def fill_headword_slots(
         if run and len(free) == len(run):
             placed.update(zip(run, free, strict=True))
     return {pos: entry for pos, entry in placed.items() if pos < n_heads}
+
+
+def rhyme_number_heads(matched: Mapping[int, int], rhyme_starts: set[int]) -> set[int]:
+    """Positions of rhyme numbers (五○支) that were cut as headwords.
+
+    They stand directly before a rhyme's first entry, with no entry missing in between.
+    """
+    used = set(matched.values())
+    found: set[int] = set()
+    known = sorted(matched)
+    for left, right in pairwise(known):
+        first = matched[right]
+        missing = any(e not in used for e in range(matched[left] + 1, first))
+        if first in rhyme_starts and matched[left] < first and not missing:
+            found.update(range(left + 1, right))
+    return found
 
 
 def entry_head_count(

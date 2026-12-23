@@ -26,10 +26,12 @@ from glyph_atlas.dictionary_align import (
     gloss_supports_entry,
     load_guangyun_entries,
     load_ids_table,
+    load_rhyme_starts,
     locate_page_window,
     match_headwords_bipartite,
     order_page_stream,
     resolve_low_prob_gloss,
+    rhyme_number_heads,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ckpt = args.checkpoint or (args.han2ids_root / "models/han2ids-v0.15-zitools-soup.pt")
     entries = load_guangyun_entries(args.guangyun_csv)
+    rhyme_starts = load_rhyme_starts(args.guangyun_csv)
     c2ids = load_ids_table(args.ids_corpus)
     reader = Han2IDS(ckpt)
 
@@ -116,6 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         matched = {pos: epos for pos, epos in matched.items() if pos < n_entry}
         slots = fill_headword_slots(matched, n_entry)
         slot_heads = {hw_indices[pos] for pos in slots}
+        for pos in rhyme_number_heads(matched, rhyme_starts):
+            active[hw_indices[pos]]["r"] = "heading"
         if n_entry < len(hw_indices):
             cut = next(i for i, (h, _) in enumerate(stream) if h == hw_indices[n_entry])
             stream = stream[:cut] if n_entry else []
@@ -207,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
                         if resolved:
                             active[gidx]["t"] = resolved
 
+        hw_indices = [i for i in hw_indices if active[i]["r"] == "headword"]
         hw_m = sum(1 for i in hw_indices if active[i].get("t"))
         gl_m = sum(1 for i in gl_all if active[i].get("t"))
         page["counts"]["mapped"] = sum(1 for c in active if c.get("t"))

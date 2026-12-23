@@ -14,9 +14,11 @@ from glyph_atlas.dictionary_align import (
     gloss_order_candidates,
     gloss_supports_entry,
     ids_similarity,
+    load_rhyme_starts,
     match_headwords_bipartite,
     order_page_stream,
     resolve_low_prob_gloss,
+    rhyme_number_heads,
 )
 
 
@@ -308,3 +310,18 @@ def test_gloss_supports_entry_needs_half_of_the_boxes():
     assert gloss_supports_entry(al, 4)
     assert not gloss_supports_entry({0: ("又", 0.9, True)}, 4)
     assert gloss_supports_entry({}, 0)
+
+
+def test_rhyme_number_heads_precede_a_rhyme_without_missing_entries():
+    # 五 stands between the last entry of one rhyme (764) and 支 (765)
+    assert rhyme_number_heads({0: 763, 1: 764, 3: 765}, {765}) == {2}
+    assert rhyme_number_heads({0: 764, 3: 765}, {765}) == {1, 2}
+    # An entry is missing, or the next entry does not open a rhyme
+    assert rhyme_number_heads({0: 763, 2: 765}, {765}) == set()
+    assert rhyme_number_heads({0: 763, 2: 764}, {765}) == set()
+
+
+def test_load_rhyme_starts_counts_as_entries_do(tmp_path):
+    path = tmp_path / "rhymes.csv"
+    path.write_text("韻目原貌,字頭,釋義\n東,東,\n東,,\n東,菄,\n冬,冬,\n", encoding="utf-8")
+    assert load_rhyme_starts(path) == {0, 2}
