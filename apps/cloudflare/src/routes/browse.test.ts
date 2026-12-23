@@ -1708,3 +1708,70 @@ describe('page typesetting / reading order (order=page)', () => {
     expect(full.items.map((i: any) => i.page_index)).toEqual([9, 11, 12]);
   });
 });
+
+describe('a listing narrowed by an IDS pattern', () => {
+  const file = readFileSync(new URL('../../../review/static/data/ids-search.json.gz', import.meta.url));
+  const patterned = async (more?: Parameters<typeof setup>[0]) => {
+    const held = await setup(more);
+    return { ...held, env: { ...held.env, ASSETS: { fetch: async () => new Response(file) } } as unknown as Env };
+  };
+  const ids = (pattern: string) => encodeURIComponent(pattern);
+
+  it('lists the crops of the characters built so, and counts each with its corpus glyphs', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?ids=${ids('⿰X斤')}&limit=60`);
+    expect(new Set(body.items.map((item: any) => item.label))).toEqual(new Set(['所']));
+    expect(body).toMatchObject({ ids: '⿰X斤', order: 'code', total: body.items.length });
+    expect(body.matched).toEqual([{ char: '所', grapheme: 'U+6240', count: body.total + 1 }]);
+    const { seen } = await every(env, `/atlas?ids=${ids('⿰X斤')}`, 2);
+    expect(seen).toEqual(body.items.map((item: any) => item.id));
+  });
+  it('narrows within a work, a script and a state', async () => {
+    const { env } = await patterned();
+    const whole = await get(env, `/atlas?document=hk:a&q=所&limit=60`);
+    for (const order of ['', '&order=page', '&order=code']) {
+      const body = await get(env, `/atlas?document=hk:a&ids=${ids('⿰⬚斤')}${order}&limit=60`);
+      expect(body.items.map((item: any) => item.id).sort()).toEqual(whole.items.map((item: any) => item.id).sort());
+      expect(body.matched).toEqual([{ char: '所', grapheme: 'U+6240', count: whole.total }]);
+    }
+    expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&group=kana&limit=60`))).toMatchObject({ total: 0, matched: [] });
+    expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&state=attention&limit=60`)).total).toBe(1);
+  });
+  it('finds nothing for a pattern no character has, and refuses what is no pattern', async () => {
+    const { env } = await patterned();
+    expect(await get(env, `/atlas?ids=${ids('⿰衤X')}&limit=60`)).toMatchObject({ total: 0, items: [], matched: [] });
+    for (const path of ['ids=衤X', `ids=${ids('⿰衤刀刀')}`, `ids=${ids('⿰衤X')}&purpose=review`])
+      await expect(get(env, `/atlas?${path}`)).rejects.toMatchObject({ status: 422 });
+  });
+  it('reads no more for a pattern that finds more characters', async () => {
+    const texts = [...'伊任伍休伐佐佑体佛作佳使侍供依侯便係促俄俊俗保信修俱俳俵倉個倍倒候借倣値倫倹偉偏停健側偵偶'];
+    const { env } = await patterned(db => {
+      const page = Math.floor((db.query('SELECT min(id) AS id FROM crops WHERE kind=0').get() as { id: number }).id / cropId(1, 0));
+      texts.forEach((text, i) => {
+        const { id } = db.query('INSERT INTO graphemes(id,text) SELECT max(id)+1,? FROM graphemes RETURNING id').get(text) as { id: number };
+        db.prepare('INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision,flags) VALUES(?,0,1,?,2,1,0,0,1,?,0,0,0)').run(cropId(page, 100 + i), id, i);
+      });
+    });
+    const reads: number[] = [], batch = env.ATLAS.batch.bind(env.ATLAS);
+    env.ATLAS.batch = (async (statements: D1PreparedStatement[]) => { reads.push(statements.length); return batch(statements); }) as typeof env.ATLAS.batch;
+    for (const path of ['', '&order=page', '&order=code&document=hk:a', '&order=page&document=hk:a']) await get(env, `/atlas?ids=${ids('⿰⬚⬚')}${path}&limit=60`);
+    expect((await get(env, `/atlas?ids=${ids('⿰亻X')}&limit=0`)).matched.length).toBeGreaterThan(40);
+    expect(Math.max(...reads)).toBeLessThan(texts.length);
+  });
+  it('lists a work in page order with the counts of its characters', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?document=hk:a&ids=${ids('⿰⬚斤')}&order=page&limit=60`);
+    expect(body.order).toBe('page');
+    expect(body.matched.reduce((sum: number, item: any) => sum + item.count, 0)).toBe(body.total);
+  });
+  it('refuses a grapheme beside a pattern', async () => {
+    const { env } = await patterned();
+    await expect(get(env, `/atlas?ids=${ids('⿰⬚斤')}&grapheme=U%2B6240`)).rejects.toMatchObject({ status: 422 });
+  });
+  it('names the characters found to the Flagged view, which filters the corpus’s flagged glyphs by them', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?ids=${ids('⿰⬚斤')}&state=attention&limit=60`);
+    expect(body.found).toEqual(['所']);
+    expect(body.matched).toBeUndefined();
+  });
+});

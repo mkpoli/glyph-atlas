@@ -1,6 +1,7 @@
 import { isSeal } from './cardTiers.js'
 import { hasCharacterPage } from './issues.js'
 import { styleParam, styleWholeGroups } from './style.js'
+import { idsPattern } from '../../../cloudflare/src/idsPattern.ts'
 import { isSequence } from '../../../cloudflare/src/representation.ts'
 import { decodeGlyphSlug, glyphSlug, isIvsText, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
 
@@ -110,7 +111,7 @@ export const LAYER_FILTER_STATES = ['has', 'none', 'unknown']
 export const CHARACTER_ORDERS = ['code', 'strokes', 'most', 'fewest']
 /** All orders the collection listing supports, including original page typesetting order (`page`) for a work. */
 export const LISTING_ORDERS = ['page', ...CHARACTER_ORDERS]
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', g = '', st = '', fm = '', flagged = '', reported = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', g = '', st = '', fm = '', ids = '', flagged = '', reported = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
   const validOrder = LISTING_ORDERS.includes(order) && (order !== 'page' || Boolean(work)) ? order
     : (work && order === 'random' ? 'random' : '')
   const validG = LAYER_FILTER_STATES.includes(g) ? g : ''
@@ -118,7 +119,7 @@ export function collectionAddress({ q = '', grapheme = '', work = '', group = 'a
   const validFm = LAYER_FILTER_STATES.includes(fm) ? fm : ''
   const hasLayerParams = Boolean(validG || validSt || validFm)
   const validUnknown = !hasLayerParams && !flagged && COLLECTION_UNKNOWN_LAYERS.includes(unknown) ? unknown : ''
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: validUnknown,
+  const query = new URLSearchParams(Object.entries({ q, grapheme, ids: idsPattern(ids) ?? '', work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: validUnknown,
     g: validG, st: validSt, fm: validFm,
     flagged: flagged ? '1' : '', reported: reported === 'show' ? 'show' : '',
     ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
@@ -146,11 +147,15 @@ export function readCollectionParams(searchParams, { defaultFlagged = false, def
     else if (unknown === 'structure') st = 'unknown'
     else if (unknown === 'form') fm = 'unknown'
   }
+  // An IDS pattern takes the place of a search, a grapheme and the layer filters, which each take its place.
+  const ids = q || grapheme || g || st || fm ? '' : idsPattern(get('ids')) ?? ''
   const rawOrder = get('order')
-  const order = rawOrder === 'random' ? 'random'
+  const given = rawOrder === 'random' ? 'random'
     : LISTING_ORDERS.includes(rawOrder) && (rawOrder !== 'page' || Boolean(work)) ? rawOrder
     : (work && !rawOrder ? 'page' : defaultOrder)
-  return { q, grapheme, work, group, style, order, unknown, g, st, fm, flagged, reported }
+  // The characters a pattern finds are listed one after another, or in a work's page order, never dealt.
+  const order = ids && !flagged && (!given || given === 'random') ? (work ? 'page' : 'code') : given
+  return { q, grapheme, work, group, style, order, unknown, g, st, fm, ids, flagged, reported }
 }
 
 /** Matches a `work` filter string (exact id, comma-separated ids, or `prefix:*` glob) against a document id. */

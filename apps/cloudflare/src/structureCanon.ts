@@ -50,7 +50,7 @@ let loading: Promise<Compiled> | null = null;
 let babelParts: Map<string, string> | null = null;
 
 // The BabelStone number of each custom part identifier that has one: &X-00018; is {18}.
-function babelstoneParts(sequence: string): string {
+export function babelstoneParts(sequence: string): string {
   if (!sequence.includes('&X-')) return sequence;
   babelParts ??= new Map(Object.entries(CUSTOM_PART_NAMES)
     .filter(([name]) => /^\{\d+\}$/.test(name))
