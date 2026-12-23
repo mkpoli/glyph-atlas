@@ -10,18 +10,19 @@
   import { bookTriage } from '../lib/pages.js'
   import { findSpatialCandidate } from '../lib/spatialNav.js'
   import { decisionFromCrop, triageVerdictRequest } from '../lib/bookTriage.js'
-  import { t, localize } from '../lib/i18n.svelte.js'
+  import { t, localize, formatNumber } from '../lib/i18n.svelte.js'
   import { useSession } from '../lib/session.svelte.js'
 
   const LIMIT = 120
   const ROUND_MAX = 144
 
-  let { bookId = '', initial = null, initialSort = 'label', initialOffset = 0 } = $props()
+  let { bookId = '', initial = null, initialSort = 'label', initialG = '', initialOffset = 0 } = $props()
   const session = useSession()
   const inspector = useInspector()
 
   let data = $state(untrack(() => initial?.book?.id === bookId ? initial : null))
   let sort = $state(untrack(() => initialSort))
+  let graphemeFilter = $state(untrack(() => initialG))
   let offset = $state(untrack(() => initialOffset))
   let loading = $state(false)
   let error = $state('')
@@ -101,20 +102,23 @@
     }
   })
 
-  async function load(nextSort = sort, nextOffset = offset) {
+  async function load(nextSort = sort, nextOffset = offset, nextG = graphemeFilter) {
     const current = ++generation
     loading = true
     error = ''
     try {
-      const result = await bookTriage(bookId, { sort: nextSort, offset: nextOffset, limit: LIMIT })
+      const result = await bookTriage(bookId, { sort: nextSort, g: nextG, offset: nextOffset, limit: LIMIT })
       if (closed || current !== generation) return
       data = result
       recordOriginalLabels(result?.items)
       sort = result.sort
+      graphemeFilter = result.g ?? ''
       offset = result.offset
       folded = {}
       const url = new URL(location.href)
       url.searchParams.set('sort', sort)
+      if (graphemeFilter) url.searchParams.set('g', graphemeFilter)
+      else url.searchParams.delete('g')
       if (offset > 0) url.searchParams.set('offset', String(offset))
       else url.searchParams.delete('offset')
       replaceState(url, {})
@@ -125,6 +129,11 @@
     }
   }
 
+  function toggleGraphemeFilter(value) {
+    const next = graphemeFilter === value ? '' : value
+    load(sort, 0, next)
+  }
+
   $effect(() => {
     const id = bookId
     closed = false
@@ -132,9 +141,10 @@
       data = initial
       recordOriginalLabels(initial?.items)
       sort = initialSort
+      graphemeFilter = initialG
       offset = initialOffset
     } else if (id) {
-      untrack(() => load(sort, 0))
+      untrack(() => load(sort, 0, graphemeFilter))
     }
     return () => { closed = true }
   })
@@ -505,6 +515,18 @@
       <button type="button" class:active={sort === 'suspect'} aria-pressed={sort === 'suspect'} disabled={loading} onclick={() => load('suspect', 0)}>{t('triage.sort.bySuspect')}</button>
       <button type="button" class:active={sort === 'reading'} aria-pressed={sort === 'reading'} disabled={loading} onclick={() => load('reading', 0)}>{t('triage.sort.byReading')}</button>
     </div>
+    <div class="triage-ocr-filter" class:has-active={Boolean(graphemeFilter)} role="group" aria-label={t('triage.filter.label')}>
+      <span class="tf-label">{t('layerFilter.grapheme')}</span>
+      <span class="tf-divider" aria-hidden="true"></span>
+      <div class="tf-options">
+        <button type="button" class:active={graphemeFilter === 'has'} aria-pressed={graphemeFilter === 'has'} disabled={loading} onclick={() => toggleGraphemeFilter('has')}>
+          <span>{t('triage.filter.recognised')}</span>{#if data?.recognised_count != null}<small>{formatNumber(data.recognised_count)}</small>{/if}
+        </button>
+        <button type="button" class:active={graphemeFilter === 'none'} aria-pressed={graphemeFilter === 'none'} disabled={loading} onclick={() => toggleGraphemeFilter('none')}>
+          <span>{t('triage.filter.unrecognised')}</span>{#if data?.unrecognised_count != null}<small>{formatNumber(data.unrecognised_count)}</small>{/if}
+        </button>
+      </div>
+    </div>
     <span class="toolbar-space"></span>
     <span class="keyboard-hint triage-keys" aria-hidden="true">
       <kbd>↵</kbd><kbd>x</kbd><kbd>m</kbd><kbd>i</kbd><kbd>d</kbd><kbd>o</kbd><kbd>u</kbd><kbd>f</kbd><kbd>n</kbd>
@@ -521,7 +543,7 @@
   {#if loading && !items.length}
     <p class="triage-empty">{t('common.loading')}</p>
   {:else if !items.length}
-    <p class="triage-empty">{t('triage.empty')}</p>
+    <p class="triage-empty">{graphemeFilter ? t('triage.emptyFiltered') : t('triage.empty')}</p>
   {:else}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="triage-body" role="grid" aria-label={t('triage.title')} bind:this={gridEl} onkeydown={handleGridKeydown}>
@@ -607,6 +629,17 @@
   .triage-heading { margin: var(--ga-space-4) 0 var(--ga-space-4); }
   .triage-heading h1 { font-size: var(--ga-text-2xl); font-weight: 500; letter-spacing: -.5px; line-height: 1.25; }
   .triage-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 12px 0; margin-bottom: var(--ga-space-4); }
+  .triage-ocr-filter { display: inline-flex; align-items: center; height: 33px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: transparent; box-sizing: border-box; flex-shrink: 0; transition: border-color .15s; }
+  .triage-ocr-filter.has-active { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .triage-ocr-filter .tf-label { display: inline-flex; align-items: center; height: 27px; margin: 0; padding: 0 8px 0 9px; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; user-select: none; line-height: 1; }
+  .triage-ocr-filter.has-active .tf-label { color: var(--ink-soft); }
+  .triage-ocr-filter .tf-divider { width: 1px; height: 14px; background: var(--line); flex: none; margin-right: 2px; }
+  .triage-ocr-filter .tf-options { display: inline-flex; align-items: center; gap: 2px; }
+  .triage-ocr-filter button { display: inline-flex; align-items: center; gap: 4px; height: 27px; border: 0; border-radius: 6px; background: transparent; padding: 0 8px; font-size: 12px; line-height: 1; color: var(--ink-soft); white-space: nowrap; cursor: pointer; transition: background-color .12s, color .12s; }
+  .triage-ocr-filter button:hover:not(:disabled) { background: var(--accent-light); color: var(--ink); }
+  .triage-ocr-filter button.active { background: var(--accent-light); color: var(--accent); font-weight: 500; }
+  .triage-ocr-filter small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .triage-ocr-filter button.active small { color: var(--accent); }
   .triage-keys { display: inline-flex; gap: 2px; }
   .triage-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--ga-text-md); padding: 8px 13px; border-radius: var(--ga-radius-sm); }
   .triage-btn:hover:not(:disabled) { border-color: var(--line-strong); }

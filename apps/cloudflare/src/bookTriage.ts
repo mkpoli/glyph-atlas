@@ -10,6 +10,7 @@ import { getPageOrder } from './routes/pageCrops';
 
 type Json = Record<string, any>;
 export type TriageSort = 'label' | 'suspect' | 'reading';
+export type TriageGraphemeFilter = '' | 'has' | 'none';
 
 type BookRow = { id: number; key: string; title: string | null };
 type PageRow = { id: number; key: string; rev: number };
@@ -51,6 +52,12 @@ export function parseTriageSort(raw: string | null): TriageSort {
   throw new Problem(422, 'Unsupported triage sort. Use label, suspect or reading.');
 }
 
+export function parseTriageGrapheme(raw: string | null): TriageGraphemeFilter {
+  if (!raw) return '';
+  if (raw === 'has' || raw === 'none') return raw;
+  throw new Problem(422, 'Unsupported grapheme filter. Use has or none.');
+}
+
 function heldScore(row: TriageCropRow): number | null {
   if (row.sp === null || row.label === null || row.slabel !== row.label) return null;
   if (row.rx !== null && (row.sbasis === 'form' || row.sbasis === 'cut' || row.sbox === null)) return null;
@@ -68,6 +75,7 @@ const json = (value: unknown, status = 200) => Response.json(value, {
 
 export async function triageBook(env: Env, url: URL, key: string): Promise<Response> {
   const sort = parseTriageSort(url.searchParams.get('sort'));
+  const g = parseTriageGrapheme(url.searchParams.get('g'));
   const limit = integer(url.searchParams, 'limit', TRIAGE_DEFAULT_LIMIT, TRIAGE_MAX_LIMIT);
   if (limit < 1) throw new Problem(422, 'Invalid limit.');
   const rawOffset = url.searchParams.get('offset');
@@ -98,7 +106,7 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   const truncated = all.length > TRIAGE_MAX_CROPS;
   const rows = truncated ? all.slice(0, TRIAGE_MAX_CROPS) : all;
 
-  const decorated = rows.map(row => {
+  const allDecorated = rows.map(row => {
     const pid = pageOf(row.id);
     return {
       row,
@@ -107,6 +115,19 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
       pageNo: pageNum.get(pid) ?? null,
     };
   });
+
+  let recognisedCount = 0;
+  let unrecognisedCount = 0;
+  for (const item of allDecorated) {
+    if (item.row.char !== null) recognisedCount++;
+    else unrecognisedCount++;
+  }
+
+  const decorated = g === 'has'
+    ? allDecorated.filter(item => item.row.char !== null)
+    : g === 'none'
+      ? allDecorated.filter(item => item.row.char === null)
+      : allDecorated;
 
   let suspectCount = 0;
   for (const item of decorated) if (item.score !== null) suspectCount++;
@@ -248,9 +269,12 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   return json({
     book: { id: book.key, title: book.title },
     sort,
+    g: g || null,
     total,
     truncated,
     suspect_count: suspectCount,
+    recognised_count: recognisedCount,
+    unrecognised_count: unrecognisedCount,
     offset,
     limit,
     next_offset: nextOffset,
