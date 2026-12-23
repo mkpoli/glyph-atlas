@@ -16,7 +16,8 @@ import { cropFormsFromSlots, cropGraphemesFromSlots, cropSlots, cropStructuresFr
 import { Problem } from '../busy';
 import { integer } from '../input';
 import { ROUND_MAX } from '../rounds';
-import { STYLE_GROUP_EXPR, siteValue } from './browse';
+import { strokesOf } from '../strokes';
+import { BOOK_ROWS, STYLE_GROUP_EXPR, siteValue } from './browse';
 import { extraWhere, resolveScopeFilter, type QueryFilter } from './unknown';
 
 type Json = any;
@@ -94,16 +95,77 @@ function claimDriver(layers: LayerFilter): ClaimDriver | null {
   return null;
 }
 
+export type LayerOrder = 'random' | 'page' | 'code' | 'strokes' | 'most' | 'fewest';
+const CHARACTER_ORDERS = new Set<LayerOrder>(['code', 'strokes', 'most', 'fewest']);
+
+export function parseLayerOrder(raw: string | null, hasBooks: boolean): LayerOrder {
+  if (!raw || raw === 'random') return 'random';
+  if (raw === 'page') return hasBooks ? 'page' : 'random';
+  if (raw === 'code' || raw === 'strokes' || raw === 'most' || raw === 'fewest') return raw;
+  return 'random';
+}
+
 export type LayerCursor =
   | { kind: 'id'; id: number }
-  | { kind: 'shuffle'; shuffle: number; id: number };
+  | { kind: 'page'; id: number }
+  | { kind: 'shuffle'; shuffle: number; id: number }
+  | { kind: 'offset'; offset: number }
+  | { kind: 'code'; text: string; id: number };
 
 export function parseCursor(raw: string | null): LayerCursor | null {
   if (raw === null || raw === '') return null;
   if (/^\d{1,15}$/.test(raw)) return { kind: 'id', id: Number(raw) };
-  const m = /^s\.(-?\d{1,20})\.(\d{1,15})$/.exec(raw);
-  if (m) return { kind: 'shuffle', shuffle: Number(m[1]), id: Number(m[2]) };
+  const pm = /^p\.(\d{1,15})$/.exec(raw);
+  if (pm) return { kind: 'page', id: Number(pm[1]) };
+  const sm = /^s\.(-?\d{1,20})\.(\d{1,15})$/.exec(raw);
+  if (sm) return { kind: 'shuffle', shuffle: Number(sm[1]), id: Number(sm[2]) };
+  const om = /^o\.(\d{1,8})$/.exec(raw);
+  if (om) return { kind: 'offset', offset: Number(om[1]) };
+  const cm = /^c\.([0-9a-f-]+)\.(\d{1,15})$/.exec(raw);
+  if (cm) {
+    const pts = cm[1].split('-').map(h => parseInt(h, 16));
+    if (pts.every(p => Number.isInteger(p) && p >= 0 && p <= 0x10ffff)) {
+      return { kind: 'code', text: String.fromCodePoint(...pts), id: Number(cm[2]) };
+    }
+  }
   throw new Problem(422, 'Invalid cursor.');
+}
+
+function comparePoints(a: string, b: string): number {
+  const pa = [...a].map(c => c.codePointAt(0)!);
+  const pb = [...b].map(c => c.codePointAt(0)!);
+  const len = Math.min(pa.length, pb.length);
+  for (let i = 0; i < len; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+  return pa.length - pb.length;
+}
+
+const encodeCodeCursor = (text: string, id: number) =>
+  `c.${[...text].map(c => c.codePointAt(0)!.toString(16)).join('-')}.${id}`;
+
+const PAGE_SHIFT = 16777216; // 2^24: `cropId(page, slot) = page * 2^24 + slot`
+
+/** Book-page PK range query (`id >= page*2^24 AND id < (page+1)*2^24`) for `order=page` in `/atlas/filter`. */
+export function pageOrderRangeQuery(
+  layers: LayerFilter,
+  filter: QueryFilter,
+  stateMode: 'all' | 'open' | 'attention',
+  book: number,
+  pageStart: number,
+  pageEnd: number,
+  afterId: number,
+  limit: number,
+): { sql: string; values: (number | string)[] } {
+  const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
+  const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+  const outerExtra = outerScopeWhere(filter, { book: true });
+  const layerSql = layerCondition(layers);
+  const lo = Math.max(pageStart, afterId + 1);
+  const sql = `SELECT k.id AS id FROM crops k
+  LEFT JOIN reviews r ON r.crop=k.id
+  WHERE k.id>=? AND k.id<? AND +k.book=? AND k.kind<2 ${withheldClause} ${stateClause}${outerExtra.sql}
+    AND (${layerSql})
+  ORDER BY k.id LIMIT ?`;
+  return { sql, values: [lo, pageEnd, book, ...outerExtra.values, limit] };
 }
 
 export type CropRange = {
@@ -213,6 +275,8 @@ export function cropRangePageQuery(
   const indexFilters: string[] = [];
   if (range.index !== 'crop_flagged') {
     if (!filter.withheld && stateMode !== 'attention') indexFilters.push('quiz=1');
+    if (stateMode === 'open') indexFilters.push('state IN (0,3)');
+    else if (stateMode === 'attention') indexFilters.push('state IN (2,4)');
     if (layers.g === 'none' || layers.fm === 'none') indexFilters.push('char IS NULL');
     if (layers.fm === 'has') indexFilters.push('char IS NOT NULL');
   }
@@ -248,6 +312,8 @@ export function unassignedFamilyQuery(
   const innerClauses: string[] = ['family IS NOT NULL', 'char IS NULL', 'kind<2'];
   const innerValues: (number | string)[] = [];
   if (!filter.withheld && stateMode !== 'attention') innerClauses.push('quiz=1');
+  if (stateMode === 'open') innerClauses.push('state IN (0,3)');
+  else if (stateMode === 'attention') innerClauses.push('state IN (2,4)');
   if (filter.books) {
     if (filter.books.size === 1) { innerClauses.push('book=?'); innerValues.push([...filter.books][0]); }
     else { innerClauses.push('book IN (SELECT value FROM json_each(?))'); innerValues.push(JSON.stringify([...filter.books])); }
@@ -390,6 +456,68 @@ function parseLayerParam(q: URLSearchParams, name: string): LayerState | null {
   return raw;
 }
 
+/** Sort a bounded list of `(id, gid)` candidates in character order (`code`, `strokes`, `most`, `fewest`) and build `heads`. */
+async function orderByCharacter(
+  env: Env,
+  rows: { id: number; gid: number | null }[],
+  order: 'code' | 'strokes' | 'most' | 'fewest',
+  offset: number,
+  limit: number,
+): Promise<{ ids: number[]; more: boolean; nextCursor: string | null; total: number; heads: Record<string, [string, number, number | null]> }> {
+  const gids = [...new Set(rows.map(r => r.gid).filter((g): g is number => g != null))];
+  const texts = new Map<number, string>();
+  if (gids.length) {
+    const gr = (await env.ATLAS.prepare('SELECT id, text FROM graphemes WHERE id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(gids)).all<{ id: number; text: string }>()).results;
+    for (const g of gr) texts.set(g.id, g.text);
+  }
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const txt = r.gid != null ? texts.get(r.gid) ?? '' : '';
+    counts.set(txt, (counts.get(txt) ?? 0) + 1);
+  }
+  const strokesCache = new Map<string, number | null>();
+  const getStrokes = (txt: string) => {
+    if (!strokesCache.has(txt)) strokesCache.set(txt, txt ? strokesOf(txt) : null);
+    return strokesCache.get(txt)!;
+  };
+  const ranked = rows.map(r => {
+    const txt = r.gid != null ? texts.get(r.gid) ?? '' : '';
+    return { id: r.id, text: txt, count: counts.get(txt) ?? 0, strokes: getStrokes(txt) };
+  });
+  ranked.sort((a, b) => {
+    if (!a.text && b.text) return 1;
+    if (a.text && !b.text) return -1;
+    if (a.text && b.text) {
+      if (order === 'strokes') {
+        const sa = a.strokes ?? 999999, sb = b.strokes ?? 999999;
+        if (sa !== sb) return sa - sb;
+      } else if (order === 'most') {
+        if (a.count !== b.count) return b.count - a.count;
+      } else if (order === 'fewest') {
+        if (a.count !== b.count) return a.count - b.count;
+      }
+      const cmp = comparePoints(a.text, b.text);
+      if (cmp !== 0) return cmp;
+    }
+    return a.id - b.id;
+  });
+  const slice = ranked.slice(offset, offset + limit + 1);
+  const more = slice.length > limit;
+  const page = slice.slice(0, limit);
+  const heads: Record<string, [string, number, number | null]> = {};
+  for (const r of page) {
+    if (r.text && !(r.text in heads)) heads[r.text] = [r.text, r.count, r.strokes];
+  }
+  return {
+    ids: page.map(r => r.id),
+    more,
+    nextCursor: more ? `o.${offset + page.length}` : null,
+    total: ranked.length,
+    heads,
+  };
+}
+
 /** A page of crops matching composable grapheme/structure/form layer filters, shaped as a catalogue listing. */
 export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: URL): Promise<Json> {
   const q = url.searchParams;
@@ -407,6 +535,9 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
     : rawState === 'open' ? 'open'
     : 'all';
   const filter = await resolveScopeFilter(env, q, false);
+  const order = parseLayerOrder(q.get('order'), Boolean(filter.books?.size));
+  const rawSeed = q.get('seed');
+  const seed = rawSeed && /^\d{1,12}$/.test(rawSeed) ? Number(rawSeed) : null;
   const driver = claimDriver(layers);
 
   let total = 0;
@@ -414,21 +545,249 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
   let more = false;
   let ids: number[] = [];
   let nextCursor: string | null = null;
+  let heads: Record<string, [string, number, number | null]> | undefined;
+
+  const isCharOrder = CHARACTER_ORDERS.has(order);
 
   if (driver) {
-    const afterId = cursor?.kind === 'id' ? cursor.id : 0;
     const countQ = layerFilterCountQuery(layers, filter, stateMode);
     const rawCount = (await env.ATLAS.prepare(countQ.sql).bind(...countQ.values).first<{ n: number }>())?.n ?? 0;
     capped = rawCount > COUNT_CAP;
     total = capped ? COUNT_CAP : rawCount;
 
-    const pageQ = layerFilterPageQuery(layers, filter, stateMode, afterId);
-    const rows = (await env.ATLAS.prepare(pageQ.sql).bind(...pageQ.values, limit + 1).all<{ id: number }>()).results.map(row => row.id);
-    more = rows.length > limit;
-    ids = rows.slice(0, limit);
-    nextCursor = more && ids.length ? String(ids[ids.length - 1]) : null;
+    if (isCharOrder) {
+      const offset = cursor?.kind === 'offset' ? cursor.offset : 0;
+      const pageQ = layerFilterPageQuery(layers, filter, stateMode, 0);
+      const candIds = (await env.ATLAS.prepare(pageQ.sql).bind(...pageQ.values, COUNT_CAP).all<{ id: number }>()).results.map(r => r.id);
+      const gidRows = candIds.length
+        ? (await env.ATLAS.prepare('SELECT k.id, coalesce(k.char, k.family) AS gid FROM json_each(?) j JOIN crops k ON k.id=j.value')
+          .bind(JSON.stringify(candIds)).all<{ id: number; gid: number | null }>()).results
+        : [];
+      const ordered = await orderByCharacter(env, gidRows, order as 'code' | 'strokes' | 'most' | 'fewest', offset, limit);
+      ids = ordered.ids;
+      more = ordered.more;
+      nextCursor = ordered.nextCursor;
+      heads = ordered.heads;
+    } else {
+      const afterId = cursor?.kind === 'id' || cursor?.kind === 'page' ? cursor.id : 0;
+      const pageQ = layerFilterPageQuery(layers, filter, stateMode, afterId);
+      const rows = (await env.ATLAS.prepare(pageQ.sql).bind(...pageQ.values, limit + 1).all<{ id: number }>()).results.map(row => row.id);
+      more = rows.length > limit;
+      ids = rows.slice(0, limit);
+      nextCursor = more && ids.length ? (order === 'page' ? `p.${ids[ids.length - 1]}` : String(ids[ids.length - 1])) : null;
+    }
+  } else if (order === 'page' && filter.books?.size) {
+    const afterId = cursor?.kind === 'page' || cursor?.kind === 'id' ? cursor.id : 0;
+    if (layers.g === 'has' && layers.fm === 'none') {
+      const uq = unassignedFamilyQuery(layers, filter, stateMode, null, TOTAL_SCAN_BUDGET, TOTAL_SCAN_BUDGET);
+      const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, null, TOTAL_SCAN_BUDGET);
+      const results = await env.ATLAS.batch<{ id: number; shuffle: number }>([
+        env.ATLAS.prepare(uq.sql).bind(...uq.values),
+        env.ATLAS.prepare(cq.sql).bind(...cq.values),
+      ]);
+      const seen = new Set<number>();
+      const merged: number[] = [];
+      for (const r of results) for (const row of r.results) if (row.id > afterId && !seen.has(row.id)) { seen.add(row.id); merged.push(row.id); }
+      merged.sort((a, b) => a - b);
+      more = merged.length > limit;
+      ids = merged.slice(0, limit);
+      nextCursor = more && ids.length ? `p.${ids[ids.length - 1]}` : null;
+      total = more ? limit : merged.length;
+      capped = more;
+    } else {
+      const books = [...filter.books].sort((a, b) => a - b);
+      const minPage = afterId > 0 ? Math.floor(afterId / PAGE_SHIFT) : 0;
+      const pages = (await env.ATLAS.prepare(
+        books.length === 1
+          ? 'SELECT id, book FROM pages WHERE book=? AND id>=? ORDER BY id LIMIT 64'
+          : 'SELECT id, book FROM pages WHERE book IN (SELECT value FROM json_each(?)) AND id>=? ORDER BY book, id LIMIT 64',
+      ).bind(books.length === 1 ? books[0] : JSON.stringify(books), minPage).all<{ id: number; book: number }>()).results;
+      const collected: number[] = [];
+      for (let i = 0; i < pages.length && collected.length <= limit; i += 16) {
+        const chunk = pages.slice(i, i + 16);
+        const need = limit + 1 - collected.length;
+        const stmts = chunk.map(p => {
+          const pq = pageOrderRangeQuery(layers, filter, stateMode, p.book, p.id * PAGE_SHIFT, (p.id + 1) * PAGE_SHIFT, afterId, need);
+          return env.ATLAS.prepare(pq.sql).bind(...pq.values);
+        });
+        const res = await env.ATLAS.batch<{ id: number }>(stmts);
+        for (const r of res) for (const row of r.results) collected.push(row.id);
+      }
+      collected.sort((a, b) => a - b);
+      more = collected.length > limit;
+      ids = collected.slice(0, limit);
+      nextCursor = more && ids.length ? `p.${ids[ids.length - 1]}` : null;
+      total = more ? limit : collected.length;
+      capped = more;
+    }
+  } else if (isCharOrder) {
+    const charOrder = order as 'code' | 'strokes' | 'most' | 'fewest';
+    if (charOrder === 'code' && !filter.books?.size && !filter.chars?.size && layers.g !== 'none' && !(layers.g === 'has' && layers.fm === 'none')) {
+      // Unscoped Unicode code-point order: walk `graphemes(text)` UNIQUE index directly, then probe `crop_deal_style`.
+      const codeCursor = cursor?.kind === 'code' ? cursor : null;
+      const startText = codeCursor ? codeCursor.text : '';
+      const gRows = (await env.ATLAS.prepare('SELECT id, text FROM graphemes WHERE text>=? ORDER BY text LIMIT 40')
+        .bind(startText).all<{ id: number; text: string }>()).results;
+      const groups = filter.styleIndices?.length ? filter.styleIndices : [...STYLE_GROUP_INDICES];
+      const outerExtra = outerScopeWhere(filter, { char: true, style: true });
+      const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
+      const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+      const layerSql = layerCondition(layers);
+      const stmts = gRows.flatMap(g => groups.map(sg => env.ATLAS.prepare(
+        `SELECT k.id AS id, ? AS text FROM (
+          SELECT id, shuffle, cut, char, family, state, quiz, category, book, style
+          FROM crops INDEXED BY crop_deal_style
+          WHERE char=? AND kind=0 AND kind<2 AND (${STYLE_GROUP_EXPR})=?${!filter.withheld && stateMode !== 'attention' ? ' AND quiz=1' : ''}${stateMode === 'open' ? ' AND state IN (0,3)' : stateMode === 'attention' ? ' AND state IN (2,4)' : ''}
+          ORDER BY shuffle, id LIMIT ?
+        ) k
+        LEFT JOIN reviews r ON r.crop=k.id
+        WHERE 1 ${withheldClause} ${stateClause}${outerExtra.sql} AND (${layerSql})
+        LIMIT ?`,
+      ).bind(g.text, g.id, sg, Math.max(20, Math.ceil((limit + 1) / groups.length)), ...outerExtra.values, limit + 1)));
+      const res = stmts.length ? await env.ATLAS.batch<{ id: number; text: string }>(stmts) : [];
+      const seen = new Set<number>();
+      const merged: { id: number; text: string }[] = [];
+      for (const r of res) {
+        for (const row of r.results) {
+          if (seen.has(row.id)) continue;
+          if (codeCursor && (comparePoints(row.text, codeCursor.text) < 0 || (row.text === codeCursor.text && row.id <= codeCursor.id))) continue;
+          seen.add(row.id);
+          merged.push(row);
+        }
+      }
+      merged.sort((a, b) => comparePoints(a.text, b.text) || a.id - b.id);
+      more = merged.length > limit || gRows.length === 40;
+      const page = merged.slice(0, limit);
+      ids = page.map(r => r.id);
+      heads = {};
+      for (const r of page) {
+        if (!(r.text in heads)) heads[r.text] = [r.text, null as any, strokesOf(r.text)];
+      }
+      nextCursor = more && page.length ? encodeCodeCursor(page[page.length - 1].text, page[page.length - 1].id)
+        : more && gRows.length ? encodeCodeCursor(gRows[gRows.length - 1].text, Number.MAX_SAFE_INTEGER) : null;
+      total = more ? limit : merged.length;
+      capped = more;
+    } else if (filter.books?.size && layers.g !== 'none' && !(layers.g === 'has' && layers.fm === 'none')) {
+      // Book-scoped character order (`code`, `strokes`, `most`, `fewest`): count chars in `crop_book_style`, sort, then fetch top chars via `crop_char_book`.
+      const offset = cursor?.kind === 'offset' ? cursor.offset : 0;
+      const books = [...filter.books].sort((a, b) => a - b);
+      const bookCond = books.length === 1 ? 'book=?' : 'book IN (SELECT value FROM json_each(?))';
+      const bookVal = books.length === 1 ? books[0] : JSON.stringify(books);
+      const charCounts = (await env.ATLAS.prepare(
+        `SELECT char, count(*) AS n FROM (
+          SELECT char, quiz, state, category FROM crops INDEXED BY crop_book_style
+          WHERE ${bookCond} AND kind<2 LIMIT ${BOOK_ROWS}
+        ) WHERE char IS NOT NULL${!filter.withheld && stateMode !== 'attention' ? ' AND quiz=1' : ''}${stateMode === 'open' ? ' AND state IN (0,3)' : stateMode === 'attention' ? ' AND state IN (2,4)' : ''} GROUP BY char`,
+      ).bind(bookVal).all<{ char: number; n: number }>()).results;
+      const gids = charCounts.map(c => c.char);
+      const texts = new Map<number, string>();
+      if (gids.length) {
+        const gr = (await env.ATLAS.prepare('SELECT id, text FROM graphemes WHERE id IN (SELECT value FROM json_each(?))')
+          .bind(JSON.stringify(gids)).all<{ id: number; text: string }>()).results;
+        for (const g of gr) texts.set(g.id, g.text);
+      }
+      const sortedChars = charCounts
+        .map(c => ({ char: c.char, n: c.n, text: texts.get(c.char) ?? '', strokes: texts.has(c.char) ? strokesOf(texts.get(c.char)!) : null }))
+        .filter(c => c.text)
+        .sort((a, b) => {
+          if (charOrder === 'strokes') {
+            const sa = a.strokes ?? 999999, sb = b.strokes ?? 999999;
+            if (sa !== sb) return sa - sb;
+          } else if (charOrder === 'most') {
+            if (a.n !== b.n) return b.n - a.n;
+          } else if (charOrder === 'fewest') {
+            if (a.n !== b.n) return a.n - b.n;
+          }
+          return comparePoints(a.text, b.text) || a.char - b.char;
+        });
+      // Select enough characters to cover `[offset, offset + limit + 1]`.
+      const pickedChars: typeof sortedChars = [];
+      let skipped = 0, budget = 0;
+      for (const c of sortedChars) {
+        if (skipped + c.n <= offset) { skipped += c.n; continue; }
+        pickedChars.push(c);
+        budget += c.n;
+        if (pickedChars.length >= 40 || skipped + budget >= offset + limit + 120) break;
+      }
+      const outerExtra = outerScopeWhere(filter, { book: true, char: true });
+      const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
+      const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+      const layerSql = layerCondition(layers);
+      const stmts = pickedChars.flatMap(c => books.map(book => env.ATLAS.prepare(
+        `SELECT k.id AS id, ? AS char FROM (
+          SELECT id, shuffle, cut, char, family, state, quiz, category, book, style
+          FROM crops INDEXED BY crop_char_book
+          WHERE char=? AND kind<2 AND book=?${!filter.withheld && stateMode !== 'attention' ? ' AND quiz=1' : ''}${stateMode === 'open' ? ' AND state IN (0,3)' : stateMode === 'attention' ? ' AND state IN (2,4)' : ''}
+          LIMIT 200
+        ) k
+        LEFT JOIN reviews r ON r.crop=k.id
+        WHERE 1 ${withheldClause} ${stateClause}${outerExtra.sql} AND (${layerSql})`,
+      ).bind(c.char, c.char, book, ...outerExtra.values)));
+      const res = stmts.length ? await env.ATLAS.batch<{ id: number; char: number }>(stmts) : [];
+      const rankOf = new Map(pickedChars.map((c, idx) => [c.char, idx]));
+      const infoOf = new Map(pickedChars.map(c => [c.char, c]));
+      const seen = new Set<number>();
+      const merged: { id: number; char: number }[] = [];
+      for (const r of res) for (const row of r.results) if (!seen.has(row.id)) { seen.add(row.id); merged.push(row); }
+      merged.sort((a, b) => (rankOf.get(a.char) ?? 0) - (rankOf.get(b.char) ?? 0) || a.id - b.id);
+      const localOffset = Math.max(0, offset - skipped);
+      const slice = merged.slice(localOffset, localOffset + limit + 1);
+      more = slice.length > limit || pickedChars.length < sortedChars.length;
+      const page = slice.slice(0, limit);
+      ids = page.map(r => r.id);
+      heads = {};
+      for (const r of page) {
+        const info = infoOf.get(r.char);
+        if (info && !(info.text in heads)) heads[info.text] = [info.text, info.n, info.strokes];
+      }
+      nextCursor = more ? `o.${offset + page.length}` : null;
+      total = sortedChars.reduce((acc, c) => acc + c.n, 0);
+      capped = total >= BOOK_ROWS;
+    } else {
+      // Unassigned (`g=has&fm=none`), unlabelled (`g=none`), or unscoped `strokes`/`most`/`fewest`: sort bounded candidates in JS.
+      const offset = cursor?.kind === 'offset' ? cursor.offset : 0;
+      const stmts: ReturnType<Env['ATLAS']['prepare']>[] = [];
+      if (layers.g === 'has' && layers.fm === 'none') {
+        const uq = unassignedFamilyQuery(layers, filter, stateMode, null, TOTAL_SCAN_BUDGET, TOTAL_SCAN_BUDGET);
+        const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, null, TOTAL_SCAN_BUDGET);
+        stmts.push(env.ATLAS.prepare(uq.sql).bind(...uq.values), env.ATLAS.prepare(cq.sql).bind(...cq.values));
+      } else {
+        let categories: number[] = [];
+        if (!filter.chars && !filter.books && filter.category == null && stateMode !== 'attention') {
+          let names = await codeNames(env);
+          const readCats = (m: Map<string, string>) => [...m.keys()].filter(k => k.startsWith('category:')).map(k => Number(k.slice(9))).filter(Number.isFinite).sort((a, b) => a - b);
+          categories = readCats(names);
+          if (!categories.length) categories = readCats(await codeNames(env, true));
+        }
+        const { ranges, outerExtra } = cropRanges(layers, filter, stateMode, categories);
+        const scanBudget = ranges.length ? Math.max(100, Math.min(2000, Math.floor(TOTAL_SCAN_BUDGET / ranges.length))) : 0;
+        for (const range of ranges) {
+          const rq = cropRangePageQuery(range, layers, filter, stateMode, outerExtra, null, scanBudget, scanBudget);
+          stmts.push(env.ATLAS.prepare(rq.sql).bind(...rq.values));
+        }
+        if (layers.fm === 'has') {
+          const eq = explicitFormClaimsQuery(layers, filter, stateMode, null, TOTAL_SCAN_BUDGET);
+          stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
+        }
+      }
+      const res = stmts.length ? await env.ATLAS.batch<{ id: number }>(stmts) : [];
+      const candIds = [...new Set(res.flatMap(r => r.results.map(x => x.id)))].slice(0, TOTAL_SCAN_BUDGET);
+      const gidRows = candIds.length
+        ? (await env.ATLAS.prepare('SELECT k.id, coalesce(k.char, k.family) AS gid FROM json_each(?) j JOIN crops k ON k.id=j.value')
+          .bind(JSON.stringify(candIds)).all<{ id: number; gid: number | null }>()).results
+        : [];
+      const ordered = await orderByCharacter(env, gidRows, charOrder, offset, limit);
+      ids = ordered.ids;
+      more = ordered.more;
+      nextCursor = ordered.nextCursor;
+      total = ordered.total;
+      capped = candIds.length >= TOTAL_SCAN_BUDGET;
+      heads = ordered.heads;
+    }
   } else {
-    const shuffleCursor = cursor?.kind === 'shuffle' ? { shuffle: cursor.shuffle, id: cursor.id } : null;
+    const shuffleCursor = cursor?.kind === 'shuffle'
+      ? { shuffle: cursor.shuffle, id: cursor.id }
+      : seed != null ? { shuffle: seed, id: 0 } : null;
     let categories: number[] = [];
     if (!filter.chars && !filter.books && filter.category == null && stateMode !== 'attention') {
       let names = await codeNames(env);
@@ -443,32 +802,31 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
         categories = readCategories(names);
       }
     }
-    const stmts: ReturnType<Env['ATLAS']['prepare']>[] = [];
-    if (layers.g === 'has' && layers.fm === 'none') {
-      // Unassigned crops (`family IS NOT NULL AND char IS NULL`) via partial index `crop_family`
-      // plus claim-backed `has_grapheme` / structure-overridden crops via `current_claims`.
-      const uq = unassignedFamilyQuery(layers, filter, stateMode, shuffleCursor, TOTAL_SCAN_BUDGET, limit + 1);
-      stmts.push(env.ATLAS.prepare(uq.sql).bind(...uq.values));
-      const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
-      stmts.push(env.ATLAS.prepare(cq.sql).bind(...cq.values));
-    } else {
-      const { ranges, outerExtra } = cropRanges(layers, filter, stateMode, categories);
-      if (ranges.length) {
-        const scanBudget = Math.max(100, Math.min(2000, Math.floor(TOTAL_SCAN_BUDGET / ranges.length)));
-        for (const range of ranges) {
-          const rq = cropRangePageQuery(range, layers, filter, stateMode, outerExtra, shuffleCursor, scanBudget, limit + 1);
-          stmts.push(env.ATLAS.prepare(rq.sql).bind(...rq.values));
+    const runShuffleBatch = async (cur: { shuffle: number; id: number } | null) => {
+      const stmts: ReturnType<Env['ATLAS']['prepare']>[] = [];
+      if (layers.g === 'has' && layers.fm === 'none') {
+        const uq = unassignedFamilyQuery(layers, filter, stateMode, cur, TOTAL_SCAN_BUDGET, limit + 1);
+        stmts.push(env.ATLAS.prepare(uq.sql).bind(...uq.values));
+        const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, cur, limit + 1);
+        stmts.push(env.ATLAS.prepare(cq.sql).bind(...cq.values));
+      } else {
+        const { ranges, outerExtra } = cropRanges(layers, filter, stateMode, categories);
+        if (ranges.length) {
+          const scanBudget = Math.max(100, Math.min(2000, Math.floor(TOTAL_SCAN_BUDGET / ranges.length)));
+          for (const range of ranges) {
+            const rq = cropRangePageQuery(range, layers, filter, stateMode, outerExtra, cur, scanBudget, limit + 1);
+            stmts.push(env.ATLAS.prepare(rq.sql).bind(...rq.values));
+          }
+        }
+        if (layers.fm === 'has') {
+          const eq = explicitFormClaimsQuery(layers, filter, stateMode, cur, limit + 1);
+          stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
+        } else if (layers.fm === 'none' && layers.g !== 'none') {
+          const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, cur, limit + 1);
+          stmts.push(env.ATLAS.prepare(cq.sql).bind(...cq.values));
         }
       }
-      if (layers.fm === 'has') {
-        const eq = explicitFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
-        stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
-      } else if (layers.fm === 'none' && layers.g !== 'none') {
-        const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
-        stmts.push(env.ATLAS.prepare(cq.sql).bind(...cq.values));
-      }
-    }
-    if (stmts.length) {
+      if (!stmts.length) return [];
       const results = await env.ATLAS.batch<{ id: number; shuffle: number }>(stmts);
       const seen = new Set<number>();
       const merged: { id: number; shuffle: number }[] = [];
@@ -481,13 +839,22 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
         }
       }
       merged.sort((a, b) => a.shuffle - b.shuffle || a.id - b.id);
-      more = merged.length > limit;
-      const page = merged.slice(0, limit);
-      ids = page.map(r => r.id);
-      nextCursor = more && page.length ? `s.${page[page.length - 1].shuffle}.${page[page.length - 1].id}` : null;
-      total = more ? limit : merged.length;
-      capped = more;
+      return merged;
+    };
+
+    let merged = await runShuffleBatch(shuffleCursor);
+    // If starting from a random `seed` yielded fewer than a full page, wrap around from the start.
+    if (!cursor && seed != null && merged.length <= limit) {
+      const seen = new Set(merged.map(r => r.id));
+      const wrapped = await runShuffleBatch(null);
+      for (const row of wrapped) if (!seen.has(row.id)) { seen.add(row.id); merged.push(row); }
     }
+    more = merged.length > limit;
+    const page = merged.slice(0, limit);
+    ids = page.map(r => r.id);
+    nextCursor = more && page.length ? `s.${page[page.length - 1].shuffle}.${page[page.length - 1].id}` : null;
+    total = more ? limit : merged.length;
+    capped = more;
   }
 
   const base = ids.length ? await listingItems(env, ids, { ctx }) : [];
@@ -514,5 +881,7 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
     reported_count: 0, withheld_count: null,
     style_groups: STYLE_NAMES, styles: null, styles_reviewed: null, styles_flagged: null,
     items, listed_state: stateMode, layers,
+    ...(order !== 'random' ? { order } : {}),
+    ...(heads ? { heads } : {}),
   };
 }

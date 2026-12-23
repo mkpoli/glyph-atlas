@@ -104,8 +104,8 @@
           : (asked.work && asked.order !== 'random' ? 'page' : 'random'))
       : urlCollection.order
   )
-  const orderable = $derived(!flagged && !picked && !grapheme && !hasLayerFilter)
-  const pageOrderable = $derived(!flagged && !picked && !hasLayerFilter && Boolean(work))
+  const orderable = $derived(!flagged && !picked && !grapheme)
+  const pageOrderable = $derived(!flagged && !picked && Boolean(work))
   const ordered = $derived(deal === 'page' ? pageOrderable : deal !== 'random' && orderable)
   // On phones, secondary query filters and display controls fold behind compact disclosure toggles so
   // the search box and gallery tiles appear immediately without scrolling past a wall of controls.
@@ -231,13 +231,14 @@
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
-  const hidden = item => hideReviewed && !flagged && !hasLayerFilter && reviewed(item)
+  const hidden = item => hideReviewed && !flagged && !unknown && reviewed(item)
   // A listing of the collection asks for the crops still to review alone while the reviewed ones are hidden, so
   // it never reads pages of crops it would not show (`open`); the state it was read in stays with its rows, and
-  // a further page asks in that state. Layer filters (`g`, `st`, `fm`) inspect grapheme, structure, and form
-  // presence regardless of review status, so like Flagged they show all matching crops regardless of `hideReviewed`
-  // while keeping `reviewed=hide` in the URL for when turned off.
-  const listState = () => flagged ? 'attention' : !hasLayerFilter && hideReviewed ? 'open' : 'all'
+  // a further page asks in that state. Unknown-layer crops are marked by reviewers themselves, so like Flagged
+  // they are shown regardless of `hideReviewed` while keeping `reviewed=hide` in the URL for when turned off.
+  // Composable layer filters (`g`, `st`, `fm`) are orthogonal to review status, so the Reviewed toggle works
+  // normally in layer-filter mode too.
+  const listState = () => flagged ? 'attention' : !unknown && hideReviewed ? 'open' : 'all'
   // Whether a listing found no crop at all, those it left out as reviewed counted.
   const foundNone = result => result.total + (result.reviewed_count ?? 0) <= 0
   const unreviewed = list => list.filter(item => !hidden(item))
@@ -1004,11 +1005,11 @@
       const light = !append && !flagged && (hasLayerFilter || !data?.categories?.length), asOrder = ordered ? deal : null
       const asState = append ? data?.listed_state ?? 'all' : listState()
       if (!append && !flagged) loadUnknownCounts()
-      const result = unknown
+      const result = unknown && !ordered
         ? await unknownListing({ layer: unknown, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
         : hasLayerFilter
-        ? await layerFilterListing({ g: layerG, st: layerSt, fm: layerFm, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: flagged ? 'show' : withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+        ? await layerFilterListing({ g: layerG, st: layerSt, fm: layerFm, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: flagged ? 'show' : withheldParam(), order: asOrder, seed, cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
         : await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: asState,
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
@@ -2674,7 +2675,7 @@
       <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
         <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
           {#if pageOrderable}<button type="button" class="shuffle list-order" aria-pressed={deal === 'page' && !unordered} title={t('explore.pageOrder.about')} onclick={() => deal !== 'page' && listIn('page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M16 7v10M12 7v10M8 7v6"/></svg>{t('explore.order.page')}</button>{/if}
-          <button class="shuffle" onclick={shuffle} disabled={loading || hasLayerFilter} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+          <button class="shuffle" onclick={shuffle} disabled={loading} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
           {#if orderable}{#each CHARACTER_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
         <div class="filter-tabs" aria-label={t('explore.filter.label')}>

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { bundleKey, codeNames, cropId, publicId } from '../atlas3';
 import { d1 } from '../forms.test';
-import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, unassignedFamilyQuery, type LayerFilter } from './layerFilter';
+import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, pageOrderRangeQuery, unassignedFamilyQuery, type LayerFilter } from './layerFilter';
 
 const databases: Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -195,5 +195,54 @@ describe('composable layer filter (/atlas/filter)', () => {
       expect(details.some(d => /\bSCAN crops\b/.test(d) && !d.includes('USING INDEX') && !d.includes('USING COVERING INDEX'))).toBe(false);
       expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
     }
+
+    // Verify pageOrderRangeQuery uses INTEGER PRIMARY KEY range scan with zero temp B-tree.
+    const pq = pageOrderRangeQuery({ g: 'has', st: null, fm: 'has' }, { withheld: false, open: false, books: new Set([2]) }, 'all', 2, PAGE * 16777216, (PAGE + 1) * 16777216, 0, 61);
+    const pagePlan = (db.query(`EXPLAIN QUERY PLAN ${pq.sql}`).all(...pq.values) as { detail: string }[]).map(r => r.detail);
+    expect(pagePlan.some(d => d.includes('SEARCH k USING INTEGER PRIMARY KEY'))).toBe(true);
+    expect(pagePlan.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+  });
+
+  it('supports order=page, order=code, order=most, order=fewest, and seed in layerFilterListing', async () => {
+    const { db, env, ids } = setup();
+    // Register page for book 2 so `order=page` discovers its pages.
+    db.exec(`INSERT INTO pages(id,key,book,rev,next_slot) VALUES(${PAGE + 1},'couvreur:1',2,1,20);`);
+    await codeNames(env, true);
+
+    // Book page order on unassigned (`g=has&fm=none`)
+    const pageUnassigned = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=none&document=couvreur-1911%3Amain&order=page'));
+    expect(pageUnassigned.order).toBe('page');
+    expect(pageUnassigned.items.map((i: any) => i.id)).toEqual([publicId(ids[4]), publicId(ids[9])]);
+
+    // Unicode code-point order unscoped (`あ` U+3042 before `漢` U+6F22)
+    const byCode = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=has&order=code'));
+    expect(byCode.order).toBe('code');
+    expect(byCode.items.map((i: any) => i.id)).toEqual([publicId(ids[0]), publicId(ids[1]), publicId(ids[5])]);
+    expect(Object.keys(byCode.heads)).toEqual(['あ', '漢']);
+
+    // Unicode code-point order on unassigned (`family=1` 'あ' before `family=2` '漢')
+    const unassignedByCode = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=none&order=code'));
+    expect(unassignedByCode.order).toBe('code');
+    expect(unassignedByCode.items.map((i: any) => i.id)).toEqual([publicId(ids[6]), publicId(ids[8]), publicId(ids[4]), publicId(ids[9])]);
+
+    // Book-scoped code order
+    const bookByCode = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=has&document=couvreur-1911%3Amain&order=code'));
+    expect(bookByCode.order).toBe('code');
+    expect(bookByCode.items.map((i: any) => i.id)).toEqual([publicId(ids[5])]);
+
+    // Frequency orders (`most` vs `fewest`) on unassigned
+    const byMost = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=none&order=most'));
+    expect(byMost.order).toBe('most');
+    expect(byMost.items.length).toBe(4);
+
+    // Random order with seed wraps around cleanly
+    const seeded = await layerFilterListing(env, ctx, new URL(`https://x/atlas/filter?g=has&fm=has&seed=${ids[5]}`));
+    expect(seeded.items.length).toBe(4);
+
+    // `state=open` (Reviewed toggle OFF) excludes reviewed (`state=1`) crops while keeping unreviewed (`state=0`) ones
+    const openAssigned = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=has&state=open'));
+    expect(openAssigned.items.map((i: any) => i.id)).toEqual([publicId(ids[0]), publicId(ids[7])]);
+    const openUnassigned = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&fm=none&state=open'));
+    expect(openUnassigned.items.map((i: any) => i.id)).toEqual([publicId(ids[4]), publicId(ids[6]), publicId(ids[8])]);
   });
 });
