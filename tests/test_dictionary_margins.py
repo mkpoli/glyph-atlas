@@ -387,3 +387,68 @@ def test_isolated_rhyme_title_requires_a_number_and_annotation(hazard):
         expected[0].update(role="heading", detected_role="gloss")
     review_page_roles(cuts, 40, page)
     assert cuts == expected
+
+
+@pytest.mark.parametrize(
+    ("page", "pitch", "cuts"),
+    [
+        # 七歌, source strip starts at x=1270.
+        (
+            "0228",
+            91.68,
+            [
+                cut([98, 653, 234, 763]),
+                cut([93, 757, 268, 905], "headword"),
+                cut([178, 907, 265, 1000]),
+                cut([179, 1009, 269, 1107]),
+                cut([174, 1128, 269, 1227]),
+            ],
+        ),
+        # 七尾, source strip starts at x=648.
+        (
+            "0369",
+            90.68,
+            [
+                cut([102, 726, 235, 842], "headword"),
+                cut([97, 847, 263, 992], "headword"),
+                cut([163, 1015, 274, 1133]),
+                cut([166, 1134, 272, 1248]),
+            ],
+        ),
+    ],
+)
+def test_siku_seventh_rhyme(page, pitch, cuts):
+    expected = [dict(c, role="heading", detected_role=c["role"]) for c in cuts]
+    with Image.open(FIXTURE.with_name(f"dictionary-siku-{page}.png")) as image:
+        review_page_roles(cuts, pitch, image)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("variant", ["intact", "flat", "diagonal", "detached", "short", "branched"])
+def test_seven_requires_a_rising_bar_and_attached_foot(variant):
+    page = Image.new("L", (400, 1200), 255)
+    pen = ImageDraw.Draw(page)
+    for x in (155, 245):
+        pen.line((x, 100, x, 1100), fill=0, width=2)
+    cuts = [
+        cut([164, 240, 236, 312], "headword"),
+        cut([164, 315, 236, 375], "headword"),
+        cut([195, 378, 239, 422]),
+        cut([195, 425, 239, 469]),
+    ]
+    glyph = Image.new("L", (48, 48), 255)
+    pen = ImageDraw.Draw(glyph)
+    pen.line((24, 7, 24, 38), fill=0, width=3)
+    pen.line((18 if variant == "short" else 6, 18 if variant == "flat" else 28, 41, 18), fill=0, width=3)
+    pen.line(
+        (28 if variant == "detached" else 24, 31 if variant == "diagonal" else 38, 36, 38), fill=0, width=3
+    )
+    if variant == "branched":
+        pen.line((13, 9, 24, 15), fill=0, width=3)
+    page.paste(glyph.resize((72, 72)), (164, 240))
+    expected = [dict(c) for c in cuts]
+    if variant == "intact":
+        for c in expected:
+            c.update(role="heading", detected_role=c["role"])
+    review_page_roles(cuts, 40, page)
+    assert cuts == expected

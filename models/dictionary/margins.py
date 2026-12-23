@@ -249,11 +249,37 @@ def _title_gap(image, x, y, pitch):
     )
 
 
+def _title_seven(mask):
+    """A single rising bar crosses the stem of 七 above a rightward foot."""
+    if cv2.connectedComponents(mask)[0] != 2:
+        return False
+    # On the normalized 40px glyph, sample beyond the stem on both sides.
+    left = np.flatnonzero(mask[:, :10].any(axis=1))
+    right = np.flatnonzero(mask[:, 26:].any(axis=1))
+    if not len(left) or left[-1] - left[0] > 10:
+        return False
+    bands = np.split(right, np.flatnonzero(np.diff(right) > 1) + 1)
+    if len(bands) != 2:
+        return False
+    arm, foot = bands
+    return (
+        10 <= arm.mean() <= 21
+        and arm.mean() + 4 <= left.mean() <= 30
+        and foot[0] >= 28
+        and mask[arm, 34:].any()
+        and mask[foot, 22:31].all(axis=1).any()
+    )
+
+
 def _title_numeral(image, cut):
-    """Recognize long horizontal bars or a central 十 in a sparse number."""
+    """Recognize horizontal bars, 十 or 七 in a sparse number."""
     mask = _glyph_mask(image, cut)
     rows, cols = mask.mean(axis=1), mask.mean(axis=0)
-    if mask.mean() > 0.24 or rows[5:-5].max() < 0.55:
+    if mask.mean() > 0.24:
+        return False
+    if cols[14:26].max() >= 0.7 and _title_seven(mask):
+        return True
+    if rows[5:-5].max() < 0.55:
         return False
     if cols.max() < 0.48:
         stats = cv2.connectedComponentsWithStats(mask)[2][1:]
