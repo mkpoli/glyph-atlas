@@ -197,7 +197,7 @@ test('hooked 又 (#(-㇝x1㇇) and legacy alias #(㇝㇇^,0x1)) is accepted stan
 
 test('the 礻, 衤, 糸 and 幺 variant operands are accepted standalone and in compounds', () => {
   for (const part of ['&VR-793B-01;', '&VR-793B-02;', '&VR-793B-03;', '&VR-8864-01;', '&VR-8864-02;', '&VR-8864-03;',
-    '&VR-7CF9-01;', '&VR-7CF9-02;', '&VR-7CF9-03;', '&VR-5E7A-04;']) {
+    '&VR-7CF9-01;', '&VR-7CF9-02;', '&VR-7CF9-03;', '&VR-5E7A-04;', '&VR-5902-02;', '&VR-5902-06;', '&VR-544A-03;']) {
     expect(typed(part)).toEqual({ scheme: 'ids', value: part, namespace: null, version: null })
     expect(typed(`⿰${part}申`)).toEqual({ scheme: 'ids', value: `⿰${part}申`, namespace: null, version: null })
   }

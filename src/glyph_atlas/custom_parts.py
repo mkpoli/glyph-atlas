@@ -44,11 +44,16 @@ SILK_SPELLINGS: dict[str, str] = {
     "&VR-7CF9-02;": "&VR-7CF9-02;",
     "&VR-7CF9-03;": "&VR-7CF9-03;",
 }
+#: The hooked 夊 and 文, and 告 with its stem on the bar, clear of 口 or joined to it.
+FORM_SPELLINGS: dict[str, str] = {
+    text: text for text in ("&VR-5902-02;", "&VR-5902-06;", "&VR-544A-01;", "&VR-544A-02;", "&VR-544A-03;")
+}
 VARIATION_SPELLINGS: dict[str, str] = {
     **YAO_SPELLINGS,
     **YOU_SPELLINGS,
     **SHI_SPELLINGS,
     **SILK_SPELLINGS,
+    **FORM_SPELLINGS,
 }
 
 TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "custom-parts.tsv"

@@ -20,8 +20,11 @@ const SILK_SPELLINGS: Record<string, string> = {
   '&VR-7CF9-03;': '&VR-7CF9-03;',
 };
 export const silkSpelling = (text: string): string | undefined => Object.hasOwn(SILK_SPELLINGS, text) ? SILK_SPELLINGS[text] : undefined;
+// The hooked 夊 and 文, and 告 with its stem on the bar, clear of 口 or joined to it.
+const FORM_SPELLINGS = new Set(['&VR-5902-02;', '&VR-5902-06;', '&VR-544A-01;', '&VR-544A-02;', '&VR-544A-03;']);
+export const formSpelling = (text: string): string | undefined => FORM_SPELLINGS.has(text) ? text : undefined;
 export const variationSpelling = (text: string): string | undefined =>
-  yaoSpelling(text) ?? youSpelling(text) ?? shiSpelling(text) ?? silkSpelling(text);
+  yaoSpelling(text) ?? youSpelling(text) ?? shiSpelling(text) ?? silkSpelling(text) ?? formSpelling(text);
 // The editor and the Worker accept these spellings in the same positions.
 export const TIAN_ALIAS = '&GW-u5929-g;';
 export const isTianComponent = (text: string) => text === '天' || text === '天\u{E0100}' || text === TIAN_ALIAS;

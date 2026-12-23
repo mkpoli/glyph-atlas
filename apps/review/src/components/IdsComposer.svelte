@@ -330,7 +330,8 @@
   // with), before the families that reach into it.
   function componentFamilies(part, place) {
     const families = variationFamiliesOfPart(part, { place })
-    if (typeof part !== 'string') return families
+    // A named form (&VR-544A-02;) has no character of its own to look forms up by.
+    if (typeof part !== 'string' || /^[&#]./.test(part)) return families
     const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
     const forms = new Set([lookupChar(part) || part, ...formsFor(part).map(form => form.char),
       ...ucvIndex ? ucvComponentForms(part, ucvIndex).filter(form => form.unifiable).map(form => form.char) : []])
