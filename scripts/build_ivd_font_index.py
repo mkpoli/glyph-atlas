@@ -836,23 +836,26 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
     elif base == 0x5910:
         # 夐 (U+5910 E0103, TC): separate 目 bottom bar at y=206, shift native 丿 down-right
-        # (+32, -8) flush into 目, and extend native ㇏ up-left across 丿 for crossing 夊.
+        # (+75, -22) flush into 目, and extend native ㇏ up-left across 丿 for crossing 夊.
         c3, c4 = contours[3], contours[4]
         c3_upper = [c3[0], c3[1], ('lineTo', ((819, 206),)), *c3[19:]]
-        dx, dy = 32, -8
+        dx, dy = 75, -22
         def sh(pt):
             return (pt[0] + dx, pt[1] + dy)
         def sh_op(op):
             return (op[0], tuple(sh(p) for p in op[1]))
+        need_y = max(6, 212 - (206 + dy))
+        top_l = (round(350 + dx + 1.51 * need_y), 212)
+        top_r = (round(449 + dx + 1.15 * need_y), 212)
         pie = [
-            ('moveTo', ((350 + dx + 21, 206 + dy + 14),)),
+            ('moveTo', (top_l,)),
             ('lineTo', (sh((350, 206)),)),
             sh_op(c3[3]),
             sh_op(c3[4]),
             sh_op(c3[5]),
             ('curveTo', (sh((310, 118)), sh((360, 144)), sh((400, 169)))),
             sh_op(c3[17]),
-            ('lineTo', ((449 + dx + 16, 206 + dy + 14),)),
+            ('lineTo', (top_r,)),
             ('closePath', ()),
         ]
         body = [
@@ -860,8 +863,8 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
             ('lineTo', ((206, 135),)),
             ('lineTo', ((263, 94),)),
             *c3[6:16],
-            ('lineTo', ((415, 169),)),
-            ('lineTo', ((355, 124),)),
+            ('lineTo', ((min(650, 385 + dx), 169),)),
+            ('lineTo', ((min(650, 325 + dx), 124),)),
             ('lineTo', ((665, 124),)),
             c4[4],
             c4[1],
