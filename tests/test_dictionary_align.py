@@ -5,9 +5,11 @@ from __future__ import annotations
 import numpy as np
 
 from glyph_atlas.dictionary_align import (
+    align_gloss_best_order,
     align_gloss_sequence,
     align_leading_gloss,
     clean_printed,
+    gloss_order_candidates,
     ids_similarity,
     match_headwords_bipartite,
     order_page_stream,
@@ -74,7 +76,7 @@ def test_bipartite_handles_xiaoyun_permutation_and_protects_anchor_boundary():
     assert got == ["𧲎", "穹", "𢞏", "𥳎", "匑", "檒", "偑", "楓", "猦"]
 
 
-def test_gloss_alignment_handles_leading_continuation_and_allograph_variants():
+def test_gloss_alignment_emits_printed_allograph_and_leading_continuation():
     # Vocab has 慚 (printed in 四庫) and 也, plus 'other'; 廣韻.csv spells 慙也
     class_to_idx = {"慚": 0, "也": 1, "高": 2, "other": 3}
     probs = np.array(
@@ -85,13 +87,45 @@ def test_gloss_alignment_handles_leading_continuation_and_allograph_variants():
         dtype=np.float32,
     )
     al = align_gloss_sequence(probs, [0, 1], ["慙", "也"], class_to_idx, 3)
-    assert al[0][0] == "慙" and al[0][1] >= 0.90
+    assert al[0][0] == "慚" and al[0][1] >= 0.90
     assert al[1][0] == "也" and al[1][1] >= 0.90
 
     entries = [("懜", "慙也國語云"), ("𧲎", "獸似豕")]
     lead = align_leading_gloss(probs, [0, 1], entries, first_entry_idx=1, class_to_idx=class_to_idx, other_idx=3)
-    assert lead[0][0] == "慙"
+    assert lead[0][0] == "慚"
     assert lead[1][0] == "也"
+
+
+def test_gloss_fanqie_first_order_and_visual_veto_and_oov_han2ids():
+    assert gloss_order_candidates("高也去宮切七") == ["高也去宮切七", "去宮切高也七"]
+
+    # Simulate 四庫's 去弓切高也七 (with 弓 instead of 宮)
+    classes = ["去", "弓", "切", "高", "也", "七", "宮", "獸", "如", "豕", "other"]
+    c2i = {c: i for i, c in enumerate(classes)}
+    probs = np.full((6, len(classes)), 0.001, dtype=np.float32)
+    for row_idx, ch in enumerate(["去", "弓", "切", "高", "也", "七"]):
+        probs[row_idx, c2i[ch]] = 0.95
+    al = align_gloss_best_order(probs, list(range(6)), "高也去宮切七", c2i, c2i["other"], idx_to_class=classes)
+    assert [al[i][0] for i in range(6)] == ["去", "弓", "切", "高", "也", "七"]
+
+    # Simulate 獸如豕 vs 獸似豕 (veto forcing low-prob char onto 0.98-confident 如) + OOV 𥳎 via han2ids
+    probs2 = np.full((4, len(classes)), 0.001, dtype=np.float32)
+    probs2[0, c2i["獸"]] = 0.90
+    probs2[1, c2i["如"]] = 0.98
+    probs2[2, c2i["豕"]] = 0.95
+    probs2[3, c2i["other"]] = 0.90
+    c2ids = _mini_c2ids() | {"崑": ["⿱山昆"], "崐": ["⿰山昆"]}
+    al2 = align_gloss_sequence(
+        probs2,
+        [0, 1, 2, 3],
+        ["獸", "似", "豕", "崐"],
+        c2i,
+        c2i["other"],
+        oov_ids={3: "⿱山昆"},
+        c2ids=c2ids,
+        idx_to_class=classes,
+    )
+    assert [al2[i][0] for i in range(4)] == ["獸", "如", "豕", "崑"]
 
 
 def test_order_page_stream_tracks_leading_gloss_before_first_headword():
