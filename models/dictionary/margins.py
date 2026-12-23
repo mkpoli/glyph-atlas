@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 from glyph_atlas.dictionary_separators import has_headword_separator, separates_heading
 
 from .columns import _center, _glyph_mask, relabel
-from .roles import _core, _isolated_stroke, _small_stroke
+from .roles import _area, _core, _intersection, _isolated_stroke, _small_stroke
 
 
 def _outer_rule(page, box):
@@ -275,22 +275,19 @@ def _title_seven(mask):
 
 
 @cache
-def _printed_numerals():
-    """Mean normalized ink masks for 四, 五 and 八 from other 四庫 titles."""
-    with Image.open(Path(__file__).with_name("rhyme-numerals.png")) as strip:
-        masks = np.hsplit(np.asarray(strip.convert("L"), dtype=np.float32), 3)
+def _printed_forms(filename):
+    """Each 40px panel averages ink masks from other 四庫 titles."""
+    with Image.open(Path(__file__).with_name(filename)) as strip:
+        masks = np.hsplit(np.asarray(strip.convert("L"), dtype=np.float32), strip.width // 40)
     return tuple(cv2.GaussianBlur(mask, (5, 5), 1.1) for mask in masks)
 
 
-def _matches_printed_numeral(mask):
+def _matches_print(mask, forms):
     if not np.ptp(mask):
         return False
     # Allow a three-pixel shift in the 40px glyph without stretching narrow strokes.
     padded = np.pad(cv2.GaussianBlur(mask.astype(np.float32), (5, 5), 1.1), 3)
-    return any(
-        cv2.matchTemplate(padded, template, cv2.TM_CCOEFF_NORMED).max() >= 0.8
-        for template in _printed_numerals()
-    )
+    return any(cv2.matchTemplate(padded, template, cv2.TM_CCOEFF_NORMED).max() >= 0.8 for template in forms)
 
 
 def _sparse_numeral(mask):
@@ -360,7 +357,66 @@ def _rhyme_title(column, head, pitch, image):
     if any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1]):
         return False
     prefix = [_glyph_mask(image, c) for c in column[:n]]
-    return any(map(_sparse_numeral, prefix)) or any(map(_matches_printed_numeral, prefix))
+    return any(map(_sparse_numeral, prefix)) or any(
+        _matches_print(mask, _printed_forms("rhyme-numerals.png")) for mask in prefix
+    )
+
+
+def _title_views(candidates, pitch):
+    """Require a unique page reading and one corroborating crop."""
+    primary = [c for c in candidates if c.get("view") == "page"]
+    secondary = [c for c in candidates if c.get("view") in ("leaf", "reduced")]
+    if len(primary) != 1 or len(secondary) != 1:
+        return None
+    page, other = primary[0], secondary[0]
+    if any(abs(a - b) > 0.12 * pitch for a, b in zip(page["box"], other["box"], strict=True)):
+        return None
+    return page, other
+
+
+def _title_ending(column, head, cuts, pitch, image):
+    """Complete a right-hand 同用 note only from two existing gloss readings."""
+    if len(column) - column.index(head) - 1 not in (2, 3):
+        return None
+    last = column[-1]
+    l, t, r, b = last["box"]
+    x, y = _center(last)
+    next_y = y + (b - t)
+    candidates = [
+        c
+        for c in cuts
+        if c["review"] == "low_confidence"
+        and abs(_center(c)[0] - x) < 0.2 * pitch
+        and abs(_center(c)[1] - next_y) < 0.3 * pitch
+    ]
+    pair = _title_views(candidates, pitch)
+    if not pair or any(c["role"] != "gloss" for c in pair):
+        return None
+    scores = [c.get("score", 0) for c in pair]
+    if min(scores) < 0.55 or max(scores) < 0.75:
+        return None
+    cut = pair[0]
+    left, top, right, bottom = cut["box"]
+    if max(abs(left - l), abs(right - r), abs(top - b), abs(bottom - top - (b - t))) > 0.2 * pitch:
+        return None
+    # Leave the ending in review if any competing box reaches its interior.
+    pad = 0.15 * pitch
+    interior = (left + pad, top + pad, right - pad, bottom - pad)
+    if any(_area(_intersection(c["box"], interior)) for c in cuts if c is not cut and c is not pair[1]):
+        return None
+    # The outer frames look alike. Only 用 has a long central stem.
+    tong, yong = _printed_forms("rhyme-ending.png")
+    prefix = _glyph_mask(image, last)
+    if prefix[:, 13:27].mean(axis=0).max() >= 0.55 or not _matches_print(prefix, (tong,)):
+        return None
+    for c in pair:
+        mask = _glyph_mask(image, c)
+        if mask[:, 13:27].mean(axis=0).max() < 0.6 or not _matches_print(mask, (yong,)):
+            return None
+    if has_headword_separator(image, cut["box"], pitch):
+        return None
+    # Recheck the left lane and trailing whitespace with the proposed ending.
+    return cut if _rhyme_title([*column, cut], head, pitch, image) else None
 
 
 def _title_gap_candidates(column, cuts, pitch, image):
@@ -381,13 +437,10 @@ def _title_gap_candidates(column, cuts, pitch, image):
             and abs(_center(c)[0] - x) < 0.2 * pitch
             and abs(_center(c)[1] - (y - gap / 2)) < 0.2 * pitch
         ]
-        primary = [c for c in candidates if c.get("view") == "page"]
-        secondary = [c for c in candidates if c.get("view") in ("leaf", "reduced")]
-        if len(primary) != 1 or len(secondary) != 1:
+        pair = _title_views(candidates, pitch)
+        if not pair:
             continue
-        cut = primary[0]
-        if any(abs(a - b) > 0.12 * pitch for a, b in zip(cut["box"], secondary[0]["box"], strict=True)):
-            continue
+        cut = pair[0]
         l, t, r, b = cut["box"]
         if max(abs(t - above["box"][3]), abs(b - below["box"][1])) > 0.2 * pitch:
             continue
@@ -414,6 +467,9 @@ def _section_headings(cuts, pitch, image):
             recovered = list(_title_gap_candidates(column, cuts, pitch, image))
             if any(has_headword_separator(image, c["box"], pitch) for c in recovered):
                 continue
+            ending = _title_ending(column, head, cuts, pitch, image)
+            if ending is not None:
+                recovered.append(ending)
             for c in column + recovered:
                 if c["review"]:
                     c["previous_review"] = c["review"]
