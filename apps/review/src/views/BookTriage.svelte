@@ -102,8 +102,11 @@
     }
   })
 
+  let lastRequest = $state({ sort: initialSort, offset: initialOffset, g: initialG })
+
   async function load(nextSort = sort, nextOffset = offset, nextG = graphemeFilter) {
     const current = ++generation
+    lastRequest = { sort: nextSort, offset: nextOffset, g: nextG }
     loading = true
     error = ''
     try {
@@ -520,10 +523,10 @@
       <span class="tf-divider" aria-hidden="true"></span>
       <div class="tf-options">
         <button type="button" class:active={graphemeFilter === 'has'} aria-pressed={graphemeFilter === 'has'} disabled={loading} onclick={() => toggleGraphemeFilter('has')}>
-          <span>{t('triage.filter.recognised')}</span>{#if data?.recognised_count != null}<small>{formatNumber(data.recognised_count)}</small>{/if}
+          <span>{t('triage.filter.recognised')}</span>{#if data?.recognised_count != null}<small>{formatNumber(data.recognised_count)}{data?.truncated ? '+' : ''}</small>{/if}
         </button>
         <button type="button" class:active={graphemeFilter === 'none'} aria-pressed={graphemeFilter === 'none'} disabled={loading} onclick={() => toggleGraphemeFilter('none')}>
-          <span>{t('triage.filter.unrecognised')}</span>{#if data?.unrecognised_count != null}<small>{formatNumber(data.unrecognised_count)}</small>{/if}
+          <span>{t('triage.filter.unrecognised')}</span>{#if data?.unrecognised_count != null}<small>{formatNumber(data.unrecognised_count)}{data?.truncated ? '+' : ''}</small>{/if}
         </button>
       </div>
     </div>
@@ -536,7 +539,7 @@
   {#if error}
     <div class="error-message" role="alert">
       {error}
-      <button type="button" onclick={() => load(sort, offset)}>{t('common.retry')}</button>
+      <button type="button" onclick={() => load(lastRequest.sort, lastRequest.offset, lastRequest.g)}>{t('common.retry')}</button>
     </div>
   {/if}
 

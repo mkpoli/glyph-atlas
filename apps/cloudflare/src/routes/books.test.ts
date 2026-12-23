@@ -618,11 +618,13 @@ describe('book triage', () => {
     for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
       db.exec(readFileSync(new URL(file, migrations), 'utf8'));
 
-    const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${bookTriageCropsQuery()}`).all(1) as { detail: string }[])
-      .map(r => r.detail).join(' | ');
-    expect(cropsPlan).toMatch(/SEARCH c USING (?:COVERING )?INDEX crop_book/);
-    expect(cropsPlan).not.toContain('TEMP B-TREE');
-    expect(cropsPlan).not.toMatch(/SCAN c\b(?! USING)/);
+    for (const g of ['', 'has', 'none'] as const) {
+      const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${bookTriageCropsQuery(g)}`).all(1) as { detail: string }[])
+        .map(r => r.detail).join(' | ');
+      expect(cropsPlan).toMatch(/SEARCH c USING (?:COVERING )?INDEX crop_book/);
+      expect(cropsPlan).not.toContain('TEMP B-TREE');
+      expect(cropsPlan).not.toMatch(/SCAN c\b(?! USING)/);
+    }
 
     const famPlan = (db.query(`EXPLAIN QUERY PLAN ${triageFamiliesQuery()}`).all('[1,2]') as { detail: string }[])
       .map(r => r.detail).join(' | ');
@@ -752,6 +754,51 @@ describe('book triage', () => {
     expect(noneRes.unrecognised_count).toBe(2);
     expect(noneRes.items.map((i: any) => i.id)).toEqual([publicId(c2), publicId(c3)]);
 
+    db.close();
+  });
+
+  it('re-queries with SQL grapheme predicate when a book exceeds TRIAGE_MAX_CROPS', async () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:huge','Huge Book');
+      INSERT INTO pages(id,key,book,rev) VALUES(500,'hk:huge:1',1,1);
+      INSERT INTO codes(field,code,key) VALUES('state',0,'pending');`);
+    const unrecognisedId = cropId(500, 0);
+    db.exec(`INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES(${unrecognisedId},0,1,NULL,0,1,${unrecognisedId});`);
+    const firstBatchRows = Array.from({ length: TRIAGE_MAX_CROPS + 1 }, (_, i) => ({
+      id: i < TRIAGE_MAX_CROPS ? cropId(501 + Math.floor(i / 100), i % 100) : unrecognisedId,
+      char: i < TRIAGE_MAX_CROPS ? 1 : null,
+      label: i < TRIAGE_MAX_CROPS ? '一' : null,
+      head: i < TRIAGE_MAX_CROPS ? 1 : null,
+      sp: null, slabel: null, sbox: null, sbasis: null, rx: null,
+    }));
+    const b = gzipSync(JSON.stringify({
+      key: 'hk:huge:1', book: 1, rev: 1,
+      page: { id: 'hk:huge:1', book: 'hk:huge', title: 'Huge Book', width: 1000, height: 1500 },
+      crops: [{ slot: 0, id: 'hk:huge:1:tail', character: null, label: null, image: `/atlas/media/${'e'.repeat(64)}.webp`, box: { x: 0, y: 0, w: 1, h: 1 } }],
+    }));
+    const base = d1(db);
+    let batchCalls = 0;
+    const env = {
+      ATLAS: {
+        prepare: base.prepare,
+        batch: async (list: any[]) => {
+          if (batchCalls++ === 0) {
+            return [{ results: [{ id: 500, key: 'hk:huge:1', rev: 1 }], meta: { changes: 0 } }, { results: firstBatchRows, meta: { changes: 0 } }];
+          }
+          return base.batch(list);
+        },
+      },
+      MEDIA: { get: async (key: string) => (key === bundleKey(500, 1) ? { body: new Response(b).body } : null) },
+    } as unknown as Env;
+
+    const res = await (await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Ahuge/triage?g=none')))!.json() as any;
+    expect(res.truncated).toBe(true);
+    expect(res.total).toBe(1);
+    expect(res.unrecognised_count).toBe(1);
+    expect(res.items.map((i: any) => i.id)).toEqual([publicId(unrecognisedId)]);
     db.close();
   });
 });

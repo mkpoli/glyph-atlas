@@ -33,13 +33,13 @@ export const TRIAGE_MAX_LIMIT = 200;
 /** Pending collected crops of one book with their grapheme, suspect score, and pending-redraw check.
  *  Driven by `crop_book` with primary-key lookups only, capped at `TRIAGE_MAX_CROPS + 1` so oversized
  *  books never trigger unbounded D1 reads or temp B-trees. */
-export const bookTriageCropsQuery = () => `SELECT c.id,c.char,g.text AS label,g.head AS head,
+export const bookTriageCropsQuery = (g: TriageGraphemeFilter = '') => `SELECT c.id,c.char,g.text AS label,g.head AS head,
   s.p AS sp,s.label AS slabel,s.box AS sbox,s.basis AS sbasis,r.x AS rx
   FROM crops c
   LEFT JOIN graphemes g ON g.id=c.char
   LEFT JOIN suspects s ON s.crop=c.id
   LEFT JOIN reviews r ON r.crop=c.id
-  WHERE c.book=? AND c.kind<2 AND c.kind=0 AND c.state=0
+  WHERE c.book=? AND c.kind<2 AND c.kind=0 AND c.state=0${g === 'has' ? ' AND c.char IS NOT NULL' : g === 'none' ? ' AND c.char IS NULL' : ''}
   LIMIT ${TRIAGE_MAX_CROPS + 1}`;
 
 /** Character-family candidates for the grapheme heads appearing on one triage page (bounded by `limit`). */
@@ -103,10 +103,35 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   });
 
   const all = cropsResult.results as TriageCropRow[];
-  const truncated = all.length > TRIAGE_MAX_CROPS;
+  let truncated = all.length > TRIAGE_MAX_CROPS;
   const rows = truncated ? all.slice(0, TRIAGE_MAX_CROPS) : all;
 
-  const allDecorated = rows.map(row => {
+  let recognisedCount = 0;
+  let unrecognisedCount = 0;
+  for (const row of rows) {
+    if (row.char !== null) recognisedCount++;
+    else unrecognisedCount++;
+  }
+
+  let targetRows = g === 'has'
+    ? rows.filter(row => row.char !== null)
+    : g === 'none'
+      ? rows.filter(row => row.char === null)
+      : rows;
+
+  // Oversized books (>TRIAGE_MAX_CROPS pending) can hide matching crops past the initial cap;
+  // re-query with the bounded SQL predicate so filtering never falsely reports zero matches.
+  if (truncated && g) {
+    const filteredResult = await env.ATLAS.prepare(bookTriageCropsQuery(g)).bind(book.id).all<TriageCropRow>();
+    const filteredAll = filteredResult.results as TriageCropRow[];
+    const filteredTruncated = filteredAll.length > TRIAGE_MAX_CROPS;
+    targetRows = filteredTruncated ? filteredAll.slice(0, TRIAGE_MAX_CROPS) : filteredAll;
+    if (g === 'has') recognisedCount = Math.max(recognisedCount, targetRows.length);
+    else unrecognisedCount = Math.max(unrecognisedCount, targetRows.length);
+    truncated = truncated || filteredTruncated;
+  }
+
+  const decorated = targetRows.map(row => {
     const pid = pageOf(row.id);
     return {
       row,
@@ -115,19 +140,6 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
       pageNo: pageNum.get(pid) ?? null,
     };
   });
-
-  let recognisedCount = 0;
-  let unrecognisedCount = 0;
-  for (const item of allDecorated) {
-    if (item.row.char !== null) recognisedCount++;
-    else unrecognisedCount++;
-  }
-
-  const decorated = g === 'has'
-    ? allDecorated.filter(item => item.row.char !== null)
-    : g === 'none'
-      ? allDecorated.filter(item => item.row.char === null)
-      : allDecorated;
 
   let suspectCount = 0;
   for (const item of decorated) if (item.score !== null) suspectCount++;
