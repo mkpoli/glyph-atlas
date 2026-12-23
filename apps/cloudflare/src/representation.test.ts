@@ -186,3 +186,11 @@ describe('formText', () => {
     expect(formText('か\u3099')).toBe('が')
   })
 })
+
+test('hooked 又 (#(-㇝x1㇇) and legacy alias #(㇝㇇^,0x1)) is accepted standalone and in compounds', () => {
+  expect(typed('#(-㇝x1㇇)')).toEqual({ scheme: 'ids', value: '#(-㇝x1㇇)', namespace: null, version: null })
+  expect(typed('#(㇝㇇^,0x1)')).toEqual({ scheme: 'ids', value: '#(-㇝x1㇇)', namespace: null, version: null })
+  expect(typed('⿰口#(-㇝x1㇇)')).toEqual({ scheme: 'ids', value: '⿰口#(-㇝x1㇇)', namespace: null, version: null })
+  expect(isForm('⿰口#(-㇝x1㇇)')).toBe(true)
+  expect(isForm('#(-㇝x1㇇)')).toBe(true)
+})

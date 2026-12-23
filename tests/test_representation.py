@@ -182,3 +182,11 @@ def test_compose_keeps_compatibility_ideographs_and_form_text_reads_them_as_stor
     assert representation.compose("か\u3099\ufa66") == "が\ufa66"
     assert representation.form_text("⿱\ufa5e隂") == "⿱艹\U000e0104隂"
     assert representation.form_text("⿰\uf96f木") == "⿰說木"
+
+
+def test_hooked_you_spelling_accepted_standalone_and_in_compounds() -> None:
+    assert representation.described("#(-㇝x1㇇)")
+    assert representation.described("⿰口#(-㇝x1㇇)")
+    assert representation.typed("#(-㇝x1㇇)").value == "#(-㇝x1㇇)"
+    assert representation.typed("#(㇝㇇^,0x1)").value == "#(-㇝x1㇇)"
+    assert representation.typed("⿰口#(-㇝x1㇇)").value == "⿰口#(-㇝x1㇇)"

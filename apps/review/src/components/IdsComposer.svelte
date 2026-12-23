@@ -18,6 +18,8 @@
   import { selectYao, yaoOccurrences } from 'han-compose/yao-occurrences'
   import { yaoFamily } from 'han-compose/yao-catalogue'
   import { rateFormsFor } from 'han-compose/rate-forms'
+  import { YOU_HOOKED, youSpelling } from '../../../cloudflare/src/idsOperators.ts'
+  import youIcons from '../lib/youIcons.json'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
@@ -38,8 +40,31 @@
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
   const name = op => t(`form.ids.op.${OP_NAMES[op]}`)
-  const yaoDrawings = new Map(yaoFamily.forms.flatMap(form => [form.text, ...form.aliases].map(text => [text, form.outline])))
-  const hasReviewedForms = text => Boolean(text && (rateFormsFor(text).length || yaoOccurrences(text).length))
+  const YOU_FORMS = [
+    { id: 'plain', text: '又', outline: youIcons.plain },
+    { id: 'hooked', text: YOU_HOOKED, outline: youIcons.hooked },
+  ]
+  const yaoDrawings = new Map([
+    ...yaoFamily.forms.flatMap(form => [form.text, ...form.aliases].map(text => [text, form.outline])),
+    [YOU_HOOKED, youIcons.hooked],
+    ['#(㇝㇇^,0x1)', youIcons.hooked],
+  ])
+  const youOccurrences = node => {
+    if (node == null) return []
+    const sites = []
+    const walk = (part, path) => {
+      if (part == null) return
+      if (typeof part === 'string') {
+        if (part === '又') sites.push({ path, form: 'plain' })
+        else if (youSpelling(part)) sites.push({ path, form: 'hooked' })
+        return
+      }
+      if (isNode(part)) part.parts.forEach((child, i) => walk(child, [...path, i]))
+    }
+    walk(node, [])
+    return sites
+  }
+  const hasReviewedForms = text => Boolean(text && (rateFormsFor(text).length || yaoOccurrences(text).length || youOccurrences(parse(text, { open: true }).tree).length))
   const HISTORY = 100
   const GRASS_FORMS = [grassIVS.connected, grassIVS.split, grassIVS.inward]
   const grassLabel = form => form === grassIVS.connected ? t('form.ids.grass.connected') : form === grassIVS.split ? t('form.ids.grass.split') : t('form.ids.grass.inward')
@@ -291,6 +316,14 @@
     if (disabled || draftBlocked()) return
     const next = parse(selectYao(rateToken, path, id), { open: true })
     if (!next.problem && next.tree !== null) change(replaceAt(tree, chosen ?? [], next.tree), chosen)
+  }
+  const youSites = $derived(youOccurrences(chosen === null ? tree : picked))
+  function chooseYou(path, id) {
+    if (disabled || draftBlocked()) return
+    const target = id === 'hooked' ? YOU_HOOKED : '又'
+    const fullPath = [...(chosen ?? []), ...path]
+    if (partAt(tree, fullPath) === target) return
+    change(replaceAt(tree, fullPath, target), chosen)
   }
   const rateForms = $derived(chosen === null ? rootForms : rateFormsFor(rateToken))
   // The picked part as its other figures, the bare character among them once it carries a selector.
@@ -818,6 +851,19 @@
       </div>
     </fieldset>
   {/each}
+  {#each youSites as site (site.path.join('.'))}
+    <fieldset class="ids-rate-forms ids-you-forms">
+      <legend class="ids-title">{t('chips.forms')} · 又 {youSites.length > 1 ? '[' + site.path.join(', ') + ']' : ''}</legend>
+      <div class="ids-rate-options">
+        {#each YOU_FORMS as form (form.id)}
+          <button class="ids-rate-option" type="button" {disabled} data-you={form.id}
+            aria-pressed={site.form === form.id} title={form.text} aria-label={form.text} onclick={() => chooseYou(site.path, form.id)}>
+            <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+          </button>
+        {/each}
+      </div>
+    </fieldset>
+  {/each}
   {#if rateForms.length}
     <fieldset class="ids-rate-forms">
       <legend class="ids-title">{t('chips.forms')} · {rateForms[0].host}</legend>
@@ -1044,6 +1090,7 @@
   .ids-rate-option{display:grid;place-items:center;min-height:52px;padding:3px;font-size:14px;overflow-wrap:anywhere}
   .ids-yao-glyph{width:1em;height:1em;fill:currentColor}
   .ids-yao-forms .ids-rate-options{grid-template-columns:repeat(4,minmax(0,1fr));max-width:15em}
+  .ids-you-forms .ids-rate-options{grid-template-columns:repeat(2,minmax(0,1fr));max-width:7.5em}
   .ids-rate-option svg{width:44px;height:44px;fill:currentColor}
   .rate-serif,:global(:root[data-typeface=serif]) .rate-sans{display:none}
   :global(:root[data-typeface=serif]) .rate-serif{display:inline}
