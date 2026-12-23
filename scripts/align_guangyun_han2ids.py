@@ -126,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
             stream = stream[:cut] if n_entry else []
 
         pmap: dict[int, int] = {}
+        written: set[int] = set()
         for pos, bidx in enumerate(hw_indices):
             if args.overwrite:
                 active[bidx]["t"] = ""
@@ -133,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
             if epos is not None:
                 pmap[bidx] = epos
                 if args.overwrite or not active[bidx].get("t"):
+                    written.add(bidx)
                     active[bidx]["t"] = entries[epos][0]
 
         gl_all = [i for i, c in enumerate(active) if c["r"] == "gloss"]
@@ -186,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
                     is_page_end=(seg_idx == len(stream) - 1),
                 )
                 if hw_idx in slot_heads and not gloss_supports_entry(al, len(gloss_boxes)):
-                    active[hw_idx]["t"] = ""
+                    if hw_idx in written:
+                        active[hw_idx]["t"] = ""
                     continue
                 exact_len = len(gloss_boxes) == len(gloss_text)
                 seg_hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)

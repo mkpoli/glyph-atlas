@@ -443,6 +443,7 @@ def fill_headword_slots(
         free = [e for e in range(matched[left] + 1, matched[right]) if e not in used]
         if run and len(free) == len(run):
             placed.update(zip(run, free, strict=True))
+            used.update(free)
     return {pos: entry for pos, entry in placed.items() if pos < n_heads}
 
 
@@ -471,11 +472,16 @@ def entry_head_count(
 ) -> int:
     """Count the leading headwords on a page that belong to dictionary entries.
 
-    Text after the book's last entry is back matter. A page whose heads mostly fail to match
+    Text after the book's last entry is back matter; heads that directly follow it and match
+    entries of its group are printed out of order and still count. A page whose heads mostly fail to match
     (prefaces, appendices, 類隔 lists) holds no entries, and the count is 0.
     """
     ends = [pos for pos, entry in matched.items() if entry == last_entry]
-    count = min(ends) + 1 if ends else n_heads
+    count = n_heads
+    if ends:
+        count = min(ends) + 1
+        while count < n_heads and matched.get(count, -1) >= last_entry - 12:
+            count += 1
     hits = sum(1 for pos in matched if pos < count)
     return count if count and hits / count >= min_share else 0
 

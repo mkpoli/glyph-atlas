@@ -325,3 +325,12 @@ def test_load_rhyme_starts_counts_as_entries_do(tmp_path):
     path = tmp_path / "rhymes.csv"
     path.write_text("韻目原貌,字頭,釋義\n東,東,\n東,,\n東,菄,\n冬,冬,\n", encoding="utf-8")
     assert load_rhyme_starts(path) == {0, 2}
+
+
+def test_fill_headword_slots_gives_each_entry_once():
+    slots = fill_headword_slots({0: 10, 2: 14, 3: 11, 5: 15, 6: 12, 7: 16}, 8)
+    assert slots == {1: 13}
+
+
+def test_entry_head_count_keeps_a_reordered_last_group():
+    assert entry_head_count({0: 95, 1: 96, 2: 99, 3: 97, 4: 98}, 5, 99) == 5
