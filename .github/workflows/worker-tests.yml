@@ -9,6 +9,7 @@ on:
       - "apps/review/src/**"
       - "apps/review/tools/i18n-check.mjs"
       - "packages/**"
+      - "data/identities.json"
       - "data/ledger.json"
       - "data/vocab/**"
       - ".github/workflows/worker-tests.yml"
