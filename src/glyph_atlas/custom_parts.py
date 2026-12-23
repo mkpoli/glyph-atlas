@@ -27,6 +27,10 @@ from .han_components import BINARY, TERNARY, UNARY
 YAO_SPELLINGS: dict[str, str] = json.loads(
     (Path(__file__).resolve().parents[2] / "data/vocab/yao-spellings.json").read_text(encoding="utf-8")
 )
+YOU_SPELLINGS: dict[str, str] = {
+    "#(-㇝x1㇇)": "#(-㇝x1㇇)",
+    "#(㇝㇇^,0x1)": "#(-㇝x1㇇)",
+}
 
 TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "custom-parts.tsv"
 UCV_TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "ucv-parts.tsv"
@@ -40,7 +44,7 @@ PRIVATE = re.compile(r"[-]")
 IDENTIFIER = re.compile(r"&(X-[0-9]{5});")
 #: One unit of a description in its one spelling: a part written as its identifier, or one character
 #: with the variation selector it may carry.
-UNIT = re.compile(r"&[A-Za-z][A-Za-z0-9+_-]{0,45};|.[︀-️\U000E0100-\U000E01EF]?", re.DOTALL)
+UNIT = re.compile(r"&[A-Za-z][A-Za-z0-9+_-]{0,45};|#\([^\s()\[\]{}#&;]{1,44}\)|.[︀-️\U000E0100-\U000E01EF]?", re.DOTALL)
 
 
 def _arity(char: str) -> int:
@@ -88,7 +92,10 @@ class Table:
         return key
 
     def unknown(self, text: str) -> list[str]:
-        return [token for token in TOKEN.findall(text) if token not in YAO_SPELLINGS and self.identifier(token) is None]
+        return [
+            token for token in TOKEN.findall(text)
+            if token not in YAO_SPELLINGS and token not in YOU_SPELLINGS and self.identifier(token) is None
+        ]
 
     def normalise_tokens(self, text: str) -> str:
         """`text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
@@ -96,6 +103,8 @@ class Table:
         def written(found: re.Match[str]) -> str:
             if found.group() in YAO_SPELLINGS:
                 return YAO_SPELLINGS[found.group()]
+            if found.group() in YOU_SPELLINGS:
+                return YOU_SPELLINGS[found.group()]
             key = self.identifier(found.group())
             if key is None:
                 return found.group()

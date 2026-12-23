@@ -1,4 +1,4 @@
-import { TIAN_ALIAS, isTianComponent, units, yaoSpelling } from '../../../cloudflare/src/idsOperators.ts'
+import { TIAN_ALIAS, isTianComponent, units, yaoSpelling, youSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { customPart, isUcvPart } from '../../../cloudflare/src/customParts.ts'
 import { compose } from '../../../cloudflare/src/compose.ts'
 
@@ -44,7 +44,7 @@ export const EMPTY = '⬚'
 const EMPTY_READ = new Set([EMPTY, '＋'])
 
 export { isTianComponent }
-const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || customPart(text)))
+const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || youSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
 /** A part no code point names, as a saved form writes it. */
 export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '') || isUcvPart(unit ?? '')
@@ -87,7 +87,7 @@ export const arity = char => ARITY.get(char) ?? 0
 
 /** Whether `text` is written as a description: it starts with an operator, or is a known named part
  *  on its own. */
-export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text)) || namedPart(text))
+export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text) || youSpelling(text)) || namedPart(text))
 
 /**
  * A description as a tree: a component is its text (with its selector), a node `{ op, parts }`.
@@ -155,10 +155,11 @@ export function descriptionEnd(chars, at = 0) {
   const char = chars[at]
   if (char === undefined) return -1
   const n = arity(char)
-  if (!n && (char === '&' || char === '{')) {
+  if (!n && (char === '&' || char === '{' || char === '#')) {
     const first = units(chars.slice(at, at + 48).join(''))[0]
     if (!namedPart(first) && !isPart(first)) return -1
-    return isSelector(chars[at + first.length]) ? -1 : at + first.length
+    const len = [...first].length
+    return isSelector(chars[at + len]) ? -1 : at + len
   }
   // A part no code point names takes no variation selector (`parse`).
   if (!n) return !isComponent(char) ? -1 : !isSelector(chars[at + 1]) ? at + 1 : (isPart(char) || namedPart(char)) ? -1 : at + 2
