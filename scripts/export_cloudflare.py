@@ -405,6 +405,12 @@ def freeze(dataset: Path, frozen: Path, pages: set[str] | None = None) -> None:
         shutil.copy2(path, frozen / path.name)
 
 
+def in_page_order(items, units):
+    """`items` page by page. The listing shuffles its crops, and only a few decoded page images are held
+    at once, so cutting in its order decodes a whole page again for almost every crop."""
+    return sorted(items, key=lambda item: units[item["id"]].page_id or "")
+
+
 def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
            provenance: dict[str, str] | None = None):
     output.mkdir(parents=True, exist_ok=resume)
@@ -444,7 +450,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
         lines = {}
         counts = Counter()
         print(encoded({"stage": "local-crops", "total": len(listing["items"])}), flush=True)
-        for i, item in enumerate(listing["items"]):
+        for i, item in enumerate(in_page_order(listing["items"], units)):
             # A crop's form is the site's ledger's, which the Worker adds to the record it serves.
             item = dict(item)
             item.pop("form", None)
