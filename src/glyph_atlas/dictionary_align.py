@@ -1,0 +1,566 @@
+"""Open-vocabulary dictionary alignment combining han2ids IDS matching, local-window
+bipartite headword assignment, and variant-aware double-row gloss alignment.
+
+Historical rhyme dictionaries (e.g. 廣韻・四庫全書原本 vs 澤存堂本) contain rare/Ext-B
+headwords outside closed-vocabulary classifiers and frequently permute headwords within a
+homophone group (小韻). Matching predicted IDS strings via fixed-point atomic-leaf
+expansion and solving local bipartite assignment handles both without trusting stale
+published labels as hard anchors.
+"""
+
+from __future__ import annotations
+
+import csv
+import gzip
+import math
+import re
+from collections.abc import Mapping, Sequence
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+_EDITORIAL_DEL = re.compile(r"［[^［］]*］")
+_EDITORIAL_REPL = re.compile(r"([^〈〉]+)〈[^〈〉]+〉")
+_BRACKETS = re.compile(r"[〈〉［］｛｝（）〖〗｟｠〘〙\s，。、；：！？]")
+_TAG_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\^|\$")
+_IDC_RE = re.compile(r"[⿰-⿿㇯]")
+
+COMPONENT_VARIANTS: dict[str, str] = {
+    "宫": "宮",
+    "艹": "艸",
+    "𥫗": "竹",
+    "忄": "心",
+    "氵": "水",
+    "冫": "水",
+    "扌": "手",
+    "亻": "人",
+    "訁": "言",
+    "飠": "食",
+    "糹": "糸",
+    "钅": "金",
+    "阝": "阜",
+    "辶": "辵",
+    "灬": "火",
+    "犭": "犬",
+    "礻": "示",
+    "衤": "衣",
+    "月": "肉",
+    "匑": "躬",
+    "卝": "艸",
+    "风": "風",
+    "马": "馬",
+    "鸟": "鳥",
+    "鱼": "魚",
+    "门": "門",
+}
+
+# Common historical woodblock gloss allograph pairs (bidirectional lookup)
+GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
+    "慙": ("慚",),
+    "慚": ("慙",),
+    "皃": ("貌", "兒"),
+    "貌": ("皃",),
+    "爲": ("為",),
+    "為": ("爲",),
+    "説": ("說",),
+    "說": ("説",),
+    "於": ("于",),
+    "羣": ("群",),
+    "群": ("羣",),
+    "峯": ("峰",),
+    "峰": ("峯",),
+    "竝": ("並", "并"),
+    "並": ("竝",),
+    "裏": ("裡",),
+    "裡": ("裏",),
+    "衆": ("眾",),
+    "眾": ("衆",),
+    "畧": ("略",),
+    "略": ("畧",),
+    "牀": ("床",),
+    "床": ("牀",),
+    "嬾": ("懶",),
+    "懶": ("嬾",),
+    "噐": ("器",),
+    "器": ("噐",),
+    "濶": ("闊",),
+    "闊": ("濶",),
+    "譌": ("訛",),
+    "訛": ("譌",),
+}
+
+
+def clean_printed(text: str) -> str:
+    """Keep printed characters from tshet-uinh-data markup (drop ［…］, keep A in A〈B〉)."""
+    s = _EDITORIAL_DEL.sub("", text or "")
+    s = _EDITORIAL_REPL.sub(r"\1", s)
+    return _BRACKETS.sub("", s)
+
+
+def load_guangyun_entries(csv_path: Path) -> list[tuple[str, str]]:
+    """Load (headword, cleaned_gloss) tuples in order from 廣韻.csv."""
+    entries: list[tuple[str, str]] = []
+    with csv_path.open(encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            hw = clean_printed(row.get("字頭", ""))
+            gl = clean_printed(row.get("釋義", ""))
+            if not hw:
+                continue
+            entries.append((hw[0] if len(hw) == 1 else hw, gl))
+    return entries
+
+
+def load_ids_table(
+    babelstone_gz: Path | None = None,
+    ids_txt: Path | None = None,
+) -> dict[str, list[str]]:
+    """Load character -> list of IDS decompositions from BabelStone TSV.gz and/or IDS.TXT."""
+    c2ids: dict[str, list[str]] = {}
+    if babelstone_gz and babelstone_gz.exists():
+        with gzip.open(babelstone_gz, "rt", encoding="utf-8") as fh:
+            for line in fh:
+                if not line or line.startswith("#"):
+                    continue
+                parts = line.rstrip("\r\n").split("\t")
+                if len(parts) >= 2 and len(parts[0]) == 1:
+                    ch = parts[0]
+                    for tok in parts[1].split():
+                        s = _TAG_RE.sub("", tok).strip()
+                        if s and s not in c2ids.get(ch, ()):
+                            c2ids.setdefault(ch, []).append(s)
+    if ids_txt and ids_txt.exists():
+        for line in ids_txt.read_text(encoding="utf-8-sig").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) >= 3 and len(parts[1]) == 1:
+                ch = parts[1]
+                for raw in parts[2:]:
+                    s = _TAG_RE.sub("", raw).strip()
+                    if s and s not in c2ids.get(ch, ()):
+                        c2ids.setdefault(ch, []).append(s)
+    return c2ids
+
+
+def norm_ids(s: str, var_map: Mapping[str, str] = COMPONENT_VARIANTS) -> str:
+    return "".join(var_map.get(ch, ch) for ch in s)
+
+
+def leaves(s: str, var_map: Mapping[str, str] = COMPONENT_VARIANTS) -> set[str]:
+    return {var_map.get(ch, ch) for ch in _IDC_RE.sub("", s) if ch.strip()}
+
+
+def expand_atomic_leaves(
+    s: str,
+    c2ids: Mapping[str, Sequence[str]],
+    var_map: Mapping[str, str] = COMPONENT_VARIANTS,
+    max_depth: int = 8,
+) -> set[str]:
+    """Expand IDS components to fixed-point atomic leaves so different bracketings or depths match."""
+    cur = leaves(s, var_map)
+    seen: set[str] = set()
+    for _ in range(max_depth):
+        nxt: set[str] = set()
+        changed = False
+        for ch in cur:
+            decs = c2ids.get(ch)
+            if decs and decs[0] != ch and ch not in seen:
+                sub = leaves(decs[0], var_map)
+                if sub and sub != {ch}:
+                    seen.add(ch)
+                    nxt |= sub
+                    changed = True
+                    continue
+            nxt.add(ch)
+        cur = nxt
+        if not changed:
+            break
+    return cur
+
+
+def ids_similarity(
+    pred_ids: str,
+    cand_char: str,
+    c2ids: Mapping[str, Sequence[str]],
+    var_map: Mapping[str, str] = COMPONENT_VARIANTS,
+) -> float:
+    """Similarity in [0, 1] between a predicted IDS string and a candidate character."""
+    if not pred_ids or not cand_char:
+        return 0.0
+    if pred_ids == cand_char:
+        return 1.0
+    p_norm = norm_ids(pred_ids, var_map)
+    if p_norm == norm_ids(cand_char, var_map):
+        return 1.0
+
+    cand_decs = c2ids.get(cand_char) or (cand_char,)
+    best = 0.0
+    p_top = leaves(pred_ids, var_map)
+    p_atom = expand_atomic_leaves(pred_ids, c2ids, var_map)
+    for dec in cand_decs:
+        d_norm = norm_ids(dec, var_map)
+        if p_norm == d_norm:
+            return 1.0
+        d_top = leaves(dec, var_map)
+        d_atom = expand_atomic_leaves(dec, c2ids, var_map)
+        top_j = len(p_top & d_top) / len(p_top | d_top) if (p_top and d_top) else 0.0
+        atom_j = len(p_atom & d_atom) / len(p_atom | d_atom) if (p_atom and d_atom) else 0.0
+        seq = SequenceMatcher(None, p_norm, d_norm).ratio()
+        score = max(0.82 * atom_j + 0.18 * seq, 0.45 * top_j + 0.40 * atom_j + 0.15 * seq)
+        best = max(best, score)
+    return best
+
+
+def locate_page_window(
+    preds: Sequence[tuple[str, float]],
+    entries: Sequence[tuple[str, str]],
+    c2ids: Mapping[str, Sequence[str]],
+    var_map: Mapping[str, str] = COMPONENT_VARIANTS,
+) -> tuple[int, int]:
+    """Locate the candidate entry slice [start, end) for a page via inverted IDS voting."""
+    n = len(preds)
+    if n == 0 or not entries:
+        return 0, 0
+    inv: dict[str, list[int]] = {}
+    for idx, (hw, _) in enumerate(entries):
+        inv.setdefault(norm_ids(hw, var_map), []).append(idx)
+        for dec in c2ids.get(hw, ()):
+            inv.setdefault(norm_ids(dec, var_map), []).append(idx)
+
+    votes: dict[int, float] = {}
+    for pos, (pids, conf) in enumerate(preds):
+        if conf < 0.35:
+            continue
+        hits = set(inv.get(norm_ids(pids, var_map), ()))
+        if not hits or len(hits) > 40:
+            continue
+        weight = conf / (1.0 + 0.15 * len(hits))
+        for eidx in hits:
+            anchor = eidx - pos
+            for b in range((anchor // 6) - 1, (anchor // 6) + 2):
+                votes[b] = votes.get(b, 0.0) + weight
+    if not votes:
+        return 0, 0
+    best_bin = max(votes, key=votes.__getitem__)
+    center = best_bin * 6
+    margin = max(25, n)
+    return max(0, center - margin), min(len(entries), center + n + margin)
+
+
+def match_headwords_bipartite(
+    preds: Sequence[tuple[str, float]],
+    cand_hws: Sequence[str],
+    c2ids: Mapping[str, Sequence[str]],
+    var_map: Mapping[str, str] = COMPONENT_VARIANTS,
+    *,
+    min_sim: float = 0.42,
+    max_dist: float = 12.0,
+    exact_max_dist: float = 22.0,
+) -> dict[int, tuple[int, str, float]]:
+    """Match headword predictions to candidate entries using monotonic anchoring followed
+    by local-window maximum-weight bipartite assignment (handles within-小韻 permutations
+    while penalizing jumps across anchored group boundaries)."""
+    n, m = len(preds), len(cand_hws)
+    if n == 0 or m == 0:
+        return {}
+    sim = np.zeros((n, m), dtype=np.float64)
+    for i in range(n):
+        for j in range(m):
+            sim[i, j] = ids_similarity(preds[i][0], cand_hws[j], c2ids, var_map)
+
+    # Pass 1: monotonic DP on high-confidence matches only (>=0.78) to build smooth position curve
+    neg = -1e9
+    dp = np.full((n + 1, m + 1), neg)
+    bt = np.zeros((n + 1, m + 1), dtype=np.int8)
+    dp[0, :] = 0.0
+    bt[0, 1:] = 3
+    for i in range(1, n + 1):
+        dp[i, 0] = dp[i - 1, 0] - 0.35
+        bt[i, 0] = 2
+        for j in range(1, m + 1):
+            s = sim[i - 1, j - 1]
+            m_sc = dp[i - 1, j - 1] + (3.0 * s - 1.8 if s >= 0.78 else -1.2)
+            sb = dp[i - 1, j] - 0.35
+            se = dp[i, j - 1] - 0.08
+            if m_sc >= sb and m_sc >= se:
+                dp[i, j], bt[i, j] = m_sc, 1
+            elif sb >= se:
+                dp[i, j], bt[i, j] = sb, 2
+            else:
+                dp[i, j], bt[i, j] = se, 3
+
+    best_j = int(np.argmax(dp[n]))
+    i, j = n, best_j
+    anchors: dict[int, int] = {}
+    while i > 0:
+        op = int(bt[i, j])
+        if op == 1:
+            if sim[i - 1, j - 1] >= 0.85:
+                anchors[i - 1] = j - 1
+            i -= 1
+            j -= 1
+        elif op == 2:
+            i -= 1
+        else:
+            j -= 1
+
+    if anchors:
+        sorted_a = sorted(anchors.keys())
+        ax = np.array(sorted_a, dtype=np.float64)
+        ay = np.array([anchors[k] for k in sorted_a], dtype=np.float64)
+        expected = np.interp(np.arange(n, dtype=np.float64), ax, ay)
+        if ax[0] > 0:
+            for k in range(int(ax[0])):
+                expected[k] = ay[0] - (ax[0] - k)
+        if ax[-1] < n - 1:
+            for k in range(int(ax[-1]) + 1, n):
+                expected[k] = ay[-1] + (k - ax[-1])
+    else:
+        sorted_a = []
+        expected = np.linspace(0, max(0, m - 1), n)
+
+    # Pass 2: local bipartite assignment with soft anchor-bracket guard
+    # Jumping far behind the nearest preceding anchor (e.g. matching distant 躬 before 穹)
+    # incurs an extra boundary penalty so local variant 匑 wins cleanly.
+    score_mat = np.full((n, m), -1e6, dtype=np.float64)
+    for i in range(n):
+        prev_anchors = [anchors[k] for k in sorted_a if k < i]
+        next_anchors = [anchors[k] for k in sorted_a if k > i]
+        prev_bound = max(prev_anchors) if prev_anchors else None
+        next_bound = min(next_anchors) if next_anchors else None
+        for j in range(m):
+            dist = abs(j - expected[i])
+            cap = exact_max_dist if sim[i, j] >= 0.90 else max_dist
+            if dist <= cap and sim[i, j] >= min_sim:
+                margin = 10 if sim[i, j] >= 0.90 else 6
+                boundary_pen = (
+                    0.50
+                    if (prev_bound is not None and j < prev_bound - margin)
+                    or (next_bound is not None and j > next_bound + margin)
+                    else 0.0
+                )
+                score_mat[i, j] = sim[i, j] - 0.010 * dist - boundary_pen
+
+    out: dict[int, tuple[int, str, float]] = {}
+    try:
+        from scipy.optimize import linear_sum_assignment
+
+        pad = np.full((n, n), 0.40, dtype=np.float64)
+        full = np.hstack([score_mat, pad])
+        row_ind, col_ind = linear_sum_assignment(-full)
+        for r, c in zip(row_ind, col_ind, strict=True):
+            if c < m and score_mat[r, c] > 0.40:
+                out[int(r)] = (int(c), cand_hws[c], float(sim[r, c]))
+    except ImportError:
+        pairs = [
+            (score_mat[r, c], r, c)
+            for r in range(n)
+            for c in range(m)
+            if score_mat[r, c] > 0.40
+        ]
+        pairs.sort(reverse=True)
+        used_r: set[int] = set()
+        used_c: set[int] = set()
+        for _, r, c in pairs:
+            if r not in used_r and c not in used_c:
+                used_r.add(r)
+                used_c.add(c)
+                out[r] = (c, cand_hws[c], float(sim[r, c]))
+    return out
+
+
+def group_columns(cuts: Sequence[tuple[int, Mapping[str, Any]]]) -> list[list[tuple[int, Mapping[str, Any]]]]:
+    """Group active body cuts into vertical columns ordered right-to-left."""
+    hw_ws = [c["b"][2] - c["b"][0] for _, c in cuts if c["r"] == "headword"]
+    col_w = float(np.median(hw_ws)) if hw_ws else 110.0
+    items = sorted(cuts, key=lambda ic: -(ic[1]["b"][0] + ic[1]["b"][2]) * 0.5)
+    cols: list[list[tuple[int, Mapping[str, Any]]]] = []
+    col_xs: list[float] = []
+    for ic in items:
+        cx = (ic[1]["b"][0] + ic[1]["b"][2]) * 0.5
+        best_j, best_d = -1, 1e9
+        for j, mx in enumerate(col_xs):
+            d = abs(cx - mx)
+            if d < best_d:
+                best_d, best_j = d, j
+        if best_j >= 0 and best_d <= 0.58 * col_w:
+            cols[best_j].append(ic)
+            hxs = [(x[1]["b"][0] + x[1]["b"][2]) * 0.5 for x in cols[best_j] if x[1]["r"] == "headword"]
+            all_xs = [(x[1]["b"][0] + x[1]["b"][2]) * 0.5 for x in cols[best_j]]
+            col_xs[best_j] = float(np.median(hxs)) if hxs else float(np.median(all_xs))
+        else:
+            cols.append([ic])
+            col_xs.append(cx)
+    order = sorted(range(len(cols)), key=lambda j: -col_xs[j])
+    return [cols[j] for j in order]
+
+
+def order_page_stream(
+    active: Sequence[Mapping[str, Any]],
+) -> tuple[list[int], list[tuple[int, list[int]]]]:
+    """Return ordered headword indices and (headword_idx_or_-1, gloss_box_indices) segments."""
+    body = [(i, c) for i, c in enumerate(active) if c["r"] in ("headword", "gloss")]
+    if not body:
+        return [], []
+    cols = group_columns(body)
+    hw_ws = [c["b"][2] - c["b"][0] for _, c in body if c["r"] == "headword"]
+    col_w = float(np.median(hw_ws)) if hw_ws else 110.0
+
+    stream: list[tuple[int, list[int]]] = []
+    cur_hw = -1
+    cur_glosses: list[int] = []
+
+    for col in cols:
+        col_sorted = sorted(col, key=lambda ic: (ic[1]["b"][1] + ic[1]["b"][3]) * 0.5)
+        seg_glosses: list[tuple[int, Mapping[str, Any]]] = []
+
+        def flush_seg(sg: list[tuple[int, Mapping[str, Any]]], dest: list[int]) -> None:
+            if not sg:
+                return
+            xs = [(c["b"][0] + c["b"][2]) * 0.5 for _, c in sg]
+            if len(xs) >= 2 and (max(xs) - min(xs)) >= 0.28 * col_w:
+                mid = (max(xs) + min(xs)) * 0.5
+                right = sorted([ic for ic in sg if (ic[1]["b"][0] + ic[1]["b"][2]) * 0.5 >= mid], key=lambda ic: ic[1]["b"][1])
+                left = sorted([ic for ic in sg if (ic[1]["b"][0] + ic[1]["b"][2]) * 0.5 < mid], key=lambda ic: ic[1]["b"][1])
+                dest.extend(idx for idx, _ in right)
+                dest.extend(idx for idx, _ in left)
+            else:
+                dest.extend(idx for idx, _ in sorted(sg, key=lambda ic: ic[1]["b"][1]))
+            sg.clear()
+
+        for ic in col_sorted:
+            if ic[1]["r"] == "headword":
+                flush_seg(seg_glosses, cur_glosses)
+                if cur_hw >= 0 or cur_glosses:
+                    stream.append((cur_hw, cur_glosses))
+                cur_hw = ic[0]
+                cur_glosses = []
+            else:
+                seg_glosses.append(ic)
+        flush_seg(seg_glosses, cur_glosses)
+
+    if cur_hw >= 0 or cur_glosses:
+        stream.append((cur_hw, cur_glosses))
+    hw_indices = [hw for hw, _ in stream if hw >= 0]
+    return hw_indices, stream
+
+
+def char_probability(
+    probs_row: np.ndarray,
+    ch: str,
+    class_to_idx: Mapping[str, int],
+    other_idx: int,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> tuple[float, bool]:
+    """Return (best_prob_across_char_and_allographs, is_in_vocab)."""
+    cands = [ch, *variant_map.get(ch, ())]
+    best = 0.0
+    in_vocab = False
+    for cand in cands:
+        idx = class_to_idx.get(cand)
+        if idx is None and len(cand) == 1:
+            idx = class_to_idx.get(f"U+{ord(cand):04X}")
+        if idx is not None:
+            in_vocab = True
+            best = max(best, float(probs_row[idx]))
+    if not in_vocab:
+        return float(probs_row[other_idx]), False
+    return best, True
+
+
+def align_gloss_sequence(
+    probs: np.ndarray,
+    box_indices: Sequence[int],
+    target_chars: Sequence[str],
+    class_to_idx: Mapping[str, int],
+    other_idx: int,
+    *,
+    skip_box_pen: float = -3.0,
+    skip_char_pen: float = -2.2,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> dict[int, tuple[str, float, bool]]:
+    """Bounded DP aligning gloss boxes to target characters with allograph support."""
+    n, m = len(box_indices), len(target_chars)
+    if n == 0 or m == 0:
+        return {}
+    neg = -1e18
+    dp = np.full((n + 1, m + 1), neg, dtype=np.float64)
+    bt = np.zeros((n + 1, m + 1), dtype=np.int8)
+    dp[0, 0] = 0.0
+    for i in range(1, n + 1):
+        dp[i, 0] = dp[i - 1, 0] + skip_box_pen
+        bt[i, 0] = 2
+    for j in range(1, m + 1):
+        dp[0, j] = dp[0, j - 1] + skip_char_pen
+        bt[0, j] = 3
+
+    for i in range(1, n + 1):
+        row = probs[box_indices[i - 1]]
+        for j in range(1, m + 1):
+            p, in_vocab = char_probability(row, target_chars[j - 1], class_to_idx, other_idx, variant_map)
+            emit = math.log(max(p, 1e-4)) if in_vocab else math.log(max(p, 0.05)) - 0.5
+            m_sc = dp[i - 1, j - 1] + emit
+            sb = dp[i - 1, j] + skip_box_pen
+            se = dp[i, j - 1] + skip_char_pen
+            if m_sc >= sb and m_sc >= se:
+                dp[i, j], bt[i, j] = m_sc, 1
+            elif sb >= se:
+                dp[i, j], bt[i, j] = sb, 2
+            else:
+                dp[i, j], bt[i, j] = se, 3
+
+    out: dict[int, tuple[str, float, bool]] = {}
+    i, j = n, m
+    while i > 0 or j > 0:
+        op = int(bt[i, j])
+        if op == 1 and i > 0 and j > 0:
+            p, in_vocab = char_probability(
+                probs[box_indices[i - 1]], target_chars[j - 1], class_to_idx, other_idx, variant_map
+            )
+            out[box_indices[i - 1]] = (target_chars[j - 1], p, in_vocab)
+            i -= 1
+            j -= 1
+        elif op == 2 and i > 0:
+            i -= 1
+        else:
+            j -= 1
+    return out
+
+
+def align_leading_gloss(
+    probs: np.ndarray,
+    gloss_boxes: Sequence[int],
+    entries: Sequence[tuple[str, str]],
+    first_entry_idx: int,
+    class_to_idx: Mapping[str, int],
+    other_idx: int,
+    *,
+    lookback: int = 6,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> dict[int, tuple[str, float, bool]]:
+    """Align top-of-page continuation gloss boxes (hw_idx < 0) against entries preceding first_entry_idx."""
+    if not gloss_boxes or first_entry_idx <= 0:
+        return {}
+    best_aligned: dict[int, tuple[str, float, bool]] = {}
+    best_hits = -1
+    for cand_epos in range(max(0, first_entry_idx - lookback), first_entry_idx):
+        gloss_text = entries[cand_epos][1]
+        if not gloss_text:
+            continue
+        al = align_gloss_sequence(
+            probs,
+            gloss_boxes,
+            list(gloss_text),
+            class_to_idx,
+            other_idx,
+            skip_box_pen=-3.0,
+            skip_char_pen=-1.6,
+            variant_map=variant_map,
+        )
+        hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
+        if hits > best_hits:
+            best_hits = hits
+            best_aligned = al
+    return best_aligned
