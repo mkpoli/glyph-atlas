@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from .schema import Source
+from .schema import Rights, Source
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ROOT / "data" / "sources"
@@ -19,6 +19,17 @@ def load(folder: Path = SOURCES) -> list[Source]:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         found.append(Source.model_validate({k: raw[k] for k in Source.model_fields if k in raw}))
     return found
+
+
+def copy_image_rights(copy: dict) -> Rights:
+    """Read a copy's image licence and any separate terms stated by the holder."""
+    return Rights(
+        licence=copy["licence"],
+        holder_terms=copy.get("holder_terms"),
+        holder=copy["holder"],
+        attribution=copy["attribution"],
+        evidence=copy.get("licence_evidence", copy["repository"]),
+    )
 
 
 def unhosted_documents(folder: Path = SOURCES) -> frozenset[str]:

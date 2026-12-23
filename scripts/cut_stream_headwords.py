@@ -38,7 +38,7 @@ from glyph_atlas.classify import Classifier
 from glyph_atlas.detect import Detector
 from glyph_atlas.importers.honkoku_data import canvas_page, canvases, fetch_manifest
 from glyph_atlas.net import DownloadError
-from glyph_atlas.registry import SOURCES
+from glyph_atlas.registry import SOURCES, copy_image_rights
 from glyph_atlas.review.suggestions import classifier_path
 from glyph_atlas.schema import (
     Box,
@@ -792,8 +792,7 @@ def document_of(source: dict, copy: dict, volume: str) -> Document:
         image_kind=copy["image_kind"],
         dating=[Dating(literal=str(d["literal"]), start=d["start"], end=d["end"], kind=d["kind"], evidence=d["evidence"])
                 for d in [*copy_dating, *source["dating"]]],
-        image_rights=Rights(licence=Licence(copy["licence"]), holder=copy["holder"], attribution=copy["attribution"],
-                            evidence=copy.get("licence_evidence", copy["repository"])),
+        image_rights=copy_image_rights(copy),
         text_rights=Rights(licence=Licence(source["licence"]), holder=source["publisher"], attribution=source["attribution"],
                            evidence=source["licence_evidence"]),
         meta={"volume": source["volumes"][volume], "edition": vol_cfg.get("title", copy["title"]), "copy": copy["id"]},
