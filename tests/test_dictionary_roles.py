@@ -970,3 +970,19 @@ def test_broken_horizontal_frame_routed_to_blank_review():
     resolve_roles([frame_cut, glyph_cut], 60, page)
     assert frame_cut["review"] == "blank"
     assert glyph_cut["review"] is None
+
+
+def test_horizontal_frame_rule_preserves_yi_er_flanked_by_neighbors():
+    page = Image.new("L", (400, 320), 255)
+    pen = ImageDraw.Draw(page)
+    # Top frame rail at y=98..102 with open blank margin above y=95
+    pen.rectangle((20, 98, 380, 102), fill=20)
+    # Real '一' glyph sitting inside the top row below the frame (y=100..158)
+    pen.rectangle((172, 126, 208, 130), fill=20)
+    # Flanking neighbor characters on left and right columns
+    for nx in (80, 120, 240, 290):
+        pen.rectangle((nx, 108, nx + 24, 152), outline=20, width=3)
+        pen.line((nx + 12, 108, nx + 12, 152), fill=20, width=2)
+    yi_cut = cut("gloss", [160, 100, 220, 158], score=0.45)
+    resolve_roles([yi_cut], 60, page)
+    assert yi_cut["review"] is None
