@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import runpy
 import sys
 from pathlib import Path
 
@@ -28,6 +29,30 @@ def test_every_copy_is_recorded_as_the_public_domain_reproduction_of_an_old_prin
     assert (rights["siku"].licence, rights["siku"].holder_terms) == (Licence.PUBLIC_DOMAIN, None)
     # Only the flat scan's columns are read as one evenly spaced row.
     assert [copy["id"] for copy in source["copies"] if copy.get("comb")] == ["ioc"]
+
+
+def test_photograph_registry_and_both_cutters_agree_on_image_rights():
+    source = yaml.safe_load((ROOT / "data" / "sources" / "guangyun-zecuntang.yaml").read_text(encoding="utf-8"))
+    copy = next(c for c in source["copies"] if c["id"] == "photographs")
+    assert copy["licence"] == "PD"
+    assert copy["holder_terms"] == "unknown"
+    export = runpy.run_path(str(ROOT / "scripts" / "export_edition_headwords.py"))
+    editions = export["load_source_metadata"](ROOT / "data" / "sources")
+    assert editions["guangyun-photographs"]["licence"] == "PD"
+    for name in ("cut_guangyun_headwords", "cut_stream_headwords"):
+        document_of = runpy.run_path(str(ROOT / "scripts" / f"{name}.py"))["document_of"]
+        for volume in copy["volumes"]:
+            key = volume if name == "cut_guangyun_headwords" else volume["volume"]
+            doc = document_of(source, copy, key)
+            assert doc.image_rights.licence == Licence.PUBLIC_DOMAIN
+            assert doc.image_rights.holder_terms == Licence.UNKNOWN
+            assert doc.image_rights.attribution == copy["attribution"]
+            assert doc.image_rights.holder == copy["holder"]
+            assert doc.image_rights.evidence == copy["repository"]
+            assert doc.text_rights.licence == Licence.CC0
+            doc.image_kind = "object-photograph"
+            assert doc.image_rights.licence == Licence.UNKNOWN
+            assert doc.image_rights.holder_terms is None
 
 
 def test_every_volume_of_every_copy_has_a_title_of_its_own():
