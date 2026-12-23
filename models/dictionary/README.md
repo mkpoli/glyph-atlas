@@ -81,6 +81,18 @@ A printed fish-tail beside a vertical frame line identifies the fold on single l
 
 For pitches of 96 pixels or more, a stroke reaching the edge can extend a box to a nearby blank line within 10% of a pitch. The expanded box must avoid the inner 80% of each other active box. Faint strokes and ink belonging to a neighbor can still be ambiguous.
 
+### Printed rhyme numbers
+
+A short, isolated column can contain a numbered rhyme title followed by a smaller annotation on the right. After checking the column rules, spacing, blank left lane and absence of entry separators, the decoder checks for a numeral above the rhyme name. It compares unfamiliar shapes to the three 40×40 reference masks in `rhyme-numerals.png` with a three-pixel translation allowance and a minimum normalized correlation of 0.80.
+
+Each grayscale panel averages the binary `_glyph_mask` results for the listed 廣韻・四庫全書・原本 v2.5 proposals, multiplied by 255 and rounded to the nearest integer. The panels run from left to right in table order.
+
+| Numeral | Source page / proposal index |
+| --- | --- |
+| 四 | 0394/142, 0476/38, 0486/87, 0575/64, 0606/85, 0634/75, 0664/154, 0838/182 |
+| 五 | 0163/105, 0495/202, 0500/70, 0686/63 |
+| 八 | 0290/171, 0406/169, 0467/172, 0589/121, 0612/168 |
+
 ### Layout
 
 Pass `layout=predictor(page)` to use an upright scan's layout. The predictor supplies a two-dimensional body probability mask (`frame`), spread probability (`spread`), seam confidence (`support`) and normalized seam x coordinates at the top and bottom (`line`). The layout model and its weights are external to this trainer.

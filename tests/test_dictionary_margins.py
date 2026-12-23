@@ -336,8 +336,13 @@ def test_siku_0407_rhyme_name_between_number_and_annotation(evidence):
         "body",
         "paired",
         "no numeral",
+        "blank numeral",
         "工",
         "大",
+        "田",
+        "口",
+        "人",
+        "入",
         "unboxed gloss",
         "no indent",
         "ring",
@@ -357,6 +362,8 @@ def test_isolated_rhyme_title_requires_a_number_and_annotation(hazard):
         cut([195, 405, 239, 449]),
     ]
     pen.line((176, 266, 224, 266), fill=0, width=4)
+    if hazard == "blank numeral":
+        pen.rectangle((168, 240, 232, 292), fill=255)
     if hazard == "no numeral":
         pen.rectangle((176, 244, 224, 287), fill=20)
     if hazard == "工":
@@ -365,6 +372,18 @@ def test_isolated_rhyme_title_requires_a_number_and_annotation(hazard):
     if hazard == "大":
         pen.line([(200, 245), (198, 268), (177, 284)], fill=0, width=3)
         pen.line((200, 268, 221, 285), fill=0, width=3)
+    if hazard in ("田", "口", "人", "入"):
+        pen.rectangle((168, 240, 232, 292), fill=255)
+        if hazard in ("田", "口"):
+            pen.rectangle((176, 249, 224, 282), outline=0, width=5)
+            if hazard == "田":
+                pen.line((200, 250, 200, 280), fill=0, width=4)
+                pen.line((176, 265, 224, 265), fill=0, width=4)
+        else:
+            pen.line([(197, 247), (201, 261), (224, 284)], fill=0, width=5)
+            pen.line([(201, 261), (190, 276), (175, 284)], fill=0, width=4)
+            if hazard == "入":
+                pen.line((186, 246, 197, 247), fill=0, width=4)
     if hazard == "unboxed gloss":
         pen.rectangle((173, 365, 191, 398), outline=20, width=3)
     if hazard == "earlier ring":
@@ -452,3 +471,37 @@ def test_seven_requires_a_rising_bar_and_attached_foot(variant):
             c.update(role="heading", detected_role=c["role"])
     review_page_roles(cuts, 40, page)
     assert cuts == expected
+
+
+@pytest.mark.parametrize(
+    "index, case",
+    list(enumerate(json.loads(FIXTURE.with_name("dictionary-rhyme-numerals.json").read_text()))),
+)
+def test_siku_rhyme_numerals(index, case):
+    # Strips use the same left-to-right order as the source page manifest.
+    key, pitch, height, cells = case
+    left = 370 * index
+    cuts = [cut(box, role) for box, role in cells]
+    expected = [
+        dict(c, role="heading", detected_role=c["role"]) if c["role"] != "heading" else c.copy() for c in cuts
+    ]
+    if key == "0689":
+        # The two 五 surround a missing 十. Only the page proposal should return.
+        number = dict(cut([110, 827, 236, 937], "gloss", "low_confidence"), view="page", score=0.75)
+        vote = dict(cut([108, 826, 236, 938], "gloss", "low_confidence"), view="leaf", score=0.77)
+        cuts.extend([number, vote])
+        expected.extend(
+            [
+                dict(
+                    number,
+                    role="heading",
+                    detected_role="gloss",
+                    previous_review="low_confidence",
+                    review=None,
+                ),
+                vote.copy(),
+            ]
+        )
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-numerals.png")) as strip:
+        review_page_roles(cuts, pitch, strip.crop((left, 0, left + 370, height)))
+    assert cuts == expected, key

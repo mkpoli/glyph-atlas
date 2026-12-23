@@ -1,9 +1,12 @@
 """Review non-body ink and unfilled half rows in printed dictionaries."""
 
+from functools import cache
 from itertools import pairwise
+from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
 from scipy.spatial import cKDTree
 
 from glyph_atlas.dictionary_separators import has_headword_separator, separates_heading
@@ -271,9 +274,27 @@ def _title_seven(mask):
     )
 
 
-def _title_numeral(image, cut):
+@cache
+def _printed_numerals():
+    """Mean normalized ink masks for 四, 五 and 八 from other 四庫 titles."""
+    with Image.open(Path(__file__).with_name("rhyme-numerals.png")) as strip:
+        masks = np.hsplit(np.asarray(strip.convert("L"), dtype=np.float32), 3)
+    return tuple(cv2.GaussianBlur(mask, (5, 5), 1.1) for mask in masks)
+
+
+def _matches_printed_numeral(mask):
+    if not np.ptp(mask):
+        return False
+    # Allow a three-pixel shift in the 40px glyph without stretching narrow strokes.
+    padded = np.pad(cv2.GaussianBlur(mask.astype(np.float32), (5, 5), 1.1), 3)
+    return any(
+        cv2.matchTemplate(padded, template, cv2.TM_CCOEFF_NORMED).max() >= 0.8
+        for template in _printed_numerals()
+    )
+
+
+def _sparse_numeral(mask):
     """Recognize horizontal bars, 十 or 七 in a sparse number."""
-    mask = _glyph_mask(image, cut)
     rows, cols = mask.mean(axis=1), mask.mean(axis=0)
     if mask.mean() > 0.24:
         return False
@@ -332,12 +353,14 @@ def _rhyme_title(column, head, pitch, image):
     gray = np.asarray(lane.convert("L"))
     if (gray < np.median(gray) - 24).mean() > 0.01:
         return False
-    return (
-        any(_title_numeral(image, c) for c in column[:n])
-        and _title_gap(image, x, top - 2.4 * pitch, pitch)
-        and _title_gap(image, x, bottom + 1.5 * pitch, pitch)
-        and not any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1])
-    )
+    if not (
+        _title_gap(image, x, top - 2.4 * pitch, pitch) and _title_gap(image, x, bottom + 1.5 * pitch, pitch)
+    ):
+        return False
+    if any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1]):
+        return False
+    prefix = [_glyph_mask(image, c) for c in column[:n]]
+    return any(map(_sparse_numeral, prefix)) or any(map(_matches_printed_numeral, prefix))
 
 
 def _title_gap_candidates(column, cuts, pitch, image):
