@@ -314,7 +314,12 @@ def _wide_headwords(cuts, pitch):
     # A mate can already be in review because its center was close to the head.
     glosses = [c for c in cuts if c["role"] == "gloss" and c["review"] in (None, "overlap", "low_confidence")]
     parts = {}
-    for head, gloss in _neighbors(list(confirmed.values()), glosses, pitch):
+    # Opposite corners of a tall headword can lie beyond one pitch. Search
+    # the whole box for mates, retaining the original radius for relabeling.
+    radius = max(math.dist(c["box"][:2], c["box"][2:]) / 2 for c in confirmed.values())
+    for head, gloss in _neighbors(list(confirmed.values()), glosses, max(pitch, radius)):
+        if head["role"] == "gloss" and math.dist(_center(head), _center(gloss)) > pitch:
+            continue
         l, t, r, b = head["box"]
         x, y = _center(gloss)
         if l < x < r and t < y < b and gloss["box"][2] - gloss["box"][0] < 0.8 * (r - l):

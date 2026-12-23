@@ -617,6 +617,15 @@ def test_headword_corner_requires_consensus(decoder, monkeypatch, conflict):
         assert leaf[1]["review"] == "low_confidence"
 
 
+def test_tall_headword_protects_distant_gloss_mate(decoder, monkeypatch):
+    head = dict(candidate(0, "headword", 0.7, 1), box=[20, 30, 100, 140])
+    part = dict(candidate(0, score=0.55, confidence=1), box=[59, 36, 95, 80])
+    mate = dict(candidate(0, score=0.44, confidence=1), box=[22, 110, 58, 140])
+    leaf = [dict(head, score=0.72), mate]
+    assert _wide_votes(decoder, monkeypatch, [head, part], leaf, pitch=40) == [head, part]
+    assert mate["review"] == "low_confidence"
+
+
 @pytest.mark.parametrize(("glyph", "height"), [("吅", 53), ("一", 15), ("二", 35), ("三", 49)])
 def test_zecuntang_4_7_full_column_headword(decoder, monkeypatch, glyph, height):
     page = dict(candidate(0, score=0.533, confidence=0.639), body_score=0.999, box=[32, 43, 114, 43 + height])
