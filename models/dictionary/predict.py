@@ -2,6 +2,7 @@
 
 import math
 
+import cv2
 import numpy as np
 import torch
 from safetensors import safe_open
@@ -517,7 +518,100 @@ def _straddles_glosses(box, stronger, pitch, *, short):
     return _stack_covers(box, top, bottom, max_overlap=0.25, coverage=0.85)
 
 
-def _review_gloss_overlaps(cuts, pitch):
+def _fragment_ink(image, box, top, bottom, pitch):
+    """Trace ink through the fragment edges in a crop spanning both rows."""
+    l, t, r, b = box
+    gray = np.asarray(image.crop((l, top[1], r, bottom[3])).convert("L"))
+    t -= top[1]
+    b -= top[1]
+    if int(np.median(gray)) - int(gray.min()) < 24:
+        return False
+    ink = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    if not 0.05 <= ink[t:b].mean() <= 0.45:
+        return False
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink)
+    mass = np.bincount(labels[t:b].ravel(), minlength=count)[1:]
+    _, y, w, h, _ = stats[1:].T
+    # A detached stroke inside the box could be a real short reading like 二.
+    inside = (y >= t) & (y + h <= b)
+    if np.any(inside & (np.maximum(w, h) >= 0.3 * pitch)):
+        return False
+    # Count only ink in the candidate itself. Ignore narrow rules and components
+    # that barely extend outside the box.
+    broad = w >= 0.3 * pitch
+    above = broad & (y <= t - 0.15 * pitch)
+    below = broad & (y + h >= b + 0.15 * pitch)
+    total = mass.sum()
+    carried = above | below
+    if mass[carried].sum() < 0.5 * total:
+        return False
+    # A vertical rule can join wider strokes outside the candidate.
+    if np.isin(labels[t:b], np.flatnonzero(carried) + 1).any(axis=0).sum() < 0.3 * pitch:
+        return False
+    # When rows touch, one connected component must cross both ends.
+    if np.any(mass[above & below] >= 0.8 * total):
+        return True
+    # Otherwise require clear paper between strokes entering from both ends.
+    if not mass[y < t].sum() or not mass[y + h > b].sum():
+        return False
+    mid = round((top[3] + bottom[1]) / 2) - top[1]
+    radius = round(0.12 * pitch)
+    pad = round(0.15 * pitch)
+    rows = ink[max(mid - radius, t + pad) : min(mid + radius, b - pad)]
+    width = max(2, round(0.05 * pitch))
+    if len(rows) < width:
+        return False
+    clear = ~rows.any(axis=1)
+    return np.any(np.convolve(clear, np.ones(width), "valid") == width)
+
+
+def _review_gloss_fragments(active, tree, votes, support, crops, pitch, image):
+    """Check short readings straddling two independently confirmed cells."""
+    for cut in active:
+        l, t, r, b = box = cut["box"]
+        if cut["review"] or not (0.6 * pitch <= b - t < pitch and 0.65 * pitch <= r - l <= 1.35 * pitch):
+            continue
+        neighbors = []
+        for i in tree.query_ball_point(_center(cut), 1.2 * pitch):
+            other = active[i]
+            if other is cut or other["review"]:
+                continue
+            x, _, u, _ = other["box"]
+            if max(abs(l - x), abs(r - u)) > 0.2 * pitch:
+                continue
+            if _area(_intersection(box, other["box"])) >= 0.25 * _area(box):
+                neighbors.append(other)
+        if len(neighbors) != 2:
+            continue
+        upper, lower = sorted(neighbors, key=lambda c: c["box"][1])
+        top, bottom = upper["box"], lower["box"]
+        if not all(pitch <= a[3] - a[1] <= 1.5 * pitch for a in (top, bottom)):
+            continue
+        if not (t < top[3] < b and t < bottom[1] < b):
+            continue
+        if not _stack_covers(box, top, bottom, max_overlap=0.25, coverage=0.95):
+            continue
+        # Require two page readings corroborated together in one crop. A
+        # leaf-only fragment must lose to both complete cells in its own view.
+        page_score = min(c["joint_score"] for c in neighbors)
+        if page_score < 0.6:
+            continue
+        upper_votes, lower_votes = (support.get(id(c), {}) for c in (upper, lower))
+        if cut["view"] == "page":
+            if page_score <= cut["joint_score"]:
+                continue
+            rival = votes.get(id(cut), 0)
+            shared = upper_votes.keys() & lower_votes.keys()
+        else:
+            rival = cut["joint_score"]
+            shared = {crops.get(id(cut))}
+        if not any(min(upper_votes.get(i, 0), lower_votes.get(i, 0)) > max(0.55, rival) for i in shared):
+            continue
+        if _fragment_ink(image, box, top, bottom, pitch):
+            cut["review"] = "overlap"
+
+
+def _review_gloss_overlaps(cuts, pitch, image=None, *, views=()):
     """Prefer stronger same-column readings corroborated by the second view."""
     active = [c for c in cuts if c["role"] == "gloss" and c["review"] is None]
     pages = [c for c in active if c["view"] == "page"]
@@ -531,9 +625,15 @@ def _review_gloss_overlaps(cuts, pitch):
         and c["joint_score"] >= 0.4
     ]
     votes = {}
+    support = {}
+    crops = {id(c): i for i, view in enumerate(views) for c in view}
     for page, other in _neighbors(pages, secondary, 0.15 * pitch):
         if _same_gloss(page, other, pitch):
             votes[id(page)] = max(votes.get(id(page), 0), other["joint_score"])
+            if other["review"] == "overlap" and id(other) in crops:
+                group = support.setdefault(id(page), {})
+                index = crops[id(other)]
+                group[index] = max(group.get(index, 0), other["joint_score"])
     if not votes:
         return
 
@@ -566,6 +666,9 @@ def _review_gloss_overlaps(cuts, pitch):
             (straddle or short) and _straddles_glosses(box, stronger, pitch, short=short)
         ):
             cut["review"] = "overlap"
+
+    if not compact and image is not None and support:
+        _review_gloss_fragments(active, tree, votes, support, crops, pitch, image)
 
 
 def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=False):
@@ -616,6 +719,6 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     review_margins(cuts, pitch, image, layout)
     recover_tips(cuts, pitch, image)
     review_page_roles(cuts, pitch, image)
-    _review_gloss_overlaps(cuts, pitch)
+    _review_gloss_overlaps(cuts, pitch, image, views=views)
     _review_standalone(cuts, pitch, image)
     return cuts
