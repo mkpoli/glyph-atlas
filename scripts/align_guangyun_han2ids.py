@@ -26,6 +26,7 @@ from glyph_atlas.dictionary_align import (
     locate_page_window,
     match_headwords_bipartite,
     order_page_stream,
+    resolve_low_prob_gloss,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,10 +165,25 @@ def main(argv: list[str] | None = None) -> int:
                 seg_hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
                 seg_confident = exact_len or (len(gloss_boxes) >= 3 and seg_hits >= max(2, len(gloss_boxes) // 2))
                 for gidx, (gch, gp, in_v) in al.items():
-                    if (args.overwrite or not active[gidx].get("t")) and (
-                        gp >= 0.02 or (seg_confident and gp >= 1e-4) or not in_v
-                    ):
+                    if not (args.overwrite or not active[gidx].get("t")):
+                        continue
+                    if gp >= 0.02 or (seg_confident and gp >= 1e-4) or not in_v:
                         active[gidx]["t"] = gch
+                    else:
+                        if gidx not in oov_ids:
+                            r = reader.read(crops[gidx], tta=False)
+                            oov_ids[gidx] = r.unified or r.ids
+                        resolved = resolve_low_prob_gloss(
+                            gch,
+                            gp,
+                            probs[gidx],
+                            clf.classes,
+                            oov_ids[gidx],
+                            c2ids,
+                            seg_confident=seg_confident,
+                        )
+                        if resolved:
+                            active[gidx]["t"] = resolved
 
         hw_m = sum(1 for i in hw_indices if active[i].get("t"))
         gl_m = sum(1 for i in gl_all if active[i].get("t"))

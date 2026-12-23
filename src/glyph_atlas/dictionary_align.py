@@ -277,7 +277,7 @@ def match_headwords_bipartite(
     *,
     min_sim: float = 0.42,
     max_dist: float = 12.0,
-    exact_max_dist: float = 22.0,
+    exact_max_dist: float = 28.0,
 ) -> dict[int, tuple[int, str, float]]:
     """Match headword predictions to candidate entries using monotonic anchoring followed
     by local-window maximum-weight bipartite assignment (handles within-小韻 permutations
@@ -355,12 +355,10 @@ def match_headwords_bipartite(
             cap = exact_max_dist if sim[i, j] >= 0.90 else max_dist
             if dist <= cap and sim[i, j] >= min_sim:
                 margin = 10 if sim[i, j] >= 0.90 else 6
-                boundary_pen = (
-                    0.50
-                    if (prev_bound is not None and j < prev_bound - margin)
-                    or (next_bound is not None and j > next_bound + margin)
-                    else 0.0
+                out_of_bracket = (prev_bound is not None and j < prev_bound - margin) or (
+                    next_bound is not None and j > next_bound + margin
                 )
+                boundary_pen = (0.35 if sim[i, j] >= 0.99 else 0.50) if out_of_bracket else 0.0
                 score_mat[i, j] = sim[i, j] - 0.010 * dist - boundary_pen
 
     out: dict[int, tuple[int, str, float]] = {}
@@ -758,3 +756,35 @@ def align_leading_gloss(
             best_hits = hits
             best_aligned = al
     return best_aligned
+
+
+def resolve_low_prob_gloss(
+    aligned_char: str,
+    aligned_prob: float,
+    probs_row: np.ndarray,
+    idx_to_class: Sequence[str],
+    pred_ids: str,
+    c2ids: Mapping[str, Sequence[str]],
+    *,
+    seg_confident: bool = False,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> str | None:
+    """Resolve a low-probability DP-aligned gloss box using han2ids structural verification.
+
+    - If han2ids structurally confirms the aligned character (or an allograph, sim >= 0.55),
+      accept the confirmed form (rescues lookalikes such as 聞 vs 眀 where classifier top-1 fired).
+    - Otherwise, if the classifier strongly favors a different character (top_p >= 0.40,
+      aligned_prob < 1e-4) and han2ids does not support the aligned character (sim < 0.30) in a
+      confident segment, accept the edition's printed variant (e.g. 去弓切 vs 去宮切).
+    """
+    al_sim, al_cand = _best_ids_candidate(pred_ids, aligned_char, c2ids, variant_map)
+    if al_sim >= 0.55:
+        return al_cand
+    top_k = int(np.argmax(probs_row))
+    top_p = float(probs_row[top_k])
+    vis_ch = _decode_class_label(idx_to_class[top_k]) if top_k < len(idx_to_class) else None
+    if vis_ch and vis_ch != aligned_char and top_p >= 0.40 and aligned_prob < 1e-4 and al_sim < 0.30:
+        vis_sim, vis_cand = _best_ids_candidate(pred_ids, vis_ch, c2ids, variant_map)
+        if vis_sim >= 0.55 or seg_confident:
+            return vis_cand if vis_sim >= 0.55 else vis_ch
+    return None
