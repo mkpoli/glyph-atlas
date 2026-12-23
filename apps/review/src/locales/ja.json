@@ -870,6 +870,7 @@
   "form.ids.grass.head": "くさかんむり",
   "form.ids.grass.inward": "縦画が内側",
   "form.ids.grass.split": "分ける",
+  "form.ids.hints": "{name}の{n}番目でよく使われる部品",
   "form.ids.insert": "部品を入れる",
   "form.ids.keys": "キー：1〜9・0・-・=で⿰〜⿻、q w e r t yで⿼ ⿽ ⿾ ⿿ ㇯ 〾を入れます。Tabで部品を移動、Backspaceで消去、Ctrl/⌘+Zで取り消し、Ctrl/⌘+Shift+Zでやり直し。記述欄ではLR・udなどの英字名も大文字・小文字どちらでも使えます。",
   "form.ids.label": "漢字構成記述（IDS）",

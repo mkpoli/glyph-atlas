@@ -871,6 +871,7 @@
   "form.ids.grass.head": "艸頭",
   "form.ids.grass.inward": "豎畫在內",
   "form.ids.grass.split": "分書",
+  "form.ids.hints": "{name}第{n}常見部件",
   "form.ids.insert": "入部件",
   "form.ids.keys": "鍵：1至9、0、-、=入⿰至⿻，q w e r t y入⿼ ⿽ ⿾ ⿿ ㇯ 〾。Tab移件，Backspace空之，Ctrl/⌘+Z復，Ctrl/⌘+Shift+Z再。序亦受LR、ud等西文名，大小皆可。",
   "form.ids.label": "字構",

@@ -30,7 +30,7 @@
   import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
-    dropAction, promote, rangeToken, reorderSiblings, replaceAt, samePath, swapOp, swapParts, tokenize, within, unalias, unwrap, clear, wrap, write,
+    dropAction, promote, rangeToken, reorderSiblings, replaceAt, samePath, slotAt, swapOp, swapParts, tokenize, within, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
@@ -789,7 +789,7 @@
       </div>
     </div>
   {:else if isEditing(path)}
-    <IdsInlineEdit leaf text={text(part)} onapply={applyEdit} onclose={closeEdit} />
+    <IdsInlineEdit leaf at={slotAt(tree, path)} text={text(part)} onapply={applyEdit} onclose={closeEdit} />
   {:else}
     {@const label = part === null ? t('form.ids.empty') : part}
     {@const partMenu = partMenuData(part, path)}
