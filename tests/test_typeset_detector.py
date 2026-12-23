@@ -56,10 +56,13 @@ def _synthetic_spread() -> tuple[list[dict], int, int]:
         for r in range(20):
             y = 150 + r * 55
             cuts.append({"box": [cx - 24, y, cx + 24, y + 48], "role": "main"})
-    # Right outer-margin ノンブル (2 chars) at x=1760
+    # Right outer-margin 柱 (4 chars at x=1760) + slightly inward ノンブル (2 chars at x=1720)
+    for r in range(4):
+        y = 200 + r * 42
+        cuts.append({"box": [1742, y, 1778, y + 36], "role": "header"})
     for r in range(2):
         y = 1000 + r * 42
-        cuts.append({"box": [1742, y, 1778, y + 36], "role": "header"})
+        cuts.append({"box": [1702, y, 1738, y + 36], "role": "header"})
     # Ruby beside right-leaf column
     cuts.append({"box": [1630, 200, 1648, 218], "role": "ruby"})
     return cuts, w, h
