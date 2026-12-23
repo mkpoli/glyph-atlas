@@ -407,10 +407,15 @@ GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
     0x7CB3: (0xE0102,),
     0x556B: (0xE0100,), 0x743D: (0xE0101,), 0x876B: (0xE0101,),
+    0x3B36: (0xE0101,),
     0x477C: (0xE0101,),
+    0x52C2: (0xE0101,),
     0x57E5: (0xE0101,),
+    0x5CFC: (0xE0101,),
+    0x608E: (0xE0102,),
     0x6721: (0xE0100,),
     0x7883: (0xE0101,),
+    0x7970: (0xE0103,),
     0x8F24: (0xE0100,),
     0x270F0: (0xE0102,),
     0x291D5: (0xE0101,),
@@ -442,6 +447,20 @@ QING_YUAN_CUTS: dict[int, tuple[int, ...]] = {
 
 def qing_yuan_glyph_name(base: int) -> str:
     return f'noto-cut-qing-yuan-{base:04X}'
+
+
+# Native Noto Sans 吿 (piercing 牛 vertical stem into 口) cuts derived from Noto Sans JP 告.
+GAO_PIERCING_CUTS: dict[int, tuple[int, ...]] = {
+    0x3B36: (0xE0100,),
+    0x52C2: (0xE0100,),
+    0x5CFC: (0xE0100,),
+    0x608E: (0xE0100, 0xE0101),
+    0x7970: (0xE0100,),
+}
+
+
+def gao_piercing_glyph_name(base: int) -> str:
+    return f'noto-cut-gao-{base:04X}'
 
 # Custom Noto Sans outline cuts for the 3 KR variants absent from all Noto regions:
 # 淏 (U+6DCF E0102): 天 -> 夭 top sweep; 犳 (U+72B3 E0100): 勺 dot -> horizontal bar;
@@ -1126,6 +1145,55 @@ def cut_qing_yuan_outline(recording: RecordingPen) -> None:
     recording.value = [op for c in contours for op in c]
 
 
+def cut_gao_piercing_outline(recording: RecordingPen) -> None:
+    """Extend 告's vertical stem straight down through the horizontal bar to meet 口's top bar (吿)."""
+    contours = []
+    for op in recording.value:
+        if op[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(op)
+    kou_hole = None
+    for c in contours:
+        if len(c) == 5 and all(op in ('moveTo', 'lineTo', 'closePath') for op, _ in c):
+            pts = [p for _, ps in c for p in ps]
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            if 10 <= min(ys) <= 80 and 180 <= max(ys) <= 260 and (max(xs) - min(xs)) >= 200:
+                kou_hole = (min(xs), max(xs), min(ys), max(ys))
+                break
+    if kou_hole is None:
+        raise ValueError('Could not locate 口 hole for 吿 piercing cut')
+    kx0, kx1, _ky0, ky1 = kou_hole
+    top_c = None
+    for c in contours:
+        pts = [p for _, ps in c for p in ps]
+        ys = [p[1] for p in pts]
+        if max(ys) > 780 and min(ys) > 250 and any(kx0 < p[0] < kx1 and p[1] > 780 for p in pts):
+            top_c = c
+            break
+    if top_c is None:
+        raise ValueError('Could not locate 𠂒 contour for 吿 piercing cut')
+    in_x = [p for _, ps in top_c for p in ps if kx0 < p[0] < kx1]
+    max_y = max(p[1] for p in in_x)
+    stem_top = [p for p in in_x if p[1] >= max_y - 10]
+    sx0, sx1 = min(p[0] for p in stem_top), max(p[0] for p in stem_top)
+    bridge = [
+        ('moveTo', ((sx0, ky1 + 15),)),
+        ('lineTo', ((sx1, ky1 + 15),)),
+        ('lineTo', ((sx1, 430),)),
+        ('lineTo', ((sx0, 430),)),
+        ('closePath', ()),
+    ]
+    p = pathops.Path()
+    for c in contours + [bridge]:
+        pen = p.getPen()
+        for op, pts in c:
+            getattr(pen, op)(*pts)
+    p = pathops.simplify(p, fix_winding=True)
+    out_rec = RecordingPen()
+    p.draw(out_rec)
+    recording.value = out_rec.value
+
+
 def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_text: str,
                            hk_glyphs=None, hk_cmap=None, tc_glyphs=None, tc_cmap=None) -> tuple[TTFont, object]:
     """Native Noto Sans 4-stroke split 艹 cuts derived from Noto Sans CJK JP 2.004."""
@@ -1220,6 +1288,18 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
         glyph = tt_pen.glyph(dropImpliedOnCurves=True)
         name = qing_yuan_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
+    for base in sorted(GAO_PIERCING_CUTS):
+        source_name = jp.getBestCmap()[base]
+        recording = RecordingPen()
+        jp_glyphs[source_name].draw(recording)
+        cut_gao_piercing_outline(recording)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = gao_piercing_glyph_name(base)
         cmap[base], glyf[name] = name, glyph
         glyph.recalcBounds(None)
         metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
@@ -1502,6 +1582,17 @@ def main():
             if base in QING_YUAN_CUTS and sel in QING_YUAN_CUTS[base] and base in cmaps['J']:
                 cut_name = qing_yuan_glyph_name(base)
                 rlabel = region_label_for(seq, 'KR' if base == 0x8F24 else 'JP')
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 seq, cut_name, 'noto'))
+                regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
+
+            # 吿 (piercing 牛) cuts (㬶 E0100, 勂 E0100, 峼 E0100, 悎 E0100/E0101, 祰 E0100)
+            if base in GAO_PIERCING_CUTS and sel in GAO_PIERCING_CUTS[base] and base in cmaps['J']:
+                cut_name = gao_piercing_glyph_name(base)
+                rlabel = region_label_for(seq, 'JP')
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  seq, cut_name, 'noto'))
