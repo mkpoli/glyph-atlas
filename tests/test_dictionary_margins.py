@@ -505,3 +505,79 @@ def test_siku_rhyme_numerals(index, case):
     with Image.open(FIXTURE.with_name("dictionary-rhyme-numerals.png")) as strip:
         review_page_roles(cuts, pitch, strip.crop((left, 0, left + 370, height)))
     assert cuts == expected, key
+
+
+@pytest.mark.parametrize(
+    "index, case",
+    list(enumerate(json.loads(FIXTURE.with_name("dictionary-rhyme-ending.json").read_text()))),
+)
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        "match",
+        "one view",
+        "ambiguous",
+        "shift",
+        "weak",
+        "other role",
+        "other review",
+        "active neighbor",
+        "overlap neighbor",
+        "two weak views",
+        "wrong ending",
+        "wrong prefix",
+        "left lane",
+        "separator",
+    ],
+)
+def test_siku_terminal_yong(index, case, evidence):
+    key, pitch, height, cells, box, score, second_box, second_score = case
+    left = 370 * index
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-ending.png")) as strip:
+        page = strip.crop((left, 0, left + 370, height))
+    column = [cut(bounds, role) for bounds, role in cells]
+    primary = dict(cut(box, "gloss", "low_confidence"), view="page", score=score)
+    second = dict(cut(second_box, "gloss", "low_confidence"), view="leaf", score=second_score)
+    votes = [primary, second]
+    if evidence == "one view":
+        votes.pop()
+    if evidence == "ambiguous":
+        votes.append(second.copy())
+    if evidence == "shift":
+        second["box"] = [v + 18 if i % 2 == 0 else v for i, v in enumerate(second_box)]
+    if evidence == "weak":
+        primary["score"] = 0.3
+    if evidence == "other role":
+        second["role"] = "headword"
+    if evidence == "other review":
+        primary["review"] = "overlap"
+    if evidence == "active neighbor":
+        # A neighboring column can overlap 用 without entering the title's center search.
+        votes.append(cut([v + 64 if i % 2 == 0 else v for i, v in enumerate(box)], "headword"))
+    if evidence == "overlap neighbor":
+        votes.append(cut(box.copy(), "headword", "overlap"))
+    if evidence == "two weak views":
+        primary["score"] = second["score"] = 0.6
+    last = column[-1]["box"]
+    if evidence in ("wrong ending", "wrong prefix"):
+        source, target = (last, box) if evidence == "wrong ending" else (box, last)
+        page.paste(page.crop(source).resize((target[2] - target[0], target[3] - target[1])), target)
+    if evidence == "left lane":
+        ImageDraw.Draw(page).rectangle((125, box[1] + 15, 157, box[3] - 15), fill=0)
+    if evidence == "separator":
+        x, y = (box[0] + box[2]) // 2, box[1] - 5
+        pen = ImageDraw.Draw(page)
+        pen.rectangle((x - 24, y - 24, x + 24, y + 24), fill=255)
+        pen.ellipse((x - 16, y - 16, x + 16, y + 16), outline=0, width=5)
+    expected = [
+        dict(c, role="heading", detected_role=c["role"]) if c["role"] != "heading" else c.copy()
+        for c in column
+    ]
+    expected.extend(c.copy() for c in votes)
+    if evidence == "match":
+        expected[len(column)].update(
+            role="heading", detected_role="gloss", review=None, previous_review="low_confidence"
+        )
+    cuts = column + votes
+    review_page_roles(cuts, pitch, page)
+    assert cuts == expected, key
