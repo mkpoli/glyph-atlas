@@ -79,7 +79,7 @@ beforeEach(() => {
   page.url = new URL(LIST, ORIGIN); page.params = {}; page.data = {}; page.state = {}
   entries = [{ address: page.url, page: page.url, nav: 0, state: {} }]
   define('sessionStorage', { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) })
-  define('history', { back: () => go(-1), get state() { return { [STATES]: here().state } } })
+  define('history', { back: () => go(-1), go: delta => go(delta), get state() { return { [STATES]: here().state } } })
   define('location', { get pathname() { return here().address.pathname }, get search() { return here().address.search }, origin: ORIGIN })
   define('document', { activeElement: null, referrer: '' })
   inspector = createInspector()
@@ -206,6 +206,25 @@ describe('a save goes on to the next crop', () => {
     inspector.close()
     go(1)
     expect(save()).toBe('c')
+  })
+
+  it('steps Back through visited neighbour crops and closes straight back to the list', () => {
+    inspector.inspect('b', list)
+    inspector.visit('n1')
+    inspector.visit('n2')
+    expect(location.pathname).toBe('/zh-Hans/crop/n2')
+    go(-1)
+    expect(location.pathname).toBe('/zh-Hans/crop/n1')
+    expect(inspector.shown?.id).toBe('n1')
+    go(-1)
+    expect(location.pathname).toBe('/zh-Hans/crop/b')
+    expect(inspector.shown?.id).toBe('b')
+    // Visit two neighbours again and close straight back to the list in one action.
+    inspector.visit('n1')
+    inspector.visit('n2')
+    inspector.close()
+    expect(location.pathname + location.search).toBe(LIST)
+    expect(inspector.shown).toBe(null)
   })
 })
 

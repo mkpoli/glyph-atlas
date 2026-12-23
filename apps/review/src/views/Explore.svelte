@@ -4,7 +4,7 @@
   import CropRoles from '../components/CropRoles.svelte'
   import { cropRole, defaultRolesFor, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
-  import { afterNavigate, beforeNavigate, replaceState } from '$app/navigation'
+  import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
   import { entry, keepView, keptView } from '../lib/keptViews.js'
   import { page } from '$app/state'
   import { cropDetails, repairOf, workTitle } from '../lib/cropDetails.js'
@@ -322,10 +322,12 @@
       ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: byBook ? bookSort : '', per: byBook && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange, work: galleryWork }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
       : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, unknown, flagged: flagged ? '1' : '', reported: flagged && showReported ? 'show' : '', ...displayOptions() })
-  function showInAddress() {
+  let suppressNextHistory = false
+  function showInAddress(mode = 'push') {
     // While a crop is open the address is the crop's; the list's own entry keeps the list's. Until the
     // router is up it cannot be rewritten, and the view writes it once it is (`routed`).
-    if (page.state.inspect || !routed) return
+    if (mode === 'none' || page.state.inspect || !routed) return
+    const write = mode === 'replace' ? replaceState : pushState
     if (flagged) {
       const onFlaggedRoute = delocalize(location.pathname).path === '/flagged'
       const [, search = ''] = collectionAddress({
@@ -334,7 +336,7 @@
         ...displayOptions(),
       }).split('?')
       const target = location.pathname + (search ? '?' + search : '')
-      if (location.pathname + location.search !== target) replaceState(target, page.state)
+      if (location.pathname + location.search !== target) write(target, page.state)
       rememberLastBrowse(target, p => delocalize(p).path)
       return
     }
@@ -342,7 +344,7 @@
     const [path, search = ''] = shownAddress().split('?')
     const target = localize(path) + (search && '?' + search)
     // A shallow rewrite leaves `page.url` as it was loaded, so the address bar is what is compared.
-    if (location.pathname + location.search !== target) replaceState(target, page.state)
+    if (location.pathname + location.search !== target) write(target, page.state)
     rememberLastBrowse(target, p => delocalize(p).path)
   }
   // The unfiltered homepage, or one narrowed to a script group, shows the collection's own rows and then
@@ -770,11 +772,11 @@
   function layOut(value) {
     layout = value; remember(LAYOUT_KEY, value)
     document.documentElement.dataset.gallery = value
-    showInAddress()
+    showInAddress('replace')
   }
   function setInk(value) {
     onink(value)
-    tick().then(showInAddress)
+    tick().then(() => showInAddress('replace'))
   }
   const collageRules = `<style>${collageStyle()}</style>`
   // The tile size is the reader's too, remembered and set on the document the same way.
@@ -903,7 +905,7 @@
     ? `${query} (${[...query].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')})`
     : query)
 
-  async function load(append = false) {
+  async function load(append = false, { history = 'push' } = {}) {
     choosing = false
     catalogueRequest?.abort()
     // A further page goes before the corpus glyphs shown after the collection's own crops, so the tiles
@@ -913,7 +915,9 @@
       if (!picked) style = styleWholeGroups(style)
       roleLoads = 0
       if (previewing && (!bare || showWithheld)) { items = []; sample = []; previewing = false }
-      showInAddress()
+      const effectiveHistory = suppressNextHistory ? 'none' : history
+      suppressNextHistory = false
+      if (effectiveHistory !== 'none') showInAddress(effectiveHistory)
     }
     const id = ++requestId; loading = true; error = ''; growing = append
     try {
@@ -1012,7 +1016,7 @@
       if (named && named !== grapheme) {
         grapheme = named
         if (append) { load(); return }
-        showInAddress()
+        showInAddress('replace')
       }
       if (!append && !unknown && (openEmptyGrapheme(result) || openSplit(result))) return
       // A further page keeps the counts by character and work it came with: they answer the same filters,
@@ -1288,7 +1292,7 @@
     choosing = Boolean(value.trim()) && !hasCharacterPage(value.trim()) && !/^(U\+[0-9a-f]{4,6})(\s+U\+[0-9a-f]{4,6})*$/i.test(value.trim())
     // The character that was on show is gone as soon as typing starts, and the address says so.
     clearSelection()
-    showInAddress()
+    showInAddress('replace')
     // The candidate list draws no gallery, so nothing chosen in it is left to act on.
     if (choosing) { loading = false; return }
     // Typing one code point at a time would otherwise search the intermediate text, and a
@@ -2343,18 +2347,12 @@
       }
     }
     let withheldChanged = false, reviewedChanged = false, reportedChanged = false
-    if (askedDisplay.reviewed) {
-      const nextReviewed = askedDisplay.reviewed === 'hide'
-      if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
-    }
-    if (askedDisplay.reported) {
-      const nextReported = askedDisplay.reported === 'show'
-      if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
-    }
-    if (askedDisplay.withheld) {
-      const nextWithheld = askedDisplay.withheld === 'show'
-      if (nextWithheld !== showWithheld) { showWithheld = nextWithheld; withheldChanged = true }
-    }
+    const nextReviewed = askedDisplay.reviewed === 'hide'
+    if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
+    const nextReported = askedDisplay.reported === 'show'
+    if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
+    const nextWithheld = askedDisplay.withheld === 'show'
+    if (nextWithheld !== showWithheld) { showWithheld = nextWithheld; withheldChanged = true }
     if (askedDisplay.layout && askedDisplay.layout !== layout) {
       layout = askedDisplay.layout
       document.documentElement.dataset.gallery = layout
@@ -2366,13 +2364,13 @@
       const nextWork = asked('work')
       const perChanged = nextPer !== null && nextPer !== bookPer
       if (perChanged) bookPer = nextPer
-      const widened = expandFor(named.of, scope), narrowed = withheldChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || galleryWork !== nextWork || visual !== asked('visual')
+      const widened = expandFor(named.of, scope), narrowed = withheldChanged || reviewedChanged || perChanged || style !== asked('style') || dateOrder !== asked('order') || bookSort !== nextSort || yearRange !== asked('years') || galleryWork !== nextWork || visual !== asked('visual')
       style = asked('style'); dateOrder = asked('order'); bookSort = nextSort
-      if (named.codePoint !== picked?.code_point) return pick({ code_point: named.codePoint }, named.of, scope, asked('years'), { keepRoles: true, work: nextWork })
+      if (named.codePoint !== picked?.code_point) { suppressNextHistory = true; return pick({ code_point: named.codePoint }, named.of, scope, asked('years'), { keepRoles: true, work: nextWork }) }
       yearRange = asked('years'); galleryWork = nextWork
       // A grapheme, its head and the head's variants are one character widened; the widening reads the gallery.
-      if (widened !== expand) expand = widened
-      else if (narrowed) { visual = asked('visual'); load() }
+      if (widened !== expand) { suppressNextHistory = true; expand = widened }
+      else if (narrowed) { visual = asked('visual'); load(false, { history: 'none' }) }
     } else if (parsed) {
       const { q, grapheme: g, work: w, group, style: st, order: o, unknown: unk, flagged: fl } = parsed
       if (!withheldChanged && !reviewedChanged && !reportedChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown && fl === flagged) return
@@ -2380,7 +2378,7 @@
       if ((picked && q !== (picked.char ?? '')) || (!picked && q !== query.trim())) clearSelection()
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null; galleryWork = ''
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
-      split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; flagged = fl; unknown = unk; load()
+      split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; flagged = fl; unknown = unk; load(false, { history: 'none' })
     }
   }
   onMount(() => {
@@ -2388,7 +2386,15 @@
     document.documentElement.dataset.gallery = layout
     if (urlDisplay.ink && urlDisplay.ink !== ink) onink(urlDisplay.ink)
     zoom = storedZoom()
-    tick().then(() => { routed = true; showInAddress() })
+    tick().then(() => { routed = true; showInAddress('replace') })
+    const onPop = () => {
+      if (!routed || (!addressed && !flagged)) return
+      tick().then(() => {
+        if (!closed && !page.state.inspect) followAddress()
+      })
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
   })
   // Leaving, the view keeps what it shows (`lib/keptViews.js`); coming Back to that history entry, it
   // shows the same crops in the same places, and reads again only what had not arrived when it was left.
