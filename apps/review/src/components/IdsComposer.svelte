@@ -587,9 +587,10 @@
   function partKey(event, path) {
     if (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
-      if (!path.length || disabled) return
+      if (event.repeat || disabled) return
       if (carry && samePath(carry.path, path)) { carry = null; return }
       if (carry) { placeCarry(path); return }
+      if (!path.length) return
       carry = { path, tree }
       choose(path, { toggle: false })
       return
