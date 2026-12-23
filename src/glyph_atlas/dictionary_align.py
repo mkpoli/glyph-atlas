@@ -469,21 +469,42 @@ def entry_head_count(
     last_entry: int,
     *,
     min_share: float = 0.75,
+    min_tail: int = 5,
 ) -> int:
     """Count the leading headwords on a page that belong to dictionary entries.
 
-    Text after the book's last entry is back matter; heads that directly follow it and match
-    entries of its group are printed out of order and still count. A page whose heads mostly fail to match
-    (prefaces, appendices, 類隔 lists) holds no entries, and the count is 0.
+    Entries follow the list closely, so a real match has a neighbour on the page whose entry
+    is a neighbour in the list. Chance matches in appendices do not. The page is cut where
+    that sequence stops; a shorter tail than `min_tail` is left to the caller as unread heads.
     """
-    ends = [pos for pos, entry in matched.items() if entry == last_entry]
-    count = n_heads
-    if ends:
-        count = min(ends) + 1
-        while count < n_heads and matched.get(count, -1) >= last_entry - 12:
-            count += 1
-    hits = sum(1 for pos in matched if pos < count)
-    return count if count and hits / count >= min_share else 0
+
+    def in_sequence(pos: int) -> bool:
+        entry = matched.get(pos)
+        return entry is not None and any(
+            abs(matched[other] - entry) <= 3
+            for other in range(pos - 3, pos + 4)
+            if other != pos and other in matched
+        )
+
+    best = count = score = 0
+    for pos in range(n_heads):
+        score += 1 if in_sequence(pos) else -1
+        if score > best:
+            best, count = score, pos + 1
+    if not count or (count + best) / 2 < min_share * count:
+        return 0
+    last = max(pos for pos in range(count) if in_sequence(pos))
+    for pos in range(count, n_heads):
+        # The sequence resumes where it should after a damaged stretch
+        if in_sequence(pos) and abs(matched[pos] - matched[last] - (pos - last)) <= 3:
+            last, count = pos, pos + 1
+    if n_heads - count < min_tail:
+        return n_heads
+    owed = last_entry - max(matched[pos] for pos in range(count) if in_sequence(pos))
+    if owed < min_tail:
+        # Heads still owed before the last entry were unread, not absent
+        return min(n_heads, count + owed)
+    return count if count >= min_tail else 0
 
 
 def gloss_supports_entry(
