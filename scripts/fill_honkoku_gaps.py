@@ -436,8 +436,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--typeset-threshold",
         type=float,
-        default=0.45,
-        help="Center score threshold for Typeset Detector v2 (default: 0.45)",
+        default=0.35,
+        help="Center score threshold for Typeset Detector v2 (default: 0.35)",
     )
     parser.add_argument(
         "--no-typeset-model",

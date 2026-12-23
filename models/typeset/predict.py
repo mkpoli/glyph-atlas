@@ -95,6 +95,7 @@ def load(
             raise ValueError(f"Incompatible checkpoint roles: {meta.get('roles')!r}")
         model = Detector()
         model.load_state_dict({k: archive.get_tensor(k) for k in list(archive.keys())})
+        model.target_pitch = float(meta.get("target_pitch", TARGET_PITCH))
     head = None
     if header_head_path is not None and Path(header_head_path).exists():
         head = HeaderHead.load(Path(header_head_path))
@@ -146,11 +147,17 @@ def _detect_normalized(
     ]
 
 
-def estimate_pitch(model: Detector, norm_arr: np.ndarray, *, threshold: float = 0.45) -> float:
+def estimate_pitch(
+    model: Detector,
+    norm_arr: np.ndarray,
+    *,
+    threshold: float = 0.35,
+    target_pitch: float = TARGET_PITCH,
+) -> float:
     """Estimate character pitch from a coarse pass when no external line pitch is supplied."""
     w = norm_arr.shape[1]
     init_p = max(24.0, min(72.0, (w / 2.0) / 42.0))
-    coarse = _detect_normalized(model, norm_arr, pitch=init_p, threshold=threshold)
+    coarse = _detect_normalized(model, norm_arr, pitch=init_p, threshold=threshold, target_pitch=target_pitch)
     main = [c for c in coarse if c["role"] != "ruby"]
     if len(main) < 16:
         return round(init_p, 1)
@@ -185,7 +192,7 @@ def predict(
     image: Image.Image,
     *,
     pitch: float | None = None,
-    threshold: float = 0.45,
+    threshold: float = 0.35,
     deskew: bool = True,
     spread: bool | None = None,
     header_head: HeaderHead | None = None,
@@ -195,10 +202,17 @@ def predict(
         raise ValueError("Expected a threshold in (0, 1]")
     norm_arr = page_contrast_normalize(np.asarray(image.convert("RGB")))
     h, w = norm_arr.shape[:2]
-    eff_pitch = float(pitch) if pitch is not None else estimate_pitch(model, norm_arr, threshold=threshold)
+    target_pitch = float(getattr(model, "target_pitch", TARGET_PITCH))
+    eff_pitch = (
+        float(pitch)
+        if pitch is not None
+        else estimate_pitch(model, norm_arr, threshold=threshold, target_pitch=target_pitch)
+    )
 
     if not deskew:
-        cuts = _detect_normalized(model, norm_arr, pitch=eff_pitch, threshold=threshold)
+        cuts = _detect_normalized(
+            model, norm_arr, pitch=eff_pitch, threshold=threshold, target_pitch=target_pitch
+        )
     else:
         is_spread = (w >= h) if spread is None else spread
         spans = ((0, w // 2), (w // 2, w)) if is_spread else ((0, w),)
@@ -219,7 +233,9 @@ def predict(
                 borderValue=bg_rgb,
             )
             m_inv = cv2.getRotationMatrix2D(center, -ang, 1.0)
-            for cut in _detect_normalized(model, rot_arr, pitch=eff_pitch, threshold=threshold):
+            for cut in _detect_normalized(
+                model, rot_arr, pitch=eff_pitch, threshold=threshold, target_pitch=target_pitch
+            ):
                 mapped = _inverse_rotate_box(cut["box"], m_inv, x_off=x_off, width=w, height=h)
                 if mapped is not None:
                     cuts.append(
