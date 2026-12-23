@@ -407,6 +407,7 @@ GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
     0x7CB3: (0xE0102,),
     0x556B: (0xE0100,), 0x743D: (0xE0101,), 0x876B: (0xE0101,),
+    0x6721: (0xE0100,),
     0x270F0: (0xE0102,),
 }
 
@@ -427,7 +428,7 @@ def zhe_dot_glyph_name(base: int) -> str:
 # 窬 (U+7AAC E0103): keep JP 巜 while replacing 兪's 人 roof with Noto Sans HK's 入 roof.
 MISC_NOTO_CUTS: dict[int, tuple[int, ...]] = {
     0x5910: (0xE0103,),
-    0x6721: (0xE0100,),
+    0x6721: (0xE0101,),
     0x6DCF: (0xE0102,),
     0x72B3: (0xE0100,),
     0x7AAC: (0xE0103,),
@@ -881,7 +882,7 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
             u_contours[-1].append(op)
         contours = [c for i, c in enumerate(contours) if i not in (3, 4)] + u_contours
     elif base == 0x6721:
-        # 朡 (U+6721 E0100, KR): keep JP/KR flat 月 + upper 㚇 while transplanting
+        # 朡 (U+6721 E0101, JP): keep JP flat 月 + upper 㚇 while transplanting
         # Noto Sans CJK TC's native crossing 夊 contours (min_x >= 350, min_y < 250).
         if tc_glyphs is None or tc_cmap is None:
             raise ValueError('朡 cut requires Noto Sans CJK TC glyph set')
@@ -1334,10 +1335,10 @@ def main():
                 custom_keys.add((base, sel))
                 continue
 
-            # Direct custom Noto Sans outline cuts (夐 5910 E0103, 朡 6721 E0100, 𧃰 270F0 E0103 crossing 夊)
+            # Direct custom Noto Sans outline cuts (夐 5910 E0103, 朡 6721 E0101, 𧃰 270F0 E0103 crossing 夊)
             if base in (0x5910, 0x6721, 0x270F0) and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
                 cut_name = misc_glyph_name(base)
-                rlabel = region_label_for(seq, 'KR' if base == 0x6721 else 'TC')
+                rlabel = region_label_for(seq, 'JP' if base == 0x6721 else 'TC')
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  seq, cut_name, 'noto'))
