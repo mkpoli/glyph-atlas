@@ -177,6 +177,75 @@ def test_glosses_on_uneven_paper(pitch, boxes, scores, hazard):
     assert cuts == expected
 
 
+@pytest.mark.parametrize(
+    "hazard",
+    [
+        None,
+        "no ring",
+        "ring above both",
+        "square",
+        "touching",
+        "bridge",
+        "faint",
+        "no entry",
+        "two entries",
+        "weak entry",
+        "strong whole",
+        "another vote",
+        "split views",
+        "weak mate",
+        "third",
+    ],
+)
+def test_tianyige_11_glosses_above_separator(hazard):
+    # 集韻・天一閣11 at (2610, 1880). The extra box #1013 covers 女 and 字
+    # and extends over the separator belonging to the next entry 龍.
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-tianyige-11.png") as scan:
+        page = scan.copy()
+    wide = dict(cut("headword", [35, 58, 163, 164], 0.414), view="page")
+    left = dict(cut("gloss", [38, 60, 103, 147], 0.576), view="page")
+    right = dict(cut("gloss", [95, 59, 158, 133], 0.649), view="page")
+    entry = dict(cut("headword", [37, 158, 159, 275], 0.69), view="page")
+    leaf = [
+        dict(cut("gloss", [37, 61, 103, 150], 0.706, "overlap"), view="leaf", body_score=1),
+        dict(cut("gloss", [95, 58, 158, 131], 0.793, "overlap"), view="leaf", body_score=1),
+        dict(cut("gloss", [61, 119, 135, 167], 0.411, "low_confidence"), view="leaf", body_score=0.97),
+    ]
+    pen = ImageDraw.Draw(page)
+    if hazard == "ring above both":
+        page.paste(page.crop((79, 122, 119, 162)), (79, 18))
+    if hazard in ("no ring", "square"):
+        pen.rectangle((82, 125, 116, 158), fill=215)
+    if hazard == "square":
+        pen.rectangle((86, 129, 112, 155), outline=60, width=3)
+    if hazard == "touching":
+        pen.line((99, 115, 99, 130), fill=50, width=2)
+    if hazard in ("bridge", "faint"):
+        pen.line((63, 100, 136, 100), fill=50 if hazard == "bridge" else 175, width=2)
+    if hazard == "no entry":
+        entry["review"] = "overlap"
+    if hazard == "weak entry":
+        entry["joint_score"] = 0.45
+    if hazard == "strong whole":
+        wide["joint_score"] = 0.61
+        left["joint_score"] = 0.70
+    if hazard == "another vote":
+        leaf.append(dict(wide, view="leaf", review="overlap", joint_score=0.75))
+    if hazard == "weak mate":
+        right["joint_score"] = 0.40
+    views = [leaf[:1], leaf[1:]] if hazard == "split views" else [leaf]
+    cuts = [entry, right, wide, left, *leaf]
+    if hazard == "two entries":
+        cuts.append(dict(entry, box=[36, 160, 158, 270]))
+    if hazard == "third":
+        cuts.append(cut("gloss", [76, 90, 122, 145]))
+    expected = [dict(c) for c in cuts]
+    if hazard is None:
+        expected[2]["review"] = "overlap"
+    resolve_roles(cuts, 66.966, page, views=views)
+    assert cuts == expected
+
+
 def disputed_pair():
     head, left, right = [dict(c, view="page") for c in row()]
     head["joint_score"] = 0.70
