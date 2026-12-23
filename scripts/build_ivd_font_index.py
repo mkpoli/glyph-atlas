@@ -396,6 +396,7 @@ GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
     0x7CB3: (0xE0102,),
     0x556B: (0xE0100,), 0x743D: (0xE0101,), 0x876B: (0xE0101,),
+    0x270F0: (0xE0102,),
 }
 
 # Dotted 者 cuts for left-right 者 bases whose Noto Sans JP glyph lacks the dot
@@ -417,6 +418,7 @@ MISC_NOTO_CUTS: dict[int, tuple[int, ...]] = {
     0x6DCF: (0xE0102,),
     0x72B3: (0xE0100,),
     0x7AAC: (0xE0103,),
+    0x270F0: (0xE0103,),
 }
 
 
@@ -804,6 +806,22 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
                 break
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
+    elif base == 0x270F0:
+        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): extend 夂's ㇏ up-left across 丿 to form crossing 夊.
+        ext = pathops.Path()
+        epen = ext.getPen()
+        epen.moveTo((386, 122))
+        epen.lineTo((318, 204))
+        epen.lineTo((278, 168))
+        epen.lineTo((336, 90))
+        epen.closePath()
+        p9 = pathops.Path()
+        c9 = RecordingPen()
+        c9.value = contours[9]
+        c9.replay(p9.getPen())
+        merged = RecordingPen()
+        pathops.union([p9, ext], merged)
+        contours[9] = merged.value
     else:
         raise ValueError(f'Unsupported misc cut U+{base:04X}')
     recording.value = [op for c in contours for op in c]
@@ -1164,6 +1182,17 @@ def main():
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  seq, cut_name, witness))
+                regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
+
+            # Direct custom Noto Sans outline cuts (e.g. 𧃰 270F0 E0103 crossing 夊)
+            if base == 0x270F0 and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
+                cut_name = misc_glyph_name(base)
+                rlabel = region_label_for(seq, 'TC')
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 seq, cut_name, 'noto'))
                 regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
                 custom_keys.add((base, sel))
                 continue
