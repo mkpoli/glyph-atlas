@@ -91,11 +91,25 @@ def _paper_gap(image, box, row, pitch):
     threshold = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[0]
     mid = round(sum(_center(g)[0] for g in row) / 2 - box[0])
     radius = round(0.16 * pitch)
-    strip = gray[:, mid - radius : mid + radius + 1]
-    # A bright patch elsewhere in the box can make the paper look like faint ink.
-    clear = strip.min(axis=0) > max(threshold, np.median(gray) - 16)
-    width = max(2, round(0.08 * pitch))
-    return np.any(np.convolve(clear, np.ones(width), "valid") == width)
+    band = slice(max(0, mid - radius), mid + radius + 1)
+    strip = gray[:, band]
+
+    def spans(mask):
+        # Four-way paths can bend around strokes but cannot cross diagonal ink.
+        stats = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=4)[2]
+        return np.any(stats[1:, cv2.CC_STAT_HEIGHT] == len(strip))
+
+    # Require clearance on both sides of the path. A single missing ink
+    # pixel in a horizontal stroke must not split the character.
+    width = max(3, round(0.05 * pitch))
+    clear = cv2.erode(gray, np.ones((width, width), np.uint8))
+    if strip.shape[1] < width or not spans(clear[:, band] > threshold):
+        return False
+    # Look for faint bridges against the local paper above and below each
+    # pixel, even when the global threshold missed the connecting stroke.
+    height = 2 * round(0.1 * pitch) + 1
+    contrast = cv2.morphologyEx(strip, cv2.MORPH_BLACKHAT, np.ones((height, 1), np.uint8))
+    return spans((strip > threshold) & (contrast < 16))
 
 
 def _covering_glosses(head, glosses, pitch, image, views):
@@ -145,8 +159,8 @@ def _covering_glosses(head, glosses, pitch, image, views):
     joined = _joined_strokes(image, box, row)
     if stronger and not joined:
         return row
-    # Only a recovered, sub-threshold headword can use the paper-gap check.
-    if joined and (head["joint_score"] >= 0.4 or not stronger):
+    # Apparent joins need stronger glosses in both views and a clear path.
+    if joined and (head["joint_score"] >= 0.6 or not stronger):
         return None
     if not _confirmed_pair(head, row, views, pitch):
         return None
