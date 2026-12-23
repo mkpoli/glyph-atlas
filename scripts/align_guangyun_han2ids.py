@@ -161,9 +161,11 @@ def main(argv: list[str] | None = None) -> int:
                     is_page_end=(seg_idx == len(stream) - 1),
                 )
                 exact_len = len(gloss_boxes) == len(gloss_text)
+                seg_hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
+                seg_confident = exact_len or (len(gloss_boxes) >= 3 and seg_hits >= max(2, len(gloss_boxes) // 2))
                 for gidx, (gch, gp, in_v) in al.items():
                     if (args.overwrite or not active[gidx].get("t")) and (
-                        gp >= 0.02 or (exact_len and gp >= 0.004) or not in_v
+                        gp >= 0.02 or (seg_confident and gp >= 1e-4) or not in_v
                     ):
                         active[gidx]["t"] = gch
 

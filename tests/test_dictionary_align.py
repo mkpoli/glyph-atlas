@@ -164,3 +164,17 @@ def test_order_page_stream_tracks_leading_gloss_before_first_headword():
     hws, stream = order_page_stream(active)
     assert hws == [2]
     assert stream == [(-1, [0, 1]), (2, [3])]
+
+
+def test_gloss_variants_disambiguate_mi_without_grass():
+    class_to_idx = {"蘪": 0, "麋": 1, "蕪": 2, "other": 3}
+    # Crop 0 visually matches 麋 (no 艹), crop 1 matches 蕪
+    probs_no_grass = np.array([[0.10, 0.70, 0.05, 0.15], [0.02, 0.03, 0.90, 0.05]], dtype=np.float32)
+    out = align_gloss_sequence(probs_no_grass, [0, 1], ["蘪", "蕪"], class_to_idx, 3)
+    assert out[0][0] == "麋"
+    assert out[1][0] == "蕪"
+
+    # Crop 0 visually matches 蘪 (with 艹) -> preserves 蘪 without blind conversion
+    probs_with_grass = np.array([[0.75, 0.10, 0.05, 0.10], [0.02, 0.03, 0.90, 0.05]], dtype=np.float32)
+    out2 = align_gloss_sequence(probs_with_grass, [0, 1], ["蘪", "蕪"], class_to_idx, 3)
+    assert out2[0][0] == "蘪"

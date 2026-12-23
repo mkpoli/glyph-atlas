@@ -47,8 +47,8 @@ class ResidualAttentiveHead(nn.Module):
 def logits_to_probabilities(
     sims: np.ndarray,
     *,
-    temperature: float = 18.0,
-    other_margin: float = 0.35,
+    temperature: float = 30.0,
+    other_margin: float = 0.25,
 ) -> np.ndarray:
     """Convert cosine similarities `(N, C)` to calibrated probabilities `(N, C + 1)` with trailing `other`."""
     n = sims.shape[0]
@@ -69,8 +69,8 @@ class Han2IDSCharIDClassifier:
         charid_checkpoint: Path,
         *,
         han2ids_reader: Any,
-        temperature: float = 18.0,
-        other_margin: float = 0.35,
+        temperature: float = 30.0,
+        other_margin: float = 0.25,
         batch_size: int = 128,
     ):
         state = torch.load(charid_checkpoint, map_location="cpu")
