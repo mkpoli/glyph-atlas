@@ -34,3 +34,52 @@ export function indexCollection(params) {
   return !['q', 'grapheme', 'work'].some(key => params.get(key)?.trim())
     && (!params.get('group') || params.get('group') === 'all')
 }
+
+const dateAxisText = dating => {
+  const axis = dating?.witness ?? dating?.composed ?? null
+  if (!axis) return null
+  if (axis.label) return String(axis.label)
+  if (axis.text) return String(axis.text)
+  if (typeof axis.start === 'number' && typeof axis.end === 'number' && axis.start !== axis.end) return `${axis.start}–${axis.end}`
+  if (typeof axis.start === 'number') return String(axis.start)
+  return null
+}
+
+/** Description for a book page from its published metadata (date, pages, crops, holder, licence). */
+export function bookDescription(book, t) {
+  if (!book) return t('meta.description')
+  const parts = [
+    dateAxisText(book.dating),
+    book.page_count > 0 ? t(book.page_count === 1 ? 'books.pages.one' : 'books.pages.other', { count: book.page_count }) : null,
+    book.box_count > 0 ? t('forms.glyphs.count', { count: book.box_count }) : null,
+    book.holder || null,
+    book.licence && book.licence !== 'unknown' ? book.licence : null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : t('meta.description')
+}
+
+/** Description for a page viewer from its loaded page record. */
+export function pageDescription(record, t) {
+  if (!record) return t('meta.description')
+  const unitList = Array.isArray(record.units) ? record.units : (Array.isArray(record.boxes) ? record.boxes : [])
+  const count = unitList.length
+  const parts = [
+    record.document_title || null,
+    typeof record.seq === 'number' ? t('pages.pageNumber', { number: record.seq + 1 }) : null,
+    count > 0 ? t('forms.glyphs.count', { count }) : null,
+    record.holder || null,
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : t('meta.description')
+}
+
+/** Build a dynamic 1200x630 Open Graph card path served by the edge Worker (`/og/v1/...`). */
+export function ogCardPath(kind, key, lang = 'en', extra = {}) {
+  if (!key) return null
+  const params = new URLSearchParams()
+  if (lang) params.set('lang', lang)
+  for (const [k, v] of Object.entries(extra)) {
+    if (v) params.set(k, v)
+  }
+  const qs = params.toString()
+  return `/og/v1/${kind}/${encodeURIComponent(key)}.png${qs ? '?' + qs : ''}`
+}

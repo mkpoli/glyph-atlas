@@ -56,6 +56,11 @@ const PAGES = [
   { slug: 'about', titleKey: 'about.title', descKey: 'about.intro', visual: 'grid' },
   { slug: 'ranking', titleKey: 'ranking.title', descKey: 'ranking.hint', visual: 'grid' },
   { slug: 'contact', titleKey: 'contact.title', descKey: 'contact.intro', visual: 'grid' },
+  { slug: 'changelog', titleKey: 'changelog.title', descKey: 'meta.description', visual: 'timeline' },
+  { slug: 'books', titleKey: 'books.heading', descKey: 'meta.description', visual: 'grid' },
+  { slug: 'graphemes', titleKey: 'graphemes.title', descKey: 'graphemes.description', visual: 'grid' },
+  { slug: 'crop-counts', titleKey: 'cropCounts.title', descKey: 'meta.description', visual: 'datasets' },
+  { slug: 'blog', titleKey: 'blog.title', descKey: 'blog.intro', visual: 'grid' },
 ]
 
 function rightVisual(page, t) {
