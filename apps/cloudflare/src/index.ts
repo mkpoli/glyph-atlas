@@ -44,6 +44,7 @@ import { FavouriteError, favouriteCrops, favouriteIds, setFavourite } from './ro
 import { MediaIncomplete, mediaResponse } from './atlas3Media';
 import { cropRoute } from './routes/crop';
 import { booksRoute } from './routes/books';
+import { ogRoute } from './routes/og';
 import { runsRoute } from './routes/runs';
 import { Timing } from './timing';
 import { OPEN, opened, openHeaders } from './open';
@@ -102,6 +103,10 @@ const routes = {
       // Public read-only v1 API: handles its own OPTIONS preflight, rate limits, and API_PAUSED kill switch.
       const v1=await apiV1Route(env,request,url,characterTools,ctx);
       if(v1)return v1;
+      if(path.startsWith('/og/v1/')){
+        const og=await ogRoute(env,request,url,characterTools,formTools,ctx);
+        if(og)return og;
+      }
       // Another site asking before it reads the composer's export; this writes nothing, so it is answered under the freeze too.
       if(request.method==='OPTIONS'&&path.startsWith('/atlas/composer/'))return composerPreflight();
       // The write freeze: one check before any route, so no write is reached while it holds.

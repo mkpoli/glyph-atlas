@@ -2,9 +2,9 @@
   import { page } from '$app/state'
   import CharacterDialog from '$components/CharacterDialog.svelte'
   import Seo from '$components/Seo.svelte'
-  import { cropMeta } from '$lib/seo.js'
+  import { cropMeta, ogCardPath } from '$lib/seo.js'
   import { cropEntry, linkedData } from '$worker/citation.ts'
-  import { t } from '$lib/i18n.svelte.js'
+  import { t, delocalize } from '$lib/i18n.svelte.js'
   import { useInspector } from '$lib/inspector.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
   let { data } = $props()
@@ -12,7 +12,9 @@
   inspector.registerDialog(CharacterDialog)
   const record = $derived(data.record)
   const meta = $derived(cropMeta(record, t))
-  const image = $derived(record.image && record.proxyable !== false ? new URL(record.image, page.url.origin).href : null)
+  const tag = $derived(delocalize(page.url.pathname).tag || 'en')
+  const rawImage = $derived(record.image && record.proxyable !== false ? new URL(record.image, page.url.origin).href : null)
+  const ogImage = $derived(record?.id ? ogCardPath('crop', record.id, tag) : rawImage)
   // Load the collection behind the crop dialog only once the reader closes the dialog.
   let ExploreView = $state(null)
   $effect(() => {
@@ -22,8 +24,8 @@
   })
 </script>
 
-<Seo title={meta.title} description={meta.description} {image} type="article"
-     data={linkedData(cropEntry(record), page.url.origin, image)} />
+<Seo title={meta.title} description={meta.description} image={ogImage} type="article"
+     data={linkedData(cropEntry(record), page.url.origin, rawImage)} />
 
 <!-- The crop itself is drawn by the layout's inspector, over the collection. -->
 {#if ExploreView}

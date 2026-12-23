@@ -10,7 +10,9 @@
   import Glyph from '../components/Glyph.svelte'
   import SiteLinks from '../components/SiteLinks.svelte'
   import ZiLink from '../components/ZiLink.svelte'
+  import { page } from '$app/state'
   import { t, localize, delocalize, formatNumber, formatYear } from '../lib/i18n.svelte.js'
+  import { ogCardPath } from '../lib/seo.js'
   import { rememberLastBrowse } from '../lib/cropReturn.js'
   import { rewriteAddress } from '../lib/listAddress.js'
   import { chronology, chronologyAddress, chronologyName, PRODUCTIONS } from '../lib/chronology.js'
@@ -116,7 +118,7 @@
   </button>
 {/snippet}
 
-<Seo title={`${named.label} · ${t('nav.chronology')}`} description={t('meta.chronology.description', { character: named.label, codePoint: named.code_point })} path={named.path} />
+<Seo title={`${named.label} · ${t('nav.chronology')}`} description={t('meta.chronology.description', { character: named.label, codePoint: named.code_point })} path={named.path} image={ogCardPath('chronology', named.code_point || card.char, delocalize(page.url.pathname).tag || 'en')} />
 
 <section class="explore chronology" aria-busy={loading}>
   <div class="page-status"><SiteLinks /></div>

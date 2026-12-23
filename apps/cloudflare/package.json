@@ -16,6 +16,8 @@
   "dependencies": {
     "@better-auth/oauth-provider": "1.7.7",
     "@better-auth/passkey": "^1.7.7",
+    "@jsquash/webp": "^1.5.0",
+    "@resvg/resvg-wasm": "^2.6.2",
     "better-auth": "^1.7.7",
     "postal-mime": "4.0.5"
   }
