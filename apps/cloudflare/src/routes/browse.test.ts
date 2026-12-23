@@ -1710,7 +1710,7 @@ describe('page typesetting / reading order (order=page)', () => {
 });
 
 describe('a listing narrowed by an IDS pattern', () => {
-  const file = readFileSync(new URL('../../../review/static/data/ids-search.json.gz', import.meta.url));
+  const file = readFileSync(new URL('../../../review/static/data/ids-search.txt.gz', import.meta.url));
   const patterned = async (more?: Parameters<typeof setup>[0]) => {
     const held = await setup(more);
     return { ...held, env: { ...held.env, ASSETS: { fetch: async () => new Response(file) } } as unknown as Env };

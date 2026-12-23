@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { idsPattern, isOpenPattern, narrows } from './idsPattern';
 import { idsMatches, matchIds, type IdsTable } from './idsSearch';
 
-const table: IdsTable = JSON.parse(gunzipSync(readFileSync(new URL('../../review/static/data/ids-search.json.gz', import.meta.url))).toString());
+const table: IdsTable = gunzipSync(readFileSync(new URL('../../review/static/data/ids-search.txt.gz', import.meta.url))).toString();
 const find = (pattern: string, texts: string) => matchIds(table, idsPattern(pattern)!, texts.split(' ')).sort().join(' ');
 const sorted = (texts: string) => texts.split(' ').sort().join(' ');
 
@@ -52,7 +52,7 @@ describe('the characters a pattern finds', () => {
     const kept = new Map<string, Response>(), before = (globalThis as any).caches;
     (globalThis as any).caches = { default: { match: async (r: Request) => kept.get(r.url)?.clone(), put: async (r: Request, a: Response) => { kept.set(r.url, a.clone()); } } };
     try {
-      const file = readFileSync(new URL('../../review/static/data/ids-search.json.gz', import.meta.url)), waits: Promise<unknown>[] = [];
+      const file = readFileSync(new URL('../../review/static/data/ids-search.txt.gz', import.meta.url)), waits: Promise<unknown>[] = [];
       let reads = 0;
       const env = { ASSETS: { fetch: async () => { reads++; return new Response(file); } } } as unknown as Env;
       const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as ExecutionContext;

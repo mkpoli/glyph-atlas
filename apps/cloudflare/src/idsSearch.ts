@@ -9,28 +9,58 @@ import { babelstoneParts } from './structureCanon';
 import { arity } from './idsOperators';
 import { digest } from './representation';
 
-export type IdsTable = { forms: Record<string, string>; ids: string };
+/** The table as written: the component forms as JSON on the first line, then a line a character in code point
+ *  order, the character and its descriptions parted by tabs. */
+export type IdsTable = string;
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const KEPT = 86400;
-/** How many texts a slice of the search holds. */
-const SLICE = 10000;
+/** How many texts a slice of the search holds. The Worker's 128 MB also hold the page renderer, so the trees of
+ *  a slice, and what is built beside the table's one string, are kept small. */
+const SLICE = 2000;
+
+/** The descriptions of a character, looked up in the table's own string through the place of its line. */
+function descriptions(table: IdsTable) {
+  let lines = 0;
+  for (let at = table.indexOf('\n'); at >= 0; at = table.indexOf('\n', at + 1)) lines++;
+  const points = new Uint32Array(lines), starts = new Uint32Array(lines);
+  for (let at = table.indexOf('\n'), n = 0; at >= 0; at = table.indexOf('\n', at + 1), n++) { points[n] = table.codePointAt(at + 1)!; starts[n] = at + 1; }
+  const line = (char: string) => {
+    const point = char.codePointAt(0);
+    if (point === undefined || char.length !== (point > 0xFFFF ? 2 : 1)) return -1;
+    let low = 0, high = lines - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      if (points[middle] === point) return middle;
+      if (points[middle] < point) low = middle + 1; else high = middle - 1;
+    }
+    return -1;
+  };
+  return {
+    has: (char: string) => line(char) >= 0,
+    get(char: string): string[] | undefined {
+      const at = line(char);
+      return at < 0 ? undefined : table.slice(starts[at] + char.length + 1, at + 1 < lines ? starts[at + 1] - 1 : table.length).split('\t');
+    },
+  };
+}
 
 /** Those of `texts` the pattern finds. A text that is itself a description is matched as it is written. */
 export function matchIds(table: IdsTable, pattern: string, texts: Iterable<string>): string[] {
-  const known = new Map<string, string>();
-  for (const line of table.ids.split('\n')) {
-    const tab = line.indexOf('\t');
-    known.set(line.slice(0, tab), line.slice(tab + 1));
-  }
-  // Only the site's own texts are tried; what they are built from is looked up in the whole table.
-  const named = new Map<string, string[]>();
+  const known = descriptions(table);
+  // Only the site's own texts are tried; what they are built from is looked up in the whole table. `others` are
+  // the texts tried as something else than they are written, by what they are tried as.
+  const keys: string[] = [], others = new Map<string, string[]>(), itself = new Set<string>();
   for (const text of texts) {
     const bare = text.replace(SELECTORS, ''), key = arity([...bare][0] ?? '') ? babelstoneParts(bare) : bare;
     if (!arity([...key][0] ?? '') && !known.has(key)) continue;
-    const held = named.get(key);
-    if (held) held.push(text); else named.set(key, [text]);
+    if (key === text) { keys.push(text); continue; }
+    const held = others.get(key);
+    if (held) held.push(text); else others.set(key, [text]);
   }
-  const forms = new Map(Object.entries(table.forms)), query = babelstoneParts(pattern), keys = [...named.keys()];
+  for (const key of keys) if (others.has(key)) itself.add(key);
+  for (const key of others.keys()) if (!itself.has(key)) keys.push(key);
+  const forms = new Map<string, string>(Object.entries(JSON.parse(table.slice(0, table.indexOf('\n'))))), query = babelstoneParts(pattern);
+  const asked = (key: string) => others.has(key) && !itself.has(key) ? others.get(key)! : [key, ...others.get(key) ?? []];
   // The search keeps every description it reads as a tree, so the texts are tried a slice at a time, each
   // slice's trees let go before the next. A search that finds nothing tries the pattern's parts grouped
   // otherwise (⿲ as ⿰⿰); that is for the whole of the texts to call for, so each slice holds the pattern itself,
@@ -38,29 +68,29 @@ export function matchIds(table: IdsTable, pattern: string, texts: Iterable<strin
   const filled = query.replace(/[⬚A-Z]/gu, '一');
   // The arrangement a pattern starts with is the character's own, unless a subtraction in it stands for another.
   const first = [...query][0], likely = query.includes('㇯') ? keys
-    : keys.filter(key => arity([...key][0] ?? '') ? key.startsWith(first) : known.get(key)!.split('\t').some(text => text.startsWith(first)));
+    : keys.filter(key => arity([...key][0] ?? '') ? key.startsWith(first) : known.get(key)!.some(text => text.startsWith(first)));
   const over = (keys: string[], own: string | null) => {
     const found: string[] = [];
     for (let at = 0; at < keys.length; at += SLICE) {
       const slice = keys.slice(at, at + SLICE);
       if (own !== null) slice.push(own);
       const result = createStructuralSearch({
-        get: key => known.get(key)?.split('\t') ?? (arity([...key][0] ?? '') ? [key] : undefined),
+        get: key => known.get(key) ?? (arity([...key][0] ?? '') ? [key] : undefined),
         keys: () => slice,
       }, { forms }).search(query, { limit: Infinity });
       if (result.problem) throw new Problem(422, 'Invalid IDS pattern.');
-      for (const hit of result.hits) if (hit.char !== own || named.has(hit.char)) found.push(hit.char);
+      for (const hit of result.hits) if (hit.char !== own || keys.includes(hit.char)) found.push(hit.char);
     }
     return [...new Set(found)];
   };
   const found = over(likely, filled);
-  return (found.length ? found : over(keys, null)).flatMap(key => named.get(key) ?? []);
+  return (found.length ? found : over(keys, null)).flatMap(asked);
 }
 
 async function readTable(env: Env, origin: string): Promise<IdsTable> {
-  const file = await env.ASSETS.fetch(new Request(`${origin}/data/ids-search.json.gz`));
+  const file = await env.ASSETS.fetch(new Request(`${origin}/data/ids-search.txt.gz`));
   if (!file.ok || !file.body) throw new Problem(503, 'The IDS search is not available.');
-  return new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json();
+  return new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).text();
 }
 
 /** `matchIds` over `texts`, kept at the edge by the pattern and the texts. */

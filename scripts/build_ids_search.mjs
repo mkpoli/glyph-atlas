@@ -4,8 +4,8 @@
 //
 // - `apps/cloudflare/src/idsStructural.generated.js`: ids-input's whole-character structural search
 //   (`src/core/structural-search.js`), bundled with what it imports.
-// - `apps/review/static/data/ids-search.json.gz`: the descriptions it reads (`ids`, a line a character: the
-//   character, then its descriptions, by tabs) and the component forms it takes as equal (`forms`).
+// - `apps/review/static/data/ids-search.txt.gz`: the component forms it takes as equal, as JSON on the first line,
+//   then the descriptions it reads, a line a character in code point order: the character, then its descriptions, by tabs.
 //   The descriptions are the rows of `data/ids-corpus.json.gz` that come from SOURCES; CHISE's rows are GPL and left out.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -50,6 +50,6 @@ for (const [subject, text, , provenance, , , status] of corpus.descriptions.rows
 }
 const ids = [...table].sort(([a], [b]) => a.codePointAt(0) - b.codePointAt(0)).map(([char, texts]) => [char, ...texts].join('\t')).join('\n')
 const forms = Object.fromEntries([...readStructuralForms(readFileSync(join(from, 'data/component-forms.tsv'), 'utf8'))].sort(([a], [b]) => a < b ? -1 : 1))
-const packed = gzipSync(JSON.stringify({ source: `mkpoli/ids-input@${COMMIT}`, sources: SOURCES, forms, ids }), { level: 9 })
-writeFileSync(join(root, 'apps/review/static/data/ids-search.json.gz'), packed)
+const packed = gzipSync(`${JSON.stringify(forms)}\n${ids}`, { level: 9 })
+writeFileSync(join(root, 'apps/review/static/data/ids-search.txt.gz'), packed)
 console.log(`${table.size} characters, ${Object.keys(forms).length} forms, ${packed.length} bytes`)
