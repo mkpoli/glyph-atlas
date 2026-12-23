@@ -120,3 +120,44 @@ def test_inverse_rotate_box_encloses_all_four_corners_and_blank_skew_is_zero() -
     assert (mapped[2] - mapped[0]) >= 45
     assert (mapped[3] - mapped[1]) >= 82
 
+
+def test_dedupe_overlapping_cuts_removes_stacked_ruby_and_ruby_inside_main() -> None:
+    pytest.importorskip("torch")
+    from models.typeset.predict import _dedupe_overlapping_cuts
+
+    cuts = [
+        {"box": [100, 100, 160, 160], "role": "main", "score": 0.92},
+        {"box": [140, 105, 158, 125], "role": "ruby", "score": 0.80},  # inside main -> drop
+        {"box": [165, 100, 185, 122], "role": "ruby", "score": 0.85},  # clean ruby -> keep
+        {"box": [167, 104, 184, 120], "role": "ruby", "score": 0.60},  # duplicate stacked ruby -> drop
+        {"box": [165, 124, 185, 144], "role": "ruby", "score": 0.82},  # adjacent ruby -> keep
+    ]
+    out = _dedupe_overlapping_cuts(cuts)
+    assert len(out) == 3
+    assert [c["box"] for c in out] == [
+        [100, 100, 160, 160],
+        [165, 100, 185, 122],
+        [165, 124, 185, 144],
+    ]
+
+
+def test_filter_ruby_speckles_drops_dust_dots_and_keeps_real_kana() -> None:
+    pytest.importorskip("torch")
+    from models.typeset.predict import _filter_ruby_speckles
+
+    arr = np.full((200, 200, 3), 255, dtype=np.uint8)
+    # 4x4 dust dot inside a 20x20 ruby box
+    arr[28:32, 28:32] = 10
+    # Real kana stroke (16px tall L-shape) inside a 22x22 ruby box
+    arr[62:78, 65:68] = 10
+    arr[75:78, 65:76] = 10
+    cuts = [
+        {"box": [20, 20, 40, 40], "role": "ruby", "score": 0.55},
+        {"box": [60, 60, 82, 82], "role": "ruby", "score": 0.65},
+        {"box": [100, 100, 150, 150], "role": "main", "score": 0.90},
+    ]
+    out = _filter_ruby_speckles(cuts, arr, pitch=60.0)
+    assert [c["box"] for c in out] == [[60, 60, 82, 82], [100, 100, 150, 150]]
+
+
+

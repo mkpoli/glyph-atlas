@@ -38,6 +38,104 @@ def page_contrast_normalize(arr: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def resolve_spread_split(
+    image: Image.Image,
+    *,
+    gutter_x: float | None = None,
+    source_key: str = "",
+) -> int | None:
+    """Resolve the physical spread fold x-coordinate using `glyph_atlas.layout_profile`.
+
+    Returns `None` when the scan is a single leaf (`is_spread=False` or portrait), or the
+    integer fold x-coordinate in source pixels for a double-page spread.
+    """
+    w, h = image.size
+    if gutter_x is not None:
+        gx = round(float(gutter_x))
+        return gx if 0 < gx < w else None
+    try:
+        from glyph_atlas import layout_profile
+
+        lay, _ = layout_profile.analyze_for_source(image, source_key)
+        gx = layout_profile.gutter_split_x(lay, w)
+        if gx is not None:
+            return round(gx)
+        if not lay.is_spread:
+            return None
+    except ImportError:
+        pass
+    return (w // 2) if w >= h else None
+
+
+def _filter_ruby_speckles(cuts: list[dict], norm_arr: np.ndarray, pitch: float) -> list[dict]:
+    """Drop tiny scanner-dust / ink-speckle false positives tagged as ruby.
+
+    Checks actual dark-ink extent inside each ruby box on the contrast-normalized page so
+    genuine small kana (し, く, の, り) survive while 2-6px dust dots are discarded.
+    """
+    if not cuts:
+        return cuts
+    gray = cv2.cvtColor(norm_arr, cv2.COLOR_RGB2GRAY)
+    h, w = gray.shape
+    min_span = max(7, round(0.18 * pitch))
+    min_px = max(12, round(0.004 * pitch * pitch))
+    kept: list[dict] = []
+    for cut in cuts:
+        if cut.get("role") != "ruby":
+            kept.append(cut)
+            continue
+        x1, y1, x2, y2 = cut["box"]
+        cx1, cy1 = max(0, x1), max(0, y1)
+        cx2, cy2 = min(w, x2), min(h, y2)
+        if cx2 <= cx1 or cy2 <= cy1:
+            continue
+        ink = gray[cy1:cy2, cx1:cx2] < 145
+        n_ink = int(ink.sum())
+        if n_ink < min_px:
+            continue
+        ys, xs = np.nonzero(ink)
+        ink_w = int(xs.max() - xs.min()) + 1
+        ink_h = int(ys.max() - ys.min()) + 1
+        if max(ink_w, ink_h) < min_span:
+            continue
+        kept.append(cut)
+    return kept
+
+
+def _dedupe_overlapping_cuts(cuts: list[dict]) -> list[dict]:
+    """Remove duplicate stacked boxes (especially overlapping ruby) and ruby fragments inside main glyphs."""
+    if len(cuts) <= 1:
+        return cuts
+    ordered = sorted(cuts, key=lambda c: (0 if c.get("role") != "ruby" else 1, -float(c.get("score", 0.0))))
+    kept: list[dict] = []
+    for cand in ordered:
+        ax1, ay1, ax2, ay2 = cand["box"]
+        a_area = max(1, (ax2 - ax1) * (ay2 - ay1))
+        a_role = cand.get("role")
+        drop = False
+        for prev in kept:
+            bx1, by1, bx2, by2 = prev["box"]
+            ix = max(0, min(ax2, bx2) - max(ax1, bx1))
+            if ix == 0:
+                continue
+            iy = max(0, min(ay2, by2) - max(ay1, by1))
+            if iy == 0:
+                continue
+            inter = ix * iy
+            b_area = max(1, (bx2 - bx1) * (by2 - by1))
+            b_role = prev.get("role")
+            if a_role == "ruby" and b_role != "ruby":
+                if inter / a_area >= 0.85:
+                    drop = True
+                    break
+            elif a_role == b_role and inter / min(a_area, b_area) >= 0.40:
+                drop = True
+                break
+        if not drop:
+            kept.append(cand)
+    return kept
+
+
 def estimate_skew(half_rgb: Image.Image) -> float:
     """Estimate vertical-column tilt in degrees over [-4, +4] by maximizing vertical ink-projection variance."""
     w, h = half_rgb.size
@@ -95,6 +193,7 @@ def load(
             raise ValueError(f"Incompatible checkpoint roles: {meta.get('roles')!r}")
         model = Detector()
         model.load_state_dict({k: archive.get_tensor(k) for k in list(archive.keys())})
+        model.target_pitch = float(meta.get("target_pitch", TARGET_PITCH))
     head = None
     if header_head_path is not None and Path(header_head_path).exists():
         head = HeaderHead.load(Path(header_head_path))
@@ -146,11 +245,17 @@ def _detect_normalized(
     ]
 
 
-def estimate_pitch(model: Detector, norm_arr: np.ndarray, *, threshold: float = 0.45) -> float:
+def estimate_pitch(
+    model: Detector,
+    norm_arr: np.ndarray,
+    *,
+    threshold: float = 0.35,
+    target_pitch: float = TARGET_PITCH,
+) -> float:
     """Estimate character pitch from a coarse pass when no external line pitch is supplied."""
     w = norm_arr.shape[1]
     init_p = max(24.0, min(72.0, (w / 2.0) / 42.0))
-    coarse = _detect_normalized(model, norm_arr, pitch=init_p, threshold=threshold)
+    coarse = _detect_normalized(model, norm_arr, pitch=init_p, threshold=threshold, target_pitch=target_pitch)
     main = [c for c in coarse if c["role"] != "ruby"]
     if len(main) < 16:
         return round(init_p, 1)
@@ -185,26 +290,46 @@ def predict(
     image: Image.Image,
     *,
     pitch: float | None = None,
-    threshold: float = 0.45,
+    threshold: float = 0.35,
     deskew: bool = True,
     spread: bool | None = None,
+    gutter_x: float | None = None,
+    source_key: str = "",
     header_head: HeaderHead | None = None,
 ) -> list[dict]:
     """Detect characters and roles on a movable-type spread or single leaf."""
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
         raise ValueError("Expected a threshold in (0, 1]")
-    norm_arr = page_contrast_normalize(np.asarray(image.convert("RGB")))
+    rgb_img = image.convert("RGB")
+    norm_arr = page_contrast_normalize(np.asarray(rgb_img))
     h, w = norm_arr.shape[:2]
-    eff_pitch = float(pitch) if pitch is not None else estimate_pitch(model, norm_arr, threshold=threshold)
+    target_pitch = float(getattr(model, "target_pitch", TARGET_PITCH))
+    eff_pitch = (
+        float(pitch)
+        if pitch is not None
+        else estimate_pitch(model, norm_arr, threshold=threshold, target_pitch=target_pitch)
+    )
 
     if not deskew:
-        cuts = _detect_normalized(model, norm_arr, pitch=eff_pitch, threshold=threshold)
+        cuts = _detect_normalized(
+            model, norm_arr, pitch=eff_pitch, threshold=threshold, target_pitch=target_pitch
+        )
     else:
-        is_spread = (w >= h) if spread is None else spread
-        spans = ((0, w // 2), (w // 2, w)) if is_spread else ((0, w),)
+        split_x: int | None = None
+        if spread is False:
+            split_x = None
+        else:
+            split_x = resolve_spread_split(rgb_img, gutter_x=gutter_x, source_key=source_key)
+            if spread is True and split_x is None:
+                split_x = w // 2
+        if split_x is not None:
+            pad = max(16, round(eff_pitch * 0.8))
+            spans = ((0, min(w, split_x + pad), 0, split_x), (max(0, split_x - pad), w, split_x, w))
+        else:
+            spans = ((0, w, 0, w),)
         cuts = []
         norm_full = Image.fromarray(norm_arr)
-        for x_off, x_end in spans:
+        for x_off, x_end, own_x0, own_x1 in spans:
             half = norm_full.crop((x_off, 0, x_end, h))
             ang = estimate_skew(half)
             hw, hh = half.size
@@ -219,18 +344,26 @@ def predict(
                 borderValue=bg_rgb,
             )
             m_inv = cv2.getRotationMatrix2D(center, -ang, 1.0)
-            for cut in _detect_normalized(model, rot_arr, pitch=eff_pitch, threshold=threshold):
+            for cut in _detect_normalized(
+                model, rot_arr, pitch=eff_pitch, threshold=threshold, target_pitch=target_pitch
+            ):
                 mapped = _inverse_rotate_box(cut["box"], m_inv, x_off=x_off, width=w, height=h)
-                if mapped is not None:
-                    cuts.append(
-                        {
-                            "box": mapped,
-                            "role": cut["role"],
-                            "score": cut["score"],
-                            "role_score": cut["role_score"],
-                        }
-                    )
+                if mapped is None:
+                    continue
+                cx = 0.5 * (mapped[0] + mapped[2])
+                if not (own_x0 <= cx < own_x1):
+                    continue
+                cuts.append(
+                    {
+                        "box": mapped,
+                        "role": cut["role"],
+                        "score": cut["score"],
+                        "role_score": cut["role_score"],
+                    }
+                )
 
+    cuts = _filter_ruby_speckles(cuts, norm_arr, eff_pitch)
+    cuts = _dedupe_overlapping_cuts(cuts)
     if header_head is not None and cuts:
         header_head.apply(cuts, w, h)
     return cuts

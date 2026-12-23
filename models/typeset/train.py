@@ -184,7 +184,7 @@ def compute_loss(output: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     ver = target[:, 6]
     role_ids = target[:, 5].long()
     is_ruby = (hit > 0.5) & (role_ids == ROLES.index("ruby"))
-    sample_w = torch.where(ver > 0.5, 2.0, 1.0) * torch.where(is_ruby, 2.0, 1.0)
+    sample_w = torch.where(ver > 0.5, 2.0, 1.0) * torch.where(is_ruby, 2.5, 1.0)
 
     has_role = (hit > 0.5) & (role_ids < CHARACTER)
     rare = (

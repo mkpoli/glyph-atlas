@@ -11,7 +11,7 @@ ROLES = ("main", "warichu", "ruby", "header", "mark")
 CHARACTER = len(ROLES)
 STRIDE = 4
 PITCH = 22.0
-TARGET_PITCH = 26.0
+TARGET_PITCH = 30.0
 FORMAT = "typeset-v2"
 
 
