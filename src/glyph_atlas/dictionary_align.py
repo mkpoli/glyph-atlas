@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import json
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -24,7 +25,7 @@ import numpy as np
 _EDITORIAL_DEL = re.compile(r"［[^［］]*］")
 _EDITORIAL_REPL = re.compile(r"([^〈〉]+)〈[^〈〉]+〉")
 _BRACKETS = re.compile(r"[〈〉［］｛｝（）〖〗｟｠〘〙\s，。、；：！？]")
-_TAG_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\^|\$")
+_TAG_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\{[^}]*\}|[A-Za-z0-9.,^$#\-]+")
 _IDC_RE = re.compile(r"[⿰-⿿㇯]")
 
 COMPONENT_VARIANTS: dict[str, str] = {
@@ -142,35 +143,30 @@ def load_guangyun_entries(csv_path: Path) -> list[tuple[str, str]]:
     return entries
 
 
-def load_ids_table(
-    babelstone_gz: Path | None = None,
-    ids_txt: Path | None = None,
-) -> dict[str, list[str]]:
-    """Load character -> list of IDS decompositions from BabelStone TSV.gz and/or IDS.TXT."""
+def load_ids_table(ids_corpus_gz: Path) -> dict[str, list[str]]:
+    """Load character -> list of IDS decompositions from ids-input's `ids-corpus.json.gz`."""
     c2ids: dict[str, list[str]] = {}
-    if babelstone_gz and babelstone_gz.exists():
-        with gzip.open(babelstone_gz, "rt", encoding="utf-8") as fh:
-            for line in fh:
-                if not line or line.startswith("#"):
-                    continue
-                parts = line.rstrip("\r\n").split("\t")
-                if len(parts) >= 2 and len(parts[0]) == 1:
-                    ch = parts[0]
-                    for tok in parts[1].split():
-                        s = _TAG_RE.sub("", tok).strip()
-                        if s and s not in c2ids.get(ch, ()):
-                            c2ids.setdefault(ch, []).append(s)
-    if ids_txt and ids_txt.exists():
-        for line in ids_txt.read_text(encoding="utf-8-sig").splitlines():
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split("\t")
-            if len(parts) >= 3 and len(parts[1]) == 1:
-                ch = parts[1]
-                for raw in parts[2:]:
-                    s = _TAG_RE.sub("", raw).strip()
-                    if s and s not in c2ids.get(ch, ()):
-                        c2ids.setdefault(ch, []).append(s)
+    if not ids_corpus_gz or not ids_corpus_gz.exists():
+        return c2ids
+    with gzip.open(ids_corpus_gz, "rt", encoding="utf-8") as fh:
+        corpus = json.load(fh)
+    rows = (corpus.get("descriptions") or {}).get("rows") or []
+    for row in rows:
+        if len(row) < 7 or row[6] != "ready":
+            continue
+        subj = row[0]
+        if not isinstance(subj, str) or not subj.startswith("ucs:"):
+            continue
+        try:
+            ch = chr(int(subj[4:], 16))
+        except ValueError:
+            continue
+        raw = row[2] or row[1]
+        if not isinstance(raw, str):
+            continue
+        s = _TAG_RE.sub("", raw).strip()
+        if s and s not in c2ids.get(ch, ()):
+            c2ids.setdefault(ch, []).append(s)
     return c2ids
 
 

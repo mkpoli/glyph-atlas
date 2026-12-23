@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CSV = ROOT / "cache/tshet-uinh-data/韻書/廣韻.csv"
 DEFAULT_CLF = ROOT / "models/classifier/artifacts/classifier.onnx"
 DEFAULT_HAN2IDS = Path.home() / "projects/Philology/han2ids"
+DEFAULT_IDS_CORPUS = Path.home() / "projects/Philology/ids-input/data/ids-corpus.json.gz"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional 20k+ han2ids CosFace char-ID checkpoint (replaces --classifier for gloss alignment)",
     )
     parser.add_argument("--han2ids-root", type=Path, default=DEFAULT_HAN2IDS)
+    parser.add_argument("--ids-corpus", type=Path, default=DEFAULT_IDS_CORPUS)
     parser.add_argument("--checkpoint", type=Path, default=None, help="han2ids .pt checkpoint")
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing 't' labels")
     parser.add_argument("--skip-glosses", action="store_true", help="Align headwords only")
@@ -58,10 +60,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ckpt = args.checkpoint or (args.han2ids_root / "models/han2ids-v0.15-zitools-soup.pt")
     entries = load_guangyun_entries(args.guangyun_csv)
-    c2ids = load_ids_table(
-        args.han2ids_root / "data/babelstone-ids.tsv.gz",
-        args.han2ids_root / "data/IDS.TXT",
-    )
+    c2ids = load_ids_table(args.ids_corpus)
     reader = Han2IDS(ckpt)
 
     clf = None

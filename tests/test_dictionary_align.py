@@ -227,3 +227,28 @@ def test_component_variants_normalize_radical_forms():
     assert ids_similarity("⿰月工", "肛", c2ids) == 1.0
     assert ids_similarity("⿰王工", "玒", c2ids) == 1.0
     assert ids_similarity("⿰食司", "飤", c2ids) == 1.0
+
+
+def test_load_ids_table_reads_ids_input_corpus(tmp_path):
+    import gzip
+    import json
+
+    from glyph_atlas.dictionary_align import load_ids_table
+
+    corpus = {
+        "descriptions": {
+            "columns": ["subject", "text", "resolved", "prov", "regions", "role", "status"],
+            "rows": [
+                ["ucs:91ED", "⿰金工", None, [0], "", "source", "ready"],
+                ["ucs:91ED", "⿰金dt工.", None, [1], "", "source", "ready"],
+                ["ucs:91ED", "⿰釒工", None, [2], "", "source", "ready"],
+                ["ucs:91ED", "ignored", None, [3], "", "source", "draft"],
+                ["x:X-0001", "⿰人口", None, [0], "", "source", "ready"],
+            ],
+        }
+    }
+    gz = tmp_path / "ids-corpus.json.gz"
+    with gzip.open(gz, "wt", encoding="utf-8") as fh:
+        json.dump(corpus, fh, ensure_ascii=False)
+    c2ids = load_ids_table(gz)
+    assert c2ids["釭"] == ["⿰金工", "⿰釒工"]
