@@ -757,7 +757,8 @@ def cut_grass_outline(recording: RecordingPen) -> tuple[int, int, int, int]:
     return box
 
 
-def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap=None) -> None:
+def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap=None,
+                     tc_glyphs=None, tc_cmap=None) -> None:
     """Apply targeted Noto Sans outline cuts for 淏 (天->夭), 犳 (勺 丶->一), and 窬 (人->入)."""
     contours = []
     for op in recording.value:
@@ -831,39 +832,28 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
     elif base == 0x270F0:
-        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): rigidly shift 丿 by (+18, -16) onto outer
-        # at t=0.165 so 丿 keeps its native Noto curve with zero pinch, then extend ㇏ past 丿.
-        c9 = list(contours[9])
-        dx, dy = 18, -16
-        sh = lambda pt: (pt[0] + dx, pt[1] + dy)
-        _, outer_rem = splitCubicAtT((305, 116), (339, 84), (379, 57), (426, 34), 0.165)
-        c9[0] = ('moveTo', (sh((413, 266)),))
-        c9[1] = ('curveTo', tuple(sh(p) for p in ((359, 205), (259, 142), (121, 99))))
-        c9[2] = ('curveTo', tuple(sh(p) for p in ((135, 88), (153, 67), (162, 52))))
-        c9[3] = ('curveTo', (sh((215, 71)), sh((263, 93)), outer_rem[0]))
-        c9[4] = ('curveTo', outer_rem[1:])
-        c9[15] = ('curveTo', ((450, 206), (470, 220), sh((481, 251))))
-        p9 = pathops.Path()
-        r9 = RecordingPen()
-        r9.value = c9
-        r9.replay(p9.getPen())
-        ext = pathops.Path()
-        epen = ext.getPen()
-        epen.moveTo((390, 118))
-        epen.lineTo((310, 206))
-        epen.lineTo((266, 174))
-        epen.lineTo((344, 88))
-        epen.closePath()
-        merged = RecordingPen()
-        pathops.union([p9, ext], merged)
-        contours[9] = merged.value
+        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): transplant native Noto Sans TC 夔 (U+5914)
+        # crossing 夊 contours (min_y < 150) directly in place of JP 𧃰's non-crossing 夂 contours.
+        if tc_glyphs is None or tc_cmap is None:
+            raise ValueError('𧃰 cut requires Noto Sans CJK TC glyph set')
+        tc_rec = RecordingPen()
+        tc_glyphs[tc_cmap[0x5914]].draw(tc_rec)
+        tc_contours = []
+        for op in tc_rec.value:
+            if op[0] == 'moveTo':
+                tc_contours.append([])
+            tc_contours[-1].append(op)
+        sui_contours = [c for c in tc_contours if min(p[1] for _, ps in c for p in ps) < 150]
+        if len(sui_contours) != 2:
+            raise ValueError('Could not locate native 夊 contours in Noto Sans CJK TC 夔')
+        contours = [c for c in contours if min(p[1] for _, ps in c for p in ps) >= 150] + sui_contours
     else:
         raise ValueError(f'Unsupported misc cut U+{base:04X}')
     recording.value = [op for c in contours for op in c]
 
 
 def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_text: str,
-                           hk_glyphs=None, hk_cmap=None) -> tuple[TTFont, object]:
+                           hk_glyphs=None, hk_cmap=None, tc_glyphs=None, tc_cmap=None) -> tuple[TTFont, object]:
     """Native Noto Sans 4-stroke split 艹 cuts derived from Noto Sans CJK JP 2.004."""
     if jp['head'].unitsPerEm != UPEM:
         raise ValueError('The custom cuts require a 1000-unit Noto Sans CJK source')
@@ -896,7 +886,8 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         source_name = jp.getBestCmap()[base]
         recording = RecordingPen()
         jp_glyphs[source_name].draw(recording)
-        cut_misc_outline(base, recording, hk_glyphs=hk_glyphs, hk_cmap=hk_cmap)
+        cut_misc_outline(base, recording, hk_glyphs=hk_glyphs, hk_cmap=hk_cmap,
+                         tc_glyphs=tc_glyphs, tc_cmap=tc_cmap)
         tt_pen = TTGlyphPen(None)
         recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
         glyph = tt_pen.glyph(dropImpliedOnCurves=True)
@@ -1385,6 +1376,7 @@ def main():
     faces['C'], glyph_sets['C'] = custom_noto_grass_face(
         faces['J'], glyph_sets['J'], grass_cut_bases, hook_copyright,
         hk_glyphs=glyph_sets['H'], hk_cmap=cmaps['H'],
+        tc_glyphs=glyph_sets['T'], tc_cmap=cmaps['T'],
     )
 
     # Write data/vocab/ivd-regional-fonts.tsv
