@@ -832,8 +832,10 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
     elif base == 0x270F0:
-        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): transplant native Noto Sans TC 夔 (U+5914)
-        # crossing 夊 contours (min_y < 150) directly in place of JP 𧃰's non-crossing 夂 contours.
+        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): compose native Noto Sans crossing 夊
+        # from JP 𧃰's unbroken native 丿 shifted down-right (+42, -22) and TC 夔's (U+5914)
+        # native ㇇+㇏ body (crossing head trimmed to 45% along its exact native cubics) so
+        # 丿 retreats down-right to match the Serif E0103 skeleton while leaving clean room below 八.
         if tc_glyphs is None or tc_cmap is None:
             raise ValueError('𧃰 cut requires Noto Sans CJK TC glyph set')
         tc_rec = RecordingPen()
@@ -844,17 +846,55 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
                 tc_contours.append([])
             tc_contours[-1].append(op)
         sui_contours = [c for c in tc_contours if min(p[1] for _, ps in c for p in ps) < 150]
-        if len(sui_contours) != 2:
-            raise ValueError('Could not locate native 夊 contours in Noto Sans CJK TC 夔')
-        # Trim the protruding ㇏ crossing head to 50% along its exact native cubics
-        # so it leaves clean breathing room below 𧃰's 八 without crowding.
-        c9 = list(sui_contours[0])
-        top_part, _ = splitCubicAtT((302, 178), (292, 187), (283, 197), (275, 207), 0.5)
-        _, bot_part = splitCubicAtT((217, 182), (227, 170), (237, 159), (248, 148), 0.5)
-        c9[2] = ('curveTo', top_part[1:])
-        c9[3] = ('lineTo', (bot_part[0],))
-        c9[4] = ('curveTo', bot_part[1:])
-        contours = [c for c in contours if min(p[1] for _, ps in c for p in ps) >= 150] + [c9, sui_contours[1]]
+        jp_zhi = [c for c in contours if min(p[1] for _, ps in c for p in ps) < 150]
+        if len(sui_contours) != 2 or not jp_zhi:
+            raise ValueError('Could not locate native 夊/夂 contours for 𧃰')
+        c9, c10 = sui_contours[0], sui_contours[1]
+        jp_c9 = jp_zhi[0]
+        dx, dy = 42, -22
+        pie = [
+            (op, tuple((p[0] + dx, p[1] + dy) for p in pts))
+            for op, pts in [
+                ('moveTo', ((413, 266),)),
+                jp_c9[1],
+                jp_c9[2],
+                jp_c9[3],
+                ('curveTo', ((347, 139), (390, 169), (425, 197))),
+                jp_c9[15],
+                ('closePath', ()),
+            ]
+        ]
+        top_part, _ = splitCubicAtT((302, 178), (292, 187), (283, 197), (275, 207), 0.45)
+        _, bot_part = splitCubicAtT((217, 182), (227, 170), (237, 159), (248, 148), 0.55)
+        bar_left_x = 425 + dx - 15
+        body = [
+            ('moveTo', ((302, 178),)),
+            ('curveTo', top_part[1:]),
+            ('lineTo', (bot_part[0],)),
+            ('curveTo', bot_part[1:]),
+            ('lineTo', ((289, 111),)),
+            *c9[8:18],
+            ('lineTo', ((bar_left_x, 204),)),
+            ('lineTo', ((bar_left_x, 152),)),
+            ('lineTo', ((659, 152),)),
+            c10[4],
+            c10[1],
+            ('closePath', ()),
+        ]
+        p = pathops.Path()
+        for c in (pie, body):
+            pen = p.getPen()
+            for op, pts in c:
+                getattr(pen, op)(*pts)
+        p = pathops.simplify(p, fix_winding=True)
+        u_rec = RecordingPen()
+        p.draw(u_rec)
+        u_contours = []
+        for op in u_rec.value:
+            if op[0] == 'moveTo':
+                u_contours.append([])
+            u_contours[-1].append(op)
+        contours = [c for c in contours if min(p[1] for _, ps in c for p in ps) >= 150] + u_contours
     else:
         raise ValueError(f'Unsupported misc cut U+{base:04X}')
     recording.value = [op for c in contours for op in c]
