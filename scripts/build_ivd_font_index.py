@@ -307,6 +307,17 @@ HOOK_CUTS = {
         ((466, 178), (446, 220), (429, 272), (417, 337)),
         ((360, 319), (378, 228), (402, 158), (432, 105)),
         ((391, 336), (443, 316)), ((329, 200), (373, 175)), 0.34, 0.4, (20, 18)),
+    # 又 returning-hook cuts (隻, 雙)
+    0x96BB: HookCut((0xE0101, 0xE0103),
+        ((509, 72), (433, 101), (369, 137), (322, 180)),
+        ((247, 164), (292, 116), (350, 76), (417, 43)),
+        ((264, 180), (330, 180)), ((182, 92), (228, 56)), 0.65, 0.26532, (10, 29),
+        entry_controls=(((254, 182), (224.9, 131.6)), ((251.66, 77.84), (271.12, 102.96)), (322, 188))),
+    0x96D9: HookCut((0xE0101, 0xE0102),
+        ((511, 91), (427, 126), (357, 171), (307, 224)),
+        ((228, 203), (278, 145), (342, 97), (416, 56)),
+        ((248, 224), (318, 224)), ((166, 126), (214, 88)), 0.65, 0.251648, (10, 29),
+        entry_controls=(((238, 226), (208.9, 170.1)), ((235.98, 110.59), (254.33, 136.28)), (307, 232))),
 }
 
 
@@ -451,7 +462,7 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
     return pen.glyph(dropImpliedOnCurves=True), round(font['hmtx'][name][0] * scale)
 
 
-def hook_entry(cut: HookCut):
+def hook_entry(cut: HookCut, connected: bool | None = None):
     """Retain exact lower cubics and join the branch along the inner tangent."""
     inner_lower, _ = splitCubicAtT(*cut.inner, cut.inner_t)
     _, outer_lower = splitCubicAtT(*cut.outer, cut.outer_t)
@@ -461,7 +472,8 @@ def hook_entry(cut: HookCut):
     tip, heel = cut.terminal
     shoulder = cut.shoulder
     notch = outer_lower[0]
-    connected = cut.inner[-1][1] == cut.outer[0][1]
+    if connected is None:
+        connected = cut.inner[-1][1] == cut.outer[0][1]
     if connected:
         # Bury the cap and shoulder inside the bar before cubic union.
         left = (left[0], left[1] + 40)
@@ -519,7 +531,7 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
         return matches[0]
     ic, ii = locate(cut.inner)
     oc, oi = locate(cut.outer)
-    replacement = hook_entry(cut)
+    replacement = hook_entry(cut, connected=(ic != oc))
     if ic == oc:
         # Rotate a closed contour to the inner crossing endpoint, then walk
         # the replacement and the untouched remainder back to that endpoint.
@@ -545,8 +557,6 @@ def cut_hook_outline(recording: RecordingPen, cut: HookCut):
     else:
         # Open the old attachment, then union the replacement's overlapping
         # cap with the bar while the outlines still contain native cubics.
-        if cut.inner[-1][1] != cut.outer[0][1]:
-            raise ValueError('The connected entry requires a horizontal bar')
         if contours[oc][oi - 1] != ('lineTo', (cut.outer[0],)):
             raise ValueError('Unexpected bar-connected entry')
         hole = contours[ic]
