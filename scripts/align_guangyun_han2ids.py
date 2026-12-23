@@ -17,6 +17,7 @@ from PIL import Image
 
 from glyph_atlas.classify import Classifier
 from glyph_atlas.dictionary_align import (
+    DISAMBIGUATE_SHINJITAI,
     align_gloss_best_order,
     align_leading_gloss,
     load_guangyun_entries,
@@ -102,15 +103,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.overwrite:
                 for i in gl_all:
                     active[i]["t"] = ""
-            # Read OOV / low-confidence gloss boxes with han2ids so rare chars (𥳎, 崑, 崙) align cleanly
+            # Read OOV / low-confidence gloss boxes and shinjitai-ambiguous boxes (声/聲, 国/國, 獣/獸) with han2ids
             oov_ids: dict[int, str] = {}
             for gidx in gl_all:
                 row = probs[gidx]
-                if float(row[other_idx]) >= 0.12 or float(row.max()) < 0.35:
+                top_lbl = clf.classes[int(row.argmax())]
+                top_ch = chr(int("0x" + top_lbl.removeprefix("U+"), 0)) if top_lbl.startswith("U+") else top_lbl
+                if float(row[other_idx]) >= 0.12 or float(row.max()) < 0.35 or top_ch in DISAMBIGUATE_SHINJITAI:
                     r = reader.read(crops[gidx], tta=False)
                     oov_ids[gidx] = r.unified or r.ids
             first_epos = next((pmap[h] for h in hw_indices if h in pmap), -1)
-            for hw_idx, gloss_boxes in stream:
+            for seg_idx, (hw_idx, gloss_boxes) in enumerate(stream):
                 if not gloss_boxes:
                     continue
                 if hw_idx < 0:
@@ -143,6 +146,7 @@ def main(argv: list[str] | None = None) -> int:
                     oov_ids=oov_ids,
                     c2ids=c2ids,
                     idx_to_class=clf.classes,
+                    is_page_end=(seg_idx == len(stream) - 1),
                 )
                 exact_len = len(gloss_boxes) == len(gloss_text)
                 for gidx, (gch, gp, in_v) in al.items():
