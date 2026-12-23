@@ -141,3 +141,23 @@ def test_dedupe_overlapping_cuts_removes_stacked_ruby_and_ruby_inside_main() -> 
     ]
 
 
+def test_filter_ruby_speckles_drops_dust_dots_and_keeps_real_kana() -> None:
+    pytest.importorskip("torch")
+    from models.typeset.predict import _filter_ruby_speckles
+
+    arr = np.full((200, 200, 3), 255, dtype=np.uint8)
+    # 4x4 dust dot inside a 20x20 ruby box
+    arr[28:32, 28:32] = 10
+    # Real kana stroke (16px tall L-shape) inside a 22x22 ruby box
+    arr[62:78, 65:68] = 10
+    arr[75:78, 65:76] = 10
+    cuts = [
+        {"box": [20, 20, 40, 40], "role": "ruby", "score": 0.55},
+        {"box": [60, 60, 82, 82], "role": "ruby", "score": 0.65},
+        {"box": [100, 100, 150, 150], "role": "main", "score": 0.90},
+    ]
+    out = _filter_ruby_speckles(cuts, arr, pitch=60.0)
+    assert [c["box"] for c in out] == [[60, 60, 82, 82], [100, 100, 150, 150]]
+
+
+

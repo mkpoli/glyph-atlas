@@ -67,6 +67,41 @@ def resolve_spread_split(
     return (w // 2) if w >= h else None
 
 
+def _filter_ruby_speckles(cuts: list[dict], norm_arr: np.ndarray, pitch: float) -> list[dict]:
+    """Drop tiny scanner-dust / ink-speckle false positives tagged as ruby.
+
+    Checks actual dark-ink extent inside each ruby box on the contrast-normalized page so
+    genuine small kana (し, く, の, り) survive while 2-6px dust dots are discarded.
+    """
+    if not cuts:
+        return cuts
+    gray = cv2.cvtColor(norm_arr, cv2.COLOR_RGB2GRAY)
+    h, w = gray.shape
+    min_span = max(7, round(0.18 * pitch))
+    min_px = max(12, round(0.004 * pitch * pitch))
+    kept: list[dict] = []
+    for cut in cuts:
+        if cut.get("role") != "ruby":
+            kept.append(cut)
+            continue
+        x1, y1, x2, y2 = cut["box"]
+        cx1, cy1 = max(0, x1), max(0, y1)
+        cx2, cy2 = min(w, x2), min(h, y2)
+        if cx2 <= cx1 or cy2 <= cy1:
+            continue
+        ink = gray[cy1:cy2, cx1:cx2] < 145
+        n_ink = int(ink.sum())
+        if n_ink < min_px:
+            continue
+        ys, xs = np.nonzero(ink)
+        ink_w = int(xs.max() - xs.min()) + 1
+        ink_h = int(ys.max() - ys.min()) + 1
+        if max(ink_w, ink_h) < min_span:
+            continue
+        kept.append(cut)
+    return kept
+
+
 def _dedupe_overlapping_cuts(cuts: list[dict]) -> list[dict]:
     """Remove duplicate stacked boxes (especially overlapping ruby) and ruby fragments inside main glyphs."""
     if len(cuts) <= 1:
@@ -327,6 +362,7 @@ def predict(
                     }
                 )
 
+    cuts = _filter_ruby_speckles(cuts, norm_arr, eff_pitch)
     cuts = _dedupe_overlapping_cuts(cuts)
     if header_head is not None and cuts:
         header_head.apply(cuts, w, h)
