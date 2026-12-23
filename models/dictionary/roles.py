@@ -548,17 +548,32 @@ def _horizontal_frame_rule(page, x, y, ink, threshold):
     x0, x1 = max(0, x - 3 * w), min(page_w, x + 4 * w)
     if x1 - x0 < 3 * w:
         return False
-    rows = np.flatnonzero(rest.any(axis=1))
-    outside = np.concatenate([page[y : y + h, x0:x], page[y : y + h, x + w : x1]], axis=1) < threshold
-    dil = cv2.dilate(outside.astype(np.uint8), np.ones((5, 1), np.uint8))
-    if float(dil[rows].mean(axis=1).max()) >= 0.25:
-        return True
-    outer = (
-        page[y + h : min(page_h, y + h + h // 2), x0:x1] < threshold
-        if below_blank
-        else page[max(0, y - h // 2) : y, x0:x1] < threshold
-    )
-    return bool(outer.size and cv2.dilate(outer.astype(np.uint8), np.ones((5, 1), np.uint8)).mean(axis=1).max() >= 0.40)
+    outside = np.concatenate([page[y : y + h, x0:x], page[y : y + h, x + w : x1]], axis=1)
+    # Use _supported_rows (collinear horizontal adjacency) so vertical strokes of neighbor
+    # characters (e.g. 馬/若 flanking 一/二) never masquerade as a horizontal frame rail.
+    out_ink = outside < threshold
+    dil_ink = cv2.dilate(out_ink.astype(np.uint8), np.ones((3, 1), np.uint8)) > 0
+    span = outside.shape[1]
+    adj = (dil_ink[:, 1:] & dil_ink[:, :-1]).sum(axis=1)
+    rail_rows = (dil_ink.sum(axis=1) >= 0.40 * span) & (adj >= 0.32 * span)
+    if not rail_rows.any():
+        return False
+    # Outside flanking rows away from the thin horizontal rail must be mostly open paper
+    # (rejects text rows flanked by full-height neighbor characters such as 一/二/三).
+    pad_rail = cv2.dilate(rail_rows.astype(np.uint8).reshape(-1, 1), np.ones((9, 1), np.uint8)).ravel() > 0
+    clear_mask = pad_rail.copy()
+    if below_blank:
+        clear_mask[: max(1, h // 6)] = True
+    else:
+        clear_mask[h - max(1, h // 6) :] = True
+    clear_rows = ~clear_mask
+    if clear_rows.sum() < max(6, h // 6) or float(out_ink[clear_rows].mean()) > 0.04:
+        return False
+    # Every interior stroke must belong to the continuing horizontal rail itself;
+    # if a detached glyph (e.g. 一/二/文 inside the frame rim) remains after masking rails, keep it active.
+    after_rails = rest.copy()
+    after_rails[pad_rail, :] = False
+    return after_rails.mean() <= 0.005 and not _isolated_stroke(after_rails)
 
 
 def _review_rules(cuts, page):
