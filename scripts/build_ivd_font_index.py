@@ -407,8 +407,13 @@ GRASS_PLAIN_JP_OVERRIDES: dict[int, tuple[int, ...]] = {
     0x827C: (0xE0101,), 0x82D6: (0xE0101,), 0x82FC: (0xE0100,), 0x8326: (0xE0101,),
     0x7CB3: (0xE0102,),
     0x556B: (0xE0100,), 0x743D: (0xE0101,), 0x876B: (0xE0101,),
+    0x477C: (0xE0101,),
+    0x57E5: (0xE0101,),
     0x6721: (0xE0100,),
+    0x7883: (0xE0101,),
+    0x8F24: (0xE0100,),
     0x270F0: (0xE0102,),
+    0x291D5: (0xE0101,),
 }
 
 # Dotted 者 cuts for left-right 者 bases whose Noto Sans JP glyph lacks the dot
@@ -422,6 +427,21 @@ ZHE_DOT_CUTS: dict[int, tuple[tuple[int, ...], int]] = {
 
 def zhe_dot_glyph_name(base: int) -> str:
     return f'noto-cut-zhe-{base:04X}'
+
+
+# Native Noto Sans 靑 (円) cuts derived from Noto Sans JP 青 (月) by converting the two
+# stacked horizontal chambers of 月 into the two side-by-side upper chambers + single bar of 円.
+QING_YUAN_CUTS: dict[int, tuple[int, ...]] = {
+    0x477C: (0xE0100,),
+    0x57E5: (0xE0100,),
+    0x7883: (0xE0100,),
+    0x8F24: (0xE0101,),
+    0x291D5: (0xE0100,),
+}
+
+
+def qing_yuan_glyph_name(base: int) -> str:
+    return f'noto-cut-qing-yuan-{base:04X}'
 
 # Custom Noto Sans outline cuts for the 3 KR variants absent from all Noto regions:
 # 淏 (U+6DCF E0102): 天 -> 夭 top sweep; 犳 (U+72B3 E0100): 勺 dot -> horizontal bar;
@@ -1029,6 +1049,83 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
     recording.value = [op for c in contours for op in c]
 
 
+def cut_qing_yuan_outline(recording: RecordingPen) -> None:
+    """Convert Noto Sans JP 青's 月 (two stacked horizontal chambers) into 靑's 円
+    (two side-by-side upper chambers above a single native-thickness horizontal bar)."""
+    contours = []
+    for op in recording.value:
+        if op[0] == 'moveTo':
+            contours.append([])
+        contours[-1].append(op)
+    rects = []
+    for ci, c in enumerate(contours):
+        if len(c) == 5 and all(op in ('moveTo', 'lineTo', 'closePath') for op, _ in c):
+            pts = [p for _, ps in c for p in ps]
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            if max(ys) < 400 and (max(xs) - min(xs)) > 200:
+                rects.append((ci, min(xs), max(xs), min(ys), max(ys)))
+    pair = None
+    for i in range(len(rects)):
+        for j in range(i + 1, len(rects)):
+            if abs(rects[i][1] - rects[j][1]) <= 2 and abs(rects[i][2] - rects[j][2]) <= 2:
+                pair = sorted([rects[i], rects[j]], key=lambda r: r[3])
+                break
+        if pair:
+            break
+    if pair is None:
+        raise ValueError('Could not locate stacked 月 chambers for 靑 (円) cut')
+    bot_i, x0, x1, y_b0, y_b1 = pair[0]
+    top_i, _, _, y_t0, y_t1 = pair[1]
+    outer_i = None
+    for ci, c in enumerate(contours):
+        if ci in (bot_i, top_i):
+            continue
+        pts = [p for _, ps in c for p in ps]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        if min(xs) < x0 and max(xs) > x1 and max(ys) > y_t1 and min(ys) < y_b0:
+            outer_i = ci
+            break
+    if outer_i is None:
+        raise ValueError('Could not locate enclosing 月 contour for 靑 (円) cut')
+    bar_h = y_t0 - y_b1
+    outer_pts = [p for _, ps in contours[outer_i] for p in ps]
+    stem_w = x0 - min(p[0] for p in outer_pts)
+    mid_bar_w = round(stem_w * 0.90)
+    y_ch_bot = round(y_b1 - 14)
+    y_bar_bot = y_ch_bot - bar_h
+    cx = (x0 + x1) / 2.0
+    lx1 = round(cx - mid_bar_w / 2.0)
+    rx0 = round(cx + mid_bar_w / 2.0)
+    orig_pts = [p for _, ps in contours[top_i] for p in ps]
+    area = sum(
+        orig_pts[k][0] * orig_pts[(k + 1) % len(orig_pts)][1]
+        - orig_pts[(k + 1) % len(orig_pts)][0] * orig_pts[k][1]
+        for k in range(len(orig_pts))
+    )
+    def make_rect(ax: int, bx: int, ay: int, by: int):
+        pts = [(ax, ay), (bx, ay), (bx, by), (ax, by)] if area > 0 else [(ax, ay), (ax, by), (bx, by), (bx, ay)]
+        return [
+            ('moveTo', (pts[0],)),
+            ('lineTo', (pts[1],)),
+            ('lineTo', (pts[2],)),
+            ('lineTo', (pts[3],)),
+            ('closePath', ()),
+        ]
+    new_outer = []
+    for op, pts in contours[outer_i]:
+        new_pts = []
+        for p in pts:
+            if (x0 - 2 <= p[0] <= x1 + 2) and (y_b0 - bar_h - 20 <= p[1] <= y_b0 - 5):
+                new_pts.append((p[0], y_bar_bot))
+            else:
+                new_pts.append(p)
+        new_outer.append((op, tuple(new_pts)))
+    contours[outer_i] = new_outer
+    contours[top_i] = make_rect(x0, lx1, y_ch_bot, y_t1)
+    contours[bot_i] = make_rect(rx0, x1, y_ch_bot, y_t1)
+    recording.value = [op for c in contours for op in c]
+
+
 def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_text: str,
                            hk_glyphs=None, hk_cmap=None, tc_glyphs=None, tc_cmap=None) -> tuple[TTFont, object]:
     """Native Noto Sans 4-stroke split 艹 cuts derived from Noto Sans CJK JP 2.004."""
@@ -1111,6 +1208,18 @@ def custom_noto_grass_face(jp: TTFont, jp_glyphs, bases: set[int], copyright_tex
         recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
         glyph = tt_pen.glyph(dropImpliedOnCurves=True)
         name = zhe_dot_glyph_name(base)
+        cmap[base], glyf[name] = name, glyph
+        glyph.recalcBounds(None)
+        metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
+    for base in sorted(QING_YUAN_CUTS):
+        source_name = jp.getBestCmap()[base]
+        recording = RecordingPen()
+        jp_glyphs[source_name].draw(recording)
+        cut_qing_yuan_outline(recording)
+        tt_pen = TTGlyphPen(None)
+        recording.replay(Cu2QuPen(tt_pen, 0.5, reverse_direction=True))
+        glyph = tt_pen.glyph(dropImpliedOnCurves=True)
+        name = qing_yuan_glyph_name(base)
         cmap[base], glyf[name] = name, glyph
         glyph.recalcBounds(None)
         metrics[name] = (jp['hmtx'][source_name][0], glyph.xMin)
@@ -1385,6 +1494,17 @@ def main():
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  seq, cut_name, witness))
+                regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
+                custom_keys.add((base, sel))
+                continue
+
+            # 靑 (円) cuts (䝼 E0100, 埥 E0100, 碃 E0100, 輤 E0101, 𩇕 E0100)
+            if base in QING_YUAN_CUTS and sel in QING_YUAN_CUTS[base] and base in cmaps['J']:
+                cut_name = qing_yuan_glyph_name(base)
+                rlabel = region_label_for(seq, 'KR' if base == 0x8F24 else 'JP')
+                stats['noto-cut'] += 1
+                tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
+                                 seq, cut_name, 'noto'))
                 regional_entries.append((base, sel, 'C', cut_name, 'Noto Sans cut', key))
                 custom_keys.add((base, sel))
                 continue

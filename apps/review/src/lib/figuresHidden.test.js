@@ -137,4 +137,21 @@ describe('a sequence whose Sans glyphs look like the plain character', () => {
     expect(map19['6721:0']?.[0]).toBe('c')
     expect(map19['6721:0']?.[1]).toBe('朡')
   })
+
+  test('maps 靑 (円) IVSs for 䝼/埥/碃/輤/𩇕 to Noto Sans cuts and 月 counterparts to plain JP char', () => {
+    const cases = [
+      ['11', '477C:0', '477C:1', '䝼'],
+      ['15', '57E5:0', '57E5:1', '埥'],
+      ['1e', '7883:0', '7883:1', '碃'],
+      ['23', '8F24:1', '8F24:0', '輤'],
+      ['a4', '291D5:0', '291D5:1', '𩇕'],
+    ]
+    for (const [blk, yuanKey, yueKey, ch] of cases) {
+      const map = JSON.parse(readFileSync(new URL(`../../static/fonts/ivd-sans/map-${blk}.json`, import.meta.url), 'utf8'))
+      expect(map[yuanKey]?.[0]).toBe('h')
+      expect(map[yuanKey]?.[2]).toBe('Noto Sans cut')
+      expect(map[yueKey]?.[0]).toBe('c')
+      expect(map[yueKey]?.[1]).toBe(ch)
+    }
+  })
 })
