@@ -17,6 +17,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -406,6 +407,55 @@ def match_headwords_bipartite(
                 used_c.add(c)
                 out[r] = (c, cand_hws[c], float(sim[r, c]))
     return out
+
+
+def fill_headword_slots(
+    matched: Mapping[int, int],
+    n_heads: int,
+) -> dict[int, int]:
+    """Place unmatched headwords whose entry is fixed by their matched neighbours.
+
+    `matched` maps reading position to entry index. A run of unmatched positions is placed
+    only when the entries still free between its two neighbours number exactly the run.
+    """
+    used = set(matched.values())
+    placed: dict[int, int] = {}
+    known = sorted(matched)
+    for left, right in pairwise(known):
+        run = range(left + 1, right)
+        free = [e for e in range(matched[left] + 1, matched[right]) if e not in used]
+        if run and len(free) == len(run):
+            placed.update(zip(run, free, strict=True))
+    return {pos: entry for pos, entry in placed.items() if pos < n_heads}
+
+
+def entry_head_count(
+    matched: Mapping[int, int],
+    n_heads: int,
+    last_entry: int,
+    *,
+    min_share: float = 0.75,
+) -> int:
+    """Count the leading headwords on a page that belong to dictionary entries.
+
+    Text after the book's last entry is back matter. A page whose heads mostly fail to match
+    (prefaces, appendices, 類隔 lists) holds no entries, and the count is 0.
+    """
+    ends = [pos for pos, entry in matched.items() if entry == last_entry]
+    count = min(ends) + 1 if ends else n_heads
+    hits = sum(1 for pos in matched if pos < count)
+    return count if count and hits / count >= min_share else 0
+
+
+def gloss_supports_entry(
+    alignment: Mapping[int, tuple[str, float, bool]],
+    n_boxes: int,
+    *,
+    min_prob: float = 0.05,
+) -> bool:
+    """Whether at least half of the gloss boxes read as the entry's own gloss."""
+    hits = sum(1 for _, prob, _ in alignment.values() if prob >= min_prob)
+    return n_boxes == 0 or hits * 2 >= n_boxes
 
 
 def group_columns(cuts: Sequence[tuple[int, Mapping[str, Any]]]) -> list[list[tuple[int, Mapping[str, Any]]]]:

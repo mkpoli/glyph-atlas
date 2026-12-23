@@ -21,6 +21,9 @@ from glyph_atlas.dictionary_align import (
     DISAMBIGUATE_SHINJITAI,
     align_gloss_best_order,
     align_leading_gloss,
+    entry_head_count,
+    fill_headword_slots,
+    gloss_supports_entry,
     load_guangyun_entries,
     load_ids_table,
     locate_page_window,
@@ -108,15 +111,24 @@ def main(argv: list[str] | None = None) -> int:
             other_idx=other_idx,
         )
 
+        matched = {pos: start + ej for pos, (ej, _, _) in aligned.items()}
+        n_entry = entry_head_count(matched, len(hw_indices), len(entries) - 1)
+        matched = {pos: epos for pos, epos in matched.items() if pos < n_entry}
+        slots = fill_headword_slots(matched, n_entry)
+        slot_heads = {hw_indices[pos] for pos in slots}
+        if n_entry < len(hw_indices):
+            cut = next(i for i, (h, _) in enumerate(stream) if h == hw_indices[n_entry])
+            stream = stream[:cut] if n_entry else []
+
         pmap: dict[int, int] = {}
         for pos, bidx in enumerate(hw_indices):
             if args.overwrite:
                 active[bidx]["t"] = ""
-            if pos in aligned:
-                ej, ch, _ = aligned[pos]
-                pmap[bidx] = start + ej
+            epos = matched.get(pos, slots.get(pos))
+            if epos is not None:
+                pmap[bidx] = epos
                 if args.overwrite or not active[bidx].get("t"):
-                    active[bidx]["t"] = ch
+                    active[bidx]["t"] = entries[epos][0]
 
         gl_all = [i for i, c in enumerate(active) if c["r"] == "gloss"]
         if clf is not None and probs is not None:
@@ -168,6 +180,9 @@ def main(argv: list[str] | None = None) -> int:
                     idx_to_class=clf.classes,
                     is_page_end=(seg_idx == len(stream) - 1),
                 )
+                if hw_idx in slot_heads and not gloss_supports_entry(al, len(gloss_boxes)):
+                    active[hw_idx]["t"] = ""
+                    continue
                 exact_len = len(gloss_boxes) == len(gloss_text)
                 seg_hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
                 seg_confident = exact_len or (len(gloss_boxes) >= 3 and seg_hits >= max(2, len(gloss_boxes) // 2))
