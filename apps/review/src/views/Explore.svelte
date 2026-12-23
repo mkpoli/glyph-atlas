@@ -5,7 +5,7 @@
   import { cropRole, defaultRolesFor, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
-  import { entry, keepView, keptView } from '../lib/keptViews.js'
+  import { consumeEditedCrops, entry, keepView, keptView } from '../lib/keptViews.js'
   import { page } from '$app/state'
   import { cropDetails, repairOf, workTitle } from '../lib/cropDetails.js'
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
@@ -15,7 +15,7 @@
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
-  import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer } from '../lib/unknownStates.js'
+  import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer, matchesLayerFilter } from '../lib/unknownStates.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
   import Glyph from '../components/Glyph.svelte'
   import ScriptText from '../components/ScriptText.svelte'
@@ -1435,7 +1435,11 @@
   const picking = () => readingPick !== 0 && readingPick === pickId
   function fitsGallery(row) {
     if (!flagged && !matchesStyleFilter(row, style)) return false
-    if (!picked) return unknown ? isUnknownLayer(row, unknown) : true
+    if (!picked) {
+      if (unknown) return isUnknownLayer(row, unknown)
+      if (hasLayerFilter) return matchesLayerFilter(row, { g: layerG, st: layerSt, fm: layerFm })
+      return true
+    }
     if (form) return ['asserted', 'accepted', 'adjudicated'].includes(row.form?.status) && (row.form?.values ?? []).some(v => v.form === form.id)
     if (!matchesVisualGroup(row, visual)) return false
     if (expand === 'variants') return !isUnassigned(row)
@@ -1508,42 +1512,56 @@
   function moved(what) { if (!what) return; if (what === 'totals') totals.mark(); countAgain() }
   onDestroy(() => countAgain.cancel())
   /** A crop as a save left it. `was` is the record it was saved from, which states its claim; else its tile. */
+  const RECORD_KEYS = ['state', 'label', 'written_character', 'grapheme', 'grapheme_claim', 'form', 'structure', 'style', 'identity_status', 'withheld', 'repair']
+  function applyTileRecord(id, record, before = tileById(id)) {
+    let removed = false
+    const replace = item => {
+      if (item.id !== id) return [item]
+      const next = savedTile(item, record)
+      if ((flagged && !waiting(next.state)) || !fitsGallery(next)) { removed = true; return [] }
+      return [next]
+    }
+    keepPlace(id, () => {
+      if (Array.isArray(corpus)) corpus = corpus.flatMap(replace)
+      if (Array.isArray(sample)) sample = sample.flatMap(replace)
+      local = local.flatMap(replace)
+      items = items.flatMap(replace)
+    })
+    if (removed && byBook && before) galleryBooks = removeFromBooks(galleryBooks, [before])
+    if (record.state === 'checked') confirmedHere = new Set([...confirmedHere, id])
+    if (structure || form) {
+      corpusTotal = corpus.length
+      familyTotal = local.length + corpus.length
+      data = { ...(data ?? {}), total: local.length, available: local.length }
+    }
+    runCrops({ [id]: record })
+    return removed
+  }
   async function updateItem(id, result, how = 'saved', was = null) {
     // A skip writes nothing, so the tile stands.
     if (!result) return
+    const before = tileById(id)
+    // Apply any fields the save response already returned synchronously so closing the inspector
+    // reflects the edit on the exact frame the dialog closes instead of waiting on a second round-trip.
+    const immediate = result?.crop && typeof result.crop === 'object' ? result.crop : result
+    const hasImmediate = Boolean(immediate && typeof immediate === 'object' && RECORD_KEYS.some(key => key in immediate))
+    if (hasImmediate) {
+      applyTileRecord(id, immediate, before)
+    }
     try {
       const updated = await character(id)
-      const before = tileById(id)
+      if (closed) return
       moved(countsMoved(was ?? before, savedTile(was ?? before, updated)))
-      let removed = false
-      const replace = item => {
-        if (item.id !== id) return [item]
-        const next = savedTile(item, updated)
-        if ((flagged && !waiting(updated.state)) || !fitsGallery(next)) { removed = true; return [] }
-        return [next]
-      }
-      keepPlace(id, () => {
-        if (Array.isArray(corpus)) corpus = corpus.flatMap(replace)
-        if (Array.isArray(sample)) sample = sample.flatMap(replace)
-        local = local.flatMap(replace)
-        items = items.flatMap(replace)
-      })
-      if (removed && byBook && before) galleryBooks = removeFromBooks(galleryBooks, [before])
-      if (structure || form) {
-        corpusTotal = corpus.length
-        familyTotal = local.length + corpus.length
-        data = { ...(data ?? {}), total: local.length, available: local.length }
-      }
-      runCrops({ [id]: updated })
+      applyTileRecord(id, updated, before)
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
       if (!flagged) loadUnknownCounts(true)
-      if (updated.origin !== 'corpus' && !structure && !form) {
+      if (updated.origin !== 'corpus' && !structure && !form && !hasLayerFilter) {
         const summary = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
           reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
         if (!closed) data = withSummary(data, summary, picked)
       }
-    } catch (e) { if (!closed) error = e.message }
+    } catch (e) { if (!closed && !hasImmediate) error = e.message }
   }
   // A signed-in reviewer can select many tiles and confirm them all as they are labelled ("Looks right"),
   // or give them all one written character, as when the same misreading repeats. Select mode is turned
@@ -2446,6 +2464,10 @@
     if (back.selected) setSelection(new Set(back.selected), new Map(back.selectedRecords ?? []))
     else clearSelection()
     loading = false; reach = untrack(() => display.length)
+    // Reconcile any crops edited while this view was unmounted or hidden behind a standalone crop page.
+    for (const editedId of consumeEditedCrops()) {
+      if (tileById(editedId)) updateItem(editedId, { id: editedId }, 'saved')
+    }
   }
   const kept = untrack(() => addressed) ? keptView() : null
   const back = kept?.showWithheld === untrack(() => showWithheld) ? kept : null, restored = back?.partial ? null : back

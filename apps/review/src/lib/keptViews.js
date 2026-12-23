@@ -38,3 +38,30 @@ export function keepView(entries, state) {
 
 /** What the gallery on the current history entry showed, when the reader came back to it. */
 export function keptView() { return returning ? views.get(entry()) ?? null : null }
+
+const EDITED_KEY = 'glyph-atlas:edited-crops'
+const editedMemory = new Set()
+
+/** Record a crop id edited in the inspector so a restored Explore snapshot refreshes it immediately. */
+export function rememberEditedCrop(id) {
+  if (!id) return
+  editedMemory.add(id)
+  while (editedMemory.size > 32) editedMemory.delete(editedMemory.values().next().value)
+  try {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(EDITED_KEY, JSON.stringify([...editedMemory]))
+  } catch { /* ignore */ }
+}
+
+/** Read and clear crop ids edited since the last Explore view sync. */
+export function consumeEditedCrops() {
+  const out = new Set(editedMemory)
+  editedMemory.clear()
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(EDITED_KEY)
+      sessionStorage.removeItem(EDITED_KEY)
+      if (raw) for (const id of JSON.parse(raw)) if (typeof id === 'string') out.add(id)
+    }
+  } catch { /* ignore */ }
+  return [...out]
+}

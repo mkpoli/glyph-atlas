@@ -7,7 +7,7 @@
   import LinkMark from '../components/LinkMark.svelte'
   import { onMount, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, goto, pushState } from '$app/navigation'
-  import { noteArrival, noteNavigation } from '$lib/keptViews.js'
+  import { noteArrival, noteNavigation, rememberEditedCrop } from '$lib/keptViews.js'
   import { page } from '$app/state'
   import DatabaseStatus from '$components/DatabaseStatus.svelte'
   import CropContextTip from '$components/CropContextTip.svelte'
@@ -209,6 +209,7 @@
   // the same, so the next open reads it afresh.
   function changed(id, result, was = null) {
     forgetCrop(id)
+    rememberEditedCrop(id)
     inspector.update?.(id, result, 'changed', was)
     written = { ...written, [id]: true }
   }
@@ -216,6 +217,7 @@
   // labels, or a save that landed after the inspector closed or moved on.
   function reviewed(id, result, was = null) {
     forgetCrop(id)
+    rememberEditedCrop(id)
     inspector.reviewed(id)
     inspector.update?.(id, result, 'saved', was)
     written = { ...written, [id]: true }
