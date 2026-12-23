@@ -426,6 +426,8 @@ def zhe_dot_glyph_name(base: int) -> str:
 # 淏 (U+6DCF E0102): 天 -> 夭 top sweep; 犳 (U+72B3 E0100): 勺 dot -> horizontal bar;
 # 窬 (U+7AAC E0103): keep JP 巜 while replacing 兪's 人 roof with Noto Sans HK's 入 roof.
 MISC_NOTO_CUTS: dict[int, tuple[int, ...]] = {
+    0x5910: (0xE0103,),
+    0x6721: (0xE0100,),
     0x6DCF: (0xE0102,),
     0x72B3: (0xE0100,),
     0x7AAC: (0xE0103,),
@@ -831,6 +833,79 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
                 break
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
+    elif base == 0x5910:
+        # 夐 (U+5910 E0103, TC): separate 目 bottom bar at y=206, shift native 丿 down-right
+        # (+32, -8) flush into 目, and extend native ㇏ up-left across 丿 for crossing 夊.
+        c3, c4 = contours[3], contours[4]
+        c3_upper = [c3[0], c3[1], ('lineTo', ((819, 206),)), *c3[19:]]
+        dx, dy = 32, -8
+        def sh(pt):
+            return (pt[0] + dx, pt[1] + dy)
+        def sh_op(op):
+            return (op[0], tuple(sh(p) for p in op[1]))
+        pie = [
+            ('moveTo', ((350 + dx + 21, 206 + dy + 14),)),
+            ('lineTo', (sh((350, 206)),)),
+            sh_op(c3[3]),
+            sh_op(c3[4]),
+            sh_op(c3[5]),
+            ('curveTo', (sh((310, 118)), sh((360, 144)), sh((400, 169)))),
+            sh_op(c3[17]),
+            ('lineTo', ((449 + dx + 16, 206 + dy + 14),)),
+            ('closePath', ()),
+        ]
+        body = [
+            ('moveTo', ((256, 166),)),
+            ('lineTo', ((206, 135),)),
+            ('lineTo', ((263, 94),)),
+            *c3[6:16],
+            ('lineTo', ((415, 169),)),
+            ('lineTo', ((355, 124),)),
+            ('lineTo', ((665, 124),)),
+            c4[4],
+            c4[1],
+            ('closePath', ()),
+        ]
+        p = pathops.Path()
+        for c in (c3_upper, pie, body):
+            pen = p.getPen()
+            for op, pts in c:
+                getattr(pen, op)(*pts)
+        p = pathops.simplify(p, fix_winding=True)
+        u_rec = RecordingPen()
+        p.draw(u_rec)
+        u_contours = []
+        for op in u_rec.value:
+            if op[0] == 'moveTo':
+                u_contours.append([])
+            u_contours[-1].append(op)
+        contours = [c for i, c in enumerate(contours) if i not in (3, 4)] + u_contours
+    elif base == 0x6721:
+        # 朡 (U+6721 E0100, KR): keep JP/KR flat 月 + upper 㚇 while transplanting
+        # Noto Sans CJK TC's native crossing 夊 contours (min_x >= 350, min_y < 250).
+        if tc_glyphs is None or tc_cmap is None:
+            raise ValueError('朡 cut requires Noto Sans CJK TC glyph set')
+        tc_rec = RecordingPen()
+        tc_glyphs[tc_cmap[0x6721]].draw(tc_rec)
+        tc_contours = []
+        for op in tc_rec.value:
+            if op[0] == 'moveTo':
+                tc_contours.append([])
+            tc_contours[-1].append(op)
+        sui_tc = [
+            c for c in tc_contours
+            if min(p[0] for _, ps in c for p in ps) >= 350
+            and min(p[1] for _, ps in c for p in ps) < 250
+        ]
+        if len(sui_tc) != 2:
+            raise ValueError('Could not locate native 夊 contours in Noto Sans CJK TC 朡')
+        contours = [
+            c for c in contours
+            if not (
+                min(p[0] for _, ps in c for p in ps) >= 350
+                and min(p[1] for _, ps in c for p in ps) < 250
+            )
+        ] + sui_tc
     elif base == 0x270F0:
         # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): compose native Noto Sans crossing 夊
         # from JP 𧃰's unbroken native 丿 shifted down-right (+35, -20) and TC 夔's (U+5914)
@@ -1259,10 +1334,10 @@ def main():
                 custom_keys.add((base, sel))
                 continue
 
-            # Direct custom Noto Sans outline cuts (e.g. 𧃰 270F0 E0103 crossing 夊)
-            if base == 0x270F0 and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
+            # Direct custom Noto Sans outline cuts (夐 5910 E0103, 朡 6721 E0100, 𧃰 270F0 E0103 crossing 夊)
+            if base in (0x5910, 0x6721, 0x270F0) and sel in MISC_NOTO_CUTS[base] and base in cmaps['J']:
                 cut_name = misc_glyph_name(base)
-                rlabel = region_label_for(seq, 'TC')
+                rlabel = region_label_for(seq, 'KR' if base == 0x6721 else 'TC')
                 stats['noto-cut'] += 1
                 tsv_rows.append((seq, text, 'noto-cut', 'noto-sans', rlabel,
                                  seq, cut_name, 'noto'))
