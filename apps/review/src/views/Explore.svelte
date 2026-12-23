@@ -23,7 +23,9 @@
   import ImageStyleToggle from '../components/ImageStyleToggle.svelte'
   import TileSizeSlider from '../components/TileSizeSlider.svelte'
   import CharacterSearch from '../components/CharacterSearch.svelte'
+  import CharacterTabs from '../components/CharacterTabs.svelte'
   import CharacterChips from '../components/CharacterChips.svelte'
+  import { addCharacterTab, readStoredTabs, removeCharacterTab, writeStoredTabs } from '../lib/characterTabs.js'
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
@@ -1284,6 +1286,10 @@
 
   let searchTimer
   function seek(value) {
+    if (addTabMode && picked) {
+      query = value
+      return
+    }
     query = value; visual = ''; analysis = null; familyTotal = null; unassignedCount = null; split = null
     // Typing is leaving the character that was chosen: its gallery, its widening and any answer still
     // on its way belong to the query that is being replaced.
@@ -2552,6 +2558,75 @@
   // The first run is the widening the page opened with, already loaded.
   let shownExpand = untrack(() => expand)
   $effect(() => { const value = expand; if (value === shownExpand) return; shownExpand = value; untrack(() => { visual = ''; if (picked && !closed) load() }) })
+
+  // Character tabs (ygsf-style): let readers on a character page add more characters via `+` and switch between them.
+  let charTabs = $state([])
+  let lastCharTab = $state(null)
+  let pendingTabCode = $state('')
+  let addTabMode = $state(false)
+  let searchBox = $state(null)
+
+  const currentCharTab = () => picked?.code_point
+    ? { codePoint: picked.code_point, char: picked.char || charOf(picked.code_point), of: expand === 'grapheme' ? 'grapheme' : 'character' }
+    : lastCharTab
+
+  function openInNewTab(item, of = 'grapheme') {
+    const current = currentCharTab()
+    const codePoint = item?.code_point || (item?.char ? codesOf(item.char) : '')
+    const char = item?.char || (codePoint ? charOf(codePoint) : '')
+    if (!codePoint || !char) return
+    const res = addCharacterTab(charTabs, current, { codePoint, char, of })
+    charTabs = res.tabs
+    writeStoredTabs(charTabs)
+    addTabMode = false
+    if (res.active) {
+      pendingTabCode = res.active.codePoint
+      pick({ code_point: res.active.codePoint, char: res.active.char }, res.active.of)
+    }
+  }
+
+  function switchCharacterTab(tab) {
+    if (!tab?.codePoint) return
+    if (picked?.code_point === tab.codePoint) return
+    pendingTabCode = tab.codePoint
+    pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
+  }
+
+  function closeCharacterTab(tab) {
+    const res = removeCharacterTab(charTabs, tab.codePoint, picked?.code_point ?? pendingTabCode)
+    charTabs = res.tabs
+    writeStoredTabs(charTabs)
+    if (res.nextActive && res.nextActive.codePoint !== picked?.code_point) {
+      pendingTabCode = res.nextActive.codePoint
+      pick({ code_point: res.nextActive.codePoint, char: res.nextActive.char }, res.nextActive.of)
+    }
+  }
+
+  function startAddTab() {
+    addTabMode = true
+    query = ''
+    searchBox?.focus()
+  }
+
+  $effect(() => {
+    const code = picked?.code_point ?? ''
+    if (!code) {
+      if (readingPick || query.trim()) return
+      addTabMode = false
+      pendingTabCode = ''
+      lastCharTab = null
+      if (charTabs.length) { charTabs = []; writeStoredTabs([]) }
+      return
+    }
+    lastCharTab = { codePoint: code, char: picked.char || charOf(code), of: expand === 'grapheme' ? 'grapheme' : 'character' }
+    pendingTabCode = ''
+    if (!charTabs.length) {
+      const storedTabs = readStoredTabs()
+      if (storedTabs.length > 1 && storedTabs.some(tab => tab.codePoint === code)) {
+        charTabs = storedTabs
+      }
+    }
+  })
 </script>
 
 <svelte:window onkeydown={selectionKeys} />
@@ -2660,10 +2735,20 @@
     <!-- What to look through: a character, a work, a fresh deal, and the script. A row too narrow for
          them all puts the scripts on a line of their own. -->
     <div class="toolbar-query">
-      <CharacterSearch bind:value={query} oninput={seek} onselect={item => work ? searchInWork(item) : pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
-                       onform={form => work ? searchInWork({ char: form }) : pick({ code_point: codesOf(form), char: form })}
+      <CharacterSearch bind:this={searchBox} bind:value={query} oninput={seek} onselect={item => work ? searchInWork(item) : pick(item, 'grapheme')} {browse} groupOf={searchGroups?.groupOf ?? (item => groupOf(graphemeByKey, item))} countOf={searchGroups?.countOf ?? (char => tileCounts ? tileCounts.forms.get(char) ?? 0 : undefined)} lead={run ? runLead : null}
+                       onform={form => work ? searchInWork({ char: form }) : ((picked || lastCharTab) && addTabMode ? openInNewTab({ code_point: codesOf(form), char: form }, 'character') : pick({ code_point: codesOf(form), char: form }))}
+                       onaddtab={(picked || lastCharTab) && !work && !flagged ? item => openInNewTab(item, 'grapheme') : null}
+                       bind:addTabMode
                        token={grapheme ? charOf(grapheme) : ''} tokenLabel={t('explore.clearGrapheme', { grapheme: graphemeLabel(charOf(grapheme)) })} ontokenclear={() => select('')}
-                       onsubmit={() => { clearTimeout(searchTimer); submitQuery() }}
+                       onsubmit={() => {
+                         clearTimeout(searchTimer)
+                         if ((picked || lastCharTab) && addTabMode && !work && !flagged) {
+                           const trimmed = query.trim()
+                           const chars = Array.from(trimmed)
+                           if (chars.length === 1) { openInNewTab({ code_point: codesOf(chars[0]), char: chars[0] }, 'grapheme'); return }
+                         }
+                         submitQuery()
+                       }}
                        onimage={flagged ? null : openImageSearch} />
       <!-- A work narrows the collection's listing, or filters the active character/grapheme gallery by book. -->
       <WorkFilter
@@ -2728,6 +2813,9 @@
   {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
+  {#if (picked || readingPick) && charTabs.length > 1}
+    <CharacterTabs tabs={charTabs} activeCodePoint={picked?.code_point || pendingTabCode} onselect={switchCharacterTab} onclose={closeCharacterTab} onadd={startAddTab} />
+  {/if}
   {#if picked}
     <CharacterChips card={picked} bind:expand {structure} {form} onstructure={chooseStructure} onstructures={info => cardStructInfo = info} narrowed={{ style, ...(expand === 'variants' ? {} : { order: dateOrder === 'structure' ? '' : dateOrder, sort: byBook ? bookSort : '', per: byBook && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange, work: galleryWork }), ...displayOptions() }} />
     {#if charRuns?.char === picked.char && charRuns.items.length}<RunStrip runs={charRuns.items} heading={t('explore.runs.with', { char: picked.char })} />{/if}
