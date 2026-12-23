@@ -307,17 +307,17 @@ HOOK_CUTS = {
         ((466, 178), (446, 220), (429, 272), (417, 337)),
         ((360, 319), (378, 228), (402, 158), (432, 105)),
         ((391, 336), (443, 316)), ((329, 200), (373, 175)), 0.34, 0.4, (20, 18)),
-    # 又 returning-hook cuts (隻, 雙)
+    # 又 returning-hook cuts (隻, 雙): inner_t=1.0 retains 100% of Noto Sans's untouched inner curve
     0x96BB: HookCut((0xE0101, 0xE0103),
         ((509, 72), (433, 101), (369, 137), (322, 180)),
         ((247, 164), (292, 116), (350, 76), (417, 43)),
-        ((262, 180), (332, 180)), ((194, 104), (232, 66)), 0.72, 0.236877, (10, 29),
-        entry_controls=(((250, 170), (224, 134)), ((250.75, 84.75), (267.93, 105.84)), (322, 188))),
+        ((264, 180), (322, 180)), ((186, 98), (224, 62)), 1.0, 0.294495, (10, 29),
+        entry_controls=(((250, 152), (224, 120)), ((253.01, 78.79), (275.02, 101.42)), (322, 180))),
     0x96D9: HookCut((0xE0101, 0xE0102),
         ((511, 91), (427, 126), (357, 171), (307, 224)),
         ((228, 203), (278, 145), (342, 97), (416, 56)),
-        ((246, 224), (318, 224)), ((176, 140), (216, 100)), 0.72, 0.225159, (10, 29),
-        entry_controls=(((234, 212), (206, 172)), ((233.58, 118.76), (250.48, 140.26)), (307, 232))),
+        ((248, 224), (307, 224)), ((168, 134), (208, 96)), 1.0, 0.271545, (10, 29),
+        entry_controls=(((234, 194), (206, 158)), ((234.62, 112.81), (256.33, 135.51)), (307, 224))),
 }
 
 
@@ -464,16 +464,30 @@ def draw_tt_glyph(font: TTFont, glyph_set, name: str):
 
 def hook_entry(cut: HookCut, connected: bool | None = None):
     """Retain exact lower cubics and join the branch along the inner tangent."""
-    inner_lower, _ = splitCubicAtT(*cut.inner, cut.inner_t)
     _, outer_lower = splitCubicAtT(*cut.outer, cut.outer_t)
-    join = inner_lower[-1]
-    tangent = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i]) for i in (0, 1))
     left, right = cut.head
     tip, heel = cut.terminal
-    shoulder = cut.shoulder
     notch = outer_lower[0]
     if connected is None:
         connected = cut.inner[-1][1] == cut.outer[0][1]
+    if connected and cut.inner_t >= 1.0 and cut.entry_controls is not None:
+        # Retain 100% of the source inner cubic untouched and start the returning
+        # arm directly at the bar bottom, burying only a rectangular cap inside the bar.
+        top_controls, bottom_controls, _ = cut.entry_controls
+        bar_y = left[1]
+        return [
+            ('curveTo', cut.inner[1:]),
+            ('lineTo', ((cut.inner[-1][0], bar_y + 30),)),
+            ('lineTo', ((left[0], bar_y + 30),)),
+            ('lineTo', (left,)),
+            ('curveTo', (*top_controls, tip)), ('lineTo', (heel,)),
+            ('curveTo', (*bottom_controls, notch)),
+            ('curveTo', outer_lower[1:]),
+        ]
+    inner_lower, _ = splitCubicAtT(*cut.inner, cut.inner_t)
+    join = inner_lower[-1]
+    tangent = tuple(join[i] + 0.3 * (join[i] - inner_lower[-2][i]) for i in (0, 1))
+    shoulder = cut.shoulder
     if connected:
         # Bury the cap and shoulder inside the bar before cubic union.
         left = (left[0], left[1] + 40)
