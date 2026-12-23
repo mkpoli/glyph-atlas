@@ -23,7 +23,7 @@ export async function load({ fetch, params, url }) {
   const style = styleParam(url.searchParams.get('style') ?? '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
-  const listedState = flagged ? 'attention' : display.reviewed === 'hide' ? 'open' : 'all'
+  const listedState = flagged ? 'attention' : !unknown && display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
   // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)
