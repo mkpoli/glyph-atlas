@@ -835,6 +835,7 @@
   "form.figure.noCrops": "아직 크롭 없음",
   "form.figure.references": "참조 자형",
   "form.ids.apply": "적용",
+  "form.ids.broad": "조건에 맞는 글자가 너무 많습니다. 빈칸에 구성 요소를 더 입력하세요.",
   "form.ids.choose": "{part} 고르기",
   "form.ids.chooseFirst": "채울 구성 요소를 고르세요.",
   "form.ids.clear": "구성 요소 지우기",

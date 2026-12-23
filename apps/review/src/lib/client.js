@@ -41,7 +41,7 @@ function settle({ response, value }) {
   // FastAPI reports a validation failure as a list of problems; show their messages.
   const listed = Array.isArray(value.detail) ? value.detail.map(problem => problem.msg).filter(Boolean).join('; ') : ''
   const paused = isPaused(response, value)
-  const error = new Error(isBusy(response, value) ? t('client.busy') : paused ? t('client.paused') : isReload(response, value) ? t('client.reload') : typeof value.detail === 'string' ? value.detail : listed ? listed
+  const error = new Error(isBusy(response, value) ? t('client.busy') : paused ? t('client.paused') : isReload(response, value) ? t('client.reload') : value.code === 'ids-broad' ? t('form.ids.broad') : typeof value.detail === 'string' ? value.detail : listed ? listed
     : response.status === 409 ? t('client.changed') : t('client.saveFailed'))
   error.code = paused ? 'paused' : value.code
   error.status = response.status

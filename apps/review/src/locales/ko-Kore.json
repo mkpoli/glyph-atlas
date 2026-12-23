@@ -835,6 +835,7 @@
   "form.figure.noCrops": "아직 크롭 없음",
   "form.figure.references": "參照 字形",
   "form.ids.apply": "適用",
+  "form.ids.broad": "條件에 맞는 글자가 너무 많습니다. 빈칸에 構成 要素를 더 入力하세요.",
   "form.ids.choose": "{part} 고르기",
   "form.ids.chooseFirst": "채울 構成 要素를 고르세요.",
   "form.ids.clear": "構成 要素 지우기",

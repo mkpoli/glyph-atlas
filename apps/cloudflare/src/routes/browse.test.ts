@@ -1786,7 +1786,7 @@ describe('a listing narrowed by an IDS pattern', () => {
   });
   it('refuses a pattern whose characters are too many to count in such a work', async () => {
     const { env } = await crowded('所', 200_001);
-    await expect(get(env, `/atlas?document=codh:c&ids=${ids('⿰⬚斤')}&order=code&limit=60`)).rejects.toMatchObject({ status: 422 });
+    await expect(get(env, `/atlas?document=codh:c&ids=${ids('⿰⬚斤')}&order=code&limit=60`)).rejects.toMatchObject({ status: 422, extra: { code: 'ids-broad' } });
   });
   it('names the characters found to the Flagged view, which filters the corpus’s flagged glyphs by them', async () => {
     const { env } = await patterned();

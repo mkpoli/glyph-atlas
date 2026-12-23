@@ -1608,7 +1608,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
         const known = new Map([...(await corpusCounts(env, version)).chars, ...chars]);
         return codeOrder(rows as unknown as (Row & { n: number })[], known, filter, characterOrder, rows.length, true);
       }) : null;
-  if (pattern && !flaggedView && !coded) throw new Problem(422, 'These works hold too many crops to search by an IDS pattern.');
+  if (pattern && !flaggedView && !coded) throw new Problem(422, 'These works hold too many crops to search by an IDS pattern.', { code: 'ids-broad' });
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
   // Page order reads every crop a pattern finds in a work at once, `BOOK_ROWS` at most; past that its characters are listed.
   const pageOrdered = ordered === 'page' && books !== null && books.size <= CODE_WORKS && !flaggedView && stateParam !== 'skipped' && (!pattern || total! <= BOOK_ROWS);

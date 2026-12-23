@@ -838,6 +838,7 @@
   "form.figure.noCrops": "尚無裁切",
   "form.figure.references": "參考字形",
   "form.ids.apply": "套用",
+  "form.ids.broad": "符合條件的字太多。請在空位填入更多部件。",
   "form.ids.choose": "選擇{part}",
   "form.ids.chooseFirst": "請先選擇要填的部件。",
   "form.ids.clear": "清空部件",
