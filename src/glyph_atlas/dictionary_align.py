@@ -103,8 +103,9 @@ GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
     "訛": ("譌",),
 }
 
-# Classifier classes that are simplified/shinjitai forms of a traditional woodblock character
-_SIMP_TO_TRAD: dict[str, str] = {"国": "國", "獣": "獸", "声": "聲"}
+# Forms whose Japanese/simplified classifier classes can fire on traditional woodblock crops;
+# disambiguate visually via han2ids IDS similarity rather than blindly converting.
+DISAMBIGUATE_SHINJITAI: frozenset[str] = frozenset({"声", "聲", "国", "國", "獣", "獸"})
 
 _FANQIE_TAIL_RE = re.compile(r"^(.+?)([一-龥𠀀-𯿽]{2}切)([一二三四五六七八九十百又]+)?$")
 
@@ -468,11 +469,10 @@ def _decode_class_label(label: str) -> str | None:
     if not label or label == "other":
         return None
     if len(label) == 1:
-        return _SIMP_TO_TRAD.get(label, label)
+        return label
     if label.startswith("U+"):
         try:
-            ch = chr(int("0x" + label.removeprefix("U+"), 0))
-            return _SIMP_TO_TRAD.get(ch, ch)
+            return chr(int("0x" + label.removeprefix("U+"), 0))
         except ValueError:
             return None
     return None
@@ -513,7 +513,7 @@ def char_probability(
             p = float(probs_row[idx])
             if p > best:
                 best = p
-                best_cand = _SIMP_TO_TRAD.get(cand, cand)
+                best_cand = cand
     if not in_vocab:
         return float(probs_row[other_idx]), False, ch
     return max(best, 0.0), True, best_cand
@@ -531,7 +531,7 @@ def _best_ids_candidate(
         sc = ids_similarity(pred_ids, cand, c2ids)
         if sc > best_sim:
             best_sim = sc
-            best_cand = _SIMP_TO_TRAD.get(cand, cand)
+            best_cand = cand
     return max(best_sim, 0.0), best_cand
 
 
@@ -604,10 +604,16 @@ def _align_gloss_dp(
     def score_cell(bidx: int, ch: str) -> tuple[float, float, bool, str]:
         row = probs[bidx]
         p, in_vocab, cand = char_probability(row, ch, class_to_idx, other_idx, variant_map)
-        if oov_ids and c2ids and bidx in oov_ids and (not in_vocab or p < 0.05):
-            sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
-            if sim >= 0.55:
-                return math.log(max(sim, 1e-4)), sim, True, ids_cand
+        if oov_ids and c2ids and bidx in oov_ids:
+            if not in_vocab or p < 0.05:
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
+                if sim >= 0.55:
+                    return math.log(max(sim, 1e-4)), sim, True, ids_cand
+            elif cand in DISAMBIGUATE_SHINJITAI:
+                # Inspect the actual printed structure (e.g. 聲 vs 声) via han2ids instead of blindly converting
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
+                if sim >= 0.45:
+                    cand = ids_cand
         emit = math.log(max(p, 1e-4)) if in_vocab else math.log(max(p, 0.05)) - 0.5
         return emit, p, in_vocab, cand
 
@@ -649,6 +655,10 @@ def _align_gloss_dp(
             vis_ch = _decode_class_label(idx_to_class[top_k]) if top_k < len(idx_to_class) else None
             if not vis_ch:
                 continue
+            if oov_ids and c2ids and bidx in oov_ids and vis_ch in DISAMBIGUATE_SHINJITAI:
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], vis_ch, c2ids, variant_map)
+                if sim >= 0.45:
+                    vis_ch = ids_cand
             if bidx in out:
                 al_ch, al_p, _ = out[bidx]
                 equiv = {al_ch, *variant_map.get(al_ch, ())}
