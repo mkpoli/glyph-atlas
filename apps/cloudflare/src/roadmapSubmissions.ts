@@ -96,6 +96,7 @@ export type RoadmapSubmissionItem = {
   source_url: string | null;
   title: string;
   edition: string | null;
+  year: string | null;
   holder: string | null;
   rights: string | null;
   page_count: number | null;
@@ -119,6 +120,7 @@ type SubmissionRow = {
   source_url: string | null;
   title: string;
   edition: string | null;
+  year: string | null;
   holder: string | null;
   rights: string | null;
   page_count: number | null;
@@ -169,6 +171,19 @@ function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   const s = String(raw).trim();
   if (!s) return null;
   return s.slice(0, maxLen);
+}
+
+/** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
+function parseYear(raw: unknown): string | null {
+  const value = String(raw ?? '').trim();
+  if (!value) return null;
+  const match = /^(\d{1,4})(?:\/(\d{1,4}))?\??$/.exec(value);
+  const start = Number(match?.[1]);
+  const end = Number(match?.[2] ?? match?.[1]);
+  if (!match || start < 1 || end < start || end > 2100) {
+    throw new RoadmapSubmissionError(400, 'Year must be a year (1501), a span (1573/1620), or either with a trailing ? when uncertain.');
+  }
+  return value;
 }
 
 function parseStage(raw: unknown): RoadmapStage {
@@ -263,6 +278,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
       source_url: row.source_url,
       title: row.title,
       edition: row.edition,
+      year: row.year,
       holder: row.holder,
       rights: row.rights,
       page_count: row.page_count,
@@ -285,7 +301,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
 export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<RoadmapSubmissionItem[]> {
   const capped = Math.max(1, Math.min(MAX_LIST, limit));
   const res = await env.ATLAS.prepare(
-    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
      WHERE status<>'rejected' AND source_key IS NOT 'longkan-nlk'
@@ -299,7 +315,7 @@ export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<Roa
 export async function listUserRoadmapSubmissions(env: Env, userId: string, limit = 50): Promise<RoadmapSubmissionItem[]> {
   const capped = Math.max(1, Math.min(MAX_LIST, limit));
   const res = await env.ATLAS.prepare(
-    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions
      WHERE submitted_by=? AND status<>'rejected' AND source_key IS NOT 'longkan-nlk'
@@ -312,7 +328,7 @@ export async function listUserRoadmapSubmissions(env: Env, userId: string, limit
 /** Link a backfilled or existing Roadmap submission's credit to a contributor account (admin-only). */
 export async function linkRoadmapCredit(env: Env, submissionId: string, userId: string): Promise<RoadmapSubmissionItem> {
   const existing = await env.ATLAS.prepare(
-    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
      FROM roadmap_submissions WHERE id=?`,
   ).bind(submissionId).first<SubmissionRow>();
@@ -542,6 +558,7 @@ export async function createRoadmapSubmission(
 
   const title = cleanOptionalText(input.title, 300) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
+  const year = parseYear(input.year);
   const rawHolder = cleanOptionalText(input.holder, 200);
   if (rawHolder && isUrlLikeHolder(rawHolder)) {
     throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
@@ -559,9 +576,9 @@ export async function createRoadmapSubmission(
   try {
     await env.ATLAS.batch([env.ATLAS.prepare(
       `INSERT INTO roadmap_submissions
-         (id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+         (id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
           stage,status,note,submitted_by,credit_name,source_key,created_at,updated_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?, 'planned', ?, ?, ?, NULL, ?, ?)`,
+       VALUES (?,?,?,?,?,?,?,?,?,?,?, 'planned', ?, ?, ?, NULL, ?, ?)`,
     ).bind(
       id,
       preview.manifest_url,
@@ -569,6 +586,7 @@ export async function createRoadmapSubmission(
       preview.source_url,
       title,
       edition,
+      year,
       holder,
       preview.rights,
       preview.page_count,
@@ -594,6 +612,7 @@ export async function createRoadmapSubmission(
     source_url: preview.source_url,
     title,
     edition,
+    year,
     holder,
     rights: preview.rights,
     page_count: preview.page_count,
@@ -615,7 +634,7 @@ export async function updateRoadmapSubmission(
   input: Record<string, unknown>,
 ): Promise<RoadmapSubmissionItem> {
   const row = await env.ATLAS.prepare(
-    `SELECT id,manifest_url,canonical_url,source_url,title,edition,holder,rights,page_count,
+    `SELECT id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at
        FROM roadmap_submissions WHERE id=?`,
   ).bind(submissionId).first<SubmissionRow>();
@@ -636,6 +655,12 @@ export async function updateRoadmapSubmission(
   let edition = row.edition;
   if (Object.hasOwn(input, 'edition')) {
     edition = cleanOptionalText(input.edition, 300);
+    changed = true;
+  }
+
+  let year = row.year;
+  if (Object.hasOwn(input, 'year')) {
+    year = parseYear(input.year);
     changed = true;
   }
 
@@ -670,15 +695,15 @@ export async function updateRoadmapSubmission(
   }
 
   if (!changed) {
-    throw new RoadmapSubmissionError(400, 'Provide at least one field to update (title, edition, holder, note, stage, credit_name, or volume_manifests).');
+    throw new RoadmapSubmissionError(400, 'Provide at least one field to update (title, edition, year, holder, note, stage, credit_name, or volume_manifests).');
   }
 
   const now = new Date().toISOString();
   const writes = [env.ATLAS.prepare(
     `UPDATE roadmap_submissions
-        SET title=?, edition=?, holder=?, note=?, stage=?, credit_name=?, submitted_by=?, updated_at=?
+        SET title=?, edition=?, year=?, holder=?, note=?, stage=?, credit_name=?, submitted_by=?, updated_at=?
       WHERE id=?`,
-  ).bind(title, edition, holder, note, stage, creditName, submittedBy, now, submissionId)];
+  ).bind(title, edition, year, holder, note, stage, creditName, submittedBy, now, submissionId)];
   if (volumes) writes.push(
     env.ATLAS.prepare('DELETE FROM roadmap_submission_manifests WHERE submission_id=?').bind(submissionId),
     ...insertVolumes(env, submissionId, volumes),
@@ -693,6 +718,7 @@ export async function updateRoadmapSubmission(
     ...row,
     title,
     edition,
+    year,
     holder,
     note,
     stage,
@@ -785,6 +811,8 @@ function sanitizeOverridePatch(
     const edition = cleanOptionalText(src.edition, 300);
     if (!edition) throw new RoadmapSubmissionError(400, 'add_edition requires patch.edition.');
     out.edition = edition;
+    const year = parseYear(src.year);
+    if (year) out.year = year;
     if (Object.hasOwn(src, 'holder')) {
       const next = cleanOptionalText(src.holder, 200) ?? '';
       if (next && isUrlLikeHolder(next)) {
@@ -842,6 +870,7 @@ function sanitizeOverridePatch(
       if (!next) throw new RoadmapSubmissionError(400, 'Edition label cannot be empty.');
       out.edition = next;
     }
+    if (Object.hasOwn(src, 'year')) out.year = parseYear(src.year) ?? '';
     if (Object.hasOwn(src, 'holder')) {
       const next = cleanOptionalText(src.holder, 200) ?? '';
       if (next && isUrlLikeHolder(next)) {
