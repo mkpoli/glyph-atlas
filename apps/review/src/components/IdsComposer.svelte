@@ -585,6 +585,14 @@
     focusChosen()
   }
 
+  // The part under a mouse or pen, coloured in the preview. The whole description is no part of it.
+  let hovered = $state(null)
+  function pointAt(event) {
+    const box = event.pointerType === 'touch' || disabled ? null : event.target.closest('[data-hover-path], [data-toggle-path]')
+    const written = box?.dataset.hoverPath ?? box?.dataset.togglePath
+    hovered = written ? parsePath(written) : null
+  }
+
   let touch = null, ghost = $state(null), swallowed = false
   function touchDown(event) {
     if (event.pointerType !== 'touch' || disabled) return
@@ -764,7 +772,7 @@
   {#if isNode(part)}
     {@const what = parent ? t('form.ids.part', { part: name(part.op), n: parent.n, name: name(parent.op) }) : name(part.op)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="ids-node {layout(part.op)}" class:chosen={selected} class:dragged class:carried
+    <div class="ids-node {layout(part.op)}" class:chosen={selected} class:hovered={!dragging && samePath(hovered, path)} class:dragged class:carried
       data-drop={overKind(path)} data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0 && !isEditing(path)}
       title={path.length ? `${name(part.op)} · ${t('form.ids.dragSibling')}` : undefined}
       onclick={event => frameClick(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
@@ -912,11 +920,11 @@
     <div class="ids-tree" role="group" aria-label={t('form.ids.structure')} bind:this={treeEl}
       onpointerdown={touchDown} onpointermove={touchMove} onpointerup={touchUp} onpointercancel={touchCancel}
       onclickcapture={event => { if (swallowed) { swallowed = false; event.stopImmediatePropagation(); event.preventDefault() } else treeClick(event) }}
-      ondblclick={treeDoubleClick}>
+      ondblclick={treeDoubleClick} onpointerover={pointAt} onpointerleave={() => hovered = null}>
       <div class="ids-tree-root">{@render box(tree, [], null)}</div>
       {#if ghost}<div class="ids-touch-ghost" aria-hidden="true" style:left="{ghost.x}px" style:top="{ghost.y}px">{ghost.text}</div>{/if}
     </div>
-    <IdsPreview {tree} sequence={whole} {chosen} />
+    <IdsPreview {tree} sequence={whole} {chosen} hovered={dragging ? null : hovered} />
   </div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="ids-forms-menu" popover="auto" role="menu" tabindex="-1" bind:this={variantMenuEl}
@@ -1117,6 +1125,7 @@
     border:1.5px dashed var(--line-strong);border-radius:8px;cursor:pointer}
   .ids-node[draggable="true"],.ids-op[draggable="true"],.ids-part[draggable="true"]{cursor:grab}
   .ids-node[draggable="true"]:active,.ids-op[draggable="true"]:active,.ids-part[draggable="true"]:active{cursor:grabbing}
+  .ids-node.hovered{border-color:var(--accent)}
   .ids-node.chosen,.ids-node[data-drop="swap"]{border-style:solid;border-color:var(--accent);background:var(--accent-light)}
   .ids-node[data-drop="reorder"]{border-style:solid;border-color:var(--accent)}
   .ids-node[data-drop="copy"]{border-color:var(--accent);background:var(--accent-light)}
@@ -1172,7 +1181,7 @@
 
   .ids-part{display:grid;place-items:center;min-width:44px;min-height:48px;padding:2px 6px;font-size:28px;line-height:1.1;
     font-family:var(--ids-font);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px}
-  .ids-part:not(:disabled):hover{border-color:var(--line-strong)}
+  .ids-part:not(:disabled):hover{border-color:var(--accent)}
   .ids-part.empty{font-size:18px;color:var(--muted);border-style:dashed;border-color:var(--line-strong);background:transparent}
   .ids-part.chosen,.ids-part[data-drop="swap"]{border:2px solid var(--accent);padding:1px 5px;background:var(--accent-light)}
   .ids-part[data-drop="reorder"]{border:2px solid var(--accent);padding:1px 5px}
