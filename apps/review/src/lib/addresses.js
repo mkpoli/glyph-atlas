@@ -104,14 +104,22 @@ export function canonicalAddress(card, expand) {
 export const COLLECTION_GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
 /** Unknown-state layers accepted by the collection listing. */
 export const COLLECTION_UNKNOWN_LAYERS = ['grapheme', 'structure', 'form']
+/** Composable layer filter states (`has`, `none`, `unknown`) for `g`, `st`, and `fm`. */
+export const LAYER_FILTER_STATES = ['has', 'none', 'unknown']
 /** The character orders the collection lists its crops in character by character. */
 export const CHARACTER_ORDERS = ['code', 'strokes', 'most', 'fewest']
 /** All orders the collection listing supports, including original page typesetting order (`page`) for a work. */
 export const LISTING_ORDERS = ['page', ...CHARACTER_ORDERS]
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', flagged = '', reported = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', g = '', st = '', fm = '', flagged = '', reported = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
   const validOrder = LISTING_ORDERS.includes(order) && (order !== 'page' || Boolean(work)) ? order
     : (work && order === 'random' ? 'random' : '')
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: flagged ? '' : (COLLECTION_UNKNOWN_LAYERS.includes(unknown) ? unknown : ''),
+  const validG = LAYER_FILTER_STATES.includes(g) ? g : ''
+  const validSt = LAYER_FILTER_STATES.includes(st) ? st : ''
+  const validFm = LAYER_FILTER_STATES.includes(fm) ? fm : ''
+  const hasLayerParams = Boolean(validG || validSt || validFm)
+  const validUnknown = !hasLayerParams && !flagged && COLLECTION_UNKNOWN_LAYERS.includes(unknown) ? unknown : ''
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: validUnknown,
+    g: validG, st: validSt, fm: validFm,
     flagged: flagged ? '1' : '', reported: reported === 'show' ? 'show' : '',
     ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
@@ -128,13 +136,21 @@ export function readCollectionParams(searchParams, { defaultFlagged = false, def
   const style = styleWholeGroups(styleParam(get('style')))
   const flagged = defaultFlagged || get('flagged') === '1'
   const reported = get('reported') === 'show' ? 'show' : 'hide'
+  const pickLayer = name => { const v = get(name); return LAYER_FILTER_STATES.includes(v) ? v : '' }
+  let g = pickLayer('g'), st = pickLayer('st'), fm = pickLayer('fm')
   const rawUnknown = get('unknown')
   const unknown = flagged ? '' : (COLLECTION_UNKNOWN_LAYERS.includes(rawUnknown) ? rawUnknown : '')
+  // Map legacy `?unknown=<layer>` into the unified `(g, st, fm)` layer state when not explicitly set.
+  if (unknown && !g && !st && !fm) {
+    if (unknown === 'grapheme') g = 'unknown'
+    else if (unknown === 'structure') st = 'unknown'
+    else if (unknown === 'form') fm = 'unknown'
+  }
   const rawOrder = get('order')
   const order = rawOrder === 'random' ? 'random'
     : LISTING_ORDERS.includes(rawOrder) && (rawOrder !== 'page' || Boolean(work)) ? rawOrder
     : (work && !rawOrder ? 'page' : defaultOrder)
-  return { q, grapheme, work, group, style, order, unknown, flagged, reported }
+  return { q, grapheme, work, group, style, order, unknown, g, st, fm, flagged, reported }
 }
 
 /** Matches a `work` filter string (exact id, comma-separated ids, or `prefix:*` glob) against a document id. */

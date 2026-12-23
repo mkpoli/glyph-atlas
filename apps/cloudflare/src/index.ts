@@ -55,6 +55,7 @@ import { bookGallery, cards, characterCard, characterPage, graphemeForms, chrono
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
 import { unknownCounts, unknownListing } from './routes/unknown';
+import { layerFilterListing } from './routes/layerFilter';
 import { styleQueueListing } from './routes/styleQueue';
 export { claimHistoryQuery, currentClaimsQuery, ledgerActionsQuery, ledgerClaimsQuery, resolveClearQuery, resolveWriteQuery } from './ledger';
 type Json = Record<string, any>;
@@ -327,6 +328,7 @@ const routes = {
         return json(body,200,{'server-timing':timing.header()})}
       if(path==='/atlas/unknown/counts')return json(await unknownCounts(env,ctx,url.origin,url),200,{'cache-control':'public, max-age=30, stale-while-revalidate=60'});
       if(path==='/atlas/unknown')return json(await unknownListing(env,ctx,url));
+      if(path==='/atlas/filter')return json(await layerFilterListing(env,ctx,url));
       if(path==='/atlas/style-queue')return json(await styleQueueListing(env,ctx,url));
       if(path==='/api/ranking'){
         try{return await ranking(env,url,ctx)}
