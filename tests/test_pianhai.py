@@ -395,3 +395,117 @@ def test_apply_revision_patch_updates_adds_and_is_idempotent(tmp_path):
     assert len(rep2["zhengde"]["added_applied"]) == 0
 
 
+def test_later_revisions_keep_unit_names_when_allen_renumbers(tmp_path):
+    """The 2026-12-24 package gives a new head the id an existing head was delivered under."""
+    import json
+
+    import pyarrow.parquet as pq
+
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Box, Document, Line, Page, Rights, Unit
+
+    mod = _load_ingest_allen()
+
+    def make_dataset(book: str, prefix: str, page_no: int, heads: dict[str, tuple[int, int, int, int]]) -> Path:
+        out = tmp_path / "in" / book
+        out.mkdir(parents=True)
+        rights = Rights(licence="PD", holder="test", attribution="test")
+        doc = Document(
+            id=f"{book}:12", title=book, holder="test", production="printed/woodblock", origin="china",
+            genre=["dictionary"], image_kind="flat-reproduction", image_rights=rights, text_rights=rights,
+        )
+        pages = [
+            Page(
+                id=f"{book}:{n}", document_id=doc.id, seq=n - 1, image=f"https://example.org/{book}/{n}.jpg",
+                width=3000, height=2500, sha256="0" * 64, image_kind="flat-reproduction",
+            )
+            for n in (page_no, page_no + 1)
+        ]
+        units = [
+            Unit(
+                id=f"{prefix}:allen-{head}:0", document_id=doc.id, page_id=pages[0].id,
+                box=Box(x=x, y=y, w=r - x, h=b - y), kind="char", role="headword", granularity="char",
+                classification="unassessed", script="han", method="detect-align", review="machine", active=True,
+                meta={"boxes": "allen", "allen": {"head": head, "at": at}},
+            )
+            for at, (head, (x, y, r, b)) in enumerate(heads.items(), 1)
+        ]
+        tables.write(out / "documents.parquet", [doc], Document)
+        tables.write(out / "pages.parquet", pages, Page)
+        tables.write(out / "lines.parquet", [], Line)
+        tables.write(out / "units.parquet", units, Unit)
+        return out
+
+    def units_of(path: Path) -> dict[str, dict]:
+        rows = pq.read_table(path / "units.parquet").to_pylist()
+        return {u["id"].split("allen-")[1][:-2]: {**u, "allen": json.loads(u["meta"])["allen"]} for u in rows}
+
+    def write(root: Path, name: str, rows: list[dict[str, object]]) -> None:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.DictWriter(handle, list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+
+    neifu = make_dataset(
+        "pianhai-npm-neifu", "ph-npm-neifu", 301,
+        {"n0301-23-04": (474, 1918, 578, 2022), "n0301-24-01": (381, 466, 485, 577)},
+    )
+    chenghua = make_dataset("pianhai-npm-chenghua", "ph-npm-chenghua", 427, {"c0427-09-01": (1468, 581, 1543, 654)})
+    zhengde = make_dataset("pianhai-zinbun-zhengde", "ph-zinbun-zhengde", 447, {"z0447-09-01": (1218, 536, 1304, 616)})
+
+    place = {"条内字次": 1, "同条头数": 1}
+    first = tmp_path / "rev22"
+    write(first, "成化内府本/补切字头.csv", [
+        {"字头ID": "n0301-23-04a", "卷": 12, "部ID": "N12.13", "部名": "水部", "余笔段": "九", "图号": 301, "栏": 23,
+         "栏内字次": 5, "条ID": "n12-1a", **place, "左": 474, "上": 2100, "右": 578, "下": 2200, "原印状况": "缺印估位"}])
+    write(first, "成化内府本/原有字头字次更新.csv", [
+        {"字头ID": "n0301-24-01", "栏": 24, "栏内字次": 2, "条ID": "n12-03947", **place}])
+    write(first, "成化内府本/字头框修订.csv", [
+        {"字头ID": "n0301-24-01", "原左": 381, "原上": 466, "原右": 485, "原下": 577, "左": 390, "上": 466, "右": 485, "下": 577}])
+    write(first, "两版字头对应.csv", [{"关系": "暂定丁亥删字", "内府字头ID": "n0301-23-04a", "丁亥字头ID": ""}])
+    with pytest.raises(ValueError, match="pianhai-npm-neifu"):
+        mod.apply_later_revision(first, {"pianhai-npm-chenghua": chenghua}, tmp_path / "none")
+    rep = mod.apply_later_revision(first, {"pianhai-npm-neifu": neifu}, tmp_path / "out22")
+    assert rep["books"]["pianhai-npm-neifu"]["changed_pages"] == ["pianhai-npm-neifu:301"]
+    got = units_of(tmp_path / "out22/pianhai-npm-neifu")
+    assert got["n0301-24-01"]["box"] == {"x": 390, "y": 466, "w": 95, "h": 111}
+    assert got["n0301-24-01"]["allen"]["at"] == 2
+    assert got["n0301-23-04a"]["allen"]["condition"] == "缺印估位"
+    assert got["n0301-23-04a"]["unicode"] is None
+
+    second = tmp_path / "rev24"
+    write(second, "字头框与编号.csv", [
+        {"版本": "丁亥", "操作": "补切", "原字头ID": "", "新字头ID": "c0427-09-01", "原库编号": "c0427-09-y0382", "卷": 12,
+         "部ID": "C12.13", "部名": "水部", "余笔段": "九", "图号": 427, "栏": 9, "新栏内字次": 1, "条ID": "C12-38685a0001",
+         **place, "左": 1468, "上": 382, "右": 1535, "下": 458},
+        {"版本": "丁亥", "操作": "栏内顺延", "原字头ID": "c0427-09-01", "新字头ID": "c0427-09-02", "原库编号": "c0427-09-01",
+         "卷": 12, "部ID": "C12.13", "部名": "水部", "余笔段": "九", "图号": 427, "栏": 9, "新栏内字次": 2, "条ID": "C12-38686",
+         **place, "左": 1468, "上": 581, "右": 1543, "下": 654},
+        {"版本": "正德", "操作": "补切", "原字头ID": "", "新字头ID": "z0447-09-y0300", "原库编号": "z0447-09-y0300", "卷": 12,
+         "部ID": "Z12.13", "部名": "水部", "余笔段": "九", "图号": 447, "栏": 9, "新栏内字次": 1, "条ID": "Z12-38754a0001",
+         **place, "左": 1226, "上": 300, "右": 1300, "下": 386}])
+    write(second, "对应修订.csv", [
+        {"操作": "新增对应", "对版": "内府", "新丁亥字头ID": "c0427-09-01", "丁亥条ID": "C12-38685a0001",
+         "原对版字头ID": "n0301-23-04", "现对应": "顺序对应"},
+        {"操作": "更新引用", "对版": "内府", "新丁亥字头ID": "c0427-09-02", "丁亥条ID": "C12-38686",
+         "原对版字头ID": "n0301-24-01", "现对应": "顺序对应"}])
+    inputs = {"pianhai-npm-neifu": tmp_path / "out22/pianhai-npm-neifu",
+              "pianhai-npm-chenghua": chenghua, "pianhai-zinbun-zhengde": zhengde}
+    mod.apply_later_revision(second, inputs, tmp_path / "out24")
+    got = units_of(tmp_path / "out24/pianhai-npm-chenghua")
+    assert got["c0427-09-01"]["box"] == {"x": 1468, "y": 581, "w": 75, "h": 73}  # the old head, not the new one
+    assert got["c0427-09-01"]["allen"]["at"] == 2
+    assert got["c0427-09-y0382"]["box"]["y"] == 382
+    pairs = units_of(tmp_path / "out24/pianhai-npm-neifu")
+    assert pairs["n0301-23-04"]["allen"]["correspondence"]["chenghua_head"] == "c0427-09-y0382"
+    assert "correspondence" not in pairs["n0301-24-01"]["allen"]
+    changed = tmp_path / "out24/pianhai-npm-chenghua-changed"
+    assert pq.read_table(changed / "pages.parquet").column("id").to_pylist() == ["pianhai-npm-chenghua:427"]
+    assert tables.Dataset(changed).validate() == []
+    assert not (tmp_path / "out24/pianhai-npm-neifu-changed").exists()
+
+    again = {book: tmp_path / "out24" / book for book in inputs}
+    rep = mod.apply_later_revision(second, again, tmp_path / "again")
+    assert all(not r["added_applied"] and not r["meta_applied"] for r in rep["books"].values())

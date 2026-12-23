@@ -903,12 +903,12 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "pianhai-zinbun-zhengde",
         "note": "改併五音類聚四聲篇（明正德十年1515重刊本，京都大學人文科學研究所東方學デジタル圖書館）"
-                "headword boxes drawn by 玄晖allen (篇海两版原书与切框数据, 2026-12-18; revision 2026-12-21), labelled where both printings read alike.",
+                "headword boxes drawn by 玄晖allen (篇海两版原书与切框数据, 2026-12-18; revisions 2026-12-21 and 2026-12-24), labelled where both printings read alike.",
     },
     {
         "name": "pianhai-npm-neifu",
         "note": "改併五音類聚四聲篇（明成化內府刊本，十冊，國立故宮博物院藏 故善012362–012371）"
-                "headword boxes drawn by 玄晖allen (篇海成化内府本原书与切框数据, 2026-12-21; scripts/ingest_pianhai_allen.py, keep-all-cuts).",
+                "headword boxes drawn by 玄晖allen (篇海成化内府本原书与切框数据, 2026-12-21; revisions 2026-12-22 and 2026-12-24; scripts/ingest_pianhai_allen.py, keep-all-cuts).",
     },
     {
         "name": "yupian-jin",

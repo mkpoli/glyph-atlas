@@ -190,8 +190,10 @@ copies:
       by: 玄晖allen
       package: 篇海两版原书与切框数据
       received: "2026-12-18"
-      revision: "2026-12-21"
-      revision_package: 篇海成化丁亥本与正德本切框及对应修订-2026-12-21
+      revision: "2026-12-24"
+      revision_packages:
+        - 篇海成化丁亥本与正德本切框及对应修订-2026-12-21
+        - 篇海切框、字头编号及版本对应修订-2026-12-24
     dating:
       - literal: 明成化丁亥至庚寅（1467–1470）金臺大隆福寺集資刊本
         start: 1467
@@ -216,8 +218,10 @@ copies:
       by: 玄晖allen
       package: 篇海两版原书与切框数据
       received: "2026-12-18"
-      revision: "2026-12-21"
-      revision_package: 篇海成化丁亥本与正德本切框及对应修订-2026-12-21
+      revision: "2026-12-24"
+      revision_packages:
+        - 篇海成化丁亥本与正德本切框及对应修订-2026-12-21
+        - 篇海切框、字头编号及版本对应修订-2026-12-24
     dating:
       - literal: 明正德十年（1515）重刊本
         start: 1515
@@ -243,6 +247,10 @@ copies:
       by: 玄晖allen
       package: 篇海成化内府本原书与切框数据
       received: "2026-12-21"
+      revision: "2026-12-24"
+      revision_packages:
+        - 篇海成化内府本切框及与丁亥本对应修订-2026-12-22
+        - 篇海切框、字头编号及版本对应修订-2026-12-24
     dating:
       - literal: 明成化內府刊本
         start: 1465
@@ -263,3 +271,5 @@ notes:
   - Both local PDF copies (`zhiyuan` and `taihe`) have different pagination from the 成化 edition that dominates the sheet's coordinate column, so they are aligned as an ordered headword stream (`scripts/cut_stream_headwords.py --reader pianhai`).
   - "The National Palace Museum (國立故宮博物院) Ming Chenghua Neifu print (改併五音類聚四聲篇 十五卷, 故善012362–012371, 10 fascicles, 411 scans, 370 annotated scans across 卷二–十五, 444 radicals, 55,914 headwords) is ingested from 玄晖allen's cut-box package (`篇海成化内府本原书与切框数据`, 2026-12-21) via `scripts/ingest_pianhai_allen.py neifu`, retaining every headword cut unlabelled with 成化丁亥本 correspondence kept as reference metadata."
   - "The 2026-12-21 revision package (`篇海成化丁亥本与正德本切框及对应修订-2026-12-21`) updates 9 headword boxes and adds 8 supplemented headwords to `pianhai-npm-chenghua`, adds 8 supplemented headwords to `pianhai-zinbun-zhengde`, and audits the 酉部 col. 17 cross-edition pairing (`c0529-17-y0834`/`z0555-17-y0840` and `c0529-17-02`/`z0555-17-y1054`) via `scripts/ingest_pianhai_allen.py patch` (rebuilding `pianhai-collation.json` separately after dataset publication)."
+  - "The 2026-12-22 revision package (`篇海成化内府本切框及与丁亥本对应修订-2026-12-22`) adds 11 supplemented headwords to `pianhai-npm-neifu`, four of them placed by estimate where the print is blank (`原印状况` 缺印估位), and re-draws 443 headword boxes. The 2026-12-24 package (`篇海切框、字头编号及版本对应修订-2026-12-24`) adds 㴘 (卷十二水部, 莫報切) to `pianhai-npm-chenghua` and `pianhai-zinbun-zhengde` and pairs it with the 內府本 head. Both are applied by `scripts/ingest_pianhai_allen.py revise`, giving 55,925, 55,530 and 55,738 headwords in 卷二–十五."
+  - "Since 2026-12-23 玄晖allen's head ids are positions (`篇海丁亥内府金刊字头ID修订-2026-12-23`) and move when a head is inserted. Published units keep the id each head was first delivered under."

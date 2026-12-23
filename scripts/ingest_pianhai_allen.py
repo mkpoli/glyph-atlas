@@ -5,6 +5,14 @@ Subcommands:
   neifu   Build the `pianhai-npm-neifu` dataset from `篇海成化内府本原书与切框数据` (.zip or dir).
   patch   Apply `篇海成化丁亥本与正德本切框及对应修订-2026-12-21` (.zip or dir) to existing
           `pianhai-npm-chenghua` and `pianhai-zinbun-zhengde` datasets without mutating inputs.
+  revise  Apply a later revision package to the datasets it names, without mutating inputs:
+          `篇海成化内府本切框及与丁亥本对应修订-2026-12-22` (內府本) or
+          `篇海切框、字头编号及版本对应修订-2026-12-24` (成化丁亥本, 正德本, 內府本 correspondences).
+
+A unit is named after the head id allen first delivered it under, and keeps that name. Since
+2026-12-23 allen's own head ids are positions (scan, column, place in the column) and move when a
+head is inserted, so a current id can name another head here: match on `原库编号`, or on
+`column` and `at` in the unit's metadata, which `revise` keeps current.
 
 Every headword cut is retained (寧濫毋缺); doubtful or reference-only correspondences are stored
 in unit metadata while keeping crops unlabelled (`classification='unassessed'`).
@@ -27,6 +35,8 @@ from pathlib import Path
 from typing import Any, Self
 from urllib.parse import quote
 
+import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import pymupdf
 from PIL import Image
@@ -45,6 +55,9 @@ NEIFU_EDITION = "改併五音類聚四聲篇 十五卷（明成化內府刊本�
 
 PATCH_PACKAGE = "篇海成化丁亥本与正德本切框及对应修订-2026-12-21"
 PATCH_DATE = "2026-12-21"
+
+NEIFU_REVISION = "2026-12-22"
+FOUR_EDITION_REVISION = "2026-12-24"
 
 CHENGHUA_BOOK = "pianhai-npm-chenghua"
 CHENGHUA_PREFIX = "ph-npm-chenghua"
@@ -110,6 +123,11 @@ class PackageSource:
         if self._zip is not None:
             return self._zip.read(f"{self._prefix}{rel}")
         return (self.path / rel).read_bytes()
+
+    def has(self, relpath: str) -> bool:
+        if self._zip is not None:
+            return f"{self._prefix}{relpath}" in self._zip.namelist()
+        return (self.path / relpath).is_file()
 
     def read_csv(self, relpath: str) -> list[dict[str, str]]:
         text = self.read_bytes(relpath).decode("utf-8-sig")
@@ -498,7 +516,14 @@ def _patch_edition_units(
     copy_id: str,
     revised_rows: list[dict[str, str]],
     added_rows: list[dict[str, str]],
+    patch_date: str = PATCH_DATE,
+    head_meta: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    """Write `src_dir` to `dst_dir` with boxes revised, heads added and `meta.allen` fields updated.
+
+    `head_meta` maps a head id to the `meta.allen` fields it now has, for added and existing heads.
+    """
+    head_meta = head_meta or {}
     _copy_passthrough_tables(src_dir, dst_dir)
 
     pages_by_id = {p["id"]: p for p in pq.read_table(src_dir / "pages.parquet").to_pylist()}
@@ -566,7 +591,7 @@ def _patch_edition_units(
 
         meta["box_prev"] = list(cur_box)
         meta["box_allen"] = list(new_box)
-        meta["allen_revision"] = PATCH_DATE
+        meta["allen_revision"] = patch_date
         u["box"] = {"x": new_box[0], "y": new_box[1], "w": new_box[2] - new_box[0], "h": new_box[3] - new_box[1]}
         u["meta"] = json.dumps(meta, ensure_ascii=False, separators=(",", ":"))
         revised_applied.append(
@@ -611,10 +636,13 @@ def _patch_edition_units(
             "entry": r["本次条ID"],
             "entry_pos": int(r["条内字次"]),
             "column": int(r["栏"]),
-            "patch": PATCH_DATE,
-            "patch_mode": r["补切方式"],
-            "prev_head": r["前一字头参考ID"],
+            "patch": patch_date,
         }
+        if r.get("补切方式"):
+            allen_meta["patch_mode"] = r["补切方式"]
+        if r.get("前一字头参考ID"):
+            allen_meta["prev_head"] = r["前一字头参考ID"]
+        allen_meta.update(head_meta.get(hid, {}))
         if r.get("余笔段"):
             allen_meta["strokes"] = r["余笔段"]
 
@@ -633,7 +661,7 @@ def _patch_edition_units(
             style="unassessed",
             method="detect-align",
             review="machine",
-            upstream={"copy": copy_id, "source": "allen-pianhai-boxes-patch-2026-12-21"},
+            upstream={"copy": copy_id, "source": f"allen-pianhai-boxes-patch-{patch_date}"},
             active=True,
             meta={"boxes": "allen", "allen": allen_meta},
         )
@@ -642,6 +670,25 @@ def _patch_edition_units(
         units_by_id[uid] = raw_row
         active_by_page[pid].append((uid, new_box))
         added_applied.append({"head": hid, "unit_id": uid, "page_id": pid, "box": list(new_box)})
+
+    added_ids = {a["unit_id"] for a in added_applied}
+    meta_applied: list[str] = []
+    meta_missing: list[str] = []
+    for hid, fields in head_meta.items():
+        uid = f"{prefix}:allen-{hid}:0"
+        u = units_by_id.get(uid)
+        if u is None:
+            meta_missing.append(hid)
+            continue
+        if uid in added_ids:
+            continue
+        meta = json.loads(u["meta"]) if isinstance(u["meta"], str) and u["meta"] else {}
+        allen = meta.setdefault("allen", {})
+        if all(allen.get(k) == v for k, v in fields.items()):
+            continue
+        allen.update(fields)
+        u["meta"] = json.dumps(meta, ensure_ascii=False, separators=(",", ":"))
+        meta_applied.append(hid)
 
     # Validate and write using canonical tables.write.
     unit_models = [Unit.model_validate(_decode_unit_row(row)) for row in raw_units]
@@ -663,6 +710,8 @@ def _patch_edition_units(
         "revised_skipped": revised_skipped,
         "added_applied": added_applied,
         "added_skipped": added_skipped,
+        "meta_applied": meta_applied,
+        "meta_missing": meta_missing,
         "entry_segment_revisions": entry_seg_notes,
         "validation_errors": len(errors),
     }
@@ -761,6 +810,131 @@ def apply_revision_patch(
     return report
 
 
+def _place_meta(row: dict[str, str], at_key: str = "栏内字次") -> dict[str, Any]:
+    return {
+        "entry": row["条ID"],
+        "entry_pos": int(row["条内字次"]),
+        "entry_heads": int(row["同条头数"]),
+        "column": int(row["栏"]),
+        "at": int(row[at_key]),
+    }
+
+
+def _neifu_revision(src: PackageSource) -> dict[str, dict[str, Any]]:
+    """2026-12-22: 補切 heads, re-drawn boxes and changed 丁亥 correspondences of the 內府本."""
+    added = src.read_csv("成化内府本/补切字头.csv")
+    head_meta: dict[str, dict[str, Any]] = {}
+    for row in added + src.read_csv("成化内府本/原有字头字次更新.csv"):
+        head_meta[row["字头ID"]] = _place_meta(row)
+    for row in added:
+        fields = head_meta[row["字头ID"]]
+        fields["radical_id"] = row["部ID"]
+        if row.get("原印状况"):
+            fields["condition"] = row["原印状况"]
+    for row in src.read_csv("两版字头对应.csv"):
+        if row["内府字头ID"]:
+            head_meta.setdefault(row["内府字头ID"], {})["correspondence"] = _correspondence_meta(row)
+    revised = [
+        {"对象": "字头", **row, **{f"原包{side}": row[f"原{side}"] for side in "左上右下"},
+         **{f"修订{side}": row[side] for side in "左上右下"}}
+        for row in src.read_csv("成化内府本/字头框修订.csv")
+    ]
+    return {
+        NEIFU_BOOK: {
+            "revised_rows": revised,
+            "added_rows": [{**row, "本次条ID": row["条ID"]} for row in added],
+            "head_meta": head_meta,
+        }
+    }
+
+
+def _four_edition_revision(src: PackageSource) -> dict[str, dict[str, Any]]:
+    """2026-12-24: one 補切 head each in 成化丁亥本 and 正德本, and the 內府本 pair it completes."""
+    books = {"丁亥": CHENGHUA_BOOK, "正德": ZHENGDE_BOOK}
+    out: dict[str, dict[str, Any]] = {
+        book: {"revised_rows": [], "added_rows": [], "head_meta": {}}
+        for book in (CHENGHUA_BOOK, ZHENGDE_BOOK, NEIFU_BOOK)
+    }
+    first_id: dict[str, str] = {}  # allen's current 丁亥 id -> the id its unit is named after
+    for row in src.read_csv("字头框与编号.csv"):
+        plan = out[books[row["版本"]]]
+        hid = row["原库编号"]
+        if row["版本"] == "丁亥":
+            first_id[row["新字头ID"]] = hid
+        fields = _place_meta(row, "新栏内字次")
+        if row["操作"] == "补切":
+            fields["radical_id"] = row["部ID"]
+            plan["added_rows"].append({**row, "字头ID": hid, "本次条ID": row["条ID"]})
+        plan["head_meta"][hid] = fields
+    # Existing 丁亥 heads keep their unit names, so only a pair that is new changes a correspondence.
+    for row in src.read_csv("对应修订.csv"):
+        if row["操作"] == "新增对应" and row["对版"] == "内府":
+            out[NEIFU_BOOK]["head_meta"][row["原对版字头ID"]] = {
+                "correspondence": {
+                    "relation": row["现对应"],
+                    "chenghua_head": first_id[row["新丁亥字头ID"]],
+                    "chenghua_entry": row["丁亥条ID"],
+                }
+            }
+    return out
+
+
+def _write_pages_subset(src_dir: Path, dst_dir: Path, page_ids: set[str]) -> None:
+    """The part of a dataset on the given pages: what a publish of those pages exports."""
+    dst_dir.mkdir(parents=True)
+    pages = pq.read_table(src_dir / "pages.parquet")
+    pages = pages.filter(pc.is_in(pages["id"], value_set=pa.array(sorted(page_ids))))
+    docs = pq.read_table(src_dir / "documents.parquet")
+    units = pq.read_table(src_dir / "units.parquet")
+    pq.write_table(pages, dst_dir / "pages.parquet")
+    pq.write_table(docs.filter(pc.is_in(docs["id"], value_set=pages["document_id"].unique())), dst_dir / "documents.parquet")
+    pq.write_table(units.filter(pc.is_in(units["page_id"], value_set=pages["id"])), dst_dir / "units.parquet")
+    shutil.copyfile(src_dir / "lines.parquet", dst_dir / "lines.parquet")
+
+
+def apply_later_revision(
+    package: Path, datasets: dict[str, Path], out_dir: Path, *, overwrite: bool = False
+) -> dict[str, Any]:
+    """Apply a 2026-12-22 or 2026-12-24 revision package to every dataset it names.
+
+    Writes `<out>/<book>` and, where a crop is new or re-cut, `<out>/<book>-changed` with those pages.
+    """
+    with PackageSource(package) as src:
+        if src.has("字头框与编号.csv"):
+            patch_date, plans = FOUR_EDITION_REVISION, _four_edition_revision(src)
+        elif src.has("成化内府本/字头框修订.csv"):
+            patch_date, plans = NEIFU_REVISION, _neifu_revision(src)
+        else:
+            raise ValueError(f"Not a known revision package: {package}")
+    missing = sorted(set(plans) - set(datasets))
+    if missing:
+        raise ValueError(f"The {patch_date} revision also needs --dataset for {', '.join(missing)}")
+    if out_dir.exists():
+        if not overwrite:
+            raise FileExistsError(f"Output directory already exists: {out_dir}")
+        shutil.rmtree(out_dir)
+
+    editions = {NEIFU_BOOK: (NEIFU_PREFIX, NEIFU_COPY), CHENGHUA_BOOK: (CHENGHUA_PREFIX, CHENGHUA_COPY),
+                ZHENGDE_BOOK: (ZHENGDE_PREFIX, ZHENGDE_COPY)}
+    report: dict[str, Any] = {"package": package.name, "patch_date": patch_date, "books": {}}
+    for book, plan in plans.items():
+        prefix, copy_id = editions[book]
+        result = _patch_edition_units(
+            datasets[book], out_dir / book, book=book, prefix=prefix, copy_id=copy_id, patch_date=patch_date, **plan
+        )
+        changed = {a["unit_id"] for a in result["revised_applied"] + result["added_applied"]}
+        units = pq.read_table(out_dir / book / "units.parquet", columns=["id", "page_id"]).to_pylist()
+        pages = {u["page_id"] for u in units if u["id"] in changed}
+        result["changed_pages"] = sorted(pages, key=lambda p: int(p.rsplit(":", 1)[1]))
+        if pages:
+            _write_pages_subset(out_dir / book, out_dir / f"{book}-changed", pages)
+        report["books"][book] = result
+    (out_dir / "patch-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -787,7 +961,28 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_patch.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
 
+    p_revise = sub.add_parser("revise", help="Apply a 2026-12-22 or 2026-12-24 revision package.")
+    p_revise.add_argument("package", type=Path, help="Path to the revision package (.zip or dir)")
+    p_revise.add_argument(
+        "--dataset",
+        type=Path,
+        action="append",
+        required=True,
+        help="Input dataset directory (repeat for each book the package revises)",
+    )
+    p_revise.add_argument("--out", type=Path, required=True, help="Output directory for revised datasets and report")
+    p_revise.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
+
     args = parser.parse_args(argv)
+    if args.command == "revise":
+        datasets = {}
+        for path in args.dataset:
+            document = pq.read_table(path / "documents.parquet", columns=["id"]).column("id")[0].as_py()
+            datasets[document.split(":", 1)[0]] = path
+        report = apply_later_revision(args.package, datasets, args.out, overwrite=args.overwrite)
+        print(json.dumps({book: {k: len(v) if isinstance(v, list) else v for k, v in r.items()}
+                          for book, r in report["books"].items()}, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "neifu":
         report = ingest_neifu(
             args.package,
