@@ -946,7 +946,7 @@ export const STAGES = [
       { edition: '顏真卿多寶塔碑（日本書道學院，1944）', year: null, holder: NDL, href: ndl(1139185), status: 'planned' }] },
     { title: '麻姑仙壇記', by: '顏真卿', desc: '唐大曆六年（771）顏真卿撰並書，分大字、小字兩本，雄渾厚重，為顏楷成熟期名作。', editions: [
       { edition: '唐搨顏真卿麻姑仙壇記 卷', year: '618/907', holder: NPM, href: commons('NPM-故帖000003 唐搨顏真卿麻姑仙壇記 卷.pdf'), status: 'planned' },
-      { edition: '麻姑仙壇記', year: '960/1279', stone: '771', holder: TNM, href: colbase('tnm/TB-1372'), sources: ['ColBase TB-1372: 唐時代・大暦6年(771)', 'TNM 拓本―３館同時開催による名品展（2004）作品リスト TB-1372: 麻姑仙壇碑（宋拓）'], status: 'planned' }] },
+      { edition: '麻姑仙壇記', year: '960/1279', holder: TNM, href: colbase('tnm/TB-1372'), sources: ['亜東書店 9787550834637（TNM本影印）: 宋拓横木刻本', 'TNM 拓本―３館同時開催による名品展（2004）作品リスト TB-1372: 麻姑仙壇碑（宋拓）'], status: 'planned' }] },
     { title: '顏勤禮碑', by: '顏真卿', desc: '唐大曆十四年（779）顏真卿為曾祖顏勤禮所撰並書神道碑，近代出土，字口清晰完好。', editions: [
       { edition: '顏勤禮碑拓本（Wikimedia Commons分冊）', holder: '', href: commons('SSID-13034969 顏勤禮碑 1.pdf'), links: [{ label: '1', href: commons('SSID-13034969 顏勤禮碑 1.pdf') }, { label: '2', href: commons('SSID-13034970 顏勤禮碑 2.pdf') }], status: 'planned' }] },
     { title: '顏氏家廟碑', by: '顏真卿', desc: '唐建中元年（780）顏真卿晚年為父顏惟貞立碑，寬博厚重，集顏體楷書之大成。', editions: [
