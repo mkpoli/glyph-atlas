@@ -68,13 +68,17 @@ def extract_features(cuts: list[dict], width: int, height: int) -> np.ndarray:
         med_sp = float(np.median(spacings)) if spacings else med_sz * 1.45
 
         outer_ci = 0 if half == 0 else (len(cols) - 1)
+        body_cis = [ci for ci, col in enumerate(cols) if len(col["idxs"]) >= max(4, round(0.45 * med_len))]
+        first_body = body_cis[0] if body_cis else outer_ci
+        last_body = body_cis[-1] if body_cis else outer_ci
         for ci, col in enumerate(cols):
             cx = col["cx"]
-            is_outer = 1.0 if ci == outer_ci else 0.0
             if half == 0:
+                is_outer = 1.0 if (ci == outer_ci or ci < first_body) else 0.0
                 inner_cols = [cols[k]["cx"] for k in range(ci + 1, len(cols)) if len(cols[k]["idxs"]) >= 4]
                 gap = (min(inner_cols) - cx) / max(1.0, med_sp) if inner_cols else 0.0
             else:
+                is_outer = 1.0 if (ci == outer_ci or ci > last_body) else 0.0
                 inner_cols = [cols[k]["cx"] for k in range(ci) if len(cols[k]["idxs"]) >= 4]
                 gap = (cx - max(inner_cols)) / max(1.0, med_sp) if inner_cols else 0.0
             extra_gap = max(0.0, min(3.0, gap - 1.15))
