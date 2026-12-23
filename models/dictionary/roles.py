@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from scipy.spatial import cKDTree
 
-from glyph_atlas.dictionary_separators import has_headword_separator
+from glyph_atlas.dictionary_separators import has_headword_separator, isolated_separator_above
 
 from .columns import _center, relabel
 
@@ -165,6 +165,35 @@ def _covering_glosses(head, glosses, pitch, image, views):
     if not _confirmed_pair(head, row, views, pitch):
         return None
     return row if not joined or _paper_gap(image, box, row, pitch) else None
+
+
+def _glosses_before_separator(head, nearby, heads, tops, pitch, image, views):
+    """Check whether a wide proposal extends over the next entry's separator."""
+    l, t, r, b = head["box"]
+    if head["joint_score"] >= 0.6 or r - l < 1.6 * pitch:
+        return None
+    row = [g for g in nearby if l < _center(g)[0] < r and t < _center(g)[1] < b]
+    if len(row) != 2 or any(g["joint_score"] <= head["joint_score"] for g in row):
+        return None
+    x = (l + r) / 2
+    following = tops.query_ball_point([x, b], 0.25 * pitch)
+    if len(following) != 1:
+        return None
+    entry = heads[following[0]]
+    if entry["joint_score"] < 0.6 or not _confirmed_pair(head, row, views, pitch):
+        return None
+    mark = isolated_separator_above(image, entry["box"], pitch)
+    if mark is None or not mark.x < x < mark.x + mark.w:
+        return None
+    end = mark.y + mark.h // 2
+    if not t + pitch < end < b or max(g["box"][3] for g in row) > mark.y + mark.h:
+        return None
+    # Measure coverage to the ring centre, and check the paper between the
+    # two readings only above the arc. Keep every detector box intact.
+    upper = dict(head, box=[l, t, r, end])
+    if not _covering_glosses(upper, row, pitch, image, ()):
+        return None
+    return row if _paper_gap(image, [l, t, r, mark.y], row, pitch) else None
 
 
 def _joined_strokes(image, box, row):
@@ -569,6 +598,7 @@ def resolve_roles(cuts, pitch, image, layout=None, *, views=()):
     if not heads or not glosses:
         return
     tree = cKDTree([_center(c) for c in glosses])
+    tops = cKDTree([(_center(c)[0], c["box"][1]) for c in heads])
     rows = []
     blanks = []
     for head in heads:
@@ -576,6 +606,8 @@ def resolve_roles(cuts, pitch, image, layout=None, *, views=()):
         radius = max(2 * pitch, (head["box"][2] - head["box"][0]) / 2 + 0.2 * pitch)
         nearby = [glosses[i] for i in tree.query_ball_point([x, y], radius)]
         row = _covering_glosses(head, nearby, pitch, image, views)
+        if not row and views:
+            row = _glosses_before_separator(head, nearby, heads, tops, pitch, image, views)
         if row:
             rows.append((head, row))
             continue

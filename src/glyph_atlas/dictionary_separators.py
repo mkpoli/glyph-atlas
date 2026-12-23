@@ -129,6 +129,22 @@ def has_headword_separator(page: Image.Image, box: list[int], pitch: float) -> b
     return _locate(field, local, pitch) is not None
 
 
+def isolated_separator_above(page: Image.Image, box: list[int], pitch: float) -> Box | None:
+    """Return the padded bounds of a detached ring above the next entry."""
+    x, y, r, b = box
+    field, head = _head_field(page, Box(x=x, y=y, w=r - x, h=b - y), pitch)
+    ring = _locate(field, head, pitch)
+    if ring is None or ring.score < 0.65 or ring.y >= head.y:
+        return None
+    # An attached stem or neighboring stroke makes this boundary ambiguous.
+    yy, xx = np.ogrid[: field.shape[0], : field.shape[1]]
+    distance = np.hypot(xx - ring.x, yy - ring.y) / ring.radius
+    if np.any((distance >= 1.35) & (distance <= 1.6) & (field >= 38)):
+        return None
+    mark = ring.bounds(field.shape[1], field.shape[0])
+    return Box(x=mark.x + x - head.x, y=mark.y + y - head.y, w=mark.w, h=mark.h)
+
+
 def is_separator_cap(page: Image.Image, head: Box, pitch: float, strip: np.ndarray) -> bool:
     """Check the full-width ink mask immediately above a headword for a ring's upper arc."""
     field, local = _head_field(page, head, pitch)
