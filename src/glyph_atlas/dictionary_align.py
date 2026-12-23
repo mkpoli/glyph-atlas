@@ -284,17 +284,30 @@ def match_headwords_bipartite(
     min_sim: float = 0.42,
     max_dist: float = 12.0,
     exact_max_dist: float = 28.0,
+    hw_probs: np.ndarray | None = None,
+    class_to_idx: Mapping[str, int] | None = None,
+    other_idx: int = 0,
 ) -> dict[int, tuple[int, str, float]]:
     """Match headword predictions to candidate entries using monotonic anchoring followed
     by local-window maximum-weight bipartite assignment (handles within-小韻 permutations
-    while penalizing jumps across anchored group boundaries)."""
+    while penalizing jumps across anchored group boundaries).
+
+    When `hw_probs` and `class_to_idx` are provided (e.g. from the 20k han2ids CosFace head),
+    the similarity matrix fuses `max(ids_similarity, char_probability)` so characters whose
+    han2ids stroke formulas diverge from canonical IDS (e.g. 烏, 麤, 胥, 疋, 毋) still anchor.
+    """
     n, m = len(preds), len(cand_hws)
     if n == 0 or m == 0:
         return {}
     sim = np.zeros((n, m), dtype=np.float64)
     for i in range(n):
         for j in range(m):
-            sim[i, j] = ids_similarity(preds[i][0], cand_hws[j], c2ids, var_map)
+            s = ids_similarity(preds[i][0], cand_hws[j], c2ids, var_map)
+            if hw_probs is not None and class_to_idx is not None:
+                p_ch, in_v, _ = char_probability(hw_probs[i], cand_hws[j], class_to_idx, other_idx)
+                if in_v and p_ch > s:
+                    s = p_ch
+            sim[i, j] = s
 
     # Pass 1: monotonic DP on high-confidence matches only (>=0.78) to build smooth position curve
     neg = -1e9

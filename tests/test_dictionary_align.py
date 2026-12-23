@@ -252,3 +252,23 @@ def test_load_ids_table_reads_ids_input_corpus(tmp_path):
         json.dump(corpus, fh, ensure_ascii=False)
     c2ids = load_ids_table(gz)
     assert c2ids["釭"] == ["⿰金工", "⿰釒工"]
+
+
+def test_match_headwords_fuses_charid_probabilities():
+    # When han2ids outputs a complex stroke formula with low IDS similarity (e.g. 烏, 麤),
+    # fusing 20k char-ID probabilities still anchors both headwords cleanly.
+    cand_hws = ["甲", "烏", "麤", "乙"]
+    c2ids = {"甲": ["甲"], "烏": ["⿱丿鳥"], "麤": ["⿱鹿麀"], "乙": ["乙"]}
+    preds = [("甲", 0.95), ("⿱丿#(一-𠃍)灬", 0.60), ("⿱虫比", 0.55), ("乙", 0.95)]
+    class_to_idx = {"甲": 0, "烏": 1, "麤": 2, "乙": 3, "other": 4}
+    hw_probs = np.array(
+        [
+            [0.95, 0.01, 0.01, 0.01, 0.02],
+            [0.01, 0.95, 0.01, 0.01, 0.02],
+            [0.01, 0.01, 0.92, 0.01, 0.05],
+            [0.01, 0.01, 0.01, 0.95, 0.02],
+        ],
+        dtype=np.float32,
+    )
+    out = match_headwords_bipartite(preds, cand_hws, c2ids, hw_probs=hw_probs, class_to_idx=class_to_idx, other_idx=4)
+    assert [out[i][1] for i in range(4)] == ["甲", "烏", "麤", "乙"]

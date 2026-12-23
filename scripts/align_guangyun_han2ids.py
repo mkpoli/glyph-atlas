@@ -89,14 +89,24 @@ def main(argv: list[str] | None = None) -> int:
         if not hw_indices:
             continue
         im = Image.open(base_dir / page["scan"]).convert("RGB")
+        crops = [im.crop(tuple(c["b"])) for c in active]
+        probs = clf.probabilities_many(crops) if clf is not None else None
         preds: list[tuple[str, float]] = []
         for idx in hw_indices:
-            r = reader.read(im.crop(tuple(active[idx]["b"])), tta=False)
+            r = reader.read(crops[idx], tta=False)
             preds.append((r.unified or r.ids, float(getattr(r, "confidence", 0.5) or 0.5)))
 
         start, end = locate_page_window(preds, entries, c2ids)
         cand_hws = [e[0] for e in entries[start:end]]
-        aligned = match_headwords_bipartite(preds, cand_hws, c2ids)
+        hw_probs = probs[hw_indices] if probs is not None else None
+        aligned = match_headwords_bipartite(
+            preds,
+            cand_hws,
+            c2ids,
+            hw_probs=hw_probs,
+            class_to_idx=class_to_idx if probs is not None else None,
+            other_idx=other_idx,
+        )
 
         pmap: dict[int, int] = {}
         for pos, bidx in enumerate(hw_indices):
@@ -109,9 +119,7 @@ def main(argv: list[str] | None = None) -> int:
                     active[bidx]["t"] = ch
 
         gl_all = [i for i, c in enumerate(active) if c["r"] == "gloss"]
-        if clf is not None:
-            crops = [im.crop(tuple(c["b"])) for c in active]
-            probs = clf.probabilities_many(crops)
+        if clf is not None and probs is not None:
             if args.overwrite:
                 for i in gl_all:
                     active[i]["t"] = ""
