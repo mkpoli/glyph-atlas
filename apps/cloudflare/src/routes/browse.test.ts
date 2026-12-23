@@ -1708,3 +1708,39 @@ describe('page typesetting / reading order (order=page)', () => {
     expect(full.items.map((i: any) => i.page_index)).toEqual([9, 11, 12]);
   });
 });
+
+describe('a listing narrowed by an IDS pattern', () => {
+  const file = readFileSync(new URL('../../../review/static/data/ids-search.json.gz', import.meta.url));
+  const patterned = async () => {
+    const held = await setup();
+    return { ...held, env: { ...held.env, ASSETS: { fetch: async () => new Response(file) } } as unknown as Env };
+  };
+  const ids = (pattern: string) => encodeURIComponent(pattern);
+
+  it('lists the crops of the characters built so, and counts each with its corpus glyphs', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?ids=${ids('⿰X斤')}&limit=60`);
+    expect(new Set(body.items.map((item: any) => item.label))).toEqual(new Set(['所']));
+    expect(body).toMatchObject({ ids: '⿰X斤', order: 'code', total: body.items.length });
+    expect(body.matched).toEqual([{ char: '所', grapheme: 'U+6240', count: body.total + 1 }]);
+    const { seen } = await every(env, `/atlas?ids=${ids('⿰X斤')}`, 2);
+    expect(seen).toEqual(body.items.map((item: any) => item.id));
+  });
+  it('narrows within a work, a script and a state', async () => {
+    const { env } = await patterned();
+    const whole = await get(env, `/atlas?document=hk:a&q=所&limit=60`);
+    for (const order of ['', '&order=page', '&order=code']) {
+      const body = await get(env, `/atlas?document=hk:a&ids=${ids('⿰⬚斤')}${order}&limit=60`);
+      expect(body.items.map((item: any) => item.id).sort()).toEqual(whole.items.map((item: any) => item.id).sort());
+      expect(body.matched).toEqual([{ char: '所', grapheme: 'U+6240', count: whole.total }]);
+    }
+    expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&group=kana&limit=60`))).toMatchObject({ total: 0, matched: [] });
+    expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&state=attention&limit=60`)).total).toBe(1);
+  });
+  it('finds nothing for a pattern no character has, and refuses what is no pattern', async () => {
+    const { env } = await patterned();
+    expect(await get(env, `/atlas?ids=${ids('⿰衤X')}&limit=60`)).toMatchObject({ total: 0, items: [], matched: [] });
+    for (const path of ['ids=衤X', `ids=${ids('⿰衤刀刀')}`, `ids=${ids('⿰衤X')}&purpose=review`])
+      await expect(get(env, `/atlas?${path}`)).rejects.toMatchObject({ status: 422 });
+  });
+});

@@ -4,7 +4,7 @@
 // `/health`. Counts come from the publication's answers plus the reviews since (`atlas3Answers.ts`);
 // listings deal crops in shuffle order from the indexes of migration 0011.
 import { bundle, codeNames, cropId, cropOf, PAGE, pageOf, publicId, type Entry } from '../atlas3';
-import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, deltasVersion, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type SampleEntry } from '../atlas3Answers';
+import { answer, bookCounts, bookMeta, bookMetaQuery, codePoints, collectedCounts, corpusBookStateCounts, corpusCounts, currentPointer, deltasVersion, filedCounted, galleryIndex, galleryShard, productionKeys, tallyDeltas, type CharInfo, type CorpusBookState, type Facet, type SampleEntry } from '../atlas3Answers';
 import { FLAGGED_STATES, REVIEWED_STATES, STYLE_GROUPS, STYLE_NAMES, filedClaimsKept, groupOf, type FiledAt, type StyleGroup } from '../atlas3Gallery';
 import { corpusBookPages, mixedPages } from '../corpusPages';
 import { addCrops, crops, fileClaims, type Rows, type Under } from '../graphemeTotals';
@@ -13,6 +13,8 @@ import { catalogueKey, catalogueStamps, claimsKey, publicationKey, type Catalogu
 import { Problem } from '../busy';
 import { categoryOf, isSeal } from '../category';
 import { tallyDates } from '../dating';
+import { idsPattern } from '../idsPattern';
+import { idsMatches } from '../idsSearch';
 import { compose, graphemeKey, graphemeText, integer, literal, text } from '../input';
 import { orderPageUnits, pageSeq } from '../pageOrder';
 import { digest } from '../representation';
@@ -496,9 +498,12 @@ const markHeld = (s: string, c: string) => `NOT EXISTS (SELECT 1 FROM reviews r 
   OR abs(r.w - coalesce(json_extract(${s}.box,'$.w'),1e30)) >= 1e-6 OR abs(r.h - coalesce(json_extract(${s}.box,'$.h'),1e30)) >= 1e-6))`;
 const markSql = (table: 'suspects' | 'agreed', held: boolean | null) => held === null ? ''
   : ` AND ${held ? '' : 'NOT '}EXISTS (SELECT 1 FROM ${table} s WHERE s.crop=crops.id AND s.label=?${table === 'suspects' ? ` AND ${markHeld('s', 'crops.id')}` : ''})`;
+/** The most characters a listing narrowed to works reads one range each for. */
+const WIDE_CHARS = 32;
 export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities: number[], tier = false, glyphs = false, doubt: Doubt | null = null): Range[] {
   const styleIndices = filterStyleIndices(f);
-  if (f.chars !== null) {
+  // Many characters in a few works are read from the works' own ranges: a range a character would be thousands.
+  if (f.chars !== null && !(f.chars.size > WIDE_CHARS && filterBooks(f) !== null && !doubt)) {
     if (styleIndices && !tier) {
       const rest = conditions(f, { chars: true, style: true });
       return [...f.chars].sort((a, b) => a - b).flatMap(char => (glyphs ? [0, 1] : [kind]).flatMap(k => styleIndices.map(sg => ({
@@ -1306,6 +1311,10 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const styles = styleGroupsParam(q);
   const documentKey = text(q.get('document'), 1024, 'document');
   const searched = q.get('q') ? literal(q.get('q')!) : null;
+  // An IDS pattern (`ids=⿰衤X`) narrows a browse listing to the characters built so.
+  const asked = text(q.get('ids'), 512, 'ids'), pattern = asked ? idsPattern(asked) : null;
+  if (asked && !pattern) throw new Problem(422, 'Invalid IDS pattern.');
+  if (pattern && (review || !['all', 'open', 'flagged', 'attention'].includes(stateParam))) throw new Problem(422, 'An IDS pattern narrows a browse listing alone.');
 
   const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   timing.step('stamps');
@@ -1362,6 +1371,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     narrow(ids);
     written = written === null ? new Set(ids) : new Set(ids.filter(i => written!.has(i)));
   }
+  const built = pattern ? await builtAs(env, ctx, url.origin, pattern, chars, version) : null;
+  if (built) narrow(built.keys());
   // The crops grapheme claims file, read once a request (`countFacets` reads them too).
   let filing: Promise<FiledAt[]> | null = null;
   const claimsRead = () => filing ??= filedClaimsKept(env, claimsKey(stamps));
@@ -1563,7 +1574,9 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // alone, from the works' own index ranges, as long as they hold `BOOK_ROWS` crops at most. A family's
   // listing, and larger works, stay dealt from the seed. A state narrows no index range, so a listing by
   // state stays dealt from the seed too.
-  const ordered = orderOf(q.get('order'));
+  // The characters a pattern finds are listed one after another, in code-point order unless another is asked for:
+  // dealt from the seed, a page would read a range of every one of them.
+  const ordered = orderOf(q.get('order')) ?? (pattern && books === null ? 'code' : null);
   const pageOrdered = ordered === 'page' && books !== null && books.size <= CODE_WORKS && !flaggedView && stateParam !== 'skipped';
   let inWorks: 'published' | 'counted' | null = books === null ? 'published' : null;
   if (ordered && ordered !== 'page' && books !== null && !review && books.size <= CODE_WORKS) {
@@ -1667,15 +1680,52 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     categories = facets.categories.flatMap(c => { const n = Math.min(by.get(`${c.label} ${c.grapheme}`) ?? 0, c.pending); return n ? [{ ...c, pending: n }] : [] });
   }
   const roundMembers = members ? (excludeGroup ? members.texts.filter(t => categoryOf(t) !== excludeGroup) : members.texts) : null;
+  // Every character the pattern finds with its crops under the other filters, on a listing's first page.
+  const matched = built && cursor === null ? await matchedCounts(env, built, { ...filter, chars: named }, flaggedView ? null : cells, version) : null;
   // `order` names the order of characters a listing is in, and `heads` the heading each character of the page
   // stands under with its crops; a listing without is dealt from the seed.
   const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(pageOrdered ? { order: 'page' } : coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
-    query: q.get('q'), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
+    query: q.get('q'), ...(pattern ? { ids: pattern } : {}), ...(matched ? { matched } : {}), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     categories: withCategories ? categories : [], documents: withDocuments ? facets.documents : [],
     reported_count: reportedCount, withheld_count: withheldCount, ...(openStates ? { reviewed_count: reviewedCount } : {}), style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, styles_flagged: styleFlaggedCounts, items };
   if (listingKey && whole) ctx.waitUntil(caches.default.put(listingKey, Response.json(body, { headers: { 'cache-control': `public, max-age=${KEPT_SECONDS}` } })));
   return body;
+}
+
+/** The characters the site holds a crop of that a pattern finds, the collection's and the corpus's, by id. */
+async function builtAs(env: Env, ctx: ExecutionContext, origin: string, pattern: string, collected: Map<number, CharInfo>, version: string): Promise<Map<number, CharInfo>> {
+  const { pub, chars } = await corpusCounts(env, version), all = new Map([...chars, ...collected]);
+  const found = await idsMatches(env, ctx, origin, pattern, [...new Set([...all.values()].map(info => info.text))], pub);
+  return new Map([...all].filter(([, info]) => found.has(info.text)));
+}
+/** How many crops of each character a few works hold, by the index that lists them by character. */
+export const worksCharsQuery = (f: Filter) => {
+  const rest = conditions(f, { chars: true, book: true });
+  return { sql: `SELECT char,count(*) AS n FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL
+    AND kind IN (0,1) AND kind<2 AND book IN (SELECT value FROM json_each(?))${rest.sql} GROUP BY char`, values: [JSON.stringify([...f.chars!]), JSON.stringify([...filterBooks(f)!]), ...rest.values] };
+};
+type Matched = { char: string; grapheme: string; count: number };
+/** Each character of `built` with a crop under the filter, most crops first; the Flagged view (no `cells`) counts none. */
+async function matchedCounts(env: Env, built: Map<number, CharInfo>, f: Filter, cells: Facet[] | null, version: string): Promise<Matched[] | null> {
+  if (!cells) return null;
+  const by = new Map<number, number>(), add = (char: number, n: number) => by.set(char, (by.get(char) ?? 0) + n);
+  if (filterBooks(f) !== null) {
+    const { sql, values } = worksCharsQuery(f);
+    for (const row of (await env.ATLAS.prepare(sql).bind(...values).all<{ char: number; n: number }>()).results) add(row.char, row.n);
+  } else {
+    for (const c of cells) if (matches(f, c)) add(c.char, c.n);
+    // A corpus glyph has no script of its own: its character's stands for it.
+    const names = f.category === null && f.excludeCategory == null ? null : await codeNames(env);
+    for (const c of (await corpusCounts(env, version)).cells) {
+      const info = built.get(c.char);
+      if (!info) continue;
+      const category = names ? Number([...names].find(([k, v]) => k.startsWith('category:') && v === categoryOf(info.text))?.[0].slice(9) ?? -1) : null;
+      if (matches(f, { ...c, book: -1, category })) add(c.char, c.n);
+    }
+  }
+  return [...by].filter(([char, n]) => n > 0 && built.has(char)).map(([char, count]) => ({ char: built.get(char)!.text, grapheme: built.get(char)!.grapheme, count }))
+    .sort((a, b) => b.count - a.count || byCodePoint(a.char, b.char));
 }
 
 // The pending crops the classifier doubts under the character they hold, counted by character, production,

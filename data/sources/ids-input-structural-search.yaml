@@ -1,0 +1,19 @@
+id: ids-input-structural-search
+name: ids-input structural search and the descriptions it reads
+publisher: mkpoli, ids-input
+kind: reference-table
+url: https://github.com/mkpoli/ids-input/tree/cf096455b70dfca7c926f9c31943d5b8b663f2e5
+version: "commit cf096455b70dfca7c926f9c31943d5b8b663f2e5; data/ids-corpus.json.gz sha256:347abd80ca0406fc7ff8ae577a8bf6078a9a35f586a21331ff4f6970d2d7fd33; data/component-forms.tsv sha256:7e12d79da41b18f5fbf8fb0eae2adc31aa9f57e6e2eabe79836804c072008c38"
+licence: MIT
+licence_evidence: "ids-input and its curated and Tangut descriptions: https://github.com/mkpoli/ids-input/blob/cf096455b70dfca7c926f9c31943d5b8b663f2e5/LICENSE; Yi Bai IDS (MIT): https://github.com/yi-bai/ids/blob/main/LICENSE; BabelStone IDS (public domain): https://www.babelstone.co.uk/CJK/IDS.TXT; Unicode EquivalentUnifiedIdeograph.txt (Unicode-3.0): https://www.unicode.org/license.txt"
+attribution: "ids-input, mkpoli; BabelStone IDS, Andrew West (2025-06-27); Yi Bai IDS level 1 (2026-10-31); Unicode 18.0.0 EquivalentUnifiedIdeograph.txt; cjkvi-variants radical-variants.txt"
+access:
+  descriptions: https://raw.githubusercontent.com/mkpoli/ids-input/cf096455b70dfca7c926f9c31943d5b8b663f2e5/data/ids-corpus.json.gz
+  forms: https://raw.githubusercontent.com/mkpoli/ids-input/cf096455b70dfca7c926f9c31943d5b8b663f2e5/data/component-forms.tsv
+format:
+  search: "apps/cloudflare/src/idsStructural.generated.js, ids-input's src/core/structural-search.js bundled with what it imports"
+  descriptions: "apps/review/static/data/ids-search.json.gz: the descriptions of 104,376 characters and 380 component forms"
+notes:
+  - "scripts/build_ids_search.mjs writes both files. The corpus's rows from CHISE (GPL-2.0-or-later) are left out."
+  - "The Worker reads them to find the characters an IDS pattern asks for (apps/cloudflare/src/idsSearch.ts)."
+checked: 2026-12-24
