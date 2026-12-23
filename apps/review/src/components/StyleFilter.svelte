@@ -4,12 +4,12 @@
   import { FINE_STYLES, STYLE_GROUPS, STYLES_IN, parseStyleParam, toggleStyleGroup, toggleStyleParam } from '../lib/style.js'
   // `counts` holds the crops of each fine style, or of each style group where a listing counts by group,
   // `reviewed` how many are reviewed, and `flagged` how many need fixing.
-  let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {}, inline = false } = $props()
+  let { counts = null, reviewed = null, flagged = null, value = '', onchange = () => {}, inline = false, grouped: forceGrouped = null } = $props()
   const uid = $props.id()
   const allId = `${uid}-all`
   const selected = $derived(new Set(parseStyleParam(value)))
   // Counts by group name `formal`, which no fine style is called; then each chip is a group.
-  const grouped = $derived(Boolean(counts) && 'formal' in counts)
+  const grouped = $derived(forceGrouped ?? (Boolean(counts) && 'formal' in counts))
   const keys = $derived(grouped ? STYLE_GROUPS : FINE_STYLES)
   const on = style => grouped ? STYLES_IN[style].some(s => selected.has(s)) : selected.has(style)
   const label = style => grouped && style !== 'unassessed' ? t(`styleFilter.${style}`) : t(`style.kind.${style}`)
@@ -17,7 +17,7 @@
   const visible = $derived(
     counts
       ? keys.filter(style => (counts[style] ?? 0) > 0 || on(style))
-      : FINE_STYLES
+      : keys
   )
   const total = $derived(counts ? keys.reduce((sum, style) => sum + (counts[style] ?? 0), 0) : null)
   const totalReviewed = $derived(
