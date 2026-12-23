@@ -38,46 +38,67 @@ def page_contrast_normalize(arr: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-def find_spread_gutter(norm_arr: np.ndarray) -> int:
-    """Locate the book binding gutter in the central [38%, 62%] band of a spread.
+def resolve_spread_split(
+    image: Image.Image,
+    *,
+    gutter_x: float | None = None,
+    source_key: str = "",
+) -> int | None:
+    """Resolve the physical spread fold x-coordinate using `glyph_atlas.layout_profile`.
 
-    Handles both dark binding spines (1-bit/microfilm scans) and bright blank gutters so
-    per-half-page deskewing never slices a text column near w // 2.
+    Returns `None` when the scan is a single leaf (`is_spread=False` or portrait), or the
+    integer fold x-coordinate in source pixels for a double-page spread.
     """
-    h, w = norm_arr.shape[:2]
-    lo, hi = int(w * 0.43), int(w * 0.57)
-    if hi <= lo + 8:
-        return w // 2
-    gray = cv2.cvtColor(norm_arr[int(h * 0.15) : int(h * 0.85), lo:hi], cv2.COLOR_RGB2GRAY)
-    # 1. Check for a dark binding spine bar (e.g. thick black center fold in 1-bit scans)
-    col_mean = gray.mean(axis=0)
-    dark = col_mean < 100.0
-    if dark.any():
-        # Find longest contiguous dark run (must be at least 0.4% of page width)
-        best_len, best_mid = 0, -1
-        run_start = -1
-        for i, is_d in enumerate(dark):
-            if is_d and run_start < 0:
-                run_start = i
-            elif not is_d and run_start >= 0:
-                if i - run_start > best_len:
-                    best_len = i - run_start
-                    best_mid = (run_start + i) // 2
-                run_start = -1
-        if run_start >= 0 and len(dark) - run_start > best_len:
-            best_len = len(dark) - run_start
-            best_mid = (run_start + len(dark)) // 2
-        if max(4, int(w * 0.004)) <= best_len <= int(w * 0.08):
-            return lo + best_mid
+    w, h = image.size
+    if gutter_x is not None:
+        gx = round(float(gutter_x))
+        return gx if 0 < gx < w else None
+    try:
+        from glyph_atlas import layout_profile
 
-    # 2. Otherwise find the widest/deepest low-ink blank valley closest to center
-    ink = (gray < 150).mean(axis=0).astype(np.float64)
-    k = max(5, int(w * 0.015) | 1)
-    smooth = np.convolve(ink, np.ones(k) / k, mode="same")
-    xs = np.arange(len(smooth), dtype=np.float64)
-    center_penalty = 0.02 * np.abs(xs - (w * 0.5 - lo)) / max(1.0, hi - lo)
-    best_idx = int(np.argmin(smooth + center_penalty))
-    return lo + best_idx
+        lay, _ = layout_profile.analyze_for_source(image, source_key)
+        gx = layout_profile.gutter_split_x(lay, w)
+        if gx is not None:
+            return round(gx)
+        if not lay.is_spread:
+            return None
+    except ImportError:
+        pass
+    return (w // 2) if w >= h else None
+
+
+def _dedupe_overlapping_cuts(cuts: list[dict]) -> list[dict]:
+    """Remove duplicate stacked boxes (especially overlapping ruby) and ruby fragments inside main glyphs."""
+    if len(cuts) <= 1:
+        return cuts
+    ordered = sorted(cuts, key=lambda c: (0 if c.get("role") != "ruby" else 1, -float(c.get("score", 0.0))))
+    kept: list[dict] = []
+    for cand in ordered:
+        ax1, ay1, ax2, ay2 = cand["box"]
+        a_area = max(1, (ax2 - ax1) * (ay2 - ay1))
+        a_role = cand.get("role")
+        drop = False
+        for prev in kept:
+            bx1, by1, bx2, by2 = prev["box"]
+            ix = max(0, min(ax2, bx2) - max(ax1, bx1))
+            if ix == 0:
+                continue
+            iy = max(0, min(ay2, by2) - max(ay1, by1))
+            if iy == 0:
+                continue
+            inter = ix * iy
+            b_area = max(1, (bx2 - bx1) * (by2 - by1))
+            b_role = prev.get("role")
+            if a_role == "ruby" and b_role != "ruby":
+                if inter / a_area >= 0.85:
+                    drop = True
+                    break
+            elif a_role == b_role and inter / min(a_area, b_area) >= 0.40:
+                drop = True
+                break
+        if not drop:
+            kept.append(cand)
+    return kept
 
 
 def estimate_skew(half_rgb: Image.Image) -> float:
@@ -237,12 +258,15 @@ def predict(
     threshold: float = 0.35,
     deskew: bool = True,
     spread: bool | None = None,
+    gutter_x: float | None = None,
+    source_key: str = "",
     header_head: HeaderHead | None = None,
 ) -> list[dict]:
     """Detect characters and roles on a movable-type spread or single leaf."""
     if not math.isfinite(threshold) or not 0 < threshold <= 1:
         raise ValueError("Expected a threshold in (0, 1]")
-    norm_arr = page_contrast_normalize(np.asarray(image.convert("RGB")))
+    rgb_img = image.convert("RGB")
+    norm_arr = page_contrast_normalize(np.asarray(rgb_img))
     h, w = norm_arr.shape[:2]
     target_pitch = float(getattr(model, "target_pitch", TARGET_PITCH))
     eff_pitch = (
@@ -256,9 +280,14 @@ def predict(
             model, norm_arr, pitch=eff_pitch, threshold=threshold, target_pitch=target_pitch
         )
     else:
-        is_spread = (w >= h) if spread is None else spread
-        if is_spread:
-            split_x = find_spread_gutter(norm_arr)
+        split_x: int | None = None
+        if spread is False:
+            split_x = None
+        else:
+            split_x = resolve_spread_split(rgb_img, gutter_x=gutter_x, source_key=source_key)
+            if spread is True and split_x is None:
+                split_x = w // 2
+        if split_x is not None:
             pad = max(16, round(eff_pitch * 0.8))
             spans = ((0, min(w, split_x + pad), 0, split_x), (max(0, split_x - pad), w, split_x, w))
         else:
@@ -298,6 +327,7 @@ def predict(
                     }
                 )
 
+    cuts = _dedupe_overlapping_cuts(cuts)
     if header_head is not None and cuts:
         header_head.apply(cuts, w, h)
     return cuts
