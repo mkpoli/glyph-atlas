@@ -225,11 +225,12 @@
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
-  const hidden = item => hideReviewed && !flagged && reviewed(item)
+  const hidden = item => hideReviewed && !flagged && !unknown && reviewed(item)
   // A listing of the collection asks for the crops still to review alone while the reviewed ones are hidden, so
   // it never reads pages of crops it would not show (`open`); the state it was read in stays with its rows, and
-  // a further page asks in that state.
-  const listState = () => flagged ? 'attention' : hideReviewed ? 'open' : 'all'
+  // a further page asks in that state. Unknown-layer crops are marked by reviewers themselves, so like Flagged
+  // they are shown regardless of `hideReviewed` while keeping `reviewed=hide` in the URL for when turned off.
+  const listState = () => flagged ? 'attention' : !unknown && hideReviewed ? 'open' : 'all'
   // Whether a listing found no crop at all, those it left out as reviewed counted.
   const foundNone = result => result.total + (result.reviewed_count ?? 0) <= 0
   const unreviewed = list => list.filter(item => !hidden(item))
@@ -417,7 +418,7 @@
     const q = choosing ? '' : query.trim()
     const st = styleGroupsOf(style) || ''
     const grp = filter && filter !== 'all' ? filter : ''
-    const scoped = Boolean(work || q || grapheme || grp || st || hideReviewed || showWithheld)
+    const scoped = Boolean(work || q || grapheme || grp || st || showWithheld)
     if (!scoped) return {}
     return {
       document: work || null,
@@ -425,7 +426,6 @@
       grapheme: grapheme || null,
       group: grp || null,
       style: st || null,
-      state: hideReviewed ? 'open' : null,
       withheld: showWithheld ? 'show' : 'hide',
     }
   }
@@ -2728,10 +2728,10 @@
           {#each BOOK_PER_OPTIONS as n (n)}<button type="button" class:active={bookPer === n} aria-pressed={bookPer === n} onclick={() => setBookPer(n)}>{n}</button>{/each}
         </div>
       {/if}
-      {#if (!flagged && (showWithheld || withheldCount || reviewedCount || hideReviewed)) || (flagged && data?.reported_count)}
+      {#if (!flagged && (showWithheld || withheldCount || (!unknown && (reviewedCount || hideReviewed)))) || (flagged && data?.reported_count)}
         <div class="view-toggles">
           {#if !flagged && (showWithheld || withheldCount)}{@render displaySwitch(showWithheld, t('explore.withheld.label'), withheldCount ?? 0, toggleWithheld, t('explore.withheld.about'))}{/if}
-          {#if !flagged && (reviewedCount || hideReviewed)}{@render displaySwitch(!hideReviewed, t('explore.reviewed.label'), reviewedCount, toggleReviewed, t('explore.reviewed.about'))}{/if}
+          {#if !flagged && !unknown && (reviewedCount || hideReviewed)}{@render displaySwitch(!hideReviewed, t('explore.reviewed.label'), reviewedCount, toggleReviewed, t('explore.reviewed.about'))}{/if}
           {#if flagged && data?.reported_count}{@render displaySwitch(showReported, t('explore.flagged.reported'), data.reported_count, toggleReported)}{/if}
         </div>
       {/if}
