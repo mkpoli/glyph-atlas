@@ -2988,3 +2988,51 @@ describe('#3210 滄浪詩話 and 原詩 Roadmap additions', () => {
     expect(merged.find(s => s.key === 'criticism').works.find(w => w.title === '原詩').editions).toHaveLength(1)
   })
 })
+
+describe('美華書館 and #3228 Roadmap additions', () => {
+  test('includes 漢英韻府 (1874 IA IIIF), 耶蘇降世伝 (1870 Bodleian), and 附釋文互註禮部韻略 (#3228) without duplicating D1 overrides', () => {
+    const dicts = STAGES.find(s => s.key === 'dictionaries').works
+    const misc = STAGES.find(s => s.key === 'miscellanies').works
+
+    const williams = dicts.find(w => w.title === '漢英韻府')
+    expect(williams).toBeTruthy()
+    expect(williams.editions[0]).toMatchObject({
+      href: 'https://archive.org/details/syllabicdictiona00willrich',
+      iiif: 'https://iiif.archive.org/iiif/syllabicdictiona00willrich/manifest.json',
+      pageCount: 1346,
+    })
+
+    const yesu = misc.find(w => w.title === '耶蘇降世伝')
+    expect(yesu).toBeTruthy()
+    expect(yesu.editions[0]).toMatchObject({
+      holder: 'Bodleian Library, University of Oxford',
+      status: 'planned',
+    })
+    expect(yesu.editions[0].brief).toContain('前40丁')
+
+    const libu = dicts.find(w => w.title === '附釋文互註禮部韻略')
+    expect(libu).toBeTruthy()
+    expect(libu.editions).toHaveLength(3)
+    expect(libu.editions[1].links).toHaveLength(5)
+    expect(libu.editions[2].href).toContain('Sibu_Congkan_Xubian075')
+
+    // Live D1 overrides for 耶蘇降世伝 and 附釋文互註禮部韻略 deduplicate cleanly.
+    const merged = mergeSubmissions(STAGES, [], null, [
+      { target_type: 'work', work_title: '耶蘇降世伝', op: 'add_work', patch: { stage: 'miscellanies', volumes: '1冊' } },
+      { target_type: 'work', work_title: '附釋文互註禮部韻略', op: 'add_work', patch: { stage: 'dictionaries' } },
+      { target_type: 'edition', work_title: '附釋文互註禮部韻略', op: 'add_edition', patch: {
+        edition: '宋紹定三年（1230）刻本（五卷，韻略條式一卷，六冊）',
+        holder: '中國國家圖書館',
+        href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011217&type=ziyuan',
+      } },
+      { target_type: 'edition', work_title: '附釋文互註禮部韻略', op: 'add_edition', patch: {
+        edition: '清光緒二年（1876）川東官舍刻本（五冊）',
+        holder: '早稻田大學圖書館',
+        href: 'https://commons.wikimedia.org/wiki/File:WUL-ho04_00047_%E9%99%84%E9%87%8B%E6%96%87%E4%BA%92%E8%A8%BB%E7%A6%AE%E9%83%A8%E9%9F%BB%E7%95%A5_1.pdf',
+      } },
+    ])
+    expect(merged.find(s => s.key === 'miscellanies').works.filter(w => w.title === '耶蘇降世伝')).toHaveLength(1)
+    expect(merged.find(s => s.key === 'dictionaries').works.filter(w => w.title === '附釋文互註禮部韻略')).toHaveLength(1)
+    expect(merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '附釋文互註禮部韻略').editions).toHaveLength(3)
+  })
+})

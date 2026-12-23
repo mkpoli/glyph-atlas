@@ -237,6 +237,10 @@ export const STAGES = [
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', volumes: '5卷', desc: '南宋紹興間毛晃據《禮部韻略》增注、子毛居正重增，為宋元科舉與音韻考據要籍。', credit: 'allen', editions: [
       { edition: '宋刻本（線善754016-21）', holder: '上海圖書館', credit: 'Syzygy', brief: '宋杭州刻元公文紙印本（五卷六冊）。', sources: ['#1725 (Syzygy)', '#2054 (玄晖allen)'], status: 'underway' },
       { edition: '元至正十五年（1355）刊本（五卷）', holder: NAJ, href: commons('NAJDA-別049-0003 増修互註礼部韻略 巻1.pdf'), status: 'planned' }] },
+    { title: '附釋文互註禮部韻略', by: '宋 丁度等', volumes: '五卷，附韻略條式一卷', desc: '宋代官修韻書《禮部韻略》的附釋文互註本，五卷，並附《韻略條式》一卷。', credit: 'allen', sources: ['#3228 (allen, 2026-12-23)'], editions: [
+      { edition: '宋紹定三年（1230）刻本（五卷，韻略條式一卷，六冊）', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011217&type=ziyuan', volumes: '6冊', brief: '國家珍貴古籍名錄號00380，索書號06589；10行，大小字不等，小字雙行33～34字，白口，左右雙邊，23.9×36.0cm。', credit: 'allen', sources: ['#3228 (allen, 2026-12-23)'], status: 'planned' },
+      { edition: '清光緒二年（1876）川東官舍刻本（五冊）', holder: '早稻田大學圖書館', href: commons('WUL-ho04 00047 附釋文互註禮部韻略 1.pdf'), aliases: [commons('WUL-ho04 00047 附釋文互註禮部韻略 2.pdf'), commons('WUL-ho04 00047 附釋文互註禮部韻略 3.pdf'), commons('WUL-ho04 00047 附釋文互註禮部韻略 4.pdf'), commons('WUL-ho04 00047 附釋文互註禮部韻略 5.pdf')], links: [1, 2, 3, 4, 5].map(n => ({ label: `冊${n}`, href: commons(`WUL-ho04 00047 附釋文互註禮部韻略 ${n}.pdf`) })), volumes: '5冊', brief: '索書號ホ04 00047。', credit: 'allen', sources: ['#3228 (allen, 2026-12-23)'], status: 'planned' },
+      { edition: '《四部叢刊續編》影印本（三冊）', holder: '', href: commons('Sibu Congkan Xubian075-闕名-附釋文互註禮部韻略-3-1.djvu'), aliases: [commons('Sibu Congkan Xubian076-闕名-附釋文互註禮部韻略-3-2.djvu'), commons('Sibu Congkan Xubian077-闕名-附釋文互註禮部韻略-3-3.djvu')], volumes: '3冊', credit: 'allen', sources: ['#3228 (allen, 2026-12-23)'], status: 'planned' }] },
     { title: '重校經史海篇直音', volumes: '10卷', desc: '明代直音系海篇類字書，據明成化本《改併四聲篇海》改編而成，卷首〈背篇列部之字〉與〈重編增改雜部〉猶保留聲類標記。', sources: ['#2147 (大岩本幸次 2004)', '#2622 (郭敬燕 2014)'], credit: 'allen', editions: [
       { edition: '十卷（十冊）', holder: '浙江圖書館', href: commons('ZJLib-6264eb840aa54158f3941151-1 重校經史海篇直音十卷 第1冊.pdf'), status: 'planned' }] },
     { title: '新校經史海篇直音', volumes: '5卷', desc: '明正德至嘉靖初據成化本《篇海》及《重校經史海篇直音》改編而成之全直音商業字書，沿用三十六字母分部，將近四萬處反切盡改直音，卷首載〈背篇列部之字引〉。', sources: ['#2147 (大岩本幸次 2004)', '#2622 (韋樂・韋一心 2015)', '#2622 (郭敬燕 2014)'], credit: '千千结', editions: [
@@ -607,6 +611,8 @@ export const STAGES = [
       { edition: '1949年新中國書局鉛印本', holder: '', pageCount: 505, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
     { title: '萬字學生字典', by: '董文', desc: '1949年印行之學生鉛印字典，收字約萬餘。', credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], editions: [
       { edition: '1949年鉛印本', holder: '', pageCount: 786, credit: '渚', sources: ['#3116 (渚, 2026-12-21)', 'Reference ID: d2b05109-0412-47e5-8ba1-82529d1dce27-Files'], status: 'planned' }] },
+    { title: '漢英韻府', by: '衛三畏（S. Wells Williams）', desc: '清同治十三年（1874）衛三畏據《五方元音》音序編纂之漢英辭典，兼注北京、廣州、廈門、上海方音，由上海美華書館鉛印。', credit: '你家胡妹', sources: ['#zh (你家胡妹, 2026-12-23)'], editions: [
+      { edition: '同治十三年（1874）上海美華書館鉛印本（初版）', holder: 'University of California Libraries', href: archive('syllabicdictiona00willrich'), iiif: 'https://iiif.archive.org/iiif/syllabicdictiona00willrich/manifest.json', pageCount: 1346, credit: '你家胡妹', sources: ['#zh (你家胡妹, 2026-12-23)'], status: 'planned' }] },
   ] },
   { key: 'glossaries', works: [
     { title: '經子難字', by: '楊慎', volumes: '2卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [
@@ -1247,6 +1253,8 @@ export const STAGES = [
       { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-pulu', status: 'published' }] },
     { title: 'AncientDoc 子部・小說家類（哈佛藏刻本）', volumes: '7種', desc: '哈佛燕京圖書館藏《山海經廣註》《笑林廣記》《西青散記》《明朝小史》等小說筆記明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（7種）', holder: HYL, source: 'ancientdoc-xiaoshuo', status: 'published' }] },
+    { title: '耶蘇降世伝', by: '慕維廉（William Muirhead）', volumes: '1冊', desc: '基督教福音書的淺文理譯本，述耶穌生平，同治九年（1870）上海美華書館鉛印。', credit: 'mkpoli', sources: ['#zh (mkpoli, 你家胡妹, 2026-12-23)'], editions: [
+      { edition: '同治九年（1870）上海美華書館鉛印本（Sinica 1789）', holder: 'Bodleian Library, University of Oxford', volumes: '1冊', brief: '前40丁用舊二號活字，第41丁起改用姜別利新二號活字；牛津大學博德利圖書館藏本（Sinica 1789，線裝1冊，60頁）。', credit: 'mkpoli', sources: ['#zh (mkpoli, 你家胡妹, 2026-12-23)'], status: 'planned' }] },
   ] },
   { key: 'medicine', works: [
     { title: '病名集', by: '田中尚房', lang: 'ja', desc: '江戸期の医書・病名語彙写本。近世医学用語の漢字表記を伝える。', credit: 'mkpoli', editions: [
