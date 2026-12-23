@@ -833,7 +833,7 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
     elif base == 0x270F0:
         # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): compose native Noto Sans crossing 夊
-        # from JP 𧃰's unbroken native 丿 shifted down-right (+42, -22) and TC 夔's (U+5914)
+        # from JP 𧃰's unbroken native 丿 shifted down-right (+35, -20) and TC 夔's (U+5914)
         # native ㇇+㇏ body (crossing head trimmed to 45% along its exact native cubics) so
         # 丿 retreats down-right to match the Serif E0103 skeleton while leaving clean room below 八.
         if tc_glyphs is None or tc_cmap is None:
@@ -851,7 +851,7 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
             raise ValueError('Could not locate native 夊/夂 contours for 𧃰')
         c9, c10 = sui_contours[0], sui_contours[1]
         jp_c9 = jp_zhi[0]
-        dx, dy = 42, -22
+        dx, dy = 35, -20
         pie = [
             (op, tuple((p[0] + dx, p[1] + dy) for p in pts))
             for op, pts in [
@@ -866,7 +866,6 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
         ]
         top_part, _ = splitCubicAtT((302, 178), (292, 187), (283, 197), (275, 207), 0.45)
         _, bot_part = splitCubicAtT((217, 182), (227, 170), (237, 159), (248, 148), 0.55)
-        bar_left_x = 425 + dx - 15
         body = [
             ('moveTo', ((302, 178),)),
             ('curveTo', top_part[1:]),
@@ -874,8 +873,8 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
             ('curveTo', bot_part[1:]),
             ('lineTo', ((289, 111),)),
             *c9[8:18],
-            ('lineTo', ((bar_left_x, 204),)),
-            ('lineTo', ((bar_left_x, 152),)),
+            ('lineTo', ((440, 204),)),
+            ('lineTo', ((380, 152),)),
             ('lineTo', ((659, 152),)),
             c10[4],
             c10[1],
