@@ -72,6 +72,8 @@ jobs:
 
       - name: Build
         timeout-minutes: 75
+        env:
+          PYTHONPATH: src
         run: |
           .venv/bin/python -u scripts/build_edition_stemma.py --source cloud --out out/stemma/edition-stemma.json --cache out/stemma/visual-cache.npz
           .venv/bin/python -u scripts/build_collation_editions.py --source cloud --out-dir out/stemma/editions
