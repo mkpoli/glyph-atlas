@@ -953,3 +953,20 @@ def test_torn_outer_rule_requires_open_margin(margin):
     cuts = [cut("gloss", [60, 120, 100, 160])]
     resolve_roles(cuts, 40, page)
     assert cuts[0]["review"] == ("blank" if margin == "clear" else None)
+
+
+def test_broken_horizontal_frame_routed_to_blank_review():
+    page = Image.new("L", (400, 320), 255)
+    pen = ImageDraw.Draw(page)
+    # Broken double-line bottom page frame across the width, with open blank margin below y=210
+    for x in range(20, 380, 18):
+        pen.rectangle((x, 182, x + 11, 185), fill=20)
+    pen.rectangle((20, 198, 380, 202), fill=20)
+    # Low-confidence box straddling the broken bottom frame -> routed to blank review
+    frame_cut = cut("gloss", [160, 150, 220, 208], score=0.45)
+    # Real '一' glyph sitting inside the column above the frame (no collinear rail at its row) -> kept active
+    pen.rectangle((172, 118, 208, 124), fill=20)
+    glyph_cut = cut("gloss", [160, 90, 220, 148], score=0.45)
+    resolve_roles([frame_cut, glyph_cut], 60, page)
+    assert frame_cut["review"] == "blank"
+    assert glyph_cut["review"] is None
