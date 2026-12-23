@@ -7,7 +7,7 @@
   import { t } from '../lib/i18n.svelte.js'
   import { cropPaint, pendingCropWindow } from '../lib/cropPaint.js'
   import { pageLink } from '../lib/licence.js'
-  import { glyphMenuChar, glyphMenuIds, glyphMenuPageImage } from '../lib/glyphMenuData.js'
+  import { glyphMenuChar, glyphMenuIds, glyphMenuPageImage, glyphMenuWork } from '../lib/glyphMenuData.js'
   import '../lib/glyphMenu.js'
   let { item, src = item.image, cropBox = null, useWindow = true, alt = t('character.glyph.alt', { label: item.label }), class: kind = 'glyph-image', frame = '', eager = false,
     onload = () => {}, onerror = () => {}, ...rest } = $props()
@@ -24,6 +24,7 @@
   const menuIds = $derived(item?.id ? glyphMenuIds(item) : '')
   const menuPageHref = $derived(item?.id ? (pageLink(item)?.href ?? '') : '')
   const menuPageImage = $derived(item?.id ? glyphMenuPageImage(item) : '')
+  const menuWork = $derived(item?.id ? glyphMenuWork(item) : '')
   const arrived = image => {
     if (came.src === image.getAttribute('src')) return
     came = { src: image.getAttribute('src'), shape: image.naturalWidth && image.naturalHeight ? [image.naturalWidth, image.naturalHeight] : null }
@@ -39,6 +40,6 @@
   const settled = image => untrack(() => { if (image.complete) { if (image.naturalWidth) arrived(image); else broke(image) } })
 </script>
 {#if failed}<span class="missing-glyph {kind}" aria-label={t('character.image.unavailable')}>—</span>
-{:else}<span class="crop-paint {kind}" class:crop-recut={Boolean(win)} class:loaded style={[cropPaint(item, shape), frame].filter(Boolean).join(';')} data-crop-id={item?.id ?? undefined} data-glyph={menuChar || undefined} data-glyph-ids={menuIds || undefined} data-glyph-image={src || undefined} data-page-id={item?.page_id ?? undefined} data-page-href={menuPageHref || undefined} data-page-image={menuPageImage || undefined}>{#if win}<span class="crop-recut-stage"><span class="crop-recut-frame" style={`--cw:${win.cut.w};--ch:${win.cut.h}`}>{#key activeSrc}<img src={activeSrc} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
+{:else}<span class="crop-paint {kind}" class:crop-recut={Boolean(win)} class:loaded style={[cropPaint(item, shape), frame].filter(Boolean).join(';')} data-crop-id={item?.id ?? undefined} data-glyph={menuChar || undefined} data-glyph-ids={menuIds || undefined} data-glyph-image={src || undefined} data-page-id={item?.page_id ?? undefined} data-page-href={menuPageHref || undefined} data-page-image={menuPageImage || undefined} data-work={menuWork || undefined}>{#if win}<span class="crop-recut-stage"><span class="crop-recut-frame" style={`--cw:${win.cut.w};--ch:${win.cut.h}`}>{#key activeSrc}<img src={activeSrc} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
   decoding="async" style={win.imgStyle} {...rest} onload={event => arrived(event.currentTarget)} onerror={event => broke(event.currentTarget)} {@attach settled} />{/key}</span></span>{:else}{#key activeSrc}<img src={activeSrc} {alt} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
   decoding="async" {...rest} onload={event => arrived(event.currentTarget)} onerror={event => broke(event.currentTarget)} {@attach settled} />{/key}{/if}</span>{/if}

@@ -1053,6 +1053,7 @@
   "forms.unnamed": "{count}個 未指定",
   "forms.usage.label": "쓰인 字形",
   "forms.wrongCharacter": "文字 誤謬…",
+  "glyphMenu.browseBook": "이 冊의 字形 둘러보기",
   "glyphMenu.copyFailed": "이미지를 複寫할 수 없습니다",
   "glyphMenu.copyGlyph": "글리프 複寫",
   "glyphMenu.copyIds": "IDS 複寫",

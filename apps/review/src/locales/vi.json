@@ -1043,6 +1043,7 @@
   "forms.unnamed": "{count} chưa có tự dạng",
   "forms.usage.label": "Tự dạng đã dùng",
   "forms.wrongCharacter": "Sai chữ…",
+  "glyphMenu.browseBook": "Duyệt vùng cắt của sách này",
   "glyphMenu.copyFailed": "Không thể sao chép ảnh",
   "glyphMenu.copyGlyph": "Sao chép tự hình",
   "glyphMenu.copyIds": "Sao chép IDS",

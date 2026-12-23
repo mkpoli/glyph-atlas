@@ -1055,6 +1055,7 @@
   "forms.unnamed": "{count}未定體",
   "forms.usage.label": "所用諸體",
   "forms.wrongCharacter": "字誤…",
+  "glyphMenu.browseBook": "覽此書截字",
   "glyphMenu.copyFailed": "未能抄圖",
   "glyphMenu.copyGlyph": "抄字形",
   "glyphMenu.copyIds": "抄IDS",

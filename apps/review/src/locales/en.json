@@ -1080,6 +1080,7 @@
   "forms.unnamed": "{count} without a form",
   "forms.usage.label": "Forms in use",
   "forms.wrongCharacter": "Wrong character…",
+  "glyphMenu.browseBook": "Browse book crops",
   "glyphMenu.copyFailed": "Could not copy image",
   "glyphMenu.copyGlyph": "Copy glyph",
   "glyphMenu.copyIds": "Copy IDS",

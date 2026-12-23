@@ -34,7 +34,7 @@ export function closeGlyphMenu({ refocus = false } = {}) {
 
 export function openGlyphMenu({
   cropId = '', char = '', ids = '', image = '',
-  pageId = '', pageHref = '', pageImage = '',
+  pageId = '', pageHref = '', pageImage = '', work = '',
   x = 0, y = 0, fromKeyboard = false, container = null,
 } = {}) {
   closeGlyphMenu()
@@ -43,7 +43,7 @@ export function openGlyphMenu({
   const component = mount(GlyphMenu, {
     target,
     props: {
-      cropId, char, ids, image, pageId, pageHref, pageImage,
+      cropId, char, ids, image, pageId, pageHref, pageImage, work,
       x, y, fromKeyboard,
       onnotice: message => showGlyphMenuNotice(message, { container: target }),
       onclose: refocus => {
@@ -76,6 +76,7 @@ function openFrom(holder, x, y, { fromKeyboard = false } = {}) {
     pageId: holder.dataset.pageId ?? '',
     pageHref: holder.dataset.pageHref ?? '',
     pageImage: resolveUrl(holder.dataset.pageImage ?? ''),
+    work: holder.dataset.work ?? '',
     x, y, fromKeyboard,
     container: holder.closest('dialog') ?? document.body,
   })
