@@ -13,6 +13,7 @@ from glyph_atlas.dictionary_align import (
     ids_similarity,
     match_headwords_bipartite,
     order_page_stream,
+    resolve_low_prob_gloss,
 )
 
 
@@ -178,3 +179,16 @@ def test_gloss_variants_disambiguate_mi_without_grass():
     probs_with_grass = np.array([[0.75, 0.10, 0.05, 0.10], [0.02, 0.03, 0.90, 0.05]], dtype=np.float32)
     out2 = align_gloss_sequence(probs_with_grass, [0, 1], ["蘪", "蕪"], class_to_idx, 3)
     assert out2[0][0] == "蘪"
+
+
+def test_resolve_low_prob_gloss_han2ids_confirmation_and_variant():
+    c2ids = {"聞": ["⿵門耳"], "門": ["⿰𠁣𠃌丶"], "眀": ["⿰目月"], "宮": ["⿱宀呂"], "弓": ["弓"]}
+    idx_to_class = ["聞", "眀", "宮", "弓", "other"]
+
+    # Lookalike misfire (classifier says 眀 0.71, aligned is 聞 3e-6) -> han2ids ⿵門心 confirms 聞
+    row_wen = np.array([3e-6, 0.71, 0.0, 0.0, 0.29], dtype=np.float32)
+    assert resolve_low_prob_gloss("聞", 3e-6, row_wen, idx_to_class, "⿵門心", c2ids, seg_confident=True) == "聞"
+
+    # Real edition variant (去弓切 vs 去宮切): aligned 宮 has 3e-9 and sim=0, classifier says 弓 0.44
+    row_gong = np.array([0.26, 0.30, 3e-9, 0.44, 0.0], dtype=np.float32)
+    assert resolve_low_prob_gloss("宮", 3e-9, row_gong, idx_to_class, "⿹𠄎丿", c2ids, seg_confident=True) == "弓"

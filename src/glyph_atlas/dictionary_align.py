@@ -758,3 +758,35 @@ def align_leading_gloss(
             best_hits = hits
             best_aligned = al
     return best_aligned
+
+
+def resolve_low_prob_gloss(
+    aligned_char: str,
+    aligned_prob: float,
+    probs_row: np.ndarray,
+    idx_to_class: Sequence[str],
+    pred_ids: str,
+    c2ids: Mapping[str, Sequence[str]],
+    *,
+    seg_confident: bool = False,
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> str | None:
+    """Resolve a low-probability DP-aligned gloss box using han2ids structural verification.
+
+    - If han2ids structurally confirms the aligned character (or an allograph, sim >= 0.55),
+      accept the confirmed form (rescues lookalikes such as 聞 vs 眀 where classifier top-1 fired).
+    - Otherwise, if the classifier strongly favors a different character (top_p >= 0.40,
+      aligned_prob < 1e-4) and han2ids does not support the aligned character (sim < 0.30) in a
+      confident segment, accept the edition's printed variant (e.g. 去弓切 vs 去宮切).
+    """
+    al_sim, al_cand = _best_ids_candidate(pred_ids, aligned_char, c2ids, variant_map)
+    if al_sim >= 0.55:
+        return al_cand
+    top_k = int(np.argmax(probs_row))
+    top_p = float(probs_row[top_k])
+    vis_ch = _decode_class_label(idx_to_class[top_k]) if top_k < len(idx_to_class) else None
+    if vis_ch and vis_ch != aligned_char and top_p >= 0.40 and aligned_prob < 1e-4 and al_sim < 0.30:
+        vis_sim, vis_cand = _best_ids_candidate(pred_ids, vis_ch, c2ids, variant_map)
+        if vis_sim >= 0.55 or seg_confident:
+            return vis_cand if vis_sim >= 0.55 else vis_ch
+    return None
