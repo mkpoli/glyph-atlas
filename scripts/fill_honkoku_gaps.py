@@ -24,6 +24,7 @@ import glob
 import gzip
 import json
 import sqlite3
+import sys
 import time
 from pathlib import Path
 
@@ -133,6 +134,54 @@ def _is_non_ink_chroma(
     # Solid filled colored map/illustration blocks (e.g. colored city-grid squares), not thin red-ink strokes.
     page_dark_frac = float((g < page_thresh).mean())
     return chroma > 30.0 and page_dark_frac > 0.65
+
+
+def select_typeset_gap_boxes(
+    *,
+    cuts: list[dict],
+    existing_boxes: list[CutterBox],
+    width: int,
+    height: int,
+) -> list[tuple[Box, dict]]:
+    """Filter Typeset Detector v2 predictions against existing published crops while keeping native roles."""
+    selected: list[tuple[Box, dict]] = []
+    selected_cutter: list[CutterBox] = []
+    for cut_item in cuts:
+        x1, y1, x2, y2 = cut_item["box"]
+        cb = CutterBox(float(x1), float(y1), float(x2 - x1), float(y2 - y1))
+        if cb.area <= 0 or max(cb.w, cb.h) < 6 or min(cb.w, cb.h) < 4:
+            continue
+        overlaps_existing = False
+        for eb in existing_boxes:
+            if eb.area <= 0:
+                continue
+            inter = cb.intersection(eb)
+            if inter > 0 and (cb.iou(eb) >= 0.15 or inter / min(cb.area, eb.area) >= 0.35):
+                overlaps_existing = True
+                break
+        if overlaps_existing:
+            continue
+        if any(cb.iou(sb) >= 0.30 for sb in selected_cutter):
+            continue
+        clamped = _clamp_box(cb, width, height)
+        if clamped is None:
+            continue
+        selected_cutter.append(cb)
+        selected.append((clamped, cut_item))
+    return selected
+
+
+def _estimate_ndl_pitch(ndl_lines: list[type_ocr.OcrLine]) -> float | None:
+    if not ndl_lines:
+        return None
+    lp = [
+        ln.height / max(1, len(ln.text.strip()))
+        for ln in ndl_lines
+        if ln.height > ln.width and len(ln.text.strip()) >= 6
+    ]
+    if not lp:
+        return None
+    return max(18.0, min(64.0, round(float(np.median(lp)) * 0.78, 1)))
 
 
 def _clamp_box(box: CutterBox, width: int, height: int) -> Box | None:
@@ -372,6 +421,29 @@ def main(argv: list[str] | None = None) -> int:
             "writes <output>/withdraw.sqlite for replaced crops while keeping ex: and all reviewed crops"
         ),
     )
+    parser.add_argument(
+        "--typeset-model",
+        type=Path,
+        default=None,
+        help="Path to Typeset Detector v2 .safetensors checkpoint for printed/type pages",
+    )
+    parser.add_argument(
+        "--typeset-header-head",
+        type=Path,
+        default=None,
+        help="Optional learned layout HeaderHead JSON for 柱/ノンブル classification",
+    )
+    parser.add_argument(
+        "--typeset-threshold",
+        type=float,
+        default=0.45,
+        help="Center score threshold for Typeset Detector v2 (default: 0.45)",
+    )
+    parser.add_argument(
+        "--no-typeset-model",
+        action="store_true",
+        help="Disable Typeset Detector v2 and fall back to glyph-cutter + 1D typeset heuristics",
+    )
     args = parser.parse_args(argv)
 
     t0 = time.monotonic()
@@ -407,6 +479,45 @@ def main(argv: list[str] | None = None) -> int:
     crop_recognizer = (
         type_ocr.RapidCropRecognizer(use_cuda=(args.device == "cuda")) if args.ocr_type else None
     )
+
+    default_ts_dir = Path.home() / ".local/share/glyph-atlas/models/typeset"
+    ts_ckpt_path = args.typeset_model or (default_ts_dir / "typeset-v2.safetensors")
+    ts_head_path = args.typeset_header_head or (default_ts_dir / "header-head.json")
+    if not args.no_typeset_model:
+        if args.typeset_model is not None and not ts_ckpt_path.exists():
+            raise FileNotFoundError(f"Typeset checkpoint not found: {ts_ckpt_path}")
+        if args.typeset_header_head is not None and not ts_head_path.exists():
+            raise FileNotFoundError(f"Typeset header head not found: {ts_head_path}")
+
+    typeset_loaded = False
+    typeset_detector = None
+    typeset_header_head = None
+    typeset_predict_fn = None
+
+    def _ensure_typeset_model() -> None:
+        nonlocal typeset_loaded, typeset_detector, typeset_header_head, typeset_predict_fn
+        if typeset_loaded or args.no_typeset_model or not ts_ckpt_path.exists():
+            typeset_loaded = True
+            return
+        typeset_loaded = True
+        repo_root = str(Path(__file__).resolve().parents[1])
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        try:
+            import torch
+
+            from models.typeset import predict as typeset_predict_mod
+        except ImportError:
+            if args.typeset_model is not None:
+                raise
+            return
+        ts_device = "cuda" if (args.device == "cuda" and torch.cuda.is_available()) else "cpu"
+        typeset_detector, typeset_header_head = typeset_predict_mod.load(
+            ts_ckpt_path,
+            header_head_path=ts_head_path if ts_head_path.exists() else None,
+            device=ts_device,
+        )
+        typeset_predict_fn = typeset_predict_mod.predict
 
     docs_by_id: dict[str, Document] = {}
     out_pages: list[Page] = []
@@ -486,50 +597,70 @@ def main(argv: list[str] | None = None) -> int:
         with Image.open(img_path) as im:
             rgb = im.convert("RGB")
             iw, ih = rgb.size
-            lay, _ = layout_profile.analyze_for_source(rgb, pkey)
-            found = detector.boxes_sized(rgb)
-            dets = [
-                Detection(box=b, score=float(s))
-                for b, s in found
-                if b.area > 0 and layout_profile.classify_zone(lay, b) not in ("outside", "gutter")
-            ]
-            style = segment.detect_style(dets)
-            pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")
-            gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
-            rgb_arr = np.asarray(rgb, dtype=np.uint8)
             new_boxes: list[Box] = []
-            # On typeset pages, run the warichū-aware 1D line-strip cutter FIRST so double-column
-            # inline annotations (於保｜加倍, 和地な｜らんか) are cut into individual glyphs before
-            # glyph-cutter can emit a merged multi-char box over them.
-            if ndl_lines:
-                occupied = [CutterBox(b.x, b.y, b.w, b.h) for b in existing_boxes]
-                line_boxes = [
-                    CutterLine(
-                        id=f"{pkey}:{i}",
-                        text=ln.text,
-                        vertical=ln.vertical,
-                        box=CutterBox(ln.x1, ln.y1, ln.width, ln.height),
-                    )
-                    for i, ln in enumerate(ndl_lines)
-                ]
-                for box in typeset.cut_typeset_page(rgb, line_boxes, existing_boxes=occupied):
-                    new_boxes.append(
-                        Box(x=round(box.x), y=round(box.y), w=round(box.w), h=round(box.h))
-                    )
-            all_existing_for_cutter = existing_boxes + [
-                CutterBox(float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
-            ]
-            new_boxes.extend(
-                select_gap_pieces(
-                    pieces=pieces,
-                    existing_boxes=all_existing_for_cutter,
-                    page_layout=lay,
-                    gray=gray,
-                    rgb=rgb_arr,
+            typeset_meta_by_idx: dict[int, dict] = {}
+            if is_typeset:
+                _ensure_typeset_model()
+            if is_typeset and typeset_detector is not None and typeset_predict_fn is not None:
+                style = "typeset-v2"
+                pitch = _estimate_ndl_pitch(ndl_lines)
+                raw_cuts = typeset_predict_fn(
+                    typeset_detector,
+                    rgb,
+                    pitch=pitch,
+                    threshold=args.typeset_threshold,
+                    deskew=True,
+                    header_head=typeset_header_head,
+                )
+                for box, cut_item in select_typeset_gap_boxes(
+                    cuts=raw_cuts,
+                    existing_boxes=existing_boxes,
                     width=iw,
                     height=ih,
+                ):
+                    typeset_meta_by_idx[len(new_boxes)] = cut_item
+                    new_boxes.append(box)
+            else:
+                lay, _ = layout_profile.analyze_for_source(rgb, pkey)
+                found = detector.boxes_sized(rgb)
+                dets = [
+                    Detection(box=b, score=float(s))
+                    for b, s in found
+                    if b.area > 0 and layout_profile.classify_zone(lay, b) not in ("outside", "gutter")
+                ]
+                style = segment.detect_style(dets)
+                pieces = segment.cut_page(dets, rgb, classifier, framing, style="auto")
+                gray = np.asarray(rgb.convert("L"), dtype=np.uint8)
+                rgb_arr = np.asarray(rgb, dtype=np.uint8)
+                if ndl_lines:
+                    occupied = [CutterBox(b.x, b.y, b.w, b.h) for b in existing_boxes]
+                    line_boxes = [
+                        CutterLine(
+                            id=f"{pkey}:{i}",
+                            text=ln.text,
+                            vertical=ln.vertical,
+                            box=CutterBox(ln.x1, ln.y1, ln.width, ln.height),
+                        )
+                        for i, ln in enumerate(ndl_lines)
+                    ]
+                    for box in typeset.cut_typeset_page(rgb, line_boxes, existing_boxes=occupied):
+                        new_boxes.append(
+                            Box(x=round(box.x), y=round(box.y), w=round(box.w), h=round(box.h))
+                        )
+                all_existing_for_cutter = existing_boxes + [
+                    CutterBox(float(b.x), float(b.y), float(b.w), float(b.h)) for b in new_boxes
+                ]
+                new_boxes.extend(
+                    select_gap_pieces(
+                        pieces=pieces,
+                        existing_boxes=all_existing_for_cutter,
+                        page_layout=lay,
+                        gray=gray,
+                        rgb=rgb_arr,
+                        width=iw,
+                        height=ih,
+                    )
                 )
-            )
 
         if len(new_boxes) < args.min_new:
             continue
@@ -598,6 +729,10 @@ def main(argv: list[str] | None = None) -> int:
             pred_char = pred.grapheme if pred else None
             unit_script = Script(script_of_identity(pred_char)) if pred_char else Script(args.script)
             unit_meta: dict[str, object] = {"proposer": PROPOSER, "style": style}
+            ts_item = typeset_meta_by_idx.get(seq)
+            if ts_item is not None:
+                unit_meta["typeset_role"] = ts_item["role"]
+                unit_meta["typeset_score"] = round(float(ts_item["score"]), 4)
             if pred:
                 unit_meta["ocr_source"] = pred.source
                 unit_meta["ocr_confidence"] = round(pred.confidence, 4)
