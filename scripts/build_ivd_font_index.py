@@ -846,7 +846,15 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
         sui_contours = [c for c in tc_contours if min(p[1] for _, ps in c for p in ps) < 150]
         if len(sui_contours) != 2:
             raise ValueError('Could not locate native 夊 contours in Noto Sans CJK TC 夔')
-        contours = [c for c in contours if min(p[1] for _, ps in c for p in ps) >= 150] + sui_contours
+        # Trim the protruding ㇏ crossing head to 50% along its exact native cubics
+        # so it leaves clean breathing room below 𧃰's 八 without crowding.
+        c9 = list(sui_contours[0])
+        top_part, _ = splitCubicAtT((302, 178), (292, 187), (283, 197), (275, 207), 0.5)
+        _, bot_part = splitCubicAtT((217, 182), (227, 170), (237, 159), (248, 148), 0.5)
+        c9[2] = ('curveTo', top_part[1:])
+        c9[3] = ('lineTo', (bot_part[0],))
+        c9[4] = ('curveTo', bot_part[1:])
+        contours = [c for c in contours if min(p[1] for _, ps in c for p in ps) >= 150] + [c9, sui_contours[1]]
     else:
         raise ValueError(f'Unsupported misc cut U+{base:04X}')
     recording.value = [op for c in contours for op in c]
