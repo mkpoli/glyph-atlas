@@ -4,7 +4,7 @@
 // its one spelling.
 import { CUSTOM_PARTS, CUSTOM_PART_DRAWN, CUSTOM_PART_FOLDS, CUSTOM_PART_NAMES, CUSTOM_PART_RETIRED, CUSTOM_PART_SPELLING } from './customPartsData';
 import { IDS_COMPONENT_FOLDS } from './idsFoldsData';
-import { arity, yaoSpelling, youSpelling } from './idsOperators';
+import { arity, variationSpelling } from './idsOperators';
 import { UCV_PART_NAMES } from './ucvPartsData';
 
 const IN_USE = new Set(CUSTOM_PARTS);
@@ -33,7 +33,7 @@ export const isUcvPart = (name: string) => UCV_PARTS.has(name);
 /** `text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
  *  identifier (or its spelling when known only as a description), without folding encoded subtrees. */
 export const normaliseParts = (text: string) => text.replace(CUSTOM_PART, name => {
-  const design = yaoSpelling(name) ?? youSpelling(name);
+  const design = variationSpelling(name);
   if (design) return design;
   const key = customPart(name);
   return key ? (Object.hasOwn(CUSTOM_PART_SPELLING, key) ? CUSTOM_PART_SPELLING[key] : `&${key};`) : name;
@@ -66,7 +66,7 @@ function folded(text: string): string {
 }
 
 /** The parts of `text` no code point names that the table does not know. */
-export const unknownParts = (text: string) => [...text.matchAll(CUSTOM_PART)].map(found => found[0]).filter(name => !yaoSpelling(name) && !youSpelling(name) && customPart(name) === null);
+export const unknownParts = (text: string) => [...text.matchAll(CUSTOM_PART)].map(found => found[0]).filter(name => !variationSpelling(name) && customPart(name) === null);
 
 /** `text` with each such part written as the first of its drawings that comes out in encoded characters only,
  *  or null where none does (BabelStone Han PUA's private-use glyph is none, nor is a drawing holding ？, the tables'

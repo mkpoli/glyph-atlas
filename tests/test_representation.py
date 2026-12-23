@@ -190,3 +190,11 @@ def test_hooked_you_spelling_accepted_standalone_and_in_compounds() -> None:
     assert representation.typed("#(-㇝x1㇇)").value == "#(-㇝x1㇇)"
     assert representation.typed("#(㇝㇇^,0x1)").value == "#(-㇝x1㇇)"
     assert representation.typed("⿰口#(-㇝x1㇇)").value == "⿰口#(-㇝x1㇇)"
+
+
+def test_variant_operands_are_accepted_standalone_and_in_compounds() -> None:
+    parts = [f"&VR-{host}-0{n};" for host in ("793B", "8864", "7CF9") for n in (1, 2, 3)] + ["&VR-5E7A-04;"]
+    for part in parts:
+        assert representation.typed(part) == Representation("ids", part)
+        assert representation.typed(f"⿰{part}申") == Representation("ids", f"⿰{part}申")
+    assert not representation.described("⿰&VR-793B-09;申")
