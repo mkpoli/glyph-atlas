@@ -451,7 +451,9 @@
   $effect(() => { if (editing && (editing.tree !== tree || !samePath(editing.path, chosen))) editing = null })
   function applyEdit(typedText) {
     const { path } = editing
-    const found = parse(unalias(typedText), { open: true })
+    // Letters that read as parts stay parts (⿰LR); only text that does not read is tried for operator names.
+    const literal = parse(typedText, { open: true })
+    const found = literal.problem ? parse(unalias(typedText), { open: true }) : literal
     if (found.problem) return t(`form.ids.problem.${found.problem}`)
     const next = replaceAt(tree, path, found.tree)
     const whole = parse(write(next), { open: true }).problem
