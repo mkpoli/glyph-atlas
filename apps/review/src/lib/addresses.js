@@ -153,8 +153,8 @@ export function readCollectionParams(searchParams, { defaultFlagged = false, def
   const given = rawOrder === 'random' ? 'random'
     : LISTING_ORDERS.includes(rawOrder) && (rawOrder !== 'page' || Boolean(work)) ? rawOrder
     : (work && !rawOrder ? 'page' : defaultOrder)
-  // The characters a pattern finds in the whole collection are listed one after another, never dealt.
-  const order = ids && !work && !flagged && (!given || given === 'random') ? 'code' : given
+  // The characters a pattern finds are listed one after another, or in a work's page order, never dealt.
+  const order = ids && !flagged && (!given || given === 'random') ? (work ? 'page' : 'code') : given
   return { q, grapheme, work, group, style, order, unknown, g, st, fm, ids, flagged, reported }
 }
 

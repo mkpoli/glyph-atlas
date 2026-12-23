@@ -144,7 +144,7 @@ describe('display options in addresses', () => {
     const read = query => readCollectionParams(new URLSearchParams(query)).ids
     expect(read('ids=⿰衤X')).toBe('⿰衤X')
     expect(readCollectionParams(new URLSearchParams('ids=⿰衤X')).order).toBe('code')
-    expect(readCollectionParams(new URLSearchParams('ids=⿰衤X&work=hk:a')).order).toBe('page')
+    expect(readCollectionParams(new URLSearchParams('ids=⿰衤X&work=hk:a&order=random')).order).toBe('page')
     expect(read('ids=⿰衤')).toBe('⿰衤⬚')
     expect(read('ids=衤')).toBe('')
     expect(read('ids=⿰衤X&q=初')).toBe('')
