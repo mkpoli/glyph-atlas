@@ -313,6 +313,10 @@ def _sparse_numeral(mask):
     return rest.sum() < 0.08 * mask.sum()
 
 
+def _title_numeral(mask):
+    return _sparse_numeral(mask) or _matches_print(mask, _printed_forms("rhyme-numerals.png"))
+
+
 def _rhyme_title(column, head, pitch, image):
     """Find an indented title like 十九隱 with a short right-hand annotation."""
     if not 3 <= len(column) <= 8:
@@ -356,10 +360,7 @@ def _rhyme_title(column, head, pitch, image):
         return False
     if any(has_headword_separator(image, c["box"], pitch) for c in column[: n + 1]):
         return False
-    prefix = [_glyph_mask(image, c) for c in column[:n]]
-    return any(map(_sparse_numeral, prefix)) or any(
-        _matches_print(mask, _printed_forms("rhyme-numerals.png")) for mask in prefix
-    )
+    return any(_title_numeral(_glyph_mask(image, c)) for c in column[:n])
 
 
 def _title_views(candidates, pitch):
@@ -451,8 +452,73 @@ def _title_gap_candidates(column, cuts, pitch, image):
         yield cut
 
 
+def _under_top_rule(image, number, head, pitch):
+    """Check the top rail and the paper where the two cells meet."""
+    x, _ = _center(number)
+    l, t, r, b = number["box"]
+    # The rail continues past both column edges, unlike a stroke of 一.
+    span = round(1.25 * pitch)
+    if min(x, image.width - x) < span or t < 1:
+        return False
+    top = max(0, t - max(1, round(0.75 * pitch)))
+    strip = image.crop((round(x) - span, top, round(x) + span, t))
+    gray = np.asarray(strip.convert("L"))
+    if (gray < np.median(gray) - 24).mean(axis=1).max() < 0.9:
+        return False
+    # Reject unboxed commentary or ink crossing the shared boundary.
+    start, end = sorted((b, head["box"][1]))
+    pad = max(1, round(0.03 * pitch))
+    l, r = min(l, head["box"][0]), max(r, head["box"][2])
+    joint = np.asarray(image.crop((l, start - pad, r, end + pad)).convert("L"))
+    paper = np.median(joint)
+    return paper >= np.median(gray) - 24 and (joint < paper - 24).mean() < 0.01
+
+
+def _uncircled_prefix(column, head, cuts, pitch, image):
+    """Recognize a lone section number in a run like 三鍾 followed by paired glosses."""
+    if len(column) < 4:
+        return False
+    number, entry, *row = sorted(column, key=lambda c: _center(c)[1])[:4]
+    if entry is not head or number.get("view") != "page":
+        return False
+    x, _ = _center(head)
+    if abs(_center(number)[0] - x) > 0.2 * pitch:
+        return False
+    for c in (number, head):
+        l, t, r, b = c["box"]
+        if r - l < 1.32 * pitch or not pitch <= b - t <= 2 * pitch:
+            return False
+    if abs(number["box"][3] - head["box"][1]) > 0.2 * pitch:
+        return False
+    # A numeral entry has its own glosses. Here both lanes start under the
+    # next full-width character, with no intervening text or separator.
+    for c, side in zip(sorted(row, key=lambda c: _center(c)[0]), (-1, 1), strict=True):
+        if c["role"] != "gloss" or not 0.2 * pitch < side * (_center(c)[0] - x) < 0.75 * pitch:
+            return False
+        if abs(c["box"][1] - head["box"][3]) > 0.25 * pitch:
+            return False
+    if any(has_headword_separator(image, c["box"], pitch) for c in (number, head)):
+        return False
+    if not _title_numeral(_glyph_mask(image, number)) or _title_numeral(_glyph_mask(image, head)):
+        return False
+    if not _under_top_rule(image, number, head, pitch):
+        return False
+    # A numeral can itself be a dictionary entry. Require a competing gloss
+    # for this exact box on the page and in a second view.
+    votes = [
+        c
+        for c in cuts
+        if c["review"] == "overlap"
+        and all(abs(a - b) <= 0.15 * pitch for a, b in zip(c["box"], number["box"], strict=True))
+    ]
+    pair = _title_views(votes, pitch)
+    if not pair or any(c["role"] != "gloss" for c in pair):
+        return False
+    return min(head["joint_score"], pair[1]["joint_score"]) >= max(0.5, number["joint_score"] + 0.1)
+
+
 def _section_headings(cuts, pitch, image):
-    """Recognize isolated title columns and numbers above circled entries."""
+    """Recognize isolated title columns and numbers above the first entry."""
     active = [c for c in cuts if not c["review"]]
     if len(active) < 2:
         return
@@ -478,9 +544,13 @@ def _section_headings(cuts, pitch, image):
                     relabel(c, "heading")
             continue
         above = sorted((i for i in indices if centers[i, 1] < y - 0.4), key=lambda i: centers[i, 1])
-        if not above or not any(active[i]["role"] == "gloss" for i in above):
+        if not above or centers[above[0], 1] * pitch > 0.30 * image.height:
             continue
-        if centers[above[0], 1] * pitch > 0.30 * image.height:
+        if len(above) == 1 and active[above[0]]["role"] == "headword":
+            if _uncircled_prefix(column, head, cuts, pitch, image):
+                relabel(active[above[0]], "heading")
+            continue
+        if not any(active[i]["role"] == "gloss" for i in above):
             continue
         rows = []
         for i in above:

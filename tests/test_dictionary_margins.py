@@ -169,6 +169,110 @@ def test_compact_ink_beside_outer_rail():
     assert c == cut([0, 40, 40, 80])
 
 
+@pytest.mark.parametrize(
+    "hazard",
+    [
+        None,
+        "missing vote",
+        "ambiguous",
+        "headword vote",
+        "weak vote",
+        "weak entry",
+        "no rail",
+        "unboxed ink",
+        "second numeral",
+        "offset",
+        "no numeral",
+        "intervening gloss",
+        "one lane",
+        "circle",
+    ],
+)
+def test_shaoxing_0038_uncircled_rhyme_number(hazard):
+    # 三鍾, scan origin (2140, 770). Only 三 changes role.
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-top.png")) as strip:
+        page = Image.new("L", (340, 1500), 255)
+        page.paste(strip.crop((0, 0, 340, 620)))
+    number = dict(cut([77, 87, 282, 263], "headword"), view="page", joint_score=0.426)
+    head = dict(cut([68, 251, 280, 436], "headword"), view="page", joint_score=0.802)
+    vote = dict(cut([83, 88, 275, 260], "gloss", "overlap"), view="leaf", joint_score=0.606)
+    alternate = dict(cut([71, 89, 275, 261], "gloss", "overlap"), view="page", joint_score=0.382)
+    cuts = [head, cut([164, 445, 286, 593]), number, cut([58, 438, 177, 591]), vote, alternate]
+    if hazard == "missing vote":
+        cuts.remove(vote)
+    if hazard == "ambiguous":
+        cuts.append(dict(vote, role="headword"))
+    if hazard == "headword vote":
+        vote["role"] = "headword"
+    if hazard == "weak vote":
+        vote["joint_score"] = 0.51
+    if hazard == "weak entry":
+        head["joint_score"] = 0.44
+    if hazard == "no rail":
+        page.paste(255, (0, 0, 340, 72))
+    if hazard == "unboxed ink":
+        ImageDraw.Draw(page).line((104, 255, 157, 255), fill=0, width=5)
+    if hazard == "second numeral":
+        page.paste(page.crop(number["box"]).resize((212, 185)), head["box"])
+    if hazard == "offset":
+        vote["box"] = [112, 88, 304, 260]
+    if hazard == "no numeral":
+        page.paste(page.crop(head["box"]).resize((205, 176)), number["box"])
+    if hazard == "intervening gloss":
+        cuts.append(cut([76, 219, 183, 310]))
+    if hazard == "one lane":
+        cuts.pop(1)
+    if hazard == "circle":
+        pen = ImageDraw.Draw(page)
+        pen.rectangle((135, 22, 222, 95), fill=255)
+        pen.ellipse((156, 35, 202, 81), outline=0, width=6)
+    expected = [dict(c) for c in cuts]
+    if hazard is None:
+        expected[2].update(role="heading", detected_role="headword")
+    review_page_roles(cuts, 116.84, page)
+    assert cuts == expected
+
+
+def test_siku_0321_three_is_a_dictionary_entry():
+    # 三 immediately followed by its own two lanes of commentary.
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-top.png")) as strip:
+        page = Image.new("L", (340, 1200), 255)
+        page.paste(strip.crop((0, 620, 340, 1000)))
+    cuts = [cut([79, 90, 238, 245], "headword"), cut([157, 253, 263, 359]), cut([59, 260, 149, 360])]
+    expected = [dict(c) for c in cuts]
+    review_page_roles(cuts, 93, page)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("numeral", "一二三四五")
+def test_lone_crop_vote_cannot_demote_a_numeral_entry(numeral):
+    # Stress the same geometry as 三鍾 with a stronger crop vote but no
+    # competing page gloss. The second headword still has paired glosses.
+    with Image.open(FIXTURE.with_name("dictionary-rhyme-top.png")) as strip:
+        page = Image.new("L", (340, 1500), 255)
+        page.paste(strip.crop((0, 0, 340, 620)))
+    box = [77, 87, 282, 263]
+    if numeral in "一二":
+        page.paste(180, (77, 87, 282, 205 if numeral == "一" else 170))
+    if numeral in "四五":
+        source = FIXTURE.with_name("dictionary-rhyme-numerals")
+        index = 0 if numeral == "四" else 4
+        cells = json.loads(source.with_suffix(".json").read_text())[index][3]
+        with Image.open(source.with_suffix(".png")) as strip:
+            glyph = strip.crop((370 * index, 0, 370 * (index + 1), strip.height)).crop(cells[0][0])
+            page.paste(glyph.resize((205, 176)).crop((0, 0, 205, 158)), box[:2])
+    cuts = [
+        dict(cut(box, "headword"), view="page"),
+        dict(cut([68, 251, 280, 436], "headword"), view="page", joint_score=0.8),
+        cut([164, 445, 286, 593]),
+        cut([58, 438, 177, 591]),
+        dict(cut(box, "gloss", "overlap"), view="leaf", joint_score=0.72),
+    ]
+    expected = [dict(c) for c in cuts]
+    review_page_roles(cuts, 116.84, page)
+    assert cuts == expected
+
+
 def test_rhyme_numbers_above_first_headword():
     # Source coordinates and original proposal indices. The two negative
     # controls are a half-column gloss run and a circle under the top rule.
