@@ -773,6 +773,129 @@ def test_jusong_185_stacked_glosses(decoder, conflict):
     assert cuts == expected
 
 
+@pytest.mark.parametrize(
+    ("pitch", "top", "bottom", "fragment"),
+    [
+        # 鉅宋・上海圖書館108 忍切, 鉅宋・內閣文庫191 草說 and 119 又音.
+        (37.32, [457, 878, 495, 918], [455, 913, 493, 951], [456, 898, 491, 929]),
+        (57.49, [2608, 1476, 2665, 1540], [2610, 1527, 2668, 1598], [2611, 1518, 2667, 1564]),
+        (57.49, [2548, 471, 2605, 523], [2547, 515, 2605, 583], [2548, 502, 2605, 556]),
+    ],
+)
+def test_jusong_short_gloss_across_row_boundary(decoder, pitch, top, bottom, fragment):
+    cuts = [_gloss(fragment, 0.46), _gloss(top, 0.70), _gloss(bottom, 0.69)]
+    # Include the surrounding normal-sized type for the page compactness check.
+    cuts.append(_gloss([0, 0, 35, 42], 0.8))
+    cuts.extend(_gloss(box, 0.71, "leaf", "overlap") for box in (top, bottom))
+    expected = [dict(c) for c in cuts]
+    expected[0]["review"] = "overlap"
+    decoder._review_gloss_overlaps(cuts, pitch)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("conflict", ["gap", "third vote", "missing vote", "overhang", "tie", "compact"])
+def test_possible_short_gloss_between_neighbors(decoder, conflict):
+    middle = _gloss([10, 37, 50, 73], 0.46)
+    top = _gloss([10, 10, 50, 60], 0.72)
+    bottom = _gloss([10, 54, 50, 100], 0.73)
+    if conflict == "gap":
+        top["box"][3] = 53
+    if conflict == "overhang":
+        middle["box"][0] = 6
+    if conflict == "tie":
+        middle["joint_score"] = top["joint_score"]
+    cuts = [top, middle, bottom, _gloss(top["box"], 0.74, "leaf", "overlap")]
+    if conflict != "missing vote":
+        cuts.append(_gloss(bottom["box"], 0.78, "leaf", "overlap"))
+    if conflict == "third vote":
+        cuts.append(_gloss(middle["box"], 0.54, "leaf", "overlap"))
+    if conflict == "compact":
+        cuts.extend(_gloss([100, y, 140, y + 26], 0.78) for y in (10, 35))
+    expected = [dict(c) for c in cuts]
+    decoder._review_gloss_overlaps(cuts, 40)
+    assert cuts == expected
+
+
+def test_jusong_170_numeral_between_glosses(decoder):
+    # The compressed 二 in 章貢二水 sits between two slightly overlapping cells.
+    top = _gloss([2755, 887, 2816, 960], 0.785)
+    numeral = _gloss([2757, 930, 2815, 981], 0.428)
+    bottom = _gloss([2756, 953, 2819, 1025], 0.817)
+    cuts = [top, numeral, bottom]
+    cuts.extend(_gloss(c["box"], 0.75, "leaf", "overlap") for c in (top, bottom))
+    decoder._review_gloss_overlaps(cuts, 57.49)
+    assert top["review"] is numeral["review"] is bottom["review"] is None
+
+
+def test_kuraishi_5_16_keeps_cut_and_numeral(decoder):
+    # 切一 at the foot of the column. Both short readings have their own ink.
+    top = _gloss([844, 969, 870, 1000], 0.56)
+    bottom = _gloss([844, 982, 869, 1008], 0.495)
+    leaf = [_gloss([844, 968, 869, 994], 0.487, "leaf", "low_confidence")]
+    cuts = [top, bottom, *leaf]
+    decoder._prefer_stacked_glosses(cuts, [leaf], 30.5)
+    decoder._review_gloss_overlaps(cuts, 30.5)
+    assert top["review"] is bottom["review"] is None
+
+
+def test_jusong_191_tighter_stacked_gloss_pair(decoder, monkeypatch):
+    # 拔略 translated into the test window. The leaf sees 略 on its own.
+    first = dict(candidate(0, score=0.815, confidence=1), box=[36, 12, 91, 62])
+    across = dict(candidate(0, score=0.621, confidence=1), box=[31, 16, 93, 99])
+    match = dict(candidate(0, score=0.632, confidence=1), box=[36, 11, 91, 63])
+    second = dict(candidate(0, score=0.632, confidence=1), box=[31, 45, 91, 101])
+    assert _wide_votes(decoder, monkeypatch, [first, across], [match, second], 57.49) == [first, second]
+    assert across["review"] == match["review"] == "overlap"
+    assert across["box"] == [31, 16, 93, 99]
+
+
+def test_jusong_108_tall_single_gloss(decoder):
+    # The two weaker leaf readings fall inside 蒼 in 埤蒼云.
+    page = [_gloss([451, 316, 488, 352], 0.597), _gloss([449, 319, 489, 379], 0.48)]
+    leaf = [
+        _gloss([450, 316, 487, 350], 0.589, "leaf", "overlap"),
+        _gloss([450, 338, 486, 382], 0.557, "leaf", "overlap"),
+    ]
+    cuts = page + leaf
+    expected = [dict(c) for c in cuts]
+    decoder._prefer_stacked_glosses(cuts, [leaf], 37.32)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize(
+    "conflict", ["split", "seam", "weak", "confirmed", "occupied", "ambiguous", "side", "agree"]
+)
+def test_stacked_gloss_requires_one_uncontested_pair(decoder, conflict):
+    first = _gloss([36, 12, 91, 62], 0.815)
+    across = _gloss([31, 16, 93, 99], 0.621)
+    match = _gloss(first["box"], 0.632, "leaf", "overlap")
+    second = _gloss([31, 45, 91, 101], 0.632, "leaf", "overlap")
+    leaf = [match, second]
+    views = [leaf]
+    if conflict == "seam":
+        second["review"] = "seam"
+    if conflict == "weak":
+        match["body_score"] = 0.8
+    if conflict == "confirmed":
+        leaf.append(_gloss(across["box"], 0.47, "leaf", "low_confidence"))
+    if conflict == "split":
+        views = [[match], [second]]
+    if conflict == "side":
+        second["box"] = [51, 45, 111, 101]
+    if conflict == "agree":
+        views.append([dict(match), dict(second, joint_score=0.71)])
+    if conflict == "ambiguous":
+        leaf.append(_gloss([31, 42, 91, 113], 0.72, "leaf", "overlap"))
+    cuts = [first, across] + [c for view in views for c in view]
+    if conflict == "occupied":
+        cuts.append(_gloss(second["box"], 0.7))
+    expected = [dict(c) for c in cuts]
+    if conflict == "agree":
+        expected[1]["review"], expected[-1]["review"] = "overlap", None
+    decoder._prefer_stacked_glosses(cuts, views, 57.49)
+    assert cuts == expected
+
+
 def test_short_gloss_with_weak_support_for_combined_box(decoder):
     # 此 above 水. Only the page view confidently supports the combined box.
     cuts = [
