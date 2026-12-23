@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { bundleKey, cropId, publicId } from '../atlas3';
+import { bundleKey, codeNames, cropId, publicId } from '../atlas3';
 import { d1 } from '../forms.test';
-import { layerFilterListing, layerFilterPageQuery, type LayerFilter } from './layerFilter';
+import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, type LayerFilter } from './layerFilter';
 
 const databases: Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -28,7 +28,7 @@ function setup() {
   const migrations = new URL('../../migrations-atlas/', import.meta.url);
   for (const file of readdirSync(migrations).filter(name => name.endsWith('.sql')).sort())
     db.exec(readFileSync(new URL(file, migrations), 'utf8'));
-  db.exec(`INSERT INTO codes VALUES('state',0,'pending'),('state',1,'checked'),('state',2,'flagged'),('state',3,'seen'),('state',4,'hard'),
+  db.exec(`INSERT OR REPLACE INTO codes VALUES('state',0,'pending'),('state',1,'checked'),('state',2,'flagged'),('state',3,'seen'),('state',4,'hard'),
       ('style',0,'cursive'),('style',4,'regular'),('category',1,'kanji'),('category',3,'kana');
     INSERT INTO books(id,key,title) VALUES(${BOOK},'hk:a','Book A'),(2,'couvreur-1911:main','Couvreur');
     INSERT INTO graphemes(id,text,head) VALUES(1,'あ',1),(2,'漢',2);
@@ -82,6 +82,7 @@ function setup() {
 describe('composable layer filter (/atlas/filter)', () => {
   it('filters by grapheme, structure, and form states individually and in combination', async () => {
     const { env, ids } = setup();
+    await codeNames(env, true);
     const listIds = async (qs: string) => (await layerFilterListing(env, ctx, new URL(`https://x/atlas/filter?${qs}`))).items.map((i: any) => i.id);
 
     // With grapheme (all except ids[2] unassigned and ids[3] unknown grapheme)
@@ -107,6 +108,7 @@ describe('composable layer filter (/atlas/filter)', () => {
 
   it('composes with document filter and keyset cursor pagination', async () => {
     const { env, ids } = setup();
+    await codeNames(env, true);
     const doc = await layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&document=couvreur-1911%3Amain'));
     expect(doc.total).toBe(2);
     expect(doc.items.map((i: any) => i.id)).toEqual([publicId(ids[4]), publicId(ids[5])]);
@@ -125,29 +127,55 @@ describe('composable layer filter (/atlas/filter)', () => {
     await expect(layerFilterListing(env, ctx, new URL('https://x/atlas/filter?g=has&cursor=abc'))).rejects.toThrow('Invalid cursor.');
   });
 
-  it('uses indexed plans without TEMP B-TREE FOR ORDER BY on crops across claim-driven and crop-driven shapes', () => {
+  it('uses indexed plans without full crops scans or TEMP B-TREE FOR ORDER BY across all claim-driven and crop-driven shapes', () => {
     const { db } = setup();
-    const shapes: LayerFilter[] = [
-      { g: 'has', st: null, fm: null },
-      { g: 'has', st: null, fm: 'none' },
-      { g: 'has', st: null, fm: 'has' },
-      { g: 'none', st: null, fm: null },
+    const claimShapes: LayerFilter[] = [
       { g: 'unknown', st: null, fm: null },
       { g: null, st: 'has', fm: 'none' },
       { g: null, st: 'unknown', fm: null },
       { g: null, st: null, fm: 'unknown' },
     ];
-    for (const layers of shapes) {
+    for (const layers of claimShapes) {
       for (const books of [null, new Set([1]), new Set([1, 2])]) {
         const q = layerFilterPageQuery(layers, { withheld: false, open: false, books }, 'all', 0);
+        expect(q.drivenByClaims).toBe(true);
         const plan = db.query(`EXPLAIN QUERY PLAN ${q.sql}`).all(...q.values, 61) as { detail: string }[];
         const details = plan.map(r => r.detail);
-        if (q.drivenByClaims) {
-          expect(details.some(d => d.includes('USING INDEX current_claim_state') || d.includes('USING INDEX current_claim_object'))).toBe(true);
-          expect(details.some(d => d.includes('SEARCH k USING INTEGER PRIMARY KEY'))).toBe(true);
-        } else {
-          expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
-          expect(details.some(d => d.includes('USING INTEGER PRIMARY KEY'))).toBe(true);
+        expect(details.some(d => d.includes('USING INDEX current_claim_state') || d.includes('USING INDEX current_claim_object'))).toBe(true);
+        expect(details.some(d => d.includes('SEARCH k USING INTEGER PRIMARY KEY'))).toBe(true);
+      }
+    }
+
+    const cropShapes: LayerFilter[] = [
+      { g: 'has', st: null, fm: null },
+      { g: 'has', st: null, fm: 'none' },
+      { g: 'has', st: null, fm: 'has' },
+      { g: 'none', st: null, fm: null },
+    ];
+    const scopes: Array<{ filter: any; state: 'all' | 'open' | 'attention'; expectedIndex: string }> = [
+      { filter: { withheld: false, open: false, chars: new Set([1]) }, state: 'all', expectedIndex: 'crop_deal_style' },
+      { filter: { withheld: false, open: false, books: new Set([2]) }, state: 'all', expectedIndex: 'crop_book_style' },
+      { filter: { withheld: false, open: false }, state: 'attention', expectedIndex: 'crop_flagged' },
+      { filter: { withheld: false, open: false }, state: 'all', expectedIndex: 'crop_listing_style' },
+    ];
+    for (const layers of cropShapes) {
+      for (const scope of scopes) {
+        const { ranges, outerExtra } = cropRanges(layers, scope.filter, scope.state, [1, 3]);
+        if (scope.filter.chars && layers.g === 'none') {
+          expect(ranges).toEqual([]);
+          continue;
+        }
+        expect(ranges.length).toBeGreaterThan(0);
+        for (const range of ranges) {
+          expect(range.index).toBe(scope.expectedIndex);
+          for (const cursor of [null, { shuffle: 100, id: 1 }]) {
+            const rq = cropRangePageQuery(range, layers, scope.filter, scope.state, outerExtra, cursor, 1000, 61);
+            const plan = db.query(`EXPLAIN QUERY PLAN ${rq.sql}`).all(...rq.values) as { detail: string }[];
+            const details = plan.map(r => r.detail);
+            expect(details.some(d => d.includes(`USING INDEX ${scope.expectedIndex}`) || d.includes(`USING COVERING INDEX ${scope.expectedIndex}`))).toBe(true);
+            expect(details.some(d => /\bSCAN crops\b/.test(d) && !d.includes('USING INDEX') && !d.includes('USING COVERING INDEX'))).toBe(false);
+            expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+          }
         }
       }
     }
