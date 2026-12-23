@@ -54,6 +54,8 @@ left as it was, since retirement says nothing about whether its labels were wron
 
 `roadmap_submission_manifests` stores each submission's ordered manifest URLs with a unique canonical URL and cascading deletion.
 The submissions API returns `volume_manifests`; creation and metadata updates accept this array of public HTTPS manifest URLs (at most 50), always retaining the primary `manifest_url` first.
+An edition's `year` is `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain; creation, metadata updates and the `add_edition` and edition `patch` overrides accept it.
+Without one, the Roadmap reads the date stated in the edition label, and places editions with neither at the end of their work.
 Existing single-link submissions remain valid; volume links are independent of remarks and do not change the primary manifest's metadata or page count.
 
 ### sources

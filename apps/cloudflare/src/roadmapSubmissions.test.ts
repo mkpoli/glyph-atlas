@@ -552,6 +552,10 @@ describe('roadmap IIIF submissions API', () => {
       holder: '国立公文書館（内閣文庫）',
       credit_name: '千千结',
     }, fakeFetch);
+    const dated = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/900002/manifest', edition: '慶長刊本', year: 1604,
+    }, fakeFetch);
+    expect(dated.year).toBe('1604');
 
     const updated = await updateRoadmapSubmission(env, created.id, {
       edition: '明刊本（8冊16卷首1卷，請求番号 278-0210，昌平坂学問所旧蔵）',
@@ -562,6 +566,14 @@ describe('roadmap IIIF submissions API', () => {
     expect(updated.edition).toBe('明刊本（8冊16卷首1卷，請求番号 278-0210，昌平坂学問所旧蔵）');
     expect(updated.note).toBe('李廷機撰');
     expect(updated.title).toBe('鐫玉堂釐正竜頭字林備攷韻海全書');
+
+    expect(created.year).toBeNull();
+    expect((await updateRoadmapSubmission(env, created.id, { year: '1573/1620?' })).year).toBe('1573/1620?');
+    expect((await listRoadmapSubmissions(env, 200)).find(item => item.id === created.id)?.year).toBe('1573/1620?');
+    expect((await updateRoadmapSubmission(env, created.id, { year: null })).year).toBeNull();
+    for (const year of ['萬曆', '1620/1573', '1501-1502']) {
+      await expect(updateRoadmapSubmission(env, created.id, { year })).rejects.toMatchObject({ status: 400 });
+    }
 
     await expect(updateRoadmapSubmission(env, created.id, {})).rejects.toMatchObject({ status: 400 });
     await expect(updateRoadmapSubmission(env, created.id, { holder: 'https://example.org' })).rejects.toMatchObject({ status: 400 });
@@ -651,5 +663,19 @@ describe('roadmap IIIF submissions API', () => {
       op: 'add_edition',
       patch: { edition: '2025年上海辭書出版社精裝本' },
     }, 'mkpoli')).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('stores an edition year in overrides and rejects a malformed one', async () => {
+    const { atlas, env } = setup();
+    for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
+      atlas.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const edition = { target_type: 'edition', work_title: '康熙字典' };
+    const added = await createRoadmapOverride(env, { ...edition, op: 'add_edition', patch: { edition: '清刻本', year: '1850' } }, 'fish');
+    expect(added.patch.year).toBe('1850');
+    const cleared = await createRoadmapOverride(env, { ...edition, edition_match: '清刻本', op: 'patch', patch: { year: '' } }, 'fish');
+    expect(cleared.patch).toEqual({ year: '' });
+    await expect(createRoadmapOverride(env, { ...edition, edition_match: '清刻本', op: 'patch', patch: { year: '道光' } }, 'fish'))
+      .rejects.toMatchObject({ status: 400 });
   });
 });
