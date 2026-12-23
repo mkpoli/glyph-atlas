@@ -2692,10 +2692,12 @@
   </div>
   {#if !picked}
     <div id={mobileFilterStripId} class="filter-strip" class:mobile-folded={!mobileFiltersOpen}>
-      <StyleFilter inline grouped counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />
+      <div class="filter-strip-row">
+        <StyleFilter inline grouped counts={browseStyles} reviewed={browseStylesReviewed} flagged={browseStylesFlagged} value={style} onchange={value => { style = value; load() }} />
+        <button type="button" class="flagged-filter" class:active={flagged} aria-pressed={flagged} onclick={toggleFlagged}><span>{t('nav.flagged')}</span>{#if bottomFlagged != null}<small>{formatNumber(bottomFlagged)}</small>{/if}</button>
+        <a class="flagged-filter compare-shortcut" href={localize(compareAddress(null, null, { style }))}><span aria-hidden="true">⇄</span><span>{t('nav.compare')}</span></a>
+      </div>
       <LayerFilter g={layerG} st={layerSt} fm={layerFm} counts={flagged ? null : unknownTotals} onchange={setLayerFilter} />
-      <button type="button" class="flagged-filter" class:active={flagged} aria-pressed={flagged} onclick={toggleFlagged}><span>{t('nav.flagged')}</span>{#if bottomFlagged != null}<small>{formatNumber(bottomFlagged)}</small>{/if}</button>
-      <a class="flagged-filter compare-shortcut" href={localize(compareAddress(null, null, { style }))}><span aria-hidden="true">⇄</span><span>{t('nav.compare')}</span></a>
     </div>
   {/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
@@ -2975,7 +2977,8 @@
   .collection-toolbar .filter-tabs button:not(:disabled):hover{color:var(--ink)}
   .filter-count{font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:500}
   .filter-tabs button.active .filter-count{color:var(--ink);opacity:.72}
-  .filter-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0 2px}
+  .filter-strip{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px 0 2px}
+  .filter-strip-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .flagged-filter{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:transparent;border-radius:8px;padding:7px 12px;font-size:12px;white-space:nowrap;flex-shrink:0}
   .flagged-filter small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
   .flagged-filter.active{border-color:var(--wrong);background:var(--wrong-light);color:var(--wrong)}
