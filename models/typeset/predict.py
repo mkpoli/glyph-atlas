@@ -38,6 +38,48 @@ def page_contrast_normalize(arr: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def find_spread_gutter(norm_arr: np.ndarray) -> int:
+    """Locate the book binding gutter in the central [38%, 62%] band of a spread.
+
+    Handles both dark binding spines (1-bit/microfilm scans) and bright blank gutters so
+    per-half-page deskewing never slices a text column near w // 2.
+    """
+    h, w = norm_arr.shape[:2]
+    lo, hi = int(w * 0.43), int(w * 0.57)
+    if hi <= lo + 8:
+        return w // 2
+    gray = cv2.cvtColor(norm_arr[int(h * 0.15) : int(h * 0.85), lo:hi], cv2.COLOR_RGB2GRAY)
+    # 1. Check for a dark binding spine bar (e.g. thick black center fold in 1-bit scans)
+    col_mean = gray.mean(axis=0)
+    dark = col_mean < 100.0
+    if dark.any():
+        # Find longest contiguous dark run (must be at least 0.4% of page width)
+        best_len, best_mid = 0, -1
+        run_start = -1
+        for i, is_d in enumerate(dark):
+            if is_d and run_start < 0:
+                run_start = i
+            elif not is_d and run_start >= 0:
+                if i - run_start > best_len:
+                    best_len = i - run_start
+                    best_mid = (run_start + i) // 2
+                run_start = -1
+        if run_start >= 0 and len(dark) - run_start > best_len:
+            best_len = len(dark) - run_start
+            best_mid = (run_start + len(dark)) // 2
+        if max(4, int(w * 0.004)) <= best_len <= int(w * 0.08):
+            return lo + best_mid
+
+    # 2. Otherwise find the widest/deepest low-ink blank valley closest to center
+    ink = (gray < 150).mean(axis=0).astype(np.float64)
+    k = max(5, int(w * 0.015) | 1)
+    smooth = np.convolve(ink, np.ones(k) / k, mode="same")
+    xs = np.arange(len(smooth), dtype=np.float64)
+    center_penalty = 0.02 * np.abs(xs - (w * 0.5 - lo)) / max(1.0, hi - lo)
+    best_idx = int(np.argmin(smooth + center_penalty))
+    return lo + best_idx
+
+
 def estimate_skew(half_rgb: Image.Image) -> float:
     """Estimate vertical-column tilt in degrees over [-4, +4] by maximizing vertical ink-projection variance."""
     w, h = half_rgb.size
@@ -215,10 +257,15 @@ def predict(
         )
     else:
         is_spread = (w >= h) if spread is None else spread
-        spans = ((0, w // 2), (w // 2, w)) if is_spread else ((0, w),)
+        if is_spread:
+            split_x = find_spread_gutter(norm_arr)
+            pad = max(16, round(eff_pitch * 0.8))
+            spans = ((0, min(w, split_x + pad), 0, split_x), (max(0, split_x - pad), w, split_x, w))
+        else:
+            spans = ((0, w, 0, w),)
         cuts = []
         norm_full = Image.fromarray(norm_arr)
-        for x_off, x_end in spans:
+        for x_off, x_end, own_x0, own_x1 in spans:
             half = norm_full.crop((x_off, 0, x_end, h))
             ang = estimate_skew(half)
             hw, hh = half.size
@@ -237,15 +284,19 @@ def predict(
                 model, rot_arr, pitch=eff_pitch, threshold=threshold, target_pitch=target_pitch
             ):
                 mapped = _inverse_rotate_box(cut["box"], m_inv, x_off=x_off, width=w, height=h)
-                if mapped is not None:
-                    cuts.append(
-                        {
-                            "box": mapped,
-                            "role": cut["role"],
-                            "score": cut["score"],
-                            "role_score": cut["role_score"],
-                        }
-                    )
+                if mapped is None:
+                    continue
+                cx = 0.5 * (mapped[0] + mapped[2])
+                if not (own_x0 <= cx < own_x1):
+                    continue
+                cuts.append(
+                    {
+                        "box": mapped,
+                        "role": cut["role"],
+                        "score": cut["score"],
+                        "role_score": cut["role_score"],
+                    }
+                )
 
     if header_head is not None and cuts:
         header_head.apply(cuts, w, h)

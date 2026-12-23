@@ -120,3 +120,21 @@ def test_inverse_rotate_box_encloses_all_four_corners_and_blank_skew_is_zero() -
     assert (mapped[2] - mapped[0]) >= 45
     assert (mapped[3] - mapped[1]) >= 82
 
+
+def test_find_spread_gutter_detects_offcenter_spine_and_blank_valley() -> None:
+    pytest.importorskip("torch")
+    from models.typeset.predict import find_spread_gutter
+
+    # 1. Off-center dark binding spine at x=450 on a 1000px spread
+    arr = np.full((600, 1000, 3), 255, dtype=np.uint8)
+    arr[:, 442:458] = 20
+    assert abs(find_spread_gutter(arr) - 450) <= 2
+
+    # 2. Off-center blank valley at x=540 between two dense text blocks
+    arr2 = np.full((600, 1000, 3), 255, dtype=np.uint8)
+    arr2[100:500, 100:515] = 40
+    arr2[100:500, 565:900] = 40
+    gx = find_spread_gutter(arr2)
+    assert 520 <= gx <= 560
+
+
