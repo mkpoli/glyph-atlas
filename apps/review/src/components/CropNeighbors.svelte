@@ -144,7 +144,7 @@
         {/if}
       {/each}
       <span class="neighbor-tile current" dir="ltr" aria-current="page">
-        <span class="neighbor-thumb">{#if item?.image}<Glyph {item} {cropBox} alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
+        <span class="neighbor-thumb">{#if item?.image}<Glyph {item} {cropBox} eager alt="" />{:else}<span class="neighbor-blank"></span>{/if}</span>
         <span class="neighbor-label" lang="ja">{#if currentLabel}<ScriptText text={currentLabel} titled={false} />{:else}—{/if}</span>
       </span>
       {#each next as entry (entry.id)}
