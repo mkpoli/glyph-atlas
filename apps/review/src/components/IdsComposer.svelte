@@ -18,6 +18,7 @@
   import { rateFormsFor } from 'han-compose/rate-forms'
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
   import { chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
+  import { NESTED_DEPTH, foldParts, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
@@ -314,6 +315,43 @@
   const activePlace = $derived(chosen ? placeAt(tree, chosen) : null)
   const rateToken = $derived(chosen === null ? whole : text(picked))
   const variationFamilies = $derived(variationFamiliesOfPart(activePart, { place: activePlace }))
+  // The components inside the chosen part, at every depth: each character is opened by its own
+  // description, asked for as it is met.
+  function describe(part) {
+    if (typeof part !== 'string' || part !== lookupChar(part)) return null
+    const found = known[part]
+    const own = found?.status === 'ready' ? pickOwnIds(found, { char: part }) : ''
+    const read = own ? parse(own, { open: true }) : null
+    return read && !read.problem ? foldParts(read.tree, variants(found).map(shape => shape.tree), spellingsOf) : null
+  }
+  const spellingsOf = char => variants(known[char]).map(shape => shape.text)
+  async function readInside(part, depth = 0) {
+    if (part == null || depth > NESTED_DEPTH) return
+    if (isNode(part)) { await Promise.all(part.parts.map(child => readInside(child, depth))); return }
+    if (part !== lookupChar(part) || !isComponent(part)) return
+    const others = variants(await read(part)).flatMap(shape => isNode(shape.tree) ? shape.tree.parts : [])
+    await Promise.all(others.map(other => typeof other === 'string' && other === lookupChar(other) && isComponent(other) ? read(other) : null))
+    await readInside(describe(part), depth + 1)
+  }
+  $effect(() => { const part = picked; if (part) untrack(() => readInside(part)) })
+  // A component's own forms as one family (its variation sequences and the characters it unifies
+  // with), before the families that reach into it.
+  function componentFamilies(part, place) {
+    const families = variationFamiliesOfPart(part, { place })
+    if (typeof part !== 'string') return families
+    const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
+    const forms = new Set([lookupChar(part) || part, ...formsFor(part).map(form => form.char),
+      ...ucvIndex ? ucvComponentForms(part, ucvIndex).filter(form => form.unifiable).map(form => form.char) : []])
+    if (![...forms].some(form => form !== part && !listed.has(form))) return families
+    return [{ id: 'forms', label: lookupChar(part) || part, subjects: [part], forms: [...forms].sort().map(form => ({ id: form, text: form })) }, ...families]
+  }
+  const insideFamilies = $derived(picked ? nestedFamilies(picked, describe, componentFamilies) : [])
+  function applyInside(item, family, formId) {
+    if (disabled || draftBlocked() || !chosen) return
+    const form = chooseVariation(item.part, family, formId)
+    const next = form === null ? null : replaceNested(picked, item.path, form, describe)
+    if (next !== null) change(replaceAt(tree, chosen, next), chosen)
+  }
   const rateForms = $derived(chosen === null ? rootForms : rateFormsFor(rateToken))
   const pickedUcvForms = $derived.by(() => {
     if (typeof picked !== 'string' || !ucvIndex) return []
@@ -733,6 +771,46 @@
   {/if}
 {/snippet}
 
+{#snippet familyForms(family, current, trail, pick)}
+    {@const resetGlyph = familyResetForm(family)}
+    {@const cols = Math.min(Math.max(family.forms.length + (resetGlyph ? 1 : 0), 2), 5)}
+    <fieldset class="ids-rate-forms" class:ids-yao-forms={family.occurrence?.kind === 'yao'} class:ids-you-forms={family.occurrence?.kind === 'you'} data-family={family.id} data-inside={trail.length ? trail.join('') : undefined}>
+      <legend class="ids-title">{t('chips.forms')} · {[...trail, familyLabel(family)].join(' › ')}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}</legend>
+      <div class="ids-rate-options" style:--cols={cols}>
+        {#each family.forms as form (form.id)}
+          {@const active = isFamilyFormActive(family, form, current)}
+          {@const spelling = formLabel(family, form)}
+          <button class="ids-rate-option" type="button" {disabled}
+            data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
+            data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
+            data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
+            data-variant-form={form.id}
+            aria-pressed={active} title={spelling} aria-label={spelling}
+            onclick={() => pick(form.id)}>
+            {#if family.kind === 'rate'}
+              {#if rateDrawing}
+                <svg viewBox="0 0 1000 1000" aria-hidden="true">
+                  <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
+                  <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
+                </svg>
+              {:else}
+                <span>{spelling}</span>
+              {/if}
+            {:else if form.outline}
+              <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+            {:else}
+              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
+            {/if}
+          </button>
+        {/each}
+        {#if resetGlyph}
+          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
+            onclick={() => pick(null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
+        {/if}
+      </div>
+    </fieldset>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="ids-composer" bind:this={root} onkeydown={keydown}>
   <div class="ids-start">
@@ -893,44 +971,9 @@
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
-  {#each variationFamilies as family (family.id)}
-    {@const resetGlyph = familyResetForm(family)}
-    {@const cols = Math.min(Math.max(family.forms.length + (resetGlyph ? 1 : 0), 2), 5)}
-    <fieldset class="ids-rate-forms" class:ids-yao-forms={family.occurrence?.kind === 'yao'} class:ids-you-forms={family.occurrence?.kind === 'you'} data-family={family.id}>
-      <legend class="ids-title">{t('chips.forms')} · {familyLabel(family)}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}</legend>
-      <div class="ids-rate-options" style:--cols={cols}>
-        {#each family.forms as form (form.id)}
-          {@const active = isFamilyFormActive(family, form, rateToken)}
-          {@const spelling = formLabel(family, form)}
-          <button class="ids-rate-option" type="button" {disabled}
-            data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
-            data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
-            data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
-            data-variant-form={form.id}
-            aria-pressed={active} title={spelling} aria-label={spelling}
-            onclick={() => applyFamily(family, form.id)}>
-            {#if family.kind === 'rate'}
-              {#if rateDrawing}
-                <svg viewBox="0 0 1000 1000" aria-hidden="true">
-                  <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
-                  <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
-                </svg>
-              {:else}
-                <span>{spelling}</span>
-              {/if}
-            {:else if form.outline}
-              <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
-            {:else}
-              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
-            {/if}
-          </button>
-        {/each}
-        {#if resetGlyph}
-          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
-            onclick={() => applyFamily(family, null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
-        {/if}
-      </div>
-    </fieldset>
+  {#each variationFamilies as family (family.id)}{@render familyForms(family, rateToken, [], id => applyFamily(family, id))}{/each}
+  {#each insideFamilies as item (item.path.join('.'))}
+    {#each item.families as family (family.id)}{@render familyForms(family, item.text, item.trail, id => applyInside(item, family, id))}{/each}
   {/each}
   {#if (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length || pickedUcvForms.length)) || pickedPartChoices.length}
     <div class="ids-swaps" role="group" aria-label={t('form.ids.swaps', { part: text(picked) })}>
