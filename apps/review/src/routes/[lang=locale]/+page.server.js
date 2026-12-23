@@ -25,7 +25,7 @@ export async function load({ fetch, params, url }) {
   const withheldShown = display.withheld === 'show'
   const hasLayerFilter = Boolean(g || st || fm)
   const soleUnknown = !flagged && ((g === 'unknown' && !st && !fm) ? 'grapheme' : (st === 'unknown' && !g && !fm) ? 'structure' : (fm === 'unknown' && !g && !st) ? 'form' : '')
-  const listedState = flagged ? 'attention' : !hasLayerFilter && display.reviewed === 'hide' ? 'open' : 'all'
+  const listedState = flagged ? 'attention' : !soleUnknown && display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
   // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)
@@ -39,15 +39,16 @@ export async function load({ fetch, params, url }) {
   }
   const seed = shuffleSeed()
   const sampled = !flagged && !q && !grapheme && !work && !hasLayerFilter, bare = sampled && group === 'all' && !listed
+  const activeOrder = !flagged && order && order !== 'random' && (order === 'page' ? Boolean(work) : !grapheme) ? order : null
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
     // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
-    soleUnknown ? unknownListing({ layer: soleUnknown, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    soleUnknown && !activeOrder ? unknownListing({ layer: soleUnknown, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, order: activeOrder, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: !flagged && order && order !== 'random' && (order === 'page' ? Boolean(work) : !grapheme) ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
