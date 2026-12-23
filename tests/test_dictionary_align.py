@@ -128,6 +128,26 @@ def test_gloss_fanqie_first_order_and_visual_veto_and_oov_han2ids():
     assert [al2[i][0] for i in range(4)] == ["獸", "如", "豕", "崑"]
 
 
+def test_midpage_abbreviated_long_gloss_is_not_truncated_and_shinjitai_maps_to_trad():
+    full_gloss = "木名" + "甲乙丙丁戊己庚辛壬癸" * 4 + "山海經曰黃帝殺蚩尤"
+    observed = ["木", "名", "山", "海", "經", "曰", "黃", "帝", "殺", "蚩", "尤", "声"]
+    classes = sorted(set(full_gloss) | set(observed) | {"聲", "other"})
+    c2i = {c: i for i, c in enumerate(classes)}
+    probs = np.full((len(observed), len(classes)), 0.001, dtype=np.float32)
+    for row_idx, ch in enumerate(observed):
+        probs[row_idx, c2i[ch]] = 0.95
+    al = align_gloss_best_order(
+        probs,
+        list(range(len(observed))),
+        full_gloss + "聲",
+        c2i,
+        c2i["other"],
+        idx_to_class=classes,
+        is_page_end=False,
+    )
+    assert [al[i][0] for i in range(len(observed))] == ["木", "名", "山", "海", "經", "曰", "黃", "帝", "殺", "蚩", "尤", "聲"]
+
+
 def test_order_page_stream_tracks_leading_gloss_before_first_headword():
     active = [
         {"r": "gloss", "b": [920, 100, 960, 140]},  # top-right leading gloss

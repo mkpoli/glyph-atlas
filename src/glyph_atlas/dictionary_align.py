@@ -70,6 +70,8 @@ GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
     "国": ("國",),
     "獸": ("獣",),
     "獣": ("獸",),
+    "聲": ("声",),
+    "声": ("聲",),
     "皃": ("貌", "兒"),
     "貌": ("皃",),
     "爲": ("為",),
@@ -102,7 +104,7 @@ GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
 }
 
 # Classifier classes that are simplified/shinjitai forms of a traditional woodblock character
-_SIMP_TO_TRAD: dict[str, str] = {"国": "國", "獣": "獸"}
+_SIMP_TO_TRAD: dict[str, str] = {"国": "國", "獣": "獸", "声": "聲"}
 
 _FANQIE_TAIL_RE = re.compile(r"^(.+?)([一-龥𠀀-𯿽]{2}切)([一二三四五六七八九十百又]+)?$")
 
@@ -671,16 +673,23 @@ def align_gloss_best_order(
     oov_ids: Mapping[int, str] | None = None,
     c2ids: Mapping[str, Sequence[str]] | None = None,
     idx_to_class: Sequence[str] | None = None,
+    is_page_end: bool = False,
 ) -> dict[int, tuple[str, float, bool]]:
-    """Align gloss boxes against both 釋義+反切 and 反切+釋義 orderings, returning the higher-scoring fit."""
+    """Align gloss boxes against both 釋義+反切 and 反切+釋義 orderings, returning the higher-scoring fit.
+
+    Only truncates the candidate gloss when `is_page_end=True` (where the final entry may spill onto
+    the next page); mid-page entries are kept in full so edition abbreviations (e.g. 四庫's 楓 gloss
+    omitting middle clauses before 山海經曰黃帝殺蚩尤…) still reach the trailing text.
+    """
     best_out: dict[int, tuple[str, float, bool]] = {}
     best_score = -1e18
-    cap = max(len(box_indices) + 8, int(len(box_indices) * 1.4))
+    cap = max(len(box_indices) + 8, int(len(box_indices) * 1.4)) if is_page_end else None
     for cand_text in gloss_order_candidates(gloss_text):
+        seq = list(cand_text[:cap]) if cap is not None else list(cand_text)
         out, sc = _align_gloss_dp(
             probs,
             box_indices,
-            list(cand_text[:cap]),
+            seq,
             class_to_idx,
             other_idx,
             skip_box_pen=skip_box_pen,
