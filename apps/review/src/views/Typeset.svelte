@@ -237,7 +237,7 @@
   function openInspector(event, crop) {
     event.stopPropagation()
     if (!crop?.id) return
-    inspect(crop, { queue: selection.filter(Boolean) })
+    inspect(crop.id, selection.filter(Boolean))
   }
 
   function onGlobalKeydown(event) {
@@ -518,7 +518,7 @@
                         aria-label={t('typeset.cell.reroll', { char: token.char })}
                         onclick={() => handleRandomizeSlot(token.slotIndex)}
                       >
-                        {#key crop.id}<Glyph item={crop} class="typeset-glyph" eager={token.slotIndex < 48} />{/key}
+                        {#key crop.id}<Glyph item={crop} class="glyph-image typeset-glyph" eager={token.slotIndex < 48} />{/key}
                       </button>
                       <button
                         type="button"

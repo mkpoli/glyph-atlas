@@ -2415,7 +2415,7 @@
   "typeset.size.larger": "放𡘯𡨸",
   "typeset.size.smaller": "收𡮈𡨸",
   "typeset.status.loading": "當載{done}/{total}",
-  "typeset.status.ready": "㐌𢫆{matched}/{total}𡨸",
+  "typeset.status.ready": "㐌排{matched}/{total}𡨸",
   "typeset.status.redone": "㐌爫吏",
   "typeset.status.rerolled": "㐌換偶然「{char}」",
   "typeset.status.shuffled": "㐌換偶然全部",

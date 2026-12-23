@@ -18,6 +18,7 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
       style: cleanStyle || undefined,
     }, options).catch(() => null),
   ])
+  if (!localRes && !corpusRes) throw new Error(`Failed to fetch pool for ${codePoint}`)
 
   const seen = new Set()
   const items = []
