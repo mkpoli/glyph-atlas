@@ -177,6 +177,12 @@
     if (event.target.closest?.('.from-toggle')) toggle(row)
     else take(row)
   }
+  // A row is dragged as what taking it puts in the slot, a swap beside it as that component.
+  function dragRow(event, row) {
+    const under = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-swap]')
+    const swap = under && event.currentTarget.contains(under) ? row.swaps[Number(under.dataset.swap)]?.char : null
+    event.dataTransfer?.setData('text/plain', swap ?? row.take)
+  }
   // The row that takes the Tab stop: the one last focused while it is shown, else the first.
   const tabStop = $derived(rows.some(row => row.key === focusKey) ? focusKey : rows[0]?.key)
 
@@ -244,6 +250,7 @@
           aria-disabled={disabled || (!row.take && row.status !== 'failed') ? 'true' : undefined} aria-label={rowLabel(row)}
           tabindex={row.key === tabStop ? 0 : -1} style:--level={row.level - 1}
           onfocus={() => { if (focusKey !== row.key) swapAt = null; focusKey = row.key }}
+          draggable={Boolean(row.take) && !disabled} ondragstart={event => dragRow(event, row)}
           onkeydown={event => rowKey(event, index)} onclick={event => rowClick(event, row)}>
           <span class="from-toggle" aria-hidden="true" title={row.openable ? t(row.open ? 'form.ids.from.collapse' : 'form.ids.from.expand', { part: label(row) }) : undefined}>{row.openable ? row.open ? '▾' : '▸' : ''}</span>
           {#if row.kind === 'status'}

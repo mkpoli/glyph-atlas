@@ -405,6 +405,53 @@ def freeze(dataset: Path, frozen: Path, pages: set[str] | None = None) -> None:
         shutil.copy2(path, frozen / path.name)
 
 
+def character_layer(db, corpus):
+    """Write the character reference (`characters`, `aliases`), over a gigabyte whatever the crops."""
+    # Keyed as the character layer keys a row, so a sequence it holds (𛂞 + U+3099) is counted too.
+    counts = Counter({refs.to_code_point(char): n for char, n in db.execute(
+        "SELECT character,count(*) FROM units GROUP BY character") if char})
+    print(encoded({"stage": "characters"}), flush=True)
+    live_counts = {row["char"]: corpus._count_row(row["char"], row) for row in corpus.index.characters()}
+    # The derived forms reach the site through export_character_variants.py, never through a collection.
+    export_character_variants.fill(db, derived=False)
+    db.execute("DELETE FROM characters")
+    db.execute("DELETE FROM aliases")
+    exported = {row.code_point for row in refs.characters()}
+    rows = refs.characters() + [
+        row for code_point in sorted(counts, key=refs._point_order)
+        if code_point not in exported and (row := refs.character(code_point)) is not None
+    ]
+    for row in rows:
+        info = characters._row(row, counts)
+        info["origin"] = refs.origin_of(row.code_point)
+        info["candidates"] = characters.candidate_summary(row.char, live=live_counts.get(row.char),
+                                                           local=counts.get(row.code_point, 0))
+        info["kind"] = characters.kind_of(row)
+        info["default_scope"] = "grapheme" if info["candidates"].get("requires_family_scope") else info["default_scope"]
+        detail = {**info, "alias": row.alias, "category": row.category,
+                  "confusables": [characters.to_row(refs.character(cp)) for cp in row.confusables],
+                  "characters": [characters.form_row(r, counts) for cp in characters._forms(row.code_point)
+                                 if (r := refs.character(cp))],
+                  "derived": [characters._row(r, counts) for cp in refs.derived(row.char)
+                              if (r := refs.character(cp))],
+                  "expansions": characters._expansions(row, counts, expand="none"),
+                  "visual_analysis": characters.visual_families.family_analysis(row.code_point)}
+        db.execute("INSERT INTO characters VALUES (?,?,?,?,?)",
+                   (row.code_point, row.char, row.name or "", encoded(info), encoded(detail)))
+        aliases = {row.char: 0, row.code_point.lower(): 0}
+        # A hiragana is found by the kanji it is the cursive of (の by 乃); a katakana is written from
+        # part of a kanji (ミ from 三), which a reader searching 三 is not asking for.
+        cursive = [e["char"] for e in info["origin"] if e["field"] == "平仮名字源"]
+        for value in [*row.readings, *row.jibo, *cursive]:
+            aliases.setdefault(refs.to_hiragana(value), 4)
+        if row.ligature:
+            for value in [row.ligature.reading, refs.from_code_points(row.ligature.components)]:
+                if value:
+                    aliases[refs.to_hiragana(value)] = 1
+        for value, rank in aliases.items():
+            db.execute("INSERT OR REPLACE INTO aliases VALUES (?,?,?)", (value, row.code_point, rank))
+
+
 def in_page_order(items, units):
     """`items` page by page. The listing shuffles its crops, and only a few decoded page images are held
     at once, so cutting in its order decodes a whole page again for almost every crop."""
@@ -412,7 +459,7 @@ def in_page_order(items, units):
 
 
 def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
-           provenance: dict[str, str] | None = None):
+           provenance: dict[str, str] | None = None, crops_only=False):
     output.mkdir(parents=True, exist_ok=resume)
     lock = export_lock.hold(output)  # noqa: F841 -- held while the export writes
     frozen = output / "source"
@@ -566,49 +613,8 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
         ngrams.record_runs(db, ngrams.adjacent_ngrams(units.values(), store.horizontal_lines()), published)
         db.commit()
         read_crops(db, media)
-        # Keyed as the character layer keys a row, so a sequence it holds (𛂞 + U+3099) is counted too.
-        counts = Counter({refs.to_code_point(char): n for char, n in db.execute(
-            "SELECT character,count(*) FROM units GROUP BY character") if char})
-        print(encoded({"stage": "characters"}), flush=True)
-        live_counts = {row["char"]: corpus._count_row(row["char"], row) for row in corpus.index.characters()}
-        # The derived forms reach the site through export_character_variants.py, never through a collection.
-        export_character_variants.fill(db, derived=False)
-        db.execute("DELETE FROM characters")
-        db.execute("DELETE FROM aliases")
-        exported = {row.code_point for row in refs.characters()}
-        rows = refs.characters() + [
-            row for code_point in sorted(counts, key=refs._point_order)
-            if code_point not in exported and (row := refs.character(code_point)) is not None
-        ]
-        for row in rows:
-            info = characters._row(row, counts)
-            info["origin"] = refs.origin_of(row.code_point)
-            info["candidates"] = characters.candidate_summary(row.char, live=live_counts.get(row.char),
-                                                               local=counts.get(row.code_point, 0))
-            info["kind"] = characters.kind_of(row)
-            info["default_scope"] = "grapheme" if info["candidates"].get("requires_family_scope") else info["default_scope"]
-            detail = {**info, "alias": row.alias, "category": row.category,
-                      "confusables": [characters.to_row(refs.character(cp)) for cp in row.confusables],
-                      "characters": [characters.form_row(r, counts) for cp in characters._forms(row.code_point)
-                                     if (r := refs.character(cp))],
-                      "derived": [characters._row(r, counts) for cp in refs.derived(row.char)
-                                  if (r := refs.character(cp))],
-                      "expansions": characters._expansions(row, counts, expand="none"),
-                      "visual_analysis": characters.visual_families.family_analysis(row.code_point)}
-            db.execute("INSERT INTO characters VALUES (?,?,?,?,?)",
-                       (row.code_point, row.char, row.name or "", encoded(info), encoded(detail)))
-            aliases = {row.char: 0, row.code_point.lower(): 0}
-            # A hiragana is found by the kanji it is the cursive of (の by 乃); a katakana is written from
-            # part of a kanji (ミ from 三), which a reader searching 三 is not asking for.
-            cursive = [e["char"] for e in info["origin"] if e["field"] == "平仮名字源"]
-            for value in [*row.readings, *row.jibo, *cursive]:
-                aliases.setdefault(refs.to_hiragana(value), 4)
-            if row.ligature:
-                for value in [row.ligature.reading, refs.from_code_points(row.ligature.components)]:
-                    if value:
-                        aliases[refs.to_hiragana(value)] = 1
-            for value, rank in aliases.items():
-                db.execute("INSERT OR REPLACE INTO aliases VALUES (?,?,?)", (value, row.code_point, rank))
+        if not crops_only:
+            character_layer(db, corpus)
         meta = {"catalogue": {k: v for k, v in listing.items() if k != "items"},
                 "published_at": datetime.now(UTC).isoformat(),
                 "corpus_index": json.loads(Path("work/corpus-index/index.json").read_text()),
@@ -620,10 +626,11 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             write_catalogue_provenance(db, provenance, preserve_existing=resume)
         db.commit()
     packs.close()
-    with (output / "catalogue.sql").open("w") as handle:
-        for line in db.iterdump():
-            if line not in {"BEGIN TRANSACTION;", "COMMIT;"} and not line.startswith("CREATE TRIGGER"):
-                handle.write(line + "\n")
+    if not crops_only:
+        with (output / "catalogue.sql").open("w") as handle:
+            for line in db.iterdump():
+                if line not in {"BEGIN TRANSACTION;", "COMMIT;"} and not line.startswith("CREATE TRIGGER"):
+                    handle.write(line + "\n")
     db.close()
     # The source backup contains private ingestion state and is never an upload input.
     print(encoded({"stage": "complete", "units": len(listing["items"]), "images": len(packs.seen)}), flush=True)
@@ -638,6 +645,8 @@ if __name__ == "__main__":
     parser.add_argument("--cutter-version", default=None, help="optional cutter provenance version stamped in the catalogue")
     parser.add_argument("--ocr-version", default=None, help="optional OCR provenance version stamped in the catalogue")
     parser.add_argument("--style-version", default=None, help="optional style provenance version stamped in the catalogue")
+    parser.add_argument("--crops-only", action="store_true",
+                        help="leave out the character reference and catalogue.sql, which atlas3/publish.py does not read")
     args = parser.parse_args()
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:
@@ -652,4 +661,5 @@ if __name__ == "__main__":
         )
         for stage, ver in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version))
     }
-    export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance)
+    export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance,
+           crops_only=args.crops_only)

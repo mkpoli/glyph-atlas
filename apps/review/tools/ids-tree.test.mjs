@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ALIASES, CODES, KEYS, isComponent, isDescription, isLetter, isSequence, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
+import { ALIASES, CODES, KEYS, dropAction, promote, isComponent, isDescription, isLetter, isSequence, namingOperator, OPERATORS, clear, leaves, neighbor, nextEmpty, parse, partAt, paths, rangeToken, reorderSiblings, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, wrap, write } from '../src/lib/ids.js'
 
 const tree = text => parse(text, { open: true }).tree
 
@@ -114,6 +114,26 @@ describe('the editor verbs', () => {
     expect(write(reorderSiblings(tree('⿲亻木口'), [2], [0]))).toBe('⿲口亻木')
     expect(write(swapParts(t, [0], [1, 1]))).toBe('⿰木⿱七亻')
     expect(swapParts(t, [1], [1, 0])).toBe(t)
+  })
+  it('put a dragged part in the place of a node that holds it, dropping only empty slots', () => {
+    const lone = tree('⿰亻⿱⿰⬚木⬚')
+    expect(dropAction(lone, [1, 0, 1], [1, 0])).toBe('promote')
+    expect(write(promote(lone, [1, 0, 1], [1, 0]))).toBe('⿰亻⿱木⬚')
+    expect(write(promote(lone, [1, 0, 1], [1]))).toBe('⿰亻木')
+    expect(write(promote(tree('⿾⿱七木'), [0], []))).toBe('⿱七木')
+    expect(write(promote(tree('⿰木⿱⬚⬚'), [0], []))).toBe('木')
+    // 亻 would be lost with the root, and an empty slot has nothing to put there.
+    expect(dropAction(lone, [1, 0, 1], [])).toBeNull()
+    expect(promote(lone, [1, 0, 1], [])).toBe(lone)
+    expect(dropAction(lone, [1, 0, 0], [1, 0])).toBeNull()
+    // Not onto itself, nor onto a part inside it.
+    expect(dropAction(lone, [1, 0], [1, 0])).toBeNull()
+    expect(dropAction(lone, [1], [1, 0])).toBeNull()
+  })
+  it('name what any other drop does', () => {
+    expect(dropAction(t, [0], [1])).toBe('reorder')
+    expect(dropAction(t, [0], [1, 1])).toBe('swap')
+    expect(dropAction(tree('⿲亻木⬚'), [0], [2])).toBe('swap')
   })
   it('map a sequence field selection to its smallest covering tree part', () => {
     const seq = '⿰𠤕⿱龴疋'

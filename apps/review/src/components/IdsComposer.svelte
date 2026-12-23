@@ -7,8 +7,9 @@
   // operator names (LR or lr for ⿰), and as a tree of boxes laid out as the operators place their
   // parts, where an empty slot shows (and is written) as ⬚. Selecting text in the sequence field
   // selects that part in the tree so clicking an operator or component acts on it. Parts can be
-  // reordered within a node or swapped across branches by dragging (mouse or touch), lifting with
-  // Space, or pressing Alt+Arrow; right-click, Menu or Shift+F10 opens a part's context menu. A
+  // reordered within a node, swapped across branches or dropped on the node that holds them to take
+  // its place, by dragging (mouse or touch), lifting with Space, or pressing Alt+Arrow, and a part
+  // of a picker can be dragged onto any box; a double click, Enter or F2 edits a part in its box; right-click, Menu or Shift+F10 opens a part's context menu. A
   // component with drawn variation sequences shows a corner toggle button opening a variant menu
   // directly on its box, and a selected grass radical offers its Connected, Split and Inward forms.
   // Every change can be undone, a hundred steps back.
@@ -18,16 +19,18 @@
   import { rateFormsFor } from 'han-compose/rate-forms'
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
   import { chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
+  import { NESTED_DEPTH, foldParts, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
   import IdsFrom from './IdsFrom.svelte'
+  import IdsInlineEdit from './IdsInlineEdit.svelte'
   import IdsParts from './IdsParts.svelte'
   import FigureText from './FigureText.svelte'
   import ScriptText from './ScriptText.svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import { CODES, KEYS, OPERATORS, OP_NAMES, arity, isDescription, isNode, isPart, isTianComponent, isSequence, layout, neighbor, nextEmpty, parse, partAt, paths,
-    rangeToken, reorderSiblings, replaceAt, samePath, siblings, swapOp, swapParts, swappable, tokenize, unalias, unwrap, clear, wrap, write,
+    dropAction, promote, rangeToken, reorderSiblings, replaceAt, samePath, swapOp, swapParts, tokenize, within, unalias, unwrap, clear, wrap, write,
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
@@ -294,16 +297,6 @@
     const found = parse(unalias(normaliseParts(written)), { open: true })
     if (!found.problem && found.tree !== null) place(found.tree, explicitAt)
   }
-  function reorder(from, to) {
-    if (disabled || draftBlocked()) return
-    const next = reorderSiblings(tree, from, to)
-    if (next !== tree) change(next, to)
-  }
-  function exchange(from, to) {
-    if (disabled || draftBlocked()) return
-    const next = swapParts(tree, from, to)
-    if (next !== tree) change(next, to)
-  }
   // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
   const pickedFigureIds = $derived(typeof picked === 'string' && isFigure(picked) ? figures[lookupChar(picked)]?.find(f => f.char === picked)?.ids ?? '' : '')
   const splits = $derived(typeof picked === 'string'
@@ -314,6 +307,43 @@
   const activePlace = $derived(chosen ? placeAt(tree, chosen) : null)
   const rateToken = $derived(chosen === null ? whole : text(picked))
   const variationFamilies = $derived(variationFamiliesOfPart(activePart, { place: activePlace }))
+  // The components inside the chosen part, at every depth: each character is opened by its own
+  // description, asked for as it is met.
+  function describe(part) {
+    if (typeof part !== 'string' || part !== lookupChar(part)) return null
+    const found = known[part]
+    const own = found?.status === 'ready' ? pickOwnIds(found, { char: part }) : ''
+    const read = own ? parse(own, { open: true }) : null
+    return read && !read.problem ? foldParts(read.tree, variants(found).map(shape => shape.tree), spellingsOf) : null
+  }
+  const spellingsOf = char => variants(known[char]).map(shape => shape.text)
+  async function readInside(part, depth = 0) {
+    if (part == null || depth > NESTED_DEPTH) return
+    if (isNode(part)) { await Promise.all(part.parts.map(child => readInside(child, depth))); return }
+    if (part !== lookupChar(part) || !isComponent(part)) return
+    const others = variants(await read(part, { again: true })).flatMap(shape => isNode(shape.tree) ? shape.tree.parts : [])
+    await Promise.all(others.map(other => typeof other === 'string' && other === lookupChar(other) && isComponent(other) ? read(other, { again: true }) : null))
+    await readInside(describe(part), depth + 1)
+  }
+  $effect(() => { const part = picked; if (part) untrack(() => readInside(part)) })
+  // A component's own forms as one family (its variation sequences and the characters it unifies
+  // with), before the families that reach into it.
+  function componentFamilies(part, place) {
+    const families = variationFamiliesOfPart(part, { place })
+    if (typeof part !== 'string') return families
+    const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
+    const forms = new Set([lookupChar(part) || part, ...formsFor(part).map(form => form.char),
+      ...ucvIndex ? ucvComponentForms(part, ucvIndex).filter(form => form.unifiable).map(form => form.char) : []])
+    if (![...forms].some(form => form !== part && !listed.has(form))) return families
+    return [{ id: 'forms', label: lookupChar(part) || part, subjects: [part], forms: [...forms].sort().map(form => ({ id: form, text: form })) }, ...families]
+  }
+  const insideFamilies = $derived(picked ? nestedFamilies(picked, describe, componentFamilies) : [])
+  function applyInside(item, family, formId) {
+    if (disabled || draftBlocked() || !chosen) return
+    const form = chooseVariation(item.part, family, formId)
+    const next = form === null ? null : replaceNested(picked, item.path, form, describe)
+    if (next !== null) change(replaceAt(tree, chosen, next), chosen)
+  }
   const rateForms = $derived(chosen === null ? rootForms : rateFormsFor(rateToken))
   const pickedUcvForms = $derived.by(() => {
     if (typeof picked !== 'string' || !ucvIndex) return []
@@ -448,10 +478,54 @@
     if (chosen) root?.querySelector(`[data-path="${pathKey(chosen)}"]`)?.focus()
   }
 
-  // Drag-and-drop reorder (siblings) and swap (across branches), plus touch drag and Space carry.
-  let overPath = $state(null), overSwap = $state(false)
+  // The part edited in its own box, with the tree it belongs to: any other change or choice ends it.
+  let editing = $state.raw(null)
+  const isEditing = path => editing !== null && samePath(editing.path, path)
+  function editPart(path) {
+    if (disabled || draftBlocked()) return
+    choose(path, { toggle: false })
+    editing = { path, tree }
+  }
+  $effect(() => { if (editing && (editing.tree !== tree || !samePath(editing.path, chosen))) editing = null })
+  function applyEdit(typedText) {
+    const { path } = editing
+    // Letters that read as parts stay parts (⿰LR); only text that does not read is tried for operator names.
+    const literal = parse(typedText, { open: true })
+    const found = literal.problem ? parse(unalias(typedText), { open: true }) : literal
+    if (found.problem) return t(`form.ids.problem.${found.problem}`)
+    const next = replaceAt(tree, path, found.tree)
+    const whole = parse(write(next), { open: true }).problem
+    if (whole) return t(`form.ids.problem.${whole}`)
+    if (write(next) !== write(tree)) change(next, found.tree === null ? path : nextEmpty(next, path) ?? path)
+  }
+  function closeEdit({ refocus }) { editing = null; if (refocus) focusChosen() }
+  // A double click edits the box its first click was on, which choosing it can have moved.
+  let clicked = null
+  function treeClick(event) {
+    if (event.detail !== 1) return
+    const target = event.target
+    clicked = target.closest('.ids-unwrap, .ids-forms-toggle, .ids-inline') ? null : target.closest('[data-hover-path]')?.dataset.hoverPath ?? null
+    if (!disabled && (target === event.currentTarget || target.classList.contains('ids-tree-root'))) choose(null)
+  }
+  function treeDoubleClick(event) {
+    if (clicked === null) return
+    event.preventDefault()
+    editPart(parsePath(clicked))
+  }
+
+  // Dropping a part on a box does what `dropAction` says of the two: a move beside a sibling, a switch
+  // with a part of another branch, or the part taking the place of a node that holds it. A part dragged
+  // from a picker is put where it lands. Touch drags and Space carries follow the same rule.
+  let overPath = $state(null), overAction = $state(null)
   let dragging = $state.raw(null), carry = $state.raw(null)
-  const overKind = path => overPath !== pathKey(path) ? null : overSwap ? 'swap' : 'move'
+  const overKind = path => overPath === pathKey(path) ? overAction : undefined
+  const over = (path = null, action = null) => { overPath = path && pathKey(path); overAction = action }
+  const PERFORM = { reorder: reorderSiblings, swap: swapParts, promote }
+  function move(from, to, action) {
+    if (disabled || draftBlocked()) return
+    const next = PERFORM[action](tree, from, to)
+    if (next !== tree) change(next, to)
+  }
   $effect(() => {
     const current = tree
     untrack(() => { if (carry && carry.tree !== current) carry = null })
@@ -463,32 +537,36 @@
     event.dataTransfer.setData(PART_DRAG, '1')
     event.stopPropagation()
   }
-  function endDrag() { dragging = null; overPath = null; overSwap = false }
+  function endDrag() { dragging = null; over() }
   function dragover(event, path) {
     if (disabled || !event.dataTransfer) return
     if (event.dataTransfer.types.includes(PART_DRAG)) {
       if (!dragging || dragging.tree !== tree) return
-      const isSwap = !siblings(dragging.path, path)
-      if (isSwap && !swappable(dragging.path, path)) return
+      // A part over itself or a part inside it has nowhere to go, nor does the node round it answer for it.
+      if (within(path, dragging.path)) { event.stopPropagation(); over(); return }
+      const action = dropAction(tree, dragging.path, path)
+      if (!action) return
       event.preventDefault(); event.stopPropagation()
       event.dataTransfer.dropEffect = 'move'
-      overPath = pathKey(path); overSwap = isSwap
+      over(path, action)
       return
     }
     if (!event.dataTransfer.types.includes('text/plain')) return
     event.preventDefault(); event.stopPropagation()
     event.dataTransfer.dropEffect = 'copy'
-    overPath = pathKey(path); overSwap = false
+    over(path, 'copy')
   }
   function drop(event, path) {
-    overPath = null; overSwap = false
+    over()
     if (event.dataTransfer?.types.includes(PART_DRAG)) {
       if (!dragging || dragging.tree !== tree) return
-      const from = dragging.path, move = siblings(from, path), isSwap = !move && swappable(from, path)
+      const from = dragging.path
+      if (within(path, from)) { event.stopPropagation(); dragging = null; return }
+      const action = dropAction(tree, from, path)
+      if (!action) return
       dragging = null
-      if (!move && !isSwap) return
       event.preventDefault(); event.stopPropagation()
-      if (move) reorder(from, path); else exchange(from, path)
+      move(from, path, action)
       return
     }
     const given = event.dataTransfer?.getData('text/plain')?.trim()
@@ -496,12 +574,15 @@
     event.preventDefault(); event.stopPropagation()
     take(given, path)
   }
+  // A lifted part stays lifted over a box it cannot be put on.
   function placeCarry(to) {
     const held = carry
+    if (!held || held.tree !== tree) { carry = null; return }
+    const action = dropAction(tree, held.path, to)
+    if (!action) return
     carry = null
-    if (!held || held.tree !== tree) return
-    if (siblings(held.path, to)) { reorder(held.path, to); focusChosen() }
-    else if (swappable(held.path, to)) { exchange(held.path, to); focusChosen() }
+    move(held.path, to, action)
+    focusChosen()
   }
 
   let touch = null, ghost = $state(null), swallowed = false
@@ -525,28 +606,25 @@
     } else if (ghost) ghost = { ...ghost, x: event.clientX, y: event.clientY }
     const under = document.elementFromPoint(event.clientX, event.clientY)?.closest?.('[data-hover-path]')
     const written = under && treeEl?.contains(under) ? under.getAttribute('data-hover-path') : null
-    if (written == null) { overPath = null; overSwap = false; return }
-    const path = parsePath(written)
-    const move = siblings(touch.path, path), isSwap = !move && swappable(touch.path, path)
-    if (!move && !isSwap) { overPath = null; overSwap = false; return }
-    overPath = pathKey(path); overSwap = isSwap
+    const path = written == null ? null : parsePath(written)
+    const action = path && dropAction(tree, touch.path, path)
+    if (action) over(path, action); else over()
   }
   function touchUp(event) {
     if (!touch || event.pointerId !== touch.pointer) return
     const from = touch.path, source = touch.tree, moved = touch.moved, landed = overPath
     touch = null
     if (!moved) return
-    dragging = null; overPath = null; overSwap = false; ghost = null
+    endDrag(); ghost = null
     if (landed != null && source === tree) {
-      const to = parsePath(landed)
-      if (siblings(from, to)) reorder(from, to)
-      else if (swappable(from, to)) exchange(from, to)
+      const to = parsePath(landed), action = dropAction(tree, from, to)
+      if (action) move(from, to, action)
     }
     setTimeout(() => { swallowed = false }, 400)
   }
   function touchCancel() {
     if (!touch) return
-    touch = null; dragging = null; overPath = null; overSwap = false; ghost = null
+    touch = null; endDrag(); ghost = null
     setTimeout(() => { swallowed = false }, 400)
   }
 
@@ -583,18 +661,24 @@
   function partKey(event, path) {
     if (event.key === ' ' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
-      if (!path.length || disabled) return
+      if (event.repeat || disabled) return
       if (carry && samePath(carry.path, path)) { carry = null; return }
       if (carry) { placeCarry(path); return }
+      if (!path.length) return
       carry = { path, tree }
       choose(path, { toggle: false })
       return
     }
     if (event.key === 'Escape' && carry) { event.preventDefault(); event.stopPropagation(); carry = null; return }
     if (event.key === 'Escape' && !event.isComposing && !disabled && chosen !== null) { event.preventDefault(); event.stopPropagation(); choose(null); return }
+    if ((event.key === 'F2' || event.key === 'Enter') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      editPart(path)
+      return
+    }
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) {
       const next = neighbor(tree, path, ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1)
-      if (path.length && !disabled) { event.preventDefault(); if (next) { reorder(path, next); focusChosen() } }
+      if (path.length && !disabled) { event.preventDefault(); if (next) { move(path, next, 'reorder'); focusChosen() } }
       return
     }
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
@@ -606,7 +690,7 @@
   function frameClick(event, path) {
     if (disabled) return
     const parts = event.currentTarget.querySelector(':scope > .ids-parts')
-    if (event.target.closest('button') || parts?.contains(event.target)) return
+    if (event.target.closest('button, .ids-inline') || parts?.contains(event.target)) return
     choose(path)
   }
 
@@ -681,11 +765,10 @@
     {@const what = parent ? t('form.ids.part', { part: name(part.op), n: parent.n, name: name(parent.op) }) : name(part.op)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="ids-node {layout(part.op)}" class:chosen={selected} class:dragged class:carried
-      class:over={overKind(path) === 'move'} class:swap={overKind(path) === 'swap'}
-      data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0}
+      data-drop={overKind(path)} data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0 && !isEditing(path)}
       title={path.length ? `${name(part.op)} · ${t('form.ids.dragSibling')}` : undefined}
       onclick={event => frameClick(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>
+      ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}>
       <div class="ids-head">
         <button type="button" class="ids-op" data-path={pathKey(path)} aria-pressed={selected} aria-keyshortcuts="Space" {disabled}
           class:dragged class:carried draggable={!disabled && path.length > 0}
@@ -693,7 +776,9 @@
           title={`${part.op} ${name(part.op)}${path.length ? ` · ${t('form.ids.dragSibling')}` : ''}`}
           onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
           onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-          ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}><OperatorIcon op={part.op} size={14} /></button>
+          ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}><OperatorIcon op={part.op} size={14} /></button>
+        {#if isEditing(path)}<IdsInlineEdit text={write(part)} onapply={applyEdit} onclose={closeEdit} />
+        {:else}<span class="ids-subsequence" lang="ja" title={write(part)}>{@render sequenceInline(write(part))}</span>{/if}
         <button type="button" class="ids-unwrap" tabindex="-1" {disabled} aria-label={t('form.ids.unwrapNode', { what })} title={t('form.ids.unwrap')}
           onclick={() => remove(path)}>×</button>
       </div>
@@ -703,18 +788,20 @@
         {/each}
       </div>
     </div>
+  {:else if isEditing(path)}
+    <IdsInlineEdit leaf text={text(part)} onapply={applyEdit} onclose={closeEdit} />
   {:else}
     {@const label = part === null ? t('form.ids.empty') : part}
     {@const partMenu = partMenuData(part, path)}
     {@const outline = variationOutline(part)}
     <button type="button" class="ids-part" class:empty={part === null} class:chosen={selected} class:dragged class:carried
-      class:over={overKind(path) === 'move'} class:swap={overKind(path) === 'swap'} aria-pressed={selected} aria-keyshortcuts="Space"
+      data-drop={overKind(path)} aria-pressed={selected} aria-keyshortcuts="Space"
       data-path={pathKey(path)} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0} {disabled}
       title={`${part === null ? label : t('form.ids.choose', { part })}${path.length ? ` · ${t('form.ids.dragSibling')}` : ''}`}
       aria-label={parent ? t('form.ids.part', { part: label, n: parent.n, name: name(parent.op) }) : label}
       onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
       onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if outline}<svg class="ids-yao-glyph" viewBox={outline.viewBox} aria-hidden="true"><path d={outline.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
+      ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if outline}<svg class="ids-yao-glyph" viewBox={outline.viewBox} aria-hidden="true"><path d={outline.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
     {#if partMenu.hasAny}
       {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
       <button type="button" class="ids-forms-toggle" class:varied={isVaried(part)} {disabled}
@@ -731,6 +818,46 @@
       </button>
     {/if}
   {/if}
+{/snippet}
+
+{#snippet familyForms(family, current, trail, pick)}
+    {@const resetGlyph = familyResetForm(family)}
+    {@const cols = Math.min(Math.max(family.forms.length + (resetGlyph ? 1 : 0), 2), 5)}
+    <fieldset class="ids-rate-forms" class:ids-yao-forms={family.occurrence?.kind === 'yao'} class:ids-you-forms={family.occurrence?.kind === 'you'} data-family={family.id} data-inside={trail.length ? trail.join('') : undefined}>
+      <legend class="ids-title">{t('chips.forms')} · {[...trail, familyLabel(family)].join(' › ')}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}</legend>
+      <div class="ids-rate-options" style:--cols={cols}>
+        {#each family.forms as form (form.id)}
+          {@const active = isFamilyFormActive(family, form, current)}
+          {@const spelling = formLabel(family, form)}
+          <button class="ids-rate-option" type="button" {disabled}
+            data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
+            data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
+            data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
+            data-variant-form={form.id}
+            aria-pressed={active} title={spelling} aria-label={spelling}
+            onclick={() => pick(form.id)}>
+            {#if family.kind === 'rate'}
+              {#if rateDrawing}
+                <svg viewBox="0 0 1000 1000" aria-hidden="true">
+                  <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
+                  <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
+                </svg>
+              {:else}
+                <span>{spelling}</span>
+              {/if}
+            {:else if form.outline}
+              <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+            {:else}
+              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
+            {/if}
+          </button>
+        {/each}
+        {#if resetGlyph}
+          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
+            onclick={() => pick(null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
+        {/if}
+      </div>
+    </fieldset>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -784,7 +911,8 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="ids-tree" role="group" aria-label={t('form.ids.structure')} bind:this={treeEl}
       onpointerdown={touchDown} onpointermove={touchMove} onpointerup={touchUp} onpointercancel={touchCancel}
-      onclickcapture={event => { if (swallowed) { swallowed = false; event.stopImmediatePropagation(); event.preventDefault() } }}>
+      onclickcapture={event => { if (swallowed) { swallowed = false; event.stopImmediatePropagation(); event.preventDefault() } else treeClick(event) }}
+      ondblclick={treeDoubleClick}>
       <div class="ids-tree-root">{@render box(tree, [], null)}</div>
       {#if ghost}<div class="ids-touch-ghost" aria-hidden="true" style:left="{ghost.x}px" style:top="{ghost.y}px">{ghost.text}</div>{/if}
     </div>
@@ -893,44 +1021,9 @@
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
-  {#each variationFamilies as family (family.id)}
-    {@const resetGlyph = familyResetForm(family)}
-    {@const cols = Math.min(Math.max(family.forms.length + (resetGlyph ? 1 : 0), 2), 5)}
-    <fieldset class="ids-rate-forms" class:ids-yao-forms={family.occurrence?.kind === 'yao'} class:ids-you-forms={family.occurrence?.kind === 'you'} data-family={family.id}>
-      <legend class="ids-title">{t('chips.forms')} · {familyLabel(family)}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}</legend>
-      <div class="ids-rate-options" style:--cols={cols}>
-        {#each family.forms as form (form.id)}
-          {@const active = isFamilyFormActive(family, form, rateToken)}
-          {@const spelling = formLabel(family, form)}
-          <button class="ids-rate-option" type="button" {disabled}
-            data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
-            data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
-            data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
-            data-variant-form={form.id}
-            aria-pressed={active} title={spelling} aria-label={spelling}
-            onclick={() => applyFamily(family, form.id)}>
-            {#if family.kind === 'rate'}
-              {#if rateDrawing}
-                <svg viewBox="0 0 1000 1000" aria-hidden="true">
-                  <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
-                  <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
-                </svg>
-              {:else}
-                <span>{spelling}</span>
-              {/if}
-            {:else if form.outline}
-              <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
-            {:else}
-              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
-            {/if}
-          </button>
-        {/each}
-        {#if resetGlyph}
-          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
-            onclick={() => applyFamily(family, null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
-        {/if}
-      </div>
-    </fieldset>
+  {#each variationFamilies as family (family.id)}{@render familyForms(family, rateToken, [], id => applyFamily(family, id))}{/each}
+  {#each insideFamilies as item (item.path.join('.'))}
+    {#each item.families as family (family.id)}{@render familyForms(family, item.text, item.trail, id => applyInside(item, family, id))}{/each}
   {/each}
   {#if (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length || pickedUcvForms.length)) || pickedPartChoices.length}
     <div class="ids-swaps" role="group" aria-label={t('form.ids.swaps', { part: text(picked) })}>
@@ -974,7 +1067,7 @@
     {#each PICKERS as tab (tab)}
       {#if opened.has(tab)}
         <div class="ids-pick-panel" role="tabpanel" id={`${uid}-pick-${tab}-panel`} aria-labelledby={`${uid}-pick-${tab}`} hidden={picker !== tab}>
-          {#if tab === 'find'}<CharacterSearch compact codePoints bind:value={query} label={t('form.ids.search')} placeholder={t('search.placeholder')} onselect={component} />
+          {#if tab === 'find'}<CharacterSearch compact codePoints draggable bind:value={query} label={t('form.ids.search')} placeholder={t('search.placeholder')} onselect={component} />
           {:else if tab === 'parts'}<IdsParts {disabled} onpick={take} />
           {:else}<IdsFrom {known} {swaps} lookup={read} {disabled} ontake={take} />{/if}
         </div>
@@ -1024,14 +1117,27 @@
     border:1.5px dashed var(--line-strong);border-radius:8px;cursor:pointer}
   .ids-node[draggable="true"],.ids-op[draggable="true"],.ids-part[draggable="true"]{cursor:grab}
   .ids-node[draggable="true"]:active,.ids-op[draggable="true"]:active,.ids-part[draggable="true"]:active{cursor:grabbing}
-  .ids-node.chosen,.ids-node.swap{border-style:solid;border-color:var(--accent);background:var(--accent-light)}
-  .ids-node.over{border-style:solid;border-color:var(--accent)}
+  .ids-node.chosen,.ids-node[data-drop="swap"]{border-style:solid;border-color:var(--accent);background:var(--accent-light)}
+  .ids-node[data-drop="reorder"]{border-style:solid;border-color:var(--accent)}
+  .ids-node[data-drop="copy"]{border-color:var(--accent);background:var(--accent-light)}
+  .ids-node[data-drop="promote"]{border-style:solid;border-color:var(--good);background:var(--good-light)}
+  .ids-node[data-drop="promote"] .ids-part.empty{opacity:.25}
+  /* What a drop here would do: a move along the row or column, a switch, a part put in, or the dragged part taking the node's place. */
+  :is(.ids-node,.ids-part)[data-drop]::after{position:absolute;top:3px;right:3px;z-index:4;display:grid;place-items:center;min-width:18px;height:18px;padding:0 4px;
+    border-radius:999px;background:var(--accent-solid);color:var(--on-color);font:600 12px/1 system-ui,sans-serif;pointer-events:none}
+  .ids-part[data-drop]{position:relative}
+  [data-drop="reorder"]::after{content:"↔"}
+  :is(.column,.stack) > .ids-parts > .ids-cell > [data-drop="reorder"]::after{content:"↕"}
+  [data-drop="swap"]::after{content:"⇄"}
+  [data-drop="copy"]::after{content:"+"}
+  .ids-node[data-drop="promote"]::after{content:"↑";background:var(--good-solid)}
   .ids-node.dragged,.ids-op.dragged,.ids-part.dragged{opacity:.45}
   .ids-node.carried,.ids-part.carried{outline:2px dashed var(--accent);outline-offset:2px}
   .ids-head{position:absolute;top:2px;left:4px;right:4px;display:flex;justify-content:space-between;align-items:center;pointer-events:none}
   .ids-head button{pointer-events:auto}
   .ids-op{display:grid;place-items:center;padding:1px 3px;border-color:transparent;background:none}
   .ids-op:hover,.ids-op[aria-pressed="true"]{border-color:var(--accent)}
+  .ids-subsequence{pointer-events:auto;flex:1;min-width:0;padding:0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.4;font-family:var(--ids-font);color:var(--muted)}
   .ids-unwrap{padding:0 5px;font-size:13px;line-height:1.2;color:var(--muted);border-color:transparent;background:none}
   .ids-unwrap:not(:disabled):hover{color:var(--wrong);border-color:var(--wrong)}
   .ids-parts{flex:1;display:flex;gap:6px;min-width:0}
@@ -1068,8 +1174,9 @@
     font-family:var(--ids-font);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px}
   .ids-part:not(:disabled):hover{border-color:var(--line-strong)}
   .ids-part.empty{font-size:18px;color:var(--muted);border-style:dashed;border-color:var(--line-strong);background:transparent}
-  .ids-part.chosen,.ids-part.swap{border:2px solid var(--accent);padding:1px 5px;background:var(--accent-light)}
-  .ids-part.over{border:2px solid var(--accent);padding:1px 5px}
+  .ids-part.chosen,.ids-part[data-drop="swap"]{border:2px solid var(--accent);padding:1px 5px;background:var(--accent-light)}
+  .ids-part[data-drop="reorder"]{border:2px solid var(--accent);padding:1px 5px}
+  .ids-part[data-drop="copy"]{border:2px dashed var(--accent);padding:1px 5px;background:var(--accent-light)}
   .ids-op:focus-visible,.ids-part:focus-visible,.ids-forms-toggle:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
   .ids-touch-ghost{position:fixed;z-index:60;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;
     padding:4px 10px;border:1px solid var(--accent);border-radius:10px;background:var(--surface);color:var(--ink);
