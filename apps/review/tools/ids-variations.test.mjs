@@ -118,4 +118,11 @@ assert.equal(huForms[0].unifiable, true)
   assert.ok(choices.some(c => c.to === '&X-00067;'), '里 above 灬 should offer &X-00067;')
 }
 
+// 夂/夊/攵/文/攴 (VR/5902, UCV 92) and the stem of 告 (UCV 70), also inside a character.
+for (const [text, kind, form, expected] of [['⿰方攵', 'sui', 'sui-hooked', '⿰方&VR-5902-02;'], ['⿰氵告', 'gao', 'gap', '⿰氵&VR-544A-02;'], ['造', 'gao', 'joined', '⿺辶&VR-544A-03;']]) {
+  const tree = parse(text, { open: true }).tree
+  const family = variationFamiliesOfPart(tree).find(item => item.occurrence?.kind === kind)
+  assert.equal(write(chooseVariation(tree, family, form)), expected)
+  assert.ok(isDescription(expected), expected)
+}
 console.log('PASS ids-variations')

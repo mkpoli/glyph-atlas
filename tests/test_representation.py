@@ -193,7 +193,7 @@ def test_hooked_you_spelling_accepted_standalone_and_in_compounds() -> None:
 
 
 def test_variant_operands_are_accepted_standalone_and_in_compounds() -> None:
-    parts = [f"&VR-{host}-0{n};" for host in ("793B", "8864", "7CF9") for n in (1, 2, 3)] + ["&VR-5E7A-04;"]
+    parts = [f"&VR-{host}-0{n};" for host in ("793B", "8864", "7CF9") for n in (1, 2, 3)] + ["&VR-5E7A-04;", "&VR-5902-02;", "&VR-5902-06;", "&VR-544A-03;"]
     for part in parts:
         assert representation.typed(part) == Representation("ids", part)
         assert representation.typed(f"⿰{part}申") == Representation("ids", f"⿰{part}申")
