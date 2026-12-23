@@ -47,6 +47,8 @@
     countOf = () => null,
     // Rows name the code point rather than the reading.
     codePoints = false,
+    // A row can be dragged, as its character.
+    draggable = false,
     // Show one candidate row per grapheme, collapsing variant forms (e.g. 総 and 總) into one choice.
     graphemes = false,
     // A page that searches by image gives `onimage`: the box then offers it, and an image dropped on or
@@ -475,6 +477,7 @@
   <div class="candidate-row"><button type="button" class="candidate" id={`${listId}-${index}`} role="option"
           bind:this={options[index]}
           aria-selected={index === active} class:active={index === active}
+          draggable={draggable || undefined} ondragstart={draggable ? event => event.dataTransfer?.setData('text/plain', item.char) : undefined}
           onpointerenter={() => { active = index; formAt = -1 }} onclick={() => choose(index)}
           title={[item.name, item.reason].filter(Boolean).join(' · ')}>
     <ReferenceGlyph char={item.char} code_point={item.code_point} script={item.script} size="lg" />

@@ -267,7 +267,7 @@ export function swapOp(tree, path, op, { drop = false } = {}) {
 }
 
 /** Whether `path` names the part at `of` or one below it. */
-const within = (path, of) => path.length >= of.length && of.every((n, i) => path[i] === n)
+export const within = (path, of) => path.length >= of.length && of.every((n, i) => path[i] === n)
 
 /** Whether two paths name distinct children of the same parent node. */
 export const siblings = (from, to) => from.length > 0 && from.length === to.length
@@ -275,6 +275,31 @@ export const siblings = (from, to) => from.length > 0 && from.length === to.leng
 
 /** Whether two parts may exchange places: both sit below the root and neither holds the other. */
 export const swappable = (from, to) => from.length > 0 && to.length > 0 && !within(from, to) && !within(to, from)
+
+const blank = part => part === null || isNode(part) && part.parts.every(blank)
+
+/** Whether the part at `from` can take the place of the node at `to` that holds it: it is filled, and every
+ *  other part that would go with the node is an empty slot. */
+export function promotable(tree, from, to) {
+  if (from.length <= to.length || !within(from, to) || blank(partAt(tree, from) ?? null)) return false
+  for (let depth = to.length; depth < from.length; depth++) {
+    const node = partAt(tree, from.slice(0, depth))
+    if (!isNode(node) || node.parts.some((part, i) => i !== from[depth] && !blank(part))) return false
+  }
+  return true
+}
+
+/** `tree` with the node at `to` replaced by the part at `from` inside it (⿰⬚木 gives 木). */
+export const promote = (tree, from, to) => promotable(tree, from, to) ? replaceAt(tree, to, partAt(tree, from)) : tree
+
+/** What dropping the part at `from` on the one at `to` does: `reorder` beside a filled sibling, `swap` with
+ *  an empty sibling or a part of another branch, `promote` on a node that holds it and nothing else filled,
+ *  or null. */
+export function dropAction(tree, from, to) {
+  if (siblings(from, to)) return partAt(tree, to) === null ? 'swap' : 'reorder'
+  if (swappable(from, to)) return 'swap'
+  return promotable(tree, from, to) ? 'promote' : null
+}
 
 /** An adjacent sibling path, or null at the edge. */
 export function neighbor(tree, path, step) {
