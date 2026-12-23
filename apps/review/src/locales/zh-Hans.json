@@ -1056,6 +1056,7 @@
   "forms.unnamed": "{count}个未定字样",
   "forms.usage.label": "使用中的字样",
   "forms.wrongCharacter": "错字…",
+  "glyphMenu.browseBook": "浏览此书切字",
   "glyphMenu.copyFailed": "无法复制图像",
   "glyphMenu.copyGlyph": "复制字形",
   "glyphMenu.copyIds": "复制IDS",

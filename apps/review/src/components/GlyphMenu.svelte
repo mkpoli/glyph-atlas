@@ -6,6 +6,7 @@
   import { onMount, tick } from 'svelte'
   import '@glyph-atlas/design-system/components.css'
   import { t, localize } from '../lib/i18n.svelte.js'
+  import { collectionAddress } from '../lib/addresses.js'
   import { request } from '../lib/client.js'
   import { ids as readIds } from '../lib/layers.js'
   import { pageRecord } from '../lib/pages.js'
@@ -14,7 +15,7 @@
 
   let {
     cropId = '', char = '', ids = '', image = '',
-    pageId = '', pageHref = '', pageImage = '',
+    pageId = '', pageHref = '', pageImage = '', work = '',
     x = 0, y = 0, fromKeyboard = false,
     onnotice = () => {}, onclose = () => {},
   } = $props()
@@ -33,9 +34,10 @@
       ? localize('/pages/' + encodeURIComponent(pageId) + '?crop=' + encodeURIComponent(cropId))
       : ''),
   )
+  const browseWorkHref = $derived(work ? localize(collectionAddress({ work, order: 'page' })) : '')
   const hasPageImage = $derived(Boolean(pageImageUrl || pageId))
-  const hasNav = $derived(Boolean(cropId || resolvedPageHref || workshop))
   const workshop = $derived(workshopUrl(idsText || char))
+  const hasNav = $derived(Boolean(cropId || resolvedPageHref || workshop || browseWorkHref))
   const imageClipboard = canCopyImage()
 
   $effect(() => {
@@ -193,6 +195,14 @@
       onpointermove={focusOnHover} onclick={() => close(true)}>
       <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="11" rx=".8"/><rect x="9" y="2.5" width="4.5" height="4.5" rx=".8"/><rect x="9" y="9" width="4.5" height="4.5" rx=".8"/></svg></span>
       <span class="ga-menu__text">{t('glyphMenu.workshop')}</span>
+      <span class="ga-menu__hint" aria-hidden="true">↗</span>
+    </a>
+  {/if}
+  {#if browseWorkHref}
+    <a class="ga-menu__item" role="menuitem" href={browseWorkHref} target="_blank" rel="noopener"
+      onpointermove={focusOnHover} onclick={() => close(true)}>
+      <span class="ga-menu__icon" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx=".8"/><rect x="9" y="2.5" width="4.5" height="4.5" rx=".8"/><rect x="2.5" y="9" width="4.5" height="4.5" rx=".8"/><rect x="9" y="9" width="4.5" height="4.5" rx=".8"/></svg></span>
+      <span class="ga-menu__text">{t('glyphMenu.browseBook')}</span>
       <span class="ga-menu__hint" aria-hidden="true">↗</span>
     </a>
   {/if}

@@ -1053,6 +1053,7 @@
   "forms.unnamed": "{count}件は字体なし",
   "forms.usage.label": "使われている字体",
   "forms.wrongCharacter": "文字違い…",
+  "glyphMenu.browseBook": "この書の切り出しを見る",
   "glyphMenu.copyFailed": "画像をコピーできませんでした",
   "glyphMenu.copyGlyph": "字形をコピー",
   "glyphMenu.copyIds": "IDSをコピー",
