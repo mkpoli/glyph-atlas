@@ -25,8 +25,7 @@ export async function load({ fetch, params, url }) {
   const withheldShown = display.withheld === 'show'
   const hasLayerFilter = Boolean(g || st || fm)
   const soleUnknown = !flagged && ((g === 'unknown' && !st && !fm) ? 'grapheme' : (st === 'unknown' && !g && !fm) ? 'structure' : (fm === 'unknown' && !g && !st) ? 'form' : '')
-  const layerIncludesReviewed = Boolean(soleUnknown || fm === 'has' || st === 'has' || g === 'unknown' || st === 'unknown' || fm === 'unknown')
-  const listedState = flagged ? 'attention' : !layerIncludesReviewed && display.reviewed === 'hide' ? 'open' : 'all'
+  const listedState = flagged ? 'attention' : !hasLayerFilter && display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
   // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)

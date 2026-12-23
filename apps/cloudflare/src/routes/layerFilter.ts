@@ -63,7 +63,10 @@ const UNKNOWN_FORM_CLAIM = `EXISTS (SELECT 1 FROM current_claims c
     AND c.status IN ${FILING} AND c.cut=${effCut} AND c.object IS NULL
     AND json_extract(c.value,'$') IN ('unresolved','unreadable'))`;
 
-const HAS_FORM_EXPR = `(${NAMED_FORM_CLAIM} OR (k.char IS NOT NULL AND k.state=1 AND NOT ${NAMED_STRUCTURE_CLAIM} AND NOT ${UNKNOWN_STRUCTURE_CLAIM} AND NOT ${UNKNOWN_FORM_CLAIM}))`;
+// A crop has a form when it carries a named `has_form` claim or an assigned character (`k.char IS NOT NULL`,
+// regardless of review state) without a structure/unknown-form override. Unassigned crops (`k.family IS NOT NULL
+// AND k.char IS NULL`) have a grapheme (`g=has`) and no form (`fm=none`).
+const HAS_FORM_EXPR = `(${NAMED_FORM_CLAIM} OR (k.char IS NOT NULL AND NOT ${NAMED_STRUCTURE_CLAIM} AND NOT ${UNKNOWN_STRUCTURE_CLAIM} AND NOT ${UNKNOWN_FORM_CLAIM}))`;
 
 function layerCondition(layers: LayerFilter): string {
   const parts: string[] = [];
@@ -203,15 +206,15 @@ export function cropRangePageQuery(
 ): { sql: string; values: (number | string)[] } {
   const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
   const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
-  // Covering-index prefilters (`quiz`, `state`, `char` are all indexed in `crop_deal_style`, `crop_book_style`,
+  // Covering-index prefilters (`quiz`, `char` are indexed in `crop_deal_style`, `crop_book_style`,
   // and `crop_listing_style`) skip non-matching rows without touching `crops`, `reviews`, or `current_claims`.
-  // For `fm=has` with `state=all`, this fast-paths `state=1 AND char IS NOT NULL`, while explicit `has_form`
-  // claims (including unreviewed or unlabelled crops) are merged from `explicitFormClaimsQuery` in the same batch.
+  // - `fm=has`: fast-paths `char IS NOT NULL`, while explicit `has_form` claims on unlabelled crops are merged via `explicitFormClaimsQuery`.
+  // - `g=none` or `fm=none`: fast-paths `char IS NULL`, while claim-overridden `char IS NOT NULL` crops are merged via `graphemeNoFormClaimsQuery`.
   const indexFilters: string[] = [];
   if (range.index !== 'crop_flagged') {
     if (!filter.withheld && stateMode !== 'attention') indexFilters.push('quiz=1');
-    if (layers.g === 'none') indexFilters.push('char IS NULL');
-    if (layers.fm === 'has' && stateMode === 'all') indexFilters.push('state=1 AND char IS NOT NULL');
+    if (layers.g === 'none' || layers.fm === 'none') indexFilters.push('char IS NULL');
+    if (layers.fm === 'has') indexFilters.push('char IS NOT NULL');
   }
   const innerExtraSql = indexFilters.length ? ' AND ' + indexFilters.join(' AND ') : '';
   const cursorSql = cursor ? ' AND (shuffle,id)>(?,?)' : '';
@@ -229,6 +232,69 @@ WHERE 1 ${withheldClause} ${stateClause}${outerExtra.sql}
   AND (${layerSql})
 LIMIT ?`;
   return { sql, values: [...range.values, ...cursorValues, scanBudget, ...outerExtra.values, limit] };
+}
+
+/** Unassigned crops (`family IS NOT NULL AND char IS NULL`) read via the dedicated partial index `crop_family`. */
+export function unassignedFamilyQuery(
+  layers: LayerFilter,
+  filter: QueryFilter,
+  stateMode: 'all' | 'open' | 'attention',
+  cursor: { shuffle: number; id: number } | null,
+  scanBudget: number,
+  limit: number,
+): { sql: string; values: (number | string)[] } {
+  const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
+  const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+  const innerClauses: string[] = ['family IS NOT NULL', 'char IS NULL', 'kind<2'];
+  const innerValues: (number | string)[] = [];
+  if (!filter.withheld && stateMode !== 'attention') innerClauses.push('quiz=1');
+  if (filter.books) {
+    if (filter.books.size === 1) { innerClauses.push('book=?'); innerValues.push([...filter.books][0]); }
+    else { innerClauses.push('book IN (SELECT value FROM json_each(?))'); innerValues.push(JSON.stringify([...filter.books])); }
+  }
+  if (cursor) {
+    innerClauses.push('(shuffle,id)>(?,?)');
+    innerValues.push(cursor.shuffle, cursor.id);
+  }
+  const outerExtra = outerScopeWhere(filter, { book: true });
+  const layerSql = layerCondition(layers);
+  const sql = `SELECT k.id AS id, k.shuffle AS shuffle FROM (
+  SELECT id, shuffle, cut, char, family, state, quiz, category, book, style
+  FROM crops INDEXED BY crop_family
+  WHERE ${innerClauses.join(' AND ')}
+  LIMIT ?
+) k
+LEFT JOIN reviews r ON r.crop=k.id
+WHERE 1 ${withheldClause} ${stateClause}${outerExtra.sql}
+  AND (${layerSql})
+LIMIT ?`;
+  return { sql, values: [...innerValues, scanBudget, ...outerExtra.values, limit] };
+}
+
+/** Claim-backed crops without a form (`has_grapheme` without `has_form`, or `built_as`/`has_form` overriding `char`). */
+export function graphemeNoFormClaimsQuery(
+  layers: LayerFilter,
+  filter: QueryFilter,
+  stateMode: 'all' | 'open' | 'attention',
+  cursor: { shuffle: number; id: number } | null,
+  limit: number,
+): { sql: string; values: (number | string)[] } {
+  const extra = extraWhere(filter);
+  const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
+  const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+  const cursorSql = cursor ? ' AND (k.shuffle,k.id)>(?,?)' : '';
+  const cursorValues = cursor ? [cursor.shuffle, cursor.id] : [];
+  const layerSql = layerCondition(layers);
+  const sql = `SELECT DISTINCT k.id AS id, k.shuffle AS shuffle FROM current_claims c0
+  CROSS JOIN crops k ON k.id=c0.crop
+  LEFT JOIN reviews r ON r.crop=k.id
+  WHERE c0.scope='' AND c0.slot='' AND c0.predicate IN ('has_grapheme','built_as','has_form')
+    AND c0.status IN ${FILING}
+    AND c0.cut=${effCut}
+    AND k.kind<2 ${withheldClause} ${stateClause}${cursorSql}
+    AND (${layerSql})${extra.sql}
+  ORDER BY k.shuffle, k.id LIMIT ?`;
+  return { sql, values: [...cursorValues, ...extra.values, limit] };
 }
 
 /** Explicit `has_form` claims merged with `fm=has` crop-driven scans so unreviewed/unlabelled form-claimed crops are never missed. */
@@ -377,13 +443,16 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
         categories = readCategories(names);
       }
     }
-    const { ranges, outerExtra } = cropRanges(layers, filter, stateMode, categories);
     const stmts: ReturnType<Env['ATLAS']['prepare']>[] = [];
-    if (layers.fm === 'has' && stateMode === 'open') {
-      // Unreviewed (`state IN (0,3)`) crops can only satisfy `fm=has` via an explicit `has_form` claim.
-      const eq = explicitFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
-      stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
+    if (layers.g === 'has' && layers.fm === 'none') {
+      // Unassigned crops (`family IS NOT NULL AND char IS NULL`) via partial index `crop_family`
+      // plus claim-backed `has_grapheme` / structure-overridden crops via `current_claims`.
+      const uq = unassignedFamilyQuery(layers, filter, stateMode, shuffleCursor, TOTAL_SCAN_BUDGET, limit + 1);
+      stmts.push(env.ATLAS.prepare(uq.sql).bind(...uq.values));
+      const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
+      stmts.push(env.ATLAS.prepare(cq.sql).bind(...cq.values));
     } else {
+      const { ranges, outerExtra } = cropRanges(layers, filter, stateMode, categories);
       if (ranges.length) {
         const scanBudget = Math.max(100, Math.min(2000, Math.floor(TOTAL_SCAN_BUDGET / ranges.length)));
         for (const range of ranges) {
@@ -394,6 +463,9 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
       if (layers.fm === 'has') {
         const eq = explicitFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
         stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
+      } else if (layers.fm === 'none' && layers.g !== 'none') {
+        const cq = graphemeNoFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
+        stmts.push(env.ATLAS.prepare(cq.sql).bind(...cq.values));
       }
     }
     if (stmts.length) {
