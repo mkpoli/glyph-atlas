@@ -504,6 +504,63 @@ def _inkless(page, x, y, ink, threshold):
     return not _isolated_stroke(rest)
 
 
+def _horizontal_frame_rule(page, x, y, ink, threshold):
+    """Route broken top/bottom horizontal page-frame strips with open exterior margin to blank review."""
+    h, w = ink.shape
+    page_h, page_w = page.shape
+    ext_x0, ext_x1 = max(0, x - w), min(page_w, x + 2 * w)
+    below_start, below_end = min(page_h, y + h + h // 2), min(page_h, y + 3 * h)
+    below_blank = (below_end - below_start >= h // 2) and (
+        page[below_start:below_end, ext_x0:ext_x1] < threshold
+    ).mean() < 0.005
+    above_start, above_end = max(0, y - 2 * h), max(0, y - h // 2)
+    above_blank = (above_end - above_start >= h // 2) and (
+        page[above_start:above_end, ext_x0:ext_x1] < threshold
+    ).mean() < 0.005
+    if not (below_blank or above_blank):
+        return False
+
+    rest = ink.copy()
+    _mask_rim(page, x, y, rest, threshold)
+    _mask_rim(page.T, y, x, rest.T, threshold)
+    # Remove narrow vertical column-ruling stubs near the inner rim that continue into the column
+    if rest.any():
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8))
+        for lbl, (cx, cy, cw, ch, _) in enumerate(stats[1:], 1):
+            if cw > max(6, round(0.12 * w)) or ch > h // 3:
+                continue
+            near_inner = (below_blank and cy <= 2) or (above_blank and cy + ch >= h - 2)
+            if not near_inner:
+                continue
+            col_band = page[max(0, y - h) : y, x + cx : x + cx + cw] if below_blank else page[
+                y + h : min(page_h, y + 2 * h), x + cx : x + cx + cw
+            ]
+            if col_band.size and _continues(col_band.T, threshold, h):
+                rest[labels == lbl] = False
+    if not rest.any():
+        return True
+    _, _, stats, _ = cv2.connectedComponentsWithStats(rest.astype(np.uint8))
+    if len(stats) > 1 and int(stats[1:, cv2.CC_STAT_HEIGHT].max()) > max(10, round(0.16 * h)):
+        return False
+    if rest.mean() > 0.12:
+        return False
+
+    x0, x1 = max(0, x - 3 * w), min(page_w, x + 4 * w)
+    if x1 - x0 < 3 * w:
+        return False
+    rows = np.flatnonzero(rest.any(axis=1))
+    outside = np.concatenate([page[y : y + h, x0:x], page[y : y + h, x + w : x1]], axis=1) < threshold
+    dil = cv2.dilate(outside.astype(np.uint8), np.ones((5, 1), np.uint8))
+    if float(dil[rows].mean(axis=1).max()) >= 0.25:
+        return True
+    outer = (
+        page[y + h : min(page_h, y + h + h // 2), x0:x1] < threshold
+        if below_blank
+        else page[max(0, y - h // 2) : y, x0:x1] < threshold
+    )
+    return bool(outer.size and cv2.dilate(outer.astype(np.uint8), np.ones((5, 1), np.uint8)).mean(axis=1).max() >= 0.40)
+
+
 def _review_rules(cuts, page):
     """Review empty body cells independently of role confidence or column layout."""
     dark, light = np.percentile(page[::4, ::4], [1, 85])
@@ -537,6 +594,7 @@ def _review_rules(cuts, page):
         if ruled and (
             _edge_rule(page, x, y, ink, support, allow_corner=corner)
             or _edge_rule(page.T, y, x, ink.T, support, allow_corner=corner)
+            or (corner and _horizontal_frame_rule(page, x, y, ink, threshold))
         ):
             cut["review"] = "blank"
 
