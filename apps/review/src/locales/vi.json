@@ -863,6 +863,7 @@
   "form.ids.grass.head": "Bộ 艹",
   "form.ids.grass.inward": "Nét bên trong",
   "form.ids.grass.split": "Nét tách",
+  "form.ids.hints": "Phần chữ thường gặp ở phần {n} của {name}",
   "form.ids.insert": "Thêm phần chữ",
   "form.ids.keys": "Phím: 1–9, 0, - và = đặt ⿰ đến ⿻, qwerty đặt ⿼ ⿽ ⿾ ⿿ ㇯ 〾. Tab chuyển giữa các phần chữ, Backspace xóa, Ctrl/⌘+Z hoàn tác, Ctrl/⌘+Shift+Z làm lại. Dãy ghi chữ cũng nhận tên ASCII như LR hay ud, không phân biệt chữ hoa, chữ thường.",
   "form.ids.label": "Dãy ghi chữ (IDS)",

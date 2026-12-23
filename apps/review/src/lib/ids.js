@@ -220,6 +220,12 @@ export function replaceAt(tree, path, part) {
 /** The part at `path`, undefined where the tree has none. */
 export const partAt = (tree, path) => path.reduce((node, i) => isNode(node) ? node.parts[i] : undefined, tree)
 
+/** The operator that places the part at `path` and which of its slots that is, or null for the root and for a node. */
+export function slotAt(tree, path) {
+  const parent = path.length ? partAt(tree, path.slice(0, -1)) : null
+  return isNode(parent) && !isNode(partAt(tree, path)) ? { op: parent.op, slot: path.at(-1) } : null
+}
+
 /** `node` under `op`: the node first and an empty slot for every other part the operator takes, so a
  *  component can be split in place (⿰ round 失 gives ⿰失⬚). */
 export const wrap = (op, node) => ({ op, parts: [node, ...Array(arity(op) - 1).fill(null)] })

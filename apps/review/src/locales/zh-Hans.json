@@ -873,6 +873,7 @@
   "form.ids.grass.head": "草字头",
   "form.ids.grass.inward": "竖画在内",
   "form.ids.grass.split": "分写",
+  "form.ids.hints": "{name}第{n}部分的常用部件",
   "form.ids.insert": "插入部件",
   "form.ids.keys": "按键：1–9、0、-、=输入⿰至⿻，q w e r t y输入⿼ ⿽ ⿾ ⿿ ㇯ 〾。Tab在部件间移动，Backspace清空，Ctrl/⌘+Z撤销，Ctrl/⌘+Shift+Z重做。序列中也可输入LR、ud等英文代号，大小写均可。",
   "form.ids.label": "汉字构形描述序列（IDS）",
