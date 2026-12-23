@@ -304,8 +304,8 @@
    */
   const displayOptions = () => ({
     roles: flagged ? '' : roleParam(roles, bookFiltered),
-    reviewed: !flagged && hideReviewed ? 'hide' : '',
-    withheld: !flagged && showWithheld ? 'show' : '',
+    reviewed: hideReviewed ? 'hide' : '',
+    withheld: showWithheld ? 'show' : '',
     layout: layout === 'grid' ? 'grid' : '',
     ink: ink === 'bw' ? 'bw' : '',
   })
@@ -317,20 +317,19 @@
       : picked?.code_point
       ? galleryAddress(picked, expand, { visual, style, ...(expand === 'variants' ? {} : { order: dateOrder, sort: byBook ? bookSort : '', per: byBook && bookPer !== BOOK_PER_DEFAULT ? bookPer : '', years: yearRange, work: galleryWork }), ...displayOptions() })
       // Text still being chosen from the candidate list is not a search yet.
-      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, unknown, ...displayOptions() })
+      : collectionAddress({ q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal, unknown, flagged: flagged ? '1' : '', reported: flagged && showReported ? 'show' : '', ...displayOptions() })
   function showInAddress() {
     // While a crop is open the address is the crop's; the list's own entry keeps the list's. Until the
     // router is up it cannot be rewritten, and the view writes it once it is (`routed`).
     if (page.state.inspect || !routed) return
     if (flagged) {
       const onFlaggedRoute = delocalize(location.pathname).path === '/flagged'
-      const query = new URLSearchParams(Object.entries({
-        flagged: onFlaggedRoute ? '' : '1',
-        reported: showReported ? 'show' : '',
-        layout: layout === 'grid' ? 'grid' : '',
-        ink: ink === 'bw' ? 'bw' : '',
-      }).filter(([, value]) => value))
-      const target = location.pathname + (query.size ? '?' + query : '')
+      const [, search = ''] = collectionAddress({
+        q: choosing ? '' : query.trim(), grapheme, work, group: filter, style, order: deal,
+        flagged: onFlaggedRoute ? '' : '1', reported: showReported ? 'show' : '',
+        ...displayOptions(),
+      }).split('?')
+      const target = location.pathname + (search ? '?' + search : '')
       if (location.pathname + location.search !== target) replaceState(target, page.state)
       rememberLastBrowse(target, p => delocalize(p).path)
       return
@@ -403,10 +402,35 @@
     catch { if (!closed && current() && !cropCounts) countsFailed = true; return !current() }
   }
   let unknownTotals = $state(null)
-  async function loadUnknownCounts() {
+  const unknownCountsRead = latest()
+  let unknownCountsScope = ''
+  function unknownFilterParams() {
+    const q = choosing ? '' : query.trim()
+    const st = styleGroupsOf(style) || ''
+    const grp = filter && filter !== 'all' ? filter : ''
+    const scoped = Boolean(work || q || grapheme || grp || st || hideReviewed || showWithheld)
+    if (!scoped) return {}
+    return {
+      document: work || null,
+      q: q || null,
+      grapheme: grapheme || null,
+      group: grp || null,
+      style: st || null,
+      state: hideReviewed ? 'open' : null,
+      withheld: showWithheld ? 'show' : 'hide',
+    }
+  }
+  async function loadUnknownCounts(force = false) {
     if (flagged) return
-    try { const found = await unknownCounts(); if (!closed) unknownTotals = found }
-    catch { /* the chips stand without counts; the next visit asks again */ }
+    const params = unknownFilterParams()
+    const key = JSON.stringify(params)
+    if (!force && key === unknownCountsScope) return
+    unknownCountsScope = key
+    const current = unknownCountsRead()
+    try {
+      const found = await unknownCounts(params)
+      if (!closed && current()) unknownTotals = found
+    } catch { if (current()) unknownCountsScope = '' }
   }
   /** The label of the unknown layer on show, or null when the collection is not narrowed to one. */
   const unknownLabel = $derived(unknown ? t(unknownLayerLabel(unknown)) : null)
@@ -433,9 +457,8 @@
     clearTimeout(searchTimer); pickId += 1; catalogueRequest?.abort()
     unknown = next
     if (next) {
-      if (picked || query.trim()) clearSelection()
+      if (picked) clearSelection()
       choosing = false; split = null; visual = ''; analysis = null; familyTotal = null; unassignedCount = null
-      query = ''; grapheme = ''; filter = 'all'; style = ''; applyWork('')
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
     }
     load()
@@ -961,8 +984,9 @@
       // counts by character and by work asks for its rows without them, and reads them once the rows show.
       const light = !append && !flagged && (Boolean(unknown) || !data?.categories?.length), asOrder = ordered ? deal : null
       const asState = append ? data?.listed_state ?? 'all' : listState()
+      if (!append && !flagged) loadUnknownCounts()
       const result = unknown
-        ? await unknownListing({ layer: unknown, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
+        ? await unknownListing({ layer: unknown, document: work, q: query, grapheme, group: filter, style: styleGroupsOf(style) || null, state: asState, withheld: withheldParam(), cursor: append ? data?.next : null, limit: firstFold ? HOME_FIRST_LIMIT : 60 },
           { signal: catalogueRequest.signal, priority: data ? 'low' : 'high' })
         : await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: asState,
         reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), cursor: append ? data?.next : null, seed, order: asOrder, limit: firstFold ? HOME_FIRST_LIMIT : 60,
@@ -1418,7 +1442,7 @@
   const totals = owed(), galleryRead = latest()
   async function readCountsAgain() {
     if (closed) return
-    if (!flagged) loadUnknownCounts()
+    if (!flagged) loadUnknownCounts(true)
     if (loading) return countAgain()
     const { due: whole, done } = totals.begin(), listed = whole && countsAsked ? loadCounts(true) : true
     const code = picked?.code_point, id = requestId, current = galleryRead()
@@ -1490,7 +1514,7 @@
       runCrops({ [id]: updated })
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
-      if (!flagged) loadUnknownCounts()
+      if (!flagged) loadUnknownCounts(true)
       if (updated.origin !== 'corpus' && !structure && !form) {
         const summary = await catalogue({ grapheme, document: work, q: query, group: filter, style: styleGroupsOf(style) || null, state: data?.listed_state ?? listState(),
           reported: flagged ? (showReported ? 'show' : 'hide') : null, withheld: withheldParam(), order: orderedRows, limit: 1 })
@@ -2336,13 +2360,14 @@
       const o = rawO === 'random' ? 'random'
         : LISTING_ORDERS.includes(rawO) && (rawO !== 'page' || Boolean(w)) ? rawO
         : (w && !rawO ? 'page' : 'random')
-      const unk = UNKNOWN_LAYERS.includes(wanted.get('unknown') ?? '') ? wanted.get('unknown') : ''
-      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown) return
+      const fl = wanted.get('flagged') === '1'
+      const unk = fl ? '' : (UNKNOWN_LAYERS.includes(wanted.get('unknown') ?? '') ? wanted.get('unknown') : '')
+      if (!withheldChanged && !picking() && !picked && q === query.trim() && g === grapheme && w === work && group === filter && st === style && o === deal && unk === unknown && fl === flagged) return
       clearTimeout(searchTimer); pickId += 1; choosing = false
       if ((picked && q !== (picked.char ?? '')) || (!picked && q !== query.trim())) clearSelection()
       visual = ''; analysis = null; familyTotal = null; unassignedCount = null; galleryWork = ''
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
-      split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; unknown = unk; load()
+      split = null; query = q; grapheme = g; work = w; filter = group; style = st; deal = o; flagged = fl; unknown = unk; load()
     }
   }
   onMount(() => {
@@ -2452,7 +2477,7 @@
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
-    if (!flagged) loadUnknownCounts()
+    if (!flagged) loadUnknownCounts(true)
     const ssrWithheld = Boolean(opened?.withheldShown ?? first?.withheldShown)
     const needsLoad = back?.partial || !restored && (!first && !opened || showWithheld !== ssrWithheld && !flagged
       || Boolean(first) && !flagged && (first.result.listed_state ?? 'all') !== listState())
@@ -2630,7 +2655,7 @@
             <button type="button" class:active={filter === value} aria-pressed={filter === value} data-group={value}
                     aria-label={tabCount != null ? `${text}, ${formatNumber(tabCount)}` : undefined}
                     title={entry ? t('explore.filter.summary', { label: text, crops: t('explore.meta.crops', { count: entry.total }), reviewed: t('explore.meta.reviewedCrops', { count: entry.reviewed }), fixing: t('explore.bottom.flagged', { count: entry.need_fixing }) }) : undefined}
-                    onclick={() => { if (unknown) unknown = ''; filter = value; load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
+                    onclick={() => { filter = value; load() }}><span class="filter-label">{text}</span>{#if tabCount != null}<small class="filter-count" aria-hidden="true">{formatCompactNumber(tabCount)}</small>{/if}</button>
           {/each}
         </div>
       </div>

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { bundleKey, cropId, publicId } from '../atlas3';
 import { d1 } from '../forms.test';
-import { unknownCounts, unknownListing } from './unknown';
+import { unknownCounts, unknownCountQuery, unknownListing, unknownPageQuery, UNKNOWN_LAYERS } from './unknown';
 
 const databases: Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -82,7 +82,7 @@ function setup() {
   insertClaim(ids[10], disputed(ids[10], 'has_form', 'fm:y', null));
   insertClaim(ids[12], claim(ids[12], 'has_form', { stateValue: 'unresolved' }));
   insertClaim(ids[13], claim(ids[13], 'has_form', { stateValue: 'unresolved' }));
-  return { env, ids };
+  return { db, env, ids };
 }
 
 describe('unknown-state listings', () => {
@@ -168,5 +168,71 @@ describe('unknown-state listings', () => {
     const { env } = setup();
     await expect(unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=other'))).rejects.toThrow('Invalid unknown layer.');
     await expect(unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&cursor=next'))).rejects.toThrow('Invalid cursor.');
+  });
+
+  it('scopes unknownListing and unknownCounts by document, group, style, q, and grapheme', async () => {
+    const { db, env, ids } = setup();
+    // Add a second book, a kanji category, a formal style crop, and a second grapheme.
+    db.exec(`INSERT INTO codes VALUES('category',1,'kanji'),('style',4,'regular');
+      INSERT INTO books(id,key,title) VALUES(2,'couvreur-1911:main','Couvreur');
+      INSERT INTO graphemes(id,text,head) VALUES(2,'漢',2);`);
+    // Move ids[2] (form layer) to book 2, kanji (1), formal style (4), char 2.
+    db.exec(`UPDATE crops SET book=2, category=1, style=4, char=2 WHERE id=${ids[2]};`);
+    // Move ids[1] (structure layer) to book 2 as well.
+    db.exec(`UPDATE crops SET book=2 WHERE id=${ids[1]};`);
+
+    // Document filter
+    const docCounts = await unknownCounts(env, ctx, 'https://glyphatlas.org', new URL('https://glyphatlas.org/atlas/unknown/counts?document=couvreur-1911%3Amain'));
+    expect(docCounts).toEqual({ grapheme: 0, structure: 1, form: 1 });
+    const docList = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&document=couvreur-1911%3Amain'));
+    expect(docList.total).toBe(1);
+    expect(docList.items.map((item: any) => item.id)).toEqual([publicId(ids[2])]);
+
+    // Group filter
+    const kanjiCounts = await unknownCounts(env, ctx, 'https://glyphatlas.org', new URL('https://glyphatlas.org/atlas/unknown/counts?group=kanji'));
+    expect(kanjiCounts).toEqual({ grapheme: 0, structure: 0, form: 1 });
+    const notKanjiList = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&group=not:kanji'));
+    expect(notKanjiList.items.map((item: any) => item.id)).not.toContain(publicId(ids[2]));
+
+    // Style filter
+    const formalList = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&style=formal'));
+    expect(formalList.items.map((item: any) => item.id)).toEqual([publicId(ids[2])]);
+
+    // Character search & grapheme filter
+    const qList = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&q=%E6%BC%A2'));
+    expect(qList.items.map((item: any) => item.id)).toEqual([publicId(ids[2])]);
+    const gList = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&grapheme=U%2B6F22'));
+    expect(gList.items.map((item: any) => item.id)).toEqual([publicId(ids[2])]);
+
+    // Combined document + state=open + withheld=hide counts
+    const openDocCounts = await unknownCounts(env, ctx, 'https://glyphatlas.org', new URL('https://glyphatlas.org/atlas/unknown/counts?document=hk%3Aa&state=open&withheld=hide'));
+    expect(openDocCounts).toEqual({ grapheme: 1, structure: 0, form: 3 });
+
+    // Unknown document matches nothing
+    const emptyDoc = await unknownListing(env, ctx, new URL('https://x/atlas/unknown?layer=form&document=nonexistent'));
+    expect(emptyDoc.total).toBe(0);
+    expect(emptyDoc.items).toEqual([]);
+  });
+
+  it('keeps current_claims as the outer indexed table when filtered by book, category, style, and char', () => {
+    const { db } = setup();
+    const filtered = {
+      withheld: false,
+      open: true,
+      books: new Set([1]),
+      category: 3,
+      styleIndices: [0],
+      chars: new Set([1]),
+    };
+    for (const layer of UNKNOWN_LAYERS) {
+      const countPlan = db.query(`EXPLAIN QUERY PLAN ${unknownCountQuery(layer, filtered)}`).all(1, 3, 0, 1) as { detail: string }[];
+      const pagePlan = db.query(`EXPLAIN QUERY PLAN ${unknownPageQuery(layer, filtered)}`).all(1, 3, 0, 1, 60, 0) as { detail: string }[];
+      for (const plan of [countPlan, pagePlan]) {
+        const details = plan.map(r => r.detail);
+        expect(details.some(d => d.includes('SCAN crops') || d.includes('SCAN k'))).toBe(false);
+        expect(details.some(d => d.includes('SEARCH k USING INTEGER PRIMARY KEY'))).toBe(true);
+        expect(details.some(d => d.includes('USING INDEX current_claim_state') || d.includes('USING INDEX current_claim_object'))).toBe(true);
+      }
+    }
   });
 });
