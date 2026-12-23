@@ -5561,9 +5561,9 @@ sequence	text	tier	font	region	target	glyph	witness
 608B E0101	悋󠄁	jp-ivs-alias	noto-sans-cjk	JP	608B E0100	cid17800	glyphwiki
 608C E0100	悌󠄀	jp-ivs	noto-sans-cjk	JP/KR	608C E0100	cid17802	noto
 608D E0100	悍󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	608D E0100	cid17804	noto
-608E E0100	悎󠄀	noto-cut	noto-sans	JP/KR	608E E0100	noto-cut-gao-608E	noto
-608E E0101	悎󠄁	noto-cut	noto-sans	JP	608E E0101	noto-cut-gao-608E	noto
-608E E0102	悎󠄂	jp-char	noto-sans-cjk	KR	U+608E	cid17805	glyphwiki
+608E E0100	悎󠄀	jp-ivs	noto-sans-cjk	JP/KR	608E E0100	cid17805	noto
+608E E0101	悎󠄁	jp-ivs-alias	noto-sans-cjk	JP	608E E0100	cid17805	glyphwiki
+608E E0102	悎󠄂	noto-cut	noto-sans	KR	608E E0102	noto-cut-gao-608E	noto
 6091 E0100	悑󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6091 E0100	cid17810	noto
 6092 E0100	悒󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6092 E0100	cid17811	noto
 6093 E0100	悓󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	6093 E0100	cid17812	noto
