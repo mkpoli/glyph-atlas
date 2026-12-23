@@ -300,6 +300,8 @@ def test_entry_head_count_keeps_whole_entry_pages():
     assert entry_head_count(page, 20, 999) == 20
     # Unread heads at the foot of a page stay
     assert entry_head_count(page, 22, 999) == 22
+    # Entries resume after a damaged stretch
+    assert entry_head_count(page | {25: 125, 26: 126}, 27, 999) == 27
     assert entry_head_count({}, 0, 999) == 0
 
 
@@ -307,6 +309,8 @@ def test_entry_head_count_drops_back_matter():
     # The last entry (99) is unread at position 9; the appendix after it matched 97 by chance
     page = {i: 90 + i for i in range(9) if i != 7} | {15: 97}
     assert entry_head_count(page, 25, 99) == 10
+    # Only four entries are left before the appendix
+    assert entry_head_count({0: 96, 1: 97, 2: 98, 3: 99}, 10, 99) == 4
     # An appendix page: scattered matches without a sequence
     assert entry_head_count({0: 40, 3: 45, 5: 51, 8: 36}, 12, 999) == 0
 

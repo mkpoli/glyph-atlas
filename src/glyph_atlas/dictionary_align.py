@@ -493,14 +493,18 @@ def entry_head_count(
             best, count = score, pos + 1
     if not count or (count + best) / 2 < min_share * count:
         return 0
-    if n_heads - count >= min_tail:
-        if count < min_tail:
-            return 0
+    last = max(pos for pos in range(count) if in_sequence(pos))
+    for pos in range(count, n_heads):
+        # The sequence resumes where it should after a damaged stretch
+        if in_sequence(pos) and abs(matched[pos] - matched[last] - (pos - last)) <= 3:
+            last, count = pos, pos + 1
+    if n_heads - count < min_tail:
+        return n_heads
+    owed = last_entry - max(matched[pos] for pos in range(count) if in_sequence(pos))
+    if owed < min_tail:
         # Heads still owed before the last entry were unread, not absent
-        reached = max(entry for pos, entry in matched.items() if pos < count and in_sequence(pos))
-        owed = last_entry - reached
-        return min(n_heads, count + owed) if owed < min_tail else count
-    return n_heads
+        return min(n_heads, count + owed)
+    return count if count >= min_tail else 0
 
 
 def gloss_supports_entry(
