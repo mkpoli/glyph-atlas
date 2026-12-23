@@ -505,7 +505,7 @@
       query = ''; grapheme = ''
       picked = null; expand = 'none'; structure = null; form = null; local = []; corpus = []; corpusTotal = 0; corpusAfter = null; localAfter = null; localAnswered = false
       // Characters found so are listed one after another; a work keeps its own pages' order.
-      if (deal === 'random') { deal = work ? 'page' : 'code'; shuffledBefore = deal }
+      if (deal === 'random' && !flagged) { deal = work ? 'page' : 'code'; shuffledBefore = deal }
     } else if (shuffledBefore && deal === shuffledBefore) deal = 'random'
     if (!pattern) shuffledBefore = ''
     ids = pattern; matched = null
@@ -1020,7 +1020,7 @@
       catalogueRequest = new AbortController()
       const firstFold = !append && !flagged && !query && !grapheme && !work && !hasLayerFilter && !ids && !data
       // The corpus half is requested alongside the crops, and deduplicated against them once both are in.
-      const sampled = append || hasLayerFilter || ids ? null : requestSample(firstFold ? HOME_SAMPLE_LIMIT : 60)
+      const sampled = append || hasLayerFilter || (ids && !flagged) ? null : requestSample(firstFold ? HOME_SAMPLE_LIMIT : 60)
       // Paint the corpus sample as soon as it arrives so cold `/atlas` hits do not hold the skeleton.
       if (!append && !flagged && !hasLayerFilter && sampled) {
         sampled.then(({ page }) => {
@@ -1075,7 +1075,7 @@
       orderedRows = listedIn
       if (light) readSummary()
       if (!append) {
-        await showSample(id, sampled, result.items)
+        await showSample(id, sampled, result.items, result.found)
         if (!closed && id === requestId && bare && !showWithheld && (result.items.length || sample.length)) {
           remember(HOME_PREVIEW_KEY, { v: 1, items: result.items.slice(0, HOME_FIRST_LIMIT), sample: sample.slice(0, 12) })
         }
@@ -1182,14 +1182,14 @@
     // Settled here, so a failure waits for `showSample` instead of surfacing as unhandled.
     return pending?.then(page => ({ page }), error => ({ error })) ?? null
   }
-  async function showSample(id, sampled, localRows) {
+  async function showSample(id, sampled, localRows, found = null) {
     if (flagged) {
-      const { page: result, error } = await sampled
+      const { page: result, error } = await sampled, built = found && new Set(found)
       if (error) throw error
       if (closed || id !== requestId) return
       // A corpus glyph belongs to no work of this collection, so choosing a work leaves them out.
       const wantedStyles = parseStyleParam(style)
-      sample = work ? [] : result.items.filter(row => (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)) && (!wantedStyles.length || wantedStyles.includes(fineStyleOf(row))))
+      sample = work ? [] : result.items.filter(row => (!built || built.has(row.label)) && (!query || row.label.includes(query)) && (!grapheme || rowNamed(row, grapheme)) && (!wantedStyles.length || wantedStyles.includes(fineStyleOf(row))))
       sampleFault = null
       return
     }
@@ -2925,7 +2925,7 @@
   </div>
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
-  {:else if !choosing && !loading && !sections.length && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {:else if !choosing && !loading && !sections.length && !(!picked && ids && matched?.length) && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#snippet selectToggle(floating)}<button type="button" class="select-toggle" class:select-float={floating} tabindex={floating ? -1 : undefined} aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/snippet}
   <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
   {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}

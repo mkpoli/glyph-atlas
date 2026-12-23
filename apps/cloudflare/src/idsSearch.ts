@@ -63,9 +63,9 @@ async function readTable(env: Env, origin: string): Promise<IdsTable> {
   return new Response(file.body.pipeThrough(new DecompressionStream('gzip'))).json();
 }
 
-/** `matchIds` over the texts a publication counts, kept at the edge by pattern and texts. */
-export async function idsMatches(env: Env, ctx: ExecutionContext, origin: string, pattern: string, texts: string[], pub: string): Promise<Set<string>> {
-  const key = new Request(`${origin}/_ids_search/${await digest(`${pattern}\0${pub}\0${texts.length}`)}?s=1`);
+/** `matchIds` over `texts`, kept at the edge by the pattern and the texts. */
+export async function idsMatches(env: Env, ctx: ExecutionContext, origin: string, pattern: string, texts: string[]): Promise<Set<string>> {
+  const key = new Request(`${origin}/_ids_search/${await digest(`${pattern}\0${texts.join('\0')}`)}?s=1`);
   const kept = await caches.default.match(key);
   if (kept) return new Set(await kept.json() as string[]);
   const found = matchIds(await readTable(env, origin), pattern, texts);

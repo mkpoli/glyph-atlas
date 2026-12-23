@@ -10,18 +10,19 @@
   import { t } from '../lib/i18n.svelte.js'
   let { value = '', onchange = () => {} } = $props()
   const id = $props.id()
-  let draft = $state(''), sent = '', open = $state(false), refused = $state(false), root = $state(null), field = $state(null), timer
+  let draft = $state(''), sent = '', open = $state(false), refused = $state(false), root = $state(null), field = $state(null), timer = null
   // A pattern set elsewhere (the address, the search box) takes the field; the one sent from here leaves what was typed.
-  $effect.pre(() => { if (value !== sent) { sent = value; draft = value; refused = false } })
-  onDestroy(() => clearTimeout(timer))
+  $effect.pre(() => { if (value !== sent) { halt(); sent = value; draft = value; refused = false } })
+  onDestroy(() => halt())
+  function halt() { clearTimeout(timer); timer = null }
   function send(pattern) {
-    clearTimeout(timer)
+    halt()
     if (pattern === value) return
     sent = pattern
     onchange(pattern)
   }
   function typed(event) {
-    clearTimeout(timer); refused = false
+    halt(); refused = false
     if (event?.isComposing) return
     if (!draft.trim()) { send(''); return }
     const pattern = idsPattern(draft)
@@ -45,11 +46,16 @@
     if (event.key === 'Enter') { event.preventDefault(); submit() }
     else if (event.key === 'Escape' && open) { event.preventDefault(); open = false; field?.focus() }
   }
+  // What was typed applies as the field is left, before what is pressed next: a wait outlasting it would undo that.
   // A press on a button gives it no focus in Safari, so focus that goes nowhere has not left the control.
-  function left(event) { if (event.relatedTarget && !root?.contains(event.relatedTarget)) open = false }
+  function left(event) {
+    if (root?.contains(event.relatedTarget)) return
+    if (event.relatedTarget) open = false
+    if (timer) { const pattern = idsPattern(draft); if (pattern) send(pattern) }
+  }
 </script>
 
-<svelte:window onpointerdown={event => { if (open && !root?.contains(event.target)) open = false }} />
+<svelte:window onpopstate={halt} onpointerdown={event => { if (open && !root?.contains(event.target)) open = false }} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="ids-filter" class:active={Boolean(value)} class:refused bind:this={root} onfocusout={left} onkeydown={keyed}>

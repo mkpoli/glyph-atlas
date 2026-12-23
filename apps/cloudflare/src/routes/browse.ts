@@ -498,12 +498,9 @@ const markHeld = (s: string, c: string) => `NOT EXISTS (SELECT 1 FROM reviews r 
   OR abs(r.w - coalesce(json_extract(${s}.box,'$.w'),1e30)) >= 1e-6 OR abs(r.h - coalesce(json_extract(${s}.box,'$.h'),1e30)) >= 1e-6))`;
 const markSql = (table: 'suspects' | 'agreed', held: boolean | null) => held === null ? ''
   : ` AND ${held ? '' : 'NOT '}EXISTS (SELECT 1 FROM ${table} s WHERE s.crop=crops.id AND s.label=?${table === 'suspects' ? ` AND ${markHeld('s', 'crops.id')}` : ''})`;
-/** The most characters a listing narrowed to works reads one range each for. */
-const WIDE_CHARS = 32;
 export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities: number[], tier = false, glyphs = false, doubt: Doubt | null = null): Range[] {
   const styleIndices = filterStyleIndices(f);
-  // Many characters in a few works are read from the works' own ranges: a range a character would be thousands.
-  if (f.chars !== null && !(f.chars.size > WIDE_CHARS && filterBooks(f) !== null && !doubt)) {
+  if (f.chars !== null) {
     if (styleIndices && !tier) {
       const rest = conditions(f, { chars: true, style: true });
       return [...f.chars].sort((a, b) => a - b).flatMap(char => (glyphs ? [0, 1] : [kind]).flatMap(k => styleIndices.map(sg => ({
@@ -735,9 +732,9 @@ export async function codeOrderKept(env: Env, key: string, work: () => Coded[] |
 }
 // The characters of works whose corpus glyphs the publication counts by work alone, counted from each
 // work's own index range: `BOOK_ROWS` rows at most, which the works' counts bound together beforehand.
-export const workCharsQuery = (f: Filter, book: number) => {
+export const workCharsQuery = (f: Filter, book: number, most = BOOK_ROWS) => {
   const rest = conditions(f, { book: true });
-  return { sql: `SELECT char,count(*) AS n FROM (SELECT char FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 AND char IS NOT NULL${rest.sql} LIMIT ${BOOK_ROWS}) GROUP BY char`, values: [book, ...rest.values] };
+  return { sql: `SELECT char,count(*) AS n FROM (SELECT char FROM crops INDEXED BY crop_book_style WHERE book=? AND kind<2 AND char IS NOT NULL${rest.sql} LIMIT ${most}) GROUP BY char`, values: [book, ...rest.values] };
 };
 // The crops of the characters named, in no order: those of a page's characters whose crops all fit it. A
 // style group narrows the index range itself, so a character's crops of other styles are not read past;
@@ -762,6 +759,9 @@ export function codeRanges(f: Filter, char: number, categories: number[], priori
 }
 // The works an order of characters lists together at most: a character reads one range a work.
 export const CODE_WORKS = 8;
+// The works an IDS pattern is narrowed to at most, and the crops they hold together where corpus glyphs are
+// among them, which are counted by character from the works' own index ranges.
+const PATTERN_WORKS = 64, PATTERN_ROWS = 100_000;
 /** One page of a listing in an order of characters from `place`: the crops, the cursor of the next page,
  *  null past the last character, and the characters the page reached (`from` up to `to`). */
 export async function codePage(env: Env, order: Coded[], f: Filter, categories: number[], priorities: number[], place: CodePlace, limit: number, exclude: Set<number>, lead = 'u') {
@@ -1314,7 +1314,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // An IDS pattern (`ids=⿰衤X`) narrows a browse listing to the characters built so.
   const asked = text(q.get('ids'), 512, 'ids'), pattern = asked ? idsPattern(asked) : null;
   if (asked && !pattern) throw new Problem(422, 'Invalid IDS pattern.');
-  if (pattern && (review || !['all', 'open', 'flagged', 'attention'].includes(stateParam))) throw new Problem(422, 'An IDS pattern narrows a browse listing alone.');
+  if (pattern && (review || grapheme || !['all', 'open', 'flagged', 'attention'].includes(stateParam))) throw new Problem(422, 'An IDS pattern narrows a browse listing alone.');
 
   const stamps = await catalogueStamps(env), version = catalogueKey(stamps);
   timing.step('stamps');
@@ -1528,7 +1528,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     const markedCorpus = doubted && corpus ? [{ list: ranges(corpusFilter, 1, categoryCodes, priorities, false, false, doubted) }] : [];
     stages = only ? [...marked, ...markedCorpus] : [{ ids: head.map(row => row.id) }, ...marked,
       ...(tiered ? priorities.map(p => ({ list: ranges(filter, 0, categoryCodes, [p], true, false, open) }))
-        : [{ list: ranges(filter, 0, categoryCodes, priorities, false, bookGlyphs, open) }]),
+        // A pattern's crops are never dealt so: a range of every character it finds would be thousands.
+        : [{ list: pattern ? [] : ranges(filter, 0, categoryCodes, priorities, false, bookGlyphs, open) }]),
       ...markedCorpus, ...(corpus ? [{ list: ranges(corpusFilter, 1, categoryCodes, priorities, false, false, trusted) }] : []),
       ...(settled ? [{ list: ranges(filter, 0, categoryCodes, priorities, false, false, settled) }] : []),
       // Last, so a claim saved between two pages leaves every earlier stage where its cursor names it.
@@ -1574,33 +1575,37 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // alone, from the works' own index ranges, as long as they hold `BOOK_ROWS` crops at most. A family's
   // listing, and larger works, stay dealt from the seed. A state narrows no index range, so a listing by
   // state stays dealt from the seed too.
-  // The characters a pattern finds are listed one after another, in code-point order unless another is asked for:
-  // dealt from the seed, a page would read a range of every one of them.
-  const ordered = orderOf(q.get('order')) ?? (pattern && books === null ? 'code' : null);
-  const pageOrdered = ordered === 'page' && books !== null && books.size <= CODE_WORKS && !flaggedView && stateParam !== 'skipped';
+  // The characters a pattern finds are listed one after another, in code-point order unless another is asked for,
+  // or in a work's page order; dealt from the seed, a page would read a range of every one of them.
+  const asOrder = orderOf(q.get('order')), ordered = pattern && (asOrder === null || (asOrder === 'page' && books === null)) ? 'code' : asOrder;
+  const characterOrder = ordered === 'page' ? (pattern ? 'code' : null) : ordered;
   let inWorks: 'published' | 'counted' | null = books === null ? 'published' : null;
-  if (ordered && ordered !== 'page' && books !== null && !review && books.size <= CODE_WORKS) {
+  if (characterOrder && books !== null && !review && books.size <= (pattern ? PATTERN_WORKS : CODE_WORKS)) {
     const counted = (await bookCounts(env)).books, sizes = [...books].map(id => counted.get(id));
     if (sizes.every(n => n !== undefined && n[1] === 0)) inWorks = 'published';
-    else if (sizes.every(n => n !== undefined) && sizes.reduce((sum, n) => sum + n![0] + n![1], 0) <= BOOK_ROWS) inWorks = 'counted';
+    else if (sizes.every(n => n !== undefined) && sizes.reduce((sum, n) => sum + n![0] + n![1], 0) <= (pattern ? PATTERN_ROWS : BOOK_ROWS)) inWorks = 'counted';
   }
-  const coded = ordered && ordered !== 'page' && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && inWorks !== null && family === null
-    ? await codeOrderKept(env, JSON.stringify([pub, ordered, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
+  const coded = characterOrder && !review && !flaggedView && wantedState === null && stateParam !== 'skipped' && inWorks !== null && family === null
+    ? await (pattern && books === null ? (_: Env, __: string, work: () => Coded[] | Promise<Coded[]>) => work() : codeOrderKept)(env, JSON.stringify([pub, characterOrder, books && [...books].sort((a, b) => a - b), filter.chars && [...filter.chars], filter.category, filter.excludeCategory, filter.style, filter.styles && [...filter.styles],
       filter.state, filter.states && [...filter.states], filter.withheld, filter.productions && [...filter.productions]]), async () => {
-        if (inWorks === 'published') return codeOrder(cells, chars, filter, ordered, published);
-        const reads = [...books!].map(book => workCharsQuery(filter, book));
+        if (inWorks === 'published') return codeOrder(cells, chars, filter, characterOrder, published);
+        const reads = [...books!].map(book => workCharsQuery(filter, book, pattern ? PATTERN_ROWS : BOOK_ROWS));
         const rows = (await env.ATLAS.batch<{ char: number; n: number }>(reads.map(read => env.ATLAS.prepare(read.sql).bind(...read.values)))).flatMap(result => result.results);
         const known = new Map([...(await corpusCounts(env, version)).chars, ...chars]);
-        return codeOrder(rows as unknown as (Row & { n: number })[], known, filter, ordered, rows.length, true);
+        return codeOrder(rows as unknown as (Row & { n: number })[], known, filter, characterOrder, rows.length, true);
       }) : null;
+  if (pattern && !flaggedView && !coded) throw new Problem(422, 'These works hold too many crops to search by an IDS pattern.');
   if (coded) total = coded.reduce((sum, entry) => sum + entry.n, 0);
+  // Page order reads every crop a pattern finds in a work at once, `BOOK_ROWS` at most; past that its characters are listed.
+  const pageOrdered = ordered === 'page' && books !== null && books.size <= CODE_WORKS && !flaggedView && stateParam !== 'skipped' && (!pattern || total! <= BOOK_ROWS);
+  const pageFilter = pattern && coded ? { ...filter, chars: new Set(coded.map(entry => entry.char)) } : filter;
   // A ranked listing continues only under the publication its cursor ranked by; under another it says the
   // order moved, and the reader starts it again.
   // Ranked by counts read from the works themselves, an order moves with a review that relabels one of their
   // crops, so its cursor holds those ranks as well as the publication.
   const ranks = coded && inWorks === 'counted' && (ordered === 'most' || ordered === 'fewest') ? '|' + coded.map(entry => entry.at.join('.')).join(',') : '';
   const isPageCursor = cursor !== null && /^p\.\d{1,6}\.\d{1,6}$/.test(cursor);
-  const place = coded && !isPageCursor ? codeCursorOf(cursor) : null, lead = coded ? codeLead(ordered!, pub + ranks) : 'u';
+  const place = coded && !isPageCursor ? codeCursorOf(cursor) : null, lead = coded ? codeLead(characterOrder!, pub + ranks) : 'u';
   const pagePlace = pageOrdered ? pageCursorOf(cursor) : null;
   // A cursor of an order the listing is no longer in (a work that gained corpus glyphs, or switching to/from page order) moved it too.
   const moved = pagePlace !== null ? !pagePlace.isPage
@@ -1608,7 +1613,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     : place !== null ? place.from !== null && place.lead !== lead
     : isPageCursor || (ordered !== null && cursor !== null && /^(u|s|r[0-9a-f]{8})\./.test(cursor));
   const dealt: { ids: number[]; next: string | null; from?: number; to?: number; pageIndexById?: Map<number, number> } = !wantsRows || moved ? { ids: [], next: null }
-    : pageOrdered ? await pageOrderPage(env, ctx, books!, filter, pagePlace!, limit, pageExclude, publicationKey(stamps), (await bookCounts(env, publication)).books)
+    : pageOrdered ? await pageOrderPage(env, ctx, books!, pageFilter, pagePlace!, limit, pageExclude, publicationKey(stamps), (await bookCounts(env, publication)).books)
     : coded ? await codePage(env, coded, filter, categoryCodes, priorities, place!, limit, exclude, lead)
     : await page(env, stages, start(seed), cursor, limit, exclude);
   timing.step('page');
@@ -1680,13 +1685,15 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     categories = facets.categories.flatMap(c => { const n = Math.min(by.get(`${c.label} ${c.grapheme}`) ?? 0, c.pending); return n ? [{ ...c, pending: n }] : [] });
   }
   const roundMembers = members ? (excludeGroup ? members.texts.filter(t => categoryOf(t) !== excludeGroup) : members.texts) : null;
-  // Every character the pattern finds with its crops under the other filters, on a listing's first page.
-  const matched = built && cursor === null ? await matchedCounts(env, built, { ...filter, chars: named }, flaggedView ? null : cells, version) : null;
+  // Every character the pattern finds with its crops under the other filters, on a listing's first page; the
+  // Flagged view, which adds the corpus's flagged glyphs itself, is told the characters alone.
+  const matched = built && coded && cursor === null ? await matchedCounts(env, built, coded, books === null ? { ...filter, chars: named } : null, version) : null;
+  const found = built && flaggedView && cursor === null ? [...new Set([...built.values()].map(info => info.text))] : null;
   // `order` names the order of characters a listing is in, and `heads` the heading each character of the page
   // stands under with its crops; a listing without is dealt from the seed.
-  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(pageOrdered ? { order: 'page' } : coded ? { order: ordered, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
+  const body = { total, next: dealt.next, has_more: dealt.next !== null, ...(pageOrdered ? { order: 'page' } : coded ? { order: characterOrder, heads: codeHeads(coded, dealt.from ?? 0, dealt.to ?? 0) } : {}), ...(moved ? { moved: true } : {}), available: Object.values(facets.counts).reduce((a, b) => a + b, 0),
     counts: facets.counts, purpose, production, review_limit: ROUND_MAX, review_epoch: await siteValue(env, 'review_epoch') || 0,
-    query: q.get('q'), ...(pattern ? { ids: pattern } : {}), ...(matched ? { matched } : {}), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
+    query: q.get('q'), ...(pattern ? { ids: pattern } : {}), ...(matched ? { matched } : {}), ...(found ? { found } : {}), ...(scoped ? { grapheme: { code_point: grapheme, char: graphemeText(grapheme), members: roundMembers! } } : head ? { head } : {}),
     categories: withCategories ? categories : [], documents: withDocuments ? facets.documents : [],
     reported_count: reportedCount, withheld_count: withheldCount, ...(openStates ? { reviewed_count: reviewedCount } : {}), style_groups: STYLE_NAMES, styles: styleCounts, styles_reviewed: styleReviewedCounts, styles_flagged: styleFlaggedCounts, items };
   if (listingKey && whole) ctx.waitUntil(caches.default.put(listingKey, Response.json(body, { headers: { 'cache-control': `public, max-age=${KEPT_SECONDS}` } })));
@@ -1695,33 +1702,21 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
 
 /** The characters the site holds a crop of that a pattern finds, the collection's and the corpus's, by id. */
 async function builtAs(env: Env, ctx: ExecutionContext, origin: string, pattern: string, collected: Map<number, CharInfo>, version: string): Promise<Map<number, CharInfo>> {
-  const { pub, chars } = await corpusCounts(env, version), all = new Map([...chars, ...collected]);
-  const found = await idsMatches(env, ctx, origin, pattern, [...new Set([...all.values()].map(info => info.text))], pub);
+  const { chars } = await corpusCounts(env, version), all = new Map([...chars, ...collected]);
+  const found = await idsMatches(env, ctx, origin, pattern, [...new Set([...all.values()].map(info => info.text))].sort());
   return new Map([...all].filter(([, info]) => found.has(info.text)));
 }
-/** How many crops of each character a few works hold, by the index that lists them by character. */
-export const worksCharsQuery = (f: Filter) => {
-  const rest = conditions(f, { chars: true, book: true });
-  return { sql: `SELECT char,count(*) AS n FROM crops INDEXED BY crop_char_book WHERE char IN (SELECT value FROM json_each(?)) AND char IS NOT NULL
-    AND kind IN (0,1) AND kind<2 AND book IN (SELECT value FROM json_each(?))${rest.sql} GROUP BY char`, values: [JSON.stringify([...f.chars!]), JSON.stringify([...filterBooks(f)!]), ...rest.values] };
-};
 type Matched = { char: string; grapheme: string; count: number };
-/** Each character of `built` with a crop under the filter, most crops first; the Flagged view (no `cells`) counts none. */
-async function matchedCounts(env: Env, built: Map<number, CharInfo>, f: Filter, cells: Facet[] | null, version: string): Promise<Matched[] | null> {
-  if (!cells) return null;
-  const by = new Map<number, number>(), add = (char: number, n: number) => by.set(char, (by.get(char) ?? 0) + n);
-  if (filterBooks(f) !== null) {
-    const { sql, values } = worksCharsQuery(f);
-    for (const row of (await env.ATLAS.prepare(sql).bind(...values).all<{ char: number; n: number }>()).results) add(row.char, row.n);
-  } else {
-    for (const c of cells) if (matches(f, c)) add(c.char, c.n);
+/** Each character of `built` with a crop, most crops first: those `coded` lists and, over the whole site (`f`),
+ *  its corpus glyphs, which a listing in an order of characters leaves to the character's own gallery. */
+async function matchedCounts(env: Env, built: Map<number, CharInfo>, coded: Coded[], f: Filter | null, version: string): Promise<Matched[]> {
+  const by = new Map(coded.map(entry => [entry.char, entry.n]));
+  if (f) {
     // A corpus glyph has no script of its own: its character's stands for it.
-    const names = f.category === null && f.excludeCategory == null ? null : await codeNames(env);
+    const names = f.category === null && f.excludeCategory == null ? null : new Map([...await codeNames(env)].filter(([key]) => key.startsWith('category:')).map(([key, name]) => [name, Number(key.slice(9))]));
     for (const c of (await corpusCounts(env, version)).cells) {
       const info = built.get(c.char);
-      if (!info) continue;
-      const category = names ? Number([...names].find(([k, v]) => k.startsWith('category:') && v === categoryOf(info.text))?.[0].slice(9) ?? -1) : null;
-      if (matches(f, { ...c, book: -1, category })) add(c.char, c.n);
+      if (info && matches(f, { ...c, book: -1, category: names ? names.get(categoryOf(info.text)) ?? -1 : null })) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
     }
   }
   return [...by].filter(([char, n]) => n > 0 && built.has(char)).map(([char, count]) => ({ char: built.get(char)!.text, grapheme: built.get(char)!.grapheme, count }))
