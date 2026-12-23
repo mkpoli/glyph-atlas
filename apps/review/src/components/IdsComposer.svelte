@@ -9,7 +9,7 @@
   // selects that part in the tree so clicking an operator or component acts on it. Parts can be
   // reordered within a node, swapped across branches or dropped on the node that holds them to take
   // its place, by dragging (mouse or touch), lifting with Space, or pressing Alt+Arrow, and a part
-  // of a picker can be dragged onto any box; a double click, Enter or F2 edits a part in its box; right-click, Menu or Shift+F10 opens a part's context menu. A
+  // of a picker, or a choice offered for the chosen part, can be dragged onto any box; a double click, Enter or F2 edits a part in its box; right-click, Menu or Shift+F10 opens a part's context menu. A
   // component with drawn variation sequences shows a corner toggle button opening a variant menu
   // directly on its box, and a selected grass radical offers its Connected, Split and Inward forms.
   // Every change can be undone, a hundred steps back.
@@ -297,6 +297,8 @@
     const found = parse(unalias(normaliseParts(written)), { open: true })
     if (!found.problem && found.tree !== null) place(found.tree, explicitAt)
   }
+  /** What makes a choice offered for the chosen part draggable, as `written`, onto any part. */
+  const dragAs = written => ({ draggable: !disabled, ondragstart: event => event.dataTransfer?.setData('text/plain', written) })
   // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
   const pickedFigureIds = $derived(typeof picked === 'string' && isFigure(picked) ? figures[lookupChar(picked)]?.find(f => f.char === picked)?.ids ?? '' : '')
   const splits = $derived(typeof picked === 'string'
@@ -1039,24 +1041,24 @@
         <span class="ids-title">{@render named('form.ids.swaps', typeof picked === 'string' ? picked : write(picked))}</span>
         <div class="ids-options">
           {#each figured as figure (figure.char)}
-            <button type="button" class="ids-swap ids-figure" {disabled} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
+            <button type="button" class="ids-swap ids-figure" {disabled} {...dragAs(figure.char)} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
               {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
               onclick={() => place(figure.char)}>{#if isTianComponent(figure.char)}<ScriptText text={figure.char} titled={false} />{:else}<FigureText text={figure.char} />{/if}</button>
           {/each}
           {#each pickedUcvForms as item (`${item.entry}:${item.char}`)}
             {@const tag = `${item.unifiable ? 'UCV' : 'NUCV'} ${item.entry}`}
-            <button type="button" class="ids-swap ids-ucv-swap" {disabled} title={`${picked} → ${item.char} · ${tag}`} aria-label={`${item.char} ${tag}`}
+            <button type="button" class="ids-swap ids-ucv-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${tag}`} aria-label={`${item.char} ${tag}`}
               onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}<FigureText text={item.char} />{/if}<small class="ids-swap-tag">{tag}</small></button>
           {/each}
           {#each pickedPartChoices as choice (`${choice.entry}:${choice.to}`)}
-            <button type="button" class="ids-swap ids-ucv-swap" {disabled} title={`${choice.from} → ${choice.to} · UCV ${choice.entry}`} aria-label={`${choice.to} UCV ${choice.entry}`}
+            <button type="button" class="ids-swap ids-ucv-swap" {disabled} {...dragAs(choice.to)} title={`${choice.from} → ${choice.to} · UCV ${choice.entry}`} aria-label={`${choice.to} UCV ${choice.entry}`}
               onclick={() => swap({ char: choice.to })}>{#if isPart(choice.to) || isDescription(choice.to)}<ScriptText text={choice.to} script="han" titled={false} />{:else}<FigureText text={choice.to} />{/if}<small class="ids-swap-tag">UCV {choice.entry}</small></button>
           {/each}
           {#each pickedSwaps as item (item.char)}
-            <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
+            <button type="button" class="ids-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
           {/each}
           {#each splits as sequence (sequence)}
-            <button type="button" class="ids-swap ids-split" {disabled} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
+            <button type="button" class="ids-swap ids-split" {disabled} {...dragAs(sequence)} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
           {/each}
         </div>
       {/if}
@@ -1261,6 +1263,7 @@
   .ids-swap{min-width:40px;padding:3px 8px;font-size:20px;line-height:1.2;font-family:var(--ids-font)}
   .ids-split{font-size:16px;color:var(--muted)}
   .ids-swap:not(:disabled):hover{border-color:var(--accent)}
+  .ids-swap[draggable="true"]:active{cursor:grabbing}
   .ids-problem{margin:0;font-size:12px;color:var(--fault)}
   .ids-pending{margin:0;font-size:12px;color:var(--muted)}
   .ids-search{display:flex;flex-direction:column;gap:4px}
