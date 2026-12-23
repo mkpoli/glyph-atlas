@@ -807,22 +807,24 @@ def cut_misc_outline(base: int, recording: RecordingPen, hk_glyphs=None, hk_cmap
         if not replaced:
             raise ValueError('Could not locate 人 roof contour in Noto Sans CJK JP 窬')
     elif base == 0x270F0:
-        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): ease 丿 slightly right-bottom
-        # and extend ㇏ cleanly past 丿's upper edge to form crossing 夊.
+        # 𧃰 (U+270F0 E0103, MSARG:ME_270F0_001, TC): shift 丿 bottom-right
+        # so ㇏'s crossing head protrudes cleanly above 丿 to form crossing 夊.
         c9 = list(contours[9])
-        c9[1] = ('curveTo', ((365, 198), (272, 134), (140, 88)))
-        c9[2] = ('curveTo', ((153, 77), (170, 57), (179, 43)))
-        c9[3] = ('curveTo', ((228, 63), (272, 86), (305, 116)))
+        c9[0] = ('moveTo', ((426, 248),))
+        c9[1] = ('curveTo', ((376, 184), (288, 118), (152, 72)))
+        c9[2] = ('curveTo', ((165, 61), (182, 42), (191, 28)))
+        c9[3] = ('curveTo', ((238, 49), (278, 74), (305, 116)))
+        c9[15] = ('curveTo', ((450, 210), (468, 224), (484, 238)))
         p9 = pathops.Path()
         r9 = RecordingPen()
         r9.value = c9
         r9.replay(p9.getPen())
         ext = pathops.Path()
         epen = ext.getPen()
-        epen.moveTo((386, 120))
-        epen.lineTo((318, 210))
-        epen.lineTo((272, 178))
-        epen.lineTo((336, 86))
+        epen.moveTo((388, 120))
+        epen.lineTo((312, 214))
+        epen.lineTo((266, 182))
+        epen.lineTo((344, 96))
         epen.closePath()
         merged = RecordingPen()
         pathops.union([p9, ext], merged)
