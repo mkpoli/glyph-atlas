@@ -214,3 +214,16 @@ def test_match_headwords_large_homophone_group_permutation():
     assert out[2][1] == "禋"
     assert out[3][1] == "茵"
     assert out[5][1] == "烟"
+
+
+def test_component_variants_normalize_radical_forms():
+    c2ids = {
+        "釭": ["⿰釒工"],
+        "肛": ["⿰⺼工"],
+        "玒": ["⿰𤣩工"],
+        "飤": ["⿰𩙿司"],
+    }
+    assert ids_similarity("⿰金工", "釭", c2ids) == 1.0
+    assert ids_similarity("⿰月工", "肛", c2ids) == 1.0
+    assert ids_similarity("⿰王工", "玒", c2ids) == 1.0
+    assert ids_similarity("⿰食司", "飤", c2ids) == 1.0
