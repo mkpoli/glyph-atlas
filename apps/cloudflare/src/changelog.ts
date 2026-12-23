@@ -1,8 +1,8 @@
 // Central multi-project changelog API backed by pre-built JSON shards in R2 (`changelog/`).
 // Serves Glyph Atlas's own /changelog page and sibling Philology sites via CORS.
 
-import identitiesCatalogue from '../../../data/identities.json';
 import { people, type Person } from './accounts';
+import { findIdentity, type IdentityRecord } from './identities';
 import { OPEN } from './open';
 
 export type ChangelogKind = 'feat' | 'fix' | 'data' | 'perf' | 'docs' | 'internal';
@@ -94,13 +94,6 @@ export type ChangelogResponse = {
   entries: ChangelogEntry[];
 };
 
-type IdentityRecord = {
-  canonical: string;
-  github: string;
-  account_id: string;
-  maintainer: boolean;
-};
-
 const CORE_LANGS = new Set(['en', 'zh-Hant', 'zh-Hans', 'ja', 'ko', 'vi']);
 const LANG_FALLBACKS: Record<string, string> = {
   lzh: 'zh-Hant',
@@ -121,34 +114,6 @@ const IGNORED_CREDIT_PHRASES = new Set([
 ]);
 const DATE_OR_NUM_RE = /^(?:\d{4}-\d{2}-\d{2}|\d+)$/;
 
-function normIdentityKey(raw: string): string {
-  return raw
-    .trim()
-    .replace(/^https?:\/\/github\.com\//i, '')
-    .replace(/^github\.com\//i, '')
-    .replace(/^@/, '')
-    .replace(/\/+$/, '')
-    .toLowerCase();
-}
-
-const IDENTITY_BY_KEY = (() => {
-  const map = new Map<string, IdentityRecord>();
-  for (const row of identitiesCatalogue.identities ?? []) {
-    const rec: IdentityRecord = {
-      canonical: row.canonical.trim(),
-      github: (row.github ?? '').trim().replace(/^@/, ''),
-      account_id: (row.account_id ?? '').trim(),
-      maintainer: Boolean('maintainer' in row && row.maintainer),
-    };
-    const keys = [rec.canonical, rec.github, rec.account_id, ...(row.aliases ?? [])];
-    for (const k of keys) {
-      const norm = normIdentityKey(k);
-      if (norm) map.set(norm, rec);
-    }
-  }
-  return map;
-})();
-
 function cleanRawCreditName(raw: string): string {
   let s = raw.replace(/[\u200e\u200f\u2066-\u2069]/g, '').trim();
   if (s.includes('(')) {
@@ -161,16 +126,16 @@ function cleanRawCreditName(raw: string): string {
 }
 
 export function resolveIdentity(raw: string): IdentityRecord | null {
-  const direct = IDENTITY_BY_KEY.get(normIdentityKey(raw));
+  const direct = findIdentity(raw);
   if (direct) return direct;
   const paren = raw.match(/\(([^)]+)\)?/);
   if (paren) {
-    const byInner = IDENTITY_BY_KEY.get(normIdentityKey(paren[1]));
+    const byInner = findIdentity(paren[1]);
     if (byInner) return byInner;
   }
   const cleaned = cleanRawCreditName(raw);
   if (cleaned && cleaned !== raw) {
-    return IDENTITY_BY_KEY.get(normIdentityKey(cleaned)) ?? null;
+    return findIdentity(cleaned);
   }
   return null;
 }
