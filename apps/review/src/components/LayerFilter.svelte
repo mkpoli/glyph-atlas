@@ -19,7 +19,7 @@
     {@const active = current(layer.key)}
     {@const unknownCount = counts?.[layer.unknownKey]}
     <div class="layer-group" class:has-active={Boolean(active)} role="group" aria-label={layer.label()}>
-      <span class="layer-name">{layer.label()}</span>
+      <span class="lf-label">{layer.label()}</span>
       <span class="layer-divider" aria-hidden="true"></span>
       <div class="layer-options">
         <button type="button" class:active={active === 'has'} aria-pressed={active === 'has'} onclick={() => toggle(layer.key, 'has')}>{t('layerFilter.has')}</button>
@@ -38,8 +38,8 @@
   .layer-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .layer-group{display:inline-flex;align-items:center;height:33px;padding:2px;border:1px solid var(--line);border-radius:8px;background:transparent;box-sizing:border-box;flex-shrink:0;transition:border-color .15s}
   .layer-group.has-active{border-color:color-mix(in srgb, var(--accent) 55%, var(--line))}
-  .layer-name{display:inline-flex;align-items:center;height:27px;padding:0 8px 0 9px;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;user-select:none;line-height:1}
-  .layer-group.has-active .layer-name{color:var(--ink-soft)}
+  .lf-label{display:inline-flex;align-items:center;height:27px;margin:0;padding:0 8px 0 9px;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap;user-select:none;line-height:1}
+  .layer-group.has-active .lf-label{color:var(--ink-soft)}
   .layer-divider{width:1px;height:14px;background:var(--line);flex:none;margin-right:2px}
   .layer-options{display:inline-flex;align-items:center;gap:2px}
   button{display:inline-flex;align-items:center;gap:4px;height:27px;border:0;border-radius:6px;background:transparent;padding:0 8px;font-size:12px;line-height:1;color:var(--ink-soft);white-space:nowrap;cursor:pointer;transition:background-color .12s, color .12s}
