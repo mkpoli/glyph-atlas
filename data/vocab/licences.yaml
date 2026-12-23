@@ -197,6 +197,20 @@
   obligations: "Reproduce the copyright notice and the licence text in ATTRIBUTION.md."
   checked: 2026-09-11
 
+# The source credit in ATTRIBUTION.md supplies the copyright notice for this text.
+- match:
+    - MIT
+    - MIT License
+    - https://opensource.org/license/mit
+    - https://opensource.org/licenses/MIT
+  licence: MIT
+  label: MIT License
+  evidence: https://opensource.org/license/mit
+  text: LICENSES/MIT.txt
+  eligible: true
+  obligations: "Include the source copyright notice and permission notice in copies or substantial portions."
+  checked: 2026-12-23
+
 - match:
     - Apache-2.0
     - Apache License 2.0

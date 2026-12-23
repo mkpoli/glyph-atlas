@@ -542,6 +542,7 @@ def test_attribution_names_every_source_and_holder(tmp_path, monkeypatch):
     ("shuowen", "Apache-2.0", ("Version 2.0, January 2004", "4. Redistribution.", "limitations under the License.")),
     ("opencc", "Apache-2.0", ("Version 2.0, January 2004",)),
     ("unihan", "Unicode-3.0", ("UNICODE LICENSE V3", "Copyright © 1991-2026 Unicode, Inc.", "authorization of the copyright holder.")),
+    ("yi-bai-ids", "MIT", ("Copyright (c) 2021 Yi Bai", "Permission is hereby granted", "THE SOFTWARE IS PROVIDED")),
     ("guangyun-zecuntang", None, ()),
 ])
 def test_attribution_carries_the_text_of_a_licence_that_asks_for_it(tmp_path, source, licence, said):

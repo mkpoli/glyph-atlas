@@ -19,6 +19,7 @@ def test_zihuibu_copy_credits_peking_university():
 def test_every_source_declares_a_licence_and_attribution():
     sources = registry.load()
     assert {s.id for s in sources} >= {"codh-char-shape", "hi-lab-kuzushiji", "ndl-minhon-ocr", "honkoku-data"}
+    assert next(s for s in sources if s.id == "yi-bai-ids").licence == Licence.MIT
     for source in sources:
         # The Kyoto research snapshots are collected locally with unstated annotation rights, the
         # BabelStone coin article states no licence or photographer credit for its coin images, and

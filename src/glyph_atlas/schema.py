@@ -43,6 +43,7 @@ class Licence(StrEnum):
     KOGL_1 = "KOGL-1"
     UNICODE = "Unicode-3.0"
     GLYPHWIKI = "GlyphWiki-License"
+    MIT = "MIT"
     APACHE_2 = "Apache-2.0"
     PUBLIC_DOMAIN = "PD"
     PDM = "PDM-1.0"
