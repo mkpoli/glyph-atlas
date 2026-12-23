@@ -146,7 +146,10 @@ export const catalogue = ({ purpose = 'browse', ...params } = {}, options = {}) 
 export const unknownListing = ({ layer, ...params } = {}, options = {}) =>
   request('/atlas/unknown?' + new URLSearchParams(Object.entries({ layer, ...params }).filter(([, v]) => v !== '' && v != null)), undefined, options)
 /** How many crops each unknown layer holds: `{ grapheme, structure, form }`. */
-export const unknownCounts = options => request('/atlas/unknown/counts', undefined, options)
+export const unknownCounts = (params = {}, options = {}) => {
+  const qs = new URLSearchParams(Object.entries(params ?? {}).filter(([, v]) => v !== '' && v != null))
+  return request('/atlas/unknown/counts' + (qs.size ? '?' + qs : ''), undefined, options)
+}
 /** Every crop the site holds, by character and grapheme: `[label, grapheme, collected, corpus]`, the label '' for crops with no character. */
 export const graphemeCounts = async options => (await request('/atlas/graphemes/counts', undefined, options)).items
 export const character = (id, options) => request('/atlas/characters/' + encodeURIComponent(id), undefined, options)

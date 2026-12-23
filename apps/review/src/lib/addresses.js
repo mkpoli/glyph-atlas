@@ -103,10 +103,11 @@ export function canonicalAddress(card, expand) {
 export const CHARACTER_ORDERS = ['code', 'strokes', 'most', 'fewest']
 /** All orders the collection listing supports, including original page typesetting order (`page`) for a work. */
 export const LISTING_ORDERS = ['page', ...CHARACTER_ORDERS]
-export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
+export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', flagged = '', reported = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
   const validOrder = LISTING_ORDERS.includes(order) && (order !== 'page' || Boolean(work)) ? order
     : (work && order === 'random' ? 'random' : '')
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: ['grapheme', 'structure', 'form'].includes(unknown) ? unknown : '',
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: flagged ? '' : (['grapheme', 'structure', 'form'].includes(unknown) ? unknown : ''),
+    flagged: flagged ? '1' : '', reported: reported === 'show' ? 'show' : '',
     ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
 }

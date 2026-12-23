@@ -1261,7 +1261,7 @@ export const booksQuery = bookMetaQuery;
 export const bookQuery = () => 'SELECT id FROM books WHERE key=?';
 /** Resolve a `document` filter into matching book IDs using indexed `books.key` lookups only:
  *  exact key, `prefix:*` key-range glob, or comma-separated list (bounded at 32 tokens / 64 books). */
-async function resolveBookIds(env: Env, documentKey: string): Promise<Set<number>> {
+export async function resolveBookIds(env: Env, documentKey: string): Promise<Set<number>> {
   const MAX_BOOKS = 64;
   const tokens = [...new Set(documentKey.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 32);
   const found = new Set<number>();
