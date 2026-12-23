@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit'
-import { catalogue, request, shuffleSeed, unknownListing } from '$lib/client.js'
+import { catalogue, layerFilterListing, request, shuffleSeed, unknownListing } from '$lib/client.js'
 import { characterAddress, collectionAddress, graphemeAddress, readCollectionParams } from '$lib/addresses.js'
 import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
@@ -19,16 +19,18 @@ const READ_TIMEOUT = 15000
 // mostly right already. A collection that cannot answer leaves the view to load and report it itself,
 // with the same filters.
 export async function load({ fetch, params, url }) {
-  const { q, grapheme, work, group, style: listed, order, unknown, flagged, reported } = readCollectionParams(url.searchParams, { defaultOrder: '' })
+  const { q, grapheme, work, group, style: listed, order, unknown, g, st, fm, flagged, reported } = readCollectionParams(url.searchParams, { defaultOrder: '' })
   const style = styleParam(url.searchParams.get('style') ?? '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
-  const listedState = flagged ? 'attention' : !unknown && display.reviewed === 'hide' ? 'open' : 'all'
+  const hasLayerFilter = Boolean(g || st || fm)
+  const soleUnknown = !flagged && ((g === 'unknown' && !st && !fm) ? 'grapheme' : (st === 'unknown' && !g && !fm) ? 'structure' : (fm === 'unknown' && !g && !st) ? 'form' : '')
+  const listedState = flagged ? 'attention' : !soleUnknown && display.reviewed === 'hide' ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
   // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)
   const written = explicitCode ?? q
-  const point = !work && !flagged && !unknown && hasCharacterPage(written) ? pointOf(written) : null
+  const point = !work && !flagged && !hasLayerFilter && hasCharacterPage(written) ? pointOf(written) : null
   if (point) {
     const target = explicitCode
       ? characterAddress(point, { style, ...display })
@@ -36,12 +38,14 @@ export async function load({ fetch, params, url }) {
     redirect(307, localize(target, params.lang))
   }
   const seed = shuffleSeed()
-  const sampled = !flagged && !q && !grapheme && !work && !unknown, bare = sampled && group === 'all' && !listed
+  const sampled = !flagged && !q && !grapheme && !work && !hasLayerFilter, bare = sampled && group === 'all' && !listed
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
     // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
-    unknown ? unknownListing({ layer: unknown, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    soleUnknown ? unknownListing({ layer: soleUnknown, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+      .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
+    : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
     : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: !flagged && order && order !== 'random' && (order === 'page' ? Boolean(work) : !grapheme) ? order : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
@@ -53,8 +57,8 @@ export async function load({ fetch, params, url }) {
   // A key of a grapheme's member leads to the grapheme, which the listing names.
   const named = grapheme && result?.head
   if (named && named !== grapheme) {
-    const [path, query] = collectionAddress({ q: written, grapheme: named, work, group, style: listed, order, unknown, flagged: flagged ? '1' : '', reported: flagged && reported === 'show' ? 'show' : '', ...display }).split('?')
+    const [path, query] = collectionAddress({ q: written, grapheme: named, work, group, style: listed, order, unknown, g, st, fm, flagged: flagged ? '1' : '', reported: flagged && reported === 'show' ? 'show' : '', ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, flagged, withheldShown, collection, result, runs, groupStats } }
+  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, g, st, fm, flagged, withheldShown, collection, result, runs, groupStats } }
 }

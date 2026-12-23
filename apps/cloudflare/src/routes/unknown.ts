@@ -50,7 +50,7 @@ export type QueryFilter = {
   chars?: Set<number> | null;
 };
 
-function extraWhere(filter: QueryFilter): { sql: string; values: (number | string)[] } {
+export function extraWhere(filter: QueryFilter): { sql: string; values: (number | string)[] } {
   const clauses: string[] = [], values: (number | string)[] = [];
   if (filter.books) {
     if (filter.books.size === 1) { clauses.push('k.book=?'); values.push([...filter.books][0]); }
@@ -92,7 +92,7 @@ export const unknownCountQuery = (layer: UnknownLayer, filter: QueryFilter = { w
 export const unknownPageQuery = (layer: UnknownLayer, filter: QueryFilter) =>
   `SELECT DISTINCT c.crop AS id ${FROM(layer, filter).sql} ORDER BY id LIMIT ? OFFSET ?`;
 
-async function resolveScopeFilter(env: Env, q: URLSearchParams, defaultWithheld: boolean): Promise<QueryFilter> {
+export async function resolveScopeFilter(env: Env, q: URLSearchParams, defaultWithheld: boolean): Promise<QueryFilter> {
   const open = q.get('state') === 'open';
   const withheldParam = q.get('withheld');
   const withheld = defaultWithheld ? withheldParam !== 'hide' : withheldParam === 'show';

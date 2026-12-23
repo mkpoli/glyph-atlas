@@ -145,6 +145,9 @@ export const catalogue = ({ purpose = 'browse', ...params } = {}, options = {}) 
 /** A page of crops in one unknown layer, shaped as a catalogue listing. */
 export const unknownListing = ({ layer, ...params } = {}, options = {}) =>
   request('/atlas/unknown?' + new URLSearchParams(Object.entries({ layer, ...params }).filter(([, v]) => v !== '' && v != null)), undefined, options)
+/** A page of crops matching composable grapheme/structure/form layer filters (`g`, `st`, `fm`). */
+export const layerFilterListing = (params = {}, options = {}) =>
+  request('/atlas/filter?' + new URLSearchParams(Object.entries(params ?? {}).filter(([, v]) => v !== '' && v != null)), undefined, options)
 /** How many crops each unknown layer holds: `{ grapheme, structure, form }`. */
 export const unknownCounts = (params = {}, options = {}) => {
   const qs = new URLSearchParams(Object.entries(params ?? {}).filter(([, v]) => v !== '' && v != null))

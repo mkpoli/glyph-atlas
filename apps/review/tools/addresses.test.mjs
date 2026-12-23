@@ -122,15 +122,20 @@ describe('display options in addresses', () => {
     const parsed = readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=page&unknown=structure&group=kanji&style=cursive&q=%E6%B2%99'))
     expect(parsed).toEqual({
       q: '沙', grapheme: '', work: 'couvreur-1911:main', group: 'kanji',
-      style: 'running,cursive', order: 'page', unknown: 'structure', flagged: false, reported: 'hide',
+      style: 'running,cursive', order: 'page', unknown: 'structure', g: '', st: 'unknown', fm: '', flagged: false, reported: 'hide',
     })
     const url = collectionAddress({ ...parsed, reviewed: 'hide' })
-    expect(url).toBe('/?q=%E6%B2%99&work=couvreur-1911%3Amain&group=kanji&style=running%2Ccursive&order=page&unknown=structure&reviewed=hide')
-    expect(readCollectionParams(new URLSearchParams(url.split('?')[1]))).toEqual(parsed)
+    expect(url).toBe('/?q=%E6%B2%99&work=couvreur-1911%3Amain&group=kanji&style=running%2Ccursive&order=page&st=unknown&reviewed=hide')
+    expect(readCollectionParams(new URLSearchParams(url.split('?')[1]))).toEqual({ ...parsed, unknown: '' })
+
+    // Composable multi-layer params round-trip cleanly (e.g. grapheme yes, no form).
+    const multi = readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&g=has&fm=none'))
+    expect(multi).toMatchObject({ work: 'couvreur-1911:main', g: 'has', st: '', fm: 'none', order: 'page' })
+    expect(collectionAddress(multi)).toBe('/?work=couvreur-1911%3Amain&order=page&g=has&fm=none')
 
     // Flagged overrides unknown, defaults to true on /flagged, and ignores page order without work.
     expect(readCollectionParams(new URLSearchParams('order=page&unknown=form&group=bogus&reported=show'), { defaultFlagged: true }))
-      .toEqual({ q: '', grapheme: '', work: '', group: 'all', style: '', order: 'random', unknown: '', flagged: true, reported: 'show' })
+      .toEqual({ q: '', grapheme: '', work: '', group: 'all', style: '', order: 'random', unknown: '', g: '', st: '', fm: '', flagged: true, reported: 'show' })
     expect(readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain'), { defaultOrder: '' }).order).toBe('page')
     expect(readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=random'), { defaultOrder: '' }).order).toBe('random')
   })
