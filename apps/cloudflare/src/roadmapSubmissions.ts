@@ -1,7 +1,7 @@
 // User-submitted Roadmap documents via IIIF manifests (and backfilled document credits).
 // Keeps a clean JSON API so both the /roadmap UI and chat bots (e.g. fish-bot) can preview
 // and submit IIIF manifests with account-linked contributor credit and indexed duplicate checks.
-import { people } from './accounts';
+import { MAX_IDS, people } from './accounts';
 import {
   canonicalizeManifestUrl,
   fetchIiifManifest,
@@ -134,6 +134,8 @@ type SubmissionRow = {
 };
 
 const MAX_LIST = 200;
+/** The Roadmap page shows every submission; this only bounds one request. */
+export const MAX_ROADMAP_LIST = 5000;
 
 /** Constant-time comparison of two UTF-8 strings (avoids early exit on byte mismatch). */
 function timingSafeEqualString(a: string, b: string): boolean {
@@ -263,8 +265,11 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
   }
   const effectiveUserId = (r: SubmissionRow): string | null =>
     r.submitted_by ?? (r.credit_name ? STATIC_ROADMAP_CREDIT_ACCOUNTS[r.credit_name] ?? null : null);
-  const userIds = rows.map(effectiveUserId).filter((id): id is string => Boolean(id));
-  const byUser = userIds.length ? await people(env, userIds) : new Map();
+  const userIds = [...new Set(rows.map(effectiveUserId).filter((id): id is string => Boolean(id)))];
+  const byUser: Awaited<ReturnType<typeof people>> = new Map();
+  for (let i = 0; i < userIds.length; i += MAX_IDS) {
+    for (const [id, person] of await people(env, userIds.slice(i, i + MAX_IDS))) byUser.set(id, person);
+  }
 
   return rows.map(row => {
     const uid = effectiveUserId(row);
@@ -298,8 +303,8 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
 }
 
 /** List community-submitted Roadmap documents newest first with resolved contributor credits. */
-export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<RoadmapSubmissionItem[]> {
-  const capped = Math.max(1, Math.min(MAX_LIST, limit));
+export async function listRoadmapSubmissions(env: Env, limit = MAX_ROADMAP_LIST): Promise<RoadmapSubmissionItem[]> {
+  const capped = Math.max(1, Math.min(MAX_ROADMAP_LIST, limit));
   const res = await env.ATLAS.prepare(
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at

@@ -23,7 +23,7 @@ import { RankingError, parseRankingKind, purgeRankingCache, ranking, rankingMe }
 import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
-import { createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
+import { MAX_ROADMAP_LIST, createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { CollationError, addedPairs, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
@@ -357,7 +357,7 @@ const routes = {
       }
       if(path==='/api/roadmap/submissions'){
         const [items, accounts, overrides] = await Promise.all([
-          listRoadmapSubmissions(env, integer(q, 'limit', 100, 200)),
+          listRoadmapSubmissions(env, integer(q, 'limit', MAX_ROADMAP_LIST, MAX_ROADMAP_LIST)),
           listRoadmapCreditAccounts(env),
           listRoadmapOverrides(env),
         ]);
