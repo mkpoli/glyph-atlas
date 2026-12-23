@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Align 廣韻 dictionary pages against 廣韻.csv using han2ids bipartite headword matching
+and variant-aware double-row gloss DP (including top-of-page continuation glosses).
+
+Requires `han2ids` on PYTHONPATH (or run with the `han2ids` venv) for headword IDS reading,
+plus `models/classifier/artifacts/classifier.onnx` for small-character gloss alignment.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+from glyph_atlas.classify import Classifier
+from glyph_atlas.dictionary_align import (
+    align_gloss_sequence,
+    align_leading_gloss,
+    load_guangyun_entries,
+    load_ids_table,
+    locate_page_window,
+    match_headwords_bipartite,
+    order_page_stream,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CSV = ROOT / "cache/tshet-uinh-data/韻書/廣韻.csv"
+DEFAULT_CLF = ROOT / "models/classifier/artifacts/classifier.onnx"
+DEFAULT_HAN2IDS = Path.home() / "projects/Philology/han2ids"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pages_json", type=Path, help="Quiz-bench or page JSON file to align in place")
+    parser.add_argument("--edition", action="append", default=[], help="Restrict to edition(s) (repeatable)")
+    parser.add_argument("--guangyun-csv", type=Path, default=DEFAULT_CSV)
+    parser.add_argument("--classifier", type=Path, default=DEFAULT_CLF)
+    parser.add_argument("--han2ids-root", type=Path, default=DEFAULT_HAN2IDS)
+    parser.add_argument("--checkpoint", type=Path, default=None, help="han2ids .pt checkpoint")
+    parser.add_argument("--overwrite", action="store_true", help="Overwrite existing 't' labels")
+    parser.add_argument("--skip-glosses", action="store_true", help="Align headwords only")
+    args = parser.parse_args(argv)
+
+    sys.path.insert(0, str(args.han2ids_root / "src"))
+    from han2ids.infer import Han2IDS
+
+    ckpt = args.checkpoint or (args.han2ids_root / "models/han2ids-v0.15-zitools-soup.pt")
+    entries = load_guangyun_entries(args.guangyun_csv)
+    c2ids = load_ids_table(
+        args.han2ids_root / "data/babelstone-ids.tsv.gz",
+        args.han2ids_root / "data/IDS.TXT",
+    )
+    reader = Han2IDS(ckpt)
+
+    clf = None
+    class_to_idx: dict[str, int] = {}
+    other_idx = 0
+    if not args.skip_glosses and args.classifier.exists():
+        clf = Classifier(args.classifier)
+        class_to_idx = {c: i for i, c in enumerate(clf.classes)}
+        other_idx = class_to_idx.get("other", len(clf.classes) - 1)
+
+    base_dir = args.pages_json.parent
+    pages = json.loads(args.pages_json.read_text(encoding="utf-8"))
+    editions = set(args.edition)
+
+    tot_hw = tot_hw_m = tot_gl = tot_gl_m = 0
+    for page in pages:
+        if editions and page.get("edition") not in editions:
+            continue
+        active = page.get("active") or []
+        hw_indices, stream = order_page_stream(active)
+        if not hw_indices:
+            continue
+        im = Image.open(base_dir / page["scan"]).convert("RGB")
+        preds: list[tuple[str, float]] = []
+        for idx in hw_indices:
+            r = reader.read(im.crop(tuple(active[idx]["b"])), tta=False)
+            preds.append((r.unified or r.ids, float(getattr(r, "confidence", 0.5) or 0.5)))
+
+        start, end = locate_page_window(preds, entries, c2ids)
+        cand_hws = [e[0] for e in entries[start:end]]
+        aligned = match_headwords_bipartite(preds, cand_hws, c2ids)
+
+        pmap: dict[int, int] = {}
+        for pos, bidx in enumerate(hw_indices):
+            if args.overwrite:
+                active[bidx]["t"] = ""
+            if pos in aligned:
+                ej, ch, _ = aligned[pos]
+                pmap[bidx] = start + ej
+                if args.overwrite or not active[bidx].get("t"):
+                    active[bidx]["t"] = ch
+
+        gl_all = [i for i, c in enumerate(active) if c["r"] == "gloss"]
+        if clf is not None:
+            crops = [im.crop(tuple(c["b"])) for c in active]
+            probs = clf.probabilities_many(crops)
+            if args.overwrite:
+                for i in gl_all:
+                    active[i]["t"] = ""
+            first_epos = next((pmap[h] for h in hw_indices if h in pmap), -1)
+            for hw_idx, gloss_boxes in stream:
+                if not gloss_boxes:
+                    continue
+                if hw_idx < 0:
+                    al = align_leading_gloss(probs, gloss_boxes, entries, first_epos, class_to_idx, other_idx)
+                    for gidx, (gch, gp, in_v) in al.items():
+                        if (args.overwrite or not active[gidx].get("t")) and (gp >= 0.02 or not in_v):
+                            active[gidx]["t"] = gch
+                    continue
+                if hw_idx not in pmap:
+                    continue
+                gloss_text = entries[pmap[hw_idx]][1]
+                if not gloss_text:
+                    continue
+                g_chars = list(gloss_text[: max(len(gloss_boxes) + 8, int(len(gloss_boxes) * 1.4))])
+                al = align_gloss_sequence(probs, gloss_boxes, g_chars, class_to_idx, other_idx)
+                exact_len = len(gloss_boxes) == len(gloss_text)
+                for gidx, (gch, gp, in_v) in al.items():
+                    if (args.overwrite or not active[gidx].get("t")) and (
+                        gp >= 0.02 or (exact_len and gp >= 0.004) or not in_v
+                    ):
+                        active[gidx]["t"] = gch
+
+        hw_m = sum(1 for i in hw_indices if active[i].get("t"))
+        gl_m = sum(1 for i in gl_all if active[i].get("t"))
+        page["counts"]["mapped"] = sum(1 for c in active if c.get("t"))
+        tot_hw += len(hw_indices)
+        tot_hw_m += hw_m
+        tot_gl += len(gl_all)
+        tot_gl_m += gl_m
+        print(f"  {page['id']:22s} | win [{start:5d}:{end:5d}] | hw {hw_m:2d}/{len(hw_indices):2d} | gl {gl_m:3d}/{len(gl_all):3d}")
+
+    tmp = args.pages_json.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(pages, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(args.pages_json)
+    print(f"TOTAL: hw {tot_hw_m}/{tot_hw} ({100*tot_hw_m/max(1,tot_hw):.1f}%) | gl {tot_gl_m}/{tot_gl} ({100*tot_gl_m/max(1,tot_gl):.1f}%)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
