@@ -16760,10 +16760,10 @@ sequence	text	tier	font	region	target	glyph	witness
 8A92 E0100	誒󠄀	jp-ivs	noto-sans-cjk	JP/KR	8A92 E0100	cid37834	noto
 8A93 E0100	誓󠄀	jp-ivs	noto-sans-cjk	JP/KR	8A93 E0100	cid37837	noto
 8A95 E0100	誕󠄀	jp-ivs	noto-sans-cjk	JP	8A95 E0100	cid37840	noto
-8A95 E0101	誕󠄁	looks-plain					
+8A95 E0101	誕󠄁	noto-cut	noto-sans	JP	8A95 E0101	noto-cut-hook-8A95	noto
 8A95 E0102	誕󠄂	jp-ivs	noto-sans-cjk	KR	8A95 E0102	cid62791	noto
 8A95 E0103	誕󠄃	jp-ivs-alias	noto-sans-cjk	JP	8A95 E0100	cid37840	glyphwiki
-8A95 E0105	誕󠄅	looks-plain					
+8A95 E0105	誕󠄅	noto-cut	noto-sans	JP	8A95 E0105	noto-cut-hook-8A95	noto
 8A96 E0100	誖󠄀	jp-ivs	noto-sans-cjk	JP/KR	8A96 E0100	cid37843	noto
 8A97 E0100	誗󠄀	jp-ivs	noto-sans-cjk	JP/KR	8A97 E0100	cid37845	noto
 8A98 E0100	誘󠄀	jp-ivs	noto-sans-cjk	JP/KR	8A98 E0100	cid37847	noto

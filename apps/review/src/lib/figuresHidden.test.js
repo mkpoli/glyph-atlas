@@ -101,4 +101,11 @@ describe('a sequence whose Sans glyphs look like the plain character', () => {
     expect(map21['876B:1']?.[0]).toBe('c')
     expect(map21['876B:1']?.[1]).toBe('蝫')
   })
+
+  test('maps 誕 returning-hook 廴 IVSs to Noto Sans cuts', () => {
+    const map22 = JSON.parse(readFileSync(new URL('../../static/fonts/ivd-sans/map-22.json', import.meta.url), 'utf8'))
+    expect(map22['8A95:1']?.[0]).toBe('h')
+    expect(map22['8A95:1']?.[2]).toBe('Noto Sans cut')
+    expect(map22['8A95:5']?.[0]).toBe('h')
+  })
 })
