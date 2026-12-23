@@ -453,7 +453,7 @@ export const STAGES = [
     { title: '說文通訓定聲', by: '朱駿聲', volumes: '18卷', desc: '清道光間朱駿聲以古韻十八部統攝《說文》諸字並析本義、轉注、假借之專書。', sources: ['#2019 (千千结)'], credit: '千千结', editions: [
       { edition: '說文通訓定聲（Wikimedia Commons分冊）', year: '1848?', holder: '', href: commons('說文通訓定聲(一).djvu'), credit: '千千结', sources: ['#2019 (千千结)', '羅惇衍序（掃描第6頁）: 道光二十有八年歲在著雍涒灘元月'], status: 'planned' }] },
     { title: '說文解字義證', by: '桂馥', volumes: '50卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '清桂馥撰，五十卷，廣徵先秦兩漢典籍用例以證《說文》本義。', editions: [
-      { edition: '說文解字義證（Wikimedia Commons分冊）', year: '1852?', holder: '', href: commons('說文解字義證(一).djvu'), credit: '千千结', sources: ['#2231 (千千结)', '書名頁: 連筠簃叢書 靈石楊氏栞；刊年據CiNii影印本注記「清咸豊二年(1852) 連筠簃叢書の影印」 https://ci.nii.ac.jp/ncid/BA40310856'], status: 'planned' }] },
+      { edition: '說文解字義證（Wikimedia Commons分冊）', year: '1852?', holder: '', href: commons('說文解字義證(一).djvu'), credit: '千千结', sources: ['#2231 (千千结)', '版心: 連筠簃叢書 靈石楊氏栞；刊年據CiNii影印本注記「清咸豊二年(1852) 連筠簃叢書の影印」 https://ci.nii.ac.jp/ncid/BA40310856'], status: 'planned' }] },
     { title: '說文解字音韻表', by: '江沅', volumes: '17卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '清江沅撰，十七卷，按古韻十七部編排《說文》諸字。', editions: [] },
     { title: '說文諧聲孳生述', by: '陳立', credit: '千千结', sources: ['#2231 (千千结)'], desc: '清陳立撰，考述《說文》諧聲字之聲符孳乳系統。', editions: [] },
     { title: '重刊許氏說文解字五音韻譜', by: '李燾', volumes: '12卷', desc: '南宋李燾依《集韻》韻次重編《說文》540部以便檢字，宋元明間廣為流行。', credit: 'allen', editions: [
