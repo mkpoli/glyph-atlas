@@ -3,6 +3,7 @@
 import hashlib
 import json
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
@@ -721,6 +722,83 @@ def test_zecuntang_5_005_component_of_gloss(decoder, monkeypatch):
 
 def _gloss(box, score, view="page", review=None):
     return dict(candidate(0, score=score, confidence=1), box=box, joint_score=score, view=view, review=review)
+
+
+def _gloss_scan(index):
+    # 鉅宋・內閣文庫191, 119, 170 at original scale.
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-gloss-ink.png") as scan:
+        return scan.crop((index * 100, 0, index * 100 + 100, 160))
+
+
+@pytest.mark.parametrize("conflict", ["none", "split", "missing", "weak", "inactive", "tie", "detached"])
+def test_jusong_191_gloss_over_paper_gap(decoder, conflict):
+    # The extra leaf box spans the bottom of 惡 and the top of 瘡.
+    top = _gloss([22, 12, 77, 78], 0.610)
+    bottom = _gloss([20, 78, 77, 148], 0.705)
+    part = _gloss([22, 60, 77, 110], 0.656, "leaf")
+    first = _gloss([22, 14, 78, 79], 0.792, "leaf", "overlap")
+    last = _gloss([21, 72, 78, 146], 0.702, "leaf", "overlap")
+    if conflict == "weak":
+        top["joint_score"] = 0.55
+    if conflict == "inactive":
+        bottom["review"] = "blank"
+    if conflict == "tie":
+        last["joint_score"] = part["joint_score"]
+    leaf = [part, first, last] if conflict != "missing" else [part, first]
+    views = [[part], [first, last]] if conflict == "split" else [leaf]
+    cuts = [top, bottom, *leaf]
+    expected = [dict(c) for c in cuts]
+    if conflict == "none":
+        expected[2]["review"] = "overlap"
+    image = _gloss_scan(0)
+    if conflict == "detached":
+        ImageDraw.Draw(image).line((0, 59, 99, 59), 255)
+    decoder._review_gloss_overlaps(cuts, 57.49, image, views=views)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize("conflict", ["none", "split", "strong", "disputed", "blank", "rule", "separate"])
+def test_jusong_119_gloss_crossing_joined_ink(decoder, conflict):
+    top = _gloss([19, 9, 82, 79], 0.780)
+    bottom = _gloss([19, 69, 84, 150], 0.693)
+    part = _gloss([20, 65, 80, 114], 0.517)
+    first = _gloss([20, 11, 82, 80], 0.715, "leaf", "overlap")
+    last = _gloss([19, 69, 82, 154], 0.565, "leaf", "overlap")
+    alt = _gloss([21, 64, 79, 117], 0.553, "leaf", "overlap")
+    if conflict in ("strong", "disputed"):
+        alt["joint_score"] = 0.66
+    if conflict == "disputed":
+        alt["review"] = "low_confidence"
+    views = [[first], [last, alt]] if conflict == "split" else [[first, last, alt]]
+    image = _gloss_scan(1)
+    if conflict in ("blank", "rule", "separate"):
+        image.paste(255, (0, 0, 100, 160))
+        pen = ImageDraw.Draw(image)
+        if conflict == "rule":
+            pen.line([(30, 30), (50, 30), (50, 140), (70, 140)], 0, width=5)
+        if conflict == "separate":
+            # Two independent strokes, no clear gap or shared ink.
+            pen.line([(25, 35), (45, 95)], 0, width=5)
+            pen.line([(75, 135), (55, 70)], 0, width=5)
+    cuts = [top, bottom, part, first, last, alt]
+    expected = [dict(c) for c in cuts]
+    if conflict == "none":
+        expected[2]["review"] = "overlap"
+    decoder._review_gloss_overlaps(cuts, 57.49, image, views=views)
+    assert cuts == expected
+
+
+def test_jusong_170_preserves_compressed_two(decoder):
+    # 章貢二水. The strokes of 二 are detached even though both neighbors overlap.
+    top = _gloss([20, 7, 81, 80], 0.785)
+    bottom = _gloss([21, 73, 84, 145], 0.817)
+    numeral = _gloss([22, 50, 80, 101], 0.428)
+    leaf = [_gloss(c["box"], 0.74, "leaf", "overlap") for c in (top, bottom)]
+    leaf.append(_gloss(numeral["box"], 0.54, "leaf", "overlap"))
+    cuts = [top, bottom, numeral, *leaf]
+    expected = [dict(c) for c in cuts]
+    decoder._review_gloss_overlaps(cuts, 57.49, _gloss_scan(2), views=[leaf])
+    assert cuts == expected
 
 
 @pytest.mark.parametrize("conflict", ["none", "tie", "confirmed", "missing", "mate", "compact"])
