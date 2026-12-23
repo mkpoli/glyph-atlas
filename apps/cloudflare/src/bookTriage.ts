@@ -10,6 +10,7 @@ import { getPageOrder } from './routes/pageCrops';
 
 type Json = Record<string, any>;
 export type TriageSort = 'label' | 'suspect' | 'reading';
+export type TriageGraphemeFilter = '' | 'has' | 'none';
 
 type BookRow = { id: number; key: string; title: string | null };
 type PageRow = { id: number; key: string; rev: number };
@@ -32,13 +33,13 @@ export const TRIAGE_MAX_LIMIT = 200;
 /** Pending collected crops of one book with their grapheme, suspect score, and pending-redraw check.
  *  Driven by `crop_book` with primary-key lookups only, capped at `TRIAGE_MAX_CROPS + 1` so oversized
  *  books never trigger unbounded D1 reads or temp B-trees. */
-export const bookTriageCropsQuery = () => `SELECT c.id,c.char,g.text AS label,g.head AS head,
+export const bookTriageCropsQuery = (g: TriageGraphemeFilter = '') => `SELECT c.id,c.char,g.text AS label,g.head AS head,
   s.p AS sp,s.label AS slabel,s.box AS sbox,s.basis AS sbasis,r.x AS rx
   FROM crops c
   LEFT JOIN graphemes g ON g.id=c.char
   LEFT JOIN suspects s ON s.crop=c.id
   LEFT JOIN reviews r ON r.crop=c.id
-  WHERE c.book=? AND c.kind<2 AND c.kind=0 AND c.state=0
+  WHERE c.book=? AND c.kind<2 AND c.kind=0 AND c.state=0${g === 'has' ? ' AND c.char IS NOT NULL' : g === 'none' ? ' AND c.char IS NULL' : ''}
   LIMIT ${TRIAGE_MAX_CROPS + 1}`;
 
 /** Character-family candidates for the grapheme heads appearing on one triage page (bounded by `limit`). */
@@ -49,6 +50,12 @@ export function parseTriageSort(raw: string | null): TriageSort {
   if (!raw || raw === 'label') return 'label';
   if (raw === 'suspect' || raw === 'reading') return 'suspect' === raw ? 'suspect' : 'reading';
   throw new Problem(422, 'Unsupported triage sort. Use label, suspect or reading.');
+}
+
+export function parseTriageGrapheme(raw: string | null): TriageGraphemeFilter {
+  if (!raw) return '';
+  if (raw === 'has' || raw === 'none') return raw;
+  throw new Problem(422, 'Unsupported grapheme filter. Use has or none.');
 }
 
 function heldScore(row: TriageCropRow): number | null {
@@ -68,6 +75,7 @@ const json = (value: unknown, status = 200) => Response.json(value, {
 
 export async function triageBook(env: Env, url: URL, key: string): Promise<Response> {
   const sort = parseTriageSort(url.searchParams.get('sort'));
+  const g = parseTriageGrapheme(url.searchParams.get('g'));
   const limit = integer(url.searchParams, 'limit', TRIAGE_DEFAULT_LIMIT, TRIAGE_MAX_LIMIT);
   if (limit < 1) throw new Problem(422, 'Invalid limit.');
   const rawOffset = url.searchParams.get('offset');
@@ -95,10 +103,35 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   });
 
   const all = cropsResult.results as TriageCropRow[];
-  const truncated = all.length > TRIAGE_MAX_CROPS;
+  let truncated = all.length > TRIAGE_MAX_CROPS;
   const rows = truncated ? all.slice(0, TRIAGE_MAX_CROPS) : all;
 
-  const decorated = rows.map(row => {
+  let recognisedCount = 0;
+  let unrecognisedCount = 0;
+  for (const row of rows) {
+    if (row.char !== null) recognisedCount++;
+    else unrecognisedCount++;
+  }
+
+  let targetRows = g === 'has'
+    ? rows.filter(row => row.char !== null)
+    : g === 'none'
+      ? rows.filter(row => row.char === null)
+      : rows;
+
+  // Oversized books (>TRIAGE_MAX_CROPS pending) can hide matching crops past the initial cap;
+  // re-query with the bounded SQL predicate so filtering never falsely reports zero matches.
+  if (truncated && g) {
+    const filteredResult = await env.ATLAS.prepare(bookTriageCropsQuery(g)).bind(book.id).all<TriageCropRow>();
+    const filteredAll = filteredResult.results as TriageCropRow[];
+    const filteredTruncated = filteredAll.length > TRIAGE_MAX_CROPS;
+    targetRows = filteredTruncated ? filteredAll.slice(0, TRIAGE_MAX_CROPS) : filteredAll;
+    if (g === 'has') recognisedCount = Math.max(recognisedCount, targetRows.length);
+    else unrecognisedCount = Math.max(unrecognisedCount, targetRows.length);
+    truncated = truncated || filteredTruncated;
+  }
+
+  const decorated = targetRows.map(row => {
     const pid = pageOf(row.id);
     return {
       row,
@@ -248,9 +281,12 @@ export async function triageBook(env: Env, url: URL, key: string): Promise<Respo
   return json({
     book: { id: book.key, title: book.title },
     sort,
+    g: g || null,
     total,
     truncated,
     suspect_count: suspectCount,
+    recognised_count: recognisedCount,
+    unrecognised_count: unrecognisedCount,
     offset,
     limit,
     next_offset: nextOffset,

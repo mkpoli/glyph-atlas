@@ -618,11 +618,13 @@ describe('book triage', () => {
     for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
       db.exec(readFileSync(new URL(file, migrations), 'utf8'));
 
-    const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${bookTriageCropsQuery()}`).all(1) as { detail: string }[])
-      .map(r => r.detail).join(' | ');
-    expect(cropsPlan).toMatch(/SEARCH c USING (?:COVERING )?INDEX crop_book/);
-    expect(cropsPlan).not.toContain('TEMP B-TREE');
-    expect(cropsPlan).not.toMatch(/SCAN c\b(?! USING)/);
+    for (const g of ['', 'has', 'none'] as const) {
+      const cropsPlan = (db.query(`EXPLAIN QUERY PLAN ${bookTriageCropsQuery(g)}`).all(1) as { detail: string }[])
+        .map(r => r.detail).join(' | ');
+      expect(cropsPlan).toMatch(/SEARCH c USING (?:COVERING )?INDEX crop_book/);
+      expect(cropsPlan).not.toContain('TEMP B-TREE');
+      expect(cropsPlan).not.toMatch(/SCAN c\b(?! USING)/);
+    }
 
     const famPlan = (db.query(`EXPLAIN QUERY PLAN ${triageFamiliesQuery()}`).all('[1,2]') as { detail: string }[])
       .map(r => r.detail).join(' | ');
@@ -697,7 +699,106 @@ describe('book triage', () => {
 
     // Validation & bounds
     await expect(booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?sort=bad'))).rejects.toMatchObject({ status: 422 });
+    await expect(booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Atriage/triage?g=unknown'))).rejects.toMatchObject({ status: 422 });
     await expect(booksRoute(env, new URL(`https://glyphatlas.org/atlas/books/hk%3Atriage/triage?offset=${TRIAGE_MAX_CROPS + 1}`))).rejects.toMatchObject({ status: 404 });
+    db.close();
+  });
+
+  it('filters pending triage crops by OCR grapheme recognition (g=has / g=none) and reports counts', async () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:ocr','OCR Book');
+      INSERT INTO pages(id,key,book,rev) VALUES(400,'hk:ocr:1',1,1);
+      INSERT INTO graphemes(id,text,head) VALUES(1,'殺',1);
+      INSERT INTO codes(field,code,key) VALUES('state',0,'pending'),('state',1,'checked');`);
+    const c1 = cropId(400, 0), c2 = cropId(400, 1), c3 = cropId(400, 2), c4 = cropId(400, 3);
+    db.exec(`INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES
+      (${c1},0,1,1,0,1,${c1}),
+      (${c2},0,1,NULL,0,1,${c2}),
+      (${c3},0,1,NULL,0,1,${c3}),
+      (${c4},0,1,NULL,1,1,${c4});`);
+    const b = gzipSync(JSON.stringify({
+      key: 'hk:ocr:1', book: 1, rev: 1,
+      page: { id: 'hk:ocr:1', book: 'hk:ocr', title: 'OCR Book', width: 1000, height: 1500 },
+      crops: [
+        { slot: 0, id: 'hk:ocr:1:0', character: '殺', label: '殺', image: `/atlas/media/${'a'.repeat(64)}.webp`, box: { x: 0, y: 0, w: 1, h: 1 } },
+        { slot: 1, id: 'hk:ocr:1:1', character: null, label: null, image: `/atlas/media/${'b'.repeat(64)}.webp`, box: { x: 0, y: 2, w: 1, h: 1 } },
+        { slot: 2, id: 'hk:ocr:1:2', character: null, label: null, image: `/atlas/media/${'c'.repeat(64)}.webp`, box: { x: 0, y: 4, w: 1, h: 1 } },
+        { slot: 3, id: 'hk:ocr:1:3', character: null, label: null, image: `/atlas/media/${'d'.repeat(64)}.webp`, box: { x: 0, y: 6, w: 1, h: 1 } },
+      ],
+    }));
+    const env = {
+      ATLAS: d1(db),
+      MEDIA: { get: async (key: string) => (key === bundleKey(400, 1) ? { body: new Response(b).body } : null) },
+    } as unknown as Env;
+
+    const allRes = await (await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Aocr/triage')))!.json() as any;
+    expect(allRes.g).toBeNull();
+    expect(allRes.total).toBe(3);
+    expect(allRes.recognised_count).toBe(1);
+    expect(allRes.unrecognised_count).toBe(2);
+
+    const hasRes = await (await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Aocr/triage?g=has')))!.json() as any;
+    expect(hasRes.g).toBe('has');
+    expect(hasRes.total).toBe(1);
+    expect(hasRes.recognised_count).toBe(1);
+    expect(hasRes.unrecognised_count).toBe(2);
+    expect(hasRes.items.map((i: any) => i.id)).toEqual([publicId(c1)]);
+
+    const noneRes = await (await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Aocr/triage?g=none')))!.json() as any;
+    expect(noneRes.g).toBe('none');
+    expect(noneRes.total).toBe(2);
+    expect(noneRes.recognised_count).toBe(1);
+    expect(noneRes.unrecognised_count).toBe(2);
+    expect(noneRes.items.map((i: any) => i.id)).toEqual([publicId(c2), publicId(c3)]);
+
+    db.close();
+  });
+
+  it('re-queries with SQL grapheme predicate when a book exceeds TRIAGE_MAX_CROPS', async () => {
+    const db = new Database(':memory:');
+    const migrations = new URL('../../migrations-atlas/', import.meta.url);
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort())
+      db.exec(readFileSync(new URL(file, migrations), 'utf8'));
+    db.exec(`INSERT INTO books(id,key,title) VALUES(1,'hk:huge','Huge Book');
+      INSERT INTO pages(id,key,book,rev) VALUES(500,'hk:huge:1',1,1);
+      INSERT INTO codes(field,code,key) VALUES('state',0,'pending');`);
+    const unrecognisedId = cropId(500, 0);
+    db.exec(`INSERT INTO crops(id,kind,book,char,state,quiz,shuffle) VALUES(${unrecognisedId},0,1,NULL,0,1,${unrecognisedId});`);
+    const firstBatchRows = Array.from({ length: TRIAGE_MAX_CROPS + 1 }, (_, i) => ({
+      id: i < TRIAGE_MAX_CROPS ? cropId(501 + Math.floor(i / 100), i % 100) : unrecognisedId,
+      char: i < TRIAGE_MAX_CROPS ? 1 : null,
+      label: i < TRIAGE_MAX_CROPS ? '一' : null,
+      head: i < TRIAGE_MAX_CROPS ? 1 : null,
+      sp: null, slabel: null, sbox: null, sbasis: null, rx: null,
+    }));
+    const b = gzipSync(JSON.stringify({
+      key: 'hk:huge:1', book: 1, rev: 1,
+      page: { id: 'hk:huge:1', book: 'hk:huge', title: 'Huge Book', width: 1000, height: 1500 },
+      crops: [{ slot: 0, id: 'hk:huge:1:tail', character: null, label: null, image: `/atlas/media/${'e'.repeat(64)}.webp`, box: { x: 0, y: 0, w: 1, h: 1 } }],
+    }));
+    const base = d1(db);
+    let batchCalls = 0;
+    const env = {
+      ATLAS: {
+        prepare: base.prepare,
+        batch: async (list: any[]) => {
+          if (batchCalls++ === 0) {
+            return [{ results: [{ id: 500, key: 'hk:huge:1', rev: 1 }], meta: { changes: 0 } }, { results: firstBatchRows, meta: { changes: 0 } }];
+          }
+          return base.batch(list);
+        },
+      },
+      MEDIA: { get: async (key: string) => (key === bundleKey(500, 1) ? { body: new Response(b).body } : null) },
+    } as unknown as Env;
+
+    const res = await (await booksRoute(env, new URL('https://glyphatlas.org/atlas/books/hk%3Ahuge/triage?g=none')))!.json() as any;
+    expect(res.truncated).toBe(true);
+    expect(res.total).toBe(1);
+    expect(res.unrecognised_count).toBe(1);
+    expect(res.items.map((i: any) => i.id)).toEqual([publicId(unrecognisedId)]);
     db.close();
   });
 });

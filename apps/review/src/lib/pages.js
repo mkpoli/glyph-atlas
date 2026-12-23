@@ -20,8 +20,9 @@ export const bookCrops = (id, { cursor = null, limit = 60 } = {}) => {
   if (cursor) params.set('cursor', cursor)
   return request('/atlas?' + params)
 }
-export const bookTriage = (id, { sort = 'label', offset = 0, limit = 120 } = {}, options = {}) => {
+export const bookTriage = (id, { sort = 'label', g = '', offset = 0, limit = 120 } = {}, options = {}) => {
   const params = new URLSearchParams({ sort, offset: String(offset), limit: String(limit) })
+  if (g === 'has' || g === 'none') params.set('g', g)
   return request('/atlas/books/' + encodeURIComponent(id) + '/triage?' + params, undefined, options)
 }
 export const bookExportUrl = (id, format = 'tsv') =>
