@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CSV = ROOT / "cache/tshet-uinh-data/韻書/廣韻.csv"
 DEFAULT_CLF = ROOT / "models/classifier/artifacts/classifier.onnx"
 DEFAULT_HAN2IDS = Path.home() / "projects/Philology/han2ids"
+DEFAULT_IDS_CORPUS = Path.home() / "projects/Philology/ids-input/data/ids-corpus.json.gz"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional 20k+ han2ids CosFace char-ID checkpoint (replaces --classifier for gloss alignment)",
     )
     parser.add_argument("--han2ids-root", type=Path, default=DEFAULT_HAN2IDS)
+    parser.add_argument("--ids-corpus", type=Path, default=DEFAULT_IDS_CORPUS)
     parser.add_argument("--checkpoint", type=Path, default=None, help="han2ids .pt checkpoint")
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing 't' labels")
     parser.add_argument("--skip-glosses", action="store_true", help="Align headwords only")
@@ -58,10 +60,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ckpt = args.checkpoint or (args.han2ids_root / "models/han2ids-v0.15-zitools-soup.pt")
     entries = load_guangyun_entries(args.guangyun_csv)
-    c2ids = load_ids_table(
-        args.han2ids_root / "data/babelstone-ids.tsv.gz",
-        args.han2ids_root / "data/IDS.TXT",
-    )
+    c2ids = load_ids_table(args.ids_corpus)
     reader = Han2IDS(ckpt)
 
     clf = None
@@ -90,14 +89,24 @@ def main(argv: list[str] | None = None) -> int:
         if not hw_indices:
             continue
         im = Image.open(base_dir / page["scan"]).convert("RGB")
+        crops = [im.crop(tuple(c["b"])) for c in active]
+        probs = clf.probabilities_many(crops) if clf is not None else None
         preds: list[tuple[str, float]] = []
         for idx in hw_indices:
-            r = reader.read(im.crop(tuple(active[idx]["b"])), tta=False)
+            r = reader.read(crops[idx], tta=False)
             preds.append((r.unified or r.ids, float(getattr(r, "confidence", 0.5) or 0.5)))
 
         start, end = locate_page_window(preds, entries, c2ids)
         cand_hws = [e[0] for e in entries[start:end]]
-        aligned = match_headwords_bipartite(preds, cand_hws, c2ids)
+        hw_probs = probs[hw_indices] if probs is not None else None
+        aligned = match_headwords_bipartite(
+            preds,
+            cand_hws,
+            c2ids,
+            hw_probs=hw_probs,
+            class_to_idx=class_to_idx if probs is not None else None,
+            other_idx=other_idx,
+        )
 
         pmap: dict[int, int] = {}
         for pos, bidx in enumerate(hw_indices):
@@ -110,9 +119,7 @@ def main(argv: list[str] | None = None) -> int:
                     active[bidx]["t"] = ch
 
         gl_all = [i for i, c in enumerate(active) if c["r"] == "gloss"]
-        if clf is not None:
-            crops = [im.crop(tuple(c["b"])) for c in active]
-            probs = clf.probabilities_many(crops)
+        if clf is not None and probs is not None:
             if args.overwrite:
                 for i in gl_all:
                     active[i]["t"] = ""

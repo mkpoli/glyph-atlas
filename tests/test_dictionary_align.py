@@ -214,3 +214,61 @@ def test_match_headwords_large_homophone_group_permutation():
     assert out[2][1] == "禋"
     assert out[3][1] == "茵"
     assert out[5][1] == "烟"
+
+
+def test_component_variants_normalize_radical_forms():
+    c2ids = {
+        "釭": ["⿰釒工"],
+        "肛": ["⿰⺼工"],
+        "玒": ["⿰𤣩工"],
+        "飤": ["⿰𩙿司"],
+    }
+    assert ids_similarity("⿰金工", "釭", c2ids) == 1.0
+    assert ids_similarity("⿰月工", "肛", c2ids) == 1.0
+    assert ids_similarity("⿰王工", "玒", c2ids) == 1.0
+    assert ids_similarity("⿰食司", "飤", c2ids) == 1.0
+
+
+def test_load_ids_table_reads_ids_input_corpus(tmp_path):
+    import gzip
+    import json
+
+    from glyph_atlas.dictionary_align import load_ids_table
+
+    corpus = {
+        "descriptions": {
+            "columns": ["subject", "text", "resolved", "prov", "regions", "role", "status"],
+            "rows": [
+                ["ucs:91ED", "⿰金工", None, [0], "", "source", "ready"],
+                ["ucs:91ED", "⿰金dt工.", None, [1], "", "source", "ready"],
+                ["ucs:91ED", "⿰釒工", None, [2], "", "source", "ready"],
+                ["ucs:91ED", "ignored", None, [3], "", "source", "draft"],
+                ["x:X-0001", "⿰人口", None, [0], "", "source", "ready"],
+            ],
+        }
+    }
+    gz = tmp_path / "ids-corpus.json.gz"
+    with gzip.open(gz, "wt", encoding="utf-8") as fh:
+        json.dump(corpus, fh, ensure_ascii=False)
+    c2ids = load_ids_table(gz)
+    assert c2ids["釭"] == ["⿰金工", "⿰釒工"]
+
+
+def test_match_headwords_fuses_charid_probabilities():
+    # When han2ids outputs a complex stroke formula with low IDS similarity (e.g. 烏, 麤),
+    # fusing 20k char-ID probabilities still anchors both headwords cleanly.
+    cand_hws = ["甲", "烏", "麤", "乙"]
+    c2ids = {"甲": ["甲"], "烏": ["⿱丿鳥"], "麤": ["⿱鹿麀"], "乙": ["乙"]}
+    preds = [("甲", 0.95), ("⿱丿#(一-𠃍)灬", 0.60), ("⿱虫比", 0.55), ("乙", 0.95)]
+    class_to_idx = {"甲": 0, "烏": 1, "麤": 2, "乙": 3, "other": 4}
+    hw_probs = np.array(
+        [
+            [0.95, 0.01, 0.01, 0.01, 0.02],
+            [0.01, 0.95, 0.01, 0.01, 0.02],
+            [0.01, 0.01, 0.92, 0.01, 0.05],
+            [0.01, 0.01, 0.01, 0.95, 0.02],
+        ],
+        dtype=np.float32,
+    )
+    out = match_headwords_bipartite(preds, cand_hws, c2ids, hw_probs=hw_probs, class_to_idx=class_to_idx, other_idx=4)
+    assert [out[i][1] for i in range(4)] == ["甲", "烏", "麤", "乙"]

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import json
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -24,7 +25,7 @@ import numpy as np
 _EDITORIAL_DEL = re.compile(r"［[^［］]*］")
 _EDITORIAL_REPL = re.compile(r"([^〈〉]+)〈[^〈〉]+〉")
 _BRACKETS = re.compile(r"[〈〉［］｛｝（）〖〗｟｠〘〙\s，。、；：！？]")
-_TAG_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\^|\$")
+_TAG_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|\{[^}]*\}|[A-Za-z0-9.,^$#\-]+")
 _IDC_RE = re.compile(r"[⿰-⿿㇯]")
 
 COMPONENT_VARIANTS: dict[str, str] = {
@@ -38,15 +39,25 @@ COMPONENT_VARIANTS: dict[str, str] = {
     "亻": "人",
     "訁": "言",
     "飠": "食",
+    "𩙿": "食",
     "糹": "糸",
+    "釒": "金",
     "钅": "金",
     "阝": "阜",
     "辶": "辵",
+    "⻌": "辵",
     "灬": "火",
     "犭": "犬",
     "礻": "示",
     "衤": "衣",
     "月": "肉",
+    "⺼": "肉",
+    "⺝": "肉",
+    "𤣩": "王",
+    "⺮": "竹",
+    "⺶": "羊",
+    "⺗": "心",
+    "⻊": "足",
     "匑": "躬",
     "卝": "艸",
     "风": "風",
@@ -132,35 +143,30 @@ def load_guangyun_entries(csv_path: Path) -> list[tuple[str, str]]:
     return entries
 
 
-def load_ids_table(
-    babelstone_gz: Path | None = None,
-    ids_txt: Path | None = None,
-) -> dict[str, list[str]]:
-    """Load character -> list of IDS decompositions from BabelStone TSV.gz and/or IDS.TXT."""
+def load_ids_table(ids_corpus_gz: Path) -> dict[str, list[str]]:
+    """Load character -> list of IDS decompositions from ids-input's `ids-corpus.json.gz`."""
     c2ids: dict[str, list[str]] = {}
-    if babelstone_gz and babelstone_gz.exists():
-        with gzip.open(babelstone_gz, "rt", encoding="utf-8") as fh:
-            for line in fh:
-                if not line or line.startswith("#"):
-                    continue
-                parts = line.rstrip("\r\n").split("\t")
-                if len(parts) >= 2 and len(parts[0]) == 1:
-                    ch = parts[0]
-                    for tok in parts[1].split():
-                        s = _TAG_RE.sub("", tok).strip()
-                        if s and s not in c2ids.get(ch, ()):
-                            c2ids.setdefault(ch, []).append(s)
-    if ids_txt and ids_txt.exists():
-        for line in ids_txt.read_text(encoding="utf-8-sig").splitlines():
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split("\t")
-            if len(parts) >= 3 and len(parts[1]) == 1:
-                ch = parts[1]
-                for raw in parts[2:]:
-                    s = _TAG_RE.sub("", raw).strip()
-                    if s and s not in c2ids.get(ch, ()):
-                        c2ids.setdefault(ch, []).append(s)
+    if not ids_corpus_gz or not ids_corpus_gz.exists():
+        return c2ids
+    with gzip.open(ids_corpus_gz, "rt", encoding="utf-8") as fh:
+        corpus = json.load(fh)
+    rows = (corpus.get("descriptions") or {}).get("rows") or []
+    for row in rows:
+        if len(row) < 7 or row[6] != "ready":
+            continue
+        subj = row[0]
+        if not isinstance(subj, str) or not subj.startswith("ucs:"):
+            continue
+        try:
+            ch = chr(int(subj[4:], 16))
+        except ValueError:
+            continue
+        raw = row[2] or row[1]
+        if not isinstance(raw, str):
+            continue
+        s = _TAG_RE.sub("", raw).strip()
+        if s and s not in c2ids.get(ch, ()):
+            c2ids.setdefault(ch, []).append(s)
     return c2ids
 
 
@@ -278,17 +284,30 @@ def match_headwords_bipartite(
     min_sim: float = 0.42,
     max_dist: float = 12.0,
     exact_max_dist: float = 28.0,
+    hw_probs: np.ndarray | None = None,
+    class_to_idx: Mapping[str, int] | None = None,
+    other_idx: int = 0,
 ) -> dict[int, tuple[int, str, float]]:
     """Match headword predictions to candidate entries using monotonic anchoring followed
     by local-window maximum-weight bipartite assignment (handles within-小韻 permutations
-    while penalizing jumps across anchored group boundaries)."""
+    while penalizing jumps across anchored group boundaries).
+
+    When `hw_probs` and `class_to_idx` are provided (e.g. from the 20k han2ids CosFace head),
+    the similarity matrix fuses `max(ids_similarity, char_probability)` so characters whose
+    han2ids stroke formulas diverge from canonical IDS (e.g. 烏, 麤, 胥, 疋, 毋) still anchor.
+    """
     n, m = len(preds), len(cand_hws)
     if n == 0 or m == 0:
         return {}
     sim = np.zeros((n, m), dtype=np.float64)
     for i in range(n):
         for j in range(m):
-            sim[i, j] = ids_similarity(preds[i][0], cand_hws[j], c2ids, var_map)
+            s = ids_similarity(preds[i][0], cand_hws[j], c2ids, var_map)
+            if hw_probs is not None and class_to_idx is not None:
+                p_ch, in_v, _ = char_probability(hw_probs[i], cand_hws[j], class_to_idx, other_idx)
+                if in_v and p_ch > s:
+                    s = p_ch
+            sim[i, j] = s
 
     # Pass 1: monotonic DP on high-confidence matches only (>=0.78) to build smooth position curve
     neg = -1e9
