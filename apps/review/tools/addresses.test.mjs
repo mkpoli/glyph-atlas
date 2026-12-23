@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: key => key }))
-const { canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, ledTo, readDisplayParams, structureAddress } = await import('../src/lib/addresses.js')
+const { canonicalAddress, characterAddress, collectionAddress, displayQuery, expandFor, formAddress, galleryAddress, galleryPage, graphemeAddress, ledTo, readCollectionParams, readDisplayParams, structureAddress, workMatchesDocument } = await import('../src/lib/addresses.js')
 
 const member = char => ({ char, code_point: 'U+' + char.codePointAt(0).toString(16).toUpperCase() })
 const grapheme = (members, sole) => ({ ...members[0], members, sole })
@@ -116,5 +116,30 @@ describe('display options in addresses', () => {
       .toEqual({ reviewed: 'show', withheld: 'hide', reported: null, layout: 'collage', ink: 'original' })
     expect(readDisplayParams(new URLSearchParams('reviewed=maybe&layout=list&ink=sepia')))
       .toEqual({ reviewed: null, withheld: null, reported: null, layout: null, ink: null })
+  })
+
+  it('parses and round-trips collection filter params consistently across routes', () => {
+    const parsed = readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=page&unknown=structure&group=kanji&style=cursive&q=%E6%B2%99'))
+    expect(parsed).toEqual({
+      q: '沙', grapheme: '', work: 'couvreur-1911:main', group: 'kanji',
+      style: 'running,cursive', order: 'page', unknown: 'structure', flagged: false, reported: 'hide',
+    })
+    const url = collectionAddress({ ...parsed, reviewed: 'hide' })
+    expect(url).toBe('/?q=%E6%B2%99&work=couvreur-1911%3Amain&group=kanji&style=running%2Ccursive&order=page&unknown=structure&reviewed=hide')
+    expect(readCollectionParams(new URLSearchParams(url.split('?')[1]))).toEqual(parsed)
+
+    // Flagged overrides unknown, defaults to true on /flagged, and ignores page order without work.
+    expect(readCollectionParams(new URLSearchParams('order=page&unknown=form&group=bogus&reported=show'), { defaultFlagged: true }))
+      .toEqual({ q: '', grapheme: '', work: '', group: 'all', style: '', order: 'random', unknown: '', flagged: true, reported: 'show' })
+    expect(readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain'), { defaultOrder: '' }).order).toBe('page')
+    expect(readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=random'), { defaultOrder: '' }).order).toBe('random')
+  })
+
+  it('matches work filters against document ids (exact, comma-separated, and prefix glob)', () => {
+    expect(workMatchesDocument('couvreur-1911:main', 'couvreur-1911:main')).toBe(true)
+    expect(workMatchesDocument('couvreur-1911:main', 'couvreur-1911:other')).toBe(false)
+    expect(workMatchesDocument('couvreur-1911:*', 'couvreur-1911:main')).toBe(true)
+    expect(workMatchesDocument('hk:a, couvreur-1911:main', 'couvreur-1911:main')).toBe(true)
+    expect(workMatchesDocument('', 'couvreur-1911:main')).toBe(false)
   })
 })

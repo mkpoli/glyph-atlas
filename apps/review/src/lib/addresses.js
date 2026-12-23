@@ -1,5 +1,6 @@
 import { isSeal } from './cardTiers.js'
 import { hasCharacterPage } from './issues.js'
+import { styleParam, styleWholeGroups } from './style.js'
 import { isSequence } from '../../../cloudflare/src/representation.ts'
 import { decodeGlyphSlug, glyphSlug, isIvsText, slugFromCodePoint } from '../../../cloudflare/src/urlSlug.ts'
 
@@ -99,6 +100,10 @@ export function canonicalAddress(card, expand) {
 
 /** The collection with a search and filters: a grapheme key, a work's document id, a script group, a style group, the
  *  order (one of `LISTING_ORDERS`, else dealt from a seed) and display options. */
+/** Script groups accepted by the collection listing. */
+export const COLLECTION_GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
+/** Unknown-state layers accepted by the collection listing. */
+export const COLLECTION_UNKNOWN_LAYERS = ['grapheme', 'structure', 'form']
 /** The character orders the collection lists its crops in character by character. */
 export const CHARACTER_ORDERS = ['code', 'strokes', 'most', 'fewest']
 /** All orders the collection listing supports, including original page typesetting order (`page`) for a work. */
@@ -106,8 +111,43 @@ export const LISTING_ORDERS = ['page', ...CHARACTER_ORDERS]
 export function collectionAddress({ q = '', grapheme = '', work = '', group = 'all', style = '', order = '', unknown = '', flagged = '', reported = '', roles = '', reviewed = '', withheld = '', layout = '', ink = '' } = {}) {
   const validOrder = LISTING_ORDERS.includes(order) && (order !== 'page' || Boolean(work)) ? order
     : (work && order === 'random' ? 'random' : '')
-  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: flagged ? '' : (['grapheme', 'structure', 'form'].includes(unknown) ? unknown : ''),
+  const query = new URLSearchParams(Object.entries({ q, grapheme, work, group: group === 'all' ? '' : group, style, order: validOrder, unknown: flagged ? '' : (COLLECTION_UNKNOWN_LAYERS.includes(unknown) ? unknown : ''),
     flagged: flagged ? '1' : '', reported: reported === 'show' ? 'show' : '',
     ...displayQuery({ roles, reviewed, withheld, layout, ink }) }).filter(([, value]) => value))
   return '/' + (query.size ? '?' + query : '')
+}
+
+/** Parses and validates collection filter parameters from URL search params (shared by SSR, mount, and history sync). */
+export function readCollectionParams(searchParams, { defaultFlagged = false, defaultOrder = 'random' } = {}) {
+  const get = name => searchParams?.get?.(name) ?? ''
+  const q = get('q').trim()
+  const grapheme = get('grapheme')
+  const work = get('work')
+  const rawGroup = get('group')
+  const group = COLLECTION_GROUPS.includes(rawGroup) ? rawGroup : 'all'
+  const style = styleWholeGroups(styleParam(get('style')))
+  const flagged = defaultFlagged || get('flagged') === '1'
+  const reported = get('reported') === 'show' ? 'show' : 'hide'
+  const rawUnknown = get('unknown')
+  const unknown = flagged ? '' : (COLLECTION_UNKNOWN_LAYERS.includes(rawUnknown) ? rawUnknown : '')
+  const rawOrder = get('order')
+  const order = rawOrder === 'random' ? 'random'
+    : LISTING_ORDERS.includes(rawOrder) && (rawOrder !== 'page' || Boolean(work)) ? rawOrder
+    : (work && !rawOrder ? 'page' : defaultOrder)
+  return { q, grapheme, work, group, style, order, unknown, flagged, reported }
+}
+
+/** Matches a `work` filter string (exact id, comma-separated ids, or `prefix:*` glob) against a document id. */
+export function workMatchesDocument(work, docId) {
+  if (!work || !docId) return false
+  for (const raw of work.split(',')) {
+    const token = raw.trim()
+    if (!token) continue
+    if (token.endsWith(':*') && token.length > 2) {
+      if (docId.startsWith(token.slice(0, -1))) return true
+    } else if (docId === token) {
+      return true
+    }
+  }
+  return false
 }

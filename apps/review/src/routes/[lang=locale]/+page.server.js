@@ -1,13 +1,12 @@
 import { redirect } from '@sveltejs/kit'
 import { catalogue, request, shuffleSeed, unknownListing } from '$lib/client.js'
-import { LISTING_ORDERS, characterAddress, collectionAddress, graphemeAddress } from '$lib/addresses.js'
+import { characterAddress, collectionAddress, graphemeAddress, readCollectionParams } from '$lib/addresses.js'
 import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
 import { KEPT, frequent } from '$lib/frequentRuns.js'
-import { styleGroupsOf, styleParam, styleWholeGroups } from '$lib/style.js'
+import { styleGroupsOf, styleParam } from '$lib/style.js'
 
-const GROUPS = ['all', 'kana', 'kanji', 'hangul', 'gugyeol', 'tangut', 'seal']
 /** How long the homepage waits on one of its own reads before the view loads it itself. */
 const READ_TIMEOUT = 15000
 
@@ -20,16 +19,8 @@ const READ_TIMEOUT = 15000
 // mostly right already. A collection that cannot answer leaves the view to load and report it itself,
 // with the same filters.
 export async function load({ fetch, params, url }) {
-  const q = url.searchParams.get('q')?.trim() ?? '', grapheme = url.searchParams.get('grapheme') ?? '', work = url.searchParams.get('work') ?? ''
-  const group = GROUPS.includes(url.searchParams.get('group')) ? url.searchParams.get('group') : 'all'
+  const { q, grapheme, work, group, style: listed, order, unknown, flagged, reported } = readCollectionParams(url.searchParams, { defaultOrder: '' })
   const style = styleParam(url.searchParams.get('style') ?? '')
-  const rawOrder = url.searchParams.get('order')
-  const order = rawOrder === 'random' ? 'random'
-    : LISTING_ORDERS.includes(rawOrder) && (rawOrder !== 'page' || Boolean(work)) ? rawOrder
-    : (work && !rawOrder ? 'page' : '')
-  const flagged = url.searchParams.get('flagged') === '1'
-  const reported = url.searchParams.get('reported') === 'show' ? 'show' : 'hide'
-  const unknown = flagged ? '' : (['grapheme', 'structure', 'form'].includes(url.searchParams.get('unknown') ?? '') ? url.searchParams.get('unknown') : '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
   const listedState = flagged ? 'attention' : display.reviewed === 'hide' ? 'open' : 'all'
@@ -44,8 +35,6 @@ export async function load({ fetch, params, url }) {
       : graphemeAddress(point, written, { style, ...display })
     redirect(307, localize(target, params.lang))
   }
-  // The collection is listed by style group, so its address names whole groups (`regular` reads as every formal style).
-  const listed = styleWholeGroups(style)
   const seed = shuffleSeed()
   const sampled = !flagged && !q && !grapheme && !work && !unknown, bare = sampled && group === 'all' && !listed
   const [result, collection, runs, groupStats] = await Promise.all([
