@@ -2,6 +2,7 @@
 // Keeps a clean JSON API so both the /roadmap UI and chat bots (e.g. fish-bot) can preview
 // and submit IIIF manifests with account-linked contributor credit and indexed duplicate checks.
 import { MAX_IDS, people } from './accounts';
+import { findIdentity, IDENTITIES } from './identities';
 import {
   canonicalizeManifestUrl,
   fetchIiifManifest,
@@ -35,38 +36,22 @@ export const ROADMAP_STAGES = [
   'institutions',
 ] as const;
 
-/** Known contributor handles on the static Roadmap linked to their Glyph Atlas account IDs. */
-export const STATIC_ROADMAP_CREDIT_ACCOUNTS: Record<string, string> = {
-  mkpoli: '77817473-3b96-4101-acd7-c40263b902bb',
-  '千千结': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
-  '千千結': 'b336000a-b95b-44dc-aa07-6caa041d08e9',
-  allen: '8116c221-a74a-439d-9e02-b043c9c83ca6',
-  '玄晖allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
-  '玄暉allen': '8116c221-a74a-439d-9e02-b043c9c83ca6',
-  Mugaaaaa: '87d339f9-8c8b-473c-ac9d-d2c78202bb3a',
-  MethylOrange: 'e5a52b96-2959-4873-9574-9835dc277795',
-  '小隹': 'c8983fcd-92f3-4474-891e-cd7a9325ef64',
-  '介之慊瘥': '136a05ea-32d8-4f57-95c5-d59520ab8500',
-  Syzygy: 'e75fdfb0-fbeb-435b-8762-7b009c718a28',
-  'クリス': 'e75fdfb0-fbeb-435b-8762-7b009c718a28',
-  zeb: '428b64cd-47b4-4244-8751-e0c64ffd9e3b',
-};
-
 export type RoadmapCreditAccount = {
-  user: string;
+  user: string | null;
   name: string;
   image: string | null;
 };
 
-/** Resolve static Roadmap contributor handles to live account display names and avatars. */
+/** Map every catalogued contributor name to its live account display name, or the canonical name without an account. */
 export async function listRoadmapCreditAccounts(env: Env): Promise<Record<string, RoadmapCreditAccount>> {
-  const entries = Object.entries(STATIC_ROADMAP_CREDIT_ACCOUNTS);
-  const byUser = await people(env, entries.map(([, id]) => id));
+  const byUser = await people(env, IDENTITIES.map(i => i.account_id).filter(Boolean));
   const out: Record<string, RoadmapCreditAccount> = {};
-  for (const [handle, id] of entries) {
-    const person = byUser.get(id);
-    if (!person || person.anonymous || !person.name) continue;
-    out[handle] = { user: id, name: person.name, image: person.image ?? null };
+  for (const identity of IDENTITIES) {
+    const person = byUser.get(identity.account_id);
+    const account = person && !person.anonymous && person.name
+      ? { user: identity.account_id, name: person.name, image: person.image ?? null }
+      : { user: null, name: identity.canonical, image: null };
+    for (const name of identity.names) out[name] = account;
   }
   return out;
 }
@@ -160,7 +145,7 @@ export function isRoadmapBot(request: Request, env: Env & { ROADMAP_BOT_TOKEN?: 
 
 /** Match a known alias or exact non-anonymous display name in ACCOUNTS when unambiguous (exactly 1 user). */
 async function matchUserByDisplayName(env: Env, creditName: string): Promise<string | null> {
-  const mapped = STATIC_ROADMAP_CREDIT_ACCOUNTS[creditName];
+  const mapped = findIdentity(creditName)?.account_id;
   if (mapped) return mapped;
   const res = await env.ACCOUNTS.prepare(
     `SELECT id FROM "user" WHERE name=? AND name NOT LIKE 'anon-%' LIMIT 2`,
@@ -264,7 +249,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
     bySubmission.set(volume.submission_id, urls);
   }
   const effectiveUserId = (r: SubmissionRow): string | null =>
-    r.submitted_by ?? (r.credit_name ? STATIC_ROADMAP_CREDIT_ACCOUNTS[r.credit_name] ?? null : null);
+    r.submitted_by ?? (r.credit_name ? findIdentity(r.credit_name)?.account_id || null : null);
   const userIds = [...new Set(rows.map(effectiveUserId).filter((id): id is string => Boolean(id)))];
   const byUser: Awaited<ReturnType<typeof people>> = new Map();
   for (let i = 0; i < userIds.length; i += MAX_IDS) {
@@ -275,6 +260,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
     const uid = effectiveUserId(row);
     const person = uid ? byUser.get(uid) : undefined;
     const named = Boolean(uid && person) && !person?.anonymous;
+    const creditName = row.credit_name ? findIdentity(row.credit_name)?.canonical ?? row.credit_name : null;
     return {
       id: row.id,
       manifest_url: row.manifest_url,
@@ -294,7 +280,7 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
       created_at: row.created_at,
       credit: {
         user: uid,
-        name: named ? (person?.name ?? row.credit_name ?? null) : (row.credit_name ?? null),
+        name: named ? (person?.name ?? creditName) : creditName,
         image: named ? (person?.image ?? null) : null,
         anonymous: !named && !row.credit_name,
       },

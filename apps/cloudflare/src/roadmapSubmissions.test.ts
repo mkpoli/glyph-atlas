@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { d1 } from './forms.test';
+import { IDENTITIES } from './identities';
 import {
   canonicalizeManifestUrl,
   discoverManifestInHtml,
@@ -20,6 +21,7 @@ import {
   isModernCopyrightedPublication,
   isRoadmapBot,
   linkRoadmapCredit,
+  listRoadmapCreditAccounts,
   listRoadmapSubmissions,
   listUserRoadmapSubmissions,
   previewRoadmapSubmission,
@@ -305,6 +307,20 @@ describe('roadmap IIIF submissions API', () => {
       credit_name: 'Ada',
     }, fakeFetch);
     expect(ambiguous.credit).toEqual({ user: null, name: 'Ada', image: null, anonymous: false });
+  });
+
+  it('resolves every catalogued alias to one display name', async () => {
+    const { accounts, env } = setup();
+    const at = '2026-12-05T00:00:00.000Z';
+    const id = '77817473-3b96-4101-acd7-c40263b902bb';
+    accounts.prepare(`INSERT INTO "user"(id,name,email,emailVerified,createdAt,updatedAt) VALUES(?,?,?,1,?,?)`)
+      .run(id, '♪ まくぽり ☆彡', 'mk@example.test', at, at);
+    const credits = await listRoadmapCreditAccounts(env);
+    for (const { names, canonical } of IDENTITIES) {
+      for (const name of names) expect(credits[name]).toEqual(credits[canonical]);
+    }
+    expect(credits['你家胡妹']).toEqual({ user: id, name: '♪ まくぽり ☆彡', image: null });
+    expect(credits['NGWU YOH']).toEqual({ user: null, name: 'Misura', image: null });
   });
 
   it('uses indexes for listing, user credit reads, and duplicate checks without temp b-trees', () => {

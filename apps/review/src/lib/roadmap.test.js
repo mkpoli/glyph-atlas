@@ -543,7 +543,7 @@ describe('roadmap stats', () => {
       by: '王錫侯',
       volumes: '40卷',
       sources: ['#2283 (你家胡妹, 2026-12-14)', '#2283 (玄晖allen, 2026-12-14)'],
-      credit: '你家胡妹',
+      credit: 'mkpoli',
     })
     expect(work.editions).toEqual([
       {
