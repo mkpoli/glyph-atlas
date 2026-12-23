@@ -203,13 +203,24 @@ export function cropRangePageQuery(
 ): { sql: string; values: (number | string)[] } {
   const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
   const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+  // Covering-index prefilters (`quiz`, `state`, `char` are all indexed in `crop_deal_style`, `crop_book_style`,
+  // and `crop_listing_style`) skip non-matching rows without touching `crops`, `reviews`, or `current_claims`.
+  // For `fm=has` with `state=all`, this fast-paths `state=1 AND char IS NOT NULL`, while explicit `has_form`
+  // claims (including unreviewed or unlabelled crops) are merged from `explicitFormClaimsQuery` in the same batch.
+  const indexFilters: string[] = [];
+  if (range.index !== 'crop_flagged') {
+    if (!filter.withheld && stateMode !== 'attention') indexFilters.push('quiz=1');
+    if (layers.g === 'none') indexFilters.push('char IS NULL');
+    if (layers.fm === 'has' && stateMode === 'all') indexFilters.push('state=1 AND char IS NOT NULL');
+  }
+  const innerExtraSql = indexFilters.length ? ' AND ' + indexFilters.join(' AND ') : '';
   const cursorSql = cursor ? ' AND (shuffle,id)>(?,?)' : '';
   const cursorValues = cursor ? [cursor.shuffle, cursor.id] : [];
   const layerSql = layerCondition(layers);
   const sql = `SELECT k.id AS id, k.shuffle AS shuffle FROM (
   SELECT id, shuffle, cut, char, family, state, quiz, category, book, style
   FROM crops INDEXED BY ${range.index}
-  WHERE ${range.where}${cursorSql}
+  WHERE ${range.where}${innerExtraSql}${cursorSql}
   ORDER BY shuffle, id
   LIMIT ?
 ) k
@@ -218,6 +229,32 @@ WHERE 1 ${withheldClause} ${stateClause}${outerExtra.sql}
   AND (${layerSql})
 LIMIT ?`;
   return { sql, values: [...range.values, ...cursorValues, scanBudget, ...outerExtra.values, limit] };
+}
+
+/** Explicit `has_form` claims merged with `fm=has` crop-driven scans so unreviewed/unlabelled form-claimed crops are never missed. */
+export function explicitFormClaimsQuery(
+  layers: LayerFilter,
+  filter: QueryFilter,
+  stateMode: 'all' | 'open' | 'attention',
+  cursor: { shuffle: number; id: number } | null,
+  limit: number,
+): { sql: string; values: (number | string)[] } {
+  const extra = extraWhere(filter);
+  const stateClause = stateMode === 'attention' ? 'AND k.state IN (2,4)' : stateMode === 'open' ? 'AND k.state IN (0,3)' : '';
+  const withheldClause = filter.withheld || stateMode === 'attention' ? '' : 'AND k.quiz=1';
+  const cursorSql = cursor ? ' AND (k.shuffle,k.id)>(?,?)' : '';
+  const cursorValues = cursor ? [cursor.shuffle, cursor.id] : [];
+  const layerSql = layerCondition(layers);
+  const sql = `SELECT DISTINCT k.id AS id, k.shuffle AS shuffle FROM current_claims c0
+  CROSS JOIN crops k ON k.id=c0.crop
+  LEFT JOIN reviews r ON r.crop=k.id
+  WHERE c0.scope='' AND c0.slot='' AND c0.predicate='has_form'
+    AND c0.status IN ('asserted','accepted','adjudicated','disputed')
+    AND c0.cut=${effCut}
+    AND k.kind<2 ${withheldClause} ${stateClause}${cursorSql}
+    AND (${layerSql})${extra.sql}
+  ORDER BY k.shuffle, k.id LIMIT ?`;
+  return { sql, values: [...cursorValues, ...extra.values, limit] };
 }
 
 export function layerFilterPageQuery(
@@ -341,12 +378,25 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
       }
     }
     const { ranges, outerExtra } = cropRanges(layers, filter, stateMode, categories);
-    if (ranges.length) {
-      const scanBudget = Math.max(100, Math.min(2000, Math.floor(TOTAL_SCAN_BUDGET / ranges.length)));
-      const stmts = ranges.map(range => {
-        const rq = cropRangePageQuery(range, layers, filter, stateMode, outerExtra, shuffleCursor, scanBudget, limit + 1);
-        return env.ATLAS.prepare(rq.sql).bind(...rq.values);
-      });
+    const stmts: ReturnType<Env['ATLAS']['prepare']>[] = [];
+    if (layers.fm === 'has' && stateMode === 'open') {
+      // Unreviewed (`state IN (0,3)`) crops can only satisfy `fm=has` via an explicit `has_form` claim.
+      const eq = explicitFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
+      stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
+    } else {
+      if (ranges.length) {
+        const scanBudget = Math.max(100, Math.min(2000, Math.floor(TOTAL_SCAN_BUDGET / ranges.length)));
+        for (const range of ranges) {
+          const rq = cropRangePageQuery(range, layers, filter, stateMode, outerExtra, shuffleCursor, scanBudget, limit + 1);
+          stmts.push(env.ATLAS.prepare(rq.sql).bind(...rq.values));
+        }
+      }
+      if (layers.fm === 'has') {
+        const eq = explicitFormClaimsQuery(layers, filter, stateMode, shuffleCursor, limit + 1);
+        stmts.push(env.ATLAS.prepare(eq.sql).bind(...eq.values));
+      }
+    }
+    if (stmts.length) {
       const results = await env.ATLAS.batch<{ id: number; shuffle: number }>(stmts);
       const seen = new Set<number>();
       const merged: { id: number; shuffle: number }[] = [];
