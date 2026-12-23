@@ -9,7 +9,7 @@
   // selects that part in the tree so clicking an operator or component acts on it. Parts can be
   // reordered within a node, swapped across branches or dropped on the node that holds them to take
   // its place, by dragging (mouse or touch), lifting with Space, or pressing Alt+Arrow, and a part
-  // of a picker can be dragged onto any box; right-click, Menu or Shift+F10 opens a part's context menu. A
+  // of a picker can be dragged onto any box; a double click, Enter or F2 edits a part in its box; right-click, Menu or Shift+F10 opens a part's context menu. A
   // component with drawn variation sequences shows a corner toggle button opening a variant menu
   // directly on its box, and a selected grass radical offers its Connected, Split and Inward forms.
   // Every change can be undone, a hundred steps back.
@@ -23,6 +23,7 @@
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
   import IdsFrom from './IdsFrom.svelte'
+  import IdsInlineEdit from './IdsInlineEdit.svelte'
   import IdsParts from './IdsParts.svelte'
   import FigureText from './FigureText.svelte'
   import ScriptText from './ScriptText.svelte'
@@ -439,6 +440,41 @@
     if (chosen) root?.querySelector(`[data-path="${pathKey(chosen)}"]`)?.focus()
   }
 
+  // The part edited in its own box, with the tree it belongs to: any other change or choice ends it.
+  let editing = $state.raw(null)
+  const isEditing = path => editing !== null && samePath(editing.path, path)
+  function editPart(path) {
+    if (disabled || draftBlocked()) return
+    choose(path, { toggle: false })
+    editing = { path, tree }
+  }
+  $effect(() => { if (editing && (editing.tree !== tree || !samePath(editing.path, chosen))) editing = null })
+  function applyEdit(typedText) {
+    const { path } = editing
+    // Letters that read as parts stay parts (⿰LR); only text that does not read is tried for operator names.
+    const literal = parse(typedText, { open: true })
+    const found = literal.problem ? parse(unalias(typedText), { open: true }) : literal
+    if (found.problem) return t(`form.ids.problem.${found.problem}`)
+    const next = replaceAt(tree, path, found.tree)
+    const whole = parse(write(next), { open: true }).problem
+    if (whole) return t(`form.ids.problem.${whole}`)
+    if (write(next) !== write(tree)) change(next, found.tree === null ? path : nextEmpty(next, path) ?? path)
+  }
+  function closeEdit({ refocus }) { editing = null; if (refocus) focusChosen() }
+  // A double click edits the box its first click was on, which choosing it can have moved.
+  let clicked = null
+  function treeClick(event) {
+    if (event.detail !== 1) return
+    const target = event.target
+    clicked = target.closest('.ids-unwrap, .ids-forms-toggle, .ids-inline') ? null : target.closest('[data-hover-path]')?.dataset.hoverPath ?? null
+    if (!disabled && (target === event.currentTarget || target.classList.contains('ids-tree-root'))) choose(null)
+  }
+  function treeDoubleClick(event) {
+    if (clicked === null) return
+    event.preventDefault()
+    editPart(parsePath(clicked))
+  }
+
   // Dropping a part on a box does what `dropAction` says of the two: a move beside a sibling, a switch
   // with a part of another branch, or the part taking the place of a node that holds it. A part dragged
   // from a picker is put where it lands. Touch drags and Space carries follow the same rule.
@@ -597,6 +633,11 @@
     }
     if (event.key === 'Escape' && carry) { event.preventDefault(); event.stopPropagation(); carry = null; return }
     if (event.key === 'Escape' && !event.isComposing && !disabled && chosen !== null) { event.preventDefault(); event.stopPropagation(); choose(null); return }
+    if ((event.key === 'F2' || event.key === 'Enter') && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      editPart(path)
+      return
+    }
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing && ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(event.key)) {
       const next = neighbor(tree, path, ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1)
       if (path.length && !disabled) { event.preventDefault(); if (next) { move(path, next, 'reorder'); focusChosen() } }
@@ -611,7 +652,7 @@
   function frameClick(event, path) {
     if (disabled) return
     const parts = event.currentTarget.querySelector(':scope > .ids-parts')
-    if (event.target.closest('button') || parts?.contains(event.target)) return
+    if (event.target.closest('button, .ids-inline') || parts?.contains(event.target)) return
     choose(path)
   }
 
@@ -686,7 +727,7 @@
     {@const what = parent ? t('form.ids.part', { part: name(part.op), n: parent.n, name: name(parent.op) }) : name(part.op)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="ids-node {layout(part.op)}" class:chosen={selected} class:dragged class:carried
-      data-drop={overKind(path)} data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0}
+      data-drop={overKind(path)} data-op={part.op} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0 && !isEditing(path)}
       title={path.length ? `${name(part.op)} · ${t('form.ids.dragSibling')}` : undefined}
       onclick={event => frameClick(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
       ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}>
@@ -698,6 +739,8 @@
           onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
           onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
           ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}><OperatorIcon op={part.op} size={14} /></button>
+        {#if isEditing(path)}<IdsInlineEdit text={write(part)} onapply={applyEdit} onclose={closeEdit} />
+        {:else}<span class="ids-subsequence" lang="ja" title={write(part)}>{@render sequenceInline(write(part))}</span>{/if}
         <button type="button" class="ids-unwrap" tabindex="-1" {disabled} aria-label={t('form.ids.unwrapNode', { what })} title={t('form.ids.unwrap')}
           onclick={() => remove(path)}>×</button>
       </div>
@@ -707,6 +750,8 @@
         {/each}
       </div>
     </div>
+  {:else if isEditing(path)}
+    <IdsInlineEdit leaf text={text(part)} onapply={applyEdit} onclose={closeEdit} />
   {:else}
     {@const label = part === null ? t('form.ids.empty') : part}
     {@const partMenu = partMenuData(part, path)}
@@ -788,7 +833,8 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="ids-tree" role="group" aria-label={t('form.ids.structure')} bind:this={treeEl}
       onpointerdown={touchDown} onpointermove={touchMove} onpointerup={touchUp} onpointercancel={touchCancel}
-      onclickcapture={event => { if (swallowed) { swallowed = false; event.stopImmediatePropagation(); event.preventDefault() } }}>
+      onclickcapture={event => { if (swallowed) { swallowed = false; event.stopImmediatePropagation(); event.preventDefault() } else treeClick(event) }}
+      ondblclick={treeDoubleClick}>
       <div class="ids-tree-root">{@render box(tree, [], null)}</div>
       {#if ghost}<div class="ids-touch-ghost" aria-hidden="true" style:left="{ghost.x}px" style:top="{ghost.y}px">{ghost.text}</div>{/if}
     </div>
@@ -1048,6 +1094,7 @@
   .ids-head button{pointer-events:auto}
   .ids-op{display:grid;place-items:center;padding:1px 3px;border-color:transparent;background:none}
   .ids-op:hover,.ids-op[aria-pressed="true"]{border-color:var(--accent)}
+  .ids-subsequence{pointer-events:auto;flex:1;min-width:0;padding:0 5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.4;font-family:var(--ids-font);color:var(--muted)}
   .ids-unwrap{padding:0 5px;font-size:13px;line-height:1.2;color:var(--muted);border-color:transparent;background:none}
   .ids-unwrap:not(:disabled):hover{color:var(--wrong);border-color:var(--wrong)}
   .ids-parts{flex:1;display:flex;gap:6px;min-width:0}
