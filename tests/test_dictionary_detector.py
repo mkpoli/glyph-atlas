@@ -663,6 +663,142 @@ def test_paired_glosses_are_not_partial_headwords(decoder, monkeypatch):
     assert _wide_votes(decoder, monkeypatch, [head, *parts], [dict(head)]) == [head, *parts]
 
 
+@pytest.mark.parametrize(
+    ("index", "page", "leaf"),
+    [
+        # 廣韻・倉石文庫5:16, 黦 and 炢. Coordinates relative to each scan crop.
+        (
+            636,
+            [([32, 42, 87, 87], 0.701), ([54, 45, 86, 84], 0.470), ([29, 45, 58, 87], 0.446)],
+            [([31, 42, 87, 88], 0.662), ([29, 45, 59, 87], 0.426)],
+        ),
+        (
+            739,
+            [([33, 39, 92, 88], 0.659), ([30, 43, 62, 85], 0.449), ([56, 41, 92, 85], 0.429)],
+            [([33, 41, 92, 87], 0.641), ([30, 44, 64, 83], 0.581), ([55, 41, 93, 86], 0.397)],
+        ),
+    ],
+)
+def test_kuraishi_split_headwords(decoder, monkeypatch, index, page, leaf):
+    def votes(rows):
+        return [
+            dict(candidate(0, "gloss" if i else "headword", score, 1), box=box.copy())
+            for i, (box, score) in enumerate(rows)
+        ]
+
+    primary, secondary = votes(page), votes(leaf)
+    batches = iter([primary, secondary])
+    monkeypatch.setattr(decoder, "_detect", lambda *args: next(batches))
+    with Image.open(Path(__file__).parent / f"fixtures/dictionary-kuraishi-{index}.png") as image:
+        cuts = decoder.predict(None, image, 30.496)
+    assert cuts == primary + secondary
+    assert [c.get("detected_box", c["box"]) for c in cuts] == [box for box, _ in page + leaf]
+    assert [c["review"] for c in cuts] == [None, "overlap", "overlap", "overlap"] + [
+        "overlap" if score >= 0.5 else "low_confidence" for _, score in leaf[1:]
+    ]
+
+
+@pytest.mark.parametrize(
+    "conflict",
+    [
+        "weak head",
+        "weak leaf",
+        "strong part",
+        "secondary pair",
+        "strong secondary",
+        "third center",
+        "extra active",
+        "offset",
+        "stacked",
+        "short pair",
+        "paper gap",
+        "tight gap",
+        "edge rule",
+        "single stroke",
+        "stray stroke",
+        "crossing rule",
+        "faint smudge",
+        "slanted gap",
+        "fragmented slanted gap",
+    ],
+)
+def test_split_headword_preserves_uncertain_glosses(decoder, conflict):
+    def vote(role, box, score, view="page", review=None):
+        return {
+            "role": role,
+            "box": box,
+            "joint_score": score,
+            "body_score": 1,
+            "view": view,
+            "review": review,
+        }
+
+    head = vote("headword", [33, 39, 92, 88], 0.659)
+    left = vote("gloss", [30, 43, 62, 85], 0.449)
+    right = vote("gloss", [56, 41, 92, 85], 0.429)
+    whole = vote("headword", [33, 41, 92, 87], 0.641, "leaf", "overlap")
+    mate = vote("gloss", [30, 44, 64, 83], 0.581, "leaf", "overlap")
+    cuts = [head, left, right, whole, mate]
+    with Image.open(Path(__file__).parent / "fixtures/dictionary-kuraishi-739.png") as scan:
+        image = scan.copy()
+    pen = ImageDraw.Draw(image)
+    if conflict == "weak head":
+        head["joint_score"] = 0.59
+    if conflict == "weak leaf":
+        whole["joint_score"] = 0.59
+    if conflict == "strong part":
+        right["joint_score"] = 0.51
+    if conflict == "secondary pair":
+        cuts.append(dict(mate, box=right["box"]))
+    if conflict == "strong secondary":
+        mate["joint_score"] = 0.61
+    if conflict in ("third center", "extra active"):
+        cuts.append(
+            vote("gloss", [35, 44, 65, 65], 0.44, "leaf", "overlap" if conflict == "third center" else None)
+        )
+    if conflict == "offset":
+        left["box"] = [25, 43, 62, 85]
+    if conflict == "stacked":
+        right["box"] = [31, 62, 60, 87]
+    if conflict == "short pair":
+        right["box"] = [56, 46, 92, 81]
+    if conflict in ("paper gap", "edge rule"):
+        pen.rectangle((55, 39, 65, 88), fill=255)
+    if conflict == "edge rule":
+        pen.line((33, 84, 92, 84), fill=0, width=2)
+    if conflict == "tight gap":
+        pen.line((60, 39, 60, 88), fill=255)
+    if conflict == "single stroke":
+        pen.rectangle(head["box"], fill=255)
+        pen.line((36, 64, 90, 64), fill=0, width=2)
+    if conflict == "crossing rule":
+        pen.rectangle(head["box"], fill=255)
+        pen.rectangle((36, 51, 54, 80), fill=35)
+        pen.rectangle((70, 51, 88, 80), fill=35)
+        pen.line((41, 66, 80, 66), fill=35, width=2)
+    if conflict in ("stray stroke", "faint smudge"):
+        # A separate crossing stroke and two closely spaced characters.
+        pen.rectangle(head["box"], fill=255)
+        pen.rectangle((36, 54, 59, 80), fill=35)
+        pen.rectangle((61, 54, 88, 80), fill=35)
+        if conflict == "stray stroke":
+            pen.line((50, 49, 70, 49), fill=35)
+        else:
+            pen.line((60, 56, 60, 76), fill=220)
+    if conflict in ("slanted gap", "fragmented slanted gap"):
+        pen.rectangle(head["box"], fill=255)
+        pen.polygon([(37, 50), (55, 50), (65, 78), (37, 78)], fill=35)
+        pen.polygon([(60, 50), (87, 50), (87, 78), (70, 78)], fill=35)
+        if conflict == "fragmented slanted gap":
+            for y, end in ((59, 58), (69, 62)):
+                pen.line((37, y, end, y), fill=220)
+                pen.line((end + 5, y, 87, y), fill=220)
+        pen.line((59, 64, 66, 64), fill=220)
+    expected = [dict(c) for c in cuts]
+    decoder._wide_headwords(cuts, 30.496, image)
+    assert cuts == expected
+
+
 def test_weak_whole_reading_keeps_possible_gloss(decoder, monkeypatch):
     # 倉石文庫3:41 has a separate gloss center in the point reference.
     head = dict(candidate(0, "headword", 0.53, 1.0), box=[31, 39, 92, 88])

@@ -282,7 +282,7 @@ def _finish(cuts, pitch, image, *, front_matter=False):
     return cuts
 
 
-def _wide_headwords(cuts, pitch):
+def _wide_headwords(cuts, pitch, image):
     """Use independent full-column votes after resolving actual pairs of glosses."""
     wide = [
         c for c in cuts if c["role"] in ("headword", "gloss") and c["box"][2] - c["box"][0] >= 1.6 * pitch
@@ -332,14 +332,81 @@ def _wide_headwords(cuts, pitch):
             if not active:
                 relabel(head, "headword")
             continue
-        # Multiple views of a single component count as one center.
         if len(active) != 1:
+            if len(active) == 2 and _split_headword(head, active, group, pitch, image):
+                for part in active:
+                    part["review"] = "overlap"
             continue
+        # Multiple views of a single component count as one center.
         part = active[0]
         if any(math.dist(_center(part), _center(c)) > 0.2 * pitch for c in group):
             continue
         if _headword_component(part, head, pitch):
             part["review"] = "overlap"
+
+
+def _split_headword(head, active, group, pitch, image):
+    """Check for two weak, full-height readings of one confirmed headword."""
+    if any(c["view"] != "page" or c["joint_score"] >= 0.5 for c in active):
+        return False
+    left, right = sorted(active, key=_center)
+    l, t, r, b = head["box"]
+    mid = (l + r) / 2
+    for part, half in ((left, (l, t, mid, b)), (right, (mid, t, r, b))):
+        if any(abs(x - y) > 0.25 * pitch for x, y in zip(part["box"], half, strict=True)):
+            return False
+
+    # A third center or secondary support for both sides suggests real glosses.
+    supported = set()
+    for other in group:
+        center = _center(other)
+        is_left = center[0] < mid
+        if (
+            math.dist(center, _center(left if is_left else right)) > 0.2 * pitch
+            or other["joint_score"] >= 0.6
+        ):
+            return False
+        if other["joint_score"] >= 0.5:
+            supported.add(is_left)
+    if len(supported) == 2:
+        return False
+
+    # Ignore neighboring rows and rules at the ends of the crop.
+    top = max(t, left["box"][1], right["box"][1])
+    bottom = min(b, left["box"][3], right["box"][3])
+    if bottom - top < 1.25 * pitch:
+        return False
+    inset = round(0.1 * (bottom - top))
+    return _shared_ink(image, (l, top + inset, r, bottom - inset), pitch)
+
+
+def _shared_ink(image, core, pitch):
+    """Require one ink component with substantial strokes on both sides."""
+    gray = np.asarray(image.crop(core).convert("L"))
+    mid = gray.shape[1] // 2
+    paper = np.percentile(gray, 85)
+    threshold = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[0]
+    dark = gray <= min(threshold, paper - 40)
+    # Require connectivity in both the original print (including faint ink)
+    # and the dark strokes after allowing for small printing losses. A faint
+    # smudge can span a slanted gap, while dilation can erase a thin gutter.
+    faint = cv2.connectedComponents((gray < paper - 10).astype(np.uint8))[1]
+    size = 2 * round(0.04 * pitch) + 1
+    joined = cv2.dilate(dark.astype(np.uint8), np.ones((size, size), np.uint8))
+    count, solid = cv2.connectedComponents(joined)
+    # Each pair of labels identifies strokes connected in both masks.
+    labels = np.where(dark, faint * count + solid, 0)
+    gap = round(0.2 * pitch)
+    band = labels[:, mid - gap : mid + gap]
+    # One component must cross every central column and occupy at least
+    # half the rows in all three strips. A horizontal rule alone cannot join them.
+    strips = (labels[:, : mid - gap], band, labels[:, mid + gap :])
+    for k in np.unique(labels[:, mid]):
+        if not k or not np.any(band == k, axis=0).all():
+            continue
+        if all(np.any(strip == k, axis=1).sum() >= len(gray) / 2 for strip in strips):
+            return True
+    return False
 
 
 def _headword_component(part, head, pitch):
@@ -715,7 +782,7 @@ def predict(model, image, pitch, threshold=0.4, *, layout=None, front_matter=Fal
     cuts = _finish(primary + secondary, pitch, image, front_matter=front_matter)
     _prefer_stacked_glosses(cuts, views, pitch)
     resolve_roles(cuts, pitch, image, layout, views=views)
-    _wide_headwords(cuts, pitch)
+    _wide_headwords(cuts, pitch, image)
     review_margins(cuts, pitch, image, layout)
     recover_tips(cuts, pitch, image)
     review_page_roles(cuts, pitch, image)
