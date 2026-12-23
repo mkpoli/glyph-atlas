@@ -19573,9 +19573,9 @@ sequence	text	tier	font	region	target	glyph	witness
 96B9 E0102	隹󠄂	jp-ivs-alias	noto-sans-cjk	JP	4F73 E0101	cid62079	glyphwiki
 96BA E0100	隺󠄀	jp-ivs	noto-sans-cjk	JP/KR	96BA E0100	cid43328	noto
 96BB E0100	隻󠄀	jp-ivs	noto-sans-cjk	JP/KR	96BB E0100	cid43330	noto
-96BB E0101	隻󠄁	looks-plain					
+96BB E0101	隻󠄁	noto-cut	noto-sans	JP	96BB E0101	noto-cut-hook-96BB	noto
 96BB E0102	隻󠄂	jp-ivs-alias	noto-sans-cjk	JP/KR	96BB E0100	cid43330	glyphwiki
-96BB E0103	隻󠄃	looks-plain					
+96BB E0103	隻󠄃	noto-cut	noto-sans	JP	96BB E0103	noto-cut-hook-96BB	noto
 96BC E0100	隼󠄀	jp-ivs	noto-sans-cjk	JP/KR	96BC E0100	cid43332	noto
 96BD E0100	隽󠄀	jp-ivs	noto-sans-cjk	JP/KR	96BD E0100	cid43334	noto
 96C0 E0100	雀󠄀	jp-ivs	noto-sans-cjk	JP/KR	96C0 E0100	cid43338	noto
@@ -19607,8 +19607,8 @@ sequence	text	tier	font	region	target	glyph	witness
 96D8 E0100	雘󠄀	jp-ivs	noto-sans-cjk	JP/KR	96D8 E0100	cid43388	noto
 96D8 E0101	雘󠄁	jp-ivs-alias	noto-sans-cjk	JP	96D8 E0100	cid43388	glyphwiki
 96D9 E0100	雙󠄀	jp-ivs	noto-sans-cjk	JP/KR	96D9 E0100	cid43392	noto
-96D9 E0101	雙󠄁	looks-plain					
-96D9 E0102	雙󠄂	looks-plain					
+96D9 E0101	雙󠄁	noto-cut	noto-sans	JP	96D9 E0101	noto-cut-hook-96D9	noto
+96D9 E0102	雙󠄂	noto-cut	noto-sans	JP	96D9 E0102	noto-cut-hook-96D9	noto
 96D9 E0103	雙󠄃	jp-ivs-alias	noto-sans-cjk	JP/KR	96D9 E0100	cid43392	glyphwiki
 96DA E0100	雚󠄀	jp-ivs	noto-sans-cjk	JP/KR	96DA E0100	cid43394	noto
 96DA E0101	雚󠄁	jp-ivs	noto-sans-cjk	JP	96DA E0101	cid62994	noto
@@ -22549,8 +22549,8 @@ FA29 E0100	﨩󠄀	jp-ivs	noto-sans-cjk	JP/KR	FA29 E0100	cid58906	noto
 27037 E0100	𧀷󠄀	plangothic	plangothic	Plangothic	U+27037	U+27037	glyphwiki
 27037 E0101	𧀷󠄁	plangothic	plangothic	Plangothic	U+27037	U+27037	glyphwiki
 27039 E0101	𧀹󠄁	plangothic	plangothic	Plangothic	U+27039	U+27039	glyphwiki
-270F0 E0102	𧃰󠄂	looks-plain		HK			
-270F0 E0103	𧃰󠄃	looks-plain		TC			
+270F0 E0102	𧃰󠄂	noto-cut	noto-sans	HK	270F0 E0102	noto-cut-hook-270F0	noto
+270F0 E0103	𧃰󠄃	noto-cut	noto-sans	TC	270F0 E0103	noto-cut-hook-270F0	noto
 270F4 E0100	𧃴󠄀	jp-ivs	noto-sans-cjk	JP/SC/TC/HK/KR	270F4 E0100	cid61060	noto
 270F4 E0101	𧃴󠄁	jp-ivs-alias	noto-sans-cjk	JP	270F4 E0100	cid61060	glyphwiki
 2710D E0100	𧄍󠄀	jp-ivs	noto-sans-cjk	JP/SC/KR	2710D E0100	cid61064	noto
