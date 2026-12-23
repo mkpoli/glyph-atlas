@@ -277,7 +277,7 @@ def match_headwords_bipartite(
     *,
     min_sim: float = 0.42,
     max_dist: float = 12.0,
-    exact_max_dist: float = 22.0,
+    exact_max_dist: float = 28.0,
 ) -> dict[int, tuple[int, str, float]]:
     """Match headword predictions to candidate entries using monotonic anchoring followed
     by local-window maximum-weight bipartite assignment (handles within-小韻 permutations
@@ -355,12 +355,10 @@ def match_headwords_bipartite(
             cap = exact_max_dist if sim[i, j] >= 0.90 else max_dist
             if dist <= cap and sim[i, j] >= min_sim:
                 margin = 10 if sim[i, j] >= 0.90 else 6
-                boundary_pen = (
-                    0.50
-                    if (prev_bound is not None and j < prev_bound - margin)
-                    or (next_bound is not None and j > next_bound + margin)
-                    else 0.0
+                out_of_bracket = (prev_bound is not None and j < prev_bound - margin) or (
+                    next_bound is not None and j > next_bound + margin
                 )
+                boundary_pen = (0.35 if sim[i, j] >= 0.99 else 0.50) if out_of_bracket else 0.0
                 score_mat[i, j] = sim[i, j] - 0.010 * dist - boundary_pen
 
     out: dict[int, tuple[int, str, float]] = {}

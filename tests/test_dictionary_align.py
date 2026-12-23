@@ -192,3 +192,25 @@ def test_resolve_low_prob_gloss_han2ids_confirmation_and_variant():
     # Real edition variant (去弓切 vs 去宮切): aligned 宮 has 3e-9 and sim=0, classifier says 弓 0.44
     row_gong = np.array([0.26, 0.30, 3e-9, 0.44, 0.0], dtype=np.float32)
     assert resolve_low_prob_gloss("宮", 3e-9, row_gong, idx_to_class, "⿹𠄎丿", c2ids, seg_confident=True) == "弓"
+
+
+def test_match_headwords_large_homophone_group_permutation():
+    # Large 小韻 (e.g. 因 with 20+ headwords): exact IDS match displaced by 13 positions behind
+    # an earlier anchor must still match (e.g. 茵/烟 on 四庫 0136) instead of falling to NONE.
+    cand_hws = [
+        "因", "茵", "禋", "闉", "駰", "湮", "烟", "氤",
+        "絪", "垔", "陻", "㘻", "堙", "洇", "姻", "婣", "諲", "裀", "𦎣", "㧢",
+    ]
+    c2ids = {
+        "因": ["⿴囗大"], "茵": ["⿱艹因"], "禋": ["⿰示垔"], "烟": ["⿰火因"],
+        "堙": ["⿰土垔"], "𦎣": ["⿰羊垔"], "㧢": ["⿰扌因"],
+    }
+    # Edition puts 堙 and 𦎣 before 禋, 茵, 烟 (displaced by 11-13 positions)
+    preds = [
+        ("⿴囗大", 0.95), ("⿰土垔", 0.95), ("⿰示垔", 0.95),
+        ("⿱艹因", 0.95), ("⿰羊垔", 0.95), ("⿰火因", 0.95),
+    ]
+    out = match_headwords_bipartite(preds, cand_hws, c2ids)
+    assert out[2][1] == "禋"
+    assert out[3][1] == "茵"
+    assert out[5][1] == "烟"
