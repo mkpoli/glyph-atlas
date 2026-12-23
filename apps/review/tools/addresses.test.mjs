@@ -122,7 +122,7 @@ describe('display options in addresses', () => {
     const parsed = readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=page&unknown=structure&group=kanji&style=cursive&q=%E6%B2%99'))
     expect(parsed).toEqual({
       q: '沙', grapheme: '', work: 'couvreur-1911:main', group: 'kanji',
-      style: 'running,cursive', order: 'page', unknown: 'structure', g: '', st: 'unknown', fm: '', flagged: false, reported: 'hide',
+      style: 'running,cursive', order: 'page', unknown: 'structure', g: '', st: 'unknown', fm: '', ids: '', flagged: false, reported: 'hide',
     })
     const url = collectionAddress({ ...parsed, reviewed: 'hide' })
     expect(url).toBe('/?q=%E6%B2%99&work=couvreur-1911%3Amain&group=kanji&style=running%2Ccursive&order=page&st=unknown&reviewed=hide')
@@ -135,9 +135,23 @@ describe('display options in addresses', () => {
 
     // Flagged overrides unknown, defaults to true on /flagged, and ignores page order without work.
     expect(readCollectionParams(new URLSearchParams('order=page&unknown=form&group=bogus&reported=show'), { defaultFlagged: true }))
-      .toEqual({ q: '', grapheme: '', work: '', group: 'all', style: '', order: 'random', unknown: '', g: '', st: '', fm: '', flagged: true, reported: 'show' })
+      .toEqual({ q: '', grapheme: '', work: '', group: 'all', style: '', order: 'random', unknown: '', g: '', st: '', fm: '', ids: '', flagged: true, reported: 'show' })
     expect(readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain'), { defaultOrder: '' }).order).toBe('page')
     expect(readCollectionParams(new URLSearchParams('work=couvreur-1911%3Amain&order=random'), { defaultOrder: '' }).order).toBe('random')
+  })
+
+  it('carries an IDS pattern, whole, in place of a search, a grapheme and the layer filters', () => {
+    const read = query => readCollectionParams(new URLSearchParams(query)).ids
+    expect(read('ids=⿰衤X')).toBe('⿰衤X')
+    expect(readCollectionParams(new URLSearchParams('ids=⿰衤X')).order).toBe('code')
+    expect(readCollectionParams(new URLSearchParams('ids=⿰衤X&work=hk:a')).order).toBe('page')
+    expect(read('ids=⿰衤')).toBe('⿰衤⬚')
+    expect(read('ids=衤')).toBe('')
+    expect(read('ids=⿰衤X&q=初')).toBe('')
+    expect(read('ids=⿰衤X&g=none')).toBe('')
+    const url = collectionAddress({ ids: '⿰衤X', order: 'code' })
+    expect(url).toBe('/?ids=%E2%BF%B0%E8%A1%A4X&order=code')
+    expect(collectionAddress({ ids: '衤' })).toBe('/')
   })
 
   it('matches work filters against document ids (exact, comma-separated, and prefix glob)', () => {

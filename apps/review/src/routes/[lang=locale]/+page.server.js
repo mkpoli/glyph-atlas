@@ -19,7 +19,7 @@ const READ_TIMEOUT = 15000
 // mostly right already. A collection that cannot answer leaves the view to load and report it itself,
 // with the same filters.
 export async function load({ fetch, params, url }) {
-  const { q, grapheme, work, group, style: listed, order, unknown, g, st, fm, flagged, reported } = readCollectionParams(url.searchParams, { defaultOrder: '' })
+  const { q, grapheme, work, group, style: listed, order, unknown, g, st, fm, ids, flagged, reported } = readCollectionParams(url.searchParams, { defaultOrder: '' })
   const style = styleParam(url.searchParams.get('style') ?? '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
@@ -38,7 +38,7 @@ export async function load({ fetch, params, url }) {
     redirect(307, localize(target, params.lang))
   }
   const seed = shuffleSeed()
-  const sampled = !flagged && !q && !grapheme && !work && !hasLayerFilter, bare = sampled && group === 'all' && !listed
+  const sampled = !flagged && !q && !grapheme && !work && !hasLayerFilter && !ids, bare = sampled && group === 'all' && !listed
   const activeOrder = !flagged && order && order !== 'random' && (order === 'page' ? Boolean(work) : !grapheme) ? order : null
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
@@ -48,7 +48,7 @@ export async function load({ fetch, params, url }) {
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
     : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, order: activeOrder, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
-    : sampled ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled ? null : catalogue({ q: written, grapheme, ids, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
@@ -58,8 +58,8 @@ export async function load({ fetch, params, url }) {
   // A key of a grapheme's member leads to the grapheme, which the listing names.
   const named = grapheme && result?.head
   if (named && named !== grapheme) {
-    const [path, query] = collectionAddress({ q: written, grapheme: named, work, group, style: listed, order, unknown, g, st, fm, flagged: flagged ? '1' : '', reported: flagged && reported === 'show' ? 'show' : '', ...display }).split('?')
+    const [path, query] = collectionAddress({ q: written, grapheme: named, work, group, style: listed, order, unknown, g, st, fm, ids, flagged: flagged ? '1' : '', reported: flagged && reported === 'show' ? 'show' : '', ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, g, st, fm, flagged, withheldShown, collection, result, runs, groupStats } }
+  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, g, st, fm, ids, flagged, withheldShown, collection, result, runs, groupStats } }
 }
