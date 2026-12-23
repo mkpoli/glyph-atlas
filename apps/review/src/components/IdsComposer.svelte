@@ -329,8 +329,8 @@
     if (part == null || depth > NESTED_DEPTH) return
     if (isNode(part)) { await Promise.all(part.parts.map(child => readInside(child, depth))); return }
     if (part !== lookupChar(part) || !isComponent(part)) return
-    const others = variants(await read(part)).flatMap(shape => isNode(shape.tree) ? shape.tree.parts : [])
-    await Promise.all(others.map(other => typeof other === 'string' && other === lookupChar(other) && isComponent(other) ? read(other) : null))
+    const others = variants(await read(part, { again: true })).flatMap(shape => isNode(shape.tree) ? shape.tree.parts : [])
+    await Promise.all(others.map(other => typeof other === 'string' && other === lookupChar(other) && isComponent(other) ? read(other, { again: true }) : null))
     await readInside(describe(part), depth + 1)
   }
   $effect(() => { const part = picked; if (part) untrack(() => readInside(part)) })

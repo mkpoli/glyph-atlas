@@ -42,8 +42,11 @@ export function nestedComponents(part, describe) {
 export function foldParts(tree, others, spellingsOf) {
   if (!isNode(tree)) return tree
   const alike = others.filter(other => isNode(other) && other.op === tree.op)
-  return { ...tree, parts: tree.parts.map((part, i) => !isNode(part) ? part
-    : alike.map(other => other.parts[i]).find(char => typeof char === 'string' && spellingsOf(char).includes(write(part))) ?? part) }
+  return { ...tree, parts: tree.parts.map((part, i) => {
+    if (!isNode(part)) return part
+    const there = alike.map(other => other.parts[i])
+    return there.find(char => typeof char === 'string' && spellingsOf(char).includes(write(part))) ?? foldParts(part, there, spellingsOf)
+  }) }
 }
 
 /** `part` with the component at `path` of `nestedComponents` replaced, or null where the path is gone. */
@@ -58,8 +61,8 @@ export function replaceNested(part, path, replacement, describe) {
 
 /**
  * The components inside `part` that have forms to choose, each with its `families`. `familiesOf`
- * answers a component's families; one that reaches into a character by itself (幺 in 糸) is not
- * listed again for the components below it.
+ * answers a component's families; one that reaches to an occurrence (幺 in 糸) is listed
+ * once, where it is first met.
  * @param {any} part
  * @param {(char: string) => any} describe
  * @param {(part: any, place: string | null) => any[]} familiesOf
@@ -67,14 +70,18 @@ export function replaceNested(part, path, replacement, describe) {
 export function nestedFamilies(part, describe, familiesOf) {
   // The foot of 糸 and a 小 of its own are one choice.
   const kindOf = family => family.occurrence?.kind === 'xiao' ? 'silk' : family.occurrence?.kind
-  const kinds = families => families.map(kindOf).filter(Boolean)
-  const covered = [{ path: [], kinds: new Set(kinds(familiesOf(part, null))) }]
+  const sites = (families, path) => families.filter(family => family.occurrence)
+    .map(family => ({ kind: kindOf(family), path: [...path, ...family.occurrence.path] }))
+  const along = (a, b) => a.every((step, i) => i >= b.length || b[i] === step)
+  const met = sites(familiesOf(part, null), [])
   const out = []
   for (const item of nestedComponents(part, describe)) {
-    const above = covered.filter(entry => entry.path.every((step, i) => item.path[i] === step))
     const all = familiesOf(item.part, item.place)
-    const families = all.filter(family => !above.some(entry => entry.kinds.has(kindOf(family))))
-    covered.push({ path: item.path, kinds: new Set(kinds(all)) })
+    const families = all.filter(family => {
+      const [site] = sites([family], item.path)
+      return !site || !met.some(other => other.kind === site.kind && along(other.path, site.path))
+    })
+    met.push(...sites(all, item.path))
     if (families.length) out.push({ ...item, text: write(item.part), families })
   }
   return out
