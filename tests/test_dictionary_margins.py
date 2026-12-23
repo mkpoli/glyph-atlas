@@ -280,3 +280,110 @@ def test_zecuntang_4_044_left_edge():
         review_page_roles(cuts, 45.177036202831495, image)
     assert cuts == expected
     assert sum(c["role"] == "banxin" for c in cuts) == 3
+
+
+@pytest.mark.parametrize(
+    "evidence", ["match", "shift", "one view", "ambiguous", "weak", "too tall", "circled"]
+)
+def test_siku_0407_rhyme_name_between_number_and_annotation(evidence):
+    # Left strip begins at source x=220. 九 and 獨 have only low-confidence readings.
+    cuts = [
+        cut([158, 687, 286, 813], "heading"),
+        cut([152, 814, 304, 924], "headword", "low_confidence"),
+        cut([168, 925, 302, 1053], "headword"),
+        cut([215, 1062, 316, 1167], "gloss", "low_confidence"),
+        cut([219, 1172, 316, 1270], "heading"),
+        cut([157, 921, 300, 1052], "heading", "overlap"),
+    ]
+    for i in (1, 3):
+        cuts[i].update(view="page", score=0.68)
+    votes = [
+        dict(cut([152, 813, 302, 923], "gloss", "low_confidence"), view="leaf", score=0.79),
+        dict(cut([215, 1058, 316, 1165], "gloss", "low_confidence"), view="leaf", score=0.68),
+    ]
+    if evidence == "shift":
+        votes[0]["box"] = [166, 813, 316, 923]
+    if evidence == "one view":
+        votes.pop(0)
+    if evidence == "ambiguous":
+        votes.append(dict(votes[0]))
+    if evidence == "weak":
+        votes[0]["score"] = 0.42
+    if evidence == "too tall":
+        votes[0]["box"] = cuts[1]["box"] = [152, 747, 302, 990]
+    cuts.extend(votes)
+    expected = [dict(c) for c in cuts]
+    expected[2].update(role="heading", detected_role="headword")
+    for i in [1, 3] if evidence == "match" else [3]:
+        expected[i].update(
+            role="heading", detected_role=cuts[i]["role"], review=None, previous_review="low_confidence"
+        )
+    with Image.open(FIXTURE.with_name("dictionary-siku-0407.png")) as page:
+        if evidence == "circled":
+            pen = ImageDraw.Draw(page)
+            pen.rectangle((202, 787, 254, 833), fill=255)
+            pen.ellipse((211, 793, 245, 827), outline=0, width=5)
+            expected = [dict(c) for c in cuts]
+        review_page_roles(cuts, 88.7, page)
+    assert cuts == expected
+
+
+@pytest.mark.parametrize(
+    "hazard",
+    [
+        None,
+        "unruled",
+        "body",
+        "paired",
+        "no numeral",
+        "工",
+        "大",
+        "unboxed gloss",
+        "no indent",
+        "ring",
+        "earlier ring",
+    ],
+)
+def test_isolated_rhyme_title_requires_a_number_and_annotation(hazard):
+    page = Image.new("L", (400, 1200), 255)
+    pen = ImageDraw.Draw(page)
+    if hazard != "unruled":
+        for x in (155, 245):
+            pen.line((x, 100, x, 1100), fill=0, width=2)
+    cuts = [
+        cut([168, 240, 232, 292]),
+        cut([164, 295, 236, 355], "headword"),
+        cut([195, 358, 239, 402]),
+        cut([195, 405, 239, 449]),
+    ]
+    pen.line((176, 266, 224, 266), fill=0, width=4)
+    if hazard == "no numeral":
+        pen.rectangle((176, 244, 224, 287), fill=20)
+    if hazard == "工":
+        pen.line((177, 248, 223, 248), fill=0, width=3)
+        pen.line((200, 248, 200, 285), fill=0, width=3)
+    if hazard == "大":
+        pen.line([(200, 245), (198, 268), (177, 284)], fill=0, width=3)
+        pen.line((200, 268, 221, 285), fill=0, width=3)
+    if hazard == "unboxed gloss":
+        pen.rectangle((173, 365, 191, 398), outline=20, width=3)
+    if hazard == "earlier ring":
+        cuts[0]["role"] = "headword"
+        pen.ellipse((192, 223, 208, 239), outline=0, width=3)
+    if hazard == "ring":
+        pen.ellipse((192, 278, 208, 294), outline=0, width=3)
+    if hazard == "body":
+        pen.rectangle((180, 525, 220, 565), fill=20)
+    if hazard == "paired":
+        cuts.append(cut([158, 358, 201, 402]))
+    if hazard == "no indent":
+        cuts[-1]["box"] = [178, 405, 222, 449]
+    expected = [dict(c) for c in cuts]
+    if hazard is None:
+        for c in expected:
+            c.update(role="heading", detected_role=c["role"])
+    elif hazard == "ring":
+        # The numeral belongs to the title above a genuine circled entry.
+        expected[0].update(role="heading", detected_role="gloss")
+    review_page_roles(cuts, 40, page)
+    assert cuts == expected
