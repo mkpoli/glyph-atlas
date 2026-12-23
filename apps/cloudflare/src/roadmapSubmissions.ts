@@ -134,6 +134,8 @@ type SubmissionRow = {
 };
 
 const MAX_LIST = 200;
+/** The Roadmap page shows every submission; this only bounds one request. */
+export const MAX_ROADMAP_LIST = 5000;
 
 /** Constant-time comparison of two UTF-8 strings (avoids early exit on byte mismatch). */
 function timingSafeEqualString(a: string, b: string): boolean {
@@ -298,8 +300,8 @@ async function hydrateRows(env: Env, rows: SubmissionRow[]): Promise<RoadmapSubm
 }
 
 /** List community-submitted Roadmap documents newest first with resolved contributor credits. */
-export async function listRoadmapSubmissions(env: Env, limit = 100): Promise<RoadmapSubmissionItem[]> {
-  const capped = Math.max(1, Math.min(MAX_LIST, limit));
+export async function listRoadmapSubmissions(env: Env, limit = MAX_ROADMAP_LIST): Promise<RoadmapSubmissionItem[]> {
+  const capped = Math.max(1, Math.min(MAX_ROADMAP_LIST, limit));
   const res = await env.ATLAS.prepare(
     `SELECT id,manifest_url,canonical_url,source_url,title,edition,year,holder,rights,page_count,
             stage,status,note,submitted_by,credit_name,source_key,created_at

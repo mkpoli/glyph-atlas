@@ -53,6 +53,17 @@ describe('IIIF manifest resolution, SSRF guard, and parsing', () => {
     expect(sources).not.toContain('longkan-nlk');
   });
 
+  it('lists every submission, however old', async () => {
+    const { atlas, env } = setup();
+    const before = (await listRoadmapSubmissions(env)).length;
+    const insert = atlas.prepare(`INSERT INTO roadmap_submissions
+      (id,manifest_url,canonical_url,title,stage,status,created_at,updated_at) VALUES(?,?,?,?,'dictionaries','planned',?,?)`);
+    const at = '2001-01-01T00:00:00.000Z';
+    for (let i = 0; i < 450; i++) insert.run(`old-${i}`, `https://example.org/${i}`, `https://example.org/${i}`, `書${i}`, at, at);
+    expect(await listRoadmapSubmissions(env)).toHaveLength(before + 450);
+    expect(await listRoadmapSubmissions(env, 20)).toHaveLength(20);
+  });
+
   it('rejects resubmission of the withdrawn shelfmark before fetching a scan', async () => {
     const { env } = setup();
     for (const id of ['CNTS-00047969657', 'CNTS%2D00047969657']) {
