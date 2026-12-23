@@ -553,7 +553,7 @@ try {
   await becomes(spellings[3])
   console.log('PASS independent 率 forms, nesting, and persisted IVS')
   await typeSequence('&VR-5E7A-02;')
-  await browser.waitFor('document.querySelectorAll(".ids-yao-forms button").length === 4')
+  await browser.waitFor('document.querySelectorAll(".ids-yao-forms button").length === 6')
   await browser.evaluate('document.querySelector(".ids-yao-forms button:last-child").click()')
   await becomes('幺')
   assert(await browser.evaluate('!document.querySelector(".ids-use").disabled'), 'clearing a standalone variant must allow saving 幺')

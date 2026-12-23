@@ -5,6 +5,23 @@ export const yaoSpelling = (text: string): string | undefined => Object.hasOwn(s
 export const YOU_HOOKED = '#(-㇝x1㇇)';
 const YOU_SPELLINGS: Record<string, string> = { '#(-㇝x1㇇)': YOU_HOOKED, '#(㇝㇇^,0x1)': YOU_HOOKED };
 export const youSpelling = (text: string): string | undefined => Object.hasOwn(YOU_SPELLINGS, text) ? YOU_SPELLINGS[text] : undefined;
+const SHI_SPELLINGS: Record<string, string> = {
+  '&VR-793B-01;': '&VR-793B-01;',
+  '&VR-793B-02;': '&VR-793B-02;',
+  '&VR-793B-03;': '&VR-793B-03;',
+  '&VR-8864-01;': '&VR-8864-01;',
+  '&VR-8864-02;': '&VR-8864-02;',
+  '&VR-8864-03;': '&VR-8864-03;',
+};
+export const shiSpelling = (text: string): string | undefined => Object.hasOwn(SHI_SPELLINGS, text) ? SHI_SPELLINGS[text] : undefined;
+const SILK_SPELLINGS: Record<string, string> = {
+  '&VR-7CF9-01;': '&VR-7CF9-01;',
+  '&VR-7CF9-02;': '&VR-7CF9-02;',
+  '&VR-7CF9-03;': '&VR-7CF9-03;',
+};
+export const silkSpelling = (text: string): string | undefined => Object.hasOwn(SILK_SPELLINGS, text) ? SILK_SPELLINGS[text] : undefined;
+export const variationSpelling = (text: string): string | undefined =>
+  yaoSpelling(text) ?? youSpelling(text) ?? shiSpelling(text) ?? silkSpelling(text);
 // The editor and the Worker accept these spellings in the same positions.
 export const TIAN_ALIAS = '&GW-u5929-g;';
 export const isTianComponent = (text: string) => text === '天' || text === '天\u{E0100}' || text === TIAN_ALIAS;

@@ -15,11 +15,9 @@
   import { tick, untrack } from 'svelte'
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
-  import { selectYao, yaoOccurrences } from 'han-compose/yao-occurrences'
-  import { yaoFamily } from 'han-compose/yao-catalogue'
   import { rateFormsFor } from 'han-compose/rate-forms'
-  import { YOU_HOOKED, youSpelling } from '../../../cloudflare/src/idsOperators.ts'
-  import youIcons from '../lib/youIcons.json'
+  import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
+  import { chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
@@ -33,41 +31,14 @@
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
-  import { componentVariantForms, figuresFor, grassForm, grassIVS, grassShape, variationSequenceMap } from '../lib/partFigures.js'
+  import { componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
   let { start = '', char = '', disabled = false, useLabel = '', onuse } = $props()
 
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
   const name = op => t(`form.ids.op.${OP_NAMES[op]}`)
-  const YOU_FORMS = [
-    { id: 'plain', text: '又', outline: youIcons.plain },
-    { id: 'hooked', text: YOU_HOOKED, outline: youIcons.hooked },
-  ]
-  const yaoDrawings = new Map([
-    ...yaoFamily.forms.flatMap(form => [form.text, ...form.aliases].map(text => [text, form.outline])),
-    [YOU_HOOKED, youIcons.hooked],
-    ['#(㇝㇇^,0x1)', youIcons.hooked],
-  ])
-  const youOccurrences = node => {
-    if (node == null) return []
-    const sites = []
-    const walk = (part, path) => {
-      if (part == null) return
-      if (typeof part === 'string') {
-        if (part === '又') sites.push({ path, form: 'plain' })
-        else if (youSpelling(part)) sites.push({ path, form: 'hooked' })
-        return
-      }
-      if (isNode(part)) part.parts.forEach((child, i) => walk(child, [...path, i]))
-    }
-    walk(node, [])
-    return sites
-  }
-  const hasReviewedForms = text => Boolean(text && (rateFormsFor(text).length || yaoOccurrences(text).length || youOccurrences(parse(text, { open: true }).tree).length))
   const HISTORY = 100
-  const GRASS_FORMS = [grassIVS.connected, grassIVS.split, grassIVS.inward]
-  const grassLabel = form => form === grassIVS.connected ? t('form.ids.grass.connected') : form === grassIVS.split ? t('form.ids.grass.split') : t('form.ids.grass.inward')
   const PART_DRAG = 'application/x-ids-part'
   // Where the preview's drawings come from and the terms they carry.
   const SOURCES = 'https://github.com/mkpoli/glyph-atlas/blob/main/docs/licensing.md#composer-drawings'
@@ -101,11 +72,13 @@
   // Preload the export's variation-sequence index once so every component box in the tree knows
   // immediately whether it has selectable IVS forms; retry twice on transient failure.
   let variantMap = $state.raw(new Map())
+  let ucvIndex = $state.raw(null)
   $effect(() => {
     let live = true, timer
     const load = waits => variationSequenceMap().then(found => { if (live) variantMap = found },
       () => { if (live && waits.length) timer = setTimeout(() => load(waits.slice(1)), waits[0]) })
     load([2000, 8000])
+    loadUcvIndex().then(found => { if (live) ucvIndex = found }, () => {})
     return () => { live = false; clearTimeout(timer) }
   })
   // The registered MJ figures of each component met, asked with its descriptions; a failed read is asked again.
@@ -122,7 +95,35 @@
     const sequences = variantMap.get(c)
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
-  const isVaried = part => typeof part === 'string' && part !== lookupChar(part)
+  function ucvGroupsFor(part) {
+    if (typeof part !== 'string' || !ucvIndex) return []
+    const list = ucvComponentForms(part, ucvIndex)
+    if (!list.length) return []
+    const c = lookupChar(part)
+    const groups = []
+    for (const item of list) {
+      const key = `${item.unifiable ? 'UCV' : 'NUCV'} ${item.entry}`
+      let group = groups.find(g => g.key === key)
+      if (!group) {
+        group = { key, title: key, forms: [{ char: c, entry: item.entry, unifiable: item.unifiable, kind: 'plain' }] }
+        groups.push(group)
+      }
+      if (!group.forms.some(f => f.char === item.char)) group.forms.push(item)
+    }
+    return groups
+  }
+  function partMenuData(part, path) {
+    if (part == null) return { ivs: [], ucvGroups: [], frameChoices: [], families: [], hasAny: false }
+    const ivs = formsFor(part)
+    const families = variationFamiliesOfPart(part, { place: path ? placeAt(tree, path) : null })
+    // An entry whose forms a family or the variation sequences already list adds nothing.
+    const listed = new Set([...ivs.map(form => form.char), ...families.flatMap(family => family.forms.map(form => form.text))])
+    const ucvGroups = ucvGroupsFor(part).filter(group => group.forms.some(form => form.kind !== 'plain' && !listed.has(form.char)))
+    const frameChoices = path?.length ? partChoices(tree, path, source || char || null) : []
+    const hasAny = ivs.length > 0 || ucvGroups.length > 0 || frameChoices.length > 0 || families.length > 0
+    return { ivs, ucvGroups, frameChoices, families, hasAny }
+  }
+  const isVaried = part => typeof part === 'string' && (part !== lookupChar(part) || Boolean(variationOutline(part)))
 
   // Each crop starts again: from a description or single character the reader had typed into the
   // search, or else from the character's own. What is typed into the search afterwards leaves the
@@ -193,7 +194,6 @@
   const rootForms = $derived(rateFormsFor(whole))
   const usable = $derived(!gap && !typed.problem && (isDescription(whole) || whole === '幺' || (isFigure(whole) && isComponent(whole))))
   const picked = $derived(chosen ? partAt(tree, chosen) : undefined)
-  const grass = $derived(chosen ? grassForm(picked, chosen, tree) : null)
   const text = part => part === null || part === undefined ? '' : write(part)
 
   // A change to the tree, kept for undoing, a run of typing in the field as one; the field shows it
@@ -310,22 +310,17 @@
     ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
     : [])
   const pickedSwaps = $derived(typeof picked === 'string' ? swaps[lookupChar(picked) || picked] ?? [] : [])
+  const activePart = $derived(chosen === null ? tree : picked)
+  const activePlace = $derived(chosen ? placeAt(tree, chosen) : null)
   const rateToken = $derived(chosen === null ? whole : text(picked))
-  const yaoSites = $derived(yaoOccurrences(rateToken))
-  function chooseYao(path, id) {
-    if (disabled || draftBlocked()) return
-    const next = parse(selectYao(rateToken, path, id), { open: true })
-    if (!next.problem && next.tree !== null) change(replaceAt(tree, chosen ?? [], next.tree), chosen)
-  }
-  const youSites = $derived(youOccurrences(chosen === null ? tree : picked))
-  function chooseYou(path, id) {
-    if (disabled || draftBlocked()) return
-    const target = id === 'hooked' ? YOU_HOOKED : '又'
-    const fullPath = [...(chosen ?? []), ...path]
-    if (partAt(tree, fullPath) === target) return
-    change(replaceAt(tree, fullPath, target), chosen)
-  }
+  const variationFamilies = $derived(variationFamiliesOfPart(activePart, { place: activePlace }))
   const rateForms = $derived(chosen === null ? rootForms : rateFormsFor(rateToken))
+  const pickedUcvForms = $derived.by(() => {
+    if (typeof picked !== 'string' || !ucvIndex) return []
+    const shown = new Set([picked, ...pickedSwaps.map(item => item.char), ...figured.map(item => item.char)])
+    return ucvComponentForms(picked, ucvIndex).filter(item => !shown.has(item.char))
+  })
+  const pickedPartChoices = $derived(chosen?.length ? partChoices(tree, chosen, source || char || null) : [])
   // The picked part as its other figures, the bare character among them once it carries a selector.
   const figured = $derived.by(() => {
     if (typeof picked !== 'string') return []
@@ -334,16 +329,30 @@
   })
   let rateDrawing = $state(null)
   $effect(() => {
-    if (rateForms.length && !rateDrawing) {
+    if ((rateForms.length || variationFamilies.some(f => f.kind === 'rate')) && !rateDrawing) {
       import('han-compose/rate-drawing').then(module => { rateDrawing = module.rateDrawing }, () => {})
     }
   })
-  function selectRateForm(form) {
-    if (disabled || draftBlocked() || form.text === rateToken) return
-    const next = parse(form.text, { open: true })
-    if (next.problem || next.tree === null) return
-    const path = chosen ?? []
-    change(replaceAt(tree, path, next.tree), path)
+  function applyFamily(family, formId, targetPath = chosen) {
+    if (disabled || draftBlocked()) return
+    const path = targetPath ?? []
+    const current = path.length ? partAt(tree, path) : tree
+    const next = chooseVariation(current, family, formId)
+    if (next !== null) change(replaceAt(tree, path, next), targetPath)
+  }
+  const grassLabel = id => id === 'connected' ? t('form.ids.grass.connected') : id === 'split' ? t('form.ids.grass.split') : t('form.ids.grass.inward')
+  const familyLabel = family => family.occurrence?.kind === 'grass' ? `${t('form.ids.grass.head')} · UCV ${family.ucv}` : family.label ?? family.subjects?.[0] ?? ''
+  const spelled = text => text.replace(/[\u{E0100}-\u{E01EF}]/gu, selector => ' ' + point(selector) + ' ').trim()
+  const formLabel = (family, form) => family.occurrence?.kind === 'grass' ? `${grassLabel(form.id)} · ${spelled(form.text)}` : spelled(form.text)
+  function isFamilyFormActive(family, form, currentText) {
+    if (family.occurrence) return family.occurrence.form === form.id
+    return currentText === form.text
+  }
+  function familyResetForm(family) {
+    if (!family.occurrence?.form) return null
+    if (family.occurrence.kind === 'yao') return '幺'
+    if (family.occurrence.kind === 'shi') return family.subjects[0]
+    return null
   }
   const point = text => [...text].map(c => `U+${c.codePointAt(0).toString(16).toUpperCase()}`).join(' ')
   function choose(path, { toggle = true } = {}) {
@@ -362,17 +371,19 @@
   // and a viewport-clamped fallback otherwise.
   let variantMenu = $state(null), variantMenuEl = $state(null)
   const variantPart = $derived(variantMenu ? partAt(tree, variantMenu.path) : undefined)
-  const variantForms = $derived(variantMenu ? formsFor(variantPart) : [])
+  const variantData = $derived(variantMenu ? partMenuData(variantPart, variantMenu.path) : { ivs: [], ucvGroups: [], frameChoices: [], families: [], hasAny: false })
+  const variantForms = $derived(variantData.ivs)
   async function openVariants(path, anchor, { keyboard = false } = {}) {
     if (disabled) return
     const part = partAt(tree, path)
-    if (typeof part !== 'string') return
-    readFigures(lookupChar(part))
-    const list = formsFor(part)
-    if (!list.length) return
+    if (part == null) return
+    if (typeof part === 'string') readFigures(lookupChar(part))
+    const data = partMenuData(part, path)
+    if (!data.hasAny) return
     const r = anchor.getBoundingClientRect()
-    const cols = Math.min(Math.max(list.length, 3), 6), rows = Math.ceil(list.length / 6)
-    const W = cols * 42 + 16, H = 30 + rows * 42 + 10
+    const totalCount = data.ivs.length + data.ucvGroups.reduce((n, g) => n + g.forms.length, 0) + data.frameChoices.length + data.families.reduce((n, f) => n + f.forms.length, 0)
+    const cols = Math.min(Math.max(totalCount, 3), 6), rows = Math.ceil(totalCount / 6)
+    const W = Math.max(cols * 42 + 16, 180), H = 36 + rows * 48 + (data.ucvGroups.length + data.families.length) * 26
     const x = Math.max(8, Math.min(r.right - W, innerWidth - W - 8))
     const y = r.bottom + 4 + H > innerHeight - 8 ? Math.max(8, r.top - H - 4) : r.bottom + 4
     variantMenu = { path, x, y }
@@ -395,7 +406,17 @@
     const path = variantMenu?.path
     if (!path || draftBlocked()) return
     const current = partAt(tree, path)
-    if (typeof current === 'string' && current !== char) change(replaceAt(tree, path, char), path)
+    if (text(current) !== char) {
+      const parsed = parse(normaliseParts(char), { open: true })
+      const replacement = !parsed.problem && parsed.tree != null ? parsed.tree : char
+      change(replaceAt(tree, path, replacement), path)
+    }
+    closeVariants()
+  }
+  function pickMenuFamily(family, formId) {
+    const path = variantMenu?.path
+    if (!path || draftBlocked()) return
+    applyFamily(family, formId, path)
     closeVariants()
   }
   function variantMenuKey(event) {
@@ -406,11 +427,6 @@
     else if (event.key === 'Tab') closeVariants({ refocus: false })
     else if (dir) { event.preventDefault(); items[(at + dir + items.length) % items.length]?.focus() }
     else if (event.key === 'Home' || event.key === 'End') { event.preventDefault(); items[event.key === 'Home' ? 0 : items.length - 1]?.focus() }
-  }
-  function pickGrass(form) {
-    if (disabled || !chosen || draftBlocked()) return
-    if (picked === form) return
-    change(replaceAt(tree, chosen, form), chosen)
   }
 
   // The part field: Apply or Enter puts what it holds in the chosen slot and moves on to the next empty one.
@@ -689,8 +705,8 @@
     </div>
   {:else}
     {@const label = part === null ? t('form.ids.empty') : part}
-    {@const partForms = formsFor(part)}
-    {@const yao = yaoDrawings.get(part)}
+    {@const partMenu = partMenuData(part, path)}
+    {@const outline = variationOutline(part)}
     <button type="button" class="ids-part" class:empty={part === null} class:chosen={selected} class:dragged class:carried
       class:over={overKind(path) === 'move'} class:swap={overKind(path) === 'swap'} aria-pressed={selected} aria-keyshortcuts="Space"
       data-path={pathKey(path)} data-hover-path={pathKey(path)} draggable={!disabled && path.length > 0} {disabled}
@@ -698,14 +714,14 @@
       aria-label={parent ? t('form.ids.part', { part: label, n: parent.n, name: name(parent.op) }) : label}
       onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
       onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
-      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if yao}<svg class="ids-yao-glyph" viewBox={yao.viewBox} aria-hidden="true"><path d={yao.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
-    {#if partForms.length}
+      ondragover={event => dragover(event, path)} ondragleave={() => { overPath = null; overSwap = false }} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if outline}<svg class="ids-yao-glyph" viewBox={outline.viewBox} aria-hidden="true"><path d={outline.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
+    {#if partMenu.hasAny}
       {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
       <button type="button" class="ids-forms-toggle" class:varied={isVaried(part)} {disabled}
         data-toggle-path={pathKey(path)} aria-haspopup="menu" aria-expanded={isOpen}
         style:anchor-name={isOpen ? `--ids-forms-${uid.replace(/[^a-zA-Z0-9_-]/g, '_')}` : undefined}
-        aria-label={t('form.ids.variants.label', { part: lookupChar(part) })}
-        title={t('form.ids.variants.label', { part: lookupChar(part) })}
+        aria-label={t('form.ids.variants.label', { part: typeof part === 'string' ? lookupChar(part) : write(part) })}
+        title={t('form.ids.variants.label', { part: typeof part === 'string' ? lookupChar(part) : write(part) })}
         onkeydown={event => {
           if (event.key === 'Backspace' || event.key === 'Delete') event.stopPropagation()
           if (event.key === 'ArrowDown' && !isOpen) { event.preventDefault(); openVariants(path, event.currentTarget, { keyboard: true }) }
@@ -776,23 +792,65 @@
   </div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="ids-forms-menu" popover="auto" role="menu" tabindex="-1" bind:this={variantMenuEl}
-    aria-label={variantForms.length ? t('form.ids.variants.label', { part: variantForms[0].char }) : ''}
+    aria-label={variantPart != null ? t('form.ids.variants.label', { part: typeof variantPart === 'string' ? lookupChar(variantPart) : write(variantPart) }) : ''}
     style:position-anchor={variantMenu ? `--ids-forms-${uid.replace(/[^a-zA-Z0-9_-]/g, '_')}` : undefined}
     style:--menu-x={variantMenu ? `${variantMenu.x}px` : undefined}
     style:--menu-y={variantMenu ? `${variantMenu.y}px` : undefined}
     ontoggle={event => { if (event.newState === 'closed' && variantMenu) variantMenu = null }}
     onkeydown={variantMenuKey}>
-    {#if variantMenu && variantForms.length && typeof variantPart === 'string'}
-      <p class="ids-forms-title">{t('form.ids.variants.label', { part: variantForms[0].char })}</p>
-      <div class="ids-forms-grid" role="group" aria-label={t('form.ids.variants.label', { part: variantForms[0].char })}>
-        {#each variantForms as form (form.char)}
-          {@const label = [point(form.char), form.mj].filter(Boolean).join(' · ')}
-          <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
-            aria-checked={variantPart === form.char} title={label} aria-label={`${form.char} ${label}`}
-            {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
-            onclick={() => pickVariant(form.char)}>{#if isTianComponent(form.char)}<ScriptText text={form.char} titled={false} />{:else}<FigureText text={form.char} />{/if}</button>
-        {/each}
-      </div>
+    {#if variantMenu && variantData.hasAny && variantPart != null}
+      {#if variantForms.length}
+        <p class="ids-forms-title">{t('form.ids.variants.label', { part: variantForms[0].char })}</p>
+        <div class="ids-forms-grid" role="group" aria-label={t('form.ids.variants.label', { part: variantForms[0].char })}>
+          {#each variantForms as form (form.char)}
+            {@const label = [point(form.char), form.mj].filter(Boolean).join(' · ')}
+            <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
+              aria-checked={variantPart === form.char} title={label} aria-label={`${form.char} ${label}`}
+              {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
+              onclick={() => pickVariant(form.char)}>{#if isTianComponent(form.char)}<ScriptText text={form.char} titled={false} />{:else}<FigureText text={form.char} />{/if}</button>
+          {/each}
+        </div>
+      {/if}
+      {#each variantData.ucvGroups as group (group.key)}
+        <p class="ids-forms-title">{group.title}</p>
+        <div class="ids-forms-grid" role="group" aria-label={group.title}>
+          {#each group.forms as form (form.char)}
+            {@const label = `${[...form.char].length <= 2 ? point(form.char) : form.char} · ${group.title}`}
+            <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
+              aria-checked={text(variantPart) === form.char} title={label} aria-label={`${form.char} ${label}`}
+              onclick={() => pickVariant(form.char)}>{#if isPart(form.char) || isTianComponent(form.char) || isDescription(form.char)}<ScriptText text={form.char} script="han" titled={false} />{:else}<FigureText text={form.char} />{/if}</button>
+          {/each}
+        </div>
+      {/each}
+      {#each new Set(variantData.frameChoices.map(choice => choice.entry)) as entry (entry)}
+        <p class="ids-forms-title">UCV {entry}</p>
+        <div class="ids-forms-grid" role="group" aria-label={`UCV ${entry}`}>
+          {#each variantData.frameChoices.filter(choice => choice.entry === entry) as choice (`${choice.entry}:${choice.to}`)}
+            <button type="button" role="menuitemradio" class="ids-forms-item" data-form={choice.to}
+              aria-checked={false} title={`${choice.to} · UCV ${choice.entry}`} aria-label={`${choice.to} UCV ${choice.entry}`}
+              onclick={() => pickVariant(choice.to)}>{#if isPart(choice.to) || isDescription(choice.to)}<ScriptText text={choice.to} script="han" titled={false} />{:else}<FigureText text={choice.to} />{/if}</button>
+          {/each}
+        </div>
+      {/each}
+      {#each variantData.families as family (family.id)}
+        <p class="ids-forms-title">{familyLabel(family)}</p>
+        <div class="ids-forms-grid" role="group" aria-label={familyLabel(family)}>
+          {#each family.forms as form (form.id)}
+            {@const active = isFamilyFormActive(family, form, text(variantPart))}
+            <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.text}
+              aria-checked={active} title={formLabel(family, form)} aria-label={formLabel(family, form)}
+              onclick={() => pickMenuFamily(family, form.id)}>
+              {#if form.outline}
+                <svg class="ids-menu-outline" viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+              {:else if isPart(form.text) || isTianComponent(form.text) || isDescription(form.text)}
+                <ScriptText text={form.glyph ?? form.text} script="han" titled={false} />
+              {:else}
+                <FigureText text={form.glyph ?? form.text} />
+              {/if}
+            </button>
+          {/each}
+        </div>
+      {/each}
     {/if}
   </div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
@@ -835,78 +893,63 @@
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
-  {#each yaoSites as site (site.path.join('.'))}
-    <fieldset class="ids-rate-forms ids-yao-forms">
-      <legend class="ids-title">{t('chips.forms')} · 幺 {yaoSites.length > 1 ? '[' + site.path.join(', ') + ']' : ''}</legend>
-      <div class="ids-rate-options">
-        {#each yaoFamily.forms as form (form.id)}
-          <button class="ids-rate-option" type="button" {disabled} data-yao={form.id}
-            aria-pressed={site.form === form.id} title={form.text} aria-label={form.text} onclick={() => chooseYao(site.path, form.id)}>
-            <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+  {#each variationFamilies as family (family.id)}
+    {@const resetGlyph = familyResetForm(family)}
+    {@const cols = Math.min(Math.max(family.forms.length + (resetGlyph ? 1 : 0), 2), 5)}
+    <fieldset class="ids-rate-forms" class:ids-yao-forms={family.occurrence?.kind === 'yao'} class:ids-you-forms={family.occurrence?.kind === 'you'} data-family={family.id}>
+      <legend class="ids-title">{t('chips.forms')} · {familyLabel(family)}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}</legend>
+      <div class="ids-rate-options" style:--cols={cols}>
+        {#each family.forms as form (form.id)}
+          {@const active = isFamilyFormActive(family, form, rateToken)}
+          {@const spelling = formLabel(family, form)}
+          <button class="ids-rate-option" type="button" {disabled}
+            data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
+            data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
+            data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
+            data-variant-form={form.id}
+            aria-pressed={active} title={spelling} aria-label={spelling}
+            onclick={() => applyFamily(family, form.id)}>
+            {#if family.kind === 'rate'}
+              {#if rateDrawing}
+                <svg viewBox="0 0 1000 1000" aria-hidden="true">
+                  <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
+                  <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
+                </svg>
+              {:else}
+                <span>{spelling}</span>
+              {/if}
+            {:else if form.outline}
+              <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+            {:else}
+              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
+            {/if}
           </button>
         {/each}
-        {#if site.form}
-          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} onclick={() => chooseYao(site.path, null)}>幺</button>
+        {#if resetGlyph}
+          <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
+            onclick={() => applyFamily(family, null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
         {/if}
       </div>
     </fieldset>
   {/each}
-  {#each youSites as site (site.path.join('.'))}
-    <fieldset class="ids-rate-forms ids-you-forms">
-      <legend class="ids-title">{t('chips.forms')} · 又 {youSites.length > 1 ? '[' + site.path.join(', ') + ']' : ''}</legend>
-      <div class="ids-rate-options">
-        {#each YOU_FORMS as form (form.id)}
-          <button class="ids-rate-option" type="button" {disabled} data-you={form.id}
-            aria-pressed={site.form === form.id} title={form.text} aria-label={form.text} onclick={() => chooseYou(site.path, form.id)}>
-            <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
-          </button>
-        {/each}
-      </div>
-    </fieldset>
-  {/each}
-  {#if rateForms.length}
-    <fieldset class="ids-rate-forms">
-      <legend class="ids-title">{t('chips.forms')} · {rateForms[0].host}</legend>
-      <div class="ids-rate-options">
-        {#each rateForms as form (form.id)}
-          {@const spelling = form.text.replace(/[\u{E0100}-\u{E01EF}]/gu, selector => " " + point(selector) + " ").trim()}
-          <button type="button" class="ids-rate-option" {disabled} aria-pressed={rateToken === form.text}
-            title={spelling} aria-label={spelling} onclick={() => selectRateForm(form)}>
-            {#if rateDrawing}
-              <svg viewBox="0 0 1000 1000" aria-hidden="true">
-                <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
-                <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
-              </svg>
-            {:else}
-              <span>{spelling}</span>
-            {/if}
-          </button>
-        {/each}
-      </div>
-    </fieldset>
-  {/if}
-  {#if grass || (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length))}
+  {#if (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length || pickedUcvForms.length)) || pickedPartChoices.length}
     <div class="ids-swaps" role="group" aria-label={t('form.ids.swaps', { part: text(picked) })}>
-      {#if grass}
-        <div class="ids-grass-group" role="group" aria-labelledby={`${uid}-grass`}>
-          <span class="ids-title" id={`${uid}-grass`}>{t('form.ids.grass.head')}</span>
-          <div class="ids-options">
-            {#each GRASS_FORMS as form (form)}
-              <button type="button" class="ids-grass" aria-pressed={grass === grassShape(form)} {disabled}
-                title={point(form)} onclick={() => pickGrass(form)}>
-                <span class="ids-grass-glyph" aria-hidden="true">{grassShape(form)}</span>{grassLabel(form)}
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-      {#if typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length)}
-        <span class="ids-title">{@render named('form.ids.swaps', picked)}</span>
+      {#if (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length || pickedUcvForms.length)) || pickedPartChoices.length}
+        <span class="ids-title">{@render named('form.ids.swaps', typeof picked === 'string' ? picked : write(picked))}</span>
         <div class="ids-options">
           {#each figured as figure (figure.char)}
             <button type="button" class="ids-swap ids-figure" {disabled} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
               {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
               onclick={() => place(figure.char)}>{#if isTianComponent(figure.char)}<ScriptText text={figure.char} titled={false} />{:else}<FigureText text={figure.char} />{/if}</button>
+          {/each}
+          {#each pickedUcvForms as item (`${item.entry}:${item.char}`)}
+            {@const tag = `${item.unifiable ? 'UCV' : 'NUCV'} ${item.entry}`}
+            <button type="button" class="ids-swap ids-ucv-swap" {disabled} title={`${picked} → ${item.char} · ${tag}`} aria-label={`${item.char} ${tag}`}
+              onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}<FigureText text={item.char} />{/if}<small class="ids-swap-tag">{tag}</small></button>
+          {/each}
+          {#each pickedPartChoices as choice (`${choice.entry}:${choice.to}`)}
+            <button type="button" class="ids-swap ids-ucv-swap" {disabled} title={`${choice.from} → ${choice.to} · UCV ${choice.entry}`} aria-label={`${choice.to} UCV ${choice.entry}`}
+              onclick={() => swap({ char: choice.to })}>{#if isPart(choice.to) || isDescription(choice.to)}<ScriptText text={choice.to} script="han" titled={false} />{:else}<FigureText text={choice.to} />{/if}<small class="ids-swap-tag">UCV {choice.entry}</small></button>
           {/each}
           {#each pickedSwaps as item (item.char)}
             <button type="button" class="ids-swap" {disabled} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
@@ -1060,6 +1103,7 @@
   .ids-forms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;min-width:126px}
   .ids-forms-item{display:grid;place-items:center;min-width:38px;min-height:38px;padding:2px 6px;font-size:24px;line-height:1.1;
     font-family:var(--ids-font);border-radius:6px}
+  .ids-menu-outline{width:26px;height:26px;fill:currentColor}
   .ids-forms-item:not(:disabled):hover,.ids-forms-item:focus-visible{border-color:var(--accent);background:var(--accent-hover)}
   .ids-forms-item[aria-checked="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
 
@@ -1086,23 +1130,21 @@
   .ids-apply{flex:none;min-height:38px;padding:5px 11px;font-size:13px;white-space:nowrap}
   .ids-tools > button{min-height:38px;padding:5px 9px;font-size:13px}
   .ids-rate-forms{border:0;margin:0;padding:0;min-width:0}
-  .ids-rate-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:11em;margin-top:4px}
+  .ids-rate-options{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,56px));gap:6px;margin-top:4px}
   .ids-rate-option{display:grid;place-items:center;min-height:52px;padding:3px;font-size:14px;overflow-wrap:anywhere}
+  .ids-family-glyph{font-family:var(--ids-font);font-size:28px;line-height:1.1}
   .ids-yao-glyph{width:1em;height:1em;fill:currentColor}
-  .ids-yao-forms .ids-rate-options{grid-template-columns:repeat(4,minmax(0,1fr));max-width:15em}
-  .ids-you-forms .ids-rate-options{grid-template-columns:repeat(2,minmax(0,1fr));max-width:7.5em}
   .ids-rate-option svg{width:44px;height:44px;fill:currentColor}
+  .ids-ucv-swap{display:inline-flex;align-items:baseline;gap:4px}
+  .ids-swap-tag{font-size:10px;font-family:var(--ui-font,sans-serif);color:var(--muted);line-height:1}
   .rate-serif,:global(:root[data-typeface=serif]) .rate-sans{display:none}
   :global(:root[data-typeface=serif]) .rate-serif{display:inline}
   .ids-rate-option[aria-pressed=true]{border-color:var(--accent);background:var(--surface-selected)}
-  .ids-swaps,.ids-grass-group{display:flex;flex-direction:column;gap:4px}
+  .ids-swaps{display:flex;flex-direction:column;gap:4px}
   .ids-options{display:flex;flex-wrap:wrap;gap:6px}
-  .ids-grass{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;font-size:13px}
-  .ids-grass-glyph{font:20px/1.2 var(--ids-font)}
-  .ids-grass[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
   .ids-swap{min-width:40px;padding:3px 8px;font-size:20px;line-height:1.2;font-family:var(--ids-font)}
   .ids-split{font-size:16px;color:var(--muted)}
-  .ids-swap:not(:disabled):hover,.ids-grass:not(:disabled):hover{border-color:var(--accent)}
+  .ids-swap:not(:disabled):hover{border-color:var(--accent)}
   .ids-problem{margin:0;font-size:12px;color:var(--fault)}
   .ids-pending{margin:0;font-size:12px;color:var(--muted)}
   .ids-search{display:flex;flex-direction:column;gap:4px}

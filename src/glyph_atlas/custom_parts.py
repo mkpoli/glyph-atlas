@@ -31,6 +31,25 @@ YOU_SPELLINGS: dict[str, str] = {
     "#(-㇝x1㇇)": "#(-㇝x1㇇)",
     "#(㇝㇇^,0x1)": "#(-㇝x1㇇)",
 }
+SHI_SPELLINGS: dict[str, str] = {
+    "&VR-793B-01;": "&VR-793B-01;",
+    "&VR-793B-02;": "&VR-793B-02;",
+    "&VR-793B-03;": "&VR-793B-03;",
+    "&VR-8864-01;": "&VR-8864-01;",
+    "&VR-8864-02;": "&VR-8864-02;",
+    "&VR-8864-03;": "&VR-8864-03;",
+}
+SILK_SPELLINGS: dict[str, str] = {
+    "&VR-7CF9-01;": "&VR-7CF9-01;",
+    "&VR-7CF9-02;": "&VR-7CF9-02;",
+    "&VR-7CF9-03;": "&VR-7CF9-03;",
+}
+VARIATION_SPELLINGS: dict[str, str] = {
+    **YAO_SPELLINGS,
+    **YOU_SPELLINGS,
+    **SHI_SPELLINGS,
+    **SILK_SPELLINGS,
+}
 
 TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "custom-parts.tsv"
 UCV_TABLE = Path(__file__).resolve().parents[2] / "data" / "vocab" / "ucv-parts.tsv"
@@ -94,17 +113,15 @@ class Table:
     def unknown(self, text: str) -> list[str]:
         return [
             token for token in TOKEN.findall(text)
-            if token not in YAO_SPELLINGS and token not in YOU_SPELLINGS and self.identifier(token) is None
+            if token not in VARIATION_SPELLINGS and self.identifier(token) is None
         ]
 
     def normalise_tokens(self, text: str) -> str:
         """`text` with every custom part token (`{n}`, `&CDP-…;`, `#(…)`) written as its `&X-NNNNN;`
         identifier (or its spelling when known only as a description), leaving encoded subtrees as written."""
         def written(found: re.Match[str]) -> str:
-            if found.group() in YAO_SPELLINGS:
-                return YAO_SPELLINGS[found.group()]
-            if found.group() in YOU_SPELLINGS:
-                return YOU_SPELLINGS[found.group()]
+            if found.group() in VARIATION_SPELLINGS:
+                return VARIATION_SPELLINGS[found.group()]
             key = self.identifier(found.group())
             if key is None:
                 return found.group()

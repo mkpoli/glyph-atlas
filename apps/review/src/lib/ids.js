@@ -1,4 +1,4 @@
-import { TIAN_ALIAS, isTianComponent, units, yaoSpelling, youSpelling } from '../../../cloudflare/src/idsOperators.ts'
+import { TIAN_ALIAS, isTianComponent, units, variationSpelling } from '../../../cloudflare/src/idsOperators.ts'
 import { customPart, isUcvPart } from '../../../cloudflare/src/customParts.ts'
 import { compose } from '../../../cloudflare/src/compose.ts'
 
@@ -44,7 +44,7 @@ export const EMPTY = '⬚'
 const EMPTY_READ = new Set([EMPTY, '＋'])
 
 export { isTianComponent }
-const namedPart = text => Boolean(text && (text === TIAN_ALIAS || yaoSpelling(text) || youSpelling(text) || customPart(text)))
+const namedPart = text => Boolean(text && (text === TIAN_ALIAS || variationSpelling(text) || customPart(text)))
 const isSelector = char => char !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(char)
 /** A part no code point names, as a saved form writes it. */
 export const isPart = unit => /^&X-[0-9]{5};$/.test(unit ?? '') || isUcvPart(unit ?? '')
@@ -87,7 +87,7 @@ export const arity = char => ARITY.get(char) ?? 0
 
 /** Whether `text` is written as a description: it starts with an operator, or is a known named part
  *  on its own. */
-export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(yaoSpelling(text) || youSpelling(text)) || namedPart(text))
+export const isSequence = text => typeof text === 'string' && (arity([...text][0]) > 0 || Boolean(variationSpelling(text)) || namedPart(text))
 
 /**
  * A description as a tree: a component is its text (with its selector), a node `{ op, parts }`.
