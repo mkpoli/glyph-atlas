@@ -101,6 +101,8 @@ GLOSS_VARIANTS: dict[str, tuple[str, ...]] = {
     "闊": ("濶",),
     "譌": ("訛",),
     "訛": ("譌",),
+    "蘪": ("麋",),
+    "麋": ("蘪",),
 }
 
 # Forms whose Japanese/simplified classifier classes can fire on traditional woodblock crops;
@@ -614,7 +616,7 @@ def _align_gloss_dp(
                 sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
                 if sim >= 0.45:
                     cand = ids_cand
-        emit = math.log(max(p, 1e-4)) if in_vocab else math.log(max(p, 0.05)) - 0.5
+        emit = math.log(max(p, 0.008)) if in_vocab else math.log(max(p, 0.05)) - 0.5
         return emit, p, in_vocab, cand
 
     for i in range(1, n + 1):

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from glyph_atlas.charid_han2ids import Han2IDSCharIDClassifier
 from glyph_atlas.classify import Classifier
 from glyph_atlas.dictionary_align import (
     DISAMBIGUATE_SHINJITAI,
@@ -39,6 +40,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--edition", action="append", default=[], help="Restrict to edition(s) (repeatable)")
     parser.add_argument("--guangyun-csv", type=Path, default=DEFAULT_CSV)
     parser.add_argument("--classifier", type=Path, default=DEFAULT_CLF)
+    parser.add_argument(
+        "--charid-checkpoint",
+        type=Path,
+        default=None,
+        help="Optional 20k+ han2ids CosFace char-ID checkpoint (replaces --classifier for gloss alignment)",
+    )
     parser.add_argument("--han2ids-root", type=Path, default=DEFAULT_HAN2IDS)
     parser.add_argument("--checkpoint", type=Path, default=None, help="han2ids .pt checkpoint")
     parser.add_argument("--overwrite", action="store_true", help="Overwrite existing 't' labels")
@@ -59,10 +66,15 @@ def main(argv: list[str] | None = None) -> int:
     clf = None
     class_to_idx: dict[str, int] = {}
     other_idx = 0
-    if not args.skip_glosses and args.classifier.exists():
-        clf = Classifier(args.classifier)
-        class_to_idx = {c: i for i, c in enumerate(clf.classes)}
-        other_idx = class_to_idx.get("other", len(clf.classes) - 1)
+    if not args.skip_glosses:
+        if args.charid_checkpoint and args.charid_checkpoint.exists():
+            clf = Han2IDSCharIDClassifier(args.charid_checkpoint, han2ids_reader=reader)
+            class_to_idx = {c: i for i, c in enumerate(clf.classes)}
+            other_idx = class_to_idx["other"]
+        elif args.classifier.exists():
+            clf = Classifier(args.classifier)
+            class_to_idx = {c: i for i, c in enumerate(clf.classes)}
+            other_idx = class_to_idx.get("other", len(clf.classes) - 1)
 
     base_dir = args.pages_json.parent
     pages = json.loads(args.pages_json.read_text(encoding="utf-8"))
@@ -149,9 +161,11 @@ def main(argv: list[str] | None = None) -> int:
                     is_page_end=(seg_idx == len(stream) - 1),
                 )
                 exact_len = len(gloss_boxes) == len(gloss_text)
+                seg_hits = sum(1 for _, (_, gp, _) in al.items() if gp >= 0.05)
+                seg_confident = exact_len or (len(gloss_boxes) >= 3 and seg_hits >= max(2, len(gloss_boxes) // 2))
                 for gidx, (gch, gp, in_v) in al.items():
                     if (args.overwrite or not active[gidx].get("t")) and (
-                        gp >= 0.02 or (exact_len and gp >= 0.004) or not in_v
+                        gp >= 0.02 or (seg_confident and gp >= 1e-4) or not in_v
                     ):
                         active[gidx]["t"] = gch
 
