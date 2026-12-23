@@ -314,7 +314,12 @@ def _wide_headwords(cuts, pitch):
     # A mate can already be in review because its center was close to the head.
     glosses = [c for c in cuts if c["role"] == "gloss" and c["review"] in (None, "overlap", "low_confidence")]
     parts = {}
-    for head, gloss in _neighbors(list(confirmed.values()), glosses, pitch):
+    # Opposite corners of a tall headword can lie beyond one pitch. Search
+    # the whole box for mates, retaining the original radius for relabeling.
+    radius = max(math.dist(c["box"][:2], c["box"][2:]) / 2 for c in confirmed.values())
+    for head, gloss in _neighbors(list(confirmed.values()), glosses, max(pitch, radius)):
+        if head["role"] == "gloss" and math.dist(_center(head), _center(gloss)) > pitch:
+            continue
         l, t, r, b = head["box"]
         x, y = _center(gloss)
         if l < x < r and t < y < b and gloss["box"][2] - gloss["box"][0] < 0.8 * (r - l):
@@ -332,16 +337,37 @@ def _wide_headwords(cuts, pitch):
         part = active[0]
         if any(math.dist(_center(part), _center(c)) > 0.2 * pitch for c in group):
             continue
-        l, t, r, b = head["box"]
-        x, y, u, v = part["box"]
-        if (
-            part["joint_score"] < head["joint_score"]
-            and 0.2 * pitch < abs(_center(head)[0] - _center(part)[0]) < 0.7 * pitch
-            and abs(_center(head)[1] - _center(part)[1]) < 0.2 * pitch
-            and u - x <= 0.65 * (r - l)
-            and (min(r, u) - max(l, x)) * (min(b, v) - max(t, y)) >= 0.9 * (u - x) * (v - y)
-        ):
+        if _headword_component(part, head, pitch):
             part["review"] = "overlap"
+
+
+def _headword_component(part, head, pitch):
+    """Distinguish a lone side or corner component from an adjacent gloss."""
+    box, full = part["box"], head["box"]
+    l, t, r, b = full
+    x, y, u, v = box
+    dx = abs(_center(head)[0] - _center(part)[0])
+    if (
+        part["joint_score"] >= head["joint_score"]
+        or not 0.2 * pitch < dx < 0.7 * pitch
+        or u - x > 0.65 * (r - l)
+    ):
+        return False
+    covered = _area(_intersection(box, full))
+    dy = abs(_center(head)[1] - _center(part)[1])
+    if dy < 0.2 * pitch:
+        return covered >= 0.9 * _area(box)
+    # Require a center in the outer third on both axes. A full-width gloss
+    # or one reaching into the next row can be a distinct reading.
+    return (
+        b - t >= 1.75 * pitch
+        and dx >= (r - l) / 6
+        and (b - t) / 6 <= dy < 0.7 * pitch
+        and u - x < pitch
+        and v - y <= min(0.6 * (b - t), 1.1 * pitch)
+        and min(abs(y - t), abs(v - b)) <= 0.15 * pitch
+        and covered >= 0.85 * _area(box)
+    )
 
 
 def _compact_glosses(cuts):

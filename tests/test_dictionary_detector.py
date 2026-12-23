@@ -561,6 +561,71 @@ def test_zecuntang_4_44_lone_gloss_inside_compound(decoder, monkeypatch):
     assert part["role"] == "gloss" and part["box"] == [27, 42, 74, 96]
 
 
+@pytest.mark.parametrize(
+    ("whole", "corner"),
+    [
+        ([25, 30, 97, 98], [60, 30, 95, 69]),
+        ([25, 30, 103, 105], [28, 69, 65, 106]),
+    ],
+)
+def test_jusong_108_headword_corner(decoder, monkeypatch, whole, corner):
+    # Upper right and lower left components translated to the test window.
+    head = dict(candidate(0, "headword", 0.71, 1), box=whole)
+    part = dict(candidate(0, score=0.54, confidence=1), box=corner)
+    leaf = dict(head, score=0.74)
+    assert _wide_votes(decoder, monkeypatch, [head, part], [leaf], pitch=37.32) == [head]
+    assert part["review"] == leaf["review"] == "overlap"
+    assert part["role"] == "gloss" and part["box"] == corner
+
+
+@pytest.mark.parametrize(
+    ("height", "box"),
+    [
+        (80, [55, 30, 95, 67]),  # A full gloss cell, as in 龍龕高麗本127.
+        (80, [56, 30, 89, 67]),  # Narrow reading near the column center.
+        (80, [59, 30, 95, 76]),  # Taller than a corner even on a tall headword.
+        (80, [59, 24, 95, 57]),  # Overhang exceeds 15% of the gloss.
+        (66, [59, 30, 95, 61]),  # Compact rows can contain two short readings.
+        (80, [59, 22, 95, 61]),  # Reaches into the preceding row.
+        (80, [59, 38, 95, 70]),  # Detached from both ends.
+        (80, [59, 30, 95, 80]),  # Spans most of the headword.
+    ],
+)
+def test_offset_gloss_near_headword_stays_active(decoder, monkeypatch, height, box):
+    head = dict(candidate(0, "headword", 0.75, 1), box=[20, 30, 100, 30 + height])
+    gloss = dict(candidate(0, score=0.55, confidence=1), box=box)
+    assert _wide_votes(decoder, monkeypatch, [head, gloss], [dict(head)], pitch=40) == [head, gloss]
+
+
+@pytest.mark.parametrize("conflict", ["mate", "stronger gloss", "weak page", "weak leaf", "shifted leaf"])
+def test_headword_corner_requires_consensus(decoder, monkeypatch, conflict):
+    head = dict(candidate(0, "headword", 0.7, 1), box=[20, 30, 100, 110])
+    part = dict(
+        candidate(0, score=0.75 if conflict == "stronger gloss" else 0.55, confidence=1), box=[59, 30, 95, 69]
+    )
+    leaf = [dict(head, score=0.72)]
+    if conflict == "weak page":
+        head["score"] = 0.59
+    if conflict == "weak leaf":
+        leaf[0]["role_score"] = 0.8
+    if conflict == "shifted leaf":
+        leaf[0]["box"] = [12, 30, 92, 110]
+    if conflict == "mate":
+        leaf.append(dict(part, score=0.44, box=[22, 30, 58, 69]))
+    assert _wide_votes(decoder, monkeypatch, [head, part], leaf, pitch=40) == [head, part]
+    if conflict == "mate":
+        assert leaf[1]["review"] == "low_confidence"
+
+
+def test_tall_headword_protects_distant_gloss_mate(decoder, monkeypatch):
+    head = dict(candidate(0, "headword", 0.7, 1), box=[20, 30, 100, 140])
+    part = dict(candidate(0, score=0.55, confidence=1), box=[59, 36, 95, 80])
+    mate = dict(candidate(0, score=0.44, confidence=1), box=[22, 110, 58, 140])
+    leaf = [dict(head, score=0.72), mate]
+    assert _wide_votes(decoder, monkeypatch, [head, part], leaf, pitch=40) == [head, part]
+    assert mate["review"] == "low_confidence"
+
+
 @pytest.mark.parametrize(("glyph", "height"), [("吅", 53), ("一", 15), ("二", 35), ("三", 49)])
 def test_zecuntang_4_7_full_column_headword(decoder, monkeypatch, glyph, height):
     page = dict(candidate(0, score=0.533, confidence=0.639), body_score=0.999, box=[32, 43, 114, 43 + height])
