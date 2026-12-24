@@ -70,7 +70,7 @@ COMPONENT_VARIANTS: dict[str, str] = {
 
 # Common historical woodblock gloss allograph pairs (bidirectional lookup)
 #: Characters both readers mistake for the key, from the 澤存堂 廣韻 check of 2026-12-24: each pair came
-#: up at least three times, and the print showed the key every time. A box read as one of them where
+#: up at least three times, and every print sampled showed the key. A box read as one of them where
 #: the text has the key is not evidence of a printed variant.
 READER_CONFUSIONS: dict[str, str] = {
     "一": "二",
