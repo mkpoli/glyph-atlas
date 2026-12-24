@@ -836,6 +836,7 @@
   "form.figure.noCrops": "尚未見截片",
   "form.figure.references": "參照字形",
   "form.ids.apply": "用",
+  "form.ids.broad": "所得字過多。宜於空處更填部件。",
   "form.ids.choose": "擇{part}",
   "form.ids.chooseFirst": "先擇件。",
   "form.ids.clear": "空之",

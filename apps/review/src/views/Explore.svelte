@@ -92,7 +92,7 @@
   const asked = untrack(() => initial), first = asked?.result ? asked : null, opened = untrack(() => gallery)
   let data = $state(first?.result ?? (opened ? { query: opened.picked.char, total: opened.total, available: opened.available,
     categories: [], documents: [], counts: {} } : null))
-  let items = $state(first?.result ? listedRows(first.result, first.result.order) : []), error = $state(''), loading = $state(!first && !opened)
+  let items = $state(first?.result ? listedRows(first.result, first.result.order) : []), error = $state(''), refused = $state(false), loading = $state(!first && !opened)
   let grapheme = $state(asked?.grapheme ?? urlCollection.grapheme), work = $state(asked?.work ?? urlCollection.work), seed = $state(asked?.seed ?? shuffleSeed())
   let layerG = $state(asked?.g ?? urlCollection.g), layerSt = $state(asked?.st ?? urlCollection.st), layerFm = $state(asked?.fm ?? urlCollection.fm)
   const hasLayerFilter = $derived(Boolean(layerG || layerSt || layerFm))
@@ -956,7 +956,7 @@
       suppressNextHistory = false
       if (effectiveHistory !== 'none') showInAddress(effectiveHistory)
     }
-    const id = ++requestId; loading = true; error = ''; growing = append
+    const id = ++requestId; loading = true; error = ''; refused = false; growing = append
     try {
       if (picked && structure) {
         if (append) return
@@ -1080,7 +1080,11 @@
           remember(HOME_PREVIEW_KEY, { v: 1, items: result.items.slice(0, HOME_FIRST_LIMIT), sample: sample.slice(0, 12) })
         }
       }
-    } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') error = e.message }
+    } catch (e) { if (!closed && id === requestId && e.name !== 'AbortError') {
+      error = e.message; refused = e.code === 'ids-broad'
+      // What another pattern or work found is not left standing under the refusal.
+      if (refused) { matched = null; items = [] }
+    } }
     finally { if (!closed && id === requestId) { loading = false; growing = false } }
   }
   // A page of the books of a gallery grouped by book, the collection's crops and the corpus's together.
@@ -2469,7 +2473,7 @@
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
   let growing = false, current = entry()
-  const capture = () => ({ data, items, error, grapheme, work, layerG, layerSt, layerFm, ids, matched, flagged, showReported, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
+  const capture = () => ({ data, items, error, refused, grapheme, work, layerG, layerSt, layerFm, ids, matched, flagged, showReported, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryWork, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
     collection, groupStats, localWithheld, cropCounts, countsAsked: Boolean(cropCounts), runs, runsFailed, runsFor: runs || runsFailed ? runsFor : null,
@@ -2482,7 +2486,7 @@
     keepView([current, navigation.type === 'popstate' ? null : entry()], state)
   })
   function restore(back) {
-    data = back.data; items = back.items; error = back.error; grapheme = back.grapheme; work = back.work; layerG = back.layerG ?? ''; layerSt = back.layerSt ?? ''; layerFm = back.layerFm ?? ''; ids = back.ids ?? ''; matched = back.matched ?? null;
+    data = back.data; items = back.items; error = back.error; refused = back.refused ?? false; grapheme = back.grapheme; work = back.work; layerG = back.layerG ?? ''; layerSt = back.layerSt ?? ''; layerFm = back.layerFm ?? ''; ids = back.ids ?? ''; matched = back.matched ?? null;
     if (back.flagged !== undefined) flagged = back.flagged;
     if (back.showReported !== undefined) showReported = back.showReported;
     seed = back.seed; deal = back.deal ?? 'random'; orderedRows = back.orderedRows ?? null; query = back.query; filter = back.filter; picked = back.picked; expand = back.expand;
@@ -2737,7 +2741,7 @@
           <span>{t('explore.meta.indexedCrops', { count: collection.archive.character_crops })}</span>{#if data?.counts?.checked != null}<span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: (data.counts.checked ?? 0) + (data.counts.flagged ?? 0) })}</span>{/if}
         {:else if !data && !error}
           <span class="pending-figure shimmer" aria-hidden="true"></span><span class="visually-hidden">{t('common.loading')}</span>
-        {:else if data}
+        {:else if data && !refused}
           <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data.total ?? 0) + sample.length : (ids ? matched?.reduce((n, item) => n + item.count, 0) : null) ?? data.available })}</span>{#if !hasLayerFilter && !ids && wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
         {/if}
         <span class="visually-hidden"> — {t('explore.collectionProgress')}</span>
@@ -2845,7 +2849,7 @@
   {/if}
   {#if !picked && ids && matched?.length}<MatchedCharacters items={matched} onchoose={item => work ? searchInWork(item) : pick({ code_point: codesOf(item.char), char: item.char })} />{/if}
   {#if imaging && ImageSearchComponent}<ImageSearchComponent given={imaging} onclose={() => imaging = null} {inspect} onpick={item => { imaging = null; pick(item, 'grapheme') }} />{/if}
-  {#if error}<div class="error-message" role="alert">{error}<button onclick={() => load()}>{t('common.retry')}</button></div>{/if}
+  {#if error}<div class="error-message" role="alert">{error}{#if !refused}<button onclick={() => load()}>{t('common.retry')}</button>{/if}</div>{/if}
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if (picked || readingPick) && charTabs.length > 1}
@@ -2925,7 +2929,7 @@
   </div>
   {#if !loading && !display.length && roleHidden}
     <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
-  {:else if !choosing && !loading && !sections.length && !(!picked && ids && matched?.length) && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {:else if !choosing && !loading && !refused && !sections.length && !(!picked && ids && matched?.length) && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
   {#snippet selectToggle(floating)}<button type="button" class="select-toggle" class:select-float={floating} tabindex={floating ? -1 : undefined} aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/snippet}
   <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
   {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}

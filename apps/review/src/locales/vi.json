@@ -828,6 +828,7 @@
   "form.figure.noCrops": "Chưa có vùng cắt",
   "form.figure.references": "Tự hình tham chiếu",
   "form.ids.apply": "Áp dụng",
+  "form.ids.broad": "Có quá nhiều chữ khớp. Hãy điền thêm phần chữ vào các chỗ trống.",
   "form.ids.choose": "Chọn {part}",
   "form.ids.chooseFirst": "Hãy chọn phần chữ cần điền.",
   "form.ids.clear": "Xóa phần chữ",

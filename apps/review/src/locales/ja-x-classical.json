@@ -835,6 +835,7 @@
   "form.figure.noCrops": "未ダ截片無之",
   "form.figure.references": "參照字形",
   "form.ids.apply": "定む",
+  "form.ids.broad": "該當スル字多過グ。空キタル箇所ニ更ニ部品ヲ入ルベシ。",
   "form.ids.choose": "{part}を選ぶ",
   "form.ids.chooseFirst": "埋むる部品を選ぶべし。",
   "form.ids.clear": "部品を消す",
