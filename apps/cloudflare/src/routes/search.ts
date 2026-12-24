@@ -6,7 +6,7 @@
 // summary shards of the families the query names; the kanji of a kana reading come with their families
 // in the reading's shard, and the 異体字 of a one-character query with theirs in its card's object.
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
-import { structureCanonMatches, structureOfCharacter, structureOfDescription } from '../structureCanon';
+import { charactersOfDescription, structureCanonMatches, structureOfCharacter, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
 import { compatibility, isSequence, structureKey, written } from '../representation';
 import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructuresFor, standingOf, structureOrderOf } from './claims';
@@ -160,18 +160,20 @@ const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
 
 // The characters among `codes` that `ids` describes, by a description sequence or a regional shape
 // of their own (⿱山敢 is 𭗐 U+2D5D0), or whose structure the sequence names once its components and
-// named parts are read canonically (⿰水骨 is 滑, whose description is ⿰氵骨).
+// named parts are read canonically (⿰水骨 is 滑, whose description is ⿰氵骨), or whose description groups the
+// same parts otherwise (⿳𥫗朿貝 is 𥴹, described as ⿱策貝).
 async function spelledBy(env: Env, ids: string, codes: string[], ctx?: ExecutionContext): Promise<string[]> {
-  const [described, source] = await Promise.all([
+  const [regrouped, described, source] = await Promise.all([
+    charactersOfDescription(ids).then(chars => new Set(chars.map(cp))),
     Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null))),
     structureSource(env, ctx).catch(() => null),
   ]);
   const canonical = source && structureCanonMatches(source)
     ? await structureOfDescription(ids, source).catch(() => null)
     : null;
-  return codes.filter((_, i) => {
+  return codes.filter((code, i) => {
     const found = described[i];
-    return !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids)
+    return regrouped.has(code) || !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids)
       || (canonical !== null && found.structure?.id === canonical.id));
   });
 }
@@ -285,14 +287,15 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   if (!found.length && idsCharacter(single)) {
     const parts = [...single.replace(IDS_STRIP, '')];
     const wanted = parts.length >= 2 ? componentTerm(parts.join('')) : null;
-    const [set, records, local, remote] = await Promise.all([
+    const [set, records, named, local, remote] = await Promise.all([
       workingSet(),
       rareMatchRecords(single),
+      charactersOfDescription(single),
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
     // An encoded character the sequence describes (⿱山敢 is 𭗐) leads, then the sequence's own card.
-    const built = [...new Set([...local.codes, ...remote.map(cp)])];
+    const built = [...new Set([...named.map(cp), ...local.codes, ...remote.map(cp)])];
     const spelled = await spelledBy(env, single, built.slice(0, limit), ctx), leading = new Set(spelled);
     // A Compendium record that is an encoded character, or a written form of one, is no grapheme of its own.
     const card = { ...describedCard(single).data, ...irgOf(set, single) };

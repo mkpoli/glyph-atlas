@@ -603,12 +603,91 @@ def _primary_descriptions() -> tuple[dict[str, str], frozenset[str]]:
     return {desc: char for desc, char in first_of.items() if counts[desc] == 1}, frozenset(multi)
 
 
+#: The two- and three-part operators of one axis: ⿳ABC, ⿱⿱ABC and ⿱A⿱BC lay the same parts out alike.
+_AXES = {"⿰": ("⿰", "⿲"), "⿲": ("⿰", "⿲"), "⿱": ("⿱", "⿳"), "⿳": ("⿱", "⿳")}
+_ROW_PARTS, _ROW_OPENINGS, _ROW_SPELLINGS = 8, 32, 24
+
+
+@cache
+def _primary_spellings() -> dict[str, str]:
+    """The primary description of each character `_primary_descriptions` names."""
+    return {char: description for description, char in _primary_descriptions()[0].items()}
+
+
+def _regrouped(tree: Tree) -> list[str]:
+    """The characters whose primary description has the parts of `tree`, grouped otherwise along one
+    axis: 𥴹 for ⿳𥫗朿貝, described as ⿱策貝. A character written in `tree` stays that character,
+    whatever else has its parts. Matches the Worker's `regrouped`."""
+    if isinstance(tree, str):
+        return []
+    primary = _primary_descriptions()[0]
+    operator, operands = tree
+
+    def spellings(part: Tree) -> list[str]:
+        if isinstance(part, str):
+            return [part]
+        return list(dict.fromkeys([*_regrouped(part), text(part)]))[:_ROW_SPELLINGS]
+
+    def named(texts: list[str]) -> list[str]:
+        return list(dict.fromkeys(primary[spelled] for spelled in texts if spelled in primary))
+
+    axis = _AXES.get(operator)
+    if axis is None:
+        heads = [operator]
+        for part in operands:
+            heads = [head + tail for head in heads for tail in spellings(part)][:_ROW_SPELLINGS]
+        return named(heads)
+    two, three = axis
+
+    def row(part: Tree) -> list[Tree]:
+        if isinstance(part, str) or part[0] not in axis:
+            return [part]
+        return [inner for child in part[1] for inner in row(child)]
+
+    openings: list[list[tuple[list[Tree], str | None]]] = [[]]
+    for part in row(tree):
+        ways: list[tuple[list[Tree], str | None]] = [([part], None)]
+        if isinstance(part, str) and (description := _primary_spellings().get(part)) is not None:
+            opened = han_component_variants.parse(description)
+            if not isinstance(opened, str) and opened[0] in axis:
+                ways.append((row(opened), part))
+        openings = [[*opening, way] for opening in openings for way in ways][:_ROW_OPENINGS]
+
+    def chart(opening: list[tuple[list[Tree], str | None]]) -> list[str]:
+        cells: dict[tuple[int, int], list[str]] = {}
+        size = 0
+        for parts, char in opening:
+            for n, part in enumerate(parts):
+                cells[size + n, size + n + 1] = spellings(part)
+            if char is not None:
+                cells[size, size + len(parts)] = [char]
+            size += len(parts)
+        for length in range(2, size + 1):
+            for start in range(size - length + 1):
+                end = start + length
+                if (start, end) in cells:
+                    continue
+                texts: list[str] = []
+                for cut in range(start + 1, end):
+                    for a in cells[start, cut]:
+                        texts += [two + a + b for b in cells[cut, end]]
+                        texts += [three + a + b + c for after in range(cut + 1, end)
+                                  for b in cells[cut, after] for c in cells[after, end]]
+                if length == size:
+                    return named(texts)
+                cells[start, end] = list(dict.fromkeys([*named(texts), *texts]))[:_ROW_SPELLINGS]
+        return []
+
+    return list(dict.fromkeys(char for opening in openings if sum(len(parts) for parts, _ in opening) <= _ROW_PARTS
+                              for char in chart(opening)))
+
+
 def encoded_for_ids(sequence: str) -> str | None:
     """The encoded character `sequence` spells using only unambiguous primary component descriptions
-    (no UCV or regional folding), or None when it names no single encoded character, carries a
-    variation selector, or is itself one of a multi-shape character's regional shapes.
+    (no UCV or regional folding), its parts grouped as written or otherwise along one axis, or None
+    when it names no single encoded character, carries a variation selector, or is itself one of a multi-shape character's regional shapes.
 
-    `⿰目墨` and `⿰目⿱黑土` both return `䁼`; `⿰目⿱黒土` returns None.
+    `⿰目墨` and `⿰目⿱黑土` both return `䁼`; `⿰目⿱黒土` returns None. `⿳𥫗朿貝` returns `𥴹` (`⿱策貝`).
     """
     normalized = unicodedata.normalize("NFC", sequence)
     if not is_sequence(normalized) or SELECTORS.search(normalized):
@@ -631,7 +710,10 @@ def encoded_for_ids(sequence: str) -> str | None:
         return primary.get(spelled, (op, folded))
 
     result = fold(tree)
-    if not isinstance(result, str) or len(result) != 1:
+    if not isinstance(result, str):
+        found = _regrouped(tree)
+        return found[0] if len(found) == 1 and found[0] not in multi else None
+    if len(result) != 1:
         return None
     if result in multi and primary.get(raw) == result:
         return None

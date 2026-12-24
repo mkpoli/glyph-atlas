@@ -222,3 +222,11 @@ def test_encoded_for_ids_canonicalizes_exact_spellings_and_keeps_regional_shapes
     assert structures.encoded_for_ids("⿱黒土") is None
     assert structures.encoded_for_ids("⿰&X-00018;卩") == "即"
     assert structures.encoded_for_ids("⿺辶\U000e0101禺\U000e0101") is None
+
+
+def test_encoded_for_ids_reads_the_same_parts_grouped_otherwise():
+    # apps/cloudflare/src/structureCanon.test.ts holds the same values.
+    for ids in ("⿱策貝", "⿳𥫗朿貝", "⿱⿱𥫗朿貝", "⿱𥫗⿱朿貝", "⿱𥫗𧵩"):
+        assert structures.encoded_for_ids(ids) == "𥴹", ids
+    assert structures.encoded_for_ids("⿲𥫗朿貝") is None
+    assert structures.encoded_for_ids("⿳朿𥫗貝") is None
