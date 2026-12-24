@@ -629,7 +629,7 @@ export const STAGES = [
     { title: '爾雅', volumes: '3卷（19篇）', desc: '中國現存最早的分類訓詁詞典，分釋詁、釋言、釋訓等十九篇，列為十三經之一。', editions: [
       { edition: '南宋國子監本（故善003311-003313）', year: '1127/1279', holder: NPM, credit: 'allen', status: 'underway' },
       { edition: '明南監本 爾雅注疏（十一卷）', year: '1522/1566?', holder: '', credit: 'Syzygy', brief: '南京國子監據宋元舊版修補刷印，約當嘉靖年間；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
-      { edition: '明北監本 爾雅注疏（萬曆十二年（1584）奉敕開雕，二十一年（1593）刻成）', year: '1584/1593', holder: '', credit: 'Syzygy', brief: '北京國子監刻十三經注疏之一；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
+      { edition: '明北監本 爾雅注疏（萬曆十二年（1584）奉敕開雕，二十一年（1593）刻成）', year: '1586/1593', holder: '', credit: 'Syzygy', brief: '北京國子監刻十三經注疏之一；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)', '福建省圖書館《十三經注疏》著錄（甲11/1，古籍普查登記號350000-2001-0000516，allen提供）：明萬曆十四年至二十一年（1586-1593）北京國子監刻本'], status: 'planned' },
       { edition: '清武英殿本 十三經注疏附考證 爾雅注疏（十一卷，乾隆四年（1739））', year: '1739', holder: '', credit: 'Syzygy', brief: '乾隆四年武英殿校刻，卷末附考證；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
       { edition: '清末廣東書局、廣雅書局覆刻殿本 爾雅注疏（同治至光緒間）', year: '1862/1908', holder: '', credit: 'Syzygy', brief: '清末官書局覆刻武英殿本；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' }] },
     { title: '爾雅義疏', by: '郝懿行', volumes: '20卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '清郝懿行撰，二十卷，博引經傳古注與方言名物疏證《爾雅》。', editions: [
@@ -1466,7 +1466,7 @@ export const STAGES = [
       { edition: '宋慶元四年（1198）建安黃善夫刻本（中華再造善本影印，ZHSY000093）', year: '1198', holder: '北京大學圖書館', href: commons('ZHSY000093 後漢書九十卷志三十卷 (南朝宋)范曄(西晉)司馬彪 撰(唐)李賢(南朝梁)劉昭 注 宋慶元四年建安黃善夫刻本.pdf'), volumes: '60冊', pageCount: 2732, credit: '千千结', status: 'planned' }] },
     { title: '三國志', by: '陳壽撰、裴松之注', volumes: '65卷', desc: '西晉陳壽撰紀傳體史書，記魏、蜀、吳三國史事，南朝宋裴松之作注，為「前四史」之一。', credit: 'Syzygy', editions: [
       { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', brief: '嘉靖以後以宋元舊版修補印行，後經馮夢禎在南京國子監任內校刊；哈佛藏本（DRS 18213008）第一葉見刻工吳廷。', sources: ['#1882 (Syzygy)', '#2439 (Syzygy, 2026-12-15)'], status: 'planned' },
-      { edition: '明萬曆間北京國子監刻本（北監本）', year: '1573/1620', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '明萬曆間北京國子監刻本（北監本）', year: '1600', holder: NCL, href: commons('NCL-01436 三國志.pdf'), credit: 'Syzygy', brief: '存魏志三十卷，八冊，索書號201.231 01436。', sources: ['#1882 (Syzygy)', '國家圖書館著錄（NCL-01436，Wikimedia Commons）：明萬曆二十八年(1600)北京國子監刊本；版心上方記刊年「萬曆二十八年刊」'], status: 'planned' },
       { edition: '明毛氏汲古閣刻《十七史》本', year: '1368/1644', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', year: '1739', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'], status: 'planned' },
       { edition: '清同治間金陵書局活字本', year: '1862/1874', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，據南監馮夢禎本排印。', sources: ['#1882 (Syzygy)'], status: 'planned' },
