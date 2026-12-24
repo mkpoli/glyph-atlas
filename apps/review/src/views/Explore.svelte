@@ -2737,7 +2737,7 @@
           <span>{t('explore.meta.indexedCrops', { count: collection.archive.character_crops })}</span>{#if data?.counts?.checked != null}<span class="meta-divider">/</span><span>{t('explore.meta.reviewedCrops', { count: (data.counts.checked ?? 0) + (data.counts.flagged ?? 0) })}</span>{/if}
         {:else if !data && !error}
           <span class="pending-figure shimmer" aria-hidden="true"></span><span class="visually-hidden">{t('common.loading')}</span>
-        {:else}
+        {:else if data}
           <span>{t('explore.meta.glyphsTotal', { count: flagged ? (data.total ?? 0) + sample.length : (ids ? matched?.reduce((n, item) => n + item.count, 0) : null) ?? data.available })}</span>{#if !hasLayerFilter && !ids && wholeCategories.length}<span class="meta-divider">/</span><span>{t('explore.meta.graphemes', { count: graphemes.filter(group => group.local > 0).length })}</span>{/if}
         {/if}
         <span class="visually-hidden"> — {t('explore.collectionProgress')}</span>

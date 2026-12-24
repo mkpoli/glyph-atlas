@@ -81,7 +81,7 @@ through みんなで翻刻.
   IRG UCV/NUCV form table (Unicode Terms of Use) and GlyphWiki's form outlines
   (GlyphWiki-License). The atlas uses the form references and draws the outlines without attribution,
   as the licence permits, and credits the sources in the record.
-- IDS search (`apps/cloudflare/src/idsStructural.generated.js`, `apps/review/static/data/ids-search.json.gz`,
+- IDS search (`apps/cloudflare/src/idsStructural.generated.js`, `apps/review/static/data/ids-search.txt.gz`,
   record `data/sources/ids-input-structural-search.yaml`): ids-input's structural search (MIT) and the rows of its
   corpus from BabelStone (public domain), Yi Bai's IDS (Copyright (c) 2021 Yi Bai, MIT, `LICENSES/MIT-yi-bai-ids.txt`)
   and ids-input itself (MIT). No row from CHISE's GPL-2.0-or-later files is taken.

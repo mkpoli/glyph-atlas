@@ -17,7 +17,7 @@ python scripts/build_han_components.py       # data/vocab/han-ids.tsv (97,680 ro
 # data/vocab/han-component-ucv-forms.json and apps/review/src/lib/ucvOutlines.json.gz come from ids-input at the commit in data/sources/ids-input-ucv-forms.yaml
 python scripts/build_ucv_parts_data.py       # data/vocab/ucv-parts.tsv, apps/cloudflare/src/ucvPartsData.ts (UCV parts and the known &GW-…; names)
 python scripts/build_regional_outlines.py    # apps/review/src/lib/hostOutlines.json.gz, with the UCV outlines merged from ucvOutlines.json.gz
-bun scripts/build_ids_search.mjs ../ids-input  # apps/cloudflare/src/idsStructural.generated.{js,d.ts}, apps/review/static/data/ids-search.json.gz; ids-input at the commit the script names
+bun scripts/build_ids_search.mjs ../ids-input  # apps/cloudflare/src/idsStructural.generated.{js,d.ts}, apps/review/static/data/ids-search.txt.gz; ids-input at the commit the script names
 python scripts/build_structure_canon.py      # apps/cloudflare/src/structureCanonData.ts
 ```
 

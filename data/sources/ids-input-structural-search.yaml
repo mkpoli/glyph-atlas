@@ -12,7 +12,7 @@ access:
   forms: https://raw.githubusercontent.com/mkpoli/ids-input/cf096455b70dfca7c926f9c31943d5b8b663f2e5/data/component-forms.tsv
 format:
   search: "apps/cloudflare/src/idsStructural.generated.js, ids-input's src/core/structural-search.js bundled with what it imports"
-  descriptions: "apps/review/static/data/ids-search.json.gz: the descriptions of 104,376 characters and 380 component forms"
+  descriptions: "apps/review/static/data/ids-search.txt.gz: the descriptions of 104,376 characters and 380 component forms"
 notes:
   - "scripts/build_ids_search.mjs writes both files. The corpus's rows from CHISE (GPL-2.0-or-later) are left out."
   - "The Worker reads them to find the characters an IDS pattern asks for (apps/cloudflare/src/idsSearch.ts)."
