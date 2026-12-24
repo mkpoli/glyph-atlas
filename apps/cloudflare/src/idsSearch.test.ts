@@ -17,8 +17,14 @@ describe('an IDS pattern', () => {
     expect(idsPattern('⿰衤x')).toBe('⿰衤X');
     expect(idsPattern('⿰衤Ｘ')).toBe('⿰衤X');
   });
-  it('is none without an operator first, with a part too many or with what is no part', () => {
-    for (const text of ['', '衤', '衤X', '⿰衤刀刀', '⿰衤1', '⿰'.repeat(65)]) expect(idsPattern(text)).toBeNull();
+  it('is parts held anywhere without an operator', () => {
+    expect(idsPattern('衤')).toBe('衤');
+    expect(idsPattern(' 木 口 ')).toBe('木口');
+    expect(isOpenPattern('木口')).toBe(false);
+    expect(narrows('衤')).toBe(true);
+  });
+  it('is none with an open part and no operator, with a part too many or with what is no part', () => {
+    for (const text of ['', 'X', '衤X', '衤⬚', '木⿰', '木1', '木'.repeat(9), '⿰衤刀刀', '⿰衤1', '⿰'.repeat(65)]) expect(idsPattern(text)).toBeNull();
   });
   it('tells an open pattern from a description', () => {
     expect(isOpenPattern('⿰衤X')).toBe(true);
@@ -50,6 +56,23 @@ describe('the characters a pattern finds', () => {
     const [direct, grouped] = ['⿰木⿰&CDP-8BF5;⿰木木', '⿰⿰木&CDP-8BF5;⿰木木'];
     expect(find('⿰木⿰&CDP-8BF5;X', `${direct} ${grouped}`)).toBe(direct);
     expect(find('⿰木⿰&CDP-8BF5;X', grouped)).toBe(grouped);
+  });
+  it('finds parts with no operator wherever they stand, as often as they are named', () => {
+    expect(find('衤', `${texts} 裁`)).toBe(sorted('初 被 複 裏 依 裁'));
+    expect(find('木', texts)).toBe(sorted('森 林 冧'));
+    expect(find('木木木', texts)).toBe('森');
+    expect(find('口木', '枯 杏 困 呆 林 語')).toBe(sorted('枯 杏 呆'));
+    expect(find('衤刀', '初 裏 ⿰衤⿱龍刀 初\u{E0100}')).toBe(sorted('初 ⿰衤⿱龍刀 初\u{E0100}'));
+  });
+  it('reads no part in how two parts overlap or in what is taken away', () => {
+    expect(find('一', '女 人 ⿰人㇯木一')).toBe('女');
+  });
+  it('reads descriptions that name each other alike in any order', () => {
+    const circular = '{}\n乙\t⿰甲口\n甲\t⿰乙木';
+    for (const order of [['甲', '乙'], ['乙', '甲']]) {
+      expect(matchIds(circular, '木木', order)).toEqual([]);
+      expect(matchIds(circular, '木口', order).sort()).toEqual(['乙', '甲']);
+    }
   });
   it('takes one letter for one part', () => {
     expect(find('⿰XX', texts)).toBe(sorted('林 朋'));

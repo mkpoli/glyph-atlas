@@ -85,7 +85,7 @@ export const MARKS = (c: string) => `(SELECT count(*) FROM events e WHERE e.crop
 export const WRITTEN = (crop: string) => `EXISTS(SELECT 1 FROM events e WHERE e.crop=${crop} AND e.named IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id))`;
 // One crop's row with everything its record takes from D1, every join a key lookup and every event read a
-// range of `event_crop`. Each event holds the crop's values after it, undos (`reverses`) included, so a
+// range of `events` (crop, revision). Each event holds the crop's values after it, undos (`reverses`) included, so a
 // flagged crop's issue is its last event's: the one a batch correction left it with (`kept_issue`), else its
 // answer's. Only an event that sets a redrawn box carries x..h (a redraw, or an undo that restores one); a
 // pending redraw is dated by the first that set its box on the crop's cut (`redrawn_at`), as the old site kept a

@@ -286,7 +286,7 @@ async function cite(env: Env, ctx: ExecutionContext, url: URL, raw: string): Pro
 // Collected crops as a line or a page lists them: each crop's row with the revision the old site gave it
 // (`recordQuery`), its page's revision, and the issue it
 // stands flagged for, its last event's (`recordQuery`). One primary-key lookup per crop, and for a flagged
-// one the last entry of its `event_crop` range.
+// one the last entry of its `events` (crop, revision) range.
 export const listedCropsQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},s.key AS state,c.revision-${MARKS('c')} AS revision,g.text AS char,pg.rev,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue
