@@ -1137,7 +1137,7 @@ describe('roadmap stats', () => {
     expect(chem.editions[0].holder).toBe('中國國家圖書館')
 
     const pianhai = dictionaries.find(w => w.title === '改併五音類聚四聲篇海')
-    expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'underway')).toBe(true)
+    expect(pianhai.editions.some(e => e.edition.includes('故善004077-004086') && e.status === 'published')).toBe(true)
     expect(pianhai.editions.some(e => e.edition.includes('故善012372-012376'))).toBe(true)
     expect(pianhai.editions.some(e => e.holder === '京都大学人文科学研究所' && e.edition.includes('1515'))).toBe(true)
 
@@ -2775,7 +2775,7 @@ describe('published sources coverage and 四部 categorization', () => {
       ['wuyin-jiyun-npm-chenghua', 'dictionaries', 'published'],
       ['leipian-npm', 'dictionaries', 'published'],
       ['leipian-zhsy', 'dictionaries', 'published'],
-      ['pianhai-npm-jin', 'dictionaries', 'underway'],
+      ['pianhai-npm-jin', 'dictionaries', 'published'],
       ['yupian-jin-nlc', 'dictionaries', 'published'],
       ['yupian-ncl-yuansha', 'dictionaries', 'published'],
       ['yupian-quanbu', 'dictionaries', 'published'],
