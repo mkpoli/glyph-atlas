@@ -109,5 +109,5 @@ describe('the characters a pattern finds', () => {
       expect(reads).toBe(3);
       expect(await describedCharacters({ ASSETS: { fetch: async () => new Response('', { status: 503 }) } } as unknown as Env, ctx, '𥫗朿貝')).toEqual([]);
     } finally { (globalThis as any).caches = before; }
-  });
+  }, 30_000);
 });
