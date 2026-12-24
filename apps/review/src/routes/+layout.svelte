@@ -226,6 +226,15 @@
   }
   // The reader declined to judge the crop; a round counts it as skipped.
   const skipped = id => inspector.update?.(id, null, 'skipped')
+  // Skip took a checked crop back to unreviewed: the list shows it so, and the reader is told.
+  function reopened(id, record, was) {
+    forgetCrop(id)
+    rememberEditedCrop(id)
+    reviewedIds = { ...reviewedIds, [id]: false }
+    inspector.update?.(id, record, 'changed', was)
+    savedNotice = t('character.reopened')
+    setTimeout(() => savedNotice = '', 3500)
+  }
   function saved(id, result, was = null) {
     // Where to go on to is settled before the list hears of the save and changes what it shows.
     const go = session.state.advance ? advanceNext : null
@@ -346,8 +355,8 @@
     · <button type="button" class="footer-feedback-link" onclick={() => feedback.open()}>{t('feedback.button')}</button>
     · <ChatLinks /></p>
 </footer>
-{#if shown && inspector.dialog}{@const Dialog = inspector.dialog}<Dialog id={shown.id} {preview} {changed} {reviewed} {skipped} {close} {saved} opening={inspector.opening} {previous} {next} {advanceNext} {position} {initial} {cited} />{/if}
-{#if savedNotice}<div class="save-toast" role="status">✓ {savedNotice}</div>{/if}
+{#if shown && inspector.dialog}{@const Dialog = inspector.dialog}<Dialog id={shown.id} {preview} {changed} {reviewed} {skipped} {reopened} {close} {saved} opening={inspector.opening} {previous} {next} {advanceNext} {position} {initial} {cited} />{/if}
+{#if savedNotice}<!-- In the top layer, over a crop's dialog that stays open. --><div class="save-toast" role="status" popover="manual" {@attach node => node.showPopover?.()}>✓ {savedNotice}</div>{/if}
 <DatabaseStatus />
 <CropContextTip />
 <FeedbackDialog />

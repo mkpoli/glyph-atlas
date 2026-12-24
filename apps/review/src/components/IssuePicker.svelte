@@ -3,7 +3,8 @@
   import { t } from '../lib/i18n.svelte.js'
   import IssueHelp from './IssueHelp.svelte'
   // `skip`, when given, adds a Skip card: not a problem, and chosen only while the crop is skipped.
-  let { chosen = [], choose, disabled = false, issuesDisabled = false, suggested = null, compact = false, skip = null, skipped = false } = $props()
+  // `skipNote` says what skipping this crop does, in place of the hint.
+  let { chosen = [], choose, disabled = false, issuesDisabled = false, suggested = null, compact = false, skip = null, skipNote = null, skipped = false } = $props()
 </script>
 <div class="issue-picker" class:compact aria-label={t('issue.picker.label')}>
   {#each issues as issue}
@@ -25,7 +26,7 @@
   {#if skip}
     <button type="button" class="issue-card skip-card" class:chosen={skipped} data-issue="skip" {disabled} aria-pressed={skipped} aria-keyshortcuts={SKIP_KEY} onclick={skip}>
       <span class="issue-example" aria-hidden="true">?</span>
-      <span class="issue-name">{skipLabel()}</span><span class="issue-hint">{skipHint()}</span><kbd class="issue-key" aria-hidden="true">{SKIP_KEY.toUpperCase()}</kbd>
+      <span class="issue-name">{skipLabel()}</span><span class="issue-hint">{skipNote ?? skipHint()}</span><kbd class="issue-key" aria-hidden="true">{SKIP_KEY.toUpperCase()}</kbd>
     </button>
   {/if}
 </div>

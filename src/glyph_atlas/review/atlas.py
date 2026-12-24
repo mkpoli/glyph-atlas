@@ -684,6 +684,13 @@ class DamageEdit(BaseModel):
     marked: bool = Field(strict=True)
 
 
+class ReopenEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: UUID
+    client_id: str = Field(min_length=1, max_length=128)
+    revision: int = Field(ge=0)
+
+
 class StyleEdit(BaseModel):
     """A reviewer's style for one crop; `unassessed` clears it, so the crop takes its page's or document's."""
 
@@ -1702,6 +1709,23 @@ def router(store: Store, *, corpus_reviews=None, media=None) -> APIRouter:
     def set_insect_damage(unit_id: str, edit: DamageEdit) -> dict:
         one(unit_id)
         store.set_insect_damage(unit_id, edit.client_id, str(edit.id), edit.damage_revision, edit.marked)
+        return character(unit_id)
+
+    @api.post("/atlas/characters/{unit_id}/reopen")
+    def reopen(unit_id: str, edit: ReopenEdit) -> dict:
+        """Take a checked crop back to unreviewed, its character and earlier reviews kept, and return it.
+
+        A crop in any other state is returned as it stands.
+        """
+        unit, _ = one(unit_id)
+        saved = store.submission_results(edit.client_id, f"reopen:{edit.id}")
+        if not saved and review_state(unit.review) == "checked":
+            store.record(ReviewRequest(
+                target_type="unit", target_id=unit_id, field="review",
+                new=(ReviewState.TRANSCRIBER if unit.text_source else ReviewState.MACHINE).value,
+                base_revision=edit.revision, client_id=edit.client_id, idempotency_key=f"reopen:{edit.id}",
+                evidence=json.dumps({"kind": "reopen", "request": edit.model_dump(mode="json")}, ensure_ascii=False),
+            ))
         return character(unit_id)
 
     @api.post("/atlas/characters/{unit_id}/style")

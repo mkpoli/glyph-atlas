@@ -1,12 +1,12 @@
 <script>
   // How one crop is judged, the same in Quick Review and in the inspector: the problem cards with
   // Skip, and for a wrong or joined character what it holds instead. `forms`, when given, is drawn
-  // above the cards: the inspector's bar of the crop's forms.
+  // above the cards: the inspector's bar of the crop's forms. `skipNote` says what Skip does to this crop.
   import IssuePicker from './IssuePicker.svelte'
   import CharacterSuggestions from './CharacterSuggestions.svelte'
   import { issueForKey, offersSuggestions, SKIP_KEY, NONE_KEY } from '../lib/issues.js'
   import { isComposing } from '../lib/keyboard.js'
-  let { issues = [], onissue, suggested = null, disabled = false, issuesDisabled = false, onskip, skipped = false,
+  let { issues = [], onissue, suggested = null, disabled = false, issuesDisabled = false, onskip, skipNote = null, skipped = false,
     targetId = '', imageUrl = '', result = null, loading = false, contextResult = null, contextLoading = false,
     label = '', value = null, noneSelected = false, onchoose, element = $bindable(null), forms = null } = $props()
   let root = $state(null)
@@ -33,7 +33,7 @@
 
 <div class="crop-review" bind:this={root}>
   {@render forms?.()}
-  <IssuePicker chosen={issues} choose={onissue} {suggested} {disabled} {issuesDisabled} skip={onskip} {skipped} />
+  <IssuePicker chosen={issues} choose={onissue} {suggested} {disabled} {issuesDisabled} skip={onskip} {skipNote} {skipped} />
   <CharacterSuggestions {targetId} {imageUrl} bind:element {result} {loading} {contextResult} {contextLoading} {issue}
     {label} {value} {noneSelected} disabled={disabled || issuesDisabled} choose={onchoose} />
 </div>
