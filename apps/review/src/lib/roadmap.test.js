@@ -422,7 +422,8 @@ describe('roadmap stats', () => {
       holder: '國立故宮博物院',
       href: 'https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf',
       credit: 'allen',
-      status: 'planned',
+      source: 'pianhai-npm-neifu',
+      status: 'published',
     })
     expect(neifu.sources).toContain('#3059 (玄晖allen, 2026-12-21)')
     expect(neifu.sources).toContain('Reference ID: c79adc96-9595-49ac-ace6-d309ee2b8518-篇海成化内府本原书与切框数据.zip')
