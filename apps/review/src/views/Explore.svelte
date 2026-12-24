@@ -2557,7 +2557,7 @@
     const part = facets => catalogue({ group: filter, withheld, limit: 0, facets }, { priority: 'low', signal: reading.signal })
     summaryReading = true; summaryFailed = false
     const held = data?.documents?.length && worksFor === withheld
-    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
+    const works = held ? null : part('documents').then(found => { if (current() && (!data?.documents?.length || worksFor !== withheld)) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
       () => { if (current()) summaryFailed = true })
     const chars = data?.categories?.length ? null : part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
     await Promise.allSettled([works, chars])
