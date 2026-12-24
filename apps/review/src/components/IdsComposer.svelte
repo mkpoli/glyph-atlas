@@ -34,7 +34,7 @@
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
-  import { componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
+  import { drawnFigures, componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
   let { start = '', char = '', disabled = false, useLabel = '', onuse } = $props()
 
@@ -99,11 +99,12 @@
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
   const ucvTag = item => `${item.unifiable ? 'UCV' : 'NUCV'} ${item.entry}`
-  // The UCV and NUCV forms of a part, without those its families offer.
+  // The UCV and NUCV forms of a part, without those its families offer or a variation sequence drawn as its plain character.
   function ucvFormsFor(part, families) {
     if (!ucvIndex) return []
     const covered = coveredEntries(families)
-    return ucvComponentForms(part, ucvIndex).filter(item => !(item.unifiable && covered.has(item.entry)))
+    return ucvComponentForms(part, ucvIndex).filter(item => !(item.unifiable && covered.has(item.entry))
+      && (!isFigure(item.char) || drawnFigures(lookupChar(item.char), variantMap.get(lookupChar(item.char))).some(figure => figure.char === item.char)))
   }
   // A part's menu: one list of its variation sequences, UCV and NUCV forms, and the forms its frame allows, then its families.
   function partMenuData(part, path) {
@@ -112,13 +113,14 @@
     const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
     const sequences = formsFor(part)
     const own = sequences.every(form => listed.has(form.char)) ? [] : sequences
-    const seen = new Set([...listed, ...own.map(form => form.char)])
-    const more = [
+    const listing = [
       ...ucvFormsFor(part, families).map(item => ({ char: item.char, tag: ucvTag(item) })),
       ...(path?.length ? partChoices(tree, path, source || char || null) : []).map(choice => ({ char: choice.to, tag: `UCV ${choice.entry}` })),
-    ].filter(form => !seen.has(form.char) && seen.add(form.char))
+    ]
+    const seen = new Set([...listed, ...own.map(form => form.char)])
+    const more = listing.filter(form => !seen.has(form.char) && seen.add(form.char))
     const bare = typeof part === 'string' && !isPart(part) ? lookupChar(part) || part : text(part)
-    const forms = [...(more.length && !own.length && !listed.has(bare) ? [{ char: bare }] : []), ...own, ...more]
+    const forms = [...(more.length && !own.length && !listed.has(bare) ? [{ char: bare }] : []), ...own.map(form => ({ ...form, tag: listing.find(item => item.char === form.char)?.tag })), ...more]
     return { forms, families, hasAny: forms.length > 0 || families.length > 0 }
   }
   const isVaried = part => typeof part === 'string' && (part !== lookupChar(part) || Boolean(variationOutline(part)))

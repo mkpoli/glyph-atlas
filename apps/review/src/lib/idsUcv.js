@@ -3,6 +3,7 @@
 import { fullFormFamilies } from 'han-compose/full-forms'
 import { compatibilityIdeograph } from 'han-compose/variants'
 import ucvPartsTable from './ucvParts.json'
+import spellings from './ucvSpellings.json'
 import { arity, isComponent, isNode, parse, partAt, replaceAt, write } from './ids.js'
 import { isUcvPart, normaliseParts } from '../../../cloudflare/src/customParts.ts'
 
@@ -95,9 +96,10 @@ export function ucvComponentForms(char, ucv) {
     // The character a shape is a form of comes first where the entry gives it no form of its own.
     const of = isUcvPart(base) ? entry.forms.filter(form => form.of && `&GW-${form.glyph};` === base).map(form => ({ glyph: '', text: form.of })) : []
     for (const form of [...of, ...entry.forms ?? []]) {
-      // A shape without a character is written by its GlyphWiki name where the name is a known part.
+      // A shape without a character is written as its registered variation sequence, or by its
+      // GlyphWiki name where the name is a known part.
       const named = `&GW-${form.glyph};`
-      const spelling = form.text || (isUcvPart(named) ? named : '')
+      const spelling = form.text || spellings[form.glyph] || (isUcvPart(named) ? named : '')
       if (!spelling || spelling.includes('⬚')) continue
       const written = normaliseParts(spelling)
       if (seen.has(written)) continue
