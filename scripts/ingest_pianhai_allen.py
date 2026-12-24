@@ -414,18 +414,21 @@ def _jin_plan(
                 correspondence, dict(counts))
 
 
-def _iou(a: Box, b: Box) -> float:
-    w = min(a.x + a.w, b.x + b.w) - max(a.x, b.x)
-    h = min(a.y + a.h, b.y + b.h) - max(a.y, b.y)
+def _match(head: Box, cut: Box) -> float:
+    """How well a published cut shows a head: their IoU, or the cut's share inside the head when that is
+    0.85 or more (a cut too tight around the right glyph). Under 0.5 they are not the same glyph."""
+    w = min(head.x + head.w, cut.x + cut.w) - max(head.x, cut.x)
+    h = min(head.y + head.h, cut.y + cut.h) - max(head.y, cut.y)
     if w <= 0 or h <= 0:
         return 0.0
-    return w * h / (a.w * a.h + b.w * b.h - w * h)
+    inside = w * h / (cut.w * cut.h)
+    return inside if inside >= 0.85 else w * h / (head.w * head.h + cut.w * cut.h - w * h)
 
 
 def join_published(units: list[Unit], published: list[Unit]) -> tuple[list[Unit], dict[str, int]]:
     """Put allen's heads beside the crops already on the site.
 
-    A head and a published crop that are each other's closest box, at IoU 0.5 or more, are one glyph: the
+    A head and a published crop that match each other best (`_match`, 0.5 or more) are one glyph: the
     published unit keeps its id and label and takes allen's box. Every other published crop stays as it is.
     """
     on_page: dict[str, list[int]] = collections.defaultdict(list)
@@ -435,7 +438,7 @@ def join_published(units: list[Unit], published: list[Unit]) -> tuple[list[Unit]
     best_crop: dict[int, tuple[float, str]] = {}
     for old in published:
         for i in on_page.get(old.page_id, ()):
-            score = _iou(units[i].box, old.box)
+            score = _match(units[i].box, old.box)
             if score >= 0.5:
                 best_head[old.id] = max(best_head.get(old.id, (0.0, -1)), (score, i))
                 best_crop[i] = max(best_crop.get(i, (0.0, "")), (score, old.id))

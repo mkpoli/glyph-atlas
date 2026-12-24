@@ -270,22 +270,22 @@ def test_ingest_jin_follows_revisions_and_keeps_published_crops(tmp_path):
     write("later", "对应修订.csv", [{"操作": "新增对应", "对版": "金刊", "新丁亥字头ID": "c0002-01-01",
                                  "新对版字头ID": "j0041-05-02", "现对应": "字头对应", "丁亥条ID": "C2"}])
 
-    def published(name: str, x: int, y: int) -> Unit:
+    def published(name: str, x: int, y: int, side: int = 40) -> Unit:
         return Unit(
             id=f"ph-npm-jin:{name}:0", document_id="pianhai-npm-jin:2", page_id="pianhai-npm-jin:41",
-            box=Box(x=x, y=y, w=40, h=40), kind="char", role="headword", granularity="char", text_source="金",
+            box=Box(x=x, y=y, w=side, h=side), kind="char", role="headword", granularity="char", text_source="金",
             unicode="U+91D1", classification="identified", script="han", style="unassessed", method="detect-align",
             review="machine", active=True, meta={"label": "table headword"})
 
     def plan(src):
         plan = mod._jin_plan(src, *(mod.PackageSource(p) for p in (revision, pairs, renumbering, later)))
-        plan.published = [published("r1", 12, 24), published("r2", 30, 95)]
+        plan.published = [published("r1", 12, 24), published("r2", 30, 95), published("r3", 20, 160, 20)]
         return plan
 
     out = tmp_path / "ds"
     report = mod.ingest_package(mod.JIN, package, out, make_plan=plan)
     assert report["units"] == 4
-    assert report["published"] == {"redrawn": 1, "kept": 1}
+    assert report["published"] == {"redrawn": 2, "kept": 1}
     assert report["correspondence_counts"] == {"字头对应": 3, "金刊暂单见": 0, "丁亥暂单见": 1}
     assert tables.Dataset(out).validate() == []
     page = pq.read_table(out / "pages.parquet").to_pylist()[0]
@@ -293,14 +293,15 @@ def test_ingest_jin_follows_revisions_and_keeps_published_crops(tmp_path):
 
     units = {u["id"].split(":")[1]: u for u in pq.read_table(out / "units.parquet").to_pylist()}
     meta = {name: json.loads(u["meta"]) for name, u in units.items()}
-    assert set(units) == {"r1", "r2", "allen-j0041-05-02", "allen-j0041-05-03"}
+    assert set(units) == {"r1", "r2", "r3", "allen-j0041-05-02"}
     # The published crop on allen's first head keeps its id and label and takes the box.
     assert (units["r1"]["box"]["x"], units["r1"]["box"]["y"], units["r1"]["text_source"]) == (10, 20, "金")
     assert meta["r1"]["allen"]["correspondence"] == {
         "relation": "字头对应", "check": "程序筛查", "chenghua_head": "c0001-01-04", "chenghua_entry": "C1",
         "neifu_head": "n0001-01-01a"}
     assert (units["r2"]["box"]["y"], "allen" in meta["r2"]) == (95, False)
-    assert units["allen-j0041-05-03"]["box"]["y"] == 150
+    # A cut too tight around the glyph lies inside its head and grows to it.
+    assert (units["r3"]["box"]["y"], units["r3"]["box"]["h"], meta["r3"]["allen"]["head"]) == (150, 40, "j0041-05-03")
     assert units["allen-j0041-05-02"]["text_source"] is None
     assert meta["allen-j0041-05-02"]["allen"]["correspondence"]["chenghua_head"] == "c0002-01-y0382"
 
