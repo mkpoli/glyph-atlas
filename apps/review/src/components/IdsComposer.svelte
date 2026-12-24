@@ -16,9 +16,9 @@
   import { tick, untrack } from 'svelte'
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
-  import { rateFormsFor } from 'han-compose/rate-forms'
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
   import { coveredEntries, chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
+  import { ownFamily } from '../lib/idsForms.js'
   import { NESTED_DEPTH, foldParts, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
@@ -98,28 +98,33 @@
     const sequences = variantMap.get(c)
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
-  const ucvTag = item => `${item.unifiable ? 'UCV' : 'NUCV'} ${item.entry}`
   // The UCV and NUCV forms of a part, without those its families offer.
   function ucvFormsFor(part, families) {
     if (!ucvIndex) return []
     const covered = coveredEntries(families)
     return ucvComponentForms(part, ucvIndex).filter(item => !(item.unifiable && covered.has(item.entry)))
   }
-  // A part's menu: one list of its variation sequences, UCV and NUCV forms, and the forms its frame allows, then its families.
-  function partMenuData(part, path) {
-    if (part == null) return { forms: [], families: [], hasAny: false }
+  // Every form the part at `path` can take, in the groups its dropdown and the list under the tree
+  // both show: its own forms, its families, then those of each component inside it.
+  function formGroups(part, path) {
+    if (part == null) return []
     const families = variationFamiliesOfPart(part, { place: path ? placeAt(tree, path) : null })
-    const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
-    const sequences = formsFor(part)
-    const own = sequences.every(form => listed.has(form.char)) ? [] : sequences
-    const seen = new Set([...listed, ...own.map(form => form.char)])
-    const more = [
-      ...ucvFormsFor(part, families).map(item => ({ char: item.char, tag: ucvTag(item) })),
-      ...(path?.length ? partChoices(tree, path, source || char || null) : []).map(choice => ({ char: choice.to, tag: `UCV ${choice.entry}` })),
-    ].filter(form => !seen.has(form.char) && seen.add(form.char))
-    const bare = typeof part === 'string' ? lookupChar(part) || part : text(part)
-    const forms = [...(more.length && !own.length && !listed.has(bare) ? [{ char: bare }] : []), ...own, ...more]
-    return { forms, families, hasAny: forms.length > 0 || families.length > 0 }
+    const group = (family, trail, current, pick) => ({ key: [...trail, family.id, current].join(' '), family, trail, current, pick })
+    const groups = families.map(family => group(family, [], text(part), id => applyFamily(family, id, path)))
+    if (!path) return groups
+    const own = ownForms(part, families, path)
+    if (own) groups.unshift(group(own, [], text(part), form => applyOwn(form, path)))
+    for (const item of nestedFamilies(part, describe, componentFamilies)) {
+      for (const family of item.families) groups.push({ ...group(family, item.trail, item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
+    }
+    return groups
+  }
+  function ownForms(part, families, path = null) {
+    // A named form (&VR-544A-02;) has no character of its own to look forms up by.
+    const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single ? lookupChar(part) || part : text(part)
+    return ownFamily(bare, { families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
+      entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
+      frame: path?.length ? partChoices(tree, path, source || char || null) : [] })
   }
   const isVaried = part => typeof part === 'string' && (part !== lookupChar(part) || Boolean(variationOutline(part)))
 
@@ -189,7 +194,6 @@
   // A whole draft holding a letter (⿸广⿰KO) is drawn but cannot be saved as a form.
   const pending = $derived(gap ? t('form.ids.problem.empty', { n: gap.at(-1) + 1, name: name(partAt(tree, gap.slice(0, -1)).op) })
     : leaves(tree).some(leaf => !isComponent(leaf.char)) ? t('form.ids.problem.component') : '')
-  const rootForms = $derived(rateFormsFor(whole))
   const usable = $derived(!gap && !typed.problem && (isDescription(whole) || whole === '幺' || (isFigure(whole) && isComponent(whole))))
   const picked = $derived(chosen ? partAt(tree, chosen) : undefined)
   const text = part => part === null || part === undefined ? '' : write(part)
@@ -301,9 +305,6 @@
     : [])
   const pickedSwaps = $derived(typeof picked === 'string' ? swaps[lookupChar(picked) || picked] ?? [] : [])
   const activePart = $derived(chosen === null ? tree : picked)
-  const activePlace = $derived(chosen ? placeAt(tree, chosen) : null)
-  const rateToken = $derived(chosen === null ? whole : text(picked))
-  const variationFamilies = $derived(variationFamiliesOfPart(activePart, { place: activePlace }))
   // The components inside the chosen part, at every depth: each character is opened by its own
   // description, asked for as it is met.
   function describe(part) {
@@ -323,42 +324,36 @@
     await readInside(describe(part), depth + 1)
   }
   $effect(() => { const part = picked; if (part) untrack(() => readInside(part)) })
-  // A component's own forms as one family (its variation sequences and the characters it unifies
-  // with), before the families that reach into it.
   function componentFamilies(part, place) {
     const families = variationFamiliesOfPart(part, { place })
-    // A named form (&VR-544A-02;) has no character of its own to look forms up by.
-    if (typeof part !== 'string' || /^[&#]./.test(part)) return families
-    const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
-    const entries = new Map(ucvFormsFor(part, families).filter(item => item.unifiable).map(item => [item.char, item.entry]))
-    const forms = new Set([lookupChar(part) || part, ...formsFor(part).map(form => form.char), ...entries.keys()])
-    if (![...forms].some(form => form !== part && !listed.has(form))) return families
-    return [{ id: 'forms', label: lookupChar(part) || part, subjects: [part],
-      forms: [...forms].sort().map(form => ({ id: form, text: form, ...(entries.has(form) ? { ucv: entries.get(form) } : {}) })) }, ...families]
+    const own = typeof part === 'string' ? ownForms(part, families) : null
+    return own ? [own, ...families] : families
   }
-  const insideFamilies = $derived(picked ? nestedFamilies(picked, describe, componentFamilies) : [])
-  function applyInside(item, family, formId) {
-    if (disabled || draftBlocked() || !chosen) return
-    const form = chooseVariation(item.part, family, formId)
-    const next = form === null ? null : replaceNested(picked, item.path, form, describe)
-    if (next !== null) change(replaceAt(tree, chosen, next), chosen)
+  function applyInside(item, family, formId, path) {
+    if (disabled || draftBlocked()) return
+    const form = family.own ? readForm(formId) : chooseVariation(item.part, family, formId)
+    const part = partAt(tree, path)
+    const next = form === null ? null : replaceNested(part, item.path, form, describe)
+    if (next !== null) change(replaceAt(tree, path, next), path)
   }
-  const rateForms = $derived(chosen === null ? rootForms : rateFormsFor(rateToken))
-  const pickedUcvForms = $derived.by(() => {
-    if (typeof picked !== 'string' || !ucvIndex) return []
-    const shown = new Set([picked, ...pickedSwaps.map(item => item.char), ...figured.map(item => item.char)])
-    return ucvFormsFor(picked, variationFamilies).filter(item => !shown.has(item.char))
-  })
-  const pickedPartChoices = $derived(chosen?.length ? partChoices(tree, chosen, source || char || null) : [])
-  // The picked part as its other figures, the bare character among them once it carries a selector.
-  const figured = $derived.by(() => {
-    if (typeof picked !== 'string') return []
-    const base = lookupChar(picked), found = figures[base] ?? []
-    return [...(picked !== base && found.length ? [{ char: base, mj: null }] : []), ...found.filter(figure => figure.char !== picked && !rateForms.some(form => form.text === figure.char))]
+  /** A form's text as the part it writes. */
+  function readForm(form) {
+    const parsed = parse(normaliseParts(form), { open: true })
+    return !parsed.problem && parsed.tree != null ? parsed.tree : form
+  }
+  function applyOwn(form, path) {
+    if (disabled || draftBlocked() || text(partAt(tree, path)) === form) return
+    change(replaceAt(tree, path, readForm(form)), path)
+  }
+  const pickedGroups = $derived(formGroups(activePart, chosen))
+  // The characters the variant table gives in its place, but those already among its forms.
+  const otherSwaps = $derived.by(() => {
+    const shown = new Set(pickedGroups.filter(group => !group.trail.length).flatMap(group => group.family.forms.map(form => form.text)))
+    return pickedSwaps.filter(item => !shown.has(item.char))
   })
   let rateDrawing = $state(null)
   $effect(() => {
-    if ((rateForms.length || variationFamilies.some(f => f.kind === 'rate')) && !rateDrawing) {
+    if ([...pickedGroups, ...variantGroups].some(group => group.family.kind === 'rate') && !rateDrawing) {
       import('han-compose/rate-drawing').then(module => { rateDrawing = module.rateDrawing }, () => {})
     }
   })
@@ -371,8 +366,8 @@
   }
   const grassLabel = id => id === 'connected' ? t('form.ids.grass.connected') : id === 'split' ? t('form.ids.grass.split') : t('form.ids.grass.inward')
   const familyLabel = family => family.occurrence?.kind === 'grass' ? `${t('form.ids.grass.head')} · UCV ${family.ucv}` : family.label ?? family.subjects?.[0] ?? ''
-  const spelled = text => text.replace(/[\u{E0100}-\u{E01EF}]/gu, selector => ' ' + point(selector) + ' ').trim()
-  const formLabel = (family, form) => [family.occurrence?.kind === 'grass' ? grassLabel(form.id) : '', spelled(form.text), form.ucv ? `UCV ${form.ucv}` : ''].filter(Boolean).join(' · ')
+  const spelled = text => isDescription(text) ? text : text.replace(/[\u{E0100}-\u{E01EF}]/gu, selector => ' ' + point(selector) + ' ').trim()
+  const formLabel = (family, form) => [family.occurrence?.kind === 'grass' ? grassLabel(form.id) : '', spelled(form.text), form.mj, form.tag ?? (form.ucv ? `UCV ${form.ucv}` : '')].filter(Boolean).join(' · ')
   function isFamilyFormActive(family, form, currentText) {
     if (family.occurrence) return family.occurrence.form === form.id
     return currentText === form.text
@@ -400,19 +395,18 @@
   // and a viewport-clamped fallback otherwise.
   let variantMenu = $state(null), variantMenuEl = $state(null)
   const variantPart = $derived(variantMenu ? partAt(tree, variantMenu.path) : undefined)
-  const variantData = $derived(variantMenu ? partMenuData(variantPart, variantMenu.path) : { forms: [], families: [], hasAny: false })
-  const variantForms = $derived(variantData.forms)
+  const variantGroups = $derived(variantMenu ? formGroups(variantPart, variantMenu.path) : [])
   async function openVariants(path, anchor, { keyboard = false } = {}) {
     if (disabled) return
     const part = partAt(tree, path)
     if (part == null) return
     if (typeof part === 'string') readFigures(lookupChar(part))
-    const data = partMenuData(part, path)
-    if (!data.hasAny) return
+    const groups = formGroups(part, path)
+    if (!groups.length) return
     const r = anchor.getBoundingClientRect()
-    const totalCount = data.forms.length + data.families.reduce((n, f) => n + f.forms.length, 0)
-    const cols = Math.min(Math.max(totalCount, 3), 6), rows = Math.ceil(totalCount / 6)
-    const W = Math.max(cols * 42 + 16, 180), H = 36 + rows * 48 + data.families.length * 26
+    const counts = groups.map(group => group.family.forms.length)
+    const cols = Math.min(Math.max(...counts, 3), 6)
+    const W = Math.max(cols * 42 + 16, 180), H = Math.min(12 + counts.reduce((height, n) => height + 24 + Math.ceil(n / 6) * 54, 0), 420)
     const x = Math.max(8, Math.min(r.right - W, innerWidth - W - 8))
     const y = r.bottom + 4 + H > innerHeight - 8 ? Math.max(8, r.top - H - 4) : r.bottom + 4
     variantMenu = { path, x, y }
@@ -429,23 +423,15 @@
     const path = variantMenu?.path ?? null
     if (variantMenuEl?.matches(':popover-open')) variantMenuEl.hidePopover()
     variantMenu = null
-    if (refocus && path) root?.querySelector(`.ids-forms-toggle[data-toggle-path="${CSS.escape(pathKey(path))}"]`)?.focus()
+    // The form picked may have replaced the part's own button, so the focus waits for the new one.
+    if (refocus && path) tick().then(() => {
+      const key = CSS.escape(pathKey(path))
+      ;(root?.querySelector(`.ids-forms-toggle[data-toggle-path="${key}"]`) ?? root?.querySelector(`[data-path="${key}"]`))?.focus()
+    })
   }
-  function pickVariant(char) {
-    const path = variantMenu?.path
-    if (!path || draftBlocked()) return
-    const current = partAt(tree, path)
-    if (text(current) !== char) {
-      const parsed = parse(normaliseParts(char), { open: true })
-      const replacement = !parsed.problem && parsed.tree != null ? parsed.tree : char
-      change(replaceAt(tree, path, replacement), path)
-    }
-    closeVariants()
-  }
-  function pickMenuFamily(family, formId) {
-    const path = variantMenu?.path
-    if (!path || draftBlocked()) return
-    applyFamily(family, formId, path)
+  function pickVariant(group, formId) {
+    if (!variantMenu || draftBlocked()) return
+    group.pick(formId)
     closeVariants()
   }
   function variantMenuKey(event) {
@@ -808,7 +794,6 @@
     <IdsInlineEdit leaf at={slotAt(tree, path)} text={text(part)} onapply={applyEdit} onclose={closeEdit} />
   {:else}
     {@const label = part === null ? t('form.ids.empty') : part}
-    {@const partMenu = partMenuData(part, path)}
     {@const outline = variationOutline(part)}
     <button type="button" class="ids-part" class:empty={part === null} class:chosen={selected} class:dragged class:carried
       data-drop={overKind(path)} aria-pressed={selected} aria-keyshortcuts="Space"
@@ -818,7 +803,7 @@
       onclick={() => choose(path)} oncontextmenu={event => { event.preventDefault(); openMenu(path, event.clientX, event.clientY) }}
       onkeydown={event => partKey(event, path)} ondragstart={event => startDrag(event, path)} ondragend={endDrag}
       ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}>{#if part === null}{EMPTY}{:else if outline}<svg class="ids-yao-glyph" viewBox={outline.viewBox} aria-hidden="true"><path d={outline.d} /></svg>{:else if isPart(part) || isTianComponent(part)}<ScriptText text={part} script="han" titled={false} />{:else}<FigureText text={part} />{/if}</button>
-    {#if partMenu.hasAny}
+    {#if formGroups(part, path).length}
       {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
       <button type="button" class="ids-forms-toggle" class:varied={isVaried(part)} {disabled}
         data-toggle-path={pathKey(path)} aria-haspopup="menu" aria-expanded={isOpen}
@@ -836,38 +821,40 @@
   {/if}
 {/snippet}
 
-{#snippet familyForms(family, current, trail, pick)}
+{#snippet groupTitle(group)}{@const { family, trail } = group}{t('chips.forms')} · {#each [...trail, familyLabel(family)] as step, i (i)}{i ? ' › ' : ''}{@render stepName(step)}{/each}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}{/snippet}
+
+{#snippet stepName(text)}{#if isPart(text) || isTianComponent(text)}<ScriptText {text} script="han" titled={false} />{:else}{text}{/if}{/snippet}
+
+{#snippet formFace(family, form)}
+  {#if family.kind === 'rate' && rateDrawing}
+    <svg viewBox="0 0 1000 1000" aria-hidden="true">
+      <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
+      <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
+    </svg>
+  {:else if family.kind === 'rate'}<span>{formLabel(family, form)}</span>
+  {:else if form.outline}<svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
+  {:else if isPart(form.text) || isTianComponent(form.text) || isDescription(form.text)}<span class="ids-family-glyph"><ScriptText text={form.glyph ?? form.text} script="han" titled={false} /></span>
+  {:else}<span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>{/if}
+  {@render badge(form.tag ?? (form.ucv && 'UCV'))}
+{/snippet}
+
+{#snippet familyForms(group)}
+    {@const { family, trail, current, pick } = group}
     {@const resetGlyph = familyResetForm(family)}
     {@const cols = Math.min(Math.max(family.forms.length + (resetGlyph ? 1 : 0), 2), 5)}
     <fieldset class="ids-rate-forms" class:ids-yao-forms={family.occurrence?.kind === 'yao'} class:ids-you-forms={family.occurrence?.kind === 'you'} data-family={family.id} data-inside={trail.length ? trail.join('') : undefined}>
-      <legend class="ids-title">{t('chips.forms')} · {[...trail, familyLabel(family)].join(' › ')}{family.occurrence && family.occurrence.count > 1 ? ` [${family.occurrence.path.join(', ')}]` : ''}</legend>
+      <legend class="ids-title">{@render groupTitle(group)}</legend>
       <div class="ids-rate-options" style:--cols={cols}>
         {#each family.forms as form (form.id)}
-          {@const active = isFamilyFormActive(family, form, current)}
           {@const spelling = formLabel(family, form)}
           <button class="ids-rate-option" type="button" {disabled}
             data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
             data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
             data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
-            data-variant-form={form.id}
-            aria-pressed={active} title={spelling} aria-label={spelling}
-            onclick={() => pick(form.id)}>
-            {#if family.kind === 'rate'}
-              {#if rateDrawing}
-                <svg viewBox="0 0 1000 1000" aria-hidden="true">
-                  <path class="rate-sans" d={rateDrawing(form.text, 'sans')} />
-                  <path class="rate-serif" d={rateDrawing(form.text, 'serif')} />
-                </svg>
-              {:else}
-                <span>{spelling}</span>
-              {/if}
-            {:else if form.outline}
-              <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
-            {:else}
-              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
-            {/if}
-            {@render badge(form.ucv && 'UCV')}
-          </button>
+            data-variant-form={form.id} {...family.own && !trail.length ? dragAs(form.text) : {}}
+            aria-pressed={isFamilyFormActive(family, form, current)} title={spelling} aria-label={spelling}
+            {@attach family.own && isFigure(form.text) ? idsCard('', { char: form.text, meta: form.mj ?? '' }) : idsCard('')}
+            onclick={() => pick(form.id)}>{@render formFace(family, form)}</button>
         {/each}
         {#if resetGlyph}
           <button class="ids-rate-option" type="button" {disabled} aria-label={t('form.ids.clear')} title={resetGlyph}
@@ -943,40 +930,24 @@
     style:--menu-y={variantMenu ? `${variantMenu.y}px` : undefined}
     ontoggle={event => { if (event.newState === 'closed' && variantMenu) variantMenu = null }}
     onkeydown={variantMenuKey}>
-    {#if variantMenu && variantData.hasAny && variantPart != null}
-      {#if variantForms.length}
-        <p class="ids-forms-title">{t('form.ids.variants.label', { part: variantForms[0].char })}</p>
-        <div class="ids-forms-grid" role="group" aria-label={t('form.ids.variants.label', { part: variantForms[0].char })}>
-          {#each variantForms as form (form.char)}
-            {@const label = [isDescription(form.char) ? form.char : point(form.char), form.mj, form.tag].filter(Boolean).join(' · ')}
-            <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.char}
-              aria-checked={text(variantPart) === form.char} title={label} aria-label={label.startsWith(form.char) ? label : `${form.char} ${label}`}
-              {@attach isFigure(form.char) ? idsCard('', { char: form.char, meta: form.mj ?? '' }) : idsCard('')}
-              onclick={() => pickVariant(form.char)}>{#if isPart(form.char) || isTianComponent(form.char) || isDescription(form.char)}<ScriptText text={form.char} script="han" titled={false} />{:else}<FigureText text={form.char} />{/if}{@render badge(form.tag)}</button>
-          {/each}
-        </div>
-      {/if}
-      {#each variantData.families as family (family.id)}
-        <p class="ids-forms-title">{familyLabel(family)}</p>
-        <div class="ids-forms-grid" role="group" aria-label={familyLabel(family)}>
-          {#each family.forms as form (form.id)}
-            {@const active = isFamilyFormActive(family, form, text(variantPart))}
-            <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.text}
-              aria-checked={active} title={formLabel(family, form)} aria-label={formLabel(family, form)}
-              onclick={() => pickMenuFamily(family, form.id)}>
-              {#if form.outline}
-                <svg class="ids-menu-outline" viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
-              {:else if isPart(form.text) || isTianComponent(form.text) || isDescription(form.text)}
-                <ScriptText text={form.glyph ?? form.text} script="han" titled={false} />
-              {:else}
-                <FigureText text={form.glyph ?? form.text} />
-              {/if}
-              {@render badge(form.ucv && 'UCV')}
-            </button>
-          {/each}
-        </div>
-      {/each}
-    {/if}
+    {#each variantGroups as group (group.key)}
+      {@const { family, trail, current } = group}
+      {@const resetGlyph = familyResetForm(family)}
+      <p class="ids-forms-title">{@render groupTitle(group)}</p>
+      <div class="ids-forms-grid" role="group" aria-label={[...trail, familyLabel(family)].join(' › ')}>
+        {#each family.forms as form (form.id)}
+          {@const spelling = formLabel(family, form)}
+          <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.text}
+            aria-checked={isFamilyFormActive(family, form, current)} title={spelling} aria-label={spelling}
+            {@attach family.own && isFigure(form.text) ? idsCard('', { char: form.text, meta: form.mj ?? '' }) : idsCard('')}
+            onclick={() => pickVariant(group, form.id)}>{@render formFace(family, form)}</button>
+        {/each}
+        {#if resetGlyph}
+          <button type="button" role="menuitemradio" class="ids-forms-item" aria-checked="false" aria-label={t('form.ids.clear')} title={resetGlyph}
+            onclick={() => pickVariant(group, null)}><span class="ids-family-glyph" lang="ja">{resetGlyph}</span></button>
+        {/if}
+      </div>
+    {/each}
   </div>
   <!-- svelte-ignore a11y_interactive_supports_focus -->
   <div class="ids-context-menu" popover="auto" role="menu" tabindex="-1" bind:this={menuEl}
@@ -1018,37 +989,18 @@
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
-  {#each variationFamilies as family (family.id)}{@render familyForms(family, rateToken, [], id => applyFamily(family, id))}{/each}
-  {#each insideFamilies as item (item.path.join('.'))}
-    {#each item.families as family (family.id)}{@render familyForms(family, item.text, item.trail, id => applyInside(item, family, id))}{/each}
-  {/each}
-  {#if (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length || pickedUcvForms.length)) || pickedPartChoices.length}
+  {#each pickedGroups as group (group.key)}{@render familyForms(group)}{/each}
+  {#if otherSwaps.length || splits.length}
     <div class="ids-swaps" role="group" aria-label={t('form.ids.swaps', { part: text(picked) })}>
-      {#if (typeof picked === 'string' && (pickedSwaps.length || splits.length || figured.length || pickedUcvForms.length)) || pickedPartChoices.length}
-        <span class="ids-title">{@render named('form.ids.swaps', typeof picked === 'string' ? picked : write(picked))}</span>
-        <div class="ids-options">
-          {#each figured as figure (figure.char)}
-            <button type="button" class="ids-swap ids-figure" {disabled} {...dragAs(figure.char)} title={[point(figure.char), figure.mj].filter(Boolean).join(' · ')} aria-label={[figure.char, point(figure.char), figure.mj].filter(Boolean).join(' ')}
-              {@attach idsCard('', { char: figure.char, meta: figure.mj ?? '' })}
-              onclick={() => place(figure.char)}>{#if isTianComponent(figure.char)}<ScriptText text={figure.char} titled={false} />{:else}<FigureText text={figure.char} />{/if}</button>
-          {/each}
-          {#each pickedUcvForms as item (`${item.entry}:${item.char}`)}
-            {@const tag = `${item.unifiable ? 'UCV' : 'NUCV'} ${item.entry}`}
-            <button type="button" class="ids-swap ids-ucv-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${tag}`} aria-label={`${item.char} ${tag}`}
-              onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}<FigureText text={item.char} />{/if}<small class="ids-swap-tag">{tag}</small></button>
-          {/each}
-          {#each pickedPartChoices as choice (`${choice.entry}:${choice.to}`)}
-            <button type="button" class="ids-swap ids-ucv-swap" {disabled} {...dragAs(choice.to)} title={`${choice.from} → ${choice.to} · UCV ${choice.entry}`} aria-label={`${choice.to} UCV ${choice.entry}`}
-              onclick={() => swap({ char: choice.to })}>{#if isPart(choice.to) || isDescription(choice.to)}<ScriptText text={choice.to} script="han" titled={false} />{:else}<FigureText text={choice.to} />{/if}<small class="ids-swap-tag">UCV {choice.entry}</small></button>
-          {/each}
-          {#each pickedSwaps as item (item.char)}
-            <button type="button" class="ids-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
-          {/each}
-          {#each splits as sequence (sequence)}
-            <button type="button" class="ids-swap ids-split" {disabled} {...dragAs(sequence)} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
-          {/each}
-        </div>
-      {/if}
+      <span class="ids-title">{@render named('form.ids.swaps', picked)}</span>
+      <div class="ids-options">
+        {#each otherSwaps as item (item.char)}
+          <button type="button" class="ids-swap" {disabled} {...dragAs(item.char)} title={`${picked} → ${item.char} · ${item.count}`} onclick={() => swap(item)}>{#if isPart(item.char) || isTianComponent(item.char) || isDescription(item.char)}<ScriptText text={item.char} script="han" titled={false} />{:else}{item.char}{/if}</button>
+        {/each}
+        {#each splits as sequence (sequence)}
+          <button type="button" class="ids-swap ids-split" {disabled} {...dragAs(sequence)} title={t('form.ids.split', { part: picked })} onclick={() => split(sequence)}>{@render sequenceInline(sequence)}</button>
+        {/each}
+      </div>
     </div>
   {/if}
   <div class="ids-search">
@@ -1196,7 +1148,7 @@
   .ids-forms-menu{padding:6px;width:max-content;max-width:min(280px,calc(100vw - 16px));
     border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);box-shadow:0 10px 30px var(--shadow-menu)}
   .ids-forms-menu:focus{outline:none}
-  .ids-forms-menu:popover-open{display:flex;flex-direction:column;gap:4px}
+  .ids-forms-menu:popover-open{display:flex;flex-direction:column;gap:4px;max-height:min(420px,calc(100dvh - 16px));overflow-y:auto;scrollbar-width:thin}
   @supports (position-area: block-end){
     .ids-forms-menu{inset:auto;margin:4px 0 0;position-area:block-end span-inline-start;
       position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline}
@@ -1212,7 +1164,8 @@
   .ids-forms-grid:has(.ids-form-badge),.ids-rate-options:has(.ids-form-badge){row-gap:16px;padding-top:12px}
   .ids-form-badge{position:absolute;top:-12px;right:-2px;padding:1px 4px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:999px;
     background:var(--surface);color:var(--accent);font:600 9px/1.15 var(--ui-font,sans-serif);pointer-events:none}
-  .ids-menu-outline{width:26px;height:26px;fill:currentColor}
+  .ids-forms-item svg{width:26px;height:26px;fill:currentColor}
+  .ids-forms-item .ids-family-glyph{font-size:inherit}
   .ids-forms-item:not(:disabled):hover,.ids-forms-item:focus-visible{border-color:var(--accent);background:var(--accent-hover)}
   .ids-forms-item[aria-checked="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
 
@@ -1244,8 +1197,6 @@
   .ids-family-glyph{font-family:var(--ids-font);font-size:28px;line-height:1.1}
   .ids-yao-glyph{width:1em;height:1em;fill:currentColor}
   .ids-rate-option svg{width:44px;height:44px;fill:currentColor}
-  .ids-ucv-swap{display:inline-flex;align-items:baseline;gap:4px}
-  .ids-swap-tag{font-size:10px;font-family:var(--ui-font,sans-serif);color:var(--muted);line-height:1}
   .rate-serif,:global(:root[data-typeface=serif]) .rate-sans{display:none}
   :global(:root[data-typeface=serif]) .rate-serif{display:inline}
   .ids-rate-option[aria-pressed=true]{border-color:var(--accent);background:var(--surface-selected)}
