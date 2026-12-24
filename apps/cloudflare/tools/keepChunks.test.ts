@@ -83,6 +83,18 @@ describe('keepChunks', () => {
     expect(has(next, 'bad.js')).toBe(false)
   })
 
+  it('asks again for a chunk whose connection drops part way', async () => {
+    const live = build({ 'old.js': 'old' }), next = build({ 'new.js': 'n' })
+    await keepChunks({ build: live, site: SITE, now: 0, ...serving() })
+    const { get, asked } = serving(live)
+    const dropping = (async (input: string) => {
+      const response = await get(input)
+      if (!input.endsWith('old.js') || asked.filter(path => path.endsWith('old.js')).length > 1) return response
+      return new Response(new ReadableStream({ start: controller => controller.error(new Error('reset')) }))
+    }) as unknown as typeof fetch
+    expect(await keepChunks({ build: next, site: SITE, now: DAY, get: dropping })).toEqual({ built: 1, kept: 1, missed: 0 })
+  })
+
   it('still lists its own chunks when the live site cannot be read', async () => {
     const next = build({ 'new.js': 'n' })
     const result = await keepChunks({ build: next, site: SITE, now: 0, get: serving(undefined, [LIST]).get })

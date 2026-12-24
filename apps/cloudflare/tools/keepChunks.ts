@@ -44,14 +44,14 @@ function chunkList(value: unknown): ChunkList {
   }
 }
 
-/** The response, asked for again when the connection or the server fails; undefined when the file is not there. */
-async function read(url: string, get: typeof fetch): Promise<Response | undefined> {
+/** The file's whole content, asked for again when the connection or the server fails; undefined when the file is not there. */
+async function read(url: string, get: typeof fetch): Promise<Uint8Array | undefined> {
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await get(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
       if (response.status === 404) return undefined
       if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-      return response
+      return new Uint8Array(await response.arrayBuffer())
     } catch (error) {
       if (attempt === TRIES) throw error
       await new Promise(done => setTimeout(done, attempt * 500))
@@ -77,8 +77,8 @@ export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, max
   // is written either way, for the next deploy to read.
   let live: ChunkList = { built: [], kept: {} }, unread: string | undefined
   try {
-    const response = await read(`${site}/${LIST}?at=${now}`, get)
-    if (response) live = chunkList(await response.json())
+    const text = await read(`${site}/${LIST}?at=${now}`, get)
+    if (text) live = chunkList(JSON.parse(new TextDecoder().decode(text)))
   } catch (error) { unread = error instanceof Error ? error.message : String(error) }
   // The live build is replaced now, so its own chunks count from now.
   const wanted = Object.entries({ ...live.kept, ...Object.fromEntries(live.built.map(path => [path, now])) })
@@ -93,10 +93,10 @@ export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, max
     for (const [path, at] of queue) {
       const target = join(immutable, path)
       if (!existsSync(target)) {
-        const file = await read(`${site}/_app/immutable/${path}`, get).then(found => found?.arrayBuffer()).catch(() => undefined)
+        const file = await read(`${site}/_app/immutable/${path}`, get).catch(() => undefined)
         if (!file) { missed++; continue }
         mkdirSync(dirname(target), { recursive: true })
-        writeFileSync(`${target}.partial`, new Uint8Array(file))
+        writeFileSync(`${target}.partial`, file)
         renameSync(`${target}.partial`, target)
       }
       kept[path] = at
