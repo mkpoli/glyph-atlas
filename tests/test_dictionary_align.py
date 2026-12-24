@@ -207,6 +207,11 @@ def test_resolve_low_prob_gloss_accepts_similar_printed_variant():
     assert resolve_low_prob_gloss("𪔴", 1e-5, row, idx_to_class, "⿱鼓㚅", c2ids, seg_confident=True) == "𪔢"
     # An exact reading of the expected character wins over the classifier
     assert resolve_low_prob_gloss("𪔴", 1e-5, row, idx_to_class, "⿱鼓隆", c2ids, seg_confident=True) == "𪔴"
+    # The same holds when the reading is known before alignment
+    out = align_gloss_sequence(
+        row[None], [0], ["𪔴"], {"𪔢": 0, "𪔴": 1}, 2, oov_ids={0: "⿱鼓㚅"}, c2ids=c2ids, idx_to_class=idx_to_class
+    )
+    assert out[0][0] == "𪔢"
 
 
 def test_match_headwords_large_homophone_group_permutation():

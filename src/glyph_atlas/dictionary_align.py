@@ -664,6 +664,25 @@ def _best_ids_candidate(
     return max(best_sim, 0.0), best_cand
 
 
+def _printed_variant(
+    probs_row: np.ndarray,
+    pred_ids: str,
+    expected: str,
+    idx_to_class: Sequence[str],
+    c2ids: Mapping[str, Sequence[str]],
+    variant_map: Mapping[str, Sequence[str]] = GLOSS_VARIANTS,
+) -> str | None:
+    """The classifier's first choice, if han2ids spells exactly that and not the expected character."""
+    top_k = int(np.argmax(probs_row))
+    if top_k >= len(idx_to_class) or float(probs_row[top_k]) < 0.25:
+        return None
+    ch = _decode_class_label(idx_to_class[top_k])
+    forms = (expected, *variant_map.get(expected, ()))
+    if not ch or ch in forms or pred_ids not in c2ids.get(ch, ()):
+        return None
+    return None if any(pred_ids in c2ids.get(c, ()) for c in forms) else ch
+
+
 def align_gloss_sequence(
     probs: np.ndarray,
     box_indices: Sequence[int],
@@ -737,7 +756,9 @@ def _align_gloss_dp(
             if not in_vocab or p < 0.05:
                 sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
                 if sim >= 0.55:
-                    return math.log(max(sim, 1e-4)), sim, True, ids_cand
+                    # A similar printed character holds the slot under its own name
+                    printed = idx_to_class and _printed_variant(row, oov_ids[bidx], ch, idx_to_class, c2ids, variant_map)
+                    return math.log(max(sim, 1e-4)), sim, True, printed or ids_cand
             elif cand in DISAMBIGUATE_SHINJITAI:
                 # Inspect the actual printed structure (e.g. 聲 vs 声) via han2ids instead of blindly converting
                 sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
@@ -911,15 +932,8 @@ def resolve_low_prob_gloss(
     top_k = int(np.argmax(probs_row))
     top_p = float(probs_row[top_k])
     vis_ch = _decode_class_label(idx_to_class[top_k]) if top_k < len(idx_to_class) else None
-    expected = (aligned_char, *variant_map.get(aligned_char, ()))
-    if (
-        vis_ch
-        and vis_ch not in expected
-        and top_p >= 0.25
-        and pred_ids in c2ids.get(vis_ch, ())
-        and not any(pred_ids in c2ids.get(ch, ()) for ch in expected)
-    ):
-        return vis_ch
+    if printed := _printed_variant(probs_row, pred_ids, aligned_char, idx_to_class, c2ids, variant_map):
+        return printed
     al_sim, al_cand = _best_ids_candidate(pred_ids, aligned_char, c2ids, variant_map)
     if al_sim >= 0.55:
         return al_cand
