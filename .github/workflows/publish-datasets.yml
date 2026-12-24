@@ -43,7 +43,7 @@ on:
         type: boolean
         default: true
       skip_unchanged:
-        description: Skip publishing if content_sha256 matches latest R2 release
+        description: Skip each host whose published content_sha256 already matches
         type: boolean
         default: true
       dry_run:
@@ -113,13 +113,19 @@ jobs:
             scripts=("$SCRIPT")
           fi
           version="${{ steps.meta.outputs.version }}"
+          failed=()
           for s in "${scripts[@]}"; do
             echo "::group::Export $s ($version)"
-            uv run --no-dev python scripts/export_open_dataset.py \
+            if ! uv run --no-dev python scripts/export_open_dataset.py \
               --source cloud \
               --script "$s" \
               --version "$version" \
-              --out out/datasets
+              --out out/datasets; then
+              echo "::endgroup::"
+              failed+=("$s (export)")
+              rm -rf "out/datasets/${s}"
+              continue
+            fi
             echo "::endgroup::"
 
             echo "::group::Publish $s ($version)"
@@ -129,7 +135,8 @@ jobs:
             [ "$PUBLISH_KAGGLE" = "true" ] && args+=(--kaggle)
             [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
             [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
-            uv run --no-dev --with huggingface-hub --with kaggle --with six python scripts/publish_open_dataset.py "${args[@]}"
+            uv run --no-dev --with huggingface-hub --with kaggle --with six python scripts/publish_open_dataset.py "${args[@]}" \
+              || failed+=("$s (publish)")
             echo "::endgroup::"
 
             python3 - "out/datasets/${s}/${version}/manifest.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
@@ -147,3 +154,7 @@ jobs:
           PY
             rm -rf "out/datasets/${s}"
           done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            printf '::error::%s failed\n' "${failed[@]}"
+            exit 1
+          fi
