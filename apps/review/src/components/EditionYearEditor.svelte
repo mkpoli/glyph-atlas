@@ -2,7 +2,7 @@
   import { tick } from 'svelte'
   import EditionYearField from '$components/EditionYearField.svelte'
   import { t } from '$lib/i18n.svelte.js'
-  import { formatEditionYear } from '$lib/editionYear.js'
+  import { formatEditionYear, statedEditionYear } from '$lib/editionYear.js'
 
   // `target` says where the date is saved (`editionYearTargets`).
   let { edition, target, onsaved } = $props()
@@ -14,6 +14,8 @@
   let form = $state()
 
   const current = $derived(edition.year ?? '')
+  // A submission without a year of its own takes the one its label states; the emptied field shows it.
+  const stated = $derived(target.submission ? statedEditionYear(edition.edition) : null)
   const shown = $derived(formatEditionYear(current))
 
   const focusTag = () => tick().then(() => [...document.querySelectorAll('[data-year-of]')].find(tag => tag.dataset.yearOf === target.key)?.focus())
@@ -56,7 +58,7 @@
 
 {#if open}
   <form class="year-editor" bind:this={form} onsubmit={save} onkeydown={event => { if (event.key === 'Escape') { event.stopPropagation(); close() } }}>
-    <EditionYearField bind:value label={false} />
+    <EditionYearField bind:value {stated} label={false} />
     <button type="submit" class="save" disabled={saving || value === null}>{t('roadmap.year.save')}</button>
     <button type="button" class="cancel" onclick={close}>{t('roadmap.propose.cancel')}</button>
     {#if error}<span class="error" role="alert">{error}</span>{/if}
