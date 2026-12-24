@@ -1726,6 +1726,13 @@ describe('a listing narrowed by an IDS pattern', () => {
     const { seen } = await every(env, `/atlas?ids=${ids('⿰X斤')}`, 2);
     expect(seen).toEqual(body.items.map((item: any) => item.id));
   });
+  it('lists the crops of the characters that hold the parts named, wherever they stand', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?ids=${ids('斤')}&limit=60`);
+    expect(body.ids).toBe('斤');
+    expect(body.matched).toEqual((await get(env, `/atlas?ids=${ids('⿰X斤')}&limit=60`)).matched);
+    expect((await get(env, `/atlas?ids=${ids('斤斤')}&limit=60`)).matched).toEqual([]);
+  });
   it('narrows within a work, a script and a state', async () => {
     const { env } = await patterned();
     const whole = await get(env, `/atlas?document=hk:a&q=所&limit=60`);
