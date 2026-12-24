@@ -1512,7 +1512,7 @@ describe('the queries', () => {
     }
     const flagged = flaggedQuery({ ...base, withheld: true, chars: new Set([4]) });
     expect(plan(flagged.sql, flagged.values)).toContain('crop_flagged');
-    expect(plan(flagged.sql, flagged.values)).toContain('event_crop');
+    expect(plan(flagged.sql, flagged.values)).toContain('sqlite_autoindex_events_1');
     const flaggedStyled = flaggedQuery({ ...base, withheld: true, style: 'cursive' });
     expect(plan(flaggedStyled.sql, flaggedStyled.values)).toContain('crop_flagged');
     expect(plan(flaggedStyled.sql, flaggedStyled.values)).not.toMatch(/SCAN crops(?! USING)/);
@@ -1524,7 +1524,7 @@ describe('the queries', () => {
       [membersQuery(), [1], 'grapheme_head'], [familyQuery(), ['は'], 'grapheme_head'], [familyQuery(), ['は'], 'USING INDEX sqlite_autoindex_graphemes_1'], [datingQuery(), ['["hk:a"]'], 'SEARCH d USING PRIMARY KEY (book=?)'],
       [cropSlotsQuery(), ['[1]', 'has_form'], 'current_claim_crop'], [corpusFormsQuery(), ['[1]'], 'SEARCH g USING INTEGER PRIMARY KEY'],
       [doubtedQuery(), [], 'SEARCH c USING INTEGER PRIMARY KEY'],
-      [marksQuery(), ['[1]'], 'SEARCH s USING INTEGER PRIMARY KEY'], [reviewedQuery(), ['[1]'], 'SEARCH e USING INDEX event_crop (crop=?)'],
+      [marksQuery(), ['[1]'], 'SEARCH s USING INTEGER PRIMARY KEY'], [reviewedQuery(), ['[1]'], 'SEARCH e USING INDEX sqlite_autoindex_events_1 (crop=?)'],
       [reviewedQuery(), ['[1]'], 'SEARCH r USING INTEGER PRIMARY KEY']] as [string, unknown[], string][]) {
       const detail = plan(sql, values);
       expect(detail).toContain(wanted);
@@ -1726,6 +1726,13 @@ describe('a listing narrowed by an IDS pattern', () => {
     const { seen } = await every(env, `/atlas?ids=${ids('⿰X斤')}`, 2);
     expect(seen).toEqual(body.items.map((item: any) => item.id));
   });
+  it('lists the crops of the characters that hold the parts named, wherever they stand', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?ids=${ids('斤')}&limit=60`);
+    expect(body.ids).toBe('斤');
+    expect(body.matched).toEqual((await get(env, `/atlas?ids=${ids('⿰X斤')}&limit=60`)).matched);
+    expect((await get(env, `/atlas?ids=${ids('斤斤')}&limit=60`)).matched).toEqual([]);
+  });
   it('narrows within a work, a script and a state', async () => {
     const { env } = await patterned();
     const whole = await get(env, `/atlas?document=hk:a&q=所&limit=60`);
@@ -1736,6 +1743,18 @@ describe('a listing narrowed by an IDS pattern', () => {
     }
     expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&group=kana&limit=60`))).toMatchObject({ total: 0, matched: [] });
     expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&state=attention&limit=60`)).total).toBe(1);
+  });
+  it('is kept for everyone who asks for the pattern, whatever seed a page sends', async () => {
+    setSystemTime(new Date('2026-10-22T12:00:20Z'));
+    const { env: writer } = await patterned(), env = { ...writer, CATALOGUE_LAG: '60' } as Env;
+    const ask = async (path: string) => {
+      const timing = new Timing(), body = await catalogue(env, ctx, new URL(`https://glyphatlas.org/atlas?ids=${ids('⿰X斤')}&limit=60${path}`), null, timing);
+      return { body, kept: timing.header().includes('listing-hit') };
+    };
+    const first = await ask('&seed=5'), again = await ask('&seed=6');
+    expect([first.kept, again.kept]).toEqual([false, true]);
+    expect(again.body).toEqual(first.body);
+    expect((await ask('&seed=6&document=hk:a')).kept).toBe(false);
   });
   it('finds nothing for a pattern no character has, and refuses what is no pattern', async () => {
     const { env } = await patterned();

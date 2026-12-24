@@ -6,7 +6,7 @@
     "types": "wrangler types",
     "check": "tsrs --noEmit",
     "test": "bun test --isolate",
-    "deploy": "bun run --cwd ../review build && bun tools/keepChunks.ts && wrangler deploy",
+    "deploy": "bun run --cwd ../review build && wrangler deploy",
     "dev": "bun run --cwd ../review build && wrangler dev"
   },
   "devDependencies": {

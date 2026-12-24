@@ -69,6 +69,8 @@ export type RecordRow = DamageRow & { id: number; kind: number; book: number; st
 // The event of a style a reviewer gave one crop (`style` set) or took back to its publication's (`style` null),
 // and its submission's target: no review, so the export, a rejection and the counts leave it out.
 export const STYLE_KIND = 9, STYLE_TARGET = '@style';
+/** The request target of a checked crop taken back to unreviewed (`reopen`, routes/review.ts). */
+export const REOPEN_TARGET = '@reopen';
 // An event that only moved a mark: a round's seen or hard (kinds 3 and 4), or an undo (kind 5) of a round
 // that took one away. The old site kept marks beside the crop and never moved its revision for them.
 const MARKED = (e: string) => `(${e}.kind IN (3,4) OR (${e}.kind=5 AND coalesce((SELECT k.kind FROM events k WHERE k.id=${e}.reverses),3) IN (3,4)))`;
@@ -83,7 +85,7 @@ export const MARKS = (c: string) => `(SELECT count(*) FROM events e WHERE e.crop
 export const WRITTEN = (crop: string) => `EXISTS(SELECT 1 FROM events e WHERE e.crop=${crop} AND e.named IS NOT NULL
   AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id))`;
 // One crop's row with everything its record takes from D1, every join a key lookup and every event read a
-// range of `event_crop`. Each event holds the crop's values after it, undos (`reverses`) included, so a
+// range of `events` (crop, revision). Each event holds the crop's values after it, undos (`reverses`) included, so a
 // flagged crop's issue is its last event's: the one a batch correction left it with (`kept_issue`), else its
 // answer's. Only an event that sets a redrawn box carries x..h (a redraw, or an undo that restores one); a
 // pending redraw is dated by the first that set its box on the crop's cut (`redrawn_at`), as the old site kept a

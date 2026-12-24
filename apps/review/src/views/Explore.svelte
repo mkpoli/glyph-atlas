@@ -6,6 +6,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
   import { consumeEditedCrops, entry, keepView, keptView } from '../lib/keptViews.js'
+  import { returnTo, scrollPlace } from '../lib/scrollPlace.js'
   import { page } from '$app/state'
   import { cropDetails, repairOf, workTitle } from '../lib/cropDetails.js'
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
@@ -1578,9 +1579,37 @@
     runCrops({ [id]: record })
     return removed
   }
+  // Each character tab keeps the gallery it showed and where it was scrolled to, with the crops saved since
+  // from another tab (`edited`), whose tiles are read again when it is shown. A tab a crop saved since now
+  // belongs to and does not list is read afresh, as is one with more of them than `TAB_REREADS`.
+  const tabViews = new Map(), TAB_REREADS = 24
+  // The crops the tab on show still has to read again.
+  let tabOwed = new Set()
+  // Saves whose record is still being read: until it arrives, no kept tab is known to list its crop.
+  let savesReading = 0
+  function tabEdited(id, record = null) {
+    tabOwed.delete(id)
+    for (const [code, { view, edited }] of tabViews) {
+      const listed = [...view.local, ...view.corpus].some(item => item.id === id)
+      const of = [view.picked.char, ...(view.picked.grapheme?.members ?? []).map(member => member.char),
+        ...(view.picked.variants?.items ?? []).map(variant => variant.char)]
+      if (listed) edited.add(id)
+      else if (record && (of.includes(writtenLabel(record)) || claimedGrapheme(record) === view.picked.grapheme?.code_point && claimedGrapheme(record))) tabViews.delete(code)
+    }
+  }
+  async function rereadTile(id) {
+    const at = pickId, updated = await character(id).catch(() => null)
+    // Another tab shows by now, or the crop was saved again: that tab, or that save, has it.
+    if (closed || at !== pickId || !updated || !tabOwed.delete(id)) return
+    const before = tileById(id)
+    if (!before) return
+    moved(countsMoved(before, savedTile(before, updated)))
+    applyTileRecord(id, updated, before)
+  }
   async function updateItem(id, result, how = 'saved', was = null) {
     // A skip writes nothing, so the tile stands.
     if (!result) return
+    tabEdited(id)
     const before = tileById(id)
     // Apply any fields the save response already returned synchronously so closing the inspector
     // reflects the edit on the exact frame the dialog closes instead of waiting on a second round-trip.
@@ -1590,9 +1619,11 @@
       applyTileRecord(id, immediate, before)
     }
     try {
-      const updated = await character(id)
+      savesReading += 1
+      const updated = await character(id).finally(() => { savesReading -= 1 })
       if (closed) return
       moved(countsMoved(was ?? before, savedTile(was ?? before, updated)))
+      tabEdited(id, updated)
       applyTileRecord(id, updated, before)
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
@@ -1791,6 +1822,7 @@
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
     const removed = byBook ? Object.entries(change).filter(([, next]) => next == null).map(([id]) => tileById(id)).filter(Boolean) : []
+    for (const [id, next] of Object.entries(now)) tabEdited(id, next)
     for (const [id, next] of Object.entries(now)) moved(next ? countsMoved(tileById(id), next) : 'totals')
     const apply = list => list.flatMap(item => (item.id in change ? (change[item.id] ? [change[item.id]] : []) : [item]))
     items = apply(items); local = apply(local); corpus = apply(corpus); sample = apply(sample)
@@ -1805,6 +1837,7 @@
   }
   async function runCropUpdated(id, delta) {
     const before = tileById(id)
+    tabEdited(id, mergeCropPatch(before ?? {}, delta ?? {}))
     moved(countsMoved(before, mergeCropPatch(before ?? {}, delta ?? {})))
     const merge = list => list.map(item => item.id === id ? mergeCropPatch(item, delta) : item)
     items = merge(items); local = merge(local); corpus = merge(corpus); sample = merge(sample)
@@ -2549,7 +2582,7 @@
   // without waiting for the characters, which run to megabytes. `summaryReading` holds while either is on
   // its way, and `summaryFailed` once the works failed.
   // `worksFor` names the withheld crops the works on hand were counted with.
-  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false), worksFor
+  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false), worksFor = first?.result.documents?.length ? (first.withheldShown ? 'show' : null) : undefined
   async function readSummary() {
     summaryRequest?.abort()
     const reading = summaryRequest = new AbortController(), withheld = withheldParam()
@@ -2557,7 +2590,7 @@
     const part = facets => catalogue({ group: filter, withheld, limit: 0, facets }, { priority: 'low', signal: reading.signal })
     summaryReading = true; summaryFailed = false
     const held = data?.documents?.length && worksFor === withheld
-    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
+    const works = held ? null : part('documents').then(found => { if (current() && (!data?.documents?.length || worksFor !== withheld)) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
       () => { if (current()) summaryFailed = true })
     const chars = data?.categories?.length ? null : part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
     await Promise.allSettled([works, chars])
@@ -2605,6 +2638,39 @@
     ? { codePoint: picked.code_point, char: picked.char || charOf(picked.code_point), of: expand === 'grapheme' ? 'grapheme' : 'character' }
     : lastCharTab
 
+  let tabsTop = $state(null), leavePlace = () => {}
+  const TABS_HEIGHT = 52
+  onDestroy(() => leavePlace())
+  function keepTab() {
+    const code = picked?.code_point
+    if (!code) return
+    if (!picking() && localAnswered && (!loading || growing)) tabViews.set(code, { view: capture(), edited: new Set(tabOwed), place: scrollPlace(TABS_HEIGHT) })
+    else tabViews.delete(code)
+  }
+  function showTab(tab) {
+    pendingTabCode = tab.codePoint; tabOwed = new Set(); leavePlace()
+    const kept = tabViews.get(tab.codePoint)
+    if (!kept || savesReading || kept.view.showWithheld !== showWithheld || kept.edited.size > TAB_REREADS) {
+      pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
+      // A gallery not seen yet starts at its top, under the tabs.
+      const top = tabsTop ? tabsTop.getBoundingClientRect().top + scrollY : 0
+      if (scrollY > top) scrollTo(0, top)
+      return
+    }
+    // Reads the tab left had on their way answer for what it showed.
+    requestId += 1; pickId += 1; readingPick = 0; runsRequest += 1; catalogueRequest?.abort()
+    clearTimeout(searchTimer); choosing = false
+    // The collection's own figures and the reader's display switches are the page's, whichever tab shows.
+    restore({ ...kept.view, collection, groupStats, cropCounts, countsAsked, roles, hideReviewed, showReported,
+      selecting: false, selected: null })
+    shownExpand = expand
+    showInAddress()
+    tabOwed = new Set(kept.edited)
+    tabOwed.forEach(rereadTile)
+    const at = pickId
+    tick().then(() => { if (!closed && at === pickId) leavePlace = returnTo(kept.place) })
+  }
+
   function openInNewTab(item, of = 'grapheme') {
     const current = currentCharTab()
     const codePoint = item?.code_point || (item?.char ? codesOf(item.char) : '')
@@ -2614,27 +2680,25 @@
     charTabs = res.tabs
     writeStoredTabs(charTabs)
     addTabMode = false
-    if (res.active) {
-      pendingTabCode = res.active.codePoint
-      pick({ code_point: res.active.codePoint, char: res.active.char }, res.active.of)
+    if (res.active && res.active.codePoint !== picked?.code_point) {
+      keepTab()
+      showTab(res.active)
     }
   }
 
   function switchCharacterTab(tab) {
     if (!tab?.codePoint) return
     if (picked?.code_point === tab.codePoint) return
-    pendingTabCode = tab.codePoint
-    pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
+    keepTab()
+    showTab(tab)
   }
 
   function closeCharacterTab(tab) {
     const res = removeCharacterTab(charTabs, tab.codePoint, picked?.code_point ?? pendingTabCode)
     charTabs = res.tabs
     writeStoredTabs(charTabs)
-    if (res.nextActive && res.nextActive.codePoint !== picked?.code_point) {
-      pendingTabCode = res.nextActive.codePoint
-      pick({ code_point: res.nextActive.codePoint, char: res.nextActive.char }, res.nextActive.of)
-    }
+    tabViews.delete(tab.codePoint)
+    if (res.nextActive && res.nextActive.codePoint !== picked?.code_point) showTab(res.nextActive)
   }
 
   function startAddTab() {
@@ -2650,6 +2714,7 @@
       addTabMode = false
       pendingTabCode = ''
       lastCharTab = null
+      tabViews.clear()
       if (charTabs.length) { charTabs = []; writeStoredTabs([]) }
       return
     }
@@ -2804,14 +2869,6 @@
           {#if mobileFilterCount > 0}<small class="fold-badge">{mobileFilterCount}</small>{/if}
           <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
         </button>
-        <button type="button" class="mobile-fold-toggle" class:has-active={mobileViewCount > 0} aria-expanded={mobileViewOpen}
-                aria-controls={mobileViewId}
-                onclick={() => mobileViewOpen = !mobileViewOpen}>
-          <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 14h12"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="13" cy="14" r="2" fill="var(--surface)"/></svg>
-          <span>{t('explore.mobile.display')}</span>
-          {#if mobileViewCount > 0}<small class="fold-badge">{mobileViewCount}</small>{/if}
-          <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
-        </button>
       </div>
       <!-- How the collection is listed: dealt from a seed, or character by character in an order. -->
       <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
@@ -2853,6 +2910,7 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if (picked || readingPick) && charTabs.length > 1}
+    <div bind:this={tabsTop}></div>
     <CharacterTabs tabs={charTabs} activeCodePoint={picked?.code_point || pendingTabCode} onselect={switchCharacterTab} onclose={closeCharacterTab} onadd={startAddTab} />
   {/if}
   {#if picked}
@@ -2861,27 +2919,38 @@
     {#if !structure && !form && (styled || style)}<StyleFilter counts={styles} reviewed={stylesReviewed} flagged={stylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = byBook; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && !form && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
-    <p class="find-count" role="status">
-      {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
-      {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
-      {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
-      {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
-      {#if loading && (localAnswered || corpusAnswered)}<span class="find-pending"> …</span>{/if}
-    </p>
   {/if}
   {#if bare}{#if runKind === 'grapheme'}<RunStrip runs={frequentGraphemes} heading={t('explore.runs.heading')} failed={countsFailed ? t('explore.graphemes.failed') : ''} onretry={() => loadCounts(true)}
       address={group => graphemeAddress(group.key, group.char)} tabs={{ value: runKind, options: Object.entries(runWords), onchange: value => { runKind = value } }} />
     {:else}<RunStrip runs={homeRuns?.kind === runKind ? homeRuns.items : null} heading={t('explore.runs.heading')} failed={homeRunsFailed ? runFailed(runKind) : ''} onretry={() => loadHomeRuns(runKind)}
       tabs={{ value: runKind, options: Object.entries(runWords), onchange: value => { runKind = value; homeRunsFailed = false } }} />{/if}{/if}
-  {#if picked}
-  {:else if !query && (items.length || homeCorpus.length || sampleFault)}
-    <p class="find-count" role="status">{#if shownItems}{t('explore.count.here', { count: shownItems })}{/if}{#if shownHomeCorpus}{#if shownItems}<span class="separator">·</span> {/if}{t('explore.count.fromCorpus', { count: shownHomeCorpus })}{/if}{#if sampleFault}{#if shownItems || shownHomeCorpus}<span class="separator">·</span> {/if}<span class="corpus-fault" role="status">{sampleFault === 'error' ? t('explore.corpus.error') : t('explore.corpus.notLoaded')}</span>{/if}{#if loading}<span class="find-pending"> …</span>{/if}</p>
-  {:else if query && settled}
-    <p class="find-count" role="status">{around('explore.occurrencesOf', 'character', { count: settled.total })[0]}<b>{@render term()}</b>{around('explore.occurrencesOf', 'character', { count: settled.total })[1]}{#if loading}<span class="find-pending"> …</span>{/if}</p>
-  {:else if !query && loading}
-    <!-- The line the counts take once the rows are in, held so the collage does not move down then. -->
-    <p class="find-count" aria-hidden="true">&#8203;</p>
-  {/if}
+  <!-- On a phone the display options fold into a button on the count line, next to the tiles they change. -->
+  <div class="count-line">
+    {#if picked}
+      <p class="find-count" role="status">
+        {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
+        {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
+        {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
+        {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
+        {#if loading && (localAnswered || corpusAnswered)}<span class="find-pending"> …</span>{/if}
+      </p>
+    {:else if !query && (items.length || homeCorpus.length || sampleFault)}
+      <p class="find-count" role="status">{#if shownItems}{t('explore.count.here', { count: shownItems })}{/if}{#if shownHomeCorpus}{#if shownItems}<span class="separator">·</span> {/if}{t('explore.count.fromCorpus', { count: shownHomeCorpus })}{/if}{#if sampleFault}{#if shownItems || shownHomeCorpus}<span class="separator">·</span> {/if}<span class="corpus-fault" role="status">{sampleFault === 'error' ? t('explore.corpus.error') : t('explore.corpus.notLoaded')}</span>{/if}{#if loading}<span class="find-pending"> …</span>{/if}</p>
+    {:else if query && settled}
+      <p class="find-count" role="status">{around('explore.occurrencesOf', 'character', { count: settled.total })[0]}<b>{@render term()}</b>{around('explore.occurrencesOf', 'character', { count: settled.total })[1]}{#if loading}<span class="find-pending"> …</span>{/if}</p>
+    {:else if !query && loading}
+      <!-- The line the counts take once the rows are in, held so the collage does not move down then. -->
+      <p class="find-count" aria-hidden="true">&#8203;</p>
+    {/if}
+    <button type="button" class="mobile-fold-toggle view-fold-toggle" class:has-active={mobileViewCount > 0} aria-expanded={mobileViewOpen}
+            aria-controls={mobileViewId}
+            onclick={() => mobileViewOpen = !mobileViewOpen}>
+      <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 14h12"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="13" cy="14" r="2" fill="var(--surface)"/></svg>
+      <span>{t('explore.mobile.display')}</span>
+      {#if mobileViewCount > 0}<small class="fold-badge">{mobileViewCount}</small>{/if}
+      <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+    </button>
+  </div>
   <!-- Display options and gallery-level actions sit directly above the tiles they control. -->
   <div id={mobileViewId} class="toolbar-view" class:mobile-folded={!mobileViewOpen}>
     <div class="view-settings">
@@ -2975,10 +3044,10 @@
   .toolbar-query :global(.work-control:has(.work-step)){max-width:320px}
   .toolbar-query :global(.work-toggle){max-width:100%}
   .toolbar-view .quiet-link{white-space:nowrap}
-  .mobile-fold-actions{display:none}
+  .mobile-fold-actions,.view-fold-toggle{display:none}
   .toolbar-filters{display:contents}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
-  .explore > .find-count{padding:12px 0 2px}
+  .count-line > .find-count{padding:12px 0 2px}
   .pending-figure{display:inline-block;inline-size:9em;block-size:.9em;border-radius:999px;vertical-align:middle}
   .browse-skeleton>span{min-block-size:54px}
   .toolbar-view{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;padding:8px 0 12px}
@@ -3026,7 +3095,10 @@
     .toolbar-filters.mobile-folded,.filter-strip.mobile-folded,.toolbar-view.mobile-folded{display:none}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
-    .toolbar-view{gap:10px 8px}
+    .count-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+    .count-line > .find-count{min-width:0;padding:0}
+    .view-fold-toggle{flex:none;margin-left:auto}
+    .toolbar-view{gap:10px 8px;padding-top:0}
     .view-settings{display:contents}
     .toolbar-view :global(.ink-toggle),.toolbar-view .layout-toggle{flex:1 1 calc(50% - 4px)}
     .toolbar-view :global(.ink-toggle button),.toolbar-view .layout-toggle button{flex:1}

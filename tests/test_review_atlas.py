@@ -2233,3 +2233,23 @@ def test_review_round_can_exclude_seal_script(dataset):
     assert {item["id"] for item in no_seal["items"]} == {"seal-test:han"}
     assert "\U0003EDB1" not in no_seal["grapheme"]["members"]
     assert not any(c["label"] == "\U0003EDB1" for c in no_seal["categories"])
+
+
+def test_a_checked_crop_goes_back_to_unreviewed_with_its_data(dataset: Path) -> None:
+    with TestClient(create_app(dataset)) as client:
+        item = next(i for i in client.get("/atlas").json()["items"] if i.get("label"))
+        url = f"/atlas/characters/{item['id']}"
+        before = client.get(url).json()
+        sent = {"client_id": "reader", "id": "4b0f9d0e-6a0c-4a6a-8a55-0f0f3f1f1a01"}
+        # Nobody has checked it yet, so there is nothing to take back.
+        assert client.post(f"{url}/reopen", json={**sent, "revision": before["revision"]}).json()["revision"] == before["revision"]
+        saved = client.post(url, json={**sent, "revision": before["revision"], "image_sha256": before["image_sha256"], "verdict": "match"})
+        assert saved.status_code == 200, saved.text
+        checked = client.get(url).json()
+        assert checked["state"] == "checked"
+        again = {**sent, "id": "4b0f9d0e-6a0c-4a6a-8a55-0f0f3f1f1a02", "revision": checked["revision"]}
+        reopened = client.post(f"{url}/reopen", json=again).json()
+        assert reopened["state"] == "pending"
+        assert reopened["label"] == checked["label"]
+        assert reopened["box"] == checked["box"]
+        assert client.post(f"{url}/reopen", json=again).json()["revision"] == reopened["revision"]

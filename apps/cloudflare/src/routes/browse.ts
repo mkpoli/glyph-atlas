@@ -1331,7 +1331,8 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // (`shuffleSeed`), and a listing read again skips its crops' bundles and records. A round is its
   // reviewer's, and the Flagged and skipped views follow each review as it is saved, so those are not kept.
   const span = review || flaggedView || stateParam === 'skipped' ? null : keptFor(env, stamps, (await currentPointer(env)).pub);
-  const listingKey = span === null ? null : new Request(`${url.origin}/atlas/listing?${new URLSearchParams([...q].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))}&v=${
+  // A pattern's characters are listed in an order, never dealt, so its listing is kept whatever the seed.
+  const listingKey = span === null ? null : new Request(`${url.origin}/atlas/listing?${new URLSearchParams([...q].filter(([name]) => !pattern || name !== 'seed').sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))}&v=${
     encodeURIComponent(span)}`);
   const kept = listingKey ? await caches.default.match(listingKey) : undefined;
   if (kept) { timing.step('listing-hit'); return await kept.json(); }

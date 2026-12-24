@@ -119,6 +119,15 @@
     gap: 6px;
     margin: 0 0 12px;
     border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background: var(--paper);
+  }
+
+  /* What the keyboard or a script scrolls to stays clear of the tabs. */
+  :global(html:has(.char-tabs-bar)) {
+    scroll-padding-top: 52px;
   }
 
   .char-tablist {
