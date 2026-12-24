@@ -250,10 +250,18 @@ type Opened = { parts: Tree[]; char: string | null };
 /** The characters whose primary description has the parts of `tree`, grouped otherwise along one axis: 𥴹 for
  *  ⿳𥫗朿貝, described as ⿱策貝. A character written in `tree` stays that character, whatever else has its parts.
  *  Matches `glyph_atlas.structures._regrouped`. */
-function regrouped(tree: Tree, data: Compiled): string[] {
+function regrouped(tree: Tree, data: Compiled, known = new Map<string, string[]>()): string[] {
   if (typeof tree === 'string') return [];
+  // Each part is worked out once, however many groupings ask for it.
+  const written = text(tree), held = known.get(written);
+  if (held) return held;
+  const found = regroupedAnew(tree, data, known);
+  known.set(written, found);
+  return found;
+}
+function regroupedAnew(tree: Exclude<Tree, string>, data: Compiled, known: Map<string, string[]>): string[] {
   const spellings = (part: Tree): string[] => typeof part === 'string' ? [part]
-    : [...new Set([...regrouped(part, data), text(part)])].slice(0, ROW_SPELLINGS);
+    : [...new Set([...regrouped(part, data, known), text(part)])].slice(0, ROW_SPELLINGS);
   const named = (texts: string[]) => [...new Set(texts.map(spelled => data.primary.get(spelled)).filter((char): char is string => char !== undefined))];
   const axis = AXES[tree.op];
   if (!axis) return named(tree.parts.reduce<string[]>(

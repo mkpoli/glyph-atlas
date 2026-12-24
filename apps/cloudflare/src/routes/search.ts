@@ -14,6 +14,8 @@ import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
 import { componentTerm } from '../components';
+import { describedCharacters } from '../idsSearch';
+import { idsPattern, isOpenPattern } from '../idsPattern';
 import { arithmeticFormula, isArithmetic } from '../hanArithmetic';
 import { hanInputComponentMatches, hanInputSearch, hasHanInputSyntax } from '../hanInput';
 import { hira } from '../index';
@@ -155,16 +157,24 @@ const normaliseCodePoint = (term: string) => {
   const m = /^[uU]([0-9a-fA-F]{4,6})$/.exec(term);
   return m ? `U+${m[1].toUpperCase()}` : term;
 };
+/** The fewest parts typed that ask the description table too. */
+const DEEP_PARTS = 3;
 const IDS_STRIP = /[⿰-⿿㇯〾？?]/gu;
 const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
 
+// The characters `ids` names by their descriptions or, where it names none so, those built the same once every
+// component is opened and the forms of a radical count as one (⿱𥫗⿳⿱口⿰口口𠆢⿰小丶 is 𥶟, ⿳𥫗品𠇍).
+async function charactersNamed(env: Env, ids: string, ctx?: ExecutionContext): Promise<string[]> {
+  const named = await charactersOfDescription(ids), pattern = named.length || isOpenPattern(ids) ? null : idsPattern(ids);
+  return pattern ? describedCharacters(env, ctx, pattern) : named;
+}
 // The characters among `codes` that `ids` describes, by a description sequence or a regional shape
 // of their own (⿱山敢 is 𭗐 U+2D5D0), or whose structure the sequence names once its components and
 // named parts are read canonically (⿰水骨 is 滑, whose description is ⿰氵骨), or whose description groups the
 // same parts otherwise (⿳𥫗朿貝 is 𥴹, described as ⿱策貝).
 async function spelledBy(env: Env, ids: string, codes: string[], ctx?: ExecutionContext): Promise<string[]> {
   const [regrouped, described, source] = await Promise.all([
-    charactersOfDescription(ids).then(chars => new Set(chars.map(cp))),
+    charactersNamed(env, ids, ctx).then(chars => new Set(chars.map(cp))),
     Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null))),
     structureSource(env, ctx).catch(() => null),
   ]);
@@ -290,7 +300,7 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
     const [set, records, named, local, remote] = await Promise.all([
       workingSet(),
       rareMatchRecords(single),
-      charactersOfDescription(single),
+      charactersNamed(env, single, ctx),
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
@@ -326,6 +336,9 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
       const extra = await hanInputComponentMatches([...single.normalize('NFKC').replace(/\s+/g, '')], limit);
       merged = [...new Set([...codes, ...extra.map(cp)])].slice(0, limit);
     }
+    // The component index stops at common parts; the description table opens every one (竹口口口人小丶 is 𥶟).
+    const pattern = merged.length < limit && [...single].length >= DEEP_PARTS ? idsPattern(single) : null;
+    if (pattern) merged = [...new Set([...merged, ...(await describedCharacters(env, ctx, pattern)).map(cp)])].slice(0, limit);
     const items = await hydrateGrouped(env, index, merged, 7, ctx);
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }

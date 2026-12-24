@@ -614,19 +614,27 @@ def _primary_spellings() -> dict[str, str]:
     return {char: description for description, char in _primary_descriptions()[0].items()}
 
 
-def _regrouped(tree: Tree) -> list[str]:
+def _regrouped(tree: Tree, known: dict[Tree, list[str]] | None = None) -> list[str]:
     """The characters whose primary description has the parts of `tree`, grouped otherwise along one
     axis: 𥴹 for ⿳𥫗朿貝, described as ⿱策貝. A character written in `tree` stays that character,
     whatever else has its parts. Matches the Worker's `regrouped`."""
     if isinstance(tree, str):
         return []
+    # Each part is worked out once, however many groupings ask for it.
+    known = {} if known is None else known
+    if tree not in known:
+        known[tree] = _regrouped_anew(tree, known)
+    return known[tree]
+
+
+def _regrouped_anew(tree: tuple[str, tuple[Tree, ...]], known: dict[Tree, list[str]]) -> list[str]:
     primary = _primary_descriptions()[0]
     operator, operands = tree
 
     def spellings(part: Tree) -> list[str]:
         if isinstance(part, str):
             return [part]
-        return list(dict.fromkeys([*_regrouped(part), text(part)]))[:_ROW_SPELLINGS]
+        return list(dict.fromkeys([*_regrouped(part, known), text(part)]))[:_ROW_SPELLINGS]
 
     def named(texts: list[str]) -> list[str]:
         return list(dict.fromkeys(primary[spelled] for spelled in texts if spelled in primary))
