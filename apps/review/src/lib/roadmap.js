@@ -128,7 +128,7 @@ export const STAGES = [
       { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-nlk', sources: ['#2230 (玄晖allen, 2026-12-15)'], status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', volumes: '15卷', desc: '金代編纂的大型部首字書，分444部，以三十六字母統攝部首，收字逾五萬。', credit: '千千结', editions: [
-      { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'underway' },
+      { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'published' },
       { edition: '元前至元間刊本', year: '1264/1294', holder: NCL, href: commons('NCL-01089 改併五音類聚四聲篇.pdf'), status: 'planned' },
       { edition: '明成化丁亥（1467）重刊本', year: '1467', holder: PKU, href: archive('02076727.cn'), status: 'planned' },
       { edition: '明成化丁亥（1467）至庚寅（1470）金臺大隆福寺集貲刊本（故善012372-012376）', year: '1467/1470', holder: NPM, credit: 'allen', brief: '明北京大隆福寺集貲重刻本，版面清晰。', source: 'pianhai-npm-chenghua', status: 'published' },

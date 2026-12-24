@@ -3,6 +3,8 @@
 
 Subcommands:
   neifu   Build the `pianhai-npm-neifu` dataset from `篇海成化内府本原书与切框数据` (.zip or dir).
+  jin     Build the `pianhai-npm-jin` dataset from `篇海金刊本原书与切框数据`, its 2026-12-23 revision and
+          the 2026-12-23 table pairing it with 成化丁亥本, joined with the crops already published.
   patch   Apply `篇海成化丁亥本与正德本切框及对应修订-2026-12-21` (.zip or dir) to existing
           `pianhai-npm-chenghua` and `pianhai-zinbun-zhengde` datasets without mutating inputs.
   revise  Apply a later revision package to the datasets it names, without mutating inputs:
@@ -30,6 +32,8 @@ import os
 import shutil
 import tempfile
 import zipfile
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Self
@@ -49,9 +53,12 @@ NEIFU_PREFIX = "ph-npm-neifu"
 NEIFU_COPY = "npm-neifu"
 NEIFU_PACKAGE = "篇海成化内府本原书与切框数据"
 NEIFU_RECEIVED = "2026-12-21"
-NEIFU_REPOSITORY = "https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf"
-NEIFU_SHELFMARK = "故善012362-012371"
-NEIFU_EDITION = "改併五音類聚四聲篇 十五卷（明成化內府刊本，國立故宮博物院藏，十冊）"
+
+JIN_BOOK = "pianhai-npm-jin"
+JIN_PREFIX = "ph-npm-jin"
+JIN_COPY = "npm-jin"
+JIN_PACKAGE = "篇海金刊本原书与切框数据"
+JIN_REVISION = "篇海金刊本切框与对应修订-2026-12-23"
 
 PATCH_PACKAGE = "篇海成化丁亥本与正德本切框及对应修订-2026-12-21"
 PATCH_DATE = "2026-12-21"
@@ -101,8 +108,8 @@ class PackageSource:
         if path.is_file() and path.suffix.lower() == ".zip":
             self._zip = zipfile.ZipFile(path)
             names = [n for n in self._zip.namelist() if not n.endswith("/")]
-            top_dirs = {n.split("/", 1)[0] for n in names if "/" in n}
-            if len(top_dirs) == 1:
+            top_dirs = {n.split("/", 1)[0] if "/" in n else "" for n in names}
+            if len(top_dirs) == 1 and "" not in top_dirs:
                 self._prefix = f"{next(iter(top_dirs))}/"
         elif not path.is_dir():
             raise FileNotFoundError(f"Package not found: {path}")
@@ -197,39 +204,103 @@ def _commit_staged(cache_root: Path, staged: list[images.ImageRecord]) -> int:
     return count
 
 
-def _build_neifu_document(vol: str, *, volume_title: str | None = None) -> Document:
+def _combined_pdf_url(scan: dict[str, str]) -> str:
+    return f"https://rarebooks-maps.npm.edu.tw/#file={quote(Path(scan['原书路径']).name)}&page={int(scan['PDF页序'])}"
+
+
+def _jin_scan_url(scan: dict[str, str]) -> str:
+    """The fascicle PDF and its page: how the published 金刊本 pages name their scans."""
+    fascicle = 4076 + int(scan["册序"])
+    return f"https://rarebooks-maps.npm.edu.tw/#file=NPM-K3A00{fascicle}.pdf&page={int(scan['册内图序'])}"
+
+
+@dataclass(frozen=True)
+class Edition:
+    """One printing allen delivered as a package of scans and boxes."""
+
+    book: str
+    prefix: str
+    copy: str
+    folder: str  # the printing's folder in the package
+    package: str
+    received: str
+    repository: str
+    shelfmark: str
+    edition: str
+    title: str  # with {volume}
+    dating: Dating
+    attribution: str
+    scan_url: Callable[[dict[str, str]], str]
+    revisions: tuple[str, ...] = ()
+
+
+NEIFU = Edition(
+    book=NEIFU_BOOK,
+    prefix=NEIFU_PREFIX,
+    copy=NEIFU_COPY,
+    folder="成化内府本",
+    package=NEIFU_PACKAGE,
+    received=NEIFU_RECEIVED,
+    repository="https://rarebooks-maps.npm.edu.tw/index.php?act=Display/image/159396mUPaYqf",
+    shelfmark="故善012362-012371",
+    edition="改併五音類聚四聲篇 十五卷（明成化內府刊本，國立故宮博物院藏，十冊）",
+    title="改併五音類聚四聲篇海{volume}（明成化內府刊本（十冊），國立故宮博物院藏）",
+    dating=Dating(
+        literal="明成化內府刊本",
+        start=1465,
+        end=1487,
+        kind="publication",
+        evidence="國立故宮博物院善本古籍著錄（故善012362–012371，明成化內府刊本；參見 #3059）",
+    ),
+    attribution="國立故宮博物院藏明成化內府刊本《改併五音類聚四聲篇》（故善012362–012371）",
+    scan_url=_combined_pdf_url,
+)
+
+JIN = Edition(
+    book=JIN_BOOK,
+    prefix=JIN_PREFIX,
+    copy=JIN_COPY,
+    folder="金刊本",
+    package=JIN_PACKAGE,
+    received="2026-12-22",
+    repository="https://rarebooks-maps.npm.edu.tw/",
+    shelfmark="故善004077-004086",
+    edition="泰和五音新改併類聚四聲篇 十五卷（金崇慶間刊元修補本，國立故宮博物院藏，十冊）",
+    title="改併五音類聚四聲篇海{volume}（金崇慶間刊元修補本（十冊），國立故宮博物院藏）",
+    dating=Dating(
+        literal="金崇慶間刊元修補本",
+        start=1212,
+        end=1213,
+        kind="publication",
+        evidence="國立故宮博物院善本古籍著錄（故善004077–004086，金崇慶間刊元修補本）",
+    ),
+    attribution="國立故宮博物院藏金崇慶間刊元修補本《泰和五音新改併類聚四聲篇》（故善004077–004086）",
+    scan_url=_jin_scan_url,
+    revisions=(JIN_REVISION,),
+)
+
+
+def _build_document(edition: Edition, vol: str, *, volume_title: str | None = None) -> Document:
     vlabel = volume_label(vol)
-    meta: dict[str, Any] = {
-        "copy": NEIFU_COPY,
-        "edition": NEIFU_EDITION,
-        "volume": vlabel,
-        "boxes": {
-            "source": "allen",
-            "package": NEIFU_PACKAGE,
-            "received": NEIFU_RECEIVED,
-        },
-    }
+    boxes: dict[str, Any] = {"source": "allen", "package": edition.package, "received": edition.received}
+    if edition.revisions:
+        boxes["revisions"] = list(edition.revisions)
+    meta: dict[str, Any] = {"copy": edition.copy, "edition": edition.edition, "volume": vlabel, "boxes": boxes}
     if volume_title:
         meta["volume_title"] = volume_title
     return Document(
-        id=f"{NEIFU_BOOK}:{vol}",
-        title=f"改併五音類聚四聲篇海{vlabel}（明成化內府刊本（十冊），國立故宮博物院藏）",
-        source_refs={"images": NEIFU_REPOSITORY, "boxes": "allen"},
+        id=f"{edition.book}:{vol}",
+        title=edition.title.format(volume=vlabel),
+        source_refs={"images": edition.repository, "boxes": "allen"},
         holder="國立故宮博物院",
-        shelfmark=NEIFU_SHELFMARK,
+        shelfmark=edition.shelfmark,
         production="printed/woodblock",
         origin="china",
         style="unassessed",
         genre=["dictionary"],
         text_register="kanbun",
         dating=[
-            Dating(
-                literal="明成化內府刊本",
-                start=1465,
-                end=1487,
-                kind="publication",
-                evidence="國立故宮博物院善本古籍著錄（故善012362–012371，明成化內府刊本；參見 #3059）",
-            ),
+            edition.dating,
             Dating(
                 literal="金泰和戊辰（1208）韓道昭改併序",
                 start=1208,
@@ -243,14 +314,14 @@ def _build_neifu_document(vol: str, *, volume_title: str | None = None) -> Docum
         image_rights=Rights(
             licence="PD",
             holder="國立故宮博物院",
-            attribution="國立故宮博物院藏明成化內府刊本《改併五音類聚四聲篇》（故善012362–012371）",
-            evidence=NEIFU_REPOSITORY,
+            attribution=edition.attribution,
+            evidence=edition.repository,
             checked=date(2026, 12, 21),
         ),
         text_rights=Rights(
             licence="unknown",
             holder="玄晖allen",
-            attribution=f"玄晖allen《{NEIFU_PACKAGE}》（{NEIFU_RECEIVED}）",
+            attribution=f"玄晖allen《{edition.package}》（{edition.received}）",
         ),
         meta=meta,
     )
@@ -273,41 +344,147 @@ def _correspondence_meta(row: dict[str, str]) -> dict[str, Any]:
     return corr
 
 
-def ingest_neifu(
+@dataclass
+class Plan:
+    """What goes into a dataset beside the package's own tables."""
+
+    heads: list[dict[str, str]]
+    correspondence: dict[str, dict[str, Any]]
+    counts: dict[str, int]
+    published: list[Unit] = field(default_factory=list)
+    published_lines: list[Line] = field(default_factory=list)
+
+
+def _neifu_plan(src: PackageSource) -> Plan:
+    pairs = src.read_csv("两版字头对应.csv")
+    correspondence: dict[str, dict[str, Any]] = {}
+    for row in pairs:
+        nid = row.get("内府字头ID", "").strip()
+        if nid:
+            if nid in correspondence:
+                raise ValueError(f"Duplicate 内府字头ID in 两版字头对应.csv: {nid}")
+            correspondence[nid] = _correspondence_meta(row)
+    counts = collections.Counter(row["关系"] for row in pairs)
+    return Plan(src.read_csv(f"{NEIFU.folder}/字头框.csv"), correspondence, dict(counts))
+
+
+def _first_ids(renumbering: PackageSource, table: str) -> dict[str, str]:
+    """allen's 2026-12-23 head id -> the id the head was first delivered under, which names our unit."""
+    return {row["新字头ID"]: row["旧字头ID"] for row in renumbering.read_csv(table) if row["旧字头ID"]}
+
+
+def _jin_plan(
+    src: PackageSource, revision: PackageSource, pairs: PackageSource, renumbering: PackageSource, later: PackageSource
+) -> Plan:
+    """The 金刊本 heads as of 2026-12-24, each with the 成化丁亥本 and 內府本 heads allen pairs it with."""
+    # Heads are keyed by 全书字序: the revision moves ids within two scans.
+    heads = {row["全书字序"]: row for row in src.read_csv(f"{JIN.folder}/字头框.csv")}
+    for row in revision.read_csv("字头框修订.csv"):
+        if (row["操作"] == "新增") == (row["全书字序"] in heads):
+            raise ValueError(f"字头框修订.csv does not fit the package at 全书字序 {row['全书字序']}")
+        heads[row["全书字序"]] = row
+
+    first_chenghua = _first_ids(renumbering, "成化丁亥本字头ID替换表.csv")
+    first_neifu = _first_ids(renumbering, "成化内府本字头ID替换表.csv")
+    correspondence: dict[str, dict[str, Any]] = {}
+    counts: collections.Counter[str] = collections.Counter()
+    for row in pairs.read_csv("金刊本与成化丁亥本逐字头对应.csv"):
+        counts[row["关系"]] += 1
+        hid = row["金刊字头ID"]
+        if not hid:
+            continue
+        if hid in correspondence:
+            raise ValueError(f"Duplicate 金刊字头ID in the 丁亥 table: {hid}")
+        entry = {"relation": row["关系"], "check": row["核查状态"]}
+        if row["丁亥字头ID"]:
+            entry["chenghua_head"] = first_chenghua.get(row["丁亥字头ID"], row["丁亥字头ID"])
+            entry["chenghua_entry"] = row["丁亥条ID"]
+        if row["金刊内府参照字头ID"]:
+            entry["neifu_head"] = first_neifu.get(row["金刊内府参照字头ID"], row["金刊内府参照字头ID"])
+        correspondence[hid] = entry
+    # 2026-12-24 inserts 㴘 in 丁亥 427/9; the other rows of its table only follow allen's renumbering.
+    inserted = {row["新字头ID"]: row["原库编号"] for row in later.read_csv("字头框与编号.csv") if row["操作"] == "补切"}
+    for row in later.read_csv("对应修订.csv"):
+        if row["对版"] == "金刊" and row["操作"] == "新增对应":
+            entry = correspondence[row["新对版字头ID"]]
+            counts[entry["relation"]] -= 1
+            counts[row["现对应"]] += 1
+            entry.update(relation=row["现对应"], chenghua_head=inserted[row["新丁亥字头ID"]], chenghua_entry=row["丁亥条ID"])
+    return Plan(sorted(heads.values(), key=lambda r: (int(r["图号"]), int(r["栏"]), int(r["栏内字次"]))),
+                correspondence, dict(counts))
+
+
+def _match(head: Box, cut: Box) -> float:
+    """How well a published cut shows a head: their IoU, or the cut's share inside the head when that is
+    0.85 or more (a cut too tight around the right glyph). Under 0.5 they are not the same glyph."""
+    w = min(head.x + head.w, cut.x + cut.w) - max(head.x, cut.x)
+    h = min(head.y + head.h, cut.y + cut.h) - max(head.y, cut.y)
+    if w <= 0 or h <= 0:
+        return 0.0
+    inside = w * h / (cut.w * cut.h)
+    return inside if inside >= 0.85 else w * h / (head.w * head.h + cut.w * cut.h - w * h)
+
+
+def join_published(units: list[Unit], published: list[Unit]) -> tuple[list[Unit], dict[str, int]]:
+    """Put allen's heads beside the crops already on the site.
+
+    A head and a published crop that match each other best (`_match`, 0.5 or more) are one glyph: the
+    published unit keeps its id and label and takes allen's box. Every other published crop stays as it is.
+    """
+    on_page: dict[str, list[int]] = collections.defaultdict(list)
+    for i, unit in enumerate(units):
+        on_page[unit.page_id].append(i)
+    best_head: dict[str, tuple[float, int]] = {}
+    best_crop: dict[int, tuple[float, str]] = {}
+    for old in published:
+        for i in on_page.get(old.page_id, ()):
+            score = _match(units[i].box, old.box)
+            if score >= 0.5:
+                best_head[old.id] = max(best_head.get(old.id, (0.0, -1)), (score, i))
+                best_crop[i] = max(best_crop.get(i, (0.0, "")), (score, old.id))
+    out = list(units)
+    counts = {"redrawn": 0, "kept": 0}
+    for old in published:
+        i = best_head.get(old.id, (0.0, -1))[1]
+        if i >= 0 and best_crop[i][1] == old.id:
+            head = units[i]
+            out[i] = old.model_copy(update={
+                "document_id": head.document_id, "box": head.box, "meta": {**old.meta, **head.meta},
+            })
+            counts["redrawn"] += 1
+        else:
+            out.append(old)
+            counts["kept"] += 1
+    return out, counts
+
+
+def ingest_package(
+    edition: Edition,
     package: Path,
     out_dir: Path,
     *,
+    make_plan: Callable[[PackageSource], Plan],
     verify_pdf: bool = True,
     stage_images: bool = False,
     cache_dir: Path | None = None,
     all_pages: bool = False,
     overwrite: bool = False,
 ) -> dict[str, Any]:
-    """Ingest `篇海成化内府本原书与切框数据` into a validated Glyph Atlas dataset."""
+    """Build one printing's validated Glyph Atlas dataset from its package."""
     if out_dir.exists():
         if not overwrite:
             raise FileExistsError(f"Output directory already exists: {out_dir}")
         shutil.rmtree(out_dir)
 
     with PackageSource(package) as src:
-        books_rows = src.read_csv("成化内府本/书册.csv")
-        vol_rows = src.read_csv("成化内府本/卷次.csv")
-        scan_rows = src.read_csv("成化内府本/原图.csv")
-        head_rows = src.read_csv("成化内府本/字头框.csv")
-        pair_rows = src.read_csv("两版字头对应.csv")
+        books_rows = src.read_csv(f"{edition.folder}/书册.csv")
+        vol_rows = src.read_csv(f"{edition.folder}/卷次.csv")
+        scan_rows = src.read_csv(f"{edition.folder}/原图.csv")
+        plan = make_plan(src)
+        head_rows = plan.heads
 
         vol_titles = {r["卷"]: r["卷目"] for r in vol_rows if r.get("卷")}
         scans = {r["图号"]: r for r in scan_rows}
-        corr_by_neifu: dict[str, dict[str, str]] = {}
-        pair_counts: collections.Counter[str] = collections.Counter()
-        for row in pair_rows:
-            pair_counts[row["关系"]] += 1
-            nid = row.get("内府字头ID", "").strip()
-            if nid:
-                if nid in corr_by_neifu:
-                    raise ValueError(f"Duplicate 内府字头ID in 两版字头对应.csv: {nid}")
-                corr_by_neifu[nid] = row
-
         vol_of_page: dict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
         for h in head_rows:
             vol_of_page[h["图号"]][h["卷"]] += 1
@@ -328,13 +505,13 @@ def ingest_neifu(
         pages_by_id: dict[str, Page] = {}
         verified_jpegs = 0
 
-        with tempfile.TemporaryDirectory(prefix="pianhai-neifu-") as tmp_str:
+        with tempfile.TemporaryDirectory(prefix="pianhai-allen-") as tmp_str:
             tmp_dir = Path(tmp_str)
             pdf_docs: dict[str, pymupdf.Document] = {}
             try:
                 if verify_pdf or stage_images:
                     for rel_pdf, expected_sha in pdf_sha_expected.items():
-                        pdf_path = src.materialize_file(f"成化内府本/{rel_pdf}", tmp_dir)
+                        pdf_path = src.materialize_file(f"{edition.folder}/{rel_pdf}", tmp_dir)
                         actual_sha = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
                         if actual_sha != expected_sha:
                             raise ValueError(
@@ -345,7 +522,6 @@ def ingest_neifu(
                 for scan_id in target_scan_ids:
                     s = scans[scan_id]
                     pdf_rel = s["原书路径"]
-                    pdf_name = Path(pdf_rel).name
                     pdf_page = int(s["PDF页序"])
                     expected_w = int(s["宽"])
                     expected_h = int(s["高"])
@@ -374,7 +550,7 @@ def ingest_neifu(
                     else:
                         img_bytes = None
 
-                    url = f"https://rarebooks-maps.npm.edu.tw/#file={quote(pdf_name)}&page={pdf_page}"
+                    url = edition.scan_url(s)
                     if stage_images and cache_root is not None and img_bytes is not None:
                         _stage_jpeg_bytes(img_bytes, url, expected_w, expected_h, cache_root, staged)
 
@@ -383,14 +559,14 @@ def ingest_neifu(
                     else:
                         page_vol = s.get("校对卷") or "1"
 
-                    pid = f"{NEIFU_BOOK}:{scan_id}"
+                    pid = f"{edition.book}:{scan_id}"
                     page_meta: dict[str, Any] = {
                         "fascicle": int(s["册序"]),
                         "fascicle_page": int(s["册内图序"]),
                     }
                     pages_by_id[pid] = Page(
                         id=pid,
-                        document_id=f"{NEIFU_BOOK}:{page_vol}",
+                        document_id=f"{edition.book}:{page_vol}",
                         seq=int(scan_id) - 1,
                         image=url,
                         width=expected_w,
@@ -415,7 +591,7 @@ def ingest_neifu(
             seen_head_ids.add(hid)
 
             scan_id = h["图号"]
-            pid = f"{NEIFU_BOOK}:{scan_id}"
+            pid = f"{edition.book}:{scan_id}"
             page = pages_by_id[pid]
             left, top, right, bottom = int(h["左"]), int(h["上"]), int(h["右"]), int(h["下"])
             if not (0 <= left < right <= page.width and 0 <= top < bottom <= page.height):
@@ -441,12 +617,12 @@ def ingest_neifu(
             if h.get("原印状况"):
                 allen_meta["condition"] = h["原印状况"]
                 condition_counts[h["原印状况"]] += 1
-            if hid in corr_by_neifu:
-                allen_meta["correspondence"] = _correspondence_meta(corr_by_neifu[hid])
+            if hid in plan.correspondence:
+                allen_meta["correspondence"] = plan.correspondence[hid]
 
             units.append(
                 Unit(
-                    id=f"{NEIFU_PREFIX}:allen-{hid}:0",
+                    id=f"{edition.prefix}:allen-{hid}:0",
                     document_id=page.document_id,
                     page_id=pid,
                     box=Box(x=left, y=top, w=right - left, h=bottom - top),
@@ -460,20 +636,21 @@ def ingest_neifu(
                     style="unassessed",
                     method="detect-align",
                     review="machine",
-                    upstream={"copy": NEIFU_COPY, "source": "allen-pianhai-neifu-boxes"},
+                    upstream={"copy": edition.copy, "source": f"allen-pianhai-{edition.copy.removeprefix('npm-')}-boxes"},
                     active=True,
                     meta={"boxes": "allen", "allen": allen_meta},
                 )
             )
 
+        units, joined = join_published(units, plan.published)
         used_vols = sorted({p.document_id.split(":", 1)[1] for p in pages_by_id.values()}, key=int)
-        documents = [_build_neifu_document(v, volume_title=vol_titles.get(v)) for v in used_vols]
+        documents = [_build_document(edition, v, volume_title=vol_titles.get(v)) for v in used_vols]
 
         out_dir.mkdir(parents=True, exist_ok=True)
-        cmd = "scripts/ingest_pianhai_allen.py neifu"
+        cmd = f"scripts/ingest_pianhai_allen.py {edition.copy.removeprefix('npm-')}"
         tables.write(out_dir / "documents.parquet", documents, Document, command=cmd)
         tables.write(out_dir / "pages.parquet", list(pages_by_id.values()), Page, command=cmd)
-        tables.write(out_dir / "lines.parquet", [], Line, command=cmd)
+        tables.write(out_dir / "lines.parquet", plan.published_lines, Line, command=cmd)
         tables.write(out_dir / "units.parquet", units, Unit, command=cmd)
 
         errors = tables.Dataset(out_dir).validate()
@@ -483,15 +660,16 @@ def ingest_neifu(
         staged_count = _commit_staged(cache_root, staged) if (stage_images and cache_root is not None) else 0
 
         report = {
-            "book": NEIFU_BOOK,
-            "package": NEIFU_PACKAGE,
-            "received": NEIFU_RECEIVED,
+            "book": edition.book,
+            "package": edition.package,
+            "received": edition.received,
             "documents": len(documents),
             "pages": len(pages_by_id),
             "units": len(units),
+            "published": joined,
             "verified_jpegs": verified_jpegs,
             "staged_images": staged_count,
-            "correspondence_counts": dict(pair_counts),
+            "correspondence_counts": plan.counts,
             "condition_counts": dict(condition_counts),
             "validation_errors": len(errors),
         }
@@ -719,10 +897,10 @@ def _patch_edition_units(
 
 def _decode_unit_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
-    for field in ("upstream", "meta"):
-        val = out.get(field)
+    for name in ("upstream", "meta"):
+        val = out.get(name)
         if isinstance(val, str):
-            out[field] = json.loads(val) if val else {}
+            out[name] = json.loads(val) if val else {}
     return out
 
 
@@ -948,6 +1126,18 @@ def main(argv: list[str] | None = None) -> int:
     p_neifu.add_argument("--all-pages", action="store_true", help="Include unannotated scans (all 411) in pages.parquet")
     p_neifu.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
 
+    p_jin = sub.add_parser("jin", help="Build the 金刊本 dataset from its package and the tables that revise it.")
+    p_jin.add_argument("package", type=Path, help="Path to 篇海金刊本原书与切框数据 (.zip or directory)")
+    p_jin.add_argument("--revision", type=Path, required=True, help="篇海金刊本切框与对应修订-2026-12-23")
+    p_jin.add_argument("--pairs", type=Path, required=True, help="篇海金刊本与成化丁亥本字头对应-2026-12-23")
+    p_jin.add_argument("--renumbering", type=Path, required=True, help="篇海丁亥内府金刊字头ID修订-2026-12-23")
+    p_jin.add_argument("--later", type=Path, required=True, help="篇海切框、字头编号及版本对应修订-2026-12-24")
+    p_jin.add_argument("--published", type=Path, help="Dataset of the 金刊本 crops already on the site")
+    p_jin.add_argument("--out", type=Path, required=True, help="Output dataset directory")
+    p_jin.add_argument("--stage-images", action="store_true", help="Stage extracted JPEGs into Glyph Atlas image cache")
+    p_jin.add_argument("--cache-dir", type=Path, default=None, help="Override image cache directory")
+    p_jin.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
+
     p_patch = sub.add_parser("patch", help="Apply 2026-12-21 成化丁亥/正德 revision patch to datasets.")
     p_patch.add_argument("package", type=Path, help="Path to 篇海成化丁亥本与正德本切框及对应修订-2026-12-21 (.zip or dir)")
     p_patch.add_argument("--chenghua", type=Path, required=True, help="Input pianhai-npm-chenghua dataset directory")
@@ -983,10 +1173,38 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({book: {k: len(v) if isinstance(v, list) else v for k, v in r.items()}
                           for book, r in report["books"].items()}, ensure_ascii=False, indent=2))
         return 0
+    if args.command == "jin":
+        with (
+            PackageSource(args.revision) as revision,
+            PackageSource(args.pairs) as pairs,
+            PackageSource(args.renumbering) as renumbering,
+            PackageSource(args.later) as later,
+        ):
+
+            def jin_plan(src: PackageSource) -> Plan:
+                plan = _jin_plan(src, revision, pairs, renumbering, later)
+                if args.published:
+                    plan.published = tables.read(args.published / "units.parquet", Unit)
+                    plan.published_lines = tables.read(args.published / "lines.parquet", Line)
+                return plan
+
+            report = ingest_package(
+                JIN,
+                args.package,
+                args.out,
+                make_plan=jin_plan,
+                stage_images=args.stage_images,
+                cache_dir=args.cache_dir,
+                overwrite=args.overwrite,
+            )
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "neifu":
-        report = ingest_neifu(
+        report = ingest_package(
+            NEIFU,
             args.package,
             args.out,
+            make_plan=_neifu_plan,
             verify_pdf=not args.skip_pdf_verify,
             stage_images=args.stage_images,
             cache_dir=args.cache_dir,

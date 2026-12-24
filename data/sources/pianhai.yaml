@@ -152,6 +152,14 @@ copies:
     pitch: [48, 82]
     heads: [1.3, 1.5, 1.7, 1.9, 2.1]
     rows: [0.7, 0.85, 1.0, 1.15]
+    boxes:
+      by: 玄晖allen
+      package: 篇海金刊本原书与切框数据
+      received: "2026-12-22"
+      revision: "2026-12-23"
+      revision_packages:
+        - 篇海金刊本切框与对应修订-2026-12-23
+      pairs: 篇海金刊本与成化丁亥本字头对应-2026-12-23
     dating:
       - literal: 金崇慶間刊元修補本
         start: 1212
@@ -273,3 +281,4 @@ notes:
   - "The 2026-12-21 revision package (`篇海成化丁亥本与正德本切框及对应修订-2026-12-21`) updates 9 headword boxes and adds 8 supplemented headwords to `pianhai-npm-chenghua`, adds 8 supplemented headwords to `pianhai-zinbun-zhengde`, and audits the 酉部 col. 17 cross-edition pairing (`c0529-17-y0834`/`z0555-17-y0840` and `c0529-17-02`/`z0555-17-y1054`) via `scripts/ingest_pianhai_allen.py patch` (rebuilding `pianhai-collation.json` separately after dataset publication)."
   - "The 2026-12-22 revision package (`篇海成化内府本切框及与丁亥本对应修订-2026-12-22`) adds 11 supplemented headwords to `pianhai-npm-neifu`, four of them placed by estimate where the print is blank (`原印状况` 缺印估位), and re-draws 443 headword boxes. The 2026-12-24 package (`篇海切框、字头编号及版本对应修订-2026-12-24`) adds 㴘 (卷十二水部, 莫報切) to `pianhai-npm-chenghua` and `pianhai-zinbun-zhengde` and pairs it with the 內府本 head. Both are applied by `scripts/ingest_pianhai_allen.py revise`, giving 55,925, 55,530 and 55,738 headwords in 卷二–十五."
   - "Since 2026-12-23 玄晖allen's head ids are positions (`篇海丁亥内府金刊字头ID修订-2026-12-23`) and move when a head is inserted. Published units keep the id each head was first delivered under."
+  - "The 金刊元修補本 (`pianhai-npm-jin`, 故善004077–004086, 375 scans, 351 annotated across 卷二–十五) is ingested from 玄晖allen's package (`篇海金刊本原书与切框数据`, 2026-12-22) with its 2026-12-23 revision by `scripts/ingest_pianhai_allen.py jin`: 55,633 headwords, 54,806 of them paired with 成化丁亥本. Pages missing from 卷三歹部 and 卷十二石部 have no boxes. Earlier cuts that sit on one of these heads take its box and keep their ids and labels; new cuts are unlabelled."
