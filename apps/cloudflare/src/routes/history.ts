@@ -63,7 +63,7 @@ export function decodeCursor(value: string): Cursor {
 /**
  * One page of the history, newest first, keyset-paged on (at, src, id). Given `actors`, the rows are
  * those written under any of those ids: one arm per id and kind of row, each read along its index
- * (`event_actor_history`, `submission_actor`), merged by the compound ORDER BY so the read stops at the
+ * (`event_listed_actor_history`, `submission_actor`), merged by the compound ORDER BY so the read stops at the
  * LIMIT. Given `shown`, events read `event_shown` and rounds `submission_label`. Parameters are
  * numbered so each value is bound once for every arm; the LIMIT is the parameter after `values`.
  */

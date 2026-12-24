@@ -6,7 +6,7 @@ import { ComponentFormError, componentForms, setComponentForm } from './componen
 
 function made() {
   const db = new Database(':memory:');
-  db.exec(readFileSync(join(import.meta.dir, '../migrations-atlas/0060_component_forms.sql'), 'utf8'));
+  db.exec(readFileSync(join(import.meta.dir, '../migrations-atlas/0063_component_forms.sql'), 'utf8'));
   const prepare = (sql: string) => ({ bind: (...args: any[]) => ({
     all: async () => ({ results: db.query(sql).all(...args) }),
     first: async () => db.query(sql).get(...args),

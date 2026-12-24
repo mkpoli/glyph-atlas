@@ -156,6 +156,8 @@ export const unknownCounts = (params = {}, options = {}) => {
 /** Every crop the site holds, by character and grapheme: `[label, grapheme, collected, corpus]`, the label '' for crops with no character. */
 export const graphemeCounts = async options => (await request('/atlas/graphemes/counts', undefined, options)).items
 export const character = (id, options) => request('/atlas/characters/' + encodeURIComponent(id), undefined, options)
+/** Take a checked crop back to unreviewed, its data kept. Answers the crop as it now stands. */
+export const reopenCrop = item => request('/atlas/characters/' + encodeURIComponent(item.id) + '/reopen', { id: crypto.randomUUID(), revision: item.revision })
 export const mergeCrops = (body, options) => request('/atlas/merges', body, options)
 export const undoMerge = (id, options) => request('/atlas/merges/' + encodeURIComponent(id) + '/undo', {}, options)
 /** A crop's neighbours on its line, four either side in reading order or as many as `reach`: `{ items: [{ id, offset, label, image, revision, image_sha256, crop_version, box, state }] }`, empty when it has none. */
