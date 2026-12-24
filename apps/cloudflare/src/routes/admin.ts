@@ -7,7 +7,7 @@ import { IN_LIST, people } from '../accounts';
 import { aliasCrop } from '../atlas3Aliases';
 import { Problem } from '../busy';
 import { actorFor, cropChanges, revert, type Submission } from './review';
-import { STYLE_TARGET } from '../cropRecords';
+import { REOPEN_TARGET, STYLE_TARGET } from '../cropRecords';
 
 type Json = Record<string, any>;
 export type AdminTools = { text: (value: unknown, max: number, name: string, required?: boolean) => string | null };
@@ -176,6 +176,7 @@ export function summary(request: string): Json {
   if (target === '@batch') return { kind: 'correction', label: input.character ?? null, verdicts: { wrong: input.crops?.length ?? 0 } };
   if (target === FLAGS) return { kind: 'flag', label: input.finding ?? null, verdicts: { wrong: input.glyphs?.length ?? 0 } };
   if (target === STYLE_TARGET) return { kind: 'style', target: signed.crop ?? null, label: input.style ?? null, verdicts: {} };
+  if (target === REOPEN_TARGET) return { kind: 'other', target: signed.crop ?? null, label: null, verdicts: {} };
   if (target === null) return { kind: 'round', label: input.label ?? null, verdicts: verdicts(input.answers),
     skipped: input.skipped?.length ?? 0 };
   return { kind: 'crop', target, label: input.character ?? input.reading ?? null, verdicts: verdicts([input]) };
@@ -223,9 +224,9 @@ export function counted(env: Env): { env: Env; queries: () => number } {
 // An admin's flag request is a submission too, but no review: nothing puts a flag back, so a rejection
 // never takes one up. A reviewer's style for a crop is none either, and is changed by choosing another.
 const TARGET = `iif(json_valid(request),json_extract(request,'$.target'),NULL)`;
-const FLAG_REQUEST = `${TARGET}='@flags'`, NO_REVIEW = `${TARGET} IN ('@flags','${STYLE_TARGET}')`;
+const FLAG_REQUEST = `${TARGET}='@flags'`, NO_REVIEW = `${TARGET} IN ('@flags','${STYLE_TARGET}','${REOPEN_TARGET}')`;
 const SUBMISSION = `id,key,actor,at,undone,(SELECT count(*) FROM events e WHERE e.submission=submissions.id AND e.kind IN ${REVIEW_KINDS}) AS crops,
-  ${FLAG_REQUEST} AS flag,${TARGET}='${STYLE_TARGET}' AS style`;
+  ${FLAG_REQUEST} AS flag,${TARGET}='${STYLE_TARGET}' AS style,${TARGET}='${REOPEN_TARGET}' AS reopen`;
 export const rejectNamedQuery = () => `SELECT ${SUBMISSION} FROM submissions WHERE key IN (SELECT value FROM json_each(?)) AND undone=0
   ORDER BY at DESC,id DESC`;
 export const rejectReviewerQuery = () => `SELECT ${SUBMISSION} FROM submissions WHERE undone=0 AND actor IN (SELECT value FROM json_each(?1))
@@ -239,6 +240,7 @@ export async function reject(env: Env, admin: string, input: Json, tools: AdminT
     if (!keys.length) throw new Problem(422, 'Name the submissions to reject.');
     rows = (await env.ATLAS.prepare(rejectNamedQuery()).bind(JSON.stringify(keys)).all<Submission & { crops: number; flag: number }>()).results;
     if (rows.some(row => (row as { flag?: number }).flag)) throw new Problem(409, 'A flag is not a review, so it cannot be rejected.');
+    if (rows.some(row => (row as { reopen?: number }).reopen)) throw new Problem(409, 'Taking a crop back to unreviewed is not a review, so it cannot be rejected.');
     if (rows.some(row => (row as { style?: number }).style)) throw new Problem(409, 'A style is not a review, so it cannot be rejected.');
   } else {
     reviewer = await reviewerActors(env, input, tools);

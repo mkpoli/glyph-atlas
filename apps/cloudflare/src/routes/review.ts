@@ -14,7 +14,7 @@ import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, REOPEN_TARGET, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
@@ -24,7 +24,7 @@ import { ROUND_MAX } from '../rounds';
 type Json = Record<string, any>;
 
 // Event kinds and states, as `codes` numbers them (0001, 0003, 0009, 0056, 0058).
-export const KIND = { match: 0, wrong: 1, unsure: 2, seen: 3, hard: 4, undo: 5, merge: 10 } as const;
+export const KIND = { match: 0, wrong: 1, unsure: 2, seen: 3, hard: 4, undo: 5, merge: 10, reopen: 11 } as const;
 const VERDICTS = [KIND.match, KIND.wrong, KIND.unsure];
 const STATE = { pending: 0, checked: 1, flagged: 2, seen: 3, hard: 4 } as const;
 const ISSUES = ['character', 'merged', 'crop', 'blank', 'other', 'unclear', 'reading', 'removed'];
@@ -464,6 +464,45 @@ async function setInsectDamage(env: Env, sent: Json, user: string, raw: string):
   return inspected(env, current);
 }
 
+// --- Taking a crop back to unreviewed ---
+
+/** A checked crop taken back to unreviewed by a reader who cannot judge it, as an event of its own one revision on, answered
+ *  with the crop's record. Its character, form, style, box and earlier reviews stay; its last review is no longer the
+ *  current one, and the crop is dealt again. A crop in any other state is answered as it stands: a flagged one stays
+ *  in the queue for its repair. It counts for no one's total. A crop changed since `revision` is refused, and a retry
+ *  with the same id answers with the crop as it is now. */
+async function reopen(env: Env, sent: Json, user: string, raw: string): Promise<Json> {
+  const id = text(sent.id, 64, 'submission id', true)!;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Problem(422, 'Invalid submission id.');
+  const crop = await cropNamed(env, raw, 'character id');
+  if (crop === null) throw new Problem(404, 'This character is not in the published collection.');
+  const key = user + ':' + id, signature = canonical({ target: REOPEN_TARGET, crop: publicId(crop), input: { revision: sent.revision ?? null } });
+  const previous = () => env.ATLAS.prepare('SELECT request FROM submissions WHERE key=?').bind(key).first<{ request: string }>();
+  const found = await foundCrop(env, crop);
+  if (!found) throw await missing(env, crop);
+  const before = await previous();
+  if (before) { if (before.request !== signature) throw new Problem(409, 'This was already saved with different values.'); return await inspected(env, found) }
+  if (!standing(found.row, sent.revision)) throw new Problem(409, 'This character changed. Reload it.');
+  if (found.row.state !== 'checked') return await inspected(env, found);
+  const current = (await reviewCrops(env, [crop])).get(crop)!;
+  if (current instanceof Problem) throw current;
+  if (current.revision !== found.row.revision) throw new Problem(409, 'This character changed. Reload it.');
+  const actor = await actorFor(env, user), at = Date.now();
+  try {
+    await env.ATLAS.batch([
+      env.ATLAS.prepare('INSERT INTO submissions(key,actor,request,response,at,evidence) VALUES (?,?,?,?,?,NULL)')
+        .bind(key, actor, signature, JSON.stringify({ target_id: publicId(crop), field: 'review', state: 'pending' }), at),
+      ...cropChanges(env, actor, key, at, [{ crop, expected: current.revision, cut: current.cut, kind: KIND.reopen, label: current.label,
+        state: STATE.pending, issue: null, named: null, quiz: dealable(current.kind === 1 ? 'corpus' : 'local', current.data) ? 1 : 0 }]),
+    ]);
+  } catch (error) {
+    if ((await previous())?.request !== signature) { if (conflict(error)) throw new Problem(409, 'This character changed. Reload it.'); throw error }
+  }
+  const now = await foundCrop(env, crop);
+  if (!now) throw await missing(env, crop);
+  return await inspected(env, now);
+}
+
 // --- A crop's style ---
 
 // The styles of `data/vocab/style.yaml` a reviewer may give a crop; `unassessed` takes it back to its publication's.
@@ -890,6 +929,7 @@ export async function undo(env: Env, request: Request, user: string, id: string)
   if (!found) throw new Problem(404, 'No saved round belongs to this reviewer.');
   // An admin's corpus flags are saved as a submission too; they are no review.
   if (JSON.parse(found.request).target === '@flags') throw new Problem(409, 'A flag is not a review, so it cannot be undone.');
+  if (JSON.parse(found.request).target === REOPEN_TARGET) throw new Problem(409, 'Taking a crop back to unreviewed is not a review, so it cannot be undone. Review the crop instead.');
   if (JSON.parse(found.request).target === STYLE_TARGET) throw new Problem(409, 'A style is not a review, so it cannot be undone. Choose another style instead.');
   const { request: _, ...submission } = found;
   return { id, ...await revert(env, submission, await actorFor(env, user), user) };
@@ -1430,6 +1470,8 @@ export async function reviewRoute(env: Env, request: Request, path: string, user
     if (release) return json(await releaseFieldLock(env, await body(request), user, decodeURIComponent(release[1])));
     const damage = path.match(/^\/atlas\/characters\/([^/]+)\/insect-damage$/);
     if (damage) return json(await setInsectDamage(env, await body(request), user, decodeURIComponent(damage[1])));
+    const reopened = path.match(/^\/atlas\/characters\/([^/]+)\/reopen$/);
+    if (reopened) return json(await reopen(env, await body(request), user, decodeURIComponent(reopened[1])));
     const styled = path.match(/^\/atlas\/characters\/([^/]+)\/style$/);
     if (styled) return json(await setStyle(env, await body(request), user, decodeURIComponent(styled[1])));
     const edit = path.match(/^\/(?:atlas\/characters|layers\/units)\/([^/]+)$/);
