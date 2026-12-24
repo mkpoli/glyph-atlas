@@ -117,7 +117,7 @@
       ...ucvFormsFor(part, families).map(item => ({ char: item.char, tag: ucvTag(item) })),
       ...(path?.length ? partChoices(tree, path, source || char || null) : []).map(choice => ({ char: choice.to, tag: `UCV ${choice.entry}` })),
     ].filter(form => !seen.has(form.char) && seen.add(form.char))
-    const bare = typeof part === 'string' ? lookupChar(part) || part : text(part)
+    const bare = typeof part === 'string' && !isPart(part) ? lookupChar(part) || part : text(part)
     const forms = [...(more.length && !own.length && !listed.has(bare) ? [{ char: bare }] : []), ...own, ...more]
     return { forms, families, hasAny: forms.length > 0 || families.length > 0 }
   }
@@ -327,13 +327,14 @@
   // with), before the families that reach into it.
   function componentFamilies(part, place) {
     const families = variationFamiliesOfPart(part, { place })
-    // A named form (&VR-544A-02;) has no character of its own to look forms up by.
-    if (typeof part !== 'string' || /^[&#]./.test(part)) return families
+    // A named form (&VR-544A-02;) has no character of its own to look forms up by; a UCV shape has its entry's.
+    if (typeof part !== 'string' || (/^[&#]./.test(part) && !isPart(part))) return families
+    const own = isPart(part) ? part : lookupChar(part) || part
     const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
     const entries = new Map(ucvFormsFor(part, families).filter(item => item.unifiable).map(item => [item.char, item.entry]))
-    const forms = new Set([lookupChar(part) || part, ...formsFor(part).map(form => form.char), ...entries.keys()])
+    const forms = new Set([own, ...formsFor(part).map(form => form.char), ...entries.keys()])
     if (![...forms].some(form => form !== part && !listed.has(form))) return families
-    return [{ id: 'forms', label: lookupChar(part) || part, subjects: [part],
+    return [{ id: 'forms', label: isPart(part) ? [...forms].find(form => [...form].length === 1) ?? part : own, subjects: [part],
       forms: [...forms].sort().map(form => ({ id: form, text: form, ...(entries.has(form) ? { ucv: entries.get(form) } : {}) })) }, ...families]
   }
   const insideFamilies = $derived(picked ? nestedFamilies(picked, describe, componentFamilies) : [])
@@ -864,7 +865,7 @@
             {:else if form.outline}
               <svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
             {:else}
-              <span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>
+              <span class="ids-family-glyph" lang="ja">{#if isPart(form.text) || isDescription(form.text)}<ScriptText text={form.glyph ?? form.text} script="han" titled={false} />{:else}<FigureText text={form.glyph ?? form.text} />{/if}</span>
             {/if}
             {@render badge(form.ucv && 'UCV')}
           </button>
@@ -945,7 +946,7 @@
     onkeydown={variantMenuKey}>
     {#if variantMenu && variantData.hasAny && variantPart != null}
       {#if variantForms.length}
-        <p class="ids-forms-title">{t('form.ids.variants.label', { part: variantForms[0].char })}</p>
+        <p class="ids-forms-title">{@render named('form.ids.variants.label', variantForms[0].char)}</p>
         <div class="ids-forms-grid" role="group" aria-label={t('form.ids.variants.label', { part: variantForms[0].char })}>
           {#each variantForms as form (form.char)}
             {@const label = [isDescription(form.char) ? form.char : point(form.char), form.mj, form.tag].filter(Boolean).join(' · ')}
