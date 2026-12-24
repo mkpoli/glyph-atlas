@@ -199,6 +199,19 @@ def test_resolve_low_prob_gloss_han2ids_confirmation_and_variant():
     assert resolve_low_prob_gloss("宮", 3e-9, row_gong, idx_to_class, "⿹𠄎丿", c2ids, seg_confident=True) == "弓"
 
 
+def test_known_misreading_never_replaces_the_text():
+    # Both readers see 目 where 曰 is printed, however sure they are
+    c2ids = {"曰": ["⿴囗一"], "目": ["⿴囗二"]}
+    idx_to_class = ["目", "曰", "other"]
+    for row in (np.array([0.6, 1e-5, 0.0]), np.array([0.99, 1e-5, 0.0])):
+        assert resolve_low_prob_gloss("曰", 1e-5, row, idx_to_class, "⿴囗二", c2ids, seg_confident=True) == "曰"
+        for oov in ({0: "⿴囗二"}, None):
+            out = align_gloss_sequence(
+                row[None], [0], ["曰"], {"目": 0, "曰": 1}, 2, oov_ids=oov, c2ids=c2ids, idx_to_class=idx_to_class
+            )
+            assert out[0][0] == "曰"
+
+
 def test_resolve_low_prob_gloss_accepts_similar_printed_variant():
     # 俗作𪔢 is printed where the transcription has 俗作𪔴; both contain 鼓
     c2ids = {"𪔢": ["⿱鼓㚅"], "𪔴": ["⿱鼓隆"], "鼓": ["⿰壴支"], "隆": ["⿰阝㚅"]}
