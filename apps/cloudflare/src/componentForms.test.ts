@@ -29,8 +29,14 @@ test('an added form is listed for everyone and taken away only by its adder or a
   expect((await componentForms(env, root)).forms).toEqual([]);
 });
 
+test('a component is kept under its own character, whatever form storing it picks', async () => {
+  const env = made();
+  for (const base of ['艹', '艹\u{E0100}']) await setComponentForm(env, ann, { base, form: '木', added: true });
+  expect((await componentForms(env, ann)).forms).toEqual([{ base: '艹', form: '木', mine: true }]);
+});
+
 test('text that is no form, a description as the component, and the component itself are refused', async () => {
   const env = made();
-  for (const input of [{ base: '壬', form: '⿱丿' }, { base: '壬', form: '&GW-no-such;' }, { base: '壬', form: '' }, { base: '⿱丿土', form: '壬' }, { base: '壬', form: '壬' }])
+  for (const input of [{ base: '壬', form: '⿱丿' }, { base: '壬', form: '&GW-no-such;' }, { base: '壬', form: '' }, { base: '⿱丿土', form: '壬' }, { base: '壬', form: '壬' }, { base: '壬', form: 'A' }])
     await expect(setComponentForm(env, ann, { ...input, added: true })).rejects.toThrow(ComponentFormError);
 });
