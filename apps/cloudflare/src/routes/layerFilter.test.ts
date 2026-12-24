@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { bundleKey, codeNames, cropId, publicId } from '../atlas3';
 import { d1 } from '../forms.test';
-import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, pageOrderRangeQuery, unassignedFamilyQuery, type LayerFilter } from './layerFilter';
+import { cropRangePageQuery, cropRanges, layerFilterListing, layerFilterPageQuery, pageOrderRangeQuery, pageRuns, unassignedFamilyQuery, type LayerFilter } from './layerFilter';
 
 const databases: Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -80,7 +80,7 @@ function setup() {
   ]);
   const bucket = { get: async (key: string) => objects.has(key) ? { body: new Response(objects.get(key)).body! } : null };
   const env = { ATLAS: d1(db), MEDIA: bucket, CATALOGUE_LAG: '0' } as unknown as Env;
-  return { db, env, ids };
+  return { db, env, ids, objects };
 }
 
 describe('composable layer filter (/atlas/filter)', () => {
@@ -206,6 +206,45 @@ describe('composable layer filter (/atlas/filter)', () => {
         expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
         expect(details.filter(d => d.includes('current_claim_object'))).toEqual([]);
       }
+  });
+
+  it('lists a sparse book in page order to its last page, a page of crops at a time', async () => {
+    const { db, env, objects } = setup();
+    // 300 pages in book 2, broken by a page of another book; an unlabelled crop on every hundredth page.
+    const first = PAGE + 10, wanted: number[] = [];
+    const addPage = db.prepare('INSERT INTO pages(id,key,book,rev,next_slot) VALUES(?,?,?,1,20)');
+    const addCrop = db.prepare('INSERT INTO crops(id,kind,book,char,production,category,style,state,quiz,shuffle,cut,revision,flags) VALUES(?,0,?,?,2,3,0,0,1,?,0,0,0)');
+    for (let n = 0; n < 300; n++) {
+      const book = n === 150 ? BOOK : 2, id = cropId(first + n, 0);
+      addPage.run(first + n, `couvreur:${n}`, book);
+      const unlabelled = n % 100 === 99;
+      addCrop.run(id, book, unlabelled ? null : 1, -id);
+      if (!unlabelled) continue;
+      wanted.push(id);
+      objects.set(bundleKey(first + n, 1), gzipSync(JSON.stringify({ key: `couvreur:${n}`, book, rev: 1, page: null,
+        crops: [{ slot: 0, id: `c${n}`, label: null, image: `/atlas/media/c${n}.webp`, box: { x: 0, y: 0, w: 1, h: 1 } }] })));
+    }
+    const read = async (limit: number) => {
+      const found: number[] = [];
+      let cursor: string | null = null;
+      for (let turn = 0; turn < 10; turn++) {
+        const listed: any = await layerFilterListing(env, ctx, new URL(`https://x/atlas/filter?g=none&document=couvreur-1911%3Amain&order=page&limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`));
+        found.push(...listed.items.map((i: any) => i.id));
+        cursor = listed.next;
+        if (!cursor) return found;
+      }
+      throw new Error('no end');
+    };
+    expect(await read(60)).toEqual(wanted.map(publicId));
+    expect(await read(2)).toEqual(wanted.map(publicId));
+    expect(await read(1)).toEqual(wanted.map(publicId));
+    expect(await read(0)).toEqual([]);
+  });
+
+  it('joins consecutive pages of a book into one range', () => {
+    expect(pageRuns([{ id: 1, book: 2 }, { id: 2, book: 2 }, { id: 3, book: 1 }, { id: 4, book: 2 }, { id: 6, book: 2 }])).toEqual([
+      { book: 2, from: 1, to: 2 }, { book: 1, from: 3, to: 3 }, { book: 2, from: 4, to: 4 }, { book: 2, from: 6, to: 6 }]);
+    expect(pageRuns([])).toEqual([]);
   });
 
   it('supports order=page, order=code, order=most, order=fewest, and seed in layerFilterListing', async () => {
