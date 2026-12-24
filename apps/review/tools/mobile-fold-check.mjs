@@ -98,9 +98,10 @@ try {
       iw: window.innerWidth,
       viewH: document.querySelector('.toolbar-view')?.getBoundingClientRect().height ?? 0,
       gap: (document.querySelector('.toolbar-view')?.getBoundingClientRect().top ?? Infinity) - btn.getBoundingClientRect().bottom,
+      tiles: (document.querySelector('.glyph-tile')?.getBoundingClientRect().top ?? Infinity) - (document.querySelector('.toolbar-view')?.getBoundingClientRect().bottom ?? 0),
     }
   })()`)
-  assert(expandedView.gap >= 0 && expandedView.gap <= 24, `Display should open right under its button: ${JSON.stringify(expandedView)}`)
+  assert(expandedView.gap >= 0 && expandedView.gap <= 12 && expandedView.tiles >= 0 && expandedView.tiles <= 24, `Display should open between its button and the tiles: ${JSON.stringify(expandedView)}`)
   assert(expandedView.expanded === 'true' && expandedView.viewH > 40 && expandedView.sw <= expandedView.iw,
     `expanding Display should show toolbar-view without overflow: ${JSON.stringify(expandedView)}`)
   console.log('PASS phone Display toggle expands toolbar-view without overflow')
@@ -112,10 +113,9 @@ try {
   assert(narrowDisplayOpen.sw <= narrowDisplayOpen.iw, `320px phone overflows with Display expanded: ${JSON.stringify(narrowDisplayOpen)}`)
   await browser.evaluate(`document.querySelectorAll('.mobile-fold-toggle')[0].click()`)
   await Bun.sleep(200)
-  const narrowFiltersOpen = await browser.evaluate(`({ sw: document.documentElement.scrollWidth, iw: window.innerWidth, expanded: [...document.querySelectorAll('.mobile-fold-toggle')].map(b => b.getAttribute('aria-expanded')).join() })`)
-  assert(narrowFiltersOpen.sw <= narrowFiltersOpen.iw, `320px phone overflows with Filters expanded: ${JSON.stringify(narrowFiltersOpen)}`)
-  assert(narrowFiltersOpen.expanded === 'true,false', `opening Filters should fold Display: ${narrowFiltersOpen.expanded}`)
-  await browser.evaluate(`document.querySelectorAll('.mobile-fold-toggle')[0].click()`)
+  const narrowBothOpen = await browser.evaluate(`({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })`)
+  assert(narrowBothOpen.sw <= narrowBothOpen.iw, `320px phone overflows with Filters and Display expanded: ${JSON.stringify(narrowBothOpen)}`)
+  await browser.evaluate(`document.querySelectorAll('.mobile-fold-toggle')[0].click(); document.querySelectorAll('.mobile-fold-toggle')[1].click()`)
   await Bun.sleep(200)
   const narrow = await browser.evaluate(`({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })`)
   assert(narrow.sw <= narrow.iw, `320px phone overflows horizontally: ${JSON.stringify(narrow)}`)

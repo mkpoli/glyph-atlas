@@ -122,17 +122,6 @@
   const foldId = $props.id()
   const mobileFiltersId = `${foldId}-filters`, mobileFilterStripId = `${foldId}-filter-strip`, mobileViewId = `${foldId}-view`
   let mobileFiltersOpen = $state(false), mobileViewOpen = $state(false)
-  // Set after hydration, so the server's markup (which has the panel folded above the tiles) matches.
-  let phone = $state(false)
-  $effect(() => {
-    const narrow = matchMedia('(max-width:700px)'), read = () => { phone = narrow.matches }
-    read()
-    narrow.addEventListener('change', read)
-    return () => narrow.removeEventListener('change', read)
-  })
-  // One panel at a time, so each opens right under the buttons.
-  function toggleMobileFilters() { mobileFiltersOpen = !mobileFiltersOpen; mobileViewOpen = false }
-  function toggleMobileView() { mobileViewOpen = !mobileViewOpen; mobileFiltersOpen = false }
   const mobileFilterCount = $derived(
     (filter !== 'all' ? 1 : 0) +
     (!picked && style ? 1 : 0) +
@@ -2809,18 +2798,10 @@
       <div class="mobile-fold-actions">
         <button type="button" class="mobile-fold-toggle" class:has-active={mobileFilterCount > 0} aria-expanded={mobileFiltersOpen}
                 aria-controls={!picked ? `${mobileFiltersId} ${mobileFilterStripId}` : mobileFiltersId}
-                onclick={toggleMobileFilters}>
+                onclick={() => mobileFiltersOpen = !mobileFiltersOpen}>
           <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h14M5.5 10h9M8 15h4"/></svg>
           <span>{t('explore.mobile.filters')}</span>
           {#if mobileFilterCount > 0}<small class="fold-badge">{mobileFilterCount}</small>{/if}
-          <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
-        </button>
-        <button type="button" class="mobile-fold-toggle" class:has-active={mobileViewCount > 0} aria-expanded={mobileViewOpen}
-                aria-controls={mobileViewId}
-                onclick={toggleMobileView}>
-          <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 14h12"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="13" cy="14" r="2" fill="var(--surface)"/></svg>
-          <span>{t('explore.mobile.display')}</span>
-          {#if mobileViewCount > 0}<small class="fold-badge">{mobileViewCount}</small>{/if}
           <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
         </button>
       </div>
@@ -2843,7 +2824,6 @@
           {/each}
         </div>
       </div>
-      {#if phone}{@render displayPanel()}{/if}
     </div>
   </div>
   {#if !picked}
@@ -2873,66 +2853,39 @@
     {#if !structure && !form && (styled || style)}<StyleFilter counts={styles} reviewed={stylesReviewed} flagged={stylesFlagged} value={style} onchange={value => { style = value; load() }} />{/if}
     {#if !structure && !form && picked && expand !== 'variants'}<PeriodFilter counts={decadeCounts} value={yearRange} order={dateOrder} sort={bookSort} byStructure={expand === 'grapheme'} jiboOrder={kanaGrapheme} onchange={value => { yearRange = value; load() }} onorder={value => { const wasBook = byBook; dateOrder = value; if (value === 'book' || value === 'structure') visual = ''; if (wasBook || value === 'book' || value === 'year' || !value) load() }} onsort={value => { bookSort = value; load() }} />{/if}
     {#if !structure && !form && expand === 'grapheme' && !byBook && !byStructure && VisualGroupsComponent}<VisualGroupsComponent {analysis} count={familyTotal} unassigned={unassignedCount} value={visual} onchange={value => { visual = value; load() }} />{/if}
-    <p class="find-count" role="status">
-      {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
-      {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
-      {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
-      {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
-      {#if loading && (localAnswered || corpusAnswered)}<span class="find-pending"> …</span>{/if}
-    </p>
   {/if}
   {#if bare}{#if runKind === 'grapheme'}<RunStrip runs={frequentGraphemes} heading={t('explore.runs.heading')} failed={countsFailed ? t('explore.graphemes.failed') : ''} onretry={() => loadCounts(true)}
       address={group => graphemeAddress(group.key, group.char)} tabs={{ value: runKind, options: Object.entries(runWords), onchange: value => { runKind = value } }} />
     {:else}<RunStrip runs={homeRuns?.kind === runKind ? homeRuns.items : null} heading={t('explore.runs.heading')} failed={homeRunsFailed ? runFailed(runKind) : ''} onretry={() => loadHomeRuns(runKind)}
       tabs={{ value: runKind, options: Object.entries(runWords), onchange: value => { runKind = value; homeRunsFailed = false } }} />{/if}{/if}
-  {#if picked}
-  {:else if !query && (items.length || homeCorpus.length || sampleFault)}
-    <p class="find-count" role="status">{#if shownItems}{t('explore.count.here', { count: shownItems })}{/if}{#if shownHomeCorpus}{#if shownItems}<span class="separator">·</span> {/if}{t('explore.count.fromCorpus', { count: shownHomeCorpus })}{/if}{#if sampleFault}{#if shownItems || shownHomeCorpus}<span class="separator">·</span> {/if}<span class="corpus-fault" role="status">{sampleFault === 'error' ? t('explore.corpus.error') : t('explore.corpus.notLoaded')}</span>{/if}{#if loading}<span class="find-pending"> …</span>{/if}</p>
-  {:else if query && settled}
-    <p class="find-count" role="status">{around('explore.occurrencesOf', 'character', { count: settled.total })[0]}<b>{@render term()}</b>{around('explore.occurrencesOf', 'character', { count: settled.total })[1]}{#if loading}<span class="find-pending"> …</span>{/if}</p>
-  {:else if !query && loading}
-    <!-- The line the counts take once the rows are in, held so the collage does not move down then. -->
-    <p class="find-count" aria-hidden="true">&#8203;</p>
-  {/if}
-  {#if !phone}{@render displayPanel()}{/if}
-  {#if showRoles}
-    <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
-  {/if}
-  <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
-    canMarquee: () => reviewer && !choosing && !(loading && !growing) && !bulkBusy,
-    canPaint: () => reviewer && selecting && !choosing && !(loading && !growing) && !bulkBusy,
-    tileSelector: '.glyph-tile, .run-tile',
-    idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
-    canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
-    getSelected: () => selected,
-    onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
-    onApply: next => { setSelection(next); bulkError = '' },
-  })}>
-    {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
-    {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
+  <!-- On a phone the display options fold into a button on the count line, next to the tiles they change. -->
+  <div class="count-line">
+    {#if picked}
+      <p class="find-count" role="status">
+        {#if loading && !localAnswered && !corpusAnswered && !corpusFault}<span class="find-pending">{t('common.loading')}</span>{:else}{t('explore.meta.glyphs', { count: listedLocal + corpusTotal })}{/if}
+        {#if listedLocal}<span class="separator">·</span> {t('explore.count.here', { count: listedLocal })}{/if}
+        {#if corpusTotal}<span class="separator">·</span> {t('explore.count.fromCorpus', { count: corpusTotal })}{/if}
+        {#if corpusFault}<span class="separator">·</span> <span class="corpus-fault" role="status">{t('explore.samplesUnavailable')}</span> <button class="quiet-link" onclick={() => load()}>{t('common.retry')}</button>{/if}
+        {#if loading && (localAnswered || corpusAnswered)}<span class="find-pending"> …</span>{/if}
+      </p>
+    {:else if !query && (items.length || homeCorpus.length || sampleFault)}
+      <p class="find-count" role="status">{#if shownItems}{t('explore.count.here', { count: shownItems })}{/if}{#if shownHomeCorpus}{#if shownItems}<span class="separator">·</span> {/if}{t('explore.count.fromCorpus', { count: shownHomeCorpus })}{/if}{#if sampleFault}{#if shownItems || shownHomeCorpus}<span class="separator">·</span> {/if}<span class="corpus-fault" role="status">{sampleFault === 'error' ? t('explore.corpus.error') : t('explore.corpus.notLoaded')}</span>{/if}{#if loading}<span class="find-pending"> …</span>{/if}</p>
+    {:else if query && settled}
+      <p class="find-count" role="status">{around('explore.occurrencesOf', 'character', { count: settled.total })[0]}<b>{@render term()}</b>{around('explore.occurrencesOf', 'character', { count: settled.total })[1]}{#if loading}<span class="find-pending"> …</span>{/if}</p>
+    {:else if !query && loading}
+      <!-- The line the counts take once the rows are in, held so the collage does not move down then. -->
+      <p class="find-count" aria-hidden="true">&#8203;</p>
+    {/if}
+    <button type="button" class="mobile-fold-toggle view-fold-toggle" class:has-active={mobileViewCount > 0} aria-expanded={mobileViewOpen}
+            aria-controls={mobileViewId}
+            onclick={() => mobileViewOpen = !mobileViewOpen}>
+      <svg class="fold-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h12M4 14h12"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="13" cy="14" r="2" fill="var(--surface)"/></svg>
+      <span>{t('explore.mobile.display')}</span>
+      {#if mobileViewCount > 0}<small class="fold-badge">{mobileViewCount}</small>{/if}
+      <svg class="fold-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+    </button>
   </div>
-  {#if !loading && !display.length && roleHidden}
-    <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
-  {:else if !choosing && !loading && !refused && !sections.length && !(!picked && ids && matched?.length) && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
-  <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
-  {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
-  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
-    ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
-  {#if hasMore && !loading && !error && moreByHand}
-    <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>
-  {/if}
-  <div class="scroll-sentinel" bind:this={sentinel} aria-hidden="true">{#if hasMore && loading && display.length}…{/if}</div>
-  <div class="collection-bottom">{#if localName()}<span lang={locale()}>{localName()}</span>{:else}<span lang="en">GLYPH ATLAS</span>{/if}{#if bottomChecked != null && !unknown}<span>{t('explore.bottom.checked', { count: bottomChecked })} <span class="separator">·</span> {t('explore.bottom.flagged', { count: bottomFlagged })}</span>{/if}</div>
-  {#if openRun}<RunOccurrence occurrence={openRun} text={openRun.text} count={openRun.n} more={localize(runAddress(openRun.text))} close={closeRun}
-    onupdated={runCropUpdated} inspect={id => inspect(id, openRun.crops, updateItem)} />{/if}
-</section>
-
-{#snippet selectToggle(floating)}<button type="button" class="select-toggle" class:select-float={floating} tabindex={floating ? -1 : undefined} aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/snippet}
-
-<!-- Display options and gallery-level actions: directly above the tiles they control, or on a phone
-     directly under the button that unfolds them. -->
-{#snippet displayPanel()}
+  <!-- Display options and gallery-level actions sit directly above the tiles they control. -->
   <div id={mobileViewId} class="toolbar-view" class:mobile-folded={!mobileViewOpen}>
     <div class="view-settings">
       <ImageStyleToggle {ink} onchange={setInk} />
@@ -2961,7 +2914,39 @@
       <button class="shuffle sheet-save" onclick={saveSheet} disabled={!sheetable} aria-disabled={Boolean(sheeting)} aria-busy={Boolean(sheeting)} title={t('explore.sheet.save')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>{#if sheeting}<span class="sheet-count">{sheeting.done} / {sheeting.total}</span>{:else if sheetFailed}<span role="alert">{t('explore.sheet.failed')}</span>{:else}{t('explore.sheet.save')}{/if}</button>
     </div>
   </div>
-{/snippet}
+  {#if showRoles}
+    <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
+  {/if}
+  <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
+    canMarquee: () => reviewer && !choosing && !(loading && !growing) && !bulkBusy,
+    canPaint: () => reviewer && selecting && !choosing && !(loading && !growing) && !bulkBusy,
+    tileSelector: '.glyph-tile, .run-tile',
+    idOf: el => el.dataset.unit ?? el.dataset.corpus ?? el.dataset.run ?? null,
+    canSelect: id => { const item = display.find(t => t.id === id) ?? runTiles.find(r => r.id === id); return Boolean(item && selectable(item)) },
+    getSelected: () => selected,
+    onStart: () => { if (!selecting) startSelecting(); bulkError = '' },
+    onApply: next => { setSelection(next); bulkError = '' },
+  })}>
+    {#if loading && !display.length}<noscript><p class="noscript-note">{t('explore.noscript')}</p></noscript><div class="collage-block" style={skeleton.block}>{#each skeleton.tiles as style}<div class="glyph-skeleton collage-cell" {style}></div>{/each}</div>
+    {:else}{#each sections as section (section.key)}{#if section.heading}{@render sectionHeading(section)}{/if}<div class="collage-block" style={section.block}>{#each section.tiles.filter(([, i]) => i < reach) as [item, i, style] (item.id)}{@render tile(item, i, style)}{/each}</div>{#if section.head?.book?.next}{@render bookMore(section.head)}{/if}{/each}{/if}
+  </div>
+  {#if !loading && !display.length && roleHidden}
+    <div class="empty"><button class="primary" onclick={() => changeRoles(roleGroups)}>{t('cropRole.showAll')}</button></div>
+  {:else if !choosing && !loading && !refused && !sections.length && !(!picked && ids && matched?.length) && !(byBook && !error && (hasMore || growingBook))}<div class="empty"><span class="empty-mark">{picked || (settled && foundNone(settled)) ? '∅' : flagged ? '✓' : '∅'}</span><h2>{#if picked}<ScriptLine line={withText(corpusFault ? 'explore.empty.samplesFailed' : 'explore.empty.noOccurrenceOf', 'char', { char: form ? form.form : galleryName(subject ?? picked) })} />{:else if settled && foundNone(settled)}{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}{@render term()}{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}{:else}{flagged ? t('explore.empty.nothingFlagged') : t('explore.empty.noCharacters')}{/if}</h2>{#if query}<button class="primary" onclick={() => clearQuery()}>{t('explore.clearSearch')}</button>{:else}<a href={localize('/review')} class="primary">{t('explore.startRound')}</a>{/if}</div>{/if}
+  {#snippet selectToggle(floating)}<button type="button" class="select-toggle" class:select-float={floating} tabindex={floating ? -1 : undefined} aria-pressed={selecting} aria-keyshortcuts="S" title={t('bulk.mode.about')} onclick={() => selecting ? stopSelecting() : startSelecting()}><svg class="select-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2.5"/><path class="select-check" d="M6.2 8.6l1.9 1.9 3.2-3.4"/><path class="select-stack" d="M8 17h7.5A1.5 1.5 0 0 0 17 15.5V8"/></svg><span>{t('bulk.select')}</span>{#if selecting && selected.size}<small class="select-count">{formatNumber(selected.size)}</small>{/if}</button>{/snippet}
+  <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
+  {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
+  {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
+    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+    ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
+  {#if hasMore && !loading && !error && moreByHand}
+    <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>
+  {/if}
+  <div class="scroll-sentinel" bind:this={sentinel} aria-hidden="true">{#if hasMore && loading && display.length}…{/if}</div>
+  <div class="collection-bottom">{#if localName()}<span lang={locale()}>{localName()}</span>{:else}<span lang="en">GLYPH ATLAS</span>{/if}{#if bottomChecked != null && !unknown}<span>{t('explore.bottom.checked', { count: bottomChecked })} <span class="separator">·</span> {t('explore.bottom.flagged', { count: bottomFlagged })}</span>{/if}</div>
+  {#if openRun}<RunOccurrence occurrence={openRun} text={openRun.text} count={openRun.n} more={localize(runAddress(openRun.text))} close={closeRun}
+    onupdated={runCropUpdated} inspect={id => inspect(id, openRun.crops, updateItem)} />{/if}
+</section>
 
 <style>
   .gallery-roles{padding-bottom:10px}
@@ -2993,10 +2978,10 @@
   .toolbar-query :global(.work-control:has(.work-step)){max-width:320px}
   .toolbar-query :global(.work-toggle){max-width:100%}
   .toolbar-view .quiet-link{white-space:nowrap}
-  .mobile-fold-actions{display:none}
+  .mobile-fold-actions,.view-fold-toggle{display:none}
   .toolbar-filters{display:contents}
   .collection-toolbar .toolbar-query .filter-tabs{flex-wrap:nowrap;gap:4px;margin-left:auto}
-  .explore > .find-count{padding:12px 0 2px}
+  .count-line > .find-count{padding:12px 0 2px}
   .pending-figure{display:inline-block;inline-size:9em;block-size:.9em;border-radius:999px;vertical-align:middle}
   .browse-skeleton>span{min-block-size:54px}
   .toolbar-view{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 14px;padding:8px 0 12px}
@@ -3044,7 +3029,10 @@
     .toolbar-filters.mobile-folded,.filter-strip.mobile-folded,.toolbar-view.mobile-folded{display:none}
     .collection-toolbar .toolbar-query .filter-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;flex-basis:100%;margin-left:0}
     .collection-toolbar .toolbar-query .filter-tabs button{flex-direction:row;justify-content:space-between;align-items:baseline;padding:6px 10px}
-    .toolbar-view{flex:1 1 100%;gap:10px 8px;padding:10px 0 0;border-top:1px solid var(--line)}
+    .count-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+    .count-line > .find-count{min-width:0;padding:0}
+    .view-fold-toggle{flex:none;margin-left:auto}
+    .toolbar-view{gap:10px 8px;padding-top:0}
     .view-settings{display:contents}
     .toolbar-view :global(.ink-toggle),.toolbar-view .layout-toggle{flex:1 1 calc(50% - 4px)}
     .toolbar-view :global(.ink-toggle button),.toolbar-view .layout-toggle button{flex:1}
