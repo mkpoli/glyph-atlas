@@ -238,6 +238,7 @@ describe('composable layer filter (/atlas/filter)', () => {
     expect(await read(60)).toEqual(wanted.map(publicId));
     expect(await read(2)).toEqual(wanted.map(publicId));
     expect(await read(1)).toEqual(wanted.map(publicId));
+    expect(await read(0)).toEqual([]);
   });
 
   it('joins consecutive pages of a book into one range', () => {

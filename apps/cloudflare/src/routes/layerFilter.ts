@@ -641,7 +641,7 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
       ids = collected.slice(0, limit);
       // A walk that stops at its page bound goes on after the last page it read, however few crops it found.
       more = collected.length > limit || !ended;
-      nextCursor = collected.length > limit ? `p.${ids[ids.length - 1]}` : more ? `p.${fromPage * PAGE_SHIFT - 1}` : null;
+      nextCursor = collected.length > limit ? (ids.length ? `p.${ids[ids.length - 1]}` : null) : more ? `p.${fromPage * PAGE_SHIFT - 1}` : null;
       total = ids.length;
       capped = more;
     }
