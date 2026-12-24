@@ -311,7 +311,7 @@ const shownState = (state: string | null) => state === 'seen' || state === 'hard
 const ISSUE = (crop: string) => `(SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=${crop} ORDER BY e.revision DESC LIMIT 1)`;
 const issueName = (issue: string | null) => issue === 'reading' ? 'character' : issue;
-// What reviews say of the flagged and marked crops of a page: one `event_crop` range each.
+// What reviews say of the flagged and marked crops of a page: one `events` (crop, revision) range each.
 export const reviewedQuery = () => `SELECT j.value AS crop,${MARKS('c')} AS marks,r.x,r.y,r.w,r.h,
   g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,
   CASE WHEN s.key='flagged' THEN ${ISSUE('j.value')} END AS issue
@@ -574,7 +574,7 @@ async function runRelated(env: Env, ctx: ExecutionContext, url: URL) {
 // A book's characters in source order (`book_characters`, migration 0005), each with what the site
 // shows of it. Whether the site shows an occurrence with its review state is derived as it is read: a
 // collected crop always, a corpus glyph once a round showed, skipped or reviewed it (`seen_crop`, the
-// `skips` key, `event_crop`). A shown crop gives its current character, state, revision and issue: a
+// `skips` key, `events` (crop, revision)). A shown crop gives its current character, state, revision and issue: a
 // round's mark shows as pending, at the revision before the marks that follow its last other event, and
 // a flagged crop's issue is its last event's (`reading`, the name before the rename, as `character`).
 // One page costs a key range of `book_characters`, one `crops` row per occurrence and those probes.

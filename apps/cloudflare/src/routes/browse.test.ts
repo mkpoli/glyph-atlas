@@ -1512,7 +1512,7 @@ describe('the queries', () => {
     }
     const flagged = flaggedQuery({ ...base, withheld: true, chars: new Set([4]) });
     expect(plan(flagged.sql, flagged.values)).toContain('crop_flagged');
-    expect(plan(flagged.sql, flagged.values)).toContain('event_crop');
+    expect(plan(flagged.sql, flagged.values)).toContain('sqlite_autoindex_events_1');
     const flaggedStyled = flaggedQuery({ ...base, withheld: true, style: 'cursive' });
     expect(plan(flaggedStyled.sql, flaggedStyled.values)).toContain('crop_flagged');
     expect(plan(flaggedStyled.sql, flaggedStyled.values)).not.toMatch(/SCAN crops(?! USING)/);
@@ -1524,7 +1524,7 @@ describe('the queries', () => {
       [membersQuery(), [1], 'grapheme_head'], [familyQuery(), ['は'], 'grapheme_head'], [familyQuery(), ['は'], 'USING INDEX sqlite_autoindex_graphemes_1'], [datingQuery(), ['["hk:a"]'], 'SEARCH d USING PRIMARY KEY (book=?)'],
       [cropSlotsQuery(), ['[1]', 'has_form'], 'current_claim_crop'], [corpusFormsQuery(), ['[1]'], 'SEARCH g USING INTEGER PRIMARY KEY'],
       [doubtedQuery(), [], 'SEARCH c USING INTEGER PRIMARY KEY'],
-      [marksQuery(), ['[1]'], 'SEARCH s USING INTEGER PRIMARY KEY'], [reviewedQuery(), ['[1]'], 'SEARCH e USING INDEX event_crop (crop=?)'],
+      [marksQuery(), ['[1]'], 'SEARCH s USING INTEGER PRIMARY KEY'], [reviewedQuery(), ['[1]'], 'SEARCH e USING INDEX sqlite_autoindex_events_1 (crop=?)'],
       [reviewedQuery(), ['[1]'], 'SEARCH r USING INTEGER PRIMARY KEY']] as [string, unknown[], string][]) {
       const detail = plan(sql, values);
       expect(detail).toContain(wanted);
