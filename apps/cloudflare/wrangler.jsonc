@@ -10,6 +10,8 @@
   "preview_urls": false,
   // atlas.mkpo.li and www.glyphatlas.org answer with 301s to this host from Redirect Rules on their zones.
   "routes": [{"pattern": "glyphatlas.org", "custom_domain": true}],
+  // Keeps recent builds' chunks in the deploy; does nothing under `wrangler dev`.
+  "build": {"command": "bun tools/keepChunks.ts"},
   "assets": {
     "directory": "../review/.svelte-kit/cloudflare",
     "binding": "ASSETS"
