@@ -22,6 +22,7 @@
   import { prefetchCrop, forgetCrop } from '$lib/cropCache.js'
   import { number } from '$lib/client.js'
   import { createSession, provideSession } from '$lib/session.svelte.js'
+  import { makeEarlyPress } from '$lib/earlyPress.js'
   import { favouritesSaved, hydrateFavourites, loadFavourites } from '$lib/favourites.svelte.js'
   import { hydratePreferences, loadPreferences, preferences, preferencesRevision } from '$lib/preferences.svelte.js'
   import { THEMES, setTheme, showThemeColor } from '$lib/theme.js'
@@ -307,6 +308,7 @@
     session.start()
     // Until now the page was the server's markup, with no handlers; this marks it live.
     document.documentElement.dataset.hydrated = ''
+    makeEarlyPress()
     return () => observer.disconnect()
   })
 </script>

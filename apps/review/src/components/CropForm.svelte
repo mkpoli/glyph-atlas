@@ -424,8 +424,8 @@
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
     </FormChips>
     <div class="form-actions">
-      <button type="button" class="form-add" bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
-      <button type="button" class="form-add-ids" bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
+      <button type="button" class="form-add" data-early bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
+      <button type="button" class="form-add-ids" data-early bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
     </div>
   </div>
   {#if others && ownStructure}
