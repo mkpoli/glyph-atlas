@@ -95,6 +95,16 @@ describe('keepChunks', () => {
     expect(await keepChunks({ build: next, site: SITE, now: DAY, get: dropping })).toEqual({ built: 1, kept: 1, missed: 0 })
   })
 
+  it('stops copying from a site that stalls once its time is used up', async () => {
+    const chunks = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`old${i}.js`, 'old']))
+    const live = build(chunks), next = build({ 'new.js': 'n' })
+    await keepChunks({ build: live, site: SITE, now: 0, ...serving() })
+    const { get } = serving(live)
+    const stalling = ((input: string, init: RequestInit) => input.includes(LIST) ? get(input)
+      : new Promise((_, fail) => init.signal!.addEventListener('abort', () => fail(new Error('aborted'))))) as unknown as typeof fetch
+    expect(await keepChunks({ build: next, site: SITE, now: DAY, get: stalling, budgetMs: 100 })).toEqual({ built: 1, kept: 0, missed: 100 })
+  })
+
   it('still lists its own chunks when the live site cannot be read', async () => {
     const next = build({ 'new.js': 'n' })
     const result = await keepChunks({ build: next, site: SITE, now: 0, get: serving(undefined, [LIST]).get })

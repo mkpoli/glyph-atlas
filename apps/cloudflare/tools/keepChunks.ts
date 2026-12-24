@@ -19,6 +19,8 @@ const SITE = 'https://glyphatlas.org'
 const AT_ONCE = 32
 const TIMEOUT_MS = 20_000
 const TRIES = 3
+/** Copying stops here, well inside the 20 minutes Workers Builds gives a build, and the deploy goes on. */
+const BUDGET_MS = 180_000
 
 /** The chunks a deployed build made itself, and those it kept, each with when its last build was replaced. */
 export type ChunkList = { built: string[], kept: Record<string, number> }
@@ -45,15 +47,15 @@ function chunkList(value: unknown): ChunkList {
 }
 
 /** The file's whole content, asked for again when the connection or the server fails; undefined when the file is not there. */
-async function read(url: string, get: typeof fetch): Promise<Uint8Array | undefined> {
+async function read(url: string, get: typeof fetch, budget: AbortSignal): Promise<Uint8Array | undefined> {
   for (let attempt = 1; ; attempt++) {
     try {
-      const response = await get(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
+      const response = await get(url, { signal: AbortSignal.any([budget, AbortSignal.timeout(TIMEOUT_MS)]), cache: 'no-store' })
       if (response.status === 404) return undefined
       if (!response.ok) throw new Error(`${url} answered ${response.status}`)
       return new Uint8Array(await response.arrayBuffer())
     } catch (error) {
-      if (attempt === TRIES) throw error
+      if (attempt === TRIES || budget.aborted) throw error
       await new Promise(done => setTimeout(done, attempt * 500))
     }
   }
@@ -63,8 +65,8 @@ async function read(url: string, get: typeof fetch): Promise<Uint8Array | undefi
  * Copy the live site's chunks that the build lacks into the build, newest first, and write the build's list.
  * A chunk that cannot be read is left out and counted in `missed`.
  */
-export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, maxKept = MAX_KEPT, now = Date.now(), get = fetch }:
-  { build: string, site?: string, keepDays?: number, maxKept?: number, now?: number, get?: typeof fetch }) {
+export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, maxKept = MAX_KEPT, now = Date.now(), get = fetch, budgetMs = BUDGET_MS }:
+  { build: string, site?: string, keepDays?: number, maxKept?: number, now?: number, get?: typeof fetch, budgetMs?: number }) {
   const immutable = join(build, '_app', 'immutable')
   if (!existsSync(immutable)) throw new Error(`${immutable} does not exist: build the site first`)
   const listPath = join(build, LIST)
@@ -73,11 +75,12 @@ export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, max
   const built = files(immutable).filter(path => !(path in earlier)).sort()
   const own = new Set(built)
 
+  const budget = AbortSignal.timeout(budgetMs)
   // A site that cannot be read must not hold back the deploy that may repair it, and this build's own list
   // is written either way, for the next deploy to read.
   let live: ChunkList = { built: [], kept: {} }, unread: string | undefined
   try {
-    const text = await read(`${site}/${LIST}?at=${now}`, get)
+    const text = await read(`${site}/${LIST}?at=${now}`, get, budget)
     if (text) live = chunkList(JSON.parse(new TextDecoder().decode(text)))
   } catch (error) { unread = error instanceof Error ? error.message : String(error) }
   // The live build is replaced now, so its own chunks count from now.
@@ -93,7 +96,8 @@ export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, max
     for (const [path, at] of queue) {
       const target = join(immutable, path)
       if (!existsSync(target)) {
-        const file = await read(`${site}/_app/immutable/${path}`, get).catch(() => undefined)
+        if (budget.aborted) { missed++; continue }
+        const file = await read(`${site}/_app/immutable/${path}`, get, budget).catch(() => undefined)
         if (!file) { missed++; continue }
         mkdirSync(dirname(target), { recursive: true })
         writeFileSync(`${target}.partial`, file)
