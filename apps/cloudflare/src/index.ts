@@ -40,6 +40,7 @@ import { listActiveMerges, reviewRoute } from './routes/review';
 import { pageCropsRoute } from './routes/pageCrops';
 import { pausedCallback, pausedResponse, pausedSignOut, writes, writesPaused } from './freeze';
 import { claimRead, claimWrite, type ClaimTools } from './routes/claims';
+import { ComponentFormError, componentForms, setComponentForm } from './componentForms';
 import { FavouriteError, favouriteCrops, favouriteIds, setFavourite } from './routes/favourites';
 import { MediaIncomplete, mediaResponse } from './atlas3Media';
 import { cropRoute } from './routes/crop';
@@ -247,6 +248,15 @@ const routes = {
           try{return json(await setFavourite(env,me.id,await body(request),ctx))}
           catch(error){if(error instanceof FavouriteError)throw new Problem(error.status,error.message);if(error instanceof StaleCrop)return staleResponse();throw error}
         }
+        if(path==='/api/component-forms'){
+          const origin=request.headers.get('origin');
+          if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to add a form.');
+          if(me.anonymous)throw new Problem(401,'Sign in to add a form.');
+          const {success}=await env.CLAIMS.limit({key:`component-form:${me.id}`});
+          if(!success)throw new Problem(429,'Too many forms at once. Wait a minute and try again.');
+          try{return json(await setComponentForm(env,me,await body(request)),200,{'cache-control':'private, no-store'})}
+          catch(error){if(error instanceof ComponentFormError)throw new Problem(error.status,error.message);throw error}
+        }
         if(path==='/api/roadmap/votes'){
           const origin=request.headers.get('origin');
           if(origin&&origin!==url.origin)throw new Problem(403,'Use the site to vote.');
@@ -309,6 +319,7 @@ const routes = {
       }
       if(path==='/api/account/connections'){const me=await viewer(env,request,true);if(!me)throw new Problem(401,'Sign in to see your account.');return json(await connections(env,me.id))}
       if(path==='/api/account/preferences'){const me=await viewer(env,request,true);if(!me||me.anonymous)throw new Problem(401,'Sign in to see your preferences.');return json(await getPreferences(env,me.id),200,{'cache-control':'private, no-store'})}
+      if(path==='/api/component-forms')return json(await componentForms(env,await viewer(env,request)),200,{'cache-control':'private, no-store'});
       if(path==='/api/favourites'||path==='/api/favourites/crops'){
         // A browser that has never signed in has starred nothing, and reading starts no session.
         const me=await viewer(env,request);
