@@ -36,7 +36,7 @@
   import { ids } from '../lib/layers.js'
   import { componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
-  let { start = '', char = '', disabled = false, useLabel = '', onuse } = $props()
+  let { start = '', char = '', disabled = false, useLabel = '', onuse, onedit = null } = $props()
 
   // The key that puts each operator, and its name.
   const KEY = Object.fromEntries(Object.entries(KEYS).map(([key, op]) => [op, key]))
@@ -189,6 +189,14 @@
   // A whole draft holding a letter (⿸广⿰KO) is drawn but cannot be saved as a form.
   const pending = $derived(gap ? t('form.ids.problem.empty', { n: gap.at(-1) + 1, name: name(partAt(tree, gap.slice(0, -1)).op) })
     : leaves(tree).some(leaf => !isComponent(leaf.char)) ? t('form.ids.problem.component') : '')
+  // Tells the caller of a sequence changed here and not used yet: `{ ids }` once it is whole, else
+  // `{ ids: null, problem }`; null while it stands as it opened, and once the editor closes.
+  $effect(() => {
+    if (!onedit) return
+    const edited = past.length > 0 || Boolean(draft && typed.problem)
+    onedit(!edited || (!whole && !draft) ? null : usable ? { ids: whole } : { ids: null, problem: problem || pending })
+  })
+  $effect(() => () => onedit?.(null))
   const rootForms = $derived(rateFormsFor(whole))
   const usable = $derived(!gap && !typed.problem && (isDescription(whole) || whole === '幺' || (isFigure(whole) && isComponent(whole))))
   const picked = $derived(chosen ? partAt(tree, chosen) : undefined)
