@@ -80,9 +80,11 @@ export async function answer<T = Json>(env: Env, pub: string, name: string, answ
       .catch(() => {});
   }
   const value = await read(new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))));
+  // A read that began before the pointer moved may end after a newer publication's: it answers, and is not kept.
+  if ([...answers.keys()].some(held => publicationOf(held) > pub)) return value;
+  for (const held of answers.keys()) if (publicationOf(held) < pub) answers.delete(held);
   answers.delete(key);
   answers.set(key, value);
-  for (const held of answers.keys()) if (publicationOf(held) < pub) answers.delete(held);
   while (answers.size > kept) answers.delete(answers.keys().next().value!);
   return value;
 }
