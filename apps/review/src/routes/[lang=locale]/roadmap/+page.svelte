@@ -2,11 +2,13 @@
   import { onMount } from 'svelte'
   import Seo from '$components/Seo.svelte'
   import ViewSwitch from '$components/ViewSwitch.svelte'
+  import EditionYearEditor from '$components/EditionYearEditor.svelte'
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
+  import { useSession } from '$lib/session.svelte.js'
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
-  import { HOLDER_LANG, STAGES, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
-  import { formatEditionYear } from '$lib/editionYear.js'
+  import { HOLDER_LANG, STAGES, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
+  import { formatEditionYear, parseEditionYear } from '$lib/editionYear.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
 
   const STATUSES = ['published', 'underway', 'planned']
@@ -19,10 +21,11 @@
   })
   const stageBooksAddress = stageKey => localize('/books') + '?' + new URLSearchParams({ genre: stageKey })
   const workBooksAddress = work => localize('/books') + '?' + new URLSearchParams({ q: work.title })
-  // Each date, unless the edition label already shows it.
+  const session = useSession()
+  // Each date, unless the edition label already shows it. A doubtful one is always shown, for its mark.
   const dateTag = (edition, value) => {
     const year = formatEditionYear(value)
-    return year && !edition.edition.includes(year.replace('?', '')) ? year : ''
+    return year && (year.endsWith('?') || !edition.edition.includes(year)) ? year : ''
   }
   const stoneTag = edition => dateTag(edition, edition.stone)
   const yearTag = edition => edition.year === edition.stone ? '' : dateTag(edition, edition.year)
@@ -45,6 +48,11 @@
   let openDivisions = $state(new Set(['jing']))
   let openStages = $state(new Set(['dictionaries']))
   const touchedVotes = new Set()
+
+  function yearSaved({ item, override }) {
+    if (item) submissions = submissions.map(submission => submission.id === item.id ? { ...submission, year: item.year } : submission)
+    if (override) overrides = [...overrides, override]
+  }
 
   async function toggleVolumes(edition, work) {
     const source = edition?.source
@@ -77,6 +85,8 @@
   }
 
   const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts, overrides))
+  // Only an admin can redate an edition.
+  const yearTargets = $derived(session.state.user?.admin ? editionYearTargets(displayStages) : new Map())
   const hasActiveFilter = $derived(Boolean(statusFilter) || searchQuery.trim().length > 0)
   const visibleStages = $derived(filterStagesByQuery(filterStagesByStatus(displayStages, statusFilter), searchQuery))
   const summary = $derived(detailedTally(displayStages))
@@ -387,13 +397,14 @@
                           <tr>
                             {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                             {#if edition}
+                              {@const yearTarget = yearTargets.get(edition)}
                               {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}
                               {@const canExpandVolumes = Boolean(edition.source && stats && stats.books > 1)}
                               {@const volumesOpen = canExpandVolumes && openVolumes.has(edition.source)}
                               {@const volState = volumesOpen ? volumesBySource[edition.source] : null}
                               {@const volProgress = edition.totalVolumes && stats && stats.books < edition.totalVolumes ? `${formatNumber(stats.books)}/${formatNumber(edition.totalVolumes)}` : null}
                               <td class="edition" {lang}>
-                                <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.links?.length}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.links?.length}{edition.edition}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#each editionManifests(edition) as manifest, index (manifest)}<a class="edition-iiif" href={manifest} rel="noopener" target="_blank" title="IIIF Manifest">IIIF{editionManifests(edition).length > 1 ? ` ${formatNumber(index + 1)}` : ''}</a>{/each}{#if stoneTag(edition)}<span class="edition-volumes">{t('roadmap.stoneYear', { year: stoneTag(edition) })}</span>{/if}{#if yearTag(edition)}<span class="edition-volumes">{yearTag(edition)}</span>{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
+                                <div>{#if hasLiveBooks}<a href={booksAddress(edition, work)}>{edition.edition}</a>{#if edition.links?.length}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href} <a class="ext-scan" href={edition.href} rel="noopener" target="_blank" title={edition.holder || edition.edition} aria-label={edition.holder || edition.edition}>↗</a>{/if}{:else if edition.links?.length}{edition.edition}{#each edition.links as link (link.href)} <a class="edition-link" href={link.href} rel="noopener" target="_blank">{link.label}<span aria-hidden="true"> ↗</span></a>{/each}{:else if edition.href}<a href={edition.href} rel="noopener" target="_blank">{edition.edition}<span aria-hidden="true"> ↗</span></a>{:else}{edition.edition}{/if}{#each editionManifests(edition) as manifest, index (manifest)}<a class="edition-iiif" href={manifest} rel="noopener" target="_blank" title="IIIF Manifest">IIIF{editionManifests(edition).length > 1 ? ` ${formatNumber(index + 1)}` : ''}</a>{/each}{#if stoneTag(edition)}<span class="edition-volumes">{t('roadmap.stoneYear', { year: stoneTag(edition) })}</span>{/if}{#if yearTarget}{#key yearTarget.key}<EditionYearEditor {edition} target={yearTarget} onsaved={yearSaved} />{/key}{:else if yearTag(edition)}<span class="edition-volumes" title={parseEditionYear(edition.year)?.uncertain ? t('roadmap.year.doubtful') : undefined}>{yearTag(edition)}</span>{/if}{#if edition.volumes}<span class="edition-volumes">{edition.volumes}</span>{/if}{#if edition.credit && edition.credit !== work.credit}<span class="edition-credit">{#if edition.creditImage}<img class="credit-avatar" src={edition.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: edition.credit })}</span>{/if}</div>
                                 {#if edition.brief}
                                   <p class="edition-brief">{edition.brief}</p>
                                 {/if}

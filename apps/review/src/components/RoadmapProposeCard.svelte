@@ -2,6 +2,8 @@
   import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
   import { useSession } from '$lib/session.svelte.js'
   import { DIVISIONS } from '$lib/roadmap.js'
+  import { statedEditionYear } from '$lib/editionYear.js'
+  import EditionYearField from '$components/EditionYearField.svelte'
 
   let { oncreated = () => {} } = $props()
 
@@ -17,6 +19,7 @@
 
   let title = $state('')
   let edition = $state('')
+  let year = $state('')
   let holder = $state('')
   let stage = $state('dictionaries')
   let note = $state('')
@@ -47,6 +50,7 @@
       title = payload.title || ''
       holder = payload.holder || ''
       edition = ''
+      year = ''
       note = ''
     } catch {
       error = t('roadmap.propose.checkFailed')
@@ -57,7 +61,7 @@
 
   async function submitProposal(e) {
     e?.preventDefault()
-    if (!preview || preview.duplicate || submitting) return
+    if (!preview || preview.duplicate || submitting || year === null) return
     submitting = true
     error = ''
     try {
@@ -69,6 +73,7 @@
           volume_manifests: volumeUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean),
           title: title.trim() || preview.title,
           edition: edition.trim() || null,
+          year: year || null,
           holder: holder.trim() || preview.holder || null,
           stage,
           note: note.trim() || null,
@@ -86,6 +91,7 @@
       preview = null
       title = ''
       edition = ''
+      year = ''
       holder = ''
       note = ''
     } catch {
@@ -157,6 +163,7 @@
             <span>{t('roadmap.edition')}</span>
             <input type="text" bind:value={edition} maxlength="300" placeholder={t('roadmap.propose.editionPlaceholder')} />
           </label>
+          <EditionYearField bind:value={year} stated={statedEditionYear(edition)} />
           <label>
             <span>{t('roadmap.holder')}</span>
             <input type="text" bind:value={holder} maxlength="200" />
@@ -176,7 +183,7 @@
         </div>
 
         <div class="preview-actions">
-          <button type="submit" class="propose-btn primary" disabled={submitting || Boolean(preview.duplicate)}>
+          <button type="submit" class="propose-btn primary" disabled={submitting || year === null || Boolean(preview.duplicate)}>
             {submitting ? t('roadmap.propose.submitting') : t('roadmap.propose.submit')}
           </button>
           <button type="button" class="propose-btn ghost" onclick={() => { preview = null; error = '' }}>

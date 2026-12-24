@@ -1934,6 +1934,36 @@ export function applyRoadmapOverrides(stages, overrides = []) {
   return stages
 }
 
+/**
+ * Where a new date for each edition is saved: its own submission, or an override of the catalogue entry named by its
+ * label, or by its scan link where the label repeats. An edition neither one names alone has no entry.
+ * @returns {Map<object, { key: string, submission?: string, work_title?: string, edition_match?: string }>}
+ */
+export function editionYearTargets(stages) {
+  const targets = new Map()
+  const titles = new Set()
+  for (const work of stages.flatMap(stage => stage.works)) {
+    // An override finds its work by title, the first of that name.
+    const reached = !titles.has(work.title)
+    titles.add(work.title)
+    const entries = work.editions.filter(edition => !edition.submissionId)
+    const alone = test => entries.filter(test).length === 1
+    for (const edition of work.editions) {
+      if (edition.submissionId) {
+        targets.set(edition, { key: `submission:${edition.submissionId}`, submission: edition.submissionId })
+        continue
+      }
+      if (!reached) continue
+      const href = normalizeUrl(edition.href)
+      const match = edition.edition && alone(other => other.edition === edition.edition) ? edition.edition
+        : href && alone(other => normalizeUrl(other.href) === href || normalizeUrl(other.iiif) === href) ? edition.href
+          : null
+      if (match) targets.set(edition, { key: `edition:${work.title}:${match}`, work_title: work.title, edition_match: match })
+    }
+  }
+  return targets
+}
+
 export function editionManifests(edition) {
   return [...new Set([edition.iiif, ...(edition.volume_manifests ?? [])].filter(Boolean))]
 }
@@ -2052,6 +2082,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       pageCount: item.page_count ?? null,
       note: item.note || undefined,
       submittedAt,
+      submissionId: item.id || undefined,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
     hydrateAccount(newEdition, accounts)
