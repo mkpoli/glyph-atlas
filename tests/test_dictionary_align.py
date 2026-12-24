@@ -212,6 +212,29 @@ def test_known_misreading_never_replaces_the_text():
             assert out[0][0] == "曰"
 
 
+def test_known_misreading_covers_allographs_and_skipped_boxes():
+    # 為 is an allograph of 爲 in the variant table and still a misreading of it
+    c2ids = {"爲": ["⿱爫為"], "為": ["⿻為一"], "說": ["⿰言兌"], "説": ["⿰言兑"], "訧": ["⿰言尤"]}
+    for oov in ({0: "⿻為一"}, None):
+        out = align_gloss_sequence(
+            np.array([[0.9, 0.02, 0.0]]), [0], ["爲"], {"為": 0, "爲": 1}, 2,
+            oov_ids=oov, c2ids=c2ids, idx_to_class=["為", "爲", "other"],
+        )
+        assert out[0][0] == "爲"
+    # A cheap skip must not let the visual fallback bring the misreading back
+    out = align_gloss_sequence(
+        np.array([[0.85, 1e-5, 0.0]]), [0], ["曰"], {"目": 0, "曰": 1}, 2,
+        skip_char_pen=-1.6, idx_to_class=["目", "曰", "other"],
+    )
+    assert out[0][0] == "曰"
+    # han2ids spelling a real allograph outweighs the misreading
+    row = np.array([0.9, 1e-5, 0.0])
+    variants = {"說": ("説",)}
+    assert resolve_low_prob_gloss(
+        "說", 1e-5, row, ["訧", "說", "other"], "⿰言兑", c2ids, variant_map=variants
+    ) == "説"
+
+
 def test_resolve_low_prob_gloss_accepts_similar_printed_variant():
     # 俗作𪔢 is printed where the transcription has 俗作𪔴; both contain 鼓
     c2ids = {"𪔢": ["⿱鼓㚅"], "𪔴": ["⿱鼓隆"], "鼓": ["⿰壴支"], "隆": ["⿰阝㚅"]}

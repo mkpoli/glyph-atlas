@@ -719,6 +719,19 @@ def _best_ids_candidate(
     return max(best_sim, 0.0), best_cand
 
 
+def _misread_as(
+    probs_row: np.ndarray, expected: str, idx_to_class: Sequence[str] | None, floor: float = 0.05
+) -> float:
+    """The classifier's confidence in a known misreading of `expected`, or 0 if that is not its first choice."""
+    if idx_to_class is None or expected not in READER_CONFUSIONS:
+        return 0.0
+    top_k = int(np.argmax(probs_row))
+    top_p = float(probs_row[top_k])
+    if top_k >= len(idx_to_class) or top_p < floor:
+        return 0.0
+    return top_p if _decode_class_label(idx_to_class[top_k]) in READER_CONFUSIONS[expected] else 0.0
+
+
 def _printed_variant(
     probs_row: np.ndarray,
     pred_ids: str,
@@ -807,6 +820,13 @@ def _align_gloss_dp(
     def score_cell(bidx: int, ch: str) -> tuple[float, float, bool, str]:
         row = probs[bidx]
         p, in_vocab, cand = char_probability(row, ch, class_to_idx, other_idx, variant_map)
+        if misread := _misread_as(row, ch, idx_to_class):
+            # A known misreading is evidence for the text, unless han2ids spells an allograph of it
+            if oov_ids and c2ids and bidx in oov_ids:
+                sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
+                if sim >= 0.55 and ids_cand not in READER_CONFUSIONS[ch]:
+                    return math.log(max(sim, misread)), max(sim, misread), True, ids_cand
+            return math.log(misread), misread, True, ch
         if oov_ids and c2ids and bidx in oov_ids:
             if not in_vocab or p < 0.05:
                 sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
@@ -868,7 +888,7 @@ def _align_gloss_dp(
                     vis_ch = ids_cand
             if bidx in out:
                 al_ch, al_p, _ = out[bidx]
-                equiv = {al_ch, *variant_map.get(al_ch, ()), *READER_CONFUSIONS.get(al_ch, "")}
+                equiv = {al_ch, *variant_map.get(al_ch, ())}
                 if vis_ch not in equiv and top_p >= veto_thresh and al_p < 0.05:
                     out[bidx] = (vis_ch, top_p, True)
             elif top_p >= visual_fallback_thresh:
@@ -980,10 +1000,10 @@ def resolve_low_prob_gloss(
 
     - If the classifier's first choice is another character and han2ids spells exactly that
       character, accept it, however similar it is to the aligned one (e.g. 俗作𪔢 vs 俗作𪔴).
-    - If the first choice is a known misreading of the aligned character (READER_CONFUSIONS), keep the
-      aligned one.
     - If han2ids structurally confirms the aligned character (or an allograph, sim >= 0.55),
       accept the confirmed form (rescues lookalikes such as 聞 vs 眀 where classifier top-1 fired).
+    - If the first choice is a known misreading of the aligned character (READER_CONFUSIONS), keep the
+      aligned one.
     - Otherwise, if the classifier strongly favors a different character (top_p >= 0.40,
       aligned_prob < 1e-4) and han2ids does not support the aligned character (sim < 0.30) in a
       confident segment, accept the edition's printed variant (e.g. 去弓切 vs 去宮切).
@@ -993,11 +1013,11 @@ def resolve_low_prob_gloss(
     vis_ch = _decode_class_label(idx_to_class[top_k]) if top_k < len(idx_to_class) else None
     if printed := _printed_variant(probs_row, pred_ids, aligned_char, idx_to_class, c2ids, variant_map):
         return printed
-    if vis_ch and vis_ch in READER_CONFUSIONS.get(aligned_char, ""):
-        return aligned_char
     al_sim, al_cand = _best_ids_candidate(pred_ids, aligned_char, c2ids, variant_map)
     if al_sim >= 0.55:
-        return al_cand
+        return aligned_char if al_cand in READER_CONFUSIONS.get(aligned_char, "") else al_cand
+    if vis_ch and vis_ch in READER_CONFUSIONS.get(aligned_char, ""):
+        return aligned_char
     if vis_ch and vis_ch != aligned_char and top_p >= 0.40 and aligned_prob < 1e-4 and al_sim < 0.30:
         vis_sim, vis_cand = _best_ids_candidate(pred_ids, vis_ch, c2ids, variant_map)
         if vis_sim >= 0.55 or seg_confident:
