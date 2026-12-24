@@ -38,13 +38,15 @@ const TOTAL_SCAN_BUDGET = 6000;
 const STYLE_GROUP_INDICES = [0, 1, 2] as const;
 const effCut = 'k.cut+(r.x IS NOT NULL)';
 
-const HAS_GRAPHEME_CLAIM = `EXISTS (SELECT 1 FROM current_claims c
+// `INDEXED BY current_claim_crop`: with `object IS NOT NULL` the planner otherwise takes `current_claim_object`
+// and reads every claim of the predicate for each crop tested.
+const HAS_GRAPHEME_CLAIM = `EXISTS (SELECT 1 FROM current_claims c INDEXED BY current_claim_crop
   WHERE c.crop=k.id AND c.predicate='has_grapheme' AND c.scope='' AND c.slot=''
     AND c.status IN ${FILING} AND c.cut=${effCut} AND c.object IS NOT NULL)`;
 const UNKNOWN_GRAPHEME_CLAIM = `EXISTS (SELECT 1 FROM current_claims c
   WHERE c.crop=k.id AND c.predicate='has_grapheme' AND c.scope='' AND c.slot=''
     AND c.status IN ${FILING} AND c.cut=${effCut} AND c.object IS NULL AND json_extract(c.value,'$')='unresolved')`;
-const NAMED_STRUCTURE_CLAIM = `EXISTS (SELECT 1 FROM current_claims c
+const NAMED_STRUCTURE_CLAIM = `EXISTS (SELECT 1 FROM current_claims c INDEXED BY current_claim_crop
   WHERE c.crop=k.id AND c.predicate='built_as' AND c.scope='' AND c.slot=''
     AND c.status IN ${FILING} AND c.cut=${effCut} AND c.object IS NOT NULL)`;
 const UNKNOWN_STRUCTURE_CLAIM = `EXISTS (SELECT 1 FROM current_claims c
@@ -144,7 +146,9 @@ const encodeCodeCursor = (text: string, id: number) =>
 
 const PAGE_SHIFT = 16777216; // 2^24: `cropId(page, slot) = page * 2^24 + slot`
 
-/** Book-page PK range query (`id >= page*2^24 AND id < (page+1)*2^24`) for `order=page` in `/atlas/filter`. */
+/** Book-page PK range query (`id >= page*2^24 AND id < (page+1)*2^24`) for `order=page` in `/atlas/filter`.
+ * `NOT INDEXED` leaves the primary key only: with `char IS NULL` (`g=none`) the planner otherwise reads every
+ * crop without a character on the site, once per page. */
 export function pageOrderRangeQuery(
   layers: LayerFilter,
   filter: QueryFilter,
@@ -160,7 +164,7 @@ export function pageOrderRangeQuery(
   const outerExtra = outerScopeWhere(filter, { book: true });
   const layerSql = layerCondition(layers);
   const lo = Math.max(pageStart, afterId + 1);
-  const sql = `SELECT k.id AS id FROM crops k
+  const sql = `SELECT k.id AS id FROM crops k NOT INDEXED
   LEFT JOIN reviews r ON r.crop=k.id
   WHERE k.id>=? AND k.id<? AND +k.book=? AND k.kind<2 ${withheldClause} ${stateClause}${outerExtra.sql}
     AND (${layerSql})

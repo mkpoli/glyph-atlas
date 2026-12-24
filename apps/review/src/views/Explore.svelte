@@ -6,6 +6,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
   import { consumeEditedCrops, entry, keepView, keptView } from '../lib/keptViews.js'
+  import { returnTo, scrollPlace } from '../lib/scrollPlace.js'
   import { page } from '$app/state'
   import { cropDetails, repairOf, workTitle } from '../lib/cropDetails.js'
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
@@ -1578,9 +1579,37 @@
     runCrops({ [id]: record })
     return removed
   }
+  // Each character tab keeps the gallery it showed and where it was scrolled to, with the crops saved since
+  // from another tab (`edited`), whose tiles are read again when it is shown. A tab a crop saved since now
+  // belongs to and does not list is read afresh, as is one with more of them than `TAB_REREADS`.
+  const tabViews = new Map(), TAB_REREADS = 24
+  // The crops the tab on show still has to read again.
+  let tabOwed = new Set()
+  // Saves whose record is still being read: until it arrives, no kept tab is known to list its crop.
+  let savesReading = 0
+  function tabEdited(id, record = null) {
+    tabOwed.delete(id)
+    for (const [code, { view, edited }] of tabViews) {
+      const listed = [...view.local, ...view.corpus].some(item => item.id === id)
+      const of = [view.picked.char, ...(view.picked.grapheme?.members ?? []).map(member => member.char),
+        ...(view.picked.variants?.items ?? []).map(variant => variant.char)]
+      if (listed) edited.add(id)
+      else if (record && (of.includes(writtenLabel(record)) || claimedGrapheme(record) === view.picked.grapheme?.code_point && claimedGrapheme(record))) tabViews.delete(code)
+    }
+  }
+  async function rereadTile(id) {
+    const at = pickId, updated = await character(id).catch(() => null)
+    // Another tab shows by now, or the crop was saved again: that tab, or that save, has it.
+    if (closed || at !== pickId || !updated || !tabOwed.delete(id)) return
+    const before = tileById(id)
+    if (!before) return
+    moved(countsMoved(before, savedTile(before, updated)))
+    applyTileRecord(id, updated, before)
+  }
   async function updateItem(id, result, how = 'saved', was = null) {
     // A skip writes nothing, so the tile stands.
     if (!result) return
+    tabEdited(id)
     const before = tileById(id)
     // Apply any fields the save response already returned synchronously so closing the inspector
     // reflects the edit on the exact frame the dialog closes instead of waiting on a second round-trip.
@@ -1590,9 +1619,11 @@
       applyTileRecord(id, immediate, before)
     }
     try {
-      const updated = await character(id)
+      savesReading += 1
+      const updated = await character(id).finally(() => { savesReading -= 1 })
       if (closed) return
       moved(countsMoved(was ?? before, savedTile(was ?? before, updated)))
+      tabEdited(id, updated)
       applyTileRecord(id, updated, before)
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
@@ -1791,6 +1822,7 @@
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
     const removed = byBook ? Object.entries(change).filter(([, next]) => next == null).map(([id]) => tileById(id)).filter(Boolean) : []
+    for (const [id, next] of Object.entries(now)) tabEdited(id, next)
     for (const [id, next] of Object.entries(now)) moved(next ? countsMoved(tileById(id), next) : 'totals')
     const apply = list => list.flatMap(item => (item.id in change ? (change[item.id] ? [change[item.id]] : []) : [item]))
     items = apply(items); local = apply(local); corpus = apply(corpus); sample = apply(sample)
@@ -1805,6 +1837,7 @@
   }
   async function runCropUpdated(id, delta) {
     const before = tileById(id)
+    tabEdited(id, mergeCropPatch(before ?? {}, delta ?? {}))
     moved(countsMoved(before, mergeCropPatch(before ?? {}, delta ?? {})))
     const merge = list => list.map(item => item.id === id ? mergeCropPatch(item, delta) : item)
     items = merge(items); local = merge(local); corpus = merge(corpus); sample = merge(sample)
@@ -2605,6 +2638,39 @@
     ? { codePoint: picked.code_point, char: picked.char || charOf(picked.code_point), of: expand === 'grapheme' ? 'grapheme' : 'character' }
     : lastCharTab
 
+  let tabsTop = $state(null), leavePlace = () => {}
+  const TABS_HEIGHT = 52
+  onDestroy(() => leavePlace())
+  function keepTab() {
+    const code = picked?.code_point
+    if (!code) return
+    if (!picking() && localAnswered && (!loading || growing)) tabViews.set(code, { view: capture(), edited: new Set(tabOwed), place: scrollPlace(TABS_HEIGHT) })
+    else tabViews.delete(code)
+  }
+  function showTab(tab) {
+    pendingTabCode = tab.codePoint; tabOwed = new Set(); leavePlace()
+    const kept = tabViews.get(tab.codePoint)
+    if (!kept || savesReading || kept.view.showWithheld !== showWithheld || kept.edited.size > TAB_REREADS) {
+      pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
+      // A gallery not seen yet starts at its top, under the tabs.
+      const top = tabsTop ? tabsTop.getBoundingClientRect().top + scrollY : 0
+      if (scrollY > top) scrollTo(0, top)
+      return
+    }
+    // Reads the tab left had on their way answer for what it showed.
+    requestId += 1; pickId += 1; readingPick = 0; runsRequest += 1; catalogueRequest?.abort()
+    clearTimeout(searchTimer); choosing = false
+    // The collection's own figures and the reader's display switches are the page's, whichever tab shows.
+    restore({ ...kept.view, collection, groupStats, cropCounts, countsAsked, roles, hideReviewed, showReported,
+      selecting: false, selected: null })
+    shownExpand = expand
+    showInAddress()
+    tabOwed = new Set(kept.edited)
+    tabOwed.forEach(rereadTile)
+    const at = pickId
+    tick().then(() => { if (!closed && at === pickId) leavePlace = returnTo(kept.place) })
+  }
+
   function openInNewTab(item, of = 'grapheme') {
     const current = currentCharTab()
     const codePoint = item?.code_point || (item?.char ? codesOf(item.char) : '')
@@ -2614,27 +2680,25 @@
     charTabs = res.tabs
     writeStoredTabs(charTabs)
     addTabMode = false
-    if (res.active) {
-      pendingTabCode = res.active.codePoint
-      pick({ code_point: res.active.codePoint, char: res.active.char }, res.active.of)
+    if (res.active && res.active.codePoint !== picked?.code_point) {
+      keepTab()
+      showTab(res.active)
     }
   }
 
   function switchCharacterTab(tab) {
     if (!tab?.codePoint) return
     if (picked?.code_point === tab.codePoint) return
-    pendingTabCode = tab.codePoint
-    pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
+    keepTab()
+    showTab(tab)
   }
 
   function closeCharacterTab(tab) {
     const res = removeCharacterTab(charTabs, tab.codePoint, picked?.code_point ?? pendingTabCode)
     charTabs = res.tabs
     writeStoredTabs(charTabs)
-    if (res.nextActive && res.nextActive.codePoint !== picked?.code_point) {
-      pendingTabCode = res.nextActive.codePoint
-      pick({ code_point: res.nextActive.codePoint, char: res.nextActive.char }, res.nextActive.of)
-    }
+    tabViews.delete(tab.codePoint)
+    if (res.nextActive && res.nextActive.codePoint !== picked?.code_point) showTab(res.nextActive)
   }
 
   function startAddTab() {
@@ -2650,6 +2714,7 @@
       addTabMode = false
       pendingTabCode = ''
       lastCharTab = null
+      tabViews.clear()
       if (charTabs.length) { charTabs = []; writeStoredTabs([]) }
       return
     }
@@ -2845,6 +2910,7 @@
   {#if split}<div class="split-term"><span>{around('explore.empty.noOccurrenceOfTerm', 'term')[0]}<ScriptText text={split.term} />{around('explore.empty.noOccurrenceOfTerm', 'term')[1]}</span>
     <div class="split-tabs" role="group" aria-label={t('explore.byCharacter')}>{#each split.parts as part}<button type="button" aria-pressed={split.active === part} onclick={() => openPart(part)}><ScriptText text={part} /></button>{/each}</div></div>{/if}
   {#if (picked || readingPick) && charTabs.length > 1}
+    <div bind:this={tabsTop}></div>
     <CharacterTabs tabs={charTabs} activeCodePoint={picked?.code_point || pendingTabCode} onselect={switchCharacterTab} onclose={closeCharacterTab} onadd={startAddTab} />
   {/if}
   {#if picked}
