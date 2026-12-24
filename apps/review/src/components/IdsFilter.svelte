@@ -1,8 +1,8 @@
 <script>
   // Narrows the collection to the characters built as a pattern says: an ideographic description whose open
-  // parts (⬚, X or nothing yet) stand for any part (`idsPattern.ts`). A pattern that names a part applies as
-  // it is typed; one of operators alone, which half the characters answer, waits for Enter. The operators
-  // open under the field while it has the focus.
+  // parts (⬚, X or nothing yet) stand for any part, or parts alone (衤, 木口), held anywhere (`idsPattern.ts`).
+  // A pattern that names a part applies as it is typed; one of operators alone, which half the characters
+  // answer, waits for Enter. The operators open under the field while it has the focus.
   import { onDestroy } from 'svelte'
   import OperatorIcon from './OperatorIcon.svelte'
   import { OPEN_SLOT, idsPattern, narrows } from '$worker/idsPattern.ts'
@@ -65,7 +65,7 @@
 <div class="ids-filter" class:active={Boolean(value)} class:refused bind:this={root} onfocusout={left} onkeydown={keyed}>
   <label for={`${id}-field`}>{t('form.ids.tag')}</label>
   <span class="divider" aria-hidden="true"></span>
-  <input id={`${id}-field`} bind:this={field} bind:value={draft} lang="zh" placeholder="⿰衤X" aria-label={t('form.ids.label')} aria-invalid={refused}
+  <input id={`${id}-field`} bind:this={field} bind:value={draft} lang="zh" placeholder="衤 / ⿰衤X" aria-label={t('form.ids.label')} aria-invalid={refused}
          aria-describedby={refused ? `${id}-refused` : undefined} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"
          onfocus={() => open = true} onpointerdown={() => open = true} oninput={typed} oncompositionend={() => typed()} />
   {#if draft}<button type="button" class="clear" aria-label={t('common.clear')} title={t('common.clear')} onclick={clear}>×</button>{/if}
