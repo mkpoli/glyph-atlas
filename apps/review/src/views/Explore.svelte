@@ -2582,7 +2582,7 @@
   // without waiting for the characters, which run to megabytes. `summaryReading` holds while either is on
   // its way, and `summaryFailed` once the works failed.
   // `worksFor` names the withheld crops the works on hand were counted with.
-  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false), worksFor
+  let summaryRequest = null, summaryReading = $state(false), summaryFailed = $state(false), worksFor = first?.result.documents?.length ? (first.withheldShown ? 'show' : null) : undefined
   async function readSummary() {
     summaryRequest?.abort()
     const reading = summaryRequest = new AbortController(), withheld = withheldParam()
@@ -2590,7 +2590,7 @@
     const part = facets => catalogue({ group: filter, withheld, limit: 0, facets }, { priority: 'low', signal: reading.signal })
     summaryReading = true; summaryFailed = false
     const held = data?.documents?.length && worksFor === withheld
-    const works = held ? null : part('documents').then(found => { if (current() && !data?.documents?.length) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
+    const works = held ? null : part('documents').then(found => { if (current() && (!data?.documents?.length || worksFor !== withheld)) { data = { ...data, counts: found.counts, documents: found.documents }; worksFor = withheld } },
       () => { if (current()) summaryFailed = true })
     const chars = data?.categories?.length ? null : part('categories').then(found => { if (current() && !data?.categories?.length) data = { ...data, counts: found.counts, categories: found.categories } })
     await Promise.allSettled([works, chars])

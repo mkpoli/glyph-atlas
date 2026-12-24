@@ -48,8 +48,10 @@ export async function load({ fetch, params, url }) {
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
     : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, order: activeOrder, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
+    // The counts by character run to megabytes, so the view reads them once the rows show; the Flagged view
+    // lists its characters from them. The counts by work name the chosen work, and come only with one.
     // An IDS pattern's search is long and its memory comes on top of the page's own, so the view asks for it itself.
-    : sampled || ids ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
+    : sampled || ids ? null : catalogue({ q: written, grapheme, document: work, group, style: styleGroupsOf(listed) || null, state: listedState, reported: flagged ? reported : null, withheld: flagged || withheldShown ? 'show' : null, seed, order: activeOrder, limit: 60, facets: flagged ? null : work ? 'documents' : 'counts' }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null),
     request('/atlas/collection/status', undefined, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) }).catch(() => null),
     // The most frequent pairs, shown above the collection; the view reads them itself if they do not come.
