@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { formatEditionYear, parseEditionYear, sortEditionsByYear, statedEditionYear } from './editionYear.js'
-import { STAGES, mergeSubmissions } from './roadmap.js'
+import { composeEditionYear, formatEditionYear, parseEditionYear, sortEditionsByYear, statedEditionYear } from './editionYear.js'
+import { STAGES, editionYearTargets, mergeSubmissions } from './roadmap.js'
 
 describe('edition years', () => {
   test('parses and formats years, spans and uncertain dates', () => {
@@ -78,6 +78,36 @@ describe('roadmap editions in date order', () => {
     for (const edition of stones) expect(parseEditionYear(edition.stone)).not.toBeNull()
     const rubbings = [{ edition: '整拓本', stone: '631' }, { edition: '宋拓本', year: '960/1279' }]
     expect(sortEditionsByYear(rubbings).map(edition => edition.edition)).toEqual(['宋拓本', '整拓本'])
+  })
+
+  test('composes the years typed in a form, with a doubt mark', () => {
+    expect(composeEditionYear('1501', '', false)).toBe('1501')
+    expect(composeEditionYear('1573', '1620', true)).toBe('1573/1620?')
+    expect(composeEditionYear('１５０１', '1501', true)).toBe('1501?')
+    expect(composeEditionYear(' ', '', true)).toBe('')
+    for (const [first, last] of [['', '1620'], ['1620', '1573'], ['萬曆', ''], ['1501', '2101']]) expect(composeEditionYear(first, last, false)).toBeNull()
+  })
+
+  test('each year target redates its own edition alone', () => {
+    const stages = catalogue([
+      { edition: '刊本', holder: '甲', href: 'https://example.org/1', status: 'planned' },
+      { edition: '刊本', holder: '乙', href: 'https://example.org/2', status: 'planned' },
+      { edition: '抄本', holder: '', status: 'planned' },
+      { edition: '抄本', holder: '', status: 'planned' },
+      { edition: '活字本', holder: '', status: 'planned' },
+    ])
+    const items = [{ id: 's', stage: 'dictionaries', title: '玉篇', edition: '活字本', manifest_url: 'https://example.org/s/manifest.json', source_url: 'https://example.org/s', status: 'planned' },
+      { id: 't', stage: 'dictionaries', title: '玉篇', edition: '館藏本', manifest_url: 'https://example.org/t/manifest.json', status: 'planned' }]
+    const merged = mergeSubmissions(stages, items)
+    const targets = editionYearTargets(merged)
+    const editions = merged[0].works[0].editions
+    expect(editions.filter(edition => !targets.has(edition)).map(edition => edition.edition)).toEqual(['抄本', '抄本'])
+    expect(targets.get(editions.find(edition => edition.edition === '館藏本')).submission).toBe('t')
+    for (const edition of editions.filter(edition => targets.get(edition)?.edition_match)) {
+      const { work_title, edition_match } = targets.get(edition)
+      const dated = mergeSubmissions(stages, items, null, [{ target_type: 'edition', op: 'patch', work_title, edition_match, patch: { year: '1573/1620?' } }])[0].works[0].editions
+      expect(dated.filter(other => other.year).map(other => [other.edition, other.holder])).toEqual([[edition.edition, edition.holder]])
+    }
   })
 
   test('sorts curated, override and submitted editions together', () => {

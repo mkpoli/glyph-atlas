@@ -120,11 +120,12 @@
     return groups
   }
   function ownForms(part, families, path = null) {
-    // A named form (&VR-544A-02;) has no character of its own to look forms up by.
-    const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single ? lookupChar(part) || part : text(part)
-    return ownFamily(bare, { written: text(part), families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
+    // A named form (&VR-544A-02;) has no character of its own to look forms up by; a UCV shape has its entry's.
+    const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single && !isPart(part) ? lookupChar(part) || part : text(part)
+    const own = ownFamily(bare, { written: text(part), families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
       frame: path?.length ? partChoices(tree, path, source || char || null) : [] })
+    return own && isPart(bare) ? { ...own, label: own.forms.find(form => [...form.text].length === 1)?.text ?? bare } : own
   }
   const isVaried = part => typeof part === 'string' && (part !== lookupChar(part) || Boolean(variationOutline(part)))
 

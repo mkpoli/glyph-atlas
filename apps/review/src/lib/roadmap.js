@@ -128,7 +128,7 @@ export const STAGES = [
       { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-nlk', sources: ['#2230 (玄晖allen, 2026-12-15)'], status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', volumes: '15卷', desc: '金代編纂的大型部首字書，分444部，以三十六字母統攝部首，收字逾五萬。', credit: '千千结', editions: [
-      { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'underway' },
+      { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'published' },
       { edition: '元前至元間刊本', year: '1264/1294', holder: NCL, href: commons('NCL-01089 改併五音類聚四聲篇.pdf'), status: 'planned' },
       { edition: '明成化丁亥（1467）重刊本', year: '1467', holder: PKU, href: archive('02076727.cn'), status: 'planned' },
       { edition: '明成化丁亥（1467）至庚寅（1470）金臺大隆福寺集貲刊本（故善012372-012376）', year: '1467/1470', holder: NPM, credit: 'allen', brief: '明北京大隆福寺集貲重刻本，版面清晰。', source: 'pianhai-npm-chenghua', status: 'published' },
@@ -629,7 +629,7 @@ export const STAGES = [
     { title: '爾雅', volumes: '3卷（19篇）', desc: '中國現存最早的分類訓詁詞典，分釋詁、釋言、釋訓等十九篇，列為十三經之一。', editions: [
       { edition: '南宋國子監本（故善003311-003313）', year: '1127/1279', holder: NPM, credit: 'allen', status: 'underway' },
       { edition: '明南監本 爾雅注疏（十一卷）', year: '1522/1566?', holder: '', credit: 'Syzygy', brief: '南京國子監據宋元舊版修補刷印，約當嘉靖年間；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
-      { edition: '明北監本 爾雅注疏（萬曆十二年（1584）奉敕開雕，二十一年（1593）刻成）', year: '1584/1593', holder: '', credit: 'Syzygy', brief: '北京國子監刻十三經注疏之一；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
+      { edition: '明北監本 爾雅注疏（萬曆十二年（1584）奉敕開雕，二十一年（1593）刻成）', year: '1586/1593', holder: '', credit: 'Syzygy', brief: '北京國子監刻十三經注疏之一；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)', '福建省圖書館《十三經注疏》著錄（甲11/1，古籍普查登記號350000-2001-0000516，allen提供）：明萬曆十四年至二十一年（1586-1593）北京國子監刻本'], status: 'planned' },
       { edition: '清武英殿本 十三經注疏附考證 爾雅注疏（十一卷，乾隆四年（1739））', year: '1739', holder: '', credit: 'Syzygy', brief: '乾隆四年武英殿校刻，卷末附考證；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
       { edition: '清末廣東書局、廣雅書局覆刻殿本 爾雅注疏（同治至光緒間）', year: '1862/1908', holder: '', credit: 'Syzygy', brief: '清末官書局覆刻武英殿本；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' }] },
     { title: '爾雅義疏', by: '郝懿行', volumes: '20卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '清郝懿行撰，二十卷，博引經傳古注與方言名物疏證《爾雅》。', editions: [
@@ -1466,7 +1466,7 @@ export const STAGES = [
       { edition: '宋慶元四年（1198）建安黃善夫刻本（中華再造善本影印，ZHSY000093）', year: '1198', holder: '北京大學圖書館', href: commons('ZHSY000093 後漢書九十卷志三十卷 (南朝宋)范曄(西晉)司馬彪 撰(唐)李賢(南朝梁)劉昭 注 宋慶元四年建安黃善夫刻本.pdf'), volumes: '60冊', pageCount: 2732, credit: '千千结', status: 'planned' }] },
     { title: '三國志', by: '陳壽撰、裴松之注', volumes: '65卷', desc: '西晉陳壽撰紀傳體史書，記魏、蜀、吳三國史事，南朝宋裴松之作注，為「前四史」之一。', credit: 'Syzygy', editions: [
       { edition: '明南京國子監《二十一史》本（南監本）', holder: HYL, href: commons('Harvard_drs_18213008_三國志_v.1.pdf'), credit: 'Syzygy', brief: '嘉靖以後以宋元舊版修補印行，後經馮夢禎在南京國子監任內校刊；哈佛藏本（DRS 18213008）第一葉見刻工吳廷。', sources: ['#1882 (Syzygy)', '#2439 (Syzygy, 2026-12-15)'], status: 'planned' },
-      { edition: '明萬曆間北京國子監刻本（北監本）', year: '1573/1620', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
+      { edition: '明萬曆間北京國子監刻本（北監本）', year: '1600', holder: NCL, href: commons('NCL-01436 三國志.pdf'), credit: 'Syzygy', brief: '存魏志三十卷，八冊，索書號201.231 01436。', sources: ['#1882 (Syzygy)', '國家圖書館著錄（NCL-01436，Wikimedia Commons）：明萬曆二十八年(1600)北京國子監刊本；版心上方記刊年「萬曆二十八年刊」'], status: 'planned' },
       { edition: '明毛氏汲古閣刻《十七史》本', year: '1368/1644', holder: '', credit: 'Syzygy', sources: ['#1882 (Syzygy)'], status: 'planned' },
       { edition: '清乾隆四年（1739）武英殿刻《二十四史》本（殿本）', year: '1739', holder: 'Harvard Library', href: 'https://iiif.lib.harvard.edu/manifests/view/drs:24091909', credit: 'Syzygy', brief: '據北監本校刻，並附考證。', sources: ['#1882 (Syzygy)', '#2248 (Syzygy)'], status: 'planned' },
       { edition: '清同治間金陵書局活字本', year: '1862/1874', holder: '', credit: 'Syzygy', brief: '清末官辦書局本，據南監馮夢禎本排印。', sources: ['#1882 (Syzygy)'], status: 'planned' },
@@ -1934,6 +1934,36 @@ export function applyRoadmapOverrides(stages, overrides = []) {
   return stages
 }
 
+/**
+ * Where a new date for each edition is saved: its own submission, or an override of the catalogue entry named by its
+ * label, or by its scan link where the label repeats. An edition neither one names alone has no entry.
+ * @returns {Map<object, { key: string, submission?: string, work_title?: string, edition_match?: string }>}
+ */
+export function editionYearTargets(stages) {
+  const targets = new Map()
+  const titles = new Set()
+  for (const work of stages.flatMap(stage => stage.works)) {
+    // An override finds its work by title, the first of that name.
+    const reached = !titles.has(work.title)
+    titles.add(work.title)
+    const entries = work.editions.filter(edition => !edition.submissionId)
+    const alone = test => entries.filter(test).length === 1
+    for (const edition of work.editions) {
+      if (edition.submissionId) {
+        targets.set(edition, { key: `submission:${edition.submissionId}`, submission: edition.submissionId })
+        continue
+      }
+      if (!reached) continue
+      const href = normalizeUrl(edition.href)
+      const match = edition.edition && alone(other => other.edition === edition.edition) ? edition.edition
+        : href && alone(other => normalizeUrl(other.href) === href || normalizeUrl(other.iiif) === href) ? edition.href
+          : null
+      if (match) targets.set(edition, { key: `edition:${work.title}:${match}`, work_title: work.title, edition_match: match })
+    }
+  }
+  return targets
+}
+
 export function editionManifests(edition) {
   return [...new Set([edition.iiif, ...(edition.volume_manifests ?? [])].filter(Boolean))]
 }
@@ -2052,6 +2082,7 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       pageCount: item.page_count ?? null,
       note: item.note || undefined,
       submittedAt,
+      submissionId: item.id || undefined,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
     hydrateAccount(newEdition, accounts)

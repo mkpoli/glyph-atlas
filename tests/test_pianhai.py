@@ -199,7 +199,9 @@ def test_ingest_neifu_keeps_every_cut_and_validates(tmp_path):
 
     out_dir = tmp_path / "ds-neifu"
     cache_dir = tmp_path / "cache"
-    report = mod.ingest_neifu(zip_path, out_dir, verify_pdf=True, stage_images=True, cache_dir=cache_dir)
+    report = mod.ingest_package(
+        mod.NEIFU, zip_path, out_dir, make_plan=mod._neifu_plan, verify_pdf=True, stage_images=True, cache_dir=cache_dir
+    )
 
     assert report["documents"] == 1
     assert report["pages"] == 1
@@ -218,6 +220,90 @@ def test_ingest_neifu_keeps_every_cut_and_validates(tmp_path):
     m2 = json.loads(by_id["ph-npm-neifu:allen-n0020-16-02:0"]["meta"])
     assert m2["allen"]["condition"] == "严重漫漶，位置估定"
     assert m2["allen"]["correspondence"]["relation"] == "暂定丁亥删字"
+
+
+def test_ingest_jin_follows_revisions_and_keeps_published_crops(tmp_path):
+    import csv
+    import json
+
+    import pyarrow.parquet as pq
+
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Box, Unit
+
+    mod = _load_ingest_allen()
+    pdf_bytes, _jpeg, pdf_sha, jpeg_sha = _make_pdf_with_jpeg(400, 300)
+
+    def write(root: str, name: str, rows: list[dict[str, object]]) -> Path:
+        path = tmp_path / root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8-sig", newline="") as f:
+            out = csv.DictWriter(f, fieldnames=list(rows[0]))
+            out.writeheader()
+            out.writerows(rows)
+        return tmp_path / root
+
+    def head(seq: int, hid: str, at: int, top: int, **extra: object) -> dict[str, object]:
+        return {"全书字序": seq, "字头ID": hid, "卷": 2, "部ID": "J02.01", "部名": "金部", "余笔段": "四", "图号": 41,
+                "栏": 5, "栏内字次": at, "条ID": f"j02-{seq:05d}", "条内字次": 1, "同条头数": 1,
+                "左": 10, "上": top, "右": 50, "下": top + 40, "原印状况": "", **extra}
+
+    write("jin", "金刊本/书册.csv", [{"册序": 2, "文件或目录": "原书/jin.pdf", "合册PDF_SHA256": pdf_sha}])
+    write("jin", "金刊本/卷次.csv", [{"卷": 2, "卷目": "卷第二"}])
+    write("jin", "金刊本/原图.csv", [{"图号": 41, "册序": 2, "册内图序": 1, "校对卷": 2, "原书路径": "原书/jin.pdf",
+                                  "PDF页序": 1, "宽": 400, "高": 300, "原图JPEG_SHA256": jpeg_sha}])
+    package = write("jin", "金刊本/字头框.csv", [head(1, "j0041-05-01", 1, 20), head(2, "j0041-05-02", 2, 150)])
+    (package / "金刊本/原书").mkdir()
+    (package / "金刊本/原书/jin.pdf").write_bytes(pdf_bytes)
+    # The revision inserts a head above the second one, whose id moves from -02 to -03.
+    revision = write("rev", "字头框修订.csv", [
+        {"操作": "修改", **head(2, "j0041-05-03", 3, 150)}, {"操作": "新增", **head(3, "j0041-05-02", 2, 80)}])
+    pair = {"关系": "字头对应", "核查状态": "程序筛查", "丁亥条ID": "C1", "金刊内府参照字头ID": ""}
+    pairs = write("pairs", "金刊本与成化丁亥本逐字头对应.csv", [
+        {**pair, "金刊字头ID": "j0041-05-01", "丁亥字头ID": "c0001-01-01", "金刊内府参照字头ID": "n0001-01-02"},
+        {**pair, "金刊字头ID": "j0041-05-02", "关系": "金刊暂单见", "丁亥字头ID": "", "丁亥条ID": ""},
+        {**pair, "金刊字头ID": "j0041-05-03", "丁亥字头ID": "c0001-01-02"},
+        {**pair, "金刊字头ID": "", "关系": "丁亥暂单见", "丁亥字头ID": "c0001-01-03"}])
+    renumbering = write("ids", "成化丁亥本字头ID替换表.csv", [{"旧字头ID": "c0001-01-04", "新字头ID": "c0001-01-01"}])
+    write("ids", "成化内府本字头ID替换表.csv", [{"旧字头ID": "n0001-01-01a", "新字头ID": "n0001-01-02"}])
+    later = write("later", "字头框与编号.csv", [{"操作": "补切", "新字头ID": "c0002-01-01", "原库编号": "c0002-01-y0382"}])
+    write("later", "对应修订.csv", [{"操作": "新增对应", "对版": "金刊", "新丁亥字头ID": "c0002-01-01",
+                                 "新对版字头ID": "j0041-05-02", "现对应": "字头对应", "丁亥条ID": "C2"}])
+
+    def published(name: str, x: int, y: int, side: int = 40) -> Unit:
+        return Unit(
+            id=f"ph-npm-jin:{name}:0", document_id="pianhai-npm-jin:2", page_id="pianhai-npm-jin:41",
+            box=Box(x=x, y=y, w=side, h=side), kind="char", role="headword", granularity="char", text_source="金",
+            unicode="U+91D1", classification="identified", script="han", style="unassessed", method="detect-align",
+            review="machine", active=True, meta={"label": "table headword"})
+
+    def plan(src):
+        plan = mod._jin_plan(src, *(mod.PackageSource(p) for p in (revision, pairs, renumbering, later)))
+        plan.published = [published("r1", 12, 24), published("r2", 30, 95), published("r3", 20, 160, 20)]
+        return plan
+
+    out = tmp_path / "ds"
+    report = mod.ingest_package(mod.JIN, package, out, make_plan=plan)
+    assert report["units"] == 4
+    assert report["published"] == {"redrawn": 2, "kept": 1}
+    assert report["correspondence_counts"] == {"字头对应": 3, "金刊暂单见": 0, "丁亥暂单见": 1}
+    assert tables.Dataset(out).validate() == []
+    page = pq.read_table(out / "pages.parquet").to_pylist()[0]
+    assert page["image"].endswith("#file=NPM-K3A004078.pdf&page=1")
+
+    units = {u["id"].split(":")[1]: u for u in pq.read_table(out / "units.parquet").to_pylist()}
+    meta = {name: json.loads(u["meta"]) for name, u in units.items()}
+    assert set(units) == {"r1", "r2", "r3", "allen-j0041-05-02"}
+    # The published crop on allen's first head keeps its id and label and takes the box.
+    assert (units["r1"]["box"]["x"], units["r1"]["box"]["y"], units["r1"]["text_source"]) == (10, 20, "金")
+    assert meta["r1"]["allen"]["correspondence"] == {
+        "relation": "字头对应", "check": "程序筛查", "chenghua_head": "c0001-01-04", "chenghua_entry": "C1",
+        "neifu_head": "n0001-01-01a"}
+    assert (units["r2"]["box"]["y"], "allen" in meta["r2"]) == (95, False)
+    # A cut too tight around the glyph lies inside its head and grows to it.
+    assert (units["r3"]["box"]["y"], units["r3"]["box"]["h"], meta["r3"]["allen"]["head"]) == (150, 40, "j0041-05-03")
+    assert units["allen-j0041-05-02"]["text_source"] is None
+    assert meta["allen-j0041-05-02"]["allen"]["correspondence"]["chenghua_head"] == "c0002-01-y0382"
 
 
 def test_apply_revision_patch_updates_adds_and_is_idempotent(tmp_path):

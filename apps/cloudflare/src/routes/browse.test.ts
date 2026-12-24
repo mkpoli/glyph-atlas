@@ -1737,6 +1737,18 @@ describe('a listing narrowed by an IDS pattern', () => {
     expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&group=kana&limit=60`))).toMatchObject({ total: 0, matched: [] });
     expect((await get(env, `/atlas?ids=${ids('⿰⬚斤')}&state=attention&limit=60`)).total).toBe(1);
   });
+  it('is kept for everyone who asks for the pattern, whatever seed a page sends', async () => {
+    setSystemTime(new Date('2026-10-22T12:00:20Z'));
+    const { env: writer } = await patterned(), env = { ...writer, CATALOGUE_LAG: '60' } as Env;
+    const ask = async (path: string) => {
+      const timing = new Timing(), body = await catalogue(env, ctx, new URL(`https://glyphatlas.org/atlas?ids=${ids('⿰X斤')}&limit=60${path}`), null, timing);
+      return { body, kept: timing.header().includes('listing-hit') };
+    };
+    const first = await ask('&seed=5'), again = await ask('&seed=6');
+    expect([first.kept, again.kept]).toEqual([false, true]);
+    expect(again.body).toEqual(first.body);
+    expect((await ask('&seed=6&document=hk:a')).kept).toBe(false);
+  });
   it('finds nothing for a pattern no character has, and refuses what is no pattern', async () => {
     const { env } = await patterned();
     expect(await get(env, `/atlas?ids=${ids('⿰衤X')}&limit=60`)).toMatchObject({ total: 0, items: [], matched: [] });

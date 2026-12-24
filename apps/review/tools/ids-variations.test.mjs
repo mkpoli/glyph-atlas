@@ -118,6 +118,13 @@ assert.equal(huForms[0].unifiable, true)
   assert.ok(choices.some(c => c.to === '&X-00067;'), '里 above 灬 should offer &X-00067;')
 }
 
+// A shape no character has is offered by its GlyphWiki name, and offers its character back.
+assert.ok(ucvComponentForms('壬', ucv).some(form => form.char === '&GW-u58ec-t;'))
+assert.ok(ucvComponentForms('&GW-u58ec-t;', ucv).some(form => form.char === '壬'))
+assert.ok(ucvComponentForms('&GW-u820c-t;', ucv).some(form => form.char === '舌'))
+// One Glyph Atlas cannot store is left out.
+assert.ok(ucvComponentForms('工', ucv).every(form => !form.char.startsWith('&')))
+
 // Each form of 夂 and 巳 names the UCV entries that list it.
 {
   const { entries } = ucvData

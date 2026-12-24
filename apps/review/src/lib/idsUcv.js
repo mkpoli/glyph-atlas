@@ -4,7 +4,7 @@ import { fullFormFamilies } from 'han-compose/full-forms'
 import { compatibilityIdeograph } from 'han-compose/variants'
 import ucvPartsTable from './ucvParts.json'
 import { arity, isComponent, isNode, parse, partAt, replaceAt, write } from './ids.js'
-import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
+import { isUcvPart, normaliseParts } from '../../../cloudflare/src/customParts.ts'
 
 const SELECTOR_RE = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
 const bare = text => String(text ?? '').replace(SELECTOR_RE, '')
@@ -38,6 +38,7 @@ export function createUcvIndex(data) {
         if (compat) keys.add(bare(compat))
       }
       if (form.of) keys.add(bare(form.of))
+      if (!form.text) keys.add(`&GW-${form.glyph};`)
     }
     const chars = [...(entry.components ?? '')]
     const countable = chars.map(ch => (ch === '⬚' ? '木' : ch))
@@ -78,7 +79,7 @@ export function loadUcvIndex() {
 
 /**
  * UCV/NUCV sibling and sequence forms for a single component `char` (e.g. `户` → `戶`, `户`, `戸`
- * under UCV 7). Excludes template entries with `⬚` and forms that Glyph Atlas cannot write.
+ * under UCV 7), also for a shape written by its GlyphWiki name (`&GW-u58ec-t;` → `壬`). Excludes template entries with `⬚` and forms that Glyph Atlas cannot write.
  * @param {string} char
  * @param {ReturnType<typeof createUcvIndex> | null | undefined} ucv
  * @returns {Array<{ char: string, entry: string, unifiable: boolean, kind: 'sequence' | 'sibling', glyph: string }>}
@@ -86,14 +87,19 @@ export function loadUcvIndex() {
 export function ucvComponentForms(char, ucv) {
   if (!ucv || typeof char !== 'string') return []
   const base = bare(char)
-  if ([...base].length !== 1) return []
+  if ([...base].length !== 1 && !isUcvPart(base)) return []
   const seen = new Set([base])
   const out = []
   for (const entry of ucv.formsOf(base)) {
     const unifiable = entry.kind === 'unifiable'
-    for (const form of entry.forms ?? []) {
-      if (!form.text || form.text.includes('⬚')) continue
-      const written = normaliseParts(form.text)
+    // The character a shape is a form of comes first where the entry gives it no form of its own.
+    const of = isUcvPart(base) ? entry.forms.filter(form => form.of && `&GW-${form.glyph};` === base).map(form => ({ glyph: '', text: form.of })) : []
+    for (const form of [...of, ...entry.forms ?? []]) {
+      // A shape without a character is written by its GlyphWiki name where the name is a known part.
+      const named = `&GW-${form.glyph};`
+      const spelling = form.text || (isUcvPart(named) ? named : '')
+      if (!spelling || spelling.includes('⬚')) continue
+      const written = normaliseParts(spelling)
       if (seen.has(written)) continue
       // Keep only single valid components or valid IDS descriptions.
       const parsed = parse(written, { open: true })
