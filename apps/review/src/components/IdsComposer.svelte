@@ -109,7 +109,7 @@
   function formGroups(part, path) {
     if (part == null) return []
     const families = variationFamiliesOfPart(part, { place: path ? placeAt(tree, path) : null })
-    const group = (family, trail, current, pick) => ({ key: [...trail, family.id, current].join(' '), family, trail, current, pick })
+    const group = (family, trail, current, pick) => ({ key: family.id, family, trail, current, pick })
     const groups = families.map(family => group(family, [], text(part), id => applyFamily(family, id, path)))
     if (!path) return groups
     const own = ownForms(part, families, path)
@@ -122,7 +122,7 @@
   function ownForms(part, families, path = null) {
     // A named form (&VR-544A-02;) has no character of its own to look forms up by.
     const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single ? lookupChar(part) || part : text(part)
-    return ownFamily(bare, { families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
+    return ownFamily(bare, { written: text(part), families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
       frame: path?.length ? partChoices(tree, path, source || char || null) : [] })
   }
@@ -330,7 +330,7 @@
     return own ? [own, ...families] : families
   }
   function applyInside(item, family, formId, path) {
-    if (disabled || draftBlocked()) return
+    if (disabled || draftBlocked() || family.own && item.text === formId) return
     const form = family.own ? readForm(formId) : chooseVariation(item.part, family, formId)
     const part = partAt(tree, path)
     const next = form === null ? null : replaceNested(part, item.path, form, describe)

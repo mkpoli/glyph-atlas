@@ -16,4 +16,6 @@ assert.deepEqual(door.forms.map(form => form.tag), [undefined, 'UCV 7', 'NUCV 90
 
 const families = [{ forms: [{ text: '戸' }, { text: '戶' }] }]
 assert.equal(ownFamily('戸', { families, entries: [{ char: '戶', entry: '7', unifiable: true }] }), null, 'a form a family beside it offers is not repeated')
+const grass = '艹\u{E0102}'
+assert.deepEqual(texts(ownFamily('艹', { written: grass, families: [{ forms: [{ text: grass }] }] })), ['艹'], 'a part in one of its forms can go back to the plain character')
 console.log('PASS ids-forms')

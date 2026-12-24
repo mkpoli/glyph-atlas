@@ -10,10 +10,11 @@
  * @param {{ char: string, mj?: string | null }[]} [from.figures] the registered figures
  * @param {{ char: string, entry: string, unifiable: boolean }[]} [from.entries] the UCV and NUCV forms
  * @param {{ to: string, entry: string }[]} [from.frame] the forms the frame around it allows
+ * @param {string} [from.written] the part as it stands, `bare` or one of its forms
  * @returns {{ id: 'forms', label: string, own: true, forms: { id: string, text: string, tag?: string, mj?: string }[] } | null}
- *   null where it has no form but the one it is
+ *   null where it has no form but the one it stands in
  */
-export function ownFamily(bare, { families = [], sequences = [], figures = [], entries = [], frame = [] } = {}) {
+export function ownFamily(bare, { families = [], sequences = [], figures = [], entries = [], frame = [], written = bare } = {}) {
   const listed = new Set(families.flatMap(family => family.forms.map(form => form.text)))
   const forms = new Map()
   const add = (text, tag, mj) => {
@@ -25,5 +26,5 @@ export function ownFamily(bare, { families = [], sequences = [], figures = [], e
   for (const form of [...sequences, ...figures]) add(form.char, undefined, form.mj)
   for (const form of entries) add(form.char, `${form.unifiable ? 'UCV' : 'NUCV'} ${form.entry}`)
   for (const form of frame) add(form.to, `UCV ${form.entry}`)
-  return [...forms.keys()].some(text => text !== bare) ? { id: 'forms', label: bare, own: true, forms: [...forms.values()] } : null
+  return [...forms.keys()].some(text => text !== written) ? { id: 'forms', label: bare, own: true, forms: [...forms.values()] } : null
 }
