@@ -1512,7 +1512,7 @@ describe('the queries', () => {
     }
     const flagged = flaggedQuery({ ...base, withheld: true, chars: new Set([4]) });
     expect(plan(flagged.sql, flagged.values)).toContain('crop_flagged');
-    expect(plan(flagged.sql, flagged.values)).toContain('event_crop');
+    expect(plan(flagged.sql, flagged.values)).toContain('sqlite_autoindex_events_1');
     const flaggedStyled = flaggedQuery({ ...base, withheld: true, style: 'cursive' });
     expect(plan(flaggedStyled.sql, flaggedStyled.values)).toContain('crop_flagged');
     expect(plan(flaggedStyled.sql, flaggedStyled.values)).not.toMatch(/SCAN crops(?! USING)/);
@@ -1524,7 +1524,7 @@ describe('the queries', () => {
       [membersQuery(), [1], 'grapheme_head'], [familyQuery(), ['は'], 'grapheme_head'], [familyQuery(), ['は'], 'USING INDEX sqlite_autoindex_graphemes_1'], [datingQuery(), ['["hk:a"]'], 'SEARCH d USING PRIMARY KEY (book=?)'],
       [cropSlotsQuery(), ['[1]', 'has_form'], 'current_claim_crop'], [corpusFormsQuery(), ['[1]'], 'SEARCH g USING INTEGER PRIMARY KEY'],
       [doubtedQuery(), [], 'SEARCH c USING INTEGER PRIMARY KEY'],
-      [marksQuery(), ['[1]'], 'SEARCH s USING INTEGER PRIMARY KEY'], [reviewedQuery(), ['[1]'], 'SEARCH e USING INDEX event_crop (crop=?)'],
+      [marksQuery(), ['[1]'], 'SEARCH s USING INTEGER PRIMARY KEY'], [reviewedQuery(), ['[1]'], 'SEARCH e USING INDEX sqlite_autoindex_events_1 (crop=?)'],
       [reviewedQuery(), ['[1]'], 'SEARCH r USING INTEGER PRIMARY KEY']] as [string, unknown[], string][]) {
       const detail = plan(sql, values);
       expect(detail).toContain(wanted);
@@ -1725,6 +1725,13 @@ describe('a listing narrowed by an IDS pattern', () => {
     expect(body.matched).toEqual([{ char: '所', grapheme: 'U+6240', count: body.total + 1 }]);
     const { seen } = await every(env, `/atlas?ids=${ids('⿰X斤')}`, 2);
     expect(seen).toEqual(body.items.map((item: any) => item.id));
+  });
+  it('lists the crops of the characters that hold the parts named, wherever they stand', async () => {
+    const { env } = await patterned();
+    const body = await get(env, `/atlas?ids=${ids('斤')}&limit=60`);
+    expect(body.ids).toBe('斤');
+    expect(body.matched).toEqual((await get(env, `/atlas?ids=${ids('⿰X斤')}&limit=60`)).matched);
+    expect((await get(env, `/atlas?ids=${ids('斤斤')}&limit=60`)).matched).toEqual([]);
   });
   it('narrows within a work, a script and a state', async () => {
     const { env } = await patterned();

@@ -1,11 +1,13 @@
-// The characters and descriptions an IDS pattern (`idsPattern.ts`) finds, by ids-input's whole-character
-// structural search: the pattern is the arrangement of the character itself, a component is opened into its own
-// description where the pattern goes deeper, and a radical's positional forms count as one. The search and its
-// table are written by scripts/build_ids_search.mjs; the table is a static file, read when a pattern is
-// asked for that the edge does not hold, and not kept in the isolate.
+// The characters and descriptions an IDS pattern (`idsPattern.ts`) finds. A run of parts is held anywhere in the
+// character (`idsParts.ts`). Any other pattern goes by ids-input's whole-character structural search: it is the
+// arrangement of the character itself, a component is opened into its own description where the pattern goes
+// deeper, and a radical's positional forms count as one. That search and the table are written by
+// scripts/build_ids_search.mjs; the table is a static file, read when a pattern is asked for that the edge does
+// not hold, and not kept in the isolate.
 import { createStructuralSearch } from './idsStructural.generated.js';
 import { Problem } from './busy';
 import { babelstoneParts } from './structureCanon';
+import { holding } from './idsParts';
 import { arity, units } from './idsOperators';
 import { digest } from './representation';
 
@@ -73,6 +75,7 @@ export function matchIds(table: IdsTable, pattern: string, texts: Iterable<strin
   for (const key of others.keys()) if (!itself.has(key)) keys.push(key);
   const forms = new Map<string, string>(Object.entries(JSON.parse(table.slice(0, table.indexOf('\n'))))), query = babelstoneParts(pattern);
   const asked = (key: string) => others.has(key) && !itself.has(key) ? others.get(key)! : [key, ...others.get(key) ?? []];
+  if (!arity([...query][0])) return holding(keys, units(query), known.get, forms).flatMap(asked);
   // The search keeps every description it reads as a tree, so the texts are tried a slice at a time, each
   // slice's trees let go before the next. A search that finds nothing tries the pattern's parts grouped
   // otherwise (⿲ as ⿰⿰); that is for the whole of the texts to call for, so each slice holds the pattern itself,
