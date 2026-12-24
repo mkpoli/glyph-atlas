@@ -146,6 +146,19 @@ const encodeCodeCursor = (text: string, id: number) =>
 
 const PAGE_SHIFT = 16777216; // 2^24: `cropId(page, slot) = page * 2^24 + slot`
 
+const PAGE_WALK = 2048; // book pages one `order=page` request looks through before it answers with a cursor
+
+/** Pages in id order, joined into runs of consecutive ids of one book: each run is one primary-key range. */
+export function pageRuns(pages: { id: number; book: number }[]): { book: number; from: number; to: number }[] {
+  const runs: { book: number; from: number; to: number }[] = [];
+  for (const { id, book } of pages) {
+    const last = runs[runs.length - 1];
+    if (last && last.book === book && last.to + 1 === id) last.to = id;
+    else runs.push({ book, from: id, to: id });
+  }
+  return runs;
+}
+
 /** Book-page PK range query (`id >= page*2^24 AND id < (page+1)*2^24`) for `order=page` in `/atlas/filter`.
  * `NOT INDEXED` leaves the primary key only: with `char IS NULL` (`g=none`) the planner otherwise reads every
  * crop without a character on the site, once per page. */
@@ -600,28 +613,36 @@ export async function layerFilterListing(env: Env, ctx: ExecutionContext, url: U
       capped = more;
     } else {
       const books = [...filter.books].sort((a, b) => a - b);
-      const minPage = afterId > 0 ? Math.floor(afterId / PAGE_SHIFT) : 0;
-      const pages = (await env.ATLAS.prepare(
-        books.length === 1
-          ? 'SELECT id, book FROM pages WHERE book=? AND id>=? ORDER BY id LIMIT 64'
-          : 'SELECT id, book FROM pages WHERE book IN (SELECT value FROM json_each(?)) AND id>=? ORDER BY book, id LIMIT 64',
-      ).bind(books.length === 1 ? books[0] : JSON.stringify(books), minPage).all<{ id: number; book: number }>()).results;
+      let fromPage = afterId > 0 ? Math.floor(afterId / PAGE_SHIFT) : 0;
+      let left = PAGE_WALK, window = 64, ended = false;
       const collected: number[] = [];
-      for (let i = 0; i < pages.length && collected.length <= limit; i += 16) {
-        const chunk = pages.slice(i, i + 16);
-        const need = limit + 1 - collected.length;
-        const stmts = chunk.map(p => {
-          const pq = pageOrderRangeQuery(layers, filter, stateMode, p.book, p.id * PAGE_SHIFT, (p.id + 1) * PAGE_SHIFT, afterId, need);
-          return env.ATLAS.prepare(pq.sql).bind(...pq.values);
-        });
-        const res = await env.ATLAS.batch<{ id: number }>(stmts);
-        for (const r of res) for (const row of r.results) collected.push(row.id);
+      while (!ended && left > 0 && collected.length <= limit) {
+        const take = Math.min(window, left);
+        const pages = (await env.ATLAS.prepare(
+          books.length === 1
+            ? 'SELECT id, book FROM pages WHERE book=? AND id>=? ORDER BY id LIMIT ?'
+            : 'SELECT id, book FROM pages WHERE book IN (SELECT value FROM json_each(?)) AND id>=? ORDER BY id LIMIT ?',
+        ).bind(books.length === 1 ? books[0] : JSON.stringify(books), fromPage, take).all<{ id: number; book: number }>()).results;
+        ended = pages.length < take;
+        left -= take;
+        window = PAGE_WALK;
+        if (!pages.length) break;
+        fromPage = pages[pages.length - 1].id + 1;
+        const runs = pageRuns(pages);
+        for (let i = 0; i < runs.length && collected.length <= limit; i += 16) {
+          const need = limit + 1 - collected.length;
+          const res = await env.ATLAS.batch<{ id: number }>(runs.slice(i, i + 16).map(run => {
+            const pq = pageOrderRangeQuery(layers, filter, stateMode, run.book, run.from * PAGE_SHIFT, (run.to + 1) * PAGE_SHIFT, afterId, need);
+            return env.ATLAS.prepare(pq.sql).bind(...pq.values);
+          }));
+          for (const r of res) for (const row of r.results) collected.push(row.id);
+        }
       }
-      collected.sort((a, b) => a - b);
-      more = collected.length > limit;
       ids = collected.slice(0, limit);
-      nextCursor = more && ids.length ? `p.${ids[ids.length - 1]}` : null;
-      total = more ? limit : collected.length;
+      // A walk that stops at its page bound goes on after the last page it read, however few crops it found.
+      more = collected.length > limit || !ended;
+      nextCursor = collected.length > limit ? `p.${ids[ids.length - 1]}` : more ? `p.${fromPage * PAGE_SHIFT - 1}` : null;
+      total = ids.length;
       capped = more;
     }
   } else if (isCharOrder) {
