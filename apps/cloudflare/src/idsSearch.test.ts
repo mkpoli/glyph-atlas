@@ -42,6 +42,15 @@ describe('the characters a pattern finds', () => {
   it('opens a component where the pattern goes deeper', () => {
     expect(find('⿱⬚⿰木木', texts)).toBe(sorted('森 冧'));
   });
+  it('takes a named part at every place, in each of a character\'s descriptions', () => {
+    expect(find('⿰木⿱X口', '枯 格 林 語 ⿰木⿱龍口')).toBe(sorted('枯 格 ⿰木⿱龍口'));
+    expect(find('⿰⿱X口⬚', '故 林 部')).toBe(sorted('故 部'));
+  });
+  it('groups the parts otherwise only where nothing is found, with a part written as an entity too', () => {
+    const [direct, grouped] = ['⿰木⿰&CDP-8BF5;⿰木木', '⿰⿰木&CDP-8BF5;⿰木木'];
+    expect(find('⿰木⿰&CDP-8BF5;X', `${direct} ${grouped}`)).toBe(direct);
+    expect(find('⿰木⿰&CDP-8BF5;X', grouped)).toBe(grouped);
+  });
   it('takes one letter for one part', () => {
     expect(find('⿰XX', texts)).toBe(sorted('林 朋'));
   });

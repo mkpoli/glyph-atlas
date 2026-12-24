@@ -77,7 +77,7 @@ export function matchIds(table: IdsTable, pattern: string, texts: Iterable<strin
   // slice's trees let go before the next. A search that finds nothing tries the pattern's parts grouped
   // otherwise (⿲ as ⿰⿰); that is for the whole of the texts to call for, so each slice holds the pattern itself,
   // filled in, until none has found anything.
-  const filled = query.replace(/[⬚A-Z]/gu, '一');
+  const fill = (text: string) => units(text).map(unit => /^[⬚A-Z]$/u.test(unit) ? '一' : unit).join(''), filled = fill(query);
   // The arrangement a pattern starts with is the character's own, unless a subtraction in it stands for another.
   const first = [...query][0], likely = query.includes('㇯') ? keys
     : keys.filter(key => arity([...key][0] ?? '') ? key.startsWith(first) : known.get(key)!.some(text => text.startsWith(first)));
@@ -107,7 +107,7 @@ export function matchIds(table: IdsTable, pattern: string, texts: Iterable<strin
     const partsOf = (key: string) => read(key)!.filter(text => text.startsWith(first)).map(text => outerParts(text)?.[place]);
     const tried = new Set<string>();
     for (const key of near) for (const part of partsOf(key)) if (part !== undefined) tried.add(part);
-    const passed = new Set(over([...tried].map(at), at(slot.replace(/[⬚A-Z]/gu, '一')), first + slots!.map((_, n) => n === place ? slot : '⬚').join('')));
+    const passed = new Set(over([...tried].map(at), at(fill(slot)), first + slots!.map((_, n) => n === place ? slot : '⬚').join('')));
     near = near.filter(key => partsOf(key).some(part => part === undefined || passed.has(at(part))));
   }
   const found = over(near, filled, query);
