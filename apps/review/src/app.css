@@ -285,11 +285,11 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 .rank-chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}.rank-chip:hover,.rank-chip.current{border-color:var(--accent);color:var(--accent);background:var(--accent-light)}
 .sign-in-link{display:flex;align-items:center;gap:8px;font-size:12px;padding:10px 14px;background:transparent;white-space:nowrap}.sign-in-link svg{width:15px;height:15px}
 @media(max-width:899px){
-/* Below the width the longest language needs, the header holds the logo, the notifications and the menu; the menu leads with the rest. */
+/* Below the width the longest language needs, the header holds the logo, the sponsor icon, the notifications and the menu; the menu leads with the rest. */
 .review-link,.collections-link,.rank-chip{display:none}
 .menu-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:6px 0 12px}
 .menu-quick>*,.options-menu .menu-quick button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:14px;line-height:1.25;text-align:center}
-.menu-quick .menu-review{grid-column:1/-1;border-color:transparent;background:var(--action-surface);color:var(--on-color);font-weight:500}
+.menu-quick .menu-review{border-color:transparent;background:var(--action-surface);color:var(--on-color);font-weight:500}
 .menu-quick svg{flex:none;color:var(--muted)}
 .menu-quick [aria-current="page"]{border-color:var(--accent);color:var(--accent)}.menu-quick .menu-review[aria-current="page"]{background:var(--accent-solid);color:var(--on-color)}
 .menu-nav a .menu-rank{display:inline;margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
