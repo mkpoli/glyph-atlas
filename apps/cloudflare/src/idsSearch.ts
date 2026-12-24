@@ -6,7 +6,7 @@
 import { createStructuralSearch } from './idsStructural.generated.js';
 import { Problem } from './busy';
 import { babelstoneParts } from './structureCanon';
-import { arity } from './idsOperators';
+import { arity, units } from './idsOperators';
 import { digest } from './representation';
 
 /** The table as written: the component forms as JSON on the first line, then a line a character in code point
@@ -16,7 +16,7 @@ const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const KEPT = 86400;
 /** How many texts a slice of the search holds. The Worker's 128 MB also hold the page renderer, so the trees of
  *  a slice, and what is built beside the table's one string, are kept small. */
-const SLICE = 2000;
+const SLICE = 500;
 
 /** The descriptions of a character, looked up in the table's own string through the place of its line. */
 function descriptions(table: IdsTable) {
@@ -44,6 +44,18 @@ function descriptions(table: IdsTable) {
   };
 }
 
+/** The parts of a description's outermost arrangement as they are written, or null where it holds a mark `units` does not part. */
+function outerParts(text: string): string[] | null {
+  if (/[\uFE00-\uFE0F\u{E0100}-\u{E01EF}[\]()^]/u.test(text.replace(/#\([^)]*\)/g, ''))) return null;
+  const [op = '', ...rest] = units(text), parts: string[] = [];
+  let part = '', wanted = 1;
+  for (const unit of rest) {
+    part += unit; wanted += arity(unit) - 1;
+    if (!wanted) { parts.push(part); part = ''; wanted = 1; }
+  }
+  return part || parts.length !== arity(op) ? null : parts;
+}
+
 /** Those of `texts` the pattern finds. A text that is itself a description is matched as it is written. */
 export function matchIds(table: IdsTable, pattern: string, texts: Iterable<string>): string[] {
   const known = descriptions(table);
@@ -69,13 +81,14 @@ export function matchIds(table: IdsTable, pattern: string, texts: Iterable<strin
   // The arrangement a pattern starts with is the character's own, unless a subtraction in it stands for another.
   const first = [...query][0], likely = query.includes('㇯') ? keys
     : keys.filter(key => arity([...key][0] ?? '') ? key.startsWith(first) : known.get(key)!.some(text => text.startsWith(first)));
-  const over = (keys: string[], own: string | null) => {
+  const read = (key: string) => known.get(key) ?? (arity([...key][0] ?? '') ? [key] : undefined);
+  const over = (keys: string[], own: string | null, query: string) => {
     const found: string[] = [];
     for (let at = 0; at < keys.length; at += SLICE) {
       const slice = keys.slice(at, at + SLICE);
       if (own !== null) slice.push(own);
       const result = createStructuralSearch({
-        get: key => known.get(key) ?? (arity([...key][0] ?? '') ? [key] : undefined),
+        get: read,
         keys: () => slice,
       }, { forms }).search(query, { limit: Infinity });
       if (result.problem) throw new Problem(422, 'Invalid IDS pattern.');
@@ -83,8 +96,22 @@ export function matchIds(table: IdsTable, pattern: string, texts: Iterable<strin
     }
     return [...new Set(found)];
   };
-  const found = over(likely, filled);
-  return (found.length ? found : over(keys, null)).flatMap(asked);
+  // Thousands of characters share their left or upper part, so each distinct part is tried once against the
+  // pattern's own at its place, and a character is searched only where every part of a description passes.
+  let near = likely;
+  const slots = query.includes('㇯') ? null : outerParts(query);
+  for (const [place, slot] of slots?.entries() ?? []) {
+    if (/^[⬚A-Z]$/u.test(slot)) continue;
+    const at = (part: string) => first + slots!.map((_, n) => n === place ? part : '一').join('');
+    // The parts are read again to choose the characters: kept beside each, they would hold as much as the trees.
+    const partsOf = (key: string) => read(key)!.filter(text => text.startsWith(first)).map(text => outerParts(text)?.[place]);
+    const tried = new Set<string>();
+    for (const key of near) for (const part of partsOf(key)) if (part !== undefined) tried.add(part);
+    const passed = new Set(over([...tried].map(at), at(slot.replace(/[⬚A-Z]/gu, '一')), first + slots!.map((_, n) => n === place ? slot : '⬚').join('')));
+    near = near.filter(key => partsOf(key).some(part => part === undefined || passed.has(at(part))));
+  }
+  const found = over(near, filled, query);
+  return (found.length ? found : over(keys, null, query)).flatMap(asked);
 }
 
 async function readTable(env: Env, origin: string): Promise<IdsTable> {
