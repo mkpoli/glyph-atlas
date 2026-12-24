@@ -1,96 +1,113 @@
 // A deploy replaces the site's static files, and a tab opened on the build before it still asks for that
-// build's chunks when it loads a page or a part lazily. This keeps recent builds' `_app/immutable` files in
-// a store on the deploying machine and puts the ones the new build lacks beside it, so those tabs go on
-// loading. The files are named by their content, so an old one never shadows a new one, and wrangler
-// uploads only the files the account does not hold yet.
+// build's chunks when it loads a page or a part lazily. This copies the chunks of recent builds from the
+// live site into the build about to replace it, so those tabs go on loading. The live site is the one
+// place every deploying machine can read. The files are named by their content, so an old one never
+// shadows a new one, and wrangler uploads only the files the account does not hold yet.
 //
-//   bun tools/keepChunks.ts [build directory]   (default ../review/.svelte-kit/cloudflare)
+// `wrangler deploy` runs this through `build.command` in wrangler.jsonc, so every way of deploying does.
 //
-// The store is $GLYPH_ATLAS_CHUNKS, else $XDG_DATA_HOME/glyph-atlas/immutable-chunks. A file leaves it
-// KEEP_DAYS after the last build that held it, and never while it belongs to the build deployed before.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+// Each build carries a list of its chunks at `/_app/chunks.json`. A chunk leaves KEEP_DAYS after the last
+// build that held it was replaced.
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 
 export const KEEP_DAYS = 7
-/** Workers serves at most this many static files a version; the kept files stop short of it. */
-export const MAX_FILES = 19_000
-/** The list of the last build's chunks, kept beside the chunks. */
-const LAST_BUILD = 'last-build.txt'
-/** A copy left half-written by a run that stopped is removed after this long. */
-const PARTIAL_MS = 3_600_000
+/** Every deploy downloads the kept files again, so their number bounds the time a deploy takes. */
+export const MAX_KEPT = 3_000
+export const LIST = '_app/chunks.json'
+const SITE = 'https://glyphatlas.org'
+const AT_ONCE = 32
+const TIMEOUT_MS = 20_000
+const TRIES = 3
 
-/** Run `act`, taking a file that another deploy removed meanwhile as already gone. */
-function unlessGone<T>(act: () => T): T | undefined {
-  try { return act() } catch (error) { if ((error as { code?: string }).code !== 'ENOENT') throw error }
-}
+/** The chunks a deployed build made itself, and those it kept, each with when its last build was replaced. */
+export type ChunkList = { built: string[], kept: Record<string, number> }
+
+/** A chunk's path below `_app/immutable/`, with nothing that leads out of it. */
+const CHUNK = /^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*$/
 
 function files(root: string, dir = root, out: string[] = []): string[] {
-  const entries = unlessGone(() => readdirSync(dir, { withFileTypes: true })) ?? []
-  for (const entry of entries) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) files(root, path, out)
-    else if (entry.isFile() && (dir !== root || entry.name !== LAST_BUILD)) out.push(relative(root, path))
+    else if (entry.isFile()) out.push(relative(root, path))
   }
   return out
 }
 
-/** Copy through a temporary name, so a deploy running beside this one never reads half a file. */
-function place(from: string, to: string) {
-  mkdirSync(dirname(to), { recursive: true })
-  const partial = `${to}.${process.pid}.partial`
-  copyFileSync(from, partial)
-  renameSync(partial, to)
+function chunkList(value: unknown): ChunkList {
+  const { built, kept } = (value ?? {}) as Partial<ChunkList>
+  if (!Array.isArray(built) || !kept || typeof kept !== 'object') throw new Error(`${LIST} is no chunk list`)
+  return {
+    built: built.filter(path => typeof path === 'string' && CHUNK.test(path)),
+    kept: Object.fromEntries(Object.entries(kept).filter(([path, at]) => CHUNK.test(path) && Number.isFinite(at))),
+  }
+}
+
+/** The response, asked for again when the connection or the server fails; undefined when the file is not there. */
+async function read(url: string, get: typeof fetch): Promise<Response | undefined> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await get(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
+      if (response.status === 404) return undefined
+      if (!response.ok) throw new Error(`${url} answered ${response.status}`)
+      return response
+    } catch (error) {
+      if (attempt === TRIES) throw error
+      await new Promise(done => setTimeout(done, attempt * 500))
+    }
+  }
 }
 
 /**
- * Store the build's chunks (a chunk built again counts as seen now), drop stored chunks no build has held
- * for `keepDays`, and copy the rest into the build. `{ stored, pruned, added, total }`.
+ * Copy the live site's chunks that the build lacks into the build, newest first, and write the build's list.
+ * A chunk that cannot be read is left out and counted in `missed`.
  */
-export function keepChunks({ build, store, keepDays = KEEP_DAYS, now = Date.now(), maxFiles = MAX_FILES }:
-  { build: string, store: string, keepDays?: number, now?: number, maxFiles?: number }) {
+export async function keepChunks({ build, site = SITE, keepDays = KEEP_DAYS, maxKept = MAX_KEPT, now = Date.now(), get = fetch }:
+  { build: string, site?: string, keepDays?: number, maxKept?: number, now?: number, get?: typeof fetch }) {
   const immutable = join(build, '_app', 'immutable')
   if (!existsSync(immutable)) throw new Error(`${immutable} does not exist: build the site first`)
-  const built = files(immutable)
+  const listPath = join(build, LIST)
+  // A second run on one build finds the chunks the first one added, which are not the build's own.
+  const earlier = existsSync(listPath) ? chunkList(JSON.parse(readFileSync(listPath, 'utf8'))).kept : {}
+  const built = files(immutable).filter(path => !(path in earlier)).sort()
   const own = new Set(built)
-  let stored = 0, pruned = 0, added = 0
-  const seen = new Date(now)
-  mkdirSync(store, { recursive: true })
-  // The build live until this deploy: its tabs are the ones most likely open, however long ago it was built.
-  const previous = new Set((unlessGone(() => readFileSync(join(store, LAST_BUILD), 'utf8')) ?? '').split('\n').filter(Boolean))
-  for (const path of built) {
-    const target = join(store, path)
-    if (!existsSync(target)) stored++
-    // Placed again when another deploy expired it after the check above, and dated now either way.
-    if (!existsSync(target) || unlessGone(() => (utimesSync(target, seen, seen), true)) === undefined) {
-      place(join(immutable, path), target)
-      unlessGone(() => utimesSync(target, seen, seen))
+
+  // A site that cannot be read must not hold back the deploy that may repair it, and this build's own list
+  // is written either way, for the next deploy to read.
+  let live: ChunkList = { built: [], kept: {} }, unread: string | undefined
+  try {
+    const response = await read(`${site}/${LIST}?at=${now}`, get)
+    if (response) live = chunkList(await response.json())
+  } catch (error) { unread = error instanceof Error ? error.message : String(error) }
+  // The live build is replaced now, so its own chunks count from now.
+  const wanted = Object.entries({ ...live.kept, ...Object.fromEntries(live.built.map(path => [path, now])) })
+    .filter(([path, at]) => !own.has(path) && now - at <= keepDays * 86_400_000)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxKept)
+
+  const kept: Record<string, number> = { ...earlier }
+  let missed = 0
+  const queue = wanted.values()
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (const [path, at] of queue) {
+      const target = join(immutable, path)
+      if (!existsSync(target)) {
+        const file = await read(`${site}/_app/immutable/${path}`, get).then(found => found?.arrayBuffer()).catch(() => undefined)
+        if (!file) { missed++; continue }
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(`${target}.partial`, new Uint8Array(file))
+        renameSync(`${target}.partial`, target)
+      }
+      kept[path] = at
     }
-  }
-  const kept: { path: string, at: number }[] = []
-  for (const path of files(store)) {
-    const at = unlessGone(() => statSync(join(store, path)).mtimeMs)
-    if (at === undefined) continue
-    if (path.endsWith('.partial')) { if (now - at > PARTIAL_MS) unlessGone(() => unlinkSync(join(store, path))); continue }
-    if (now - at > keepDays * 86_400_000 && !previous.has(path)) { unlessGone(() => unlinkSync(join(store, path))); pruned++; continue }
-    if (!own.has(path)) kept.push({ path, at: previous.has(path) ? now : at })
-  }
-  // Newest first, so a build near the limit keeps the chunks the most recent tabs ask for.
-  kept.sort((a, b) => b.at - a.at)
-  const room = Math.max(0, maxFiles - files(build).length)
-  for (const { path } of kept.slice(0, room)) {
-    unlessGone(() => place(join(store, path), join(immutable, path)))
-    if (existsSync(join(immutable, path))) added++
-  }
-  writeFileSync(join(store, `${LAST_BUILD}.${process.pid}.partial`), built.join('\n') + '\n')
-  renameSync(join(store, `${LAST_BUILD}.${process.pid}.partial`), join(store, LAST_BUILD))
-  return { stored, pruned, added, total: built.length + added }
+  }))
+  writeFileSync(listPath, JSON.stringify({ built, kept } satisfies ChunkList))
+  return { built: built.length, kept: Object.keys(kept).length, missed, ...(unread && { unread }) }
 }
 
-if (import.meta.main) {
+if (import.meta.main && (process.env.WRANGLER_COMMAND ?? 'deploy') === 'deploy') {
   const build = process.argv[2] ?? join(import.meta.dir, '..', '..', 'review', '.svelte-kit', 'cloudflare')
-  const store = process.env.GLYPH_ATLAS_CHUNKS
-    ?? join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'glyph-atlas', 'immutable-chunks')
-  const result = keepChunks({ build, store })
-  console.log(`chunks: ${result.stored} new stored, ${result.pruned} expired, ${result.added} earlier ones kept beside ${result.total - result.added}`)
+  const { built, kept, missed, unread } = await keepChunks({ build })
+  console.log(`chunks: ${kept} earlier ones kept beside ${built}${missed ? `, ${missed} not readable` : ''}${unread ? `; no list from the live site: ${unread}` : ''}`)
 }
