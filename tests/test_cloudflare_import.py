@@ -283,6 +283,13 @@ def test_a_crop_reopened_between_reviews_imports_its_later_review(store):
     assert store.unit("u").unicode == "U+30CB"
 
 
+def test_a_publication_that_counted_the_reopening_imports_the_review_after_it(store):
+    publication = baseline(store)
+    review, _ = remote(publication, character="ナ")
+    _, report = bridge.ingest_cloudflare(store, payload({**review, "reopened": 1}), apply=True)
+    assert report["counts"] == {"imported": 1}
+
+
 def test_local_event_between_publication_and_site_chain_is_rejected(store):
     publication = baseline(store)
     first, after = remote(publication, character="ナ", current=False)

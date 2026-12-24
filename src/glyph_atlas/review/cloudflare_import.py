@@ -330,6 +330,9 @@ def ingest_cloudflare(store, payload: dict, *, apply=False) -> tuple[dict, dict]
                         reopened = link.get("reopened", 0)
                         if type(reopened) is not int or reopened < 0:
                             raise Rejected("malformed count of reopened revisions")
+                        # The publication the chain starts from may already count some of them.
+                        if link is chain[0]:
+                            reopened = min(reopened, link["expected_revision"] - before["revision"])
                         before = _step(link, {**before, "revision": before["revision"] + reopened})
                     if record.get("current_revision") != before["revision"]:
                         raise Rejected("the exported current revision is not the reviewed revision")
