@@ -199,6 +199,21 @@ def test_resolve_low_prob_gloss_han2ids_confirmation_and_variant():
     assert resolve_low_prob_gloss("宮", 3e-9, row_gong, idx_to_class, "⿹𠄎丿", c2ids, seg_confident=True) == "弓"
 
 
+def test_resolve_low_prob_gloss_accepts_similar_printed_variant():
+    # 俗作𪔢 is printed where the transcription has 俗作𪔴; both contain 鼓
+    c2ids = {"𪔢": ["⿱鼓㚅"], "𪔴": ["⿱鼓隆"], "鼓": ["⿰壴支"], "隆": ["⿰阝㚅"]}
+    idx_to_class = ["𪔢", "𪔴", "other"]
+    row = np.array([0.43, 1e-5, 0.3], dtype=np.float32)
+    assert resolve_low_prob_gloss("𪔴", 1e-5, row, idx_to_class, "⿱鼓㚅", c2ids, seg_confident=True) == "𪔢"
+    # An exact reading of the expected character wins over the classifier
+    assert resolve_low_prob_gloss("𪔴", 1e-5, row, idx_to_class, "⿱鼓隆", c2ids, seg_confident=True) == "𪔴"
+    # The same holds when the reading is known before alignment
+    out = align_gloss_sequence(
+        row[None], [0], ["𪔴"], {"𪔢": 0, "𪔴": 1}, 2, oov_ids={0: "⿱鼓㚅"}, c2ids=c2ids, idx_to_class=idx_to_class
+    )
+    assert out[0][0] == "𪔢"
+
+
 def test_match_headwords_large_homophone_group_permutation():
     # Large 小韻 (e.g. 因 with 20+ headwords): exact IDS match displaced by 13 positions behind
     # an earlier anchor must still match (e.g. 茵/烟 on 四庫 0136) instead of falling to NONE.
