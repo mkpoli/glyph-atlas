@@ -1426,6 +1426,21 @@ describe('roadmap stats', () => {
     expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
   })
 
+  test('late official and Jiguge copies link scans dated by their colophons or records', () => {
+    const works = STAGES.flatMap(stage => stage.works)
+    const found = (title, label) => works.find(w => w.title === title).editions.find(e => e.edition.includes(label))
+    for (const [title, label, year, scan] of [
+      ['爾雅', '廣東書局', '1871', 'CADAL06210040'],
+      ['三國志', '汲古閣', '1644', 'Harvard_drs_17829674'],
+      ['三國志', '金陵書局活字本', '1867', 'NLC892-411999000033'],
+    ]) {
+      const edition = found(title, label)
+      expect(edition.year).toBe(year)
+      expect(edition.href).toContain(scan)
+      expect(edition.holder).not.toBe('')
+    }
+  })
+
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
     const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
     const editions = work.editions.filter(e => e.edition.includes('武英殿'))
