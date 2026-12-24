@@ -94,6 +94,7 @@ export async function finishForgetting(env: Env) {
     env.ATLAS.prepare('DELETE FROM favourites WHERE user=?').bind(user),
     env.ATLAS.prepare('DELETE FROM roadmap_votes WHERE user_id=?').bind(user),
     env.ATLAS.prepare('DELETE FROM collation_answers WHERE user_id=?').bind(user),
+    env.ATLAS.prepare('UPDATE component_forms SET added_by=NULL WHERE added_by=?').bind(user),
     env.ATLAS.prepare('DELETE FROM standings WHERE user=?').bind(user),
     env.ATLAS.prepare('DELETE FROM awards WHERE user=?').bind(user),
     env.ATLAS.prepare('UPDATE actors SET user=NULL WHERE user=?').bind(user),
