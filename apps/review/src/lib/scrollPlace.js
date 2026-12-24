@@ -15,7 +15,7 @@ export function returnTo(place, settle = 2000) {
     const tile = place.tile && [...document.querySelectorAll('.glyph-tile')].find(each => idOf(each) === place.tile.id)
     scrollTo(0, tile ? scrollY + tile.getBoundingClientRect().top - place.tile.top : place.y)
   }
-  const observer = new ResizeObserver(align), given = ['wheel', 'touchstart', 'pointerdown', 'keydown']
+  const observer = new ResizeObserver(align), given = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate']
   const stop = () => { observer.disconnect(); clearTimeout(timer); for (const type of given) removeEventListener(type, stop, true) }
   const timer = setTimeout(stop, settle)
   for (const type of given) addEventListener(type, stop, { capture: true, passive: true })

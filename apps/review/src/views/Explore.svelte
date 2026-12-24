@@ -1585,11 +1585,14 @@
   const tabViews = new Map(), TAB_REREADS = 24
   // The crops the tab on show still has to read again.
   let tabOwed = new Set()
+  // Saves whose record is still being read: until it arrives, no kept tab is known to list its crop.
+  let savesReading = 0
   function tabEdited(id, record = null) {
     tabOwed.delete(id)
     for (const [code, { view, edited }] of tabViews) {
       const listed = [...view.local, ...view.corpus].some(item => item.id === id)
-      const of = [view.picked.char, ...(view.picked.grapheme?.members ?? []).map(member => member.char)]
+      const of = [view.picked.char, ...(view.picked.grapheme?.members ?? []).map(member => member.char),
+        ...(view.picked.variants?.items ?? []).map(variant => variant.char)]
       if (listed) edited.add(id)
       else if (record && (of.includes(writtenLabel(record)) || claimedGrapheme(record) === view.picked.grapheme?.code_point && claimedGrapheme(record))) tabViews.delete(code)
     }
@@ -1616,7 +1619,8 @@
       applyTileRecord(id, immediate, before)
     }
     try {
-      const updated = await character(id)
+      savesReading += 1
+      const updated = await character(id).finally(() => { savesReading -= 1 })
       if (closed) return
       moved(countsMoved(was ?? before, savedTile(was ?? before, updated)))
       tabEdited(id, updated)
@@ -2646,7 +2650,7 @@
   function showTab(tab) {
     pendingTabCode = tab.codePoint; tabOwed = new Set(); leavePlace()
     const kept = tabViews.get(tab.codePoint)
-    if (!kept || kept.view.showWithheld !== showWithheld || kept.edited.size > TAB_REREADS) {
+    if (!kept || savesReading || kept.view.showWithheld !== showWithheld || kept.edited.size > TAB_REREADS) {
       pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
       // A gallery not seen yet starts at its top, under the tabs.
       const top = tabsTop ? tabsTop.getBoundingClientRect().top + scrollY : 0
