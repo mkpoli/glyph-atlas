@@ -396,6 +396,24 @@
 
 <svelte:window onkeydown={keydown} />
 
+{#snippet formMore()}
+      {#if hidden}
+        <button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>
+          {#if expanded}
+            <span aria-hidden="true">−</span> {t('graphemes.showLess')}
+          {:else}
+            <span>+{hidden} {t('chips.forms')}</span>{#if hiddenStructures}<small>· {t('chips.structure')} {hiddenStructures}</small>{/if}
+          {/if}
+        </button>
+      {/if}
+{/snippet}
+{#snippet formActions()}
+    <div class="form-actions">
+      <button type="button" class="form-add" data-early bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
+      <button type="button" class="form-add-ids" data-early bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
+    </div>
+{/snippet}
+
 <div class="crop-form" bind:this={root} style:min-height={held.height ? held.height + 'px' : null}>
   {#if likely.length}
     <div class="form-similar" role="group" aria-label={t('similar.tab.similar')}>
@@ -417,16 +435,24 @@
       {/each}
     </div>
   {/if}
-  <div class="form-row copyable" class:captioned>
+  <div class="form-row copyable" class:captioned class:tooled={!others}>
     <span class="form-label" aria-hidden="true">{t('chips.forms')}</span>
     {#if !ready && failed}<p class="form-unread" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={() => attempt++}>{t('common.retry')}</button></p>{/if}
+    {#if !others}
+      <!-- The bar's controls share one line, so the forms under it take the whole width. -->
+      <div class="form-tools">
+        {@render formMore()}
+      {#if me && bar.length}
+        <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
+        {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
+      {/if}
+        {@render formActions()}
+      </div>
+    {/if}
     <FormChips groups={shownGroups} open={shapes} onopen={leaveOpen} unknown={unknownStructure} onunknown={chooseUnknownStructure} {chosen} {current} {confirmed} linked={hoveredSimilar} {disabled} label={whole && !current ? t('corpus.assign.label') : t('quiz.forms.label', { char: written })} title={chipTitle} card={chipCard} oncompose={disabled || !ready ? null : composeFrom} onchoose={choose}>
       {#if !others}<CopyValue value={open ? open.label ?? written : chosen ?? (current || (unassigned ? '' : subject ?? written))} />{/if}
     </FormChips>
-    <div class="form-actions">
-      <button type="button" class="form-add" data-early bind:this={addButton} disabled={disabled || !ready} aria-expanded={picking} aria-keyshortcuts={ADD_FORM_KEY} aria-label={t('form.add')} title={`${t('form.add')} (${ADD_FORM_KEY})`} onclick={() => { picking = !picking; if (picking) composing = false }}><span>+⌕</span><kbd class="form-add-key" aria-hidden="true">{ADD_FORM_KEY}</kbd></button>
-      <button type="button" class="form-add-ids" data-early bind:this={idsButton} disabled={disabled || !ready} aria-expanded={composing} aria-label={t('form.ids.compose')} title={t('form.ids.compose')} onclick={() => { if (composing) { composing = false; composeStart = null; templateChar = null } else openComposer(null) }}><span>+{t('form.ids.tag')}</span></button>
-    </div>
+    {#if others}{@render formActions()}{/if}
   </div>
   {#if others && ownStructure}
     <div class="form-own"><span class="form-own-label">{t('chips.structure')}</span><span><IdsLabel text={(ownStructure.part ?? ownStructure).label} />{#if proposed(current, ownStructure.by)}<sup title={t('chips.derived')}>*</sup>{/if}</span></div>
@@ -438,23 +464,7 @@
         aria-label={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')} title={mineBuilt.structure ? t('form.structureOnly.remove', { structure: mineBuilt.label }) : t('form.structureUnknown.remove')}>×</button>{/if}
     </div>
   {/if}
-  {#if hidden || (me && !others && bar.length)}
-    <div class="form-arrange-row">
-      {#if hidden}
-        <button type="button" class="form-more" aria-expanded={expanded} onclick={() => expanded = !expanded}>
-          {#if expanded}
-            <span aria-hidden="true">−</span> {t('graphemes.showLess')}
-          {:else}
-            <span>+{hidden} {t('chips.forms')}</span>{#if hiddenStructures}<small>· {t('chips.structure')} {hiddenStructures}</small>{/if}
-          {/if}
-        </button>
-      {/if}
-      {#if me && !others && bar.length}
-        <button type="button" class="form-arrange" disabled={disabled || loadingArrange} aria-haspopup="dialog" aria-busy={loadingArrange || undefined} onclick={openArrange}>{t('structure.arrange')}</button>
-        {#if arrangeFailed}<span class="form-arrange-error" role="alert">{t('layers.readError')}<button type="button" class="quiet-link" onclick={openArrange}>{t('common.retry')}</button></span>{/if}
-      {/if}
-    </div>
-  {/if}
+  {#if others && hidden}<div class="form-arrange-row">{@render formMore()}</div>{/if}
   {#if arranging && structureDialog && arrangeBoard}
     {@const StructureDialog = structureDialog}
     <StructureDialog of={arrangeBoard.grapheme || written} grapheme={arrangeBoard.grapheme || asked} initialOrder={arrangeBoard.order}
@@ -568,6 +578,12 @@
   /* A caption stands above each group's chips: the controls beside them keep to the chips' line. */
   .form-row.captioned .form-actions{margin-top:20px}
   .form-row.captioned :global(.copy-value){align-self:flex-end;margin-bottom:8px}
+  .form-row.tooled{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px}
+  .form-row.tooled .form-label{padding-top:10px}
+  .form-row.tooled .form-actions{margin:0 0 0 auto}
+  .form-row.tooled > :global(.form-chips),.form-row.tooled > .form-unread{grid-column:2}
+  .form-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}
+  .form-tools .form-arrange{align-self:center}
   .form-actions{flex:none;display:inline-flex;align-items:stretch;gap:6px}
   .form-own{display:flex;align-items:baseline;gap:8px;font-size:14px;line-height:22px}
   .form-own sup{font-size:11px;line-height:1;color:var(--muted);margin-left:2px}
