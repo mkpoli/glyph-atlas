@@ -21,6 +21,17 @@ export function formatEditionYear(value) {
 }
 
 /**
+ * The date typed as a first year, an optional last year and a doubt mark: `''` when no year is typed, null when
+ * the years are no date (a last year alone, or one before the first).
+ */
+export function composeEditionYear(first, last, doubtful) {
+  const [from, to] = [first, last].map(part => String(part ?? '').normalize('NFKC').trim())
+  if (!from && !to) return ''
+  const value = `${from}${to && to !== from ? `/${to}` : ''}${doubtful ? '?' : ''}`
+  return parseEditionYear(value) ? value : null
+}
+
+/**
  * Editions oldest first, undated ones last. A span is placed by its closing year, so a copy known only by
  * its era or dynasty (明刊本) follows the dated copies of that period. Equal dates keep the given order.
  */
