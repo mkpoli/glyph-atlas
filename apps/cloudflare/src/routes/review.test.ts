@@ -990,6 +990,52 @@ describe('a corpus glyph\'s review', () => {
   });
 });
 
+describe('a checked crop taken back to unreviewed', () => {
+  const states = (db: Database) => Object.fromEntries((db.query('SELECT state,sum(n) AS n FROM tally GROUP BY state HAVING sum(n)<>0').all() as any[]).map(r => [r.state, r.n]));
+  const judge = (env: Env, id: number, n: number, sent: object) => send(env, `/atlas/characters/${publicId(id)}`, { id: uuid(n), revision: 0, image_sha256: H, ...sent });
+
+  it('keeps the crop\'s data, deals it again and records who did it', async () => {
+    const { db, env, ids } = setup();
+    expect((await judge(env, ids[0], 961, { verdict: 'match' })).status).toBe(200);
+    const checked = crop(db, ids[0]) as any, reviews = db.query('SELECT * FROM events WHERE crop=? ORDER BY id').all(ids[0]);
+    expect(checked.state).toBe(1);
+    const path = `/atlas/characters/${publicId(ids[0])}/reopen`, sent = { id: uuid(962), revision: checked.revision };
+    const saved = await send(env, path, sent);
+    expect(saved).toMatchObject({ status: 200, body: { id: publicId(ids[0]), state: 'pending', revision: checked.revision + 1 } });
+    expect(crop(db, ids[0])).toMatchObject({ char: checked.char, state: 0, quiz: 1 });
+    // The review before it stays as it was written, and no undo reverses it.
+    expect(db.query('SELECT * FROM events WHERE crop=? AND kind<>11 ORDER BY id').all(ids[0])).toEqual(reviews);
+    expect(db.query('SELECT k.key,e.reverses FROM events e JOIN codes k ON k.field=\'kind\' AND k.code=e.kind WHERE e.crop=? ORDER BY e.id DESC LIMIT 1').get(ids[0])).toEqual({ key: 'reopen', reverses: null });
+    expect(states(db)).toEqual({});
+    // A retry writes nothing more; the same id for another revision is refused.
+    expect(await send(env, path, sent)).toMatchObject({ status: 200, body: { state: 'pending' } });
+    expect((await send(env, path, { ...sent, revision: 0 })).status).toBe(409);
+    expect((crop(db, ids[0]) as any).revision).toBe(checked.revision + 1);
+  });
+
+  it('keeps the character a reviewer named a corpus glyph', async () => {
+    const { db, env, ids } = setup();
+    db.exec(`UPDATE crops SET state=1,char=4,revision=1 WHERE id=${ids[6]};
+      INSERT INTO submissions(id,key,actor,request,response,at) VALUES(900,'x',1,'{}','{}',1);
+      INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,quiz,named,shown) VALUES(${ids[6]},1,0,3,1,900,1,1,4,1,1,4,1)`);
+    const saved = await send(env, `/atlas/characters/${publicId(ids[6])}/reopen`, { id: uuid(963), revision: 1 });
+    expect(saved).toMatchObject({ status: 200, body: { state: 'pending', written_character: 'あ' } });
+    expect(crop(db, ids[6])).toMatchObject({ char: 4, state: 0 });
+  });
+
+  it('refuses a stale view and leaves a crop that is not checked as it is', async () => {
+    const { db, env, ids } = setup();
+    expect((await judge(env, ids[0], 964, { verdict: 'match' })).status).toBe(200);
+    expect((await send(env, `/atlas/characters/${publicId(ids[0])}/reopen`, { id: uuid(965), revision: 0 })).status).toBe(409);
+    expect((await judge(env, ids[2], 966, { verdict: 'wrong', issue: 'crop' })).status).toBe(200);
+    const flagged = crop(db, ids[2]) as any;
+    expect(await send(env, `/atlas/characters/${publicId(ids[2])}/reopen`, { id: uuid(967), revision: flagged.revision })).toMatchObject({ status: 200, body: { state: 'flagged' } });
+    expect(crop(db, ids[2])).toEqual(flagged);
+    expect(await send(env, `/atlas/characters/${publicId(ids[4])}/reopen`, { id: uuid(968), revision: 0 })).toMatchObject({ status: 200, body: { state: 'pending' } });
+    expect(db.query('SELECT count(*) AS n FROM events WHERE kind=11').get()).toEqual({ n: 0 });
+  });
+});
+
 describe('a crop\'s style', () => {
   // The styles a publication has numbered; a style none has used yet is refused.
   const styledSetup = () => { const made = setup(); made.db.exec(`INSERT INTO codes(field,code,key) VALUES('style',1,'regular'),('style',2,'running'),('style',3,'seal')`); return made };
