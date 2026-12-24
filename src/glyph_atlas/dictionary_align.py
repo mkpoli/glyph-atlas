@@ -757,7 +757,9 @@ def _align_gloss_dp(
                 sim, ids_cand = _best_ids_candidate(oov_ids[bidx], ch, c2ids, variant_map)
                 if sim >= 0.55:
                     # A similar printed character holds the slot under its own name
-                    printed = idx_to_class and _printed_variant(row, oov_ids[bidx], ch, idx_to_class, c2ids, variant_map)
+                    printed = None
+                    if idx_to_class is not None:
+                        printed = _printed_variant(row, oov_ids[bidx], ch, idx_to_class, c2ids, variant_map)
                     return math.log(max(sim, 1e-4)), sim, True, printed or ids_cand
             elif cand in DISAMBIGUATE_SHINJITAI:
                 # Inspect the actual printed structure (e.g. 聲 vs 声) via han2ids instead of blindly converting
