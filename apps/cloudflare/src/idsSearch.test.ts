@@ -67,6 +67,13 @@ describe('the characters a pattern finds', () => {
   it('reads no part in how two parts overlap or in what is taken away', () => {
     expect(find('一', '女 人 ⿰人㇯木一')).toBe('女');
   });
+  it('reads descriptions that name each other alike in any order', () => {
+    const circular = '{}\n乙\t⿰甲口\n甲\t⿰乙木';
+    for (const order of [['甲', '乙'], ['乙', '甲']]) {
+      expect(matchIds(circular, '木木', order)).toEqual([]);
+      expect(matchIds(circular, '木口', order).sort()).toEqual(['乙', '甲']);
+    }
+  });
   it('takes one letter for one part', () => {
     expect(find('⿰XX', texts)).toBe(sorted('林 朋'));
   });

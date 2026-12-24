@@ -59,7 +59,7 @@ export function holding(keys: Iterable<string>, parts: string[], read: (char: st
     let held = all.length ? best(all) : nothing;
     const own = wanted.indexOf(fold(char));
     if (own >= 0) held = set(held, own, 0);
-    if (!cut || !path.size) kept.set(char, held);
+    if (!cut) kept.set(char, held);
     cut = before || (cut && path.size > 0);
     return held;
   }
