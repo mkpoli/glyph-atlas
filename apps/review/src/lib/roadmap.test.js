@@ -1451,6 +1451,25 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('facsimiles carry the year of the edition they reproduce and quote the page that names it', () => {
+    const works = STAGES.flatMap(stage => stage.works)
+    for (const [title, label, year, quote] of [
+      ['附釋文互註禮部韻略', '《四部叢刊續編》影印本', '960/1279', '宋刊本'],
+      ['文選', '《四部叢刊》影印本', '960/1279', '宋刊本'],
+      ['孟子', '宋刊大字本', '960/1279', '宋刊本'],
+      ['新唐書', '百衲本', '960/1279', '北宋嘉祐刊本'],
+      ['崇玄曆', '百衲本', '960/1279', '北宋嘉祐刊本'],
+      ['宋史', '中華再造善本金元編', '1346', '元至正六年'],
+      ['漢紀', '《四部叢刊》影印本', '1548?', '嘉靖歲戊申'],
+      ['九章算術', '微波榭', '1736/1795', '微波榭本'],
+      ['水經注', '武英殿聚珍版', '1774?', '乾隆三十九年十月'],
+    ]) {
+      const edition = works.find(w => w.title === title).editions.find(e => e.edition.includes(label))
+      expect(edition.year).toBe(year)
+      expect(edition.sources.some(s => s.includes('（') && s.includes(quote))).toBe(true)
+    }
+  })
+
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
     const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
     const editions = work.editions.filter(e => e.edition.includes('武英殿'))
