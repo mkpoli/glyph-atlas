@@ -1,5 +1,5 @@
 // Per-crop contributor change log for individual crop pages and the inspector.
-// Combines review/undo events (`event_crop`) with human ledger claims (`assertion_crop`)
+// Combines review/undo events (`events` (crop, revision)) with human ledger claims (`assertion_crop`)
 // and claim rulings (`action_assertion`), resolving each actor's account name and avatar.
 import { people } from './accounts';
 

@@ -497,7 +497,7 @@ a redeploy of the previous Worker. Steps marked *not built* must exist before th
    its review state is not stored, since every round changes it: a route derives it when it reads,
    from the crop's kind (a collected crop always) and, for a corpus glyph, from `seen`, `skips` and
    `events` (a round showed, skipped or reviewed it). The query, bounded by the `book_characters` key
-   and the `seen_crop`, `skips` and `event_crop` indexes, is in `0005_books.sql`. `books.py --send` applies `0005_books.sql`
+   and the `seen_crop`, `skips` and `events` (crop, revision) indexes, is in `0005_books.sql`. `books.py --send` applies `0005_books.sql`
    and loads only what differs from the local copy, in stamped parts. A book's title comes from its
    first page bundle, else from the source the first of that bundle's crops names, else from its
    corpus publication. The corpus glyphs per book and the homepage
