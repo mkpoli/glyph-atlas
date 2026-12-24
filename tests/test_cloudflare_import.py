@@ -271,6 +271,18 @@ def test_site_chain_with_a_gap_is_rejected(store):
     assert not store.events()
 
 
+def test_a_crop_reopened_between_reviews_imports_its_later_review(store):
+    """Skipping a checked crop on the site is a revision with no review of its own."""
+    publication = baseline(store)
+    first, after = remote(publication, character="ナ", current=False)
+    second, _ = remote(publication, before={**after, "revision": after["revision"] + 1}, character="ニ")
+    _, report = bridge.ingest_cloudflare(store, payload(first, second))
+    assert report["items"][0]["reason"] == "remote revision chain or reviewed pixels changed"
+    _, report = bridge.ingest_cloudflare(store, payload(first, {**second, "reopened": 1}), apply=True)
+    assert report["counts"] == {"imported": 1}
+    assert store.unit("u").unicode == "U+30CB"
+
+
 def test_local_event_between_publication_and_site_chain_is_rejected(store):
     publication = baseline(store)
     first, after = remote(publication, character="ナ", current=False)

@@ -14,7 +14,7 @@ import { drawnHeads, formed } from '../forms';
 import { drawnForm } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, REOPEN_TARGET, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
@@ -466,7 +466,6 @@ async function setInsectDamage(env: Env, sent: Json, user: string, raw: string):
 
 // --- Taking a crop back to unreviewed ---
 
-const REOPEN_TARGET = '@reopen';
 /** A checked crop taken back to unreviewed by a reader who cannot judge it, as an event of its own one revision on, answered
  *  with the crop's record. Its character, form, style, box and earlier reviews stay; its last review is no longer the
  *  current one, and the crop is dealt again. A crop in any other state is answered as it stands: a flagged one stays
@@ -930,6 +929,7 @@ export async function undo(env: Env, request: Request, user: string, id: string)
   if (!found) throw new Problem(404, 'No saved round belongs to this reviewer.');
   // An admin's corpus flags are saved as a submission too; they are no review.
   if (JSON.parse(found.request).target === '@flags') throw new Problem(409, 'A flag is not a review, so it cannot be undone.');
+  if (JSON.parse(found.request).target === REOPEN_TARGET) throw new Problem(409, 'Taking a crop back to unreviewed is not a review, so it cannot be undone. Review the crop instead.');
   if (JSON.parse(found.request).target === STYLE_TARGET) throw new Problem(409, 'A style is not a review, so it cannot be undone. Choose another style instead.');
   const { request: _, ...submission } = found;
   return { id, ...await revert(env, submission, await actorFor(env, user), user) };

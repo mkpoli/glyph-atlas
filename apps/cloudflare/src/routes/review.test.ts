@@ -1013,6 +1013,23 @@ describe('a checked crop taken back to unreviewed', () => {
     expect((crop(db, ids[0]) as any).revision).toBe(checked.revision + 1);
   });
 
+  it('is counted in the export for the review after it, and is no review to undo or reject', async () => {
+    const { db, env, ids } = setup();
+    const path = `/atlas/characters/${publicId(ids[0])}`, revision = () => (crop(db, ids[0]) as any).revision;
+    expect((await judge(env, ids[0], 971, { verdict: 'match' })).status).toBe(200);
+    expect((await send(env, `${path}/reopen`, { id: uuid(972), revision: revision() })).status).toBe(200);
+    expect((await reviewsPage(env, new URLSearchParams())).reviews[0]).toMatchObject({ current: false });
+    expect((await judge(env, ids[0], 973, { verdict: 'match', revision: revision() })).status).toBe(200);
+    const [first, second] = (await reviewsPage(env, new URLSearchParams())).reviews;
+    expect(first).not.toHaveProperty('reopened');
+    expect(second).toMatchObject({ current: true, reopened: 1, expected_revision: 2 });
+    const rounds = () => db.query('SELECT rounds,reviews FROM actor_stats ORDER BY actor').all(), before = rounds();
+    expect((await send(env, `/atlas/rounds/${uuid(972)}/undo`, {})).status).toBe(409);
+    await expect(reject(env, 'admin', { submissions: ['u1:' + uuid(972)] }, { text } as any)).rejects.toThrow('is not a review');
+    expect(rounds()).toEqual(before);
+    expect(db.query(`SELECT count(*) AS n FROM submissions WHERE json_extract(request,'$.target')='@reopen' AND undone=1`).get()).toEqual({ n: 0 });
+  });
+
   it('keeps the character a reviewer named a corpus glyph', async () => {
     const { db, env, ids } = setup();
     db.exec(`UPDATE crops SET state=1,char=4,revision=1 WHERE id=${ids[6]};

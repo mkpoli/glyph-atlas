@@ -325,7 +325,12 @@ def ingest_cloudflare(store, payload: dict, *, apply=False) -> tuple[dict, dict]
                     if not chain or chain[-1]["event"]["id"] != remote["id"]:
                         raise Rejected("current review has no complete remote lineage")
                     for link in chain:
-                        before = _step(link, before)
+                        # Each time the site took the crop back to unreviewed before this review is a
+                        # revision that changed nothing else.
+                        reopened = link.get("reopened", 0)
+                        if type(reopened) is not int or reopened < 0:
+                            raise Rejected("malformed count of reopened revisions")
+                        before = _step(link, {**before, "revision": before["revision"] + reopened})
                     if record.get("current_revision") != before["revision"]:
                         raise Rejected("the exported current revision is not the reviewed revision")
                     evidence = json.loads(remote["evidence"])
