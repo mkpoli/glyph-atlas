@@ -314,3 +314,28 @@ def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.Mon
     assert meta["licenses"] == [{"name": "CC-BY-SA-4.0"}]
     assert not meta["description"].startswith("---")
     assert publisher.publish_kaggle(release, out_manifest, dry_run=True) == "mkpoli/glyph-atlas-tangut"
+
+
+def test_recut_crop_is_read_from_r2_media() -> None:
+    key = "5b3" + "a" * 61
+    shard = {"objects": ["packs/other.bin", "packs/new.bin"], "keys": {key[3:]: [1, 4, 5]}}
+    objects = {"v3/media/5b3.json.gz": gzip.compress(json.dumps(shard).encode()), "packs/new.bin": b"0123RECUT9"}
+    asked: list[str] = []
+
+    class Bucket:
+        def get_bytes(self, name: str, *, start: int | None = None, end: int | None = None) -> bytes | None:
+            asked.append(name)
+            data = objects.get(name)
+            return data if data is None or start is None or end is None else data[start : end + 1]
+
+        def close(self) -> None:
+            pass
+
+    loader = exporter.ImageLoader({}, allow_http=False, media=exporter.MediaStore(Bucket()))
+    entry = {"id": "u0", "image": f"/atlas/media/{key}.webp", "image_place": ["packs/old.bin", 0, 5]}
+    assert loader.read_crop(entry, recut=True) == b"RECUT"
+    assert loader.read_crop(entry, recut=True) == b"RECUT"
+    assert loader.from_media == 2
+    assert asked.count("v3/media/5b3.json.gz") == 1
+    with pytest.raises(FileNotFoundError):
+        loader.read_crop({"id": "u1", "image": f"/atlas/media/{'5b3' + 'b' * 61}.webp"}, recut=True)
