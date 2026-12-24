@@ -1426,13 +1426,22 @@ describe('roadmap stats', () => {
     expect(sanguozhi.editions.every(e => e.status === 'planned' && e.sources[0] === '#1882 (Syzygy)')).toBe(true)
   })
 
-  test('late official and Jiguge copies link scans dated by their colophons or records', () => {
+  test('editions with library scans link them with a year and holder', () => {
     const works = STAGES.flatMap(stage => stage.works)
     const found = (title, label) => works.find(w => w.title === title).editions.find(e => e.edition.includes(label))
     for (const [title, label, year, scan] of [
       ['爾雅', '廣東書局', '1871', 'CADAL06210040'],
       ['三國志', '汲古閣', '1644', 'Harvard_drs_17829674'],
       ['三國志', '金陵書局活字本', '1867', 'NLC892-411999000033'],
+      ['金石韻府', '俞顯謨刊朱印本', '1368/1644', 'NCL-01023'],
+      ['六書正譌', '十竹齋', '1634', 'NCL-01009'],
+      ['續方言又補', '南陵徐氏', '1895', 'NLC892-312002085616'],
+      ['蜀方言', '清刻本', '1644/1911', 'NLC892-312002115670'],
+      ['字體辨訛', '道光十三年', '1833/1834', 'NLC892-GBZX0301013058'],
+      ['陵陽先生詩', '宣統二年', '1910', 'NLC892-411999024375'],
+      ['松陵集', '國圖17182', '1502', 'NLC892-411999029156'],
+      ['賈誼新書', '沈頡', '1505', 'Shanghai_'],
+      ['孝順事實', '永樂十八年', '1420', 'NCL-05562'],
     ]) {
       const edition = found(title, label)
       expect(edition.year).toBe(year)
