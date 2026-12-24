@@ -197,10 +197,15 @@ describe('composable layer filter (/atlas/filter)', () => {
     }
 
     // Verify pageOrderRangeQuery uses INTEGER PRIMARY KEY range scan with zero temp B-tree.
-    const pq = pageOrderRangeQuery({ g: 'has', st: null, fm: 'has' }, { withheld: false, open: false, books: new Set([2]) }, 'all', 2, PAGE * 16777216, (PAGE + 1) * 16777216, 0, 61);
-    const pagePlan = (db.query(`EXPLAIN QUERY PLAN ${pq.sql}`).all(...pq.values) as { detail: string }[]).map(r => r.detail);
-    expect(pagePlan.some(d => d.includes('SEARCH k USING INTEGER PRIMARY KEY'))).toBe(true);
-    expect(pagePlan.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+    // Every layer and state combination does, and each named-claim test is keyed by the crop.
+    for (const g of [null, 'has', 'none'] as const) for (const st of [null, 'none'] as const) for (const fm of [null, 'has', 'none'] as const)
+      for (const state of ['all', 'open', 'attention'] as const) {
+        const pq = pageOrderRangeQuery({ g, st, fm }, { withheld: false, open: false, books: new Set([2]) }, state, 2, PAGE * 16777216, (PAGE + 1) * 16777216, 0, 61);
+        const details = (db.query(`EXPLAIN QUERY PLAN ${pq.sql}`).all(...pq.values) as { detail: string }[]).map(r => r.detail);
+        expect(details.some(d => d.startsWith('SEARCH k USING INTEGER PRIMARY KEY'))).toBe(true);
+        expect(details.some(d => d.includes('USE TEMP B-TREE FOR ORDER BY'))).toBe(false);
+        expect(details.filter(d => d.includes('current_claim_object'))).toEqual([]);
+      }
   });
 
   it('supports order=page, order=code, order=most, order=fewest, and seed in layerFilterListing', async () => {
