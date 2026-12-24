@@ -6,6 +6,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
   import { consumeEditedCrops, entry, keepView, keptView } from '../lib/keptViews.js'
+  import { returnTo, scrollPlace } from '../lib/scrollPlace.js'
   import { page } from '$app/state'
   import { cropDetails, repairOf, workTitle } from '../lib/cropDetails.js'
   import { tileDate, datingLine, eventLabel } from '../lib/dating.js'
@@ -1578,10 +1579,34 @@
     runCrops({ [id]: record })
     return removed
   }
-  async function updateItem(id, result, how = 'saved', was = null, again = false) {
+  // Each character tab keeps the gallery it showed and where it was scrolled to, with the crops saved since
+  // from another tab (`edited`), whose tiles are read again when it is shown. A tab a crop saved since now
+  // belongs to and does not list is read afresh, as is one with more of them than `TAB_REREADS`.
+  const tabViews = new Map(), TAB_REREADS = 24
+  // The crops the tab on show still has to read again.
+  let tabOwed = new Set()
+  function tabEdited(id, record = null) {
+    tabOwed.delete(id)
+    for (const [code, { view, edited }] of tabViews) {
+      const listed = [...view.local, ...view.corpus].some(item => item.id === id)
+      const of = [view.picked.char, ...(view.picked.grapheme?.members ?? []).map(member => member.char)]
+      if (listed) edited.add(id)
+      else if (record && (of.includes(writtenLabel(record)) || claimedGrapheme(record) === view.picked.grapheme?.code_point && claimedGrapheme(record))) tabViews.delete(code)
+    }
+  }
+  async function rereadTile(id) {
+    const at = pickId, updated = await character(id).catch(() => null)
+    // Another tab shows by now, or the crop was saved again: that tab, or that save, has it.
+    if (closed || at !== pickId || !updated || !tabOwed.delete(id)) return
+    const before = tileById(id)
+    if (!before) return
+    moved(countsMoved(before, savedTile(before, updated)))
+    applyTileRecord(id, updated, before)
+  }
+  async function updateItem(id, result, how = 'saved', was = null) {
     // A skip writes nothing, so the tile stands.
-    if (!result && !again) return
-    if (!again) tabEdited(id)
+    if (!result) return
+    tabEdited(id)
     const before = tileById(id)
     // Apply any fields the save response already returned synchronously so closing the inspector
     // reflects the edit on the exact frame the dialog closes instead of waiting on a second round-trip.
@@ -1594,6 +1619,7 @@
       const updated = await character(id)
       if (closed) return
       moved(countsMoved(was ?? before, savedTile(was ?? before, updated)))
+      tabEdited(id, updated)
       applyTileRecord(id, updated, before)
       if (updated.origin !== 'corpus') runsChanged()
       readGroupStats()
@@ -1792,7 +1818,7 @@
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
     const removed = byBook ? Object.entries(change).filter(([, next]) => next == null).map(([id]) => tileById(id)).filter(Boolean) : []
-    Object.keys(now).forEach(tabEdited)
+    for (const [id, next] of Object.entries(now)) tabEdited(id, next)
     for (const [id, next] of Object.entries(now)) moved(next ? countsMoved(tileById(id), next) : 'totals')
     const apply = list => list.flatMap(item => (item.id in change ? (change[item.id] ? [change[item.id]] : []) : [item]))
     items = apply(items); local = apply(local); corpus = apply(corpus); sample = apply(sample)
@@ -1806,8 +1832,8 @@
       scattered = scattered.map(run => run?.crops ? { ...run, crops: run.crops.map(crop => now[crop.id] ? mergeCropPatch(crop, now[crop.id]) : crop) } : run)
   }
   async function runCropUpdated(id, delta) {
-    tabEdited(id)
     const before = tileById(id)
+    tabEdited(id, mergeCropPatch(before ?? {}, delta ?? {}))
     moved(countsMoved(before, mergeCropPatch(before ?? {}, delta ?? {})))
     const merge = list => list.map(item => item.id === id ? mergeCropPatch(item, delta) : item)
     items = merge(items); local = merge(local); corpus = merge(corpus); sample = merge(sample)
@@ -2608,21 +2634,17 @@
     ? { codePoint: picked.code_point, char: picked.char || charOf(picked.code_point), of: expand === 'grapheme' ? 'grapheme' : 'character' }
     : lastCharTab
 
-  // Each tab keeps the gallery it showed and where it was scrolled to, with the crops saved since from
-  // another tab, whose tiles are read again when it is shown.
-  const tabViews = new Map()
-  // A tab with more crops saved since is read afresh instead.
-  const TAB_REREADS = 24
-  let tabsTop = $state(null)
-  const tabEdited = id => { for (const kept of tabViews.values()) kept.edited.add(id) }
+  let tabsTop = $state(null), leavePlace = () => {}
+  const TABS_HEIGHT = 52
+  onDestroy(() => leavePlace())
   function keepTab() {
     const code = picked?.code_point
     if (!code) return
-    if (!picking() && localAnswered && (!loading || growing)) tabViews.set(code, { view: capture(), edited: new Set() })
+    if (!picking() && localAnswered && (!loading || growing)) tabViews.set(code, { view: capture(), edited: new Set(tabOwed), place: scrollPlace(TABS_HEIGHT) })
     else tabViews.delete(code)
   }
   function showTab(tab) {
-    pendingTabCode = tab.codePoint
+    pendingTabCode = tab.codePoint; tabOwed = new Set(); leavePlace()
     const kept = tabViews.get(tab.codePoint)
     if (!kept || kept.view.showWithheld !== showWithheld || kept.edited.size > TAB_REREADS) {
       pick({ code_point: tab.codePoint, char: tab.char }, tab.of)
@@ -2639,10 +2661,10 @@
       selecting: false, selected: null })
     shownExpand = expand
     showInAddress()
-    for (const id of kept.edited) if (tileById(id)) updateItem(id, null, 'saved', null, true)
-    // Once more after the first frame, when what stands above the tiles has taken its height.
-    const place = () => { if (!closed && picked?.code_point === kept.view.picked?.code_point) scrollTo(0, kept.view.scrollY) }
-    tick().then(() => { place(); requestAnimationFrame(place) })
+    tabOwed = new Set(kept.edited)
+    tabOwed.forEach(rereadTile)
+    const at = pickId
+    tick().then(() => { if (!closed && at === pickId) leavePlace = returnTo(kept.place) })
   }
 
   function openInNewTab(item, of = 'grapheme') {
