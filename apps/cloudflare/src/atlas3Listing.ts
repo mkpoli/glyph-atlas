@@ -103,7 +103,7 @@ export async function datingOf(env: Env, documents: (string | null | undefined)[
 
 // What reviews have set on a crop since its cut: a redrawn box (`reviews`), which the crop shows until the
 // next publication cuts it, and the issue its last event flagged it with. One primary-key probe and one
-// `event_crop` range per crop.
+// `events` (crop, revision) range per crop.
 export const reviewedQuery = () => `SELECT j.value AS crop,r.x,r.y,r.w,r.h,g.text AS char,h.text AS head,${WRITTEN('c.id')} AS written,
   (SELECT coalesce(e.kept_issue,e.issue) FROM events e WHERE e.crop=j.value ORDER BY e.revision DESC LIMIT 1) AS issue
   FROM json_each(?) j JOIN crops c ON c.id=j.value LEFT JOIN reviews r ON r.crop=c.id

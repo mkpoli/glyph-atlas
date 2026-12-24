@@ -56,10 +56,10 @@ describe('per-crop change attribution', () => {
     ]);
   });
 
-  it('uses event_crop and assertion_crop indexes without full table scans', () => {
+  it('uses the events (crop, revision) key and assertion_crop indexes without full table scans', () => {
     const { atlas } = setup();
     const evPlan = (atlas.query(`EXPLAIN QUERY PLAN ${cropEventsQuery()}`).all(42, 20) as { detail: string }[]).map(r => r.detail).join(' | ');
-    expect(evPlan).toContain('event_crop');
+    expect(evPlan).toContain('sqlite_autoindex_events_1');
     expect(evPlan).not.toContain('TEMP B-TREE');
     const asPlan = (atlas.query(`EXPLAIN QUERY PLAN ${cropAssertionsQuery()}`).all(42, 20) as { detail: string }[]).map(r => r.detail).join(' | ');
     expect(asPlan).toContain('assertion_crop');

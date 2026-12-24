@@ -78,5 +78,5 @@
   .period-skeleton{flex-shrink:0;border-radius:8px}
   .periods .active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
   .orders .active{background:var(--surface-selected);color:var(--ink)}
-  @media(max-width:700px){.period-filter{flex-direction:column;align-items:stretch;gap:8px}.orders{align-self:flex-start}}
+  @media(max-width:700px){.period-filter{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px}.orders{align-self:flex-start}}
 </style>
