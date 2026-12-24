@@ -47,8 +47,9 @@
   // `others` leaves the crop's own form off the bar, where choosing a form marks the crop at once and
   // its own form would mark nothing. `onchoose` is given the form, and the character choosing it names.
   // `naming` is the character chosen for the crop in place of its own. `unformed` tells whether the crop is read as a
-  // grapheme none of whose forms is its own, null until that is known.
-  let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false) } = $props()
+  // grapheme none of whose forms is its own, null until that is known. `drafted` is the sequence edited in the composer
+  // and not used yet (IdsComposer's `onedit`), which `useDraft` chooses as the composer's own button does.
+  let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false), drafted = $bindable(null) } = $props()
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null), idsButton = $state(null)
   let pickerDerived = $state({ char: '', items: [] }), pickerGrid = $state({ char: '', grid: null })
@@ -316,6 +317,7 @@
     }
     give(item.char)
   }
+  export async function useDraft() { if (drafted?.ids) await add({ char: drafted.ids }) }
   const templates = $derived.by(() => {
     const seen = new Set()
     const out = []
@@ -553,7 +555,7 @@
         </div>
       {/if}
       {#key composeSeq}
-        <LazyIdsComposer {disabled} start={composeStart ?? (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} />
+        <LazyIdsComposer {disabled} start={composeStart ?? (typeof chosen === 'string' ? chosen : current)} char={written} onuse={char => add({ char })} onedit={state => drafted = state} />
       {/key}
     </div>
   {/if}

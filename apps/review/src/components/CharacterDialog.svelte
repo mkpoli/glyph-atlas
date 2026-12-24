@@ -84,12 +84,14 @@
   const unavailable = $derived(Boolean(data && (data.proxyable === false || !data.image)))
   const needsSplit = $derived(Boolean(data?.needs_segmentation))
   // A style given alone says nothing of the character: it is saved without a review.
-  const styleAlone = $derived(style != null && form == null && !box && (!issue || stands))
-  const needsChoice = $derived(!styleAlone && (((unassigned || needsSplit) && ((!issue && form == null) || (Boolean(box) && issue === 'crop')))
+  const styleAlone = $derived(style != null && form == null && !drafted && !box && (!issue || stands))
+  const needsChoice = $derived(!drafted && !styleAlone && (((unassigned || needsSplit) && ((!issue && form == null) || (Boolean(box) && issue === 'crop')))
     || (unformed === true && !settled && form == null && (!issue || (Boolean(box) && issue === 'crop')))))
   const saveDisabled = $derived(busy || !data || !fresh || unavailable || !loaded || imageFailed || needsChoice || (unformed === null && !issue && !styleAlone))
   // The form the reviewer chose for the crop, held until the save; null keeps the one it has.
   let form = $state(null), base = $state(null)
+  // A sequence edited in the form composer and not used yet, which the save takes as the crop's form.
+  let formBarElement = $state(null), drafted = $state(null)
   // The style the reviewer chose, held until the save; 'unassessed' takes back the crop's own.
   let style = $state(null)
   // Whether the crop is read as a grapheme none of whose forms is its character, which then waits for one.
@@ -125,7 +127,7 @@
   let kept = $state(null)
   const choicesNow = () => ({ issues, correction: issue ? correction : null, noneSelected, written: writtenDirty ? written : null })
   const stands = $derived(Boolean(kept) && JSON.stringify(choicesNow()) === JSON.stringify(kept))
-  const settled = $derived(stands && box == null && form == null && style == null)
+  const settled = $derived(stands && box == null && form == null && !drafted && style == null)
   let contextSuggestions = $state(null), contextSuggesting = $state(false)
   let closed = false, generation = 0, submission = null, figure = $state(null), contextView = $state(null), suggestionsElement = $state(null)
   // The character and the strokes around it come from one source image at one revision, so the
@@ -373,6 +375,13 @@
     if (busy || !data || !fresh || unavailable || !loaded || imageFailed || (!matches && needsChoice)) return
     // A replaced crop is saved as the crop on screen, not the retired one the link named.
     const target = data.id ?? id, current = generation
+    if (drafted && !matches) {
+      // One left unfinished stays on screen, with what it lacks.
+      if (!drafted.ids) { error = drafted.problem; return }
+      busy = true; error = ''
+      try { await formBarElement?.useDraft() } finally { busy = false }
+      if (closed || current !== generation) return
+    }
     if (matches) { if (unassigned || unformed !== false) return; discardProposals() }
     // The decision already saved is not sent again.
     if (settled) { if (advancing) { leaving = target; targetNext() } else close(); return }
@@ -690,7 +699,7 @@
           {#key data.id + ':' + data.crop_version}<CropReading item={data} outlined={boxes => runBoxes = boxes} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />{/key}
         </div>{/if}
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
-        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
+        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm bind:this={formBarElement} bind:drafted crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
           skipNote={reopens ? t('character.skip.reopens') : null} targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? written : correction} onchoose={chooseSuggestion} />
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
@@ -703,7 +712,7 @@
     <!-- Always there, so the choice is visible before a list is opened. -->
     <AdvanceSwitch disabled={busy} shortcut />
     {#if imageFailed}<span role="alert">{t('character.image.unavailable')}</span>{/if}
-    <button type="button" class="primary save-character" class:chosen={settled} bind:this={saveButton} disabled={saveDisabled} aria-keyshortcuts={`${SAVE_KEY} Control+Enter Meta+Enter Shift+Enter`} onclick={() => save()}>{busy ? t('common.saving') : needsSplit && !issue ? t('corpus.save.awaitingSegmentation') : needsChoice ? t('corpus.save.chooseCharacterOrIssue') : (issue === 'crop' && box) || (!issue && form != null) || styleAlone ? t(advancing ? 'character.save.changes.next' : 'character.save.changes.close') : issue ? t(advancing ? 'character.save.issue.next' : 'character.save.issue.close') : t(advancing ? 'character.save.looksRight.next' : 'character.save.looksRight.close')} <span class="save-tail">{#if !busy && !unavailable && !needsChoice}<kbd class="save-key" aria-hidden="true">{SAVE_KEY.toUpperCase()}</kbd>{/if}{#if advancing}<span aria-hidden="true">{settled ? '✓ →' : '→'}</span>{:else if !unavailable && !needsChoice && (!issue || settled)}<span aria-hidden="true">✓</span>{/if}</span></button>
+    <button type="button" class="primary save-character" class:chosen={settled} bind:this={saveButton} disabled={saveDisabled} aria-keyshortcuts={`${SAVE_KEY} Control+Enter Meta+Enter Shift+Enter`} onclick={() => save()}>{busy ? t('common.saving') : needsSplit && !issue ? t('corpus.save.awaitingSegmentation') : needsChoice ? t('corpus.save.chooseCharacterOrIssue') : (issue === 'crop' && box) || (!issue && (form != null || drafted)) || styleAlone ? t(advancing ? 'character.save.changes.next' : 'character.save.changes.close') : issue ? t(advancing ? 'character.save.issue.next' : 'character.save.issue.close') : t(advancing ? 'character.save.looksRight.next' : 'character.save.looksRight.close')} <span class="save-tail">{#if !busy && !unavailable && !needsChoice}<kbd class="save-key" aria-hidden="true">{SAVE_KEY.toUpperCase()}</kbd>{/if}{#if advancing}<span aria-hidden="true">{settled ? '✓ →' : '→'}</span>{:else if !unavailable && !needsChoice && (!issue || settled)}<span aria-hidden="true">✓</span>{/if}</span></button>
     {#if issue && !unassigned && unformed === false && !needsSplit && !unavailable}<button type="button" class="quiet-link looks-right" disabled={busy || !loaded || imageFailed} onclick={() => { discardProposals(); save(true) }}>{t('character.save.itLooksRight')}</button>{/if}
     <ContributionTerms />
   </footer>
