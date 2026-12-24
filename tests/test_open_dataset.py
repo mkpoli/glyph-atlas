@@ -8,6 +8,7 @@ import sys
 import tarfile
 from pathlib import Path
 
+import httpx
 import pyarrow.parquet as pq
 import pytest
 from PIL import Image
@@ -314,6 +315,21 @@ def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.Mon
     assert meta["licenses"] == [{"name": "CC-BY-SA-4.0"}]
     assert not meta["description"].startswith("---")
     assert publisher.publish_kaggle(release, out_manifest, dry_run=True) == "mkpoli/glyph-atlas-tangut"
+
+
+def test_d1_query_is_asked_again_after_a_server_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    pauses: list[float] = []
+    monkeypatch.setattr(exporter.time, "sleep", pauses.append)
+    answers = [httpx.Response(500), httpx.Response(200, json={"success": True, "result": [{"results": [{"n": 1}]}]})]
+    with httpx.Client(transport=httpx.MockTransport(lambda request: answers.pop(0))) as client:
+        assert exporter.query_d1_api("SELECT 1", account_id="a", api_token="t", client=client) == [{"n": 1}]
+    assert len(pauses) == 1
+
+    refused = [httpx.Response(400), httpx.Response(200)]
+    with httpx.Client(transport=httpx.MockTransport(lambda request: refused.pop(0))) as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            exporter.query_d1_api("SELECT", account_id="a", api_token="t", client=client)
+    assert len(refused) == 1
 
 
 def test_images_outside_the_packs_are_located_once_and_kept_in_order(tmp_path: Path) -> None:

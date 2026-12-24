@@ -34,6 +34,7 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
+import time
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -54,6 +55,7 @@ R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
 SCRIPT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+D1_ATTEMPTS = 5
 MEDIA_URL_RE = re.compile(r"/atlas/media/([0-9a-f]{64})\.webp$")
 VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 
@@ -205,7 +207,17 @@ def query_d1_api(
     own = client is None
     http = client or httpx.Client(timeout=60.0)
     try:
-        resp = http.post(url, headers=headers, json=body)
+        for attempt in range(D1_ATTEMPTS):
+            last = attempt == D1_ATTEMPTS - 1
+            try:
+                resp = http.post(url, headers=headers, json=body)
+            except httpx.TransportError:
+                if last:
+                    raise
+            else:
+                if last or (resp.status_code != 429 and resp.status_code < 500):
+                    break
+            time.sleep(2.0**attempt)
         resp.raise_for_status()
         payload = resp.json()
     finally:
@@ -292,11 +304,18 @@ def fetch_cloud_mirror(
         if has_provenance:
             model_versions_rows = q("SELECT id, stage, version, artifact_sha256, created_at FROM model_versions")
             pipeline_runs_rows = q("SELECT id, model_version, recipe_hash, code_commit, source, started_at, finished_at FROM pipeline_runs")
-            crop_ids = [int(r["id"]) for r in crops]
-            for i in range(0, len(crop_ids), 90):
-                chunk = crop_ids[i : i + 90]
-                marks = ",".join("?" * len(chunk))
-                lock_rows.extend(q(f"SELECT crop, field FROM crop_field_locks WHERE crop IN ({marks})", chunk))
+            # Paging through every lock takes far fewer queries than asking for a large script's crops 90 at a time.
+            crop_ids = {int(r["id"]) for r in crops}
+            after = (-1, -1)
+            while True:
+                batch = q(
+                    "SELECT crop, field FROM crop_field_locks WHERE (crop, field) > (?, ?) ORDER BY crop, field LIMIT ?",
+                    [*after, page_size],
+                )
+                lock_rows.extend(r for r in batch if int(r["crop"]) in crop_ids)
+                if len(batch) < page_size:
+                    break
+                after = (int(batch[-1]["crop"]), int(batch[-1]["field"]))
 
         book_ids = sorted({int(r["book"]) for r in crops})
         page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
