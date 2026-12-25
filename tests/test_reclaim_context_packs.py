@@ -5,6 +5,7 @@ import argparse
 import gzip
 import importlib
 import json
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -15,7 +16,9 @@ import pytest
 @pytest.fixture
 def reclaim(monkeypatch):
     monkeypatch.syspath_prepend(str(Path("scripts/atlas3").resolve()))
-    return importlib.import_module("reclaim_context_packs")
+    module = importlib.import_module("reclaim_context_packs")
+    monkeypatch.setattr(module, "shown_elsewhere", dict)
+    return module
 
 
 def key(ch: str) -> str:
@@ -446,7 +449,7 @@ def test_a_context_a_review_names_keeps_its_address(reclaim, tmp_path):
     packs = tmp_path / "bucket"
     (packs / "packs").mkdir(parents=True)
     (packs / "packs" / "old.bin").write_bytes(store.bucket["packs/old.bin"])
-    copy = {"media_dir": str(store.out / "media"), "packs_dir": str(packs), "upload": False, "max_pack_bytes": 1 << 20}
+    copy = {"media_dir": str(store.out / "media"), "packs_dir": str(packs), "upload": False, "max_pack_bytes": 1 << 20, "max_kept_ratio": 0.5}
 
     def upload() -> None:
         for path in (store.work / "packs").glob("*.bin"):
@@ -466,6 +469,11 @@ def test_a_context_a_review_names_keeps_its_address(reclaim, tmp_path):
 
     # The plan was made, and then a review that names one of its contexts is read.
     store.review("evidence", "b")
+    # Where much of a pack is in use, the pack stays whole and nothing in it is planned any more.
+    before = (store.work / "dead-keys.txt").read_text()
+    assert reclaim._cmd_keep(store.args(**(copy | {"max_kept_ratio": 0.25}))) == 0
+    assert (store.work / "dead-keys.txt").read_text() == ""
+    (store.work / "dead-keys.txt").write_text(before)
     assert reclaim._cmd_keep(store.args(**copy)) == 0
     assert (store.work / "dead-keys.txt").read_text().split() == [key("a")]
     upload()
@@ -493,5 +501,39 @@ def test_plan_and_prune_leave_a_reviewed_context_alone(reclaim, tmp_path):
     (store.work / "state.json").write_text(json.dumps({"switched_at": time.time() - 25 * 3600}))
     assert reclaim._cmd_prune(store.args(records_dir=str(tmp_path)), site=store) == 0
     assert store.place("a")[0] == "packs/old.bin"
+    # The prune has begun: what a review names may be out of the map, so nothing is copied any more.
+    with pytest.raises(SystemExit, match="already began"):
+        reclaim._cmd_keep(store.args())
     with pytest.raises(SystemExit, match="reviews"):
         reclaim._cmd_prune(store.args(records_dir=str(tmp_path), reviews_dir=None), site=store)
+
+
+def test_an_image_another_site_shows_is_neither_planned_nor_deleted(reclaim, tmp_path, monkeypatch):
+    store = Store(reclaim, tmp_path)
+    store.pack("packs/old.bin", {"1": b"c" * 100, "a": b"x" * 1000, "b": b"x" * 1000})
+    store.page(1, 1, HOSTED, [crop(0, "1", "a"), crop(1, "1", "b")])
+    (tmp_path / "sizes.txt").write_text("old.bin 2100\n")
+    monkeypatch.setattr(reclaim, "shown_elsewhere", lambda: {"dictionary": {key("b")}})
+    assert reclaim._cmd_plan(store.args(pack_sizes=str(tmp_path / "sizes.txt"))) == 0
+    assert (store.work / "dead-keys.txt").read_text().split() == [key("a")]
+    monkeypatch.setattr(reclaim, "shown_elsewhere", lambda: {"dictionary": {key("b"), key("9")}})
+    with pytest.raises(SystemExit, match="lacks images another site shows: dictionary 1"):
+        reclaim._cmd_delete(store.args(), site=store)
+
+
+def test_only_known_tools_delete_from_the_bucket():
+    """A new tool that deletes is added here with what it deletes; one that can remove an image or a pack
+    calls `shown_elsewhere` first."""
+    root = Path(__file__).parents[1]
+    deletes = re.compile(r"""["'](?:delete|deletefile|purge|move|moveto)["'],|rclone (?:delete|deletefile|purge|move)|delete_object""")
+    found = {str(path.relative_to(root)) for folder in ("scripts", "src") for path in (root / folder).rglob("*")
+             if path.suffix in {".py", ".sh", ".mjs", ".ts"} and deletes.search(path.read_text(errors="replace"))}
+    assert found == {
+        "scripts/atlas3/reclaim_context_packs.py",  # images and packs, behind the guard
+        "scripts/atlas3/answers.py",  # superseded answer lists, v3/pub/
+        "scripts/atlas3/crop_facts.py",  # superseded crop facts
+        "scripts/atlas3/reference.py",  # superseded reference entries, v3/reference/
+        "scripts/atlas3/rubies.py",  # superseded rubies, v3/rubies/
+        "scripts/export_atlas_index.py",  # old dated index files, datasets/atlas/
+        "src/glyph_atlas/similar_sync.py",  # superseded similarity lists, similar/
+    }

@@ -54,6 +54,7 @@ MEDIA_URL_RE = re.compile(rb"/atlas/media/([a-f0-9]{64})\.webp")
 DEFAULT_PACK_BYTES = 64 * 1024 * 1024
 DEFAULT_MIN_WASTE_RATIO = 0.30
 DEFAULT_MIN_WASTE_BYTES = 5 * 1024 * 1024
+DEFAULT_MAX_KEPT_RATIO = 0.25
 # `BUNDLE_EDGE_SECONDS` in `apps/cloudflare/src/atlas3.ts`: a cached entry may name a context this long.
 BUNDLE_HOLD_SECONDS = 24 * 3600
 # Strictly exceeds `MEDIA_SHARD_SECONDS = 86400` in `apps/cloudflare/src/atlas3Media.ts`.
@@ -503,6 +504,14 @@ def prune_keys(media_dir: Path, keys: Iterable[str], *, apply: bool) -> tuple[li
     return changed, removed, freed
 
 
+def unmapped(media_dir: Path, keys: set[str]) -> set[str]:
+    """Which of `keys` the image map has no place for."""
+    left = set(keys)
+    for prefix, shard in iter_shards(media_dir):
+        left -= {prefix + rest for rest in shard["keys"]}
+    return left
+
+
 def referenced_packs(media_dir: Path, atlas_db: Path, bundles_dir: Path) -> set[str]:
     """Every pack a shard key, a bundle pointer or a corpus record pointer names."""
     packs: set[str] = set()
@@ -772,6 +781,21 @@ def named_in_reviews(folder: Path, keys: set[str]) -> set[str]:
     return named
 
 
+def shown_elsewhere() -> dict[str, set[str]]:
+    import outside_uses
+    return outside_uses.shown_elsewhere()
+
+
+def named_elsewhere(args, keys: set[str]) -> set[str]:
+    """Which of `keys` a stored review names or another site shows."""
+    named = named_in_reviews(Path(args.reviews_dir), keys) if args.reviews_dir else set()
+    print(f"named by a stored review {len(named)}")
+    for site, shown in shown_elsewhere().items():
+        print(f"shown by {site} {len(shown & keys)}")
+        named |= shown & keys
+    return named
+
+
 def upload_pack(args, obj: str, path: Path) -> None:
     done = subprocess.run(["rclone", "copyto", str(path), f"{args.remote}/{obj}", "--immutable", "--size-only", "--s3-no-check-bucket"], check=False)
     if done.returncode:
@@ -798,10 +822,7 @@ def _cmd_plan(args) -> int:
         print(f"extra dead keys {len(extra)} of {len(extra) + len(still_named)}; "
               f"still named by a live bundle or record {len(still_named)}")
         dead |= extra
-    if args.reviews_dir:
-        reviewed = named_in_reviews(Path(args.reviews_dir), dead)
-        dead -= reviewed
-        print(f"named by a stored review {len(reviewed)}")
+    dead -= named_elsewhere(args, dead)
     sizes = read_pack_sizes(Path(args.pack_sizes).read_text()) if args.pack_sizes else list_pack_sizes(args.remote)
     usage = pack_usage(iter_shards(out / "media"), dead, sizes)
     gone, compact = choose_packs(usage, min_waste_ratio=args.min_waste_ratio, min_waste_bytes=args.min_waste_bytes)
@@ -881,21 +902,27 @@ def fetch_ranges(bucket: str, entries: list[LiveEntry], folder: Path, *, workers
 
 
 def _cmd_keep(args) -> int:
-    """Copy the planned contexts a stored review names into packs of their own and take them off the plan."""
+    """Copy the planned contexts a stored review names or another site shows into packs of their own and take them off the plan."""
     work = Path(args.work)
+    if "prune_started_at" in read_json(work / "state.json", {}):
+        sys.exit("the prune already began, and the image map may lack what this would copy")
     plan = read_json(work / "plan.json", None)
     if plan is None or (plan["compact"] and not (work / "moves.jsonl").exists()):
         sys.exit("run plan and compact first")
-    if (work / "retired.json").exists():
-        sys.exit("the prune already ran")
     dead = read_keys(work / "dead-keys.txt")
-    named = named_in_reviews(Path(args.reviews_dir), dead)
+    named = named_elsewhere(args, dead)
     retiring = sorted({*plan["dead"], *plan["compact"]})
-    found = surviving_entries(iter_shards(Path(args.media_dir)), set(retiring), dead - named)
-    by_pack = {obj: kept for obj, entries in found.items() if (kept := [e for e in entries if e.key in named])}
-    entries = [e for kept in by_pack.values() for e in kept]
-    print(f"planned contexts a review names {len(named)}; in retiring packs {len(entries)} "
-          f"({sum(e.size for e in entries) / 1e9:.2f} GB) in {len(by_pack)} packs")
+    held = surviving_entries(iter_shards(Path(args.out) / "media"), set(retiring), set())
+    kept = {obj: [e for e in entries if e.key in named] for obj, entries in held.items()}
+    # A pack that is mostly in use stays as it is, with every context in it.
+    staying = {obj for obj, entries in kept.items() if sum(e.size for e in entries) > args.max_kept_ratio * plan["sizes"][obj]}
+    by_pack = {obj: entries for obj, entries in kept.items() if entries and obj not in staying}
+    entries = [e for found in by_pack.values() for e in found]
+    planned = dead - named - {e.key for obj in staying for e in held[obj]}
+    retired = [obj for obj in retiring if obj not in staying]
+    print(f"planned contexts to keep {len(named)}; packs that stay {len(staying)}, to delete {len(retired)} "
+          f"({sum(plan['sizes'][obj] for obj in retired) / 1e9:.2f} GB) after copying {len(entries)} contexts "
+          f"({sum(e.size for e in entries) / 1e9:.2f} GB) out of {len(by_pack)}")
     if not args.apply:
         return 0
     moves: list[dict] = []
@@ -916,7 +943,7 @@ def _cmd_keep(args) -> int:
     os.replace(part, moves_path)
     # Off the plan last: a run stopped before this copies them again.
     part = work / "dead-keys.part"
-    part.write_text("".join(key + "\n" for key in sorted(dead - named)))
+    part.write_text("".join(key + "\n" for key in sorted(planned)))
     os.replace(part, work / "dead-keys.txt")
     shutil.rmtree(scratch, ignore_errors=True)
     print(f"wrote {len(written)} packs ({sum(size for _obj, size in written) / 1e9:.2f} GB); run switch to point the image map at them")
@@ -1034,9 +1061,10 @@ def _cmd_prune(args, site=None) -> int:
     # The audit cannot rediscover the keys the switch stripped: check the planned ones.
     planned = read_keys(work / "dead-keys.txt")
     named = named_in(out / "atlas.sqlite", out / "pages", record_reader(args), planned)
-    if args.reviews_dir:
-        named |= named_in_reviews(Path(args.reviews_dir), planned)
+    named |= named_elsewhere(args, planned)
     dead = planned - named
+    if args.apply:
+        write_json(work / "state.json", {**state, "prune_started_at": state.get("prune_started_at", time.time())})
     shards, removed, freed = prune_keys(out / "media", dead, apply=args.apply)
     print(f"[{'APPLIED' if args.apply else 'DRY-RUN'}] planned {len(planned)}, named again {len(named)}, "
           f"removed {removed} keys ({freed / 1e9:.2f} GB) in {len(shards)} shards", flush=True)
@@ -1084,6 +1112,9 @@ def _cmd_delete(args, site=None) -> int:
     wait = read_json(work / "state.json", {}).get("switched_at", 0) + MIN_RETIRE_AGE_SECONDS - time.time()
     if args.apply and wait > 0:
         sys.exit(f"the last switch sent shards {MIN_RETIRE_AGE_SECONDS / 3600 - wait / 3600:.1f} h ago; delete in {wait / 3600:.1f} h")
+    lost = {site: missing for site, shown in shown_elsewhere().items() if (missing := unmapped(out / "media", shown))}
+    if lost:
+        sys.exit("the image map lacks images another site shows: " + ", ".join(f"{site} {len(keys)}" for site, keys in lost.items()))
     referenced = referenced_packs(out / "media", out / "atlas.sqlite", out / "pages")
     deletable, blocked = check_retire_ready(retired, referenced)
     sizes = {item["object"]: item.get("size") or 0 for item in retired}
@@ -1140,9 +1171,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--upload", action="store_true", help="Upload each new pack as it is written and drop the local file.")
     p.add_argument("--max-pack-bytes", type=int, default=DEFAULT_PACK_BYTES)
 
-    p = stage("keep", _cmd_keep, "Copy the planned contexts a stored review names into new packs, before another switch.")
+    p = stage("keep", _cmd_keep, "Copy the planned contexts a review names or another site shows into new packs, before another switch.")
+    p.add_argument("--max-kept-ratio", type=float, default=DEFAULT_MAX_KEPT_RATIO, help="A pack of which more must be kept stays whole.")
     p.add_argument("--reviews-dir", required=True, help=reviews)
-    p.add_argument("--media-dir", default=str(HERE / "out" / "media"), help="The image map shards to read.")
     p.add_argument("--packs-dir", help="Read source packs from this folder (`packs/<name>.bin`) and not the bucket.")
     p.add_argument("--remote", default=remote)
     p.add_argument("--upload", action="store_true", help="Upload each new pack as it is written and drop the local file.")
