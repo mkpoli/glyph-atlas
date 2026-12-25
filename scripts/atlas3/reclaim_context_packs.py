@@ -1072,6 +1072,9 @@ def _cmd_prune(args, site=None) -> int:
     named |= named_elsewhere(args, planned, shown)
     dead = planned - named
     if args.apply:
+        # A prune that broke off may have taken out, unsent, what is needed by now.
+        if lost := unmapped(out / "media", named):
+            sys.exit(f"the local image map already lacks {len(lost)} images that must stay; put them back before anything is sent")
         check_current(shown)
         write_json(work / "state.json", {**state, "prune_started_at": state.get("prune_started_at", time.time())})
     shards, removed, freed = prune_keys(out / "media", dead, apply=args.apply)

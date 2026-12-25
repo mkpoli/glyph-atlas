@@ -505,6 +505,10 @@ def test_plan_and_prune_leave_a_reviewed_context_alone(reclaim, tmp_path):
     (store.work / "state.json").write_text(json.dumps({"switched_at": time.time() - 25 * 3600}))
     assert reclaim._cmd_prune(store.args(records_dir=str(tmp_path)), site=store) == 0
     assert store.place("a")[0] == "packs/old.bin"
+    # A prune broke off before it sent the map, and what it took out is named by now.
+    reclaim.prune_keys(store.out / "media", [key("a")], apply=True)
+    with pytest.raises(SystemExit, match="already lacks 1 images"):
+        reclaim._cmd_prune(store.args(records_dir=str(tmp_path)), site=store)
     # The prune has begun: what a review names may be out of the map, so nothing is copied any more.
     with pytest.raises(SystemExit, match="already began"):
         reclaim._cmd_keep(store.args())
@@ -550,8 +554,8 @@ def test_deleting_stops_between_batches_when_another_list_goes_live(reclaim, tmp
 
 
 def test_only_known_tools_delete_from_the_bucket():
-    """A new tool that deletes is added here with what it deletes; one that can remove an image or a pack
-    calls `shown_elsewhere` first."""
+    """A new tool that deletes is added here with what it deletes; one that can delete a pack calls
+    `shown_elsewhere` first. `publish.py` deletes nothing, but takes withdrawn images out of the image map."""
     root = Path(__file__).parents[1]
     deletes = re.compile(r"""["'](?:delete|deletefile|purge|move|moveto)["'],|rclone (?:delete|deletefile|purge|move)|delete_object""")
     found = {str(path.relative_to(root)) for folder in ("scripts", "src") for path in (root / folder).rglob("*")
