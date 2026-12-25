@@ -4,7 +4,8 @@
     python3 scripts/atlas3/crop_roles.py roles.jsonl planned --packs work/atlas-v3/out/packs
 
 Each crop's detected role is read from the dataset and kept where the published page's layout bears it out
-(`glyph_atlas.type_roles`); a crop cut earlier from a transcribed line is running text where it is as large. A crop that was redrawn, removed or given a role since is left as it is.
+(`glyph_atlas.type_roles`). A detected crop that was redrawn, removed or given a role since is left as it is. A
+crop cut from a transcribed line has no detected role, and is judged as running text by its present box.
 `--skip` names a document whose pages are no running text, such as a map.
 """
 
@@ -52,7 +53,12 @@ def bindings(out: Path, dataset: Path, skip: set[str]):
                 roles.get(c["id"]) or (type_roles.LINE if c.get("label") else None, box)
                 for c, box in zip(crops, boxes, strict=True)
             ]
-            settled = type_roles.settle(boxes, [role for role, _ in now])
+            # A role given since stands in for the detector's, and a redrawn box has none.
+            seen = [
+                c.get("role") or (role if box == drawn else None)
+                for c, box, (role, drawn) in zip(crops, boxes, now, strict=True)
+            ]
+            settled = type_roles.settle(boxes, seen)
             for crop, box, (role, drawn), kept in zip(crops, boxes, now, settled, strict=True):
                 if role is None:
                     continue
