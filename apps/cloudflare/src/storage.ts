@@ -1,0 +1,121 @@
+import { AwsClient } from 'aws4fetch';
+
+// The site's files across two stores. New files are pushed to Backblaze B2; what was pushed before is in
+// R2 until it is moved (docs/file-storage.md). A read asks R2, then B2 for what R2 lacks. A push replaces
+// a file in R2 when R2 holds one of that name, so the R2 answer is never behind the B2 one.
+
+const ORIGIN = 'https://s3.us-west-004.backblazeb2.com/glyph-atlas/';
+// How long B2 may take to begin an answer, and the pause before the one retry of a busy answer.
+const HEADERS_MS = 10_000, RETRY_MS = 250;
+const B2_CURSOR = 'b2:';
+
+type Keys = { B2_KEY_ID?: string; B2_APPLICATION_KEY?: string };
+type Fetcher = (request: Request) => Promise<Response>;
+type Store = Pick<R2Bucket, 'get' | 'head' | 'put' | 'delete' | 'list'>;
+
+const pathOf = (key: string) => key.split('/').map(part => encodeURIComponent(part).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unescaped = (text: string) => text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (all, dec, hex, name) =>
+  dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[name] ?? all);
+const tag = (xml: string, name: string) => { const found = xml.match(new RegExp(`<${name}>([^<]*)</${name}>`)); return found ? unescaped(found[1]) : undefined };
+
+/** B2 through its S3 interface, answering as the R2 binding does for the calls the site makes. */
+export function b2Store(id: string, secret: string, send: Fetcher = request => fetch(request)): Store {
+  const aws = new AwsClient({ accessKeyId: id, secretAccessKey: secret, service: 's3', region: 'us-west-004' });
+
+  async function ask(url: string, init: RequestInit): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(new Error('B2 did not answer in time')), HEADERS_MS);
+      let response: Response;
+      try { response = await send(await aws.sign(url, { ...init, cache: 'no-store', signal: abort.signal } as RequestInit)); }
+      finally { clearTimeout(timer); }
+      if (response.ok || response.status === 404) return response;
+      await response.body?.cancel();
+      if (attempt || response.status < 500 && response.status !== 429) throw new Error(`B2 answered ${response.status} to ${init.method}`);
+      await new Promise(resolve => setTimeout(resolve, RETRY_MS));
+    }
+  }
+
+  function described(key: string, response: Response) {
+    const total = response.headers.get('content-range')?.match(/\/(\d+)$/)?.[1] ?? response.headers.get('content-length');
+    const httpEtag = response.headers.get('etag') ?? '';
+    return { key, size: Number(total), httpEtag, etag: httpEtag.replaceAll('"', ''),
+      uploaded: new Date(response.headers.get('last-modified') ?? 0) };
+  }
+
+  const store = {
+    async get(key: string, options?: { range?: { offset: number; length: number } }) {
+      const range = options?.range;
+      // The stored bytes are wanted as they are, as R2 gives them: a file stored with `Content-Encoding: gzip`
+      // is asked for as `identity`, or the runtime would unpack it.
+      const response = await ask(`${ORIGIN}${pathOf(key)}?response-content-encoding=identity`, { method: 'GET',
+        headers: range ? { range: `bytes=${range.offset}-${range.offset + range.length - 1}` } : {} });
+      if (response.status === 404) { await response.body?.cancel(); return null; }
+      if (range && response.status !== 206) { await response.body?.cancel(); throw new Error('B2 ignored a byte range'); }
+      return { ...described(key, response), body: response.body, arrayBuffer: () => response.arrayBuffer(),
+        text: () => response.text(), json: () => response.json(), blob: () => response.blob() };
+    },
+    async head(key: string) {
+      const response = await ask(ORIGIN + pathOf(key), { method: 'HEAD' });
+      return response.status === 404 ? null : described(key, response);
+    },
+    async put(key: string, value: BodyInit, options?: { httpMetadata?: R2HTTPMetadata }) {
+      const meta = options?.httpMetadata, headers: Record<string, string> = {};
+      if (meta?.contentType) headers['content-type'] = meta.contentType;
+      if (meta?.contentEncoding) headers['content-encoding'] = meta.contentEncoding;
+      if (meta?.cacheControl) headers['cache-control'] = meta.cacheControl;
+      const response = await ask(ORIGIN + pathOf(key), { method: 'PUT', body: value, headers });
+      await response.body?.cancel();
+      if (!response.ok) throw new Error(`B2 answered ${response.status} to PUT`);
+      return { key };
+    },
+    async delete(keys: string | string[]) {
+      for (const key of [keys].flat()) await (await ask(ORIGIN + pathOf(key), { method: 'DELETE' })).body?.cancel();
+    },
+    async list({ prefix = '', cursor }: { prefix?: string; cursor?: string } = {}) {
+      const query = new URLSearchParams({ 'list-type': '2', prefix, ...cursor ? { 'continuation-token': cursor } : {} });
+      const response = await ask(`${ORIGIN}?${query.toString().replaceAll('+', '%20')}`, { method: 'GET' });
+      if (!response.ok) throw new Error(`B2 answered ${response.status} to a listing`);
+      const xml = await response.text();
+      const objects = [...xml.matchAll(/<Contents>.*?<\/Contents>/gs)].map(([entry]) => ({ key: tag(entry, 'Key')! }));
+      const next = tag(xml, 'NextContinuationToken');
+      return tag(xml, 'IsTruncated') === 'true' && next ? { objects, truncated: true, cursor: next } : { objects, truncated: false };
+    },
+  };
+  return store as unknown as Store;
+}
+
+/** One store over both. The site's own writes, whose names are new for new contents, go to B2, and to R2 while B2 fails. */
+export function bothStores(r2: Store, b2: Store): R2Bucket {
+  const store = {
+    get: async (key: string, options?: R2GetOptions) => await r2.get(key, options as any) ?? await b2.get(key, options as any),
+    head: async (key: string) => await r2.head(key) ?? await b2.head(key),
+    put: async (key: string, value: any, options?: R2PutOptions) => {
+      try { return await b2.put(key, value, options); }
+      catch (error) { console.error('b2 put failed, written to r2', key.split('/')[0], String(error)); return await r2.put(key, value, options); }
+    },
+    delete: async (keys: string | string[]) => { await r2.delete(keys); await b2.delete(keys); },
+    // R2's pages, then B2's. A name in both is listed twice.
+    list: async (options: { prefix?: string; cursor?: string } = {}) => {
+      if (!options.cursor?.startsWith(B2_CURSOR)) {
+        const page = await r2.list(options);
+        return page.truncated ? page : { ...page, truncated: true, cursor: B2_CURSOR };
+      }
+      const page = await b2.list({ ...options, cursor: options.cursor.slice(B2_CURSOR.length) || undefined });
+      return page.truncated ? { ...page, cursor: B2_CURSOR + page.cursor } : page;
+    },
+  };
+  return store as unknown as R2Bucket;
+}
+
+const wrapped = new WeakMap<object, Env>();
+/** `env` with MEDIA over both stores, or `env` itself while the B2 key is not set. One per isolate, since
+ *  the readers hold their copies by the MEDIA object. */
+export function withStorage(env: Env): Env {
+  const { B2_KEY_ID, B2_APPLICATION_KEY } = env as unknown as Keys;
+  if (!B2_KEY_ID || !B2_APPLICATION_KEY) return env;
+  let both = wrapped.get(env.MEDIA);
+  if (!both) wrapped.set(env.MEDIA, both = { ...env, MEDIA: bothStores(env.MEDIA, b2Store(B2_KEY_ID, B2_APPLICATION_KEY)) });
+  return both;
+}
