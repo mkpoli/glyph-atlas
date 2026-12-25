@@ -207,7 +207,8 @@ export async function groupStats(env: Env, ctx: ExecutionContext, url: URL): Pro
   ]);
   const stateOf = new Map([...names].filter(([k]) => k.startsWith('state:')).map(([k, v]) => [Number(k.slice(6)), v]));
   const categoryByCode = new Map([...names].filter(([k]) => k.startsWith('category:')).map(([k, v]) => [Number(k.slice(9)), v]));
-  const hasStyles = collected.cells.every(c => c.style !== null) && corpus.cells.every(c => c.style !== null);
+  const styled = (cells: Iterable<{ style: StyleGroup | null }>) => { for (const c of cells) if (c.style === null) return false; return true; };
+  const hasStyles = styled(collected.cells) && styled(corpus.cells);
   const buckets = Object.fromEntries(GROUP_ORDER.map(g => [g, { collected: emptyScope(), corpus: emptyScope(), styles: emptyStyles(), styles_reviewed: emptyStyles(), styles_flagged: emptyStyles() }])) as Record<GroupKey, { collected: ScopeCounts; corpus: ScopeCounts; styles: Record<StyleGroup, number>; styles_reviewed: Record<StyleGroup, number>; styles_flagged: Record<StyleGroup, number> }>;
   const add = (scope: 'collected' | 'corpus', group: ScriptGroup, stateCode: number, quiz: number, n: number, style: StyleGroup | null = null) => {
     const state = toGroupState(stateOf.get(stateCode));
@@ -282,10 +283,11 @@ export async function graphemeCounts(env: Env, ctx: ExecutionContext, url: URL):
   const cached = await caches.default.match(key);
   if (cached) return { text: await cached.text(), tag: cached.headers.get('etag')! };
   const shared = { pointer, deltas: tallyDeltas(env, pub, through_gen, version) };
-  const [collected, corpus, filed, claims] = await Promise.all([
+  // Both counts of `corpus.json.gz` are read one after the other, so the second finds the file the first kept.
+  const corpusRead = async () => { const corpus = await corpusCounts(env, version, shared); return { corpus, filed: await filedCounted(env, version, shared) }; };
+  const [collected, { corpus, filed }, claims] = await Promise.all([
     collectedCounts(env, version, undefined, shared),
-    corpusCounts(env, version, shared),
-    filedCounted(env, version, shared),
+    corpusRead(),
     filedClaimsKept(env, claimsKey(stamps)),
   ]);
   const place = (chars: Map<number, CharInfo>, char: number) => { const info = chars.get(char); return info ? { label: info.text, grapheme: info.grapheme } : null };
@@ -679,7 +681,7 @@ const RANK_TOP = 0xffffff;
 /** The characters whose crops a filter keeps, in the order named, each with its count. `published` counts
  *  the publication's own cells at the head of `cells`, which rank the graphemes; `kept` cells are those the
  *  filter already kept, counted from the works' own index ranges. */
-export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<number, CharInfo | { text: string; grapheme?: string }>, f: Filter, order: OrderName = 'code', published = cells.length, kept = false): Coded[] {
+export function codeOrder(cells: Iterable<Row & { n: number }> & { readonly length: number }, chars: ReadonlyMap<number, CharInfo | { text: string; grapheme?: string }>, f: Filter, order: OrderName = 'code', published = cells.length, kept = false): Coded[] {
   const by = new Map<number, number>(), keeps = (c: Row) => kept || matches(f, c);
   // The reviews since the publication count as signed cells, so a character's are summed before one with none is left out.
   for (const c of cells) if (c.char !== null && chars.has(c.char) && keeps(c)) by.set(c.char, (by.get(c.char) ?? 0) + c.n);
@@ -705,8 +707,9 @@ export function codeOrder(cells: (Row & { n: number })[], chars: ReadonlyMap<num
     return head;
   };
   const ranked = new Map<string, number>(), totals = new Map<string, number>();
-  for (let i = 0; i < published && i < cells.length; i++) {
-    const c = cells[i];
+  let left = published;
+  for (const c of cells) {
+    if (left-- <= 0) break;
     if (c.char !== null && chars.has(c.char) && keeps(c)) ranked.set(headOf(c.char), (ranked.get(headOf(c.char)) ?? 0) + c.n);
   }
   for (const [char, n] of by) totals.set(headOf(char), (totals.get(headOf(char)) ?? 0) + n);
@@ -1416,7 +1419,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     withheld ? 'show' : 'hide'}&v=${encodeURIComponent(version)}`);
   const hit = facetsKey ? await caches.default.match(facetsKey) : undefined;
   const facets: { counts: Record<StateName, number>; categories: Category[]; documents: Book[] } = hit ? await hit.json()
-    : await countFacets(env, { cells, chars, glyphs: review && books === null ? glyphs : null, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
+    : await countFacets(env, { cells, published, chars, glyphs: review && books === null ? glyphs : null, own, counted, stateOf, review, claims: review ? [] : await claimsRead(),
       books: review ? null : (await bookCounts(env, publication)).books,
       corpusBooks: review ? null : await corpusBookStateCounts(env, version, publication),
       excludeGroup: review ? excludeGroup : null,
@@ -1458,7 +1461,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
 
   // The listing.
   const filter: Filter = { chars: named, book, books, category, excludeCategory, styles, state: wantedState, states: openStates, withheld, productions, named: review };
-  const listedCount = (f: Filter) => cells.reduce((n, c) => n + (matches(f, c) ? c.n : 0), 0);
+  const listedCount = (f: Filter) => { let n = 0; for (const c of cells) if (matches(f, c)) n += c.n; return n; };
   // A page reads past the crops it leaves out, so a round's are those of its own characters.
   const inRound = members && new Set(members.ids);
   const exclude = new Set<number>(own.filter(row => !inRound || (row.char !== null && inRound.has(row.char))).map(row => row.id));
@@ -1753,13 +1756,57 @@ async function doubtedCounts(env: Env, ctx: ExecutionContext, origin: string): P
   return rows;
 }
 
+/** Counts by state, in the order of `STATE_NAMES`, and the place of the first row counted. */
+type Tallied = { at: number; n: number[] };
+/** The browse page's counts by character and by book, each in the order its rows first stand. The
+ *  publication's own counts are positive, so they are added straight up; a character, book and state the
+ *  reviews since change is summed apart, since one they bring to nothing is left out. */
+export function browseTallies(cells: Iterable<Facet>, published: number, counted: Filter, stateOf: ReadonlyMap<number, StateName>) {
+  const places = new Map<number, number>(), byChar = new Map<number, Tallied>(), byBook = new Map<number, Tallied>();
+  const placeOf = (state: number) => {
+    let place = places.get(state);
+    if (place === undefined) places.set(state, place = STATE_NAMES.indexOf(stateOf.get(state) ?? 'pending'));
+    return place;
+  };
+  const tally = (by: Map<number, Tallied>, id: number, at: number) => {
+    let row = by.get(id);
+    if (!row) by.set(id, row = { at, n: new Array(STATE_NAMES.length).fill(0) });
+    else if (at < row.at) row.at = at;
+    return row.n;
+  };
+  const keyOf = (char: number, book: number, place: number) => (char + 1) * 0x1000000 + (book + 1) * 8 + place;
+  const reviewed = new Map<number, { char: number; book: number; place: number; at: number; n: number }>();
+  let at = 0;
+  for (const c of cells) if (at++ >= published) {
+    const place = placeOf(c.state);
+    reviewed.set(keyOf(c.char, c.book, place), { char: c.char, book: c.book, place, at: -1, n: 0 });
+  }
+  let char = NaN, charRow: number[] = [], book = NaN, bookRow: number[] = [];
+  at = -1;
+  for (const c of cells) {
+    at++;
+    if (!matches(counted, c)) continue;
+    const place = placeOf(c.state), found = reviewed.size ? reviewed.get(keyOf(c.char, c.book, place)) : undefined;
+    if (found) { if (found.at < 0) found.at = at; found.n += c.n; continue; }
+    if (c.char !== char) charRow = tally(byChar, char = c.char, at);
+    if (c.book !== book) bookRow = tally(byBook, book = c.book, at);
+    charRow[place] += c.n; bookRow[place] += c.n;
+  }
+  for (const row of reviewed.values()) if (row.n > 0) {
+    tally(byChar, row.char, row.at)[row.place] += row.n;
+    tally(byBook, row.book, row.at)[row.place] += row.n;
+  }
+  const ordered = (by: Map<number, Tallied>) => reviewed.size ? new Map([...by].sort((a, b) => a[1].at - b[1].at)) : by;
+  return { byChar: ordered(byChar), byBook: ordered(byBook) };
+}
+
 // Counts by character and state, and for browsing by book as well, with each book's key and title. A
 // reviewer's own recent skips move from `pending` to `skipped`; a round adds each character's corpus
 // glyphs nothing has decided, as pending, under the grapheme its family files it under. Browsing, a
 // crop a grapheme claim reads as another grapheme counts with its character under that grapheme's
 // family, as the family's gallery lists it (`filedClaims`); a round deals by character, and counts so.
-async function countFacets(env: Env, { cells, chars, glyphs, own, counted, stateOf, review, claims, books, corpusBooks = null, excludeGroup = null, pubKey }: {
-  cells: Awaited<ReturnType<typeof collectedCounts>>['cells']; chars: Awaited<ReturnType<typeof collectedCounts>>['chars'];
+async function countFacets(env: Env, { cells, published, chars, glyphs, own, counted, stateOf, review, claims, books, corpusBooks = null, excludeGroup = null, pubKey }: {
+  cells: Awaited<ReturnType<typeof collectedCounts>>['cells']; published: number; chars: Awaited<ReturnType<typeof collectedCounts>>['chars'];
   glyphs: Awaited<ReturnType<typeof corpusCounts>> | null; own: (Row & { id: number; kind: number })[]; counted: Filter;
   stateOf: Map<number, StateName>; review: boolean; claims: FiledAt[];
   books: Map<number, [number, number]> | null; corpusBooks?: CorpusBookState[] | null; excludeGroup?: string | null; pubKey?: string }) {
@@ -1782,11 +1829,22 @@ async function countFacets(env: Env, { cells, chars, glyphs, own, counted, state
   const stateIdx: Record<StateName, number> = { pending: 0, seen: 1, flagged: 2, checked: 3, hard: 4, skipped: 5 };
   const storedKey = (char: number, book: number | null, state: StateName) => (char + 1) * 0x1000000 + ((book ?? -1) + 1) * 8 + stateIdx[state];
   const stored = new Map<number, { char: number; book: number | null; state: StateName; n: number }>();
-  for (const c of cells) {
+  if (review) for (const c of cells) {
     if (!matches(counted, c)) continue;
-    const state = stateOf.get(c.state) ?? 'pending', book = review ? null : c.book, key = storedKey(c.char, book, state);
+    const state = stateOf.get(c.state) ?? 'pending', key = storedKey(c.char, null, state);
     const found = stored.get(key);
-    if (found) found.n += c.n; else stored.set(key, { char: c.char, book, state, n: c.n });
+    if (found) found.n += c.n; else stored.set(key, { char: c.char, book: null, state, n: c.n });
+  } else {
+    const { byChar, byBook } = browseTallies(cells, published, counted, stateOf);
+    for (const [id, { n }] of byChar) {
+      const found = id === -1 ? null : info(id);
+      STATE_NAMES.forEach((state, i) => { if (n[i]) { counts[state] += n[i]; if (found) count(found.text, found.grapheme, state, n[i]); } });
+    }
+    for (const [id, { n }] of byBook) {
+      const entry: Book = { id: '', title: null, ...empty() };
+      STATE_NAMES.forEach((state, i) => { entry.total += n[i]; entry[state] += n[i]; });
+      documents.set(id, entry);
+    }
   }
   const skipped = new Map<string, number>();
   for (const row of own) if (matches(counted, row)) skipped.set(`${row.kind}:${row.char}`, (skipped.get(`${row.kind}:${row.char}`) ?? 0) + 1);

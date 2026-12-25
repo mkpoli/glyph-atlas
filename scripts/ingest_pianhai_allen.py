@@ -10,6 +10,9 @@ Subcommands:
   revise  Apply a later revision package to the datasets it names, without mutating inputs:
           `篇海成化内府本切框及与丁亥本对应修订-2026-12-22` (內府本) or
           `篇海切框、字头编号及版本对应修订-2026-12-24` (成化丁亥本, 正德本, 內府本 correspondences).
+  front   Build the 卷前, 卷一 and 背篇 pages of all four printings from
+          `篇海四版卷前、卷一及背篇切框与字头对应数据`, which carries boxes but no scans: the scans come
+          from the printings' own packages, the document records from their datasets.
 
 A unit is named after the head id allen first delivered it under, and keeps that name. Since
 2026-12-23 allen's own head ids are positions (scan, column, place in the column) and move when a
@@ -1064,6 +1067,239 @@ def apply_later_revision(
     )
     return report
 
+FRONT_PACKAGE = "篇海四版卷前、卷一及背篇切框与字头对应数据"
+FRONT_RECEIVED = "2026-12-24"
+
+
+@dataclass(frozen=True)
+class FrontEdition:
+    """A printing as the front-matter package names it."""
+
+    book: str
+    prefix: str
+    copy: str
+    folder: str  # its folder in the front-matter package
+    scan_folder: str  # its folder in the package its scans came in
+    short: str  # its name in the pair tables' columns
+    scan_url: Callable[[dict[str, str]], str]
+
+
+def _chenghua_scan_url(scan: dict[str, str]) -> str:
+    return f"https://rarebooks-maps.npm.edu.tw/#file=NPM-K3A01237{int(scan['册序']) + 1}.pdf&page={int(scan['册内图序'])}"
+
+
+def _zhengde_scan_url(scan: dict[str, str]) -> str:
+    return f"http://kanji.zinbun.kyoto-u.ac.jp/db-machine/toho/L/{Path(scan['原书路径']).name}"
+
+
+FRONT_EDITIONS = (
+    FrontEdition(CHENGHUA_BOOK, CHENGHUA_PREFIX, CHENGHUA_COPY, "成化丁亥本", "成化本", "丁亥", _chenghua_scan_url),
+    FrontEdition(ZHENGDE_BOOK, ZHENGDE_PREFIX, ZHENGDE_COPY, "正德本", "正德本", "正德", _zhengde_scan_url),
+    FrontEdition(NEIFU_BOOK, NEIFU_PREFIX, NEIFU_COPY, "成化内府本", "成化内府本", "内府", _combined_pdf_url),
+    FrontEdition(JIN_BOOK, JIN_PREFIX, JIN_COPY, "金刊本", "金刊本", "金刊", _jin_scan_url),
+)
+#: Pair table -> the two printings it reads against each other.
+FRONT_PAIRS = {
+    "字头对应/成化丁亥本与正德本卷一逐字头对应.csv": ("丁亥", "正德"),
+    "字头对应/成化内府本与丁亥本卷前卷一及背篇逐字头对应.csv": ("内府", "丁亥"),
+    "字头对应/金刊本与成化丁亥本卷前卷一及背篇逐字头对应.csv": ("金刊", "丁亥"),
+    "字头对应/金刊本与成化内府本卷前卷一及背篇逐字头对应.csv": ("金刊", "内府"),
+}
+
+
+def front_pairs(src: PackageSource) -> dict[str, list[dict[str, Any]]]:
+    """Head id -> what allen's tables say of it against each other printing.
+
+    `head` is the paired head, or null where the other printing has none. The tables were read directly
+    against each other, so no pair is inferred through a third printing.
+    """
+    copies = {e.short: e.copy for e in FRONT_EDITIONS}
+    out: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for table, names in FRONT_PAIRS.items():
+        seen: set[str] = set()
+        for row in src.read_csv(table):
+            for own, other in (names, names[::-1]):
+                hid = row[f"{own}字头ID"]
+                if not hid:
+                    continue
+                if hid in seen:
+                    raise ValueError(f"{table} lists {hid} twice")
+                seen.add(hid)
+                entry = {"with": copies[other], "head": row[f"{other}字头ID"] or None,
+                         "relation": row.get("关系") or row["字序"], "order": row["字序"] or None, "note": row["备注"] or None}
+                out[hid].append({k: v for k, v in entry.items() if v is not None or k == "head"})
+    return dict(out)
+
+
+def _front_document(template: Document, book: str, vol: str) -> Document:
+    """The printing's document record for a part no earlier package covered."""
+    old, new = template.meta["volume"], "卷前" if vol == "0" else volume_label(vol)
+    title = template.title.replace(f"篇海{old}（", f"篇海{new}（")
+    if title == template.title:
+        raise ValueError(f"No volume {old} to replace in the title {title!r}")
+    meta = {k: v for k, v in template.meta.items() if k != "volume_title"}
+    meta.update(volume=new, boxes={"source": "allen", "package": FRONT_PACKAGE, "received": FRONT_RECEIVED})
+    rights = template.text_rights.model_copy(update={"attribution": f"玄晖allen《{FRONT_PACKAGE}》（{FRONT_RECEIVED}）"})
+    return template.model_copy(update={"id": f"{book}:{vol}", "title": title, "meta": meta, "text_rights": rights})
+
+
+def _front_scan(edition: FrontEdition, scans: PackageSource, scan: dict[str, str], index: dict[str, str],
+                pdfs: dict[str, pymupdf.Document], tmp: Path) -> bytes:
+    """A scan's JPEG from the printing's own package, checked against both packages' digests."""
+    rel = f"{edition.scan_folder}/{scan['原书路径']}"
+    if rel.lower().endswith(".pdf"):
+        if rel not in pdfs:
+            pdfs[rel] = pymupdf.open(scans.materialize_file(rel, tmp))
+        doc = pdfs[rel]
+        found = doc[int(scan["PDF页序"]) - 1].get_images()
+        if len(found) != 1:
+            raise ValueError(f"{edition.book}:{scan['图号']} expected 1 embedded image, found {len(found)}")
+        data = doc.extract_image(found[0][0])["image"]
+    else:
+        data = scans.read_bytes(rel)
+    digest = hashlib.sha256(data).hexdigest()
+    if not digest == scan["原图JPEG_SHA256"] == index["原图JPEG_SHA256"]:
+        raise ValueError(f"JPEG SHA-256 mismatch on {edition.book}:{scan['图号']}")
+    with Image.open(io.BytesIO(data)) as im:
+        if im.size != (int(index["宽"]), int(index["高"])):
+            raise ValueError(f"Image size mismatch on {edition.book}:{scan['图号']}: {im.size}")
+    return data
+
+
+def ingest_front(
+    package: Path,
+    scan_packages: list[Path],
+    datasets: dict[str, Path],
+    out_dir: Path,
+    *,
+    stage_images: bool = False,
+    cache_dir: Path | None = None,
+    overwrite: bool = False,
+) -> dict[str, Any]:
+    """Write `<out>/<book>` for each printing: the package's pages, with every crop they hold.
+
+    A page the printing already has (內府本 409 and 410 share a scan with 日部) keeps its record and its
+    crops, so exporting it does not drop them.
+    """
+    if out_dir.exists():
+        if not overwrite:
+            raise FileExistsError(f"Output directory already exists: {out_dir}")
+        shutil.rmtree(out_dir)
+    missing = sorted({e.book for e in FRONT_EDITIONS} - set(datasets))
+    if missing:
+        raise ValueError(f"front also needs --dataset for {', '.join(missing)}")
+
+    report: dict[str, Any] = {"package": FRONT_PACKAGE, "received": FRONT_RECEIVED, "books": {}}
+    staged: list[images.ImageRecord] = []
+    cache_root = images.images_root(cache_dir) if stage_images else None
+    with PackageSource(package) as src, tempfile.TemporaryDirectory(prefix="pianhai-front-") as tmp:
+        pairs = front_pairs(src)
+        for edition in FRONT_EDITIONS:
+            base = datasets[edition.book]
+            holder = next((p for p in scan_packages if _has_table(p, f"{edition.scan_folder}/原图.csv")), None)
+            if holder is None:
+                raise ValueError(f"No scan package holds {edition.scan_folder}/原图.csv")
+            heads = src.read_csv(f"{edition.folder}/字头.csv")
+            index = {r["图号"]: r for r in src.read_csv(f"{edition.folder}/原图索引.csv")}
+            numbers = sorted({h["图号"] for h in heads}, key=int)
+            wanted = {f"{edition.book}:{n}" for n in numbers}
+            pages = {p.id: p for p in tables.read(base / "pages.parquet", Page) if p.id in wanted}
+            on_pages = pq.read_table(base / "units.parquet", filters=[("page_id", "in", wanted)]).to_pylist()
+            kept = [Unit.model_validate(_decode_unit_row(row)) for row in on_pages]
+            docs = {d.id: d for d in tables.read(base / "documents.parquet", Document)}
+            template = min(docs.values(), key=lambda d: int(d.id.split(":")[1]))
+            volume_of = {h["图号"]: "0" if h["卷"] == "卷前" else h["卷"] for h in heads}
+
+            pdfs: dict[str, pymupdf.Document] = {}
+            with PackageSource(holder) as scans:
+                try:
+                    rows = {r["图号"]: r for r in scans.read_csv(f"{edition.scan_folder}/原图.csv")}
+                    for n in numbers:
+                        pid, scan = f"{edition.book}:{n}", rows[n]
+                        data = _front_scan(edition, scans, scan, index[n], pdfs, Path(tmp))
+                        if pid in pages:
+                            if pages[pid].sha256 != index[n]["原图JPEG_SHA256"]:
+                                raise ValueError(f"{pid} is published from another scan")
+                            continue
+                        url, width, height = edition.scan_url(scan), int(index[n]["宽"]), int(index[n]["高"])
+                        if cache_root is not None:
+                            _stage_jpeg_bytes(data, url, width, height, cache_root, staged)
+                        document = f"{edition.book}:{volume_of[n]}"
+                        if document not in docs:
+                            docs[document] = _front_document(template, edition.book, volume_of[n])
+                        pages[pid] = Page(
+                            id=pid, document_id=document, seq=int(n) - 1, image=url, width=width, height=height,
+                            sha256=index[n]["原图JPEG_SHA256"], style="unassessed", image_kind="flat-reproduction",
+                            meta={"fascicle": int(scan["册序"]), "fascicle_page": int(scan["册内图序"])},
+                        )
+                finally:
+                    for doc in pdfs.values():
+                        doc.close()
+
+            names = set(pq.read_table(base / "units.parquet", columns=["id"]).column("id").to_pylist())
+            drawn = collections.defaultdict(list)
+            for u in kept:
+                if u.active and u.box:
+                    drawn[u.page_id].append((u.box.x, u.box.y, u.box.x + u.box.w, u.box.y + u.box.h))
+            units = []
+            for h in heads:
+                hid, pid = h["字头ID"], f"{edition.book}:{h['图号']}"
+                uid, page = f"{edition.prefix}:allen-{hid}:0", pages[pid]
+                box = tuple(int(h[side]) for side in "左上右下")
+                if uid in names:
+                    raise ValueError(f"{uid} is already in the dataset")
+                names.add(uid)
+                if not (0 <= box[0] < box[2] <= page.width and 0 <= box[1] < box[3] <= page.height):
+                    raise ValueError(f"Out-of-bounds headword {hid}: {box}")
+                if any(box_iom(box, other) > 0.5 for other in drawn[pid]):
+                    raise ValueError(f"{uid} covers a crop already on {pid}")
+                allen = {"head": hid, "volume": h["卷"], "part": h["部分"], "group": h["分组"], "entry": h["条ID"],
+                         "entry_pos": int(h["条内字次"]), "column": int(h["栏"]), "at": int(h["栏内字次"])}
+                if hid in pairs:
+                    allen["pairs"] = pairs[hid]
+                units.append(Unit(
+                    id=uid, document_id=page.document_id, page_id=pid,
+                    box=Box(x=box[0], y=box[1], w=box[2] - box[0], h=box[3] - box[1]),
+                    kind="char", role="headword", granularity="char", text_source=None, unicode=None,
+                    classification="unassessed", script="han", style="unassessed", method="detect-align", review="machine",
+                    upstream={"copy": edition.copy, "source": "allen-pianhai-front-boxes"}, active=True,
+                    meta={"boxes": "allen", "allen": allen},
+                ))
+
+            target = out_dir / edition.book
+            target.mkdir(parents=True)
+            used = {p.document_id for p in pages.values()}
+            for name, model, records in (
+                ("documents", Document, [d for d in docs.values() if d.id in used]),
+                ("pages", Page, sorted(pages.values(), key=lambda p: p.seq)),
+                ("lines", Line, [line for line in tables.read(base / "lines.parquet", Line) if line.page_id in wanted]),
+                ("units", Unit, kept + units),
+            ):
+                tables.write(target / f"{name}.parquet", records, model, command="scripts/ingest_pianhai_allen.py front")
+            errors = tables.Dataset(target).validate()
+            if errors:
+                raise ValueError(f"{edition.book} validation failed: {errors[:5]}")
+            report["books"][edition.book] = {
+                "documents": sorted(used), "pages": len(pages), "added": len(units), "kept": len(kept),
+                "parts": dict(collections.Counter(h["部分"] for h in heads)),
+                "paired": sum(any(p["head"] for p in pairs.get(h["字头ID"], [])) for h in heads),
+            }
+    if cache_root is not None:
+        report["staged_images"] = _commit_staged(cache_root, staged)
+    (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def _datasets_by_book(paths: list[Path]) -> dict[str, Path]:
+    """Dataset directories keyed by the book their documents belong to."""
+    first = {path: pq.read_table(path / "documents.parquet", columns=["id"]).column("id")[0].as_py() for path in paths}
+    return {document.split(":", 1)[0]: path for path, document in first.items()}
+
+
+def _has_table(package: Path, relpath: str) -> bool:
+    with PackageSource(package) as src:
+        return src.has(relpath)
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1114,13 +1350,25 @@ def main(argv: list[str] | None = None) -> int:
     p_revise.add_argument("--out", type=Path, required=True, help="Output directory for revised datasets and report")
     p_revise.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
 
+    p_front = sub.add_parser("front", help="Build the 卷前, 卷一 and 背篇 pages of all four printings.")
+    p_front.add_argument("package", type=Path, help=f"Path to {FRONT_PACKAGE} (.zip or directory)")
+    p_front.add_argument("--scans", type=Path, action="append", required=True,
+                         help="A package holding the printings' scans (repeat until all four are covered)")
+    p_front.add_argument("--dataset", type=Path, action="append", required=True,
+                         help="Current dataset directory of a printing (repeat for all four)")
+    p_front.add_argument("--out", type=Path, required=True, help="Output directory for the four datasets and the report")
+    p_front.add_argument("--stage-images", action="store_true", help="Stage extracted JPEGs into Glyph Atlas image cache")
+    p_front.add_argument("--cache-dir", type=Path, default=None, help="Override image cache directory")
+    p_front.add_argument("--overwrite", action="store_true", help="Overwrite existing output directory")
+
     args = parser.parse_args(argv)
+    if args.command == "front":
+        report = ingest_front(args.package, args.scans, _datasets_by_book(args.dataset), args.out,
+                              stage_images=args.stage_images, cache_dir=args.cache_dir, overwrite=args.overwrite)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return 0
     if args.command == "revise":
-        datasets = {}
-        for path in args.dataset:
-            document = pq.read_table(path / "documents.parquet", columns=["id"]).column("id")[0].as_py()
-            datasets[document.split(":", 1)[0]] = path
-        report = apply_later_revision(args.package, datasets, args.out, overwrite=args.overwrite)
+        report = apply_later_revision(args.package, _datasets_by_book(args.dataset), args.out, overwrite=args.overwrite)
         print(json.dumps({book: {k: len(v) if isinstance(v, list) else v for k, v in r.items()}
                           for book, r in report["books"].items()}, ensure_ascii=False, indent=2))
         return 0

@@ -1,18 +1,15 @@
 <script>
   import { t } from '../lib/i18n.svelte.js'
-  import { roleGroups } from '../lib/cropRoles.js'
+  import { defaultRoles, roleGroups, toggleRole } from '../lib/cropRoles.js'
 
-  let { counts = null, roles, onchange } = $props()
-  function toggle(role) {
-    const changed = roles.includes(role) ? roles.filter(r => r !== role) : [...roles, role]
-    onchange(changed)
-  }
+  let { counts = null, roles, offered = roleGroups, fallback = defaultRoles, onchange } = $props()
+  const ticked = $derived(offered.filter(role => roles.includes(role)))
 </script>
 
 <div class="crop-roles" role="group" aria-label={t('cropRole.label')}>
-  {#each roleGroups as role}
+  {#each offered as role (role)}
       <label data-role={role}>
-        <input type="checkbox" disabled={roles.length === 1 && roles.includes(role)} checked={roles.includes(role)} onchange={() => toggle(role)} />
+        <input type="checkbox" disabled={ticked.length === 1 && ticked[0] === role} checked={roles.includes(role)} onchange={() => onchange(toggleRole(roles, role, offered, fallback))} />
         {t(`cropRole.${role}`)} {#if counts}<span>{counts[role]}</span>{/if}
       </label>
   {/each}

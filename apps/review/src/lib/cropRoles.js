@@ -1,24 +1,51 @@
 // UnitRole is optional. Unfiltered Explore shows every crop; filtering to a book hides explicit
-// non-headwords by default while keeping untagged books and unclassified crops visible.
-const secondary = new Set(['gloss', 'note', 'header', 'toc', 'heading', 'section-label', 'other'])
-export const roleGroups = ['headword', 'nonheadword', 'unclassified']
+// non-headwords, ruby and headers by default while keeping untagged books and unclassified crops visible.
+const secondary = new Set(['gloss', 'note', 'toc', 'heading', 'section-label', 'other'])
+const typeRoles = ['main', 'warichu', 'ruby']
+const own = new Set(['headword', ...typeRoles, 'header'])
+export const roleGroups = ['headword', 'nonheadword', ...typeRoles, 'header', 'unclassified']
 export const defaultRoles = roleGroups
-export const bookDefaultRoles = ['headword', 'unclassified']
+export const bookDefaultRoles = ['headword', 'main', 'warichu', 'unclassified']
 
 export function defaultRolesFor(bookFiltered = false) {
   return bookFiltered ? bookDefaultRoles : defaultRoles
 }
 
 export function cropRole(item) {
-  if (item.role === 'headword') return 'headword'
+  if (own.has(item.role)) return item.role
   return secondary.has(item.role) ? 'nonheadword' : 'unclassified'
 }
 
+/** The name of a crop's role in `cropRole.*`: a dictionary's body text has its own. */
+export const roleName = item => item.role === 'gloss' ? 'gloss' : cropRole(item)
+
+/** Whether a crop stands apart from the text itself, and is framed so. */
+export const isAuxiliary = item => item.role !== 'gloss' && ['nonheadword', 'header'].includes(cropRole(item))
+
 export function roleCounts(items, runs = []) {
-  const counts = { headword: 0, nonheadword: 0, unclassified: 0 }
+  const counts = Object.fromEntries(roleGroups.map(role => [role, 0]))
   for (const item of items) counts[cropRole(item)]++
   for (const run of runs) for (const crop of run.crops ?? []) counts[cropRole(crop)]++
   return counts
+}
+
+export const hasRoles = counts => roleGroups.some(role => role !== 'unclassified' && counts[role] > 0)
+
+/** The choices a list offers: a dictionary's roles, those of a book in type, or both where it holds both. */
+export function offeredRoles(counts) {
+  const dictionary = counts.headword + counts.nonheadword > 0
+  const type = typeRoles.some(role => counts[role] > 0)
+  if (!dictionary && !type && !counts.header) return roleGroups
+  return roleGroups.filter(role => role === 'unclassified' || counts[role] > 0
+    || (dictionary && role === 'nonheadword') || (type && typeRoles.includes(role)))
+}
+
+/** `roles` with one offered choice turned over. Choices that are not offered follow the default they match. */
+export function toggleRole(roles, role, offered = roleGroups, fallback = defaultRoles) {
+  const chosen = offered.filter(other => other === role ? !roles.includes(role) : roles.includes(other))
+  if (!chosen.length) return roles
+  if (chosen.length === offered.length) return roleGroups
+  return chosen.join() === offered.filter(other => fallback.includes(other)).join() ? fallback : chosen
 }
 
 export function inRoles(item, roles) {
