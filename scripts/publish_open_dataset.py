@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+# Releases go to the store of new files; the index, replaced under its name, stays in R2 (docs/file-storage.md).
+NEW_REMOTE = os.environ.get("ATLAS_NEW_REMOTE", "b2")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 R2_PREFIX = "datasets"
 HF_MANIFEST_URL = "https://huggingface.co/datasets/{repo}/resolve/main/manifest.json"
@@ -100,6 +102,15 @@ def fetch_r2_index(remote: str, bucket: str) -> dict[str, Any] | None:
     return json.loads(proc.stdout)
 
 
+def release_stores(remote: str, bucket: str, script: str, version: str) -> list[str]:
+    """The remotes a release is sent to: the store of new files, and `remote` as well when it holds files of
+    this version, since the site reads those first."""
+    probe = subprocess.run(["rclone", "lsf", f"{remote}:{bucket}/{R2_PREFIX}/{script}/{version}/"], capture_output=True, text=True, check=False)
+    if probe.returncode not in (0, 3):
+        raise RuntimeError(f"rclone lsf of {script}/{version} failed ({probe.returncode}): {probe.stderr.strip()}")
+    return list(dict.fromkeys([NEW_REMOTE, remote] if probe.returncode == 0 and probe.stdout.strip() else [NEW_REMOTE]))
+
+
 def fetch_public_manifest(url: str) -> dict[str, Any] | None:
     """Read the manifest a host serves, or None when it serves none (both hosts refuse unknown and private datasets)."""
     try:
@@ -142,7 +153,7 @@ def publish_r2(
 ) -> dict[str, Any]:
     script = str(manifest["script"])
     version = str(manifest["version"])
-    dest = f"{remote}:{bucket}/{R2_PREFIX}/{script}/{version}"
+    dest = f"{NEW_REMOTE}:{bucket}/{R2_PREFIX}/{script}/{version}"
     if existing is None:
         existing = fetch_r2_index(remote, bucket)
     existing_versions = (existing or {}).get("datasets", {}).get(script, {}).get("versions") or []
@@ -159,7 +170,8 @@ def publish_r2(
         print(json.dumps(merged, ensure_ascii=False, indent=2))
         return merged
 
-    subprocess.run(["rclone", "copy", str(release_dir), dest], check=True)
+    for store in release_stores(remote, bucket, script, version):
+        subprocess.run(["rclone", "copy", str(release_dir), f"{store}:{bucket}/{R2_PREFIX}/{script}/{version}"], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         idx_path = Path(tmp) / "index.json"
         idx_path.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -167,7 +179,7 @@ def publish_r2(
             ["rclone", "copyto", str(idx_path), f"{remote}:{bucket}/{R2_PREFIX}/index.json"],
             check=True,
         )
-    print(f"Published R2 release -> {dest} and updated {R2_PREFIX}/index.json", flush=True)
+    print(f"Published release -> {dest} and updated {R2_PREFIX}/index.json", flush=True)
     return merged
 
 

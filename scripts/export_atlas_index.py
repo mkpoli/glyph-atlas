@@ -40,9 +40,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ATLAS3_DIR = Path(os.environ.get("ATLAS3_DIR", ROOT / "work" / "atlas-v3"))
 D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6-8c44-996289e82995")
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+# Releases go to the store of new files; the index, replaced under its name, stays in R2 (docs/file-storage.md).
+BOTH_REMOTE = os.environ.get("ATLAS_BOTH_REMOTE", "atlasfiles")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
+from publish_open_dataset import fetch_r2_index, release_stores
 PAGE_IMAGE_MAX = 3000
 RECORD_MAX = 128 * 1024
 RECORD_SPAN = 1024 * 1024
@@ -220,6 +223,7 @@ def _sign_s3_headers(
     secret_key: str,
     extra_headers: dict[str, str] | None = None,
     payload_hash: str = "UNSIGNED-PAYLOAD",
+    region: str = "auto",
 ) -> tuple[str, dict[str, str]]:
     parsed = urllib.parse.urlparse(endpoint)
     host = parsed.netloc
@@ -245,7 +249,7 @@ def _sign_s3_headers(
     signed_headers = ";".join(signed_names)
     canonical_request = f"{method}\n{canonical_uri}\n\n{canonical_headers}\n{signed_headers}\n{payload_hash}"
 
-    scope = f"{date_stamp}/auto/s3/aws4_request"
+    scope = f"{date_stamp}/{region}/s3/aws4_request"
     string_to_sign = (
         f"AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n"
         f"{hashlib.sha256(canonical_request.encode('utf-8')).hexdigest()}"
@@ -254,7 +258,7 @@ def _sign_s3_headers(
     def _hmac(k: bytes, msg: str) -> bytes:
         return hmac.new(k, msg.encode("utf-8"), hashlib.sha256).digest()
 
-    signing_key = _hmac(_hmac(_hmac(_hmac(f"AWS4{secret_key}".encode("utf-8"), date_stamp), "auto"), "s3"), "aws4_request")
+    signing_key = _hmac(_hmac(_hmac(_hmac(f"AWS4{secret_key}".encode("utf-8"), date_stamp), region), "s3"), "aws4_request")
     signature = hmac.new(signing_key, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
 
     out_headers = {k: v for k, v in headers.items() if k != "host"}
@@ -264,14 +268,19 @@ def _sign_s3_headers(
     return url, out_headers
 
 
+B2_ENDPOINT, B2_REGION = "https://s3.us-west-004.backblazeb2.com", "us-west-004"
+
+
 class R2Client:
-    """Minimal SigV4 R2 S3 client over persistent HTTP/2 httpx for fast bundle & range reads."""
+    """Minimal SigV4 S3 client over persistent HTTP/2 httpx for fast bundle & range reads: R2, then B2
+    for what R2 lacks when rclone's B2 keys are in the environment."""
 
     def __init__(self, account_id: str, bucket: str, access_key: str, secret_key: str):
-        self.endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
+        self.stores = [(f"https://{account_id}.r2.cloudflarestorage.com", access_key, secret_key, "auto")]
+        b2_key, b2_secret = (os.environ.get(f"RCLONE_CONFIG_B2_{name}") for name in ("ACCESS_KEY_ID", "SECRET_ACCESS_KEY"))
+        if b2_key and b2_secret:
+            self.stores.append((B2_ENDPOINT, b2_key, b2_secret, B2_REGION))
         self.bucket = bucket
-        self.access_key = access_key
-        self.secret_key = secret_key
         self.http = httpx.Client(
             timeout=60.0,
             limits=httpx.Limits(max_connections=CLOUD_FETCH_WORKERS + 8, max_keepalive_connections=CLOUD_FETCH_WORKERS + 8),
@@ -281,9 +290,16 @@ class R2Client:
         self.http.close()
 
     def get_bytes(self, key: str, *, start: int | None = None, end: int | None = None) -> bytes | None:
+        for store in self.stores:
+            if (found := self._get_from(store, key, start, end)) is not None:
+                return found
+        return None
+
+    def _get_from(self, store: tuple[str, str, str, str], key: str, start: int | None, end: int | None) -> bytes | None:
+        endpoint, access_key, secret_key, region = store
         extra = {"range": f"bytes={start}-{end}"} if start is not None and end is not None else None
         for attempt in range(5):
-            url, headers = _sign_s3_headers("GET", self.endpoint, self.bucket, key, self.access_key, self.secret_key, extra)
+            url, headers = _sign_s3_headers("GET", endpoint, self.bucket, key, access_key, secret_key, extra, region=region)
             try:
                 resp = self.http.get(url, headers=headers)
                 if resp.status_code in (200, 206):
@@ -800,8 +816,7 @@ def publish_atlas_to_r2(release_dir: Path, *, skip_unchanged: bool = True, dry_r
     version = manifest["version"]
     index_remote = f"{R2_REMOTE}:{R2_BUCKET}/datasets/index.json"
 
-    res = _rclone("cat", index_remote, check=False)
-    index: dict[str, Any] = json.loads(res.stdout) if res.returncode == 0 and res.stdout.strip() else {
+    index: dict[str, Any] = fetch_r2_index(R2_REMOTE, R2_BUCKET) or {
         "schema_version": 1,
         "updated_at": None,
         "datasets": {},
@@ -811,12 +826,13 @@ def publish_atlas_to_r2(release_dir: Path, *, skip_unchanged: bool = True, dry_r
         print(f"Skipping unchanged atlas index ({manifest['content_sha256'][:12]}).")
         return False
 
-    remote_prefix = f"{R2_REMOTE}:{R2_BUCKET}/datasets/atlas/{version}"
     upload_files = [release_dir / f["name"] for f in manifest["files"]] + [release_dir / "manifest.json"]
-    for path in upload_files:
-        print(f"Upload {path.name} -> {remote_prefix}/{path.name}")
-        if not dry_run:
-            _rclone("copyto", str(path), f"{remote_prefix}/{path.name}")
+    for remote in release_stores(R2_REMOTE, R2_BUCKET, "atlas", version):
+        remote_prefix = f"{remote}:{R2_BUCKET}/datasets/atlas/{version}"
+        for path in upload_files:
+            print(f"Upload {path.name} -> {remote_prefix}/{path.name}")
+            if not dry_run:
+                _rclone("copyto", str(path), f"{remote_prefix}/{path.name}")
 
     all_versions = sorted(set(existing.get("versions") or []) | {version}, reverse=True)
     retained = select_retained_versions(all_versions)
@@ -824,7 +840,7 @@ def publish_atlas_to_r2(release_dir: Path, *, skip_unchanged: bool = True, dry_r
     for old in pruned:
         print(f"Prune old snapshot datasets/atlas/{old}/")
         if not dry_run:
-            _rclone("purge", f"{R2_REMOTE}:{R2_BUCKET}/datasets/atlas/{old}", check=False)
+            _rclone("purge", f"{BOTH_REMOTE}:{R2_BUCKET}/datasets/atlas/{old}", check=False)
 
     kept_versions = [v for v in all_versions if v in retained]
     index["updated_at"] = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
