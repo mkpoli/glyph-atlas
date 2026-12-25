@@ -64,11 +64,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # One script at a time: each release rewrites the shared datasets/index.json.
+    # Kanji, about 1.6 million crops, needs more memory than the runner has; it is exported by hand.
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        script: ${{ fromJSON((github.event_name == 'schedule' || inputs.script == 'all') && '["tangut","hangul","seal","kana","kanji"]' || format('["{0}"]', inputs.script)) }}
+        script: ${{ fromJSON(github.event_name == 'schedule' && '["tangut","hangul","seal","kana"]' || inputs.script == 'all' && '["tangut","hangul","seal","kana","kanji"]' || format('["{0}"]', inputs.script)) }}
     env:
       SCRIPT: ${{ matrix.script }}
       VERSION_INPUT: ${{ inputs.version || '' }}
