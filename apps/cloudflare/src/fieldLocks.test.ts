@@ -19,7 +19,7 @@ function setup() {
   }
   db.exec(`INSERT OR IGNORE INTO codes(field,code,key) VALUES
     ('state',0,'pending'),('state',1,'checked'),('state',2,'flagged');
-    INSERT INTO crops(id,kind,book,state,quiz,shuffle,cut,revision) VALUES(1,0,1,0,1,1,0,0);`);
+    INSERT INTO crops(id,kind,book,char,form,style,state,quiz,shuffle,cut,revision) VALUES(1,0,1,1,1,1,0,1,1,0,0);`);
   return { db, env: { ATLAS: d1(db) } as unknown as Env };
 }
 
@@ -68,6 +68,16 @@ describe('field-lock guards', () => {
     for (const field of FIELDS) expect(writable(db, field)).toBe(false);
     db.exec("UPDATE form_clusters SET issue='mixed' WHERE id=1");
     for (const field of FIELDS) expect(writable(db, field)).toBe(true);
+  });
+
+  it('leaves an empty field open under a flag, unless a claim names its value', async () => {
+    const { db, env } = setup();
+    db.exec('UPDATE crops SET state=2,char=NULL WHERE id=1');
+    expect(writable(db, FIELD.grapheme)).toBe(true);
+    expect(cutWritable(db)).toBe(false);
+    await lockFieldStatement(env, { crop: 1, field: FIELD.grapheme, cut: 0, revision: 0, value: '羫',
+      actor: 'reviewer-1', submission: 'u1:s1', at: 10 }).run();
+    expect(writable(db, FIELD.grapheme)).toBe(false);
   });
 
   it('writes canonical lock values, releases locks and appends audit rows', async () => {

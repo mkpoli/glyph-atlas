@@ -32,7 +32,7 @@ def database() -> sqlite3.Connection:
         db.executescript(path.read_text())
     db.execute("INSERT OR IGNORE INTO codes(field,code,key) VALUES"
                " ('state',0,'pending'),('state',1,'checked'),('state',2,'flagged')")
-    db.execute("INSERT INTO crops(id,kind,book,state,quiz,shuffle,cut,revision) VALUES(1,0,1,0,1,1,0,0)")
+    db.execute("INSERT INTO crops(id,kind,book,char,form,style,state,quiz,shuffle,cut,revision) VALUES(1,0,1,1,1,1,0,1,1,0,0)")
     return db
 
 
@@ -92,6 +92,19 @@ def test_guard_is_per_field_and_also_reads_standing_negative_verdicts():
     assert not any(writable(db, field) for field in Field)
     db.execute("UPDATE form_clusters SET issue='mixed' WHERE id=1")
     assert all(writable(db, field) for field in Field)
+
+
+def test_an_empty_field_is_open_whatever_is_said_about_the_crop():
+    db = database()
+    db.execute("INSERT OR IGNORE INTO codes(field,code,key) VALUES('style',90,'unassessed')")
+    db.execute("UPDATE crops SET state=2, char=NULL, form=NULL, style=90 WHERE id=1")
+    assert [writable(db, field) for field in Field] == [False, True, True, True]
+    # A claim withdrawn leaves a lock with no value, or none; one that names a character still holds the field.
+    upsert_lock(db, lock(field=Field.GRAPHEME, value=None))
+    assert writable(db, Field.GRAPHEME)
+    upsert_lock(db, lock(field=Field.GRAPHEME, value='"羫"'))
+    assert not writable(db, Field.GRAPHEME)
+    assert not cut_writable(db)
 
 
 def test_provenance_versions_are_resolved_and_locks_are_independent():
