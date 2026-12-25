@@ -1,0 +1,36 @@
+# The unit tests of the publishing scripts (`tests/test_atlas3_*.py`), for every change that reaches them.
+# They run with the network cut off and need no secret.
+name: python-tests
+
+on:
+  pull_request:
+    paths:
+      - "scripts/atlas3/**"
+      - "src/**"
+      - "tests/**"
+      - ".github/workflows/python-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --no-default-groups --group test
+      - name: Run the tests without a network
+        run: >-
+          sudo unshare --net sh -c
+          'ip link set lo up && exec runuser -u "$0" -- "$@"' "$USER"
+          .venv/bin/python -m pytest -q -n auto -p no:cacheprovider tests/test_atlas3_*.py
