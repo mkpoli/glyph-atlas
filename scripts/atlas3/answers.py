@@ -83,6 +83,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
@@ -97,6 +98,8 @@ from publish import (
     LOGICAL,
     OUT,
     OWN_STYLE,
+    BOTH_REMOTE,
+    NEW_REMOTE,
     R2_REMOTE,
     absorb,
     applied,
@@ -354,21 +357,35 @@ def signed(method, url, headers, key, secret, region="auto", now=None):
     return headers
 
 
-def s3_reader(endpoint, key, secret):
+def s3_reader(endpoint, key, secret, region="auto"):
     """A function that reads one byte range of an object in the site's bucket at an S3 endpoint."""
     def read(name, offset, size):
         url = f"{endpoint.rstrip('/')}/{BUCKET}/{urllib.parse.quote(name)}"
-        headers = signed("GET", url, {"range": f"bytes={offset}-{offset + size - 1}"}, key, secret)
+        headers = signed("GET", url, {"range": f"bytes={offset}-{offset + size - 1}"}, key, secret, region)
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as response:
             return response.read()
     return read
 
 
+def first_holding(readers):
+    """A reader that asks each of `readers` in turn, going on to the next when an object is missing."""
+    def read(name, offset, size):
+        for reader in readers[:-1]:
+            try:
+                return reader(name, offset, size)
+            except urllib.error.HTTPError as error:
+                if error.code != 404:
+                    raise
+        return readers[-1](name, offset, size)
+    return read
+
+
 def r2_reader():
-    """`s3_reader` for R2, with the endpoint and keys of the rclone remote."""
-    dump = subprocess.run(["rclone", "config", "dump"], check=True, capture_output=True, text=True).stdout
-    config = json.loads(dump)[R2_REMOTE]
-    return s3_reader(config["endpoint"], config["access_key_id"], config["secret_access_key"])
+    """`s3_reader` over the site's stores, with the endpoints and keys rclone holds: R2, then the store of new files."""
+    dump = json.loads(subprocess.run(["rclone", "config", "dump"], check=True, capture_output=True, text=True).stdout)
+    names = list(dict.fromkeys((R2_REMOTE, NEW_REMOTE)))
+    return first_holding([s3_reader(dump[n]["endpoint"], dump[n]["access_key_id"], dump[n]["secret_access_key"],
+                                    dump[n].get("region") or "auto") for n in names])
 
 
 def records(wanted, read):
@@ -509,7 +526,7 @@ def live_pointer_pub():
 def prune_old_publications(current_pub, keep=KEEP_PUBLICATIONS, dry_run=False):
     """Remove superseded `v3/pub/<pub>/` directories from R2, keeping `current_pub` and the latest `keep`."""
     out = subprocess.run(
-        ["rclone", "lsf", "--dirs-only", f"{R2_REMOTE}:{BUCKET}/{PUB_PREFIX}"],
+        ["rclone", "lsf", "--dirs-only", f"{BOTH_REMOTE}:{BUCKET}/{PUB_PREFIX}"],
         check=True,
         capture_output=True,
         text=True,
@@ -523,7 +540,7 @@ def prune_old_publications(current_pub, keep=KEEP_PUBLICATIONS, dry_run=False):
               f"{stale[-1]} .. {stale[0]}", flush=True)
         return stale
     for name in stale:
-        subprocess.run(["rclone", "purge", f"{R2_REMOTE}:{BUCKET}/{PUB_PREFIX}{name}"], check=True)
+        subprocess.run(["rclone", "purge", f"{BOTH_REMOTE}:{BUCKET}/{PUB_PREFIX}{name}"], check=True)
     print(f"prune: removed {len(stale)} old publications (active {current_pub}, keep {keep})", flush=True)
     return stale
 

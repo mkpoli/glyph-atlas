@@ -18,7 +18,7 @@ like the Atlas faces (docs/typefaces.md): named by the hash of the source, the l
 font is cut, uploaded once, and never changed under that name.
 
   uv run scripts/build_seal_font.py
-  rclone copy cache/seal-font/<version> r2:glyph-atlas/fonts/<version>
+  rclone copy cache/seal-font/<version> b2:glyph-atlas/fonts/<version>
 
 Writes cache/seal-font/<version>/ (seal/s.woff2 for the sample, seal/000.woff2 onwards, OFL.txt),
 apps/review/src/seal-font.css, and the version in apps/cloudflare/src/typefaceVersions.ts, first in its list.

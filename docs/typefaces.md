@@ -100,7 +100,7 @@ cached for good, and a font request does not count toward the request limit.
 
 ```sh
 uv run scripts/build_atlas_fonts.py                 # cache/atlas-fonts/<version>/
-rclone copy cache/atlas-fonts/<version> r2:glyph-atlas/fonts/<version> --exclude '*.part'
+rclone copy cache/atlas-fonts/<version> b2:glyph-atlas/fonts/<version> --exclude '*.part'
 ```
 
 An upload writes one R2 object per file: 2127 for a whole build.
@@ -116,7 +116,7 @@ files and is part of the app's style sheet; `apps/review/static/fonts/README.md`
 
 ```sh
 uv run scripts/build_seal_font.py                   # cache/seal-font/<version>/
-rclone copy cache/seal-font/<version> r2:glyph-atlas/fonts/<version>
+rclone copy cache/seal-font/<version> b2:glyph-atlas/fonts/<version>
 ```
 
 An upload writes 179 R2 objects.

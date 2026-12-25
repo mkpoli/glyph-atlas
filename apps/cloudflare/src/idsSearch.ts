@@ -16,6 +16,10 @@ import { digest } from './representation';
 export type IdsTable = string;
 const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu;
 const KEPT = 86400;
+/** The site the table is a static file of, for a search that has no request of its own. */
+const TABLE_ORIGIN = 'https://glyphatlas.org';
+/** The most characters `describedCharacters` gives. */
+const DESCRIBED_MOST = 200;
 /** How many texts a slice of the search holds. The Worker's 128 MB also hold the page renderer, so the trees of
  *  a slice, and what is built beside the table's one string, are kept small. */
 const SLICE = 500;
@@ -131,4 +135,20 @@ export async function idsMatches(env: Env, ctx: ExecutionContext, origin: string
   const found = matchIds(await readTable(env, origin), pattern, texts);
   ctx.waitUntil(caches.default.put(key, Response.json(found, { headers: { 'cache-control': `public, max-age=${KEPT}` } })));
   return new Set(found);
+}
+
+/** The characters of the whole table a pattern finds, commonest block first, kept at the edge by the pattern;
+ *  none where the table cannot be read, since a list has its other answers. */
+export async function describedCharacters(env: Env, ctx: ExecutionContext | undefined, pattern: string): Promise<string[]> {
+  const key = new Request(`${TABLE_ORIGIN}/_ids_search/all/${await digest(pattern)}?s=1`);
+  try {
+    const kept = await caches.default.match(key);
+    if (kept) return await kept.json() as string[];
+    const table = await readTable(env, TABLE_ORIGIN), chars: string[] = [];
+    for (let at = table.indexOf('\n'); at >= 0; at = table.indexOf('\n', at + 1)) chars.push(String.fromCodePoint(table.codePointAt(at + 1)!));
+    const tier = (char: string) => char >= '\u4E00' && char <= '\u9FFF' ? 0 : char >= '\u3400' && char <= '\u4DBF' ? 1 : 2;
+    const found = matchIds(table, pattern, chars).sort((a, b) => tier(a) - tier(b) || a.codePointAt(0)! - b.codePointAt(0)!).slice(0, DESCRIBED_MOST);
+    ctx?.waitUntil(caches.default.put(key, Response.json(found, { headers: { 'cache-control': `public, max-age=${KEPT}` } })));
+    return found;
+  } catch { return []; }
 }

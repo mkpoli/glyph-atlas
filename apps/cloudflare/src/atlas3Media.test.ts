@@ -197,6 +197,16 @@ describe('reads straight to R2', () => {
     expect(reads).toHaveLength(35);
   });
 
+  it('answer StorageUnavailable past the budget when null must mean the key is absent', async () => {
+    const { env, reads, find } = shardSet(2), lookup = heldShards<Record<string, number>>(32, rereadBudget(1, 1), 86400, true);
+    const now = Date.now();
+    await Promise.all(['s0', 's1'].map(name => lookup(env, name, find('later'), undefined, now)));
+    expect(await lookup(env, 's0', find('later'), undefined, now + 60_000)).toBeNull();
+    await expect(lookup(env, 's1', find('later'), undefined, now + 60_000)).rejects.toMatchObject({ status: 503 });
+    expect(reads).toHaveLength(3);
+    expect(await lookup(env, 's1', find('later'), undefined, now + 61_000)).toBeNull();
+  });
+
   it('answer a read that fails with StorageUnavailable, keep the held copy, and try again on the next miss', async () => {
     const { env, objects, reads, failing, find } = shardSet(1), lookup = heldShards<Record<string, number>>(32, rereadBudget(100, 100));
     const now = Date.now();
@@ -276,6 +286,24 @@ describe('the image route', () => {
     await Promise.all(waits);
     expect(edge.has(`https://glyphatlas.org/atlas/media/${missingKey}.webp`)).toBe(true);
     expect((await get(env, ctx, 'fff' + 'a'.repeat(61))).status).toBe(404);
+  });
+
+  it('serves every image of a page published after its shards were cached', async () => {
+    const pack = new Uint8Array(4), shards = new Map<string, Uint8Array>();
+    const keys = Array.from({ length: 100 }, (_, i) => (0xa00 + i).toString(16) + 'e'.repeat(61));
+    const MEDIA = { get: async (name: string, options?: object) => {
+      const bytes = options ? pack : shards.get(name);
+      return bytes ? { body: new Response(bytes.slice()).body!, arrayBuffer: async () => new Uint8Array(bytes).buffer } : null;
+    } };
+    const env = { MEDIA } as unknown as Env, ctx = { waitUntil: () => {} } as unknown as ExecutionContext;
+    const old = gzipSync(JSON.stringify({ objects: ['packs/p.bin'], keys: {} }));
+    const read = Date.now() - 3_600_000;
+    for (const key of keys) {
+      edge.set(`https://glyphatlas.org/_shards/${shardKey(key)}`, new Response(new Uint8Array(old), { headers: { 'x-shard-expires': String(read + 86_400_000) } }));
+      shards.set(shardKey(key), gzipSync(JSON.stringify({ objects: ['packs/p.bin'], keys: { ['e'.repeat(61)]: [0, 0, 4] } })));
+    }
+    const answers = await Promise.all(keys.map(key => get(env, ctx, key)));
+    expect(answers.filter(answer => answer.status === 200)).toHaveLength(100);
   });
 
   it('answers 503 when a mapped pack is missing', async () => {

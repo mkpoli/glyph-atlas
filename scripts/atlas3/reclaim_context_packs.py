@@ -564,7 +564,7 @@ class Site:
         if out.resolve() != publish.OUT.resolve():
             sys.exit(f"--out is {out} but publish.py sends from {publish.OUT}; set ATLAS3_DIR")
         self.publish, self.media_map = publish, media_map
-        self.bucket = f"{publish.R2_REMOTE}:{publish.BUCKET}"
+        self.bucket = f"{publish.BOTH_REMOTE}:{publish.BUCKET}"
 
     def page_revisions(self, ids: list[int]) -> dict[int, int]:
         found: dict[int, int] = {}
@@ -1021,7 +1021,7 @@ def main(argv: list[str] | None = None) -> int:
         p.set_defaults(func=func)
         return p
 
-    remote = f"{os.environ.get('ATLAS3_R2_REMOTE', 'r2')}:glyph-atlas"
+    remote = f"{os.environ.get('ATLAS_BOTH_REMOTE', 'atlasfiles')}:glyph-atlas"
     p = stage("plan", _cmd_plan, "List the dead context keys and choose the packs to retire.")
     p.add_argument("--records-dir", help="Folder holding the corpus record packs (`packs/<name>.bin`).")
     p.add_argument("--pack-sizes", help="`rclone lsf --format ps --separator ' '` listing of the bucket's packs; listed when absent.")

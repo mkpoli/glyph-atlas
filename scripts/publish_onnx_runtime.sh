@@ -19,6 +19,6 @@ trap 'rm -f "$manifest"' EXIT
 jq -n --arg version "$version" --arg file "$file" --argjson bytes "$(stat -c %s "$wasm")" \
   --arg sha256 "$(sha256sum "$wasm" | cut -d' ' -f1)" '{version: $version, file: $file, bytes: $bytes, sha256: $sha256}' > "$manifest"
 cd "$root/apps/cloudflare"
-bunx wrangler r2 object put "glyph-atlas/$prefix/$file" --file "$wasm" --content-type application/wasm --remote >/dev/null
-bunx wrangler r2 object put "glyph-atlas/$prefix/runtime.json" --file "$manifest" --content-type application/json --remote >/dev/null
+rclone copyto "$wasm" "b2:glyph-atlas/$prefix/$file" --no-check-dest --header-upload "Content-Type: application/wasm"
+rclone copyto "$manifest" "b2:glyph-atlas/$prefix/runtime.json" --no-check-dest --header-upload "Content-Type: application/json"
 echo "published $prefix/$file ($(jq -r '.bytes' "$manifest") bytes)"
