@@ -188,6 +188,25 @@ def _faint_marks(page, cell, middle, free):
     return False
 
 
+def _side_dot(page, cell, ink, free):
+    """Find a solid dot beside the middle of the cell which is no part of a broken column rule."""
+    left, top, _, bottom = cell
+    h, w = ink.shape
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8))
+    for label, (x, y, width, height, area) in enumerate(stats[1:], 1):
+        inside = x > 0 and y > 0 and x + width < w and y + height < h
+        if not inside or area < max(6, 0.004 * w * h) or (free & (labels == label)).sum() <= 0.5 * area:
+            continue
+        strip = page[max(0, top - h) : bottom + h, left + x : left + x + width]
+        start = top - max(0, top - h)
+        # The rule also marks the rows of this cell above and below the dot.
+        own = np.delete(np.arange(len(strip)), np.arange(start + y - 1, start + y + height + 1))
+        limit = page[top + y : top + y + height, left + x : left + x + width].min() + 48
+        if (strip[own] < limit).any(axis=1).sum() < 0.6 * h:
+            return True
+    return False
+
+
 def _spare_cell(page, cell, right, others):
     """Find a cell whose middle holds no ink, whatever its neighbors push over its edges.
 
@@ -217,6 +236,8 @@ def _spare_cell(page, cell, right, others):
     specks = patch < dark + 0.55 * (paper - dark)
     dy = round(0.04 * h)
     if (specks & free)[dy : h - dy, dx : w - dx].sum() >= max(4, 0.001 * h * w):
+        return False
+    if _side_dot(page, cell, specks, free):
         return False
     # Opening along the row separates a flat stroke from ink which crosses or touches it.
     ink = (patch < dark + 0.6 * (paper - dark)).astype(np.uint8)

@@ -47,7 +47,7 @@ def test_source_crops():
 
 
 def test_last_cell_without_a_character():
-    """Empty cells with ink pushed in from their neighbors, faint or worn 一 and a 也 joined to the frame."""
+    """Empty cells with ink pushed in from their neighbors, and faint or worn 一."""
     strip = FIXTURE.with_name("dictionary-spare-cell")
     row = 0
     with Image.open(strip.with_suffix(".png")) as image:
@@ -67,7 +67,9 @@ def test_last_cell_without_a_character():
         assert row == image.height
 
 
-@pytest.mark.parametrize("glyph", ["一", "joined 一", "二", "丨", "left 丨", "十", "丶", "black 丶", None])
+@pytest.mark.parametrize(
+    "glyph", ["一", "joined 一", "二", "丨", "left 丨", "十", "丶", "black 丶", "side 丶", None]
+)
 @pytest.mark.parametrize("grain, noise", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 1), (0, 1.5), (0, 2)])
 def test_faint_stroke_at_end_of_gloss_column(glyph, grain, noise):
     if glyph == "丶" and noise == 2:
@@ -84,7 +86,8 @@ def test_faint_stroke_at_end_of_gloss_column(glyph, grain, noise):
     if glyph in ("一", "十"):
         pen.line((42, 88, 78, 88), fill=212)
     if glyph == "joined 一":
-        pen.line((28, 88, 78, 88), fill=205)
+        pen.line((33, 0, 33, 179), fill=60)
+        pen.line((33, 88, 78, 88), fill=205)
     if glyph == "二":
         for y in (78, 102):
             pen.line((45, y, 75, y), fill=212)
@@ -94,9 +97,25 @@ def test_faint_stroke_at_end_of_gloss_column(glyph, grain, noise):
         pen.line((42, 78, 42, 102), fill=205)
     if glyph in ("丶", "black 丶"):
         pen.rectangle((57, 86, 60, 90), fill=208 if glyph == "丶" else 0)
+    if glyph == "side 丶":
+        pen.rectangle((42, 86, 46, 90), fill=0)
     cuts = [cut([30, 60, 90, 120]), cut([90, 60, 150, 120])]
     review_margins(cuts, 60, image, None)
     assert cuts[0]["review"] == (None if glyph else "blank")
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "RGB"])
+@pytest.mark.parametrize("rule", [True, False])
+def test_side_dot_or_broken_rule(rule, mode):
+    pixels = np.full((180, 180), 255, dtype=np.uint8)
+    pixels[76:93, 100:129] = 0
+    pixels[86:91, 42:46] = 0
+    if rule:
+        for y in range(2, 180, 12):
+            pixels[y : y + 9, 42:46] = 0
+    cuts = [cut([30, 60, 90, 120]), cut([90, 60, 150, 120])]
+    review_margins(cuts, 60, Image.fromarray(pixels).convert(mode), None)
+    assert cuts[0]["review"] == ("blank" if rule else None)
 
 
 @pytest.mark.parametrize("mode", ["1", "L", "RGB"])
