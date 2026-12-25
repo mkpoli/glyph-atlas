@@ -4,7 +4,7 @@ use crate::records::{Record, gunzip};
 use crate::store::Files;
 use anyhow::{Context, Result, bail};
 use futures::stream::{self, StreamExt, TryStreamExt};
-use serde::Deserialize;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,48 +43,38 @@ fn spans(mut places: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     out
 }
 
+/// Where the key map puts `keys`, which share their first three digits; a key it lacks is left out.
+async fn look_up(files: &Files, prefix: &str, keys: Vec<String>) -> Result<Vec<(String, Spot)>> {
+    let Some(data) = files.get(&format!("v3/media/{prefix}.json.gz"), None).await? else {
+        return Ok(Vec::new());
+    };
+    let shard: Value = serde_json::from_slice(&gunzip(data)?).with_context(|| format!("key map {prefix}"))?;
+    let spot = |key: String| {
+        let place = shard["keys"].get(&key[3..])?;
+        let object = shard["objects"].get(place.get(0)?.as_u64()? as usize)?.as_str()?.to_owned();
+        Some((key, (object, place.get(1)?.as_u64()?, place.get(2)?.as_u64()?)))
+    };
+    Ok(keys.into_iter().filter_map(spot).collect())
+}
+
 impl Images {
     /// Looks up every image that is read by its address, asking for each part of the key map once.
     pub async fn locate(files: Arc<Files>, origin: String, records: &[Record]) -> Result<Self> {
-        #[derive(Deserialize)]
-        struct Shard {
-            objects: Vec<String>,
-            keys: HashMap<String, Vec<u64>>,
-        }
         let mut wanted: HashMap<String, Vec<String>> = HashMap::new();
         for key in records.iter().filter(|r| r.outside_packs()).filter_map(|r| media_key(r.image.as_deref()?)) {
             wanted.entry(key[..3].to_owned()).or_default().push(key.to_owned());
         }
-        let shards: Vec<Vec<(String, Spot)>> = stream::iter(wanted.into_iter().map(|(prefix, keys)| {
+        let mut spots = HashMap::new();
+        let mut found = stream::iter(wanted.into_iter().map(|(prefix, keys)| {
             let files = files.clone();
-            async move {
-                tokio::spawn(async move {
-                    let Some(data) = files.get(&format!("v3/media/{prefix}.json.gz"), None).await? else {
-                        return Ok(Vec::new());
-                    };
-                    let shard: Shard = serde_json::from_slice(&gunzip(data)?).with_context(|| format!("key map {prefix}"))?;
-                    let spot = |key: String| {
-                        let place = shard.keys.get(&key[3..])?;
-                        let object = shard.objects.get(*place.first()? as usize)?.clone();
-                        Some((key, (object, *place.get(1)?, *place.get(2)?)))
-                    };
-                    Ok(keys.into_iter().filter_map(spot).collect())
-                })
-                .await?
-            }
+            tokio::spawn(async move { look_up(&files, &prefix, keys).await })
         }))
-        .buffer_unordered(32)
-        .try_collect::<Vec<Vec<_>>>()
-        .await
-        .map_err(|error: anyhow::Error| error)?;
-        Ok(Self {
-            files,
-            origin,
-            spots: shards.into_iter().flatten().collect(),
-            from_pack: 0.into(),
-            from_media: 0.into(),
-            from_http: 0.into(),
-        })
+        .buffer_unordered(32);
+        while let Some(shard) = found.next().await {
+            spots.extend(shard??);
+        }
+        drop(found);
+        Ok(Self { files, origin, spots, from_pack: 0.into(), from_media: 0.into(), from_http: 0.into() })
     }
 
     /// The images of `records`, which name one pack, in their order.
@@ -93,10 +83,7 @@ impl Images {
         let pack = records.iter().find(packed).and_then(|r| r.place.as_ref()).map(|p| p.pack.clone());
         let spans = spans(records.iter().filter(packed).filter_map(|r| r.place.as_ref()).map(|p| (p.start, p.size)).collect());
         let parts: Vec<Option<Vec<u8>>> = match &pack {
-            Some(pack) => {
-                let key = format!("packs/{pack}");
-                stream::iter(spans.clone().into_iter().map(|span| self.files.get(&key, Some(span)))).buffered(32).try_collect().await?
-            }
+            Some(pack) => stream::iter(spans.clone().into_iter().map(|span| self.files.get(pack, Some(span)))).buffered(64).try_collect().await?,
             None => Vec::new(),
         };
         stream::iter((0..records.len()).map(|index| {
@@ -113,7 +100,7 @@ impl Images {
                 self.by_address(record).await
             }
         }))
-        .buffered(32)
+        .buffered(64)
         .try_collect()
         .await
     }
@@ -122,8 +109,16 @@ impl Images {
         let Some(address) = record.image.as_deref() else {
             bail!("crop {} has no image", record.id);
         };
-        if let Some((object, start, size)) = media_key(address).and_then(|key| self.spots.get(key)) {
-            if let Some(image) = self.files.get(object, Some((*start, start + size))).await? {
+        let spot = match media_key(address) {
+            Some(key) => match self.spots.get(key) {
+                Some(spot) => Some(spot.clone()),
+                // The pack its page names is gone; the key map says where the image is now.
+                None => look_up(&self.files, &key[..3], vec![key.to_owned()]).await?.pop().map(|found| found.1),
+            },
+            None => None,
+        };
+        if let Some((object, start, size)) = spot {
+            if let Some(image) = self.files.get(&object, Some((start, start + size))).await? {
                 self.from_media.fetch_add(1, Ordering::Relaxed);
                 return Ok(image);
             }

@@ -21,8 +21,8 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 use store::{Bucket, Database, Files};
 
-const REQUESTS_AT_ONCE: usize = 128;
-const PACKS_AT_ONCE: usize = 24;
+const REQUESTS_AT_ONCE: usize = 512;
+const PACKS_AT_ONCE: usize = 32;
 /// The most records of one pack read together.
 const BATCH: usize = 4_000;
 

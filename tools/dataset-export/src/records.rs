@@ -35,6 +35,7 @@ impl Interner {
 }
 
 pub struct Place {
+    /// The object that holds the image: `packs/<sha256>.bin`, or `pack-0001.bin` for the first ones.
     pub pack: Text,
     pub start: u64,
     pub size: u64,
@@ -438,13 +439,13 @@ pub async fn collect(db: &Database, files: &Arc<Files>, script: &str) -> Result<
                 verified: locks.get(&crop.id).copied().unwrap_or_default(),
                 versions: crop.versions,
                 recut: crop.recut,
-                place: entry.image_place.map(|(pack, start, size)| Place { pack: text.get(pack.rsplit('/').next().unwrap_or_default()), start, size }),
+                place: entry.image_place.map(|(pack, start, size)| Place { pack: text.get(&pack), start, size }),
                 image: given(entry.image).map(Into::into),
             });
         }
     }
     fn order(r: &Record) -> (&str, &str, &str, &str) {
-        (r.place.as_ref().map_or("", |p| &p.pack), &r.book_id, &r.page_id, &r.id)
+        (r.place.as_ref().map_or("", |p| p.pack.rsplit('/').next().unwrap_or_default()), &r.book_id, &r.page_id, &r.id)
     }
     records.sort_by(|a, b| order(a).cmp(&order(b)));
     Ok((records, stats))
