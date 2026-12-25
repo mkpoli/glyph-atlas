@@ -7,7 +7,7 @@
 
 `relabels.json` is a list of `{"id", "label", "other"}`: a crop's text id, the character it is filed
 under and the one it goes to. That may be an ideographic description of a character Unicode lacks: one
-the site does not hold yet becomes a character of its own when the catalogue is published. Each crop is written as the `units` row its entry and its row in
+the site does not hold yet becomes a character of its own, in the one spelling the site gives it, when the catalogue is published. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
 exported for the few of its crops a relabel touches. A corpus glyph no review has touched is written as its
@@ -46,7 +46,7 @@ from glyph_atlas.field_locks import (
     write_catalogue_provenance,
 )
 from glyph_atlas.ngrams import fold as ngrams_fold
-from glyph_atlas.representation import described
+from glyph_atlas.representation import described, typed
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
 
@@ -169,10 +169,11 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
         text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
-        to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
-                           (other,)).fetchone()
+        held = "SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?"
+        to = atlas.execute(held, (other,)).fetchone()
         if to is None and described(other):
-            to = (other, other)
+            spelt = typed(other).value
+            to = atlas.execute(held, (spelt,)).fetchone() or (spelt, spelt)
         if not crop or crop["kind"] not in (0, 1):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
