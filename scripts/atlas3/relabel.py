@@ -6,7 +6,8 @@
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
 
 `relabels.json` is a list of `{"id", "label", "other"}`: a crop's text id, the character it is filed
-under and the one it goes to. Each crop is written as the `units` row its entry and its row in
+under and the one it goes to; an `other` of null takes its character away, and the crop stays without one
+until it is read again. Each crop is written as the `units` row its entry and its row in
 out/atlas.sqlite make, under the new character and one revision on. The runs holding it are written under its new character and family (`unit_ngrams`),
 with the crops that start them listed as they stand. Nothing is cut again, so a page need not be
 exported for the few of its crops a relabel touches. A corpus glyph no review has touched is written as its
@@ -15,7 +16,8 @@ character its source names. One a review has touched is left out, and listed.
 
 A crop is left out, and listed, when the site holds it under another character than `label`, no longer
 pending or in a style a reviewer gave it, when the site does not hold the new character, or when the new
-character is neither Han nor kana nor, for a mark of no script, of the old one's Unicode category (〳 to 〱, both Lm). Its script,
+character is neither Han nor kana nor, for a mark of no script, of the old one's Unicode category (〳 to 〱, both Lm). A crop is not cleared while a run spells it, and a corpus
+glyph never is: it returns to the character its source names. Its script,
 category and 字母 are the new character's; outside Han and kana the crop keeps its category. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
@@ -92,7 +94,7 @@ def crop_of(atlas, cid):
 
 
 def unit(atlas, text, crop, to=None):
-    """A crop's `units` row as published, or with `to` (character, family) filed under that."""
+    """A crop's `units` row as published, or with `to` (character, family) filed under that; (None, None) clears it."""
     entry = {k: v for k, v in entry_of(atlas, crop["id"]).items() if k not in ("slot", "image_place", "context_image_place")}
     # A crop on no page stands on its book's: the publisher makes that page's key itself.
     page = {} if crop["page_key"] == f"book:{crop['document']}" else {"page_id": crop["page_key"]}
@@ -112,7 +114,10 @@ def unit(atlas, text, crop, to=None):
                 "production_label": prod_info["production_label"],
                 "production_evidence": prod_info["production_evidence"],
             }
-    if to:
+    if to and to[0] is None:
+        # A cleared crop keeps its script and category: what it is written in was never in doubt.
+        data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": ""}
+    elif to:
         script, jibo = script_of(to[0]), refs.jibo_of_unit(" ".join(refs.to_code_points(to[0])))
         data = {**{k: v for k, v in data.items() if k != "jibo"}, "label": to[0], "script": str(script), **({"jibo": jibo} if jibo else {})}
         # An iteration mark (踊り字) takes the category of its script.
@@ -159,7 +164,12 @@ def grapheme_writable(atlas, cid):
     return bool(row and row[0])
 
 
-def units(relabels, mirror, atlas, *, force_override_human=False):
+def in_a_run(runs, cid):
+    """Whether a run holds the crop."""
+    return any(runs.execute(f"SELECT 1 FROM runs WHERE {place}=? LIMIT 1", (cid,)).fetchone() for place in ("first", "second", "third"))
+
+
+def units(relabels, mirror, atlas, runs, *, force_override_human=False):
     """The relabelled `units` and `corpus_units` rows, each crop's new character and family by its number, and the
     crops left out."""
     rows, corpus, moved, left = [], [], {}, {}
@@ -167,19 +177,23 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
         text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
-        to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
-                           (other,)).fetchone()
+        to = (None, None) if other is None else atlas.execute(
+            "SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?", (other,)).fetchone()
         if not crop or crop["kind"] not in (0, 1):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
         elif expected == other:
-            left[text] = f"is filed under {other}"
+            left[text] = f"is filed under {other}" if other else "has no character"
         elif not force_override_human and (crop["state_key"] or "pending") != "pending":
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
-        elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
+        elif other is None and crop["kind"] == 1:
+            left[text] = "a corpus glyph, which its source names"
+        elif other is None and in_a_run(runs, crop["id"]):
+            left[text] = "a run spells it"
+        elif other and script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
             left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
         elif not force_override_human and not grapheme_writable(atlas, crop["id"]):
             left[text] = "grapheme is human-verified or flagged"
@@ -390,7 +404,7 @@ def main():
     else:
         raw = json.loads(args.relabels.read_text(encoding="utf-8"))
         rows, corpus, moved, left = units(
-            raw, mirror, atlas,
+            raw, mirror, atlas, runs,
             force_override_human=args.force_override_human,
         )
         was = {found[0]: item["label"] for item in raw
