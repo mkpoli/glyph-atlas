@@ -2171,16 +2171,21 @@ def main():
     # Each crop cut again as the claims on it find it (`settle_claims`).
     cut_again = []
 
-    def redrawn(rid, data):
+    def settles(rid, data):
+        """Whether a re-cut is of the box waiting on the site, as D1 holds it: the local copy takes in none."""
         box = data.get("box")
-        return bool(data.get("box_pending")) or (box is not None and drawn.get(m.known(rid)) == {k: int(box[k]) for k in "xywh"})
+        return (rid in recut and isinstance(box, dict) and not data.get("box_pending")
+                and drawn.get(m.known(rid)) == {k: int(box[k]) for k in "xywh"})
+
+    def redrawn(rid, data):
+        return bool(data.get("box_pending")) or settles(rid, data)
     # A re-cut D1 would refuse for a reviewer's lock is left out whole, so the page's record keeps the cut the crop has.
     if m.has_locks and not args.force_override_human:
-        held = site_locked(m.known(r["id"]) for r in units if r["id"] in recut and not redrawn(r["id"], json.loads(r["data"])))
-        if locked := {r["id"] for r in units if r["id"] in recut and m.known(r["id"]) in held
-                      and not redrawn(r["id"], json.loads(r["data"]))}:
+        asked = {r["id"]: m.known(r["id"]) for r in units if r["id"] in recut and not settles(r["id"], json.loads(r["data"]))}
+        held = site_locked(asked.values())
+        if locked := {i for i, cid in asked.items() if cid in held}:
             m.skipped_locked += [(m.known(i), i, "recut") for i in sorted(locked)]
-            units, recut = [r for r in units if r["id"] not in locked], recut - locked
+            units, recut, moved = [r for r in units if r["id"] not in locked], recut - locked, moved - locked
             print(f"{len(locked)} re-cut crops hold a reviewer's lock on the site and are left as they are, e.g. {min(locked)}", flush=True)
     refused = []
     for r in units:
@@ -2407,9 +2412,7 @@ def main():
         for field in ("image", "context_image"):
             if place(data, field):
                 bundle[field + "_place"] = place(data, field)
-        # The box as D1 holds it: the local copy takes in a crop's columns from the site, not its waiting box.
-        settling = (r["id"] in recut and isinstance(data.get("box"), dict) and not data.get("box_pending")
-                    and drawn.get(cid) == {k: int(data["box"][k]) for k in "xywh"})
+        settling = settles(r["id"], data)
         m.crop(given, bundle, r["revision"], True, suspect=bool(data.get("suspect")),
                restored=row is None and bool(previous.get("retired")), retired_at=previous.get("revision"),
                settling_redraw=data["box"] if settling else None)

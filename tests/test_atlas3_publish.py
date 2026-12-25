@@ -737,6 +737,19 @@ def test_a_re_cut_of_a_crop_locked_on_the_site_leaves_its_record(layout, monkeyp
     assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
 
 
+def test_a_re_cut_left_out_for_a_lock_still_holds_its_place(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,1,0,0,'{}','u','s',0)", (a2,))
+    site.commit()
+    # ex:a2 would move away, and a new crop take its place; the lock keeps ex:a2 where it is.
+    with pytest.raises(SystemExit):
+        run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+            unit("ex:a2", "hl:p1", {"x": 60, "y": 60, "w": 10, "h": 10}, "い", revision=-1),
+            unit("ex:new", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い")]))
+
+
 def test_a_box_drawn_while_a_publish_runs_keeps_its_own_cut_to_come(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]

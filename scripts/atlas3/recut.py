@@ -239,6 +239,9 @@ def main():
                 out = io.BytesIO()
                 (image or framed).save(out, "WEBP", quality=88, method=4)
                 key = hashlib.sha256(out.getvalue()).hexdigest()
+                if args.redrawn and not moved and entry["image"] == f"/atlas/media/{key}.webp":
+                    line["result"] = "already cut in the redrawn box"
+                    continue
                 if key not in places:
                     places[key] = (len(packed), len(out.getvalue()))
                     packed += out.getvalue()
