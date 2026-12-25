@@ -199,4 +199,6 @@
   .notif-mutes { display: flex; flex-wrap: wrap; gap: 8px; }
   .notif-foot button { font-size: 11px; padding: 0; border: 0; background: transparent; color: var(--muted); }
   .notif-foot button:hover { color: var(--ink); }
+  /* On a phone the list hangs from the header, which is wide enough for it. */
+  @media (max-width: 700px) { .notif-root { position: static; } .notif-button { width: 44px; height: 44px; } .notif-popover { right: 12px; top: calc(100% + 4px); } }
 </style>

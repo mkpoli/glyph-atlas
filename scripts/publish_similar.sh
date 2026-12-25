@@ -29,8 +29,8 @@ for round in 1 2 3 4; do
   find "$staging" -name '*.json.gz' -printf '%f\n' | sort | grep -vxFf "$uploaded" > "$staging/pending.txt" || true
   [ -s "$staging/pending.txt" ] || break
   echo "r2 round $round: $(wc -l < "$staging/pending.txt") of $total shards to send"
-  xargs -P 8 -I{} sh -c 'bunx wrangler r2 object put "glyph-atlas/similar/'"$revision"'/{}" --file "'"$staging"'/{}" \
-    --content-type application/gzip --remote >/dev/null 2>&1 && echo "{}" >> "'"$uploaded"'" || echo "r2 failed {} (retried next round)"' \
+  xargs -P 8 -I{} sh -c 'rclone copyto "'"$staging"'/{}" "b2:glyph-atlas/similar/'"$revision"'/{}" --no-check-dest \
+    --header-upload "Content-Type: application/gzip" >/dev/null 2>&1 && echo "{}" >> "'"$uploaded"'" || echo "r2 failed {} (retried next round)"' \
     < "$staging/pending.txt" || true
 done
 missing=$(find "$staging" -name '*.json.gz' -printf '%f\n' | grep -cvxFf "$uploaded" || true)

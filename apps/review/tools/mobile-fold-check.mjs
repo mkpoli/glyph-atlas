@@ -97,8 +97,11 @@ try {
       sw: document.documentElement.scrollWidth,
       iw: window.innerWidth,
       viewH: document.querySelector('.toolbar-view')?.getBoundingClientRect().height ?? 0,
+      gap: (document.querySelector('.toolbar-view')?.getBoundingClientRect().top ?? Infinity) - btn.getBoundingClientRect().bottom,
+      tiles: (document.querySelector('.glyph-tile')?.getBoundingClientRect().top ?? Infinity) - (document.querySelector('.toolbar-view')?.getBoundingClientRect().bottom ?? 0),
     }
   })()`)
+  assert(expandedView.gap >= 0 && expandedView.gap <= 12 && expandedView.tiles >= 0 && expandedView.tiles <= 24, `Display should open between its button and the tiles: ${JSON.stringify(expandedView)}`)
   assert(expandedView.expanded === 'true' && expandedView.viewH > 40 && expandedView.sw <= expandedView.iw,
     `expanding Display should show toolbar-view without overflow: ${JSON.stringify(expandedView)}`)
   console.log('PASS phone Display toggle expands toolbar-view without overflow')

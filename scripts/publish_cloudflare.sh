@@ -20,8 +20,8 @@ for round in 1 2 3 4; do
   [ -s "$publication/pending.txt" ] || break
   echo "r2 round $round: $(wc -l < "$publication/pending.txt") of $total objects to send"
   # Each finished put prints how many of the publication's objects are in R2 and how large it was.
-  xargs -P 4 -L 1 sh -c 'bunx wrangler r2 object put "glyph-atlas/$0" --file "'"$publication"'/$1" \
-    --content-type application/octet-stream --remote >/dev/null 2>&1 && echo "$0" >> "'"$uploaded"'" &&
+  xargs -P 4 -L 1 sh -c 'rclone copyto "'"$publication"'/$1" "b2:glyph-atlas/$0" --no-check-dest \
+    --header-upload "Content-Type: application/octet-stream" >/dev/null 2>&1 && echo "$0" >> "'"$uploaded"'" &&
     echo "r2 $(sort -u "'"$uploaded"'" | grep -cxFf "'"$publication/keys.txt"'")/'"$total"' $(du -h "'"$publication"'/$1" | cut -f1) $0" ||
     echo "r2 failed $0 (retried next round)"' \
     < "$publication/pending.txt" || true

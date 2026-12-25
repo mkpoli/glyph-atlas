@@ -131,8 +131,13 @@ HERE = Path(os.environ.get("ATLAS3_DIR", ROOT / "work/atlas-v3"))
 OUT = HERE / "out"
 CF = ROOT / "apps/cloudflare"
 BUNX = shutil.which("bunx") or "bunx"
-# The rclone remote that reaches the site's R2 account.
+# The rclone remotes that reach the site's two stores (docs/file-storage.md). A file whose name never takes
+# other contents goes to NEW_REMOTE; one replaced under its name stays in R2, which the site asks first.
+# BOTH_REMOTE lists and deletes across the two.
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+NEW_REMOTE = os.environ.get("ATLAS_NEW_REMOTE", "b2")
+BOTH_REMOTE = os.environ.get("ATLAS_BOTH_REMOTE", "atlasfiles")
+LASTING_PREFIXES = ("packs/", "v3/pages/", "v3/pub/")
 BUCKET = "glyph-atlas"
 BUNDLE_PREFIX = "v3/pages/"
 CROP_COLS = ("id", "kind", "book", "char", "form", "cluster", "visual_group", "production", "category", "style",
@@ -808,7 +813,7 @@ def send(database, file, stamp):
 
 def r2_pack_lengths():
     """The length of each pack R2 holds under `packs/`, from one listing."""
-    listing = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
+    listing = subprocess.run(["rclone", "lsf", f"{BOTH_REMOTE}:{BUCKET}/packs", "--files-only", "--max-depth", "1",
                               "--format", "ps", "--separator", " ", "--s3-no-check-bucket"], capture_output=True, text=True, check=False)
     if listing.returncode:
         sys.exit(f"cannot verify image packs in R2: {listing.stderr.strip() or 'rclone lsf failed'}")
@@ -853,17 +858,21 @@ def send_catalogue_packs(ends, catalogue_dir):
     todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
     if not todo:
         return held
-    names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
-    done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
-                           "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
-    if done.returncode:
-        sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
+    # A pack held too short is mended in both stores: the site and the listing take R2's copy first.
+    for remote, packs in ((NEW_REMOTE, todo), (R2_REMOTE, [obj for obj in todo if obj in held])):
+        if not packs:
+            continue
+        names = "".join(obj.removeprefix("packs/") + "\n" for obj in packs)
+        done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{remote}:{BUCKET}/packs", "--files-from-raw", "-",
+                               "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
+        if done.returncode:
+            sys.exit(f"uploading {len(packs)} packs to {remote} failed; rerun to finish (a pack named by its content is sent again unchanged)")
     print(f"sent {len(todo)} packs the publication serves from", flush=True)
     return {**held, **{obj: (catalogue_dir / obj).stat().st_size for obj in todo}}
 
 
 def upload(files, prefix=BUNDLE_PREFIX):
-    """Files to R2 under a prefix, through rclone's S3 interface. A page bundle's name carries its
+    """Files to their store under a prefix, through rclone's S3 interface. A page bundle's name carries its
     revision and a publication's files sit under its own `v3/pub/<pub>/`, so resending them writes the
     same bytes again. The image key shards (`v3/media/`), the alias shards (`v3/aliases/`) and
     `v3/pointer.json` have fixed names: a resend replaces the object with the local file."""
@@ -871,8 +880,9 @@ def upload(files, prefix=BUNDLE_PREFIX):
         return
     folder = files[0].parent
     names = "\n".join(f.name for f in files) + "\n"
+    remote = NEW_REMOTE if prefix.startswith(LASTING_PREFIXES) else R2_REMOTE
     for attempt in range(4):
-        done = subprocess.run(["rclone", "copy", str(folder), f"{R2_REMOTE}:{BUCKET}/{prefix}", "--files-from-raw", "-",
+        done = subprocess.run(["rclone", "copy", str(folder), f"{remote}:{BUCKET}/{prefix}", "--files-from-raw", "-",
                                "--no-check-dest", "--transfers", "16", "--s3-no-check-bucket",
                                "--header-upload", "Content-Type: application/json",
                                "--header-upload", "Content-Encoding: gzip"], input=names, text=True, check=False)

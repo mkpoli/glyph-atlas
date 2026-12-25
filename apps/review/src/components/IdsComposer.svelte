@@ -19,6 +19,9 @@
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
   import { coveredEntries, chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
   import { ownFamily } from '../lib/idsForms.js'
+  import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
+  import { signedInUser } from '../lib/session.svelte.js'
+  import AddForm from './AddForm.svelte'
   import { NESTED_DEPTH, foldParts, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
@@ -84,6 +87,7 @@
     loadUcvIndex().then(found => { if (live) ucvIndex = found }, () => {})
     return () => { live = false; clearTimeout(timer) }
   })
+  $effect(() => { signedInUser()?.id; untrack(loadAddedForms) })
   // The registered MJ figures of each component met, asked with its descriptions; a failed read is asked again.
   let figures = $state({})
   const figuring = new Set()
@@ -124,7 +128,7 @@
     const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single && !isPart(part) ? lookupChar(part) || part : text(part)
     const own = ownFamily(bare, { written: text(part), families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
-      frame: path?.length ? partChoices(tree, path, source || char || null) : [] })
+      frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: addedFormsOf(bare) })
     return own && isPart(bare) ? { ...own, label: own.forms.find(form => [...form.text].length === 1)?.text ?? bare } : own
   }
   const isVaried = part => typeof part === 'string' && (part !== lookupChar(part) || Boolean(variationOutline(part)))
@@ -355,6 +359,8 @@
     change(replaceAt(tree, path, readForm(form)), path)
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
+  // The single component readers can add a form to: the chosen part, without a selector.
+  const addBase = $derived(typeof picked === 'string' && isComponent(picked) ? (isPart(picked) ? picked : lookupChar(picked) || picked) : '')
   // The characters the variant table gives in its place, but those already among its forms.
   const otherSwaps = $derived.by(() => {
     const shown = new Set(pickedGroups.filter(group => !group.trail.length).flatMap(group => group.family.forms.map(form => form.text)))
@@ -376,7 +382,7 @@
   const grassLabel = id => id === 'connected' ? t('form.ids.grass.connected') : id === 'split' ? t('form.ids.grass.split') : t('form.ids.grass.inward')
   const familyLabel = family => family.occurrence?.kind === 'grass' ? `${t('form.ids.grass.head')} · UCV ${family.ucv}` : family.label ?? family.subjects?.[0] ?? ''
   const spelled = text => isDescription(text) ? text : text.replace(/[\u{E0100}-\u{E01EF}]/gu, selector => ' ' + point(selector) + ' ').trim()
-  const formLabel = (family, form) => [family.occurrence?.kind === 'grass' ? grassLabel(form.id) : '', spelled(form.text), form.mj, form.tag ?? (form.ucv ? `UCV ${form.ucv}` : '')].filter(Boolean).join(' · ')
+  const formLabel = (family, form) => [family.occurrence?.kind === 'grass' ? grassLabel(form.id) : '', spelled(form.text), form.mj, form.added ? t('form.ids.added.tag') : form.tag ?? (form.ucv ? `UCV ${form.ucv}` : '')].filter(Boolean).join(' · ')
   function isFamilyFormActive(family, form, currentText) {
     if (family.occurrence) return family.occurrence.form === form.id
     return currentText === form.text
@@ -844,7 +850,7 @@
   {:else if form.outline}<svg viewBox={form.outline.viewBox} aria-hidden="true"><path d={form.outline.d} /></svg>
   {:else if isPart(form.text) || isTianComponent(form.text) || isDescription(form.text)}<span class="ids-family-glyph"><ScriptText text={form.glyph ?? form.text} script="han" titled={false} /></span>
   {:else}<span class="ids-family-glyph" lang="ja"><FigureText text={form.glyph ?? form.text} /></span>{/if}
-  {@render badge(form.tag ?? (form.ucv && 'UCV'))}
+  {#if form.added}<span class="ids-form-badge" aria-hidden="true">{t('form.ids.added.tag')}</span>{:else}{@render badge(form.tag ?? (form.ucv && 'UCV'))}{/if}
 {/snippet}
 
 {#snippet familyForms(group)}
@@ -998,7 +1004,16 @@
   </div>
   {#if problem}<p class="ids-problem" role="status">{problem}</p>
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
-  {#each pickedGroups as group (group.key)}{@render familyForms(group)}{/each}
+  {#each pickedGroups as group (group.key)}
+    {@render familyForms(group)}
+    {#if group.family.own && !group.trail.length && addBase}{#key addBase}<AddForm base={addBase} {disabled} />{/key}{/if}
+  {/each}
+  {#if addBase && !pickedGroups.some(group => group.family.own && !group.trail.length)}
+    <div class="ids-add" role="group" aria-label={t('form.ids.variants.label', { part: addBase })}>
+      <span class="ids-title">{t('chips.forms')} · {@render stepName(addBase)}</span>
+      {#key addBase}<AddForm base={addBase} {disabled} />{/key}
+    </div>
+  {/if}
   {#if otherSwaps.length || splits.length}
     <div class="ids-swaps" role="group" aria-label={t('form.ids.swaps', { part: text(picked) })}>
       <span class="ids-title">{@render named('form.ids.swaps', picked)}</span>

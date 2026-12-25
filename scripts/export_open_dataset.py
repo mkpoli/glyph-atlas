@@ -6,7 +6,8 @@
 Reads the local atlas-v3 mirror (`work/atlas-v3/out/atlas.sqlite` and page bundles
 `work/atlas-v3/out/pages/<page>-<rev>.json.gz`), optionally overlays live D1 review
 states and corrections from `glyph-atlas-v3`, and resolves each crop's WebP bytes from
-local pack files (with optional HTTP fallback to `glyphatlas.org/atlas/media/`).
+local pack files. A cloud export reads crops cut again since their pack from R2; the last resort is
+`glyphatlas.org/atlas/media/`, which turns away scripted clients outside Japan.
 
 Outputs a versioned release directory `<out>/<script>/<version>/`:
   - `data/train-00000-of-0000N.parquet` (Hugging Face Datasets compatible, embedded WebP bytes)
@@ -33,7 +34,10 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
+import time
 from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -46,11 +50,14 @@ CF_DIR = ROOT / "apps" / "cloudflare"
 ATLAS3_DIR = Path(os.environ.get("ATLAS3_DIR", ROOT / "work" / "atlas-v3"))
 SITE_ORIGIN = os.environ.get("GLYPH_ATLAS_ORIGIN", "https://glyphatlas.org").rstrip("/")
 D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6-8c44-996289e82995")
-R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+# Reads both of the site's stores (docs/file-storage.md).
+R2_REMOTE = os.environ.get("ATLAS_BOTH_REMOTE", "atlasfiles")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
 SCRIPT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+D1_ATTEMPTS = 5
+MEDIA_URL_RE = re.compile(r"/atlas/media/([0-9a-f]{64})\.webp$")
 VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 
 # Licences eligible for open-data redistribution (see docs/licensing.md).
@@ -201,7 +208,17 @@ def query_d1_api(
     own = client is None
     http = client or httpx.Client(timeout=60.0)
     try:
-        resp = http.post(url, headers=headers, json=body)
+        for attempt in range(D1_ATTEMPTS):
+            last = attempt == D1_ATTEMPTS - 1
+            try:
+                resp = http.post(url, headers=headers, json=body)
+            except httpx.TransportError:
+                if last:
+                    raise
+            else:
+                if last or (resp.status_code != 429 and resp.status_code < 500):
+                    break
+            time.sleep(2.0**attempt)
         resp.raise_for_status()
         payload = resp.json()
     finally:
@@ -288,11 +305,18 @@ def fetch_cloud_mirror(
         if has_provenance:
             model_versions_rows = q("SELECT id, stage, version, artifact_sha256, created_at FROM model_versions")
             pipeline_runs_rows = q("SELECT id, model_version, recipe_hash, code_commit, source, started_at, finished_at FROM pipeline_runs")
-            crop_ids = [int(r["id"]) for r in crops]
-            for i in range(0, len(crop_ids), 90):
-                chunk = crop_ids[i : i + 90]
-                marks = ",".join("?" * len(chunk))
-                lock_rows.extend(q(f"SELECT crop, field FROM crop_field_locks WHERE crop IN ({marks})", chunk))
+            # Paging through every lock takes far fewer queries than asking for a large script's crops 90 at a time.
+            crop_ids = {int(r["id"]) for r in crops}
+            after = (-1, -1)
+            while True:
+                batch = q(
+                    "SELECT crop, field FROM crop_field_locks WHERE (crop, field) > (?, ?) ORDER BY crop, field LIMIT ?",
+                    [*after, page_size],
+                )
+                lock_rows.extend(r for r in batch if int(r["crop"]) in crop_ids)
+                if len(batch) < page_size:
+                    break
+                after = (int(batch[-1]["crop"]), int(batch[-1]["field"]))
 
         book_ids = sorted({int(r["book"]) for r in crops})
         page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
@@ -389,17 +413,86 @@ def fetch_cloud_mirror(
     return atlas3_dir, staging_dir / "work"
 
 
-class ImageLoader:
-    """Resolve crop WebP bytes from local packs, falling back to site media URLs when allowed."""
+class MediaStore:
+    """Crop images read from R2 by their media key, through the key map the site itself reads.
 
-    def __init__(self, pack_index: dict[str, Path], *, allow_http: bool = True, origin: str = SITE_ORIGIN) -> None:
+    `v3/media/<first three hex digits>.json.gz` maps the rest of a key to [object index, offset, size].
+    """
+
+    WORKERS = 24
+
+    def __init__(self, client: Any) -> None:
+        self.client = client
+        self._places: dict[str, tuple[str, int, int] | None] = {}
+
+    def close(self) -> None:
+        self.client.close()
+
+    def _shard(self, prefix: str) -> dict[str, Any]:
+        data = self.client.get_bytes(f"v3/media/{prefix}.json.gz")
+        # The object is stored with `Content-Encoding: gzip`, which the client may already have undone.
+        return json.loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data) if data else {}
+
+    def _places_under(self, prefix: str, keys: list[str]) -> dict[str, tuple[str, int, int] | None]:
+        shard = self._shard(prefix)
+        places: dict[str, tuple[str, int, int] | None] = {}
+        for key in keys:
+            place = (shard.get("keys") or {}).get(key[3:])
+            places[key] = (shard["objects"][place[0]], place[1], place[2]) if place is not None else None
+        return places
+
+    def locate(self, image_urls: Iterable[str]) -> None:
+        """Look up where these images are, reading each part of the key map once."""
+        by_prefix: dict[str, list[str]] = defaultdict(list)
+        for image_url in image_urls:
+            match = MEDIA_URL_RE.search(image_url)
+            if match is not None and match[1] not in self._places:
+                by_prefix[match[1][:3]].append(match[1])
+        with ThreadPoolExecutor(self.WORKERS) as pool:
+            for places in pool.map(self._places_under, by_prefix.keys(), by_prefix.values()):
+                self._places.update(places)
+
+    def read(self, image_url: str) -> bytes | None:
+        """The image at `/atlas/media/<key>.webp`, or None when the map does not hold it."""
+        match = MEDIA_URL_RE.search(image_url)
+        if match is None:
+            return None
+        if match[1] not in self._places:
+            self.locate([image_url])
+        place = self._places[match[1]]
+        if place is None:
+            return None
+        name, offset, size = place
+        data = self.client.get_bytes(name, start=offset, end=offset + size - 1)
+        return data if data is not None and len(data) == size else None
+
+    def read_many(self, image_urls: list[str]) -> list[bytes | None]:
+        """The images at these addresses, read side by side and returned in order."""
+        self.locate(image_urls)
+        with ThreadPoolExecutor(self.WORKERS) as pool:
+            return list(pool.map(self.read, image_urls))
+
+
+def outside_packs(rec: dict[str, Any]) -> bool:
+    """True when a record's image is read by its address: a recut crop, or one without a place in a pack."""
+    place = rec["_entry"].get("image_place")
+    return bool(rec["_entry"].get("image")) and (bool(rec["_recut"]) or not (isinstance(place, list) and len(place) >= 3))
+
+
+class ImageLoader:
+    """Resolve crop WebP bytes from local packs, then R2, falling back to site media URLs when allowed."""
+
+    def __init__(self, pack_index: dict[str, Path], *, allow_http: bool = True, origin: str = SITE_ORIGIN,
+                 media: MediaStore | None = None) -> None:
         self.pack_index = pack_index
+        self.media = media
         self.allow_http = allow_http
         self.origin = origin
         self._handles: dict[Path, Any] = {}
         self._client: httpx.Client | None = None
         self.from_pack = 0
         self.from_http = 0
+        self.from_media = 0
 
     def close(self) -> None:
         for f in self._handles.values():
@@ -426,6 +519,11 @@ class ImageLoader:
                     return data
 
         image_url = entry.get("image")
+        if self.media is not None and image_url:
+            stored = self.media.read(image_url)
+            if stored is not None:
+                self.from_media += 1
+                return stored
         if not self.allow_http or not image_url:
             raise FileNotFoundError(f"crop image unavailable locally for {entry.get('id')} ({place})")
         if self._client is None:
@@ -435,6 +533,34 @@ class ImageLoader:
         resp.raise_for_status()
         self.from_http += 1
         return resp.content
+
+
+def with_images(loader: ImageLoader, records: list[dict[str, Any]], *, window: int = 2_000) -> Iterator[tuple[dict[str, Any], bytes]]:
+    """Each record with its image, in order; images outside the packs are read side by side, `window` records at a time."""
+    for i in range(0, len(records), window):
+        chunk = records[i : i + window]
+        stored: dict[str, bytes | None] = {}
+        if loader.media is not None:
+            urls = sorted({rec["_entry"]["image"] for rec in chunk if outside_packs(rec)})
+            stored = dict(zip(urls, loader.media.read_many(urls), strict=True))
+        for rec in chunk:
+            image = stored.get(rec["_entry"].get("image")) if outside_packs(rec) else None
+            if image is not None:
+                loader.from_media += 1
+            else:
+                image = loader.read_crop(rec["_entry"], recut=rec["_recut"])
+            yield rec, image
+
+
+def r2_media_store(account_id: str, bucket: str) -> MediaStore | None:
+    """The bucket's images, when the R2 keys rclone uses are in the environment."""
+    access_key = os.environ.get("RCLONE_CONFIG_R2_ACCESS_KEY_ID")
+    secret_key = os.environ.get("RCLONE_CONFIG_R2_SECRET_ACCESS_KEY")
+    if not access_key or not secret_key:
+        return None
+    from export_atlas_index import R2Client
+
+    return MediaStore(R2Client(account_id, bucket, access_key, secret_key))
 
 
 def parquet_schema() -> pa.Schema:
@@ -884,6 +1010,7 @@ def export_dataset(
     origin: str = SITE_ORIGIN,
     live_overlay: dict[int, dict[str, Any]] | None = None,
     r2_pack_source: tuple[str, str] | None = None,
+    media: MediaStore | None = None,
     pack_batch_size: int = 24,
 ) -> Path:
     """Build a versioned open-data release directory and return its path."""
@@ -931,7 +1058,10 @@ def export_dataset(
     data_dir.mkdir(parents=True, exist_ok=True)
 
     pack_index = index_local_packs(work_dir)
-    loader = ImageLoader(pack_index, allow_http=not offline, origin=origin)
+    loader = ImageLoader(pack_index, allow_http=not offline, origin=origin, media=media)
+
+    if media is not None:
+        media.locate(rec["_entry"]["image"] for rec in records if outside_packs(rec))
 
     book_stats: dict[str, dict[str, Any]] = {}
     state_counts: dict[str, int] = defaultdict(int)
@@ -1012,9 +1142,7 @@ def export_dataset(
                         loader.pack_index[p.name] = p
                         loader.pack_index[f"packs/{p.name}"] = p
                 try:
-                    for rec in batch_records:
-                        entry = rec["_entry"]
-                        img_bytes = loader.read_crop(entry, recut=rec["_recut"])
+                    for rec, img_bytes in with_images(loader, batch_records):
                         rel_img = f"images/{rec['public_id']}.webp"
 
                         ti = tarfile.TarInfo(name=rel_img)
@@ -1169,6 +1297,7 @@ def export_dataset(
         **stats,
         "images_from_pack": loader.from_pack,
         "images_from_http": loader.from_http,
+        "images_from_media": loader.from_media,
     }
     (release_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
@@ -1183,7 +1312,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=ROOT / "out" / "datasets", help="Output root directory")
     parser.add_argument("--version", default=None, help="Release version tag (default: UTC YYYY-MM-DD)")
     parser.add_argument("--source", choices=("local", "cloud"), default="local", help="Read from local work/atlas-v3 mirror or directly from Cloudflare D1 + R2")
-    parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2 (cloud mode)")
+    parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote that reads the site's files (cloud mode)")
     parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name (cloud mode)")
     parser.add_argument("--atlas3-dir", type=Path, default=ATLAS3_DIR, help="Path to work/atlas-v3 mirror")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "work", help="Directory searched for local packs/*.bin")
@@ -1201,6 +1330,7 @@ def main(argv: list[str] | None = None) -> None:
         api_token = os.environ.get("CLOUDFLARE_API_TOKEN")
         if not account_id or not api_token:
             raise SystemExit("CLOUDFLARE_ACCOUNT_ID (or R2_ACCOUNT_ID) and CLOUDFLARE_API_TOKEN are required for --source cloud")
+        media = r2_media_store(account_id, args.r2_bucket)
         with tempfile.TemporaryDirectory(prefix=f"atlas-export-{args.script}-") as tmp:
             atlas3_dir, work_dir = fetch_cloud_mirror(
                 args.script,
@@ -1225,7 +1355,10 @@ def main(argv: list[str] | None = None) -> None:
                 kaggle_dataset=args.kaggle_dataset,
                 live_overlay={},
                 r2_pack_source=(args.r2_remote, args.r2_bucket),
+                media=media,
             )
+            if media is not None:
+                media.close()
     else:
         release_dir = export_dataset(
             args.script,

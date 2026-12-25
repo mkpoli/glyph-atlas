@@ -2525,3 +2525,19 @@ def test_no_runs_skips_runs_database_and_leaves_local_runs_untouched(layout, mon
     assert "ex:n1" in ids(root) and ids(root)["ex:n1"] in crops(remote)
     assert list((root / "out" / "publish").rglob("runs-*.sql")) == []
 
+
+def test_a_pack_held_too_short_is_sent_to_both_stores_and_a_new_one_to_b2(layout, tmp_path, monkeypatch):
+    _, publish, _ = layout
+    (tmp_path / "packs").mkdir()
+    for name in ("new", "short", "whole"):
+        (tmp_path / f"packs/{name}.bin").write_bytes(b"x" * 10)
+    monkeypatch.setattr(publish, "r2_pack_lengths", lambda: {"packs/short.bin": 4, "packs/whole.bin": 10})
+    sent = []
+
+    class Done:
+        returncode = 0
+
+    monkeypatch.setattr(publish.subprocess, "run", lambda args, input, **kw: sent.append((args[3].split(":")[0], input.split())) or Done())
+    held = publish.send_catalogue_packs({f"packs/{name}.bin": 10 for name in ("new", "short", "whole")}, tmp_path)
+    assert sent == [("b2", ["new.bin", "short.bin"]), ("r2", ["short.bin"])]
+    assert set(held.values()) == {10}
