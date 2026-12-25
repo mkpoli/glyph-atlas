@@ -398,6 +398,14 @@ def pending_boxes(crops, chunk=500):
                            + ",".join(map(str, crops[i:i + chunk])) + ")")} if crops else {}
 
 
+def site_locked(crops, chunk=500):
+    """The crops D1 holds a reviewer's lock on: the local copy takes in no lock set on the site."""
+    crops = sorted(crops)
+    return {r["crop"] for i in range(0, len(crops), chunk)
+            for r in query("glyph-atlas-v3", "SELECT DISTINCT crop FROM crop_field_locks WHERE crop IN ("
+                           + ",".join(map(str, crops[i:i + chunk])) + ")")}
+
+
 D1_QUERY_META = {"queries": 0, "rows_read": 0, "rows_written": 0}
 
 
@@ -1129,7 +1137,7 @@ class Mirror:
         return self.ids.execute("SELECT key FROM pages WHERE id=?", (pid,)).fetchone()[0]
 
     def crop(self, given, bundle, catalogue_revision, review_columns, suspect=None, restored=False, retired_at=None,
-             *, settling_redraw=False):
+             *, settling_redraw=None):
         """`given` holds the columns the catalogue carries; the rest keep their value (or DEFAULTS when
         new). review_columns: whether the catalogue speaks for the review-owned columns."""
         cid, pid = given["id"], given["id"] // PAGE
@@ -1258,7 +1266,13 @@ class Mirror:
                         cut_sets[col] = subq
                         row[col] = run_id
                         changed.append(col)
-                    self.page_sql[pid] += visible_change(cut_sets, f"FROM crops c WHERE c.id={cid}")
+                    cut_where = f"FROM crops c WHERE c.id={cid}"
+                    if settling_redraw:
+                        # Only while the box waiting on the site is the one cut: a box drawn since keeps its own cut to come.
+                        x, y, w, h = (int(settling_redraw[k]) for k in "xywh")
+                        cut_where += (f" AND EXISTS (SELECT 1 FROM reviews _r WHERE _r.crop=c.id AND _r.x={x} AND _r.y={y} "
+                                      f"AND _r.w={w} AND _r.h={h})")
+                    self.page_sql[pid] += visible_change(cut_sets, cut_where)
                     base += 1
                     self.guarded.append(cid)
             decided = [c for c in reviewed if c != "style"]
@@ -2157,9 +2171,22 @@ def main():
     # Each crop cut again as the claims on it find it (`settle_claims`).
     cut_again = []
 
-    def redrawn(rid, data):
+    def settles(rid, data):
+        """Whether a re-cut is of the box waiting on the site, as D1 holds it: the local copy takes in none."""
         box = data.get("box")
-        return bool(data.get("box_pending")) or (box is not None and drawn.get(m.known(rid)) == {k: int(box[k]) for k in "xywh"})
+        return (rid in recut and isinstance(box, dict) and not data.get("box_pending")
+                and drawn.get(m.known(rid)) == {k: int(box[k]) for k in "xywh"})
+
+    def redrawn(rid, data):
+        return bool(data.get("box_pending")) or settles(rid, data)
+    # A re-cut D1 would refuse for a reviewer's lock is left out whole, so the page's record keeps the cut the crop has.
+    if m.has_locks and not args.force_override_human:
+        asked = {r["id"]: m.known(r["id"]) for r in units if r["id"] in recut and not settles(r["id"], json.loads(r["data"]))}
+        held = site_locked(asked.values())
+        if locked := {i for i, cid in asked.items() if cid in held}:
+            m.skipped_locked += [(m.known(i), i, "recut") for i in sorted(locked)]
+            units, recut, moved = [r for r in units if r["id"] not in locked], recut - locked, moved - locked
+            print(f"{len(locked)} re-cut crops hold a reviewer's lock on the site and are left as they are, e.g. {min(locked)}", flush=True)
     refused = []
     for r in units:
         data = json.loads(r["data"])
@@ -2385,17 +2412,10 @@ def main():
         for field in ("image", "context_image"):
             if place(data, field):
                 bundle[field + "_place"] = place(data, field)
-        settling = False
-        if r["id"] in recut and isinstance(data.get("box"), dict) and not data.get("box_pending"):
-            box_xywh = tuple(int(data["box"][k]) for k in "xywh")
-            pending_row = m.atlas.execute(
-                "SELECT 1 FROM reviews WHERE crop=? AND x=? AND y=? AND w=? AND h=?",
-                (cid, *box_xywh),
-            ).fetchone()
-            settling = pending_row is not None
+        settling = settles(r["id"], data)
         m.crop(given, bundle, r["revision"], True, suspect=bool(data.get("suspect")),
                restored=row is None and bool(previous.get("retired")), retired_at=previous.get("revision"),
-               settling_redraw=settling)
+               settling_redraw=data["box"] if settling else None)
         if r["id"] in recut and row is not None and row["state"] in MARK_STATES:
             m.unmark(cid)
         # A unit still marked pending carries the redrawn box over its old image: nothing was cut yet.

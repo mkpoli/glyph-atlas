@@ -1,6 +1,6 @@
 """Cut published crops again in the boxes they have, for crops whose stored image is not their box.
 
-    python scripts/atlas3/recut.py CROPS.json --out DIR [--rectangles]
+    python scripts/atlas3/recut.py CROPS.json --out DIR [--rectangles | --redrawn]
 
 CROPS.json lists crop ids. Each crop's stored image is compared with its box on the hosted page photo or
 context cutout, scaled to the size that picture is stored at (`glyph_atlas.page_cut`):
@@ -9,6 +9,10 @@ context cutout, scaled to the size that picture is stored at (`glyph_atlas.page_
   same picture at the page's full size, else from the hosted picture;
 - an image that is right is left alone. With `--rectangles`, its record is written too where its `crop_box`
   or `image_size` is not the image's.
+
+With `--redrawn`, each crop is cut in the box a reviewer drew on the site, which D1 holds until it is cut
+(`publish.pending_boxes`); a crop with no such box is left alone. `publish.py` then settles the redraw: a lock
+set on an earlier cut is released, one set with the new box stays.
 
 DIR gets `recut.sqlite`, the catalogue of crops cut again, with their images in `packs/`, `rectangles.sqlite`
 with `--rectangles`, and `report.json`, a line per crop. The catalogues hold every crop at a revision below
@@ -63,14 +67,14 @@ def inside(box, frame):
             and box["y"] + box["h"] <= frame[1] + frame[3])
 
 
-def source_hash(entry, others):
+def source_hash(entry, others, moved=False):
     """The checksum of the page image a crop is cut from, which its record names as `image_sha256`: one an
     earlier cut of the crop shares with another crop of the page. None for a crop that came as a file of its
     own, and for one whose record names the page image already, since `publish.py` tells a re-cut in the same
-    box by another checksum."""
+    box by another checksum; a crop `moved` to another box keeps that one."""
     shared = {e.get("image_sha256") for e in others if e["slot"] != entry["slot"] and not e.get("retired")}
     if entry.get("image_sha256") in shared:
-        return None
+        return entry["image_sha256"] if moved else None
     return next((h for c in reversed(entry.get("cuts") or ()) if (h := c.get("image_sha256")) and h in shared), None)
 
 
@@ -165,7 +169,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("crops", type=Path)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--rectangles", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rectangles", action="store_true")
+    mode.add_argument("--redrawn", action="store_true")
     args = parser.parse_args()
     ids = sqlite3.connect(f"file:{OUT / 'mirror.sqlite'}?mode=ro", uri=True)
     atlas = sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True)
@@ -186,13 +192,23 @@ def main():
             by_page[crop["id"] // PAGE].append((text, crop))
         else:
             report.append({"id": text, "result": "not published"})
+    drawn = {}
+    if args.redrawn:
+        from publish import pending_boxes
+        drawn = pending_boxes([crop["id"] for crops in by_page.values() for _, crop in crops])
     for n, (pid, crops) in enumerate(sorted(by_page.items()), 1):
         rev = name("pages", "rev", pid)
         bundle = json.loads(gzip.decompress((OUT / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
         page, entries = bundle["page"] or {}, {e["slot"]: e for e in bundle["crops"]}
         for text, crop in crops:
-            entry, line = entries[crop["id"] % PAGE], {"id": text, "crop": crop["id"], "page": bundle["key"]}
+            entry, line, moved = entries[crop["id"] % PAGE], {"id": text, "crop": crop["id"], "page": bundle["key"]}, False
             report.append(line)
+            if args.redrawn:
+                if crop["id"] not in drawn:
+                    line["result"] = "no redrawn box"
+                    continue
+                moved = entry.get("box") != drawn[crop["id"]]
+                entry = {k: v for k, v in entry.items() if k != "box_pending"} | {"box": drawn[crop["id"]]}
             if entry.get("box_pending") or not entry.get("box"):
                 line["result"] = "waits for a redrawn box" if entry.get("box") else "no box"
                 continue
@@ -208,13 +224,13 @@ def main():
             scale = entry.get("source_scale") or [1, 1]
             data = {k: v for k, v in entry.items() if k not in OWN}
             data |= {"page_id": bundle["key"], "crop_box": {k: entry["box"][k] * scale[i % 2] for i, k in enumerate("xywh")}}
-            if line["difference"] <= SAME:
+            if line["difference"] <= SAME and not args.redrawn:
                 line["result"] = "image right"
                 data["image_size"] = list(stored.size)
                 if not any(data[k] != entry.get(k) for k in ("crop_box", "image_size")):
                     continue
                 target = rectangles
-            elif line["difference"] < OTHER:
+            elif line["difference"] < OTHER and not args.redrawn:
                 line["result"] = "unclear, left alone"
                 continue
             else:
@@ -223,10 +239,13 @@ def main():
                 out = io.BytesIO()
                 (image or framed).save(out, "WEBP", quality=88, method=4)
                 key = hashlib.sha256(out.getvalue()).hexdigest()
+                if args.redrawn and not moved and entry["image"] == f"/atlas/media/{key}.webp":
+                    line["result"] = "already cut in the redrawn box"
+                    continue
                 if key not in places:
                     places[key] = (len(packed), len(out.getvalue()))
                     packed += out.getvalue()
-                data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": source_hash(entry, bundle["crops"]) or key,
+                data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": source_hash(entry, bundle["crops"], moved) or key,
                          **crop_tone(io.BytesIO(out.getvalue()))}
                 # `encodings` are other files of the image being replaced.
                 for field in ("image_place", "encodings"):

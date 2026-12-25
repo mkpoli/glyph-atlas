@@ -100,3 +100,32 @@ def test_a_crop_already_naming_the_page_image_takes_its_own_checksum(site):
     named = {"slot": 1, "image_sha256": "page image", "cuts": [{"image_sha256": "page image"}]}
     assert recut.source_hash(named, [named, other]) is None
     assert recut.source_hash({**named, "image_sha256": "own"}, [named, other]) == "page image"
+
+
+def test_a_redrawn_crop_is_cut_in_the_box_the_site_holds(site, monkeypatch):
+    recut, box = sys.modules["recut"], {"x": 40, "y": 40, "w": 40, "h": 40}
+    monkeypatch.setattr(importlib.import_module("publish"), "pending_boxes", lambda crops: {PAGE + 1: box})
+    monkeypatch.setattr(sys, "argv", ["recut.py", str(site.parent / "crops.json"), "--out", str(site), "--redrawn"])
+    recut.main()
+    rows, db = units(site / "recut.sqlite")
+    assert list(rows) == ["ex:wrong"]
+    data = rows["ex:wrong"][1]
+    pack, at, size = db.execute("SELECT object, offset, size FROM media").fetchone()
+    image = Image.open(io.BytesIO((site / pack).read_bytes()[at:at + size])).convert("RGB")
+    red, _, blue = image.getpixel((image.width // 2, image.height // 2))
+    assert data["box"] == data["crop_box"] == box and blue > 200 and red < 60
+    report = {line["id"]: line["result"] for line in json.loads((site / "report.json").read_text())}
+    assert report == {"ex:wrong": "cut again", "ex:right": "no redrawn box", "ex:gone": "not published"}
+    named = {"slot": 1, "image_sha256": "page image"}
+    assert recut.source_hash(named, [named, {"slot": 2, "image_sha256": "page image"}], True) == "page image"
+
+
+def test_a_box_drawn_where_the_crop_already_is_still_makes_a_re_cut(site, monkeypatch):
+    """`publish.py` tells a re-cut in the same box by its checksum, so the record takes the image's own."""
+    recut = sys.modules["recut"]
+    monkeypatch.setattr(recut, "source_hash", lambda entry, others, moved: "page image" if moved else None)
+    monkeypatch.setattr(importlib.import_module("publish"), "pending_boxes", lambda crops: {PAGE + 1: BOXES["ex:wrong"]})
+    monkeypatch.setattr(sys, "argv", ["recut.py", str(site.parent / "crops.json"), "--out", str(site), "--redrawn"])
+    recut.main()
+    data = units(site / "recut.sqlite")[0]["ex:wrong"][1]
+    assert data["image_sha256"] == data["image"].split("/")[-1][:-5]
