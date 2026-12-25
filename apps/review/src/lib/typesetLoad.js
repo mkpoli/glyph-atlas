@@ -18,7 +18,6 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
       style: cleanStyle || undefined,
     }, options).catch(() => null),
   ])
-  if (!localRes && !corpusRes) throw new Error(`Failed to fetch pool for ${codePoint}`)
 
   const seen = new Set()
   const items = []
@@ -32,12 +31,14 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
     seen.add(item.id)
     items.push({ ...item, label: writtenLabel(item), origin: 'corpus' })
   }
+  // An empty answer counts only when both collections gave one.
+  if (!items.length && (!localRes || !corpusRes)) throw new Error(`Failed to fetch pool for ${codePoint}`)
   return items
 }
 
 /**
  * Fetch candidate pools for a list of unique characters with bounded concurrency,
- * invoking `onChar(codePoint, items)` as each resolves.
+ * invoking `onChar(codePoint, items)` as each resolves; `items` is null for one that failed to load.
  */
 export async function loadPoolsForChars(
   uniqueChars,
@@ -66,7 +67,7 @@ export async function loadPoolsForChars(
         onChar?.(job.codePoint, items)
       } catch {
         if (signal?.aborted) return
-        onChar?.(job.codePoint, [])
+        onChar?.(job.codePoint, null)
       }
     }
   })

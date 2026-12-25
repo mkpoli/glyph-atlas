@@ -43,6 +43,7 @@
   // Candidate pools keyed by codePoint for the current style/expand setting.
   let pools = $state(new Map())
   let loadedCodes = $state(new Set())
+  let failedCodes = $state(new Set())
   let selection = $state([])
   let history = $state(createHistory())
   let loading = $state(false)
@@ -63,6 +64,12 @@
   const totalUnique = $derived(parsed.uniqueChars.length)
   const loadedUnique = $derived(parsed.uniqueChars.filter(c => loadedCodes.has(c.codePoint)).length)
   const matchedSlots = $derived(selection.filter(Boolean).length)
+  const failedSlots = $derived(parsed.slots.filter(slot => failedCodes.has(slot.codePoint)).length)
+  const missingSlots = $derived(
+    parsed.slots.filter(slot => loadedCodes.has(slot.codePoint) && !pools.get(slot.codePoint)?.length).length,
+  )
+  const nothingFound = $derived(!loading && parsed.slots.length > 0 && missingSlots === parsed.slots.length)
+  const styleName = $derived(style ? style.split(',').map(s => t(`style.kind.${s}`)).join(' · ') : '')
   const canShuffleAll = $derived(
     parsed.slots.some(slot => (pools.get(slot.codePoint)?.length ?? 0) > 1),
   )
@@ -96,48 +103,60 @@
     flashTimer = setTimeout(() => { flashedSlot = -1 }, 240)
   }
 
-  async function loadCurrentPassage({ resetHistory = true } = {}) {
+  async function loadCurrentPassage({ retry = false } = {}) {
     loadController?.abort()
     const run = ++loadRun
     const controller = new AbortController()
     loadController = controller
 
     const currentParsed = parsePassage(activeText, TYPESET_MAX_CHARS)
-    const nextPools = new Map()
-    const nextLoaded = new Set()
-    pools = nextPools
-    loadedCodes = nextLoaded
-    hoveredSlot = null
-    if (resetHistory) {
+    if (!retry) {
+      pools = new Map()
+      loadedCodes = new Set()
+      hoveredSlot = null
       history = createHistory()
       selection = new Array(currentParsed.slots.length).fill(null)
     }
+    const chars = currentParsed.uniqueChars.filter(c => !loadedCodes.has(c.codePoint))
+    failedCodes = new Set()
 
-    if (!currentParsed.uniqueChars.length) {
+    if (!chars.length) {
       loading = false
       return
     }
 
     loading = true
-    await loadPoolsForChars(currentParsed.uniqueChars, {
+    await loadPoolsForChars(chars, {
       style,
       expand,
       cache: poolCache,
       signal: controller.signal,
       onChar(codePoint, items) {
         if (run !== loadRun) return
-        nextPools.set(codePoint, items)
-        nextLoaded.add(codePoint)
-        pools = new Map(nextPools)
-        loadedCodes = new Set(nextLoaded)
-        selection = fillMissingSelections(currentParsed.slots, nextPools, selection)
+        if (!items) {
+          failedCodes = new Set(failedCodes).add(codePoint)
+          return
+        }
+        pools = new Map(pools).set(codePoint, items)
+        loadedCodes = new Set(loadedCodes).add(codePoint)
+        selection = fillMissingSelections(currentParsed.slots, pools, selection)
       },
     })
     if (run === loadRun) {
       loading = false
-      scrollVerticalStart()
+      if (!retry) scrollVerticalStart()
+      if (nothingFound) announce(noneText())
+      else if (failedSlots || missingSlots) announce([missingSlots && missingText(), failedSlots && failedText()].filter(Boolean).join(' · '))
+      else if (retry) announce(t('typeset.status.ready', { matched: number(matchedSlots), total: number(parsed.slots.length) }))
     }
   }
+
+  const noneText = () => style ? t('typeset.noneStyle', { style: styleName }) : t('typeset.none')
+  const missingText = () => style
+    ? t('typeset.status.missingStyle', { count: number(missingSlots), style: styleName })
+    : t('typeset.status.missing', { count: number(missingSlots) })
+  const failedText = () => t('typeset.status.failed', { count: number(failedSlots) })
+  const missingCell = char => style ? t('typeset.cell.missingStyle', { char, style: styleName }) : t('typeset.cell.missing', { char })
 
   function scrollVerticalStart() {
     if (direction !== 'vertical' || !sheetViewportEl) return
@@ -152,14 +171,14 @@
     event?.preventDefault()
     activeText = draft
     syncUrl()
-    loadCurrentPassage({ resetHistory: true })
+    loadCurrentPassage()
   }
 
   function applyPreset(preset) {
     draft = preset.text
     activeText = preset.text
     syncUrl()
-    loadCurrentPassage({ resetHistory: true })
+    loadCurrentPassage()
   }
 
   function onTextareaKeydown(event) {
@@ -195,7 +214,8 @@
     const res = undoHistory(history, selection.slice())
     if (!res.changed) return
     history = res.history
-    selection = res.state
+    // A snapshot taken before a character loaded holds no crop for it.
+    selection = fillMissingSelections(parsed.slots, pools, res.state)
     announce(t('typeset.status.undone'))
   }
 
@@ -204,7 +224,7 @@
     const res = redoHistory(history, selection.slice())
     if (!res.changed) return
     history = res.history
-    selection = res.state
+    selection = fillMissingSelections(parsed.slots, pools, res.state)
     announce(t('typeset.status.redone'))
   }
 
@@ -218,14 +238,14 @@
   function toggleExpand() {
     expand = expand === 'grapheme' ? 'none' : 'grapheme'
     syncUrl()
-    if (activeText) loadCurrentPassage({ resetHistory: true })
+    if (activeText) loadCurrentPassage()
   }
 
   function setStyle(next) {
     if (style === next) return
     style = next
     syncUrl()
-    if (activeText) loadCurrentPassage({ resetHistory: true })
+    if (activeText) loadCurrentPassage()
   }
 
   function stepSize(delta) {
@@ -310,7 +330,7 @@
   })
 
   onMount(() => {
-    if (activeText) loadCurrentPassage({ resetHistory: true })
+    if (activeText) loadCurrentPassage()
     return () => {
       loadController?.abort()
       if (flashTimer) clearTimeout(flashTimer)
@@ -461,7 +481,17 @@
         {#if loading}
           <span>{t('typeset.status.loading', { done: number(loadedUnique), total: number(totalUnique) })}</span>
         {:else}
-          <span>{t('typeset.status.ready', { matched: number(matchedSlots), total: number(parsed.slots.length) })}</span>
+          <span class="status-result">
+            <span>{t('typeset.status.ready', { matched: number(matchedSlots), total: number(parsed.slots.length) })}</span>
+            {#if missingSlots && !nothingFound}
+              <span>{missingText()}</span>
+              {#if style}<button type="button" class="status-action" onclick={() => setStyle('')}>{t('typeset.style.all')}</button>{/if}
+            {/if}
+            {#if failedSlots}
+              <span class="status-failed">{failedText()}</span>
+              <button type="button" class="status-action" onclick={() => loadCurrentPassage({ retry: true })}>{t('common.retry')}</button>
+            {/if}
+          </span>
         {/if}
         {#if inspectedSlot}
           <span class="status-inspect">
@@ -475,74 +505,83 @@
               {/if}
               <span>{t('typeset.info.pool', { count: number(inspectedPoolSize) })}</span>
             {:else if loadedCodes.has(inspectedSlot.codePoint)}
-              <span>{t('typeset.cell.missing', { char: inspectedSlot.char })}</span>
+              <span>{missingCell(inspectedSlot.char)}</span>
             {/if}
           </span>
         {/if}
       </div>
 
-      <div
-        id="typeset-sheet"
-        class="typeset-viewport"
-        class:vertical={direction === 'vertical'}
-        class:horizontal={direction === 'horizontal'}
-        style={`--cell-size:${cellSize}px`}
-        bind:this={sheetViewportEl}
-      >
-        <div class="typeset-sheet" class:vertical={direction === 'vertical'} class:horizontal={direction === 'horizontal'}>
-          {#each parsed.lines as line, lineIndex (lineIndex)}
-            <div class="typeset-line" class:empty-line={line.length === 0}>
-              {#each line as token, tokenIndex (tokenIndex)}
-                {#if token.kind === 'space'}
-                  <span class="typeset-space" aria-hidden="true"></span>
-                {:else if token.kind === 'punct'}
-                  <span class="typeset-punct script-char">{token.char}</span>
-                {:else}
-                  {@const crop = selection[token.slotIndex] ?? null}
-                  {@const pool = pools.get(token.codePoint) ?? null}
-                  {@const isLoaded = loadedCodes.has(token.codePoint)}
-                  {@const rerollable = (pool?.length ?? 0) > 1}
-                  <div
-                    class="typeset-cell"
-                    class:loading={!isLoaded}
-                    class:missing={isLoaded && !crop}
-                    class:rerollable
-                    class:flashed={flashedSlot === token.slotIndex}
-                    onpointerenter={() => { hoveredSlot = token.slotIndex }}
-                    onfocusin={() => { hoveredSlot = token.slotIndex }}
-                  >
-                    {#if crop}
-                      <button
-                        type="button"
-                        class="cell-roll"
-                        aria-label={t('typeset.cell.reroll', { char: token.char })}
-                        onclick={() => handleRandomizeSlot(token.slotIndex)}
-                      >
-                        {#key crop.id}<Glyph item={crop} class="glyph-image typeset-glyph" eager={token.slotIndex < 48} />{/key}
-                      </button>
-                      <button
-                        type="button"
-                        class="cell-inspect"
-                        aria-label={t('typeset.cell.inspect', { char: token.char })}
-                        title={t('typeset.cell.inspect', { char: token.char })}
-                        onclick={event => openInspector(event, crop)}
-                      >↗</button>
-                    {:else if !isLoaded}
-                      <span class="cell-placeholder script-char">{token.char}</span>
-                    {:else}
-                      <a
-                        class="cell-missing script-char"
-                        href={localize(`/?q=${encodeURIComponent(token.char)}`)}
-                        title={t('typeset.cell.missing', { char: token.char })}
-                      >{token.char}</a>
-                    {/if}
-                  </div>
-                {/if}
-              {/each}
-            </div>
-          {/each}
+      {#if nothingFound}
+        <div class="typeset-empty" id="typeset-sheet">
+          <p>{noneText()}</p>
+          {#if style}<button type="button" class="tb-btn" onclick={() => setStyle('')}>{t('typeset.style.all')}</button>{/if}
         </div>
-      </div>
+      {:else}
+        <div
+          id="typeset-sheet"
+          class="typeset-viewport"
+          class:vertical={direction === 'vertical'}
+          class:horizontal={direction === 'horizontal'}
+          style={`--cell-size:${cellSize}px`}
+          bind:this={sheetViewportEl}
+        >
+          <div class="typeset-sheet" class:vertical={direction === 'vertical'} class:horizontal={direction === 'horizontal'}>
+            {#each parsed.lines as line, lineIndex (lineIndex)}
+              <div class="typeset-line" class:empty-line={line.length === 0}>
+                {#each line as token, tokenIndex (tokenIndex)}
+                  {#if token.kind === 'space'}
+                    <span class="typeset-space" aria-hidden="true"></span>
+                  {:else if token.kind === 'punct'}
+                    <span class="typeset-punct script-char">{token.char}</span>
+                  {:else}
+                    {@const crop = selection[token.slotIndex] ?? null}
+                    {@const pool = pools.get(token.codePoint) ?? null}
+                    {@const isLoaded = loadedCodes.has(token.codePoint)}
+                    {@const failed = failedCodes.has(token.codePoint)}
+                    {@const rerollable = (pool?.length ?? 0) > 1}
+                    <div
+                      class="typeset-cell"
+                      class:loading={!isLoaded && !failed}
+                      class:failed
+                      class:missing={isLoaded && !crop}
+                      class:rerollable
+                      class:flashed={flashedSlot === token.slotIndex}
+                      onpointerenter={() => { hoveredSlot = token.slotIndex }}
+                      onfocusin={() => { hoveredSlot = token.slotIndex }}
+                    >
+                      {#if crop}
+                        <button
+                          type="button"
+                          class="cell-roll"
+                          aria-label={t('typeset.cell.reroll', { char: token.char })}
+                          onclick={() => handleRandomizeSlot(token.slotIndex)}
+                        >
+                          {#key crop.id}<Glyph item={crop} class="glyph-image typeset-glyph" eager={token.slotIndex < 48} />{/key}
+                        </button>
+                        <button
+                          type="button"
+                          class="cell-inspect"
+                          aria-label={t('typeset.cell.inspect', { char: token.char })}
+                          title={t('typeset.cell.inspect', { char: token.char })}
+                          onclick={event => openInspector(event, crop)}
+                        >↗</button>
+                      {:else if !isLoaded}
+                        <span class="cell-placeholder script-char" title={failed ? t('typeset.cell.failed', { char: token.char }) : undefined}>{token.char}</span>
+                      {:else}
+                        <a
+                          class="cell-missing script-char"
+                          href={localize(`/?q=${encodeURIComponent(token.char)}`)}
+                          title={missingCell(token.char)}
+                        >{token.char}</a>
+                      {/if}
+                    </div>
+                  {/if}
+                {/each}
+              </div>
+            {/each}
+          </div>
+        </div>
+      {/if}
     </div>
   {:else}
     <div class="typeset-empty">
@@ -779,6 +818,26 @@
     font-variant-numeric: tabular-nums;
   }
 
+  .status-result {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+
+  .status-failed {
+    color: var(--uncertain);
+  }
+
+  .status-action {
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+  }
+
   .status-inspect {
     display: inline-flex;
     flex-wrap: wrap;
@@ -884,6 +943,10 @@
     background: var(--surface-subtle);
   }
 
+  .typeset-cell.failed {
+    border: 1px dashed var(--uncertain);
+  }
+
   .cell-roll {
     width: 100%;
     height: 100%;
@@ -959,6 +1022,9 @@
   }
 
   .typeset-empty {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
     padding: 64px 20px;
     text-align: center;
     background: var(--surface-tile);
