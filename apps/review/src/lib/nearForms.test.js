@@ -15,3 +15,8 @@ test('a component is compared by its own description', () => {
   expect(near('⿱吅甲', ['⿱口甲', '單'])[0]).toBe('單')
   expect(near('真', ['⿱十具'])).toEqual(['⿱十具'])
 })
+
+test('a description that writes out like a listed character or an earlier description is listed once', () => {
+  expect(near('⿱口甲', ['單', '⿱吅甲', '⿱吅田'])).toEqual(['單', '⿱吅田'])
+  expect(near('⿱口田', ['⿱真田', '⿱⿱十具田'])).toEqual(['⿱真田'])
+})

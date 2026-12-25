@@ -23,6 +23,7 @@
   import { signedInUser } from '../lib/session.svelte.js'
   import { nearestForms } from '../lib/nearForms.js'
   import AddForm from './AddForm.svelte'
+  import AddedForms from './AddedForms.svelte'
   import { NESTED_DEPTH, foldParts, formBases, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
@@ -368,14 +369,24 @@
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
-  const addBases = $derived(picked == null ? [] : formBases(picked, describe,
-    part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : namedCharacter(part) || (/^[&#]./.test(part) ? '' : lookupChar(part) || part)))
-  /** The forms `base` has already that are built most like `form`, each with the list it stands in. */
+  const baseOf = part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : namedCharacter(part) || (/^[&#]./.test(part) ? '' : lookupChar(part) || part)
+  const addBases = $derived(picked == null ? [] : formBases(picked, describe, baseOf))
+  /** The forms `base` has already that are built most like `form`, each named with its description and the list it stands in. */
   async function nearForms(base, form) {
-    const listed = [...new Map(componentFamilies(base, null).flatMap(family => family.forms.map(item => [item.text, { text: item.text, label: formLabel(family, item) }]))).values()]
+    // The lists on show for the chosen part, which name the forms of its place too, before the component's own.
+    const shown = pickedGroups.filter(group => baseOf(readForm(group.current)) === base).map(group => group.family)
+    const listed = [...new Map([...componentFamilies(base, null), ...shown].flatMap(family => family.forms.map(item => [item.text, { text: item.text, label: formLabel(family, item) }]))).values()]
       .filter(item => typeof item.text === 'string' && item.text !== form).map(item => ({ ...item, tree: readForm(item.text) }))
-    await Promise.all([readForm(form), ...listed.map(item => item.tree)].map(part => readInside(part)))
-    return nearestForms(readForm(form), listed, describe)
+    // A listed drawing with no description of its own (真󠄁, &VR-544A-02;) is built like its character, and one
+    // that names no character (&GW-koseki-017450;) like the component.
+    const charOf = part => isNode(part) ? part : namedCharacter(part) || lookupChar(part) || base
+    const drawings = new Set(listed.map(item => item.tree))
+    await Promise.all([readForm(form), ...new Set(listed.map(item => charOf(item.tree)))].map(part => readInside(part)))
+    const built = part => describe(part) ?? (drawings.has(part) ? describe(charOf(part)) : null)
+    return nearestForms(readForm(form), listed, built).map(item => {
+      const inside = typeof item.tree === 'string' ? describe(item.tree) : null
+      return { ...item, label: isNode(inside) ? `${item.label} · ${write(inside)}` : item.label }
+    })
   }
   // The one add control follows the last list of the chosen part's own level.
   const addAfter = $derived(pickedGroups.findLast(group => group.family.own && !group.trail.length)?.key)
@@ -1024,6 +1035,8 @@
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
   {#each pickedGroups as group (group.key)}
     {@render familyForms(group)}
+    {@const base = group.family.own ? baseOf(readForm(group.current)) : ''}
+    {#if base}{#key base}<AddedForms {base} {disabled} />{/key}{/if}
     {#if group.key === addAfter && addBases.length}{#key text(picked)}<AddForm bases={addBases} near={nearForms} {disabled} />{/key}{/if}
   {/each}
   {#if addBases.length && addAfter === undefined}

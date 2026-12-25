@@ -22,9 +22,6 @@ export async function loadAddedForms() {
   } catch { /* The next editor opened reads it. */ }
 }
 
-/** Whether a crop is kept with any form added to a component. */
-export const hasEvidence = base => (current.get(base) ?? []).some(form => form.base === base && form.evidence)
-
 /** The crops kept with the forms added to a component, as `{ form, item }`. */
 export async function readEvidence(base) {
   const response = await fetch('/api/component-forms/evidence?base=' + encodeURIComponent(base))

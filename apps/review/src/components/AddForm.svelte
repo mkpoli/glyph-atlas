@@ -1,17 +1,14 @@
 <script>
   // Adds a form to a component's list for every reader: a + that opens a field taking a character or a
-  // description, and the reader's own added forms, each with a button that takes it away. Where the
-  // part holds other components, the field is headed by a choice of which of them the form is for.
-  // A form typed there is shown with the closest forms the component has already. Where a crop is on show,
-  // it is kept with the form as its evidence unless the reader leaves it out; the crops kept with the
-  // component's forms are shown to everyone, each with its book and page.
+  // description. Where the part holds other components, the field is headed by a choice of which of
+  // them the form is for. A form typed there is shown with the closest forms the component has already.
+  // Where a crop is on show, it is kept with the form as its evidence unless the reader leaves it out.
   import { getContext } from 'svelte'
-  import { localize, t } from '../lib/i18n.svelte.js'
+  import { t } from '../lib/i18n.svelte.js'
   import { isSequence, isComponent, leaves, parse, unalias, write } from '../lib/ids.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
-  import { addedFormsOf, hasEvidence, readEvidence, setAddedForm } from '../lib/addedForms.svelte.js'
+  import { addedFormsOf, setAddedForm } from '../lib/addedForms.svelte.js'
   import { SHOWN_CROP } from '../lib/addedForms.js'
-  import { pageLink } from '../lib/licence.js'
   import { useSession } from '../lib/session.svelte.js'
   import Glyph from './Glyph.svelte'
   import ScriptText from './ScriptText.svelte'
@@ -23,7 +20,6 @@
   const base = $derived(bases.includes(chosen) ? chosen : bases[0])
   let open = $state(false), value = $state(''), busy = $state(false), failed = $state(false), field = $state(null), toggle = $state(null)
   const account = $derived(Boolean(session?.state.user && !session.state.user.anonymous))
-  const mine = $derived(addedFormsOf(base).filter(form => form.mine && form.base === base))
   const parsed = $derived(parse(normaliseParts(unalias(value.trim())), { open: true }))
   const form = $derived(value.trim() && !parsed.problem && parsed.tree != null && leaves(parsed.tree).every(leaf => isComponent(leaf.char)) ? write(parsed.tree) : '')
   const listed = $derived(form === base || addedFormsOf(base).some(had => had.char === form))
@@ -41,28 +37,16 @@
     const timer = setTimeout(() => near(of, typed).then(found => { if (live) closest = found }, () => {}), 250)
     return () => { live = false; clearTimeout(timer) }
   })
-  // Held with the component it was read for, so that another one never shows it.
-  let read = $state.raw({ of: null, list: [] })
-  const evidence = $derived(read.of === base && hasEvidence(base) ? read.list : [])
-  const kept = $derived(addedFormsOf(base).filter(had => had.base === base && had.evidence).map(had => had.char).join(' '))
-  $effect(() => {
-    const of = base
-    void kept
-    if (!hasEvidence(of)) return
-    let live = true
-    readEvidence(of).then(found => { if (live) read = { of, list: found } }, () => { if (live) read = { of, list: [] } })
-    return () => { live = false }
-  })
   function start() {
     if (!account) { session?.signIn(); return }
     open = !open; value = ''; failed = false
   }
   $effect(() => { if (open) field?.focus() })
   function close() { open = false; toggle?.focus() }
-  async function save(target, added) {
+  async function save(target) {
     if (busy) return
     busy = true; failed = false
-    try { await setAddedForm(base, target, added, added && keep ? crop?.id ?? null : null); if (added) value = '' }
+    try { await setAddedForm(base, target, true, keep ? crop?.id ?? null : null); value = '' }
     catch (error) { if (error.status === 401) session?.signIn(); failed = true }
     finally { busy = false }
   }
@@ -70,7 +54,7 @@
   function key(event) {
     event.stopPropagation()
     if (event.key === 'Escape') { event.preventDefault(); close() }
-    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); if (form && !listed) save(form, true) }
+    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); if (form && !listed) save(form) }
   }
 </script>
 
@@ -92,42 +76,21 @@
       <input id={`${uid}-form`} bind:this={field} bind:value lang="ja" spellcheck="false" autocomplete="off" enterkeyhint="done" disabled={disabled || busy}
         aria-label={t('form.ids.added.field')} placeholder={t('form.ids.added.field')} aria-invalid={Boolean(value.trim() && !form)} onkeydown={key} />
       {#if form && isSequence(form)}<span class="add-face"><ScriptText text={form} script="han" titled={false} /></span>{/if}
-      <button type="button" class="add-save" disabled={disabled || busy || !form || listed} onclick={() => save(form, true)}>{t('form.ids.added.save')}</button>
+      <button type="button" class="add-save" disabled={disabled || busy || !form || listed} onclick={() => save(form)}>{t('form.ids.added.save')}</button>
     </div>
     {#if closest.length}
       <div class="add-near" role="group" aria-labelledby={`${uid}-near`}>
         <span class="add-label" id={`${uid}-near`}>{t('form.ids.added.near')}</span>
-        {#each closest as had (had.text)}<span class="add-near-form" title={had.label}><ScriptText text={had.text} script="han" titled={false} /></span>{/each}
+        {#each closest as had (had.text)}<span class="add-near-form" role="img" title={had.label} aria-label={had.label}><ScriptText text={had.text} script="han" titled={false} /></span>{/each}
       </div>
     {/if}
     {#if crop?.id}
       <div class="add-keep">
-        {#if pictured(crop)}<Glyph item={crop} alt="" class="add-crop" />{/if}
         <Switch size="sm" checked={keep} disabled={disabled || busy} onchange={on => { keep = on }}>{t('form.ids.added.keep')}</Switch>
-      </div>
-    {/if}
-    {#if mine.length}
-      <div class="add-mine">
-        {#each mine as had (had.char)}
-          <button type="button" class="add-remove" disabled={disabled || busy} aria-label={t('form.ids.added.remove', { form: had.char })} title={t('form.ids.added.remove', { form: had.char })}
-            onclick={() => save(had.char, false)}><ScriptText text={had.char} script="han" titled={false} /><span aria-hidden="true">×</span></button>
-        {/each}
+        {#if pictured(crop)}<Glyph item={crop} alt="" class="add-crop" />{/if}
       </div>
     {/if}
     {#if failed}<p class="add-failed" role="status">{t('form.ids.added.failed')}</p>{/if}
-  {/if}
-  {#if evidence.length}
-    <ul class="add-evidence" aria-label={t('form.ids.added.evidence')}>
-      {#each evidence as { form: had, item } (had)}
-        {@const page = pageLink(item)}
-        <li>
-          <span class="add-near-form"><ScriptText text={had} script="han" titled={false} /></span>
-          {#if pictured(item)}<a href={localize('/crop/' + encodeURIComponent(item.id))} target="_blank" rel="noreferrer" aria-label={`${t('glyphMenu.openCrop')} · ${had}`} title={t('glyphMenu.openCrop')}><Glyph {item} alt="" class="add-crop" /></a>{/if}
-          <span class="add-source"><span lang="ja">{item.source ?? ''}</span>
-            {#if page}<a href={page.href} target="_blank" rel="noreferrer">{page.label}</a>{:else if !pictured(item)}<a href={localize('/crop/' + encodeURIComponent(item.id))} target="_blank" rel="noreferrer">{t('glyphMenu.openCrop')}</a>{/if}</span>
-        </li>
-      {/each}
-    </ul>
   {/if}
 </div>
 
@@ -149,18 +112,12 @@
   .add-row input:not(:placeholder-shown){font-size:18px;font-family:var(--ids-font)}
   .add-face{flex:none;font-size:28px;line-height:1.1}
   .add-save{min-height:38px;padding:5px 12px;font-size:13px;white-space:nowrap}
-  .add-mine{display:flex;flex-wrap:wrap;gap:6px}
-  .add-remove{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:2px 8px;font-size:20px;line-height:1.1}
-  .add-remove span[aria-hidden]{font-size:14px;color:var(--muted)}
   .add-near,.add-keep{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:12px}
-  .add-label,.add-source{font-size:12px;color:var(--muted)}
+  /* The track starts on the edge the field starts on. */
+  .add-keep :global(.ga-switch){margin-left:-2px}
+  .add-label{font-size:12px;color:var(--muted)}
   .add-near-form{display:grid;place-items:center;min-width:32px;min-height:36px;font-size:24px;line-height:1.1}
   .add-near .add-near-form{padding:2px 4px;border:1px solid var(--line);border-radius:6px}
   .add-form :global(.add-crop){width:44px;height:44px;flex:none}
-  .add-evidence{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px}
-  .add-evidence li{display:flex;align-items:center;gap:6px;max-width:100%}
-  .add-source{display:flex;flex-direction:column;min-width:0;line-height:1.4;overflow-wrap:anywhere}
-  .add-evidence a{border-radius:4px;color:var(--accent)}
-  .add-evidence a:focus-visible{outline:2px solid var(--focus-ring);outline-offset:1px}
   .add-failed{margin:0;font-size:12px;color:var(--fault)}
 </style>
