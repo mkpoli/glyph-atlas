@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -138,10 +139,18 @@ def image_tone(packs, media, url):
 
 def open_readings(path: Path) -> sqlite3.Connection:
     """The store of one model signature's readings, a row an image, made if it is absent. Each write
-    commits by itself, so exports running at once share it and one stopped midway loses nothing."""
+    commits by itself, so exports running at once share it and one stopped midway keeps what it wrote."""
     path.parent.mkdir(parents=True, exist_ok=True)
     readings = sqlite3.connect(path, timeout=60, isolation_level=None)
-    readings.execute("PRAGMA journal_mode=WAL")
+    # Switching a new file to WAL ignores the timeout when another export is switching it too.
+    for attempt in range(100):
+        try:
+            readings.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError:
+            if attempt == 99:
+                raise
+            time.sleep(0.05)
     readings.execute("PRAGMA synchronous=NORMAL")
     readings.execute("CREATE TABLE IF NOT EXISTS readings (key TEXT PRIMARY KEY, result TEXT NOT NULL)")
     return readings
