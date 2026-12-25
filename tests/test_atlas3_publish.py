@@ -622,6 +622,18 @@ def test_a_re_cut_onto_another_crops_glyph_stops_the_publish(layout, monkeypatch
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})]))
 
 
+def test_a_crop_cut_again_in_the_box_it_has_may_share_its_glyph(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, shared = ids(root)["ex:a1"], {"x": 0, "y": 20, "w": 10, "h": 10}
+    drawn = unit("ex:a1", "hl:p1", shared)
+    run(publish, monkeypatch, catalogue(tmp_path / "drawn.sqlite", [
+        (*drawn[:-1], json.dumps({**json.loads(drawn[-1]), "box_pending": True, "image_sha256": "1"}))]))
+    before = crops(remote)[a1]["cut"]
+    run(publish, monkeypatch, catalogue(tmp_path / "again.sqlite", [
+        (*drawn[:-1], json.dumps({**json.loads(drawn[-1]), "image_sha256": "2"}))]))
+    assert crops(remote)[a1]["cut"] == before + 1
+
+
 def test_a_box_a_reviewer_redrew_onto_another_crops_glyph_is_published_as_the_site_holds_it(layout, monkeypatch, tmp_path):
     root, publish, _remote = layout
     a1 = unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})

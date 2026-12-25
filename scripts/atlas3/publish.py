@@ -2177,7 +2177,7 @@ def main():
                 refused.append(f"{r['id']}: retired without its revision recorded, so it cannot be put back safely")
             elif m.page_key(cid // PAGE) != page_key:
                 refused.append(f"{r['id']}: page {m.page_key(cid // PAGE)} -> {page_key}")
-            elif r["id"] in recut and data.get("box") and not redrawn(r["id"], data):
+            elif r["id"] in recut and data.get("box") and data["box"] != published.get("box") and not redrawn(r["id"], data):
                 # Against every other crop's published box, re-cut ones too, so two crops cannot trade glyphs.
                 # A box a reviewer redrew on the site is the crop's own, whatever it covers.
                 for e in bundle_of(cid // PAGE)["crops"]:
@@ -2199,7 +2199,8 @@ def main():
     for r in units:
         if r["origin"] == "local" and (m.known(r["id"]) is None or r["id"] in recut):
             data = json.loads(r["data"])
-            if data.get("box"):
+            # A crop cut again in the box it has takes no new place.
+            if data.get("box") and (r["id"] not in recut or data["box"] != entry(m.known(r["id"])).get("box")):
                 fresh[data.get("page_id") or f"book:{r['document']}"].append((r["id"], data["box"]))
     for boxes in fresh.values():
         for i, (a, box_a) in enumerate(boxes):

@@ -11,9 +11,11 @@ context cutout, scaled to the size that picture is stored at (`glyph_atlas.page_
   or `image_size` is not the image's.
 
 DIR gets `recut.sqlite`, the catalogue of crops cut again, with their images in `packs/`, `rectangles.sqlite`
-with `--rectangles`, and `report.json`, a line per crop. The catalogues hold every crop at revision 0, so
-they never speak for a label, a state or a style. Nothing is sent: `publish.py` takes the catalogues, first
-with `--dry-run`. Fetched pictures stay in `DIR/pictures`, so a stopped run goes on where it was.
+with `--rectangles`, and `report.json`, a line per crop. The catalogues hold every crop at a revision below
+any it can have, so they never speak for a label, a state, a style or a flag. Each names the crop and page
+revisions it was made from (`based_on`), so `publish.py` refuses it once either has moved: after one is
+published, make the other again. Nothing is sent: `publish.py` takes a catalogue, first with `--dry-run`.
+Fetched pictures stay in `DIR/pictures`, so a stopped or repeated run reads them there.
 """
 from __future__ import annotations
 
@@ -43,6 +45,8 @@ SAME = 6
 ALIKE = 25
 UNITS = ("id", "origin", "character", "visual_group", "production", "category", "state", "revision", "quiz", "document",
          "style", "data")
+#: Below every revision a crop can have: a catalogue at it speaks for nothing a review decides.
+SILENT = -1
 #: Fields a publication gives an entry itself.
 OWN = ("slot", "cuts", "cut_at", "box_pending", "retired", "withdrawn")
 
@@ -73,15 +77,17 @@ def picture_of(entry, page):
 
 class Pictures:
     def __init__(self, folder):
-        self.folder, self.last = folder, defaultdict(float)
+        self.folder, self.last, self.silent = folder, defaultdict(float), set()
         folder.mkdir(parents=True, exist_ok=True)
-        self.client = httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": "glyph-atlas-recut"})
+        self.client = httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": "glyph-atlas-recut"})
 
     def read(self, url, suffix="webp"):
         path = self.folder / f"{hashlib.sha256(url.encode()).hexdigest()}.{suffix}"
         if path.exists():
             return path.read_bytes()
         host, error = httpx.URL(url).host, ""
+        if host in self.silent:
+            raise ValueError(f"{host} did not answer")
         for attempt in range(4):
             # Four pictures a second from the site, one a second from a holder.
             time.sleep(max(0, self.last[host] + (0.25 if url.startswith(SITE) else 1) - time.monotonic()))
@@ -98,6 +104,9 @@ class Pictures:
                 if answer.status_code not in (429, 500, 502, 503, 504):
                     break
             time.sleep(5 * (attempt + 1))
+        else:
+            # A host that failed every attempt is not asked again in this run.
+            self.silent.add(host)
         raise ValueError(error)
 
     def image(self, url):
@@ -125,7 +134,7 @@ class Pictures:
         return image, None
 
 
-def catalogue(path, rows, media):
+def catalogue(path, rows, media, based):
     path.unlink(missing_ok=True)
     db = sqlite3.connect(path)
     db.execute(f"CREATE TABLE units({','.join(UNITS)})")
@@ -133,6 +142,8 @@ def catalogue(path, rows, media):
                "content_type TEXT NOT NULL)")
     db.executemany(f"INSERT INTO units VALUES({','.join('?' * len(UNITS))})", rows)
     db.executemany("INSERT INTO media VALUES(?,?,?,?,'image/webp')", media)
+    db.execute("CREATE TABLE based_on(id TEXT PRIMARY KEY, revision INTEGER NOT NULL, page_rev INTEGER NOT NULL)")
+    db.executemany("INSERT INTO based_on VALUES(?,?,?)", [(row[0], *based[row[0]]) for row in rows])
     db.commit()
     db.close()
 
@@ -149,7 +160,7 @@ def main():
     codes = {(f, c): k for f, c, k in atlas.execute("SELECT field, code, key FROM codes")}
     pictures = Pictures(args.out / "pictures")
     by_page = defaultdict(list)
-    report, recut, rectangles, packed, places = [], [], [], bytearray(), {}
+    report, recut, rectangles, packed, places, based = [], [], [], bytearray(), {}, {}
 
     def name(table, column, key):
         row = atlas.execute(f"SELECT {column} FROM {table} WHERE id=?", (key,)).fetchone()
@@ -200,13 +211,16 @@ def main():
                     places[key] = (len(packed), len(out.getvalue()))
                     packed += out.getvalue()
                 data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": key, **crop_tone(io.BytesIO(out.getvalue()))}
-                data.pop("image_place", None)
+                # `encodings` are other files of the image being replaced.
+                for field in ("image_place", "encodings"):
+                    data.pop(field, None)
                 line |= {"was": entry["image"], "image": data["image"], "size": data["image_size"]}
                 target = recut
+            based[text] = (crop["revision"], rev)
             target.append((
                 text, "local", name("graphemes", "text", crop["char"]), codes.get(("visual_group", crop["visual_group"])),
                 name("productions", "key", crop["production"]), codes.get(("category", crop["category"])),
-                codes.get(("state", crop["state"])), 0, crop["quiz"], name("books", "key", crop["book"]),
+                codes.get(("state", crop["state"])), SILENT, crop["quiz"], name("books", "key", crop["book"]),
                 codes.get(("style", crop["style"])), json.dumps(data, ensure_ascii=False)))
         if n % 25 == 0:
             print(f"{n} of {len(by_page)} pages", flush=True)
@@ -214,9 +228,9 @@ def main():
     if recut:
         (args.out / "packs").mkdir(exist_ok=True)
         (args.out / pack).write_bytes(packed)
-    catalogue(args.out / "recut.sqlite", recut, [(k, pack, at, size) for k, (at, size) in places.items()])
+    catalogue(args.out / "recut.sqlite", recut, [(k, pack, at, size) for k, (at, size) in places.items()], based)
     if args.rectangles:
-        catalogue(args.out / "rectangles.sqlite", rectangles, [])
+        catalogue(args.out / "rectangles.sqlite", rectangles, [], based)
     (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n")
     counts = defaultdict(int)
     for line in report:
