@@ -51,9 +51,21 @@ export const negativeVerdictSql = (crop: string) =>
   `(_fg.crop IS NOT NULL AND _fg.issue IS NOT NULL)` +
   ` OR (_fg.crop IS NULL AND _fc.issue IS NOT NULL AND _fc.issue<>'mixed'))))`;
 
-/** SQL condition an automated field update adds to its WHERE clause. */
+const blankSql = (crop: string): Record<Field, string> => ({
+  0: '0',
+  1: `${crop}.char IS NULL`,
+  2: `${crop}.form IS NULL`,
+  3: `(${crop}.style IS NULL OR ${crop}.style IS (SELECT code FROM codes WHERE field='style' AND key='unassessed'))`,
+});
+
+/** Whether a field holds no value and no person's lock names one. A crop always has a box. */
+export const fieldEmptySql = (crop: string, field: Field) =>
+  `(${blankSql(crop)[field]} AND NOT EXISTS (SELECT 1 FROM crop_field_locks _fe` +
+  ` WHERE _fe.crop=${crop}.id AND _fe.field=${field} AND _fe.verified_value IS NOT NULL))`;
+
+/** SQL condition an automated field update adds to its WHERE clause. An empty field is always open. */
 export const fieldWritableSql = (crop: string, field: Field) =>
-  `(NOT ${fieldLockedSql(crop, field)} AND NOT ${negativeVerdictSql(crop)})`;
+  `(${fieldEmptySql(crop, field)} OR (NOT ${fieldLockedSql(crop, field)} AND NOT ${negativeVerdictSql(crop)}))`;
 
 /**
  * SQL condition for an automated box or cut change. Changing the pixels invalidates every

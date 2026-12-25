@@ -352,8 +352,9 @@ provenance and human verification independently for four fields per crop: `bbox`
 - `crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at)` is a sparse
   `WITHOUT ROWID` table where row presence means `human_verified` and absence means
   `machine_predicted`.
-- `field_lock_audit` records lock carries, redraw invalidations, explicit releases, and
-  `--force-override-human` overrides.
+- `field_lock_audit` records lock carries, redraw invalidations, explicit releases, and each value of a
+  person's that a publication replaced (`override`): the earlier and the new value, the submission that set
+  the earlier one, and in `reason` the change, who set it and when, with `flag` (`review` or `forms`) where a flag or a forms issue held it.
 
 Full Atlas Index and open-data Parquet/TSV exports (`schema_version: 2`) append eight optional
 trailing columns: `bbox_status`, `grapheme_status`, `form_status`, `style_status`

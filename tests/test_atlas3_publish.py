@@ -127,7 +127,7 @@ def layout(tmp_path, monkeypatch):
                  [("book:a", "witness", "printed", 1700, 1700, "year", "1700", "single")])
     write_source(tmp_path, "characters", ("code_point", "character", "name", "head"), [])
     write_source(tmp_path, "aliases", ("query", "code_point", "rank"), [])
-    for name in ("build", "publish", "media_map", "run_answers"):
+    for name in ("build", "publish", "media_map", "run_answers", "relabel", "undo"):
         sys.modules.pop(name, None)
     build = importlib.import_module("build")
     build.main()
@@ -731,7 +731,7 @@ def test_a_re_cut_of_a_crop_locked_on_the_site_leaves_its_record(layout, monkeyp
     site.commit()
     page = site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0]
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
-    assert "1 re-cut crops hold a reviewer's lock on the site" in capsys.readouterr().out
+    assert "1 crops hold a reviewer's lock or flag on the site" in capsys.readouterr().out
     assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before
     assert site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0] == page
     assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
@@ -783,6 +783,441 @@ def test_a_re_cut_settles_a_redraw_and_locks_only_the_site_holds(layout, monkeyp
     assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (None,) * 4
     assert [r[:] for r in site.execute("SELECT field, cut FROM crop_field_locks WHERE crop=? ORDER BY field", (a2,))] == [(0, before + 1), (1, before + 1)]
     assert [r[:] for r in site.execute("SELECT field, action, old_value FROM field_lock_audit WHERE crop=?", (a2,))] == [(2, "invalidate", '"い"')]
+
+
+def named(path, *fields):
+    """A catalogue that names the crops and fields where it replaces a person's value."""
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE replaces(id, field)")
+    db.executemany("INSERT INTO replaces VALUES(?,?)", fields)
+    db.commit()
+    return path
+
+
+def flag(site, crop, actor="reader", submission="reader:1", at=500):
+    """A reviewer's flag on a crop, as the site records it."""
+    site.execute("INSERT OR IGNORE INTO codes(field, code, key) VALUES('state', 2, 'flagged')")
+    site.execute("INSERT INTO actors(id, key) VALUES(70, ?)", (actor,))
+    site.execute("INSERT INTO submissions(id, key, actor, request, response, at) VALUES(700, ?, 70, '{}', '{}', ?)", (submission, at))
+    site.execute("UPDATE crops SET state=2, revision=revision+1 WHERE id=?", (crop,))
+    site.execute("INSERT INTO events(crop, revision, cut, gen, actor, submission, at, kind, label, shown, state) "
+                 "SELECT id, revision, cut, 0, 70, 700, ?, 1, char, char, 2 FROM crops WHERE id=?", (at, crop))
+
+
+def in_step(root, site):
+    """The local copy taken up to the site, as answers.py leaves it."""
+    with sqlite3.connect(root / "out" / "atlas.sqlite") as local:
+        for table in ("codes", "actors", "submissions", "events", "crops", "review_revisions"):
+            cols = [r[1] for r in local.execute(f"PRAGMA table_info({table})")]
+            local.execute(f"DELETE FROM {table}")
+            local.executemany(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
+                              [tuple(r) for r in site.execute(f"SELECT {','.join(cols)} FROM {table}")])
+
+
+def label_of(site, crop):
+    return site.execute("SELECT g.text FROM crops c LEFT JOIN graphemes g ON g.id=c.char WHERE c.id=?", (crop,)).fetchone()[0]
+
+
+def record_of(root, site, crop):
+    rev = site.execute("SELECT rev FROM pages WHERE id=?", (crop // PAGE,)).fetchone()[0]
+    body = json.loads(gzip.decompress((root / "out" / "pages" / f"{crop // PAGE}-{rev}.json.gz").read_bytes()))
+    return next(e for e in body["crops"] if e["slot"] == crop % PAGE)
+
+
+def last_run(root):
+    return max((root / "out" / "publish").glob("*-*/"), key=lambda p: p.stat().st_mtime_ns)
+
+
+UNIT_STYLE = 13
+A1 = {"x": 0, "y": 0, "w": 10, "h": 10}
+
+
+def test_a_flag_on_a_crop_with_no_label_does_not_stop_filling_it(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    site.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (a1,))
+    flag(site, a1)
+    site.commit()
+    in_step(root, site)
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", A1, "え", state="flagged", revision=9)]))
+    assert label_of(site, a1) == "え" and record_of(root, site, a1)["label"] == "え"
+    assert site.execute("SELECT state FROM crops WHERE id=?", (a1,)).fetchone()[0] == 2
+    assert not site.execute("SELECT 1 FROM field_lock_audit").fetchone()
+    assert not (last_run(root) / "replaced.json").exists()
+
+
+@pytest.mark.parametrize("held", ("flag", "lock"))
+def test_a_label_a_person_holds_stays_in_the_page_and_the_site_unless_named(layout, monkeypatch, tmp_path, capsys, held):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    if held == "flag":
+        flag(site, a1)
+    else:
+        site.execute("INSERT INTO crop_field_locks VALUES(?,1,0,0,'\"あ\"','reader','reader:1',500)", (a1,))
+    site.commit()
+    in_step(root, site)
+    row = [unit("ex:a1", "hl:p1", A1, "え", state="flagged" if held == "flag" else "pending", revision=9)]
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", row))
+    assert "1 crops hold a reviewer's lock or flag" in capsys.readouterr().out
+    assert label_of(site, a1) == "あ"
+    assert site.execute("SELECT rev FROM pages WHERE id=?", (a1 // PAGE,)).fetchone()[0] in (0, 1)
+
+    path = named(catalogue(tmp_path / "n.sqlite", row), ("ex:a1", "grapheme"))
+    run(publish, monkeypatch, path, "--dry-run")
+    said = capsys.readouterr().out
+    assert "replaces values 1 people set on 1 crops: 1 grapheme" in said and "ex:a1 grapheme: あ -> え" in said
+    assert label_of(site, a1) == "あ" and not site.execute("SELECT 1 FROM field_lock_audit").fetchone()
+
+    run(publish, monkeypatch, path)
+    assert label_of(site, a1) == "え" and record_of(root, site, a1)["label"] == "え"
+    (audit,) = site.execute("SELECT field, action, old_value, new_value, submission, reason FROM field_lock_audit").fetchall()
+    assert audit[:5] == (1, "override", '"あ"', '"え"', "reader:1")
+    assert (json.loads(audit[5])["by"], json.loads(audit[5])["at"]) == ("reader", 500)
+    assert not site.execute("SELECT 1 FROM crop_field_locks").fetchone()
+    (kept,) = json.loads((last_run(root) / "replaced.json").read_text())
+    assert (kept["id"], kept["from"], kept["to"], kept["by"], kept["at"]) == ("ex:a1", "あ", "え", "reader", 500)
+
+
+def test_naming_the_label_opens_no_other_field(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    site.execute("INSERT INTO crop_field_locks VALUES(?,1,0,0,'\"あ\"','reader','reader:1',500)", (a1,))
+    site.commit()
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", {"x": 1, "y": 1, "w": 12, "h": 12}, "え", revision=9)]), ("ex:a1", "grapheme")))
+    assert label_of(site, a1) == "あ" and site.execute("SELECT count(*) FROM crop_field_locks").fetchone()[0] == 1
+    assert site.execute("SELECT cut FROM crops WHERE id=?", (a1,)).fetchone()[0] == 0
+
+
+def undo(root, monkeypatch, tmp_path, publish):
+    """The catalogue undo.py writes for the last run."""
+    for name in ("undo", "relabel"):
+        sys.modules.pop(name, None)
+    tool, out = importlib.import_module("undo"), tmp_path / "undo.sqlite"
+    monkeypatch.setattr(sys, "argv", ["undo.py", str(last_run(root)), str(out)])
+    tool.main()
+    return out
+
+
+def lock(site, crop, field, value, actor="reader", at=500):
+    site.execute("INSERT INTO crop_field_locks VALUES(?,?,0,0,?,?,?,?)", (crop, field, value, actor, f"{actor}:1", at))
+    site.commit()
+
+
+def locks_of(site, crop):
+    return [tuple(r) for r in site.execute("SELECT field, verified_value, actor, submission, at FROM crop_field_locks WHERE crop=? ORDER BY field", (crop,))]
+
+
+def runs_of(remote):
+    return sorted(r["graphemes"] for r in remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs"))
+
+
+B1 = {"x": 1, "y": 1, "w": 12, "h": 12}
+
+
+def test_an_undo_gives_back_the_box_the_label_the_runs_and_the_locks(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a1, 0, '{"h":10,"w":10,"x":0,"y":0}')
+    lock(site, a1, 1, '"あ"', "other", 600)
+    held, runs = locks_of(site, a1), runs_of(remote)
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", B1, "え", revision=9)],
+                                              [("ex:a1", 2, "ex:a2", None, "えい", "book:a", 1, 1, 0, "えい")]), ("ex:a1", "grapheme"), ("ex:a1", "bbox")))
+    assert label_of(site, a1) == "え" and record_of(root, site, a1)["box"]["w"] == 12 and "えい" in runs_of(remote)
+    assert not locks_of(site, a1)
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert label_of(site, a1) == "あ" and record_of(root, site, a1)["box"] == A1
+    assert "えい" not in runs_of(remote) and "あい" in runs_of(remote) and "あい" in runs
+    assert locks_of(site, a1) == held
+    assert [r[0] for r in site.execute("SELECT action FROM field_lock_audit ORDER BY id")].count("override") == 2
+
+
+def test_an_undo_gives_back_a_style_and_its_lock(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+
+    def styled(path, style, *fields):
+        row = list(unit("ex:a1", "hl:p1", A1, "あ"))
+        row[UNIT_STYLE] = style
+        made = catalogue(tmp_path / path, [tuple(row)])
+        run(publish, monkeypatch, named(made, *fields) if fields else made)
+        return site.execute("SELECT k.key FROM crops c JOIN codes k ON k.field='style' AND k.code=c.style WHERE c.id=?", (a1,)).fetchone()[0]
+    assert styled("a.sqlite", "cursive") == "cursive"
+    lock(site, a1, 3, '"cursive"')
+    held = locks_of(site, a1)
+    assert styled("b.sqlite", "regular") == "cursive" and locks_of(site, a1) == held
+    assert styled("c.sqlite", "regular", ("ex:a1", "style")) == "regular" and not locks_of(site, a1)
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert site.execute("SELECT k.key FROM crops c JOIN codes k ON k.field='style' AND k.code=c.style WHERE c.id=?", (a1,)).fetchone()[0] == "cursive"
+    assert locks_of(site, a1) == held
+
+
+@pytest.mark.parametrize("since", ("flag", "claim"))
+def test_an_undo_leaves_a_crop_reviewed_or_claimed_since(layout, monkeypatch, tmp_path, capsys, since):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a1, 1, '"あ"')
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", A1, "え", revision=9)]), ("ex:a1", "grapheme")))
+    if since == "flag":
+        flag(site, a1)
+        site.commit()
+    else:
+        lock(site, a1, 1, '"お"', "claimer", 2**45)
+    assert not undo(root, monkeypatch, tmp_path, publish).exists()
+    assert "left out: ex:a1: was reviewed, claimed or published since" in capsys.readouterr().out
+
+
+def test_a_marked_crop_cut_again_can_be_undone(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    seen = site.execute("SELECT code FROM codes WHERE field='state' AND key='seen'").fetchone()[0]
+    events(root, remote, a1, (1, 3), state=seen)
+    lock(site, a1, 1, '"あ"')
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", B1, "あ", revision=9)]), ("ex:a1", "bbox")))
+    assert record_of(root, site, a1)["box"] == B1
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert record_of(root, site, a1)["box"] == A1
+
+
+@pytest.mark.parametrize("label", ("あ", "え"))
+def test_a_flag_stands_through_a_publication(layout, monkeypatch, tmp_path, label):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    flag(site, a1)
+    site.commit()
+    in_step(root, site)
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", A1, label, revision=9)]), ("ex:a1", "grapheme")))
+    assert label_of(site, a1) == label
+    assert site.execute("SELECT state FROM crops WHERE id=?", (a1,)).fetchone()[0] == 2
+
+
+def test_a_new_box_answers_a_flag_and_its_undo_brings_it_back(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    flag(site, a1)
+    site.commit()
+    in_step(root, site)
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", B1, "あ", revision=9)]), ("ex:a1", "bbox")))
+    assert site.execute("SELECT state FROM crops WHERE id=?", (a1,)).fetchone()[0] == 0
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert site.execute("SELECT state FROM crops WHERE id=?", (a1,)).fetchone()[0] == 2 and record_of(root, site, a1)["box"] == A1
+
+
+@pytest.mark.parametrize("change", ("box", "label", "empty"))
+def test_a_held_crop_changed_on_the_site_since_the_local_copy_waits(layout, monkeypatch, tmp_path, capsys, change):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    if change == "empty":
+        site.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (a1,))
+        site.commit()
+        in_step(root, site)
+    flag(site, a1)
+    lock(site, a1, 3, '"cursive"')
+    before = tuple(site.execute("SELECT * FROM crops WHERE id=?", (a1,)).fetchone())
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", B1 if change == "box" else A1, "あ" if change == "box" else "え", revision=9)]), ("ex:a1", "bbox"), ("ex:a1", "grapheme")))
+    assert "1 crops people hold have changed on the site since the local copy" in capsys.readouterr().out
+    assert tuple(site.execute("SELECT * FROM crops WHERE id=?", (a1,)).fetchone()) == before and len(locks_of(site, a1)) == 1
+    assert site.execute("SELECT rev FROM pages WHERE id=?", (a1 // PAGE,)).fetchone()[0] in (0, 1)
+    assert not (last_run(root) / "replaced.json").exists() and not site.execute("SELECT 1 FROM field_lock_audit").fetchone()
+
+
+def test_naming_a_box_does_not_open_a_removal(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a1, 1, '"あ"')
+    gone = unit("ex:a1", "hl:p1", A1, "あ", revision=9)
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [(gone[0], "retired", *gone[2:])]), ("ex:a1", "bbox")))
+    assert label_of(site, a1) == "あ" and len(locks_of(site, a1)) == 1
+
+
+def test_a_run_spells_a_crop_left_out_as_the_site_keeps_it(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a2, 1, '"い"')
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", A1, "う", revision=9), unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "え", state="checked", revision=9)],
+        [("ex:a1", 2, "ex:a2", None, "うえ", "book:a", 1, 1, 0, "うえ")]))
+    assert label_of(site, a2) == "い" and "うい" in runs_of(remote) and "うえ" not in runs_of(remote)
+
+
+def test_a_crop_left_out_keeps_the_runs_it_starts(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a1, 1, '"あ"')
+    path, runs = catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", A1, "え", revision=9)]), runs_of(remote)
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE runless(id)")
+        db.execute("INSERT INTO runless VALUES('ex:a1')")
+    run(publish, monkeypatch, path)
+    assert label_of(site, a1) == "あ" and runs_of(remote) == runs
+
+
+def test_the_audit_names_who_set_the_flag(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    flag(site, a1, "admin", "admin:1", 900)
+    site.execute("UPDATE events SET kind=6 WHERE crop=?", (a1,))
+    site.execute("INSERT INTO actors(id, key) VALUES(71, 'matcher')")
+    site.execute("INSERT INTO submissions(id, key, actor, request, response, at) VALUES(701, 'matcher:1', 71, '{}', '{}', 100)")
+    site.execute("INSERT INTO events(crop, revision, cut, gen, actor, submission, at, kind, state) VALUES(?,0,0,0,71,701,100,0,1)", (a1,))
+    site.commit()
+    in_step(root, site)
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", A1, "え", state="flagged", revision=9)]), ("ex:a1", "grapheme")))
+    ((submission, reason),) = site.execute("SELECT submission, reason FROM field_lock_audit").fetchall()
+    assert submission == "admin:1" and (json.loads(reason)["by"], json.loads(reason)["at"]) == ("admin", 900)
+
+
+A2 = {"x": 0, "y": 20, "w": 10, "h": 10}
+
+
+def in_style(row, style):
+    row = list(row)
+    row[UNIT_STYLE] = style
+    return tuple(row)
+
+
+def style_of(site, crop):
+    return site.execute("SELECT k.key FROM crops c LEFT JOIN codes k ON k.field='style' AND k.code=c.style WHERE c.id=?", (crop,)).fetchone()[0]
+
+
+def one_corpus_glyph(path, char, runs, overlay=None):
+    path = catalogue(path, [overlay] if overlay else [], runs)
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,production,named,style,document,label)")
+        db.execute("INSERT INTO corpus_units VALUES('codh:g1',?,NULL,NULL,7,?,0,100,'printed',0,'unassessed','codh:b',NULL)", (char, PACK[1]))
+    return path
+
+
+def test_naming_a_box_leaves_a_locked_style(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    run(publish, monkeypatch, catalogue(tmp_path / "s.sqlite", [in_style(unit("ex:a1", "hl:p1", A1, "あ"), "cursive")]))
+    lock(site, a1, 3, '"cursive"')
+    held = locks_of(site, a1)
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [in_style(unit("ex:a1", "hl:p1", B1, "あ", revision=9), "regular")]), ("ex:a1", "bbox")))
+    assert record_of(root, site, a1)["box"] == B1 and style_of(site, a1) == "cursive"
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert record_of(root, site, a1)["box"] == A1 and style_of(site, a1) == "cursive" and locks_of(site, a1) == held
+
+
+@pytest.mark.parametrize("overlaid", (False, True))
+def test_a_corpus_glyph_a_person_holds_is_replaced_only_where_named(layout, monkeypatch, tmp_path, overlaid):
+    root, publish, remote = layout
+    g1, site = ids(root)["codh:g1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    for db in (site, sqlite3.connect(root / "out" / "atlas.sqlite")):
+        db.execute("DELETE FROM review_revisions WHERE crop=?", (g1,))
+        db.execute("UPDATE crops SET revision=0, bumps=0, state=0 WHERE id=?", (g1,))
+        db.commit()
+    lock(site, g1, 1, '"か"')
+    held, runs = locks_of(site, g1), runs_of(remote)
+    overlay = ("codh:g1", "corpus", "き", None, None, "printed", "kana", "checked", 9, 0, 1, 1, "codh:b", "unassessed", None, "{}") if overlaid else None
+    spelt = [("codh:g1", 2, "ex:a2", None, "きい", "codh:b", 1, 1, 0, "きい")]
+    run(publish, monkeypatch, one_corpus_glyph(tmp_path / "c.sqlite", "き", spelt, overlay))
+    assert label_of(site, g1) == "か" and runs_of(remote) == runs and locks_of(site, g1) == held
+    run(publish, monkeypatch, named(one_corpus_glyph(tmp_path / "n.sqlite", "き", spelt, overlay), ("codh:g1", "grapheme")))
+    assert label_of(site, g1) == "き" and "きい" in runs_of(remote)
+    (kept,) = json.loads((last_run(root) / "replaced.json").read_text())
+    assert (kept["from"], kept["to"], kept["by"]) == ("か", "き", "reader")
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert label_of(site, g1) == "か" and locks_of(site, g1) == held and "きい" not in runs_of(remote)
+
+
+def test_a_crop_left_out_without_a_character_keeps_its_run(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    site.execute("UPDATE crops SET char=NULL, family=NULL WHERE id=?", (a2,))
+    site.commit()
+    in_step(root, site)
+    lock(site, a2, 3, '"cursive"')
+    runs = runs_of(remote)
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", A1, "あ"), unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 10, "h": 10}, None, state="checked", revision=9)],
+        [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]))
+    assert runs_of(remote) == runs
+
+
+def test_a_removal_left_out_keeps_the_runs_through_it(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a2, 1, '"い"')
+    gone, runs = unit("ex:a2", "hl:p1", A2, "い", revision=9), runs_of(remote)
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", A1, "あ"), (gone[0], "retired", *gone[2:]), unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "う")],
+        [("ex:a1", 2, "ex:a3", None, "あう", "book:a", 1, 1, 0, "あう")]))
+    assert label_of(site, a2) == "い" and runs_of(remote) == runs
+
+
+def test_an_undo_sees_a_flag_set_right_after_a_mark_went_with_the_state(layout, monkeypatch, tmp_path, capsys):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    events(root, remote, a1, (1, 3), state=site.execute("SELECT code FROM codes WHERE field='state' AND key='seen'").fetchone()[0])
+    lock(site, a1, 1, '"あ"')
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", B1, "あ", state="checked", revision=9)]), ("ex:a1", "bbox")))
+    flag(site, a1)
+    site.commit()
+    in_step(root, site)
+    assert not undo(root, monkeypatch, tmp_path, publish).exists()
+
+
+def test_an_undo_of_a_style_keeps_the_publication_s_beneath_it(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    for name, style in (("x.sqlite", "cursive"), ("y.sqlite", "regular")):
+        run(publish, monkeypatch, catalogue(tmp_path / name, [in_style(unit("ex:a1", "hl:p1", A1, "あ"), style)]))
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    for db in (site, local):
+        db.execute("INSERT INTO events(crop, revision, cut, gen, actor, submission, at, kind, style) SELECT ?, 1, 0, 0, 1, 1, 1, 9, code "
+                   "FROM codes WHERE field='style' AND key='cursive'", (a1,))
+        db.execute("INSERT INTO reviews(crop, gen, at, char, state, style, base_style) SELECT id, 0, 0, char, state, "
+                   "(SELECT code FROM codes WHERE field='style' AND key='cursive'), style FROM crops WHERE id=?", (a1,))
+        db.execute("UPDATE crops SET revision=1, style=(SELECT code FROM codes WHERE field='style' AND key='cursive') WHERE id=?", (a1,))
+    local.execute(publish.REVIEWER_STYLES)
+    local.execute("INSERT INTO reviewer_styles VALUES(?)", (a1,))
+    local.commit()
+    lock(site, a1, 3, '"cursive"')
+
+    def base():
+        return site.execute("SELECT k.key FROM reviews r JOIN codes k ON k.field='style' AND k.code=r.base_style WHERE r.crop=?", (a1,)).fetchone()[0]
+    run(publish, monkeypatch, named(catalogue(tmp_path / "c.sqlite", [in_style(unit("ex:a1", "hl:p1", A1, "あ", revision=9), "textura")]), ("ex:a1", "style")))
+    assert (style_of(site, a1), base()) == ("textura", "textura")
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert (style_of(site, a1), base()) == ("cursive", "regular") and len(locks_of(site, a1)) == 1
+
+
+def test_an_undo_writes_again_a_run_the_publication_removed(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, site = ids(root)["ex:a1"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    lock(site, a1, 1, '"あ"')
+    path, runs = named(catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", A1, "え", revision=9)]), ("ex:a1", "grapheme")), runs_of(remote)
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE runless(id)")
+        db.execute("INSERT INTO runless VALUES('ex:a1')")
+    run(publish, monkeypatch, path)
+    assert "あい" in runs and "あい" not in runs_of(remote)
+    run(publish, monkeypatch, undo(root, monkeypatch, tmp_path, publish))
+    assert label_of(site, a1) == "あ" and runs_of(remote) == runs
 
 
 class Drawn:
