@@ -41,12 +41,11 @@ ATLAS3_DIR = Path(os.environ.get("ATLAS3_DIR", ROOT / "work" / "atlas-v3"))
 D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6-8c44-996289e82995")
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
 # Releases go to the store of new files; the index, replaced under its name, stays in R2 (docs/file-storage.md).
-NEW_REMOTE = os.environ.get("ATLAS_NEW_REMOTE", "b2")
 BOTH_REMOTE = os.environ.get("ATLAS_BOTH_REMOTE", "atlasfiles")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
-from publish_open_dataset import fetch_r2_index
+from publish_open_dataset import fetch_r2_index, release_stores
 PAGE_IMAGE_MAX = 3000
 RECORD_MAX = 128 * 1024
 RECORD_SPAN = 1024 * 1024
@@ -827,10 +826,8 @@ def publish_atlas_to_r2(release_dir: Path, *, skip_unchanged: bool = True, dry_r
         print(f"Skipping unchanged atlas index ({manifest['content_sha256'][:12]}).")
         return False
 
-    # A version sent again replaces the copy in R2 as well, which the site reads first.
-    again = version in (existing.get("versions") or [])
     upload_files = [release_dir / f["name"] for f in manifest["files"]] + [release_dir / "manifest.json"]
-    for remote in dict.fromkeys([NEW_REMOTE, R2_REMOTE] if again else [NEW_REMOTE]):
+    for remote in release_stores(R2_REMOTE, R2_BUCKET, "atlas", version):
         remote_prefix = f"{remote}:{R2_BUCKET}/datasets/atlas/{version}"
         for path in upload_files:
             print(f"Upload {path.name} -> {remote_prefix}/{path.name}")

@@ -858,7 +858,7 @@ def send_catalogue_packs(ends, catalogue_dir):
     todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
     if not todo:
         return held
-    # A pack held too short is mended in both stores: the site reads R2's copy first, the listing B2's.
+    # A pack held too short is mended in both stores: the site and the listing take R2's copy first.
     for remote, packs in ((NEW_REMOTE, todo), (R2_REMOTE, [obj for obj in todo if obj in held])):
         if not packs:
             continue

@@ -218,12 +218,16 @@ def test_cloud_source_fetch_bundle_accepts_both_gzip_and_auto_decompressed_json(
     assert exp.CloudSource(FakeD1(), FakeR2(raw_gzip)).fetch_bundle(1, 1) == payload
 
 
-@pytest.mark.parametrize("versions, stores", [([], ["b2"]), (["2026-12-25"], ["b2", "r2"])])
-def test_a_release_sent_again_replaces_the_copy_the_site_reads_first(tmp_path, monkeypatch, versions, stores):
+@pytest.mark.parametrize("code, held, stores", [(3, "", ["b2"]), (0, "manifest.json\n", ["b2", "r2"])])
+def test_a_release_sent_again_replaces_the_copy_the_site_reads_first(tmp_path, monkeypatch, code, held, stores):
     manifest = {"version": "2026-12-25", "title": "Index", "content_sha256": "new", "counts": {}, "files": []}
     (tmp_path / "manifest.json").write_text(json.dumps(manifest))
-    held = {"datasets": {"atlas": {"versions": versions}, "kana": {"latest": "2026-12-20"}}}
-    monkeypatch.setattr(exp, "fetch_r2_index", lambda remote, bucket: held)
+    monkeypatch.setattr(exp, "fetch_r2_index", lambda remote, bucket: {"datasets": {"kana": {"latest": "2026-12-20"}}})
+
+    class Listed:
+        returncode, stdout, stderr = code, held, ""
+
+    monkeypatch.setattr("publish_open_dataset.subprocess.run", lambda *a, **kw: Listed())
     sent = []
     monkeypatch.setattr(exp, "_rclone", lambda *args, check=True: sent.append(args[-1]))
     assert exp.publish_atlas_to_r2(tmp_path)

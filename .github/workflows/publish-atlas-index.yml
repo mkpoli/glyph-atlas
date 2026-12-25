@@ -63,7 +63,7 @@ jobs:
       # Without the B2 key, R2 alone: a union needs two stores.
       RCLONE_CONFIG_ATLASFILES_TYPE: ${{ secrets.B2_KEY_ID != '' && 'union' || 'alias' }}
       RCLONE_CONFIG_ATLASFILES_REMOTE: 'r2:'
-      RCLONE_CONFIG_ATLASFILES_UPSTREAMS: 'b2: r2:'
+      RCLONE_CONFIG_ATLASFILES_UPSTREAMS: 'r2: b2:'
       ATLAS_NEW_REMOTE: ${{ secrets.B2_KEY_ID != '' && 'b2' || 'r2' }}
       RCLONE_CONFIG_ATLASFILES_ACTION_POLICY: epall
       RCLONE_CONFIG_ATLASFILES_CREATE_POLICY: ff

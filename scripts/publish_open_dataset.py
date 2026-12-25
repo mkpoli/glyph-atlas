@@ -96,6 +96,15 @@ def fetch_r2_index(remote: str, bucket: str) -> dict[str, Any] | None:
     return json.loads(proc.stdout)
 
 
+def release_stores(remote: str, bucket: str, script: str, version: str) -> list[str]:
+    """The remotes a release is sent to: the store of new files, and `remote` as well when it holds files of
+    this version, since the site reads those first."""
+    probe = subprocess.run(["rclone", "lsf", f"{remote}:{bucket}/{R2_PREFIX}/{script}/{version}/"], capture_output=True, text=True, check=False)
+    if probe.returncode not in (0, 3):
+        raise RuntimeError(f"rclone lsf of {script}/{version} failed ({probe.returncode}): {probe.stderr.strip()}")
+    return list(dict.fromkeys([NEW_REMOTE, remote] if probe.returncode == 0 and probe.stdout.strip() else [NEW_REMOTE]))
+
+
 def is_unchanged(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> bool:
     """True when `manifest` has the same deterministic content hash as the latest published release."""
     if not existing:
@@ -136,8 +145,7 @@ def publish_r2(
         print(json.dumps(merged, ensure_ascii=False, indent=2))
         return merged
 
-    # A version sent again replaces the copy in R2 as well, which the site reads first.
-    for store in dict.fromkeys([NEW_REMOTE, remote] if version in existing_versions else [NEW_REMOTE]):
+    for store in release_stores(remote, bucket, script, version):
         subprocess.run(["rclone", "copy", str(release_dir), f"{store}:{bucket}/{R2_PREFIX}/{script}/{version}"], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         idx_path = Path(tmp) / "index.json"

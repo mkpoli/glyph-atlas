@@ -36,10 +36,11 @@ above the free allowance first: past a cap, B2 refuses requests.
 A lasting name sent again with other contents (a pack held too short, a dataset release repeated under its
 version) goes to both stores, since the site reads R2's copy first.
 
-Listing and deleting go through `atlasfiles`, an rclone `union` over `b2` and `r2`. Uploads name their
+Listing and deleting go through `atlasfiles`, an rclone `union` over `r2` and
+`b2`, in the site's order, so a file in both is listed as the copy the site reads. Uploads name their
 store directly, since a union takes a name it cannot look up for a new one:
 
 ```sh
-rclone config create atlasfiles union upstreams="b2: r2:" \
+rclone config create atlasfiles union upstreams="r2: b2:" \
   action_policy=epall create_policy=ff search_policy=ff
 ```
