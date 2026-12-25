@@ -118,3 +118,14 @@ def test_a_redrawn_crop_is_cut_in_the_box_the_site_holds(site, monkeypatch):
     assert report == {"ex:wrong": "cut again", "ex:right": "no redrawn box", "ex:gone": "not published"}
     named = {"slot": 1, "image_sha256": "page image"}
     assert recut.source_hash(named, [named, {"slot": 2, "image_sha256": "page image"}], True) == "page image"
+
+
+def test_a_box_drawn_where_the_crop_already_is_still_makes_a_re_cut(site, monkeypatch):
+    """`publish.py` tells a re-cut in the same box by its checksum, so the record takes the image's own."""
+    recut = sys.modules["recut"]
+    monkeypatch.setattr(recut, "source_hash", lambda entry, others, moved: "page image" if moved else None)
+    monkeypatch.setattr(importlib.import_module("publish"), "pending_boxes", lambda crops: {PAGE + 1: BOXES["ex:wrong"]})
+    monkeypatch.setattr(sys, "argv", ["recut.py", str(site.parent / "crops.json"), "--out", str(site), "--redrawn"])
+    recut.main()
+    data = units(site / "recut.sqlite")[0]["ex:wrong"][1]
+    assert data["image_sha256"] == data["image"].split("/")[-1][:-5]

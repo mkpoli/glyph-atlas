@@ -201,12 +201,13 @@ def main():
         bundle = json.loads(gzip.decompress((OUT / "pages" / f"{pid}-{rev}.json.gz").read_bytes()))
         page, entries = bundle["page"] or {}, {e["slot"]: e for e in bundle["crops"]}
         for text, crop in crops:
-            entry, line = entries[crop["id"] % PAGE], {"id": text, "crop": crop["id"], "page": bundle["key"]}
+            entry, line, moved = entries[crop["id"] % PAGE], {"id": text, "crop": crop["id"], "page": bundle["key"]}, False
             report.append(line)
             if args.redrawn:
                 if crop["id"] not in drawn:
                     line["result"] = "no redrawn box"
                     continue
+                moved = entry.get("box") != drawn[crop["id"]]
                 entry = {k: v for k, v in entry.items() if k != "box_pending"} | {"box": drawn[crop["id"]]}
             if entry.get("box_pending") or not entry.get("box"):
                 line["result"] = "waits for a redrawn box" if entry.get("box") else "no box"
@@ -241,7 +242,7 @@ def main():
                 if key not in places:
                     places[key] = (len(packed), len(out.getvalue()))
                     packed += out.getvalue()
-                data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": source_hash(entry, bundle["crops"], args.redrawn) or key,
+                data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": source_hash(entry, bundle["crops"], moved) or key,
                          **crop_tone(io.BytesIO(out.getvalue()))}
                 # `encodings` are other files of the image being replaced.
                 for field in ("image_place", "encodings"):

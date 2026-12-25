@@ -712,15 +712,53 @@ def test_a_re_cut_to_a_redrawn_box_leaves_it_pending_no_longer(layout, monkeypat
         assert boxes == {a2: [None] * 4, a1: [3, 3, 5, 5]}
 
 
+def with_locks(root, site):
+    if not site.execute("SELECT 1 FROM sqlite_master WHERE name='crop_field_locks'").fetchone():
+        migration = (Path(__file__).resolve().parents[1] / "apps/cloudflare/migrations-atlas/0054_field_provenance.sql").read_text()
+        for db in (site, sqlite3.connect(root / "out" / "atlas.sqlite")):
+            db.executescript(migration)
+
+
+def test_a_re_cut_of_a_crop_locked_on_the_site_leaves_its_record(layout, monkeypatch, tmp_path, capsys):
+    """A box drawn again since the cut: the page's record would show the new cut while D1 keeps the old one."""
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    before = site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0]
+    site.execute("INSERT INTO reviews(crop, gen, at, char, state, x, y, w, h) SELECT id, 0, 0, char, 1, 3, 3, 5, 5 FROM crops WHERE id=?", (a2,))
+    site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,0,?,0,'{}','u','s',0)",
+                 (a2, before + 1))
+    site.commit()
+    page = site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0]
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
+    assert "1 re-cut crops hold a reviewer's lock on the site" in capsys.readouterr().out
+    assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before
+    assert site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0] == page
+    assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
+
+
+def test_a_box_drawn_while_a_publish_runs_keeps_its_own_cut_to_come(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    before = site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0]
+    # The site holds the newer box; the publish read the older one when it started.
+    site.execute("INSERT INTO reviews(crop, gen, at, char, state, x, y, w, h) SELECT id, 0, 0, char, 1, 3, 3, 5, 5 FROM crops WHERE id=?", (a2,))
+    site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,1,?,0,'\"い\"','u','s',0)",
+                 (a2, before + 1))
+    site.commit()
+    monkeypatch.setattr(publish, "pending_boxes", lambda crops: {a2: {"x": 2, "y": 22, "w": 12, "h": 9}})
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
+    assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before
+    assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
+    assert [r[:] for r in site.execute("SELECT field, cut FROM crop_field_locks WHERE crop=?", (a2,))] == [(1, before + 1)]
+
+
 def test_a_re_cut_settles_a_redraw_and_locks_only_the_site_holds(layout, monkeypatch, tmp_path):
     """The local copy takes in no waiting box and no lock from the site, so the publish asks D1 for the box."""
     root, publish, remote = layout
     a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
-    local = sqlite3.connect(root / "out" / "atlas.sqlite")
-    if not site.execute("SELECT 1 FROM sqlite_master WHERE name='crop_field_locks'").fetchone():
-        migration = (Path(__file__).resolve().parents[1] / "apps/cloudflare/migrations-atlas/0054_field_provenance.sql").read_text()
-        for db in (site, local):
-            db.executescript(migration)
+    with_locks(root, site)
     before = site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0]
     site.execute("INSERT INTO reviews(crop, gen, at, char, state, x, y, w, h) SELECT id, 0, 0, char, 1, 2, 22, 12, 9 FROM crops WHERE id=?", (a2,))
     # The character was confirmed with the new box, the form on the cut before it.
