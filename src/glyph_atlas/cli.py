@@ -2027,6 +2027,7 @@ def similar_sync(
     force_rebase: Annotated[bool, typer.Option(help="force a full base shard rebase from local arrays")] = False,
     dry_run: Annotated[bool, typer.Option(help="build shards without uploading to R2 or mutating published state")] = False,
     max_minutes: Annotated[float | None, typer.Option(help="stop within this many minutes; the next run goes on from there")] = None,
+    prune: Annotated[bool, typer.Option("--prune", help="delete published versions past their 48 hours of grace; without it the log names them")] = False,
 ) -> None:
     """Run one resumable continuous-sync tick from atlas-v3 to R2 bin-v1 shards."""
     from .similar_sync import tick
@@ -2035,7 +2036,7 @@ def similar_sync(
         store, atlas_out, checkpoint=checkpoint, legacy_dirs=list(legacy or ()),
         work_root=work_root, max_embed=max_embed, k=k, min_delta=min_delta,
         force_publish=force_publish, force_rebase=force_rebase, dry_run=dry_run,
-        max_minutes=max_minutes,
+        max_minutes=max_minutes, prune=prune,
     )
     typer.echo(json.dumps(result, ensure_ascii=False))
 

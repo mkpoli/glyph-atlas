@@ -228,6 +228,14 @@ def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monke
     assert pub_delta["published"] and pub_delta["mode"] == "delta"
     assert "delta" in pointers[-1] and pointers[-1]["base"]["revision"] == pub1["revision"]
 
+    # An expired version stays unless pruning is asked for; the version in use always stays
+    later = {"k": 2, "min_delta": 2, "force_rebase": True}
+    kept = similar_sync.publish(store, now=2200.0 + 3 * 86400, **later)
+    assert kept["prunable"] == [pub_delta["revision"].split("+")[1]] and purged == []
+    gone = similar_sync.publish(store, now=2200.0 + 6 * 86400, prune=True, **later)
+    assert pub_delta["revision"].split("+")[1] in gone["pruned"] and len(purged) == len(gone["pruned"])
+    assert not any(gone["revision"] in name for name in purged)
+
     # Gallery shrinkage >1% refuses to publish
     db = similar_sync.open_inventory(store)
     db.execute("UPDATE crops SET status='retired' WHERE crop_id IN (?, ?)", (cids[3], cids[4]))

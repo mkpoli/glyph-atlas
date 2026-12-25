@@ -1044,18 +1044,22 @@ def _rclone_put_json(payload: dict, remote_path: str, tmp_file: Path) -> None:
 
 
 def _prune_old_prefixes(db: sqlite3.Connection, r2_bucket: str, *, keep: set[str],
-                        grace_seconds: float, now: float, dry_run: bool) -> list[str]:
+                        grace_seconds: float, now: float, delete: bool) -> list[str]:
+    """The published versions past their grace that nothing reads. They are deleted only with `delete`;
+    otherwise the log names them."""
     pruned = []
     rows = db.execute("SELECT prefix, published_at FROM published ORDER BY published_at ASC").fetchall()
     for prefix, published_at in rows:
         if prefix in keep or (now - published_at) < grace_seconds:
             continue
-        if not dry_run:
+        if delete:
             subprocess.run(["rclone", "purge", f"{r2_bucket}/similar/{prefix}"], check=False)
             db.execute("DELETE FROM published WHERE prefix=?", (prefix,))
         pruned.append(prefix)
-    if not dry_run and pruned:
+    if delete and pruned:
         db.commit()
+    elif pruned:
+        _log(f"publish: old versions kept, --prune deletes them: {', '.join(pruned)}")
     return pruned
 
 
@@ -1064,8 +1068,9 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
             min_coverage: float = 0.4,
             r2_bucket: str = "r2:glyph-atlas", new_bucket: str = "b2:glyph-atlas",
             both_buckets: str = "atlasfiles:glyph-atlas", force: bool = False, force_rebase: bool = False,
-            dry_run: bool = False, now: float | None = None) -> dict:
-    """Publish debounced delta shards or a weekly base rebase to R2, then prune expired prefixes."""
+            dry_run: bool = False, now: float | None = None, prune: bool = False) -> dict:
+    """Publish debounced delta shards or a weekly base rebase to R2, then name the expired prefixes, or
+    delete them with `prune`."""
     clock = time.time() if now is None else now
     db = open_inventory(store)
     try:
@@ -1128,9 +1133,9 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 db.execute("UPDATE crops SET dirty_pub=0 WHERE dirty_pub=1")
                 db.commit()
             keep = {r for r in (new_rev, prev_base_rev) if r}
-            pruned = _prune_old_prefixes(db, both_buckets, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, dry_run=dry_run)
+            pruned = _prune_old_prefixes(db, both_buckets, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, delete=prune and not dry_run)
             shutil.rmtree(staging, ignore_errors=True)
-            return {"published": True, "mode": "base", "revision": new_rev, **summary, "pruned": pruned, "dry_run": dry_run}
+            return {"published": True, "mode": "base", "revision": new_rev, **summary, "pruned" if prune else "prunable": pruned, "dry_run": dry_run}
         else:
             rows = [(cid, vrow) for cid, vrow, _ in dirty]
             summary = _write_bin_shards(store, rows, staging / "delta", digits=DELTA_SHARD_DIGITS, k=k)
@@ -1149,9 +1154,9 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 db.execute("INSERT OR REPLACE INTO published(prefix, kind, published_at) VALUES(?, 'delta', ?)", (new_delta, clock))
                 db.commit()
             keep = {r for r in (base_rev, prev_base_rev, new_delta) if r}
-            pruned = _prune_old_prefixes(db, both_buckets, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, dry_run=dry_run)
+            pruned = _prune_old_prefixes(db, both_buckets, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, delete=prune and not dry_run)
             shutil.rmtree(staging, ignore_errors=True)
-            return {"published": True, "mode": "delta", "revision": f"{base_rev}+{new_delta}", **summary, "pruned": pruned, "dry_run": dry_run}
+            return {"published": True, "mode": "delta", "revision": f"{base_rev}+{new_delta}", **summary, "pruned" if prune else "prunable": pruned, "dry_run": dry_run}
     finally:
         db.close()
 
@@ -1165,7 +1170,7 @@ def _in_child(step, *args, **kwargs):
 def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Path] | None = None,
          work_root: Path = Path("work"), max_embed: int = 50000, k: int = NEIGHBOURS,
          min_delta: int = 500, force_publish: bool = False, force_rebase: bool = False,
-         dry_run: bool = False, max_minutes: float | None = None) -> dict:
+         dry_run: bool = False, max_minutes: float | None = None, prune: bool = False) -> dict:
     """Run one resumable continuous-sync tick: snapshot -> bootstrap -> embed -> neighbours -> publish.
 
     With `max_minutes`, embedding stops half way and the neighbours at five sixths, which leaves the rest
@@ -1187,5 +1192,6 @@ def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Pa
     if nb["remaining"]:
         pub = {"published": False, "reason": "neighbours_waiting", "waiting": nb["remaining"]}
     else:
-        pub = publish(store, k=k, min_delta=min_delta, force=force_publish, force_rebase=force_rebase, dry_run=dry_run)
+        pub = publish(store, k=k, min_delta=min_delta, force=force_publish, force_rebase=force_rebase, dry_run=dry_run,
+                      prune=prune)
     return {"snapshot": snap, "bootstrap": boot, "embed": emb, "neighbours": nb, "publish": pub}
