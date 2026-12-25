@@ -362,10 +362,13 @@ def _on_white(image: Image.Image) -> Image.Image:
     return ground.convert("RGB")
 
 
-def _transparent(path: Path) -> bool:
-    """Whether a crop cut earlier still has transparent parts."""
-    with Image.open(path) as image:
-        return "A" in image.getbands() and image.getchannel("A").getextrema()[0] < 255
+def _to_recut(path: Path) -> bool:
+    """Whether a crop cut earlier still has transparent parts, or cannot be read; either is cut again."""
+    try:
+        with Image.open(path) as image:
+            return "A" in image.getbands() and image.getchannel("A").getextrema()[0] < 255
+    except OSError:
+        return True
 
 
 def materialize_crop(
@@ -395,7 +398,7 @@ def materialize_crop(
                     off_image = True
                 else:
                     crop_rect = (left, top, right, bottom)
-        if dest.is_file() and dest.stat().st_size > 0 and not _transparent(dest):
+        if dest.is_file() and dest.stat().st_size > 0 and not _to_recut(dest):
             return _sha256(dest), off_image
         image.load()
         cropped = _on_white(image.crop(crop_rect) if crop_rect is not None else image)

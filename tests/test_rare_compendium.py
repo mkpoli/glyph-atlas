@@ -326,3 +326,5 @@ def test_a_transparent_picture_is_cut_on_white_and_an_earlier_transparent_cut_is
         assert cut.mode == "RGB"
         assert min(cut.getpixel((2, 2))) > 240 and max(cut.getpixel((15, 15))) < 15
     assert rare_compendium.materialize_crop(source, dest, (0, 0, 30, 30)) == (sha, False)
+    dest.write_bytes(b"RIFF broken")
+    assert rare_compendium.materialize_crop(source, dest, (0, 0, 30, 30)) == (sha, False)
