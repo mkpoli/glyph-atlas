@@ -36,6 +36,13 @@ def test_long_text_wraps_and_loses_nothing():
     assert len(rows) == 3 and "".join(rows) == "釋" * 50
 
 
+def test_a_label_that_is_a_description_fits_its_column():
+    assert review_sheet.label("旡") == (88, ["旡"])
+    size, rows = review_sheet.label("⿳亡口⿲月夕几")
+    assert "".join(rows) == "⿳亡口⿲月夕几"
+    assert all(20 + review_sheet.text_width(row, size) <= review_sheet.LABEL_W for row in rows)
+
+
 def test_a_crop_with_no_known_line_is_named_by_its_id():
     assert review_sheet.caption(PAGE, {"page": "p:223", "id": "aq500000", **ENTRY})[2] == "第223頁 aq500000"
 

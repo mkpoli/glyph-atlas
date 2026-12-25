@@ -141,6 +141,17 @@ def rows_under(page: dict, place: dict) -> list[tuple[str, int]]:
             for size in [15 if line.startswith(SITE) else 24] for row in wrap(line, size, PLACE_W - 20)]
 
 
+def label(text: str) -> tuple[int, list[str]]:
+    """The size and rows a label is written in: one character large, a description small enough for its column."""
+    return (88, [text]) if len(text) == 1 else (40, wrap(text, 40, LABEL_W - 28))
+
+
+def write_label(pen: Pen, draw, at: tuple[int, int], text: str, fill: str) -> None:
+    size, rows = label(text)
+    for i, row in enumerate(rows):
+        pen.write(draw, (at[0], at[1] + i * (size + 4)), row, size, fill)
+
+
 def draw_item(item: dict, pages: Pages, pen: Pen, places: int, height: int) -> Image.Image:
     tile = Image.new("RGB", (places * PLACE_W + LABEL_W, height), "white")
     draw = ImageDraw.Draw(tile)
@@ -156,10 +167,10 @@ def draw_item(item: dict, pages: Pages, pen: Pen, places: int, height: int) -> I
     left = places * PLACE_W
     pen.write(draw, (left + 8, 6), str(item["n"]), 34, "#0040c0")
     if item.get("now"):
-        pen.write(draw, (left + 20, 56), item["now"], 88, "#b00000")
+        write_label(pen, draw, (left + 20, 56), item["now"], "#b00000")
     if "to" in item:
         if item["to"]:
-            pen.write(draw, (left + 20, 158), item["to"], 88, "#087030")
+            write_label(pen, draw, (left + 20, 158), item["to"], "#087030")
         else:
             pen.write(draw, (left + 28, 186), "未識", 34, "#777")
     draw.rectangle((0, 0, tile.width - 1, tile.height - 1), outline="#bbb")
