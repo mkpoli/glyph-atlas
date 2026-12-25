@@ -46,6 +46,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import outside_uses
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(os.environ.get("ATLAS3_DIR", ROOT / "work/atlas-v3"))
 DATABASE = "glyph-atlas-v3"
@@ -55,6 +57,8 @@ DEFAULT_PACK_BYTES = 64 * 1024 * 1024
 DEFAULT_MIN_WASTE_RATIO = 0.30
 DEFAULT_MIN_WASTE_BYTES = 5 * 1024 * 1024
 DEFAULT_MAX_KEPT_RATIO = 0.25
+#: Packs deleted between two looks at what other sites show.
+DELETE_BATCH = 100
 # `BUNDLE_EDGE_SECONDS` in `apps/cloudflare/src/atlas3.ts`: a cached entry may name a context this long.
 BUNDLE_HOLD_SECONDS = 24 * 3600
 # Strictly exceeds `MEDIA_SHARD_SECONDS = 86400` in `apps/cloudflare/src/atlas3Media.ts`.
@@ -781,18 +785,21 @@ def named_in_reviews(folder: Path, keys: set[str]) -> set[str]:
     return named
 
 
-def shown_elsewhere() -> dict[str, set[str]]:
-    import outside_uses
+def shown_elsewhere() -> dict:
     return outside_uses.shown_elsewhere()
 
 
-def named_elsewhere(args, keys: set[str]) -> set[str]:
+def check_current(shown: dict) -> None:
+    outside_uses.check_current(shown)
+
+
+def named_elsewhere(args, keys: set[str], shown: dict) -> set[str]:
     """Which of `keys` a stored review names or another site shows."""
     named = named_in_reviews(Path(args.reviews_dir), keys) if args.reviews_dir else set()
     print(f"named by a stored review {len(named)}")
-    for site, shown in shown_elsewhere().items():
-        print(f"shown by {site} {len(shown & keys)}")
-        named |= shown & keys
+    for site, held in shown.items():
+        print(f"shown by {site} {len(held.keys & keys)}")
+        named |= held.keys & keys
     return named
 
 
@@ -822,7 +829,7 @@ def _cmd_plan(args) -> int:
         print(f"extra dead keys {len(extra)} of {len(extra) + len(still_named)}; "
               f"still named by a live bundle or record {len(still_named)}")
         dead |= extra
-    dead -= named_elsewhere(args, dead)
+    dead -= named_elsewhere(args, dead, shown_elsewhere())
     sizes = read_pack_sizes(Path(args.pack_sizes).read_text()) if args.pack_sizes else list_pack_sizes(args.remote)
     usage = pack_usage(iter_shards(out / "media"), dead, sizes)
     gone, compact = choose_packs(usage, min_waste_ratio=args.min_waste_ratio, min_waste_bytes=args.min_waste_bytes)
@@ -910,7 +917,7 @@ def _cmd_keep(args) -> int:
     if plan is None or (plan["compact"] and not (work / "moves.jsonl").exists()):
         sys.exit("run plan and compact first")
     dead = read_keys(work / "dead-keys.txt")
-    named = named_elsewhere(args, dead)
+    named = named_elsewhere(args, dead, shown_elsewhere())
     retiring = sorted({*plan["dead"], *plan["compact"]})
     held = surviving_entries(iter_shards(Path(args.out) / "media"), set(retiring), set())
     kept = {obj: [e for e in entries if e.key in named] for obj, entries in held.items()}
@@ -1061,9 +1068,11 @@ def _cmd_prune(args, site=None) -> int:
     # The audit cannot rediscover the keys the switch stripped: check the planned ones.
     planned = read_keys(work / "dead-keys.txt")
     named = named_in(out / "atlas.sqlite", out / "pages", record_reader(args), planned)
-    named |= named_elsewhere(args, planned)
+    shown = shown_elsewhere()
+    named |= named_elsewhere(args, planned, shown)
     dead = planned - named
     if args.apply:
+        check_current(shown)
         write_json(work / "state.json", {**state, "prune_started_at": state.get("prune_started_at", time.time())})
     shards, removed, freed = prune_keys(out / "media", dead, apply=args.apply)
     print(f"[{'APPLIED' if args.apply else 'DRY-RUN'}] planned {len(planned)}, named again {len(named)}, "
@@ -1112,7 +1121,8 @@ def _cmd_delete(args, site=None) -> int:
     wait = read_json(work / "state.json", {}).get("switched_at", 0) + MIN_RETIRE_AGE_SECONDS - time.time()
     if args.apply and wait > 0:
         sys.exit(f"the last switch sent shards {MIN_RETIRE_AGE_SECONDS / 3600 - wait / 3600:.1f} h ago; delete in {wait / 3600:.1f} h")
-    lost = {site: missing for site, shown in shown_elsewhere().items() if (missing := unmapped(out / "media", shown))}
+    shown = shown_elsewhere()
+    lost = {site: missing for site, held in shown.items() if (missing := unmapped(out / "media", held.keys))}
     if lost:
         sys.exit("the image map lacks images another site shows: " + ", ".join(f"{site} {len(keys)}" for site, keys in lost.items()))
     referenced = referenced_packs(out / "media", out / "atlas.sqlite", out / "pages")
@@ -1129,13 +1139,15 @@ def _cmd_delete(args, site=None) -> int:
         return 0
     if (out / "media" / "unsent").exists():
         sys.exit("out/media/unsent lists shards the bucket has not received; send them (a publish does) before deleting")
-    site.delete_packs(deletable)
-    now = time.time()
-    gone = set(deletable)
-    for item in retired:
-        if item["object"] in gone:
-            item["deleted_at"] = now
-    write_json(work / "retired.json", retired)
+    for start in range(0, len(deletable), DELETE_BATCH):
+        batch = deletable[start:start + DELETE_BATCH]
+        check_current(shown)
+        site.delete_packs(batch)
+        gone, now = set(batch), time.time()
+        for item in retired:
+            if item["object"] in gone:
+                item["deleted_at"] = now
+        write_json(work / "retired.json", retired)
     print(f"deleted {len(deletable)} packs")
     return 0
 

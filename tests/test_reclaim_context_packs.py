@@ -25,6 +25,10 @@ def key(ch: str) -> str:
     return ch * 64
 
 
+def shown(*chars: str) -> argparse.Namespace:
+    return argparse.Namespace(keys={key(ch) for ch in chars})
+
+
 def url(ch: str) -> str:
     return f"/atlas/media/{key(ch)}.webp"
 
@@ -513,12 +517,36 @@ def test_an_image_another_site_shows_is_neither_planned_nor_deleted(reclaim, tmp
     store.pack("packs/old.bin", {"1": b"c" * 100, "a": b"x" * 1000, "b": b"x" * 1000})
     store.page(1, 1, HOSTED, [crop(0, "1", "a"), crop(1, "1", "b")])
     (tmp_path / "sizes.txt").write_text("old.bin 2100\n")
-    monkeypatch.setattr(reclaim, "shown_elsewhere", lambda: {"dictionary": {key("b")}})
+    monkeypatch.setattr(reclaim, "shown_elsewhere", lambda: {"dictionary": shown("b")})
     assert reclaim._cmd_plan(store.args(pack_sizes=str(tmp_path / "sizes.txt"))) == 0
     assert (store.work / "dead-keys.txt").read_text().split() == [key("a")]
-    monkeypatch.setattr(reclaim, "shown_elsewhere", lambda: {"dictionary": {key("b"), key("9")}})
+    monkeypatch.setattr(reclaim, "shown_elsewhere", lambda: {"dictionary": shown("b", "9")})
     with pytest.raises(SystemExit, match="lacks images another site shows: dictionary 1"):
         reclaim._cmd_delete(store.args(), site=store)
+
+
+def test_deleting_stops_between_batches_when_another_list_goes_live(reclaim, tmp_path, monkeypatch):
+    store = Store(reclaim, tmp_path)
+    store.page(1, 1, HOSTED, [])
+    for ch in "abc":
+        store.bucket[f"packs/{ch}.bin"] = b"x"
+    store.work.mkdir(parents=True, exist_ok=True)
+    pruned = {"size": 1, "pruned_at": time.time() - 26 * 3600, "deleted_at": None}
+    (store.work / "retired.json").write_text(json.dumps([{"object": f"packs/{ch}.bin", **pruned} for ch in "abc"]))
+    looks = []
+
+    def check(_shown):
+        looks.append(1)
+        if len(looks) == 2:
+            raise SystemExit("another list")
+
+    monkeypatch.setattr(reclaim, "DELETE_BATCH", 2)
+    monkeypatch.setattr(reclaim, "check_current", check)
+    with pytest.raises(SystemExit, match="another list"):
+        reclaim._cmd_delete(store.args(), site=store)
+    assert store.deleted == ["packs/a.bin", "packs/b.bin"]
+    done = [item["deleted_at"] is not None for item in json.loads((store.work / "retired.json").read_text())]
+    assert done == [True, True, False]
 
 
 def test_only_known_tools_delete_from_the_bucket():

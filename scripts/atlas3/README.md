@@ -403,7 +403,8 @@ again: `prune` keeps a planned one that such a page names, and leaves new ones t
 Other sites show these images from their addresses here, as han-input's dictionary pages do. Each such
 site hands over the list of images it shows with every release (`outside_uses.py`). `plan`, `keep` and
 `prune` keep what is on it, `delete` stops when the image map lacks one of them, and all four stop when
-the list is missing or belongs to another release than the live one.
+the list is missing, belongs to another release than the live one, or went live less than 48 hours ago.
+`prune` and each batch of `delete` look at the live release once more before they remove anything.
 
 A pack stays in the bucket while the map names one context in it. When a plan that is already compacted
 holds contexts to keep, `keep` copies those into packs of their own and takes them off the plan; `switch`
