@@ -126,9 +126,9 @@ def test_a_worktree_shares_the_cache_and_models_of_the_main_checkout(export, mon
     (main / ".git" / "worktrees" / "topic").mkdir(parents=True)
     tree.mkdir(parents=True)
     (tree / ".git").write_text(f"gitdir: {main}/.git/worktrees/topic\n")
-    monkeypatch.setattr(module.os, "environ", {})
+    monkeypatch.setattr(module.os, "environ", {"GLYPH_ATLAS_CACHE": ""})
     module.share_main_checkout(main)
-    assert module.os.environ == {}
+    assert module.os.environ == {"GLYPH_ATLAS_CACHE": ""}, "the main checkout has its own"
     module.share_main_checkout(tree)
     assert [module.os.environ[name] for name in names] == [
         str(main / "cache"), str(main / "cache/models/ndlkotenocr-lite"),

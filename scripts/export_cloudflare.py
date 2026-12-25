@@ -158,11 +158,12 @@ def share_main_checkout(root: Path = images.REPO_ROOT) -> None:
     main = main_checkout(root)
     if main == root:
         return
-    os.environ.setdefault(images.ENV_CACHE, str(main / "cache"))
+    if not os.environ.get(images.ENV_CACHE):
+        os.environ[images.ENV_CACHE] = str(main / "cache")
     for name, path in (("ATLAS_OCR_MODEL_DIR", "cache/models/ndlkotenocr-lite"),
                        ("ATLAS_CLASSIFIER_MODEL", "models/classifier/artifacts/classifier.onnx")):
-        if not (root / path).exists():
-            os.environ.setdefault(name, str(main / path))
+        if not os.environ.get(name) and not (root / path).exists():
+            os.environ[name] = str(main / path)
 
 
 def suggestion_cache() -> Path:
@@ -227,7 +228,7 @@ def read_crops(db, media, new_store=False):
     if not store.is_file() and len(rows) > UNSTORED_READS and not new_store:
         raise SystemExit(f"no saved suggestions at {store}: {len(rows)} crops would be read on the GPU. Point "
                          f"{images.ENV_CACHE} at the cache that holds them, or, if the models are new, pass "
-                         "--new-store; add --resume to go on with this export")
+                         "--new-store. Go on with this export with --resume, leaving out --pages")
     readings = open_readings(store)
     print(encoded({"stage": "image-suggestions", "total": len(rows)}), flush=True)
     for index, (identity, raw) in enumerate(rows):
