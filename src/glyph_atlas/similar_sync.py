@@ -1075,7 +1075,8 @@ def _prune_old_prefixes(db: sqlite3.Connection, r2_bucket: str, *, keep: set[str
 def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta_age_hours: float = 24.0,
             rebase_days: float = 7.0, rebase_fraction: float = 0.05, grace_hours: float = 48.0,
             min_coverage: float = 0.4,
-            r2_bucket: str = "r2:glyph-atlas", force: bool = False, force_rebase: bool = False,
+            r2_bucket: str = "r2:glyph-atlas", new_bucket: str = "b2:glyph-atlas",
+            both_buckets: str = "atlasfiles:glyph-atlas", force: bool = False, force_rebase: bool = False,
             dry_run: bool = False, now: float | None = None) -> dict:
     """Publish debounced delta shards or a weekly base rebase to R2, then prune expired prefixes."""
     clock = time.time() if now is None else now
@@ -1126,7 +1127,7 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
             new_rev = f"base-{date_tag}-{summary['digest']}"
             pointer = {"format": "bin-v1", "base": {"revision": new_rev, "shard_digits": BASE_SHARD_DIGITS}}
             if not dry_run:
-                _rclone_upload(staging / "base", f"{r2_bucket}/similar/{new_rev}")
+                _rclone_upload(staging / "base", f"{new_bucket}/similar/{new_rev}")
                 _rclone_put_json(pointer, f"{r2_bucket}/similar/current.json", staging / "current.json")
                 if base_rev and base_rev != new_rev:
                     _set_meta(db, "prev_base_revision", base_rev)
@@ -1140,7 +1141,7 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 db.execute("UPDATE crops SET dirty_pub=0 WHERE dirty_pub=1")
                 db.commit()
             keep = {r for r in (new_rev, prev_base_rev) if r}
-            pruned = _prune_old_prefixes(db, r2_bucket, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, dry_run=dry_run)
+            pruned = _prune_old_prefixes(db, both_buckets, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, dry_run=dry_run)
             shutil.rmtree(staging, ignore_errors=True)
             return {"published": True, "mode": "base", "revision": new_rev, **summary, "pruned": pruned, "dry_run": dry_run}
         else:
@@ -1153,7 +1154,7 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 "delta": {"revision": new_delta, "shard_digits": DELTA_SHARD_DIGITS},
             }
             if not dry_run:
-                _rclone_upload(staging / "delta", f"{r2_bucket}/similar/{new_delta}")
+                _rclone_upload(staging / "delta", f"{new_bucket}/similar/{new_delta}")
                 _rclone_put_json(pointer, f"{r2_bucket}/similar/current.json", staging / "current.json")
                 _set_meta(db, "delta_revision", new_delta)
                 _set_meta(db, "last_publish_at", str(clock))
@@ -1161,7 +1162,7 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
                 db.execute("INSERT OR REPLACE INTO published(prefix, kind, published_at) VALUES(?, 'delta', ?)", (new_delta, clock))
                 db.commit()
             keep = {r for r in (base_rev, prev_base_rev, new_delta) if r}
-            pruned = _prune_old_prefixes(db, r2_bucket, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, dry_run=dry_run)
+            pruned = _prune_old_prefixes(db, both_buckets, keep=keep, grace_seconds=grace_hours * 3600.0, now=clock, dry_run=dry_run)
             shutil.rmtree(staging, ignore_errors=True)
             return {"published": True, "mode": "delta", "revision": f"{base_rev}+{new_delta}", **summary, "pruned": pruned, "dry_run": dry_run}
     finally:

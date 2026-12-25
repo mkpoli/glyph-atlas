@@ -80,7 +80,8 @@ from publish import (
     BUCKET,
     FACTS_RUN,
     LOGICAL,
-    R2_REMOTE,
+    BOTH_REMOTE,
+    NEW_REMOTE,
     absorb,
     applied,
     fits,
@@ -365,17 +366,17 @@ def pack(media, keys, folder, workers):
 
 
 def put_packs(files):
-    """Packs to R2 under `packs/`, where the image map names them; a pack is named by its content, so a
+    """Packs to the store of new files under `packs/`, where the image map names them; a pack is named by its content, so a
     resend writes the same bytes again."""
     if not files:
         return
     folder = files[0].parent
     names = "\n".join(f.name for f in files) + "\n"
     for attempt in range(4):
-        done = subprocess.run(["rclone", "copy", str(folder), f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
+        done = subprocess.run(["rclone", "copy", str(folder), f"{NEW_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
                                "--transfers", "4", "--s3-no-check-bucket", "--header-upload",
                                "Content-Type: application/octet-stream"], input=names, text=True, check=False)
-        listed = subprocess.run(["rclone", "lsf", f"{R2_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-"],
+        listed = subprocess.run(["rclone", "lsf", f"{NEW_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-"],
                                 input=names, text=True, capture_output=True, check=False)
         if done.returncode == 0 and set(listed.stdout.split()) >= {f.name for f in files}:
             return
@@ -752,7 +753,7 @@ def remove(names, prefix):
     """Delete objects under a prefix through rclone's S3 interface; a name already gone is no error."""
     if not names:
         return
-    done = subprocess.run(["rclone", "delete", f"{R2_REMOTE}:{BUCKET}/{prefix}", "--files-from-raw", "-",
+    done = subprocess.run(["rclone", "delete", f"{BOTH_REMOTE}:{BUCKET}/{prefix}", "--files-from-raw", "-",
                            "--s3-no-check-bucket"], input="\n".join(names) + "\n", text=True, check=False)
     if done.returncode != 0:
         sys.exit(f"deleting under {prefix} failed; rerun to finish")

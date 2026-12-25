@@ -32,6 +32,8 @@ type Compiled = {
   named: Record<string, string>;
   mapped: Record<string, string>;
   primary: Map<string, string>;
+  /** The primary description of each character `primary` names. */
+  spelling: Map<string, string>;
   multiChars: Set<string>;
   supplemental: Record<string, string>;
 };
@@ -79,6 +81,7 @@ async function compiled(): Promise<Compiled> {
         named: data.named,
         mapped: data.mapped,
         primary,
+        spelling: new Map([...primary].map(([desc, char]) => [char, desc])),
         multiChars: new Set([...(data.multiChars ?? '')]),
         supplemental: data.supplemental ?? {},
       };
@@ -239,13 +242,85 @@ export async function structureOfCharacter(char: string, source: StructureSource
   return { id: await structureId(label, source.scheme, source.policy), label };
 }
 
+// The two- and three-part operators of one axis: ⿳ABC, ⿱⿱ABC and ⿱A⿱BC lay the same parts out alike.
+const AXES: Record<string, [string, string]> = { '⿰': ['⿰', '⿲'], '⿲': ['⿰', '⿲'], '⿱': ['⿱', '⿳'], '⿳': ['⿱', '⿳'] };
+const ROW_PARTS = 8, ROW_OPENINGS = 32, ROW_SPELLINGS = 24;
+type Opened = { parts: Tree[]; char: string | null };
+
+/** The characters whose primary description has the parts of `tree`, grouped otherwise along one axis: 𥴹 for
+ *  ⿳𥫗朿貝, described as ⿱策貝. A character written in `tree` stays that character, whatever else has its parts.
+ *  Matches `glyph_atlas.structures._regrouped`. */
+function regrouped(tree: Tree, data: Compiled, known = new Map<string, string[]>()): string[] {
+  if (typeof tree === 'string') return [];
+  // Each part is worked out once, however many groupings ask for it.
+  const written = text(tree), held = known.get(written);
+  if (held) return held;
+  const found = regroupedAnew(tree, data, known);
+  known.set(written, found);
+  return found;
+}
+function regroupedAnew(tree: Exclude<Tree, string>, data: Compiled, known: Map<string, string[]>): string[] {
+  const spellings = (part: Tree): string[] => typeof part === 'string' ? [part]
+    : [...new Set([...regrouped(part, data, known), text(part)])].slice(0, ROW_SPELLINGS);
+  const named = (texts: string[]) => [...new Set(texts.map(spelled => data.primary.get(spelled)).filter((char): char is string => char !== undefined))];
+  const axis = AXES[tree.op];
+  if (!axis) return named(tree.parts.reduce<string[]>(
+    (heads, part) => heads.flatMap(head => spellings(part).map(tail => head + tail)).slice(0, ROW_SPELLINGS), [tree.op]));
+
+  const row = (part: Tree): Tree[] => typeof part === 'string' || !axis.includes(part.op) ? [part] : part.parts.flatMap(row);
+  let openings: Opened[][] = [[]];
+  for (const part of row(tree)) {
+    const ways: Opened[] = [{ parts: [part], char: null }];
+    const described = typeof part === 'string' ? data.spelling.get(part) : undefined;
+    const opened = described === undefined ? null : parseTree(described);
+    if (opened !== null && typeof opened !== 'string' && axis.includes(opened.op)) ways.push({ parts: row(opened), char: part as string });
+    openings = openings.flatMap(opening => ways.map(way => [...opening, way])).slice(0, ROW_OPENINGS);
+  }
+
+  const chart = (opening: Opened[]): string[] => {
+    const cells = new Map<string, string[]>(), cell = (start: number, end: number) => cells.get(`${start},${end}`) ?? [];
+    let size = 0;
+    for (const { parts, char } of opening) {
+      parts.forEach((part, n) => cells.set(`${size + n},${size + n + 1}`, spellings(part)));
+      if (char !== null) cells.set(`${size},${size + parts.length}`, [char]);
+      size += parts.length;
+    }
+    for (let length = 2; length <= size; length += 1) for (let start = 0; start + length <= size; start += 1) {
+      const end = start + length;
+      if (cells.has(`${start},${end}`)) continue;
+      const texts: string[] = [];
+      for (let cut = start + 1; cut < end; cut += 1) {
+        for (const a of cell(start, cut)) {
+          for (const b of cell(cut, end)) texts.push(axis[0] + a + b);
+          for (let next = cut + 1; next < end; next += 1) for (const b of cell(cut, next)) for (const c of cell(next, end)) texts.push(axis[1] + a + b + c);
+        }
+      }
+      if (length === size) return named(texts);
+      cells.set(`${start},${end}`, [...new Set([...named(texts), ...texts])].slice(0, ROW_SPELLINGS));
+    }
+    return [];
+  };
+  return [...new Set(openings.filter(opening => opening.reduce((n, { parts }) => n + parts.length, 0) <= ROW_PARTS).flatMap(chart))];
+}
+
+/** The encoded characters a description names by their primary descriptions, its parts grouped as they are
+ *  written or otherwise along one axis. For search: a regional shape names its character here too. */
+export async function charactersOfDescription(sequence: string): Promise<string[]> {
+  const normalized = sequence.normalize('NFC');
+  if (!isSequence(normalized) || normalized.search(SELECTORS) >= 0 || formProblem(normalized) !== null || UNSTRUCTURED.test(normalized)) return [];
+  try {
+    const data = await compiled(), raw = babelstoneParts(normalized), exact = data.primary.get(raw);
+    return exact === undefined ? regrouped(parseTree(raw), data) : [exact];
+  } catch { return []; }
+}
+
 /** The encoded character `sequence` spells using only unambiguous primary component descriptions
- *  (no UCV or regional folding), or null when it names no single encoded character, carries a
+ *  (no UCV or regional folding), its parts grouped as written or otherwise along one axis, or null when it names no single encoded character, carries a
  *  variation selector, or is itself one of a multi-shape character's regional shapes.
  *  Matches `glyph_atlas.structures.encoded_for_ids`. */
 export async function encodedOfDescription(sequence: string): Promise<string | null> {
   const normalized = sequence.normalize('NFC');
-  if (!isSequence(normalized) || SELECTORS.test(normalized) || formProblem(normalized) !== null || UNSTRUCTURED.test(normalized)) return null;
+  if (!isSequence(normalized) || normalized.search(SELECTORS) >= 0 || formProblem(normalized) !== null || UNSTRUCTURED.test(normalized)) return null;
   let data: Compiled;
   try { data = await compiled(); } catch { return null; }
   const raw = babelstoneParts(normalized);
@@ -256,8 +331,12 @@ export async function encodedOfDescription(sequence: string): Promise<string | n
       const spelled = text({ op: node.op, parts });
       return data.primary.get(spelled) ?? { op: node.op, parts };
     };
-    const result = fold(parseTree(raw));
-    if (typeof result !== 'string' || [...result].length !== 1) return null;
+    const tree = parseTree(raw), result = fold(tree);
+    if (typeof result !== 'string') {
+      const [char, ...others] = regrouped(tree, data);
+      return char !== undefined && !others.length && !data.multiChars.has(char) ? char : null;
+    }
+    if ([...result].length !== 1) return null;
     if (data.multiChars.has(result) && data.primary.get(raw) === result) return null;
     return result;
   } catch {

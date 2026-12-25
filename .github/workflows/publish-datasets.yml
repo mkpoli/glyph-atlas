@@ -6,6 +6,7 @@
 #   - CLOUDFLARE_API_TOKEN         API token with D1 Read permission on glyph-atlas-v3
 #   - R2_MEDIA_ACCESS_KEY_ID       R2 S3 access key for the `glyph-atlas` bucket
 #   - R2_MEDIA_SECRET_ACCESS_KEY   R2 S3 secret key for the `glyph-atlas` bucket
+#   - B2_KEY_ID, B2_APPLICATION_KEY   Backblaze B2 key for the `glyph-atlas` bucket
 #   - HF_TOKEN                     Hugging Face write token (when publishing to HF)
 #   - KAGGLE_API_TOKEN             Kaggle API token (when publishing to Kaggle)
 name: publish-datasets
@@ -43,7 +44,7 @@ on:
         type: boolean
         default: true
       skip_unchanged:
-        description: Skip publishing if content_sha256 matches latest R2 release
+        description: Skip each host whose published content_sha256 already matches
         type: boolean
         default: true
       dry_run:
@@ -60,10 +61,18 @@ permissions:
 
 jobs:
   publish:
+    name: ${{ matrix.script }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # One script at a time: each release rewrites the shared datasets/index.json.
+    # Kanji, about 1.6 million crops, needs more memory than the runner has; it is exported by hand.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        script: ${{ fromJSON(github.event_name == 'schedule' && '["tangut","hangul","seal","kana"]' || inputs.script == 'all' && '["tangut","hangul","seal","kana","kanji"]' || format('["{0}"]', inputs.script)) }}
     env:
-      SCRIPT: ${{ github.event_name == 'schedule' && 'all' || (inputs.script || 'tangut') }}
+      SCRIPT: ${{ matrix.script }}
       VERSION_INPUT: ${{ inputs.version || '' }}
       PUBLISH_R2: ${{ github.event_name == 'schedule' && 'true' || inputs.publish_r2 }}
       PUBLISH_HF: ${{ github.event_name == 'schedule' && 'true' || inputs.publish_hf }}
@@ -81,6 +90,22 @@ jobs:
       RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
       RCLONE_CONFIG_R2_NO_CHECK_BUCKET: 'true'
       RCLONE_CONFIG_R2_ACL: private
+      RCLONE_CONFIG_B2_TYPE: s3
+      RCLONE_CONFIG_B2_PROVIDER: Other
+      RCLONE_CONFIG_B2_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+      RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+      RCLONE_CONFIG_B2_ENDPOINT: https://s3.us-west-004.backblazeb2.com
+      RCLONE_CONFIG_B2_REGION: us-west-004
+      RCLONE_CONFIG_B2_NO_CHECK_BUCKET: 'true'
+      RCLONE_CONFIG_B2_ACL: private
+      # Without the B2 key, R2 alone: a union needs two stores.
+      RCLONE_CONFIG_ATLASFILES_TYPE: ${{ secrets.B2_KEY_ID != '' && 'union' || 'alias' }}
+      RCLONE_CONFIG_ATLASFILES_REMOTE: 'r2:'
+      RCLONE_CONFIG_ATLASFILES_UPSTREAMS: 'r2: b2:'
+      ATLAS_NEW_REMOTE: ${{ secrets.B2_KEY_ID != '' && 'b2' || 'r2' }}
+      RCLONE_CONFIG_ATLASFILES_ACTION_POLICY: epall
+      RCLONE_CONFIG_ATLASFILES_CREATE_POLICY: ff
+      RCLONE_CONFIG_ATLASFILES_SEARCH_POLICY: ff
 
     steps:
       - uses: actions/checkout@v4
@@ -94,10 +119,10 @@ jobs:
 
       - name: Install rclone
         run: |
-          if ! command -v rclone >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq rclone
-          fi
+          # Ubuntu's own rclone (1.60) lists a union as if a store that fails were empty.
+          set -euo pipefail
+          curl -fsSL https://rclone.org/install.sh | sudo bash
+          rclone version
 
       - name: Resolve version
         id: meta
@@ -105,34 +130,30 @@ jobs:
           version="${VERSION_INPUT:-$(date -u +%Y-%m-%d)}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Export and publish dataset(s)
+      - name: Export dataset
         run: |
-          if [ "$SCRIPT" = "all" ]; then
-            scripts=(tangut hangul seal kana kanji)
-          else
-            scripts=("$SCRIPT")
-          fi
-          version="${{ steps.meta.outputs.version }}"
-          for s in "${scripts[@]}"; do
-            echo "::group::Export $s ($version)"
-            uv run --no-dev python scripts/export_open_dataset.py \
-              --source cloud \
-              --script "$s" \
-              --version "$version" \
-              --out out/datasets
-            echo "::endgroup::"
+          uv run --no-dev python scripts/export_open_dataset.py \
+            --source cloud \
+            --script "$SCRIPT" \
+            --version "${{ steps.meta.outputs.version }}" \
+            --out out/datasets
 
-            echo "::group::Publish $s ($version)"
-            args=("out/datasets/${s}/${version}")
-            [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
-            [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
-            [ "$PUBLISH_KAGGLE" = "true" ] && args+=(--kaggle)
-            [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
-            [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
-            uv run --no-dev --with huggingface-hub --with kaggle --with six python scripts/publish_open_dataset.py "${args[@]}"
-            echo "::endgroup::"
+      - name: Publish dataset
+        run: |
+          args=("out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}")
+          [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
+          [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
+          [ "$PUBLISH_KAGGLE" = "true" ] && args+=(--kaggle)
+          [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          uv run --no-dev --with huggingface-hub --with kaggle --with six python scripts/publish_open_dataset.py "${args[@]}"
 
-            python3 - "out/datasets/${s}/${version}/manifest.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: |
+          manifest="out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}/manifest.json"
+          [ -f "$manifest" ] || exit 0
+          python3 - "$manifest" <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, sys
           m = json.load(open(sys.argv[1], encoding="utf-8"))
           c = m["counts"]
@@ -143,7 +164,4 @@ jobs:
           print(f"- Content SHA-256: `{m.get('content_sha256', '')[:16]}...`")
           for f in m["files"]:
               print(f"- `{f['name']}` ({f['bytes'] / (1024 * 1024):.2f} MiB)")
-          print()
           PY
-            rm -rf "out/datasets/${s}"
-          done
