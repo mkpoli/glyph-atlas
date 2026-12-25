@@ -899,9 +899,10 @@
     else if (picked) { if (!localDone && (byYear ? corpusDone || localNextYear <= corpusNextYear : !merged || localNext < corpusNext)) load(true); else moreCorpus() }
     else load(true)
   }
-  // A run of hidden crops can leave the sentinel on screen indefinitely.
+  // A run of hidden crops can leave the sentinel on screen indefinitely. With less than a screenful
+  // on show the list reads further, since a book's first pages often hold none of a role found throughout it.
   let roleLoads = $state(0)
-  const moreByHand = $derived(roleHidden > 0 && roleLoads >= 3)
+  const moreByHand = $derived(roleHidden > 0 && roleLoads >= (display.length < 40 ? 12 : 3))
   $effect(() => {
     if (!nearEnd) { roleLoads = 0; return }
     if (hasMore && !loading && !error && reach >= target && !moreByHand) {
