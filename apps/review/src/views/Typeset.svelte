@@ -62,7 +62,7 @@
 
   const parsed = $derived(parsePassage(activeText, TYPESET_MAX_CHARS))
   const totalUnique = $derived(parsed.uniqueChars.length)
-  const loadedUnique = $derived(parsed.uniqueChars.filter(c => loadedCodes.has(c.codePoint)).length)
+  const settledUnique = $derived(parsed.uniqueChars.filter(c => loadedCodes.has(c.codePoint) || failedCodes.has(c.codePoint)).length)
   const matchedSlots = $derived(selection.filter(Boolean).length)
   const failedSlots = $derived(parsed.slots.filter(slot => failedCodes.has(slot.codePoint)).length)
   const missingSlots = $derived(
@@ -214,8 +214,8 @@
     const res = undoHistory(history, selection.slice())
     if (!res.changed) return
     history = res.history
-    // A snapshot taken before a character loaded holds no crop for it.
-    selection = fillMissingSelections(parsed.slots, pools, res.state)
+    // A snapshot taken before a character loaded holds no crop for it, so it keeps the one it shows.
+    selection = fillMissingSelections(parsed.slots, pools, parsed.slots.map((_, i) => res.state[i] ?? selection[i]))
     announce(t('typeset.status.undone'))
   }
 
@@ -224,7 +224,7 @@
     const res = redoHistory(history, selection.slice())
     if (!res.changed) return
     history = res.history
-    selection = fillMissingSelections(parsed.slots, pools, res.state)
+    selection = fillMissingSelections(parsed.slots, pools, parsed.slots.map((_, i) => res.state[i] ?? selection[i]))
     announce(t('typeset.status.redone'))
   }
 
@@ -479,7 +479,7 @@
     <div class="typeset-stage">
       <div class="typeset-status-bar">
         {#if loading}
-          <span>{t('typeset.status.loading', { done: number(loadedUnique), total: number(totalUnique) })}</span>
+          <span>{t('typeset.status.loading', { done: number(settledUnique), total: number(totalUnique) })}</span>
         {:else}
           <span class="status-result">
             <span>{t('typeset.status.ready', { matched: number(matchedSlots), total: number(parsed.slots.length) })}</span>
@@ -506,6 +506,8 @@
               <span>{t('typeset.info.pool', { count: number(inspectedPoolSize) })}</span>
             {:else if loadedCodes.has(inspectedSlot.codePoint)}
               <span>{missingCell(inspectedSlot.char)}</span>
+            {:else if failedCodes.has(inspectedSlot.codePoint)}
+              <span>{t('typeset.cell.failed', { char: inspectedSlot.char })}</span>
             {/if}
           </span>
         {/if}
@@ -566,7 +568,8 @@
                           onclick={event => openInspector(event, crop)}
                         >↗</button>
                       {:else if !isLoaded}
-                        <span class="cell-placeholder script-char" title={failed ? t('typeset.cell.failed', { char: token.char }) : undefined}>{token.char}</span>
+                        <span class="cell-placeholder script-char" aria-hidden={failed ? 'true' : undefined} title={failed ? t('typeset.cell.failed', { char: token.char }) : undefined}>{token.char}</span>
+                        {#if failed}<span class="visually-hidden">{t('typeset.cell.failed', { char: token.char })}</span>{/if}
                       {:else}
                         <a
                           class="cell-missing script-char"

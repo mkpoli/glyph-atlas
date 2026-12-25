@@ -3,7 +3,7 @@ import { writtenLabel } from './identity.js'
 import { styleParam } from './style.js'
 import { TYPESET_CONCURRENCY, TYPESET_POOL_LIMIT, poolCacheKey } from './typeset.js'
 
-/** Fetch all available crops (collection + corpus) for one character code point. */
+/** Fetch all available crops (collection + corpus) for one character code point; `complete` is false when one of the two failed. */
 export async function fetchCharacterPool(codePoint, { style = '', expand = 'none', limit = TYPESET_POOL_LIMIT } = {}, options = {}) {
   const cleanStyle = styleParam(style)
   const scope = expand === 'grapheme' ? 'grapheme' : 'character'
@@ -33,7 +33,7 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
   }
   // An empty answer counts only when both collections gave one.
   if (!items.length && (!localRes || !corpusRes)) throw new Error(`Failed to fetch pool for ${codePoint}`)
-  return items
+  return { items, complete: Boolean(localRes && corpusRes) }
 }
 
 /**
@@ -61,9 +61,9 @@ export async function loadPoolsForChars(
       if (signal?.aborted) return
       const job = queue[cursor++]
       try {
-        const items = await fetchCharacterPool(job.codePoint, { style, expand }, { signal })
+        const { items, complete } = await fetchCharacterPool(job.codePoint, { style, expand }, { signal })
         if (signal?.aborted) return
-        cache.set(job.key, items)
+        if (complete) cache.set(job.key, items)
         onChar?.(job.codePoint, items)
       } catch {
         if (signal?.aborted) return

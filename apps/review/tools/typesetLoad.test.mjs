@@ -25,3 +25,19 @@ it('tells a character without cuts from one that failed to load, and asks again 
   expect(await load()).toEqual({ 'U+6625': [], 'U+7720': [] })
   expect(asked).toEqual(['U+6625'])
 })
+
+it('shows the cuts one collection gave while the other failed, and asks again next time', async () => {
+  const cache = new Map()
+  const load = async () => {
+    let got
+    await loadPoolsForChars([{ codePoint: 'U+6C38' }], { cache, onChar(_, items) { got = items.map(item => item.id) } })
+    return got
+  }
+  answer.items = [{ id: 'a', image: '/a' }]
+  candidates = async () => { throw new Error('down') }
+  expect(await load()).toEqual(['a'])
+  candidates = async () => ({ items: [{ id: 'b', image: '/b' }] })
+  expect(await load()).toEqual(['a', 'b'])
+  candidates = async () => { throw new Error('down') }
+  expect(await load()).toEqual(['a', 'b'])
+})
