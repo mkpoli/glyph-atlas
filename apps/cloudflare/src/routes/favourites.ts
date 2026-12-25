@@ -2,7 +2,7 @@
 // too, and signing in to an account brings its stars along (auth.ts). Crops are integer ids in the
 // table and public ids in requests and answers.
 import { publicId } from '../atlas3';
-import { cropQueryParam, writtenCropField } from '../atlas3Crops';
+import { currentItems, writtenCropField } from '../atlas3Crops';
 
 type Json = Record<string, any>;
 // Listing items for crops by id, in the order asked; a crop that has none is left out.
@@ -35,17 +35,10 @@ export async function favouriteCrops(env: Env, user: string, offset: number, lim
     env.ATLAS.prepare(favouriteCountQuery()).bind(user),
   ]);
   const ids = (rows.results as { crop: number }[]).map(r => r.crop), n = (total.results[0] as { n: number } | undefined)?.n ?? 0;
-  const found = new Map((await items(env, ids)).map(item => [item.id as string, item]));
-  const moved = new Map<number, number>();
-  for (const id of ids) {
-    if (found.has(publicId(id))) continue;
-    const named = await cropQueryParam(env, publicId(id));
-    if (named && 'moved' in named) moved.set(id, named.moved);
-  }
-  const replaced = new Map((await items(env, [...new Set(moved.values())])).map(item => [item.id as string, item]));
+  const found = await currentItems(env, ids, items);
   const seen = new Set<string>(), out: Json[] = [];
   for (const id of ids) {
-    const item = found.get(publicId(id)) ?? (moved.has(id) ? replaced.get(publicId(moved.get(id)!)) : undefined);
+    const item = found.get(id);
     if (item && !seen.has(item.id)) { seen.add(item.id); out.push(item) }
   }
   return { items: out, total: n, offset, next: offset + ids.length < n ? offset + ids.length : null };

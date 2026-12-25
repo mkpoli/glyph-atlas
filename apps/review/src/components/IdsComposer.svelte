@@ -21,6 +21,7 @@
   import { ownFamily } from '../lib/idsForms.js'
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
+  import { nearestForms } from '../lib/nearForms.js'
   import AddForm from './AddForm.svelte'
   import { NESTED_DEPTH, foldParts, formBases, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
@@ -369,6 +370,13 @@
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
   const addBases = $derived(picked == null ? [] : formBases(picked, describe,
     part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : namedCharacter(part) || (/^[&#]./.test(part) ? '' : lookupChar(part) || part)))
+  /** The forms `base` has already that are built most like `form`, each with the list it stands in. */
+  async function nearForms(base, form) {
+    const listed = [...new Map(componentFamilies(base, null).flatMap(family => family.forms.map(item => [item.text, { text: item.text, label: formLabel(family, item) }]))).values()]
+      .filter(item => typeof item.text === 'string' && item.text !== form).map(item => ({ ...item, tree: readForm(item.text) }))
+    await Promise.all([readForm(form), ...listed.map(item => item.tree)].map(part => readInside(part)))
+    return nearestForms(readForm(form), listed, describe)
+  }
   // The one add control follows the last list of the chosen part's own level.
   const addAfter = $derived(pickedGroups.findLast(group => group.family.own && !group.trail.length)?.key)
   // The characters the variant table gives in its place, but those already among its forms.
@@ -1016,12 +1024,12 @@
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
   {#each pickedGroups as group (group.key)}
     {@render familyForms(group)}
-    {#if group.key === addAfter && addBases.length}{#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}{/if}
+    {#if group.key === addAfter && addBases.length}{#key text(picked)}<AddForm bases={addBases} near={nearForms} {disabled} />{/key}{/if}
   {/each}
   {#if addBases.length && addAfter === undefined}
     <div class="ids-add" role="group" aria-label={t('form.ids.variants.label', { part: text(picked) })}>
       <span class="ids-title">{t('chips.forms')} · {#if typeof picked === 'string'}{@render stepName(addBases[0])}{:else}{@render sequenceInline(text(picked))}{/if}</span>
-      {#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}
+      {#key text(picked)}<AddForm bases={addBases} near={nearForms} {disabled} />{/key}
     </div>
   {/if}
   {#if otherSwaps.length || splits.length}

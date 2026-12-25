@@ -22,13 +22,23 @@ export async function loadAddedForms() {
   } catch { /* The next editor opened reads it. */ }
 }
 
-/** Add a form to a component, or take it away. */
-export async function setAddedForm(base, form, added) {
-  const response = await fetch('/api/component-forms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ base, form, added }) })
+/** Whether a crop is kept with any form added to a component. */
+export const hasEvidence = base => (current.get(base) ?? []).some(form => form.base === base && form.evidence)
+
+/** The crops kept with the forms added to a component, as `{ form, item }`. */
+export async function readEvidence(base) {
+  const response = await fetch('/api/component-forms/evidence?base=' + encodeURIComponent(base))
+  if (!response.ok) throw new Error(response.statusText)
+  return (await response.json()).evidence.map(row => ({ ...row, form: normaliseParts(row.form) }))
+}
+
+/** Add a form to a component, with the crop it was seen on (`crop`, its id), or take it away. */
+export async function setAddedForm(base, form, added, crop = null) {
+  const response = await fetch('/api/component-forms', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ base, form, added, ...(crop ? { crop } : {}) }) })
   if (!response.ok) throw Object.assign(new Error(response.statusText), { status: response.status })
   const saved = await response.json()
   saves++
-  const row = { base: normaliseParts(saved.base), form: normaliseParts(saved.form), mine: true }
+  const row = { base: normaliseParts(saved.base), form: normaliseParts(saved.form), mine: true, evidence: Boolean(saved.evidence) }
   // The saved spelling may differ from the one typed.
   const others = rows.filter(had => had.base !== row.base || had.form !== row.form)
   hold(saved.added ? [...others, row] : others)

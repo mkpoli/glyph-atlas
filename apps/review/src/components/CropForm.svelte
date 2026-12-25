@@ -19,7 +19,8 @@
   // the end of its character's own 構形, and any 構形 of the bar from the picker.
   // A signed-in reader opens the 構形 of the bar's forms to arrange them, where a form, typed, derived
   // or encoded, is filed under another 構形.
-  import { tick, untrack } from 'svelte'
+  import { setContext, tick, untrack } from 'svelte'
+  import { SHOWN_CROP } from '../lib/addedForms.js'
   import FormChips from './FormChips.svelte'
   import FormText from './FormText.svelte'
   import IdsLabel from './IdsLabel.svelte'
@@ -50,6 +51,8 @@
   // grapheme none of whose forms is its own, null until that is known. `drafted` is the sequence edited in the composer
   // and not used yet (IdsComposer's `onedit`), which `useDraft` chooses as the composer's own button does.
   let { crop, chosen = null, naming = null, onchoose, disabled = false, others = false, unformed = $bindable(false), drafted = $bindable(null) } = $props()
+  // The add control of a component's forms keeps this crop with a form added while it is open, here and on the board.
+  setContext(SHOWN_CROP, () => crop)
   let offered = $state({ key: null, ...NO_FORMS }), added = $state([]), attempt = $state(0)
   let picking = $state(false), query = $state(''), root = $state(null), failed = $state(false), addButton = $state(null), idsButton = $state(null)
   let pickerDerived = $state({ char: '', items: [] }), pickerGrid = $state({ char: '', grid: null })
