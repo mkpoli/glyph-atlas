@@ -2784,6 +2784,8 @@ describe('add_work and add_edition roadmap overrides', () => {
     const partOnly = [{ key: 'dictionaries', works: [stages()[0].works[1]] }]
     const whole = { id: 's', title: '乙書', edition: '明刻本', stage: 'dictionaries', source_url: href, manifest_url: `${href}/manifest.json`, status: 'planned' }
     expect(parts(mergeSubmissions(partOnly, [whole])).sort()).toEqual(['', '隸書序'])
+    const narrowed = edition('patch', { part: '隸書序' }, '明刻本')
+    expect(parts(mergeSubmissions(stages(), [{ ...whole, title: '甲書' }], null, [narrowed]))).toEqual(['隸書序'])
   })
 
   test('an edition limited to one part keeps its range and does not finish the work', () => {

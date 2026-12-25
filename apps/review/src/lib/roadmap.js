@@ -1928,12 +1928,14 @@ export function applyRoadmapOverrides(stages, overrides = []) {
         found.work.editions.splice(edIdx, 1)
       } else if (ov.op === 'patch') {
         const ed = found.work.editions[edIdx]
+        const wasWhole = !isPartOfBook(ed)
         for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
           if (Object.hasOwn(patch, key)) {
             if (patch[key] || key === 'holder') ed[key] = patch[key]
             else delete ed[key]
           }
         }
+        if (wasWhole && isPartOfBook(ed)) ed.narrowed = true
         // An emptied year marks the edition undated; a relabelled edition follows the date its new label states.
         if (Object.hasOwn(patch, 'year')) ed.year = patch.year || null
         else if (patch.edition && ed.year !== null) ed.year = statedEditionYear(patch.edition) ?? ed.year
@@ -2021,8 +2023,9 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       byTitle.set(`${stage.key}\0${work.title}`, work)
       if (!byWorkTitle.has(work.title)) byWorkTitle.set(work.title, work)
       for (const edition of work.editions) {
-        // A submission is a whole book, so it never stands for a part from the same scan.
-        if (isPartOfBook(edition)) continue
+        // A submission is a whole book, so it never stands for a part from the same scan, unless that entry was the
+        // whole book until an override narrowed it.
+        if (isPartOfBook(edition) && !edition.narrowed) continue
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
