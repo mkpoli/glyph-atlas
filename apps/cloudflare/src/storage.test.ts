@@ -83,7 +83,7 @@ describe('B2 as a store', () => {
   });
   test('a file asked for its body twice gives the same stream', async () => {
     const real = (globalThis as any).FixedLengthStream;
-    (globalThis as any).FixedLengthStream = class extends TransformStream {};
+    (globalThis as any).FixedLengthStream = class extends TransformStream { constructor() { super(); } };
     try {
       const file = (await b2([() => new Response('ok', { headers: { 'content-length': '2' } })]).store.get('a'))!;
       expect(file.body).toBe(file.body);
