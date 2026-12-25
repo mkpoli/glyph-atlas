@@ -719,8 +719,9 @@ describe('roadmap IIIF submissions API', () => {
     expect(whole.patch).not.toHaveProperty('pages');
     const cleared = await createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { part: '', pages: '' } }, 'fish');
     expect(cleared.patch).toEqual({ part: '', pages: '' });
-    for (const pages of ['8-3', '0-2', '3-8,5', '序', '3-', '3,,4']) {
-      await expect(createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { pages } }, 'fish'), pages)
+    await expect(createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { part: {} } }, 'fish')).rejects.toMatchObject({ status: 400 });
+    for (const pages of [[3, 8], '8-3', '0-2', '3-8,5', '序', '3-', '3,,4']) {
+      await expect(createRoadmapOverride(env, { ...edition, edition_match: '明刻本', op: 'patch', patch: { pages } }, 'fish'), String(pages))
         .rejects.toMatchObject({ status: 400 });
     }
   });

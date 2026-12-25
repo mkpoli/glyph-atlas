@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('all six contributor uploads from #3162 are tracked with verified metadata and no private Reference IDs', () => {
@@ -2754,6 +2754,38 @@ describe('edition override on empty editions (#2986)', () => {
 
 
 describe('add_work and add_edition roadmap overrides', () => {
+  test('a part stands beside the whole book and other parts of the same scan', () => {
+    const href = 'https://a.example/scan'
+    const edition = (op, patch, edition_match = '') => ({ target_type: 'edition', work_title: '甲書', edition_match, op, patch })
+    const stages = () => [{ key: 'dictionaries', works: [
+      { title: '甲書', editions: [{ edition: '明刻本', holder: '', href, status: 'planned' }] },
+      { title: '乙書', editions: [{ edition: '明刻本', holder: '', href, part: '隸書序', status: 'planned' }] },
+    ] }]
+    const parts = result => result[0].works[0].editions.map(e => e.part ?? '')
+    const adds = [
+      edition('add_edition', { edition: '明刻本', href, part: '隸書序', pages: '3-8' }),
+      edition('add_edition', { edition: '明刻本', href, part: '隸書跋' }),
+      edition('add_edition', { edition: '明刻本', href, part: '隸書跋', pages: '90' }),
+    ]
+    const listed = mergeSubmissions(stages(), [], null, adds)
+    expect(parts(listed)).toEqual(['', '隸書序', '隸書跋'])
+    const work = listed[0].works[0]
+    expect(new Set(work.editions.map(e => roadmapItemKey(work, e))).size).toBe(3)
+    const targets = editionYearTargets(listed)
+    const matches = work.editions.map(e => targets.get(e).edition_match)
+    expect(matches).toEqual(['明刻本', '明刻本（隸書序）', '明刻本（隸書跋）'])
+    matches.forEach((match, index) => {
+      const dated = mergeSubmissions(stages(), [], null, [...adds, edition('patch', { year: '1501' }, match)])[0].works[0]
+      expect(dated.editions.filter(e => e.year === '1501').map(e => e.part ?? '')).toEqual([['', '隸書序', '隸書跋'][index]])
+    })
+    const merge = (from, into) => ({ target_type: 'work', work_title: from, edition_match: '', op: 'merge_work', patch: { merge_into: into } })
+    expect(parts(mergeSubmissions(stages(), [], null, [merge('乙書', '甲書')]))).toEqual(['', '隸書序'])
+    expect(parts(mergeSubmissions(stages(), [], null, [merge('甲書', '乙書')]))).toEqual(['隸書序', ''])
+    const partOnly = [{ key: 'dictionaries', works: [stages()[0].works[1]] }]
+    const whole = { id: 's', title: '乙書', edition: '明刻本', stage: 'dictionaries', source_url: href, manifest_url: `${href}/manifest.json`, status: 'planned' }
+    expect(parts(mergeSubmissions(partOnly, [whole])).sort()).toEqual(['', '隸書序'])
+  })
+
   test('an edition limited to one part keeps its range and does not finish the work', () => {
     const edition = (op, patch, edition_match = '') => ({ target_type: 'edition', work_title: '甲書', edition_match, op, patch })
     const stages = [{ key: 'dictionaries', works: [{ title: '甲書', editions: [] }] }]

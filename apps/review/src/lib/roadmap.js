@@ -13,7 +13,7 @@
 // rubbing is later; the stone classics, editions in themselves, give that year as `year` too.
 //
 // `part` names the one part of the book that is taken in (`隸書序`), and `pages` gives its images in the linked scan,
-// counted from 1 (`3-8`, `3-8,12`). An edition with either is never prepared or counted as the whole book.
+// counted from 1 (`3-8`, `3-8,12`). It stands beside the whole book from the same scan, and its work stays unfinished.
 //
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
@@ -1809,6 +1809,12 @@ function isTemporaryUploadSubmission(item) {
     || isTemporaryUploadHost(item.canonical_url)
 }
 
+/** What an edition takes in: '' for the whole book, else its part. The same scan may be listed once for each. */
+const extentOf = edition => edition.part || edition.pages || ''
+
+/** An edition's label with its part, which tells it from the whole book under the same label. */
+const partLabel = edition => `${edition.edition}（${extentOf(edition)}）`
+
 export function applyRoadmapOverrides(stages, overrides = []) {
   if (!Array.isArray(overrides) || !overrides.length) return stages
   const byStage = new Map(stages.map(stage => [stage.key, stage]))
@@ -1823,13 +1829,15 @@ export function applyRoadmapOverrides(stages, overrides = []) {
     const m = String(matchStr || '').trim()
     if (!m) return -1
     const normM = normalizeUrl(m)
-    let idx = editions.findIndex(e => e.edition === m)
-    if (idx !== -1) return idx
-    if (normM) {
-      idx = editions.findIndex(e => normalizeUrl(e.href) === normM || normalizeUrl(e.iiif) === normM)
-      if (idx !== -1) return idx
+    // The whole book answers to a label or link before a part of it does.
+    const find = (test) => {
+      const whole = editions.findIndex(e => !isPartOfBook(e) && test(e))
+      return whole !== -1 ? whole : editions.findIndex(test)
     }
-    return editions.findIndex(e => typeof e.edition === 'string' && e.edition.includes(m))
+    let idx = find(e => e.edition === m)
+    if (idx === -1) idx = editions.findIndex(e => isPartOfBook(e) && partLabel(e) === m)
+    if (idx === -1 && normM) idx = find(e => normalizeUrl(e.href) === normM || normalizeUrl(e.iiif) === normM)
+    return idx !== -1 ? idx : find(e => typeof e.edition === 'string' && e.edition.includes(m))
   }
 
   for (const ov of overrides) {
@@ -1854,14 +1862,11 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       } else if (ov.op === 'merge_work') {
         const dest = findWork(patch.merge_into)
         if (dest && dest.work !== found.work) {
-          const existingUrls = new Set(dest.work.editions.map(e => normalizeUrl(e.href)).filter(Boolean))
-          const existingEds = new Set(dest.work.editions.map(e => e.edition))
           for (const ed of found.work.editions) {
             const u = normalizeUrl(ed.href)
-            if ((u && existingUrls.has(u)) || existingEds.has(ed.edition)) continue
-            dest.work.editions.push(ed)
-            if (u) existingUrls.add(u)
-            existingEds.add(ed.edition)
+            const listed = dest.work.editions.some(e => extentOf(e) === extentOf(ed)
+              && ((u && normalizeUrl(e.href) === u) || e.edition === ed.edition))
+            if (!listed) dest.work.editions.push(ed)
           }
           found.stage.works.splice(found.idx, 1)
         }
@@ -1893,7 +1898,8 @@ export function applyRoadmapOverrides(stages, overrides = []) {
         if (!created.credit && found.work.credit) created.credit = found.work.credit
         const normHref = normalizeUrl(created.href)
         const dup = found.work.editions.some(
-          e => (normHref && normalizeUrl(e.href) === normHref) || (created.edition && e.edition === created.edition),
+          e => extentOf(e) === extentOf(created)
+            && ((normHref && normalizeUrl(e.href) === normHref) || (created.edition && e.edition === created.edition)),
         )
         if (!dup && (created.edition || created.href || created.iiif)) {
           found.work.editions.push(created)
@@ -1958,8 +1964,11 @@ export function editionYearTargets(stages) {
       }
       if (!reached) continue
       const href = normalizeUrl(edition.href)
-      const match = edition.edition && alone(other => other.edition === edition.edition) ? edition.edition
-        : href && alone(other => normalizeUrl(other.href) === href || normalizeUrl(other.iiif) === href) ? edition.href
+      const part = isPartOfBook(edition)
+      const label = part && !alone(other => other.edition === edition.edition) ? partLabel(edition) : edition.edition
+      const rivals = other => part ? other === edition || partLabel(other) === label : !isPartOfBook(other) && other.edition === label
+      const match = edition.edition && alone(rivals) ? label
+        : !part && href && alone(other => !isPartOfBook(other) && (normalizeUrl(other.href) === href || normalizeUrl(other.iiif) === href)) ? edition.href
           : null
       if (match) targets.set(edition, { key: `edition:${work.title}:${match}`, work_title: work.title, edition_match: match })
     }
@@ -2012,6 +2021,8 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       byTitle.set(`${stage.key}\0${work.title}`, work)
       if (!byWorkTitle.has(work.title)) byWorkTitle.set(work.title, work)
       for (const edition of work.editions) {
+        // A submission is a whole book, so it never stands for a part from the same scan.
+        if (isPartOfBook(edition)) continue
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
@@ -2228,6 +2239,8 @@ export function roadmapItemKey(work, edition = null) {
       try { norm = decodeURIComponent(norm) } catch {}
       raw = `url:${work?.title ?? ''}|${norm}`
     } else raw = `ed:${work?.title ?? ''}|${edition.edition ?? ''}|${edition.holder ?? ''}`
+    const extent = extentOf(edition)
+    if (extent) raw = `part:${extent}|${raw}`
   } else {
     raw = `work:${work?.title ?? ''}${work?.by ? `|${work.by}` : ''}`
   }

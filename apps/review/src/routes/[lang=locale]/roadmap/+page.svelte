@@ -29,10 +29,11 @@
   }
   const stoneTag = edition => dateTag(edition, edition.stone)
   const yearTag = edition => edition.year === edition.stone ? '' : dateTag(edition, edition.year)
-  const partTag = edition => [
-    edition.part && t('roadmap.edition.part', { part: edition.part }),
-    edition.pages && t('roadmap.edition.images', { pages: edition.pages.replaceAll('-', '–').replaceAll(',', ', ') }),
-  ].filter(Boolean).join(' · ')
+  const partTag = edition => {
+    const images = edition.pages && t('roadmap.edition.images', { pages: edition.pages.replaceAll('-', '–').replaceAll(',', ', ') })
+    const only = t('roadmap.edition.part', { part: edition.part || images })
+    return edition.part && images ? `${only} · ${images}` : only
+  }
   const pct = (part, total) => total ? Math.round(part / total * 100) : 0
 
   let published = $state(null)
