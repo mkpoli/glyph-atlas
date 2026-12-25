@@ -1484,6 +1484,18 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('宋史 lists the printings of its 宗室世系表 in date order', () => {
+    const work = mergeSubmissions(STAGES).flatMap(stage => stage.works).find(w => w.title === '宋史')
+    expect(work.editions.map(e => e.year)).toEqual(['1346', '1480', '1522/1566', '1392/1897'])
+    const [, chenghua, yongle, korean] = work.editions
+    expect(decodeURIComponent(chenghua.href)).toContain('NCL-01592_34_宋史')
+    expect(yongle.links.map(l => l.label)).toEqual(['卷13017', '卷13018', '卷13019', '卷13020'])
+    // 表六 to 表三十二 are 卷215 to 卷241; each volume begins where the one before it ends.
+    const spans = korean.links.map(l => l.label.match(/\d+/g).map(Number))
+    expect(spans.at(-1)[1]).toBe(241)
+    expect(spans.slice(1).every(([from], i) => from === spans[i][1] + 1)).toBe(true)
+  })
+
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
     const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
     const editions = work.editions.filter(e => e.edition.includes('武英殿'))
