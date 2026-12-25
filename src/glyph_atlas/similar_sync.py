@@ -20,6 +20,7 @@ import gzip
 import hashlib
 import io
 import json
+import multiprocessing
 import os
 import shutil
 import sqlite3
@@ -29,7 +30,7 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +44,10 @@ BIN_MAGIC = b"GAS1"
 BASE_SHARD_DIGITS = 3
 DELTA_SHARD_DIGITS = 2
 EMPTY_SCORE = -32768
+#: The score of a pair that may not match, under any cosine.
+NO_MATCH = -2.0
+#: The floor of a list that takes no candidates, over any score.
+NO_FLOOR = 1 << 20
 
 
 def public_id(crop_id: int) -> str:
@@ -598,8 +603,9 @@ def _fetch_webp_bytes(keys: list[str], base_url: str, *, workers: int = 8) -> di
 
 def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: Path = Path("work"),
                   base_url: str = "https://glyphatlas.org", max_embed: int = 50000,
-                  batch_size: int = 512, workers: int = 4) -> dict:
-    """Embed pending crops in bounded chunks, appending directly to `vectors.f16`."""
+                  batch_size: int = 512, workers: int = 4, deadline: float | None = None) -> dict:
+    """Embed pending crops in bounded chunks, appending directly to `vectors.f16`, until `deadline`
+    (`time.time()`)."""
     from PIL import Image
     from .classify import preprocess
     from .form_clusters import Encoder
@@ -622,8 +628,10 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
 
         embedded = 0
         missing = 0
-        chunk_size = 4096
+        chunk_size = 1024
         for start in range(0, len(rows), chunk_size):
+            if deadline is not None and time.time() >= deadline:
+                break
             chunk = rows[start:start + chunk_size]
             need_http = [img_key for _, _, img_key in chunk if img_key and img_key not in local_packs]
             fetched = _fetch_webp_bytes(list(dict.fromkeys(need_http)), base_url, workers=max(4, workers))
@@ -727,24 +735,32 @@ def _grow_neighbour_arrays(store: Path, nrows: int, k: int) -> tuple[np.memmap, 
     return sim_ids, sim_scores, diff_ids, diff_scores
 
 
-def _merge_topk_row(ids_row: np.ndarray, scores_row: np.ndarray, cand_id: int, cand_score: int) -> bool:
-    """Insert `(cand_id, cand_score)` into a descending top-k row if it beats the worst slot."""
-    if cand_score <= int(scores_row[-1]):
-        return False
-    # Avoid duplicates
-    existing = np.flatnonzero(ids_row == cand_id)
-    if existing.size:
-        idx = int(existing[0])
-        if cand_score <= int(scores_row[idx]):
-            return False
-        scores_row[idx] = cand_score
-    else:
-        ids_row[-1] = cand_id
-        scores_row[-1] = cand_score
-    order = np.argsort(-scores_row, kind="stable")
-    ids_row[:] = ids_row[order]
-    scores_row[:] = scores_row[order]
-    return True
+def _merge_candidates(ids: np.ndarray, scores: np.ndarray, rows: np.ndarray, cand_ids: np.ndarray,
+                      cand_scores: np.ndarray) -> tuple[np.ndarray, int]:
+    """Insert `(row, id, score)` candidates into descending top-k rows, one entry an id, the better score
+    kept. Returns the rows touched and how many candidates found a place."""
+    touched = np.unique(rows)
+    k = ids.shape[1]
+    all_rows = np.concatenate([np.repeat(touched, k), rows])
+    all_ids = np.concatenate([ids[touched].ravel(), cand_ids.astype(np.uint64)])
+    all_scores = np.concatenate([scores[touched].ravel(), cand_scores.astype(np.int16)]).astype(np.int32)
+    is_new = np.arange(len(all_rows)) >= len(touched) * k
+    order = np.lexsort((is_new, -all_scores, all_ids, all_rows))
+    first = np.ones(len(order), dtype=bool)
+    first[1:] = (all_rows[order][1:] != all_rows[order][:-1]) | (all_ids[order][1:] != all_ids[order][:-1])
+    kept = order[first]
+    kept = kept[np.lexsort((is_new[kept], -all_scores[kept], all_rows[kept]))]
+    where = np.searchsorted(touched, all_rows[kept])
+    rank = np.arange(len(kept)) - np.searchsorted(where, where)
+    inside = rank < k
+    kept, where, rank = kept[inside], where[inside], rank[inside]
+    new_ids = np.zeros((len(touched), k), dtype=np.uint64)
+    new_scores = np.full((len(touched), k), EMPTY_SCORE, dtype=np.int16)
+    new_ids[where, rank] = all_ids[kept]
+    new_scores[where, rank] = all_scores[kept]
+    ids[touched] = new_ids
+    scores[touched] = new_scores
+    return touched, int(is_new[kept].sum())
 
 
 def _topk_2d_numpy(values: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
@@ -762,230 +778,201 @@ def _topk_2d_numpy(values: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
     return np.take_along_axis(values, order, axis=1), order
 
 
-def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, gallery: int = 262144,
-                      full: bool = False, device: str | None = None) -> dict:
-    """Compute exact top-k neighbours: full on catch-up, or incremental `new x all` afterwards.
+def _milli(scores: np.ndarray) -> np.ndarray:
+    return np.clip(np.round(scores * 1000.0), -32767, 32767).astype(np.int16)
 
-    Uses PyTorch CUDA when available (default), with a pure-NumPy CPU path for CI and small galleries.
+
+class _Gallery:
+    """Every embedded crop, scored a block of queries at a time, on the GPU or in NumPy."""
+
+    def __init__(self, vectors: np.ndarray, rows: np.ndarray, labels: np.ndarray, *, width: int, chunk: int,
+                 torch=None):
+        self.vectors, self.rows, self.labels = vectors, rows, labels
+        self.width, self.chunk, self.torch = width, chunk, torch
+        if torch is not None:
+            self.on_gpu = torch.empty((len(rows), vectors.shape[1]), dtype=torch.float16, device="cuda")
+            for start in range(0, len(rows), chunk):
+                part = np.array(vectors[rows[start:start + chunk]])
+                self.on_gpu[start:start + len(part)] = torch.from_numpy(part).cuda()
+            self.labels_gpu = torch.from_numpy(labels).cuda()
+
+    def __call__(self, queries: np.ndarray, floor_sim: np.ndarray, floor_diff: np.ndarray):
+        """The best matches of `queries` among all crops and among crops of another label, each as
+        `(scores, positions)`; and the pairs that beat a crop's floor, as `(query, position, milli)`."""
+        run = self._numpy if self.torch is None else self._torch
+        best_sim, best_diff, hits_sim, hits_diff = None, None, [], []
+        for start in range(0, len(self.rows), self.chunk):
+            end = min(len(self.rows), start + self.chunk)
+            sim, diff, over_sim, over_diff = run(queries, start, end, floor_sim[start:end], floor_diff[start:end])
+            best_sim, best_diff = self._join(best_sim, sim), self._join(best_diff, diff)
+            hits_sim.append(over_sim)
+            hits_diff.append(over_diff)
+        return best_sim, best_diff, *(tuple(np.concatenate(column) for column in zip(*hits, strict=True))
+                                      for hits in (hits_sim, hits_diff))
+
+    def _join(self, best, part):
+        if best is None:
+            return part
+        scores = np.concatenate([best[0], part[0]], axis=1)
+        positions = np.concatenate([best[1], part[1]], axis=1)
+        scores, pick = _topk_2d_numpy(scores, self.width)
+        return scores, np.take_along_axis(positions, pick, axis=1)
+
+    def _numpy(self, queries, start, end, floor_sim, floor_diff):
+        """One chunk of crops: the best matches of both kinds, then the pairs over a floor of both kinds."""
+        query = np.array(self.vectors[self.rows[queries]], dtype=np.float32)
+        scores = query @ np.array(self.vectors[self.rows[start:end]], dtype=np.float32).T
+        own = (queries >= start) & (queries < end)
+        scores[np.flatnonzero(own), queries[own] - start] = NO_MATCH
+        ours, theirs = self.labels[queries][:, None], self.labels[start:end][None, :]
+        differ = np.where((theirs == ours) | (theirs < 0) | (ours < 0), NO_MATCH, scores)
+        out = []
+        for values in (scores, differ):
+            best, at = _topk_2d_numpy(values, self.width)
+            out.append((best, at + start))
+        for values, floor in ((scores, floor_sim), (differ, floor_diff)):
+            milli = _milli(values)
+            q, g = np.nonzero((milli > floor[None, :]) & (values > NO_MATCH))
+            out.append((q, g + start, milli[q, g]))
+        return out
+
+    def _torch(self, queries, start, end, floor_sim, floor_diff):
+        torch = self.torch
+        at = torch.from_numpy(queries).cuda()
+        scores = (self.on_gpu[at] @ self.on_gpu[start:end].T).float()
+        own = torch.nonzero((at >= start) & (at < end)).squeeze(1)
+        scores[own, at[own] - start] = NO_MATCH
+        ours, theirs = self.labels_gpu[at][:, None], self.labels_gpu[start:end][None, :]
+        barred = (theirs == ours) | (theirs < 0) | (ours < 0)
+        out, hits = [], []
+        for floor in (floor_sim, floor_diff):
+            if out:
+                scores.masked_fill_(barred, NO_MATCH)
+            best, near = scores.topk(min(self.width, end - start), dim=1)
+            out.append((best.cpu().numpy(), near.cpu().numpy() + start))
+            # A floor is a rounded score, so a score over it is at least half a step above.
+            over = (scores * 1000.0).round_() > torch.from_numpy(floor.astype(np.float32)).cuda()[None, :]
+            q, g = torch.nonzero(over & (scores > NO_MATCH), as_tuple=True)
+            hits.append((q.cpu().numpy(), g.cpu().numpy() + start, _milli(scores[q, g].cpu().numpy())))
+        return out + hits
+
+
+def update_neighbours(store: Path, *, k: int = NEIGHBOURS, block: int = 1024, gallery: int = 131072,
+                      full: bool = False, device: str | None = None, save_every: int = 5,
+                      deadline: float | None = None) -> dict:
+    """Compute exact top-k neighbours of every waiting crop against all crops, and add it to the lists of
+    the crops it is close to.
+
+    The lists are saved every `save_every` blocks, and the work stops at `deadline` (`time.time()`); the
+    next run goes on with the crops that still wait. Uses PyTorch CUDA when available (default), with a
+    pure-NumPy CPU path for CI and small galleries.
     """
-    use_torch = False
     torch = None
     if device != "cpu":
         try:
             import torch as _torch
             if device == "cuda" or _torch.cuda.is_available():
                 torch = _torch
-                use_torch = True
         except ImportError:
             if device == "cuda":
                 raise
-    dev = "cuda" if use_torch else "cpu"
     db = open_inventory(store)
     try:
         dim = int(_get_meta(db, "dim", "0") or 0)
         nrows = _vector_count(store, dim)
         if dim == 0 or nrows == 0:
-            return {"updated": 0, "reverse_updated": 0, "mode": "empty"}
-
-        active = db.execute(
-            "SELECT crop_id, vector_row, label, dirty_nb FROM crops WHERE status='active' AND vector_row IS NOT NULL ORDER BY vector_row"
-        ).fetchall()
-        if len(active) < 2:
-            return {"updated": 0, "reverse_updated": 0, "mode": "too_small"}
+            return {"updated": 0, "reverse_updated": 0, "remaining": 0, "mode": "empty"}
+        embedded = "status='active' AND vector_row IS NOT NULL"
+        n_active = db.execute(f"SELECT count(*) FROM crops WHERE {embedded}").fetchone()[0]
+        if n_active < 2:
+            return {"updated": 0, "reverse_updated": 0, "remaining": 0, "mode": "too_small"}
 
         paths = _neighbour_paths(store)
-        is_full = full or not paths["meta"].is_file()
-
-        crop_ids = np.array([r[0] for r in active], dtype=np.uint64)
-        vec_rows = np.array([r[1] for r in active], dtype=np.int64)
-        labels = [r[2] for r in active]
-        dirty_mask = np.array([bool(r[3]) for r in active], dtype=bool)
-
-        retired_dirty = {
-            r[0] for r in db.execute("SELECT crop_id FROM crops WHERE status='retired' AND dirty_nb=1")
-        }
-
-        sim_ids, sim_scores, diff_ids, diff_scores = _grow_neighbour_arrays(store, nrows, k)
-
+        is_full = full or not paths["meta"].is_file() or json.loads(paths["meta"].read_text()).get("k", k) != k
         if is_full:
-            query_indices = np.arange(len(active), dtype=np.int64)
-        else:
-            # Also re-query any active crop whose stored neighbours contain a retired crop.
-            if retired_dirty:
-                retired_arr = np.fromiter(retired_dirty, dtype=np.uint64)
-                active_sim = sim_ids[vec_rows]
-                active_diff = diff_ids[vec_rows]
-                stale = np.isin(active_sim, retired_arr).any(axis=1) | np.isin(active_diff, retired_arr).any(axis=1)
-                dirty_mask |= stale
-            query_indices = np.flatnonzero(dirty_mask)
+            # Marked first, so that an interrupted full pass is continued and not taken for a finished one.
+            db.execute(f"UPDATE crops SET dirty_nb=1 WHERE {embedded}")
+            db.commit()
 
-        if query_indices.size == 0:
-            if retired_dirty:
-                db.execute("UPDATE crops SET dirty_nb=0 WHERE status='retired' AND dirty_nb=1")
-                db.commit()
-            return {"updated": 0, "reverse_updated": 0, "mode": "idle"}
-
-        mem_vecs = np.memmap(store / "vectors.f16", dtype=np.float16, mode="r", shape=(nrows, dim))
-        gallery_np = np.array(mem_vecs[vec_rows], copy=True)
+        crop_ids = np.empty(n_active, dtype=np.uint64)
+        vec_rows = np.empty(n_active, dtype=np.int64)
+        labels = np.empty(n_active, dtype=np.int64)
+        waiting = np.empty(n_active, dtype=bool)
         codes: dict[str, int] = {}
-        label_codes_np = np.array([codes.setdefault(lb, len(codes)) if lb else -1 for lb in labels], dtype=np.int64)
-        width = min(k, len(active) - 1)
+        for i, (cid, row, label, dirty) in enumerate(db.execute(
+            f"SELECT crop_id, vector_row, label, dirty_nb FROM crops WHERE {embedded} ORDER BY vector_row"
+        )):
+            crop_ids[i], vec_rows[i], waiting[i] = cid, row, bool(dirty)
+            labels[i] = codes.setdefault(label, len(codes)) if label else -1
 
-        if use_torch:
-            gallery_vecs = torch.from_numpy(gallery_np).to(dev)
-            label_codes = torch.from_numpy(label_codes_np).to(dev)
+        retired = np.array([r[0] for r in db.execute(
+            "SELECT crop_id FROM crops WHERE status='retired' AND dirty_nb=1")], dtype=np.uint64)
+        sim_ids, sim_scores, diff_ids, diff_scores = arrays = _grow_neighbour_arrays(store, nrows, k)
+        if retired.size:
+            # Also re-query any active crop whose stored neighbours contain a retired crop.
+            for start in range(0, n_active, gallery):
+                rows = vec_rows[start:start + gallery]
+                for ids in (sim_ids, diff_ids):
+                    waiting[start:start + gallery] |= np.isin(ids[rows], retired).any(axis=1)
 
-        reverse_updated = 0
-        if not is_full:
-            min_sim = sim_scores[vec_rows, width - 1].astype(np.int32)
-            min_diff = diff_scores[vec_rows, width - 1].astype(np.int32)
+        width = min(k, n_active - 1)
+        # The score a new crop must beat to enter a crop's list. A waiting crop's own list is written whole
+        # from all crops when its turn comes, so nothing is added to it before.
+        floor_sim = np.where(waiting, NO_FLOOR, sim_scores[vec_rows, width - 1].astype(np.int32))
+        floor_diff = np.where(waiting | (labels < 0), NO_FLOOR, diff_scores[vec_rows, width - 1].astype(np.int32))
 
-        for start in range(0, len(query_indices), block):
-            q_idx = query_indices[start:start + block]
-            if use_torch:
-                q_pos = torch.from_numpy(q_idx).to(dev)
-                query = gallery_vecs[q_pos]
-                own = label_codes[q_pos]
+        queries = np.flatnonzero(waiting)
+        done = saved = reverse_updated = 0
 
-                best_sim_s = torch.full((len(q_idx), 0), -2.0, device=dev)
-                best_sim_i = torch.zeros((len(q_idx), 0), dtype=torch.long, device=dev)
-                best_diff_s = torch.full((len(q_idx), 0), -2.0, device=dev)
-                best_diff_i = torch.zeros((len(q_idx), 0), dtype=torch.long, device=dev)
+        def save() -> None:
+            nonlocal saved
+            for arr in arrays:
+                arr.flush()
+            db.executemany(
+                "UPDATE crops SET dirty_nb=0, dirty_pub=1 WHERE crop_id=?",
+                [(int(cid),) for cid in crop_ids[queries[saved:done]]],
+            )
+            db.commit()
+            saved = done
 
-                for chunk in range(0, len(active), gallery):
-                    g_end = min(len(active), chunk + gallery)
-                    scores = (query @ gallery_vecs[chunk:g_end].T).float()
-                    inside = q_pos - chunk
-                    mine = (inside >= 0) & (inside < scores.shape[1])
-                    if mine.any():
-                        scores[torch.nonzero(mine).squeeze(1), inside[mine]] = -2.0
-
-                    other = label_codes[chunk:g_end]
-                    differ = scores.masked_fill((other[None, :] == own[:, None]) | (other[None, :] < 0), -2.0)
-
-                    ls, li = scores.topk(min(width, scores.shape[1]), dim=1)
-                    best_sim_s = torch.cat([best_sim_s, ls], dim=1)
-                    best_sim_i = torch.cat([best_sim_i, li + chunk], dim=1)
-                    best_sim_s, pick = best_sim_s.topk(min(width, best_sim_s.shape[1]), dim=1)
-                    best_sim_i = best_sim_i.gather(1, pick)
-
-                    ds, di = differ.topk(min(width, differ.shape[1]), dim=1)
-                    best_diff_s = torch.cat([best_diff_s, ds], dim=1)
-                    best_diff_i = torch.cat([best_diff_i, di + chunk], dim=1)
-                    best_diff_s, pick_d = best_diff_s.topk(min(width, best_diff_s.shape[1]), dim=1)
-                    best_diff_i = best_diff_i.gather(1, pick_d)
-
-                    if not is_full:
-                        milli = torch.clamp(torch.round(scores * 1000.0), -32767, 32767).to(torch.int32)
-                        thresh_s = torch.from_numpy(min_sim[chunk:g_end]).to(dev)
-                        hits_s = torch.nonzero(milli > thresh_s[None, :], as_tuple=False).cpu().numpy()
-                        for qi_local, gi_local in hits_s:
-                            g_idx = chunk + int(gi_local)
-                            q_global = int(q_idx[int(qi_local)])
-                            if g_idx == q_global:
-                                continue
-                            sc = int(milli[int(qi_local), int(gi_local)].item())
-                            g_vrow = int(vec_rows[g_idx])
-                            q_cid = int(crop_ids[q_global])
-                            if _merge_topk_row(sim_ids[g_vrow], sim_scores[g_vrow], q_cid, sc):
-                                min_sim[g_idx] = int(sim_scores[g_vrow, width - 1])
-                                reverse_updated += 1
-                            if label_codes_np[g_idx] >= 0 and label_codes_np[q_global] >= 0 and label_codes_np[g_idx] != label_codes_np[q_global]:
-                                if _merge_topk_row(diff_ids[g_vrow], diff_scores[g_vrow], q_cid, sc):
-                                    min_diff[g_idx] = int(diff_scores[g_vrow, width - 1])
-
-                sim_s_np = best_sim_s.cpu().numpy()
-                sim_i_np = best_sim_i.cpu().numpy()
-                diff_s_np = best_diff_s.cpu().numpy()
-                diff_i_np = best_diff_i.cpu().numpy()
-            else:
-                query_np = gallery_np[q_idx].astype(np.float32)
-                own_np = label_codes_np[q_idx]
-                sim_s_np = np.full((len(q_idx), 0), -2.0, dtype=np.float32)
-                sim_i_np = np.zeros((len(q_idx), 0), dtype=np.int64)
-                diff_s_np = np.full((len(q_idx), 0), -2.0, dtype=np.float32)
-                diff_i_np = np.zeros((len(q_idx), 0), dtype=np.int64)
-
-                for chunk in range(0, len(active), gallery):
-                    g_end = min(len(active), chunk + gallery)
-                    scores = query_np @ gallery_np[chunk:g_end].astype(np.float32).T
-                    inside = q_idx - chunk
-                    mine = (inside >= 0) & (inside < scores.shape[1])
-                    if mine.any():
-                        scores[np.nonzero(mine)[0], inside[mine]] = -2.0
-
-                    other = label_codes_np[chunk:g_end]
-                    differ = np.where((other[None, :] == own_np[:, None]) | (other[None, :] < 0), -2.0, scores)
-
-                    ls, li = _topk_2d_numpy(scores, width)
-                    sim_s_np = np.concatenate([sim_s_np, ls], axis=1)
-                    sim_i_np = np.concatenate([sim_i_np, li + chunk], axis=1)
-                    sim_s_np, pick = _topk_2d_numpy(sim_s_np, width)
-                    sim_i_np = np.take_along_axis(sim_i_np, pick, axis=1)
-
-                    ds, di = _topk_2d_numpy(differ, width)
-                    diff_s_np = np.concatenate([diff_s_np, ds], axis=1)
-                    diff_i_np = np.concatenate([diff_i_np, di + chunk], axis=1)
-                    diff_s_np, pick_d = _topk_2d_numpy(diff_s_np, width)
-                    diff_i_np = np.take_along_axis(diff_i_np, pick_d, axis=1)
-
-                    if not is_full:
-                        milli = np.clip(np.round(scores * 1000.0), -32767, 32767).astype(np.int32)
-                        hits_q, hits_g = np.nonzero(milli > min_sim[chunk:g_end][None, :])
-                        for qi_local, gi_local in zip(hits_q, hits_g, strict=True):
-                            g_idx = chunk + int(gi_local)
-                            q_global = int(q_idx[int(qi_local)])
-                            if g_idx == q_global:
-                                continue
-                            sc = int(milli[int(qi_local), int(gi_local)])
-                            g_vrow = int(vec_rows[g_idx])
-                            q_cid = int(crop_ids[q_global])
-                            if _merge_topk_row(sim_ids[g_vrow], sim_scores[g_vrow], q_cid, sc):
-                                min_sim[g_idx] = int(sim_scores[g_vrow, width - 1])
-                                reverse_updated += 1
-                            if label_codes_np[g_idx] >= 0 and label_codes_np[q_global] >= 0 and label_codes_np[g_idx] != label_codes_np[q_global]:
-                                if _merge_topk_row(diff_ids[g_vrow], diff_scores[g_vrow], q_cid, sc):
-                                    min_diff[g_idx] = int(diff_scores[g_vrow, width - 1])
-
-            for n, active_idx in enumerate(q_idx):
-                vrow = int(vec_rows[active_idx])
-                sim_ids[vrow] = 0
-                sim_scores[vrow] = EMPTY_SCORE
-                diff_ids[vrow] = 0
-                diff_scores[vrow] = EMPTY_SCORE
-
-                valid_s = sim_s_np[n] > -1.5
-                ns = int(valid_s.sum())
-                if ns:
-                    sim_ids[vrow, :ns] = crop_ids[sim_i_np[n, valid_s]]
-                    sim_scores[vrow, :ns] = np.clip(np.round(sim_s_np[n, valid_s] * 1000.0), -32767, 32767).astype(np.int16)
-
-                if labels[active_idx]:
-                    valid_d = diff_s_np[n] > -1.5
-                    nd = int(valid_d.sum())
-                    if nd:
-                        diff_ids[vrow, :nd] = crop_ids[diff_i_np[n, valid_d]]
-                        diff_scores[vrow, :nd] = np.clip(np.round(diff_s_np[n, valid_d] * 1000.0), -32767, 32767).astype(np.int16)
-
-        sim_ids.flush()
-        sim_scores.flush()
-        diff_ids.flush()
-        diff_scores.flush()
-
-        db.executemany(
-            "UPDATE crops SET dirty_nb=0, dirty_pub=1 WHERE crop_id=?",
-            [(int(crop_ids[i]),) for i in query_indices],
-        )
-        if retired_dirty:
+        score = None
+        for start in range(0, len(queries), block):
+            if deadline is not None and time.time() >= deadline:
+                break
+            if score is None:
+                vectors = np.memmap(store / "vectors.f16", dtype=np.float16, mode="r", shape=(nrows, dim))
+                score = _Gallery(vectors, vec_rows, labels, width=width, chunk=gallery, torch=torch)
+            at = queries[start:start + block]
+            best_sim, best_diff, hits_sim, hits_diff = score(at, floor_sim, floor_diff)
+            for ids, scores, floor, (values, near), (q, g, milli) in (
+                (sim_ids, sim_scores, floor_sim, best_sim, hits_sim),
+                (diff_ids, diff_scores, floor_diff, best_diff, hits_diff),
+            ):
+                if len(g):
+                    touched, added = _merge_candidates(ids, scores, vec_rows[g], crop_ids[at[q]], milli)
+                    floor[np.searchsorted(vec_rows, touched)] = scores[touched, width - 1]
+                    reverse_updated += added
+                found = values > NO_MATCH
+                own_ids = np.zeros((len(at), k), dtype=np.uint64)
+                own_scores = np.full((len(at), k), EMPTY_SCORE, dtype=np.int16)
+                own_ids[:, :width] = np.where(found, crop_ids[near], 0)
+                own_scores[:, :width] = np.where(found, _milli(values), EMPTY_SCORE)
+                ids[vec_rows[at]] = own_ids
+                scores[vec_rows[at]] = own_scores
+            done += len(at)
+            if done - saved >= save_every * block:
+                save()
+        save()
+        remaining = len(queries) - done
+        if retired.size and not remaining:
             db.execute("UPDATE crops SET dirty_nb=0 WHERE status='retired' AND dirty_nb=1")
-        db.commit()
-        _log(f"update_neighbours: mode={'full' if is_full else 'incremental'}, updated={int(query_indices.size)}, reverse={reverse_updated}, gallery={len(active)}")
-        return {
-            "updated": int(query_indices.size),
-            "reverse_updated": reverse_updated,
-            "mode": "full" if is_full else "incremental",
-            "gallery": len(active),
-        }
+            db.commit()
+        if not len(queries):
+            return {"updated": 0, "reverse_updated": 0, "remaining": 0, "mode": "idle"}
+        mode = "full" if is_full else "incremental"
+        _log(f"update_neighbours: mode={mode}, updated={done}, remaining={remaining}, reverse={reverse_updated}, gallery={n_active}")
+        return {"updated": done, "reverse_updated": reverse_updated, "remaining": remaining, "mode": mode,
+                "gallery": n_active}
     finally:
         db.close()
 
@@ -1169,18 +1156,36 @@ def publish(store: Path, *, k: int = NEIGHBOURS, min_delta: int = 500, max_delta
         db.close()
 
 
+def _in_child(step, *args, **kwargs):
+    """Run a step in its own process, so that the memory it needs is free again for the steps after it."""
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        return pool.submit(step, *args, **kwargs).result()
+
+
 def tick(store: Path, atlas_out: Path, *, checkpoint: Path, legacy_dirs: list[Path] | None = None,
          work_root: Path = Path("work"), max_embed: int = 50000, k: int = NEIGHBOURS,
          min_delta: int = 500, force_publish: bool = False, force_rebase: bool = False,
-         dry_run: bool = False) -> dict:
-    """Run one resumable continuous-sync tick: snapshot -> bootstrap -> embed -> neighbours -> publish."""
+         dry_run: bool = False, max_minutes: float | None = None) -> dict:
+    """Run one resumable continuous-sync tick: snapshot -> bootstrap -> embed -> neighbours -> publish.
+
+    With `max_minutes`, embedding stops half way and the neighbours at five sixths, which leaves the rest
+    for publishing. Nothing is published while a crop still waits for its neighbours."""
+    begun = time.time()
+
+    def until(share: float) -> float | None:
+        return None if max_minutes is None else begun + max_minutes * 60.0 * share
+
     encoder = hashlib.sha256(checkpoint.read_bytes()).hexdigest()
-    snap = snapshot(store, atlas_out, encoder=encoder)
+    snap = _in_child(snapshot, store, atlas_out, encoder=encoder)
     if "skipped" in snap:
         return {"snapshot": snap}
 
-    boot = bootstrap_legacy(store, legacy_dirs or [], encoder=encoder) if legacy_dirs else {"reused": 0, "remaining": 0}
-    emb = embed_pending(store, atlas_out, checkpoint=checkpoint, work_root=work_root, max_embed=max_embed)
-    nb = update_neighbours(store, k=k)
-    pub = publish(store, k=k, min_delta=min_delta, force=force_publish, force_rebase=force_rebase, dry_run=dry_run)
+    boot = _in_child(bootstrap_legacy, store, legacy_dirs or [], encoder=encoder) if legacy_dirs else {"reused": 0, "remaining": 0}
+    emb = embed_pending(store, atlas_out, checkpoint=checkpoint, work_root=work_root, max_embed=max_embed,
+                        deadline=until(1 / 2))
+    nb = update_neighbours(store, k=k, deadline=until(5 / 6))
+    if nb["remaining"]:
+        pub = {"published": False, "reason": "neighbours_waiting", "waiting": nb["remaining"]}
+    else:
+        pub = publish(store, k=k, min_delta=min_delta, force=force_publish, force_rebase=force_rebase, dry_run=dry_run)
     return {"snapshot": snap, "bootstrap": boot, "embed": emb, "neighbours": nb, "publish": pub}

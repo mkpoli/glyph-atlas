@@ -31,5 +31,6 @@ exec "$ROOT/.venv/bin/atlas" similar sync \
   --atlas-out "$ATLAS_OUT" \
   --checkpoint "$CHECKPOINT" \
   --work-root "$ROOT/work" \
+  --max-minutes "${SIMILAR_MAX_MINUTES:-100}" \
   "${legacy_args[@]}" \
   "$@"

@@ -243,3 +243,88 @@ def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monke
     db.close()
     with pytest.raises(RuntimeError, match="covers <40%"):
         similar_sync.publish(store, k=2, force=True, now=2400.0)
+
+
+def _embed(store: Path, vectors: np.ndarray, labels: list[str | None], first: int) -> None:
+    """Add crops to the store as the embedding step leaves them: a vector, and waiting for neighbours."""
+    db = similar_sync.open_inventory(store)
+    row = similar_sync._append_vectors(store, vectors)
+    similar_sync._set_meta(db, "dim", str(vectors.shape[1]))
+    db.executemany(
+        """INSERT INTO crops(crop_id, page_id, kind, label, vector_row, status, dirty_vec, dirty_nb, dirty_pub, updated_at)
+           VALUES(?, 1, 0, ?, ?, 'active', 0, 1, 1, 0)""",
+        [((1 << 24) | (first + i), label, row + i) for i, label in enumerate(labels)],
+    )
+    db.commit()
+    db.close()
+
+
+def _scores(store: Path, k: int) -> list[np.ndarray]:
+    paths = similar_sync._neighbour_paths(store)
+    return [np.fromfile(paths[name], dtype=np.int16).reshape(-1, k) for name in ("sim_scores", "diff_scores")]
+
+
+def test_neighbours_saved_in_parts_equal_one_full_pass(tmp_path, monkeypatch):
+    rng = np.random.default_rng(7)
+    vectors = rng.normal(size=(300, 8))
+    vectors = (vectors / np.linalg.norm(vectors, axis=1, keepdims=True)).astype(np.float16)
+    labels = [None if i % 11 == 0 else "字宇学"[i % 3] for i in range(300)]
+    parts, whole = tmp_path / "parts", tmp_path / "whole"
+    run = {"k": 5, "block": 16, "gallery": 70, "device": "cpu"}
+
+    _embed(parts, vectors[:200], labels[:200], 0)
+    similar_sync.update_neighbours(parts, **run)
+    _embed(parts, vectors[200:], labels[200:], 200)
+    clock = iter(range(1000))
+    monkeypatch.setattr(similar_sync.time, "time", lambda: next(clock))
+    waiting = []
+    for _ in range(9):
+        begun = next(clock)
+        result = similar_sync.update_neighbours(parts, save_every=2, deadline=begun + 3, **run)
+        waiting.append(result["remaining"])
+        if not result["remaining"]:
+            break
+    assert waiting[0] > waiting[1] > 0 and waiting[-1] == 0
+
+    _embed(whole, vectors, labels, 0)
+    assert similar_sync.update_neighbours(whole, **run)["mode"] == "full"
+    for got, want in zip(_scores(parts, 5), _scores(whole, 5), strict=True):
+        assert np.array_equal(got, want)
+
+
+def test_an_interrupted_block_is_done_again(tmp_path, monkeypatch):
+    rng = np.random.default_rng(3)
+    vectors = rng.normal(size=(60, 4)).astype(np.float16)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    store, whole = tmp_path / "store", tmp_path / "whole"
+    run = {"k": 4, "block": 8, "gallery": 25, "device": "cpu"}
+    _embed(store, vectors, ["字", "宇"] * 30, 0)
+    merge = similar_sync._Gallery.__call__
+    calls = []
+
+    def failing(self, *args):
+        calls.append(1)
+        if len(calls) == 4:
+            raise KeyboardInterrupt
+        return merge(self, *args)
+
+    monkeypatch.setattr(similar_sync._Gallery, "__call__", failing)
+    with pytest.raises(KeyboardInterrupt):
+        similar_sync.update_neighbours(store, save_every=2, **run)
+    # Two of the three finished blocks were saved.
+    assert similar_sync.update_neighbours(store, **run)["updated"] == 60 - 16
+    _embed(whole, vectors, ["字", "宇"] * 30, 0)
+    similar_sync.update_neighbours(whole, **run)
+    for got, want in zip(_scores(store, 4), _scores(whole, 4), strict=True):
+        assert np.array_equal(got, want)
+
+
+def test_nothing_is_published_while_crops_wait(tmp_path, monkeypatch):
+    checkpoint = tmp_path / "best.pt"
+    checkpoint.write_bytes(b"")
+    monkeypatch.setattr(similar_sync, "_in_child", lambda step, *args, **kwargs: {"remaining": 0})
+    monkeypatch.setattr(similar_sync, "embed_pending", lambda *args, **kwargs: {})
+    monkeypatch.setattr(similar_sync, "update_neighbours", lambda *args, **kwargs: {"remaining": 3})
+    monkeypatch.setattr(similar_sync, "publish", lambda *args, **kwargs: pytest.fail("published"))
+    result = similar_sync.tick(tmp_path / "store", tmp_path, checkpoint=checkpoint, max_minutes=1)
+    assert result["publish"] == {"published": False, "reason": "neighbours_waiting", "waiting": 3}
