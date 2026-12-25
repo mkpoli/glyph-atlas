@@ -219,31 +219,45 @@ async fn by_ids<T: serde::de::DeserializeOwned>(db: &Database, sql: &str, ids: &
     Ok(parts.into_iter().flatten().collect())
 }
 
-async fn field_locks(db: &Database, wanted: &HashSet<i64>) -> Result<HashMap<i64, [bool; 4]>> {
-    #[derive(Deserialize)]
-    struct Lock {
-        crop: i64,
-        field: usize,
-    }
-    let mut locks: HashMap<i64, [bool; 4]> = HashMap::new();
-    let mut after = (-1, 0);
+#[derive(Deserialize)]
+struct Lock {
+    crop: i64,
+    field: usize,
+}
+
+async fn locks_between(db: &Database, after: i64, last: i64) -> Result<Vec<Lock>> {
+    let mut locks = Vec::new();
+    let mut after = (after, 3);
     loop {
         let batch: Vec<Lock> = db
             .rows(
-                "SELECT crop, field FROM crop_field_locks WHERE (crop, field) > (?, ?) ORDER BY crop, field LIMIT ?",
-                json!([after.0, after.1, ROWS]),
+                "SELECT crop, field FROM crop_field_locks WHERE (crop, field) > (?, ?) AND crop <= ? ORDER BY crop, field LIMIT ?",
+                json!([after.0, after.1, last, ROWS]),
             )
             .await?;
-        for lock in &batch {
+        let full = batch.len() == ROWS;
+        if let Some(lock) = batch.last() {
+            after = (lock.crop, lock.field);
+        }
+        locks.extend(batch);
+        if !full {
+            return Ok(locks);
+        }
+    }
+}
+
+/// Which fields of the `wanted` crops a person verified.
+async fn field_locks(db: &Database, wanted: &HashSet<i64>, spans: &[(i64, i64)]) -> Result<HashMap<i64, [bool; 4]>> {
+    let mut found = stream::iter(spans.iter().map(|&(after, last)| locks_between(db, after, last))).buffer_unordered(QUERIES_AT_ONCE);
+    let mut locks: HashMap<i64, [bool; 4]> = HashMap::new();
+    while let Some(batch) = found.next().await {
+        for lock in batch? {
             if lock.field < 4 && wanted.contains(&lock.crop) {
                 locks.entry(lock.crop).or_default()[lock.field] = true;
             }
         }
-        match batch.last() {
-            Some(lock) if batch.len() == ROWS => after = (lock.crop, lock.field),
-            _ => return Ok(locks),
-        }
     }
+    Ok(locks)
 }
 
 /// Every eligible crop of `script`, in the order of the release: by pack, book, page and id.
@@ -290,7 +304,7 @@ pub async fn collect(db: &Database, files: &Arc<Files>, script: &str) -> Result<
     let last = db.rows::<Last>("SELECT MAX(id) AS last FROM crops", json!([])).await?.first().context("no crops")?.last;
     let pages_per_span = (last >> PAGE_SHIFT) / 24 + 1;
     let spans: Vec<(i64, i64)> = (0..24).map(|i| (((i * pages_per_span) << PAGE_SHIFT) - 1, ((i + 1) * pages_per_span << PAGE_SHIFT) - 1)).collect();
-    let mut found = stream::iter(spans.into_iter().map(|(after, last)| crops_between(db, category, after, last))).buffered(QUERIES_AT_ONCE);
+    let mut found = stream::iter(spans.iter().map(|&(after, last)| crops_between(db, category, after, last))).buffered(QUERIES_AT_ONCE);
 
     let mut stats = Stats::default();
     let mut text = Interner::default();
@@ -333,7 +347,7 @@ pub async fn collect(db: &Database, files: &Arc<Files>, script: &str) -> Result<
     let page_ids: Vec<i64> = pages.keys().copied().collect();
     let book_ids: Vec<i64> = pages.values().flatten().map(|c| c.book).collect::<HashSet<_>>().into_iter().collect();
     let (locks, books, page_rows) = tokio::try_join!(
-        field_locks(db, &wanted),
+        field_locks(db, &wanted, &spans),
         by_ids::<Book>(db, "SELECT id, key, title FROM books WHERE id IN (SELECT value FROM json_each(?))", &book_ids),
         by_ids::<Page>(db, "SELECT id, key, rev FROM pages WHERE id IN (SELECT value FROM json_each(?))", &page_ids),
     )?;

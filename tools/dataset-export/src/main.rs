@@ -107,8 +107,8 @@ async fn main() -> Result<()> {
     eprintln!("images read at {:.0?}", begun.elapsed());
     let manifest = writer.finish(&stats, [&images.from_pack, &images.from_media, &images.from_http].map(|n| n.load(Relaxed)))?;
     println!(
-        "Exported {} {} -> {} ({} crops, {} distinct chars, {} books) in {:.0?}; {} file requests, {:.2} GB read",
-        manifest["script"], manifest["version"], folder.display(), total, manifest["counts"]["distinct_chars"], manifest["counts"]["books"],
+        "Exported {} ({} crops, {} distinct chars, {} books) in {:.0?}; {} file requests, {:.2} GB read",
+        folder.display(), total, manifest["counts"]["distinct_chars"], manifest["counts"]["books"],
         begun.elapsed(), files.requests.load(Relaxed), files.bytes.load(Relaxed) as f64 / 1e9
     );
     Ok(())
