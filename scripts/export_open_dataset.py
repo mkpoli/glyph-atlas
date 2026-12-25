@@ -47,7 +47,8 @@ CF_DIR = ROOT / "apps" / "cloudflare"
 ATLAS3_DIR = Path(os.environ.get("ATLAS3_DIR", ROOT / "work" / "atlas-v3"))
 SITE_ORIGIN = os.environ.get("GLYPH_ATLAS_ORIGIN", "https://glyphatlas.org").rstrip("/")
 D1_DATABASE_ID = os.environ.get("CLOUDFLARE_D1_DATABASE_ID", "0b475d45-dfe4-49a6-8c44-996289e82995")
-R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+# Reads both of the site's stores (docs/file-storage.md).
+R2_REMOTE = os.environ.get("ATLAS_BOTH_REMOTE", "atlasfiles")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
@@ -1247,7 +1248,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=ROOT / "out" / "datasets", help="Output root directory")
     parser.add_argument("--version", default=None, help="Release version tag (default: UTC YYYY-MM-DD)")
     parser.add_argument("--source", choices=("local", "cloud"), default="local", help="Read from local work/atlas-v3 mirror or directly from Cloudflare D1 + R2")
-    parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2 (cloud mode)")
+    parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote that reads the site's files (cloud mode)")
     parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name (cloud mode)")
     parser.add_argument("--atlas3-dir", type=Path, default=ATLAS3_DIR, help="Path to work/atlas-v3 mirror")
     parser.add_argument("--work-dir", type=Path, default=ROOT / "work", help="Directory searched for local packs/*.bin")

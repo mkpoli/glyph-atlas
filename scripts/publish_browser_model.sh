@@ -29,9 +29,11 @@ if [ "$before_index" != --before-index ]; then
   published="$(bunx wrangler r2 object get "glyph-atlas/reverse/index/glyph-atlas-similar-${encoder:0:8}.json" --pipe --remote 2>/dev/null | jq -r '.encoder' 2>/dev/null || true)"
   [ "$published" = "$encoder" ] || { echo "no published index holds encoder ${encoder:0:16}; run scripts/publish_reverse.sh first, or pass --before-index" >&2; exit 1; }
 fi
+# The version's files go to B2 and the pointer, replaced under its name, to R2 (docs/file-storage.md).
+add() { rclone copyto "$2" "b2:glyph-atlas/$1" --no-check-dest --header-upload "Content-Type: $3"; }
 put() { bunx wrangler r2 object put "glyph-atlas/$1" --file "$2" --content-type "$3" --remote >/dev/null; }
-put "reverse/models/$version/classifier.onnx" "$directory/classifier.onnx" application/octet-stream
-put "reverse/models/$version/classes.json" "$directory/classes.json" application/json
-put "reverse/models/$version/model.json" "$manifest" application/json
+add "reverse/models/$version/classifier.onnx" "$directory/classifier.onnx" application/octet-stream
+add "reverse/models/$version/classes.json" "$directory/classes.json" application/json
+add "reverse/models/$version/model.json" "$manifest" application/json
 put reverse/model.json "$manifest" application/json
 echo "published reverse/models/$version ($(jq -r '.files.model.bytes' "$manifest") bytes)"

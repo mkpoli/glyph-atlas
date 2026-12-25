@@ -20,8 +20,8 @@ Data lives in `work/atlas-v3/` (or `$ATLAS3_DIR`), outside the repository:
 - `out/publish/<stamp>/`: each publish's parts, bundles and journal. A publish listed in the
   mirror's `pending` table is finished by the next run, so its folder must stay until then.
 
-Publishing needs an rclone remote named `r2` (or `$ATLAS3_R2_REMOTE`) that reaches the site's R2
-account. A schema change is applied by hand to databases that are already loaded; `load.sh` only
+Publishing needs the rclone remotes `r2`, `b2` and `atlasfiles` over the site's two stores
+(`docs/file-storage.md`). A schema change is applied by hand to databases that are already loaded; `load.sh` only
 creates them.
 
 ## Steps
@@ -203,7 +203,7 @@ another pack stays local, and the dry run counts those. An export resumed later 
 `packs/` stays beside it.
 
 One publish runs at a time. The first build's bundles went to R2 with
-`rclone copy out/pages r2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
+`rclone copy out/pages b2:glyph-atlas/v3/pages --header-upload "Content-Type: application/json" --header-upload "Content-Encoding: gzip"`.
 
 ## Archived crops on collected scans
 

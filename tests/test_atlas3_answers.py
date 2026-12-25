@@ -4,6 +4,7 @@ import json
 import sqlite3
 import sys
 import time
+import urllib.error
 from collections import Counter
 from datetime import UTC, datetime
 
@@ -351,6 +352,17 @@ def test_a_record_is_read_by_its_byte_range(http_server, monkeypatch, tmp_path):
     http_server.put("glyph-atlas/packs/p1.bin", b"0123456789")
     read = module().s3_reader(http_server.base_url, "key", "secret")
     assert read("packs/p1.bin", 3, 4) == b"3456"
+
+
+def test_a_record_missing_from_one_store_is_read_from_the_next(http_server, monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS3_DIR", str(tmp_path))
+    http_server.put("one/glyph-atlas/packs/old.bin", b"0123456789")
+    http_server.put("two/glyph-atlas/packs/new.bin", b"abcdefghij")
+    answers = module()
+    read = answers.first_holding([answers.s3_reader(f"{http_server.base_url}/{store}", "key", "secret") for store in ("one", "two")])
+    assert (read("packs/old.bin", 3, 4), read("packs/new.bin", 3, 4)) == (b"3456", b"defg")
+    with pytest.raises(urllib.error.HTTPError):
+        read("packs/none.bin", 3, 4)
 
 
 def test_crops_with_no_character_are_counted_under_the_family_they_are_filed_under(layout, monkeypatch, tmp_path):  # noqa: F811

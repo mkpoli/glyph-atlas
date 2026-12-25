@@ -15,7 +15,7 @@ runs it and applies the parts after every publication; by hand:
     uv run scripts/fill_corpus_gallery.py gallery
     cd apps/cloudflare && for part in ../../gallery/*.sql; do ../../scripts/d1_import.sh "$part" || { echo "stopped at $part" >&2; break; }; done
 
-The S3 endpoint and keys are those of an rclone remote (`r2` by default) that reads the site's bucket.
+The S3 endpoints and keys are those of the rclone remotes that read the site's bucket (`r2`, then `b2`).
 """
 from __future__ import annotations
 
@@ -97,20 +97,32 @@ def recategorised(rows: list[dict], quote) -> list[str]:
             + in_lists("DELETE FROM corpus_gallery WHERE id IN (", unwanted))
 
 
-def bucket_client(remote: str, jobs: int):
-    """An S3 client with the endpoint and keys the rclone remote `remote` holds."""
+def bucket_clients(remotes: list[str], jobs: int):
+    """An S3 client for each of `remotes`, with the endpoint and keys rclone holds for it."""
     dump = subprocess.run(["rclone", "config", "dump"], check=True, capture_output=True, text=True).stdout
-    config = json.loads(dump)[remote]
-    return boto3.client("s3", endpoint_url=config["endpoint"], aws_access_key_id=config["access_key_id"],
-                        aws_secret_access_key=config["secret_access_key"], region_name="auto",
-                        config=Config(max_pool_connections=jobs, retries={"mode": "standard", "max_attempts": 5}))
+    configs = [json.loads(dump)[remote] for remote in remotes]
+    return [boto3.client("s3", endpoint_url=config["endpoint"], aws_access_key_id=config["access_key_id"],
+                         aws_secret_access_key=config["secret_access_key"], region_name=config.get("region") or "auto",
+                         config=Config(max_pool_connections=jobs, retries={"mode": "standard", "max_attempts": 5}))
+            for config in configs]
 
 
-def record(s3, bucket: str, row: dict) -> str:
+def read_range(clients, bucket: str, key: str, span: str) -> bytes:
+    """A byte range of an object from the first client whose store holds it."""
+    for s3 in clients[:-1]:
+        try:
+            return s3.get_object(Bucket=bucket, Key=key, Range=span)["Body"].read()
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "NoSuchKey":
+                raise
+    return clients[-1].get_object(Bucket=bucket, Key=key, Range=span)["Body"].read()
+
+
+def record(clients, bucket: str, row: dict) -> str:
     end = row["offset"] + row["size"] - 1
     for attempt in range(READ_ATTEMPTS):
         try:
-            data = s3.get_object(Bucket=bucket, Key=row["object"], Range=f"bytes={row['offset']}-{end}")["Body"].read()
+            data = read_range(clients, bucket, row["object"], f"bytes={row['offset']}-{end}")
             break
         except (BotoCoreError, ClientError):
             if attempt == READ_ATTEMPTS - 1:
@@ -127,14 +139,14 @@ def record(s3, bucket: str, row: dict) -> str:
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("output", type=Path, help="a new directory for the SQL parts")
-    parser.add_argument("--remote", default="r2", help="rclone remote whose S3 endpoint and keys read the bucket")
+    parser.add_argument("--remote", action="append", help="rclone remote that reads the bucket, repeated in the order to ask (r2, b2)")
     parser.add_argument("--bucket", default="glyph-atlas")
     parser.add_argument("--jobs", type=int, default=64, help="simultaneous R2 reads")
     args = parser.parse_args()
     rows, copies = remote(MISSING), remote(COPIES)
-    s3 = bucket_client(args.remote, args.jobs)
+    clients = bucket_clients(args.remote or ["r2", "b2"], args.jobs)
     with ThreadPoolExecutor(args.jobs) as pool:
-        records = list(pool.map(lambda row: record(s3, args.bucket, row), rows))
+        records = list(pool.map(lambda row: record(clients, args.bucket, row), rows))
     quote = sqlite3.connect(":memory:")
     statements = [STALE, *recategorised(copies, quote)]
     for row, text in zip(rows, records):

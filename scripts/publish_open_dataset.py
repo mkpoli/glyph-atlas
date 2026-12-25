@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
+# Releases go to the store of new files; the index, replaced under its name, stays in R2 (docs/file-storage.md).
+NEW_REMOTE = os.environ.get("ATLAS_NEW_REMOTE", "b2")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 R2_PREFIX = "datasets"
 
@@ -117,7 +119,7 @@ def publish_r2(
 ) -> dict[str, Any]:
     script = str(manifest["script"])
     version = str(manifest["version"])
-    dest = f"{remote}:{bucket}/{R2_PREFIX}/{script}/{version}"
+    dest = f"{NEW_REMOTE}:{bucket}/{R2_PREFIX}/{script}/{version}"
     if existing is None:
         existing = fetch_r2_index(remote, bucket)
     existing_versions = (existing or {}).get("datasets", {}).get(script, {}).get("versions") or []
@@ -142,7 +144,7 @@ def publish_r2(
             ["rclone", "copyto", str(idx_path), f"{remote}:{bucket}/{R2_PREFIX}/index.json"],
             check=True,
         )
-    print(f"Published R2 release -> {dest} and updated {R2_PREFIX}/index.json", flush=True)
+    print(f"Published release -> {dest} and updated {R2_PREFIX}/index.json", flush=True)
     return merged
 
 
