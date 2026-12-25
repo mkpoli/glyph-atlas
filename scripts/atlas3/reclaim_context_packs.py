@@ -34,6 +34,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -41,6 +42,7 @@ import tempfile
 import time
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -757,8 +759,34 @@ def record_reader(args) -> Callable[[str, int, int], bytes] | None:
     return local_reader(Path(args.records_dir)) if args.records_dir else None
 
 
+def named_in_reviews(folder: Path, keys: set[str]) -> set[str]:
+    """Which of `keys` a stored review names as what its reviewer saw. `folder` holds a copy of
+    `v3/review-evidence/` and `v3/review-legacy/`."""
+    named: set[str] = set()
+    for kind in ("review-evidence", "review-legacy"):
+        files = list((folder / kind).glob("*.json.gz"))
+        if not files:
+            sys.exit(f"{folder / kind} holds no reviews; copy v3/{kind}/ from the bucket first")
+        for path in files:
+            named |= named_keys(gzip.decompress(path.read_bytes())) & keys
+    return named
+
+
+def upload_pack(args, obj: str, path: Path) -> None:
+    done = subprocess.run(["rclone", "copyto", str(path), f"{args.remote}/{obj}", "--immutable", "--size-only", "--s3-no-check-bucket"], check=False)
+    if done.returncode:
+        raise RuntimeError(f"cannot upload {obj}")
+    path.unlink()
+
+
+def move_line(move: dict) -> str:
+    return json.dumps(move, separators=(",", ":")) + "\n"
+
+
 def _cmd_plan(args) -> int:
     out, work = Path(args.out), Path(args.work)
+    if args.apply and not args.reviews_dir:
+        sys.exit("plan --apply reads the stored reviews: give --reviews-dir")
     dead, counts = audit(out / "atlas.sqlite", out / "pages", record_reader(args))
     extra = read_keys(Path(args.dead_keys_file)) if args.dead_keys_file else set()
     if extra:
@@ -770,6 +798,10 @@ def _cmd_plan(args) -> int:
         print(f"extra dead keys {len(extra)} of {len(extra) + len(still_named)}; "
               f"still named by a live bundle or record {len(still_named)}")
         dead |= extra
+    if args.reviews_dir:
+        reviewed = named_in_reviews(Path(args.reviews_dir), dead)
+        dead -= reviewed
+        print(f"named by a stored review {len(reviewed)}")
     sizes = read_pack_sizes(Path(args.pack_sizes).read_text()) if args.pack_sizes else list_pack_sizes(args.remote)
     usage = pack_usage(iter_shards(out / "media"), dead, sizes)
     gone, compact = choose_packs(usage, min_waste_ratio=args.min_waste_ratio, min_waste_bytes=args.min_waste_bytes)
@@ -811,11 +843,8 @@ def _cmd_compact(args) -> int:
     with open(part, "w") as lines:
         def sink(obj: str, path: Path, moves: list[dict]) -> None:
             if args.upload:
-                done = subprocess.run(["rclone", "copyto", str(path), f"{args.remote}/{obj}", "--immutable", "--size-only", "--s3-no-check-bucket"], check=False)
-                if done.returncode:
-                    raise RuntimeError(f"cannot upload {obj}")
-                path.unlink()
-            lines.write("".join(json.dumps(move, separators=(",", ":")) + "\n" for move in moves))
+                upload_pack(args, obj, path)
+            lines.write("".join(map(move_line, moves)))
             lines.flush()
             print(f"{obj} {len(moves)} images", flush=True)
 
@@ -825,6 +854,72 @@ def _cmd_compact(args) -> int:
     write_json(work / "new-packs.json", dict(written))
     os.replace(part, moves_path)
     print(f"wrote {len(written)} packs ({sum(size for _obj, size in written) / 1e9:.2f} GB) and {moves_path}")
+    return 0
+
+
+def fetch_ranges(bucket: str, entries: list[LiveEntry], folder: Path, *, workers: int = 16) -> Callable[[str, int, int], bytes]:
+    """Read each entry from the bucket into `folder`, skipping those a stopped run left there whole."""
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def name(obj: str, offset: int) -> Path:
+        return folder / f"{obj.replace('/', '-')}-{offset}"
+
+    def fetch(entry: LiveEntry) -> None:
+        path = name(entry.obj, entry.offset)
+        if path.exists() and path.stat().st_size == entry.size:
+            return
+        read = subprocess.run(["rclone", "cat", f"{bucket}/{entry.obj}", "--offset", str(entry.offset), "--count", str(entry.size),
+                               "--s3-no-check-bucket"], capture_output=True, check=False)
+        if read.returncode or len(read.stdout) != entry.size:
+            raise RuntimeError(f"cannot read {entry.key} in {entry.obj}")
+        path.write_bytes(read.stdout)
+
+    with ThreadPoolExecutor(workers) as pool:
+        for _ in pool.map(fetch, entries):
+            pass
+    return lambda obj, offset, size: name(obj, offset).read_bytes()
+
+
+def _cmd_keep(args) -> int:
+    """Copy the planned contexts a stored review names into packs of their own and take them off the plan."""
+    work = Path(args.work)
+    plan = read_json(work / "plan.json", None)
+    if plan is None or (plan["compact"] and not (work / "moves.jsonl").exists()):
+        sys.exit("run plan and compact first")
+    if (work / "retired.json").exists():
+        sys.exit("the prune already ran")
+    dead = read_keys(work / "dead-keys.txt")
+    named = named_in_reviews(Path(args.reviews_dir), dead)
+    retiring = sorted({*plan["dead"], *plan["compact"]})
+    found = surviving_entries(iter_shards(Path(args.media_dir)), set(retiring), dead - named)
+    by_pack = {obj: kept for obj, entries in found.items() if (kept := [e for e in entries if e.key in named])}
+    entries = [e for kept in by_pack.values() for e in kept]
+    print(f"planned contexts a review names {len(named)}; in retiring packs {len(entries)} "
+          f"({sum(e.size for e in entries) / 1e9:.2f} GB) in {len(by_pack)} packs")
+    if not args.apply:
+        return 0
+    moves: list[dict] = []
+
+    def sink(obj: str, path: Path, moved: list[dict]) -> None:
+        if args.upload:
+            upload_pack(args, obj, path)
+        moves.extend(moved)
+        print(f"{obj} {len(moved)} images", flush=True)
+
+    scratch = work / "kept"
+    reader = local_reader(Path(args.packs_dir)) if args.packs_dir else fetch_ranges(args.remote, entries, scratch)
+    written = compact_packs(retiring, by_pack, reader, work / "packs", max_pack_bytes=args.max_pack_bytes, sink=sink)
+    write_json(work / "new-packs.json", {**read_json(work / "new-packs.json", {}), **dict(written)})
+    moves_path, part = work / "moves.jsonl", work / "moves.part"
+    earlier = moves_path.read_text() if moves_path.exists() else ""
+    part.write_text(earlier + "".join(map(move_line, moves)))
+    os.replace(part, moves_path)
+    # Off the plan last: a run stopped before this copies them again.
+    part = work / "dead-keys.part"
+    part.write_text("".join(key + "\n" for key in sorted(dead - named)))
+    os.replace(part, work / "dead-keys.txt")
+    shutil.rmtree(scratch, ignore_errors=True)
+    print(f"wrote {len(written)} packs ({sum(size for _obj, size in written) / 1e9:.2f} GB); run switch to point the image map at them")
     return 0
 
 
@@ -926,6 +1021,8 @@ def _cmd_prune(args, site=None) -> int:
         sys.exit(f"cached bundle entries may name the contexts for another {wait / 3600:.1f} h")
     if args.apply and not args.records_dir:
         sys.exit("prune --apply reads the corpus records: give --records-dir")
+    if args.apply and not args.reviews_dir:
+        sys.exit("prune --apply reads the stored reviews: give --reviews-dir")
     lock = hold_lock(out) if args.apply else None  # noqa: F841 -- held until exit
     if unfinished_publish(out):
         sys.exit("an earlier publish is unfinished; run a publish to finish it first")
@@ -937,6 +1034,8 @@ def _cmd_prune(args, site=None) -> int:
     # The audit cannot rediscover the keys the switch stripped: check the planned ones.
     planned = read_keys(work / "dead-keys.txt")
     named = named_in(out / "atlas.sqlite", out / "pages", record_reader(args), planned)
+    if args.reviews_dir:
+        named |= named_in_reviews(Path(args.reviews_dir), planned)
     dead = planned - named
     shards, removed, freed = prune_keys(out / "media", dead, apply=args.apply)
     print(f"[{'APPLIED' if args.apply else 'DRY-RUN'}] planned {len(planned)}, named again {len(named)}, "
@@ -1023,8 +1122,10 @@ def main(argv: list[str] | None = None) -> int:
         return p
 
     remote = f"{os.environ.get('ATLAS_BOTH_REMOTE', 'atlasfiles')}:glyph-atlas"
+    reviews = "Folder holding copies of `v3/review-evidence/` and `v3/review-legacy/`; a context they name is kept."
     p = stage("plan", _cmd_plan, "List the dead context keys and choose the packs to retire.")
     p.add_argument("--records-dir", help="Folder holding the corpus record packs (`packs/<name>.bin`).")
+    p.add_argument("--reviews-dir", help=reviews)
     p.add_argument("--pack-sizes", help="`rclone lsf --format ps --separator ' '` listing of the bucket's packs; listed when absent.")
     p.add_argument("--remote", default=remote)
     p.add_argument("--min-waste-ratio", type=float, default=DEFAULT_MIN_WASTE_RATIO)
@@ -1039,9 +1140,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--upload", action="store_true", help="Upload each new pack as it is written and drop the local file.")
     p.add_argument("--max-pack-bytes", type=int, default=DEFAULT_PACK_BYTES)
 
+    p = stage("keep", _cmd_keep, "Copy the planned contexts a stored review names into new packs, before another switch.")
+    p.add_argument("--reviews-dir", required=True, help=reviews)
+    p.add_argument("--media-dir", default=str(HERE / "out" / "media"), help="The image map shards to read.")
+    p.add_argument("--packs-dir", help="Read source packs from this folder (`packs/<name>.bin`) and not the bucket.")
+    p.add_argument("--remote", default=remote)
+    p.add_argument("--upload", action="store_true", help="Upload each new pack as it is written and drop the local file.")
+    p.add_argument("--max-pack-bytes", type=int, default=DEFAULT_PACK_BYTES)
+
     stage("switch", _cmd_switch, "Point the image map and the bundles at the new packs and strip the contexts.")
     p = stage("prune", _cmd_prune, "Take the dead keys out of the image map, 24 h after the switch.")
     p.add_argument("--records-dir", help="Folder holding the corpus record packs (`packs/<name>.bin`).")
+    p.add_argument("--reviews-dir", help=reviews)
     stage("delete", _cmd_delete, "Delete the retired packs nothing names, 25 h after the prune.")
 
     args = parser.parse_args(argv)

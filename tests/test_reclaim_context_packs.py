@@ -55,6 +55,16 @@ class Store:
         self.fail_sql_after: int | None = None
         self.sent_shards = 0
         self.deleted: list[str] = []
+        self.reviews = root / "reviews"
+        self.review("evidence", None)
+        self.review("legacy", None)
+
+    def review(self, kind: str, context: str | None) -> None:
+        """Store one review whose reviewer saw `context`."""
+        folder = self.reviews / f"review-{kind}"
+        folder.mkdir(parents=True, exist_ok=True)
+        body = {"reviews": {"crop:1": {"reviewed": {"context_image": url(context) if context else None}}}}
+        (folder / f"{context}.json.gz").write_bytes(gzip.compress(json.dumps(body).encode()))
 
     def page(self, pid: int, rev: int, page: dict, crops: list[dict]) -> None:
         body = {"key": f"p{pid}", "book": 1, "rev": rev, "page": page, "crops": crops}
@@ -87,7 +97,8 @@ class Store:
 
     def args(self, **more) -> argparse.Namespace:
         base = {"out": str(self.out), "work": str(self.work), "apply": True, "records_dir": None, "pack_sizes": None,
-                "min_waste_ratio": 0.3, "min_waste_bytes": 500, "remote": "r2:none", "dead_keys_file": None}
+                "min_waste_ratio": 0.3, "min_waste_bytes": 500, "remote": "r2:none", "dead_keys_file": None,
+                "reviews_dir": str(self.reviews)}
         return argparse.Namespace(**(base | more))
 
     # Site
@@ -423,3 +434,64 @@ def test_prune_goes_on_past_pages_published_since_the_switch_and_keeps_what_they
     # The pack that holds the kept context is named, so no delete takes it.
     named = reclaim.referenced_packs(store.out / "media", store.out / "atlas.sqlite", store.out / "pages")
     assert "packs/old.bin" in named
+
+
+def test_a_context_a_review_names_keeps_its_address(reclaim, tmp_path):
+    store = Store(reclaim, tmp_path)
+    seen, unseen = b"s" * 1000, b"u" * 1000
+    store.pack("packs/old.bin", {"1": b"c" * 100, "a": unseen, "b": seen})
+    store.page(1, 1, HOSTED, [crop(0, "1", "a"), crop(1, "1", "b")])
+    sizes = tmp_path / "sizes.txt"
+    sizes.write_text("old.bin 2100\n")
+    packs = tmp_path / "bucket"
+    (packs / "packs").mkdir(parents=True)
+    (packs / "packs" / "old.bin").write_bytes(store.bucket["packs/old.bin"])
+    copy = {"media_dir": str(store.out / "media"), "packs_dir": str(packs), "upload": False, "max_pack_bytes": 1 << 20}
+
+    def upload() -> None:
+        for path in (store.work / "packs").glob("*.bin"):
+            store.bucket[f"packs/{path.name}"] = path.read_bytes()
+
+    def later(name: str, field: str) -> None:
+        state = json.loads((store.work / name).read_text())
+        for item in state if isinstance(state, list) else [state]:
+            item[field] -= 60 * 3600
+        (store.work / name).write_text(json.dumps(state))
+
+    assert reclaim._cmd_plan(store.args(pack_sizes=str(sizes))) == 0
+    assert (store.work / "dead-keys.txt").read_text().split() == [key("a"), key("b")]
+    assert reclaim._cmd_compact(store.args(**copy)) == 0
+    upload()
+    assert reclaim._cmd_switch(store.args(), site=store) == 0
+
+    # The plan was made, and then a review that names one of its contexts is read.
+    store.review("evidence", "b")
+    assert reclaim._cmd_keep(store.args(**copy)) == 0
+    assert (store.work / "dead-keys.txt").read_text().split() == [key("a")]
+    upload()
+    assert reclaim._cmd_switch(store.args(), site=store) == 0
+    assert store.place("b")[0] not in ("packs/old.bin", None) and store.read(*store.place("b")[:3]) == seen
+    later("state.json", "switched_at")
+    assert reclaim._cmd_prune(store.args(records_dir=str(packs)), site=store) == 0
+    later("retired.json", "pruned_at")
+    assert reclaim._cmd_delete(store.args(), site=store) == 0
+    assert store.deleted == ["packs/old.bin"] and store.place("a") is None
+    assert store.read(*store.place("b")[:3]) == seen and store.read(*store.place("1")[:3]) == b"c" * 100
+
+
+def test_plan_and_prune_leave_a_reviewed_context_alone(reclaim, tmp_path):
+    store = Store(reclaim, tmp_path)
+    store.pack("packs/old.bin", {"1": b"c" * 100, "a": b"x" * 1000, "b": b"x" * 1000})
+    store.page(1, 1, HOSTED, [crop(0, "1", "a"), crop(1, "1", "b")])
+    store.review("legacy", "b")
+    sizes = tmp_path / "sizes.txt"
+    sizes.write_text("old.bin 2100\n")
+    assert reclaim._cmd_plan(store.args(pack_sizes=str(sizes))) == 0
+    assert (store.work / "dead-keys.txt").read_text().split() == [key("a")]
+    # A review saved after the plan still protects what it names.
+    store.review("evidence", "a")
+    (store.work / "state.json").write_text(json.dumps({"switched_at": time.time() - 25 * 3600}))
+    assert reclaim._cmd_prune(store.args(records_dir=str(tmp_path)), site=store) == 0
+    assert store.place("a")[0] == "packs/old.bin"
+    with pytest.raises(SystemExit, match="reviews"):
+        reclaim._cmd_prune(store.args(records_dir=str(tmp_path), reviews_dir=None), site=store)

@@ -378,14 +378,17 @@ way and uploads them before its bundles. The first map comes from the live `medi
 
 A crop on a page with a hosted photograph draws its surroundings from that photograph, so the
 `context_image` older exports packed for it is unused. `reclaim_context_packs.py` removes those
-cutouts and frees their bytes in five stages, each a dry run without `--apply` and safe to run again:
+cutouts and frees their bytes in five stages, each a dry run without `--apply` and safe to run again.
+A stored review names the context its reviewer saw, so `plan` and `prune` read a copy of the reviews
+and keep what they name:
 
 ```sh
+for kind in review-evidence review-legacy; do rclone copy atlasfiles:glyph-atlas/v3/$kind <reviews>/$kind; done
 export ATLAS3_DIR=~/projects/Philology/glyph-atlas/work/atlas-v3
-python3 scripts/atlas3/reclaim_context_packs.py plan --apply
+python3 scripts/atlas3/reclaim_context_packs.py plan --apply --reviews-dir <reviews>
 python3 scripts/atlas3/reclaim_context_packs.py compact --apply --upload   # reads and writes the bucket
 python3 scripts/atlas3/reclaim_context_packs.py switch --apply             # holds the publish lock
-python3 scripts/atlas3/reclaim_context_packs.py prune --apply --records-dir <folder>   # 24 h later
+python3 scripts/atlas3/reclaim_context_packs.py prune --apply --records-dir <folder> --reviews-dir <reviews>   # 24 h later
 python3 scripts/atlas3/reclaim_context_packs.py delete --apply             # 25 h after the prune
 ```
 
@@ -396,6 +399,15 @@ and `new-packs.json`. `switch` rewrites each affected bundle once and writes one
 `record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
 pack any shard key or bundle pointer still names. Pages published after the switch may carry contexts
 again: `prune` keeps a planned one that such a page names, and leaves new ones to a later `plan`.
+
+A pack stays in the bucket while the map names one context in it. When reviews name contexts of a plan
+that is already compacted, `keep` copies those into packs of their own and takes them off the plan;
+`switch` then points the image map at them, so their addresses go on working:
+
+```sh
+python3 scripts/atlas3/reclaim_context_packs.py keep --apply --upload --reviews-dir <reviews>
+python3 scripts/atlas3/reclaim_context_packs.py switch --apply   # the 24 h start again
+```
 
 Corpus records written before their page had a hosted photograph still hold their own context
 cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
@@ -408,7 +420,7 @@ python3 scripts/atlas3/strip_record_contexts.py <output> --packs <records-folder
 for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite" --dry-run; done
 for batch in <output>/batch-*; do python3 scripts/atlas3/publish.py "$batch/records.sqlite"; done
 python3 scripts/atlas3/reclaim_context_packs.py plan --work <output>/reclaim --apply \
-  --records-dir <records-folder> --dead-keys-file <output>/context-keys.txt
+  --records-dir <records-folder> --reviews-dir <reviews> --dead-keys-file <output>/context-keys.txt
 ```
 
 Run every batch's dry run before its real publish. Put all the new record packs (from
