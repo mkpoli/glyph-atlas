@@ -477,6 +477,8 @@ describe('a character search', () => {
       // The canonical reading of the IDS finds the same character though the components are written
       // in their unified shapes rather than the description's own.
       expect((await suggest(newEnv, ask('⿰水骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰水骨', rank: 0 }]);
+      // A character described by the same parts grouped otherwise leads too: 突 is ⿱穴犬, and 穴 ⿱宀八
+      expect((await suggest(newEnv, ask('⿳宀八犬', 8), ctx)).items).toMatchObject([{ char: '突', rank: 0, spelled: true }, { char: '⿳宀八犬', rank: 0 }]);
       // A Compendium record encoded as a character is that character, coded; it is no grapheme of its own
       expect((await suggest(newEnv, ask('⿰氵⿵冖月', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true, rare: { code: 'R+000A' } }]);
       expect((await suggest(newEnv, ask('氵+骨', 8), ctx)).items).toMatchObject([{ char: '滑', rank: 0, spelled: true }, { char: '⿰氵骨', rare: { code: 'R+0007' } }]);

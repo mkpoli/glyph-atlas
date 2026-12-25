@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { idsPattern, isOpenPattern, narrows } from './idsPattern';
-import { idsMatches, matchIds, type IdsTable } from './idsSearch';
+import { describedCharacters, idsMatches, matchIds, type IdsTable } from './idsSearch';
 
 const table: IdsTable = gunzipSync(readFileSync(new URL('../../review/static/data/ids-search.txt.gz', import.meta.url))).toString();
 const find = (pattern: string, texts: string) => matchIds(table, idsPattern(pattern)!, texts.split(' ')).sort().join(' ');
@@ -95,4 +95,19 @@ describe('the characters a pattern finds', () => {
       expect(reads).toBe(2);
     } finally { (globalThis as any).caches = before; }
   });
+  it('finds a character of the whole table by its parts at any depth, once a day', async () => {
+    const kept = new Map<string, Response>(), before = (globalThis as any).caches;
+    (globalThis as any).caches = { default: { match: async (r: Request) => kept.get(r.url)?.clone(), put: async (r: Request, a: Response) => { kept.set(r.url, a.clone()); } } };
+    try {
+      const file = readFileSync(new URL('../../review/static/data/ids-search.txt.gz', import.meta.url)), waits: Promise<unknown>[] = [];
+      let reads = 0;
+      const env = { ASSETS: { fetch: async () => { reads++; return new Response(file); } } } as unknown as Env;
+      const ctx = { waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as ExecutionContext;
+      for (const pattern of ['竹口口口人小丶', '𥫗品人⺗', '⿱𥫗⿳⿱口⿰口口𠆢⿰小丶']) expect(await describedCharacters(env, ctx, pattern)).toEqual(['𥶟']);
+      await Promise.all(waits);
+      expect(await describedCharacters(env, ctx, '𥫗品人⺗')).toEqual(['𥶟']);
+      expect(reads).toBe(3);
+      expect(await describedCharacters({ ASSETS: { fetch: async () => new Response('', { status: 503 }) } } as unknown as Env, ctx, '𥫗朿貝')).toEqual([]);
+    } finally { (globalThis as any).caches = before; }
+  }, 30_000);
 });
