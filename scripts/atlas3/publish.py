@@ -96,6 +96,7 @@ from pathlib import Path
 import claims
 import media_map
 import votes
+import withdrawn_images
 from build import (
     ACTIVE_DECISION,
     CORPUS_PAGE,
@@ -1747,6 +1748,7 @@ def deliver(m, run, *, no_runs=False):
             media_map.remove(json.loads((run / "unmapped.json").read_text()))
         mark(run, "media merged")
     media_map.send(upload)
+    withdrawn_images.tell(OUT / "withdrawn-images", run, upload)
     if "uploaded" not in journal(run):
         upload(sorted((run / "pages").iterdir()))
         mark(run, "uploaded")
@@ -3035,7 +3037,7 @@ def main():
                     relinked += bool(moved and held is not None)
     # A hosted photograph leaves the image key map when its page stops naming it: the page's facts name
     # another or none, or the page has no live crop left, retired or withdrawn.
-    files, unmapped, photos_leaving = [], set(), defaultdict(set)
+    files, unmapped, photos_leaving = [], {}, defaultdict(set)
     for pid, entries in m.touched_pages.items():
         p = m.atlas.execute("SELECT * FROM pages WHERE id=?", (pid,)).fetchone()
         previous = bundle_of(pid)
@@ -3049,7 +3051,7 @@ def main():
             new = {k: v for k, v in {**old, **new_entry, "slot": slot}.items() if v is not None} \
                 if new_entry.get("retired") and not new_entry.get("withdrawn") else {"slot": slot, **new_entry}
             if new_entry.get("withdrawn"):
-                unmapped |= image_keys(old) - shared
+                unmapped |= dict.fromkeys(image_keys(old) - shared, p["book"])
             for field in ("image", "context_image"):
                 if field + "_place" not in new and field + "_place" in old and new.get(field) == old.get(field):
                     new[field + "_place"] = old[field + "_place"]
@@ -3085,7 +3087,7 @@ def main():
         # document (`export_cloudflare.PagePhotos`), so no page of another book shows it.
         kept = {shown_now[row["id"]] if row["id"] in shown_now else photo_key(published_facts(row["id"]))
                 for row in m.atlas.execute("SELECT id FROM pages WHERE book=?", (book,)).fetchall()}
-        unmapped |= {key for _, key in leaving} - kept
+        unmapped |= dict.fromkeys({key for _, key in leaving} - kept, book)
     stray = [pid for pid, statements in m.page_sql.items() if statements and pid not in {int(f.name.split("-")[0]) for f in files}]
     if stray:
         sys.exit(f"pages {stray[:5]} have row changes but no new bundle; nothing published")
@@ -3118,6 +3120,8 @@ def main():
     if unmapped:
         (run / "unmapped.json").write_text(json.dumps(sorted(unmapped)))
         print(f"{len(unmapped)} images of withdrawn crops leave the image key map", flush=True)
+        books = dict(m.atlas.execute("SELECT id, key FROM books"))
+        withdrawn_images.note(run, {key: books.get(book, str(book)) for key, book in unmapped.items()})
     if pack_ends:
         (run / "image-packs.json").write_text(json.dumps(pack_ends))
     if fresh_media:

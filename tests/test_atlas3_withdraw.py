@@ -293,3 +293,73 @@ def test_page_photo_requires_the_indexed_pack(photos, monkeypatch, tmp_path):
     remote.packs[PACK] = 40
     run(publish, monkeypatch, tmp_path / "a.sqlite")
     assert facts_of(root, "hl:p1")["photo"] == media_url("fo1")
+
+
+def told(root):
+    path = root / "out" / "withdrawn-images" / "images.jsonl.gz"
+    return [json.loads(line) for line in gzip.decompress(path.read_bytes()).splitlines()]
+
+
+def test_a_withdrawal_names_the_images_another_site_shows_and_hands_them_over(layout, withdraw, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    k2 = media_key("ex:a2")
+    monkeypatch.setattr(publish.withdrawn_images, "shown_now", lambda: {"han-input": {k2, media_key("keep")}})
+    path = write(withdraw, monkeypatch, tmp_path / "w.sqlite")
+    run(publish, monkeypatch, path, "--dry-run")
+    assert "1 withdrawn images are still shown by han-input" in capsys.readouterr().err
+    assert not (root / "out" / "withdrawn-images").exists()
+    run(publish, monkeypatch, path)
+    err = capsys.readouterr().err
+    assert "books: book:a (1)" in err and f"https://glyphatlas.org/atlas/media/{k2}.webp" in err
+    assert [(line["key"], line["book"], line["shown_by"]) for line in told(root)] == [(k2, "book:a", ["han-input"])]
+    assert remote.uploaded.count("images.jsonl.gz") == 1
+
+
+def test_nothing_that_fails_in_the_notice_stops_a_withdrawal(layout, withdraw, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    monkeypatch.setattr(publish.withdrawn_images, "shown_now", lambda: {"han-input": None})
+
+    def upload(files, prefix=publish.BUNDLE_PREFIX):
+        if prefix == publish.withdrawn_images.PREFIX:
+            sys.exit("no connection")
+        remote.upload(files, prefix)
+    monkeypatch.setattr(publish, "upload", upload)
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"))
+    assert not {ids(root)[i] for i in ("ex:a1", "ex:a2", "ex:b1")} & set(crops(remote))
+    err = capsys.readouterr().err
+    assert "3 withdrawn images may still be shown by another site" in err and "the next publish tries again: no connection" in err
+    assert len(told(root)) == 3 and all(line["shown_by"] is None for line in told(root))
+    # The next publish sends what is due, whatever happened to the list or to another run's lines.
+    notice, runs = publish.withdrawn_images, root / "out" / "publish"
+    (root / "out" / "withdrawn-images" / notice.NAME).unlink()
+    (runs / "damaged").mkdir()
+    (runs / "damaged" / notice.DUE).write_text("[{")
+    (runs / "next").mkdir()
+    notice.tell(root / "out" / "withdrawn-images", runs / "next", remote.upload)
+    assert "damaged/outside-images.due.json cannot be read" in capsys.readouterr().err
+    assert remote.uploaded.count(notice.NAME) == 1 and len(told(root)) == 3
+    (runs / "damaged" / notice.DUE).unlink()
+    notice.tell(root / "out" / "withdrawn-images", runs / "next", remote.upload)
+    assert remote.uploaded.count(notice.NAME) == 1
+
+
+def test_a_notice_that_cannot_be_written_is_a_warning(tmp_path, monkeypatch, capsys):
+    notice = importlib.import_module("withdrawn_images")
+    monkeypatch.setattr(notice, "shown_now", lambda: {"han-input": {"a" * 64}})
+    notice.note(tmp_path / "missing", {"a" * 64: "book:a"})
+    assert "could not be noted" in capsys.readouterr().err
+
+
+def test_a_site_that_cannot_be_read_is_unknown_and_the_report_stops_at_twenty(monkeypatch, capsys):
+    notice = importlib.import_module("withdrawn_images")
+
+    def broken(site, base):
+        raise RuntimeError("anything")
+    monkeypatch.setattr(notice.outside_uses, "read_list", broken)
+    shown = notice.shown_now()
+    assert shown == {"han-input": None}
+    lines = notice.notices({f"{i:064x}": f"book:{i % 2}" for i in range(25)}, "p", shown)
+    notice.report(lines)
+    err = capsys.readouterr().err
+    assert len(lines) == 25 and err.count("/atlas/media/") == 20 and "and 5 more" in err
+    assert "book:0 (13), book:1 (12)" in err
