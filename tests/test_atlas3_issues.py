@@ -180,3 +180,24 @@ def test_an_unlabelled_crop_is_marked_blank_and_a_labelled_one_is_not_under_it(l
                         "ON i.field='issue' AND i.code=e.issue") == [{"crop": a1, "issue": "blank", "label": None, "shown": None,
                                                                 "note": "Empty page, it's bare."}]
     assert tally(site) == cells(site) and tally(local) == cells(local)
+
+
+def test_a_corpus_crop_is_marked_blank_with_its_row_and_takes_no_other_issue(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    site, local = remote.dbs["glyph-atlas-v3"], sqlite3.connect(root / "out" / "atlas.sqlite")
+    g1, flagged = ids(root)["codh:g1"], code(remote, "state", "flagged")
+    # Unreviewed and named by nothing yet, in D1 and in the local copy.
+    for db in (site, local):
+        db.execute("UPDATE crops SET state=0, revision=0 WHERE id=?", (g1,))
+        db.execute("DELETE FROM corpus_rows WHERE crop=?", (g1,))
+        db.commit()
+    before_site, before_local = (tally(site, 1), cells(site, 1)), (tally(local, 1), cells(local, 1))
+    run(publish, monkeypatch, write(tmp_path, "other", [{"id": "codh:g1", "character": "か", "issue": "crop"}]))
+    assert crops(remote)[g1]["revision"] == 0
+    run(publish, monkeypatch, write(tmp_path, "i", [{"id": "codh:g1", "character": "か", "issue": "blank", "note": "A colour card."}]))
+    after = crops(remote)[g1]
+    assert (after["state"], after["revision"], after["quiz"]) == (flagged, 1, 0)
+    assert remote.query("glyph-atlas-v3", f"SELECT count(*) AS n FROM corpus_rows WHERE crop={g1}") == [{"n": 1}]
+    assert local.execute("SELECT count(*) FROM corpus_rows WHERE crop=?", (g1,)).fetchone() == (1,)
+    assert delta(before_site[0], tally(site, 1)) == delta(before_site[1], cells(site, 1))
+    assert delta(before_local[0], tally(local, 1)) == delta(before_local[1], cells(local, 1))

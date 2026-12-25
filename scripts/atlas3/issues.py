@@ -7,7 +7,8 @@
 ISSUES.json lists `{"id": text id, "character": the character the site shows, "issue": key}`, the issue one
 the site flags a crop with as it stands: `crop` (a bad cut), `merged`, `blank`, `unclear` or `other`. A
 `blank` crop with no character has `"character": null`. An optional `"note"` says why, and is kept with the
-flag's event. Each becomes a `crop_issues` row. The publish flags a crop only while D1 shows it unreviewed under that
+flag's event. Each becomes a `crop_issues` row. Of these a
+corpus crop takes `blank` alone. The publish flags a crop only while D1 shows it unreviewed under that
 character, so a list published again writes nothing.
 """
 import argparse
