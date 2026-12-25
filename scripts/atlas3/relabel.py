@@ -178,8 +178,8 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
             left[text] = f"filed under {crop['character']}"
-        elif expected == other:
-            left[text] = f"is filed under {other}"
+        elif expected == other or to and to[0] == expected:
+            left[text] = f"is filed under {expected}"
         elif not force_override_human and (crop["state_key"] or "pending") != "pending":
             left[text] = f"is {crop['state_key']}"
         elif to is None:

@@ -150,12 +150,14 @@ def test_a_crop_goes_to_a_description_the_site_does_not_hold(layout, relabel, mo
     assert any("⿰久圭" in graphemes for graphemes, _ in runs(remote))
 
 
-def test_a_description_goes_to_the_character_the_site_holds_in_its_one_spelling(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+def test_a_description_goes_to_the_character_the_site_holds_in_its_one_spelling(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
     root, publish, remote = layout
     run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿱吅命")))
     run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "s.sqlite", ("ex:b1", "う", "⿱⿰口口命")))
     held = labels(remote)
     assert held[ids(root)["ex:a1"]] == held[ids(root)["ex:b1"]] == "⿱吅命"
+    write(relabel, monkeypatch, tmp_path / "t.sqlite", ("ex:a1", "⿱吅命", "⿱⿰口口命"))
+    assert "ex:a1: is filed under ⿱吅命" in capsys.readouterr().out
 
 
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
