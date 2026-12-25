@@ -136,6 +136,20 @@ def test_an_unlabeled_crop_can_be_labeled_with_null_expected_label(layout, relab
     assert labels(remote)[cid] == "う"
 
 
+def test_a_crop_goes_to_a_description_the_site_does_not_hold(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    cid, before = ids(root)["ex:a1"], crops(remote)
+    path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿰久圭"), ("ex:b1", "う", "⿰久"))
+    assert "ex:b1: the site holds no ⿰久" in capsys.readouterr().out
+    run(publish, monkeypatch, path)
+    after = crops(remote)
+    assert labels(remote)[cid] == "⿰久圭"
+    assert after[cid]["revision"] == before[cid]["revision"] + 1
+    assert (entry_of(root, "ex:a1")["label"], entry_of(root, "ex:a1")["script"]) == ("⿰久圭", "han")
+    assert all(after[c] == before[c] for c in before if c != cid)
+    assert any("⿰久圭" in graphemes for graphemes, _ in runs(remote))
+
+
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))
