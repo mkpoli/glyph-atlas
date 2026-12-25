@@ -362,7 +362,9 @@
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
   const addBases = $derived(picked == null ? [] : formBases(picked, describe,
-    part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : lookupChar(part) || part))
+    part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : /^[&#]./.test(part) ? '' : lookupChar(part) || part))
+  // The one add control follows the last list of the chosen part's own level.
+  const addAfter = $derived(pickedGroups.findLast(group => group.family.own && !group.trail.length)?.key)
   // The characters the variant table gives in its place, but those already among its forms.
   const otherSwaps = $derived.by(() => {
     const shown = new Set(pickedGroups.filter(group => !group.trail.length).flatMap(group => group.family.forms.map(form => form.text)))
@@ -1008,9 +1010,9 @@
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
   {#each pickedGroups as group (group.key)}
     {@render familyForms(group)}
-    {#if group.family.own && !group.trail.length && addBases.length}{#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}{/if}
+    {#if group.key === addAfter && addBases.length}{#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}{/if}
   {/each}
-  {#if addBases.length && !pickedGroups.some(group => group.family.own && !group.trail.length)}
+  {#if addBases.length && addAfter === undefined}
     <div class="ids-add" role="group" aria-label={t('form.ids.variants.label', { part: text(picked) })}>
       <span class="ids-title">{t('chips.forms')} · {#if typeof picked === 'string'}{@render stepName(addBases[0])}{:else}{@render sequenceInline(text(picked))}{/if}</span>
       {#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}
