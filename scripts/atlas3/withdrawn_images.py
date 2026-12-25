@@ -85,9 +85,9 @@ def note(run: Path, leaving: dict[str, str]) -> None:
     """Report which of the images that leave (key to book) another site shows, and keep the lines with the run."""
     try:
         lines = notices(leaving, run.name, shown_now())
-        report(lines)
         if lines:
             write(run / NOTED, json.dumps(lines, ensure_ascii=False).encode())
+        report(lines)
     except Exception as error:  # noqa: BLE001 -- see the module's first lines
         warn(f"the withdrawn images other sites show could not be noted: {error!r}")
 
