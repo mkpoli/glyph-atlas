@@ -2675,7 +2675,11 @@ def main():
         issues = dict(m.atlas.execute("SELECT key, code FROM codes WHERE field='issue'").fetchall())
         if kind is None:
             sys.exit("the local copy has no code for the flag event; apply migration 0010 to it first")
-        entries = list(src.execute("SELECT id, character, issue FROM crop_issues ORDER BY rowid"))
+        # A catalogue may say why each crop is flagged; its event keeps the note.
+        noted = any(c[1] == "note" for c in src.execute("PRAGMA table_info(crop_issues)"))
+        entries = list(src.execute(f"SELECT id, character, issue, {'note' if noted else 'NULL AS note'} FROM crop_issues ORDER BY rowid"))
+        if long := [r["id"] for r in entries if len(r["note"] or "") > 2000]:
+            sys.exit(f"{len(long)} crop_issues notes are past 2000 characters, e.g. {long[0]}; nothing published")
         # An issue that names a character needs that character; these flag a crop as it is. A box over
         # empty paper can be marked `blank` while it is unlabelled, and its row then has no character.
         if bad := [r["id"] for r in entries if r["issue"] not in set(issues) - {"character", "reading"}
@@ -2731,8 +2735,8 @@ def main():
                             "ON CONFLICT DO UPDATE SET n=n+excluded.n;")
                 # The event waits on the row D1 was read at, so a crop reviewed or relabelled since keeps the site's rows.
                 group += [
-                    ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,quiz,issue,shown,was_state,was_issue) "
-                     f"SELECT c.id,c.revision+1,c.cut,{gen},{actor},{submission},{at},{kind[0]},c.char,{flagged},{'0' if blank else 'NULL'},{issues[r['issue']]},c.char,"
+                    ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,quiz,note,issue,shown,was_state,was_issue) "
+                     f"SELECT c.id,c.revision+1,c.cut,{gen},{actor},{submission},{at},{kind[0]},c.char,{flagged},{'0' if blank else 'NULL'},{lit(r['note'])},{issues[r['issue']]},c.char,"
                      "c.state,(SELECT coalesce(p.kept_issue,p.issue) FROM events p WHERE p.crop=c.id ORDER BY p.revision DESC LIMIT 1) "
                      f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind=0 AND c.state IN {unread} "
                      + ("AND c.char IS NULL;" if r["character"] is None else
