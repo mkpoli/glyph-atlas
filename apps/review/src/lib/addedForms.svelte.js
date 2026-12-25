@@ -38,7 +38,7 @@ export async function setAddedForm(base, form, added, crop = null) {
   if (!response.ok) throw Object.assign(new Error(response.statusText), { status: response.status })
   const saved = await response.json()
   saves++
-  const row = { base: normaliseParts(saved.base), form: normaliseParts(saved.form), mine: true, evidence: Boolean(saved.evidence) }
+  const row = { base: normaliseParts(saved.base), form: normaliseParts(saved.form), mine: Boolean(saved.mine), evidence: Boolean(saved.evidence) }
   // The saved spelling may differ from the one typed.
   const others = rows.filter(had => had.base !== row.base || had.form !== row.form)
   hold(saved.added ? [...others, row] : others)

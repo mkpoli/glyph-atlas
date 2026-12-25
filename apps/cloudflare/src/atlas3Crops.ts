@@ -67,8 +67,8 @@ export function cropQueryParam(env: Env, value: string, ctx?: ExecutionContext):
 export async function currentItems(env: Env, ids: number[], items: (env: Env, ids: number[]) => Promise<Record<string, any>[]>) {
   const read = async (list: number[]) => new Map((list.length ? await items(env, [...new Set(list)]) : []).map(item => [item.id as string, item]));
   const found = await read(ids), moved = new Map<number, number>();
-  for (const id of ids) {
-    if (found.has(publicId(id)) || moved.has(id)) continue;
+  for (const id of new Set(ids)) {
+    if (found.has(publicId(id))) continue;
     const named = await cropQueryParam(env, publicId(id));
     if (named && 'moved' in named) moved.set(id, named.moved);
   }

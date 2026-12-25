@@ -20,7 +20,7 @@ export const EVIDENCE_LISTED = 60;
 export const LIST_SQL = 'SELECT base, form, added_by, crop FROM component_forms ORDER BY base, form LIMIT ?1';
 export const EVIDENCE_SQL = 'SELECT form, crop FROM component_forms WHERE base = ?1 AND crop IS NOT NULL ORDER BY form LIMIT ?2';
 const CROP_SQL = 'SELECT 1 AS n FROM crops WHERE id = ?1';
-const KEPT_SQL = 'SELECT crop FROM component_forms WHERE base = ?1 AND form = ?2';
+const KEPT_SQL = 'SELECT added_by, crop FROM component_forms WHERE base = ?1 AND form = ?2';
 export const HELD_SQL = 'SELECT count(*) AS n FROM component_forms WHERE added_by = ?1';
 
 export class ComponentFormError extends Error {
@@ -71,7 +71,7 @@ export async function setComponentForm(env: Env, me: Person, input: Record<strin
   const crop = input.crop == null ? null : await writtenCropField(env, input.crop, ctx);
   if (input.crop != null && (crop === null || !await env.ATLAS.prepare(CROP_SQL).bind(crop).first())) throw new ComponentFormError(404, 'This crop is not in the published collection.');
   await env.ATLAS.prepare('INSERT OR IGNORE INTO component_forms(base, form, added_by, created_at, crop) VALUES(?1, ?2, ?3, ?4, ?5)').bind(base, form, me.id, Date.now(), crop).run();
-  // A form somebody else added meanwhile keeps the crop it came with.
-  const kept = await env.ATLAS.prepare(KEPT_SQL).bind(base, form).first<{ crop: number | null }>();
-  return { base, form, added: true, evidence: kept?.crop != null };
+  // A form somebody else added meanwhile stays theirs, with the crop it came with.
+  const kept = await env.ATLAS.prepare(KEPT_SQL).bind(base, form).first<{ added_by: string | null; crop: number | null }>();
+  return { base, form, added: kept !== null, mine: kept !== null && (me.admin || kept.added_by === me.id), evidence: kept?.crop != null };
 }

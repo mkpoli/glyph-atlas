@@ -41,14 +41,16 @@
     const timer = setTimeout(() => near(of, typed).then(found => { if (live) closest = found }, () => {}), 250)
     return () => { live = false; clearTimeout(timer) }
   })
-  let evidence = $state.raw([])
+  // Held with the component it was read for, so that another one never shows it.
+  let read = $state.raw({ of: null, list: [] })
+  const evidence = $derived(read.of === base && hasEvidence(base) ? read.list : [])
   const kept = $derived(addedFormsOf(base).filter(had => had.base === base && had.evidence).map(had => had.char).join(' '))
   $effect(() => {
     const of = base
     void kept
-    if (!hasEvidence(of)) { evidence = []; return }
+    if (!hasEvidence(of)) return
     let live = true
-    readEvidence(of).then(found => { if (live) evidence = found }, () => { if (live) evidence = [] })
+    readEvidence(of).then(found => { if (live) read = { of, list: found } }, () => { if (live) read = { of, list: [] } })
     return () => { live = false }
   })
   function start() {
@@ -93,8 +95,8 @@
       <button type="button" class="add-save" disabled={disabled || busy || !form || listed} onclick={() => save(form, true)}>{t('form.ids.added.save')}</button>
     </div>
     {#if closest.length}
-      <div class="add-near" role="group" aria-label={t('form.ids.added.near')}>
-        <span class="add-label">{t('form.ids.added.near')}</span>
+      <div class="add-near" role="group" aria-labelledby={`${uid}-near`}>
+        <span class="add-label" id={`${uid}-near`}>{t('form.ids.added.near')}</span>
         {#each closest as had (had.text)}<span class="add-near-form" title={had.label}><ScriptText text={had.text} script="han" titled={false} /></span>{/each}
       </div>
     {/if}
@@ -120,9 +122,9 @@
         {@const page = pageLink(item)}
         <li>
           <span class="add-near-form"><ScriptText text={had} script="han" titled={false} /></span>
-          {#if pictured(item)}<a href={localize('/crop/' + encodeURIComponent(item.id))} target="_blank" rel="noreferrer" aria-label={t('glyphMenu.openCrop')} title={t('glyphMenu.openCrop')}><Glyph {item} alt="" class="add-crop" /></a>{/if}
+          {#if pictured(item)}<a href={localize('/crop/' + encodeURIComponent(item.id))} target="_blank" rel="noreferrer" aria-label={`${t('glyphMenu.openCrop')} · ${had}`} title={t('glyphMenu.openCrop')}><Glyph {item} alt="" class="add-crop" /></a>{/if}
           <span class="add-source"><span lang="ja">{item.source ?? ''}</span>
-            {#if page}<a href={page.href} target="_blank" rel="noreferrer">{page.label}</a>{:else}<a href={localize('/crop/' + encodeURIComponent(item.id))} target="_blank" rel="noreferrer">{t('glyphMenu.openCrop')}</a>{/if}</span>
+            {#if page}<a href={page.href} target="_blank" rel="noreferrer">{page.label}</a>{:else if !pictured(item)}<a href={localize('/crop/' + encodeURIComponent(item.id))} target="_blank" rel="noreferrer">{t('glyphMenu.openCrop')}</a>{/if}</span>
         </li>
       {/each}
     </ul>

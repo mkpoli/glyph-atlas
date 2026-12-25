@@ -844,7 +844,7 @@
   "form.figure.noCrops": "尚無裁切",
   "form.figure.references": "參考字形",
   "form.ids.added.add": "新增{part}的字形",
-  "form.ids.added.evidence": "字形所見裁切",
+  "form.ids.added.evidence": "字形書證",
   "form.ids.added.failed": "字形未能儲存，請重試。",
   "form.ids.added.field": "漢字或描述序列",
   "form.ids.added.keep": "保留此裁切作為書證",

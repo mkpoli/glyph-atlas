@@ -859,7 +859,7 @@
   "form.figure.noCrops": "No crops yet",
   "form.figure.references": "Reference glyphs",
   "form.ids.added.add": "Add a form of {part}",
-  "form.ids.added.evidence": "Crops the forms were seen on",
+  "form.ids.added.evidence": "Crops showing these forms",
   "form.ids.added.failed": "The form was not saved. Try again.",
   "form.ids.added.field": "Character or description",
   "form.ids.added.keep": "Keep this crop as evidence",
