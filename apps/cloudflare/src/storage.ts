@@ -83,7 +83,8 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
         headers: range ? { range: `bytes=${range.offset}-${range.offset + range.length - 1}` } : {} });
       if (response.status === 404) { await response.body?.cancel(); return null; }
       if (range && response.status !== 206) { await response.body?.cancel(); throw new Error('B2 ignored a byte range'); }
-      return { ...described(key, response), get body() { return sized(response.body, response.headers.get('content-length')) }, arrayBuffer: () => response.arrayBuffer(),
+      let body: ReadableStream | null | undefined;
+      return { ...described(key, response), get body() { return body ??= sized(response.body, response.headers.get('content-length')) }, arrayBuffer: () => response.arrayBuffer(),
         text: () => response.text(), json: () => response.json(), blob: () => response.blob() };
     },
     async head(key: string) {

@@ -81,6 +81,15 @@ describe('B2 as a store', () => {
     for await (const chunk of (await store.get('a'))!.body as any) { got.push(...chunk); await Bun.sleep(60); }
     expect(got).toEqual([0, 1, 2, 3, 4]);
   });
+  test('a file asked for its body twice gives the same stream', async () => {
+    const real = (globalThis as any).FixedLengthStream;
+    (globalThis as any).FixedLengthStream = class extends TransformStream {};
+    try {
+      const file = (await b2([() => new Response('ok', { headers: { 'content-length': '2' } })]).store.get('a'))!;
+      expect(file.body).toBe(file.body);
+      expect(await new Response(file.body).text()).toBe('ok');
+    } finally { (globalThis as any).FixedLengthStream = real; }
+  });
   test('a listing reads names and its next page', async () => {
     const { store, sent } = b2([() => new Response('<R><IsTruncated>true</IsTruncated><Contents><Key>a/&amp;1</Key></Contents><Contents><Key>a/2</Key></Contents><NextContinuationToken>n==</NextContinuationToken></R>')]);
     expect(await store.list({ prefix: 'a/', cursor: 'c' }) as any).toEqual({ objects: [{ key: 'a/&1' }, { key: 'a/2' }], truncated: true, cursor: 'n==' });
