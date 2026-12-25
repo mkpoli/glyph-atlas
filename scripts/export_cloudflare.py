@@ -460,7 +460,7 @@ def in_page_order(items, units):
 
 
 def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
-           provenance: dict[str, str] | None = None, crops_only=False):
+           provenance: dict[str, str] | None = None, crops_only=True):
     output.mkdir(parents=True, exist_ok=resume)
     lock = export_lock.hold(output)  # noqa: F841 -- held while the export writes
     frozen = output / "source"
@@ -648,8 +648,9 @@ if __name__ == "__main__":
     parser.add_argument("--cutter-version", default=None, help="optional cutter provenance version stamped in the catalogue")
     parser.add_argument("--ocr-version", default=None, help="optional OCR provenance version stamped in the catalogue")
     parser.add_argument("--style-version", default=None, help="optional style provenance version stamped in the catalogue")
-    parser.add_argument("--crops-only", action="store_true",
-                        help="leave out the character reference and catalogue.sql, which atlas3/publish.py does not read")
+    parser.add_argument("--crops-only", action=argparse.BooleanOptionalAction, default=True,
+                        help="leave out the character reference and catalogue.sql, over 2 GB whatever the crops; "
+                             "only seal_cloudflare.py and export_graphemes.py --catalogue read the reference")
     args = parser.parse_args()
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:

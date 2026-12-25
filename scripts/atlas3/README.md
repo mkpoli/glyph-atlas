@@ -45,6 +45,8 @@ creates them.
 
 The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` already write
 (`units`, and when present `corpus_units`, `media`, `unit_ngrams`, `pages`, `document_dating`).
+`export_cloudflare.py` leaves out the character reference and `catalogue.sql`, over 2 GB, unless given `--no-crops-only`;
+only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the reference.
 
 - A new text id gets a page and slot once, from `out/mirror.sqlite`. The allocation and the record
   that the publish is pending are one transaction, saved before anything is sent.
