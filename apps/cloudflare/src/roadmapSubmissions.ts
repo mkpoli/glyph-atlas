@@ -153,11 +153,16 @@ async function matchUserByDisplayName(env: Env, creditName: string): Promise<str
   return res.results.length === 1 ? res.results[0].id : null;
 }
 
+/** A library record can spell 類 as the compatibility ideograph U+F9D0, which a search for U+985E misses. Each one is
+ *  stored as its unified ideograph; the twelve unified ideographs of the compatibility block (﨑 U+FA11) stay. */
+const unifiedIdeographs = (value: string) => value.replace(/[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/gu, c => c.normalize('NFC'));
+
 function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
-  return s.slice(0, maxLen);
+  // An address is kept as written: another spelling is another address.
+  return (/^https?:\/\//i.test(s) ? s : unifiedIdeographs(s)).slice(0, maxLen);
 }
 
 /** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
@@ -547,14 +552,14 @@ export async function createRoadmapSubmission(
     });
   }
 
-  const title = cleanOptionalText(input.title, 300) ?? preview.title;
+  const title = cleanOptionalText(input.title, 300) ?? unifiedIdeographs(preview.title);
   const edition = cleanOptionalText(input.edition, 300);
   const year = parseYear(input.year);
   const rawHolder = cleanOptionalText(input.holder, 200);
   if (rawHolder && isUrlLikeHolder(rawHolder)) {
     throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
   }
-  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
+  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : cleanOptionalText(preview.holder, 200));
   const stage = parseStage(input.stage);
   const note = cleanOptionalText(input.note, 1000);
   assertNotModernCopyrighted([title, edition, note], stage);

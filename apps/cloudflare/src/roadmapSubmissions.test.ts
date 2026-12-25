@@ -692,6 +692,33 @@ describe('roadmap IIIF submissions API', () => {
     }, 'mkpoli')).rejects.toMatchObject({ status: 400 });
   });
 
+  it('stores compatibility ideographs as unified ones and keeps addresses as written (#3390)', async () => {
+    const { atlas, env } = setup();
+    for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
+      atlas.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const LEI = '\uF9D0', SUPPLEMENT = '\u{2F804}';
+    const fakeFetch = (async () => new Response(JSON.stringify({
+      '@context': 'http://iiif.io/api/presentation/2/context.json',
+      '@type': 'sc:Manifest',
+      label: `新增${LEI}合`,
+      attribution: `奎章閣${LEI}`,
+      sequences: [{ canvases: [{ '@id': 'c1' }] }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;
+    const created = await createRoadmapSubmission(env, null, {
+      url: 'https://kokusho.nijl.ac.jp/biblio/900003/manifest', edition: `${SUPPLEMENT}﨑本`,
+    }, fakeFetch);
+    expect([created.title, created.holder, created.edition]).toEqual(['新增類合', '奎章閣類', '你﨑本']);
+    expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合` })).note).toBe('類合');
+
+    const href = `https://example.org/${LEI}合`;
+    const added = await createRoadmapOverride(env, {
+      target_type: 'edition', work_title: `新增${LEI}合`, op: 'add_edition', patch: { edition: `${LEI}合本`, brief: `版心題${LEI}合`, href },
+    }, 'fish');
+    expect(added.work_title).toBe('新增類合');
+    expect(added.patch).toMatchObject({ edition: '類合本', brief: '版心題類合', href });
+  });
+
   it('stores an edition year in overrides and rejects a malformed one', async () => {
     const { atlas, env } = setup();
     for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
