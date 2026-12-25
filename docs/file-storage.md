@@ -30,6 +30,6 @@ above the free allowance first: past a cap, B2 refuses requests.
 rclone's `union` remote gives the publishing side of the table, over the remotes `b2` and `r2`:
 
 ```sh
-rclone config create atlas-storage union upstreams="b2: r2:" \
+rclone config create atlasfiles union upstreams="b2: r2:" \
   action_policy=epall create_policy=ff search_policy=ff
 ```
