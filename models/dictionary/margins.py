@@ -141,6 +141,79 @@ def _empty_half(page, left, right):
     return not _line(core) and not _line(core.T, supported)
 
 
+def _spare_cell(page, cell, right, others):
+    """Find a cell whose middle holds no ink, whatever its neighbors push over its edges.
+
+    `others` are the remaining accepted boxes. Ink below them belongs to their characters."""
+    x, y, r, b = cell
+    patch = page[y:b, x:r].astype(np.int16)
+    h, w = patch.shape
+    l, t, u, v = right
+    dark, light = np.percentile(page[t:v, l:u], [3, 80])
+    dy, dx = round(0.12 * h), round(0.28 * w)
+    middle = np.zeros((h, w), dtype=bool)
+    middle[dy : h - dy, dx : w - dx] = True
+    for l, t, u, v in others:
+        middle[max(0, t - y) : max(0, v - y), max(0, l - x) : max(0, u - x)] = False
+    if middle.sum() < 0.2 * h * w:
+        return False
+    paper = np.percentile(patch[middle], 75)
+    if paper < 90 or paper - dark < 40 or abs(paper - light) > 24:
+        return False
+    # On paper without grain even the faintest mark is a stroke.
+    if np.ptp(np.percentile(patch[middle], [10, 90])) <= 2:
+        cell = page[y:b, x:r]
+        if _isolated_stroke(cell < paper - 3) or _small_stroke(cell, int(np.median(cell))):
+            return False
+    ink = patch < dark + 0.55 * (paper - dark)
+    if ink[middle].mean() >= 0.02:
+        return False
+    ink = patch < dark + 0.6 * (paper - dark)
+    inside = ink & middle
+    if inside.sum(axis=1).max() >= 0.2 * w or inside.sum(axis=0).max() >= 0.2 * h:
+        return False
+    # A faint or broken flat stroke can be 一, even where the box of the character above covers it.
+    faint = (patch < dark + 0.8 * (paper - dark)).astype(np.uint8)
+    faint = cv2.morphologyEx(faint, cv2.MORPH_CLOSE, np.ones((3, max(3, round(0.05 * w))), np.uint8))
+    for _, t, width, height, _ in cv2.connectedComponentsWithStats(faint)[2][1:]:
+        if t > 0 and t + height < h and width >= 0.4 * w and height <= 0.3 * h:
+            return False
+    return True
+
+
+def _review_spare_cells(active, pitch, page):
+    """Send the unprinted last cell of a note with an odd number of characters to review.
+
+    The detector completes the pair beside the last printed character. The cell follows the
+    left lane and stands above a headword or at the end of the column."""
+    centers = np.array([_center(c) for c in active]) / pitch
+    tree = cKDTree(centers)
+    spare = []
+    for i, left in enumerate(active):
+        if left["role"] != "gloss" or left["review"] or left["joint_score"] >= 0.75:
+            continue
+        cx, cy = centers[i]
+        rights = [
+            j
+            for j in tree.query_ball_point((cx + 1, cy), 0.55)
+            if active[j]["role"] == "gloss" and abs(centers[j, 0] - cx - 1) < 0.32
+        ]
+        if not rights:
+            continue
+        below = tree.query_ball_point((cx + 0.5, cy + 1.2), 0.85)
+        if below and not any(active[j]["role"] == "headword" for j in below):
+            continue
+        lane = tree.query_ball_point((cx, cy + 1), 0.35)
+        if any(active[j]["role"] == "gloss" and abs(centers[j, 0] - cx) < 0.3 for j in lane):
+            continue
+        right = min(rights, key=lambda j: abs(centers[j, 1] - cy))
+        others = [active[j]["box"] for j in tree.query_ball_point((cx, cy), 2.2) if j != i]
+        if _spare_cell(page, left["box"], active[right]["box"], others):
+            spare.append(left)
+    for left in spare:
+        left["review"] = "blank"
+
+
 def _bleached_title(patch):
     """A damaged bilevel heading can leave only short fragments along its edges."""
     h, w = patch.shape
@@ -624,6 +697,7 @@ def review_margins(cuts, pitch, image, layout):
             continue
         if _empty_half(page, left["box"], right["box"]):
             left["review"] = "blank"
+    _review_spare_cells([c for c in active if not c["review"]], pitch, page)
 
 
 def review_page_roles(cuts, pitch, image):

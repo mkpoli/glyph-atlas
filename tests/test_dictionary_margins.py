@@ -46,6 +46,27 @@ def test_source_crops():
         assert row == strip.height
 
 
+def test_last_cell_without_a_character():
+    """Empty cells with ink pushed in from their neighbors, faint 一 and a 也 joined to the frame."""
+    strip = FIXTURE.with_name("dictionary-spare-cell")
+    row = 0
+    with Image.open(strip.with_suffix(".png")) as image:
+        for case in json.loads(strip.with_suffix(".json").read_text()):
+            x, y, r, b = case["rect"]
+            tile = image.crop((0, row, r - x, row + b - y))
+            row += tile.height
+            cuts = [
+                {"box": [l - x, t - y, u - x, v - y], "role": role, "review": None, "joint_score": score}
+                for (l, t, u, v), role, score in case["cuts"]
+            ]
+            review_margins(cuts, case["pitch"], tile, None)
+            assert [c["review"] for c in cuts] == [case["review"]] + [None] * (len(cuts) - 1), (
+                case["page"],
+                case["proposal"],
+            )
+        assert row == image.height
+
+
 @pytest.mark.parametrize("glyph", ["一", "二", "丨", "十", "丶", None])
 @pytest.mark.parametrize("grain", [0, 1])
 def test_faint_stroke_at_end_of_gloss_column(glyph, grain):
