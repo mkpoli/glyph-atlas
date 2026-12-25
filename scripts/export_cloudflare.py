@@ -137,6 +137,40 @@ def image_tone(packs, media, url):
     return tone.crop_tone(io.BytesIO(packed) if packed is not None else media.materialize(key))
 
 
+#: Crops an export reads on the GPU without a store; more than this and a missing store is a mistake.
+UNSTORED_READS = 1000
+
+
+def main_checkout(root: Path = images.REPO_ROOT) -> Path:
+    """The checkout a worktree belongs to, which holds the caches and models git ignores, or `root` itself."""
+    link = root / ".git"
+    if link.is_file():
+        # A worktree's .git file names <main checkout>/.git/worktrees/<name>.
+        held = (root / link.read_text(encoding="utf-8").removeprefix("gitdir:").strip()).resolve()
+        if held.parent.name == "worktrees" and held.parents[1].name == ".git":
+            return held.parents[2]
+    return root
+
+
+def share_main_checkout(root: Path = images.REPO_ROOT) -> None:
+    """Point a worktree's export at the main checkout's cache, and at its models where the worktree has
+    none. A variable already set is kept."""
+    main = main_checkout(root)
+    if main == root:
+        return
+    os.environ.setdefault(images.ENV_CACHE, str(main / "cache"))
+    for name, path in (("ATLAS_OCR_MODEL_DIR", "cache/models/ndlkotenocr-lite"),
+                       ("ATLAS_CLASSIFIER_MODEL", "models/classifier/artifacts/classifier.onnx")):
+        if not (root / path).exists():
+            os.environ.setdefault(name, str(main / path))
+
+
+def suggestion_cache() -> Path:
+    """The folder of the suggestion stores: under `$GLYPH_ATLAS_CACHE`, or the main checkout's `cache/`."""
+    cache = images.cache_root() if os.environ.get(images.ENV_CACHE) else main_checkout() / "cache"
+    return cache / "cloudflare-suggestions"
+
+
 def open_readings(path: Path) -> sqlite3.Connection:
     """The store of one model signature's readings, a row an image, made if it is absent. Each write
     commits by itself, so exports running at once share it and one stopped midway keeps what it wrote."""
@@ -156,12 +190,13 @@ def open_readings(path: Path) -> sqlite3.Connection:
     return readings
 
 
-def read_crops(db, media):
+def read_crops(db, media, new_store=False):
     """Store image-only OCR for every crop; a publication never ships a crop unread.
 
     A crop read by other models than the current ones is read again, so one publication never
     mixes models. Results are cached per image and model signature. Every result, stored or
-    cached, is put in the current `rank` order.
+    cached, is put in the current `rank` order. Without a store for the current models, more than
+    `UNSTORED_READS` crops are read only with `new_store`.
     """
     from glyph_atlas.review.suggestions import Recognizer, rank, supports_script
 
@@ -188,7 +223,12 @@ def read_crops(db, media):
     if not rows:
         return
     signature = hashlib.sha256(json.dumps(model.engines, sort_keys=True).encode()).hexdigest()[:16]
-    readings = open_readings(Path("cache/cloudflare-suggestions") / f"{signature}.sqlite")
+    store = suggestion_cache() / f"{signature}.sqlite"
+    if not store.is_file() and len(rows) > UNSTORED_READS and not new_store:
+        raise SystemExit(f"no saved suggestions at {store}: {len(rows)} crops would be read on the GPU. Point "
+                         f"{images.ENV_CACHE} at the cache that holds them, or, if the models are new, pass "
+                         "--new-store; add --resume to go on with this export")
+    readings = open_readings(store)
     print(encoded({"stage": "image-suggestions", "total": len(rows)}), flush=True)
     for index, (identity, raw) in enumerate(rows):
         image = json.loads(raw)["image"]
@@ -484,7 +524,8 @@ def in_page_order(items, units):
 
 
 def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None = None,
-           provenance: dict[str, str] | None = None, crops_only=True):
+           provenance: dict[str, str] | None = None, crops_only=True,
+           new_store=False):
     output.mkdir(parents=True, exist_ok=resume)
     lock = export_lock.hold(output)  # noqa: F841 -- held while the export writes
     frozen = output / "source"
@@ -639,7 +680,7 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
             "SELECT id,character,document,hand_order,shuffle FROM units WHERE origin='local'")}
         ngrams.record_runs(db, ngrams.adjacent_ngrams(units.values(), store.horizontal_lines()), published)
         db.commit()
-        read_crops(db, media)
+        read_crops(db, media, new_store)
         if crops_only:
             drop_reference(db, output)
         else:
@@ -677,10 +718,13 @@ if __name__ == "__main__":
     parser.add_argument("--crops-only", action=argparse.BooleanOptionalAction, default=True,
                         help="leave out the character reference and catalogue.sql, over 2 GB whatever the crops; "
                              "only seal_cloudflare.py and export_graphemes.py --catalogue read the reference")
+    parser.add_argument("--new-store", action="store_true",
+                        help="start a suggestion store for models that have none, reading every crop on the GPU")
     args = parser.parse_args()
     pages = {line.strip() for line in args.pages.read_text(encoding="utf-8-sig").splitlines() if line.strip()} if args.pages else None
     if args.pages and not pages:
         parser.error(f"{args.pages} names no page")
+    share_main_checkout()
     from glyph_atlas.field_locks import default_stage_version
     provenance = {
         stage: default_stage_version(
@@ -692,4 +736,4 @@ if __name__ == "__main__":
         for stage, ver in (("cutter", args.cutter_version), ("ocr", args.ocr_version), ("style", args.style_version))
     }
     export(args.dataset, args.output, resume=args.resume, pages=pages, provenance=provenance,
-           crops_only=args.crops_only)
+           crops_only=args.crops_only, new_store=args.new_store)
