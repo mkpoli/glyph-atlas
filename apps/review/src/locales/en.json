@@ -1873,6 +1873,7 @@
   "roadmap.collapseAll": "Collapse all",
   "roadmap.creditTag": "Proposed by {name}",
   "roadmap.stoneYear": "Stone {year}",
+  "roadmap.otherTitles": "Other titles: {titles}",
   "roadmap.year": "Year",
   "roadmap.year.first": "First year",
   "roadmap.year.last": "Last year",

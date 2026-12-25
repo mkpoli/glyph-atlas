@@ -1830,6 +1830,7 @@
   "roadmap.collapseAll": "悉く折畳む",
   "roadmap.creditTag": "{name}ノ提案",
   "roadmap.stoneYear": "{year}年刻",
+  "roadmap.otherTitles": "別書名：{titles}",
   "roadmap.year": "年代",
   "roadmap.year.first": "始ノ年",
   "roadmap.year.last": "終ノ年",

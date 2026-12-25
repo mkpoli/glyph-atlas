@@ -1833,6 +1833,7 @@
   "roadmap.collapseAll": "全部收起",
   "roadmap.creditTag": "{name}提议",
   "roadmap.stoneYear": "{year}年刻",
+  "roadmap.otherTitles": "其他题名：{titles}",
   "roadmap.year": "年份",
   "roadmap.year.first": "起始年",
   "roadmap.year.last": "终止年",

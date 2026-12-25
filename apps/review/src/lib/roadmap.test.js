@@ -2568,6 +2568,24 @@ describe('roadmap stats', () => {
     expect(renamed.editions.some(e => e.edition === '明南京國子監本（已改）')).toBe(true)
   })
 
+  test('a work is found by its other titles, which an override replaces, clears, or carries into a merge', () => {
+    const stages = [{ key: 'dictionaries', works: [
+      { title: '甲書', aliases: ['甲書舊題'], editions: [] },
+      { title: '乙書', editions: [] },
+    ] }]
+    const work = (target, op, patch) => ({ target_type: 'work', work_title: target, edition_match: '', op, patch })
+    const found = (overrides, query) => filterStagesByQuery(mergeSubmissions(stages, [], null, overrides), query)
+      .flatMap(s => s.works).map(w => w.title)
+    expect(found([], '甲书旧题')).toEqual(['甲書'])
+    expect(found([work('甲書', 'patch', { aliases: ['甲書提要'] })], '甲書提要')).toEqual(['甲書'])
+    expect(found([work('甲書', 'patch', { aliases: ['甲書提要'] })], '舊題')).toEqual([])
+    expect(found([work('甲書', 'patch', { aliases: [] })], '舊題')).toEqual([])
+    expect(found([work('甲書', 'patch', { desc: '簡介' })], '舊題')).toEqual(['甲書'])
+    expect(found([work('甲書', 'merge_work', { merge_into: '乙書' })], '舊題')).toEqual(['乙書'])
+    expect(found([work('丙書', 'add_work', { stage: 'dictionaries', aliases: ['丙書別題'] })], '別題')).toEqual(['丙書'])
+    expect(stages[0].works[0].aliases).toEqual(['甲書舊題'])
+  })
+
   test('graduates live-only D1 submissions, links 6 Commons scans, and adds IRG WS2024 + Nom OCR Dataset', () => {
     const byStage = key => STAGES.find(s => s.key === key).works
     const dicts = byStage('dictionaries')
