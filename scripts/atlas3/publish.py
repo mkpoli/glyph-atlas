@@ -42,7 +42,7 @@ images to the image key map (`media_map.py`).
   the actor `publish` (one submission per issue) moves it to `flagged` one revision on, with its review
   overlay and tally. Only a crop D1 shows unreviewed (pending or seen) under the named character, or with none
   where a `blank` row names none, is flagged, and a `blank` one is withheld from lists and rounds too, in D1 under its
-  revision; the outcome is read back as the corpus flags' is, into `flags-outcome.json`.
+  revision. A corpus crop takes `blank` alone, and gets its `corpus_rows` row with it; the outcome is read back as the corpus flags' is, into `flags-outcome.json`.
 - A catalogue's `book_styles` (document, style), as `styles.py` writes it, gives every collected crop
   and corpus glyph of each book that style, except one a review event gave a style of its own, and
   moves their tally cells; in D1 only while the crop's revision is unchanged. No bundle changes. The
@@ -2664,7 +2664,8 @@ def main():
                  f"response=json_object('flagged',(SELECT json_group_array(id) FROM t WHERE {took})) WHERE key={lit(key)};"),
                 f"DELETE FROM submissions WHERE key={lit(key)} AND NOT EXISTS (SELECT 1 FROM events e WHERE e.submission=submissions.id);"]
             flag_sql.append(group)
-    # Collected crops flagged for a person with an issue (a bad cut, a merge...), as `issues.py` writes them,
+    # Collected crops flagged for a person with an issue (a bad cut, a merge...), and corpus crops marked
+    # `blank`, as `issues.py` writes them,
     # in the order the catalogue names them. Each is an event of kind `flag` with its issue under a
     # submission of the publisher, which moves the crop to `flagged` one revision on with its review
     # overlay and tally cells, as a reviewer's flag does; a flag is no review, so no person's counts move.
@@ -2700,7 +2701,7 @@ def main():
             row = d1.get(cid)
             if not row:
                 flags["missing"].append(r["id"])
-            elif row["kind"] != 0:
+            elif row["kind"] != 0 and (row["kind"] != 1 or r["issue"] != "blank"):
                 flags["held"].append(r["id"])
             elif row["text"] != r["character"]:
                 flags["changed"].append(r["id"])
@@ -2738,9 +2739,12 @@ def main():
                     ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,quiz,note,issue,shown,was_state,was_issue) "
                      f"SELECT c.id,c.revision+1,c.cut,{gen},{actor},{submission},{at},{kind[0]},c.char,{flagged},{'0' if blank else 'NULL'},{lit(r['note'])},{issues[r['issue']]},c.char,"
                      "c.state,(SELECT coalesce(p.kept_issue,p.issue) FROM events p WHERE p.crop=c.id ORDER BY p.revision DESC LIMIT 1) "
-                     f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind=0 AND c.state IN {unread} "
+                     f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind={row['kind']} AND c.state IN {unread} "
                      + ("AND c.char IS NULL;" if r["character"] is None else
                         f"AND c.char=(SELECT id FROM graphemes WHERE text={lit(r['character'])});")),
+                    # A corpus crop's first write files its row, as a review does.
+                    *([f"INSERT OR IGNORE INTO corpus_rows(crop,seq) SELECT {cid},(SELECT coalesce(max(seq),0)+1 FROM corpus_rows) WHERE {event};"]
+                      if row["kind"] == 1 else []),
                     tally(-1, rev),
                     ("INSERT INTO reviews(crop,gen,at,char,state,style,quiz,x,y,w,h,base_char,base_state,base_style,base_quiz) "
                      f"SELECT c.id,{gen},{at},c.char,{flagged},c.style,{'0' if blank else 'c.quiz'},r.x,r.y,r.w,r.h,c.char,c.state,c.style,c.quiz "
