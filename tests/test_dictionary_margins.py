@@ -105,17 +105,22 @@ def test_faint_stroke_at_end_of_gloss_column(glyph, grain, noise):
 
 
 @pytest.mark.parametrize("mode", ["1", "L", "RGB"])
-@pytest.mark.parametrize("rule", [True, False])
-def test_side_dot_or_broken_rule(rule, mode):
+@pytest.mark.parametrize("ink", [0, 210])
+@pytest.mark.parametrize("beside", ["rule", "stem above", None])
+def test_side_dot_or_broken_rule(beside, ink, mode):
+    if mode == "1" and ink:
+        pytest.skip("bilevel scans have no pale ink")
     pixels = np.full((180, 180), 255, dtype=np.uint8)
-    pixels[76:93, 100:129] = 0
-    pixels[86:91, 42:46] = 0
-    if rule:
+    pixels[76:93, 100:129] = ink
+    pixels[86:91, 42:46] = ink
+    if beside == "rule":
         for y in range(2, 180, 12):
-            pixels[y : y + 9, 42:46] = 0
+            pixels[y : y + 9, 42:46] = ink
+    if beside == "stem above":
+        pixels[10:50, 42:46] = ink
     cuts = [cut([30, 60, 90, 120]), cut([90, 60, 150, 120])]
     review_margins(cuts, 60, Image.fromarray(pixels).convert(mode), None)
-    assert cuts[0]["review"] == ("blank" if rule else None)
+    assert cuts[0]["review"] == ("blank" if beside == "rule" else None)
 
 
 @pytest.mark.parametrize("mode", ["1", "L", "RGB"])

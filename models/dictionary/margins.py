@@ -190,19 +190,24 @@ def _faint_marks(page, cell, middle, free):
 
 def _side_dot(page, cell, ink, free):
     """Find a solid dot beside the middle of the cell which is no part of a broken column rule."""
-    left, top, _, bottom = cell
+    left, top, right, bottom = cell
     h, w = ink.shape
+    paper = float(np.median(page[top:bottom, left:right]))
     _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8))
     for label, (x, y, width, height, area) in enumerate(stats[1:], 1):
         inside = x > 0 and y > 0 and x + width < w and y + height < h
+        # A long thin piece belongs to a rule or stem.
+        if height > 3 * width:
+            continue
         if not inside or area < max(6, 0.004 * w * h) or (free & (labels == label)).sum() <= 0.5 * area:
             continue
         strip = page[max(0, top - h) : bottom + h, left + x : left + x + width]
-        start = top - max(0, top - h)
-        # The rule also marks the rows of this cell above and below the dot.
-        own = np.delete(np.arange(len(strip)), np.arange(start + y - 1, start + y + height + 1))
-        limit = page[top + y : top + y + height, left + x : left + x + width].min() + 48
-        if (strip[own] < limit).any(axis=1).sum() < 0.6 * h:
+        start = min(top, h) + y
+        dot = int(strip[start : start + height].min())
+        limit = min(dot + 48, (dot + paper) / 2)
+        rows = (strip < limit).any(axis=1)
+        # A column rule continues both above and below, unlike the foot of a neighbor.
+        if min(rows[: start - 1].sum(), rows[start + height + 1 :].sum()) < 0.3 * h:
             return True
     return False
 
