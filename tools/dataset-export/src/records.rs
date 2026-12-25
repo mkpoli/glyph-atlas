@@ -72,7 +72,7 @@ pub struct Record {
 impl Record {
     /// True when the image is read by its address: a recut crop, or one without a place in a pack.
     pub fn outside_packs(&self) -> bool {
-        self.image.is_some() && (self.recut || self.place.is_none())
+        self.recut || self.place.is_none()
     }
 }
 

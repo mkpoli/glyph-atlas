@@ -158,14 +158,6 @@ impl Database {
     }
 
     pub async fn rows<T: DeserializeOwned>(&self, sql: &str, params: Value) -> Result<Vec<T>> {
-        #[derive(serde::Deserialize)]
-        struct Results<T> {
-            results: Vec<T>,
-        }
-        #[derive(serde::Deserialize)]
-        struct Answer<T> {
-            result: Vec<Results<T>>,
-        }
         let body = serde_json::to_vec(&json!({ "sql": sql, "params": params }))?;
         for attempt in 0..ATTEMPTS {
             let last = attempt == ATTEMPTS - 1;
@@ -177,8 +169,7 @@ impl Database {
             };
             match answer.await {
                 Ok((status, body)) if status.is_success() => {
-                    let answer: Answer<T> = serde_json::from_slice(&body).with_context(|| format!("reading the answer to {sql}"))?;
-                    return Ok(answer.result.into_iter().next().map(|r| r.results).unwrap_or_default());
+                    return answered(&body).with_context(|| format!("the answer to {sql}"));
                 }
                 Ok((status, body)) if last || !retried(status) => {
                     bail!("D1 answered {status} to {sql}: {}", String::from_utf8_lossy(&body[..body.len().min(500)]))
@@ -191,9 +182,45 @@ impl Database {
     }
 }
 
+/// The rows of a D1 answer. A failed query can answer 200, so only one that says it succeeded counts as read.
+fn answered<T: DeserializeOwned>(body: &[u8]) -> Result<Vec<T>> {
+    #[derive(serde::Deserialize)]
+    #[serde(bound = "T: DeserializeOwned")]
+    struct Rows<T> {
+        success: bool,
+        results: Vec<T>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        success: bool,
+        #[serde(default)]
+        errors: Value,
+        #[serde(default)]
+        result: Value,
+    }
+    let answer: Answer = serde_json::from_slice(body)?;
+    if !answer.success {
+        bail!("D1 refused the query: {}", answer.errors);
+    }
+    let mut results: Vec<Rows<T>> = serde_json::from_value(answer.result)?;
+    match results.pop() {
+        Some(rows) if rows.success && results.is_empty() => Ok(rows.results),
+        _ => bail!("D1 did not answer one successful result"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_query_is_not_an_empty_one() {
+        let rows = |body: &str| answered::<Value>(body.as_bytes());
+        assert_eq!(rows(r#"{"success":true,"result":[{"success":true,"results":[{"id":1}]}]}"#).unwrap(), [json!({"id": 1})]);
+        assert!(rows(r#"{"success":true,"result":[{"success":true,"results":[]}]}"#).unwrap().is_empty());
+        assert!(rows(r#"{"success":false,"errors":[{"code":7500}],"result":[]}"#).is_err());
+        assert!(rows(r#"{"success":true,"result":[]}"#).is_err());
+    }
 
     #[test]
     fn a_ranged_get_is_signed_as_the_python_client_signs_it() {

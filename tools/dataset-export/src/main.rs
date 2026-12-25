@@ -48,15 +48,24 @@ fn buckets(account: &str) -> Result<Vec<Bucket>> {
     Ok(buckets)
 }
 
-fn plain(name: &str) -> bool {
-    !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+/// `YYYY-MM-DD`, or that and a suffix as in `2026-12-25-r2`: the form the site serves.
+fn is_version(version: &str) -> bool {
+    let bytes = version.as_bytes();
+    let dated = bytes.len() >= 10 && bytes[..10].iter().enumerate().all(|(i, b)| if i == 4 || i == 7 { *b == b'-' } else { b.is_ascii_digit() });
+    let suffixed = |suffix: &[u8]| {
+        suffix[0] == b'-' && (2..=17).contains(&suffix.len()) && suffix[1..].iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    };
+    dated && (bytes.len() == 10 || suffixed(&bytes[10..]))
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let [script, version, out] = env::args().skip(1).collect::<Vec<_>>().try_into().ok().context("usage: dataset-export <script> <version> <output folder>")?;
-    if !plain(&script) || !plain(&version) {
-        bail!("invalid script or version: {script:?} {version:?}");
+    if !release::describes(&script) {
+        bail!("no dataset is described for {script:?}");
+    }
+    if !is_version(&version) {
+        bail!("invalid version (expected YYYY-MM-DD or YYYY-MM-DD-suffix): {version:?}");
     }
     let begun = Instant::now();
     let account = needed("CLOUDFLARE_ACCOUNT_ID")?;
@@ -117,4 +126,15 @@ async fn main() -> Result<()> {
         begun.elapsed(), files.requests.load(Relaxed), files.bytes.load(Relaxed) as f64 / 1e9
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_version;
+
+    #[test]
+    fn versions_are_dates_with_an_optional_suffix() {
+        assert!(["2026-12-25", "2026-12-25-r2"].into_iter().all(is_version));
+        assert!(!["", "latest", "2026-12-2", "2026-12-25-", "2026-12-25r2", "2026-12-25-../x", "../2026-12"].into_iter().any(is_version));
+    }
 }

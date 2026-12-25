@@ -53,6 +53,11 @@ fn about(script: &str) -> Option<About> {
     })
 }
 
+/// Whether there is a dataset card for `script`.
+pub fn describes(script: &str) -> bool {
+    about(script).is_some()
+}
+
 enum Cell<'a> {
     Text(Option<&'a str>),
     Number(Option<i32>),
