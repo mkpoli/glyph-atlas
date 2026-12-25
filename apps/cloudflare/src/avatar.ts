@@ -76,7 +76,8 @@ export async function setAvatar(env: Env, me: Viewer, source: string, request: R
   // An upload the reader has moved on from is removed, and its edge-cache copy is purged.
   const old = uploadedKey(row.image, me.id);
   if (old && old !== uploadedKey(image, me.id)) {
-    await env.MEDIA.delete(old);
+    // The new picture is saved by now, so a store that fails here is logged; deleting the account deletes the rest.
+    await env.MEDIA.delete(old).catch(error => console.error('old avatar not deleted', String(error)));
     if (typeof caches !== 'undefined' && typeof caches.default?.delete === 'function') {
       await caches.default.delete(new Request(`https://glyphatlas.org/api/${old}`)).catch(() => {});
     }
