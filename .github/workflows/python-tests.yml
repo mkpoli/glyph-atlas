@@ -8,6 +8,7 @@ on:
       - "scripts/atlas3/**"
       - "src/**"
       - "tests/**"
+      - "apps/cloudflare/migrations-atlas*/**"
       - ".github/workflows/python-tests.yml"
 
 permissions:
