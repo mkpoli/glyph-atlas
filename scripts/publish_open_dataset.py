@@ -21,12 +21,18 @@ import os
 import shutil
 import subprocess
 import tempfile
+import traceback
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 R2_REMOTE = os.environ.get("ATLAS3_R2_REMOTE", "r2")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 R2_PREFIX = "datasets"
+HF_MANIFEST_URL = "https://huggingface.co/datasets/{repo}/resolve/main/manifest.json"
+KAGGLE_MANIFEST_URL = "https://www.kaggle.com/api/v1/datasets/download/{repo}/manifest.json"
 
 
 def merge_index(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> dict[str, Any]:
@@ -94,15 +100,34 @@ def fetch_r2_index(remote: str, bucket: str) -> dict[str, Any] | None:
     return json.loads(proc.stdout)
 
 
-def is_unchanged(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> bool:
-    """True when `manifest` has the same deterministic content hash as the latest published release."""
-    if not existing:
-        return False
-    prev = (existing.get("datasets") or {}).get(str(manifest["script"]))
-    if not isinstance(prev, dict):
-        return False
+def fetch_public_manifest(url: str) -> dict[str, Any] | None:
+    """Read the manifest a host serves, or None when it serves none (both hosts refuse unknown and private datasets)."""
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as err:
+        if err.code in (401, 403, 404):
+            return None
+        raise
+
+
+def same_content(published: dict[str, Any] | None, manifest: dict[str, Any]) -> bool:
+    """True when `published` carries the same deterministic content hash as `manifest`."""
     new_hash = manifest.get("content_sha256")
-    return bool(new_hash) and prev.get("content_sha256") == new_hash
+    return bool(new_hash) and isinstance(published, dict) and published.get("content_sha256") == new_hash
+
+
+def is_unchanged(existing: dict[str, Any] | None, manifest: dict[str, Any]) -> bool:
+    """True when the R2 index lists the content of `manifest` as the script's latest release."""
+    return same_content(((existing or {}).get("datasets") or {}).get(str(manifest["script"])), manifest)
+
+
+def hf_repo_id(manifest: dict[str, Any], repo_id: str | None = None) -> str:
+    return repo_id or str(manifest.get("huggingface_repo") or f"mkpoli/glyph-atlas-{manifest['script']}")
+
+
+def kaggle_dataset_id(manifest: dict[str, Any], dataset_id: str | None = None) -> str:
+    return dataset_id or str(manifest.get("kaggle_dataset") or f"mkpoli/glyph-atlas-{manifest['script']}")
 
 
 def publish_r2(
@@ -154,7 +179,7 @@ def publish_hf(
     private: bool = False,
     dry_run: bool = False,
 ) -> str:
-    target_repo = repo_id or str(manifest.get("huggingface_repo") or f"mkpoli/glyph-atlas-{manifest['script']}")
+    target_repo = hf_repo_id(manifest, repo_id)
     allow_patterns = ["README.md", "ATTRIBUTION.md", "LICENSE-DATA", "manifest.json", "data/*.parquet"]
     if dry_run:
         print(f"[dry-run] huggingface upload_folder {release_dir} -> {target_repo} (patterns={allow_patterns}, private={private})")
@@ -220,7 +245,7 @@ def publish_kaggle(
     private: bool = False,
     dry_run: bool = False,
 ) -> str:
-    target_id = dataset_id or str(manifest.get("kaggle_dataset") or f"mkpoli/glyph-atlas-{manifest['script']}")
+    target_id = kaggle_dataset_id(manifest, dataset_id)
     meta = kaggle_metadata(release_dir, manifest, target_id)
     if dry_run:
         print(f"[dry-run] kaggle publish {release_dir} -> {target_id} (private={private})")
@@ -287,7 +312,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--r2-remote", default=R2_REMOTE, help="rclone remote name for R2")
     parser.add_argument("--r2-bucket", default=R2_BUCKET, help="R2 bucket name")
     parser.add_argument("--write-index", type=Path, default=None, help="Write merged index.json to a local path")
-    parser.add_argument("--skip-unchanged", action="store_true", help="Exit 0 without publishing when content_sha256 matches latest R2 release")
+    parser.add_argument("--skip-unchanged", action="store_true", help="Skip each host whose published content_sha256 already matches")
     parser.add_argument("--force", action="store_true", help="Allow overwriting an already-published immutable R2 version")
     parser.add_argument("--dry-run", action="store_true", help="Print planned uploads without writing remotely")
     args = parser.parse_args(argv)
@@ -307,12 +332,10 @@ def main(argv: list[str] | None = None) -> None:
     if not args.r2 and not args.hf and not args.kaggle and args.write_index is None:
         raise SystemExit("Pass at least one of --r2, --hf, --kaggle, or --write-index")
 
-    existing_r2 = fetch_r2_index(args.r2_remote, args.r2_bucket) if (args.r2 or args.skip_unchanged) else None
-    if args.skip_unchanged and is_unchanged(existing_r2, manifest):
-        print(f"Skipping {manifest['script']} {manifest['version']}: content_sha256 unchanged from latest published release", flush=True)
-        return
-
-    if args.r2:
+    def to_r2() -> None:
+        existing = fetch_r2_index(args.r2_remote, args.r2_bucket)
+        if args.skip_unchanged and is_unchanged(existing, manifest):
+            return skipped("R2")
         publish_r2(
             args.release_dir,
             manifest,
@@ -320,11 +343,19 @@ def main(argv: list[str] | None = None) -> None:
             bucket=args.r2_bucket,
             dry_run=args.dry_run,
             force=args.force,
-            existing=existing_r2,
+            existing=existing,
         )
-    if args.hf:
+
+    def to_hf() -> None:
+        url = HF_MANIFEST_URL.format(repo=hf_repo_id(manifest, args.hf_repo))
+        if args.skip_unchanged and same_content(fetch_public_manifest(url), manifest):
+            return skipped("Hugging Face")
         publish_hf(args.release_dir, manifest, repo_id=args.hf_repo, private=args.hf_private, dry_run=args.dry_run)
-    if args.kaggle:
+
+    def to_kaggle() -> None:
+        url = KAGGLE_MANIFEST_URL.format(repo=kaggle_dataset_id(manifest, args.kaggle_dataset))
+        if args.skip_unchanged and same_content(fetch_public_manifest(url), manifest):
+            return skipped("Kaggle")
         publish_kaggle(
             args.release_dir,
             manifest,
@@ -332,6 +363,27 @@ def main(argv: list[str] | None = None) -> None:
             private=args.kaggle_private,
             dry_run=args.dry_run,
         )
+
+    def skipped(host: str) -> None:
+        print(f"Skipping {host}: {manifest['script']} content_sha256 unchanged from its published release", flush=True)
+
+    hosts: list[tuple[str, bool, Callable[[], None]]] = [
+        ("R2", args.r2, to_r2),
+        ("Hugging Face", args.hf, to_hf),
+        ("Kaggle", args.kaggle, to_kaggle),
+    ]
+    failed: list[str] = []
+    for host, wanted, publish in hosts:
+        if not wanted:
+            continue
+        # A host that refuses the release must not keep it from the others. The Kaggle client exits on bad credentials.
+        try:
+            publish()
+        except (Exception, SystemExit) as err:
+            traceback.print_exc()
+            failed.append(f"{host} ({type(err).__name__}: {err})")
+    if failed:
+        raise SystemExit(f"{manifest['script']} {manifest['version']} not published to: " + "; ".join(failed))
 
 
 if __name__ == "__main__":
