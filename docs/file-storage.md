@@ -1,0 +1,42 @@
+# File storage
+
+The site's files (image packs, page bundles, shards, fonts, datasets, uploaded pictures) are in two
+buckets, both named `glyph-atlas`: Cloudflare R2 and Backblaze B2 (US West, private). Which one takes a
+file depends on its name:
+
+- **A lasting name** never takes other contents: `packs/`, `v3/pages/`, `v3/pub/`, `v3/review-evidence/`,
+  `fonts/`, `avatars/`, dataset releases, model and runtime files, `similar/<revision>/`. New ones go to B2;
+  earlier ones are in R2 until they are moved.
+- **A replaced name** is written again in place: pointers, indexes, image key shards, `ids/`, `changelog/`,
+  `stemma/`. These stay in R2 until the move, so no name is ever newer in one store than in the other.
+
+| | Reads | Writes |
+| --- | --- | --- |
+| Site (`apps/cloudflare/src/storage.ts`) | R2, then B2 for a lasting name R2 lacks | lasting names to B2, or to R2 while B2 fails |
+| Publishing | both | lasting names to B2 (remote `b2`), replaced names to R2 (`r2`) |
+
+`LASTING` in `storage.ts` and `LASTING_PREFIXES` in `scripts/atlas3/publish.py` hold the rule.
+
+## Site keys
+
+`B2_KEY_ID` and `B2_APPLICATION_KEY` are Worker secrets, a key limited to the bucket. While either is
+missing the site uses R2 alone. Set them before anything is published to B2:
+
+```sh
+cd apps/cloudflare
+bunx wrangler secret put B2_KEY_ID
+bunx wrangler secret put B2_APPLICATION_KEY
+```
+
+The bucket keeps only the last version of a file. The account's daily caps (**Caps & Alerts**) must be
+above the free allowance first: past a cap, B2 refuses requests.
+
+## Publishing remotes
+
+Listing and deleting go through `atlasfiles`, an rclone `union` over `b2` and `r2`. Uploads name their
+store directly, since a union takes a name it cannot look up for a new one:
+
+```sh
+rclone config create atlasfiles union upstreams="b2: r2:" \
+  action_policy=epall create_policy=ff search_policy=ff
+```
