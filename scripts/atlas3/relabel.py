@@ -174,7 +174,7 @@ def units(relabels, mirror, atlas, runs, *, force_override_human=False):
     crops left out."""
     rows, corpus, moved, left = [], [], {}, {}
     for item in relabels:
-        text, expected, other = item["id"], item["label"] or None, item["other"] or None
+        text, expected, other = item["id"], item["label"] or None, item["other"]
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = (None, None) if other is None else atlas.execute(
