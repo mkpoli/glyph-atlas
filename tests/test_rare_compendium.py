@@ -311,3 +311,18 @@ def test_rare_compendium_registered_as_corpus() -> None:
     assert "rare-compendium" in ID_FAMILIES
     assert UNIT_ID_PREFIXES.get("rare-compendium:") == "rare-compendium"
     assert any(known["name"] == "rare-compendium" for known in KNOWN)
+
+
+def test_a_transparent_picture_is_cut_on_white_and_an_earlier_transparent_cut_is_replaced(tmp_path):
+    picture = Image.new("RGBA", (30, 30), (0, 0, 0, 0))
+    picture.paste((0, 0, 0, 255), (10, 10, 20, 20))
+    source, dest = tmp_path / "glyph.png", tmp_path / "crop.webp"
+    picture.save(source)
+    picture.save(dest, format="WEBP", lossless=True)
+    earlier = dest.read_bytes()
+    sha, off = rare_compendium.materialize_crop(source, dest, (0, 0, 30, 30))
+    assert not off and dest.read_bytes() != earlier
+    with Image.open(dest) as cut:
+        assert cut.mode == "RGB"
+        assert min(cut.getpixel((2, 2))) > 240 and max(cut.getpixel((15, 15))) < 15
+    assert rare_compendium.materialize_crop(source, dest, (0, 0, 30, 30)) == (sha, False)
