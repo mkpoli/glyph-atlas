@@ -622,6 +622,30 @@ def test_a_re_cut_onto_another_crops_glyph_stops_the_publish(layout, monkeypatch
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})]))
 
 
+def test_a_crop_cut_again_in_the_box_it_has_may_share_its_glyph(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, shared = ids(root)["ex:a1"], {"x": 0, "y": 20, "w": 10, "h": 10}
+    drawn = unit("ex:a1", "hl:p1", shared)
+    run(publish, monkeypatch, catalogue(tmp_path / "drawn.sqlite", [
+        (*drawn[:-1], json.dumps({**json.loads(drawn[-1]), "box_pending": True, "image_sha256": "1"}))]))
+    before = crops(remote)[a1]["cut"]
+    run(publish, monkeypatch, catalogue(tmp_path / "again.sqlite", [
+        (*drawn[:-1], json.dumps({**json.loads(drawn[-1]), "image_sha256": "2"}))]))
+    assert crops(remote)[a1]["cut"] == before + 1
+
+
+def test_a_crop_cut_again_in_the_box_it_has_still_holds_its_place_against_a_new_crop(layout, monkeypatch, tmp_path):
+    _root, publish, _remote = layout
+    box = {"x": 0, "y": 20, "w": 10, "h": 10}
+    a2 = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+
+    def stored(name, sha, *more):
+        return catalogue(tmp_path / name, [(*a2[:-1], json.dumps({**json.loads(a2[-1]), "image_sha256": sha})), *more])
+    run(publish, monkeypatch, stored("one.sqlite", "1"))
+    with pytest.raises(SystemExit, match="slot matcher"):
+        run(publish, monkeypatch, stored("two.sqlite", "2", unit("ex:new", "hl:p1", box)))
+
+
 def test_a_box_a_reviewer_redrew_onto_another_crops_glyph_is_published_as_the_site_holds_it(layout, monkeypatch, tmp_path):
     root, publish, _remote = layout
     a1 = unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})
@@ -653,6 +677,21 @@ def test_a_known_crop_with_another_box_is_re_cut_under_its_own_id(layout, monkey
     entry = next(e for e in json.loads(gzip.decompress((root / "out" / "pages" / f"{a2 // PAGE}-2.json.gz").read_bytes()))["crops"]
                  if e["id"] == "ex:a2")
     assert entry["box"] == {"x": 2, "y": 22, "w": 12, "h": 9}
+
+
+def test_a_re_cut_still_outlining_its_old_box_stops_the_publish(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    box = {"x": 20, "y": 220, "w": 120, "h": 90}
+    row = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+
+    def stored(name, **fields):
+        return catalogue(tmp_path / name, [(*row[:-1], json.dumps({**json.loads(row[-1]), **fields}))])
+    before = crops(remote)[ids(root)["ex:a2"]]["cut"]
+    with pytest.raises(SystemExit, match="crop_box that is not their box"):
+        run(publish, monkeypatch, stored("old.sqlite", crop_box={"x": 0, "y": 200, "w": 100, "h": 100}))
+    # The box in the pixels of a picture half the page's size.
+    run(publish, monkeypatch, stored("new.sqlite", crop_box={"x": 10, "y": 110, "w": 60, "h": 45}, source_scale=[0.5, 0.5]))
+    assert crops(remote)[ids(root)["ex:a2"]]["cut"] == before + 1
 
 
 def test_a_re_cut_to_a_redrawn_box_leaves_it_pending_no_longer(layout, monkeypatch, tmp_path):

@@ -185,6 +185,12 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   a re-cut, the old site's first record of the version for a cut the history load moved, carried along
   by later records, as are `encodings`, other encodings of the current cut that a version id names. A
   catalogue's `cut_facts(id, cut_at, encodings)` sets both on crops it does not otherwise publish.
+  A re-cut whose `crop_box`, the rectangle the page view outlines, is another than its `box` stops the publish.
+- `recut.py CROPS.json --out DIR` cuts crops whose stored image is not their box again. It scales each box to the size its
+  page photo or context cutout is stored at (`glyph_atlas.page_cut`), where a page with no recorded size is an error, and
+  writes a catalogue for `publish.py`. Send it without `--force-override-human`: a crop holding a reviewer's lock then keeps
+  its cut, where the override would delete the lock. The local copy can lack locks and redraws made on the site since it was
+  taken, so leave out the crops D1 names in `crop_field_locks`, or in `reviews` with a box.
 - A known crop on another page, or a new or re-cut box overlapping another crop on its page
   (IoU ≥ 0.5), stops the publish with a report: those need the slot matcher, which is not built yet.
 - Order: page bundles to R2 (`v3/pages/`, through rclone's `r2` remote), then the rows in parts of at

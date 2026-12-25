@@ -35,6 +35,7 @@ from glyph_atlas import (
 )
 from glyph_atlas.corpus.api import PROXYABLE, CorpusAPI
 from glyph_atlas.credit_line import credit_line
+from glyph_atlas.page_cut import page_frame
 from glyph_atlas.review import atlas, characters, collection, corpus_source, ledger
 from glyph_atlas.review.context_suggestions import context_guesses
 from glyph_atlas.review.media import MediaCache
@@ -536,6 +537,8 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
                 spec = media.descriptor(key)
                 path = media.roots[spec["source"]] / spec["path"]
                 box = spec["box"]
+                if box and page:
+                    page_frame({"id": page.id, "width": page.width, "height": page.height})
                 # Hosted pages serve their single packed page photograph as the crop's context view,
                 # avoiding ~25-50x duplicated 960x1280 context cutouts per dense page. Unhosted pages
                 # keep per-crop context cutouts.
