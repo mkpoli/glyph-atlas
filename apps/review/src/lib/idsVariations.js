@@ -152,6 +152,12 @@ const FAMILY_ENTRIES = {
 /** The UCV entries `families` cover, which a list of forms beside them leaves out. */
 export const coveredEntries = families => new Set(families.flatMap(family => FAMILY_ENTRIES[family.occurrence?.kind] ?? []))
 
+/** The character a named form is a form of, which its name gives by code point: 告 for &VR-544A-02;. '' for any other part. */
+export const namedCharacter = part => {
+  const code = typeof part === 'string' && part.match(/^&VR-([0-9A-F]{4,5})-\d+;$/)?.[1]
+  return code ? String.fromCodePoint(parseInt(code, 16)) : ''
+}
+
 export const variationOutline = part => (typeof part === 'string' ? variationOutlines.get(part) ?? null : null)
 
 const hostKey = leaf => compatibilityIdeograph(leaf) ?? leaf

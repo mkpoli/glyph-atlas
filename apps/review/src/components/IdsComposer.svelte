@@ -17,7 +17,7 @@
   import { isFigure } from '../lib/mjFigures.js'
   import { idsCard } from '../lib/idsCard.js'
   import { loadUcvIndex, partChoices, ucvComponentForms } from '../lib/idsUcv.js'
-  import { coveredEntries, chooseVariation, hasReviewedForms, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
+  import { coveredEntries, chooseVariation, hasReviewedForms, namedCharacter, placeAt, variationFamiliesOfPart, variationOutline } from '../lib/idsVariations.js'
   import { ownFamily } from '../lib/idsForms.js'
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
@@ -96,6 +96,7 @@
     figuring.add(c)
     figuresFor(c).then(found => { figures = { ...figures, [c]: found } }, () => figuring.delete(c))
   }
+  const characterOf = part => namedCharacter(part) || lookupChar(part)
   function formsFor(part) {
     if (typeof part !== 'string') return []
     const c = lookupChar(part)
@@ -125,11 +126,15 @@
     return groups
   }
   function ownForms(part, families, path = null) {
-    // A named form (&VR-544A-02;) has no character of its own to look forms up by; a UCV shape has its entry's.
+    // A named form (&VR-544A-02;) lists its character's forms (告); a UCV shape has its entry's.
+    const written = text(part)
+    part = namedCharacter(part) || part
     const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single && !isPart(part) ? lookupChar(part) || part : text(part)
-    const own = ownFamily(bare, { written: text(part), families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
+    const own = ownFamily(bare, { written, families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
-      frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: addedFormsOf(bare) })
+      frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: written === bare ? addedFormsOf(bare) : [...addedFormsOf(bare), ...addedFormsOf(written)] })
+    // The plain character alone is left to a family that resets to it.
+    if (own && written !== text(part) && own.forms.every(form => form.text === bare) && families.some(family => familyResetForm(family) === bare)) return null
     return own && isPart(bare) ? { ...own, label: own.forms.find(form => [...form.text].length === 1)?.text ?? bare } : own
   }
   const isVaried = part => typeof part === 'string' && (part !== lookupChar(part) || Boolean(variationOutline(part)))
@@ -226,7 +231,7 @@
     if (!typing) draft = write(next)
     const part = select ? partAt(next, select) : undefined
     piece = text(part)
-    if (typeof part === 'string') { read(lookupChar(part)); readFigures(lookupChar(part)) }
+    if (typeof part === 'string') { read(characterOf(part)); readFigures(characterOf(part)) }
   }
   // One step back or forward: the state left is kept on the other side.
   function step(from, to) {
@@ -270,7 +275,7 @@
     lone = isNode(node) && token.start === start && (end === token.tokenEnd || end === start + node.op.length)
     note = ''
     piece = text(node)
-    if (typeof node === 'string') { read(lookupChar(node)); readFigures(lookupChar(node)) }
+    if (typeof node === 'string') { read(characterOf(node)); readFigures(characterOf(node)) }
   }
 
   // Where an operator or a part goes when nothing is chosen: the first empty slot.
@@ -332,6 +337,7 @@
   async function readInside(part, depth = 0) {
     if (part == null || depth > NESTED_DEPTH) return
     if (isNode(part)) { await Promise.all(part.parts.map(child => readInside(child, depth))); return }
+    if (namedCharacter(part)) { await read(namedCharacter(part), { again: true }); return }
     if (part !== lookupChar(part) || !isComponent(part)) return
     const others = variants(await read(part, { again: true })).flatMap(shape => isNode(shape.tree) ? shape.tree.parts : [])
     await Promise.all(others.map(other => typeof other === 'string' && other === lookupChar(other) && isComponent(other) ? read(other, { again: true }) : null))
@@ -362,7 +368,7 @@
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
   const addBases = $derived(picked == null ? [] : formBases(picked, describe,
-    part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : /^[&#]./.test(part) ? '' : lookupChar(part) || part))
+    part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : namedCharacter(part) || (/^[&#]./.test(part) ? '' : lookupChar(part) || part)))
   // The one add control follows the last list of the chosen part's own level.
   const addAfter = $derived(pickedGroups.findLast(group => group.family.own && !group.trail.length)?.key)
   // The characters the variant table gives in its place, but those already among its forms.
@@ -404,7 +410,7 @@
     note = ''
     const part = chosen ? partAt(tree, chosen) : undefined
     piece = text(part)
-    if (typeof part === 'string') { read(lookupChar(part)); readFigures(lookupChar(part)) }
+    if (typeof part === 'string') { read(characterOf(part)); readFigures(characterOf(part)) }
   }
   function remove(path) { if (!disabled && !draftBlocked() && path && isNode(partAt(tree, path))) change(unwrap(tree, path), path) }
   function empty(path) { if (!disabled && !draftBlocked() && path && partAt(tree, path) !== null) change(clear(tree, path), path) }
@@ -419,7 +425,7 @@
     if (disabled) return
     const part = partAt(tree, path)
     if (part == null) return
-    if (typeof part === 'string') readFigures(lookupChar(part))
+    if (typeof part === 'string') readFigures(characterOf(part))
     const groups = formGroups(part, path)
     if (!groups.length) return
     const r = anchor.getBoundingClientRect()
