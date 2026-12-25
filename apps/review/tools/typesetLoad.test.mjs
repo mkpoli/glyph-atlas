@@ -30,14 +30,14 @@ it('shows the cuts one collection gave while the other failed, and asks again ne
   const cache = new Map()
   const load = async () => {
     let got
-    await loadPoolsForChars([{ codePoint: 'U+6C38' }], { cache, onChar(_, items) { got = items.map(item => item.id) } })
+    await loadPoolsForChars([{ codePoint: 'U+6C38' }], { cache, onChar(_, items, complete) { got = [complete, ...items.map(item => item.id)] } })
     return got
   }
   answer.items = [{ id: 'a', image: '/a' }]
   candidates = async () => { throw new Error('down') }
-  expect(await load()).toEqual(['a'])
+  expect(await load()).toEqual([false, 'a'])
   candidates = async () => ({ items: [{ id: 'b', image: '/b' }] })
-  expect(await load()).toEqual(['a', 'b'])
+  expect(await load()).toEqual([true, 'a', 'b'])
   candidates = async () => { throw new Error('down') }
-  expect(await load()).toEqual(['a', 'b'])
+  expect(await load()).toEqual([true, 'a', 'b'])
 })

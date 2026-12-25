@@ -117,7 +117,7 @@
       history = createHistory()
       selection = new Array(currentParsed.slots.length).fill(null)
     }
-    const chars = currentParsed.uniqueChars.filter(c => !loadedCodes.has(c.codePoint))
+    const chars = currentParsed.uniqueChars.filter(c => !loadedCodes.has(c.codePoint) || failedCodes.has(c.codePoint))
     failedCodes = new Set()
 
     if (!chars.length) {
@@ -131,12 +131,11 @@
       expand,
       cache: poolCache,
       signal: controller.signal,
-      onChar(codePoint, items) {
+      onChar(codePoint, items, complete) {
         if (run !== loadRun) return
-        if (!items) {
-          failedCodes = new Set(failedCodes).add(codePoint)
-          return
-        }
+        // One collection may fail while the other gives cuts: they are shown, and Retry asks again.
+        if (!complete) failedCodes = new Set(failedCodes).add(codePoint)
+        if (!items) return
         pools = new Map(pools).set(codePoint, items)
         loadedCodes = new Set(loadedCodes).add(codePoint)
         selection = fillMissingSelections(currentParsed.slots, pools, selection)
@@ -153,9 +152,9 @@
 
   const noneText = () => style ? t('typeset.noneStyle', { style: styleName }) : t('typeset.none')
   const missingText = () => style
-    ? t('typeset.status.missingStyle', { count: number(missingSlots), style: styleName })
-    : t('typeset.status.missing', { count: number(missingSlots) })
-  const failedText = () => t('typeset.status.failed', { count: number(failedSlots) })
+    ? t('typeset.status.missingStyle', { count: missingSlots, style: styleName })
+    : t('typeset.status.missing', { count: missingSlots })
+  const failedText = () => t('typeset.status.failed', { count: failedSlots })
   const missingCell = char => style ? t('typeset.cell.missingStyle', { char, style: styleName }) : t('typeset.cell.missing', { char })
 
   function scrollVerticalStart() {
@@ -503,7 +502,7 @@
               {#if dateLabel(inspectedCrop.dating)}
                 <span>{dateLabel(inspectedCrop.dating)}</span>
               {/if}
-              <span>{t('typeset.info.pool', { count: number(inspectedPoolSize) })}</span>
+              <span>{t('typeset.info.pool', { count: inspectedPoolSize })}</span>
             {:else if loadedCodes.has(inspectedSlot.codePoint)}
               <span>{missingCell(inspectedSlot.char)}</span>
             {:else if failedCodes.has(inspectedSlot.codePoint)}
@@ -544,7 +543,7 @@
                     <div
                       class="typeset-cell"
                       class:loading={!isLoaded && !failed}
-                      class:failed
+                      class:failed={failed && !isLoaded}
                       class:missing={isLoaded && !crop}
                       class:rerollable
                       class:flashed={flashedSlot === token.slotIndex}

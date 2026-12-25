@@ -38,7 +38,8 @@ export async function fetchCharacterPool(codePoint, { style = '', expand = 'none
 
 /**
  * Fetch candidate pools for a list of unique characters with bounded concurrency,
- * invoking `onChar(codePoint, items)` as each resolves; `items` is null for one that failed to load.
+ * invoking `onChar(codePoint, items, complete)` as each resolves; `items` is null for one that failed to load,
+ * and `complete` is false when either collection failed.
  */
 export async function loadPoolsForChars(
   uniqueChars,
@@ -48,7 +49,7 @@ export async function loadPoolsForChars(
   for (const { codePoint } of uniqueChars) {
     const key = poolCacheKey(codePoint, { style, expand })
     if (cache.has(key)) {
-      onChar?.(codePoint, cache.get(key))
+      onChar?.(codePoint, cache.get(key), true)
     } else {
       queue.push({ codePoint, key })
     }
@@ -64,10 +65,10 @@ export async function loadPoolsForChars(
         const { items, complete } = await fetchCharacterPool(job.codePoint, { style, expand }, { signal })
         if (signal?.aborted) return
         if (complete) cache.set(job.key, items)
-        onChar?.(job.codePoint, items)
+        onChar?.(job.codePoint, items, complete)
       } catch {
         if (signal?.aborted) return
-        onChar?.(job.codePoint, null)
+        onChar?.(job.codePoint, null, false)
       }
     }
   })
