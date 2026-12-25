@@ -89,7 +89,7 @@ import subprocess
 import sys
 import time
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -114,11 +114,13 @@ from run_answers import RUN_TEXT, Answers, pending, uploaded
 
 from glyph_atlas import registry
 from glyph_atlas.field_locks import (
+    FIELD_NAMES,
     STAGE_RUN_COLUMNS,
     Field,
     cut_writable_sql,
     encode_lock_value,
     field_writable_sql,
+    negative_verdict_sql,
     read_catalogue_provenance,
     register_pipeline_run,
     run_id_subquery,
@@ -398,12 +400,76 @@ def pending_boxes(crops, chunk=500):
                            + ",".join(map(str, crops[i:i + chunk])) + ")")} if crops else {}
 
 
-def site_locked(crops, chunk=500):
-    """The crops D1 holds a reviewer's lock on: the local copy takes in no lock set on the site."""
-    crops = sorted(crops)
-    return {r["crop"] for i in range(0, len(crops), chunk)
-            for r in query("glyph-atlas-v3", "SELECT DISTINCT crop FROM crop_field_locks WHERE crop IN ("
-                           + ",".join(map(str, crops[i:i + chunk])) + ")")}
+def site_held(crops, chunk=500):
+    """What people hold of each crop as D1 has it, since the local copy takes in no lock set on the site: its
+    character and revision, whether it is flagged and by whom, and its locks by field. A crop nobody holds is left out."""
+    crops, held = sorted(crops), {}
+    for i in range(0, len(crops), chunk):
+        for r in query("glyph-atlas-v3", (
+                f"WITH c AS (SELECT * FROM crops WHERE id IN ({','.join(map(str, crops[i:i + chunk]))})) "
+                f"SELECT c.id, c.revision, g.text AS char, {negative_verdict_sql('c')} AS flagged, c.state={FLAGGED} AS reviewed, "
+                f"(SELECT json_object('by',a.key,'submission',s.key,'at',e.at) FROM events e LEFT JOIN actors a ON a.id=e.actor "
+                f"LEFT JOIN submissions s ON s.id=e.submission WHERE e.id={LAST_VERDICT}) AS flag, "
+                "(SELECT k.key FROM reviews r JOIN codes k ON k.field='style' AND k.code=r.base_style WHERE r.crop=c.id) AS base_style, "
+                "l.field, l.verified_value, l.actor, l.submission, l.at FROM c LEFT JOIN graphemes g ON g.id=c.char "
+                "LEFT JOIN crop_field_locks l ON l.crop=c.id")):
+            if not r["flagged"] and r["field"] is None:
+                continue
+            crop = held.setdefault(r["id"], {"char": r["char"], "revision": r["revision"], "base_style": r["base_style"], "flag": None, "locks": {}})
+            if r["flagged"]:
+                # An issue the forms tool holds is no reviewer's flag; its own decisions say who raised it.
+                crop["flag"] = {"flag": "review" if r["reviewed"] else "forms", **(json.loads(r["flag"]) if r["flag"] else {"by": None, "submission": None, "at": None})}
+            if r["field"] is not None:
+                crop["locks"][r["field"]] = {"value": r["verified_value"], "by": r["actor"], "submission": r["submission"], "at": r["at"]}
+    return held
+
+
+def keep_before(m, run, units):
+    """The `units` rows of the crops in `replaced` as published now, and the runs about them, in the run's `before.sqlite`."""
+    from relabel import COLUMNS, RUNS, crop_of, ngrams, unit
+    names = {r["id"] for r in units}
+    db = sqlite3.connect(run / "before.sqlite")
+    db.execute(f"CREATE TABLE units({','.join(COLUMNS)})")
+    for text, cid in sorted({(e["id"], e["crop"]) for e in m.replaced if e["id"] in names}):
+        db.execute(f"INSERT INTO units VALUES({','.join('?' * len(COLUMNS))})", unit(m.atlas, text, crop_of(m.atlas, cid)))
+    # Every run of the crops that start one holding a crop whose label goes, spelt as now.
+    labels = {e["crop"]: m.atlas.execute("SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char "
+                                         "JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?", (e["crop"],)).fetchone()
+              for e in m.replaced if e["change"] == "grapheme"}
+    db.execute(f"CREATE TABLE unit_ngrams({','.join(RUNS)})")
+    if labels := {cid: tuple(label) for cid, label in labels.items() if label}:
+        db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", ngrams(labels, m.ids, m.atlas, m.runs)[0])
+    db.commit()
+    db.close()
+
+
+def as_kept(graphemes, text, members, kept_as):
+    """A run's graphemes and text with each crop left out of the publication (`kept_as`, its character and that one's head)
+    as the site keeps it. A run that cannot be spelt so has no graphemes."""
+    for i, member in enumerate(members):
+        if member in kept_as:
+            heads, written = graphemes_of(graphemes), graphemes_of(text) if text else None
+            if not kept_as[member] or len(heads) != len(members) or (written and len(written) != len(members)):
+                return "", None
+            heads[i] = kept_as[member][1]
+            if written:
+                written[i] = kept_as[member][0]
+            graphemes, text = "".join(heads), "".join(written) if written else None
+    return graphemes, text
+
+
+def person_holds(held, field):
+    """What a person holds of one field of a crop (`site_held`), as a list: nothing for an empty label, which
+    a flag or a withdrawn claim leaves open. A box is held by every lock on the crop, since each was set on its pixels."""
+    if held is None:
+        return []
+    locks = [{"field": FIELD_NAMES[Field(f)], **lock} for f, lock in sorted(held["locks"].items()) if field == Field.BBOX or f == field]
+    if field == Field.GRAPHEME and held["char"] is None and not any(lock["value"] is not None for lock in locks):
+        return []
+    if locks or not held["flag"] or field == Field.STYLE:
+        return locks
+    value = encode_lock_value(held["char"]) if field == Field.GRAPHEME else None
+    return [{"field": FIELD_NAMES[Field(field)], "value": value, **held["flag"]}]
 
 
 D1_QUERY_META = {"queries": 0, "rows_read": 0, "rows_written": 0}
@@ -443,6 +509,10 @@ UNCOUNTED = f"(e.kind IN (7,{PUBLISHED},{STYLE_KIND}) OR " + MARKED.format(e="e"
 BASE_CHUNK = 3000
 OWN_STYLE = (f"coalesce((SELECT e.style IS NOT NULL FROM events e WHERE e.crop=c.id AND e.kind={STYLE_KIND} "
              "ORDER BY e.revision DESC LIMIT 1),0)")
+# The event that left crop `c` flagged: who flagged it, and when. None where the forms tool reported it, whose decisions say so.
+FLAGGED = "(SELECT code FROM codes WHERE field='state' AND key='flagged')"
+LAST_VERDICT = (f"(SELECT v.id FROM events v WHERE v.crop=c.id AND v.kind IN (0,1,2,6) AND v.state=c.state AND c.state={FLAGGED} "
+                "ORDER BY v.revision DESC LIMIT 1)")
 # Crops D1 last answered as keeping a reviewer's style (OWN_STYLE), as the local copy last took their rows
 # (`take_row`): it holds D1's row for them, so their style is not the publication's.
 REVIEWER_STYLES = "CREATE TABLE IF NOT EXISTS reviewer_styles(crop INTEGER PRIMARY KEY)"
@@ -984,6 +1054,16 @@ class Mirror:
         self.touched_pages = defaultdict(dict)
         self.guarded, self.stale, self.relabelled, self.runs_seen = [], [], [], set()
         self.skipped_locked = []
+        # The crops and fields where the catalogue says it replaces a person's value, and the values it replaces.
+        self.replaces, self.replaced = set(), []
+        # What people hold of the crops the catalogue changes, as D1 has it (`site_held`).
+        self.held = {}
+        # Statements after every other: locks put back (undo.py) beside values the publication has set by then.
+        self.restore_sql = []
+        # Re-cut crops whose seen or hard mark went, one more revision on in D1.
+        self.unmarked = set()
+        flagged = self.atlas.execute(f"SELECT {FLAGGED}").fetchone()[0]
+        self.flagged = -1 if flagged is None else flagged
         self.has_locks = (
             self.atlas.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='crop_field_locks'"
@@ -1026,17 +1106,49 @@ class Mirror:
             return col, None, "NULL"
         return col, self.stage_runs[stage], run_id_subquery(stamp)
 
-    def _override_audit_sql(self, cid, fields, *, reason="force-override-human", condition=None):
-        """Audit rows and lock deletion for an explicit `--force-override-human` batch write."""
-        at = round(time.time() * 1000)
-        field_list = ",".join(str(int(f)) for f in fields)
-        extra = f" AND ({condition})" if condition else ""
-        return [
+    def may_replace(self, cid, field):
+        """Whether the catalogue names the crop's field as one where it replaces a person's value."""
+        return self.force_override_human or (cid, int(field)) in self.replaces
+
+    def _override_audit_sql(self, cid, fields, *, reason, condition, value=None):
+        """What a person held of `fields` goes into `field_lock_audit` before the catalogue's value replaces it,
+        with who set it and when, and its locks go. A flag holds the box or the label without a lock."""
+        at, listed = round(time.time() * 1000), ",".join(str(int(f)) for f in fields)
+        why = f"'reason',{lit(reason)}"
+        statements = [
             (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
-             f"SELECT crop,field,'override',cut,NULL,verified_value,NULL,'publish',NULL,{lit(reason)},{at} "
-             f"FROM crop_field_locks WHERE crop={cid} AND field IN ({field_list}){extra};"),
-            f"DELETE FROM crop_field_locks WHERE crop={cid} AND field IN ({field_list}){extra};",
-        ]
+             f"SELECT l.crop,l.field,'override',l.cut,NULL,l.verified_value,CASE l.field WHEN {int(Field.GRAPHEME)} THEN {lit(value)} END,'publish',"
+             f"l.submission,json_object({why},'by',l.actor,'at',l.at),{at} "
+             f"FROM crop_field_locks l WHERE l.crop={cid} AND l.field IN ({listed}) AND ({condition});")]
+        if (field := fields[0]) in (Field.BBOX, Field.GRAPHEME):
+            old = "json_quote(g.text)" if field == Field.GRAPHEME else "NULL"
+            labelled = " AND c.char IS NOT NULL" if field == Field.GRAPHEME else ""
+            statements.append(
+                f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+                f"SELECT c.id,{int(field)},'override',c.cut,NULL,{old},{lit(value)},'publish',s.key,"
+                f"json_object({why},'by',a.key,'at',e.at,'flag',CASE WHEN c.state={FLAGGED} THEN 'review' ELSE 'forms' END),{at} FROM crops c LEFT JOIN graphemes g ON g.id=c.char "
+                f"LEFT JOIN events e ON e.id={LAST_VERDICT} LEFT JOIN actors a ON a.id=e.actor LEFT JOIN submissions s ON s.id=e.submission "
+                f"WHERE c.id={cid}{labelled} AND {negative_verdict_sql('c')} "
+                f"AND NOT EXISTS (SELECT 1 FROM crop_field_locks l WHERE l.crop=c.id AND l.field IN ({listed})) AND ({condition});")
+        statements.append(f"DELETE FROM crop_field_locks WHERE crop={cid} AND field IN ({listed}) AND ({condition});")
+        return statements
+
+    def _label_json(self, char):
+        """A grapheme id's text as a lock holds it."""
+        row = char is not None and self.atlas.execute("SELECT text FROM graphemes WHERE id=?", (char,)).fetchone()
+        return encode_lock_value(row[0]) if row else None
+
+    def restore_lock(self, cid, field, lock, char=None):
+        """A person's lock put back beside the value it held (undo.py), where the crop took that value."""
+        took = f" AND c.char IS {lit(char)}" if field == Field.GRAPHEME else ""
+        at = round(time.time() * 1000)
+        self.restore_sql += [
+            (f"INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at) SELECT c.id,{int(field)},c.cut,c.revision,"
+             f"{lit(lock['value'])},{lit(lock['by'])},{lit(lock['submission'])},{lit(lock['at'])} FROM crops c WHERE c.id={cid}{took} "
+             "ON CONFLICT(crop,field) DO NOTHING;"),
+            (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
+             f"SELECT c.id,{int(field)},'lock',NULL,c.cut,NULL,{lit(lock['value'])},'publish',{lit(lock['submission'])},"
+             f"json_object('reason','undo','by',{lit(lock['by'])},'at',{lit(lock['at'])}),{at} FROM crops c WHERE c.id={cid}{took};")]
 
     def has(self, table, key, value):
         return self.atlas.execute(f"SELECT 1 FROM {table} WHERE {key}=?", (value,)).fetchone() is not None
@@ -1148,6 +1260,12 @@ class Mirror:
         # now that a publication speaks against the revision less its marks.
         if old and old["state"] in MARK_STATES and row["state"] == PENDING:
             row["state"] = old["state"]
+        # A flag stands until a person settles it, whatever state the catalogue gives: only a new box answers it.
+        if old and self.has_locks and "cut" not in given and old["state"] == self.flagged and row["state"] != old["state"]:
+            row["state"] = old["state"]
+        # A re-cut releases the crop's locks, and one on its style does not open the style for that.
+        if old and int(Field.STYLE) in self.held.get(cid, {"locks": {}})["locks"] and not self.may_replace(cid, Field.STYLE):
+            row["style"] = old["style"]
         if suspect is not None:
             row["flags"] = (row["flags"] & ~SUSPECT) | (SUSPECT if suspect else 0)
         changed = []
@@ -1214,8 +1332,9 @@ class Mirror:
             if "category" in changed and not speaks:
                 changed.remove("category")
                 row["category"] = old["category"]
-            with_char = "category" in changed and "char" in changed
-            own = [c for c in changed if c not in REVIEW_OWNED and c != "cut" and not (c == "category" and with_char)]
+            # So does the family, so a label D1 keeps never parts from it.
+            with_char = [c for c in ("category", "family") if c in changed and "char" in changed]
+            own = [c for c in changed if c not in REVIEW_OWNED and c != "cut" and c not in with_char]
             reviewed = [c for c in changed if c in REVIEW_OWNED]
             if own:
                 own_sets = [f"{c}={lit(row[c])}" for c in own]
@@ -1233,7 +1352,7 @@ class Mirror:
             base = old["revision"]
             recut_blocked = False
             if "cut" in changed:
-                if self.has_locks and not settling_redraw and not self.force_override_human:
+                if self.has_locks and not settling_redraw and not self.may_replace(cid, Field.BBOX):
                     local_cut_ok = self.atlas.execute(
                         f"SELECT {cut_writable_sql('c')} FROM crops c WHERE c.id=?", (cid,)
                     ).fetchone()
@@ -1254,10 +1373,10 @@ class Mirror:
                         base += 1
                         self.guarded.append(cid)
                 else:
-                    if self.has_locks and self.force_override_human and not settling_redraw:
+                    if self.has_locks and not settling_redraw:
                         self.page_sql[pid] += self._override_audit_sql(
                             cid, (Field.BBOX, Field.GRAPHEME, Field.FORM, Field.STYLE),
-                            reason="force-recut",
+                            reason="recut",
                             condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
                         )
                     cut_sets = {"cut": str(row["cut"])}
@@ -1280,7 +1399,7 @@ class Mirror:
             if row["revision"] != old["revision"]:
                 changed.append("revision")
             if speaks and decided:
-                sets = {c: lit(row[c]) for c in decided} | ({"category": lit(row["category"])} if with_char else {})
+                sets = {c: lit(row[c]) for c in decided} | {c: lit(row[c]) for c in with_char}
                 decided_guard = ""
                 if "char" in decided and (ocr_stamp := self._stage_stamp("ocr")):
                     col, run_id, subq = ocr_stamp
@@ -1288,9 +1407,9 @@ class Mirror:
                     row[col] = run_id
                     changed.append(col)
                 if self.has_locks and "char" in decided:
-                    if self.force_override_human:
+                    if self.may_replace(cid, Field.GRAPHEME):
                         self.page_sql[pid] += self._override_audit_sql(
-                            cid, (Field.GRAPHEME,), reason="force-relabel",
+                            cid, (Field.GRAPHEME,), reason="relabel", value=self._label_json(row["char"]),
                             condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
                         )
                     else:
@@ -1315,9 +1434,9 @@ class Mirror:
                         row[col] = run_id
                         changed.append(col)
                     if self.has_locks and "char" in decided:
-                        if self.force_override_human:
+                        if self.may_replace(cid, Field.GRAPHEME):
                             self.page_sql[pid] += self._override_audit_sql(
-                                cid, (Field.GRAPHEME,), reason="force-relabel",
+                                cid, (Field.GRAPHEME,), reason="relabel", value=self._label_json(row["char"]),
                                 condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={base})",
                             )
                         else:
@@ -1337,9 +1456,9 @@ class Mirror:
                 if style_stamp and "style" in reviewed:
                     row[style_stamp[0]] = style_stamp[1]
                     changed.append(style_stamp[0])
-                if self.has_locks and self.force_override_human:
+                if self.has_locks and self.may_replace(cid, Field.STYLE):
                     self.style_rows += self._override_audit_sql(
-                        cid, (Field.STYLE,), reason="force-style",
+                        cid, (Field.STYLE,), reason="style",
                         condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.style IS NOT {lit(row['style'])})",
                     )
                     self.style_rows.append(
@@ -1371,7 +1490,7 @@ class Mirror:
                 base_changed = base is not None and base[0] != upstream
                 crop_changed = (
                     base is None
-                    and (self.force_override_human or self.logical(cid) == 0)
+                    and (self.may_replace(cid, Field.GRAPHEME) or self.logical(cid) == 0)
                     and old["char"] != upstream
                 )
                 if base_changed or crop_changed:
@@ -1383,9 +1502,9 @@ class Mirror:
                     corpus_char_set = f"char={lit(upstream)},revision=revision+1,bumps=bumps+1" + (
                         f",{ocr_stamp[0]}={ocr_stamp[2]}" if ocr_stamp else ""
                     )
-                    if self.has_locks and self.force_override_human:
+                    if self.has_locks and self.may_replace(cid, Field.GRAPHEME):
                         self.page_sql[pid] += self._override_audit_sql(
-                            cid, (Field.GRAPHEME,), reason="force-corpus-char",
+                            cid, (Field.GRAPHEME,), reason="corpus-char", value=self._label_json(upstream),
                             condition=(
                                 f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} "
                                 f"AND NOT EXISTS (SELECT 1 FROM form_bases WHERE crop={cid}))"
@@ -1435,6 +1554,9 @@ class Mirror:
             f"UPDATE reviews SET state = {PENDING} WHERE crop = {cid} AND {held};",
             f"UPDATE crops SET state = {PENDING}, revision = revision + 1 WHERE id = {cid} AND {held};"]
         self.guarded.append(cid)
+        # A state the catalogue sets has taken the mark already, and nothing moves here.
+        if self.atlas.execute(f"SELECT {held} FROM crops WHERE id=?", (cid,)).fetchone()[0]:
+            self.unmarked.add(cid)
 
     def settle_redraw(self, cid, box, new_cut=None):
         """A crop re-cut to the box a reviewer redrew on the site: the redraw is published, so the review
@@ -1495,6 +1617,7 @@ class Mirror:
 
     def retire(self, cid, text_id, mirror_revision, withdrawn=False):
         pid = cid // PAGE
+        # Naming a crop's box in `replaces` opens a re-cut and no removal, which could not be undone.
         if self.has_locks and not self.force_override_human:
             writable = self.atlas.execute(
                 f"SELECT {cut_writable_sql('c')} FROM crops c WHERE c.id=?", (cid,)
@@ -1507,7 +1630,7 @@ class Mirror:
         if self.has_locks and self.force_override_human:
             self.page_sql[pid] += self._override_audit_sql(
                 cid, (Field.BBOX, Field.GRAPHEME, Field.FORM, Field.STYLE),
-                reason="force-retire",
+                reason="retire",
                 condition=f"EXISTS (SELECT 1 FROM crops c WHERE c.id={cid} AND c.revision={mirror_revision})",
             )
             self.page_sql[pid].append(f"DELETE FROM crops WHERE id={cid} AND revision={mirror_revision};")
@@ -2179,14 +2302,82 @@ def main():
 
     def redrawn(rid, data):
         return bool(data.get("box_pending")) or settles(rid, data)
-    # A re-cut D1 would refuse for a reviewer's lock is left out whole, so the page's record keeps the cut the crop has.
-    if m.has_locks and not args.force_override_human:
-        asked = {r["id"]: m.known(r["id"]) for r in units if r["id"] in recut and not settles(r["id"], json.loads(r["data"]))}
-        held = site_locked(asked.values())
-        if locked := {i for i, cid in asked.items() if cid in held}:
-            m.skipped_locked += [(m.known(i), i, "recut") for i in sorted(locked)]
-            units, recut, moved = [r for r in units if r["id"] not in locked], recut - locked, moved - locked
-            print(f"{len(locked)} re-cut crops hold a reviewer's lock on the site and are left as they are, e.g. {min(locked)}", flush=True)
+    # What the catalogue changes on crops people hold, asked of D1, which the local copy lags behind. A change it does not
+    # name in `replaces` leaves the crop out whole, so the page's record and D1 keep the same box and label.
+    if "replaces" in tables:
+        fields = {name: field for field, name in FIELD_NAMES.items()}
+        for r in src.execute("SELECT id, field FROM replaces"):
+            if r["field"] not in ("bbox", "grapheme", "style"):
+                sys.exit(f"replaces names the field {r['field']!r} of {r['id']}; it takes bbox, grapheme or style; nothing published")
+            if (cid := m.known(r["id"])) is not None:
+                m.replaces.add((cid, int(fields[r["field"]])))
+    kept, kept_gone = {}, set()
+    if m.has_locks:
+        asked = defaultdict(list)
+        for r in units:
+            cid = m.known(r["id"])
+            row = cid is not None and m.atlas.execute(
+                "SELECT g.text AS char, k.key AS style FROM crops c LEFT JOIN graphemes g ON g.id=c.char "
+                "LEFT JOIN codes k ON k.field='style' AND k.code=c.style WHERE c.id=?", (cid,)).fetchone()
+            if not row or r["origin"] == "withdrawn":
+                continue
+            if r["origin"] == "retired":
+                asked[r["id"]].append((None, None))
+            elif (r["id"] in recut and not settles(r["id"], json.loads(r["data"]))):
+                asked[r["id"]].append((Field.BBOX, None))
+            if r["origin"] == "local" and r["revision"] >= m.logical(cid):
+                if (r["character"] or None) != row["char"]:
+                    asked[r["id"]].append((Field.GRAPHEME, encode_lock_value(r["character"] or None)))
+                if (r["style"] or "unassessed") != (row["style"] or "unassessed") and m.may_replace(cid, Field.STYLE):
+                    asked[r["id"]].append((Field.STYLE, encode_lock_value(r["style"] or "unassessed")))
+        if "corpus_units" in tables:
+            for r in src.execute("SELECT id, character FROM corpus_units"):
+                cid = m.known(r["id"])
+                if cid is None:
+                    continue
+                if (cid, int(Field.BBOX)) in m.replaces or (cid, int(Field.STYLE)) in m.replaces:
+                    sys.exit(f"replaces names a box or a style of {r['id']}, a corpus glyph; only its label can be replaced; nothing published")
+                o = overlay.get(r["id"])
+                char = (o["character"] if o else None) or r["character"]
+                moves = m.atlas.execute(
+                    "SELECT EXISTS (SELECT 1 FROM form_bases b WHERE b.crop=c.id) FROM crops c LEFT JOIN graphemes g ON g.id=c.char "
+                    "WHERE c.id=? AND g.text IS NOT ?", (cid, char)).fetchone()
+                # With a review overlay the glyph is written as a collected crop is, else as its source names it.
+                if moves and (o["revision"] >= m.logical(cid) if o else
+                              not moves[0] and (m.may_replace(cid, Field.GRAPHEME) or m.logical(cid) == 0)):
+                    asked[r["id"]].append((Field.GRAPHEME, encode_lock_value(char)))
+        m.held, kept, behind_site, made = site_held({m.known(i) for i in asked}), {}, [], round(time.time() * 1000)
+        for i, changes in sorted(asked.items()):
+            cid = m.known(i)
+            # A crop held on the site and changed there since the local copy took it: every write under its revision
+            # would be refused while its page's record went out, so it waits for answers.py.
+            if cid in m.held and m.held[cid]["revision"] != m.atlas.execute("SELECT revision FROM crops WHERE id=?", (cid,)).fetchone()[0]:
+                kept[i] = changes[0][0]
+                behind_site.append(i)
+                continue
+            # A removal (None) answers to whatever holds the box, and only --force-override-human opens it.
+            holding = [(Field.BBOX if field is None else field, new, person) for field, new in changes
+                       if (person := person_holds(m.held.get(cid), Field.BBOX if field is None else field))]
+            if stays := [field for field, _, _ in holding
+                         if not (m.force_override_human if changes[0][0] is None else m.may_replace(cid, field))]:
+                kept[i] = stays[0]
+                continue
+            label = m.held[cid]["char"] if holding else None
+            m.replaced += [{"id": i, "crop": cid, "change": FIELD_NAMES[field], "made": made, **held,
+                            **({"from": label, "to": json.loads(new) if new else None} if field == Field.GRAPHEME else
+                               {"base_style": m.held[cid]["base_style"]} if field == Field.STYLE else {})}
+                           for field, new, person in holding for held in person]
+        if kept:
+            gone = kept_gone = {r["id"] for r in units if r["origin"] == "retired"} & kept.keys()
+            m.skipped_locked += [(m.known(i), i, "retire" if i in gone else "recut" if field == Field.BBOX else "relabel")
+                                 for i, field in sorted(kept.items())]
+            units, recut, moved, retiring = [r for r in units if r["id"] not in kept], recut - kept.keys(), moved - kept.keys(), retiring - kept.keys()
+            if unnamed := sorted(kept.keys() - set(behind_site)):
+                print(f"{len(unnamed)} crops hold a reviewer's lock or flag on the site that this catalogue does not name in `replaces`, and are "
+                      f"left as they are, e.g. {unnamed[0]} ({FIELD_NAMES[kept[unnamed[0]]]})", flush=True)
+            if behind_site:
+                print(f"{len(behind_site)} crops people hold have changed on the site since the local copy, and are left as they are, e.g. "
+                      f"{behind_site[0]}; run answers.py and publish them again", flush=True)
     refused = []
     for r in units:
         data = json.loads(r["data"])
@@ -2345,6 +2536,10 @@ def main():
     # When a re-cut's new cut is recorded (`cut_at`), as the old site timed its crop versions.
     cut_time = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
+    # The crops whose value of a person's the catalogue replaces, as they stand before it, for undo.py.
+    if m.replaced:
+        keep_before(m, run, units)
+
     n, crop_ids, retired = 0, {}, set()
     for r in units:
         data = json.loads(r["data"])
@@ -2427,6 +2622,8 @@ def main():
 
     if "corpus_units" in tables:
         for r in src.execute("SELECT * FROM corpus_units ORDER BY id"):
+            if r["id"] in kept:
+                continue
             source = r["id"].split("|")[0].split(":")[0]
             cid = m.known(r["id"])
             if cid is None:
@@ -2459,6 +2656,8 @@ def main():
     if "cut_facts" in tables:
         unknown, gone = [], 0
         for r in src.execute("SELECT id, cut_at, encodings FROM cut_facts ORDER BY id"):
+            if r["id"] in kept:
+                continue
             cid = m.known(r["id"])
             if cid is None:
                 unknown.append(r["id"])
@@ -2805,7 +3004,7 @@ def main():
                 at = round(time.time() * 1000)
                 override_stmts = [
                     (f"INSERT INTO field_lock_audit(crop,field,action,old_cut,new_cut,old_value,new_value,actor,submission,reason,at) "
-                     f"SELECT l.crop,l.field,'override',l.cut,NULL,l.verified_value,NULL,'publish',NULL,'force-book-style',{at} "
+                     f"SELECT l.crop,l.field,'override',l.cut,NULL,l.verified_value,NULL,'publish',l.submission,json_object('reason','book-style','by',l.actor,'at',l.at),{at} "
                      f"FROM crop_field_locks l WHERE l.field={int(Field.STYLE)} AND l.crop IN (SELECT c.id {changing});"),
                     f"DELETE FROM crop_field_locks WHERE field={int(Field.STYLE)} AND crop IN (SELECT c.id {changing});",
                 ]
@@ -2850,14 +3049,23 @@ def main():
         heads = claimed_heads(m.atlas, recut_ids)
         claimed |= set(heads)
     # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
-    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if (not args.no_runs and "runless" in tables) else set()
+    # One left out as it stands keeps its runs.
+    runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless") if i not in kept} - {None} if (not args.no_runs and "runless" in tables) else set()
     if not args.no_runs and ((crop_ids and "unit_ngrams" in tables) or retired):
         want, seen_firsts, missing = {}, set(), 0
+        kept_as = {m.known(i): m.atlas.execute(
+            "SELECT g.text, h.text FROM crops c JOIN graphemes g ON g.id=c.char JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE c.id=?",
+            (m.known(i),)).fetchone() for i in kept}
+        # A crop whose runs hold a removal left out, or a crop left out that has no character, keeps its runs whole: the
+        # catalogue's pass over the first, and spell the second by a label that may not be the site's.
+        whole = sorted({cid for cid, label in kept_as.items() if not label} | {m.known(i) for i in kept_gone})
+        as_they_are = {first for i in range(0, len(whole), 300) for marks in [",".join(map(str, whole[i:i + 300]))]
+                       for (first,) in m.runs.execute(f"SELECT first FROM runs WHERE first IN ({marks}) OR second IN ({marks}) OR third IN ({marks})")}
         if "unit_ngrams" in tables:
             horizontal(src.execute("SELECT vertical FROM unit_ngrams"))
             for r in src.execute("SELECT * FROM unit_ngrams WHERE vertical"):
                 first = crop_ids.get(r["first"])
-                if first is None:
+                if first is None or first in as_they_are:
                     continue
                 seen_firsts.add(first)
                 members = [first, crop_ids.get(r["second"]) or m.known(r["second"])]
@@ -2868,7 +3076,8 @@ def main():
                     continue
                 if retired & set(members):
                     continue
-                graphemes = refolded(r["graphemes"] or "", members, heads)
+                spelt, text = as_kept(r["graphemes"] or "", r["text"], members, kept_as)
+                graphemes = refolded(spelt, members, heads)
                 # Unlabelled runs (graphemes == "") are never searchable on /atlas/runs; omit them
                 # from D1 to avoid 30-45% wasted write amplification while keeping `seen_firsts`
                 # so an anchor that becomes unlabelled still removes its prior labelled rows.
@@ -2876,8 +3085,8 @@ def main():
                     continue
                 key = (r["size"], graphemes, r["hand_order"], shuffle(first), first)
                 want[key] = (members[1], members[2] if len(members) > 2 else None, m.book(r["document"]))
-                if r["text"] is not None:
-                    texts[(first, r["size"])] = r["text"]
+                if text is not None:
+                    texts[(first, r["size"])] = text
                 m.runs_seen.add(key)
         if missing:
             sys.exit(f"{missing} runs name crops with no id; nothing published")
@@ -3092,14 +3301,39 @@ def main():
 
     # The publication's style of each crop it speaks for, kept for the crops a reviewer gave one, which only D1 knows.
     # It changes no page, and writes only the overlay rows of those crops whose base differs.
+    if "base_styles" in tables:
+        # The publication's style beside a reviewer's that comes back (undo.py), which the crop's own row no longer says.
+        base = {m.known(r["id"]): m.code("style", r["style"]) for r in src.execute("SELECT id, style FROM base_styles")}
+        m.base_styles = [(cid, code) for cid, code in m.base_styles if cid not in base] + sorted(base.items())
     based_sql = [f"UPDATE reviews AS r SET base_style=v.column2 FROM (VALUES {','.join(f'({cid},{lit(code)})' for cid, code in m.base_styles[i:i + BASE_CHUNK])}) "
                  f"AS v WHERE r.crop=v.column1 AND r.base_style IS NOT v.column2 AND (SELECT {OWN_STYLE} FROM crops c WHERE c.id=r.crop);"
                  for i in range(0, len(m.base_styles), BASE_CHUNK)]
+    if "restores" in tables and m.has_locks:
+        fields = {name: field for field, name in FIELD_NAMES.items()}
+        for r in src.execute("SELECT id, field, value, actor, submission, at FROM restores ORDER BY id, field"):
+            cid = m.known(r["id"])
+            row = cid is not None and m.atlas.execute("SELECT char FROM crops WHERE id=?", (cid,)).fetchone()
+            if row:
+                m.restore_lock(cid, fields[r["field"]], {"value": r["value"], "by": r["actor"], "submission": r["submission"], "at": r["at"]}, row["char"])
     groups = ([m.head] + [m.page_sql[pid] for pid in sorted(m.page_sql)] + flag_sql + style_sql
-              + [m.style_rows[i:i + BASE_CHUNK] for i in range(0, len(m.style_rows), BASE_CHUNK)] + ([based_sql] if based_sql else []))
+              + [m.style_rows[i:i + BASE_CHUNK] for i in range(0, len(m.style_rows), BASE_CHUNK)] + ([based_sql] if based_sql else [])
+              + ([m.restore_sql] if m.restore_sql else []))
     atlas_parts = write_parts(run, "atlas", [g for g in groups if g])
     runs_parts = write_parts(run, "runs", [[s] for s in m.runs_sql]) if m.runs_sql else 0
     (run / "guarded.json").write_text(json.dumps(m.guarded))
+    if m.replaced:
+        for e in m.replaced:
+            row = m.atlas.execute("SELECT revision FROM crops WHERE id=?", (e["crop"],)).fetchone()
+            e["left_at"] = row["revision"] + (e["crop"] in m.unmarked) if row else None
+        (run / "replaced.json").write_text(json.dumps(m.replaced, ensure_ascii=False, indent=1))
+        counts = Counter(e["change"] for e in {(e["id"], e["change"]): e for e in m.replaced}.values())
+        people = {e["by"] for e in m.replaced if e["by"]}
+        print(f"replaces values {len(people)} people set on {len({e['id'] for e in m.replaced})} crops: "
+              + ", ".join(f"{count} {field}" for field, count in sorted(counts.items()))
+              + f" (each crop, its earlier value, who set it and when in {run.name}/replaced.json)", flush=True)
+        for e in m.replaced[:20]:
+            print(f"  {e['id']} {e['change']}: " + (f"{e['from'] or 'none'} -> {e['to'] or 'none'}" if "to" in e else f"held {e['field']}")
+                  + ({"review": " (flagged)", "forms": " (forms issue)"}.get(e.get("flag"), "")), flush=True)
     if cut_again:
         (run / "recut.json").write_text(json.dumps(cut_again))
     (run / "run-answers.json").write_text(json.dumps({"books": sorted(scope["books"]), "shards": sorted(scope["shards"]),

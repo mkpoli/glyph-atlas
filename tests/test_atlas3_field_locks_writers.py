@@ -144,7 +144,7 @@ def test_styles_locked_styles_detects_style_lock_and_flagged(tmp_path, monkeypat
         "INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at) VALUES(?,?,?,?,?,?,?,?)",
         (cid0, int(Field.STYLE), 0, 0, encode_lock_value("cursive"), "u1", "s1", 100),
     )
-    atlas.execute("UPDATE crops SET state=2 WHERE id=?", (cid1,))
+    atlas.execute("UPDATE crops SET state=2, style=1 WHERE id=?", (cid1,))
     atlas.commit()
     assert styles.locked_styles({"doc:1"}, mirror, atlas) == [cid0, cid1]
 
@@ -227,8 +227,8 @@ def test_publish_live_d1_guards_and_force_override(tmp_path, monkeypatch):
     m_force.runs.close()
     assert live.execute("SELECT char FROM crops WHERE id=?", (cid0,)).fetchone()["char"] == 2
     assert live.execute("SELECT count(*) FROM crop_field_locks WHERE crop=? AND field=?", (cid0, int(Field.GRAPHEME))).fetchone()[0] == 0
-    audit = live.execute("SELECT action, field, old_value, reason FROM field_lock_audit WHERE crop=?", (cid0,)).fetchone()
-    assert tuple(audit) == ("override", int(Field.GRAPHEME), '"は"', "force-relabel")
+    audit = live.execute("SELECT action, field, old_value, new_value, submission, reason FROM field_lock_audit WHERE crop=?", (cid0,)).fetchone()
+    assert tuple(audit) == ("override", int(Field.GRAPHEME), '"は"', '"あ"', "s1", '{"reason":"relabel","by":"u1","at":100}')
     live.close()
 
 

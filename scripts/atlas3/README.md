@@ -195,6 +195,13 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   taken, so leave out the crops D1 names in `crop_field_locks`, or in `reviews` with a box.
   Those in `reviews` with a box go in a run of their own with `--redrawn`, which cuts the box the reviewer drew;
   the publish then settles the redraw, keeping the locks set with that box and releasing older ones into `field_lock_audit`.
+- A box or a label a person set, or a crop a person flagged, is left out whole and listed, unless the catalogue names it in
+  `replaces(id, field)`, `field` being `bbox` (a re-cut, never a removal), `grapheme` or `style`. An empty label is filled
+  whatever flag the crop carries. The dry run counts the values replaced and lists the first twenty; `replaced.json` in the
+  run's folder has them all, with who set each and when, and `before.sqlite` the crops as they stood. In `relabel.py`'s
+  list, `"replaces": true` names an item.
+- `undo.py RUN CATALOGUE` writes the catalogue that puts back what a publication replaced, with its runs and the locks
+  people held. A crop reviewed, claimed or published since stays as it is.
 - A known crop on another page, or a new or re-cut box overlapping another crop on its page
   (IoU ≥ 0.5), stops the publish with a report: those need the slot matcher, which is not built yet.
 - Order: page bundles to R2 (`v3/pages/`, through rclone's `r2` remote), then the rows in parts of at
