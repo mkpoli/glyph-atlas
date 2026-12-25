@@ -52,9 +52,9 @@ export async function currentPointer(env: Env, now?: number): Promise<Pointer> {
 export const codePoints = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
 
 // Answers are immutable under their publication, so an isolate keeps the last few it read: the counts
-// apart from the sample's shards, so a run of homepage visits never pushes the counts out. Reading a
-// publication's answer lets go of those of the publications before it, which nothing asks for once the
-// pointer has moved: the counts of two would not fit in an isolate's memory with the rest of the site.
+// apart from the sample's shards, so a run of homepage visits never pushes the counts out. Only the
+// publication the pointer last named is kept, whether the pointer moved on or back: the counts of two would
+// not fit in an isolate's memory with the rest of the site.
 const COUNTS_HELD = 8, SHARDS_HELD = 48, ANSWER_EDGE_SECONDS = 86400;
 const counts = new Map<string, Json>(), shards = new Map<string, Json>();
 const publicationOf = (key: string) => key.split('/')[2];
@@ -67,6 +67,8 @@ export async function answer<T = Json>(env: Env, pub: string, name: string, answ
     answers.set(key, hit);
     return hit;
   }
+  const named = () => (pointer?.value.pub ?? pub) === pub;
+  if (named()) for (const held of answers.keys()) if (publicationOf(held) !== pub) answers.delete(held);
   // A publication's answers never change once the pointer names it (answers.py moves the pointer last),
   // so the edge keeps each one it served for a day, as it keeps page bundles: an isolate new to a
   // publication reads it from R2 once per location.
@@ -80,9 +82,8 @@ export async function answer<T = Json>(env: Env, pub: string, name: string, answ
       .catch(() => {});
   }
   const value = await read(new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))));
-  // A read that began before the pointer moved may end after a newer publication's: it answers, and is not kept.
-  if ([...answers.keys()].some(held => publicationOf(held) > pub)) return value;
-  for (const held of answers.keys()) if (publicationOf(held) < pub) answers.delete(held);
+  // The pointer may have moved during the read, which then answers and is not kept.
+  if (!named()) return value;
   answers.delete(key);
   answers.set(key, value);
   while (answers.size > kept) answers.delete(answers.keys().next().value!);

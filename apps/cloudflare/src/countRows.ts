@@ -6,7 +6,7 @@
 export const NONE = -2;
 export type Column = Int8Array | Int16Array | Int32Array;
 
-function narrowed(column: Int32Array): Column {
+function narrowed(column: Column): Column {
   let least = 0, most = 0;
   for (const value of column) { if (value < least) least = value; if (value > most) most = value; }
   return least >= -128 && most < 128 ? Int8Array.from(column) : least >= -32768 && most < 32768 ? Int16Array.from(column) : column;
@@ -49,7 +49,7 @@ export function readCells(bytes: Uint8Array, width: number): { columns: Column[]
     if (bytes[i] === OPEN) open = true;
     else if (bytes[i] === CLOSE) { if (!open) break; open = false; rows++; }
   }
-  const columns = Array.from({ length: width }, () => new Int32Array(rows).fill(NONE));
+  const columns: Column[] = Array.from({ length: width }, () => new Int32Array(rows).fill(NONE));
   at++;
   for (let row = 0; row < rows; row++) {
     if (bytes[at] <= 32) skip();
@@ -79,7 +79,9 @@ export function readCells(bytes: Uint8Array, width: number): { columns: Column[]
   if (bytes[at] !== CLOSE) throw malformed(at);
   const decoder = new TextDecoder();
   const body = JSON.parse(`${decoder.decode(bytes.subarray(0, from))}[]${decoder.decode(bytes.subarray(at + 1))}`);
-  return { columns: columns.map(narrowed), body };
+  // One at a time, so each wide column is let go of before the next is narrowed.
+  for (let k = 0; k < width; k++) columns[k] = narrowed(columns[k]);
+  return { columns, body };
 }
 
 /** Rows read one at a time from columns, then `extra` rows. A loop over them is handed the same object
