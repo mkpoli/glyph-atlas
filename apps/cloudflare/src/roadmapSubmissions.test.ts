@@ -712,6 +712,7 @@ describe('roadmap IIIF submissions API', () => {
     expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合` })).note).toBe('類合');
 
     const href = `https://example.org/${LEI}合`;
+    expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合二冊：${href}，${LEI}` })).note).toBe(`類合二冊：${href}，類`);
     const added = await createRoadmapOverride(env, {
       target_type: 'edition', work_title: `新增${LEI}合`, op: 'add_edition', patch: { edition: `${LEI}合本`, brief: `版心題${LEI}合`, href },
     }, 'fish');

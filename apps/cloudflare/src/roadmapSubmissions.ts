@@ -154,15 +154,16 @@ async function matchUserByDisplayName(env: Env, creditName: string): Promise<str
 }
 
 /** A library record can spell 類 as the compatibility ideograph U+F9D0, which a search for U+985E misses. Each one is
- *  stored as its unified ideograph; the twelve unified ideographs of the compatibility block (﨑 U+FA11) stay. */
-const unifiedIdeographs = (value: string) => value.replace(/[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/gu, c => c.normalize('NFC'));
+ *  stored as its unified ideograph; the twelve unified ideographs of the compatibility block (﨑 U+FA11) stay, and so
+ *  does a web address in the text: another spelling is another address. */
+const unifiedIdeographs = (value: string) => value.replace(
+  /https?:\/\/[^\s，。；、）」]+|[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/giu, m => m.length > 2 ? m : m.normalize('NFC'));
 
 function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
-  // An address is kept as written: another spelling is another address.
-  return (/^https?:\/\//i.test(s) ? s : unifiedIdeographs(s)).slice(0, maxLen);
+  return unifiedIdeographs(s).slice(0, maxLen);
 }
 
 /** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
