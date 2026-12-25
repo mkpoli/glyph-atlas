@@ -22,7 +22,7 @@
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import AddForm from './AddForm.svelte'
-  import { NESTED_DEPTH, foldParts, nestedFamilies, replaceNested } from '../lib/idsNested.js'
+  import { NESTED_DEPTH, foldParts, formBases, nestedFamilies, replaceNested } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
@@ -360,8 +360,9 @@
     change(replaceAt(tree, path, readForm(form)), path)
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
-  // The single component readers can add a form to: the chosen part, without a selector.
-  const addBase = $derived(typeof picked === 'string' && isComponent(picked) ? (isPart(picked) ? picked : lookupChar(picked) || picked) : '')
+  // The components readers can add a form to: the chosen part, without a selector, then those inside it.
+  const addBases = $derived(picked == null ? [] : formBases(picked, describe,
+    part => typeof part !== 'string' || !isComponent(part) ? '' : isPart(part) ? part : lookupChar(part) || part))
   // The characters the variant table gives in its place, but those already among its forms.
   const otherSwaps = $derived.by(() => {
     const shown = new Set(pickedGroups.filter(group => !group.trail.length).flatMap(group => group.family.forms.map(form => form.text)))
@@ -1007,12 +1008,12 @@
   {:else if pending}<p class="ids-pending" role="status">{pending}</p>{/if}
   {#each pickedGroups as group (group.key)}
     {@render familyForms(group)}
-    {#if group.family.own && !group.trail.length && addBase}{#key addBase}<AddForm base={addBase} {disabled} />{/key}{/if}
+    {#if group.family.own && !group.trail.length && addBases.length}{#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}{/if}
   {/each}
-  {#if addBase && !pickedGroups.some(group => group.family.own && !group.trail.length)}
-    <div class="ids-add" role="group" aria-label={t('form.ids.variants.label', { part: addBase })}>
-      <span class="ids-title">{t('chips.forms')} · {@render stepName(addBase)}</span>
-      {#key addBase}<AddForm base={addBase} {disabled} />{/key}
+  {#if addBases.length && !pickedGroups.some(group => group.family.own && !group.trail.length)}
+    <div class="ids-add" role="group" aria-label={t('form.ids.variants.label', { part: text(picked) })}>
+      <span class="ids-title">{t('chips.forms')} · {#if typeof picked === 'string'}{@render stepName(addBases[0])}{:else}{@render sequenceInline(text(picked))}{/if}</span>
+      {#key text(picked)}<AddForm bases={addBases} {disabled} />{/key}
     </div>
   {/if}
   {#if otherSwaps.length || splits.length}
