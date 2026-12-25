@@ -705,4 +705,20 @@ describe('roadmap IIIF submissions API', () => {
     await expect(createRoadmapOverride(env, { ...edition, edition_match: '清刻本', op: 'patch', patch: { year: '道光' } }, 'fish'))
       .rejects.toMatchObject({ status: 400 });
   });
+
+  it('stores other titles of a work without repeats, blanks or its own title', async () => {
+    const { atlas, env } = setup();
+    for (const file of ['0085_roadmap_overrides.sql', '0086_roadmap_overrides_add_ops.sql']) {
+      atlas.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    const work = { target_type: 'work', work_title: '甲書' };
+    const added = await createRoadmapOverride(env, { ...work, op: 'add_work', patch: { stage: 'dictionaries', aliases: [' 甲書別題 ', '甲書', '', '甲書別題'] } }, 'fish');
+    expect(added.patch.aliases).toEqual(['甲書別題']);
+    const renamed = await createRoadmapOverride(env, { ...work, patch: { title: '甲書全編', aliases: ['甲書', '甲書全編'] } }, 'fish');
+    expect(renamed.patch).toEqual({ title: '甲書全編', aliases: ['甲書'] });
+    expect((await createRoadmapOverride(env, { ...work, patch: { aliases: [] } }, 'fish')).patch).toEqual({ aliases: [] });
+    for (const aliases of ['甲書別題', [1], Array(21).fill('題'), ['題'.repeat(301)]]) {
+      await expect(createRoadmapOverride(env, { ...work, patch: { aliases } }, 'fish')).rejects.toMatchObject({ status: 400 });
+    }
+  });
 });

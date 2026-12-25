@@ -1830,6 +1830,7 @@
   "roadmap.collapseAll": "모두 접기",
   "roadmap.creditTag": "{name}님의 제안",
   "roadmap.stoneYear": "{year}년 새김",
+  "roadmap.otherTitles": "다른 제목: {titles}",
   "roadmap.year": "연도",
   "roadmap.year.first": "시작 연도",
   "roadmap.year.last": "끝 연도",

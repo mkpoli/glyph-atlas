@@ -1814,6 +1814,7 @@
   "roadmap.collapseAll": "Thu gọn tất cả",
   "roadmap.creditTag": "qua {name}",
   "roadmap.stoneYear": "Khắc {year}",
+  "roadmap.otherTitles": "Tên khác: {titles}",
   "roadmap.year": "Năm",
   "roadmap.year.first": "Năm đầu",
   "roadmap.year.last": "Năm cuối",

@@ -6,7 +6,7 @@
   import RoadmapProposeCard from '$components/RoadmapProposeCard.svelte'
   import { request } from '$lib/client.js'
   import { useSession } from '$lib/session.svelte.js'
-  import { t, localize, formatNumber } from '$lib/i18n.svelte.js'
+  import { around, locale, t, localize, formatNumber } from '$lib/i18n.svelte.js'
   import { HOLDER_LANG, STAGES, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, filterStagesByStatus, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, sortWorksByNewest, sortWorksByVotes } from '$lib/roadmap.js'
   import { formatEditionYear, parseEditionYear } from '$lib/editionYear.js'
   import { roadmapWorkAnchor } from '$lib/bookHierarchy.js'
@@ -395,7 +395,7 @@
                           {@const voteCount = voteKey ? Number(voteCounts[voteKey] ?? 0) : 0}
                           {@const isVoted = voteKey ? myVotes.has(voteKey) : false}
                           <tr>
-                            {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
+                            {#if row === 0}<th scope="rowgroup" rowspan={Math.max(1, work.editions.length)} {lang}>{#if hasPublished}<a class="work-title work-books-link" href={workBooksAddress(work)}>{work.title}</a>{:else}<span class="work-title">{work.title}</span>{/if}{#if work.aliases?.length}{@const label = around('roadmap.otherTitles', 'titles')}<small lang={locale()}>{label[0]}<span {lang}>{work.aliases.join('、')}</span>{label[1]}</small>{/if}{#if work.by || work.volumes}<small class="work-meta">{#if work.by}<span>{work.by}</span>{/if}{#if work.by && work.volumes}<span aria-hidden="true"> · </span>{/if}{#if work.volumes}<span class="work-volumes">{work.volumes}</span>{/if}</small>{/if}{#if work.desc}<p class="work-desc">{work.desc}</p>{/if}{#if work.credit}<small class="work-credit">{#if work.creditImage}<img class="credit-avatar" src={work.creditImage} alt="" />{/if}{t('roadmap.creditTag', { name: work.credit })}</small>{/if}</th>{/if}
                             {#if edition}
                               {@const yearTarget = yearTargets.get(edition)}
                               {@const hasLiveBooks = edition.status === 'published' || (stats && stats.crops > 0)}

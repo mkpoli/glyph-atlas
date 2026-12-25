@@ -160,6 +160,15 @@ function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   return s.slice(0, maxLen);
 }
 
+/** Other titles of a work: a list that replaces the one before it; an empty list clears it. */
+function parseAliases(raw: unknown, workTitle?: string | null): string[] {
+  if (!Array.isArray(raw) || raw.length > 20 || raw.some(alias => typeof alias !== 'string' || alias.trim().length > 300)) {
+    throw new RoadmapSubmissionError(400, 'aliases must be a list of at most 20 titles, each up to 300 characters.');
+  }
+  const titles = raw.map(alias => cleanOptionalText(alias, 300)).filter((alias): alias is string => alias !== null && alias !== workTitle);
+  return [...new Set(titles)];
+}
+
 /** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
 function parseYear(raw: unknown): string | null {
   const value = String(raw ?? '').trim();
@@ -792,6 +801,7 @@ function sanitizeOverridePatch(
     if (Object.hasOwn(src, 'desc')) out.desc = cleanOptionalText(src.desc, 1000) ?? '';
     if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
     if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
+    if (Object.hasOwn(src, 'aliases')) out.aliases = parseAliases(src.aliases, workTitle);
     assertNotModernCopyrighted([workTitle, typeof out.desc === 'string' ? out.desc : null], String(out.stage));
     return out;
   }
@@ -855,6 +865,7 @@ function sanitizeOverridePatch(
     if (Object.hasOwn(src, 'credit')) out.credit = cleanOptionalText(src.credit, 100) ?? '';
     if (Object.hasOwn(src, 'lang')) out.lang = cleanOptionalText(src.lang, 32) ?? '';
     if (Object.hasOwn(src, 'stage')) out.stage = parseStage(src.stage);
+    if (Object.hasOwn(src, 'aliases')) out.aliases = parseAliases(src.aliases, typeof out.title === 'string' ? out.title : workTitle);
   } else {
     if (Object.hasOwn(src, 'edition')) {
       const next = cleanOptionalText(src.edition, 300);
