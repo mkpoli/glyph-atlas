@@ -229,6 +229,15 @@ describe('a crop\'s record', () => {
     expect(record.form).toBeNull();
   });
 
+  it('says why a publication flagged a crop, and keeps a reviewer\'s note with the review', async () => {
+    const { db, get, ids } = setup();
+    db.exec("UPDATE events SET note='seen by a reader' WHERE id=3");
+    const read = async () => await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
+    expect(await read()).not.toHaveProperty('issue_note');
+    db.exec("UPDATE events SET kind=6,reverses=NULL,issue=3,note='Empty page: no character in this box.' WHERE id=3");
+    expect(await read()).toMatchObject({ state: 'flagged', issue: 'blank', issue_note: 'Empty page: no character in this box.' });
+  });
+
   it('keeps the issue a batch correction left a reported crop with', async () => {
     const { db, get, ids } = setup();
     db.exec('UPDATE events SET kept_issue=3 WHERE id=3');

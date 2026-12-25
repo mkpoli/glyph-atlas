@@ -56,6 +56,8 @@ export const addsIssue = (chosen, id) => toggleIssue(chosen, id).length > Math.m
 /** What a save says of the cards chosen: the main problem, and a bad crop beside it. */
 export const issueFields = chosen => ({ issue: chosen[0] ?? null, ...(chosen.length > 1 ? { bad_crop: true } : {}) })
 export const issueTitle = id => issues.some(i => i.id === id) ? t(`issue.${id}.title`) : t('issue.selected')
+/** What a flagged crop's badge says: its problem, or only that it needs fixing. */
+export const flaggedText = id => issues.some(i => i.id === id) ? t(`issue.${id}.title`) : t('state.flagged')
 export const issueHint = id => t(`issue.${id}.hint`)
 export const issueNote = id => t(`issue.${id}.note`)
 export const decision = issue => ({ verdict: 'wrong', issue, correction: null })
