@@ -1845,6 +1845,8 @@
   "roadmap.division.zi": "자부 (子部)",
   "roadmap.edition": "판본",
   "roadmap.edition.open": "판본 미정",
+  "roadmap.edition.part": "{part}만",
+  "roadmap.edition.images": "이미지 {pages}",
   "roadmap.expandAll": "모두 펼치기",
   "roadmap.holder": "소장처",
   "roadmap.propose.cancel": "취소",
