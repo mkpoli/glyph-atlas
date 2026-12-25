@@ -1,8 +1,10 @@
 import { AwsClient } from 'aws4fetch';
 
-// The site's files across two stores. New files are pushed to Backblaze B2; what was pushed before is in
-// R2 until it is moved (docs/file-storage.md). A read asks R2, then B2 for what R2 lacks. A push replaces
-// a file in R2 when R2 holds one of that name, so the R2 answer is never behind the B2 one.
+// The site's files across two stores (docs/file-storage.md). A new file whose name never takes other
+// contents goes to Backblaze B2; earlier ones, and every file replaced under its name, are in R2 until they
+// are moved. A read asks R2, then B2 for a lasting name R2 lacks.
+const LASTING = new RegExp('^(?:packs/|v3/(?:pages|pub|review-evidence)/|fonts/|avatars/|datasets/[^/]+/[^/]+/'
+  + '|reverse/(?:models|runtime)/|similar/[^/]+/)');
 
 const ORIGIN = 'https://s3.us-west-004.backblazeb2.com/glyph-atlas/';
 // How long B2 may take to begin an answer, and the pause before the one retry of a busy answer.
@@ -29,7 +31,11 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
       const timer = setTimeout(() => abort.abort(new Error('B2 did not answer in time')), HEADERS_MS);
       let response: Response;
       try { response = await send(await aws.sign(url, { ...init, cache: 'no-store', signal: abort.signal } as RequestInit)); }
-      finally { clearTimeout(timer); }
+      catch (error) {
+        // A connection that broke is tried once more; a store that said nothing for the whole wait is not.
+        if (attempt || abort.signal.aborted) throw error;
+        continue;
+      } finally { clearTimeout(timer); }
       if (response.ok || response.status === 404) return response;
       await response.body?.cancel();
       if (attempt || response.status < 500 && response.status !== 429) throw new Error(`B2 answered ${response.status} to ${init.method}`);
@@ -89,13 +95,19 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
 /** One store over both. The site's own writes, whose names are new for new contents, go to B2, and to R2 while B2 fails. */
 export function bothStores(r2: Store, b2: Store): R2Bucket {
   const store = {
-    get: async (key: string, options?: R2GetOptions) => await r2.get(key, options as any) ?? await b2.get(key, options as any),
-    head: async (key: string) => await r2.head(key) ?? await b2.head(key),
+    get: async (key: string, options?: R2GetOptions) => await r2.get(key, options as any)
+      ?? (LASTING.test(key) ? await b2.get(key, options as any) : null),
+    head: async (key: string) => await r2.head(key) ?? (LASTING.test(key) ? await b2.head(key) : null),
     put: async (key: string, value: any, options?: R2PutOptions) => {
+      if (!LASTING.test(key)) return await r2.put(key, value, options);
       try { return await b2.put(key, value, options); }
       catch (error) { console.error('b2 put failed, written to r2', key.split('/')[0], String(error)); return await r2.put(key, value, options); }
     },
-    delete: async (keys: string | string[]) => { await r2.delete(keys); await b2.delete(keys); },
+    delete: async (keys: string | string[]) => {
+      const lasting = [keys].flat().filter(key => LASTING.test(key));
+      const done = await Promise.allSettled([r2.delete(keys), lasting.length ? b2.delete(lasting) : undefined]);
+      for (const one of done) if (one.status === 'rejected') throw one.reason;
+    },
     // R2's pages, then B2's. A name in both is listed twice.
     list: async (options: { prefix?: string; cursor?: string } = {}) => {
       if (!options.cursor?.startsWith(B2_CURSOR)) {
