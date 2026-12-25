@@ -216,3 +216,27 @@ def test_cloud_source_fetch_bundle_accepts_both_gzip_and_auto_decompressed_json(
 
     assert exp.CloudSource(FakeD1(), FakeR2(raw_json)).fetch_bundle(1, 1) == payload
     assert exp.CloudSource(FakeD1(), FakeR2(raw_gzip)).fetch_bundle(1, 1) == payload
+
+
+@pytest.mark.parametrize("versions, stores", [([], ["b2"]), (["2026-12-25"], ["b2", "r2"])])
+def test_a_release_sent_again_replaces_the_copy_the_site_reads_first(tmp_path, monkeypatch, versions, stores):
+    manifest = {"version": "2026-12-25", "title": "Index", "content_sha256": "new", "counts": {}, "files": []}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    held = {"datasets": {"atlas": {"versions": versions}, "kana": {"latest": "2026-12-20"}}}
+    monkeypatch.setattr(exp, "fetch_r2_index", lambda remote, bucket: held)
+    sent = []
+    monkeypatch.setattr(exp, "_rclone", lambda *args, check=True: sent.append(args[-1]))
+    assert exp.publish_atlas_to_r2(tmp_path)
+    assert [to.split(":")[0] for to in sent if to.endswith("/2026-12-25/manifest.json")] == stores
+    assert sent[-1] == "r2:glyph-atlas/datasets/index.json"
+
+
+def test_an_index_that_cannot_be_read_stops_the_publish(tmp_path, monkeypatch):
+    (tmp_path / "manifest.json").write_text(json.dumps({"version": "2026-12-25"}))
+
+    class Refused:
+        returncode, stdout, stderr = 1, "", "503 Service Unavailable"
+
+    monkeypatch.setattr("publish_open_dataset.subprocess.run", lambda *a, **kw: Refused())
+    with pytest.raises(RuntimeError, match="failed"):
+        exp.publish_atlas_to_r2(tmp_path)

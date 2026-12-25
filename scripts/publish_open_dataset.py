@@ -136,7 +136,9 @@ def publish_r2(
         print(json.dumps(merged, ensure_ascii=False, indent=2))
         return merged
 
-    subprocess.run(["rclone", "copy", str(release_dir), dest], check=True)
+    # A version sent again replaces the copy in R2 as well, which the site reads first.
+    for store in dict.fromkeys([NEW_REMOTE, remote] if version in existing_versions else [NEW_REMOTE]):
+        subprocess.run(["rclone", "copy", str(release_dir), f"{store}:{bucket}/{R2_PREFIX}/{script}/{version}"], check=True)
     with tempfile.TemporaryDirectory() as tmp:
         idx_path = Path(tmp) / "index.json"
         idx_path.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

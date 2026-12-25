@@ -46,6 +46,7 @@ BOTH_REMOTE = os.environ.get("ATLAS_BOTH_REMOTE", "atlasfiles")
 R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
+from publish_open_dataset import fetch_r2_index
 PAGE_IMAGE_MAX = 3000
 RECORD_MAX = 128 * 1024
 RECORD_SPAN = 1024 * 1024
@@ -816,8 +817,7 @@ def publish_atlas_to_r2(release_dir: Path, *, skip_unchanged: bool = True, dry_r
     version = manifest["version"]
     index_remote = f"{R2_REMOTE}:{R2_BUCKET}/datasets/index.json"
 
-    res = _rclone("cat", index_remote, check=False)
-    index: dict[str, Any] = json.loads(res.stdout) if res.returncode == 0 and res.stdout.strip() else {
+    index: dict[str, Any] = fetch_r2_index(R2_REMOTE, R2_BUCKET) or {
         "schema_version": 1,
         "updated_at": None,
         "datasets": {},
@@ -827,12 +827,15 @@ def publish_atlas_to_r2(release_dir: Path, *, skip_unchanged: bool = True, dry_r
         print(f"Skipping unchanged atlas index ({manifest['content_sha256'][:12]}).")
         return False
 
-    remote_prefix = f"{NEW_REMOTE}:{R2_BUCKET}/datasets/atlas/{version}"
+    # A version sent again replaces the copy in R2 as well, which the site reads first.
+    again = version in (existing.get("versions") or [])
     upload_files = [release_dir / f["name"] for f in manifest["files"]] + [release_dir / "manifest.json"]
-    for path in upload_files:
-        print(f"Upload {path.name} -> {remote_prefix}/{path.name}")
-        if not dry_run:
-            _rclone("copyto", str(path), f"{remote_prefix}/{path.name}")
+    for remote in dict.fromkeys([NEW_REMOTE, R2_REMOTE] if again else [NEW_REMOTE]):
+        remote_prefix = f"{remote}:{R2_BUCKET}/datasets/atlas/{version}"
+        for path in upload_files:
+            print(f"Upload {path.name} -> {remote_prefix}/{path.name}")
+            if not dry_run:
+                _rclone("copyto", str(path), f"{remote_prefix}/{path.name}")
 
     all_versions = sorted(set(existing.get("versions") or []) | {version}, reverse=True)
     retained = select_retained_versions(all_versions)

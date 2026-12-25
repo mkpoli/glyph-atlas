@@ -33,6 +33,9 @@ above the free allowance first: past a cap, B2 refuses requests.
 
 ## Publishing remotes
 
+A lasting name sent again with other contents (a pack held too short, a dataset release repeated under its
+version) goes to both stores, since the site reads R2's copy first.
+
 Listing and deleting go through `atlasfiles`, an rclone `union` over `b2` and `r2`. Uploads name their
 store directly, since a union takes a name it cannot look up for a new one:
 

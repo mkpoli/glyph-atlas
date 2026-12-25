@@ -858,11 +858,15 @@ def send_catalogue_packs(ends, catalogue_dir):
     todo = sorted(obj for obj, end in beside.items() if held.get(obj, -1) < end)
     if not todo:
         return held
-    names = "".join(obj.removeprefix("packs/") + "\n" for obj in todo)
-    done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{NEW_REMOTE}:{BUCKET}/packs", "--files-from-raw", "-",
-                           "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
-    if done.returncode:
-        sys.exit(f"uploading {len(todo)} packs to R2 failed; rerun to finish (a pack named by its content is sent again unchanged)")
+    # A pack held too short is mended in both stores: the site reads R2's copy first, the listing B2's.
+    for remote, packs in ((NEW_REMOTE, todo), (R2_REMOTE, [obj for obj in todo if obj in held])):
+        if not packs:
+            continue
+        names = "".join(obj.removeprefix("packs/") + "\n" for obj in packs)
+        done = subprocess.run(["rclone", "copy", str(catalogue_dir / "packs"), f"{remote}:{BUCKET}/packs", "--files-from-raw", "-",
+                               "--no-check-dest", "--transfers", "8", "--s3-no-check-bucket"], input=names, text=True, check=False)
+        if done.returncode:
+            sys.exit(f"uploading {len(packs)} packs to {remote} failed; rerun to finish (a pack named by its content is sent again unchanged)")
     print(f"sent {len(todo)} packs the publication serves from", flush=True)
     return {**held, **{obj: (catalogue_dir / obj).stat().st_size for obj in todo}}
 
