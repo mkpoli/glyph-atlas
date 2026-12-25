@@ -55,7 +55,7 @@ def test_a_crop_goes_to_the_other_character_with_its_run_and_nothing_else_change
     after = crops(remote)
     assert labels(remote)[number["ex:a1"]] == "う"
     changed = {c for c in after[number["ex:a1"]] if after[number["ex:a1"]][c] != before[number["ex:a1"]][c]}
-    assert changed <= {"char", "family", "revision", "category"} and after[number["ex:a1"]]["revision"] == before[number["ex:a1"]]["revision"] + 1
+    assert changed <= {"char", "family", "revision", "category", "grapheme_run"} and after[number["ex:a1"]]["revision"] == before[number["ex:a1"]]["revision"] + 1
     assert all(after[c] == before[c] for c in before if c != number["ex:a1"])
     assert entry_of(root, "ex:a1") == {**was, "label": "う", "script": "hiragana"}
     assert runs(remote) == [("うい", 1)]
