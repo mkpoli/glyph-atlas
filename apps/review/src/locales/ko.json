@@ -841,7 +841,6 @@
   "form.figure.noCrops": "아직 크롭 없음",
   "form.figure.references": "참조 자형",
   "form.ids.added.add": "{part}의 자형 추가",
-  "form.ids.added.evidence": "자형의 근거 크롭",
   "form.ids.added.failed": "자형을 저장하지 못했습니다. 다시 시도하세요.",
   "form.ids.added.field": "글자 또는 기술",
   "form.ids.added.keep": "이 크롭을 근거로 남기기",

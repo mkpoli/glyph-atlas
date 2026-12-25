@@ -15,7 +15,7 @@
   let read = $state.raw({ of: null, list: [] })
   $effect(() => {
     const of = base
-    if (!kept) return
+    if (!kept) { read = { of: null, list: [] }; return }
     let live = true
     readEvidence(of).then(list => { if (live) read = { of, list } }, () => { if (live) read = { of, list: [] } })
     return () => { live = false }
@@ -35,14 +35,14 @@
 </script>
 
 {#if rows.length}
-  <ul class="added-forms" aria-label={t('form.ids.added.evidence')}>
+  <ul class="added-forms" aria-label={`${t('chips.forms')} · ${base} · ${t('form.ids.added.tag')}`}>
     {#each rows as { char, mine, item } (char)}
       <li>
         <span class="added-form"><ScriptText text={char} script="han" titled={false} /></span>
         {#if item}
           {@const page = pageLink(item)}
           {#if pictured(item)}<a class="added-crop" href={cropPage(item)} target="_blank" rel="noreferrer" aria-label={`${t('glyphMenu.openCrop')} · ${char}`} title={t('glyphMenu.openCrop')}><Glyph {item} alt="" class="added-image" /></a>{/if}
-          <a class="added-source" href={page?.href ?? cropPage(item)} target="_blank" rel="noreferrer"><span lang="ja">{item.source ?? ''}</span>{#if page}{' · ' + page.label}{:else if !item.source}{t('glyphMenu.openCrop')}{/if}</a>
+          <a class="added-source" href={page?.href ?? cropPage(item)} target="_blank" rel="noreferrer"><span lang="ja">{item.source ?? ''}</span>{#if page}{(item.source ? ' · ' : '') + page.label}{:else if !item.source}{t('glyphMenu.openCrop')}{/if}</a>
         {/if}
         {#if mine}
           <button type="button" class="added-remove" disabled={disabled || busy} aria-label={t('form.ids.added.remove', { form: char })} title={t('form.ids.added.remove', { form: char })}

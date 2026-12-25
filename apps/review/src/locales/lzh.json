@@ -842,7 +842,6 @@
   "form.figure.noCrops": "尚未見截片",
   "form.figure.references": "參照字形",
   "form.ids.added.add": "增{part}之字形",
-  "form.ids.added.evidence": "字形所見之截片",
   "form.ids.added.failed": "字形未能存，請再試。",
   "form.ids.added.field": "字或字構",
   "form.ids.added.keep": "存此截片為證",

@@ -841,7 +841,6 @@
   "form.figure.noCrops": "まだ切り出しなし",
   "form.figure.references": "参照字形",
   "form.ids.added.add": "{part}の字形を追加",
-  "form.ids.added.evidence": "用例の切り出し",
   "form.ids.added.failed": "字形を保存できませんでした。もう一度お試しください。",
   "form.ids.added.field": "字または記述",
   "form.ids.added.keep": "この切り出しを用例として残す",

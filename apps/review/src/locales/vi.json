@@ -834,7 +834,6 @@
   "form.figure.noCrops": "Chưa có vùng cắt",
   "form.figure.references": "Tự hình tham chiếu",
   "form.ids.added.add": "Thêm tự dạng của {part}",
-  "form.ids.added.evidence": "Vùng cắt làm dẫn chứng",
   "form.ids.added.failed": "Không lưu được tự dạng. Hãy thử lại.",
   "form.ids.added.field": "Chữ hoặc dãy ghi chữ",
   "form.ids.added.keep": "Giữ vùng cắt này làm dẫn chứng",
