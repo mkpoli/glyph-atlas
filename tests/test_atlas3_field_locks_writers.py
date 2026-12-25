@@ -109,7 +109,7 @@ def _setup_layout(tmp_path: Path, monkeypatch):
 
 
 def test_relabel_skips_grapheme_locked_and_overrides_with_flag(tmp_path, monkeypatch):
-    _out, atlas, mirror, (cid0, cid1, cid2) = _setup_layout(tmp_path, monkeypatch)
+    out, atlas, mirror, (cid0, cid1, cid2) = _setup_layout(tmp_path, monkeypatch)
     # Lock cid0's grapheme and cid2's (corpus) grapheme; leave cid1 unlocked.
     atlas.execute(
         "INSERT INTO crop_field_locks(crop,field,cut,revision,verified_value,actor,submission,at) VALUES(?,?,?,?,?,?,?,?)",
@@ -126,13 +126,14 @@ def test_relabel_skips_grapheme_locked_and_overrides_with_flag(tmp_path, monkeyp
         {"id": "c1", "label": "は", "other": "あ"},
         {"id": "c2", "label": "は", "other": "あ"},
     ]
-    rows, corpus, moved, left = relabel.units(items, mirror, atlas)
+    runs = sqlite3.connect(out / "atlas-runs.sqlite")
+    rows, corpus, moved, left = relabel.units(items, mirror, atlas, runs)
     assert set(moved) == {cid1}
     assert len(rows) == 1 and len(corpus) == 0
     assert left["c0"] == "grapheme is human-verified or flagged"
     assert left["c2"] == "grapheme is human-verified or flagged"
 
-    rows_f, corpus_f, moved_f, left_f = relabel.units(items, mirror, atlas, force_override_human=True)
+    rows_f, corpus_f, moved_f, left_f = relabel.units(items, mirror, atlas, runs, force_override_human=True)
     assert set(moved_f) == {cid0, cid1, cid2}
     assert len(rows_f) == 2 and len(corpus_f) == 1
     assert not left_f

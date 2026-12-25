@@ -136,6 +136,30 @@ def test_an_unlabeled_crop_can_be_labeled_with_null_expected_label(layout, relab
     assert labels(remote)[cid] == "う"
 
 
+def test_a_crop_with_a_null_other_loses_its_character_and_keeps_its_script(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    cid = ids(root)["ex:a1"]
+    runs_db = sqlite3.connect(root / "out" / "atlas-runs.sqlite")
+    runs_db.execute("DELETE FROM runs").connection.commit()
+    before, was = crops(remote), entry_of(root, "ex:a1")
+    run(publish, monkeypatch, write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", None)))
+    after = crops(remote)
+    assert (after[cid]["char"], after[cid]["family"], after[cid]["revision"]) == (None, None, before[cid]["revision"] + 1)
+    assert {c for c in after[cid] if after[cid][c] != before[cid][c]} == {"char", "grapheme_run", "revision"}
+    assert all(after[c] == before[c] for c in before if c != cid)
+    assert entry_of(root, "ex:a1") == {**was, "label": ""}
+
+
+def test_a_crop_in_a_run_or_from_a_corpus_is_not_cleared(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, _publish, _remote = layout
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    local.execute("UPDATE crops SET state=(SELECT state FROM crops WHERE id=?) WHERE id=?", (ids(root)["ex:a1"], ids(root)["codh:g1"])).connection.commit()
+    path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", None), ("codh:g1", "か", None), ("ex:a2", "い", None))
+    assert sqlite3.connect(path).execute("SELECT count(*) FROM units").fetchone() == (0,)
+    assert [line.split(": ", 1)[1] for line in capsys.readouterr().out.splitlines() if line.startswith("left out")] == [
+        "codh:g1: a corpus glyph, which its source names", "ex:a1: a run spells it", "ex:a2: is checked"]
+
+
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))
