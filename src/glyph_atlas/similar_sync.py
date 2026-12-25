@@ -22,6 +22,7 @@ import io
 import json
 import multiprocessing
 import os
+import re
 import shutil
 import sqlite3
 import struct
@@ -268,7 +269,9 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
         _set_meta(db, "encoder", encoder)
 
         known_pages = dict(db.execute("SELECT page_id, rev FROM pages"))
-        changed_pages = [(pid, rev) for pid, rev in live_pages.items() if known_pages.get(pid) != rev]
+        # A store from before moved records were followed reads every page once more.
+        follows = _get_meta(db, "follows_records") == "1" or not known_pages
+        changed_pages = [(pid, rev) for pid, rev in live_pages.items() if not follows or known_pages.get(pid) != rev]
         existing_count = db.execute("SELECT count(*) FROM crops").fetchone()[0]
         bulk_mode = existing_count == 0 and len(changed_pages) > 1000
         if bulk_mode:
@@ -293,7 +296,8 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
                 if not bulk_mode and batch_pids:
                     placeholders = ",".join("?" * len(batch_pids))
                     for row in db.execute(
-                        f"SELECT crop_id, label, image_key, fingerprint, vector_row, status FROM crops WHERE page_id IN ({placeholders})",
+                        f"SELECT crop_id, label, image_key, fingerprint, vector_row, status, record_pack, record_offset, record_size "
+                        f"FROM crops WHERE page_id IN ({placeholders})",
                         batch_pids,
                     ):
                         existing_batch[row[0]] = row[1:]
@@ -303,6 +307,7 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
                 updates_recut = []
                 updates_label = []
                 updates_meta = []
+                updates_place = []
 
                 for pid, rev, bmap in pool.map(_read_page_bundle_entries, [(pages_dir, p, r) for p, r in batch]):
                     for cid, kind, char_id in by_page.get(pid, ()):
@@ -318,7 +323,9 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
                             upserts.append((cid, pid, src, kind, label, img_key, r_pack, r_off, r_sz, fp, None, "active", 1, 1, 1, clock))
                             added += 1
                         else:
-                            prev_label, prev_img_key, prev_fp, vec_row, prev_status = prev
+                            prev_label, prev_img_key, prev_fp, vec_row, prev_status, *prev_place = prev
+                            if binfo and binfo[2] and list(binfo[2:5]) != prev_place:
+                                updates_place.append((*binfo[2:5], cid))
                             img_key = binfo[1] if binfo else prev_img_key
                             src = (binfo[0] if binfo else None) or lookup_source(cid)
                             new_fp = _content_fingerprint(img_key, src, encoder) if binfo else prev_fp
@@ -346,13 +353,13 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
                 if updates_revive:
                     db.executemany(
                         """UPDATE crops SET status='active', label=?, image_key=?, fingerprint=?,
-                           dirty_vec=?, dirty_nb=1, dirty_pub=1, updated_at=? WHERE crop_id=?""",
+                           dirty_vec=?, dirty_nb=1, dirty_pub=1, tried_at=NULL, updated_at=? WHERE crop_id=?""",
                         updates_revive,
                     )
                 if updates_recut:
                     db.executemany(
                         """UPDATE crops SET label=?, image_key=?, record_pack=?, record_offset=?, record_size=?,
-                           fingerprint=?, vector_row=NULL, status='active', dirty_vec=1, dirty_nb=1, dirty_pub=1, updated_at=?
+                           fingerprint=?, vector_row=NULL, status='active', dirty_vec=1, dirty_nb=1, dirty_pub=1, tried_at=NULL, updated_at=?
                            WHERE crop_id=?""",
                         updates_recut,
                     )
@@ -367,10 +374,17 @@ def snapshot(store: Path, atlas_out: Path, *, encoder: str, now: float | None = 
                            fingerprint=?, updated_at=? WHERE crop_id=?""",
                         updates_meta,
                     )
+                if updates_place:
+                    db.executemany(
+                        "UPDATE crops SET record_pack=?, record_offset=?, record_size=?, tried_at=NULL WHERE crop_id=?",
+                        updates_place,
+                    )
                 db.executemany("INSERT OR REPLACE INTO pages(page_id, rev) VALUES(?, ?)", batch)
                 db.commit()
                 if len(changed_pages) >= page_batch and ((start + len(batch)) % (page_batch * 2) == 0 or start + len(batch) == len(changed_pages)):
                     _log(f"snapshot: {start + len(batch)}/{len(changed_pages)} pages ({added} added, {time.time() - t0:.1f}s)")
+        _set_meta(db, "follows_records", "1")
+        db.commit()
 
         # Reconcile label changes / retirements / additions on unchanged pages (skipped on empty initial load).
         retired = 0
@@ -569,6 +583,8 @@ def _image_places(media_dir: Path, keys: set[str]) -> tuple[dict[str, Place], se
 class _Packs:
     """Reads parts of packs, from this disk or by signed link from the buckets, a stretch at a time."""
 
+    #: A pack named by the hash of its content is the same file wherever it lies.
+    NAME = re.compile(r"[0-9a-f]{64}\.bin")
     #: Parts this close are read in one request.
     GAP = 1 << 20
     #: The most one request reads.
@@ -577,7 +593,7 @@ class _Packs:
     def __init__(self, work_root: Path, *, remotes: tuple[str, ...] = ("r2:glyph-atlas", "b2:glyph-atlas"),
                  workers: int = 16):
         self.local = {f"packs/{name}": Path(folder, name) for folder, _folders, names in os.walk(work_root)
-                      if os.path.basename(folder) == "packs" for name in names if name.endswith(".bin")}
+                      if os.path.basename(folder) == "packs" for name in names if self.NAME.fullmatch(name)}
         self.remotes, self.workers = remotes, workers
         self.links: dict[str, list[str]] = {}
         self.making: dict[str, threading.Lock] = {}
@@ -588,7 +604,8 @@ class _Packs:
 
         by_pack: dict[str, list[tuple[int, int, object]]] = defaultdict(list)
         for name, (pack, offset, size) in places.items():
-            by_pack[pack].append((offset, size, name))
+            if size > 0:
+                by_pack[pack].append((offset, size, name))
         stretches = []
         for pack, parts in by_pack.items():
             parts.sort(key=lambda part: part[:2])
@@ -606,14 +623,13 @@ class _Packs:
             for pack in by_pack:
                 self.links.setdefault(pack, [])
                 self.making.setdefault(pack, threading.Lock())
-            for (_pack, run, end), raw in zip(
+            for (_pack, run, _end), raw in zip(
                 stretches, pool.map(lambda s: self._stretch(client, s[0], s[1][0][0], s[2]), stretches), strict=True
             ):
                 start = run[0][0]
-                if raw is None or len(raw) != end - start:
-                    continue
-                for offset, size, name in run:
-                    out[name] = raw[offset - start:offset - start + size]
+                for offset, size, name in run if raw else ():
+                    if offset - start + size <= len(raw):
+                        out[name] = raw[offset - start:offset - start + size]
         return out
 
     def _stretch(self, client, pack: str, start: int, end: int) -> bytes | None:
@@ -633,11 +649,11 @@ class _Packs:
             with self.making[pack]:
                 if len(links) <= n:
                     try:
-                        made = subprocess.run(["rclone", "link", f"{remote}/{pack}", "--expire", "3h"],
+                        made = subprocess.run(["rclone", "link", f"{remote}/{pack}", "--expire", "12h"],
                                               capture_output=True, text=True, check=False, timeout=60)
+                        links.append(made.stdout.strip() if made.returncode == 0 else "")
                     except subprocess.TimeoutExpired:
-                        return None
-                    links.append(made.stdout.strip() if made.returncode == 0 else "")
+                        links.append("")
             if not links[n]:
                 continue
             try:

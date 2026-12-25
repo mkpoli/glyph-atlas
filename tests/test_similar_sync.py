@@ -138,6 +138,34 @@ def test_snapshot_respects_lock_and_pending_and_tracks_changes(tmp_path):
     assert s3["retired"] == 1 and s3["changed_pages"] == 0
 
 
+def test_snapshot_follows_a_record_to_another_pack(tmp_path):
+    cid, store = 1 << 24, tmp_path / "store"
+
+    def scan(rev: int, pack: str):
+        pages = {1: (rev, [{"slot": 0, "id": "ex:0", "record_place": [pack, 5, 10]}])}
+        similar_sync.snapshot(store, _make_atlas_out(tmp_path, pages, [(cid, 1, None)], {}), encoder="e" * 64)
+        db = similar_sync.open_inventory(store)
+        row = db.execute("SELECT record_pack, image_key, dirty_vec FROM crops").fetchone()
+        return db, row
+
+    db, row = scan(1, "packs/a.bin")
+    assert row == ("packs/a.bin", None, 1)
+    db.execute("UPDATE crops SET image_key='k', vector_row=0, dirty_vec=0")
+    db.commit()
+    db.close()
+    # The record moved: the key read from it and the vector stay.
+    db, row = scan(2, "packs/b.bin")
+    assert row == ("packs/b.bin", "k", 0)
+    # A store that never followed records reads the pages it knows once more.
+    db.execute("UPDATE crops SET record_pack='packs/a.bin'")
+    db.execute("DELETE FROM meta WHERE key='follows_records'")
+    db.commit()
+    db.close()
+    db, row = scan(2, "packs/b.bin")
+    assert row[0] == "packs/b.bin"
+    db.close()
+
+
 def test_snapshot_refuses_inventory_with_wrong_page_ids(tmp_path):
     cid = (1 << 24) | 0
     pages = {1: (1, [{"slot": 0, "id": "ex:0", "image": "/atlas/media/aaa.webp"}])}
@@ -338,6 +366,7 @@ def test_nothing_is_published_while_crops_wait(tmp_path, monkeypatch):
     assert result["publish"] == {"published": False, "reason": "neighbours_waiting", "waiting": 3}
 
 
+HERE = "e" * 64 + ".bin"
 WEBP = b"RIFF\x00\x00\x00\x00WEBP"
 
 
@@ -354,15 +383,15 @@ def _image_store(tmp_path: Path, monkeypatch, *, site: dict[str, int]):
     records = [json.dumps({"image": f"/atlas/media/{keys[2]}.webp"}).encode(), json.dumps({"image": None}).encode()]
     blobs = [WEBP + b"one", WEBP + b"two", *records]
     offsets = np.cumsum([0, *map(len, blobs)])
-    (work / "a" / "packs" / "here.bin").write_bytes(b"".join(blobs))
-    places = {1: ["packs/here.bin", int(offsets[0]), len(blobs[0])], 2: ["packs/here.bin", int(offsets[1]), len(blobs[1])],
+    (work / "a" / "packs" / HERE).write_bytes(b"".join(blobs))
+    places = {1: [f"packs/{HERE}", int(offsets[0]), len(blobs[0])], 2: [f"packs/{HERE}", int(offsets[1]), len(blobs[1])],
               3: ["packs/gone.bin", 0, 10]}
     for n, key in keys.items():
         shard = {"objects": [places[n][0]], "keys": {key[3:]: [0, *places[n][1:]]}} if n in places else {"objects": [], "keys": {}}
         (out / "media" / f"{key[:3]}.json.gz").write_bytes(gzip.compress(json.dumps(shard).encode()))
     db = similar_sync.open_inventory(store)
     for n in range(1, 7):
-        record = {2: ("packs/here.bin", int(offsets[2]), len(blobs[2])), 5: ("packs/here.bin", int(offsets[3]), len(blobs[3])),
+        record = {2: (f"packs/{HERE}", int(offsets[2]), len(blobs[2])), 5: (f"packs/{HERE}", int(offsets[3]), len(blobs[3])),
                   6: ("packs/gone.bin", 0, 10)}.get(n, (None, None, None))
         db.execute("""INSERT INTO crops(crop_id, page_id, kind, image_key, record_pack, record_offset, record_size, updated_at)
                       VALUES(?, 1, 0, ?, ?, ?, ?, 0)""", (n, None if n in (2, 5, 6) else keys[n], *record))
@@ -426,7 +455,7 @@ def test_unread_crops_go_behind_the_new_ones_and_old_marks_are_looked_at_again(t
     db.execute("UPDATE crops SET tried_at=5 WHERE crop_id=3")
     db.execute("UPDATE crops SET status='missing_media', dirty_vec=0 WHERE crop_id=1")
     db.commit()
-    assert [row[0] for row in similar_sync._pending(db, 10)] == [4, 6, 2, 5, 3]
+    assert [row[0] for row in similar_sync._pending(db, 10)] == [4, 2, 5, 6, 3]
     db.close()
     similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
     assert _states(store)[1] == ("active", 0, 0)
@@ -434,14 +463,14 @@ def test_unread_crops_go_behind_the_new_ones_and_old_marks_are_looked_at_again(t
 
 def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):
     (tmp_path / "packs").mkdir()
-    (tmp_path / "packs" / "p.bin").write_bytes(bytes(range(100)))
+    (tmp_path / "packs" / HERE).write_bytes(bytes(range(100)))
     monkeypatch.setattr(similar_sync._Packs, "GAP", 10)
     monkeypatch.setattr(similar_sync._Packs, "STRETCH", 14)
     reads = []
     stretch = similar_sync._Packs._stretch
     monkeypatch.setattr(similar_sync._Packs, "_stretch",
                         lambda self, client, *part: reads.append(part) or stretch(self, client, *part))
-    places = {n: ("packs/p.bin", offset, 5) for n, offset in enumerate((0, 8, 8, 30, 50, 60, 96))}
+    places = {n: (f"packs/{HERE}", offset, 5) for n, offset in enumerate((0, 8, 8, 30, 50, 60, 96))}
     got = similar_sync._Packs(tmp_path, remotes=()).read(places)
     assert got == {n: bytes(range(p[1], p[1] + 5)) for n, p in places.items() if n != 6}
-    assert sorted(reads) == [("packs/p.bin", *part) for part in ((0, 13), (30, 35), (50, 55), (60, 65), (96, 101))]
+    assert sorted(reads) == [(f"packs/{HERE}", *part) for part in ((0, 13), (30, 35), (50, 55), (60, 65), (96, 101))]
