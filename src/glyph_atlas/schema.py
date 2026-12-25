@@ -324,11 +324,15 @@ class UnitRole(StrEnum):
 
     Non-headword glyphs (such as initial labels / 聲母字, headers, headings,
     table-of-contents entries, or glosses) are kept and tagged by role rather
-    than discarded.
+    than discarded. In a book that is not a dictionary, `main` is the running
+    text, `warichu` a split note (割註) and `ruby` a reading beside the text (振り仮名).
     """
 
     HEADWORD = "headword"
     GLOSS = "gloss"
+    MAIN = "main"
+    WARICHU = "warichu"
+    RUBY = "ruby"
     NOTE = "note"
     HEADER = "header"
     TOC = "toc"

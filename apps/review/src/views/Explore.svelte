@@ -2,7 +2,7 @@
   import { damageCause } from '../lib/sourceDamage.js'
   import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
-  import { cropRole, defaultRolesFor, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
+  import { cropRole, defaultRolesFor, hasRoles, inRoles, isAuxiliary, offeredRoles, roleCounts, roleGroups, roleName, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
   import { consumeEditedCrops, entry, keepView, keptView } from '../lib/keptViews.js'
@@ -200,7 +200,7 @@
   const bookFiltered = $derived(Boolean(work))
   let roles = $state(untrack(() => flagged ? roleGroups : readRoles(page.url.searchParams.get('roles'), Boolean(work))))
   const roleVisible = item => inRoles(item, roles)
-  const roleLabel = item => item.role === 'gloss' ? t('cropRole.gloss') : t(`cropRole.${cropRole(item)}`)
+  const roleLabel = item => t(`cropRole.${roleName(item)}`)
   function changeRoles(value) {
     roleLoads = 0
     roles = value
@@ -697,7 +697,7 @@
   const homeCorpus = $derived(sample.filter(other => !items.some(unit => sameInk(unit, other))))
   const listed = $derived(choosing ? [] : picked ? galleryTiles : [...items, ...homeCorpus])
   const counts = $derived(roleCounts(listed, dealtRuns))
-  const hasTaggedRoles = $derived(counts.headword + counts.nonheadword > 0)
+  const hasTaggedRoles = $derived(hasRoles(counts))
   const currentCompareTarget = $derived.by(() => {
     if (!picked) return null
     if (structure?.id) return { kind: 'structure', id: structure.id, grapheme: picked.code_point || graphemeOf(picked)?.code_point || '' }
@@ -2743,7 +2743,7 @@
 <!-- The collage puts the label and date on the first row, the source on the second. Counts stay in the
      hover details. The square grid positions the label and footer at its top and bottom through display:contents. -->
 {#snippet tileCaption(item)}
-  {#if tagged}<span class="role-frame" class:auxiliary={cropRole(item) === 'nonheadword' && item.role !== 'gloss'}></span>{/if}
+  {#if tagged}<span class="role-frame" class:auxiliary={isAuxiliary(item)}></span>{/if}
   <span class="tile-caption">
     <span class="tile-label">{#if orderedRows === 'page' && item.page_index != null}<span class="tile-page-num" aria-hidden="true">{item.page_index}</span>{/if}<span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if damageCause(item)}<span class="damage" title={damageLabel(damageCause(item))}>{damageLabel(damageCause(item))}</span>{/if}{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
     <span class="tile-footer">{#if tileCount(item)}{@const count = tileCount(item)}<span class="tile-count" title={[...count.lines, t('tile.countScope')].join('\n')}>{count.text}</span>{/if}{#if tileState(item) === 'withheld'}<span class="tile-withheld">{t('repair.withheld')}</span>{/if}{#if tileDate(item)}<span class="tile-year">{tileDate(item)}</span>{/if}{#if workTitle(item)}<span class="tile-work">{workTitle(item)}</span>{/if}<span class="tile-arrow">↗</span></span>
@@ -2981,7 +2981,7 @@
     </div>
   </div>
   {#if showRoles}
-    <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
+    <div class="gallery-roles"><CropRoles {roles} offered={offeredRoles(counts)} fallback={defaultRolesFor(bookFiltered)} onchange={changeRoles} /></div>
   {/if}
   <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
     canMarquee: () => reviewer && !choosing && !(loading && !growing) && !bulkBusy,
