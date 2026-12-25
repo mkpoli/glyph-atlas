@@ -132,7 +132,7 @@
     const single = typeof part === 'string' && !/^[&#]./.test(part), bare = single && !isPart(part) ? lookupChar(part) || part : text(part)
     const own = ownFamily(bare, { written, families, sequences: formsFor(part), figures: single && path ? figures[bare] ?? [] : [],
       entries: ucvFormsFor(part, families).filter(item => path || item.unifiable),
-      frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: addedFormsOf(bare) })
+      frame: path?.length ? partChoices(tree, path, source || char || null) : [], added: written === bare ? addedFormsOf(bare) : [...addedFormsOf(bare), ...addedFormsOf(written)] })
     // The plain character alone is left to a family that resets to it.
     if (own && written !== text(part) && own.forms.every(form => form.text === bare) && families.some(family => familyResetForm(family) === bare)) return null
     return own && isPart(bare) ? { ...own, label: own.forms.find(form => [...form.text].length === 1)?.text ?? bare } : own
