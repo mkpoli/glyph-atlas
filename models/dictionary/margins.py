@@ -111,6 +111,8 @@ def _empty_half(page, left, right):
         return False
     l, t, u, v = right
     other = page[t:v, l:u]
+    if not other.size:
+        return False
     dark, light = np.percentile(other, [3, 80])
     if paper - dark < 40 or abs(paper - light) > 24:
         return False
@@ -141,44 +143,90 @@ def _empty_half(page, left, right):
     return not _line(core) and not _line(core.T, supported)
 
 
+def _faint_marks(page, cell, middle, free):
+    """Find strokes and dots darker than the grain of the cell's own paper.
+
+    Averaging along a stroke suppresses grain. The spread above the median measures
+    the grain, because ink only darkens the paper."""
+    left, top, right, bottom = cell
+    gray = page[top:bottom, left:right].astype(np.float32)
+    h, w = gray.shape
+    dx = round(0.28 * w)
+
+    def darker(width, height):
+        mean = cv2.blur(gray, (width, height))
+        paper = np.median(mean[middle])
+        return (mean < 2 * paper - np.percentile(mean[middle], 95) - 3).astype(np.uint8)
+
+    flat = cv2.dilate(darker(max(5, round(0.12 * w)), 1), np.ones((3, 1), np.uint8))
+    # Opening separates a stroke from a column rule which it touches.
+    opened = cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((1, round(0.3 * w)), np.uint8))
+    for mask in (flat, opened):
+        for x, y, width, height, _ in cv2.connectedComponentsWithStats(mask)[2][1:]:
+            inside = y > 0 and y + height < h and x + width > dx and x < w - dx
+            if inside and width >= 0.3 * w and height <= 0.3 * h:
+                return True
+    tall = cv2.dilate(darker(1, max(5, round(0.12 * h))), np.ones((1, 3), np.uint8))
+    side = round(0.15 * w)
+    tall[:, :side] = tall[:, w - side :] = 0
+    for x, y, width, height, _ in cv2.connectedComponentsWithStats(tall)[2][1:]:
+        if height < 0.3 * h or width > 0.3 * w or free[y : y + height, x : x + width].mean() <= 0.5:
+            continue
+        # Off center, a column rule also continues above and below the cell.
+        if x + width <= dx or x >= w - dx:
+            strip = page[max(0, top - h) : bottom + h, left + x : left + x + width]
+            outside = np.concatenate([strip[: min(top, h)], strip[min(top, h) + h :]])
+            limit = np.median(gray[middle]) - 8
+            if (outside < limit).any(axis=1).sum() >= 0.6 * h:
+                continue
+        return True
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(darker(3, 3))
+    for label, (x, y, width, height, area) in enumerate(stats[1:], 1):
+        inside = x > 0 and y > 0 and x + width < w and y + height < h
+        if inside and area >= max(6, 0.004 * w * h) and (middle & (labels == label)).sum() >= 0.6 * area:
+            return True
+    return False
+
+
 def _spare_cell(page, cell, right, others):
     """Find a cell whose middle holds no ink, whatever its neighbors push over its edges.
 
-    `others` are the remaining accepted boxes. Ink below them belongs to their characters."""
+    `others` are the remaining accepted boxes. Ink below them belongs to their characters,
+    except for a flat stroke, which can be 一 under the box of the character above."""
     x, y, r, b = cell
     patch = page[y:b, x:r].astype(np.int16)
     h, w = patch.shape
     l, t, u, v = right
-    dark, light = np.percentile(page[t:v, l:u], [3, 80])
+    other = page[t:v, l:u]
+    if min(h, w) < 16 or not other.size:
+        return False
+    dark, light = np.percentile(other, [3, 80])
     dy, dx = round(0.12 * h), round(0.28 * w)
+    free = np.ones((h, w), dtype=bool)
+    for l, t, u, v in others:
+        free[max(0, t - y) : max(0, v - y), max(0, l - x) : max(0, u - x)] = False
     middle = np.zeros((h, w), dtype=bool)
     middle[dy : h - dy, dx : w - dx] = True
-    for l, t, u, v in others:
-        middle[max(0, t - y) : max(0, v - y), max(0, l - x) : max(0, u - x)] = False
+    paper = np.percentile(patch[middle], 75)
+    middle &= free
     if middle.sum() < 0.2 * h * w:
         return False
-    paper = np.percentile(patch[middle], 75)
     if paper < 90 or paper - dark < 40 or abs(paper - light) > 24:
         return False
-    # On paper without grain even the faintest mark is a stroke.
-    if np.ptp(np.percentile(patch[middle], [10, 90])) <= 2:
-        cell = page[y:b, x:r]
-        if _isolated_stroke(cell < paper - 3) or _small_stroke(cell, int(np.median(cell))):
-            return False
-    ink = patch < dark + 0.55 * (paper - dark)
-    if ink[middle].mean() >= 0.02:
+    # A worn 一 can be a few specks close to the character above.
+    specks = patch < dark + 0.55 * (paper - dark)
+    dy = round(0.04 * h)
+    if (specks & free)[dy : h - dy, dx : w - dx].sum() >= max(4, 0.001 * h * w):
         return False
-    ink = patch < dark + 0.6 * (paper - dark)
-    inside = ink & middle
-    if inside.sum(axis=1).max() >= 0.2 * w or inside.sum(axis=0).max() >= 0.2 * h:
-        return False
-    # A faint or broken flat stroke can be 一, even where the box of the character above covers it.
-    faint = (patch < dark + 0.8 * (paper - dark)).astype(np.uint8)
-    faint = cv2.morphologyEx(faint, cv2.MORPH_CLOSE, np.ones((3, max(3, round(0.05 * w))), np.uint8))
-    for _, t, width, height, _ in cv2.connectedComponentsWithStats(faint)[2][1:]:
-        if t > 0 and t + height < h and width >= 0.4 * w and height <= 0.3 * h:
+    # Opening along the row separates a flat stroke from ink which crosses or touches it.
+    ink = (patch < dark + 0.6 * (paper - dark)).astype(np.uint8)
+    ink = cv2.dilate(ink, np.ones((3, 1), np.uint8))
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((1, 3), np.uint8))
+    ink = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, round(0.4 * w)), np.uint8))
+    for _, t, _, height, _ in cv2.connectedComponentsWithStats(ink)[2][1:]:
+        if t > 0 and t + height < h:
             return False
-    return True
+    return not _faint_marks(page, cell, middle, free)
 
 
 def _review_spare_cells(active, pitch, page):
