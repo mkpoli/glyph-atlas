@@ -11,6 +11,9 @@ export type Place = { object: string; offset: number; size: number; type: string
 const SHARD_SECONDS = 300, MEDIA_SHARD_SECONDS = 86400, SHARDS_HELD = 32, RECHECK_SECONDS = 30, NOT_FOUND_SECONDS = 300;
 // Reads straight to R2 for keys a held shard lacks: REREADS a second per isolate, REREAD_BURST at once.
 const REREADS = 2, REREAD_BURST = 4;
+// The same for image shards. A page of newly published crops asks for about a hundred images, nearly
+// every one in a shard of its own.
+const MEDIA_REREADS = 20, MEDIA_REREAD_BURST = 200;
 // A mapped image whose pack is not in R2: the publication stopped between pack and map.
 export class MediaIncomplete extends Error {}
 export const shardKey = (key: string) => `v3/media/${key.slice(0, 3)}.json.gz`;
@@ -80,8 +83,9 @@ const rereads = rereadBudget();
 // Only values already read are kept: a pending read belongs to its request, and workerd drops it if that
 // request ends first. When `find` finds nothing in a copy read from R2 at least RECHECK_SECONDS ago, the
 // shard is read once more straight from R2 if `budget` allows; its copy replaces both held ones, and when
-// it fails the caller gets StorageUnavailable while the previous copy stays held.
-export function heldShards<T>(size = SHARDS_HELD, budget = rereads, ttl = SHARD_SECONDS) {
+// it fails the caller gets StorageUnavailable while the previous copy stays held. When `budget` refuses
+// the read, the answer is null, or StorageUnavailable if `certain`: null then means R2 lacks the key too.
+export function heldShards<T>(size = SHARDS_HELD, budget = rereads, ttl = SHARD_SECONDS, certain = false) {
   const held = new Map<string, Read<T>>();
   const keep = (name: string, entry: Read<T>) => {
     held.delete(name);
@@ -100,7 +104,11 @@ export function heldShards<T>(size = SHARDS_HELD, budget = rereads, ttl = SHARD_
     const found = read.shard ? find(read.shard) : undefined;
     if (found !== undefined) return found;
     const age = now - (read.expires - ttl * 1000);
-    if (age < RECHECK_SECONDS * 1000 || !budget(now)) return null;
+    if (age < RECHECK_SECONDS * 1000) return null;
+    if (!budget(now)) {
+      if (certain) throw new StorageUnavailable(`${name} is over its reread budget`);
+      return null;
+    }
     const fresh = await readShard<T>(env, name, now, true, ctx, ttl);
     const current = held.get(name);
     if (!current || current.expires <= fresh.expires) keep(name, fresh);
@@ -114,8 +122,9 @@ export function heldObjects<T>(size = SHARDS_HELD, budget = rereads) {
   const read = heldShards<T>(size, budget);
   return (env: Env, name: string, ctx?: ExecutionContext, now = Date.now()) => read(env, name, object => object, ctx, now);
 }
-// Media shards only append new keys and reread on misses, so the edge keeps them a full day.
-const mediaShard = heldShards<Shard>(SHARDS_HELD, rereads, MEDIA_SHARD_SECONDS);
+// Media shards only append new keys and reread on misses, so the edge keeps them a full day. A 404 is
+// cached, so one is given only for a key that a recent read of its shard lacks.
+const mediaShard = heldShards<Shard>(SHARDS_HELD, rereadBudget(MEDIA_REREADS, MEDIA_REREAD_BURST), MEDIA_SHARD_SECONDS, true);
 
 export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, now = Date.now()): Promise<Place | null> {
   if (!/^[a-f0-9]{64}$/.test(key)) return null;

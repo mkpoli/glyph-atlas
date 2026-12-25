@@ -8,6 +8,7 @@ import sys
 import tarfile
 from pathlib import Path
 
+import httpx
 import pyarrow.parquet as pq
 import pytest
 from PIL import Image
@@ -316,6 +317,55 @@ def test_skip_unchanged_and_cloud_mirror(tmp_path: Path, monkeypatch: pytest.Mon
     assert publisher.publish_kaggle(release, out_manifest, dry_run=True) == "mkpoli/glyph-atlas-tangut"
 
 
+def test_d1_query_is_asked_again_after_a_server_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    pauses: list[float] = []
+    monkeypatch.setattr(exporter.time, "sleep", pauses.append)
+    answers = [httpx.Response(500), httpx.Response(200, json={"success": True, "result": [{"results": [{"n": 1}]}]})]
+    with httpx.Client(transport=httpx.MockTransport(lambda request: answers.pop(0))) as client:
+        assert exporter.query_d1_api("SELECT 1", account_id="a", api_token="t", client=client) == [{"n": 1}]
+    assert len(pauses) == 1
+
+    refused = [httpx.Response(400), httpx.Response(200)]
+    with httpx.Client(transport=httpx.MockTransport(lambda request: refused.pop(0))) as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            exporter.query_d1_api("SELECT", account_id="a", api_token="t", client=client)
+    assert len(refused) == 1
+
+
+def test_images_outside_the_packs_are_located_once_and_kept_in_order(tmp_path: Path) -> None:
+    keys = [prefix + digit * 61 for digit in "abc" for prefix in ("5b3", "5b4")]
+    objects = {"packs/new.bin": b"".join(b"IMG%d" % i for i in range(len(keys)))}
+    for prefix in ("5b3", "5b4"):
+        held = {key[3:]: [0, 4 * i, 4] for i, key in enumerate(keys) if key.startswith(prefix)}
+        objects[f"v3/media/{prefix}.json.gz"] = gzip.compress(json.dumps({"objects": ["packs/new.bin"], "keys": held}).encode())
+    asked: list[str] = []
+
+    class Bucket:
+        def get_bytes(self, name: str, *, start: int | None = None, end: int | None = None) -> bytes | None:
+            asked.append(name)
+            return objects[name] if start is None or end is None else objects[name][start : end + 1]
+
+        def close(self) -> None:
+            pass
+
+    pack = tmp_path / "old.bin"
+    pack.write_bytes(b"PACK")
+    records = [
+        {"_recut": True, "_entry": {"id": key, "image": f"/atlas/media/{key}.webp", "image_place": ["packs/old.bin", 0, 4]}}
+        for key in keys
+    ]
+    records.insert(3, {"_recut": False, "_entry": {**records[0]["_entry"]}})
+    loader = exporter.ImageLoader({"packs/old.bin": pack}, allow_http=False, media=exporter.MediaStore(Bucket()))
+    loader.media.locate(rec["_entry"]["image"] for rec in records if exporter.outside_packs(rec))
+    read = list(exporter.with_images(loader, records, window=2))
+    loader.close()
+
+    assert [rec for rec, _ in read] == records
+    assert [image for _, image in read] == [b"IMG0", b"IMG1", b"IMG2", b"PACK", b"IMG3", b"IMG4", b"IMG5"]
+    assert (loader.from_media, loader.from_pack) == (6, 1)
+    assert sorted(name for name in asked if name.startswith("v3/media/")) == ["v3/media/5b3.json.gz", "v3/media/5b4.json.gz"]
+
+
 def test_recut_crop_is_read_from_r2_media() -> None:
     key = "5b3" + "a" * 61
     shard = {"objects": ["packs/other.bin", "packs/new.bin"], "keys": {key[3:]: [1, 4, 5]}}
@@ -339,3 +389,34 @@ def test_recut_crop_is_read_from_r2_media() -> None:
     assert asked.count("v3/media/5b3.json.gz") == 1
     with pytest.raises(FileNotFoundError):
         loader.read_crop({"id": "u1", "image": f"/atlas/media/{'5b3' + 'b' * 61}.webp"}, recut=True)
+
+
+def test_each_host_is_compared_and_published_on_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    manifest = {"script": "tangut", "version": "2026-12-27", "content_sha256": "new", "counts": {"crops": 1}, "books": [], "files": []}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    served = {"r2": "new", "huggingface": "old", "kaggle": "old"}
+    published: list[str] = []
+
+    def fake_manifest(url: str) -> dict[str, str]:
+        return {"content_sha256": served["huggingface" if "huggingface.co" in url else "kaggle"]}
+
+    def expired_token(*args, **kwargs) -> None:
+        raise RuntimeError("401 Unauthorized")
+
+    monkeypatch.setattr(publisher, "fetch_r2_index", lambda *a: {"datasets": {"tangut": {"content_sha256": served["r2"]}}})
+    monkeypatch.setattr(publisher, "fetch_public_manifest", fake_manifest)
+    monkeypatch.setattr(publisher, "publish_r2", lambda *a, **kw: published.append("r2"))
+    monkeypatch.setattr(publisher, "publish_hf", expired_token)
+    monkeypatch.setattr(publisher, "publish_kaggle", lambda *a, **kw: published.append("kaggle"))
+    argv = [str(tmp_path), "--r2", "--hf", "--kaggle", "--skip-unchanged"]
+
+    # R2 already holds the content, Hugging Face refuses it, and Kaggle still receives it.
+    with pytest.raises(SystemExit, match="Hugging Face"):
+        publisher.main(argv)
+    assert published == ["kaggle"]
+
+    # The next run leaves Kaggle alone and publishes to Hugging Face once it accepts the release.
+    served["kaggle"] = "new"
+    monkeypatch.setattr(publisher, "publish_hf", lambda *a, **kw: published.append("hf"))
+    publisher.main(argv)
+    assert published == ["kaggle", "hf"]

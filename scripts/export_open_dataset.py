@@ -34,7 +34,10 @@ import sqlite3
 import subprocess
 import tarfile
 import tempfile
-from collections import OrderedDict, defaultdict
+import time
+from collections import defaultdict
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +56,7 @@ R2_BUCKET = os.environ.get("GLYPH_ATLAS_R2_BUCKET", "glyph-atlas")
 
 from glyph_atlas.crop_ids import PAGE_SHIFT, SLOT_MASK, public_id
 SCRIPT_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
+D1_ATTEMPTS = 5
 MEDIA_URL_RE = re.compile(r"/atlas/media/([0-9a-f]{64})\.webp$")
 VERSION_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(?:-[a-z0-9]{1,16})?$")
 
@@ -204,7 +208,17 @@ def query_d1_api(
     own = client is None
     http = client or httpx.Client(timeout=60.0)
     try:
-        resp = http.post(url, headers=headers, json=body)
+        for attempt in range(D1_ATTEMPTS):
+            last = attempt == D1_ATTEMPTS - 1
+            try:
+                resp = http.post(url, headers=headers, json=body)
+            except httpx.TransportError:
+                if last:
+                    raise
+            else:
+                if last or (resp.status_code != 429 and resp.status_code < 500):
+                    break
+            time.sleep(2.0**attempt)
         resp.raise_for_status()
         payload = resp.json()
     finally:
@@ -291,11 +305,18 @@ def fetch_cloud_mirror(
         if has_provenance:
             model_versions_rows = q("SELECT id, stage, version, artifact_sha256, created_at FROM model_versions")
             pipeline_runs_rows = q("SELECT id, model_version, recipe_hash, code_commit, source, started_at, finished_at FROM pipeline_runs")
-            crop_ids = [int(r["id"]) for r in crops]
-            for i in range(0, len(crop_ids), 90):
-                chunk = crop_ids[i : i + 90]
-                marks = ",".join("?" * len(chunk))
-                lock_rows.extend(q(f"SELECT crop, field FROM crop_field_locks WHERE crop IN ({marks})", chunk))
+            # Paging through every lock takes far fewer queries than asking for a large script's crops 90 at a time.
+            crop_ids = {int(r["id"]) for r in crops}
+            after = (-1, -1)
+            while True:
+                batch = q(
+                    "SELECT crop, field FROM crop_field_locks WHERE (crop, field) > (?, ?) ORDER BY crop, field LIMIT ?",
+                    [*after, page_size],
+                )
+                lock_rows.extend(r for r in batch if int(r["crop"]) in crop_ids)
+                if len(batch) < page_size:
+                    break
+                after = (int(batch[-1]["crop"]), int(batch[-1]["field"]))
 
         book_ids = sorted({int(r["book"]) for r in crops})
         page_ids = sorted({int(r["id"]) >> PAGE_SHIFT for r in crops})
@@ -398,39 +419,64 @@ class MediaStore:
     `v3/media/<first three hex digits>.json.gz` maps the rest of a key to [object index, offset, size].
     """
 
-    SHARDS_HELD = 64
+    WORKERS = 24
 
     def __init__(self, client: Any) -> None:
         self.client = client
-        self._shards: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._places: dict[str, tuple[str, int, int] | None] = {}
 
     def close(self) -> None:
         self.client.close()
 
     def _shard(self, prefix: str) -> dict[str, Any]:
-        shard = self._shards.pop(prefix, None)
-        if shard is None:
-            data = self.client.get_bytes(f"v3/media/{prefix}.json.gz")
-            # The object is stored with `Content-Encoding: gzip`, which the client may already have undone.
-            shard = json.loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data) if data else {}
-        self._shards[prefix] = shard
-        while len(self._shards) > self.SHARDS_HELD:
-            self._shards.popitem(last=False)
-        return shard
+        data = self.client.get_bytes(f"v3/media/{prefix}.json.gz")
+        # The object is stored with `Content-Encoding: gzip`, which the client may already have undone.
+        return json.loads(gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data) if data else {}
+
+    def _places_under(self, prefix: str, keys: list[str]) -> dict[str, tuple[str, int, int] | None]:
+        shard = self._shard(prefix)
+        places: dict[str, tuple[str, int, int] | None] = {}
+        for key in keys:
+            place = (shard.get("keys") or {}).get(key[3:])
+            places[key] = (shard["objects"][place[0]], place[1], place[2]) if place is not None else None
+        return places
+
+    def locate(self, image_urls: Iterable[str]) -> None:
+        """Look up where these images are, reading each part of the key map once."""
+        by_prefix: dict[str, list[str]] = defaultdict(list)
+        for image_url in image_urls:
+            match = MEDIA_URL_RE.search(image_url)
+            if match is not None and match[1] not in self._places:
+                by_prefix[match[1][:3]].append(match[1])
+        with ThreadPoolExecutor(self.WORKERS) as pool:
+            for places in pool.map(self._places_under, by_prefix.keys(), by_prefix.values()):
+                self._places.update(places)
 
     def read(self, image_url: str) -> bytes | None:
         """The image at `/atlas/media/<key>.webp`, or None when the map does not hold it."""
         match = MEDIA_URL_RE.search(image_url)
         if match is None:
             return None
-        key = match[1]
-        shard = self._shard(key[:3])
-        place = (shard.get("keys") or {}).get(key[3:])
+        if match[1] not in self._places:
+            self.locate([image_url])
+        place = self._places[match[1]]
         if place is None:
             return None
-        index, offset, size = place[:3]
-        data = self.client.get_bytes(shard["objects"][index], start=offset, end=offset + size - 1)
+        name, offset, size = place
+        data = self.client.get_bytes(name, start=offset, end=offset + size - 1)
         return data if data is not None and len(data) == size else None
+
+    def read_many(self, image_urls: list[str]) -> list[bytes | None]:
+        """The images at these addresses, read side by side and returned in order."""
+        self.locate(image_urls)
+        with ThreadPoolExecutor(self.WORKERS) as pool:
+            return list(pool.map(self.read, image_urls))
+
+
+def outside_packs(rec: dict[str, Any]) -> bool:
+    """True when a record's image is read by its address: a recut crop, or one without a place in a pack."""
+    place = rec["_entry"].get("image_place")
+    return bool(rec["_entry"].get("image")) and (bool(rec["_recut"]) or not (isinstance(place, list) and len(place) >= 3))
 
 
 class ImageLoader:
@@ -487,6 +533,23 @@ class ImageLoader:
         resp.raise_for_status()
         self.from_http += 1
         return resp.content
+
+
+def with_images(loader: ImageLoader, records: list[dict[str, Any]], *, window: int = 2_000) -> Iterator[tuple[dict[str, Any], bytes]]:
+    """Each record with its image, in order; images outside the packs are read side by side, `window` records at a time."""
+    for i in range(0, len(records), window):
+        chunk = records[i : i + window]
+        stored: dict[str, bytes | None] = {}
+        if loader.media is not None:
+            urls = sorted({rec["_entry"]["image"] for rec in chunk if outside_packs(rec)})
+            stored = dict(zip(urls, loader.media.read_many(urls), strict=True))
+        for rec in chunk:
+            image = stored.get(rec["_entry"].get("image")) if outside_packs(rec) else None
+            if image is not None:
+                loader.from_media += 1
+            else:
+                image = loader.read_crop(rec["_entry"], recut=rec["_recut"])
+            yield rec, image
 
 
 def r2_media_store(account_id: str, bucket: str) -> MediaStore | None:
@@ -997,6 +1060,9 @@ def export_dataset(
     pack_index = index_local_packs(work_dir)
     loader = ImageLoader(pack_index, allow_http=not offline, origin=origin, media=media)
 
+    if media is not None:
+        media.locate(rec["_entry"]["image"] for rec in records if outside_packs(rec))
+
     book_stats: dict[str, dict[str, Any]] = {}
     state_counts: dict[str, int] = defaultdict(int)
     distinct_chars: set[str] = set()
@@ -1076,9 +1142,7 @@ def export_dataset(
                         loader.pack_index[p.name] = p
                         loader.pack_index[f"packs/{p.name}"] = p
                 try:
-                    for rec in batch_records:
-                        entry = rec["_entry"]
-                        img_bytes = loader.read_crop(entry, recut=rec["_recut"])
+                    for rec, img_bytes in with_images(loader, batch_records):
                         rel_img = f"images/{rec['public_id']}.webp"
 
                         ti = tarfile.TarInfo(name=rel_img)

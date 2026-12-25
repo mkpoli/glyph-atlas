@@ -44,7 +44,7 @@ on:
         type: boolean
         default: true
       skip_unchanged:
-        description: Skip publishing if content_sha256 matches latest R2 release
+        description: Skip each host whose published content_sha256 already matches
         type: boolean
         default: true
       dry_run:
@@ -61,10 +61,17 @@ permissions:
 
 jobs:
   publish:
+    name: ${{ matrix.script }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # One script at a time: each release rewrites the shared datasets/index.json.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        script: ${{ fromJSON((github.event_name == 'schedule' || inputs.script == 'all') && '["tangut","hangul","seal","kana","kanji"]' || format('["{0}"]', inputs.script)) }}
     env:
-      SCRIPT: ${{ github.event_name == 'schedule' && 'all' || (inputs.script || 'tangut') }}
+      SCRIPT: ${{ matrix.script }}
       VERSION_INPUT: ${{ inputs.version || '' }}
       PUBLISH_R2: ${{ github.event_name == 'schedule' && 'true' || inputs.publish_r2 }}
       PUBLISH_HF: ${{ github.event_name == 'schedule' && 'true' || inputs.publish_hf }}
@@ -122,34 +129,30 @@ jobs:
           version="${VERSION_INPUT:-$(date -u +%Y-%m-%d)}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Export and publish dataset(s)
+      - name: Export dataset
         run: |
-          if [ "$SCRIPT" = "all" ]; then
-            scripts=(tangut hangul seal kana kanji)
-          else
-            scripts=("$SCRIPT")
-          fi
-          version="${{ steps.meta.outputs.version }}"
-          for s in "${scripts[@]}"; do
-            echo "::group::Export $s ($version)"
-            uv run --no-dev python scripts/export_open_dataset.py \
-              --source cloud \
-              --script "$s" \
-              --version "$version" \
-              --out out/datasets
-            echo "::endgroup::"
+          uv run --no-dev python scripts/export_open_dataset.py \
+            --source cloud \
+            --script "$SCRIPT" \
+            --version "${{ steps.meta.outputs.version }}" \
+            --out out/datasets
 
-            echo "::group::Publish $s ($version)"
-            args=("out/datasets/${s}/${version}")
-            [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
-            [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
-            [ "$PUBLISH_KAGGLE" = "true" ] && args+=(--kaggle)
-            [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
-            [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
-            uv run --no-dev --with huggingface-hub --with kaggle --with six python scripts/publish_open_dataset.py "${args[@]}"
-            echo "::endgroup::"
+      - name: Publish dataset
+        run: |
+          args=("out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}")
+          [ "$PUBLISH_R2" = "true" ] && args+=(--r2)
+          [ "$PUBLISH_HF" = "true" ] && args+=(--hf)
+          [ "$PUBLISH_KAGGLE" = "true" ] && args+=(--kaggle)
+          [ "$SKIP_UNCHANGED" = "true" ] && args+=(--skip-unchanged)
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          uv run --no-dev --with huggingface-hub --with kaggle --with six python scripts/publish_open_dataset.py "${args[@]}"
 
-            python3 - "out/datasets/${s}/${version}/manifest.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: |
+          manifest="out/datasets/${SCRIPT}/${{ steps.meta.outputs.version }}/manifest.json"
+          [ -f "$manifest" ] || exit 0
+          python3 - "$manifest" <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, sys
           m = json.load(open(sys.argv[1], encoding="utf-8"))
           c = m["counts"]
@@ -160,7 +163,4 @@ jobs:
           print(f"- Content SHA-256: `{m.get('content_sha256', '')[:16]}...`")
           for f in m["files"]:
               print(f"- `{f['name']}` ({f['bytes'] / (1024 * 1024):.2f} MiB)")
-          print()
           PY
-            rm -rf "out/datasets/${s}"
-          done

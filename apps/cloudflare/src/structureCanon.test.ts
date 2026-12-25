@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { encodedOfDescription, structureOfCharacter, structureOfDescription } from './structureCanon';
+import { charactersOfDescription, encodedOfDescription, structureOfCharacter, structureOfDescription } from './structureCanon';
 import { structureId } from './structureId';
 
 const SOURCE = { scheme: 'babelstone-ids', version: '2025-06-27', policy: 'structure-v1' };
@@ -55,6 +55,20 @@ describe('deriving a structure from a written description', () => {
     expect(await encodedOfDescription('⿱黒土')).toBeNull();
     expect(await encodedOfDescription('⿰&X-00018;卩')).toBe('即');
     expect(await encodedOfDescription('⿺辶\u{E0101}禺\u{E0101}')).toBeNull();
+  });
+
+  it('names the character whose description groups the same parts otherwise along one axis', async () => {
+    // tests/test_claim_structure.py holds the same values.
+    for (const ids of ['⿱策貝', '⿳𥫗朿貝', '⿱⿱𥫗朿貝', '⿱𥫗⿱朿貝', '⿱𥫗𧵩']) {
+      expect(await encodedOfDescription(ids)).toBe('𥴹');
+      expect(await charactersOfDescription(ids)).toEqual(['𥴹']);
+    }
+    expect(await encodedOfDescription('⿲𥫗朿貝')).toBeNull();
+    expect(await encodedOfDescription('⿳朿𥫗貝')).toBeNull();
+    expect(await charactersOfDescription('⿱黑土')).toEqual(['墨']);
+    const started = performance.now();
+    expect(await charactersOfDescription('⿱穴⿰林'.repeat(40) + '⿻木金')).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 
   it('derives structures for supplemental Extension J and Small Seal characters from the bundled canon', async () => {

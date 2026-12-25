@@ -6,7 +6,7 @@
 // summary shards of the families the query names; the kanji of a kana reading come with their families
 // in the reading's shard, and the 異体字 of a one-character query with theirs in its card's object.
 import { characterObject, characterIds, componentMatches, familyCards, familySummaries, nameIndex, readingKanji as readingObject, structureSource, type NameIndex, type Structure } from '../atlas3Reference';
-import { structureCanonMatches, structureOfCharacter, structureOfDescription } from '../structureCanon';
+import { charactersOfDescription, structureCanonMatches, structureOfCharacter, structureOfDescription } from '../structureCanon';
 import { normaliseParts } from '../customParts';
 import { compatibility, isSequence, structureKey, written } from '../representation';
 import { boardFormsOf, claimedStructures, dissociatedFormsOf, foldGraphOf, formLinksOf, legacyStructuresFor, standingOf, structureOrderOf } from './claims';
@@ -14,6 +14,8 @@ import { catalogueVersion } from '../atlas3Stamps';
 import { Problem } from '../busy';
 import { idsCharacter, isExtJ, isSeal } from '../category';
 import { componentTerm } from '../components';
+import { describedCharacters } from '../idsSearch';
+import { idsPattern, isOpenPattern } from '../idsPattern';
 import { arithmeticFormula, isArithmetic } from '../hanArithmetic';
 import { hanInputComponentMatches, hanInputSearch, hasHanInputSyntax } from '../hanInput';
 import { hira } from '../index';
@@ -155,23 +157,33 @@ const normaliseCodePoint = (term: string) => {
   const m = /^[uU]([0-9a-fA-F]{4,6})$/.exec(term);
   return m ? `U+${m[1].toUpperCase()}` : term;
 };
+/** The fewest parts typed that ask the description table too. */
+const DEEP_PARTS = 3;
 const IDS_STRIP = /[⿰-⿿㇯〾？?]/gu;
 const SPELLED_CODES = /^u\+[0-9a-f]{4,6}( u\+[0-9a-f]{4,6})+$/i;
 
+// The characters `ids` names by their descriptions or, where it names none so, those built the same once every
+// component is opened and the forms of a radical count as one (⿱𥫗⿳⿱口⿰口口𠆢⿰小丶 is 𥶟, ⿳𥫗品𠇍).
+async function charactersNamed(env: Env, ids: string, ctx?: ExecutionContext): Promise<string[]> {
+  const named = await charactersOfDescription(ids), pattern = named.length || isOpenPattern(ids) ? null : idsPattern(ids);
+  return pattern ? describedCharacters(env, ctx, pattern) : named;
+}
 // The characters among `codes` that `ids` describes, by a description sequence or a regional shape
 // of their own (⿱山敢 is 𭗐 U+2D5D0), or whose structure the sequence names once its components and
-// named parts are read canonically (⿰水骨 is 滑, whose description is ⿰氵骨).
+// named parts are read canonically (⿰水骨 is 滑, whose description is ⿰氵骨), or whose description groups the
+// same parts otherwise (⿳𥫗朿貝 is 𥴹, described as ⿱策貝).
 async function spelledBy(env: Env, ids: string, codes: string[], ctx?: ExecutionContext): Promise<string[]> {
-  const [described, source] = await Promise.all([
+  const [regrouped, described, source] = await Promise.all([
+    charactersNamed(env, ids, ctx).then(chars => new Set(chars.map(cp))),
     Promise.all(codes.map(code => characterIds(env, textOf(code), ctx).catch(() => null))),
     structureSource(env, ctx).catch(() => null),
   ]);
   const canonical = source && structureCanonMatches(source)
     ? await structureOfDescription(ids, source).catch(() => null)
     : null;
-  return codes.filter((_, i) => {
+  return codes.filter((code, i) => {
     const found = described[i];
-    return !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids)
+    return regrouped.has(code) || !!found && (found.sequences.includes(ids) || (found.shapes ?? []).some(shape => shape.text === ids)
       || (canonical !== null && found.structure?.id === canonical.id));
   });
 }
@@ -285,14 +297,15 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
   if (!found.length && idsCharacter(single)) {
     const parts = [...single.replace(IDS_STRIP, '')];
     const wanted = parts.length >= 2 ? componentTerm(parts.join('')) : null;
-    const [set, records, local, remote] = await Promise.all([
+    const [set, records, named, local, remote] = await Promise.all([
       workingSet(),
       rareMatchRecords(single),
+      charactersNamed(env, single, ctx),
       wanted ? componentMatches(env, wanted, limit, ctx) : Promise.resolve({ codes: [] as string[], more: false }),
       parts.length >= 2 ? hanInputComponentMatches(parts, limit) : Promise.resolve([] as string[]),
     ]);
     // An encoded character the sequence describes (⿱山敢 is 𭗐) leads, then the sequence's own card.
-    const built = [...new Set([...local.codes, ...remote.map(cp)])];
+    const built = [...new Set([...named.map(cp), ...local.codes, ...remote.map(cp)])];
     const spelled = await spelledBy(env, single, built.slice(0, limit), ctx), leading = new Set(spelled);
     // A Compendium record that is an encoded character, or a written form of one, is no grapheme of its own.
     const card = { ...describedCard(single).data, ...irgOf(set, single) };
@@ -323,6 +336,9 @@ export async function suggest(env: Env, q: URLSearchParams, ctx?: ExecutionConte
       const extra = await hanInputComponentMatches([...single.normalize('NFKC').replace(/\s+/g, '')], limit);
       merged = [...new Set([...codes, ...extra.map(cp)])].slice(0, limit);
     }
+    // The component index stops at common parts; the description table opens every one (竹口口口人小丶 is 𥶟).
+    const pattern = merged.length < limit && [...single].length >= DEEP_PARTS ? idsPattern(single) : null;
+    if (pattern) merged = [...new Set([...merged, ...(await describedCharacters(env, ctx, pattern)).map(cp)])].slice(0, limit);
     const items = await hydrateGrouped(env, index, merged, 7, ctx);
     return { query: asked, match_kind: 'components', items, total: items.length, more: more ? 1 : 0, status: 'ok', corpus: { ready: true } };
   }
