@@ -41,6 +41,8 @@ def site(tmp_path, monkeypatch):
     old = {"x": 0, "y": 0, "w": 9, "h": 9}
     crops = [{"slot": n, "id": f"ex:{name}", "box": BOXES[f"ex:{name}"], "crop_box": old, "image": f"/{name}", "image_sha256": name,
               "image_place": ["p", 0, 1], "encodings": [{"pixels": "other"}], "image_size": [9, 9]} for n, name in ((1, "wrong"), (2, "right"))]
+    crops[0]["cuts"] = [{"cut": 0, "image_sha256": "page image"}]
+    crops.append({"slot": 3, "id": "ex:other", "image_sha256": "page image"})
     page = {"id": "p", "width": 400, "height": 200, "photo": "/photo"}
     (out / "pages" / "1-7.json.gz").write_bytes(gzip.compress(json.dumps({"key": "hl:p", "page": page, "crops": crops}).encode()))
     monkeypatch.setenv("ATLAS3_DIR", str(tmp_path / "atlas"))
@@ -68,11 +70,13 @@ def test_an_image_cut_without_scaling_is_cut_again_from_its_box(site):
     rows, db = units(site / "recut.sqlite")
     assert list(rows) == ["ex:wrong"]
     row, data = rows["ex:wrong"]
-    pack, at, size = db.execute("SELECT object, offset, size FROM media WHERE key=?", (data["image_sha256"],)).fetchone()
+    pack, at, size = db.execute("SELECT object, offset, size FROM media WHERE key=?", (data["image"].split("/")[-1][:-5],)).fetchone()
     image = Image.open(io.BytesIO((site / pack).read_bytes()[at:at + size])).convert("RGB")
     red, green, blue = image.getpixel((image.width // 2, image.height // 2))
     assert list(image.size) == data["image_size"] == [23, 23] and red > 200 and green < 60 and blue < 60
     assert data["box"] == data["crop_box"] == BOXES["ex:wrong"] and data["page_id"] == "hl:p"
+    # The record names the page image it is cut from, as the other crops of the page do.
+    assert data["image_sha256"] == "page image"
     # Nothing of the replaced image stays, and the catalogue speaks for no review.
     assert not {"image_place", "encodings"} & set(data) and row["revision"] < 0
     assert db.execute("SELECT id, revision, page_rev FROM based_on").fetchall()[0][:] == ("ex:wrong", 4, 7)
@@ -89,3 +93,10 @@ def test_a_right_image_keeps_its_file_and_takes_its_own_rectangle(site):
 def test_the_report_names_every_crop(site):
     report = {line["id"]: line["result"] for line in json.loads((site / "report.json").read_text())}
     assert report == {"ex:wrong": "cut again", "ex:right": "image right", "ex:gone": "not published"}
+
+
+def test_a_crop_already_naming_the_page_image_takes_its_own_checksum(site):
+    recut, other = sys.modules["recut"], {"slot": 2, "image_sha256": "page image"}
+    named = {"slot": 1, "image_sha256": "page image", "cuts": [{"image_sha256": "page image"}]}
+    assert recut.source_hash(named, [named, other]) is None
+    assert recut.source_hash({**named, "image_sha256": "own"}, [named, other]) == "page image"

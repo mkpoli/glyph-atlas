@@ -634,6 +634,18 @@ def test_a_crop_cut_again_in_the_box_it_has_may_share_its_glyph(layout, monkeypa
     assert crops(remote)[a1]["cut"] == before + 1
 
 
+def test_a_crop_cut_again_in_the_box_it_has_still_holds_its_place_against_a_new_crop(layout, monkeypatch, tmp_path):
+    _root, publish, _remote = layout
+    box = {"x": 0, "y": 20, "w": 10, "h": 10}
+    a2 = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+
+    def stored(name, sha, *more):
+        return catalogue(tmp_path / name, [(*a2[:-1], json.dumps({**json.loads(a2[-1]), "image_sha256": sha})), *more])
+    run(publish, monkeypatch, stored("one.sqlite", "1"))
+    with pytest.raises(SystemExit, match="slot matcher"):
+        run(publish, monkeypatch, stored("two.sqlite", "2", unit("ex:new", "hl:p1", box)))
+
+
 def test_a_box_a_reviewer_redrew_onto_another_crops_glyph_is_published_as_the_site_holds_it(layout, monkeypatch, tmp_path):
     root, publish, _remote = layout
     a1 = unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})

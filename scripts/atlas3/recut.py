@@ -41,6 +41,8 @@ OUT = Path(os.environ.get("ATLAS3_DIR") or Path(__file__).resolve().parents[2] /
 PAGE = 1 << 24
 #: Mean difference per channel under which two pictures are the same cut, stored twice.
 SAME = 6
+#: The difference from which they are different cuts. Between the two, blur from a reduced picture may be all of it.
+OTHER = 15
 #: The same between a holder's scan and the site's copy of it, whose colours and sharpness differ a little.
 ALIKE = 25
 UNITS = ("id", "origin", "character", "visual_group", "production", "category", "state", "revision", "quiz", "document",
@@ -59,6 +61,17 @@ def difference(a: Image.Image, b: Image.Image) -> float:
 def inside(box, frame):
     return (box["x"] >= frame[0] and box["y"] >= frame[1] and box["x"] + box["w"] <= frame[0] + frame[2]
             and box["y"] + box["h"] <= frame[1] + frame[3])
+
+
+def source_hash(entry, others):
+    """The checksum of the page image a crop is cut from, which its record names as `image_sha256`: one an
+    earlier cut of the crop shares with another crop of the page. None for a crop that came as a file of its
+    own, and for one whose record names the page image already, since `publish.py` tells a re-cut in the same
+    box by another checksum."""
+    shared = {e.get("image_sha256") for e in others if e["slot"] != entry["slot"] and not e.get("retired")}
+    if entry.get("image_sha256") in shared:
+        return None
+    return next((h for c in reversed(entry.get("cuts") or ()) if (h := c.get("image_sha256")) and h in shared), None)
 
 
 def picture_of(entry, page):
@@ -201,6 +214,9 @@ def main():
                 if not any(data[k] != entry.get(k) for k in ("crop_box", "image_size")):
                     continue
                 target = rectangles
+            elif line["difference"] < OTHER:
+                line["result"] = "unclear, left alone"
+                continue
             else:
                 image, why = pictures.from_holder(page, entry["box"], framed)
                 line |= {"result": "cut again", "from": "holder" if image else "hosted picture", **({"why": why} if why else {})}
@@ -210,7 +226,8 @@ def main():
                 if key not in places:
                     places[key] = (len(packed), len(out.getvalue()))
                     packed += out.getvalue()
-                data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": key, **crop_tone(io.BytesIO(out.getvalue()))}
+                data |= {"image": f"/atlas/media/{key}.webp", "image_sha256": source_hash(entry, bundle["crops"]) or key,
+                         **crop_tone(io.BytesIO(out.getvalue()))}
                 # `encodings` are other files of the image being replaced.
                 for field in ("image_place", "encodings"):
                     data.pop(field, None)

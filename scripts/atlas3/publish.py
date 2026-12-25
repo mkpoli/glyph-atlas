@@ -2151,6 +2151,9 @@ def main():
     # A box a reviewer redrew on the site waits in `reviews` for its cut; a re-cut to exactly that box is the
     # reviewer's, whatever it covers (as `box_pending` says in a catalogue taken from the site).
     drawn = pending_boxes([m.known(i) for i in recut])
+    # The re-cuts that take a new place: one cut again in the box it has still holds that place against other crops.
+    boxes = {r["id"]: json.loads(r["data"]).get("box") for r in units if r["id"] in recut}
+    moved = {i for i, box in boxes.items() if box != entry(m.known(i)).get("box")}
     # Each crop cut again as the claims on it find it (`settle_claims`).
     cut_again = []
 
@@ -2177,7 +2180,7 @@ def main():
                 refused.append(f"{r['id']}: retired without its revision recorded, so it cannot be put back safely")
             elif m.page_key(cid // PAGE) != page_key:
                 refused.append(f"{r['id']}: page {m.page_key(cid // PAGE)} -> {page_key}")
-            elif r["id"] in recut and data.get("box") and data["box"] != published.get("box") and not redrawn(r["id"], data):
+            elif r["id"] in moved and data.get("box") and not redrawn(r["id"], data):
                 # Against every other crop's published box, re-cut ones too, so two crops cannot trade glyphs.
                 # A box a reviewer redrew on the site is the crop's own, whatever it covers.
                 for e in bundle_of(cid // PAGE)["crops"]:
@@ -2191,7 +2194,7 @@ def main():
         pid_row = m.ids.execute("SELECT id FROM pages WHERE key=?", (page_key,)).fetchone()
         if pid_row and data.get("box"):
             for e in bundle_of(pid_row[0])["crops"]:
-                if not e.get("retired") and e["id"] not in retiring | recut and iou(data["box"], e.get("box")) >= 0.5:
+                if not e.get("retired") and e["id"] not in retiring | moved and iou(data["box"], e.get("box")) >= 0.5:
                     refused.append(f"{r['id']}: new box overlaps published crop {e['id']} (IoU {iou(data['box'], e['box']):.2f})")
                     break
     # New and re-cut boxes against each other, page by page.
@@ -2200,7 +2203,7 @@ def main():
         if r["origin"] == "local" and (m.known(r["id"]) is None or r["id"] in recut):
             data = json.loads(r["data"])
             # A crop cut again in the box it has takes no new place.
-            if data.get("box") and (r["id"] not in recut or data["box"] != entry(m.known(r["id"])).get("box")):
+            if data.get("box") and (r["id"] not in recut or r["id"] in moved):
                 fresh[data.get("page_id") or f"book:{r['document']}"].append((r["id"], data["box"]))
     for boxes in fresh.values():
         for i, (a, box_a) in enumerate(boxes):
