@@ -893,8 +893,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     {
         "name": "pianhai-npm-jin",
         "note": "泰和五音新改併類聚四聲篇（金崇慶間刊元修補本，十冊，國立故宮博物院藏 故善004077–004086）"
-                "headword boxes drawn by 玄晖allen (篇海金刊本原书与切框数据, 2026-12-22; revision 2026-12-23; scripts/ingest_pianhai_allen.py jin); "
-                "earlier cuts aligned against 《篇海字头索引》 keep their labels.",
+                "headword boxes drawn by 玄晖allen (篇海金刊本原书与切框数据, 2026-12-22; revision 2026-12-23; scripts/ingest_pianhai_allen.py jin).",
     },
     {
         "name": "pianhai-npm-chenghua",

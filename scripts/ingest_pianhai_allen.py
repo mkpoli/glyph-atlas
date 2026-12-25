@@ -4,7 +4,7 @@
 Subcommands:
   neifu   Build the `pianhai-npm-neifu` dataset from `篇海成化内府本原书与切框数据` (.zip or dir).
   jin     Build the `pianhai-npm-jin` dataset from `篇海金刊本原书与切框数据`, its 2026-12-23 revision and
-          the 2026-12-23 table pairing it with 成化丁亥本, joined with the crops already published.
+          the 2026-12-23 table pairing it with 成化丁亥本.
   patch   Apply `篇海成化丁亥本与正德本切框及对应修订-2026-12-21` (.zip or dir) to existing
           `pianhai-npm-chenghua` and `pianhai-zinbun-zhengde` datasets without mutating inputs.
   revise  Apply a later revision package to the datasets it names, without mutating inputs:
@@ -33,7 +33,7 @@ import shutil
 import tempfile
 import zipfile
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Self
@@ -351,8 +351,6 @@ class Plan:
     heads: list[dict[str, str]]
     correspondence: dict[str, dict[str, Any]]
     counts: dict[str, int]
-    published: list[Unit] = field(default_factory=list)
-    published_lines: list[Line] = field(default_factory=list)
 
 
 def _neifu_plan(src: PackageSource) -> Plan:
@@ -412,50 +410,6 @@ def _jin_plan(
             entry.update(relation=row["现对应"], chenghua_head=inserted[row["新丁亥字头ID"]], chenghua_entry=row["丁亥条ID"])
     return Plan(sorted(heads.values(), key=lambda r: (int(r["图号"]), int(r["栏"]), int(r["栏内字次"]))),
                 correspondence, dict(counts))
-
-
-def _match(head: Box, cut: Box) -> float:
-    """How well a published cut shows a head: their IoU, or the cut's share inside the head when that is
-    0.85 or more (a cut too tight around the right glyph). Under 0.5 they are not the same glyph."""
-    w = min(head.x + head.w, cut.x + cut.w) - max(head.x, cut.x)
-    h = min(head.y + head.h, cut.y + cut.h) - max(head.y, cut.y)
-    if w <= 0 or h <= 0:
-        return 0.0
-    inside = w * h / (cut.w * cut.h)
-    return inside if inside >= 0.85 else w * h / (head.w * head.h + cut.w * cut.h - w * h)
-
-
-def join_published(units: list[Unit], published: list[Unit]) -> tuple[list[Unit], dict[str, int]]:
-    """Put allen's heads beside the crops already on the site.
-
-    A head and a published crop that match each other best (`_match`, 0.5 or more) are one glyph: the
-    published unit keeps its id and label and takes allen's box. Every other published crop stays as it is.
-    """
-    on_page: dict[str, list[int]] = collections.defaultdict(list)
-    for i, unit in enumerate(units):
-        on_page[unit.page_id].append(i)
-    best_head: dict[str, tuple[float, int]] = {}
-    best_crop: dict[int, tuple[float, str]] = {}
-    for old in published:
-        for i in on_page.get(old.page_id, ()):
-            score = _match(units[i].box, old.box)
-            if score >= 0.5:
-                best_head[old.id] = max(best_head.get(old.id, (0.0, -1)), (score, i))
-                best_crop[i] = max(best_crop.get(i, (0.0, "")), (score, old.id))
-    out = list(units)
-    counts = {"redrawn": 0, "kept": 0}
-    for old in published:
-        i = best_head.get(old.id, (0.0, -1))[1]
-        if i >= 0 and best_crop[i][1] == old.id:
-            head = units[i]
-            out[i] = old.model_copy(update={
-                "document_id": head.document_id, "box": head.box, "meta": {**old.meta, **head.meta},
-            })
-            counts["redrawn"] += 1
-        else:
-            out.append(old)
-            counts["kept"] += 1
-    return out, counts
 
 
 def ingest_package(
@@ -642,7 +596,6 @@ def ingest_package(
                 )
             )
 
-        units, joined = join_published(units, plan.published)
         used_vols = sorted({p.document_id.split(":", 1)[1] for p in pages_by_id.values()}, key=int)
         documents = [_build_document(edition, v, volume_title=vol_titles.get(v)) for v in used_vols]
 
@@ -650,7 +603,7 @@ def ingest_package(
         cmd = f"scripts/ingest_pianhai_allen.py {edition.copy.removeprefix('npm-')}"
         tables.write(out_dir / "documents.parquet", documents, Document, command=cmd)
         tables.write(out_dir / "pages.parquet", list(pages_by_id.values()), Page, command=cmd)
-        tables.write(out_dir / "lines.parquet", plan.published_lines, Line, command=cmd)
+        tables.write(out_dir / "lines.parquet", [], Line, command=cmd)
         tables.write(out_dir / "units.parquet", units, Unit, command=cmd)
 
         errors = tables.Dataset(out_dir).validate()
@@ -666,7 +619,6 @@ def ingest_package(
             "documents": len(documents),
             "pages": len(pages_by_id),
             "units": len(units),
-            "published": joined,
             "verified_jpegs": verified_jpegs,
             "staged_images": staged_count,
             "correspondence_counts": plan.counts,
@@ -1132,7 +1084,6 @@ def main(argv: list[str] | None = None) -> int:
     p_jin.add_argument("--pairs", type=Path, required=True, help="篇海金刊本与成化丁亥本字头对应-2026-12-23")
     p_jin.add_argument("--renumbering", type=Path, required=True, help="篇海丁亥内府金刊字头ID修订-2026-12-23")
     p_jin.add_argument("--later", type=Path, required=True, help="篇海切框、字头编号及版本对应修订-2026-12-24")
-    p_jin.add_argument("--published", type=Path, help="Dataset of the 金刊本 crops already on the site")
     p_jin.add_argument("--out", type=Path, required=True, help="Output dataset directory")
     p_jin.add_argument("--stage-images", action="store_true", help="Stage extracted JPEGs into Glyph Atlas image cache")
     p_jin.add_argument("--cache-dir", type=Path, default=None, help="Override image cache directory")
@@ -1180,19 +1131,11 @@ def main(argv: list[str] | None = None) -> int:
             PackageSource(args.renumbering) as renumbering,
             PackageSource(args.later) as later,
         ):
-
-            def jin_plan(src: PackageSource) -> Plan:
-                plan = _jin_plan(src, revision, pairs, renumbering, later)
-                if args.published:
-                    plan.published = tables.read(args.published / "units.parquet", Unit)
-                    plan.published_lines = tables.read(args.published / "lines.parquet", Line)
-                return plan
-
             report = ingest_package(
                 JIN,
                 args.package,
                 args.out,
-                make_plan=jin_plan,
+                make_plan=lambda src: _jin_plan(src, revision, pairs, renumbering, later),
                 stage_images=args.stage_images,
                 cache_dir=args.cache_dir,
                 overwrite=args.overwrite,
