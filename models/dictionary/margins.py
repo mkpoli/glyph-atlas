@@ -111,6 +111,8 @@ def _empty_half(page, left, right):
         return False
     l, t, u, v = right
     other = page[t:v, l:u]
+    if not other.size:
+        return False
     dark, light = np.percentile(other, [3, 80])
     if paper - dark < 40 or abs(paper - light) > 24:
         return False
@@ -139,6 +141,151 @@ def _empty_half(page, left, right):
             if (outside < paper - 4).any(axis=1).sum() >= 0.3 * h:
                 supported[col - dx] = True
     return not _line(core) and not _line(core.T, supported)
+
+
+def _faint_marks(page, cell, middle, free):
+    """Find strokes and dots darker than the grain of the cell's own paper.
+
+    Averaging along a stroke suppresses grain. The spread above the median measures
+    the grain, because ink only darkens the paper."""
+    left, top, right, bottom = cell
+    gray = page[top:bottom, left:right].astype(np.float32)
+    h, w = gray.shape
+    dx = round(0.28 * w)
+
+    def darker(width, height):
+        mean = cv2.blur(gray, (width, height))
+        paper = np.median(mean[middle])
+        return (mean < 2 * paper - np.percentile(mean[middle], 95) - 3).astype(np.uint8)
+
+    flat = cv2.dilate(darker(max(5, round(0.12 * w)), 1), np.ones((3, 1), np.uint8))
+    # Opening separates a stroke from a column rule which it touches.
+    opened = cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((1, round(0.3 * w)), np.uint8))
+    for mask in (flat, opened):
+        for x, y, width, height, _ in cv2.connectedComponentsWithStats(mask)[2][1:]:
+            inside = y > 0 and y + height < h and x + width > dx and x < w - dx
+            if inside and width >= 0.3 * w and height <= 0.3 * h:
+                return True
+    tall = cv2.dilate(darker(1, max(5, round(0.12 * h))), np.ones((1, 3), np.uint8))
+    side = round(0.15 * w)
+    tall[:, :side] = tall[:, w - side :] = 0
+    for x, y, width, height, _ in cv2.connectedComponentsWithStats(tall)[2][1:]:
+        if height < 0.3 * h or width > 0.3 * w or free[y : y + height, x : x + width].mean() <= 0.5:
+            continue
+        # Off center, a column rule also continues above and below the cell.
+        if x + width <= dx or x >= w - dx:
+            strip = page[max(0, top - h) : bottom + h, left + x : left + x + width]
+            outside = np.concatenate([strip[: min(top, h)], strip[min(top, h) + h :]])
+            limit = np.median(gray[middle]) - 8
+            if (outside < limit).any(axis=1).sum() >= 0.6 * h:
+                continue
+        return True
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(darker(3, 3))
+    for label, (x, y, width, height, area) in enumerate(stats[1:], 1):
+        inside = x > 0 and y > 0 and x + width < w and y + height < h
+        if inside and area >= max(6, 0.004 * w * h) and (middle & (labels == label)).sum() >= 0.6 * area:
+            return True
+    return False
+
+
+def _side_dot(page, cell, ink, free):
+    """Find a solid dot beside the middle of the cell which is no part of a broken column rule."""
+    left, top, right, bottom = cell
+    h, w = ink.shape
+    paper = float(np.median(page[top:bottom, left:right]))
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8))
+    for label, (x, y, width, height, area) in enumerate(stats[1:], 1):
+        inside = x > 0 and y > 0 and x + width < w and y + height < h
+        # A long thin piece belongs to a rule or stem.
+        if height > 3 * width:
+            continue
+        if not inside or area < max(6, 0.004 * w * h) or (free & (labels == label)).sum() <= 0.5 * area:
+            continue
+        strip = page[max(0, top - h) : bottom + h, left + x : left + x + width]
+        start = min(top, h) + y
+        dot = int(strip[start : start + height].min())
+        limit = min(dot + 48, (dot + paper) / 2)
+        rows = (strip < limit).any(axis=1)
+        # A column rule continues both above and below, unlike the foot of a neighbor.
+        if min(rows[: start - 1].sum(), rows[start + height + 1 :].sum()) < 0.3 * h:
+            return True
+    return False
+
+
+def _spare_cell(page, cell, right, others):
+    """Find a cell whose middle holds no ink, whatever its neighbors push over its edges.
+
+    `others` are the remaining accepted boxes. Ink below them belongs to their characters,
+    except for a flat stroke, which can be 一 under the box of the character above."""
+    x, y, r, b = cell
+    patch = page[y:b, x:r].astype(np.int16)
+    h, w = patch.shape
+    l, t, u, v = right
+    other = page[t:v, l:u]
+    if min(h, w) < 16 or not other.size:
+        return False
+    dark, light = np.percentile(other, [3, 80])
+    dy, dx = round(0.12 * h), round(0.28 * w)
+    free = np.ones((h, w), dtype=bool)
+    for l, t, u, v in others:
+        free[max(0, t - y) : max(0, v - y), max(0, l - x) : max(0, u - x)] = False
+    middle = np.zeros((h, w), dtype=bool)
+    middle[dy : h - dy, dx : w - dx] = True
+    paper = np.percentile(patch[middle], 75)
+    middle &= free
+    if middle.sum() < 0.2 * h * w:
+        return False
+    if paper < 90 or paper - dark < 40 or abs(paper - light) > 24:
+        return False
+    # A worn 一 can be a few specks close to the character above.
+    specks = patch < dark + 0.55 * (paper - dark)
+    dy = round(0.04 * h)
+    if (specks & free)[dy : h - dy, dx : w - dx].sum() >= max(4, 0.001 * h * w):
+        return False
+    if _side_dot(page, cell, specks, free):
+        return False
+    # Opening along the row separates a flat stroke from ink which crosses or touches it.
+    ink = (patch < dark + 0.6 * (paper - dark)).astype(np.uint8)
+    ink = cv2.dilate(ink, np.ones((3, 1), np.uint8))
+    ink = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, np.ones((1, 3), np.uint8))
+    ink = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, round(0.4 * w)), np.uint8))
+    for _, t, _, height, _ in cv2.connectedComponentsWithStats(ink)[2][1:]:
+        if t > 0 and t + height < h:
+            return False
+    return not _faint_marks(page, cell, middle, free)
+
+
+def _review_spare_cells(active, pitch, page):
+    """Send the unprinted last cell of a note with an odd number of characters to review.
+
+    The detector completes the pair beside the last printed character. The cell follows the
+    left lane and stands above a headword or at the end of the column."""
+    centers = np.array([_center(c) for c in active]) / pitch
+    tree = cKDTree(centers)
+    spare = []
+    for i, left in enumerate(active):
+        if left["role"] != "gloss" or left["review"] or left["joint_score"] >= 0.75:
+            continue
+        cx, cy = centers[i]
+        rights = [
+            j
+            for j in tree.query_ball_point((cx + 1, cy), 0.55)
+            if active[j]["role"] == "gloss" and abs(centers[j, 0] - cx - 1) < 0.32
+        ]
+        if not rights:
+            continue
+        below = tree.query_ball_point((cx + 0.5, cy + 1.2), 0.85)
+        if below and not any(active[j]["role"] == "headword" for j in below):
+            continue
+        lane = tree.query_ball_point((cx, cy + 1), 0.35)
+        if any(active[j]["role"] == "gloss" and abs(centers[j, 0] - cx) < 0.3 for j in lane):
+            continue
+        right = min(rights, key=lambda j: abs(centers[j, 1] - cy))
+        others = [active[j]["box"] for j in tree.query_ball_point((cx, cy), 2.2) if j != i]
+        if _spare_cell(page, left["box"], active[right]["box"], others):
+            spare.append(left)
+    for left in spare:
+        left["review"] = "blank"
 
 
 def _bleached_title(patch):
@@ -624,6 +771,7 @@ def review_margins(cuts, pitch, image, layout):
             continue
         if _empty_half(page, left["box"], right["box"]):
             left["review"] = "blank"
+    _review_spare_cells([c for c in active if not c["review"]], pitch, page)
 
 
 def review_page_roles(cuts, pitch, image):
