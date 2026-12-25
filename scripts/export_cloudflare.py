@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sqlite3
+import time
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -136,6 +137,25 @@ def image_tone(packs, media, url):
     return tone.crop_tone(io.BytesIO(packed) if packed is not None else media.materialize(key))
 
 
+def open_readings(path: Path) -> sqlite3.Connection:
+    """The store of one model signature's readings, a row an image, made if it is absent. Each write
+    commits by itself, so exports running at once share it and one stopped midway keeps what it wrote."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    readings = sqlite3.connect(path, timeout=60, isolation_level=None)
+    # Switching a new file to WAL ignores the timeout when another export is switching it too.
+    for attempt in range(100):
+        try:
+            readings.execute("PRAGMA journal_mode=WAL")
+            break
+        except sqlite3.OperationalError:
+            if attempt == 99:
+                raise
+            time.sleep(0.05)
+    readings.execute("PRAGMA synchronous=NORMAL")
+    readings.execute("CREATE TABLE IF NOT EXISTS readings (key TEXT PRIMARY KEY, result TEXT NOT NULL)")
+    return readings
+
+
 def read_crops(db, media):
     """Store image-only OCR for every crop; a publication never ships a crop unread.
 
@@ -168,28 +188,25 @@ def read_crops(db, media):
     if not rows:
         return
     signature = hashlib.sha256(json.dumps(model.engines, sort_keys=True).encode()).hexdigest()[:16]
-    cache = Path("cache/cloudflare-suggestions") / signature
-    cache.mkdir(parents=True, exist_ok=True)
+    readings = open_readings(Path("cache/cloudflare-suggestions") / f"{signature}.sqlite")
     print(encoded({"stage": "image-suggestions", "total": len(rows)}), flush=True)
     for index, (identity, raw) in enumerate(rows):
         image = json.loads(raw)["image"]
         key = image.rsplit("/", 1)[-1].removesuffix(".webp")
-        saved = cache / (key + ".json")
-        if saved.exists():
-            result = json.loads(saved.read_text())
+        saved = readings.execute("SELECT result FROM readings WHERE key=?", (key,)).fetchone()
+        if saved:
+            result = json.loads(saved[0])
             result["candidates"] = rank(result["candidates"], result.get("votes", []))
         else:
             with Image.open(media.materialize(key)) as picture:
                 result = model.read(picture.convert("RGB"))
             result.update(input_image=image, verified=False)
-            # Renamed into place, so an interrupted export never leaves a partial cache entry.
-            partial = saved.with_suffix(".partial")
-            partial.write_text(json.dumps(result, ensure_ascii=False))
-            partial.replace(saved)
+            readings.execute("INSERT OR REPLACE INTO readings VALUES (?,?)", (key, encoded(result)))
         db.execute("UPDATE units SET visual=? WHERE id=?", (encoded(result), identity))
         if index % 500 == 0:
             db.commit()
             print(encoded({"stage": "image-suggestions", "done": index}), flush=True)
+    readings.close()
     db.commit()
 
 
