@@ -1,0 +1,207 @@
+//! The site's files on R2, then B2 for what R2 lacks, and rows from D1.
+
+use anyhow::{Context, Result, bail};
+use chrono::Utc;
+use hmac::{Hmac, Mac};
+use reqwest::{Client, StatusCode};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+use tokio::sync::Semaphore;
+
+const ATTEMPTS: u32 = 6;
+const UNSIGNED: &str = "UNSIGNED-PAYLOAD";
+
+fn hmac(key: &[u8], text: &str) -> Vec<u8> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length");
+    mac.update(text.as_bytes());
+    mac.finalize().into_bytes().to_vec()
+}
+
+fn retried(status: StatusCode) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+async fn pause(attempt: u32) {
+    tokio::time::sleep(Duration::from_millis(500 << attempt)).await;
+}
+
+pub struct Bucket {
+    pub host: String,
+    pub region: String,
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+impl Bucket {
+    /// The `Authorization` header of a GET for `path`, signed at `stamp` (`20261225T000000Z`).
+    fn authorization(&self, path: &str, range: Option<&str>, stamp: &str) -> String {
+        let day = &stamp[..8];
+        let range_line = range.map(|r| format!("range:{r}\n")).unwrap_or_default();
+        let names = if range.is_some() { "host;range;x-amz-content-sha256;x-amz-date" } else { "host;x-amz-content-sha256;x-amz-date" };
+        let request = format!(
+            "GET\n{path}\n\nhost:{}\n{range_line}x-amz-content-sha256:{UNSIGNED}\nx-amz-date:{stamp}\n\n{names}\n{UNSIGNED}",
+            self.host
+        );
+        let scope = format!("{day}/{}/s3/aws4_request", self.region);
+        let to_sign = format!("AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{}", hex::encode(Sha256::digest(request)));
+        let key = ["s3", "aws4_request"]
+            .iter()
+            .fold(hmac(&hmac(format!("AWS4{}", self.secret_key).as_bytes(), day), &self.region), |key, part| hmac(&key, part));
+        format!(
+            "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={names}, Signature={}",
+            self.access_key,
+            hex::encode(hmac(&key, &to_sign))
+        )
+    }
+}
+
+pub struct Files {
+    http: Client,
+    name: String,
+    buckets: Vec<Bucket>,
+    /// Which bucket held a pack, so later ranges of it ask that bucket alone.
+    held_by: Mutex<HashMap<String, usize>>,
+    at_once: Semaphore,
+    pub requests: AtomicU64,
+    pub bytes: AtomicU64,
+}
+
+impl Files {
+    pub fn new(name: String, buckets: Vec<Bucket>, at_once: usize) -> Result<Self> {
+        let http = Client::builder().timeout(Duration::from_secs(120)).pool_max_idle_per_host(at_once).build()?;
+        Ok(Self { http, name, buckets, held_by: Mutex::default(), at_once: Semaphore::new(at_once), requests: 0.into(), bytes: 0.into() })
+    }
+
+    /// The object, or `range` (start, end exclusive) of it; None when no bucket holds it.
+    pub async fn get(&self, key: &str, range: Option<(u64, u64)>) -> Result<Option<Vec<u8>>> {
+        let _permit = self.at_once.acquire().await?;
+        let known = self.held_by.lock().unwrap().get(key).copied();
+        for (index, bucket) in self.buckets.iter().enumerate() {
+            if known.is_some_and(|k| k != index) {
+                continue;
+            }
+            if let Some(body) = self.get_from(bucket, key, range).await? {
+                if range.is_some() && known.is_none() {
+                    self.held_by.lock().unwrap().insert(key.to_owned(), index);
+                }
+                return Ok(Some(body));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn get_from(&self, bucket: &Bucket, key: &str, range: Option<(u64, u64)>) -> Result<Option<Vec<u8>>> {
+        let path = format!("/{}/{key}", self.name);
+        let url = format!("https://{}{path}", bucket.host);
+        let range_header = range.map(|(start, end)| format!("bytes={start}-{}", end - 1));
+        for attempt in 0..ATTEMPTS {
+            let last = attempt == ATTEMPTS - 1;
+            let stamp = Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+            let mut request = self
+                .http
+                .get(&url)
+                .header("authorization", bucket.authorization(&path, range_header.as_deref(), &stamp))
+                .header("x-amz-content-sha256", UNSIGNED)
+                .header("x-amz-date", &stamp);
+            if let Some(range) = &range_header {
+                request = request.header("range", range);
+            }
+            self.requests.fetch_add(1, Ordering::Relaxed);
+            let answer = async {
+                let response = request.send().await?;
+                let status = response.status();
+                Ok::<_, reqwest::Error>((status, response.bytes().await?))
+            };
+            match answer.await {
+                Ok((StatusCode::NOT_FOUND, _)) => return Ok(None),
+                Ok((status, body)) if status.is_success() => {
+                    self.bytes.fetch_add(body.len() as u64, Ordering::Relaxed);
+                    let body = body.to_vec();
+                    return match range {
+                        Some((start, end)) if status == StatusCode::OK => {
+                            let part = body.get(start as usize..end as usize).with_context(|| format!("{key} is shorter than {end}"))?;
+                            Ok(Some(part.to_vec()))
+                        }
+                        Some((start, end)) if body.len() as u64 != end - start => bail!("{key} answered {} bytes for {start}..{end}", body.len()),
+                        _ => Ok(Some(body)),
+                    };
+                }
+                Ok((status, _)) if last || !retried(status) => bail!("{key} on {} answered {status}", bucket.host),
+                Err(error) if last => return Err(error).with_context(|| format!("reading {key}")),
+                _ => pause(attempt).await,
+            }
+        }
+        unreachable!("the last attempt returns")
+    }
+
+    /// An image from the site itself, the last resort.
+    pub async fn get_url(&self, url: &str) -> Result<Vec<u8>> {
+        Ok(self.http.get(url).send().await?.error_for_status()?.bytes().await?.to_vec())
+    }
+}
+
+pub struct Database {
+    http: Client,
+    url: String,
+    token: String,
+}
+
+impl Database {
+    pub fn new(account: &str, database: &str, token: String) -> Result<Self> {
+        let http = Client::builder().timeout(Duration::from_secs(90)).build()?;
+        Ok(Self { http, url: format!("https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{database}/query"), token })
+    }
+
+    pub async fn rows<T: DeserializeOwned>(&self, sql: &str, params: Value) -> Result<Vec<T>> {
+        #[derive(serde::Deserialize)]
+        struct Results<T> {
+            results: Vec<T>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Answer<T> {
+            result: Vec<Results<T>>,
+        }
+        let body = serde_json::to_vec(&json!({ "sql": sql, "params": params }))?;
+        for attempt in 0..ATTEMPTS {
+            let last = attempt == ATTEMPTS - 1;
+            let request = self.http.post(&self.url).bearer_auth(&self.token).header("content-type", "application/json").body(body.clone());
+            let answer = async {
+                let response = request.send().await?;
+                let status = response.status();
+                Ok::<_, reqwest::Error>((status, response.bytes().await?))
+            };
+            match answer.await {
+                Ok((status, body)) if status.is_success() => {
+                    let answer: Answer<T> = serde_json::from_slice(&body).with_context(|| format!("reading the answer to {sql}"))?;
+                    return Ok(answer.result.into_iter().next().map(|r| r.results).unwrap_or_default());
+                }
+                Ok((status, body)) if last || !retried(status) => {
+                    bail!("D1 answered {status} to {sql}: {}", String::from_utf8_lossy(&body[..body.len().min(500)]))
+                }
+                Err(error) if last => return Err(error).context("asking D1"),
+                _ => pause(attempt).await,
+            }
+        }
+        unreachable!("the last attempt returns")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ranged_get_is_signed_as_the_python_client_signs_it() {
+        let bucket = Bucket { host: "example.test".into(), region: "auto".into(), access_key: "key".into(), secret_key: "secret".into() };
+        let header = bucket.authorization("/bucket/packs/a.bin", Some("bytes=0-9"), "20261225T010203Z");
+        assert!(header.starts_with("AWS4-HMAC-SHA256 Credential=key/20261225/auto/s3/aws4_request, SignedHeaders=host;range;x-amz-content-sha256;x-amz-date, Signature="));
+        assert!(header.ends_with(EXPECTED), "{header}");
+    }
+
+    const EXPECTED: &str = "bf029b067441a044b1524fc184b480e6207e016a5bf669976c56f2cef97ccacb";
+}
