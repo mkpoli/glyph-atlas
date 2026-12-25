@@ -13,13 +13,31 @@ spec.loader.exec_module(review_sheet)
 PAGE = {"document_title": "改併五音類聚四聲篇海卷六（明成化刊本（五冊），國立故宮博物院藏）", "seq": 222}
 
 
-def test_a_caption_names_the_book_edition_page_line_and_place():
-    assert review_sheet.caption(PAGE, {"page": "p:223", "line": 15, "nth": 2}) == [
-        "改併五音類聚四聲篇海卷六", "明成化刊本（五冊）", "第223頁 第15行 第2字頭"]
+ENTRY = {"reading": "匹賣切", "gloss": "今改大字"}
+
+
+def test_a_caption_names_the_place_the_entry_and_the_page_address():
+    assert review_sheet.caption(PAGE, {"page": "p:223", "line": 15, "nth": 2, **ENTRY}) == [
+        "改併五音類聚四聲篇海卷六", "明成化刊本（五冊）", "第223頁 第15行 第2字頭",
+        "反切：匹賣切", "釋文：今改大字", "https://glyphatlas.org/pages/p:223"]
+
+
+def test_a_picture_without_its_entry_is_refused():
+    with pytest.raises(ValueError, match="反切 or 釋文"):
+        review_sheet.caption(PAGE, {"page": "p:223", "line": 15})
+
+
+def test_an_entry_with_no_reading_shows_its_note():
+    assert "釋文：籀文" in review_sheet.caption(PAGE, {"page": "p:223", "line": 1, "gloss": "籀文"})
+
+
+def test_long_text_wraps_and_loses_nothing():
+    rows = review_sheet.wrap("釋" * 50, 24, 450)
+    assert len(rows) == 3 and "".join(rows) == "釋" * 50
 
 
 def test_a_crop_with_no_known_line_is_named_by_its_id():
-    assert review_sheet.caption(PAGE, {"page": "p:223", "id": "aq500000"})[-1] == "第223頁 aq500000"
+    assert review_sheet.caption(PAGE, {"page": "p:223", "id": "aq500000", **ENTRY})[2] == "第223頁 aq500000"
 
 
 def test_a_place_nobody_could_find_is_refused():
@@ -59,7 +77,7 @@ def test_the_list_of_places_links_each_page_and_fetches_it_once():
         asked.append(path)
         return json.dumps(PAGE).encode()
 
-    items = [{"n": "A", "places": [{"page": "p:223", "line": 1}, {"page": "p:223", "line": 2}]}]
+    items = [{"n": "A", "places": [{"page": "p:223", "line": 1, **ENTRY}, {"page": "p:223", "line": 2, **ENTRY}]}]
     text = review_sheet.places_list(items, review_sheet.Pages(get))
-    assert text.count("https://glyphatlas.org/pages/p%3A223") == 2
+    assert text.count("https://glyphatlas.org/pages/p:223") == 2
     assert asked == ["/atlas/pages/p%3A223"]
