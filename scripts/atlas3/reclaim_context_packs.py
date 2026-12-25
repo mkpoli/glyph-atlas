@@ -932,8 +932,9 @@ def _cmd_prune(args, site=None) -> int:
     site = site or (Site(out) if args.apply else None)
     _dead, counts = audit(out / "atlas.sqlite", out / "pages", None)
     if counts["stripped"]:
-        sys.exit(f"{counts['pages_stripped']} bundle(s) still carry contexts a switch would strip; run switch again")
-    # After the switch no bundle strips anything, so the audit cannot rediscover the keys: check the planned ones.
+        # Published since the switch. Their contexts are for a later plan, and a planned key one of them names is kept.
+        print(f"{counts['pages_stripped']} bundle(s) published since the switch carry contexts", flush=True)
+    # The audit cannot rediscover the keys the switch stripped: check the planned ones.
     planned = read_keys(work / "dead-keys.txt")
     named = named_in(out / "atlas.sqlite", out / "pages", record_reader(args), planned)
     dead = planned - named
