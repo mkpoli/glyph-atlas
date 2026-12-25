@@ -7,8 +7,8 @@ const LASTING = new RegExp('^(?:packs/|v3/(?:pages|pub|review-evidence)/|fonts/|
   + '|reverse/(?:models|runtime)/|similar/[^/]+/)');
 
 const ORIGIN = 'https://s3.us-west-004.backblazeb2.com/glyph-atlas/';
-// How long B2 may take to begin an answer, and the pause before the one retry of a busy answer.
-const HEADERS_MS = 10_000, RETRY_MS = 250;
+// How long B2 may stay silent, before an answer or within one, and the pause before the one retry of a busy answer.
+const SILENT_MS = 10_000, RETRY_MS = 250;
 const B2_CURSOR = 'b2:';
 
 type Keys = { B2_KEY_ID?: string; B2_APPLICATION_KEY?: string };
@@ -21,14 +21,37 @@ const unescaped = (text: string) => text.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+))
   dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[name] ?? all);
 const tag = (xml: string, name: string) => { const found = xml.match(new RegExp(`<${name}>([^<]*)</${name}>`)); return found ? unescaped(found[1]) : undefined };
 
+/** `body` that fails once B2 sends nothing for `silent` ms. Only a wait on B2 counts, so a slow reader is not cut off. */
+function heard(body: ReadableStream<Uint8Array>, abort: AbortController, silent: number) {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const silence = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('B2 stopped partway through a file')), silent) });
+      try {
+        const { done, value } = await Promise.race([reader.read(), silence]);
+        if (done) controller.close(); else controller.enqueue(value);
+      } catch (error) {
+        abort.abort(error);
+        throw error;
+      } finally { clearTimeout(timer); }
+    },
+    cancel: reason => reader.cancel(reason),
+  }, { highWaterMark: 0 });
+}
+
+/** A stream of known length, which the Workers runtime needs to send one with its `content-length`. */
+const sized = (body: ReadableStream | null, length: string | null) =>
+  body && length && typeof FixedLengthStream !== 'undefined' ? body.pipeThrough(new FixedLengthStream(Number(length))) : body;
+
 /** B2 through its S3 interface, answering as the R2 binding does for the calls the site makes. */
-export function b2Store(id: string, secret: string, send: Fetcher = request => fetch(request)): Store {
+export function b2Store(id: string, secret: string, send: Fetcher = request => fetch(request), silent = SILENT_MS): Store {
   const aws = new AwsClient({ accessKeyId: id, secretAccessKey: secret, service: 's3', region: 'us-west-004' });
 
   async function ask(url: string, init: RequestInit): Promise<Response> {
     for (let attempt = 0; ; attempt++) {
       const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(new Error('B2 did not answer in time')), HEADERS_MS);
+      const timer = setTimeout(() => abort.abort(new Error('B2 did not answer in time')), silent);
       let response: Response;
       try { response = await send(await aws.sign(url, { ...init, cache: 'no-store', signal: abort.signal } as RequestInit)); }
       catch (error) {
@@ -36,7 +59,8 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
         if (attempt || abort.signal.aborted) throw error;
         continue;
       } finally { clearTimeout(timer); }
-      if (response.ok || response.status === 404) return response;
+      if (response.ok || response.status === 404) return response.body
+        ? new Response(heard(response.body, abort, silent), { status: response.status, headers: response.headers }) : response;
       await response.body?.cancel();
       if (attempt || response.status < 500 && response.status !== 429) throw new Error(`B2 answered ${response.status} to ${init.method}`);
       await new Promise(resolve => setTimeout(resolve, RETRY_MS));
@@ -59,7 +83,7 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
         headers: range ? { range: `bytes=${range.offset}-${range.offset + range.length - 1}` } : {} });
       if (response.status === 404) { await response.body?.cancel(); return null; }
       if (range && response.status !== 206) { await response.body?.cancel(); throw new Error('B2 ignored a byte range'); }
-      return { ...described(key, response), body: response.body, arrayBuffer: () => response.arrayBuffer(),
+      return { ...described(key, response), get body() { return sized(response.body, response.headers.get('content-length')) }, arrayBuffer: () => response.arrayBuffer(),
         text: () => response.text(), json: () => response.json(), blob: () => response.blob() };
     },
     async head(key: string) {

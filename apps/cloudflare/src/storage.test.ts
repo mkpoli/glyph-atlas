@@ -66,6 +66,21 @@ describe('B2 as a store', () => {
     await expect(gone.store.get('a')).rejects.toThrow('reset');
     expect(gone.sent.length).toBe(2);
   });
+  test('a file B2 stops sending partway fails, in a read and in a listing', async () => {
+    const stuck = () => new Response(new ReadableStream({ start: c => c.enqueue(new Uint8Array([1])) }));
+    const store = b2Store('id', 'secret', async () => stuck(), 30);
+    await expect((await store.get('a'))!.arrayBuffer()).rejects.toThrow('stopped partway');
+    await expect(new Response((await store.get('a'))!.body).arrayBuffer()).rejects.toThrow('stopped partway');
+    await expect(store.list({ prefix: 'a/' })).rejects.toThrow('stopped partway');
+  });
+  test('a file read slowly, or sent slowly but steadily, arrives whole', async () => {
+    const steady = () => { let n = 0; return new Response(new ReadableStream({ async pull(c) { await Bun.sleep(15); n < 5 ? c.enqueue(new Uint8Array([n++])) : c.close() } })) };
+    const store = b2Store('id', 'secret', async () => steady(), 40);
+    expect([...new Uint8Array(await (await store.get('a'))!.arrayBuffer())]).toEqual([0, 1, 2, 3, 4]);
+    const got: number[] = [];
+    for await (const chunk of (await store.get('a'))!.body as any) { got.push(...chunk); await Bun.sleep(60); }
+    expect(got).toEqual([0, 1, 2, 3, 4]);
+  });
   test('a listing reads names and its next page', async () => {
     const { store, sent } = b2([() => new Response('<R><IsTruncated>true</IsTruncated><Contents><Key>a/&amp;1</Key></Contents><Contents><Key>a/2</Key></Contents><NextContinuationToken>n==</NextContinuationToken></R>')]);
     expect(await store.list({ prefix: 'a/', cursor: 'c' }) as any).toEqual({ objects: [{ key: 'a/&1' }, { key: 'a/2' }], truncated: true, cursor: 'n==' });
