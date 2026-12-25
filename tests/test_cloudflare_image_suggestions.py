@@ -64,7 +64,9 @@ def test_unread_crops_are_read_once_and_cached(export, monkeypatch):
     assert visual(db, "unread")["candidates"] == [{"text": "大"}]
     assert visual(db, "read") == READY
     assert visual(db, "older")["candidates"] == [{"text": "大"}]
-    assert not list(Path().rglob("*.partial"))
+    store, = Path("cache/cloudflare-suggestions").glob("*.sqlite")
+    with sqlite3.connect(store) as readings:
+        assert readings.execute("SELECT count(*) FROM readings").fetchone() == (2,)
     db.execute("UPDATE units SET visual='{\"status\":\"unavailable\",\"candidates\":[]}' WHERE id='unread'")
     module.read_crops(db, media)
     assert Model.reads == 2 and visual(db, "unread")["status"] == "ready"
