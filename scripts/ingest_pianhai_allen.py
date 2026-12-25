@@ -1273,7 +1273,8 @@ def ingest_front(
                         if cache_root is not None:
                             _stage_jpeg_bytes(data, url, width, height, cache_root, staged)
                         document = f"{edition.book}:{volume_of[n]}"
-                        docs.setdefault(document, _front_document(template, edition.book, volume_of[n]))
+                        if document not in docs:
+                            docs[document] = _front_document(template, edition.book, volume_of[n])
                         pages[pid] = Page(
                             id=pid, document_id=document, seq=int(n) - 1, image=url, width=width, height=height,
                             sha256=index[n]["原图JPEG_SHA256"], style="unassessed", image_kind="flat-reproduction",
@@ -1283,7 +1284,7 @@ def ingest_front(
                     for doc in pdfs.values():
                         doc.close()
 
-            names = {u.id for u in kept}
+            names = set(pq.read_table(base / "units.parquet", columns=["id"]).column("id").to_pylist())
             drawn = collections.defaultdict(list)
             for u in kept:
                 if u.active and u.box:
@@ -1319,7 +1320,7 @@ def ingest_front(
             for name, model, records in (
                 ("documents", Document, [d for d in docs.values() if d.id in used]),
                 ("pages", Page, sorted(pages.values(), key=lambda p: p.seq)),
-                ("lines", Line, []),
+                ("lines", Line, [line for line in tables.read(base / "lines.parquet", Line) if line.page_id in wanted]),
                 ("units", Unit, kept + units),
             ):
                 tables.write(target / f"{name}.parquet", records, model, command="scripts/ingest_pianhai_allen.py front")

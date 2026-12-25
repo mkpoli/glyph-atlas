@@ -700,3 +700,30 @@ def test_ingest_front_refuses_a_box_over_a_published_crop(tmp_path):
     table.write_text(table.read_text(encoding="utf-8").replace(",10,20,60,80", ",205,20,262,80"), encoding="utf-8")
     with pytest.raises(ValueError, match="covers a crop already on pianhai-npm-neifu:409"):
         mod.ingest_front(package, [scans], datasets, tmp_path / "out")
+
+
+def test_ingest_front_refuses_an_id_the_printing_already_uses(tmp_path):
+    mod = _load_ingest_allen()
+    package, scans, datasets = _front_inputs(tmp_path, mod)
+    # The 丁亥本 dataset has this id on another scan.
+    table = package / "成化丁亥本" / "字头.csv"
+    table.write_text(table.read_text(encoding="utf-8").replace("c0028-12-01", "c0409-01-01"), encoding="utf-8")
+    with pytest.raises(ValueError, match="allen-c0409-01-01:0 is already in the dataset"):
+        mod.ingest_front(package, [scans], datasets, tmp_path / "out")
+
+
+def test_ingest_front_adds_a_page_to_a_volume_the_printing_already_has(tmp_path):
+    from glyph_atlas import tables
+    from glyph_atlas.schema import Document, Unit
+
+    mod = _load_ingest_allen()
+    package, scans, datasets = _front_inputs(tmp_path, mod)
+    base = datasets["pianhai-npm-chenghua"]
+    (old,) = tables.read(base / "documents.parquet", Document)
+    first = old.model_copy(update={"id": "pianhai-npm-chenghua:1", "title": old.title.replace("卷十五", "卷一"),
+                                   "meta": {**old.meta, "volume": "卷一"}})
+    tables.write(base / "documents.parquet", [first, old], Document)
+    mod.ingest_front(package, [scans], datasets, tmp_path / "out")
+    (document,) = tables.read(tmp_path / "out/pianhai-npm-chenghua/documents.parquet", Document)
+    assert document == first
+    assert len(tables.read(tmp_path / "out/pianhai-npm-chenghua/units.parquet", Unit)) == 1
