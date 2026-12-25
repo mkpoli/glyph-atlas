@@ -390,7 +390,9 @@ def test_a_crop_s_category_goes_only_with_the_character_it_belongs_to(layout, mo
     # It names no model run, so the run that read the replaced character is cleared.
     run(publish, monkeypatch, catalogue(tmp_path / "newer.sqlite", [unit("ex:a1", "hl:p1", box, state="checked", revision=2, priority=2)]))
     a = d1.execute("SELECT id FROM graphemes WHERE text='あ'").fetchone()[0]
-    assert re.search(rf"UPDATE crops SET char={a},[^;]*category={kana},grapheme_run=NULL,revision=revision\+1 WHERE id IN \([^;]*c\.revision=1\);", sent())
+    # The statement passes over a crop whose character a reviewer locked.
+    assert re.search(rf"UPDATE crops SET char={a},[^;]*category={kana},grapheme_run=NULL,revision=revision\+1 WHERE id IN "
+                     r"\([^;]*c\.revision=1 AND \(NOT EXISTS \(SELECT 1 FROM crop_field_locks [^;]*\);", sent())
     assert held() == (a, kana, 2)
 
 
