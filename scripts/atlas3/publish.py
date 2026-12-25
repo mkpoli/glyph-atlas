@@ -2385,14 +2385,9 @@ def main():
         for field in ("image", "context_image"):
             if place(data, field):
                 bundle[field + "_place"] = place(data, field)
-        settling = False
-        if r["id"] in recut and isinstance(data.get("box"), dict) and not data.get("box_pending"):
-            box_xywh = tuple(int(data["box"][k]) for k in "xywh")
-            pending_row = m.atlas.execute(
-                "SELECT 1 FROM reviews WHERE crop=? AND x=? AND y=? AND w=? AND h=?",
-                (cid, *box_xywh),
-            ).fetchone()
-            settling = pending_row is not None
+        # The box as D1 holds it: the local copy takes in a crop's columns from the site, not its waiting box.
+        settling = (r["id"] in recut and isinstance(data.get("box"), dict) and not data.get("box_pending")
+                    and drawn.get(cid) == {k: int(data["box"][k]) for k in "xywh"})
         m.crop(given, bundle, r["revision"], True, suspect=bool(data.get("suspect")),
                restored=row is None and bool(previous.get("retired")), retired_at=previous.get("revision"),
                settling_redraw=settling)

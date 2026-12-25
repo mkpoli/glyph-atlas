@@ -191,6 +191,8 @@ The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` a
   writes a catalogue for `publish.py`. Send it without `--force-override-human`: a crop holding a reviewer's lock then keeps
   its cut, where the override would delete the lock. The local copy can lack locks and redraws made on the site since it was
   taken, so leave out the crops D1 names in `crop_field_locks`, or in `reviews` with a box.
+  Those in `reviews` with a box go in a run of their own with `--redrawn`, which cuts the box the reviewer drew;
+  the publish then settles the redraw, keeping the locks set with that box and releasing older ones into `field_lock_audit`.
 - A known crop on another page, or a new or re-cut box overlapping another crop on its page
   (IoU ≥ 0.5), stops the publish with a report: those need the slot matcher, which is not built yet.
 - Order: page bundles to R2 (`v3/pages/`, through rclone's `r2` remote), then the rows in parts of at
