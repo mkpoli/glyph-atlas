@@ -7,7 +7,8 @@ adds them to a running list that the site reads at its next build, to replace or
     v3/withdrawn-images/images.jsonl.gz   {"key": ..., "book": ..., "at": ..., "publish": ..., "shown_by": ["han-input"]}
 
 `shown_by` is null when a site's list could not be read, and then every image that left is listed. An image can
-come back to its address, so a reader drops one only when the address answers 404.
+come back, so a reader drops one only when the image map in the bucket lacks it: `v3/media/<first 3 digits>.json.gz`
+holds the other 61 digits under `keys`. The address itself is no test, since it may answer from a cache.
 """
 
 from __future__ import annotations
