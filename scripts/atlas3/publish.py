@@ -380,6 +380,16 @@ def wrangler(*args, capture=False):
     return subprocess.run([BUNX, "wrangler", *args], cwd=CF, capture_output=capture, text=True, check=False)
 
 
+def stale_rectangle(data):
+    """Whether a record's `crop_box`, the rectangle the page view outlines, is another than its `box`: `crop_box` is the
+    box in the pixels of the picture the crop was cut from, `source_scale` of them to a page pixel. A record still
+    waiting for its cut (`box_pending`) keeps the old one."""
+    box, drawn, scale = data.get("box"), data.get("crop_box"), data.get("source_scale") or (1, 1)
+    if not box or not drawn or data.get("box_pending"):
+        return False
+    return any(abs(drawn[k] - box[k] * scale[i % 2]) > 1.5 * max(1, scale[i % 2]) for i, k in enumerate("xywh"))
+
+
 def pending_boxes(crops, chunk=500):
     """The boxes reviewers redrew on the site that still wait for a cut, by crop: `reviews.x..h` on D1."""
     crops = sorted(c for c in crops if c is not None)
@@ -2135,6 +2145,9 @@ def main():
             if (data.get("box") and published.get("box") and data["box"] != published["box"]) or \
                     (data.get("image_sha256") and published.get("image_sha256") and data["image_sha256"] != published["image_sha256"]):
                 recut.add(r["id"])
+    if misplaced := [r["id"] for r in units if r["id"] in recut and stale_rectangle(json.loads(r["data"]))]:
+        sys.exit(f"{len(misplaced)} re-cut crops carry a crop_box that is not their box, e.g. {misplaced[0]}: the page view would "
+                 "outline the old cut; cut them with recut.py; nothing published")
     # A box a reviewer redrew on the site waits in `reviews` for its cut; a re-cut to exactly that box is the
     # reviewer's, whatever it covers (as `box_pending` says in a catalogue taken from the site).
     drawn = pending_boxes([m.known(i) for i in recut])
