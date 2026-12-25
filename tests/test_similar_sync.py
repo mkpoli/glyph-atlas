@@ -336,3 +336,112 @@ def test_nothing_is_published_while_crops_wait(tmp_path, monkeypatch):
     monkeypatch.setattr(similar_sync, "publish", lambda *args, **kwargs: pytest.fail("published"))
     result = similar_sync.tick(tmp_path / "store", tmp_path, checkpoint=checkpoint, max_minutes=1)
     assert result["publish"] == {"published": False, "reason": "neighbours_waiting", "waiting": 3}
+
+
+WEBP = b"RIFF\x00\x00\x00\x00WEBP"
+
+
+def _image_store(tmp_path: Path, monkeypatch, *, site: dict[str, int]):
+    """Crops 1-6 of page 1 and their images: 1 in a local pack, 2 named by a corpus record, 3 with a pack
+    that cannot be read, 4 that neither the map nor the site has, 5 with a record without an image, 6 whose
+    record cannot be read. `site` gives the status the site answers for an image key."""
+    import httpx
+
+    out, work, store = tmp_path / "out", tmp_path / "work", tmp_path / "store"
+    (out / "media").mkdir(parents=True)
+    (work / "a" / "packs").mkdir(parents=True)
+    keys = {n: str(n) * 64 for n in range(1, 5)}
+    records = [json.dumps({"image": f"/atlas/media/{keys[2]}.webp"}).encode(), json.dumps({"image": None}).encode()]
+    blobs = [WEBP + b"one", WEBP + b"two", *records]
+    offsets = np.cumsum([0, *map(len, blobs)])
+    (work / "a" / "packs" / "here.bin").write_bytes(b"".join(blobs))
+    places = {1: ["packs/here.bin", int(offsets[0]), len(blobs[0])], 2: ["packs/here.bin", int(offsets[1]), len(blobs[1])],
+              3: ["packs/gone.bin", 0, 10]}
+    for n, key in keys.items():
+        shard = {"objects": [places[n][0]], "keys": {key[3:]: [0, *places[n][1:]]}} if n in places else {"objects": [], "keys": {}}
+        (out / "media" / f"{key[:3]}.json.gz").write_bytes(gzip.compress(json.dumps(shard).encode()))
+    db = similar_sync.open_inventory(store)
+    for n in range(1, 7):
+        record = {2: ("packs/here.bin", int(offsets[2]), len(blobs[2])), 5: ("packs/here.bin", int(offsets[3]), len(blobs[3])),
+                  6: ("packs/gone.bin", 0, 10)}.get(n, (None, None, None))
+        db.execute("""INSERT INTO crops(crop_id, page_id, kind, image_key, record_pack, record_offset, record_size, updated_at)
+                      VALUES(?, 1, 0, ?, ?, ?, ?, 0)""", (n, None if n in (2, 5, 6) else keys[n], *record))
+    db.commit()
+    db.close()
+
+    def answer(request):
+        key = Path(request.url.path).stem
+        return httpx.Response(site.get(key[0], 404), content=WEBP + b"site")
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: client(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(similar_sync.subprocess, "run", lambda *args, **kwargs: similar_sync.subprocess.CompletedProcess(args, 1, "", ""))
+    return store, out, work
+
+
+def _embed_fakes(monkeypatch):
+    from PIL import Image
+
+    from glyph_atlas import classify, form_clusters
+
+    class Encoder:
+        size = 2
+
+        def __init__(self, checkpoint):
+            pass
+
+        def __call__(self, pixels):
+            return np.tile(np.array([[1.0, 0.0]], dtype=np.float32), (len(pixels), 1))
+
+    monkeypatch.setattr(form_clusters, "Encoder", Encoder)
+    monkeypatch.setattr(classify, "preprocess", lambda image, size: np.zeros((size, size), dtype=np.uint8))
+    monkeypatch.setattr(Image, "open", lambda fh: Image.new("L", (2, 2)))
+
+
+def _states(store: Path) -> dict[int, tuple]:
+    db = similar_sync.open_inventory(store)
+    rows = db.execute("SELECT crop_id, status, dirty_vec, tried_at IS NOT NULL FROM crops ORDER BY crop_id").fetchall()
+    db.close()
+    return {row[0]: row[1:] for row in rows}
+
+
+def test_an_unread_image_waits_and_only_an_absent_one_is_missing(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={"3": 503})
+    _embed_fakes(monkeypatch)
+    result = similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
+    assert result == {"embedded": 2, "missing_media": 2, "unread": 2, "remaining": 2}
+    embedded, missing, waiting = ("active", 0, 0), ("missing_media", 0, 1), ("active", 1, 1)
+    assert _states(store) == {1: embedded, 2: embedded, 3: waiting, 4: missing, 5: missing, 6: waiting}
+
+    # An image the map places is not missing because the site does not find it for the moment.
+    store2, out2, work2 = _image_store(tmp_path / "again", monkeypatch, site={})
+    similar_sync.embed_pending(store2, out2, checkpoint=tmp_path, work_root=work2)
+    assert _states(store2)[3] == waiting
+
+
+def test_unread_crops_go_behind_the_new_ones_and_old_marks_are_looked_at_again(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={"3": 503})
+    _embed_fakes(monkeypatch)
+    db = similar_sync.open_inventory(store)
+    db.execute("UPDATE crops SET tried_at=5 WHERE crop_id=3")
+    db.execute("UPDATE crops SET status='missing_media', dirty_vec=0 WHERE crop_id=1")
+    db.commit()
+    assert [row[0] for row in similar_sync._pending(db, 10)] == [4, 6, 2, 5, 3]
+    db.close()
+    similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
+    assert _states(store)[1] == ("active", 0, 0)
+
+
+def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):
+    (tmp_path / "packs").mkdir()
+    (tmp_path / "packs" / "p.bin").write_bytes(bytes(range(100)))
+    monkeypatch.setattr(similar_sync._Packs, "GAP", 10)
+    monkeypatch.setattr(similar_sync._Packs, "STRETCH", 14)
+    reads = []
+    stretch = similar_sync._Packs._stretch
+    monkeypatch.setattr(similar_sync._Packs, "_stretch",
+                        lambda self, client, *part: reads.append(part) or stretch(self, client, *part))
+    places = {n: ("packs/p.bin", offset, 5) for n, offset in enumerate((0, 8, 8, 30, 50, 60, 96))}
+    got = similar_sync._Packs(tmp_path, remotes=()).read(places)
+    assert got == {n: bytes(range(p[1], p[1] + 5)) for n, p in places.items() if n != 6}
+    assert sorted(reads) == [("packs/p.bin", *part) for part in ((0, 13), (30, 35), (50, 55), (60, 65), (96, 101))]

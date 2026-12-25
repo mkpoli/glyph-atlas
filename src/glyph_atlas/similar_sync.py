@@ -27,6 +27,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+import threading
 import time
 import unicodedata
 from collections import defaultdict
@@ -118,7 +119,9 @@ def open_inventory(store: Path) -> sqlite3.Connection:
             dirty_vec INTEGER NOT NULL DEFAULT 1,
             dirty_nb INTEGER NOT NULL DEFAULT 1,
             dirty_pub INTEGER NOT NULL DEFAULT 1,
-            updated_at REAL NOT NULL
+            updated_at REAL NOT NULL,
+            -- When the image was last looked for without an embedding coming of it.
+            tried_at REAL
         );
         CREATE INDEX IF NOT EXISTS idx_crops_source ON crops(source_id);
         CREATE INDEX IF NOT EXISTS idx_crops_dirty_vec ON crops(status, dirty_vec);
@@ -130,6 +133,8 @@ def open_inventory(store: Path) -> sqlite3.Connection:
             published_at REAL NOT NULL
         );
     """)
+    if "tried_at" not in {column[1] for column in db.execute("PRAGMA table_info(crops)")}:
+        db.execute("ALTER TABLE crops ADD COLUMN tried_at REAL")
     return db
 
 
@@ -535,134 +540,229 @@ def bootstrap_legacy(store: Path, legacy_dirs: list[Path], *, encoder: str) -> d
         db.close()
 
 
-def _resolve_media_locations(atlas_out: Path, wanted_keys: set[str], work_root: Path) -> dict[str, tuple[Path, int, int]]:
-    """Resolve `image_key -> (local_pack_path, offset, size)` using `atlas_out/media/` shards + local packs."""
-    if not wanted_keys:
-        return {}
-    # Index local pack files once by basename (`<sha256>.bin` or `pack-NNNN.bin`)
-    local_packs: dict[str, Path] = {}
-    for candidate in work_root.glob("**/packs/*.bin"):
-        local_packs.setdefault(f"packs/{candidate.name}", candidate)
-    if not local_packs:
-        return {}
+Place = tuple[str, int, int]
 
+
+def _image_places(media_dir: Path, keys: set[str]) -> tuple[dict[str, Place], set[str]]:
+    """Where the image map puts each key, as `(pack, offset, size)`, and the keys it does not hold. A key
+    whose shard cannot be read is in neither."""
     by_shard: dict[str, list[str]] = defaultdict(list)
-    for key in wanted_keys:
+    for key in keys:
         by_shard[key[:3]].append(key)
-
-    resolved: dict[str, tuple[Path, int, int]] = {}
-    media_dir = atlas_out / "media"
-    for prefix, keys in by_shard.items():
-        shard_path = media_dir / f"{prefix}.json.gz"
-        if not shard_path.is_file():
-            continue
+    placed: dict[str, Place] = {}
+    unmapped: set[str] = set()
+    for prefix, members in by_shard.items():
         try:
-            data = json.loads(gzip.decompress(shard_path.read_bytes()))
-        except (OSError, ValueError):
+            shard = json.loads(gzip.decompress((media_dir / f"{prefix}.json.gz").read_bytes()))
+            objects, entries = shard["objects"], shard["keys"]
+        except (OSError, EOFError, ValueError, KeyError):
             continue
-        objects = data.get("objects") or []
-        entries = data.get("entries") or {}
-        for key in keys:
-            rec = entries.get(key)
-            if not rec or len(rec) < 3:
+        for key in members:
+            entry = entries.get(key[3:])
+            if entry is None:
+                unmapped.add(key)
+            else:
+                placed[key] = (objects[entry[0]], int(entry[1]), int(entry[2]))
+    return placed, unmapped
+
+
+class _Packs:
+    """Reads parts of packs, from this disk or by signed link from the buckets, a stretch at a time."""
+
+    #: Parts this close are read in one request.
+    GAP = 1 << 20
+    #: The most one request reads.
+    STRETCH = 4 << 20
+
+    def __init__(self, work_root: Path, *, remotes: tuple[str, ...] = ("r2:glyph-atlas", "b2:glyph-atlas"),
+                 workers: int = 16):
+        self.local = {f"packs/{name}": Path(folder, name) for folder, _folders, names in os.walk(work_root)
+                      if os.path.basename(folder) == "packs" for name in names if name.endswith(".bin")}
+        self.remotes, self.workers = remotes, workers
+        self.links: dict[str, list[str]] = {}
+        self.making: dict[str, threading.Lock] = {}
+
+    def read(self, places: dict) -> dict:
+        """The bytes at each `(pack, offset, size)`. What could not be read is left out."""
+        import httpx
+
+        by_pack: dict[str, list[tuple[int, int, object]]] = defaultdict(list)
+        for name, (pack, offset, size) in places.items():
+            by_pack[pack].append((offset, size, name))
+        stretches = []
+        for pack, parts in by_pack.items():
+            parts.sort(key=lambda part: part[:2])
+            run: list[tuple[int, int, object]] = []
+            end = 0
+            for offset, size, name in parts:
+                if run and (offset - end > self.GAP or offset + size - run[0][0] > self.STRETCH):
+                    stretches.append((pack, run, end))
+                    run = []
+                end = max(end, offset + size) if run else offset + size
+                run.append((offset, size, name))
+            stretches.append((pack, run, end))
+        out: dict = {}
+        with httpx.Client(timeout=60) as client, ThreadPoolExecutor(self.workers) as pool:
+            for pack in by_pack:
+                self.links.setdefault(pack, [])
+                self.making.setdefault(pack, threading.Lock())
+            for (_pack, run, end), raw in zip(
+                stretches, pool.map(lambda s: self._stretch(client, s[0], s[1][0][0], s[2]), stretches), strict=True
+            ):
+                start = run[0][0]
+                if raw is None or len(raw) != end - start:
+                    continue
+                for offset, size, name in run:
+                    out[name] = raw[offset - start:offset - start + size]
+        return out
+
+    def _stretch(self, client, pack: str, start: int, end: int) -> bytes | None:
+        import httpx
+
+        if pack in self.local:
+            try:
+                with open(self.local[pack], "rb") as fh:
+                    fh.seek(start)
+                    raw = fh.read(end - start)
+                if len(raw) == end - start:
+                    return raw
+            except OSError:
+                pass
+        for n, remote in enumerate(self.remotes):
+            links = self.links[pack]
+            with self.making[pack]:
+                if len(links) <= n:
+                    try:
+                        made = subprocess.run(["rclone", "link", f"{remote}/{pack}", "--expire", "3h"],
+                                              capture_output=True, text=True, check=False, timeout=60)
+                    except subprocess.TimeoutExpired:
+                        return None
+                    links.append(made.stdout.strip() if made.returncode == 0 else "")
+            if not links[n]:
                 continue
-            obj_name = objects[rec[0]] if isinstance(rec[0], int) and rec[0] < len(objects) else None
-            if obj_name and obj_name in local_packs:
-                resolved[key] = (local_packs[obj_name], int(rec[1]), int(rec[2]))
-    return resolved
+            try:
+                got = client.get(links[n], headers={"Range": f"bytes={start}-{end - 1}"})
+            except httpx.HTTPError:
+                continue
+            if got.status_code == 206:
+                return got.content
+        return None
 
 
 def _is_webp(data: bytes) -> bool:
     return len(data) > 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
 
 
-def _fetch_webp_bytes(keys: list[str], base_url: str, *, workers: int = 8) -> dict[str, bytes]:
-    from concurrent.futures import ThreadPoolExecutor
+def _fetch_from_site(keys: list[str], base_url: str, *, workers: int = 4) -> tuple[dict[str, bytes], set[str]]:
+    """The images the site serves for `keys`, and the keys it says it does not have (404 or 410). A request
+    that fails in another way puts its key in neither."""
     import httpx
 
     out: dict[str, bytes] = {}
+    absent: set[str] = set()
     if not keys:
-        return out
+        return out, absent
     with httpx.Client(timeout=30, follow_redirects=True) as client:
-        def one(key: str) -> tuple[str, bytes | None]:
+        def one(key: str):
             try:
-                resp = client.get(f"{base_url.rstrip('/')}/atlas/media/{key}.webp")
-                resp.raise_for_status()
-                if _is_webp(resp.content):
-                    return key, resp.content
+                return key, client.get(f"{base_url.rstrip('/')}/atlas/media/{key}.webp")
             except httpx.HTTPError:
-                pass
-            return key, None
+                return key, None
 
         with ThreadPoolExecutor(workers) as pool:
-            for key, body in pool.map(one, keys):
-                if body is not None:
-                    out[key] = body
-    return out
+            for key, resp in pool.map(one, keys):
+                if resp is None:
+                    continue
+                if resp.status_code == 200 and _is_webp(resp.content):
+                    out[key] = resp.content
+                elif resp.status_code in (404, 410):
+                    absent.add(key)
+    return out, absent
+
+
+def _pending(db: sqlite3.Connection, limit: int) -> list[tuple]:
+    """Crops that wait for a vector: those never tried first, then those whose image could not be read. A crop
+    known only by its record comes in the order its record lies in the packs, so that one read serves many."""
+    query = """SELECT crop_id, image_key, record_pack, record_offset, record_size FROM crops
+               WHERE status='active' AND dirty_vec=1 AND tried_at IS {} NULL ORDER BY {} LIMIT ?"""
+    by_place = "image_key IS NULL, iif(image_key IS NULL, record_pack, ''), iif(image_key IS NULL, record_offset, 0), crop_id"
+    rows = db.execute(query.format("", by_place), (limit,)).fetchall()
+    if len(rows) < limit:
+        rows += db.execute(query.format("NOT", "tried_at, " + by_place), (limit - len(rows),)).fetchall()
+    return rows
+
+
+def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: str
+                 ) -> tuple[dict[int, bytes], set[int], dict[int, str]]:
+    """The images of `(crop_id, image_key, record_pack, record_offset, record_size)` rows; the crops known to
+    have none; and the image keys found in corpus records. A crop in none of them could not be looked up."""
+    keys = {row[0]: row[1] for row in chunk if row[1]}
+    absent: set[int] = set()
+    found: dict[int, str] = {}
+    records = packs.read({row[0]: tuple(row[2:5]) for row in chunk if not row[1] and row[2]})
+    for cid, raw in records.items():
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            continue
+        key = _extract_image_key(record.get("image"))
+        if key:
+            keys[cid] = found[cid] = key
+        elif not record.get("image"):
+            absent.add(cid)
+    placed, unmapped = _image_places(media_dir, set(keys.values()))
+    images = {key: raw for key, raw in packs.read(placed).items() if _is_webp(raw)}
+    served, refused = _fetch_from_site([key for key in dict.fromkeys(keys.values()) if key not in images], base_url)
+    images |= served
+    absent |= {cid for cid, key in keys.items() if key in refused and key in unmapped}
+    return {cid: images[key] for cid, key in keys.items() if key in images}, absent, found
 
 
 def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: Path = Path("work"),
                   base_url: str = "https://glyphatlas.org", max_embed: int = 50000,
-                  batch_size: int = 512, workers: int = 4, deadline: float | None = None) -> dict:
+                  batch_size: int = 512, deadline: float | None = None) -> dict:
     """Embed pending crops in bounded chunks, appending directly to `vectors.f16`, until `deadline`
-    (`time.time()`)."""
+    (`time.time()`).
+
+    A crop is marked `missing_media` only when its record names no image, when neither the image map nor the
+    site has its image, or when the image does not open. One whose image could not be read keeps waiting."""
     from PIL import Image
+
     from .classify import preprocess
     from .form_clusters import Encoder
 
     db = open_inventory(store)
     try:
-        rows = db.execute(
-            """SELECT crop_id, source_id, image_key FROM crops
-               WHERE status='active' AND dirty_vec=1
-               ORDER BY crop_id LIMIT ?""",
-            (max_embed,),
-        ).fetchall()
+        # A mark without a date is from before failed reads and missing images were told apart.
+        db.execute("UPDATE crops SET status='active', dirty_vec=1 WHERE status='missing_media' AND tried_at IS NULL")
+        db.commit()
+        rows = _pending(db, max_embed)
         if not rows:
-            return {"embedded": 0, "missing_media": 0, "remaining": 0}
+            return {"embedded": 0, "missing_media": 0, "unread": 0, "remaining": 0}
 
-        wanted_keys = {img_key for _, _, img_key in rows if img_key}
-        local_packs = _resolve_media_locations(atlas_out, wanted_keys, work_root)
+        packs = _Packs(work_root)
         encoder = Encoder(checkpoint)
         dim = int(_get_meta(db, "dim", "0") or 0)
 
-        embedded = 0
-        missing = 0
-        chunk_size = 1024
+        embedded = missing = unread = 0
+        chunk_size = 2048
         for start in range(0, len(rows), chunk_size):
             if deadline is not None and time.time() >= deadline:
                 break
             chunk = rows[start:start + chunk_size]
-            need_http = [img_key for _, _, img_key in chunk if img_key and img_key not in local_packs]
-            fetched = _fetch_webp_bytes(list(dict.fromkeys(need_http)), base_url, workers=max(4, workers))
+            images, absent, found = _load_images(chunk, packs, atlas_out / "media", base_url)
 
             ok_cids: list[int] = []
             ok_arrays: list[np.ndarray] = []
-            bad_cids: list[int] = []
-
-            for cid, _src_id, img_key in chunk:
-                raw: bytes | None = None
-                if img_key and img_key in local_packs:
-                    pack_path, offset, size = local_packs[img_key]
-                    try:
-                        with open(pack_path, "rb") as fh:
-                            fh.seek(offset)
-                            raw = fh.read(size)
-                    except OSError:
-                        raw = None
-                elif img_key and img_key in fetched:
-                    raw = fetched[img_key]
-
-                if not raw:
-                    bad_cids.append(cid)
-                    continue
+            for cid, raw in images.items():
                 try:
                     with Image.open(io.BytesIO(raw)) as img:
                         ok_arrays.append(np.asarray(preprocess(img, size=encoder.size), dtype=np.uint8))
                     ok_cids.append(cid)
                 except (OSError, ValueError):
-                    bad_cids.append(cid)
+                    absent.add(cid)
 
+            db.executemany("UPDATE crops SET image_key=? WHERE crop_id=?", [(key, cid) for cid, key in found.items()])
             if ok_cids:
                 vecs_parts = []
                 for b in range(0, len(ok_arrays), batch_size):
@@ -678,17 +778,18 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
                 )
                 embedded += len(ok_cids)
 
-            if bad_cids:
-                db.executemany(
-                    "UPDATE crops SET status='missing_media', dirty_vec=0 WHERE crop_id=?",
-                    [(cid,) for cid in bad_cids],
-                )
-                missing += len(bad_cids)
+            now = time.time()
+            waits = {row[0] for row in chunk} - set(ok_cids) - absent
+            db.executemany("UPDATE crops SET status='missing_media', dirty_vec=0, tried_at=? WHERE crop_id=?",
+                           [(now, cid) for cid in absent])
+            db.executemany("UPDATE crops SET tried_at=? WHERE crop_id=?", [(now, cid) for cid in waits])
+            missing += len(absent)
+            unread += len(waits)
             db.commit()
 
         remaining = db.execute("SELECT count(*) FROM crops WHERE status='active' AND dirty_vec=1").fetchone()[0]
-        _log(f"embed_pending: embedded={embedded}, missing_media={missing}, remaining={remaining}")
-        return {"embedded": embedded, "missing_media": missing, "remaining": remaining}
+        _log(f"embed_pending: embedded={embedded}, missing_media={missing}, unread={unread}, remaining={remaining}")
+        return {"embedded": embedded, "missing_media": missing, "unread": unread, "remaining": remaining}
     finally:
         db.close()
 
