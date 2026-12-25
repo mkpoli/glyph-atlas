@@ -46,28 +46,105 @@ def test_source_crops():
         assert row == strip.height
 
 
-@pytest.mark.parametrize("glyph", ["一", "二", "丨", "十", "丶", None])
-@pytest.mark.parametrize("grain", [0, 1])
-def test_faint_stroke_at_end_of_gloss_column(glyph, grain):
+def test_last_cell_without_a_character():
+    """Empty cells with ink pushed in from their neighbors, and faint or worn 一."""
+    strip = FIXTURE.with_name("dictionary-spare-cell")
+    row = 0
+    with Image.open(strip.with_suffix(".png")) as image:
+        for case in json.loads(strip.with_suffix(".json").read_text()):
+            x, y, r, b = case["rect"]
+            tile = image.crop((0, row, r - x, row + b - y))
+            row += tile.height
+            cuts = [
+                {"box": [l - x, t - y, u - x, v - y], "role": role, "review": None, "joint_score": score}
+                for (l, t, u, v), role, score in case["cuts"]
+            ]
+            review_margins(cuts, case["pitch"], tile, None)
+            assert [c["review"] for c in cuts] == [case["review"]] + [None] * (len(cuts) - 1), (
+                case["page"],
+                case["proposal"],
+            )
+        assert row == image.height
+
+
+@pytest.mark.parametrize(
+    "glyph", ["一", "joined 一", "二", "丨", "left 丨", "十", "丶", "black 丶", "side 丶", None]
+)
+@pytest.mark.parametrize("grain, noise", [(0, 0), (1, 0), (2, 0), (3, 0), (0, 1), (0, 1.5), (0, 2)])
+def test_faint_stroke_at_end_of_gloss_column(glyph, grain, noise):
+    if glyph == "丶" and noise == 2:
+        pytest.skip("a dot this faint is lost in the grain")
     pixels = np.full((180, 180), 220, dtype=np.uint8)
     pixels[::2] -= grain
     pixels[1::2] += grain
+    # Scanned paper varies at random, with a standard deviation of one to two levels.
+    pixels = (pixels + np.random.default_rng(0).normal(0, noise, pixels.shape)).round().astype(np.uint8)
     image = Image.fromarray(pixels)
     pen = ImageDraw.Draw(image)
     pen.rectangle((100, 76, 128, 92), fill=40)
     pen.line((28, 0, 28, 179), fill=60)
     if glyph in ("一", "十"):
         pen.line((42, 88, 78, 88), fill=212)
+    if glyph == "joined 一":
+        pen.line((33, 0, 33, 179), fill=60)
+        pen.line((33, 88, 78, 88), fill=205)
     if glyph == "二":
         for y in (78, 102):
             pen.line((45, y, 75, y), fill=212)
     if glyph in ("丨", "十"):
         pen.line((60, 72, 60, 108), fill=212)
-    if glyph == "丶":
-        pen.rectangle((57, 86, 60, 90), fill=208)
+    if glyph == "left 丨":
+        pen.line((42, 78, 42, 102), fill=205)
+    if glyph in ("丶", "black 丶"):
+        pen.rectangle((57, 86, 60, 90), fill=208 if glyph == "丶" else 0)
+    if glyph == "side 丶":
+        pen.rectangle((42, 86, 46, 90), fill=0)
     cuts = [cut([30, 60, 90, 120]), cut([90, 60, 150, 120])]
     review_margins(cuts, 60, image, None)
     assert cuts[0]["review"] == (None if glyph else "blank")
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "RGB"])
+@pytest.mark.parametrize("ink", [0, 210])
+@pytest.mark.parametrize("beside", ["rule", "stem above", None])
+def test_side_dot_or_broken_rule(beside, ink, mode):
+    if mode == "1" and ink:
+        pytest.skip("bilevel scans have no pale ink")
+    pixels = np.full((180, 180), 255, dtype=np.uint8)
+    pixels[76:93, 100:129] = ink
+    pixels[86:91, 42:46] = ink
+    if beside == "rule":
+        for y in range(2, 180, 12):
+            pixels[y : y + 9, 42:46] = ink
+    if beside == "stem above":
+        pixels[10:50, 42:46] = ink
+    cuts = [cut([30, 60, 90, 120]), cut([90, 60, 150, 120])]
+    review_margins(cuts, 60, Image.fromarray(pixels).convert(mode), None)
+    assert cuts[0]["review"] == ("blank" if beside == "rule" else None)
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "RGB"])
+@pytest.mark.parametrize("stroke", [True, False])
+def test_flat_stroke_under_the_box_above(stroke, mode):
+    pixels = np.full((180, 180), 255, dtype=np.uint8)
+    pixels[76:93, 100:129] = 0
+    pixels[40:76, 60] = 0  # The foot of the character above reaches the stroke.
+    if stroke:
+        pixels[75, 42:79] = 0
+    cuts = [cut([30, 60, 90, 120]), cut([90, 60, 150, 120]), dict(cut([30, 20, 90, 80]), joint_score=0.9)]
+    review_margins(cuts, 60, Image.fromarray(pixels).convert(mode), None)
+    assert [c["review"] for c in cuts] == [None if stroke else "blank", None, None]
+
+
+@pytest.mark.parametrize("empty", [0, 1])
+def test_zero_width_cut(empty):
+    pixels = np.full((180, 180), 220, dtype=np.uint8)
+    pixels[76:93, 100:129] = 40
+    boxes = [[30, 60, 90, 120], [90, 60, 150, 120]]
+    boxes[empty] = [[60, 60, 60, 120], [120, 60, 120, 120]][empty]
+    cuts = [cut(box) for box in boxes]
+    review_margins(cuts, 60, Image.fromarray(pixels), None)
+    assert [c["review"] for c in cuts] == [None, None]
 
 
 @pytest.mark.parametrize("stroke", [True, False])

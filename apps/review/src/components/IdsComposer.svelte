@@ -37,7 +37,7 @@
     namingOperator, isComponent, leaves, EMPTY } from '../lib/ids.js'
   import { lookupChar, pickOwnIds, regionNames, startCharacter, tokens, variants } from '../lib/decompose.js'
   import { ids } from '../lib/layers.js'
-  import { componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
+  import { drawnFigures, componentVariantForms, figuresFor, variationSequenceMap } from '../lib/partFigures.js'
   import { base, t } from '../lib/i18n.svelte.js'
   let { start = '', char = '', disabled = false, useLabel = '', onuse, onedit = null } = $props()
 
@@ -102,11 +102,12 @@
     const sequences = variantMap.get(c)
     return componentVariantForms(c, sequences, figures[c] ?? [])
   }
-  // The UCV and NUCV forms of a part, without those its families offer.
+  // The UCV and NUCV forms of a part, without those its families offer or a variation sequence drawn as its plain character.
   function ucvFormsFor(part, families) {
     if (!ucvIndex) return []
     const covered = coveredEntries(families)
-    return ucvComponentForms(part, ucvIndex).filter(item => !(item.unifiable && covered.has(item.entry)))
+    return ucvComponentForms(part, ucvIndex).filter(item => !(item.unifiable && covered.has(item.entry))
+      && (!isFigure(item.char) || drawnFigures(lookupChar(item.char), variantMap.get(lookupChar(item.char))).some(figure => figure.char === item.char)))
   }
   // Every form the part at `path` can take, in the groups its dropdown and the list under the tree
   // both show: its own forms, its families, then those of each component inside it.
