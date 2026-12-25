@@ -29,8 +29,10 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen --no-default-groups --group test
+      # The tests commit to many small databases, which is several times faster in memory than on disk.
       - name: Run the tests without a network
         run: >-
           sudo unshare --net sh -c
           'ip link set lo up && exec runuser -u "$0" -- "$@"' "$USER"
-          .venv/bin/python -m pytest -q -n auto -p no:cacheprovider tests/test_atlas3_*.py
+          .venv/bin/python -m pytest -q -rs -n auto -p no:cacheprovider
+          --basetemp=/dev/shm/pytest -o tmp_path_retention_policy=failed tests/test_atlas3_*.py
