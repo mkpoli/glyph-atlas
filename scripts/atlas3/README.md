@@ -236,6 +236,9 @@ python3 scripts/atlas3/publish.py planned/roles.sqlite --dry-run
 python3 scripts/atlas3/publish.py planned/records.sqlite --dry-run
 ```
 
+For a book in type, `type_roles.py DATASET roles.jsonl` writes the list from the roles the type detector gave
+a dataset's crops, keeping those the published page's layout bears out.
+
 Duplicate, stale and conflicting bindings stop preparation. Identical roles produce no change.
 The two catalogues publish independently.
 
