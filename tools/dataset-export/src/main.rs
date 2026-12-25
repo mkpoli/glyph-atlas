@@ -2,8 +2,13 @@
 //!
 //!     dataset-export <script> <version> <output folder>
 //!
-//! Writes `<output folder>/<script>/<version>/` as `scripts/export_open_dataset.py` does. Images are read as ranges
-//! of their packs, and rows go to disk as their images arrive.
+//! Writes `<output folder>/<script>/<version>/`, which `scripts/publish_open_dataset.py` publishes:
+//!   - `data/train-00000-of-0000N.parquet`, read by Hugging Face Datasets, with the WebP images inside
+//!   - `<script>-<version>.tar.gz`: `images/`, `metadata.jsonl`, `metadata.tsv` and the documents
+//!   - `manifest.json`, `README.md`, `ATTRIBUTION.md`, `LICENSE-DATA`
+//!
+//! Images are read as ranges of their packs, and rows go to disk as their images arrive, so memory grows with the
+//! number of crops and not with their images.
 
 mod images;
 mod records;

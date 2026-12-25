@@ -73,7 +73,7 @@ fn codepoints(text: &str) -> String {
 }
 
 /// Calls `each` with the value of every column, in the order of `COLUMNS`.
-fn cells<'a>(record: &'a Record, target: &Target, mut each: impl FnMut(usize, Cell<'_>)) {
+fn cells(record: &Record, target: &Target, mut each: impl FnMut(usize, Cell<'_>)) {
     let (points, url) = (codepoints(&record.char), format!("{}/crop/{}", target.origin, record.public_id));
     let status = |n: usize| Cell::Text(Some(if record.verified[n] { "human_verified" } else { "machine_predicted" }));
     fn text(t: &str) -> Cell<'_> {
@@ -353,7 +353,7 @@ fn thousands(n: u64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

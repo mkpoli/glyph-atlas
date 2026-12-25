@@ -304,7 +304,7 @@ pub async fn collect(db: &Database, files: &Arc<Files>, script: &str) -> Result<
     // The ids are cut into spans that are paged side by side.
     let last = db.rows::<Last>("SELECT MAX(id) AS last FROM crops", json!([])).await?.first().context("no crops")?.last;
     let pages_per_span = (last >> PAGE_SHIFT) / 24 + 1;
-    let spans: Vec<(i64, i64)> = (0..24).map(|i| (((i * pages_per_span) << PAGE_SHIFT) - 1, ((i + 1) * pages_per_span << PAGE_SHIFT) - 1)).collect();
+    let spans: Vec<(i64, i64)> = (0..24).map(|i| (((i * pages_per_span) << PAGE_SHIFT) - 1, (((i + 1) * pages_per_span) << PAGE_SHIFT) - 1)).collect();
     let mut found = stream::iter(spans.iter().map(|&(after, last)| crops_between(db, category, after, last))).buffered(QUERIES_AT_ONCE);
 
     let mut stats = Stats::default();

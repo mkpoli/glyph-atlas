@@ -117,12 +117,11 @@ impl Images {
             },
             None => None,
         };
-        if let Some((object, start, size)) = spot {
-            if let Some(image) = self.files.get(&object, Some((start, start + size))).await? {
+        if let Some((object, start, size)) = spot
+            && let Some(image) = self.files.get(&object, Some((start, start + size))).await? {
                 self.from_media.fetch_add(1, Ordering::Relaxed);
                 return Ok(image);
             }
-        }
         let url = if address.starts_with("http") { address.to_owned() } else { format!("{}{address}", self.origin) };
         let image = self.files.get_url(&url).await.with_context(|| format!("crop {}", record.id))?;
         self.from_http.fetch_add(1, Ordering::Relaxed);
