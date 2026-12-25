@@ -453,6 +453,13 @@ def character_layer(db, corpus):
             db.execute("INSERT OR REPLACE INTO aliases VALUES (?,?,?)", (value, row.code_point, rank))
 
 
+def drop_reference(db, output):
+    """Leave no character reference or catalogue.sql of an earlier full export beside crops written since."""
+    db.execute("DELETE FROM characters")
+    db.execute("DELETE FROM aliases")
+    (output / "catalogue.sql").unlink(missing_ok=True)
+
+
 def in_page_order(items, units):
     """`items` page by page. The listing shuffles its crops, and only a few decoded page images are held
     at once, so cutting in its order decodes a whole page again for almost every crop."""
@@ -616,7 +623,9 @@ def export(dataset: Path, output: Path, *, resume=False, pages: set[str] | None 
         ngrams.record_runs(db, ngrams.adjacent_ngrams(units.values(), store.horizontal_lines()), published)
         db.commit()
         read_crops(db, media)
-        if not crops_only:
+        if crops_only:
+            drop_reference(db, output)
+        else:
             character_layer(db, corpus)
         meta = {"catalogue": {k: v for k, v in listing.items() if k != "items"},
                 "published_at": datetime.now(UTC).isoformat(),
