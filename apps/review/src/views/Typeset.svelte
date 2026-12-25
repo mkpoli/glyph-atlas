@@ -44,6 +44,7 @@
   let pools = $state(new Map())
   let loadedCodes = $state(new Set())
   let failedCodes = $state(new Set())
+  let pendingCodes = $state(new Set())
   let selection = $state([])
   let history = $state(createHistory())
   let loading = $state(false)
@@ -62,7 +63,7 @@
 
   const parsed = $derived(parsePassage(activeText, TYPESET_MAX_CHARS))
   const totalUnique = $derived(parsed.uniqueChars.length)
-  const settledUnique = $derived(parsed.uniqueChars.filter(c => loadedCodes.has(c.codePoint) || failedCodes.has(c.codePoint)).length)
+  const settledUnique = $derived(parsed.uniqueChars.filter(c => !pendingCodes.has(c.codePoint)).length)
   const matchedSlots = $derived(selection.filter(Boolean).length)
   const failedSlots = $derived(parsed.slots.filter(slot => failedCodes.has(slot.codePoint)).length)
   const missingSlots = $derived(
@@ -119,6 +120,7 @@
     }
     const chars = currentParsed.uniqueChars.filter(c => !loadedCodes.has(c.codePoint) || failedCodes.has(c.codePoint))
     failedCodes = new Set()
+    pendingCodes = new Set(chars.map(c => c.codePoint))
 
     if (!chars.length) {
       loading = false
@@ -133,6 +135,7 @@
       signal: controller.signal,
       onChar(codePoint, items, complete) {
         if (run !== loadRun) return
+        pendingCodes = new Set([...pendingCodes].filter(c => c !== codePoint))
         // One collection may fail while the other gives cuts: they are shown, and Retry asks again.
         if (!complete) failedCodes = new Set(failedCodes).add(codePoint)
         if (!items) return
