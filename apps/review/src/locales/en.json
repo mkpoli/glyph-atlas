@@ -1888,6 +1888,8 @@
   "roadmap.division.zi": "Masters & Arts (子部)",
   "roadmap.edition": "Edition",
   "roadmap.edition.open": "Edition not chosen",
+  "roadmap.edition.part": "Only {part}",
+  "roadmap.edition.images": "images {pages}",
   "roadmap.expandAll": "Expand all",
   "roadmap.holder": "Held by",
   "roadmap.propose.cancel": "Cancel",

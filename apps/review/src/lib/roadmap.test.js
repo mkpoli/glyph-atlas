@@ -2754,6 +2754,20 @@ describe('edition override on empty editions (#2986)', () => {
 
 
 describe('add_work and add_edition roadmap overrides', () => {
+  test('an edition limited to one part keeps its range and does not finish the work', () => {
+    const edition = (op, patch, edition_match = '') => ({ target_type: 'edition', work_title: '甲書', edition_match, op, patch })
+    const stages = [{ key: 'dictionaries', works: [{ title: '甲書', editions: [] }] }]
+    const add = edition('add_edition', { edition: '明刻本', part: '隸書序', pages: '3-8', status: 'published' })
+    const partial = mergeSubmissions(stages, [], null, [add])
+    expect(partial[0].works[0].editions[0]).toMatchObject({ part: '隸書序', pages: '3-8' })
+    expect(detailedTally(partial)).toMatchObject({ editions: { published: 1 }, works: { published: 0, underway: 1 } })
+    expect(filterStagesByQuery(partial, '隶书序')[0].works[0].title).toBe('甲書')
+    const whole = mergeSubmissions(stages, [], null, [add, edition('patch', { part: '', pages: '' }, '明刻本')])
+    expect(whole[0].works[0].editions[0]).not.toHaveProperty('part')
+    expect(whole[0].works[0].editions[0]).not.toHaveProperty('pages')
+    expect(detailedTally(whole).works).toMatchObject({ published: 1, underway: 0 })
+  })
+
   test('adds a new planned work and attaches non-IIIF editions without duplicating', () => {
     const merged = mergeSubmissions(STAGES, [], null, [
       {

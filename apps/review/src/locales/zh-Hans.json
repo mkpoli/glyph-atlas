@@ -1848,6 +1848,8 @@
   "roadmap.division.zi": "子部",
   "roadmap.edition": "版本",
   "roadmap.edition.open": "版本待定",
+  "roadmap.edition.part": "仅{part}",
+  "roadmap.edition.images": "图像{pages}",
   "roadmap.expandAll": "全部展开",
   "roadmap.holder": "馆藏",
   "roadmap.propose.cancel": "取消",

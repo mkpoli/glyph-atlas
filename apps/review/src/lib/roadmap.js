@@ -12,6 +12,9 @@
 // `stone` (same grammar) is the year the stone behind a rubbing was cut. It is shown and never sorted by, since the
 // rubbing is later; the stone classics, editions in themselves, give that year as `year` too.
 //
+// `part` names the one part of the book that is taken in (`隸書序`), and `pages` gives its images in the linked scan,
+// counted from 1 (`3-8`, `3-8,12`). An edition with either is never prepared or counted as the whole book.
+//
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
 
@@ -45,7 +48,7 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, part?: string, pages?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
@@ -1884,7 +1887,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
           holder: patch.holder ?? '',
           status: patch.status || 'planned',
         }
-        for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'credit']) {
+        for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit']) {
           if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
         }
         if (!created.credit && found.work.credit) created.credit = found.work.credit
@@ -1907,7 +1910,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
             holder: patch.holder ?? '',
             status: patch.status || 'planned',
           }
-          for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'credit']) {
+          for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit']) {
             if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
           }
           if (!created.credit && found.work.credit) created.credit = found.work.credit
@@ -1919,7 +1922,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
         found.work.editions.splice(edIdx, 1)
       } else if (ov.op === 'patch') {
         const ed = found.work.editions[edIdx]
-        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'credit', 'status']) {
+        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
           if (Object.hasOwn(patch, key)) {
             if (patch[key] || key === 'holder') ed[key] = patch[key]
             else delete ed[key]
@@ -2146,6 +2149,11 @@ export function tally(stages = STAGES) {
   return count
 }
 
+/** Whether an edition takes in one part of its book only. */
+export function isPartOfBook(edition) {
+  return Boolean(edition.part || edition.pages)
+}
+
 /** Detailed edition, work, holder and per-stage counts for the roadmap summary. */
 export function detailedTally(stages = STAGES) {
   const editions = { published: 0, underway: 0, planned: 0, chosen: 0, open: 0, total: 0 }
@@ -2172,8 +2180,9 @@ export function detailedTally(stages = STAGES) {
         se[edition.status]++; se.chosen++; se.total++
         editions[edition.status]++; editions.chosen++; editions.total++
         if (edition.holder) holders.add(edition.holder)
-        if (edition.status === 'published') hasPublished = true
-        else if (edition.status === 'underway') hasUnderway = true
+        // A published part leaves the rest of the work open.
+        if (edition.status === 'published' && !isPartOfBook(edition)) hasPublished = true
+        else if (edition.status !== 'planned') hasUnderway = true
       }
       const wStatus = hasPublished ? 'published' : hasUnderway ? 'underway' : 'planned'
       sw[wStatus]++
@@ -2304,7 +2313,7 @@ export function filterStagesByQuery(stages = STAGES, query = '') {
         work.title,
         work.by,
         work.desc,
-        ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.holder, ed.brief]),
+        ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.part, ed.holder, ed.brief]),
       ].filter(Boolean).join(' '))
       if (tokens.every(tok => haystack.includes(tok))) works.push(work)
     }

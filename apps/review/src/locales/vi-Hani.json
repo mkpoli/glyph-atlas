@@ -1830,6 +1830,8 @@
   "roadmap.division.zi": "子部（子部）",
   "roadmap.edition": "本",
   "roadmap.edition.open": "𣗓𫾗本",
+  "roadmap.edition.part": "只{part}",
+  "roadmap.edition.images": "影{pages}",
   "roadmap.expandAll": "𨷑𢌌悉哿",
   "roadmap.holder": "坭留𡨹",
   "roadmap.propose.cancel": "毀",
