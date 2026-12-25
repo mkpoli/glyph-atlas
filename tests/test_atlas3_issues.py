@@ -48,6 +48,9 @@ def test_the_writer_takes_only_an_issue_a_crop_is_flagged_with_as_it_stands():
             issues.rows([bad])
     with pytest.raises(ValueError):
         issues.rows([{"id": "ex:a1", "character": "あ", "issue": "crop"}] * 2)
+    assert issues.rows([{"id": "ex:a1", "character": None, "issue": "blank"}]) == [("ex:a1", None, "blank")]
+    with pytest.raises(ValueError):
+        issues.rows([{"id": "ex:a1", "character": None, "issue": "crop"}])
 
 
 def test_a_pending_collected_crop_is_flagged_with_its_issue_once(layout, monkeypatch, tmp_path):  # noqa: F811
@@ -155,3 +158,24 @@ def test_flag_events_are_read_back_under_the_local_copys_own_ids(layout, monkeyp
     key = local.execute("SELECT key FROM submissions WHERE id=?", (events[1][3],)).fetchone()[0]
     assert key.startswith("publish:") and key.endswith(":issue:0")
     assert local.execute("SELECT count(*) FROM actors WHERE key='publish'").fetchone() == (1,)
+
+
+def test_an_unlabelled_crop_is_marked_blank_and_a_labelled_one_is_not_under_it(layout, monkeypatch, tmp_path):  # noqa: F811
+    root, publish, remote = layout
+    a1, b1 = ids(root)["ex:a1"], ids(root)["ex:b1"]
+    site, local = remote.dbs["glyph-atlas-v3"], sqlite3.connect(root / "out" / "atlas.sqlite")
+    for db in (site, local):
+        db.execute("UPDATE crops SET char=NULL WHERE id=?", (a1,))
+        db.execute("DELETE FROM tally")
+        db.execute(f"INSERT INTO tally SELECT (SELECT gen FROM generation WHERE id=0),{publish.TALLY_CELL},count(*) FROM crops c "
+                   "GROUP BY 1,2,3,4,5,6,7,8,9,10")
+        db.commit()
+    run(publish, monkeypatch, write(tmp_path, "i", [{"id": "ex:a1", "character": None, "issue": "blank"},
+                                                    {"id": "ex:b1", "character": None, "issue": "blank"}]))
+    flagged = code(remote, "state", "flagged")
+    after = crops(remote)
+    assert (after[a1]["state"], after[a1]["revision"], after[a1]["char"], after[a1]["quiz"]) == (flagged, 1, None, 0)
+    assert after[b1]["revision"] == 0
+    assert remote.query("glyph-atlas-v3", "SELECT e.crop, i.key AS issue, e.label, e.shown FROM events e JOIN codes i "
+                        "ON i.field='issue' AND i.code=e.issue") == [{"crop": a1, "issue": "blank", "label": None, "shown": None}]
+    assert tally(site) == cells(site) and tally(local) == cells(local)
