@@ -2583,6 +2583,12 @@ describe('roadmap stats', () => {
     expect(found([work('甲書', 'patch', { desc: '簡介' })], '舊題')).toEqual(['甲書'])
     expect(found([work('甲書', 'merge_work', { merge_into: '乙書' })], '舊題')).toEqual(['乙書'])
     expect(found([work('丙書', 'add_work', { stage: 'dictionaries', aliases: ['丙書別題'] })], '別題')).toEqual(['丙書'])
+    const [renamed] = mergeSubmissions(stages, [], null, [work('甲書', 'patch', { title: '甲書舊題' })])[0].works
+    expect(renamed).toMatchObject({ title: '甲書舊題' })
+    expect(renamed).not.toHaveProperty('aliases')
+    const submitted = { id: 's', title: '丁書', stage: 'dictionaries', manifest_url: 'https://a.example/manifest.json', status: 'planned' }
+    const proposed = mergeSubmissions(stages, [submitted], null, [work('丁書', 'patch', { aliases: ['丁書別題'] })])
+    expect(filterStagesByQuery(proposed, '丁書別題')[0].works[0].title).toBe('丁書')
     expect(stages[0].works[0].aliases).toEqual(['甲書舊題'])
   })
 

@@ -1808,6 +1808,13 @@ function isTemporaryUploadSubmission(item) {
     || isTemporaryUploadHost(item.canonical_url)
 }
 
+/** Give a work its other titles, leaving out its own; none removes the field. */
+function setAliases(work, aliases) {
+  const others = [...new Set(aliases ?? [])].filter(alias => alias !== work.title)
+  if (others.length) work.aliases = others
+  else delete work.aliases
+}
+
 export function applyRoadmapOverrides(stages, overrides = []) {
   if (!Array.isArray(overrides) || !overrides.length) return stages
   const byStage = new Map(stages.map(stage => [stage.key, stage]))
@@ -1843,7 +1850,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       for (const key of ['by', 'volumes', 'desc', 'credit', 'lang']) {
         if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
       }
-      if (patch.aliases?.length) created.aliases = patch.aliases
+      setAliases(created, patch.aliases)
       targetStage.works.push(created)
       continue
     }
@@ -1863,9 +1870,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
             if (u) existingUrls.add(u)
             existingEds.add(ed.edition)
           }
-          const aliases = [...new Set([...(dest.work.aliases ?? []), ...(found.work.aliases ?? [])])]
-            .filter(alias => alias !== dest.work.title)
-          if (aliases.length) dest.work.aliases = aliases
+          setAliases(dest.work, [...(dest.work.aliases ?? []), ...(found.work.aliases ?? [])])
           found.stage.works.splice(found.idx, 1)
         }
       } else if (ov.op === 'patch') {
@@ -1875,10 +1880,8 @@ export function applyRoadmapOverrides(stages, overrides = []) {
             else delete found.work[key]
           }
         }
-        if (Object.hasOwn(patch, 'aliases')) {
-          if (patch.aliases?.length) found.work.aliases = patch.aliases
-          else delete found.work.aliases
-        }
+        // A new title may be one of the other titles.
+        setAliases(found.work, Object.hasOwn(patch, 'aliases') ? patch.aliases : found.work.aliases)
         if (Object.hasOwn(patch, 'stage') && patch.stage && patch.stage !== found.stage.key) {
           const nextStage = byStage.get(patch.stage)
           if (nextStage) {
@@ -2111,6 +2114,9 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         submittedAt,
         editions: [newEdition],
       }
+      // Overrides ran before this work was here, so its other titles are read from them now.
+      setAliases(created, overrides?.findLast?.(ov => ov?.target_type === 'work' && ov.op === 'patch'
+        && ov.work_title === item.title && ov.patch?.aliases)?.patch.aliases)
       hydrateAccount(created, accounts)
       stage.works.push(created)
       if (!byWorkTitle.has(item.title)) byWorkTitle.set(item.title, created)
