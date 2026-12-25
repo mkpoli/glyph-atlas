@@ -33,7 +33,7 @@ PUNCTUATION = Path("/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc")  #
 
 def split_title(title: str) -> tuple[str, str]:
     """The book with its 卷, and the edition without its holder: `書卷六（某年刊本，某館藏）` gives both."""
-    found = re.match(r"^(.*?)（(.*)）$", title)
+    found = re.match(r"^(.*[^（）])（((?:[^（）]|（[^（）]*）)*)）$", title)
     return (found[1], re.split(r"[，,]", found[2])[0]) if found else (title, "")
 
 
@@ -62,7 +62,7 @@ def page_url(key: str) -> str:
 
 
 def fetch(path: str) -> bytes:
-    request = urllib.request.Request(SITE + path, headers={"User-Agent": "glyph-atlas-review-sheet"})
+    request = urllib.request.Request(urllib.parse.urljoin(SITE, path), headers={"User-Agent": "glyph-atlas-review-sheet"})
     with urllib.request.urlopen(request, timeout=60) as reply:
         return reply.read()
 
@@ -81,9 +81,12 @@ class Pages:
     def picture(self, key: str) -> Image.Image:
         if key not in self.pictures:
             page = self.record(key)
+            if not page["image_url"]:
+                raise ValueError(f"{key}: the site has no picture of this page")
             picture = Image.open(io.BytesIO(self.get(page["image_url"]))).convert("RGB")
-            if picture.width != page["width"]:
-                picture = picture.resize((page["width"], page["height"]), Image.Resampling.LANCZOS)
+            size = (page["width"] or picture.width, page["height"] or picture.height)
+            if picture.size != size:
+                picture = picture.resize(size, Image.Resampling.LANCZOS)
             self.pictures[key] = picture
         return self.pictures[key]
 
@@ -93,8 +96,6 @@ class Pen:
 
     def __init__(self, files: list[Path]):
         from fontTools.ttLib import TTFont
-        if not files:
-            raise SystemExit(f"no Jigmo fonts in {FONTS}; pass --font")
         self.fonts = [(str(f), TTFont(f, fontNumber=0).getBestCmap()) for f in files]
 
     def width(self, text: str, size: int) -> int:
@@ -123,7 +124,8 @@ def draw_item(item: dict, pages: Pages, pen: Pen, places: int) -> Image.Image:
         page, picture, left = pages.record(place["page"]), pages.picture(place["page"]), i * PLACE_W
         x, y, w, h = place["box"]
         pad = max(2, w // 20)
-        tile.paste(fit(picture.crop((x - pad, y - pad, x + w + pad, y + h + pad)), 235, PICTURE_H - 12), (left + 8, 6))
+        close = (max(0, x - pad), max(0, y - pad), min(picture.width, x + w + pad), min(picture.height, y + h + pad))
+        tile.paste(fit(picture.crop(close), 235, PICTURE_H - 12), (left + 8, 6))
         tile.paste(fit(picture.crop(around(place["box"], picture.size)), 210, PICTURE_H - 12), (left + 250, 6))
         for row, line in enumerate(caption(page, place)):
             size = 26
@@ -173,8 +175,10 @@ def main() -> None:
     parser.add_argument("--font", type=Path, action="append", help="a font file; repeat for fallbacks")
     args = parser.parse_args()
     items, pages = json.loads(args.items.read_text()), Pages()
-    pen = Pen(args.font or sorted(FONTS.glob("*Jigmo*.ttf"), key=lambda f: f.name)
-              + [f for f in [PUNCTUATION] if f.exists()])
+    fonts = args.font or sorted(FONTS.glob("*Jigmo*.ttf"), key=lambda f: f.name)
+    if not items or args.per_sheet < 1 or not fonts:
+        parser.error("nothing to draw" if not items else "--per-sheet must be at least 1" if fonts else f"no Jigmo fonts in {FONTS}; pass --font")
+    pen = Pen(fonts + [f for f in [PUNCTUATION] if f.exists()])
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "places.md").write_text(places_list(items, pages))
     for i, sheet in enumerate(sheets(items, pages, pen, args.per_sheet), 1):
