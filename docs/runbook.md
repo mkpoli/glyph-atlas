@@ -311,7 +311,11 @@ leave its crops out. What the site already holds goes with a withdrawal publish:
 `scripts/atlas3/withdraw.py <file>` writes a catalogue naming every crop on the document's pages,
 and `scripts/atlas3/publish.py <file>` deletes them in glyph-atlas-v3 and reads the deletion back.
 Each crop D1 no longer holds is retired, keeps only its id and cut in its page bundle, and its images
-leave the image key map unless another crop names them. Their reviews and claims stay with the
+leave the image key map unless another crop names them. The publish also puts those images on the list the
+Worker reads before it answers from Cloudflare's cache (`withdrawn_list.py`), so their addresses answer 404
+everywhere within about five minutes. A reader's own browser may show a picture it already holds for up to a
+day, or up to a year when it was loaded before the Worker began to say a day. Preview cards that show a crop
+stay for up to a day. Their reviews and claims stay with the
 crops' numbers. A crop reviewed on the site since stays live, and the publish stops listing it; write
 the catalogue again to take it at its new revision.
 

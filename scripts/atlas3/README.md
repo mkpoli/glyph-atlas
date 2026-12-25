@@ -77,7 +77,8 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   copy's revision. The publish deletes the live ones in D1 first, under their revision guard, and
   reads them back; only a crop D1 no longer holds goes on. It is retired, its bundle entry keeps only
   its id and cut, and the images its entry named (its earlier cuts' too) leave the image key map,
-  except those another entry names; its reviews and claims stay with its number. A retired entry
+  except those another entry names (`withdrawn_list.py` tells the Worker of them, so that no copy in
+  Cloudflare's cache is served); its reviews and claims stay with its number. A retired entry
   that named it as its replacement names the next live crop on its redirect chain. A crop reviewed
   on the site since keeps its row, record and images, and the publish ends listing it
   (`refused-withdrawals.txt`); a fresh `withdraw.py` catalogue takes it at its new revision. A retired crop the new layout never had (the first
