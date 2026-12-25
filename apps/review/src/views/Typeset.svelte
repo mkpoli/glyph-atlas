@@ -493,7 +493,7 @@
             {/if}
           </span>
         {/if}
-        {#if inspectedSlot}
+        {#if inspectedSlot && !nothingFound}
           <span class="status-inspect">
             <strong class="script-char">{inspectedSlot.char}</strong>
             {#if inspectedCrop}
