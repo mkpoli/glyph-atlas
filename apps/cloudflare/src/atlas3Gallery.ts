@@ -287,7 +287,14 @@ export type GalleryQuery = {
   // Each book with a date on the composed axis, and its year, for `axis` composed.
   composed?: Map<number, number>;
   after?: string | null; limit: number;
+  // A shuffled listing in style order: each style's crops from the seed's point of their shuffle up, then
+  // round from the lowest. A listing by year is not shuffled, and 0 is no seed. A cursor carries the seed
+  // its page was dealt from, which its next page takes.
+  seed?: number;
 };
+// A shuffled range: one side of the seed's point in one style, or, where the range is sorted anyway
+// (R, K), every style of it at once.
+type Turn = { style: number; from: number; side: '>=' | '<' } | { from: number };
 // The ranges a gallery reads, each with the key it is ordered by after its source: S by style; on the
 // witness axis Y by year, U the crops of no year by style, R a year range by style; on the composed
 // axis C by the year of the crop's book, K a range of those years by style, N the crops of the other
@@ -311,7 +318,7 @@ const caseYear = (books: [number, number][]) => books.length ? `CASE book ${book
  *  partial-index condition is repeated as written, or SQLite reads the table; `kind` is written as a
  *  literal for the same reason, and the index is named. A range ordered by something its index does not
  *  hold (R, C, K) sorts the source's crops in that range. */
-export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after: [number, number, number] | null, limit: number) {
+export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after: [number, number, number] | null, limit: number, turn?: Turn) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Invalid limit.');
   const books = composedBooks(q), list = books.map(([b]) => b).join(',');
   // A composed range with no book in it holds nothing.
@@ -336,7 +343,9 @@ export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after:
     where.push(...(char ? ['kind<2'] : []));
     if (q.composed?.size) where.push(`+book NOT IN (${[...q.composed.keys()].sort((a, b) => a - b).join(',')})`);
   }
-  if (q.styles != null) {
+  const side = turn && 'side' in turn ? turn : null;
+  if (side) { where.push('style=?'); values.push(side.style); }
+  else if (q.styles != null) {
     if (!q.styles.length) return null;
     if (q.styles.length === 1) { where.push('style=?'); values.push(q.styles[0]); }
     else { where.push(`style IN (${q.styles.map(() => '?').join(',')})`); values.push(...q.styles); }
@@ -347,21 +356,29 @@ export function rangeQuery(q: GalleryQuery, phase: Phase, source: Source, after:
   }
   if (q.state != null) { where.push('state=?'); values.push(q.state); }
   if (!q.withheld) where.push('quiz=1');
-  if (after) { where.push(`(${lead},shuffle,id)>(?,?,?)`); values.push(...after); }
+  if (side) {
+    // A cursor's place is on its own side of the point, so past the point it is the only lower bound.
+    if (side.side === '<' || !after) { where.push(`shuffle${side.side}?`); values.push(side.from); }
+    if (after) { where.push('(shuffle,id)>(?,?)'); values.push(after[1], after[2]); }
+  } else if (turn) {
+    if (after) { where.push(`(${lead},shuffle<?,shuffle,id)>(?,?,?,?)`); values.push(turn.from, after[0], after[1] < turn.from ? 1 : 0, after[1], after[2]); }
+    values.push(turn.from);
+  } else if (after) { where.push(`(${lead},shuffle,id)>(?,?,?)`); values.push(...after); }
   return { sql: `SELECT id,${lead} AS lead,shuffle FROM crops${source.by === 'claimed' ? '' : ` INDEXED BY ${index}`} WHERE ${where.join(' AND ')}`
-    + ` ORDER BY ${lead},shuffle,id LIMIT ?`, values: [...values, limit] };
+    + ` ORDER BY ${lead},${turn && !side ? 'shuffle<?,' : ''}shuffle,id LIMIT ?`, values: [...values, limit] };
 }
 
-// A cursor names the segment and range of the last crop shown, then its lead key, shuffle and public id.
+// A cursor names the segment and range of the last crop shown, then its lead key, shuffle and public id,
+// and the seed of a shuffled listing.
 type Row = { id: number; lead: number; shuffle: number };
-const cursor = (segment: number, phase: Phase, row: Row) => `${segment}${phase}${row.lead}.${row.shuffle}.${publicId(row.id)}`;
-export function cursorOf(text: string): { segment: number; phase: Phase; after: [number, number, number] } {
-  const found = /^(\d{1,3})([SYURCKN])(-?\d{1,10})\.(\d{1,10})\.([0-9a-z]{1,11})$/.exec(text);
+export const cursor = (segment: number, phase: Phase, row: Row, seed = 0) => `${segment}${phase}${row.lead}.${row.shuffle}.${publicId(row.id)}${seed ? `~${seed}` : ''}`;
+export function cursorOf(text: string): { segment: number; phase: Phase; after: [number, number, number]; seed: number } {
+  const found = /^(\d{1,3})([SYURCKN])(-?\d{1,10})\.(\d{1,10})\.([0-9a-z]{1,11})(?:~(\d{1,10}))?$/.exec(text);
   const crop = found ? cropOf(found[5]) : null;
   if (!found || crop === null) throw new RangeError('Invalid cursor.');
-  return { segment: Number(found[1]), phase: found[2] as Phase, after: [Number(found[3]), Number(found[4]), crop] };
+  return { segment: Number(found[1]), phase: found[2] as Phase, after: [Number(found[3]), Number(found[4]), crop], seed: Number(found[6] ?? 0) };
 }
-const before = (a: Row, b: Row) => a.lead - b.lead || a.shuffle - b.shuffle || a.id - b.id;
+const before = (seed = 0) => (a: Row, b: Row) => a.lead - b.lead || Number(a.shuffle < seed) - Number(b.shuffle < seed) || a.shuffle - b.shuffle || a.id - b.id;
 
 /** One page of a gallery: the crops' ids in order, and the cursor of the next page or null. The range
  *  the cursor names is read first; only when it runs out are the ranges after it read, in one batch. */
@@ -371,21 +388,24 @@ export async function galleryPage(env: Env, q: GalleryQuery): Promise<{ ids: num
     if (q.after) throw new RangeError('Invalid cursor.');
     return { ids: [], next: null };
   }
-  const start = q.after ? cursorOf(q.after) : { segment: 0, phase: phases[0], after: null };
+  const start: Start = q.after ? cursorOf(q.after) : { segment: 0, phase: phases[0], after: null, seed: q.seed ?? 0 };
   if (start.segment >= q.segments.length || !phases.includes(start.phase)) throw new RangeError('Invalid cursor.');
+  // In style order a gallery has one phase.
+  const seed = q.order === 'year' ? 0 : start.seed;
+  if (seed && start.phase !== 'R' && start.phase !== 'K') return shuffledPage(env, q, start);
   const positions: [number, Phase][] = [];
   for (let s = start.segment; s < q.segments.length; s++)
     for (const phase of phases.slice(s === start.segment ? phases.indexOf(start.phase) : 0)) positions.push([s, phase]);
   const read = async (list: [number, Phase][], first: boolean) => {
     const statements = list.flatMap(([s, phase], i) => q.segments[s].flatMap(source => {
-      const range = rangeQuery(q, phase, source, first && i === 0 ? start.after : null, want);
+      const range = rangeQuery(q, phase, source, first && i === 0 ? start.after : null, want, seed ? { from: seed } : undefined);
       return range ? [{ at: i, statement: env.ATLAS.prepare(range.sql).bind(...range.values) }] : [];
     }));
     if (!statements.length) return list.map(() => [] as Row[]);
     const results = await env.ATLAS.batch(statements.map(s => s.statement)) as D1Result<Row>[];
     const byPosition = list.map(() => [] as Row[]);
     results.forEach((result, k) => byPosition[statements[k].at].push(...result.results));
-    return byPosition.map(rows => rows.sort(before).slice(0, want));
+    return byPosition.map(rows => rows.sort(before(seed)).slice(0, want));
   };
   const rows: (Row & { at: [number, Phase] })[] = [];
   const take = (list: [number, Phase][], found: Row[][]) => {
@@ -395,7 +415,77 @@ export async function galleryPage(env: Env, q: GalleryQuery): Promise<{ ids: num
   take(positions.slice(0, 1), await read(positions.slice(0, 1), true));
   if (rows.length < want && positions.length > 1) take(positions.slice(1), await read(positions.slice(1), false));
   const page = rows.slice(0, q.limit), last = page[page.length - 1];
-  return { ids: page.map(row => row.id), next: rows.length > q.limit ? cursor(last.at[0], last.at[1], last) : null };
+  return { ids: page.map(row => row.id), next: rows.length > q.limit ? cursor(last.at[0], last.at[1], last, seed) : null };
+}
+
+type Start = { segment: number; phase: Phase; after: [number, number, number] | null; seed: number };
+// The styles each character (or each family, of its crops with no character) holds in one kind, with
+// whether any of a style's crops are on each side of a point of their shuffle: a seek of the index a style.
+// `undated` asks of a character's crops of no year alone, from their own index.
+export const stylesQuery = (by: 'char' | 'family', kind: 0 | 1, undated = false) => {
+  const from = by === 'char' && undated ? `crops INDEXED BY ${kind === 0 ? 'crop_undated' : 'crop_undated_corpus'} WHERE char=s.key AND kind=${kind} AND year IS NULL`
+    : by === 'char' ? `crops INDEXED BY crop_char WHERE char=s.key AND kind=${kind} AND kind<2`
+    : `crops INDEXED BY crop_family WHERE family=s.key AND kind=${kind} AND family IS NOT NULL AND char IS NULL`;
+  return `WITH RECURSIVE s(key,style) AS (SELECT value,-1 FROM json_each(?)
+    UNION ALL SELECT s.key,(SELECT min(style) FROM ${from} AND style>s.style) FROM s WHERE s.style IS NOT NULL)
+    SELECT key,style,EXISTS(SELECT 1 FROM ${from} AND style=s.style AND shuffle>=?) AS up,EXISTS(SELECT 1 FROM ${from} AND style=s.style AND shuffle<?) AS below
+    FROM s WHERE style>=0`;
+};
+export const claimedStylesQuery = (kind: 0 | 1) => `SELECT style,max(shuffle>=?) AS up,max(shuffle<?) AS below FROM crops
+  WHERE id IN (SELECT value FROM json_each(?)) AND kind=${kind} GROUP BY style`;
+type Held = { style: number; up: number; below: number };
+// The styles and sides each source of a gallery holds crops on, by source.
+async function heldBy(env: Env, sources: Source[], kind: 0 | 1, phase: Phase, seed: number): Promise<Map<Source, Held[]>> {
+  const held = new Map<Source, Held[]>(sources.map(source => [source, []]));
+  const reads: { statement: D1PreparedStatement; of: (row: Held & { key: number }) => Source[] }[] = [];
+  for (const by of ['char', 'family'] as const) {
+    const mine = sources.filter(source => source.by === by);
+    if (mine.length) reads.push({ statement: env.ATLAS.prepare(stylesQuery(by, kind, phase === 'U')).bind(JSON.stringify([...new Set(mine.map(source => source.key))]), seed, seed),
+      of: row => mine.filter(source => source.key === row.key) });
+  }
+  for (const source of sources) if (source.by === 'claimed')
+    reads.push({ statement: env.ATLAS.prepare(claimedStylesQuery(kind)).bind(seed, seed, JSON.stringify(source.ids)), of: () => [source] });
+  if (reads.length) (await env.ATLAS.batch(reads.map(read => read.statement)) as D1Result<Held & { key: number }>[])
+    .forEach((result, k) => { for (const row of result.results) for (const source of reads[k].of(row)) held.get(source)!.push(row) });
+  return held;
+}
+// About as many statements as one batch of a shuffled page holds.
+const TURN_BATCH = 48;
+/** One page of a gallery shuffled within each style. Each style and side of the seed's point is a range of
+ *  its own, read in turn from the sources that hold crops there until the page is full: a range reads at
+ *  most a page of its index, however many crops the style holds. */
+async function shuffledPage(env: Env, q: GalleryQuery, start: Start): Promise<{ ids: number[]; next: string | null }> {
+  const want = q.limit + 1, { phase, seed, after } = start;
+  const held = await heldBy(env, q.segments.slice(start.segment).flat(), q.kind, phase, seed);
+  type Position = { segment: number; turn: Turn; after: [number, number, number] | null; sources: Source[] };
+  const positions: Position[] = [];
+  for (let segment = start.segment; segment < q.segments.length; segment++) {
+    const sources = q.segments[segment], at = segment === start.segment ? after : null;
+    const styles = [...new Set(sources.flatMap(source => held.get(source)!.map(h => h.style)))]
+      .filter(style => q.styles ? q.styles.includes(style) : !q.group || groupOf(style) === q.group).sort((a, b) => a - b);
+    for (const style of styles) for (const side of ['>=', '<'] as const) {
+      const reached = at && at[0] === style ? (at[1] >= seed ? '>=' : '<') : null;
+      if (at && (style < at[0] || (reached === '<' && side === '>='))) continue;
+      const holding = sources.filter(source => held.get(source)!.some(h => h.style === style && (side === '>=' ? h.up : h.below)));
+      if (holding.length) positions.push({ segment, turn: { style, from: seed, side }, after: side === reached ? at : null, sources: holding });
+    }
+  }
+  const rows: (Row & { segment: number })[] = [];
+  for (let next = 0, most = 1; next < positions.length && rows.length < want; most = TURN_BATCH) {
+    const at: Position[] = [], statements: { position: number; statement: D1PreparedStatement }[] = [];
+    while (next < positions.length && (!at.length || statements.length + positions[next].sources.length <= most)) {
+      const position = positions[next++], index = at.push(position) - 1;
+      for (const source of position.sources) {
+        const range = rangeQuery(q, phase, source, position.after, want, position.turn)!;
+        statements.push({ position: index, statement: env.ATLAS.prepare(range.sql).bind(...range.values) });
+      }
+    }
+    const found = at.map(() => [] as Row[]);
+    (await env.ATLAS.batch(statements.map(s => s.statement)) as D1Result<Row>[]).forEach((result, k) => found[statements[k].position].push(...result.results));
+    found.forEach((read, k) => { for (const row of read.sort(before()).slice(0, Math.max(0, want - rows.length))) rows.push({ ...row, segment: at[k].segment }); });
+  }
+  const page = rows.slice(0, q.limit), last = page[page.length - 1];
+  return { ids: page.map(row => row.id), next: rows.length > q.limit ? cursor(last.segment, phase, last, seed) : null };
 }
 
 /** How many crops each style group holds in a year range, the withheld and review state apart, which the counts cannot
