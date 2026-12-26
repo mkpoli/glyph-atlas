@@ -16,12 +16,12 @@
 # source rcc: 珍字集覽（Rare Character Compendium, RCC）; CC-BY-SA-4.0 (https://rare.glyphatlas.org/); 珍字集覽（Rare Character Compendium）, CC BY-SA 4.0
 # source doon: 同音の漢字による書きかえ（国語審議会，1956）; CC0-1.0 (https://github.com/mandel59/doonnokanjiniyorukakikae); 国語審議会『同音の漢字による書きかえ』（1956，mandel59整理, CC0 1.0）
 # source mj-kanji: MJ文字情報一覧表; CC-BY-SA-2.1-JP (https://moji.or.jp/mojikiban/mjlist/); 文字情報基盤 MJ文字情報一覧表（IPA）, CC BY-SA 2.1 JP
-# source chd: Computer Hanzi Dictionary 異體字表（疑難字考釋與研究・漢語俗字叢考・大正大藏經等）; PD (https://github.com/mkpoli/han-variants); Computer Hanzi Dictionary compilation (楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等)
+# source chd: Computer Hanzi Dictionary 異體字表（疑難字考釋與研究・漢語俗字叢考・大正大藏經等）; unknown (the file names no compiler, origin or terms); Computer Hanzi Dictionary (电脑汉字字典.csv), compiler unknown; its tags name 楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等
 # source xinhua12: 《新華字典》第12版 繁簡與異體字對照表; PD (https://github.com/mkpoli/han-variants); 中國社會科學院語言研究所《新華字典》第12版（商務印書館）
-# source mcpdict: 漢字音典 (MCPDict) 異體字與開放漢字統一字表; PD (https://github.com/mkpoli/han-variants); 漢字音典 (MCPDict, osfans/MCPDict), 異體字與開放漢字統一字表
+# source mcpdict: 漢字音典 (MCPDict) 異體字與開放漢字統一字表; MIT (https://github.com/osfans/MCPDict/blob/master/LICENSE); 漢字音典 (MCPDict, osfans/MCPDict; Yun Wang (Maigo)), 異體字與開放漢字統一字表; 部分異體關係出自韻典網 (BYVoid/ytenx)
 # source hdic: 古辭書異體關係（宋本玉篇・新撰字鏡・新修玉篇）; CC-BY-SA-4.0 (https://github.com/shikeda/HDIC); 池田証寿 / HDIC Project (宋本玉篇・新撰字鏡) 及新修玉篇古辭書釋義, CC BY-SA 4.0
 # source kip-sutian: 中華民國教育部《臺灣台語常用詞辭典》異用字; CC-BY-ND-3.0-TW (https://sutian.moe.edu.tw/); 中華民國教育部《臺灣台語常用詞辭典》異用字表
-# source classical-dicts: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）; PD (https://github.com/mkpoli/han-variants); 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
+# source classical-dicts: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）; CC-BY-SA-4.0 (https://github.com/kanripo); 漢籍リポジトリ Kanseki Repository (Christian Wittern) 《集韻》《類篇》《五音集韻》《洪武正韻》《御定康熙字典》文淵閣四庫全書本, CC BY-SA 4.0; 青雀古籍 (YingdaZhao) 《說文解字》, CC BY-SA 4.0; nk2028 tshet-uinh-data 《廣韻》, CC0 1.0
 #   unihan: https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip sha256:4c93ea9c1f636451
 #   unicode-ucd: https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt sha256:0736451de439ae7b
 #   unicode-ucd: https://www.unicode.org/Public/18.0.0/ucd/SealSources.txt sha256:05ba2c220c4f34a0
