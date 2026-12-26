@@ -39,7 +39,7 @@ it('a count the reviews bring to nothing is left out', () => {
 
 it('the counts and their order are those of summing every key apart', () => {
   let seed = 7;
-  const upTo = (n: number) => (seed = seed * 1103515245 + 12345 & 0x7fffffff) % n;
+  const upTo = (n: number) => ((seed = Math.imul(seed, 1103515245) + 12345 >>> 0) >>> 16) % n;
   for (let round = 0; round < 500; round++) {
     const published = Array.from({ length: upTo(30) }, () => cell(upTo(8) - 1, upTo(5), upTo(6), 1 + upTo(3), upTo(2)));
     const cells = [...published, ...Array.from({ length: upTo(12) }, () => cell(upTo(9) - 1, upTo(6), upTo(6), upTo(5) - 2, upTo(2)))];
