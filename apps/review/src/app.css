@@ -254,6 +254,9 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 @supports not (scrollbar-color: auto){.options-menu::-webkit-scrollbar{width:6px}.options-menu::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}}
 .menu-nav-group{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .menu-nav-group small{display:block;color:var(--muted);padding:4px 14px 4px;font-family:ui-monospace,SFMono-Regular,Consolas,"GenZui Sans",monospace;font-size:10px;letter-spacing:1.1px;text-transform:uppercase;font-weight:600}
+/* From there to the width it takes at its full spacing, the header goes without the slogan and the sponsor
+   button's label and stands closer. */
+@media(min-width:1100px) and (max-width:1399px){.site-header{gap:28px}.slogan{display:none}.site-nav{gap:22px}.header-actions{gap:12px}}
 @media(max-width:1099px){.site-nav,.menu-dots{display:none}.menu-bars{display:block;width:24px;height:24px}.menu-button{display:grid;place-items:center;width:44px;height:44px;padding:0}
 .options-menu{top:calc(100% + 6px);max-height:calc(100dvh - 96px);overflow-y:auto;overscroll-behavior:contain}.menu-nav{display:block;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line)}
 .menu-nav a{display:flex;align-items:center;min-height:40px;padding:0 14px;border-radius:7px;font-size:14px}
