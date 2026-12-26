@@ -425,8 +425,8 @@ def _oyaji_claims(row: Mapping[str, str], default_figure: Mapping[str, str]) -> 
 
 
 def _loose_shinjitai(relation: str, source: str) -> bool:
-    """Whether a source that groups nothing calls a form a 新字体. `chd` does so for 詰→誥 and 述→逑, forms the
-    Japanese family registers correct, and those registers are where the reduction it would second comes from."""
+    """Whether a 新字体 row stands under a source that groups nothing. `han-variants` does not say which of a pair's
+    sources gave which relation, so most rows under `chd` repeat the register map (誥→詰, 逑→述) they would second."""
     return relation == "shinjitai" and source in NON_GROUPING_SOURCES
 
 

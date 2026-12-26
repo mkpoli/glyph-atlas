@@ -550,7 +550,7 @@ def test_the_site_unifies_mine_and_variants():
     assert refs.grapheme(refs.to_code_point("睟")) != refs.grapheme(refs.to_code_point("晬"))
 
 
-def test_a_form_only_chd_calls_a_shinjitai_joins_and_parts_nothing():
+def test_a_shinjitai_row_under_chd_joins_and_parts_nothing():
     for a, b in ("詰誥", "述逑", "狂抂", "培碚", "香皀"):
         assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), f"{a}/{b}"
     for a, b in ("关關", "泻瀉", "誥诰"):
