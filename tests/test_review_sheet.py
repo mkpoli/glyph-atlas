@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,24 @@ def test_a_label_that_is_a_description_fits_its_column():
     size, rows = review_sheet.label("⿳亡口⿲月夕几")
     assert "".join(rows) == "⿳亡口⿲月夕几"
     assert all(20 + review_sheet.text_width(row, size) <= review_sheet.LABEL_W for row in rows)
+
+
+@pytest.mark.parametrize("now, to", [("嬴", "旡"), ("⿳亡口⿲月夕几", "⿳亡口⿲月歹几"), ("⿰⿱一二⿳三四五六七八", None)])
+def test_labels_never_run_into_each_other(now, to):
+    rows = sorted((top, top + size) for _, top, _, size, _ in review_sheet.label_rows({"n": 1, "now": now, "to": to}))
+    assert all(end <= start for (_, end), (start, _) in pairwise(rows))
+
+
+def test_a_tile_is_tall_enough_for_a_long_label():
+    class Pages:
+        def record(self, page):
+            return PAGE
+
+    place = {"page": "p:223", "line": 1, **ENTRY}
+    short, long = ({"n": 1, "now": "嬴", "to": to, "places": [place]} for to in ("旡", "⿰⿱一二⿳三四五六七八九十⿰口木火⿱日月"))
+    assert review_sheet.tile_height(short, Pages()) == 262 + 6 * review_sheet.LINE_H
+    assert review_sheet.tile_height({**short, "places": []}, Pages()) == 158 + 88 + 88 // 3
+    assert review_sheet.tile_height(long, Pages()) > review_sheet.label_rows(long)[-1][1] + 40
 
 
 def test_a_crop_with_no_known_line_is_named_by_its_id():

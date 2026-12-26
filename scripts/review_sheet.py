@@ -146,10 +146,24 @@ def label(text: str) -> tuple[int, list[str]]:
     return (88, [text]) if len(text) == 1 else (40, wrap(text, 40, LABEL_W - 28))
 
 
-def write_label(pen: Pen, draw, at: tuple[int, int], text: str, fill: str) -> None:
-    size, rows = label(text)
-    for i, row in enumerate(rows):
-        pen.write(draw, (at[0], at[1] + i * (size + 4)), row, size, fill)
+def label_rows(item: dict) -> list[tuple[int, int, str, int, str]]:
+    """Every row of the label column: left, top, text, size and colour. The new label starts below the old one."""
+    out, top = [(8, 6, str(item["n"]), 34, "#0040c0")], 56
+    if item.get("now"):
+        size, rows = label(item["now"])
+        out += [(20, top + i * (size + 4), row, size, "#b00000") for i, row in enumerate(rows)]
+        top += len(rows) * (size + 4) + 10
+    if item.get("to"):
+        size, rows = label(item["to"])
+        out += [(20, max(158, top) + i * (size + 4), row, size, "#087030") for i, row in enumerate(rows)]
+    elif "to" in item:
+        out.append((28, max(158, top) + 28, "未識", 34, "#777"))
+    return out
+
+
+def tile_height(item: dict, pages: Pages) -> int:
+    under = max((len(rows_under(pages.record(p["page"]), p)) for p in item["places"]), default=0)
+    return max(PICTURE_H + 12 + under * LINE_H, *(top + size + size // 3 for _, top, _, size, _ in label_rows(item)))
 
 
 def draw_item(item: dict, pages: Pages, pen: Pen, places: int, height: int) -> Image.Image:
@@ -165,14 +179,8 @@ def draw_item(item: dict, pages: Pages, pen: Pen, places: int, height: int) -> I
         for row, (line, size) in enumerate(rows_under(page, place)):
             pen.write(draw, (left + 8, PICTURE_H + 4 + row * LINE_H), line, size, "#111")
     left = places * PLACE_W
-    pen.write(draw, (left + 8, 6), str(item["n"]), 34, "#0040c0")
-    if item.get("now"):
-        write_label(pen, draw, (left + 20, 56), item["now"], "#b00000")
-    if "to" in item:
-        if item["to"]:
-            write_label(pen, draw, (left + 20, 158), item["to"], "#087030")
-        else:
-            pen.write(draw, (left + 28, 186), "未識", 34, "#777")
+    for x, y, text, size, fill in label_rows(item):
+        pen.write(draw, (left + x, y), text, size, fill)
     draw.rectangle((0, 0, tile.width - 1, tile.height - 1), outline="#bbb")
     return tile
 
@@ -182,8 +190,8 @@ def sheets(items: list[dict], pages: Pages, pen: Pen, per_sheet: int) -> list[Im
     out = []
     for start in range(0, len(items), per_sheet):
         chosen = items[start:start + per_sheet]
-        rows = max(len(rows_under(pages.record(p["page"]), p)) for item in chosen for p in item["places"])
-        tiles = [draw_item(item, pages, pen, places, PICTURE_H + 12 + rows * LINE_H) for item in chosen]
+        height = max(tile_height(item, pages) for item in chosen)
+        tiles = [draw_item(item, pages, pen, places, height) for item in chosen]
         columns = min(COLUMNS, len(tiles))
         rows = -(-len(tiles) // columns)
         sheet = Image.new("RGB", (columns * tiles[0].width, rows * tiles[0].height), "white")
