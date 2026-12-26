@@ -107,3 +107,46 @@ def test_the_list_of_places_links_each_page_and_fetches_it_once():
     text = review_sheet.places_list(items, review_sheet.Pages(get))
     assert text.count("https://glyphatlas.org/pages/p:223") == 2
     assert asked == ["/atlas/pages/p%3A223"]
+
+
+def test_a_variation_sequence_stays_one_character():
+    text = "葛\U000e0100"
+    assert review_sheet.characters(text + "城") == [text, "城"]
+    assert review_sheet.label(text) == (88, [text])
+    assert review_sheet.wrap(text * 3, 24, 48) == [text * 2, text]
+
+
+def test_a_variation_sequence_no_font_maps_is_refused():
+    pen = review_sheet.Pen([])
+    pen.fonts = [("font", {"葛"})]
+    with pytest.raises(ValueError, match=r"U\+845B U\+E0100"):
+        pen.write(None, (0, 0), "葛\U000e0100", 88, "#111")
+
+
+@pytest.mark.parametrize("item, line", [
+    ({"now": "免", "to": "兔"}, "- A: 免 → 兔"), ({"now": "免"}, "- A: 免"), ({"to": "兔"}, "- A: → 兔"),
+    ({"now": "免", "to": None}, "- A: 免 → 未識"), ({}, "- A")])
+def test_the_list_keeps_every_label_an_item_names(item, line):
+    assert review_sheet.places_list([{"n": "A", "places": [], **item}], None) == line + "\n"
+
+
+def test_a_shorter_run_removes_the_sheets_left_over(tmp_path):
+    sheet = Image.new("RGB", (2, 2))
+    review_sheet.save(tmp_path, "old", [sheet, sheet])
+    (tmp_path / "sheet-notes.png").write_bytes(b"mine")
+    review_sheet.save(tmp_path, "new", [sheet])
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["places.md", "sheet-1.png", "sheet-notes.png"]
+    assert (tmp_path / "places.md").read_text() == "new"
+
+
+def test_a_holder_is_asked_at_its_own_pace(monkeypatch):
+    asked = {}
+
+    def download(url, dest, *, pause, timeout):
+        asked[url] = pause
+        dest.write_bytes(b"x")
+        return dest
+
+    monkeypatch.setattr(review_sheet, "download", download)
+    assert review_sheet.fetch("/atlas/pages/p") == review_sheet.fetch("https://iiif.example/full.jpg") == b"x"
+    assert asked == {"https://glyphatlas.org/atlas/pages/p": 0, "https://iiif.example/full.jpg": None}
