@@ -1867,7 +1867,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 1857	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	10	1989	2257	199	251	嫸	U+5AF8	𿔈	U+3F508		𡣌	ink	8d316b8fb5183e068367624d05d39ef25bcca4c47587bed5fa9daf5870285bc2
 1858	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	10	1993	3195	194	253	嬌	U+5B0C	𿕆	U+3F546		嬌	equivalent	dc2c08bfb919f6877cef69799877458a7430b1a9957ebe5037ee7a1a269919bb
 1859	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	11	1748	1303	185	249	㜝	U+371D	𿔊	U+3F50A		㜝	equivalent	b94799c091f49a16b7e2a634b70d2a1b68d9af986bab7b36565d01504e84f86a
-1860	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	11	1757	2285	204	221	𡢃	U+21883					parent	9ebb50e711f2e75c577031840fdc4f0eab1108ce73c47303cf4098e3ebd026fe
+1860	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	11	1757	2285	204	221	𡢃	U+21883	𿓅	U+3F4C5		嫺	read	9ebb50e711f2e75c577031840fdc4f0eab1108ce73c47303cf4098e3ebd026fe
 1861	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	11	1756	3197	185	284	㜤	U+3724	𿔠	U+3F520		𡤲	ink	7cda20c1d1d23e00eea7aed3c078a9664b39caa5ff17b9050c101d728b7cbc2e
 1862	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	12	1511	1307	194	293	嫯	U+5AEF	𿔵	U+3F535		嫯	equivalent	8e3d4dd9a7cff1f903c58dbf7f2926c505ec9173752994f94e2927617a8a090b
 1863	TE00026_0010_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/52	12	1516	2267	199	266	嫽	U+5AFD	𿒌	U+3F48C		𡢴	ink	29f6edeae2124106f6088fd591507877d864dc84af01dffc2ebc03e4698d9202
@@ -3429,7 +3429,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 3419	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	10	2122	2241	181	253	敫	U+656B	𽭦	U+3DB66		敫	equivalent	d58f7ab429440b6b7369c298d826c8cc49394c6e95f77786c004ac901e2c763d
 3420	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	10	2129	3179	181	257	𢾫	U+22FAB	𽥂	U+3D942		𢾫	equivalent	76e68778928590a891d06dd7d6088041ffeef39e06e8c6b8ea664ff0f52ef472
 3421	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	11	1867	969	178	227	敢	U+6562					parent	bd902e79025db3cd57ed5d16a0576a9db425bc205bdb038485db313e69621c75
-3422	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	11	1876	2239	197	256	𢾅	U+22F85					parent	c90dbcfafc77a0cd6f188bcedb7e46d950e461e7f692231c80e90f4a54fa366e
+3422	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	11	1876	2239	197	256	𢾅	U+22F85	𽥃	U+3D943		𢾖	read	c90dbcfafc77a0cd6f188bcedb7e46d950e461e7f692231c80e90f4a54fa366e
 3423	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	11	1897	3190	174	246	𢾭	U+22FAD	𽤚	U+3D91A		敷	ink	172f7910bd972c25d5deedadbb90a6dc3a2971c02038181224eb54703d698bb3
 3424	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	12	1633	1303	194	260	𢽳	U+22F73					parent	a2a0221907996c7d8ecfb21e425f05185bfcf119294369ab76c746dcb8df561c
 3425	TE00026_0003_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/86	12	1640	2257	195	258	敬	U+656C	𾨳	U+3EA33		敬	ink	e71e07d537d191aae78afeabc73b6e719fd3a84cfcce1d95d5895d50a6cf5e57

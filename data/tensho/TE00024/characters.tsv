@@ -835,7 +835,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 825	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	12	1508	3260	156	183	西	U+897F					parent	69c78a240a502df4216c9cdcfb7b50c8e65c02fb85d64f163d92d43a8adeebad
 826	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	13	1229	1384	200	232	襤	U+8964	𾟗	U+3E7D7		襤	equivalent	f09354872020dbf861201f5f0ff1cac116ecbe520bf88c53742f1324a9c62ff2
 827	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	13	1227	2335	208	230	襯	U+896F					parent	f0d3c60e0081a7273ed6e884cf0b7ad35d5bee8250cf5df7382f64f67e13228c
-828	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	13	1274	2914	122	235	西	U+897F					parent	8f9b7b94e83b713f0651bacbf82afc94e35e34e55fa32ef7febf1fc21614ef57
+828	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	13	1274	2914	122	235	西	U+897F	𿊆	U+3F286		卥	read	8f9b7b94e83b713f0651bacbf82afc94e35e34e55fa32ef7febf1fc21614ef57
 829	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	13	1280	3254	123	195	西	U+897F					parent	e6ace1672b94604fb7e38736aae428e140ef526782a7a376599713a16d5ae12f
 830	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	14	1001	1388	190	238	襦	U+8966	𾠀	U+3E800		襦	equivalent	183465750ac4747a974c4b247d1d33a0144ee86eaa8a189c63f42a210f468ccd
 831	TE00024_0019_1	https://dl.ndl.go.jp/api/iiif/1181893/canvas/21	14	1015	2309	185	263	襲	U+8972	𾟋	U+3E7CB		襲	equivalent	441efa0bc9d3547ddfbc6ed8799bf4fc61a68ca90839d6e50e8a60bec18e6918

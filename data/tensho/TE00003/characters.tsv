@@ -368,7 +368,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 358	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	10	2304	1706	135	227	方	U+65B9	𾢕	U+3E895		方	ink	909ca0cbcc3bb685f67b3bf3f9c5afae1a09b9cd231c34a9b3248d118174128c
 359	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	10	2303	1957	139	238	方	U+65B9					parent	be46b9613d4f426463983b570d3901ede6a14df4386b8d1bf620137da084e924
 360	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	10	2302	2488	141	221	无	U+65E0	𿖑	U+3F591		无	ink	9a7dcfd5ff976ce053230b6812b0451b5a469481a449fd7d535de5c9e8a7ef21
-361	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	10	2299	2717	145	263	无	U+65E0	𿖐	U+3F590		𣠮	ink	ef7ad38e5d05bfec3d37d53fcca9fe3ae7a51cb919704868b499c64101e88e43
+361	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	10	2299	2717	145	263	无	U+65E0	𾆇	U+3E187		𣞤	read	ef7ad38e5d05bfec3d37d53fcca9fe3ae7a51cb919704868b499c64101e88e43
 362	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	11	2106	916	138	239	兂	U+5142	𾢡	U+3E8A1		兂	ink	7672e673ddee6dc4d881d16ed3e96c823bde3508113c1172ddff44106bfa2623
 363	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	11	2113	1182	126	237	兂	U+5142					parent	fec509212742eea5a6848142af237966de1cfd7afac54721c78b7668e91436ff
 364	TE00003_0314_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/9	11	2125	1747	90	120	日	U+65E5	𾋳	U+3E2F3		日	ink	d033a9693f6883f930b277203ac6c10632d1e15a1cc5f5a11a1a64fc149cf869
@@ -1312,7 +1312,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 1302	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	12	1876	2476	137	239	矣	U+77E3	𽼨	U+3DF28		矣	ink	0e2a86a5e72f17d365e5cf594bc44d8fdedd3e766ac1fa0922003a86a2c972cb
 1303	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	12	1872	2721	161	245	矣	U+77E3					parent	18b0231aaae91586e5b068194aca3223d9d0e550a9225f3f9798a78b3a3c7fe5
 1304	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	13	1651	897	165	242	禿	U+79BF	𾢮	U+3E8AE		秃	ink	35ad96bc266684a8fdbc6225e9a7960ea6d0a213865896a621ef55bb90d57e94
-1305	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	13	1669	1145	145	265	禿	U+79BF	𾢮	U+3E8AE		秃	ink	9a80e0c554103efe13f4e4208256de93e6347e36815d81f2b03ff8d3e73d2f1e
+1305	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	13	1669	1145	145	265	禿	U+79BF	𿎴	U+3F3B4		𢩥	read	9a80e0c554103efe13f4e4208256de93e6347e36815d81f2b03ff8d3e73d2f1e
 1306	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	13	1665	1685	158	251	秀	U+79C0	𾏔	U+3E3D4		秀	ink	15784a2d0d1cf08a2956607be404891281376ad07d9df6afde8e43241d52bad8
 1307	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	13	1677	1939	136	250	秀	U+79C0					parent	e7d4402e620b74d64cd5a19f7b0e9847373babbb4ff0b234244e907aaf3c6ee5
 1308	TE00003_0324_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/19	13	1671	2482	153	219	私	U+79C1	𾏣	U+3E3E3		私	ink	bd6190cdd7a4bfc448edf8e59068c68c23c728bdc77c242b575b424f3c46cef6
@@ -1466,7 +1466,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 1456	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2480	970	146	202	卦	U+5366	𽥧	U+3D967		卦	ink	38318d4bdc02892f4e3632568a3598bbe76c5dd3414fdf1ea6aaf532bf11ecd5
 1457	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2481	1224	144	205	卦	U+5366	𽥧	U+3D967		卦	ink	e34e788baefe2162f9e25a0c4ce3857747638747a84dde2532ce9bb179cf4df3
 1458	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2488	1732	123	223	卥	U+5365	𿊆	U+3F286		卥	ink	2da297af66153c25c567c5c48c47e540928b3d3ded436a1860831babdd0d1487
-1459	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2475	2001	128	219	卥	U+5365					parent	2508dc47fcc0e113813d1b4b00f7bb212b9d03dac1a5a4b68a67c76504cdf990
+1459	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2475	2001	128	219	卥	U+5365	𿊄	U+3F284		㢴	read	2508dc47fcc0e113813d1b4b00f7bb212b9d03dac1a5a4b68a67c76504cdf990
 1460	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2477	2519	144	204	𣅛	U+2315B	𾌕	U+3E315		𣅛	ink	4234069d540e6168cfd9b968c1f4ea4079d5763e38b9b9bc5a396cf1690ffd9e
 1461	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	9	2481	2765	124	238	𣅛	U+2315B					parent	b0806e3fd1034f27d95743684262f6c55161333efa8d6b7d11c03279f6aa1e91
 1462	TE00003_0326_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/21	10	2309	951	103	239	叀	U+53C0	𽭗	U+3DB57		叀	ink	6e6f8d5a61319552c983e14a20b3db7e27b1a50cd0bcaa15a710fb783ecbbba8
@@ -3067,7 +3067,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 3057	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	10	2313	1956	150	213	啇	U+5547					parent	e2b2517da9a2855de65f376f62f3cbb0d268fceee550303de863a8fb696b558d
 3058	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	10	2325	2474	134	219	商	U+5546	𽙰	U+3D670		商	ink	177a563e0c95faa35d559cc73f1e113890b259ff937ab4890939a3849afd2b17
 3059	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	10	2316	2721	153	220	商	U+5546					parent	d6d996938b5d9f4d12e119fb4e5eec4cc8c83f92921b9d7733ae0978ea33e9f9
-3060	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	11	2102	903	148	217	啓	U+5553	𽏙	U+3D3D9		启	ink	110fc40137293d633c339da90f706da8d8687a550cf4613dcc30983967786015
+3060	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	11	2102	903	148	217	啓	U+5553	𽤍	U+3D90D		啟	read	110fc40137293d633c339da90f706da8d8687a550cf4613dcc30983967786015
 3061	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	11	2094	1170	135	207	啓	U+5553					parent	e2e33daa68b2876f54d5de4b7f1e011b02d180a8537a22adf35acd948f8e2a8d
 3062	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	11	2118	1704	148	175	啞	U+555E	𽏁	U+3D3C1		啞	ink	9b78d5bac7f9893f89b19116a319ed665f8bdb6403bd250b668d287a40e5c240
 3063	TE00003_0343_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/38	11	2115	1965	140	191	啞	U+555E					parent	39241868c8ba075b7a0431c50b40c63008094f5e5207297471a3b7510aa08b8a
@@ -3809,7 +3809,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 3799	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	7	3121	1187	146	226	猒	U+7312					parent	b57516c080b66188f98a803d1dafe5d71ce8dcaba6b2a3000c538b136f354772
 3800	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	7	3102	1723	170	231	猩	U+7329	𾱱	U+3EC71		猩	ink	1049cc6c05b7bc8f0f69f44bfa161cfa8c30c27e3c736e68c28626e27e3406c2
 3801	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	7	3107	1974	169	235	猩	U+7329					parent	d3eeb63027254448d3a246c3369cd9c3b7b7c05ddb7115632c25b67c3071e27b
-3802	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	7	3117	2492	173	233	猫	U+732B	𾮝	U+3EB9D		貓	ink	18e666659cf751fd51eca735f7bce97cbbc825d6cb85bb587ea0f89e6888555d
+3802	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	7	3117	2492	173	233	猫	U+732B					parent	18e666659cf751fd51eca735f7bce97cbbc825d6cb85bb587ea0f89e6888555d
 3803	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	7	3124	2762	161	226	猫	U+732B	𾮝	U+3EB9D		貓	ink	bff966ab715a059b207094a01d75c4299a980516ae1e51decbea70b549c3fcf7
 3804	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	8	2921	930	151	237	猶	U+7336	𾲮	U+3ECAE		猶	ink	b017c886262ee72e6e88a0369a9019a420b256b6b460c6732413f8eda320b679
 3805	TE00003_0351_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/46	8	2928	1177	147	251	猶	U+7336					parent	ee61905f5bf99bf156653164f7400ffd13a4ec6d0dfcc502815e65dd54525c11
@@ -5186,7 +5186,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 5176	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4116	900	154	234	樽	U+6A3D					parent	d003e02e94c8db13fd98e785016cedc8e635c4115cca1d25aa23eea0fd5b2b71
 5177	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4132	1162	121	243	樽	U+6A3D					parent	40624f1f602a87a66c94cccc699e4ac9e22756bbcda137884b1975022e9dc203
 5178	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4125	1684	154	234	樸	U+6A38					parent	6a900b2a4660c8dbc62c655194aa2471dc91497e51300c9ea13f4d801d64a928
-5179	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4116	1945	171	226	樸	U+6A38					parent	e57d5467989cc53959cd6ac9777a6593a7db2433fed30480e3e5e95d838a9a21
+5179	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4116	1945	171	226	樸	U+6A38	𾀁	U+3E001		㯷	read	e57d5467989cc53959cd6ac9777a6593a7db2433fed30480e3e5e95d838a9a21
 5180	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4132	2464	154	229	橋	U+6A4B	𾄾	U+3E13E		橋	ink	62ba3701bead51301c2c2826440273565ad805425635e1d1eac39311b08585ca
 5181	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	2	4131	2716	152	244	橋	U+6A4B	𾄾	U+3E13E		橋	ink	8ac072629695ffffb0132ca50bc5bf0c0bdab1cbddeef3c60059c0e4e8276302
 5182	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	3	3923	892	141	254	橐	U+6A50	𾇅	U+3E1C5		橐	ink	84b9e91e21c9eef7cfa8fc9508d71b9fa6fafd0fdc9758a818c23c7138a3e82d
@@ -5253,7 +5253,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 5243	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	13	1725	1140	163	248	羲	U+7FB2	𽷭	U+3DDED		羲	ink	e80f4b85457e8d0663b2c32b427ecaa7031abcdb8e8a8741a49f1b89182f6268
 5244	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	13	1733	1669	156	251	翰	U+7FF0	𽨤	U+3DA24		翰	ink	0b01dfeeaf6a369b08a966d4709e7eed17e047f85c90579e760c8fa0a1ff444f
 5245	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	13	1723	1930	163	252	翰	U+7FF0					parent	a2afe2c129ff9a6ef880540f6444cc335d5edcdd938b5c764e0d7ad00d798b0d
-5246	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	13	1724	2457	168	248	耨	U+8028	𾃎	U+3E0CE		鎒	ink	8527a7bceafb5b9f9b610e0a9d1d5f1349584e05f7be515cf38ee4feeeef76f0
+5246	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	13	1724	2457	168	248	耨	U+8028					parent	8527a7bceafb5b9f9b610e0a9d1d5f1349584e05f7be515cf38ee4feeeef76f0
 5247	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	13	1719	2735	163	253	耨	U+8028					parent	f6ead58096daa12450e1bfdaed0faba70298a061d6a16d813ee4ddbf6ced34fa
 5248	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	14	1531	893	159	225	膳	U+81B3	𽰟	U+3DC1F		𦢃	ink	edf7cf5cd2bd2d7db234da04cb4825c8381b2d6a51449858d9f51b9e69065c77
 5249	TE00003_0366_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/61	14	1533	1140	155	247	膳	U+81B3					parent	148979f841c3f29c16bb9f2fd6d67e6937cf488e5efd045e3cf2825226b30b39
@@ -6063,7 +6063,7 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 6053	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	10	2399	2483	160	219	饌	U+994C	𽺴	U+3DEB4		饌	ink	8eeac2a295dd02e421d749a975d1dac3880723cc4841ae7278e5cbab94cabc63
 6054	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	10	2402	2743	165	219	饌	U+994C					parent	38d303f92d7e9f9cff66ffe4fe818e8ff70cca3dc3a178ffaa8374a407171d22
 6055	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	11	2189	900	154	208	饍	U+994D					parent	63b772b1ac650faa03e9cec2f5f2cab1ae1d79fabbaef2354963028df65a6df1
-6056	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	11	2199	1150	149	228	饍	U+994D					parent	ce7743fd7f6d9c7e8ee7ac3e15e9a6fb4f5b257bcf8df16605ed7684550e3e26
+6056	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	11	2199	1150	149	228	饍	U+994D	𽰟	U+3DC1F		𦢃	read	ce7743fd7f6d9c7e8ee7ac3e15e9a6fb4f5b257bcf8df16605ed7684550e3e26
 6057	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	11	2189	1698	163	232	饑	U+9951	𽻡	U+3DEE1		饑	ink	8fbb46e77e49d5db7ae3490a441680470d7dd108493c5a6de3c4d599d9c1cbce
 6058	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	11	2201	1964	141	235	饑	U+9951					parent	bda2cabe54d6fb83f850d79a28749d26bb4a09e5a532d71cc3cbfc032c25f726
 6059	TE00003_0375_1	https://kokusho.nijl.ac.jp/biblio/100250413/canvas/70	11	2189	2478	165	234	驅	U+9A45	𾯴	U+3EBF4		驅	equivalent	681cdbb81a0a1f11dd2f23b5c99a4660a288cb5a5ef55f8d04ea1bc504eeea8f
