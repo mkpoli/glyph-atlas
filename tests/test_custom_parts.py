@@ -93,4 +93,5 @@ def test_the_structure_layer_reads_a_part_as_one_component():
     from glyph_atlas import han_component_variants, structures
 
     assert han_component_variants.parse("⿱&X-00087;龴") == ("⿱", ("&X-00087;", "龴"))
-    assert structures.for_ids("⿱&X-00087;龴").label == "⿱&X-00087;龴"
+    # 令 is written both ⿱⿵𠆢丶龴 and ⿱{88}龴, and {88} is this part: the structure is 令's.
+    assert structures.for_ids("⿱&X-00087;龴") == structures.for_character("令")
