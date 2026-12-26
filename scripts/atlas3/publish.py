@@ -40,7 +40,8 @@ images to the image key map (`media_map.py`).
 - A catalogue's `crop_issues` (id, character, issue), as `issues.py` writes it, flags each named
   collected crop with its issue (a bad cut, a merge...): an event of kind `flag` under a submission of
   the actor `publish` (one submission per issue) moves it to `flagged` one revision on, with its review
-  overlay and tally. Only a crop D1 shows unreviewed (pending or seen) under the named character is flagged, in D1 under its
+  overlay and tally. Only a crop D1 shows unreviewed (pending or seen) under the named character, or with none
+  where a `blank` row names none, is flagged, and a `blank` one is withheld from lists and rounds too, in D1 under its
   revision; the outcome is read back as the corpus flags' is, into `flags-outcome.json`.
 - A catalogue's `book_styles` (document, style), as `styles.py` writes it, gives every collected crop
   and corpus glyph of each book that style, except one a review event gave a style of its own, and
@@ -2674,11 +2675,16 @@ def main():
         issues = dict(m.atlas.execute("SELECT key, code FROM codes WHERE field='issue'").fetchall())
         if kind is None:
             sys.exit("the local copy has no code for the flag event; apply migration 0010 to it first")
-        entries = list(src.execute("SELECT id, character, issue FROM crop_issues ORDER BY rowid"))
-        # An issue that names a character needs that character; these flag a crop as it is.
-        if bad := [r["id"] for r in entries if r["issue"] not in set(issues) - {"character", "reading"} or not r["character"]
-                   or len(r["character"]) > 16]:
-            sys.exit(f"{len(bad)} crop_issues rows have no character, one past 16 characters, or an issue the site "
+        # A catalogue may say why each crop is flagged; its event keeps the note.
+        noted = any(c[1] == "note" for c in src.execute("PRAGMA table_info(crop_issues)"))
+        entries = list(src.execute(f"SELECT id, character, issue, {'note' if noted else 'NULL AS note'} FROM crop_issues ORDER BY rowid"))
+        if long := [r["id"] for r in entries if len(r["note"] or "") > 2000]:
+            sys.exit(f"{len(long)} crop_issues notes are past 2000 characters, e.g. {long[0]}; nothing published")
+        # An issue that names a character needs that character; these flag a crop as it is. A box over
+        # empty paper can be marked `blank` while it is unlabelled, and its row then has no character.
+        if bad := [r["id"] for r in entries if r["issue"] not in set(issues) - {"character", "reading"}
+                   or (r["character"] is None and r["issue"] != "blank") or r["character"] == "" or len(r["character"] or "") > 16]:
+            sys.exit(f"{len(bad)} crop_issues rows have no character though not blank, one past 16 characters, or an issue the site "
                      f"cannot flag a crop with as it is, e.g. {bad[0]}; nothing published")
         if dry and not applied("glyph-atlas-v3", f"build:{m.build}"):
             sys.exit(f"glyph-atlas-v3 was not loaded from build {m.build}; the flags cannot be judged on it")
@@ -2720,6 +2726,8 @@ def main():
             for cid, row, r in chunk:
                 rev = row["revision"]
                 event = f"EXISTS (SELECT 1 FROM events WHERE crop={cid} AND submission={submission})"
+                # A blank box shows no character, so the lists, counts and rounds withhold it as well.
+                blank = r["issue"] == "blank"
 
                 def tally(n, rev, cid=cid, event=event):
                     return ("INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) SELECT "
@@ -2727,20 +2735,21 @@ def main():
                             "ON CONFLICT DO UPDATE SET n=n+excluded.n;")
                 # The event waits on the row D1 was read at, so a crop reviewed or relabelled since keeps the site's rows.
                 group += [
-                    ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,was_state,was_issue) "
-                     f"SELECT c.id,c.revision+1,c.cut,{gen},{actor},{submission},{at},{kind[0]},c.char,{flagged},{issues[r['issue']]},c.char,"
+                    ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,quiz,note,issue,shown,was_state,was_issue) "
+                     f"SELECT c.id,c.revision+1,c.cut,{gen},{actor},{submission},{at},{kind[0]},c.char,{flagged},{'0' if blank else 'NULL'},{lit(r['note'])},{issues[r['issue']]},c.char,"
                      "c.state,(SELECT coalesce(p.kept_issue,p.issue) FROM events p WHERE p.crop=c.id ORDER BY p.revision DESC LIMIT 1) "
                      f"FROM crops c WHERE c.id={cid} AND c.revision={rev} AND c.kind=0 AND c.state IN {unread} "
-                     f"AND c.char=(SELECT id FROM graphemes WHERE text={lit(r['character'])});"),
+                     + ("AND c.char IS NULL;" if r["character"] is None else
+                        f"AND c.char=(SELECT id FROM graphemes WHERE text={lit(r['character'])});")),
                     tally(-1, rev),
                     ("INSERT INTO reviews(crop,gen,at,char,state,style,quiz,x,y,w,h,base_char,base_state,base_style,base_quiz) "
-                     f"SELECT c.id,{gen},{at},c.char,{flagged},c.style,c.quiz,r.x,r.y,r.w,r.h,c.char,c.state,c.style,c.quiz "
+                     f"SELECT c.id,{gen},{at},c.char,{flagged},c.style,{'0' if blank else 'c.quiz'},r.x,r.y,r.w,r.h,c.char,c.state,c.style,c.quiz "
                      f"FROM crops c LEFT JOIN reviews r ON r.crop=c.id WHERE c.id={cid} AND c.revision={rev} AND {event} "
                      "ON CONFLICT(crop) DO UPDATE SET gen=excluded.gen,at=excluded.at,char=excluded.char,state=excluded.state,"
                      "quiz=excluded.quiz,x=excluded.x,y=excluded.y,w=excluded.w,h=excluded.h;"),
-                    f"UPDATE crops SET state={flagged},revision={rev + 1} WHERE id={cid} AND revision={rev} AND {event};",
+                    f"UPDATE crops SET state={flagged}{',quiz=0' if blank else ''},revision={rev + 1} WHERE id={cid} AND revision={rev} AND {event};",
                     tally(1, rev + 1)]
-                m.atlas.execute("UPDATE crops SET state=?, revision=? WHERE id=?", (flagged, rev + 1, cid))
+                m.atlas.execute("UPDATE crops SET state=?, quiz=CASE WHEN ? THEN 0 ELSE quiz END, revision=? WHERE id=?", (flagged, blank, rev + 1, cid))
                 m.guarded.append(cid)
                 n += 1
             values = ",".join(f"({cid},{lit(g['id'])},{lit(json.dumps(g, ensure_ascii=False))})"
