@@ -90,6 +90,8 @@ HNG_URL = "https://raw.githubusercontent.com/chise/hng-basic-data/{revision}/{na
 HNG_INDEX = "all_table_v.5.0_2019-01-15.csv"
 HAN_VARIANTS_REVISION = "a39f8cfda7a44a7bbb3688cbf866831a7da06a6b"
 HAN_VARIANTS_TARBALL_URL = f"https://github.com/mkpoli/han-variants/archive/{HAN_VARIANTS_REVISION}.tar.gz"
+HAN_VARIANTS_CLAIMS_REVISION = "d74522766dfd6d03dc60526ccc89ef41b67dd348"
+CHD_CLAIMS_URL = f"https://raw.githubusercontent.com/mkpoli/han-variants/{HAN_VARIANTS_CLAIMS_REVISION}/data/claims/chd.tsv"
 CJKVI_REVISION = "e4f1da248c9737a243f9930b5dc497cef5d5ae16"
 CJKVI_URL = "https://raw.githubusercontent.com/cjkvi/cjkvi-variants/{revision}/{name}"
 #: every file of the repository except non-cjk.txt and radical-variants.txt, which relate
@@ -567,21 +569,12 @@ def _source_detail(source: str, note: str) -> str:
             p for p in parts
             if p.startswith(("康熙字典:", "洪武正韻:", "五音集韻:", "集韻:", "廣韻:", "說文解字:", "類篇:", "王仁昫切韻:"))
         )
-    if source == "chd":
-        return " | ".join(
-            p for p in parts
-            if not p.startswith((
-                "moe:", "table4_", "宋本玉篇:", "新撰字鏡:", "新修玉篇:", "類聚名義抄:", "台語異用字",
-                "康熙字典:", "洪武正韻:", "五音集韻:", "集韻:", "廣韻:", "說文解字:", "類篇:", "王仁昫切韻:",
-            ))
-            and not re.fullmatch(r"[ABC]\d{5}-\d{3}|CB\d+|R\+[0-9A-Fa-f]+", p)
-        )
     return ""
 
 
 def han_variants_edges(blocks_dir: Path) -> list[Edge]:
     """Import encoded-character edges for the additional sources aggregated in `han-variants`."""
-    wanted = set(HAN_VARIANTS_SOURCES)
+    wanted = set(HAN_VARIANTS_SOURCES) - {"chd"}
     rows: list[Edge] = []
     for path in sorted(blocks_dir.glob("*.tsv")):
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -617,19 +610,39 @@ def han_variants_edges(blocks_dir: Path) -> list[Edge]:
                     elif src != "xinhua12" and "<:simplified" not in rel_set and ">:simplified" not in rel_set and a < b:
                         if item := edge(a, b, "variant", src, detail):
                             rows.append(item)
-                elif src == "chd":
-                    if ">:simplified" in rel_set and "<:simplified" not in rel_set:
-                        if item := edge(a, b, "simplified", src, detail):
-                            rows.append(item)
-                    elif ">:shinjitai" in rel_set and "<:shinjitai" not in rel_set:
-                        if item := edge(a, b, "shinjitai", src, detail):
-                            rows.append(item)
-                    elif "<:simplified" not in rel_set and ">:simplified" not in rel_set and "<:shinjitai" not in rel_set and ">:shinjitai" not in rel_set and a < b:
-                        if item := edge(a, b, "variant", src, detail):
-                            rows.append(item)
                 elif a < b:
                     if item := edge(a, b, "variant", src, detail):
                         rows.append(item)
+    return rows
+
+
+#: The detail of a `chd` row whose two characters it calls 繁簡關係 without saying which is the simplified form.
+UNDIRECTED = "繁簡關係"
+
+
+def chd_edges(text: str, others: list[Edge]) -> list[Edge]:
+    """`data/claims/chd.tsv` of `han-variants`, what `chd` itself says of a pair: `a<TAB>b<TAB>dir<TAB>relation<TAB>note`.
+
+    A block of `han-variants` does not say which source gave which relation, so `chd` is not read from there. Where
+    `chd` gives no direction (`dir` is `=`), a pair it calls old and new is a plain variant, and a simplified pair
+    stays one, since a gallery does not widen to it (午 舞): it runs as the rows of `others` do, or in code point
+    order where they do not say either, and its detail is UNDIRECTED.
+    """
+    simplified = {(row.a, row.b) for row in others if row.relation == "simplified"}
+    rows = []
+    for line in text.splitlines()[1:]:
+        a, b, direction, relation, note = line.split("\t")
+        if _is_pua(a) or _is_pua(b):
+            continue
+        details = {part.strip() for part in note.split(";") if part.strip()}
+        if relation != "simplified":
+            relation = "variant"
+        elif direction != ">":
+            details.add(UNDIRECTED)
+            if (b, a) in simplified and (a, b) not in simplified:
+                a, b = b, a
+        if item := edge(a, b, relation, "chd", " | ".join(sorted(details))):
+            rows.append(item)
     return rows
 
 
@@ -688,7 +701,8 @@ def provenance(paths: dict[str, Path], counts: dict[str, int], fetched: str, hv_
         f"#   opencc: {OPENCC_URL.format(revision=OPENCC_REVISION, name='…')} ({', '.join(OPENCC_FILES)})",
         f"#   mj-shrink-map: {SHRINK_MAP_URL} sha256:{digest(paths['shrink'])}; figures from data/vocab/mj-kanji.tsv",
         f"#   hng-basic-data: {HNG_URL.format(revision=HNG_REVISION, name=HNG_INDEX)}, columns 文字, 異体字, 統合ID",
-        f"#   han-variants: {hv_origin} ({', '.join(HAN_VARIANTS_SOURCES)})",
+        f"#   han-variants: {hv_origin} ({', '.join(name for name in HAN_VARIANTS_SOURCES if name != 'chd')})",
+        f"#   chd: {CHD_CLAIMS_URL} sha256:{digest(paths['chd'])}",
         (
             "# symmetric relations keep a before b in code point order; a directed row reads "
             '"b is the <relation> of a".'
@@ -716,6 +730,7 @@ def main(argv: list[str] | None = None) -> int:
         "ucd": fetch(UNICODEDATA_URL, cache / UNICODE_VERSION / "UnicodeData.txt"),
         "seal": fetch(SEAL_SOURCES_URL, cache / UNICODE_VERSION / "SealSources.txt"),
         "shrink": fetch(SHRINK_MAP_URL, args.cache / "moji" / SHRINK_MAP_URL.rsplit("/", 1)[-1], "json"),
+        "chd": fetch(CHD_CLAIMS_URL, cache / f"chd-claims-{HAN_VARIANTS_CLAIMS_REVISION}.tsv"),
         "hng": fetch(HNG_URL.format(revision=HNG_REVISION, name=HNG_INDEX), cache / "hng" / HNG_INDEX),
     }
     wikidata = cache / "wikidata-p5475.json"
@@ -766,6 +781,7 @@ def main(argv: list[str] | None = None) -> int:
             hv_blocks = blocks_cache
             hv_origin = HAN_VARIANTS_TARBALL_URL
     rows += han_variants_edges(hv_blocks)
+    rows += chd_edges(paths["chd"].read_text(encoding="utf-8"), rows)
 
     table = merged(rows)
     counts = {name: sum(1 for row in table if row.source == name) for name in SOURCE_IDS}

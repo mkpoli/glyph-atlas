@@ -236,6 +236,32 @@ def test_han_variants_reads_additional_sources_and_skips_pua_and_ids(tmp_path):
     assert not any(len(b) > 1 or a == "\uE001" or b == "\uE001" for a, b, *_ in got)
 
 
+def test_a_block_row_credits_chd_with_nothing(tmp_path):
+    (tmp_path / "8a.tsv").write_text("char\ttarget\tflags\trelations\tsources\tnote\n"
+                                     "詰\t誥\tW\t>:shinjitai,>:variant\tchd,mj-shrink-map\t5200号通達\n", encoding="utf-8")
+    assert variants.han_variants_edges(tmp_path) == []
+
+
+def test_chd_is_credited_with_its_own_claims_only():
+    claims = "\n".join([
+        "a\tb\tdir\trelation\tnote",
+        "詰\t誥\t=\tvariant\t5200号通達",
+        "國\t国\t>\tsimplified\t韓國人名; 中華字海",
+        "㐮\t襄\t=\tshinjitai\t",
+        "午\t舞\t=\tsimplified\t",
+        "丑\t醜\t=\tsimplified\t",
+        "叔\t\uE001\t=\tvariant\t",
+    ])
+    others = [variants.edge("舞", "午", "simplified", "cjkvi-variants")]
+    assert rows(variants.chd_edges(claims, others)) == {
+        ("詰", "誥", "variant", "chd", "5200号通達"),
+        ("國", "国", "simplified", "chd", "中華字海 | 韓國人名"),
+        ("㐮", "襄", "variant", "chd", ""),
+        ("舞", "午", "simplified", "chd", "繁簡關係"),
+        ("丑", "醜", "simplified", "chd", "繁簡關係"),
+    }
+
+
 def test_the_committed_table_keeps_its_promises():
     lines = TABLE.read_text(encoding="utf-8").splitlines()
     header = [line for line in lines if line.startswith("#")]
