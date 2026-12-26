@@ -10,8 +10,11 @@ describe('a description read to be shown', () => {
     expect(readSequence('⿰{18}卩')).toEqual({ op: '⿰', parts: ['{18}', '卩'] })
     expect(readSequence('⿰突󠄃{7}')).toEqual({ op: '⿰', parts: ['突󠄃', '{7}'] })
   })
+  it('takes a known unencoded component on its own as a description of one part', () => {
+    expect(readSequence('{18}')).toBe('{18}')
+  })
   it('reads nothing from what is no whole description', () => {
-    for (const text of ['', undefined, '臭', '⿰亻', '⿰亻木林', '⿰亻 木', '{18}']) expect(readSequence(text)).toBeNull()
+    for (const text of ['', undefined, '臭', '⿰亻', '⿰亻木林', '⿰亻 木', '{18}木', '{x}']) expect(readSequence(text)).toBeNull()
   })
   it('counts the operators over the deepest part', () => {
     expect(['⿱自犬', '⿰⿱匕失疋', '⿰亻⿱⿰口口大'].map(text => height(readSequence(text)))).toEqual([1, 2, 3])
