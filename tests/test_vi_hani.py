@@ -34,6 +34,7 @@ def test_spelling_joins_han_and_keeps_names():
     assert build_vi_hani.spell("Tải lại JSON.", table, missing) == "載吏JSON。"
     assert build_vi_hani.spell("Từ CODH, HI Lab và {name}", table, missing) == "自CODH，HI Lab吧{name}"
     assert build_vi_hani.spell("qwerty… để lại · ⌫ tải", table, missing) == "qwerty…底吏 · ⌫載"
+    assert build_vi_hani.spell("Jōyō tải “{form}”? “lại”; “tải”.", table, missing) == "Jōyō載“{form}”？“吏”；“載”。"
     assert not missing
 
 

@@ -158,9 +158,9 @@ def spell(text: str, table: dict[str, str], missing: set[str], used: set[str] | 
                 out_chars.append(ch)
         result = "".join(out_chars)
         for ascii_mark, wide in ((",", "，"), ("?", "？"), (":", "："), (";", "；"), ("!", "！"), (".", "。")):
-            result = re.sub(rf"(?<=[{HANLIKE}）\w}}]) ?{re.escape(ascii_mark)}( |$)", wide, result)
+            result = re.sub(rf"(?<=[{HANLIKE}）”\w}}]) ?{re.escape(ascii_mark)}( |$)", wide, result)
         # No space where Han characters meet each other, Latin letters, digits or placeholders.
-        result = re.sub(rf"(?<=[{HANLIKE}]) (?=[{HANLIKE}{{{VIETNAMESE}0-9])|(?<=[{HANLIKE}}}A-Za-z0-9%）]) (?=[{HANLIKE}])", "", result)
+        result = re.sub(rf"(?<=[{HANLIKE}]) (?=[{HANLIKE}{{{VIETNAMESE}0-9])|(?<=[{HANLIKE}}}{VIETNAMESE}0-9%）]) (?=[{HANLIKE}])", "", result)
         # A quotation joins the Han text around it the same way: 塳割“敢”.
         result = re.sub(rf"(?<=[{HAN}]) (?=“)|(?<=”) (?=[{HAN}])", "", result)
         # Key names written as symbols join the same way: ⌫挅, 或⌘/Ctrl, ←→塳割, qwerty…底.
