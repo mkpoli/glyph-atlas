@@ -106,6 +106,40 @@ try {
   await browser.waitFor('document.querySelector(".browse-panel") === null')
   console.log(`PASS browse panel opens in ${opened} ms at 6× CPU, draws ${drawnAtFirst} graphemes, then more on scroll`)
 
+  // While the gallery reads its next rows, Shuffle deals anew. The answer to the deal before is handed over late,
+  // past its cancelled request, and none of its rows may join the new deal.
+  await browser.evaluate(`(() => {
+    const send = window.fetch
+    window.heldRows = []
+    window.fetch = (input, init) => {
+      if (!window.heldRows || !/[?&]cursor=/.test(String(input?.url ?? input))) return send(input, init)
+      const answer = send(input, { ...init, signal: undefined }).then(async got => new Response(await got.text(), got))
+      return new Promise(resolve => window.heldRows.push(async () => resolve(await answer)))
+    }
+  })()`)
+  const galleryIds = 'JSON.stringify([...document.querySelectorAll(".glyph-grid [data-unit]")].map(i => i.dataset.unit))'
+  const steadyList = async () => {
+    for (let before = null, tries = 0; tries < 40; tries++) {
+      const now = await browser.evaluate(galleryIds)
+      if (now === before && now !== '[]') return now
+      before = now; await Bun.sleep(500)
+    }
+    throw new Error('the gallery never came to rest')
+  }
+  await browser.waitFor('!document.querySelector(".shuffle").disabled')
+  await browser.evaluate('document.querySelector(".shuffle").click()')
+  await browser.waitFor('window.heldRows.length > 0')
+  const heldDeal = await steadyList()
+  await browser.evaluate('document.querySelector(".shuffle").click()')
+  await browser.waitFor(`document.querySelector(".glyph-grid [data-unit]") && ${galleryIds} !== ${JSON.stringify(heldDeal)}`)
+  const newDeal = await steadyList()
+  assert(newDeal !== heldDeal, 'Shuffle was lost while the next rows loaded')
+  await browser.evaluate('window.heldRows.shift()()')
+  await Bun.sleep(1000)
+  assert(await steadyList() === newDeal, 'rows of the deal before came into the new one')
+  await browser.evaluate('(() => { const held = window.heldRows; window.heldRows = null; for (const release of held) release() })()')
+  console.log('PASS Shuffle deals anew while the next rows load')
+
   // A crop not already written カ, so the correction to カ below changes it.
   const gridOrder = await browser.evaluate('Array.from(document.querySelectorAll(".glyph-grid [data-unit]")).map(i=>i.dataset.unit)')
   const originalId = gridOrder.slice(9).find(id => units(config.directory)[id]?.unicode !== 'U+30AB')
