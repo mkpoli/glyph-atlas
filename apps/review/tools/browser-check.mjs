@@ -54,13 +54,24 @@ try {
     requestAnimationFrame(look)
   })`)
   async function click(selector) {
-    // A control disabled again just before the click lands, as Shuffle is while the gallery reads its next
-    // rows, takes none, and is clicked again. A click that loads another page leaves no mark to read.
+    // The gallery can still move between the look and the press. A press on anything else is swallowed before
+    // the page sees it, and one a control misses, as Shuffle does while it is disabled, is made again.
+    // A click that loads another page leaves no mark to read.
     for (let tries = 0; tries < 20; tries++) {
       const at = await settled(selector)
-      await browser.evaluate(`window.clickTaken = false; document.querySelector(${JSON.stringify(selector)})?.addEventListener('click', () => { window.clickTaken = true }, { once: true, capture: true })`)
+      await browser.evaluate(`(() => {
+        const kinds = ['pointerdown', 'mousedown', 'click']
+        const guard = event => {
+          const meant = document.querySelector(${JSON.stringify(selector)})?.contains(event.target)
+          if (!meant) { event.preventDefault(); event.stopImmediatePropagation() }
+          if (event.type === 'click') { window.clickTaken = Boolean(meant); window.clickGuardOff() }
+        }
+        window.clickTaken = false
+        window.clickGuardOff = () => { for (const kind of kinds) removeEventListener(kind, guard, true) }
+        for (const kind of kinds) addEventListener(kind, guard, true)
+      })()`)
       await browser.click(at.x, at.y)
-      if (await browser.evaluate('window.clickTaken !== false')) return
+      if (await browser.evaluate('window.clickTaken === false ? (window.clickGuardOff(), false) : true')) return
     }
     throw new Error(`${selector} took no click`)
   }
