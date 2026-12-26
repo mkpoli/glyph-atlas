@@ -25,11 +25,15 @@ import argparse
 import io
 import json
 import re
+import sys
+import tempfile
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, features
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from glyph_atlas.net import download
 
 SITE = "https://glyphatlas.org"
 PLACE_W, PICTURE_H, LABEL_W, COLUMNS, LINE_H = 470, 250, 150, 2, 32
@@ -61,15 +65,30 @@ def caption(page: dict, place: dict) -> list[str]:
 
 def wrap(line: str, size: int, width: int) -> list[str]:
     rows, row = [], ""
-    for c in line:
+    for c in characters(line):
         if row and text_width(row + c, size) > width:
             rows, row = [*rows, row], ""
         row += c
     return [*rows, row]
 
 
+def is_selector(c: str) -> bool:
+    return "\ufe00" <= c <= "\ufe0f" or "\U000e0100" <= c <= "\U000e01ef"
+
+
+def characters(text: str) -> list[str]:
+    """The characters of a text, each with the variation selector that follows it."""
+    out: list[str] = []
+    for c in text:
+        if out and is_selector(c):
+            out[-1] += c
+        else:
+            out.append(c)
+    return out
+
+
 def text_width(text: str, size: int) -> int:
-    return sum(size if ord(c) > 0x2E7F else size * 11 // 20 for c in text)
+    return sum(size if ord(c[0]) > 0x2E7F else size * 11 // 20 for c in characters(text))
 
 
 def around(box: list[int], size: tuple[int, int]) -> tuple[int, int, int, int]:
@@ -84,9 +103,10 @@ def page_url(key: str) -> str:
 
 
 def fetch(path: str) -> bytes:
-    request = urllib.request.Request(urllib.parse.urljoin(SITE, path), headers={"User-Agent": "glyph-atlas-review-sheet"})
-    with urllib.request.urlopen(request, timeout=60) as reply:
-        return reply.read()
+    """What the site, or the holder a page's picture is linked from, answers; a holder is asked at its own pace."""
+    url = urllib.parse.urljoin(SITE, path)
+    with tempfile.TemporaryDirectory() as folder:
+        return download(url, Path(folder) / "reply", pause=0 if url.startswith(f"{SITE}/") else None, timeout=60).read_bytes()
 
 
 class Pages:
@@ -114,18 +134,26 @@ class Pages:
 
 
 class Pen:
-    """Writes text one character at a time in the first font that has it."""
+    """Writes text one character at a time in the first font that has it. A variation sequence needs a font that
+    maps the sequence, and Pillow's Raqm layout to choose its glyph."""
 
     def __init__(self, files: list[Path]):
         from fontTools.ttLib import TTFont
-        self.fonts = [(str(f), TTFont(f, fontNumber=0).getBestCmap()) for f in files]
+        self.fonts = []
+        for f in files:
+            cmap = TTFont(f, fontNumber=0)["cmap"]
+            sequences = {chr(base) + chr(selector) for table in cmap.tables if table.format == 14
+                         for selector, pairs in table.uvsDict.items() for base, _ in pairs}
+            self.fonts.append((str(f), {chr(point) for point in cmap.getBestCmap()} | sequences))
 
     def write(self, draw, at, text: str, size: int, fill: str) -> None:
         x, y = at
-        for c in text:
-            name = next((n for n, cmap in self.fonts if ord(c) in cmap), None)
+        for c in characters(text):
+            name = next((n for n, held in self.fonts if c in held), None)
             if name is None:
-                raise ValueError(f"no font has U+{ord(c):04X}")
+                raise ValueError(f"no font has {' '.join(f'U+{ord(p):04X}' for p in c)}")
+            if len(c) > 1 and not features.check("raqm"):
+                raise ValueError("Pillow lacks Raqm, which a variation sequence needs")
             draw.text((x, y), c, font=ImageFont.truetype(name, size), fill=fill)
             x += text_width(c, size)
 
@@ -143,7 +171,7 @@ def rows_under(page: dict, place: dict) -> list[tuple[str, int]]:
 
 def label(text: str) -> tuple[int, list[str]]:
     """The size and rows a label is written in: one character large, a description small enough for its column."""
-    return (88, [text]) if len(text) == 1 else (40, wrap(text, 40, LABEL_W - 28))
+    return (88, [text]) if len(characters(text)) == 1 else (40, wrap(text, 40, LABEL_W - 28))
 
 
 def label_rows(item: dict) -> list[tuple[int, int, str, int, str]]:
@@ -201,14 +229,35 @@ def sheets(items: list[dict], pages: Pages, pen: Pen, per_sheet: int) -> list[Im
     return out
 
 
+def change(item: dict) -> str:
+    """The label an item has and the one it proposes, as far as it names them."""
+    parts = [item["now"]] if item.get("now") else []
+    if "to" in item:
+        parts.append(f"→ {item['to'] or '未識'}")
+    return " ".join(parts)
+
+
 def places_list(items: list[dict], pages: Pages) -> str:
     lines = []
     for item in items:
-        lines.append(f"- {item['n']}: {item['now']} → {item['to'] or '未識'}" if item.get("now") and "to" in item else f"- {item['n']}")
+        lines.append(f"- {item['n']}: {change(item)}" if change(item) else f"- {item['n']}")
         if item.get("found"):
             lines.append(f"  - {item['found']}")
         lines += [f"  - {' · '.join(caption(pages.record(place['page']), place))}" for place in item["places"]]
     return "\n".join(lines) + "\n"
+
+
+def save(out: Path, places: str, drawn: list[Image.Image]) -> list[Path]:
+    """Write the list and its sheets, and remove the sheets a longer run left behind."""
+    out.mkdir(parents=True, exist_ok=True)
+    paths = [out / f"sheet-{i}.png" for i in range(1, len(drawn) + 1)]
+    for path, sheet in zip(paths, drawn, strict=True):
+        sheet.save(path)
+    (out / "places.md").write_text(places)
+    for old in out.glob("sheet-*.png"):
+        if re.fullmatch(r"sheet-\d+\.png", old.name) and old not in paths:
+            old.unlink()
+    return paths
 
 
 def main() -> None:
@@ -223,11 +272,8 @@ def main() -> None:
     if not items or args.per_sheet < 1 or not fonts:
         parser.error("nothing to draw" if not items else "--per-sheet must be at least 1" if fonts else f"no Jigmo fonts in {FONTS}; pass --font")
     pen = Pen(fonts + [f for f in [PUNCTUATION] if f.exists()])
-    args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / "places.md").write_text(places_list(items, pages))
-    for i, sheet in enumerate(sheets(items, pages, pen, args.per_sheet), 1):
-        sheet.save(args.out / f"sheet-{i}.png")
-        print(args.out / f"sheet-{i}.png")
+    for path in save(args.out, places_list(items, pages), sheets(items, pages, pen, args.per_sheet)):
+        print(path)
 
 
 if __name__ == "__main__":
