@@ -60,6 +60,8 @@ detector = [
 # scipy: the style teacher's crop preparation (`despeck`), which its tests exercise.
 # fonttools and brotli: the vi-Hani webfont (`scripts/build_vi_hani.py --font`) and its coverage test.
 dev = ["pytest>=8", "ruff>=0.12", "cffconvert>=2.0", "numpy>=2", "onnx>=1.20", "onnxruntime-gpu>=1.22", "scipy>=1.16", "fonttools>=4.60", "brotli>=1.1"]
+# What `.github/workflows/python-tests.yml` needs, without the ONNX and CUDA wheels of `dev`.
+test = ["pytest>=8", "pytest-xdist>=3.6", "numpy>=2"]
 
 [build-system]
 requires = ["hatchling"]
