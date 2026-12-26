@@ -34,5 +34,6 @@ exec "$ROOT/.venv/bin/atlas" similar sync \
   --checkpoint "$CHECKPOINT" \
   --work-root "$ROOT/work" \
   --max-minutes "${SIMILAR_MAX_MINUTES:-100}" \
+  --max-embed "${SIMILAR_MAX_EMBED:-300000}" \
   "${legacy_args[@]}" \
   "$@"
