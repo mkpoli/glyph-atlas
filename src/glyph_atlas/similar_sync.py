@@ -669,9 +669,10 @@ def _is_webp(data: bytes) -> bool:
     return len(data) > 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
 
 
-def _fetch_from_site(keys: list[str], base_url: str, *, workers: int = 4) -> tuple[dict[str, bytes], set[str]]:
-    """The images the site serves for `keys`, and the keys it says it does not have (404 or 410). A request
-    that fails in another way puts its key in neither."""
+def _fetch_from_site(keys: list[str], base_url: str, *, workers: int = 4,
+                     deadline: float | None = None) -> tuple[dict[str, bytes], set[str]]:
+    """The images the site serves for `keys`, and the keys it says it does not have (404 or 410). A key whose
+    request fails in another way, or is not asked for before `deadline` (`time.time()`), is in neither."""
     import httpx
 
     out: dict[str, bytes] = {}
@@ -680,6 +681,8 @@ def _fetch_from_site(keys: list[str], base_url: str, *, workers: int = 4) -> tup
         return out, absent
     with httpx.Client(timeout=30, follow_redirects=True) as client:
         def one(key: str):
+            if deadline is not None and time.time() >= deadline:
+                return key, None
             try:
                 return key, client.get(f"{base_url.rstrip('/')}/atlas/media/{key}.webp")
             except httpx.HTTPError:
@@ -708,7 +711,7 @@ def _pending(db: sqlite3.Connection, limit: int) -> list[tuple]:
     return rows
 
 
-def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: str
+def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: str, deadline: float | None = None
                  ) -> tuple[dict[int, bytes], set[int], dict[int, str]]:
     """The images of `(crop_id, image_key, record_pack, record_offset, record_size)` rows; the crops known to
     have none; and the image keys found in corpus records. A crop in none of them could not be looked up."""
@@ -728,7 +731,8 @@ def _load_images(chunk: list[tuple], packs: _Packs, media_dir: Path, base_url: s
             absent.add(cid)
     placed, unmapped = _image_places(media_dir, set(keys.values()))
     images = {key: raw for key, raw in packs.read(placed).items() if _is_webp(raw)}
-    served, refused = _fetch_from_site([key for key in dict.fromkeys(keys.values()) if key not in images], base_url)
+    served, refused = _fetch_from_site([key for key in dict.fromkeys(keys.values()) if key not in images], base_url,
+                                       deadline=deadline)
     images |= served
     absent |= {cid for cid, key in keys.items() if key in refused and key in unmapped}
     return {cid: images[key] for cid, key in keys.items() if key in images}, absent, found
@@ -766,7 +770,7 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
             if deadline is not None and time.time() >= deadline:
                 break
             chunk = rows[start:start + chunk_size]
-            images, absent, found = _load_images(chunk, packs, atlas_out / "media", base_url)
+            images, absent, found = _load_images(chunk, packs, atlas_out / "media", base_url, deadline)
 
             ok_cids: list[int] = []
             ok_arrays: list[np.ndarray] = []

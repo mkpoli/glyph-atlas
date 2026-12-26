@@ -474,3 +474,12 @@ def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):
     got = similar_sync._Packs(tmp_path, remotes=()).read(places)
     assert got == {n: bytes(range(p[1], p[1] + 5)) for n, p in places.items() if n != 6}
     assert sorted(reads) == [(f"packs/{HERE}", *part) for part in ((0, 13), (30, 35), (50, 55), (60, 65), (96, 101))]
+
+
+def test_no_image_is_asked_of_the_site_after_the_deadline(monkeypatch):
+    import httpx
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: client(
+        transport=httpx.MockTransport(lambda request: pytest.fail("asked after the deadline"))))
+    assert similar_sync._fetch_from_site(["1", "2"], "https://site.example", deadline=0.0) == ({}, set())
