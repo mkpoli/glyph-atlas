@@ -4,6 +4,8 @@
 # - Runs `atlas similar sync` against atlas-v3, bootstrapping legacy vectors if present.
 set -euo pipefail
 
+echo "similar_sync: code $(git -C "$(dirname "$0")" describe --always --dirty --abbrev=12)"
+
 ROOT="${GLYPH_ATLAS_ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}"
 ATLAS_OUT="${ATLAS3_OUT:-$ROOT/work/atlas-v3/out}"
 STORE="${SIMILAR_STORE:-$ROOT/work/similar/v3}"
@@ -31,5 +33,6 @@ exec "$ROOT/.venv/bin/atlas" similar sync \
   --atlas-out "$ATLAS_OUT" \
   --checkpoint "$CHECKPOINT" \
   --work-root "$ROOT/work" \
+  --max-minutes "${SIMILAR_MAX_MINUTES:-100}" \
   "${legacy_args[@]}" \
   "$@"
