@@ -40,6 +40,7 @@ def export(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path("scripts").resolve()))
     module = importlib.import_module("export_cloudflare")
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GLYPH_ATLAS_CACHE", str(tmp_path / "cache"))
     db = sqlite3.connect(":memory:")
     db.executescript(SCHEMA)
     older = {**READY, "engines": [{**ENGINES[0], "sha256": "old"}]}
@@ -105,3 +106,37 @@ def test_non_cjk_scripts_skip_visual_ocr_and_clear_stale_votes(export, monkeypat
     assert Model.reads == 2  # only the two unread/older Han crops
     for identity in ("tangut-unread", "tangut-stale", "tangut-unknown-script", "hangul-unread"):
         assert visual(db, identity) == {"status": "unavailable", "candidates": []}
+
+
+def test_a_missing_store_stops_the_export_before_it_reads_many_crops(export, monkeypatch, tmp_path):
+    module, db, media = export
+    monkeypatch.setattr(suggestions, "Recognizer", Model)
+    monkeypatch.setattr(module, "UNSTORED_READS", 1)
+    with pytest.raises(SystemExit, match="--new-store"):
+        module.read_crops(db, media)
+    assert Model.reads == 0 and not (tmp_path / "cache").exists()
+    module.read_crops(db, media, new_store=True)
+    assert Model.reads == 2
+
+
+def test_a_worktree_shares_the_cache_and_models_of_the_main_checkout(export, monkeypatch, tmp_path):
+    module, _, _ = export
+    names = ("GLYPH_ATLAS_CACHE", "ATLAS_OCR_MODEL_DIR", "ATLAS_CLASSIFIER_MODEL")
+    main, tree = tmp_path / "main", tmp_path / "worktrees" / "topic"
+    (main / ".git" / "worktrees" / "topic").mkdir(parents=True)
+    tree.mkdir(parents=True)
+    (tree / ".git").write_text(f"gitdir: {main}/.git/worktrees/topic\n")
+    monkeypatch.setattr(module.os, "environ", {"GLYPH_ATLAS_CACHE": ""})
+    module.share_main_checkout(main)
+    assert module.os.environ == {"GLYPH_ATLAS_CACHE": ""}, "the main checkout has its own"
+    module.share_main_checkout(tree)
+    assert [module.os.environ[name] for name in names] == [
+        str(main / "cache"), str(main / "cache/models/ndlkotenocr-lite"),
+        str(main / "models/classifier/artifacts/classifier.onnx")]
+    own = tree / "models/classifier/artifacts/classifier.onnx"
+    own.parent.mkdir(parents=True)
+    own.write_bytes(b"")
+    monkeypatch.setattr(module.os, "environ", {"GLYPH_ATLAS_CACHE": "elsewhere"})
+    module.share_main_checkout(tree)
+    assert module.os.environ["GLYPH_ATLAS_CACHE"] == "elsewhere"
+    assert "ATLAS_CLASSIFIER_MODEL" not in module.os.environ, "a worktree's own model is kept"
