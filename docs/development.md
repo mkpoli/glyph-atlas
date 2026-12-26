@@ -30,6 +30,21 @@ Conventions for contributing to the repository.
 - Prose in docs and comments states facts about the subject. No hype adjectives, no "not A but B"
   constructions, no notes about the process that produced the text.
 
+## Deployment
+
+Merging deploys. Cloudflare Workers Builds has one trigger, "Deploy main": a push to `main` that changes a
+file under `apps/review/` or `apps/cloudflare/` builds the site and runs `wrangler deploy`. The new
+version is live about 90 seconds after the build starts. The build shows on neither the pull request nor
+the commit; see it with `bunx wrangler deployments list` in `apps/cloudflare`. A newer push skips the
+builds still waiting, so a series of merges goes live in stages.
+
+- Anything a Worker change needs goes in before the merge: a D1 migration, a file in R2, a secret.
+- A change to `scripts/`, `src/`, `data/` or `docs/` alone deploys nothing.
+- The way back is `bunx wrangler rollback <version id>` in `apps/cloudflare`, followed by a pull request
+  that reverts the change, since the next merge deploys `main` again. A rollback leaves D1 and R2 as they are.
+- `publish-atlas-index.yml` and `publish-datasets.yml` publish from `main` every Sunday, at 02:00 and
+  04:00 UTC.
+
 ## Hardware
 
 One workstation: 16 CPU cores, 47 GB RAM, one GPU with 16 GB VRAM (Blackwell generation, needs a
