@@ -3,12 +3,12 @@
 # source cbeta: CBETA缺字資料庫（cbeta_gaiji）; CC-BY-SA-4.0 (https://github.com/cbeta-org/cbeta_gaiji); CBETA（中華電子佛典協會）cbeta_gaiji, CC BY-SA 4.0
 # source chd: Computer Hanzi Dictionary 異體字表（疑難字考釋與研究・漢語俗字叢考・大正大藏經等）; unknown (the file names no compiler, origin or terms); Computer Hanzi Dictionary (电脑汉字字典.csv), compiler unknown; its tags name 楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等
 # source cjkvi-variants: CJKVI Variants Database (cjkvi-variants); PD (https://github.com/cjkvi/cjkvi-variants/blob/e4f1da248c9737a243f9930b5dc497cef5d5ae16/cjkvi-variants.txt); 川幡太一, CJKVI Variants Database (cjkvi-variants)
-# source classical-dicts: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）; PD (https://github.com/mkpoli/han-variants); 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
+# source classical-dicts: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）; CC-BY-SA-4.0 (https://github.com/kanripo); 漢籍リポジトリ Kanseki Repository (Christian Wittern) 《集韻》《類篇》《五音集韻》《洪武正韻》《御定康熙字典》文淵閣四庫全書本, CC BY-SA 4.0; 青雀古籍 (YingdaZhao) 《說文解字》, CC BY-SA 4.0; nk2028 tshet-uinh-data 《廣韻》, CC0 1.0
 # source hdic: 古辭書異體關係（宋本玉篇・新撰字鏡・新修玉篇）; CC-BY-SA-4.0 (https://github.com/shikeda/HDIC); 池田証寿 / HDIC Project (宋本玉篇・新撰字鏡) 及新修玉篇古辭書釋義, CC BY-SA 4.0
 # source hng-basic-data: 漢字字体規範史データセット（HNG）基本データセット; CC-BY-SA-4.0 (https://github.com/chise/hng-basic-data/blob/e2174a30844b8100c34af1c0dbe1e301f186883e/README.md); 漢字字体規範史データセット保存会『漢字字体規範史データセット（HNG）』基本データセット, CC BY-SA 4.0
 # source iwds: IWDS data files (UCV and NUCV lists); PD (https://github.com/yi-bai/iwds/tree/8302302d615ff1c1f60ae335b118b10060be0ed4); IRG, UCS Ideograph Unifiable Component Variations List (version 2026-10-20), from the IWDS data files
 # source joyokanjihyo: 常用漢字表 新旧字体・許容字体（文化庁）; PD (https://github.com/mandel59/joyokanjihyo); 文化庁『常用漢字表』（平成22年内閣告示第2号，mandel59/joyokanjihyo整理）
-# source mcpdict: 漢字音典 (MCPDict) 異體字與開放漢字統一字表; PD (https://github.com/mkpoli/han-variants); 漢字音典 (MCPDict, osfans/MCPDict), 異體字與開放漢字統一字表
+# source mcpdict: 漢字音典 (MCPDict) 異體字與開放漢字統一字表; MIT (https://github.com/osfans/MCPDict/blob/master/LICENSE); 漢字音典 (MCPDict, osfans/MCPDict; Yun Wang (Maigo)), 異體字與開放漢字統一字表; 部分異體關係出自韻典網 (BYVoid/ytenx)
 # source mj-kanji: MJ文字情報一覧表; CC-BY-SA-2.1-JP (https://moji.or.jp/mojikiban/mjlist/); 文字情報基盤 MJ文字情報一覧表（IPA）, CC BY-SA 2.1 JP
 # source mj-shrink-map: MJ縮退マップ; CC-BY-SA-2.1-JP (https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json); 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP
 # source moedict-variants: 教育部《異體字字典》（moedict-variants）; PD (https://github.com/kcwu/moedict-variants); 中華民國教育部《異體字字典》（經kcwu/moedict-variants整理）
