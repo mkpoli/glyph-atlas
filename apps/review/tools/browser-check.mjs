@@ -28,7 +28,10 @@ try {
     { text: 'カ', engine: 'fixture classifier', score: .7 },
     { text: 'ア', engine: 'fixture classifier', score: .2 },
   ] }
-  browser.listeners.push(m => { if (m.method === 'Fetch.requestPaused') browser.send('Fetch.fulfillRequest', {
+  // A request the page has cancelled meanwhile can no longer be answered, which is no fault.
+  const answer = (method, params) => browser.send(method, params)
+    .catch(error => { if (!error.message.includes('Invalid InterceptionId')) throw error })
+  browser.listeners.push(m => { if (m.method === 'Fetch.requestPaused') answer('Fetch.fulfillRequest', {
     requestId: m.params.requestId, responseCode: 200,
     responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
     body: Buffer.from(JSON.stringify(m.params.request.url.includes('/atlas/graphemes/counts') ? graphemeCounts : suggested)).toString('base64'),
