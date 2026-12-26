@@ -196,7 +196,7 @@ try {
   console.log('PASS multi-select, one problem per crop, keyboard pick and save, only picked problems saved')
 
   // The last round survives a reload and can be undone whole: the identity comes back.
-  const undoRound = '.undo-round:not(.shape-toggle):not(.suspect-toggle)'
+  const undoRound = '.undo-round:not([aria-pressed])'
   await browser.send('Page.reload')
   await browser.waitFor(roundReady)
   assert(await browser.evaluate(`document.querySelector('${undoRound}') !== null`), 'last round retained after reload')
