@@ -166,7 +166,8 @@ export async function boot(config) {
     if (!existsSync(join(APP, '.svelte-kit', 'output'))) throw new Error('apps/review has no build; run `bun run build` there first')
     // Vite itself: killed outright, `bunx` would leave it running.
     web = Bun.spawn([join(APP, 'node_modules', '.bin', 'vite'), 'preview', '--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], {
-      cwd: APP, env: { ...process.env, ATLAS_REVIEW_API: api }, stdout: 'pipe', stderr: 'pipe',
+      // Workers AI and Vectorize are billed and answer only over the network, so the checks leave them out.
+      cwd: APP, env: { ...process.env, ATLAS_REVIEW_API: api, ATLAS_REMOTE_BINDINGS: 'off' }, stdout: 'pipe', stderr: 'pipe',
     })
     for (const stream of [web.stdout, web.stderr]) {
       ;(async () => {
