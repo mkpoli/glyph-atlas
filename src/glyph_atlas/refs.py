@@ -264,12 +264,17 @@ NOT_WIDENED = frozenset({"simplified", "specialized-semantic"})
 #: A pair any source calls simplified is kept apart even where another table lists it as a plain variant:
 #: cjkvi's 異体字 tables pair 干 with 乾 and 幹, which four sources give as simplifications.
 KEPT_APART = frozenset({"simplified"})
+#: The claim of a source that calls a pair 繁簡 without saying which form is the simplified one. It keeps the pair
+#: apart (泰 太, 副 付) unless this many sources widen to it (解 觧, 答 荅, 國 囯).
+UNDIRECTED, WELL_ATTESTED = "繁簡關係", 7
 
 
 def widens(edges: Iterable[dict[str, Any]]) -> bool:
     """Whether a gallery widens across a pair, given all its edges: one widens and none keeps it apart."""
     edges = list(edges)
-    return any(e["widens"] for e in edges) and not any(e["relation"] in KEPT_APART for e in edges)
+    widening = {e["source"] for e in edges if e["widens"]}
+    apart = [UNDIRECTED in e["detail"].split(" | ") for e in edges if e["relation"] in KEPT_APART]
+    return bool(widening) and (not apart or (all(apart) and len(widening) >= WELL_ATTESTED))
 
 
 @cache
