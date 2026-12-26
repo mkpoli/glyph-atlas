@@ -24,7 +24,8 @@ def test_every_source_declares_a_licence_and_attribution():
         # The Kyoto research snapshots are collected locally with unstated annotation rights, the
         # BabelStone coin article states no licence or photographer credit for its coin images, and
         # the Pianhai Tencent Docs index states no licence and is used locally without republication.
-        if source.id in ("kyodokenkyu", "babelstone-tangut-coins", "pianhai"):
+        # The chd table names no compiler, origin or terms; its pairs are in the published variant table.
+        if source.id in ("kyodokenkyu", "babelstone-tangut-coins", "pianhai", "chd"):
             assert source.licence == Licence.UNKNOWN
         else:
             assert source.licence not in (Licence.RESTRICTED, Licence.UNKNOWN)

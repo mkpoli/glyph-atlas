@@ -1,7 +1,7 @@
 # Kanji grapheme families: the edges that join each family; see src/glyph_atlas/shape_families.py.
 # The members of a family are the characters of data/vocab/characters.tsv under its head.
 # source cbeta: CBETA缺字資料庫（cbeta_gaiji）; CC-BY-SA-4.0 (https://github.com/cbeta-org/cbeta_gaiji); CBETA（中華電子佛典協會）cbeta_gaiji, CC BY-SA 4.0
-# source chd: Computer Hanzi Dictionary 異體字表（疑難字考釋與研究・漢語俗字叢考・大正大藏經等）; PD (https://github.com/mkpoli/han-variants); Computer Hanzi Dictionary compilation (楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等)
+# source chd: Computer Hanzi Dictionary 異體字表（疑難字考釋與研究・漢語俗字叢考・大正大藏經等）; unknown (the file names no compiler, origin or terms); Computer Hanzi Dictionary (电脑汉字字典.csv), compiler unknown; its tags name 楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等
 # source cjkvi-variants: CJKVI Variants Database (cjkvi-variants); PD (https://github.com/cjkvi/cjkvi-variants/blob/e4f1da248c9737a243f9930b5dc497cef5d5ae16/cjkvi-variants.txt); 川幡太一, CJKVI Variants Database (cjkvi-variants)
 # source classical-dicts: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）; PD (https://github.com/mkpoli/han-variants); 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
 # source hdic: 古辭書異體關係（宋本玉篇・新撰字鏡・新修玉篇）; CC-BY-SA-4.0 (https://github.com/shikeda/HDIC); 池田証寿 / HDIC Project (宋本玉篇・新撰字鏡) 及新修玉篇古辭書釋義, CC BY-SA 4.0
