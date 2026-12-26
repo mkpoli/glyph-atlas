@@ -16,10 +16,11 @@ describe('a save', () => {
   })
   const claim = grapheme => ({ grapheme_claim: { status: 'asserted', values: [{ grapheme }] } })
   const named = { id: 'b', label: 'は', written_character: null, identity_basis: 'normalized_transcription', identity_status: 'unassigned' }
-  it('moves the totals when it changes a crop\'s character or its grapheme, and nothing when it confirms it', () => {
+  it('moves the totals when it changes a crop\'s character or its grapheme, and what a gallery is narrowed by when it reviews it', () => {
     const crop = { id: 'a', label: '仮', state: 'pending', grapheme_claim: null }
-    expect(countsMoved(crop, { ...crop, state: 'checked' })).toBe(null)
-    expect(countsMoved(crop, { ...crop, state: 'flagged', issue: 'crop' })).toBe(null)
+    expect(countsMoved(crop, { ...crop, state: 'checked' })).toBe('facets')
+    expect(countsMoved(crop, { ...crop, state: 'seen' })).toBe(null)
+    expect(countsMoved(crop, { ...crop, state: 'flagged', issue: 'crop' })).toBe('facets')
     expect(countsMoved(crop, { ...crop, label: '假' })).toBe('totals')
     expect(countsMoved(crop, { ...crop, ...claim('U+53CD') })).toBe('totals')
     // A corpus glyph a reader names, and a crop no list holds.
@@ -29,9 +30,10 @@ describe('a save', () => {
   it('that takes a claim back moves them, as the record it was saved from tells and a tile does not', () => {
     const record = { id: 'a', label: '后', ...claim('U+5F8C') }, tile = { id: 'a', label: '后' }
     expect(countsMoved(record, { ...record, grapheme_claim: { status: 'retracted', values: [] } })).toBe('totals')
-    expect(countsMoved(record, { ...record, state: 'checked' })).toBe(null)
-    // A tile states no claim, so confirming a claimed crop from one is no change.
-    expect(countsMoved(tile, savedTile(tile, { ...record, state: 'checked' }))).toBe(null)
+    expect(countsMoved(record, { ...record, state: 'checked' })).toBe('facets')
+    // A tile states no claim, so a claimed crop saved from one moves no total.
+    expect(countsMoved(tile, savedTile(tile, record))).toBe(null)
+    expect(countsMoved(tile, savedTile(tile, { ...record, state: 'checked' }))).toBe('facets')
   })
   it('moves them when an unknown grapheme, structure or form state changes', () => {
     const tile = { id: 'a', label: '仮', state: 'pending' }
@@ -54,7 +56,8 @@ describe('a save', () => {
     const crop = { id: 'a', label: '仮', style: 'cursive' }
     expect(countsMoved(crop, { ...crop, style: 'regular' })).toBe('facets')
     expect(countsMoved({ ...crop, style: null }, { ...crop, style: 'mixed' })).toBe(null)
-    expect(countsMoved(crop, { ...crop, style: 'running' })).toBe(null)
+    expect(countsMoved(crop, { ...crop, style: 'running' })).toBe('facets')
+    expect(countsMoved(crop, { ...crop })).toBe(null)
     expect(countsMoved(crop, { ...crop, style: 'regular', label: '假' })).toBe('totals')
   })
   it('leaves a list its last page: what ends it is the page that names no next', () => {

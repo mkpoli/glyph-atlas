@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { compile } from 'svelte/compiler'
 import { render } from 'svelte/server'
 import * as seo from '../src/lib/seo.js'
+import { BLOG_POSTS } from '../src/lib/blog/posts.js'
 const { bookDescription, cropMeta, indexCollection, ogCardPath, pageDescription } = seo
 mock.module('$lib/seo.js', () => seo)
 mock.module('$lib/citation.js', () => ({ galleryName: shown => shown.char, galleryTitle: shown => shown.char }))
@@ -159,7 +160,9 @@ describe('search indexing', () => {
   })
   it('lists public landing pages and form families in each language', async () => {
     const paths = await pagePaths(() => {})
-    expect(paths).toEqual(['/', '/about', '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap', '/stemma', '/timeline', '/forms/%E3%81%8B'])
+    expect(BLOG_POSTS.length).toBeGreaterThan(0)
+    expect(paths).toEqual(['/', '/about', '/blog', ...BLOG_POSTS.map(post => `/blog/${post.slug}`), '/changelog', '/contact', '/datasets', '/graphemes', '/hierarchy', '/privacy', '/ranking', '/roadmap',
+      '/stemma', '/style-space', '/timeline', '/typeset', '/forms/%E3%81%8B'])
     const body = await urlset('https://atlas.test', paths, LOCALES.map(locale => locale.tag)).text()
     for (const tag of LOCALES.map(locale => locale.tag)) {
       for (const path of paths) expect(body).toContain(`<loc>https://atlas.test${localize(path, tag)}</loc>`)
@@ -256,19 +259,21 @@ describe('crop page metadata', async () => {
   })
 
   it('names the grapheme without quoting the unassigned status when an unassigned crop has a grapheme', () => {
+    // A title names a grapheme by its label: its head, then the member shapes its label adds.
+    const ha = 'は𛂞𛂦'
     const record = { id: 'codh:1', label: 'は', written_character: null, identity_status: 'unassigned', grapheme: 'U+306F',
       source: { title: '源氏物語', holder: '国文学研究資料館' }, licence: 'CC BY-SA 4.0' }
     expect(cropMeta(record, fmt(en))).toEqual({
-      title: 'Unassigned crop of は · 源氏物語',
-      description: 'Unassigned crop of は in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0',
+      title: `Unassigned crop of ${ha} · 源氏物語`,
+      description: `Unassigned crop of ${ha} in 源氏物語 · 国文学研究資料館 · CC BY-SA 4.0`,
     })
     expect(cropMeta(record, fmt(ja))).toEqual({
-      title: '「は」の未割り当ての切り出し · 源氏物語',
-      description: '源氏物語にある「は」の未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0',
+      title: `「${ha}」の未割り当ての切り出し · 源氏物語`,
+      description: `源氏物語にある「${ha}」の未割り当ての切り出し · 国文学研究資料館 · CC BY-SA 4.0`,
     })
     expect(cropMeta({ ...record, source: null, holder: null, licence: 'unknown' }, fmt(en))).toEqual({
-      title: 'Unassigned crop of は',
-      description: 'Unassigned crop of は',
+      title: `Unassigned crop of ${ha}`,
+      description: `Unassigned crop of ${ha}`,
     })
   })
 
