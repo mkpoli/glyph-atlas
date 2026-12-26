@@ -171,7 +171,7 @@ def test_the_image_map_changes_only_in_a_run_that_is_pending(layout, withdraw, m
     run(publish, monkeypatch, path, "--dry-run")
     deliver = publish.deliver
 
-    def stop(*_args):
+    def stop(*_args, **_options):
         sys.exit("stopped")
     monkeypatch.setattr(publish, "deliver", stop)
     with pytest.raises(SystemExit, match="stopped"):
