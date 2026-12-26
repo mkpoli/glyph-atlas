@@ -108,7 +108,9 @@ try {
   assert(units(config.directory)[originalId].text_source === originalText, 'an identity correction keeps the transcribed text')
   console.log('PASS optional correction by clicking a suggestion')
 
-  await click(reportedTile)
+  // One not judged yet: the corrected crop opens again with its correction still chosen beside the bad crop.
+  const redrawnId = gridOrder.slice(9).find(id => id !== originalId)
+  await click(`.glyph-grid [data-unit="${redrawnId}"]`)
   await browser.waitFor(inspectorReady)
   // A bad crop is redrawn in the view itself: its corner handle is dragged out.
   await click('dialog .issue-card[data-issue="crop"]')
@@ -120,9 +122,9 @@ try {
   assert(await browser.evaluate('document.querySelector(".save-character").innerText.includes("Save & close")'), 'a redrawn crop is saved, not reported')
   await click('.save-character')
   await browser.waitFor('document.querySelector("dialog[open]") === null')
-  assert(events(config.directory).some(e => e.field === 'box'), 'crop adjustment saved')
+  assert(events(config.directory).some(e => e.target_id === redrawnId && e.field === 'box'), 'crop adjustment saved')
   // The redrawn crop is fixed by the save, so it is reviewed, not left needing fixing.
-  assert(events(config.directory).filter(e => e.target_id === originalId && e.field === 'review').at(-1)?.new === 'reviewed', 'a redrawn crop stays flagged')
+  assert(events(config.directory).filter(e => e.target_id === redrawnId && e.field === 'review').at(-1)?.new === 'reviewed', 'a redrawn crop stays flagged')
   console.log('PASS optional crop adjustment')
 
   await route('/en/review/U+3042', roundReady)
