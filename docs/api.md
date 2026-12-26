@@ -73,7 +73,7 @@ Each `Sample` object contains `id`, `image` (`string | null`), `size` (`[width, 
   },
   "count": 42,
   "corpus_count": 18,
-  "url": "https://glyphatlas.org/character/U+6F22",
+  "url": "https://glyphatlas.org/form/%E6%BC%A2",
   "samples": [
     {
       "id": "1abc23",
