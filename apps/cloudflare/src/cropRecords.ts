@@ -61,7 +61,7 @@ const recordStyle = (style: string | null) => style !== null && STYLE_KEYS.has(s
 
 export type RecordRow = DamageRow & { id: number; kind: number; book: number; state: string | null; revision: number; cut: number;
   category: string | null; char: string | null; head: string | null; production: string | null; rev: number; page_key: string;
-  document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null;
+  document: string; x: number | null; y: number | null; w: number | null; h: number | null; issue: string | null; issue_note: string | null;
   reviewed: number; written: number; settled: number; redrawn_at: number | null; cluster_key: string | null; form_row: number; glyph_set: number; form: string | null; form_issue: string | null;
   form_character: string | null; written_family: string | null; style: string | null; own_style: number | null; base_style: string | null;
   locked_fields?: string | null;
@@ -102,6 +102,7 @@ export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.
   h.text AS head,p.key AS production,pg.rev,pg.key AS page_key,b.key AS document,r.x,r.y,r.w,r.h,
   CASE WHEN s.key='flagged' THEN (SELECT i.key FROM events e LEFT JOIN codes i ON i.field='issue' AND i.code=coalesce(e.kept_issue,e.issue)
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue,
+  CASE WHEN s.key='flagged' THEN (SELECT iif(e.kind=6,e.note,NULL) FROM events e WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue_note,
   CASE WHEN r.x IS NOT NULL THEN (SELECT min(e.at) FROM events e WHERE e.crop=c.id AND e.cut=c.cut AND e.x=r.x AND e.y=r.y AND e.w=r.w AND e.h=r.h)
     END AS redrawn_at,
   EXISTS(SELECT 1 FROM events e WHERE e.crop=c.id AND e.kind<3 AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id)) AS reviewed,
@@ -200,6 +201,8 @@ export function cropRecord(row: RecordRow, base: Json, source: string): Json {
   // A review keeps the crop's category on its record, and the issue it stands flagged for.
   if (row.reviewed) record.category = row.category ?? categoryOf(record.label ?? '');
   if (row.reviewed || row.issue !== null) record.issue = record.state !== 'flagged' ? null : recordIssue(row.issue);
+  // Why a publication flagged the crop; what a reviewer wrote with an answer stays with the review.
+  if (row.issue_note) record.issue_note = row.issue_note;
   if (row.written && row.char) record = writtenRecord(record, row.char, row.head);
   // A redrawn box is the crop's until the next publication cuts it; the image shown is still the old cut.
   if (row.x !== null) Object.assign(record, { box: { x: row.x, y: row.y, w: row.w, h: row.h }, box_pending: true });
