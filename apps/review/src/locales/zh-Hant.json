@@ -846,6 +846,8 @@
   "form.ids.added.add": "新增{part}的字形",
   "form.ids.added.failed": "字形未能儲存，請重試。",
   "form.ids.added.field": "漢字或描述序列",
+  "form.ids.added.keep": "保留此裁切作為書證",
+  "form.ids.added.near": "最接近的既有字形",
   "form.ids.added.remove": "移除{form}",
   "form.ids.added.save": "新增",
   "form.ids.added.signIn": "登入以新增字形",

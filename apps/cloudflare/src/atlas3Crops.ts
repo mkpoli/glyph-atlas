@@ -62,6 +62,23 @@ export function cropQueryParam(env: Env, value: string, ctx?: ExecutionContext):
   return resolved(env, value, ctx);
 }
 
+/** Listing items for stored crop ids, by the id stored. A retired crop is given as the crop that replaced it, and one
+ *  with no replacement is left out. */
+export async function currentItems(env: Env, ids: number[], items: (env: Env, ids: number[]) => Promise<Record<string, any>[]>) {
+  const read = async (list: number[]) => new Map((list.length ? await items(env, [...new Set(list)]) : []).map(item => [item.id as string, item]));
+  const found = await read(ids), moved = new Map<number, number>();
+  for (const id of new Set(ids)) {
+    if (found.has(publicId(id))) continue;
+    const named = await cropQueryParam(env, publicId(id));
+    if (named && 'moved' in named) moved.set(id, named.moved);
+  }
+  const replaced = await read([...moved.values()]);
+  return new Map(ids.flatMap(id => {
+    const item = found.get(publicId(id)) ?? (moved.has(id) ? replaced.get(publicId(moved.get(id)!)) : undefined);
+    return item ? [[id, item] as const] : [];
+  }));
+}
+
 async function resolved(env: Env, param: string, ctx?: ExecutionContext): Promise<CropParam> {
   const named = textId(param) ? await aliasCrop(env, param, ctx) : cropOf(param);
   if (named === null) return null;
