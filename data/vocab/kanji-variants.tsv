@@ -263624,6 +263624,7 @@ a	b	relation	source	detail
 欄	欄	shinjitai	joyokanjihyo	
 欄	欄	compatibility	unicode-ucd	6B04
 欄	𣟬	variant	chd	
+欄	𱤚	simplified	chd	繁簡關係
 爛	烂	simplified	chd	
 爛	爛	compatibility	unicode-ucd	721B
 爛	𣩼	variant	chd	
@@ -263696,6 +263697,7 @@ a	b	relation	source	detail
 爐	炉	simplified	chd	
 爐	爐	compatibility	unicode-ucd	7210
 爐	𨈝	variant	chd	
+爐	𱪵	simplified	chd	繁簡關係
 盧	卢	simplified	chd	
 盧	盧	compatibility	unicode-ucd	76E7
 盧	𥃈	variant	chd	
@@ -263710,6 +263712,7 @@ a	b	relation	source	detail
 蘆	芦	simplified	chd	
 蘆	蘆	compatibility	unicode-ucd	8606
 蘆	𤬛	variant	chd	
+蘆	𱽗	simplified	chd	繁簡關係
 虜	虏	simplified	cjkvi-variants	虜→虏 hydzd/simplified
 虜	虏	simplified	chd	
 虜	虜	shinjitai	unihan	虜→虜 kJapaneseOldVariant | 虜→虜 kJapaneseNewVariant
@@ -263781,6 +263784,7 @@ a	b	relation	source	detail
 磊	𥗉	variant	chd	
 磊	𥗬	variant	chd	
 磊	𨻌	variant	chd	疑難字考釋與研究
+磊	𰦫	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 賂	賂	compatibility	unicode-ucd	8CC2
 賂	赂	simplified	chd	
 賂	𧸚	variant	chd	
@@ -264089,6 +264093,7 @@ a	b	relation	source	detail
 量	𣊹	variant	chd	
 量	𨤥	variant	chd	
 量	𨤦	variant	chd	
+量	𰅊	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 勵	励	simplified	chd	
 勵	勵	compatibility	unicode-ucd	52F5
 呂	呂	compatibility	unicode-ucd	5442
@@ -264198,6 +264203,7 @@ a	b	relation	source	detail
 練	練	compatibility	unicode-ucd	7DF4
 練	练	simplified	chd	
 練	練	variant	chd	
+練	𱺧	simplified	chd	繁簡關係
 聯	联	simplified	chd	
 聯	聯	compatibility	unicode-ucd	806F
 聯	𦕱	variant	chd	
@@ -264277,6 +264283,7 @@ a	b	relation	source	detail
 嶺	岭	simplified	chd	
 嶺	嶺	compatibility	unicode-ucd	5DBA
 嶺	𡽹	variant	chd	
+嶺	𱜇	simplified	chd	繁簡關係
 怜	怜	compatibility	unicode-ucd	601C
 玲	玲	compatibility	unicode-ucd	73B2
 玲	𤫩	variant	chd	
@@ -264356,6 +264363,7 @@ a	b	relation	source	detail
 惡	𦼇	variant	chd	龍龕手鏡研究
 了	了	compatibility	unicode-ucd	4E86
 僚	僚	compatibility	unicode-ucd	50DA
+僚	𠆨	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 僚	𠏗	variant	chd	
 寮	寮	compatibility	unicode-ucd	5BEE
 寮	𡨵	variant	chd	疑難字考釋與研究
@@ -264384,6 +264392,7 @@ a	b	relation	source	detail
 燎	𤎚	variant	chd	
 燎	𤐗	variant	chd	
 燎	𥛰	variant	chd	
+燎	𰝶	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 療	疗	simplified	chd	
 療	療	compatibility	unicode-ucd	7642
 療	𤻲	variant	chd	
@@ -264437,6 +264446,7 @@ a	b	relation	source	detail
 流	流	variant	chd	
 溜	溜	compatibility	unicode-ucd	6E9C
 溜	𤄐	variant	chd	
+溜	𰜈	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 琉	琉	compatibility	unicode-ucd	7409
 琉	𤥗	variant	chd	
 留	留	compatibility	unicode-ucd	7559
@@ -264531,6 +264541,7 @@ a	b	relation	source	detail
 履	𨇐	variant	chd	
 履	𩕎	variant	chd	
 易	易	compatibility	unicode-ucd	6613
+易	𠃓	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 易	𡱿	variant	chd	
 易	𥟘	variant	chd	疑難字續考
 李	李	compatibility	unicode-ucd	674E
@@ -264657,6 +264668,7 @@ a	b	relation	source	detail
 糖	糖	compatibility	unicode-ucd	7CD6
 糖	𥼽	variant	chd	
 糖	𥽻	variant	chd	
+糖	𰪩	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 宅	宅	compatibility	unicode-ucd	5B85
 宅	𡊾	variant	chd	
 宅	𡧜	variant	chd	
@@ -264710,6 +264722,7 @@ a	b	relation	source	detail
 晴	晴	variant	chd	
 晴	𣨾	variant	chd	龍龕手鏡研究
 晴	𩄆	variant	chd	字典考正
+晴	𰕺	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 凞	凞	compatibility	unicode-ucd	51DE
 凞	𠘕	variant	chd	漢語俗字叢考
 猪	猪	compatibility	unicode-ucd	732A
@@ -264753,7 +264766,9 @@ a	b	relation	source	detail
 福	福	variant	chd	
 靖	靖	compatibility	unicode-ucd	9756
 靖	靖	variant	chd	
+靖	𰩢	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 精	精	compatibility	unicode-ucd	7CBE
+精	𰪱	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 羽	羽	compatibility	unicode-ucd	7FBD
 羽	𡱐	variant	chd	
 羽	𦏲	variant	cjkvi-variants	羽→𦏲 koseki/variant
@@ -264848,6 +264863,7 @@ a	b	relation	source	detail
 勤	𠢄	variant	chd	
 勤	𦹝	variant	chd	可洪音義研究
 勤	勤	variant	chd	
+勤	𰅉	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 卑	卑	shinjitai	unihan	卑→卑 kJapaneseOldVariant | 卑→卑 kJapaneseNewVariant
 卑	卑	shinjitai	joyokanjihyo	
 卑	卑	compatibility	unicode-ucd	5351
@@ -264883,6 +264899,7 @@ a	b	relation	source	detail
 器	𥷇	variant	chd	疑難字續考
 器	𦈯	variant	cjkvi-variants	器→𦈯 koseki/variant
 器	𦈯	variant	chd	
+器	𫩏	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 塀	塀	shinjitai	unihan	塀→塀 kJapaneseOldVariant | 塀→塀 kJapaneseNewVariant
 塀	塀	shinjitai	joyokanjihyo	
 塀	塀	compatibility	unicode-ucd	5840
@@ -265086,6 +265103,7 @@ a	b	relation	source	detail
 練	練	compatibility	unicode-ucd	7DF4
 練	练	simplified	chd	
 練	練	variant	chd	
+練	𱺧	simplified	chd	繁簡關係
 縉	縉	compatibility	unicode-ucd	7E09
 縉	缙	simplified	chd	
 縉	𦇢	variant	chd	
@@ -265343,6 +265361,7 @@ a	b	relation	source	detail
 慎	𡴜	variant	chd	
 慎	𦚉	variant	chd	
 慎	慎	variant	chd	
+慎	𰑝	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 愈	愈	compatibility	unicode-ucd	6108
 愈	𠃄	variant	chd	
 愈	𡩗	variant	chd	
@@ -265380,6 +265399,7 @@ a	b	relation	source	detail
 晴	晴	compatibility	unicode-ucd	6674
 晴	𣨾	variant	chd	龍龕手鏡研究
 晴	𩄆	variant	chd	字典考正
+晴	𰕺	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 朗	朗	compatibility	unicode-ucd	6717
 朗	𡦀	variant	chd	
 朗	𣊧	variant	chd	
@@ -265519,6 +265539,7 @@ a	b	relation	source	detail
 直	𣖴	variant	chd	
 直	𥄂	variant	chd	
 直	直	variant	chd	
+直	𰅰	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 睊	睊	compatibility	unicode-ucd	774A
 睊	睊	variant	chd	
 着	着	compatibility	unicode-ucd	7740
@@ -265529,6 +265550,7 @@ a	b	relation	source	detail
 窱	𡩢	variant	chd	
 窱	𥧽	variant	chd	
 窱	𥨑	variant	chd	
+窱	𰩏	simplified	chd	繁簡關係
 節	節	compatibility	unicode-ucd	7BC0
 節	节	simplified	chd	
 節	𠐉	variant	chd	
@@ -265541,6 +265563,7 @@ a	b	relation	source	detail
 絛	𩌜	variant	chd	
 練	練	compatibility	unicode-ucd	7DF4
 練	练	simplified	chd	
+練	𱺧	simplified	chd	繁簡關係
 缾	瓶	simplified	chd	
 缾	缾	compatibility	unicode-ucd	7F3E
 缾	𦉇	variant	chd	
@@ -265677,6 +265700,7 @@ a	b	relation	source	detail
 難	𪇠	variant	chd	
 難	𪇼	variant	chd	
 靖	靖	compatibility	unicode-ucd	9756
+靖	𰩢	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 韛	韛	compatibility	unicode-ucd	97DB
 韛	𣠻	variant	chd	
 韛	𣡖	variant	chd	
@@ -266050,7 +266074,6 @@ a	b	relation	source	detail
 𠃑	隠	reduction	mj-shrink-map	MJ030418: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 3
 𠃑	隱	reduction	mj-shrink-map	MJ030418: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 𠃒	也	reduction	mj-shrink-map	MJ030419: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
-𠃓	易	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𠃕	州	reduction	mj-shrink-map	MJ030420: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ030420: 辞書類等による関連字
 𠃕	𿆂	small-seal	unicode-ucd	𿆂→𠃕 kSEAL_MCJK
 𠃚	𽙸	small-seal	unicode-ucd	𽙸→𠃚 kSEAL_MCJK
@@ -266316,7 +266339,6 @@ a	b	relation	source	detail
 𠆦	𿖎	small-seal	unicode-ucd	𿖎→𠆦 kSEAL_MCJK
 𠆧	化	specialized-semantic	wikidata	Q109797654; P248 Q10427532
 𠆧	途	specialized-semantic	wikidata	Q109797654; P248 Q10427532
-𠆨	僚	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𠆩	仈	reduction	mj-shrink-map	MJ030536: 法務省告示582号別表第四, 表 二, 順位 第2順位
 𠆩	汎	reduction	mj-shrink-map	MJ030536: 法務省告示582号別表第四, 表 二, 順位 第1順位
 𠆪	享	reduction	mj-shrink-map	MJ030537: 辞書類等による関連字
@@ -313961,7 +313983,6 @@ a	b	relation	source	detail
 𫩇	𫲫	variant	wikidata	Q109945351; P248 Q137120432 | Q109946340; P248 Q137120432
 𫩇	𫲫	variant	cjkvi-variants	𫩇→𫲫 cjkvi/variant
 𫩎	𲔆	variant	mcpdict	
-𫩏	器	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𫩐	𱭢	variant	wikidata	Q109945362; P248 Q137285673 | Q117454596; P248 Q137285673
 𫩔	𮘚	variant	wikidata	Q109945368; P248 Q137285673; P282 Q923677 | Q109965272; P248 Q137285673; P282 Q923677
 𫩔	𲁣	variant	wikidata	Q109945368; P248 Q137285673 | Q117460866; P248 Q137285673
@@ -318345,13 +318366,10 @@ a	b	relation	source	detail
 𰅉	勒	specialized-semantic	wikidata	Q109972276; P248 Q123740387
 𰅉	勤	specialized-semantic	wikidata	Q109972276; P248 Q104940083; P282 Q906650
 𰅉	肋	specialized-semantic	wikidata	Q109972276; P248 Q123740387
-𰅉	勤	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
-𰅊	量	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰅕	𡮦	specialized-semantic	wikidata	Q109972291; P248 Q130335703
 𰅕	𫦸	specialized-semantic	wikidata	Q109972291; P248 Q123740387
 𰅠	𭡡	specialized-semantic	wikidata	Q109972304; P248 Q137285673; P282 Q923677
 𰅠	𭡫	specialized-semantic	wikidata	Q109972304; P248 Q137285673; P282 Q923677
-𰅰	直	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰆀	早	specialized-semantic	wikidata	Q109972350; P248 Q55686705
 𰆀	棗	specialized-semantic	wikidata	Q109972350; P248 Q55686705
 𰆉	𿋺	small-seal	unicode-ucd	𿋺→𰆉 kSEAL_MCJK
@@ -318423,7 +318441,6 @@ a	b	relation	source	detail
 𰑏	柁	specialized-semantic	wikidata	Q109975583; P248 Q123740387
 𰑐	懶	specialized-semantic	wikidata	Q109975585; P248 Q104940083; P282 Q906650
 𰑐	𢦂	specialized-semantic	wikidata	Q109975585; P248 Q63443408; P282 Q178528
-𰑝	慎	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰑦	𭡆	specialized-semantic	wikidata	Q109975649; P248 Q137285673; P282 Q923677
 𰑩	慫	specialized-semantic	wikidata	Q109975652; P248 Q63443408
 𰑩	𢛒	specialized-semantic	wikidata	Q109975652; P248 Q63443408
@@ -318460,8 +318477,6 @@ a	b	relation	source	detail
 𰕃	考	specialized-semantic	wikidata	Q109976151; P248 Q10427532
 𰕛	搦	specialized-semantic	wikidata	Q109976181; P248 Q10427532
 𰕛	𢾼	specialized-semantic	wikidata	Q109976181; P248 Q10427532
-𰕺	晴	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
-𰕺	晴	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰖂	𲥃	variant	wikidata	Q109976226; P248 Q63443408; P282 Q178528 | Q136571403; P248 Q63443408; P282 Q185614
 𰖂	𲥃	variant	mcpdict	
 𰖭	倬	specialized-semantic	wikidata	Q109976277; P248 Q137285673; P282 Q923677
@@ -318508,7 +318523,6 @@ a	b	relation	source	detail
 𰛷	𰜾	variant	chd	
 𰛸	淀	specialized-semantic	wikidata	Q109976747; P248 Q10427532
 𰛸	澱	specialized-semantic	wikidata	Q109976747; P248 Q10427532
-𰜈	溜	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰜏	𭚛	specialized-semantic	wikidata	Q109976902; P248 Q137285673; P282 Q923677
 𰜡	𭉓	specialized-semantic	wikidata	Q109976961; P248 Q137285673; P282 Q923677
 𰜲	澀	specialized-semantic	wikidata	Q109977014; P248 Q55686705
@@ -318524,7 +318538,6 @@ a	b	relation	source	detail
 𰝜	𲫒	variant	wikidata	Q109977158; P248 Q137285673; P282 Q923677 | Q136569505; P248 Q137285673; P282 Q923677
 𰝢	𰛱	simplified	unihan	𰛱→𰝢 kTraditionalVariant | 𰝢→𰛱 kSimplifiedVariant
 𰝢	𰛱	simplified	chd	繁簡關係
-𰝶	燎	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰝻	𱪦	variant	wikidata	Q109977256; P248 Q137285673; P282 Q923677 | Q117452717; P248 Q137285673; P282 Q923677
 𰞑	炮	specialized-semantic	wikidata	Q109977279; P248 Q10427532
 𰞑	炰	specialized-semantic	wikidata	Q109977279; P248 Q10427532
@@ -318576,7 +318589,6 @@ a	b	relation	source	detail
 𰦍	弄	specialized-semantic	wikidata	Q109977898; P248 Q10427532
 𰦍	柔	specialized-semantic	wikidata	Q109977898; P248 Q10427532
 𰦓	短	specialized-semantic	wikidata	Q109977904; P248 Q104940083; P282 Q906650
-𰦫	磊	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰦮	拋	specialized-semantic	wikidata	Q109977933; P248 Q10427532
 𰦮	砲	specialized-semantic	wikidata	Q109977933; P248 Q10427532
 𰦯	拤	specialized-semantic	wikidata	Q109977934; P248 Q137285673; P282 Q923677
@@ -318587,10 +318599,7 @@ a	b	relation	source	detail
 𰨧	荒	specialized-semantic	wikidata	Q109978105; P248 Q55686705
 𰨧	𥡃	specialized-semantic	wikidata	Q109978105; P248 Q10427532
 𰨯	𮇫	specialized-semantic	wikidata	Q109978114; P248 Q137285673; P282 Q923677
-𰩏	窱	simplified	chd	繁簡關係
 𰩑	𰭐	variant	chd	
-𰩢	靖	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
-𰩢	靖	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰩬	笑	specialized-semantic	wikidata	Q109978186; P248 Q137976543
 𰩬	𥫵	specialized-semantic	wikidata	Q109978186; P248 Q63443408
 𰩿	䈮	specialized-semantic	wikidata	Q109978211; P248 Q837315
@@ -318601,11 +318610,9 @@ a	b	relation	source	detail
 𰪋	𮅋	specialized-semantic	wikidata	Q109978223; P248 Q137285673; P282 Q923677
 𰪩	䊯	specialized-semantic	wikidata	Q109978257; P248 Q63443408; P282 Q178528
 𰪩	糖	specialized-semantic	wikidata	Q109978257; P248 Q104940083; P282 Q906650
-𰪩	糖	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰪪	𰫆	variant	wikidata	Q109978258; P248 Q131782202; P282 Q178528 | Q109978290; P248 Q131782202; P282 Q185614
 𰪪	𰫆	variant	mcpdict	
 𰪬	𰫓	specialized-semantic	wikidata	Q109978260; P248 Q137285673; P282 Q923677
-𰪱	精	simplified	chd	繁簡關係 | 繁簡關係(二簡字)
 𰪼	𰫏	variant	wikidata	Q109978280; P248 Q131782202; P282 Q178528 | Q109978301; P248 Q131782202; P282 Q185614
 𰪼	𰫏	variant	mcpdict	
 𰫆	𰪪	simplified	unihan	𰪪→𰫆 kTraditionalVariant | 𰫆→𰪪 kSimplifiedVariant
@@ -318877,7 +318884,6 @@ a	b	relation	source	detail
 𱘚	𲙼	variant	mcpdict	
 𱛴	𱜊	variant	mcpdict	
 𱛴	𱜊	simplified	chd	繁簡關係
-𱜇	嶺	simplified	chd	繁簡關係
 𱜢	芇	specialized-semantic	wikidata	Q117448491; P248 Q10427532
 𱜢	視	specialized-semantic	wikidata	Q117448491; P248 Q10427532
 𱞔	𱞺	variant	mcpdict	
@@ -318890,12 +318896,10 @@ a	b	relation	source	detail
 𱠧	𱡖	simplified	chd	繁簡關係
 𱢐	𱢥	variant	mcpdict	
 𱢐	𱢥	simplified	chd	繁簡關係
-𱤚	欄	simplified	chd	繁簡關係
 𱤺	𱿅	variant	mcpdict	
 𱥜	𲑸	variant	mcpdict	
 𱥯	雨	specialized-semantic	wikidata	Q117451476; P248 Q10427532
 𱩔	𲫆	variant	mcpdict	
-𱪵	爐	simplified	chd	繁簡關係
 𱫝	𾳨	small-seal	unicode-ucd	𾳨→𱫝 kSEAL_MCJK
 𱰪	𱰮	variant	mcpdict	
 𱰭	𽊅	small-seal	unicode-ucd	𽊅→𱰭 kSEAL_MCJK
@@ -318913,11 +318917,7 @@ a	b	relation	source	detail
 𱺃	𱺪	variant	mcpdict	
 𱺃	𱺪	simplified	unihan	𱺃→𱺪 kSimplifiedVariant | 𱺪→𱺃 kTraditionalVariant
 𱺃	𱺪	simplified	chd	繁簡關係
-𱺧	練	simplified	chd	繁簡關係
-𱺧	練	simplified	chd	繁簡關係
-𱺧	練	simplified	chd	繁簡關係
 𱻊	𱎹	specialized-semantic	wikidata	Q117458119; P248 Q137660091; P282 Q109378423
-𱽗	蘆	simplified	chd	繁簡關係
 𱿅	𲼶	variant	mcpdict	
 𱿯	𲀊	variant	mcpdict	
 𲁢	𰵋	specialized-semantic	wikidata	Q117460865; P248 Q63443408; P282 Q185614

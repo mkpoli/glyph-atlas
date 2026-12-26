@@ -639,7 +639,7 @@ def chd_edges(text: str, others: list[Edge]) -> list[Edge]:
             relation = "variant"
         elif direction != ">":
             details.add(UNDIRECTED)
-            if (b, a) in simplified and (a, b) not in simplified:
+            if (a, b) not in simplified and ((b, a) in simplified or b < a):
                 a, b = b, a
         if item := edge(a, b, relation, "chd", " | ".join(sorted(details))):
             rows.append(item)

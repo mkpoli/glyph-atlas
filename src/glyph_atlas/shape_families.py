@@ -688,7 +688,7 @@ def _join_yixiezi(
         if relation in UNLIKE:
             unlike.setdefault(a, set()).add(b)
             unlike.setdefault(b, set()).add(a)
-        if relation == "simplified" and b in standalone:
+        if relation == "simplified" and b in standalone and row["source"] not in NON_GROUPING_SOURCES:
             merged.add(pair)
         if row["source"] in NON_GROUPING_SOURCES or relation not in refs.WRITTEN_FOR or not any(
                 refs._counts(relation, claim) for claim in row["detail"].split(" | ")):

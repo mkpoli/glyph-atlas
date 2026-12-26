@@ -250,6 +250,8 @@ def test_chd_is_credited_with_its_own_claims_only():
         "㐮\t襄\t=\tshinjitai\t",
         "午\t舞\t=\tsimplified\t",
         "丑\t醜\t=\tsimplified\t",
+        "量\t𰅊\t=\tsimplified\t",
+        "𰅊\t量\t=\tsimplified\t",
         "叔\t\uE001\t=\tvariant\t",
     ])
     others = [variants.edge("舞", "午", "simplified", "cjkvi-variants")]
@@ -259,6 +261,7 @@ def test_chd_is_credited_with_its_own_claims_only():
         ("㐮", "襄", "variant", "chd", ""),
         ("舞", "午", "simplified", "chd", "繁簡關係"),
         ("丑", "醜", "simplified", "chd", "繁簡關係"),
+        ("量", "𰅊", "simplified", "chd", "繁簡關係"),
     }
 
 
