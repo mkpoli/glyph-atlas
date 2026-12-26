@@ -137,6 +137,7 @@ def layout(tmp_path, monkeypatch):
     monkeypatch.setattr(publish, "query", remote.query)
     monkeypatch.setattr(publish, "upload", remote.upload)
     monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
+    monkeypatch.setattr(publish.withdrawn_images, "shown_now", lambda: {"han-input": set()})
     # A publish ends by publishing its answers; test_atlas3_answers.py runs them.
     remote.answered = 0
     monkeypatch.setattr(publish, "answer", lambda: setattr(remote, "answered", remote.answered + 1))

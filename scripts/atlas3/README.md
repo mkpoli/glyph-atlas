@@ -416,6 +416,12 @@ python3 scripts/atlas3/reclaim_context_packs.py keep --apply --upload --reviews-
 python3 scripts/atlas3/reclaim_context_packs.py switch --apply   # the 24 h start again
 ```
 
+A withdrawal is never held back by another site. When a publish takes images out of the image map that such
+a site still shows, its report names their count, their books and up to 20 addresses, and
+`v3/withdrawn-images/images.jsonl.gz` in R2 gains a line for each (`withdrawn_images.py`). The site reads that
+file at its next build and drops the images the map in the bucket (`v3/media/`) lacks; the address of a
+withdrawn image may still answer from Cloudflare's cache.
+
 Corpus records written before their page had a hosted photograph still hold their own context
 cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
 writes those records again without the cutouts (the Worker derives the context from the page photo)

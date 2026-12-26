@@ -8,8 +8,8 @@ the list by hash:
 
 `sha256` is that of the served file and `since` the ISO time when this very list went live. A list that is
 missing, belongs to another release, or went live less than `REST` ago stops the caller: cached pages may still
-show images of the release before. Whatever removes an image or a pack reads `shown_elsewhere` first, and calls
-`check_current` right before each batch it removes.
+show images of the release before. Whatever deletes a pack reads `shown_elsewhere` first, and calls
+`check_current` right before each batch it removes. A withdrawal is never stopped; it warns (`withdrawn_images.py`).
 """
 
 from __future__ import annotations
@@ -43,35 +43,52 @@ def fetch(url: str) -> bytes:
         return response.read()
 
 
+class NoList(Exception):
+    """A site's list of images is missing, damaged or not the live release's."""
+
+
 def live_mark(site: str, base: str, read: Callable[[str], bytes]) -> tuple[str, dict]:
     """The commit and the image list the live release of `site` names."""
     try:
         release = json.loads(read(base + "build.json"))
         commit, mark = str(release.get("commit"))[:9], release.get("atlas_images")
     except (urllib.error.URLError, OSError, ValueError, AttributeError) as error:
-        sys.exit(f"{site}: the release mark cannot be read ({error}); nothing may be removed")
+        raise NoList(f"{site}: the release mark cannot be read ({error})") from error
     if not mark:
-        sys.exit(f"{site}: the live release {commit} hands over no list of images; nothing may be removed")
+        raise NoList(f"{site}: the live release {commit} hands over no list of images")
     return commit, mark
 
 
-def shown_by(site: str, base: str, read: Callable[[str], bytes] = fetch, now: datetime | None = None) -> Shown:
-    """Every image key `site` shows in the release that is live now."""
+def read_list(site: str, base: str, read: Callable[[str], bytes] | None = None) -> Shown:
+    """Every image key `site` shows in the release that is live now, however new its list is."""
+    read = read or fetch
     commit, mark = live_mark(site, base, read)
     try:
-        path, digest, count, since = mark["path"], mark["sha256"], mark["count"], datetime.fromisoformat(mark["since"])
-        age = (now or datetime.now(UTC)) - since
-        raw = read(base + path)
+        raw = read(base + mark["path"])
+        digest, count = mark["sha256"], mark["count"]
     except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as error:
-        sys.exit(f"{site}: the list of images it shows cannot be read ({error!r}); nothing may be removed")
-    if age < REST:
-        sys.exit(f"{site}: the list of images went live at {mark['since']}; nothing may be removed before {since + REST:%Y-%m-%d %H:%M %Z}")
+        raise NoList(f"{site}: the list of images it shows cannot be read ({error!r})") from error
     if hashlib.sha256(raw).hexdigest() != digest:
-        sys.exit(f"{site}: the list of images does not belong to the live release {commit}; nothing may be removed")
+        raise NoList(f"{site}: the list of images does not belong to the live release {commit}")
     keys = gzip.decompress(raw).decode().split()
     if not keys or len(keys) != count or not all(map(KEY.fullmatch, keys)):
-        sys.exit(f"{site}: the list of images is damaged; nothing may be removed")
+        raise NoList(f"{site}: the list of images is damaged")
     return Shown(set(keys), base, mark)
+
+
+def shown_by(site: str, base: str, read: Callable[[str], bytes] = fetch, now: datetime | None = None) -> Shown:
+    """`read_list` for a caller that removes images: stops it when there is no list, or one too new to trust."""
+    try:
+        shown = read_list(site, base, read)
+        since = datetime.fromisoformat(shown.mark["since"])
+        age = (now or datetime.now(UTC)) - since
+    except NoList as error:
+        sys.exit(f"{error}; nothing may be removed")
+    except (ValueError, KeyError, TypeError) as error:
+        sys.exit(f"{site}: when the list of images went live cannot be read ({error!r}); nothing may be removed")
+    if age < REST:
+        sys.exit(f"{site}: the list of images went live at {shown.mark['since']}; nothing may be removed before {since + REST:%Y-%m-%d %H:%M %Z}")
+    return shown
 
 
 def shown_elsewhere(sites: dict[str, str] = SITES, read: Callable[[str], bytes] = fetch, now: datetime | None = None) -> dict[str, Shown]:
@@ -81,5 +98,9 @@ def shown_elsewhere(sites: dict[str, str] = SITES, read: Callable[[str], bytes] 
 def check_current(shown: dict[str, Shown], read: Callable[[str], bytes] = fetch) -> None:
     """Stop when a site has handed over another list since `shown` was read."""
     for site, held in shown.items():
-        if live_mark(site, held.base, read)[1] != held.mark:
+        try:
+            mark = live_mark(site, held.base, read)[1]
+        except NoList as error:
+            sys.exit(f"{error}; nothing more may be removed")
+        if mark != held.mark:
             sys.exit(f"{site}: another list of images went live meanwhile; nothing more may be removed")
