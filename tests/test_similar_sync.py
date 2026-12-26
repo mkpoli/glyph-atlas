@@ -483,3 +483,18 @@ def test_no_image_is_asked_of_the_site_after_the_deadline(monkeypatch):
     monkeypatch.setattr(httpx, "Client", lambda **kwargs: client(
         transport=httpx.MockTransport(lambda request: pytest.fail("asked after the deadline"))))
     assert similar_sync._fetch_from_site(["1", "2"], "https://site.example", deadline=0.0) == ({}, set())
+
+
+def test_crops_not_asked_for_in_time_keep_their_place(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={})
+    _embed_fakes(monkeypatch)
+    now = [0.0]
+
+    def slow(*args):
+        now[0] = 100.0
+        return {}, set(), {}
+
+    monkeypatch.setattr(similar_sync, "_load_images", slow)
+    monkeypatch.setattr(similar_sync.time, "time", lambda: now[0])
+    similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work, deadline=50.0)
+    assert set(_states(store).values()) == {("active", 1, 0)}

@@ -802,7 +802,9 @@ def embed_pending(store: Path, atlas_out: Path, *, checkpoint: Path, work_root: 
             waits = {row[0] for row in chunk} - set(ok_cids) - absent
             db.executemany("UPDATE crops SET status='missing_media', dirty_vec=0, tried_at=? WHERE crop_id=?",
                            [(now, cid) for cid in absent])
-            db.executemany("UPDATE crops SET tried_at=? WHERE crop_id=?", [(now, cid) for cid in waits])
+            # Past the deadline some were never asked for, so none of them loses its place among the new ones.
+            if deadline is None or now < deadline:
+                db.executemany("UPDATE crops SET tried_at=? WHERE crop_id=?", [(now, cid) for cid in waits])
             missing += len(absent)
             unread += len(waits)
             db.commit()
