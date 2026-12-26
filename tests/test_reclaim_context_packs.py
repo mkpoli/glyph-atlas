@@ -403,3 +403,23 @@ def test_a_switch_that_stops_before_sending_its_shards_still_starts_the_hold(rec
         reclaim._cmd_switch(store.args(), site=store)
     assert json.loads((store.work / "state.json").read_text())["switched_at"] >= before
     assert (store.out / "media" / "unsent").exists() and store.place("1")[0] == "packs/new.bin"
+
+
+def test_prune_goes_on_past_pages_published_since_the_switch_and_keeps_what_they_name(reclaim, tmp_path):
+    store = Store(reclaim, tmp_path)
+    store.pack("packs/old.bin", {"1": b"c" * 100, "a": b"x" * 1000, "b": b"x" * 1000})
+    store.pack("packs/new.bin", {"2": b"c" * 100, "d": b"x" * 1000})
+    store.page(1, 1, HOSTED, [crop(0, "1", None)])
+    # Since the switch: one page brings a new context, another names a planned one again.
+    store.page(2, 1, HOSTED, [crop(0, "2", "d", pack="packs/new.bin")])
+    store.page(3, 1, HOSTED, [crop(0, "2", "b", pack="packs/new.bin")])
+    store.work.mkdir(parents=True, exist_ok=True)
+    (store.work / "plan.json").write_text(json.dumps({"dead": [], "compact": ["packs/old.bin"], "sizes": {}}))
+    (store.work / "dead-keys.txt").write_text(f"{key('a')}\n{key('b')}\n")
+    (store.work / "state.json").write_text(json.dumps({"switched_at": time.time() - 25 * 3600}))
+    assert reclaim._cmd_prune(store.args(records_dir=str(tmp_path)), site=store) == 0
+    assert store.place("a") is None
+    assert store.place("b")[0] == "packs/old.bin" and store.place("d")[0] == "packs/new.bin"
+    # The pack that holds the kept context is named, so no delete takes it.
+    named = reclaim.referenced_packs(store.out / "media", store.out / "atlas.sqlite", store.out / "pages")
+    assert "packs/old.bin" in named

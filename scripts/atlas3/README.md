@@ -394,7 +394,8 @@ python3 scripts/atlas3/reclaim_context_packs.py delete --apply             # 25 
 and `new-packs.json`. `switch` rewrites each affected bundle once and writes one D1 row per bundle.
 `prune` reads every corpus record from `<folder>/packs/`, a copy of the packs the bundles'
 `record_place` pointers name. Only packs that held a dead key are ever retired, and `delete` skips a
-pack any shard key or bundle pointer still names.
+pack any shard key or bundle pointer still names. Pages published after the switch may carry contexts
+again: `prune` keeps a planned one that such a page names, and leaves new ones to a later `plan`.
 
 Corpus records written before their page had a hosted photograph still hold their own context
 cutouts. Once the page's photograph is published in `v3/corpus-pages`, `strip_record_contexts.py`
