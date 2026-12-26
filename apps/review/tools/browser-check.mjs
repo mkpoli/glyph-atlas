@@ -33,11 +33,36 @@ try {
     responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
     body: Buffer.from(JSON.stringify(m.params.request.url.includes('/atlas/graphemes/counts') ? graphemeCounts : suggested)).toString('base64'),
   }) })
+  /** The point to click a control at, once it takes a click there: enabled, still for a tenth of a second
+   *  (the gallery moves as its pictures and next rows arrive) and with nothing over it. */
+  const settled = selector => browser.evaluate(`new Promise((resolve, reject) => {
+    const until = performance.now() + 20000
+    let last = '', since = 0
+    const look = now => {
+      const el = document.querySelector(${JSON.stringify(selector)}), box = el?.getBoundingClientRect()
+      const at = box && { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }
+      const inside = at && at.x >= 0 && at.y >= 0 && at.x < innerWidth && at.y < innerHeight
+      if (el && !inside) el.scrollIntoView({ block: 'center', behavior: 'instant' })
+      const over = inside && document.elementFromPoint(at.x, at.y)
+      const place = over && !el.disabled && el.contains(over) ? at.x + ' ' + at.y : ''
+      if (place !== last) { last = place; since = now }
+      if (place && now - since >= 100) resolve(at)
+      else if (now > until) reject(new Error(${JSON.stringify(selector)} + ' takes no click'))
+      else requestAnimationFrame(look)
+    }
+    document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    requestAnimationFrame(look)
+  })`)
   async function click(selector) {
-    await browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`)
-    // A control still disabled while a load is in flight ignores the click; wait for it to take one.
-    await browser.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el !== null && !el.disabled })()`)
-    const p = await browser.centre(selector); await browser.click(p.x, p.y)
+    // A control disabled again just before the click lands, as Shuffle is while the gallery reads its next
+    // rows, takes none, and is clicked again. A click that loads another page leaves no mark to read.
+    for (let tries = 0; tries < 20; tries++) {
+      const at = await settled(selector)
+      await browser.evaluate(`window.clickTaken = false; document.querySelector(${JSON.stringify(selector)})?.addEventListener('click', () => { window.clickTaken = true }, { once: true, capture: true })`)
+      await browser.click(at.x, at.y)
+      if (await browser.evaluate('window.clickTaken !== false')) return
+    }
+    throw new Error(`${selector} took no click`)
   }
   async function route(hash, ready) { await browser.evaluate(`visit(${JSON.stringify(hash)})`); await browser.waitFor(ready) }
   const roundReady = 'document.querySelectorAll(".quiz-choice").length > 0 && !document.querySelector(".quiz-submit .primary")?.disabled'
@@ -45,9 +70,11 @@ try {
   await browser.goto(service.base + '/en', { waitFor: 'document.querySelectorAll(".glyph-tile").length > 0' })
   await browser.waitFor('Array.from(document.querySelectorAll(".glyph-grid img")).slice(0,12).every(i => i.complete && i.naturalWidth)')
   assert(!await browser.evaluate('document.querySelector("nav").innerText.includes("Sources")'), 'old source navigation remains')
-  const before = await browser.evaluate('document.querySelector(".glyph-grid img").src')
+  // Two deals can open with the same crop, so the first dozen are compared.
+  const dealt = 'Array.from(document.querySelectorAll(".glyph-grid [data-unit]")).slice(0,12).map(i=>i.dataset.unit).join()'
+  const before = await browser.evaluate(dealt)
   await click('.shuffle')
-  await browser.waitFor(`document.querySelector('.glyph-grid img')?.src !== ${JSON.stringify(before)}`)
+  await browser.waitFor(`document.querySelectorAll('.glyph-grid [data-unit]').length >= 12 && ${dealt} !== ${JSON.stringify(before)}`)
   console.log('PASS crop grid and shuffle')
 
   // The browse panel opens on focus with the collection's and the corpus's graphemes, some fifteen
