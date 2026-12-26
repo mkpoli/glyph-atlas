@@ -12,7 +12,7 @@ export default {
     runes: true,
   },
   kit: {
-    adapter: adapter({ config: '../cloudflare/site.wrangler.jsonc', platformProxy: { configPath: wrangler } }),
+    adapter: adapter({ config: '../cloudflare/site.wrangler.jsonc', platformProxy: { configPath: wrangler, remoteBindings: process.env.ATLAS_REMOTE_BINDINGS !== 'off' } }),
     alias: {
       $components: 'src/components',
       $views: 'src/views',
