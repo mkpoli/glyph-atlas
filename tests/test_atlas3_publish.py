@@ -387,9 +387,12 @@ def test_a_crop_s_category_goes_only_with_the_character_it_belongs_to(layout, mo
     assert f"priority=2 WHERE id={crop}" in sent() and "category=" not in sent()
     assert held() == (char, kanji, 2)
     # One that has taken the review in and reads the crop as あ speaks for the character, and its category goes with it.
+    # It names no model run, so the run that read the replaced character is cleared.
     run(publish, monkeypatch, catalogue(tmp_path / "newer.sqlite", [unit("ex:a1", "hl:p1", box, state="checked", revision=2, priority=2)]))
     a = d1.execute("SELECT id FROM graphemes WHERE text='あ'").fetchone()[0]
-    assert re.search(rf"UPDATE crops SET char={a},[^;]*category={kana},revision=revision\+1 WHERE id IN \([^;]*c\.revision=1\);", sent())
+    # The statement passes over a crop whose character a reviewer locked.
+    assert re.search(rf"UPDATE crops SET char={a},[^;]*category={kana},grapheme_run=NULL,revision=revision\+1 WHERE id IN "
+                     r"\([^;]*c\.revision=1 AND \(NOT EXISTS \(SELECT 1 FROM crop_field_locks [^;]*\);", sent())
     assert held() == (a, kana, 2)
 
 
@@ -1930,13 +1933,13 @@ def test_a_claim_disputed_while_a_publish_is_under_way_is_not_undone_by_it(layou
     claim_and_move(remote, a1, a2)
     deliver = publish.deliver
 
-    def disputed_meanwhile(m, run_dir):
+    def disputed_meanwhile(m, run_dir, **options):
         # Between planning and landing, another reader disputes the claim and the Worker files the run back.
         remote.dbs["glyph-atlas-v3"].execute("UPDATE current_claims SET status='disputed'")
         remote.dbs["glyph-atlas-v3"].commit()
         remote.dbs["glyph-atlas-v3-runs"].executescript(f"""UPDATE runs SET graphemes='あい' WHERE first={a1} AND size=2;
           DELETE FROM run_stats WHERE graphemes='あう'; INSERT INTO run_stats VALUES(2,'あい',1,1); DELETE FROM run_written WHERE crop={a2};""")
-        return deliver(m, run_dir)
+        return deliver(m, run_dir, **options)
     monkeypatch.setattr(publish, "deliver", disputed_meanwhile)
     units = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3),
@@ -2007,11 +2010,11 @@ def saved_before_landing(publish, monkeypatch, remote, a1, a2):
     """The claim and its Worker filing land after the publish has planned, before its parts do."""
     deliver, done = publish.deliver, []
 
-    def claimed_meanwhile(m, run_dir):
+    def claimed_meanwhile(m, run_dir, **options):
         if not done:
             claim_and_move(remote, a1, a2)
             done.append(True)
-        return deliver(m, run_dir)
+        return deliver(m, run_dir, **options)
     monkeypatch.setattr(publish, "deliver", claimed_meanwhile)
 
 

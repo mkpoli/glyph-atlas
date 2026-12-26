@@ -138,6 +138,34 @@ def test_snapshot_respects_lock_and_pending_and_tracks_changes(tmp_path):
     assert s3["retired"] == 1 and s3["changed_pages"] == 0
 
 
+def test_snapshot_follows_a_record_to_another_pack(tmp_path):
+    cid, store = 1 << 24, tmp_path / "store"
+
+    def scan(rev: int, pack: str):
+        pages = {1: (rev, [{"slot": 0, "id": "ex:0", "record_place": [pack, 5, 10]}])}
+        similar_sync.snapshot(store, _make_atlas_out(tmp_path, pages, [(cid, 1, None)], {}), encoder="e" * 64)
+        db = similar_sync.open_inventory(store)
+        row = db.execute("SELECT record_pack, image_key, dirty_vec FROM crops").fetchone()
+        return db, row
+
+    db, row = scan(1, "packs/a.bin")
+    assert row == ("packs/a.bin", None, 1)
+    db.execute("UPDATE crops SET image_key='k', vector_row=0, dirty_vec=0")
+    db.commit()
+    db.close()
+    # The record moved: the key read from it and the vector stay.
+    db, row = scan(2, "packs/b.bin")
+    assert row == ("packs/b.bin", "k", 0)
+    # A store that never followed records reads the pages it knows once more.
+    db.execute("UPDATE crops SET record_pack='packs/a.bin'")
+    db.execute("DELETE FROM meta WHERE key='follows_records'")
+    db.commit()
+    db.close()
+    db, row = scan(2, "packs/b.bin")
+    assert row[0] == "packs/b.bin"
+    db.close()
+
+
 def test_snapshot_refuses_inventory_with_wrong_page_ids(tmp_path):
     cid = (1 << 24) | 0
     pages = {1: (1, [{"slot": 0, "id": "ex:0", "image": "/atlas/media/aaa.webp"}])}
@@ -228,6 +256,14 @@ def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monke
     assert pub_delta["published"] and pub_delta["mode"] == "delta"
     assert "delta" in pointers[-1] and pointers[-1]["base"]["revision"] == pub1["revision"]
 
+    # An expired version stays unless pruning is asked for; the version in use always stays
+    later = {"k": 2, "min_delta": 2, "force_rebase": True}
+    kept = similar_sync.publish(store, now=2200.0 + 3 * 86400, **later)
+    assert kept["prunable"] == [pub_delta["revision"].split("+")[1]] and purged == []
+    gone = similar_sync.publish(store, now=2200.0 + 6 * 86400, prune=True, **later)
+    assert pub_delta["revision"].split("+")[1] in gone["pruned"] and len(purged) == len(gone["pruned"])
+    assert not any(gone["revision"] in name for name in purged)
+
     # Gallery shrinkage >1% refuses to publish
     db = similar_sync.open_inventory(store)
     db.execute("UPDATE crops SET status='retired' WHERE crop_id IN (?, ?)", (cids[3], cids[4]))
@@ -243,3 +279,198 @@ def test_bootstrap_incremental_neighbours_and_base_delta_publish(tmp_path, monke
     db.close()
     with pytest.raises(RuntimeError, match="covers <40%"):
         similar_sync.publish(store, k=2, force=True, now=2400.0)
+
+
+def _embed(store: Path, vectors: np.ndarray, labels: list[str | None], first: int) -> None:
+    """Add crops to the store as the embedding step leaves them: a vector, and waiting for neighbours."""
+    db = similar_sync.open_inventory(store)
+    row = similar_sync._append_vectors(store, vectors)
+    similar_sync._set_meta(db, "dim", str(vectors.shape[1]))
+    db.executemany(
+        """INSERT INTO crops(crop_id, page_id, kind, label, vector_row, status, dirty_vec, dirty_nb, dirty_pub, updated_at)
+           VALUES(?, 1, 0, ?, ?, 'active', 0, 1, 1, 0)""",
+        [((1 << 24) | (first + i), label, row + i) for i, label in enumerate(labels)],
+    )
+    db.commit()
+    db.close()
+
+
+def _scores(store: Path, k: int) -> list[np.ndarray]:
+    paths = similar_sync._neighbour_paths(store)
+    return [np.fromfile(paths[name], dtype=np.int16).reshape(-1, k) for name in ("sim_scores", "diff_scores")]
+
+
+def test_neighbours_saved_in_parts_equal_one_full_pass(tmp_path, monkeypatch):
+    rng = np.random.default_rng(7)
+    vectors = rng.normal(size=(300, 8))
+    vectors = (vectors / np.linalg.norm(vectors, axis=1, keepdims=True)).astype(np.float16)
+    labels = [None if i % 11 == 0 else "字宇学"[i % 3] for i in range(300)]
+    parts, whole = tmp_path / "parts", tmp_path / "whole"
+    run = {"k": 5, "block": 16, "gallery": 70, "device": "cpu"}
+
+    _embed(parts, vectors[:200], labels[:200], 0)
+    similar_sync.update_neighbours(parts, **run)
+    _embed(parts, vectors[200:], labels[200:], 200)
+    clock = iter(range(1000))
+    monkeypatch.setattr(similar_sync.time, "time", lambda: next(clock))
+    waiting = []
+    for _ in range(9):
+        begun = next(clock)
+        result = similar_sync.update_neighbours(parts, save_every=2, deadline=begun + 3, **run)
+        waiting.append(result["remaining"])
+        if not result["remaining"]:
+            break
+    assert waiting[0] > waiting[1] > 0 and waiting[-1] == 0
+
+    _embed(whole, vectors, labels, 0)
+    assert similar_sync.update_neighbours(whole, **run)["mode"] == "full"
+    for got, want in zip(_scores(parts, 5), _scores(whole, 5), strict=True):
+        assert np.array_equal(got, want)
+
+
+def test_an_interrupted_block_is_done_again(tmp_path, monkeypatch):
+    rng = np.random.default_rng(3)
+    vectors = rng.normal(size=(60, 4)).astype(np.float16)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    store, whole = tmp_path / "store", tmp_path / "whole"
+    run = {"k": 4, "block": 8, "gallery": 25, "device": "cpu"}
+    _embed(store, vectors, ["字", "宇"] * 30, 0)
+    merge = similar_sync._Gallery.__call__
+    calls = []
+
+    def failing(self, *args):
+        calls.append(1)
+        if len(calls) == 4:
+            raise KeyboardInterrupt
+        return merge(self, *args)
+
+    monkeypatch.setattr(similar_sync._Gallery, "__call__", failing)
+    with pytest.raises(KeyboardInterrupt):
+        similar_sync.update_neighbours(store, save_every=2, **run)
+    # Two of the three finished blocks were saved.
+    assert similar_sync.update_neighbours(store, **run)["updated"] == 60 - 16
+    _embed(whole, vectors, ["字", "宇"] * 30, 0)
+    similar_sync.update_neighbours(whole, **run)
+    for got, want in zip(_scores(store, 4), _scores(whole, 4), strict=True):
+        assert np.array_equal(got, want)
+
+
+def test_nothing_is_published_while_crops_wait(tmp_path, monkeypatch):
+    checkpoint = tmp_path / "best.pt"
+    checkpoint.write_bytes(b"")
+    monkeypatch.setattr(similar_sync, "_in_child", lambda step, *args, **kwargs: {"remaining": 0})
+    monkeypatch.setattr(similar_sync, "embed_pending", lambda *args, **kwargs: {})
+    monkeypatch.setattr(similar_sync, "update_neighbours", lambda *args, **kwargs: {"remaining": 3})
+    monkeypatch.setattr(similar_sync, "publish", lambda *args, **kwargs: pytest.fail("published"))
+    result = similar_sync.tick(tmp_path / "store", tmp_path, checkpoint=checkpoint, max_minutes=1)
+    assert result["publish"] == {"published": False, "reason": "neighbours_waiting", "waiting": 3}
+
+
+HERE = "e" * 64 + ".bin"
+WEBP = b"RIFF\x00\x00\x00\x00WEBP"
+
+
+def _image_store(tmp_path: Path, monkeypatch, *, site: dict[str, int]):
+    """Crops 1-6 of page 1 and their images: 1 in a local pack, 2 named by a corpus record, 3 with a pack
+    that cannot be read, 4 that neither the map nor the site has, 5 with a record without an image, 6 whose
+    record cannot be read. `site` gives the status the site answers for an image key."""
+    import httpx
+
+    out, work, store = tmp_path / "out", tmp_path / "work", tmp_path / "store"
+    (out / "media").mkdir(parents=True)
+    (work / "a" / "packs").mkdir(parents=True)
+    keys = {n: str(n) * 64 for n in range(1, 5)}
+    records = [json.dumps({"image": f"/atlas/media/{keys[2]}.webp"}).encode(), json.dumps({"image": None}).encode()]
+    blobs = [WEBP + b"one", WEBP + b"two", *records]
+    offsets = np.cumsum([0, *map(len, blobs)])
+    (work / "a" / "packs" / HERE).write_bytes(b"".join(blobs))
+    places = {1: [f"packs/{HERE}", int(offsets[0]), len(blobs[0])], 2: [f"packs/{HERE}", int(offsets[1]), len(blobs[1])],
+              3: ["packs/gone.bin", 0, 10]}
+    for n, key in keys.items():
+        shard = {"objects": [places[n][0]], "keys": {key[3:]: [0, *places[n][1:]]}} if n in places else {"objects": [], "keys": {}}
+        (out / "media" / f"{key[:3]}.json.gz").write_bytes(gzip.compress(json.dumps(shard).encode()))
+    db = similar_sync.open_inventory(store)
+    for n in range(1, 7):
+        record = {2: (f"packs/{HERE}", int(offsets[2]), len(blobs[2])), 5: (f"packs/{HERE}", int(offsets[3]), len(blobs[3])),
+                  6: ("packs/gone.bin", 0, 10)}.get(n, (None, None, None))
+        db.execute("""INSERT INTO crops(crop_id, page_id, kind, image_key, record_pack, record_offset, record_size, updated_at)
+                      VALUES(?, 1, 0, ?, ?, ?, ?, 0)""", (n, None if n in (2, 5, 6) else keys[n], *record))
+    db.commit()
+    db.close()
+
+    def answer(request):
+        key = Path(request.url.path).stem
+        return httpx.Response(site.get(key[0], 404), content=WEBP + b"site")
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kwargs: client(transport=httpx.MockTransport(answer)))
+    monkeypatch.setattr(similar_sync.subprocess, "run", lambda *args, **kwargs: similar_sync.subprocess.CompletedProcess(args, 1, "", ""))
+    return store, out, work
+
+
+def _embed_fakes(monkeypatch):
+    from PIL import Image
+
+    from glyph_atlas import classify, form_clusters
+
+    class Encoder:
+        size = 2
+
+        def __init__(self, checkpoint):
+            pass
+
+        def __call__(self, pixels):
+            return np.tile(np.array([[1.0, 0.0]], dtype=np.float32), (len(pixels), 1))
+
+    monkeypatch.setattr(form_clusters, "Encoder", Encoder)
+    monkeypatch.setattr(classify, "preprocess", lambda image, size: np.zeros((size, size), dtype=np.uint8))
+    monkeypatch.setattr(Image, "open", lambda fh: Image.new("L", (2, 2)))
+
+
+def _states(store: Path) -> dict[int, tuple]:
+    db = similar_sync.open_inventory(store)
+    rows = db.execute("SELECT crop_id, status, dirty_vec, tried_at IS NOT NULL FROM crops ORDER BY crop_id").fetchall()
+    db.close()
+    return {row[0]: row[1:] for row in rows}
+
+
+def test_an_unread_image_waits_and_only_an_absent_one_is_missing(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={"3": 503})
+    _embed_fakes(monkeypatch)
+    result = similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
+    assert result == {"embedded": 2, "missing_media": 2, "unread": 2, "remaining": 2}
+    embedded, missing, waiting = ("active", 0, 0), ("missing_media", 0, 1), ("active", 1, 1)
+    assert _states(store) == {1: embedded, 2: embedded, 3: waiting, 4: missing, 5: missing, 6: waiting}
+
+    # An image the map places is not missing because the site does not find it for the moment.
+    store2, out2, work2 = _image_store(tmp_path / "again", monkeypatch, site={})
+    similar_sync.embed_pending(store2, out2, checkpoint=tmp_path, work_root=work2)
+    assert _states(store2)[3] == waiting
+
+
+def test_unread_crops_go_behind_the_new_ones_and_old_marks_are_looked_at_again(tmp_path, monkeypatch):
+    store, out, work = _image_store(tmp_path, monkeypatch, site={"3": 503})
+    _embed_fakes(monkeypatch)
+    db = similar_sync.open_inventory(store)
+    db.execute("UPDATE crops SET tried_at=5 WHERE crop_id=3")
+    db.execute("UPDATE crops SET status='missing_media', dirty_vec=0 WHERE crop_id=1")
+    db.commit()
+    assert [row[0] for row in similar_sync._pending(db, 10)] == [4, 2, 5, 6, 3]
+    db.close()
+    similar_sync.embed_pending(store, out, checkpoint=tmp_path, work_root=work)
+    assert _states(store)[1] == ("active", 0, 0)
+
+
+def test_near_parts_of_a_pack_are_read_together(tmp_path, monkeypatch):
+    (tmp_path / "packs").mkdir()
+    (tmp_path / "packs" / HERE).write_bytes(bytes(range(100)))
+    monkeypatch.setattr(similar_sync._Packs, "GAP", 10)
+    monkeypatch.setattr(similar_sync._Packs, "STRETCH", 14)
+    reads = []
+    stretch = similar_sync._Packs._stretch
+    monkeypatch.setattr(similar_sync._Packs, "_stretch",
+                        lambda self, client, *part: reads.append(part) or stretch(self, client, *part))
+    places = {n: (f"packs/{HERE}", offset, 5) for n, offset in enumerate((0, 8, 8, 30, 50, 60, 96))}
+    got = similar_sync._Packs(tmp_path, remotes=()).read(places)
+    assert got == {n: bytes(range(p[1], p[1] + 5)) for n, p in places.items() if n != 6}
+    assert sorted(reads) == [(f"packs/{HERE}", *part) for part in ((0, 13), (30, 35), (50, 55), (60, 65), (96, 101))]

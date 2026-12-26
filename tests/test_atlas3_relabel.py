@@ -55,7 +55,11 @@ def test_a_crop_goes_to_the_other_character_with_its_run_and_nothing_else_change
     after = crops(remote)
     assert labels(remote)[number["ex:a1"]] == "う"
     changed = {c for c in after[number["ex:a1"]] if after[number["ex:a1"]][c] != before[number["ex:a1"]][c]}
-    assert changed <= {"char", "family", "revision", "category", "grapheme_run"} and after[number["ex:a1"]]["revision"] == before[number["ex:a1"]]["revision"] + 1
+    # The character's run becomes the relabel's own.
+    assert {"char", "grapheme_run", "revision"} <= changed <= {"char", "family", "revision", "category", "grapheme_run"}
+    assert remote.query("glyph-atlas-v3", "SELECT m.stage, r.source FROM pipeline_runs r JOIN model_versions m ON m.id = r.model_version "
+                        f"WHERE r.id = {after[number['ex:a1']]['grapheme_run']}") == [{"stage": "ocr", "source": "scripts/atlas3/relabel.py"}]
+    assert after[number["ex:a1"]]["revision"] == before[number["ex:a1"]]["revision"] + 1
     assert all(after[c] == before[c] for c in before if c != number["ex:a1"])
     assert entry_of(root, "ex:a1") == {**was, "label": "う", "script": "hiragana"}
     assert runs(remote) == [("うい", 1)]

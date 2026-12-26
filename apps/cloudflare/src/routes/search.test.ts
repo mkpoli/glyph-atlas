@@ -1,6 +1,6 @@
 import { structureId } from './claims';
 import { Database } from 'bun:sqlite';
-import { afterAll, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { IDS_DIGITS, SUMMARY_DIGITS, componentMatches, referenceShard } from '../atlas3Reference';
@@ -9,6 +9,14 @@ import { WORKING_SET_TABLE, forgetWorkingSet } from '../irgWorkingSet';
 import { TABLE } from '../irgWorkingSet.fixture';
 import { HAN_INPUT_ORIGIN, codeBucket, fold, forgetHanInputCache, partBucket, wordBucket } from '../hanInput';
 import { choiceSpellingsQuery, headsQuery, namesQuery, idsOf, structuresOf, substitutesQuery, suggest, unlistedForms, wordChoices, wordChoicesQuery } from './search';
+
+// Nothing leaves the process: a test that reads a remote table answers it itself. The client holds the
+// Han Input tables per isolate, so each test starts with none of another test's answers.
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+  String(input instanceof Request ? input.url : input).startsWith('https://') ? new Response('', { status: 404 }) : realFetch(input, init)) as typeof fetch;
+afterAll(() => { globalThis.fetch = realFetch; });
+afterEach(forgetHanInputCache);
 
 // The edge cache.
 const edge = new Map<string, Response>();
@@ -406,6 +414,7 @@ describe('a character search', () => {
       if (url === 'https://rare.glyphatlas.org/api/match?ids=%E2%BF%B0%E6%9C%A8%E6%9C%A8') {
         return Response.json([{ id: 16, ids: '⿰木木' }]);
       }
+      if (url.startsWith(HAN_INPUT_ORIGIN)) return new Response('', { status: 404 });
       return Response.json([]);
     }) as typeof fetch;
     try {
@@ -501,7 +510,6 @@ describe('a character search', () => {
     } finally {
       globalThis.fetch = real;
       forgetWorkingSet();
-      forgetHanInputCache();
     }
   });
 });

@@ -2,11 +2,13 @@ import gzip
 import importlib
 import json
 import sqlite3
+import subprocess
 import sys
 import time
 import urllib.error
 from collections import Counter
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from test_atlas3_publish import (  # noqa: F401 -- layout is a fixture
@@ -47,6 +49,7 @@ def patched(publish, monkeypatch, packs=None, reads=None, sample=None, collectio
     monkeypatch.setattr(answers_module, "query", publish.query)
     monkeypatch.setattr(answers_module, "send", publish.send)
     monkeypatch.setattr(answers_module, "upload", upload)
+    monkeypatch.setattr(answers_module, "prune_old_publications", lambda pub: None)
     if sample is not None:
         monkeypatch.setattr(answers_module, "SAMPLE_RANGE", sample)
 
@@ -291,8 +294,10 @@ def test_the_homepage_sample_copies_each_record_once_and_shards_it_by_shuffle(co
     # A record keeps what a listing shows: its line text is the inspector's.
     assert found[glyph["codh:k1"]][1] == {"id": "codh:k1", "label": "か", "image": "/atlas/media/0.webp", "proxyable": True}
     assert [e[0] for e in answer(root, "gallery/hangul/0.json.gz")["entries"]] == [glyph["kor:h1"]]
+    # The sample's 128 shards, one for each of the four groups with a pool of its own, and the index.
     gallery = [names for prefix, names in uploaded if "/gallery/" in prefix]
-    assert sum(len(n) for n in gallery) == 128 + 5 + 1
+    assert set(index) == {"sample", "hangul", "gugyeol", "tangut", "seal"}
+    assert sum(len(n) for n in gallery) == 128 + 4 + 1
     assert uploaded[-1] == ("v3/", ["pointer.json"])
     # A second publication reads nothing again: a record's place names it for good.
     reads.clear()
@@ -841,3 +846,22 @@ def test_the_seed_is_refused_before_the_list_exists(layout, monkeypatch):  # noq
         with pytest.raises(SystemExit, match="publish.py --migrate"):
             answers(publish, monkeypatch, *flags, seeded=False)
     assert dumps(root, remote) == before
+
+
+def test_a_prune_keeps_the_newest_publications_and_the_live_one(monkeypatch):
+    answers_module, asked = module(), []
+    held = [f"2026122{day}T000000Z" for day in range(1, 9)]
+
+    def rclone(args, **_options):
+        asked.append(args)
+        return SimpleNamespace(stdout="".join(f"{name}/\n" for name in [*held, "notes"]))
+    monkeypatch.setattr(answers_module, "subprocess", SimpleNamespace(run=rclone))
+    assert answers_module.prune_old_publications(held[0], keep=5, dry_run=True) == [held[2], held[1]]
+    assert len(asked) == 1
+    answers_module.prune_old_publications(held[0], keep=5)
+    assert [args[-1].rsplit("/", 1)[-1] for args in asked if args[1] == "purge"] == [held[2], held[1]]
+
+
+def test_no_test_reaches_the_live_buckets():
+    refused = subprocess.run(["rclone", "lsf", "r2:glyph-atlas"], capture_output=True, text=True, check=False)
+    assert refused.returncode == 97 and "not for tests" in refused.stderr

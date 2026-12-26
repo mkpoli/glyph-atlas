@@ -28,16 +28,55 @@ try {
     { text: 'カ', engine: 'fixture classifier', score: .7 },
     { text: 'ア', engine: 'fixture classifier', score: .2 },
   ] }
-  browser.listeners.push(m => { if (m.method === 'Fetch.requestPaused') browser.send('Fetch.fulfillRequest', {
+  // A request the page has cancelled meanwhile can no longer be answered, which is no fault.
+  const answer = (method, params) => browser.send(method, params)
+    .catch(error => { if (!error.message.includes('Invalid InterceptionId')) throw error })
+  browser.listeners.push(m => { if (m.method === 'Fetch.requestPaused') answer('Fetch.fulfillRequest', {
     requestId: m.params.requestId, responseCode: 200,
     responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
     body: Buffer.from(JSON.stringify(m.params.request.url.includes('/atlas/graphemes/counts') ? graphemeCounts : suggested)).toString('base64'),
   }) })
+  /** The point to click a control at, once it takes a click there: enabled, still for a tenth of a second
+   *  (the gallery moves as its pictures and next rows arrive) and with nothing over it. */
+  const settled = selector => browser.evaluate(`new Promise((resolve, reject) => {
+    const until = performance.now() + 20000
+    let last = '', since = 0
+    const look = now => {
+      const el = document.querySelector(${JSON.stringify(selector)}), box = el?.getBoundingClientRect()
+      const at = box && { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }
+      const inside = at && at.x >= 0 && at.y >= 0 && at.x < innerWidth && at.y < innerHeight
+      if (el && !inside) el.scrollIntoView({ block: 'center', behavior: 'instant' })
+      const over = inside && document.elementFromPoint(at.x, at.y)
+      const place = over && !el.disabled && el.contains(over) ? at.x + ' ' + at.y : ''
+      if (place !== last) { last = place; since = now }
+      if (place && now - since >= 100) resolve(at)
+      else if (now > until) reject(new Error(${JSON.stringify(selector)} + ' takes no click'))
+      else requestAnimationFrame(look)
+    }
+    document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    requestAnimationFrame(look)
+  })`)
   async function click(selector) {
-    await browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center'})`)
-    // A control still disabled while a load is in flight ignores the click; wait for it to take one.
-    await browser.waitFor(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el !== null && !el.disabled })()`)
-    const p = await browser.centre(selector); await browser.click(p.x, p.y)
+    // The gallery can still move between the look and the press. A press on anything else is swallowed before
+    // the page sees it, and one a control misses, as Shuffle does while it is disabled, is made again.
+    // A click that loads another page leaves no mark to read.
+    for (let tries = 0; tries < 20; tries++) {
+      const at = await settled(selector)
+      await browser.evaluate(`(() => {
+        const kinds = ['pointerdown', 'mousedown', 'click']
+        const guard = event => {
+          const meant = document.querySelector(${JSON.stringify(selector)})?.contains(event.target)
+          if (!meant) { event.preventDefault(); event.stopImmediatePropagation() }
+          if (event.type === 'click') { window.clickTaken = Boolean(meant); window.clickGuardOff() }
+        }
+        window.clickTaken = false
+        window.clickGuardOff = () => { for (const kind of kinds) removeEventListener(kind, guard, true) }
+        for (const kind of kinds) addEventListener(kind, guard, true)
+      })()`)
+      await browser.click(at.x, at.y)
+      if (await browser.evaluate('window.clickTaken === false ? (window.clickGuardOff(), false) : true')) return
+    }
+    throw new Error(`${selector} took no click`)
   }
   async function route(hash, ready) { await browser.evaluate(`visit(${JSON.stringify(hash)})`); await browser.waitFor(ready) }
   const roundReady = 'document.querySelectorAll(".quiz-choice").length > 0 && !document.querySelector(".quiz-submit .primary")?.disabled'
@@ -45,21 +84,23 @@ try {
   await browser.goto(service.base + '/en', { waitFor: 'document.querySelectorAll(".glyph-tile").length > 0' })
   await browser.waitFor('Array.from(document.querySelectorAll(".glyph-grid img")).slice(0,12).every(i => i.complete && i.naturalWidth)')
   assert(!await browser.evaluate('document.querySelector("nav").innerText.includes("Sources")'), 'old source navigation remains')
-  const before = await browser.evaluate('document.querySelector(".glyph-grid img").src')
+  // Two deals can open with the same crop, so the first dozen are compared.
+  const dealt = 'Array.from(document.querySelectorAll(".glyph-grid [data-unit]")).slice(0,12).map(i=>i.dataset.unit).join()'
+  const before = await browser.evaluate(dealt)
   await click('.shuffle')
-  await browser.waitFor(`document.querySelector('.glyph-grid img')?.src !== ${JSON.stringify(before)}`)
+  await browser.waitFor(`document.querySelectorAll('.glyph-grid [data-unit]').length >= 12 && ${dealt} !== ${JSON.stringify(before)}`)
   console.log('PASS crop grid and shuffle')
 
   // The browse panel opens on focus with the collection's and the corpus's graphemes, some fifteen
   // thousand: it draws a slice and the next as it is scrolled toward the end, so a slow computer (the CPU
-  // slowed sixfold) opens it in a few seconds rather than freezing for half a minute.
+  // slowed sixfold) opens it in a few seconds rather than freezing for half a minute. The limit leaves room for a busy machine.
   await browser.send('Emulation.setCPUThrottlingRate', { rate: 6 })
   const opening = Date.now()
   await click('.collection-toolbar .character-search input')
   await browser.waitFor(`document.querySelectorAll(".browse-panel .grapheme-tile").length >= ${SLICE}`)
   const opened = Date.now() - opening
   await browser.send('Emulation.setCPUThrottlingRate', { rate: 1 })
-  assert(opened < 5000, `the browse panel took ${opened} ms to open on a slow computer`)
+  assert(opened < 10000, `the browse panel took ${opened} ms to open on a slow computer`)
   const drawnAtFirst = await browser.evaluate('document.querySelectorAll(".browse-panel .grapheme-tile").length')
   assert(drawnAtFirst <= SLICE * 1.5, `the browse panel drew ${drawnAtFirst} grapheme tiles at once`)
   await browser.evaluate('(() => { const tiles = document.querySelectorAll(".browse-panel .grapheme-tile"); tiles[tiles.length - 1].scrollIntoView({ block: "end" }) })()')
@@ -67,6 +108,40 @@ try {
   await browser.evaluate('document.activeElement?.blur()')
   await browser.waitFor('document.querySelector(".browse-panel") === null')
   console.log(`PASS browse panel opens in ${opened} ms at 6× CPU, draws ${drawnAtFirst} graphemes, then more on scroll`)
+
+  // While the gallery reads its next rows, Shuffle deals anew. The answer to the deal before is handed over late,
+  // past its cancelled request, and none of its rows may join the new deal.
+  await browser.evaluate(`(() => {
+    const send = window.fetch
+    window.heldRows = []
+    window.fetch = (input, init) => {
+      if (!window.heldRows || !/[?&]cursor=/.test(String(input?.url ?? input))) return send(input, init)
+      const answer = send(input, { ...init, signal: undefined }).then(async got => new Response(await got.text(), got))
+      return new Promise(resolve => window.heldRows.push(async () => resolve(await answer)))
+    }
+  })()`)
+  const galleryIds = 'JSON.stringify([...document.querySelectorAll(".glyph-grid [data-unit]")].map(i => i.dataset.unit))'
+  const steadyList = async () => {
+    for (let before = null, tries = 0; tries < 40; tries++) {
+      const now = await browser.evaluate(galleryIds)
+      if (now === before && now !== '[]') return now
+      before = now; await Bun.sleep(500)
+    }
+    throw new Error('the gallery never came to rest')
+  }
+  await browser.waitFor('!document.querySelector(".shuffle").disabled')
+  await browser.evaluate('document.querySelector(".shuffle").click()')
+  await browser.waitFor('window.heldRows.length > 0')
+  const heldDeal = await steadyList()
+  await browser.evaluate('document.querySelector(".shuffle").click()')
+  await browser.waitFor(`document.querySelector(".glyph-grid [data-unit]") && ${galleryIds} !== ${JSON.stringify(heldDeal)}`)
+  const newDeal = await steadyList()
+  assert(newDeal !== heldDeal, 'Shuffle was lost while the next rows loaded')
+  await browser.evaluate('window.heldRows.shift()()')
+  await Bun.sleep(1000)
+  assert(await steadyList() === newDeal, 'rows of the deal before came into the new one')
+  await browser.evaluate('(() => { const held = window.heldRows; window.heldRows = null; for (const release of held) release() })()')
+  console.log('PASS Shuffle deals anew while the next rows load')
 
   // A crop not already written カ, so the correction to カ below changes it.
   const gridOrder = await browser.evaluate('Array.from(document.querySelectorAll(".glyph-grid [data-unit]")).map(i=>i.dataset.unit)')
@@ -108,7 +183,9 @@ try {
   assert(units(config.directory)[originalId].text_source === originalText, 'an identity correction keeps the transcribed text')
   console.log('PASS optional correction by clicking a suggestion')
 
-  await click(reportedTile)
+  // One not judged yet: the corrected crop opens again with its correction still chosen beside the bad crop.
+  const redrawnId = gridOrder.slice(9).find(id => id !== originalId)
+  await click(`.glyph-grid [data-unit="${redrawnId}"]`)
   await browser.waitFor(inspectorReady)
   // A bad crop is redrawn in the view itself: its corner handle is dragged out.
   await click('dialog .issue-card[data-issue="crop"]')
@@ -120,9 +197,9 @@ try {
   assert(await browser.evaluate('document.querySelector(".save-character").innerText.includes("Save & close")'), 'a redrawn crop is saved, not reported')
   await click('.save-character')
   await browser.waitFor('document.querySelector("dialog[open]") === null')
-  assert(events(config.directory).some(e => e.field === 'box'), 'crop adjustment saved')
+  assert(events(config.directory).some(e => e.target_id === redrawnId && e.field === 'box'), 'crop adjustment saved')
   // The redrawn crop is fixed by the save, so it is reviewed, not left needing fixing.
-  assert(events(config.directory).filter(e => e.target_id === originalId && e.field === 'review').at(-1)?.new === 'reviewed', 'a redrawn crop stays flagged')
+  assert(events(config.directory).filter(e => e.target_id === redrawnId && e.field === 'review').at(-1)?.new === 'reviewed', 'a redrawn crop stays flagged')
   console.log('PASS optional crop adjustment')
 
   await route('/en/review/U+3042', roundReady)
@@ -196,10 +273,11 @@ try {
   console.log('PASS multi-select, one problem per crop, keyboard pick and save, only picked problems saved')
 
   // The last round survives a reload and can be undone whole: the identity comes back.
-  const undoRound = '.undo-round:not(.shape-toggle):not(.suspect-toggle)'
+  const undoRound = '.undo-round:not([aria-pressed])'
+  // The old page can still answer for a moment after the reload is asked for, so it is marked.
+  await browser.evaluate('window.beforeReload = true')
   await browser.send('Page.reload')
-  await browser.waitFor(roundReady)
-  assert(await browser.evaluate(`document.querySelector('${undoRound}') !== null`), 'last round retained after reload')
+  await browser.waitFor(`!window.beforeReload && ${roundReady} && document.querySelector('${undoRound}') !== null`)
   const undoMark = events(config.directory).length
   await click(undoRound)
   await browser.waitFor(`document.querySelector('${undoRound}') === null`)

@@ -56,7 +56,7 @@ def test_the_card_lists_written_variants_apart_from_related_characters(monkeypat
     assert items[:5] == ["𠚰", "𠜇", "𠞫", "刻", "𠛳"]
     assert [row["char"] for row in card["related"]] == ["克", "剋", "\U0003DC8F"], "its small seal character last"
     first = card["items"][0]
-    assert first["sources"] == ["cbeta", "chd", "cjkvi-variants", "mj-shrink-map", "moedict-variants", "wikidata"]
+    assert first["sources"] == ["cbeta", "chd", "cjkvi-variants", "mcpdict", "mj-shrink-map", "moedict-variants", "wikidata"]
     assert (first["count"], first["corpus_count"]) == (2, 3)
     assert {r["relation"] for r in card["related"][0]["relations"]} == {"borrowed"}
     assert all(row["written"] for row in card["items"]) and not any(row["written"] for row in card["related"])
