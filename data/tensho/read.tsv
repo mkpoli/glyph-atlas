@@ -1,8 +1,9 @@
 # Seal forms read one by one beside their seal character and found to be another one's, or none's, among those
 # models/seal/match.py places third, those it places on another form of their 親字 than the 親字's own, and those a
 # review found (2026-11-24, 2026-12-26). code_point is the seal character the form is drawn as, whatever 親字 Unicode files it
-# under, empty where Unicode encodes none; drawn says how. crop is the crop file's name in 篆書字体データセット.
+# under, empty where Unicode encodes none or the reading is not settled; drawn says how. crop is the crop file's name in 篆書字体データセット.
 crop	parent	code_point	drawn
+U+3E45_TE00003_0355_1_X2119_Y2735	㹅		between two seal characters that differ in the tilt of a cross, not settled
 U+470C_TE00003_0373_1_X4004_Y2721	䜌		言 between two 糸
 U+47D2_TE00024_0034_1_X2669_Y2894	䟒		another left part
 U+4E01_TE00026_0071_1_X0713_Y1323	丁		a filled nail head
@@ -16,6 +17,8 @@ U+5193_TE00026_0031_1_X3976_Y3173	冓		no upper part
 U+5341_TE00026_0042_1_X3047_Y0984	十		a stroke with a knot
 U+5341_TE00026_0042_1_X3049_Y1312	十		a stroke with a knot
 U+5365_TE00003_0326_1_X2475_Y2001	卥	U+3F284	a crossed ring under a bent stroke, which Unicode files under 㢴
+U+536E_TE00026_0007_1_X3899_Y1913	卮		a dotted stroke on top, not settled
+U+536E_TE00026_0007_1_X4132_Y2245	卮		a dotted stroke on top, not settled
 U+53CB_TE00003_0313_1_X1493_Y1714	友	U+3D8B0	two 又 one over the other, which Unicode files under 㕛
 U+53CB_TE00026_0034_1_X3720_Y0954	友	U+3D8B0	two 又 one over the other, which Unicode files under 㕛
 U+53CB_TE00026_0034_1_X3956_Y1278	友	U+3D8B0	two 又 one over the other, which Unicode files under 㕛

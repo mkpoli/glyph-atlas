@@ -894,10 +894,10 @@ seq	image	canvas	column	x	y	w	h	parent	parent_code_point	char	code_point	ccz	equ
 884	TE00026_0042_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/31	16	494	1318	199	249	卙	U+5359	𽚂	U+3D682		卙	equivalent	082c34a8163687024edef890e4ca75b20354095a3e81e970d3cd4b02f324e7b5
 885	TE00026_0042_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/31	16	528	2257	132	220	占	U+5360	𽥫	U+3D96B		占	equivalent	99d803cb3444139764c8d1f3b2e244d45d0adbcc92248ba9d835ba539f89f1c5
 886	TE00026_0042_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/31	16	511	2877	165	225	𠧟	U+209DF	𽷞	U+3DDDE		𠧟	ink	a5c98781153149d09701d5c1377c6f935d3cbe367df51035fc03e3527baa7b1b
-887	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	1	4132	2245	159	281	卮	U+536E	𾨀	U+3EA00		巵	ink	9ae20ba7375a66d39e75f13000285ce85406841b06e20a999a499d8518e6bd6a
+887	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	1	4132	2245	159	281	卮	U+536E					parent	9ae20ba7375a66d39e75f13000285ce85406841b06e20a999a499d8518e6bd6a
 888	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	1	4134	3188	165	273	卲	U+5372	𾨈	U+3EA08		卲	ink	bdececdfba36dafa8879d710deb528a5eda8243fff224892bbf8eda06d392647
 889	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	2	3929	1290	107	269	卩	U+5369					parent	eb1987eeab659b23e649c6b6a47a9b757debd7e72a05193410fe1bbc6638b746
-890	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	2	3899	1913	162	282	卮	U+536E	𾨀	U+3EA00		巵	ink	ac8ef645131e41c6ea2f33546987f1bc59ba32946730a36973ee13bf915e5f08
+890	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	2	3899	1913	162	282	卮	U+536E					parent	ac8ef645131e41c6ea2f33546987f1bc59ba32946730a36973ee13bf915e5f08
 891	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	2	3891	2872	170	245	卲	U+5372	𾨈	U+3EA08		卲	ink	6af6bb73bc8cb7dd1f129cde9ac319118b44cd85ed9c4e380a9d2b8a9bbea1ff
 892	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	3	3713	950	64	280	卩	U+5369					parent	ad1b878a1453f308c37604b342b23084f36619ab38a82aa81dc58662bda29d4a
 893	TE00026_0007_1	https://dl.ndl.go.jp/api/iiif/1181876/canvas/32	3	3681	1305	121	234	卩	U+5369					parent	18b424c6a39c18108af98deeb6f8f140c85f5d3a7e0a9dd7feb5791bdcdc1a46
