@@ -6,7 +6,7 @@
 // family its source names (`crops.family`, migration 0012), which every crop keeps. A family's gallery reads one range
 // per member character and one per member's filed crops, merged in the order they show.
 import { codeNames, cropOf, publicId } from '../atlas3';
-import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, flaggedStateCodes, galleryPage, phasesOf,
+import { FINE_STYLE_ALIASES, FINE_STYLE_NAMES, characterCounts, claimsAt, composedBooks, cursor, cursorOf, familyClaims, filedCell, filedClaimsKept, filedCounts, flaggedStateCodes, galleryPage, phasesOf,
   rangeCountQuery, reviewedStateCodes, sourceWhere, styleLookup, type Cell, type Filed, type FiledAt, type FineStyle, type GalleryQuery, type Phase, type Source, type StyleLookup } from '../atlas3Gallery';
 import { listingItems, pendingPreviewsFor } from '../atlas3Listing';
 import { cardList, characterIds, characterObject, type CharacterObject } from '../atlas3Reference';
@@ -836,13 +836,14 @@ async function datedCounts(env: Env, g: Gallery, q: GalleryQuery, cells: Cell[],
 }
 const datedFields = (dated: YearOptions | null) => dated ? { order: dated.order, axis: dated.axis, years: dated.years } : {};
 function galleryQuery(kind: 0 | 1, g: Gallery, dated: YearOptions | null, composed: Map<number, number> | undefined,
-  rest: { styles: number[] | null; state?: number | null; withheld: boolean; after: string | null; limit: number }): GalleryQuery {
+  rest: { styles: number[] | null; state?: number | null; withheld: boolean; after: string | null; limit: number; seed: number }): GalleryQuery {
   return { kind, segments: g.sources, order: dated?.order ?? 'style', years: dated?.years ?? null, axis: dated?.axis ?? 'witness', composed, ...rest };
 }
 
-/** The collection's crops of a character, its family or its variants (`/layers/occurrences`). */
+/** The collection's crops of a character, its family or its variants (`/layers/occurrences`), shuffled within
+ *  each style by `seed`. */
 export async function occurrences(env: Env, card: Card, q: URLSearchParams, ctx?: ExecutionContext) {
-  const { data } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), selected = parseStyleFilter(q);
+  const { data } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), seed = integer(q, 'seed', 0, 2147483647), selected = parseStyleFilter(q);
   if (q.get('visual_group')) throw new Problem(422, 'Filter the corpus gallery by visual group.');
   const [state, names] = await Promise.all([stateCode(env, q.get('state')), codeNames(env)]);
   const lookup = styleLookup(names), states = stateSets(names);
@@ -852,7 +853,7 @@ export async function occurrences(env: Env, card: Card, q: URLSearchParams, ctx?
   const dated = widened ? null : yearOptions(q, fail);
   const g = await galleryOf(env, card, scope);
   const styleCodes = selected ? lookup.codesOf(selected) : null;
-  const query = galleryQuery(0, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { styles: styleCodes, state, withheld, after, limit });
+  const query = galleryQuery(0, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { styles: styleCodes, state, withheld, after, limit, seed });
   const [cells, page] = await Promise.all([cellsOf(env, g, 0), paged(() => galleryPage(env, query))]);
   const items = await listingItems(env, page.ids, { ctx });
   const head = { ...data.candidates, query: data.code_point, code_point: data.code_point };
@@ -895,32 +896,35 @@ async function visualPage(env: Env, g: Gallery, q: GalleryQuery, code: number, l
     if (r.state !== null && states.flagged.has(r.state)) styles_flagged[name]++;
   }
   const wantedCodes = q.styles ? new Set(q.styles) : null;
+  const at = q.after ? await paged(async () => cursorOf(q.after!)) : null, seed = q.order === 'year' ? 0 : at ? at.seed : q.seed ?? 0;
+  // Which side of the seed's point a crop is on: a shuffled style starts from the point, then goes round.
+  const side = (shuffle: number) => shuffle >= seed ? 0 : 1;
   const shown = placed.filter(r => !wantedCodes || wantedCodes.has(r.style))
-    .sort((a, b) => a.rank - b.rank || a.lead - b.lead || a.shuffle - b.shuffle || a.id - b.id);
-  const name = (r: typeof shown[number]) => `0${r.phase}${r.lead}.${r.shuffle}.${publicId(r.id)}`;
+    .sort((a, b) => a.rank - b.rank || a.lead - b.lead || side(a.shuffle) - side(b.shuffle) || a.shuffle - b.shuffle || a.id - b.id);
+  const name = (r: typeof shown[number]) => cursor(0, r.phase, r, seed);
   // A page starts after the cursor's place in the order, whether or not that crop is still listed.
   let start = 0;
-  if (q.after) {
-    const at = paged(async () => cursorOf(q.after!));
-    const { segment, phase, after: [lead, shuffle, id] } = await at;
+  if (at) {
+    const { segment, phase, after: [lead, shuffle, id] } = at;
     if (segment !== 0 || !phases.includes(phase)) throw new Problem(422, 'Invalid cursor.');
-    const key = [phases.indexOf(phase), lead, shuffle, id];
-    start = shown.findIndex(r => { const k = [r.rank, r.lead, r.shuffle, r.id]; for (let i = 0; i < 4; i++) if (k[i] !== key[i]) return k[i] > key[i]; return false });
+    const key = [phases.indexOf(phase), lead, side(shuffle), shuffle, id];
+    start = shown.findIndex(r => { const k = [r.rank, r.lead, side(r.shuffle), r.shuffle, r.id]; for (let i = 0; i < 5; i++) if (k[i] !== key[i]) return k[i] > key[i]; return false });
     if (start < 0) start = shown.length;
   }
   const page = shown.slice(start, start + q.limit);
   return { ids: page.map(r => r.id), next: start + q.limit < shown.length ? name(page[page.length - 1]) : null, styles, styles_reviewed, styles_flagged };
 }
 
-/** The corpus glyphs of a character, its family or its variants (`/layers/candidates`). */
+/** The corpus glyphs of a character, its family or its variants (`/layers/candidates`), shuffled within
+ *  each style by `seed`. */
 export async function corpusOccurrences(env: Env, card: Card, q: URLSearchParams, ctx?: ExecutionContext) {
-  const { data, detail } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), selected = parseStyleFilter(q);
+  const { data, detail } = card, limit = integer(q, 'limit', 24, 200), after = paging(q), seed = integer(q, 'seed', 0, 2147483647), selected = parseStyleFilter(q);
   const scope: Scope = q.get('scope') === 'grapheme' ? 'grapheme' : q.get('scope') === 'variants' ? 'variants' : 'character';
   const widened = scope === 'variants', dated = widened ? null : yearOptions(q, fail), visual = q.get('visual_group');
   const [g, family, names] = await Promise.all([galleryOf(env, card, scope, visual === 'unassigned'), galleryOf(env, card, 'grapheme'), codeNames(env)]);
   const lookup = styleLookup(names), states = stateSets(names);
   const styleCodes = selected ? lookup.codesOf(selected) : null;
-  const query = galleryQuery(1, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { styles: styleCodes, withheld: true, after, limit });
+  const query = galleryQuery(1, g, dated, dated?.axis === 'composed' ? await composedYears(env) : undefined, { styles: styleCodes, withheld: true, after, limit, seed });
   let page: { ids: number[]; next: string | null }, styles: StyleCounts, styles_reviewed: StyleCounts, styles_flagged: StyleCounts;
   if (visual && visual !== 'unassigned') {
     const code = await env.ATLAS.prepare(`SELECT code FROM codes WHERE field='visual_group' AND key=?`).bind(visual).first<{ code: number }>();

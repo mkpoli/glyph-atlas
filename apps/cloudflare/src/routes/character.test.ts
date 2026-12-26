@@ -729,6 +729,30 @@ describe('a gallery of the corpus', () => {
     expect([ids(next.body.glyph_items), next.body.next]).toEqual([[crop(PAGE_C, 2)], null]);
   });
 
+  it('shuffles both lists within each style from a seed, whose cursors carry it on', async () => {
+    for (const path of ['/layers/occurrences?code_point=U%2B6642&withheld=show', '/layers/occurrences?code_point=U%2B6642&expand=grapheme', '/layers/occurrences?code_point=U%2B6642&scope=variants',
+      '/layers/candidates?code_point=U%2B306D&scope=grapheme', '/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=unassigned',
+      '/layers/candidates?code_point=U%2B306D&scope=grapheme&visual_group=U%2B306D%3Aabc']) {
+      const plain = await every(path), at = new Map((db.query('SELECT id,style,shuffle FROM crops').all() as { id: number; style: number; shuffle: number }[]).map(r => [publicId(r.id), r]));
+      const styles = (list: string[]) => list.map(id => at.get(id)!.style);
+      for (const seed of new Set(plain.flatMap(id => [at.get(id)!.shuffle, at.get(id)!.shuffle + 1]).filter(Boolean))) {
+        const whole = (await get(`${path}&seed=${seed}`)).body, dealt = ids(whole.items);
+        expect([...dealt].sort()).toEqual([...plain].sort());
+        // A list of characters in turn begins its styles again with each.
+        if (!path.includes('variants')) expect(styles(dealt)).toEqual(styles(plain));
+        const first = (await get(`${path}&seed=${seed}&limit=1`)).body;
+        const paged = ids(first.items);
+        for (let next = first.next; next;) {
+          const found = (await get(`${path}&limit=1&after=${encodeURIComponent(next)}`)).body;
+          paged.push(...ids(found.items));
+          next = found.next;
+        }
+        expect(paged).toEqual(dealt);
+      }
+    }
+    expect((await get('/layers/occurrences?code_point=U%2B6642&seed=x')).status).toBe(422);
+  });
+
   it('names a visual group by its key and each sample by its public id', async () => {
     const { body } = await get('/layers/characters/U+306D');
     const [group] = body.visual_analysis.groups;
