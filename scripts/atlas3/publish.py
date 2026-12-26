@@ -96,6 +96,7 @@ from pathlib import Path
 import claims
 import media_map
 import votes
+import withdrawn_list
 from build import (
     ACTIVE_DECISION,
     CORPUS_PAGE,
@@ -1750,6 +1751,8 @@ def deliver(m, run, *, no_runs=False):
     if "uploaded" not in journal(run):
         upload(sorted((run / "pages").iterdir()))
         mark(run, "uploaded")
+    # After the map, which the Worker asks for each image on the list.
+    withdrawn_list.publish(OUT, upload)
     targets = (("glyph-atlas-v3", "atlas", m.atlas),) if skip_runs else (
         ("glyph-atlas-v3", "atlas", m.atlas),
         ("glyph-atlas-v3-runs", "runs", m.runs),

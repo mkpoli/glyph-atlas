@@ -293,3 +293,35 @@ def test_page_photo_requires_the_indexed_pack(photos, monkeypatch, tmp_path):
     remote.packs[PACK] = 40
     run(publish, monkeypatch, tmp_path / "a.sqlite")
     assert facts_of(root, "hl:p1")["photo"] == media_url("fo1")
+
+
+def listed(root):
+    return {key for path in (root / "out" / "withdrawn").glob("*.json.gz") for key in
+            ((path.name[0], number) for number in json.loads(gzip.decompress(path.read_bytes()))["keys"])}
+
+
+def test_a_withdrawal_lists_its_images_for_the_worker_and_goes_on_when_that_fails(layout, withdraw, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    digits = {(k[0], int(k[1:9], 16)) for k in map(media_key, ("ex:a1", "ex:a2", "ex:b1"))}
+
+    def upload(files, prefix=publish.BUNDLE_PREFIX):
+        if prefix == publish.withdrawn_list.PREFIX:
+            sys.exit("no connection")
+        remote.upload(files, prefix)
+    monkeypatch.setattr(publish, "upload", upload)
+    # An earlier publish's images are taken along, a dry run's are not.
+    for name, line in (("20250101T000000Z-old", "media merged"), ("20250102T000000Z-dry", "dry run")):
+        folder = root / "out" / "publish" / name
+        folder.mkdir(parents=True)
+        (folder / "journal").write_text(line + "\n")
+        (folder / "unmapped.json").write_text(json.dumps([("e" if line == "dry run" else "d") * 64]))
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"))
+    assert ids(root)["ex:a1"] not in crops(remote)
+    assert "WARNING: the list of withdrawn images was not sent" in capsys.readouterr().err
+    assert listed(root) == digits | {("d", 0xdddddddd)}
+    # The next publish sends all sixteen parts, and after that only what changes.
+    publish.withdrawn_list.publish(root / "out", remote.upload)
+    assert len([name for name in remote.uploaded if len(name) == len("0.json.gz")]) == 16
+    sent = list(remote.uploaded)
+    publish.withdrawn_list.publish(root / "out", remote.upload)
+    assert remote.uploaded == sent
