@@ -23,7 +23,7 @@ import { integer, literal } from '../input';
 import { modernSpellings } from '../kanaSpelling';
 import { rareMatchRecords, rareMatches, rareOf, rareRecord, recordId, type RareMatch } from '../rare';
 import { candidateNamed, candidateTerm, describable, irgOf, workingSet } from '../irgWorkingSet';
-import { describedCard, extJCard } from './character';
+import { describedCard, extJCard, widensAcross } from './character';
 
 type Json = any;
 const cp = (value: string) => [...value].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
@@ -104,18 +104,13 @@ async function searchVariants(env: Env, index: NameIndex, char: string, found: H
   // A list already past the limit shows no variant; the edges would only move the count.
   if ([...char].length !== 1 || found.length > limit || !found.some(hit => hit.code === cp(char))) return { hits: [] as Hit[], cards: new Map<string, Json>() };
   const card = await characterObject(env, cp(char), ctx);
-  const others = new Map<string, { sources: Set<string>; widens: boolean; apart: boolean }>();
-  for (const [other, relation, source, , , widens] of card?.variants ?? []) {
-    if (other === char) continue;
-    const edge = others.get(other) ?? { sources: new Set<string>(), widens: false, apart: false };
-    edge.sources.add(source);
-    edge.widens ||= widens === 1;
-    edge.apart ||= relation === 'simplified';
-    others.set(other, edge);
-  }
+  const others = new Map<string, { relation: string; source: string; detail: string; widens: number }[]>();
+  for (const [other, relation, source, detail, , widens] of card?.variants ?? [])
+    if (other !== char) others.set(other, [...(others.get(other) ?? []), { relation, source, detail, widens }]);
+  const sources = (edges: { source: string }[]) => new Set(edges.map(e => e.source)).size;
   const listed = new Set(found.map(hit => hit.code));
-  const hits = [...others].filter(([other, edge]) => edge.widens && !edge.apart && index.occurrences.has(cp(other)))
-    .sort((a, b) => b[1].sources.size - a[1].sources.size || byCodePoint(a[0], b[0]))
+  const hits = [...others].filter(([other, edges]) => widensAcross(edges) && index.occurrences.has(cp(other)))
+    .sort((a, b) => sources(b[1]) - sources(a[1]) || byCodePoint(a[0], b[0]))
     .slice(0, limit + listed.size + 1)
     .filter(([other]) => !listed.has(cp(other)))
     .map(([other]) => ({ code: cp(other), rank: 6, variant_of: char }));
