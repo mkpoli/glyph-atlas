@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import http.server
+import os
 import re
 import threading
 from dataclasses import dataclass, field
@@ -15,6 +16,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
+
+@pytest.fixture(scope="session", autouse=True)
+def no_live_tools(tmp_path_factory):
+    """Stand-ins for the commands that reach the live buckets and databases, which refuse whatever they are
+    asked. A test that forgets to replace a call fails here instead of changing the site."""
+    folder = tmp_path_factory.mktemp("no-live-tools")
+    for name in ("rclone", "wrangler", "npx", "bunx"):
+        tool = folder / name
+        tool.write_text(f"#!/bin/sh\necho \"{name} is not for tests: $*\" >&2\nexit 97\n")
+        tool.chmod(0o755)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PATH", str(folder), prepend=os.pathsep)
+        yield folder
 
 
 @pytest.fixture(autouse=True)
