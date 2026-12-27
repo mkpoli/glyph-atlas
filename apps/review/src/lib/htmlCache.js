@@ -1,4 +1,5 @@
 // Edge caching for anonymous SSR HTML pages in Cloudflare's `caches.default`.
+// The collection (`/`) must stay out: its first rows follow the reader's `atlas.hideReviewed` cookie, which is no part of the key.
 // Only public, deterministic, read-only localized pages are cached, keyed by build version,
 // publication/catalogue version, theme, typeface, pathname (including locale), and search string.
 // Browsers still receive `Cache-Control: private, no-cache` so signing in never shows a stale
