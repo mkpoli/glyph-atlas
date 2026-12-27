@@ -215,7 +215,7 @@ def test_existing_image_checked_on_publish_and_resume(layout, monkeypatch, tmp_p
         run(publish, monkeypatch, path)
     assert "ex:new" not in ids(root)
 
-    def interrupt(*args):
+    def interrupt(*_args, **_options):
         raise RuntimeError("stopped after allocation")
 
     with monkeypatch.context() as patch:
