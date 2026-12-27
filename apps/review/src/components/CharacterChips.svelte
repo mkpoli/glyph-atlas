@@ -92,6 +92,9 @@
   // card the Han character Unicode gives as its modern equivalent.
   // A reduction to the 親字 a form is registered under says who files the two together, not how they differ.
   const filed = v => v?.relations?.some(r => r.relation === 'reduction' && r.detail?.includes('親字・正字'))
+  // A chip names its relation where the gallery does not widen to it, and where the family register files a
+  // character of another grapheme under this one or the reverse (做 and 作).
+  const labelled = v => !v.widens || filed(v)
   const relationName = (relation, v) => relation === 'small-seal'
     ? t(isSeal(v?.char) ? 'chips.relation.smallSeal' : 'chips.relation.sealEquivalent')
     : relation === 'reduction' && filed(v) ? t('chips.relation.register')
@@ -339,7 +342,7 @@
           {:else if entry.kind === 'written'}
             {@const v = entry.item}
             <a class="variant" href={localize(characterAddress(v.code_point))} title={relationTitle(v)}
-              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if !v.widens}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
+              {@attach decomposable(v.char) ? idsCard(idsTextOf(v), { char: v.char, script: v.script || 'han', lang: 'zh' }) : idsCard('')}><ScriptText text={v.char} script={v.script} lang="zh" titled={false} />{#if named(v)}<small class="code">{v.code_point}</small>{/if}{#if sharedWriters.has(v.code_point)}<small class="share">{t('chips.shared')}</small>{/if}<small>{#if labelled(v)}{mainRelation(v)}{#if crops(v)}{' · '}{/if}{/if}{#if crops(v)}{formatNumber(crops(v))}{/if}</small></a>
           {:else if entry.kind === 'described'}
             {@const v = entry.item}
             {@const title = v.regions ? `${v.char} · ${v.regions}` : crops(v) ? t('explore.meta.glyphs', { count: crops(v) }) : v.char}
