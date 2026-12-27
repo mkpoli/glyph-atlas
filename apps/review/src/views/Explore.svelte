@@ -2433,7 +2433,7 @@
    * address bar keeps what the view had moved on to; a link to the address the page was first loaded at
    * keeps that page, and with it this view. The view follows the address bar.
    */
-  function followAddress(opening = false) {
+  function followAddress(hideUnlessNamed = false) {
     const { path } = delocalize(location.pathname)
     if (path + location.search === shownAddress() && !picking()) return
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
@@ -2451,8 +2451,8 @@
       }
     }
     let withheldChanged = false, reviewedChanged = false, reportedChanged = false
-    // An address opened without the option keeps the reader's choice; one gone Back to without it showed them.
-    const nextReviewed = askedDisplay.reviewed ? askedDisplay.reviewed === 'hide' : opening && hideReviewed
+    // An address opened without the option keeps the reader's choice; an entry gone Back to without it showed them all.
+    const nextReviewed = askedDisplay.reviewed ? askedDisplay.reviewed === 'hide' : hideUnlessNamed
     if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
     const nextReported = askedDisplay.reported === 'show'
     if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
@@ -2559,7 +2559,13 @@
     current = entry()
     if (!addressed) return
     const view = navigation.type === 'popstate' ? keptView() : null
-    if (!view || view.partial || view.showWithheld !== showWithheld) { followAddress(); return }
+    if (!view || view.partial || view.showWithheld !== showWithheld) {
+      const linked = navigation.type !== 'popstate'
+      followAddress(linked && stored(REVIEWED_COOKIE, hideReviewed))
+      // The entry of a link then says what is shown, as the one the view opened on does.
+      if (linked && shownAddress().split('?')[0] === delocalize(location.pathname).path) showInAddress('replace')
+      return
+    }
     // Reads the view had on their way answer for what it showed before.
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
@@ -2573,7 +2579,7 @@
   let wasInspecting = untrack(() => Boolean(page.state.inspect))
   $effect(() => {
     const inspecting = Boolean(page.state.inspect)
-    if (wasInspecting && !inspecting && addressed) followAddress()
+    if (wasInspecting && !inspecting && addressed) followAddress(untrack(() => hideReviewed))
     wasInspecting = inspecting
   })
   // A character's page, and the collection's when no search or filter narrows it, come without the
@@ -2623,7 +2629,7 @@
       }
     }
     if (needsLoad) load()
-    if (addressed && !redirected) followAddress(true)
+    if (addressed && !redirected) followAddress(hideReviewed)
     const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
     return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
   })
