@@ -165,7 +165,8 @@ function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
-  return unifiedIdeographs(s.slice(0, maxLen)).slice(0, maxLen);
+  // Unifying halves a character at most, so twice the length holds all that can be kept.
+  return unifiedIdeographs(s.slice(0, maxLen * 2)).slice(0, maxLen);
 }
 
 /** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
@@ -555,7 +556,7 @@ export async function createRoadmapSubmission(
     });
   }
 
-  const title = cleanOptionalText(input.title, 300) ?? unifiedIdeographs(preview.title.slice(0, 1000));
+  const title = cleanOptionalText(input.title, 300) ?? cleanOptionalText(preview.title, 1000) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
   const year = parseYear(input.year);
   const rawHolder = cleanOptionalText(input.holder, 200);

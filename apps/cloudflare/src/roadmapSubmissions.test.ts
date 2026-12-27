@@ -720,6 +720,7 @@ describe('roadmap IIIF submissions API', () => {
       expect((await updateRoadmapSubmission(env, created.id, { note: `${href}${end}${LEI}` })).note).toBe(`${href}${end}類`);
     }
     expect((await updateRoadmapSubmission(env, created.id, { note: 'a'.repeat(500_000) })).note).toHaveLength(1000);
+    expect((await updateRoadmapSubmission(env, created.id, { note: 'a'.repeat(999) + SUPPLEMENT })).note).toBe('a'.repeat(999) + '你');
     const added = await createRoadmapOverride(env, {
       target_type: 'edition', work_title: `新增${LEI}合`, op: 'add_edition', patch: { edition: `${LEI}合本`, brief: `版心題${LEI}合`, href },
     }, 'fish');
