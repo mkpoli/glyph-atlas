@@ -1,0 +1,44 @@
+# Pairs the 戸籍統一文字情報 親字・正字 files together that are no 異体字 as far as the sources and dictionaries show.
+# source mj-shrink-map: 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP, for the pairs; the basis is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
+# basis: different characters (own reading or meaning, by two independent readings of the dictionaries), or no source calls them variants
+#   (only the register, and for 18 of the 38 pairs the ministry's own list of wrong and vulgar forms, 民一2842号通達 誤字俗字・正字一覧表,
+#   relate them; the readings left it open or disagreed). A row goes when a source is found.
+a	b	basis
+亍	干	different characters
+做	作	no source calls them variants
+傅	伝	different characters
+剌	刺	different characters
+垚	喜	different characters
+埸	場	different characters
+尓	示	different characters
+嶴	奥	no source calls them variants
+憥	労	no source calls them variants
+抂	狂	no source calls them variants
+擱	閣	different characters
+攵	文	different characters
+斅	学	no source calls them variants
+昜	易	different characters
+曻	昇	no source calls them variants
+桌	卓	different characters
+槑	某	no source calls them variants
+橾	操	no source calls them variants
+泠	冷	different characters
+泻	潟	no source calls them variants
+灃	豊	different characters
+甪	角	different characters
+皀	香	no source calls them variants
+眭	睦	different characters
+碚	培	different characters
+磺	鉱	no source calls them variants
+糢	模	no source calls them variants
+缼	欠	different characters
+耒	来	different characters
+臙	咽	no source calls them variants
+舛	升	different characters
+荗	茂	no source calls them variants
+訷	伸	no source calls them variants
+誥	詰	different characters
+賡	続	different characters
+逑	述	different characters
+鈇	鉄	different characters
+鉃	鉄	different characters

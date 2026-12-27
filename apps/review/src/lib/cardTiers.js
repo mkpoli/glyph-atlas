@@ -14,8 +14,8 @@ export const isHan = char => /^[\p{Script=Han}\u{323B0}-\u{3347F}]$/u.test(char 
 /** Forms with the small seal characters after every other, each part in its own order. */
 export const sealsLast = forms => [...forms.filter(v => !isSeal(v?.char)), ...forms.filter(v => isSeal(v?.char))]
 
-// Sources whose edges no source states: each joins two stated edges.
-const INFERRED = new Set(['seal-chain'])
+// Sources whose edges no source states: a seal character through its 隸定字, and the 異寫字.
+const INFERRED = new Set(['seal-chain', 'same-parts'])
 /** Whether every relation of a pair is inferred, so its chip carries the derived mark. */
 export const inferred = v => (v?.relations?.length ?? 0) > 0 && v.relations.every(r => INFERRED.has(r.source))
 

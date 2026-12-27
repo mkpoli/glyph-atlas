@@ -57,6 +57,8 @@ MJ_KANJI_TSV = "mj-kanji.tsv"
 MJ_VERSION = re.compile(r"Ver\.(?P<version>[0-9.]+)")
 EQUIVALENTS_TSV = "kanji-equivalents.tsv"
 VARIANTS_TSV = "kanji-variants.tsv"
+YIXIE_TSV = "kanji-yixie.tsv"
+REGISTER_TSV = "register-only.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
@@ -76,6 +78,8 @@ BUILT_BY = {
     MJ_TSV: "scripts/build_mj_table.py",
     EQUIVALENTS_TSV: "scripts/build_kanji_equivalents.py",
     VARIANTS_TSV: "scripts/build_kanji_variants.py",
+    YIXIE_TSV: "scripts/build_kanji_yixie.py",
+    REGISTER_TSV: "nothing: it is kept by hand, one judgement per row",
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
@@ -113,7 +117,10 @@ HENTAIGANA_FIELDS = [
 RELATIONS = {
     "kana-reading": "kana forms that share one reading, katakana mapped through hiragana",
     "compatibility": "a Unicode compatibility decomposition to one CJK unified ideograph",
-    "shinji-kyuji": "a 旧字 and the 常用漢字 新字 it is unified into",
+    "shinji-kyuji": "a 旧字 and the 常用漢字 新字 a source gives for it",
+    "yixie": "a 常用漢字 and the same components in another arrangement or drawing, registered under it",
+    "itai": "a 常用漢字 and any other 異体字 registered under it",
+    "register": "a 常用漢字 and a character only the family register files under it; no 異体字",
     "itaiji": "characters JIS X 0213 places at one 面区点",
     "voicing": "a kana and its voiced or semi-voiced form",
     "small-kana": "a small kana and its full-size kana",
@@ -217,8 +224,8 @@ def _equivalence_rows() -> tuple[dict[str, str], ...]:
 
 
 #: Relations of data/vocab/kanji-variants.tsv under which one character may be written for another:
-#: every relation except `borrowed`, `substitute`, `non-cognate` and `spoofing`, which relate
-#: different characters. A `reduction` row counts only where the MJ縮退マップ names a 正字 or a JIS
+#: every relation except `borrowed`, `substitute`, `non-cognate`, `spoofing` and `register`, which
+#: relate different characters. A `reduction` row counts only where the MJ縮退マップ names a 正字 or a JIS
 #: 包摂 (REDUCTION_KINDS); its fallback reductions and 類推 relate characters for display only.
 WRITTEN_FOR = frozenset({
     "equivalent", "overlap", "semantic", "specialized-semantic", "variant", "z", "simplified",
@@ -286,6 +293,22 @@ def variant_edges() -> tuple[dict[str, Any], ...]:
     return tuple(edges)
 
 
+#: OpenCC's Japanese table lists a character it does not convert with itself first (`self first`).
+UNCONVERTED = "self first"
+
+
+def old_form(edges: Iterable[dict[str, Any]], sources: Iterable[str] | None = None) -> bool:
+    """Whether a source (one of `sources`, or any) gives one of a pair as the 旧字体 of the other, given its edges."""
+    return any(edge["relation"] == "shinjitai" and (sources is None or edge["source"] in sources)
+               and UNCONVERTED not in edge["detail"] for edge in edges)
+
+
+@cache
+def register_only() -> frozenset[frozenset[str]]:
+    """The pairs only the 戸籍統一文字 files together (data/vocab/register-only.tsv: 誥 and 詰)."""
+    return frozenset(frozenset((row["a"], row["b"])) for row in _read_tsv(REGISTER_TSV))
+
+
 #: The source id of the edges `seal_chain_edges` infers, and its citation.
 SEAL_CHAIN = "seal-chain"
 SEAL_CHAIN_CITATION = (
@@ -324,10 +347,36 @@ def seal_chain_edges() -> tuple[dict[str, Any], ...]:
     return tuple(sorted(found, key=lambda edge: (edge["a"], edge["b"])))
 
 
+#: The source id of the edges `yixie_edges` infers, and its citation.
+SAME_PARTS = "same-parts"
+SAME_PARTS_CITATION = (
+    "Inferred, stated by no source: 異寫字, two characters a source of this graph gives as variants and whose "
+    "components, read from BabelStone's IDS, are the same in another arrangement or drawing; Glyph Atlas, "
+    "CC BY-SA 4.0 (LICENSE-DATA)"
+)
+
+
+@cache
+def yixie_edges() -> tuple[dict[str, Any], ...]:
+    """The 異寫字 of data/vocab/kanji-yixie.tsv as edges of the `yixie` relation: 嶋 and 島 are one
+    character with its components in two arrangements. Each names the kind of a pair other sources
+    already relate, so none widens a gallery or joins a group by itself."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "yixie", "source": SAME_PARTS, "detail": row["differs"],
+        "written": False, "widens": False,
+    } for row in _read_tsv(YIXIE_TSV))
+
+
+@cache
+def inferred_edges() -> tuple[dict[str, Any], ...]:
+    """Every edge no source states: the seal characters and the 異寫字."""
+    return seal_chain_edges() + yixie_edges()
+
+
 @cache
 def _edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
     found: dict[str, list[dict[str, Any]]] = {}
-    for edge in (*variant_edges(), *seal_chain_edges()):
+    for edge in (*variant_edges(), *inferred_edges()):
         found.setdefault(edge["a"], []).append(edge)
         if edge["b"] != edge["a"]:
             found.setdefault(edge["b"], []).append(edge)
@@ -335,7 +384,7 @@ def _edges_by_char() -> dict[str, tuple[dict[str, Any], ...]]:
 
 
 def variant_edges_of(char: str) -> tuple[dict[str, Any], ...]:
-    """The edges of the 異体字 graph with `char` at either end, the inferred seal edges after them."""
+    """The edges of the 異体字 graph with `char` at either end, the inferred edges after them."""
     return _edges_by_char().get(char, ())
 
 
@@ -359,8 +408,8 @@ def _source_citations(name: str) -> dict[str, str]:
 @cache
 def variant_sources() -> dict[str, str]:
     """The citation of each source of the 異体字 graph, as the table's header states it, and of the
-    inferred seal edges."""
-    return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION}
+    inferred edges."""
+    return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION, SAME_PARTS: SAME_PARTS_CITATION}
 
 
 @cache
@@ -1882,7 +1931,7 @@ def _relation(name: str) -> tuple[tuple[str, str], ...]:
         return tuple(_pairs(VOICING))
     if name == "small-kana":
         return tuple(_pairs(SMALL_KANA))
-    if name in ("compatibility", "shinji-kyuji", "itaiji"):
+    if name in ("compatibility", "shinji-kyuji", "yixie", "itai", "register", "itaiji"):
         return tuple((row["a"], row["b"]) for row in _equivalence_rows() if row["kind"] == name)
     raise KeyError(f"unknown relation {name!r}; refs.RELATIONS has {sorted(RELATIONS)}")
 

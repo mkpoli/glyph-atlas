@@ -1,4 +1,4 @@
-"""Layout alternations (異構字 / 構件易位): component-anchored IDS tree rewrites attested by the variant graph.
+"""Layout alternations (異寫字 / 構件易位): component-anchored IDS tree rewrites attested by the variant graph.
 
 Two written variant pairs whose Ideographic Description Sequences hold the same components in a
 different arrangement attest a structural rewrite anchored on the moving or spanning component:

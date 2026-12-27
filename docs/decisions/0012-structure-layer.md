@@ -26,8 +26,11 @@ Add **構形** (`structure`) as the layer between character and form:
 | 書体 | `style` | 楷/行/草/篆/隸; a facet, not a layer |
 
 A structure is a **canonical component tree**. Two forms share one when they are built from the
-same components in the same arrangement, however each component is drawn; in 漢字構形學 they are
-異寫字, and forms that differ in a component or its place are 異構字. Its identity is `st:` plus a
+same components in the same arrangement, however each component is drawn. The layer cuts finer than
+the two terms of 漢字構形學: 異構字 differ in which components they have, their number or their
+function, and 異寫字 write one character with the same components, drawn otherwise (one structure) or
+in other places (峰 and 峯, two structures). `data/vocab/kanji-yixie.tsv` lists the pairs of the 異体字
+graph that are 異寫字. A structure's identity is `st:` plus a
 hash of the canonical text, the scheme and the policy (`glyph_atlas.structures`), never the IDS as
 written. The source version is provenance on the row: a source bump that leaves a tree unchanged
 keeps its id, and a policy change makes new ids, so an id issued today keeps its meaning.
@@ -192,8 +195,11 @@ encoded apart share a structure when only a unified component separates them (�
 - IRG, UCS Ideograph Unifiable Component Variations List, version 2026-10-20, read through the
   IWDS data file (`data/sources/iwds.yaml`); the entry numbers are the list's. The document's
   number and its definition of the two levels were not checked against the published PDF.
-- 王寧『漢字構形學導論』(商務印書館, 2015), for 異寫字 and 異構字; cited from memory of the
-  framework, not checked against the page.
+- 莊德明、趙苑曲「漢字構形資料庫異體字收錄原則」(中央研究院資訊科學研究所文獻處理實驗室, slides),
+  https://cdp.sinica.edu.tw/service/documents/B981105.pdf, read 2026-12-27, for 異寫字 and 異構字. It
+  summarises 王寧主編『漢字漢語基礎』(1999): 異構字 differ in at least one of the choice, number and
+  function of their components, and characters whose components only change places are 異寫字. The book
+  itself was not consulted.
 - SealSources.txt of Unicode 18.0 (`data/sources/unicode-ucd.yaml`).
 - 說文繫傳 卷六 (四庫全書本), 聿部, on 書: 著也從聿者聲. Wikisource,
   https://zh.wikisource.org/wiki/說文繫傳_(四庫全書本)/卷六, read 2026-11-24.

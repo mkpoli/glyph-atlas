@@ -83,8 +83,8 @@
     overlap: () => t('chips.relation.overlap'), semantic: () => t('chips.relation.semantic'),
     'specialized-semantic': () => t('chips.relation.specializedSemantic'), z: () => t('chips.relation.z'),
     simplified: () => t('chips.relation.simplified'), shinjitai: () => t('chips.relation.shinjitai'),
-    regional: () => t('chips.relation.regional'), shuowen: () => t('chips.relation.shuowen'),
-    reduction: () => t('chips.relation.reduction'), compatibility: () => t('chips.relation.compatibility'),
+    yixie: () => t('chips.relation.yixie'), regional: () => t('chips.relation.regional'), shuowen: () => t('chips.relation.shuowen'),
+    reduction: () => t('chips.relation.reduction'), register: () => t('chips.relation.register'), compatibility: () => t('chips.relation.compatibility'),
     borrowed: () => t('chips.relation.borrowed'), substitute: () => t('chips.relation.substitute'),
     'non-cognate': () => t('chips.relation.nonCognate'), spoofing: () => t('chips.relation.spoofing'),
   }
@@ -103,8 +103,8 @@
     ...relationsOf(v).map(r => `${r.name}: ${r.sources.join(', ')}`),
     ...(inferred(v) ? [t('chips.derived'), ...v.relations.map(r => r.detail)] : [])].join('\n')
   // A chip names one relation, the most specific a pair has; its title lists them all with their sources.
-  const RELATION_RANK = ['simplified', 'shinjitai', 'regional', 'shuowen', 'reduction', 'compatibility', 'small-seal', 'z',
-    'variant', 'equivalent', 'specialized-semantic', 'overlap', 'semantic', 'borrowed', 'substitute', 'non-cognate', 'spoofing']
+  const RELATION_RANK = ['yixie', 'simplified', 'shinjitai', 'regional', 'shuowen', 'reduction', 'compatibility', 'small-seal', 'z',
+    'variant', 'equivalent', 'specialized-semantic', 'overlap', 'semantic', 'borrowed', 'substitute', 'register', 'non-cognate', 'spoofing']
   const rank = relation => (RELATION_RANK.indexOf(relation) + RELATION_RANK.length + 1) % (RELATION_RANK.length + 1)
   const mainRelation = v => relationsOf(v).sort((a, b) => rank(a.relation) - rank(b.relation))[0]?.name ?? ''
   // A derived chip's evidence, after the word that marks it: each route it came by, each substitution

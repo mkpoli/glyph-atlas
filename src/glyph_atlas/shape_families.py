@@ -430,9 +430,15 @@ def _loose_shinjitai(relation: str, source: str) -> bool:
     return relation == "shinjitai" and source in NON_GROUPING_SOURCES
 
 
+#: The claim of a row whose source relates the two characters without the graph knowing how.
+KIND_NOT_STATED = "kind not stated"
+
+
 def _corroborating(row: Mapping[str, str]) -> Mapping[str, str] | None:
     """The row with its independent claims only, or `None` when it has none."""
     if row["relation"] not in CORROBORATING or row["source"] == "mj-shrink-map" or _loose_shinjitai(row["relation"], row["source"]):
+        return None
+    if KIND_NOT_STATED in row["detail"].split(" | "):
         return None
     if row["source"] != "cjkvi-variants":
         return row

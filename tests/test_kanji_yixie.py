@@ -1,0 +1,56 @@
+"""異寫字: one character written with the same components, arranged or drawn in another way."""
+
+import pytest
+
+from glyph_atlas import refs, structures
+
+LISTED = {frozenset((edge["a"], edge["b"])): edge for edge in refs.yixie_edges()}
+
+
+@pytest.mark.parametrize("pair", ["嶋島", "嶌島", "㠀島", "㠀嶋", "嶌嶋", "峯峰", "羣群", "畧略", "裡裏", "够夠", "鄰隣"])
+def test_the_same_components_in_other_places_are_a_yixie_pair(pair):
+    assert structures.same_parts(*pair) and structures.same_parts(*reversed(pair))
+    assert LISTED[frozenset(pair)]["detail"] == "place"
+
+
+def test_the_same_components_drawn_otherwise_are_a_yixie_pair():
+    assert LISTED[frozenset("煑煮")]["detail"] == "drawing"
+
+
+@pytest.mark.parametrize("pair", ["乘乗", "亂乱", "誥詰", "逑述", "抂狂", "體体"])
+def test_other_components_are_not(pair):
+    assert not structures.same_parts(*pair) and frozenset(pair) not in LISTED
+
+
+def test_a_simplified_component_is_not_a_drawing_of_the_full_one():
+    assert structures.same_parts("鏷", "镤") and not structures.same_parts("鏷", "镤", traditional=True)
+    assert frozenset("鏷镤") not in LISTED
+
+
+def test_two_characters_of_the_same_parts_are_a_pair_only_where_a_source_relates_them():
+    assert structures.same_parts("呆", "杏") and frozenset("呆杏") not in LISTED
+
+
+def test_a_yixie_edge_names_a_stated_pair_and_widens_nothing():
+    stated = {frozenset((edge["a"], edge["b"])) for edge in refs.variant_edges() if edge["written"]}
+    assert set(LISTED) <= stated
+    assert not any(edge["written"] or edge["widens"] for edge in LISTED.values())
+    assert refs.SAME_PARTS in refs.variant_sources()
+
+
+@pytest.mark.parametrize("pair", ["嶋島", "嶌島", "誥詰", "逑述"])
+def test_no_source_is_said_to_call_a_register_pair_shinjitai(pair):
+    assert not [edge for edge in refs.variant_edges() if {edge["a"], edge["b"]} == set(pair) and edge["relation"] == "shinjitai"]
+
+
+def test_the_two_writings_of_one_character_are_one_group():
+    assert {refs.grapheme(refs.to_code_point(char)) for char in "嶋嶌㠀島"} == {"U+5CF6"}
+
+
+def test_a_pair_only_the_register_relates_is_written_for_nothing_and_joins_nothing():
+    edges = {frozenset((e["a"], e["b"])): e for e in refs.variant_edges() if e["relation"] == "register"}
+    assert set(edges) == refs.register_only()
+    assert not any(e["written"] or e["widens"] for e in edges.values())
+    assert not [e for e in refs.variant_edges() if e["relation"] == "reduction" and frozenset((e["a"], e["b"])) in edges]
+    for a, b in refs.register_only():
+        assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), a + b

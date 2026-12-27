@@ -3,7 +3,8 @@
 Two characters share a structure when they are built from the same components in the same
 arrangement, however each component is drawn: 說 and 説 (兌 and 兑 are one component), 內 and 内,
 煮 and 煑 (灬 is 火 at the bottom). 峰 (⿰山夆) and 峯 (⿱山夆) do not: the arrangement differs. In
-漢字構形學 the first are 異寫字 and the second 異構字.
+漢字構形學 both pairs are 異寫字, one character written in another way; 異構字 differ in which
+components they have, in their number or in what they do (`same_parts` tells the two apart).
 
 A structure is read from BabelStone's descriptions (`data/vocab/han-ids.tsv`):
 
@@ -35,6 +36,7 @@ import hashlib
 import itertools
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
@@ -486,6 +488,68 @@ def _same(a: str, b: str) -> bool:
     look alike (APART)."""
     relations = {row["relation"] for row in refs.variant_edges_of(a) if {row["a"], row["b"]} == {a, b}}
     return bool(relations & SAME) and APART not in relations
+
+
+#: Parts drawn short that no canonical table reads as their character: BabelStone's {47} is the 鳥 of
+#: 島 with its feet cut off, and 忄 stands at the left only, for which CJKVI's row names no position.
+SHORT = {"{47}": "鳥", "忄": "心"}
+#: How often a part is opened into its own parts before two characters count as differing.
+OPENINGS = 5
+
+
+def _leaves(tree: Tree) -> Counter[str]:
+    if isinstance(tree, str):
+        return Counter([SHORT.get(tree, tree)])
+    return sum((_leaves(part) for part in tree[1]), Counter())
+
+
+@cache
+def _simplified_forms() -> frozenset[str]:
+    """The component forms CJKVI gives as simplifications: 钅, 讠, 鸟."""
+    return frozenset(form for form, _, _, detail in han_components.read_rows("han-component-forms.tsv")
+                     if detail.startswith("radical-variant-simplified"))
+
+
+@cache
+def _parts(char: str, traditional: bool = False) -> tuple[Counter[str], ...]:
+    """The components of `char`, counted, in each reading of its descriptions: as the sources write
+    them, with ⿰/⿱ chains flattened, and as `canonical` reads them. A reading that comes down to a
+    stroke is none (押 is 扌甲, not 扌日丨, which 抻 would be as well). With `traditional`, a character
+    written with a simplified component has none either."""
+    found: list[Counter[str]] = []
+    for tree in _descriptions(char):
+        if traditional and _simplified_forms() & set(_leaves(tree)):
+            continue
+        for reading in (canonical, refs.descriptions().whole, lambda tree: tree):
+            parts = _leaves(reading(tree))
+            if char not in parts and parts not in found and not any(han_component_variants.stroke(part) for part in parts):
+                found.append(parts)
+    return tuple(found)
+
+
+def _balanced(left: Counter[str], right: Counter[str], traditional: bool, openings: int) -> bool:
+    left, right = left - right, right - left
+    if not left and not right:
+        return True
+    if not left or not right or not openings:
+        return False
+    for these, those in ((left, right), (right, left)):
+        for part in these:
+            for opened in _parts(part, traditional) if len(part) == 1 else ():
+                # A part is opened where that leaves something in common, or where it is all that is left.
+                if ((opened & those) or these.total() == 1) and _balanced(
+                        these - Counter([part]) + opened, those, traditional, openings - 1):
+                    return True
+    return False
+
+
+@cache
+def same_parts(a: str, b: str, traditional: bool = False) -> bool:
+    """Whether two characters are written with the same components, wherever each stands and however it
+    is drawn: 嶋 and 島, 羣 and 群, 裡 and 裏 (衣 around 里). With `traditional` a simplified component is
+    no drawing of the full one (钅 of 釒). It says nothing of meaning: 杲 and 杳 have the same parts."""
+    return any(_balanced(x, y, traditional, OPENINGS)
+               for x in _parts(a, traditional) for y in _parts(b, traditional))
 
 
 @cache

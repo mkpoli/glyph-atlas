@@ -1,6 +1,6 @@
 """Build data/vocab/kanji-equivalents.tsv, the character equivalence rows.
 
-Three kinds, each from one upstream table and each with its own licence:
+Five kinds, each from one upstream table and each with its own licence:
 
 `compatibility`
     A CJK compatibility ideograph and the single CJK unified ideograph its decomposition names
@@ -12,14 +12,20 @@ Three kinds, each from one upstream table and each with its own licence:
     Two characters that JIS X 0213:2012 places at one 面区点, so the standard's 包摂規準 read one
     for the other (MJ文字情報一覧表 Ver.006.02, CC BY-SA 2.1 JP). Pairs are ordered by code point.
 
-`shinji-kyuji`
-    A 旧字 and the 常用漢字 新字 it is unified into. The relation is the 法務省戸籍法関連通達・通知
-    (種別 戸籍統一文字情報 親字・正字) row of the MJ縮退マップ Ver.1.2.0 (CC BY-SA 2.1 JP), kept
-    where the 新字 carries 漢字施策 常用漢字 in the MJ文字情報一覧表, the 旧字 is a BMP CJK unified
-    ideograph, and the two sit at different JIS X 0213 面区点, which is what separates a separately
-    encoded 旧字 from a glyph variant unified at one 面区点.
+`shinji-kyuji`, `yixie`, `itai`, `register`
+    A character and the 常用漢字 it is registered under in the 戸籍統一文字. The pair is the
+    法務省戸籍法関連通達・通知 (種別 戸籍統一文字情報 親字・正字) row of the MJ縮退マップ Ver.1.2.0
+    (CC BY-SA 2.1 JP), kept where the 親字 carries 漢字施策 常用漢字 in the MJ文字情報一覧表, the
+    other is a BMP CJK unified ideograph, and the two sit at different JIS X 0213 面区点, which is what
+    separates a separately encoded character from a glyph variant unified at one 面区点. 親字 says under
+    which character a form is filed and not why, so the kind comes from three other tables: `register`
+    where data/vocab/register-only.tsv has the pair, two characters nothing but the register relates (誥 詰), `yixie` where data/vocab/kanji-yixie.tsv has the pair (嶋 島), `shinji-kyuji` where a
+    source of data/vocab/kanji-variants.tsv gives the one as the 旧字体 of the other (國 国), and
+    `itai`, any other 異体字, for the rest (躰 体, and 填 塡, where the 常用漢字 is the older form).
 
     uv sync --extra data
+    .venv/bin/python scripts/build_kanji_variants.py
+    .venv/bin/python scripts/build_kanji_yixie.py
     .venv/bin/python scripts/build_kanji_equivalents.py
 
 Network access happens here and nowhere else; the downloads are cached under `cache/ucd/` and
@@ -42,6 +48,8 @@ from urllib.parse import urlparse
 import httpx
 import yaml
 
+from glyph_atlas import refs
+
 ROOT = Path(__file__).resolve().parents[1]
 UCD_SOURCE = ROOT / "data" / "sources" / "unicode-ucd.yaml"
 TARGET = ROOT / "data" / "vocab" / "kanji-equivalents.tsv"
@@ -56,10 +64,11 @@ MJ_TABLE_ATTRIBUTION = "文字情報基盤 MJ文字情報一覧表（IPA）, CC 
 SHRINK_MAP_URL = "https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json"
 SHRINK_MAP_VERSION = "1.2.0"
 COLUMNS = ["a", "b", "kind", "source"]
-KINDS = ["compatibility", "shinji-kyuji", "itaiji"]
+REGISTER_KINDS = ["shinji-kyuji", "yixie", "itai", "register"]
+KINDS = ["compatibility", *REGISTER_KINDS, "itaiji"]
 SOURCE_IDS = {
     "compatibility": "unicode-ucd",
-    "shinji-kyuji": "mj-shrink-map",
+    **dict.fromkeys(REGISTER_KINDS, "mj-shrink-map"),
     "itaiji": "mj-main-table",
 }
 #: columns of the MJ文字情報一覧表 main table that this script reads
@@ -231,8 +240,8 @@ def itaiji_rows(records: list[dict[str, str]]) -> list[tuple[str, str]]:
     return sorted(pairs)
 
 
-def shinji_kyuji_rows(shrunk: dict, records: list[dict[str, str]]) -> list[tuple[str, str]]:
-    """(旧字, 常用漢字 新字) pairs from the MJ縮退マップ 親字・正字 relation."""
+def register_rows(shrunk: dict, records: list[dict[str, str]]) -> list[tuple[str, str]]:
+    """(character, 常用漢字 it is registered under) pairs from the MJ縮退マップ 親字・正字 relation."""
     by_name = {record["MJ文字図形名"]: record for record in records}
     by_code_point = {}
     for record in records:
@@ -254,6 +263,22 @@ def shinji_kyuji_rows(shrunk: dict, records: list[dict[str, str]]) -> list[tuple
                 continue
             pairs.add((character(old["対応するUCS"]), character(new["対応するUCS"])))
     return sorted(pairs)
+
+
+def by_kind(pairs: list[tuple[str, str]]) -> dict[str, list[tuple[str, str]]]:
+    """The register's pairs, each under the kind the 異体字 graph and its 異寫字 give it."""
+    yixie = {frozenset((edge["a"], edge["b"])) for edge in refs.yixie_edges()}
+    edges = defaultdict(list)
+    for edge in refs.variant_edges():
+        edges[frozenset((edge["a"], edge["b"]))].append(edge)
+    found: dict[str, list[tuple[str, str]]] = {kind: [] for kind in REGISTER_KINDS}
+    for pair in pairs:
+        key = frozenset(pair)
+        older = [edge for edge in edges[key] if edge["a"] == pair[0]]
+        kind = ("register" if key in refs.register_only() else "yixie" if key in yixie
+                else "shinji-kyuji" if refs.old_form(older) else "itai")
+        found[kind].append(pair)
+    return found
 
 
 def provenance(ucd: dict, shrink: dict, paths: dict[str, Path], counts: dict[str, int]) -> list[str]:
@@ -279,15 +304,17 @@ def provenance(ucd: dict, shrink: dict, paths: dict[str, Path], counts: dict[str
         f"#   {MJ_TABLE_URL} sha256:{digest(paths['mj'])}",
         "#   a, b: two characters the table places at one X0213 面区点, ordered by code point.",
         (
-            f"# source mj-shrink-map (shinji-kyuji): MJ縮退マップ Ver.{SHRINK_MAP_VERSION}, fields "
+            f"# source mj-shrink-map ({', '.join(REGISTER_KINDS)}): MJ縮退マップ Ver.{SHRINK_MAP_VERSION}, fields "
             + ", ".join(SHRINK_FIELDS)
             + f"; {shrink['meta']['cc:license']} (CC BY-SA 2.1 JP), corresponds to "
             f"{shrink['meta']['MJ文字情報一覧表']}"
         ),
         f"#   {SHRINK_MAP_URL} sha256:{digest(paths['shrink'])}",
         (
-            "#   a: a 旧字 whose 親字・正字 is b, a 常用漢字 (漢字施策 column of the main table); "
-            "both are BMP CJK unified ideographs at different X0213 面区点."
+            "#   a: a character whose 親字・正字 is b, a 常用漢字 (漢字施策 column of the main table); "
+            "both are BMP CJK unified ideographs at different X0213 面区点. The kind is read from "
+            "kanji-variants.tsv (shinji-kyuji: a source gives a as the 旧字体 of b) and kanji-yixie.tsv "
+            "(yixie), or is in register-only.tsv (register); itai is any other 異体字."
         ),
         "# columns: " + ", ".join(COLUMNS),
         "# rows: " + ", ".join(f"{kind} {counts[kind]}" for kind in KINDS),
@@ -324,7 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     shrink = json.loads(paths["shrink"].read_text(encoding="utf-8"))
     pairs = {
         "compatibility": compat,
-        "shinji-kyuji": shinji_kyuji_rows(shrink, records),
+        **by_kind(register_rows(shrink, records)),
         "itaiji": itaiji_rows(records),
     }
     counts = {kind: len(rows) for kind, rows in pairs.items()}
