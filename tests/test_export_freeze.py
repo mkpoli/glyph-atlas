@@ -1,6 +1,7 @@
 """The export reads a frozen copy of the dataset, which holds everything the crop records are built from."""
 import importlib.util
 import json
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from glyph_atlas.schema import Box, Document, Line, Page, Unit
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 SCRIPT = SCRIPTS / "export_cloudflare.py"
 sys.path.insert(0, str(SCRIPTS))
+from catalogue_schema import require_reference
 
 
 def load():
@@ -94,3 +96,18 @@ def test_pages_cannot_be_taken_from_a_dataset_without_a_store(tmp_path):
     frozen.mkdir()
     with pytest.raises(SystemExit, match="no review store"):
         load().freeze(dataset, frozen, {"own:p0"})
+
+
+def test_a_crops_only_run_over_a_full_export_leaves_no_older_reference(tmp_path):
+    export = load()
+    db = sqlite3.connect(tmp_path / "catalogue.sqlite")
+    export.schema(db)
+    db.execute("INSERT INTO characters(code_point,character,name,data,detail) VALUES('U+0041','A','','{}','{}')")
+    db.execute("INSERT INTO aliases(query,code_point,rank) VALUES('a','U+0041',0)")
+    (tmp_path / "catalogue.sql").write_text("INSERT")
+    export.drop_reference(db, tmp_path)
+    db.commit()
+    db.close()
+    assert not (tmp_path / "catalogue.sql").exists()
+    with pytest.raises(SystemExit, match="--no-crops-only"):
+        require_reference(tmp_path / "catalogue.sqlite")

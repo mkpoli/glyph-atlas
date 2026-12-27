@@ -388,6 +388,10 @@ body.drag-selecting{user-select:none;-webkit-user-select:none}
 /* Match the page frames, gallery borders and filter keys. */
 [data-role="headword"]{--role-color:light-dark(#007368,#42cdb9)}
 [data-role="nonheadword"]{--role-color:light-dark(#a14b03,#f4a75f)}
+[data-role="main"]{--role-color:light-dark(#1f5fae,#7cb4ff)}
+[data-role="warichu"]{--role-color:light-dark(#7a3d9e,#cf9df0)}
+[data-role="ruby"]{--role-color:light-dark(#b3265c,#ff8fb4)}
+[data-role="header"]{--role-color:light-dark(#6d6000,#d3c04f)}
 [data-role="unclassified"]{--role-color:light-dark(#646879,#aeb5c7)}
 
 .footer-feedback-link{background:transparent;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer}

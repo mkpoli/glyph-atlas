@@ -34,7 +34,7 @@ def test_aligned_crops_keep_low_scores_ids_blanks_and_doubtful_labels(tmp_path, 
     monkeypatch.setattr(tape, "Anchors", lambda *a: features)
     monkeypatch.setattr(tape, "half", lambda *a: page)
     monkeypatch.setattr(tape, "recut", lambda *a: page.candidates)
-    monkeypatch.setattr(cut, "leaves", lambda *a: [
+    monkeypatch.setattr(cut, "leaves", lambda *a, **kw: [
         (1, "https://example.org/page.png", None, Image.new("RGB", (200, 300))),
     ])
     similarities = np.full((4, 10), np.nan)

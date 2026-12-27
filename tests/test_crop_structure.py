@@ -20,7 +20,7 @@ def test_a_crop_is_given_a_structure_with_no_form(dataset):  # noqa: F811
     assert record()["structure"] is None
     post("form", form="⿰山夆")
     saved = post("structure", char="峰")
-    assert (saved["replaced"], saved["replaced_form"], saved["form"]) == (None, "⿰山夆", None)
+    assert (saved["replaced"], saved["replaced_form"], saved["form"]) == (None, "峰", None), "a description that spells 峰 is kept as 峰"
     assert [(value["label"], value["by"]) for value in saved["structure"]["values"]] == [("⿰山夆", ["ann"])]
     assert record()["structure"] == saved["structure"] and record()["form"] is None
     beside = saved["structure"]["values"][0]["structure"]

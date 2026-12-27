@@ -424,9 +424,15 @@ def _oyaji_claims(row: Mapping[str, str], default_figure: Mapping[str, str]) -> 
             if (match := OYAJI.match(claim)) and default_figure.get(match["figure"]) == row["a"]]
 
 
+def _loose_shinjitai(relation: str, source: str) -> bool:
+    """Whether a 新字体 row stands under a source that groups nothing. `han-variants` does not say which of a pair's
+    sources gave which relation, so most rows under `chd` repeat the register map (誥→詰, 逑→述) they would second."""
+    return relation == "shinjitai" and source in NON_GROUPING_SOURCES
+
+
 def _corroborating(row: Mapping[str, str]) -> Mapping[str, str] | None:
     """The row with its independent claims only, or `None` when it has none."""
-    if row["relation"] not in CORROBORATING or row["source"] == "mj-shrink-map":
+    if row["relation"] not in CORROBORATING or row["source"] == "mj-shrink-map" or _loose_shinjitai(row["relation"], row["source"]):
         return None
     if row["source"] != "cjkvi-variants":
         return row
@@ -631,7 +637,7 @@ def _stated_by(standard: str, edge: Edge) -> bool:
         return True
     if standard != "jis":
         return False
-    return edge.relation == "shinjitai" or (edge.source == "cjkvi-variants" and any(
+    return (edge.relation == "shinjitai" and not _loose_shinjitai(edge.relation, edge.source)) or (edge.source == "cjkvi-variants" and any(
         claim.split()[1].startswith(JAPANESE_TABLES) for claim in edge.detail.split(" | ") if len(claim.split()) > 1))
 
 
@@ -823,7 +829,7 @@ def _join_standard_forms(
             unihan.setdefault(b, set()).add(a)
         elif relation == "simplified" and source == "opencc" and any(claim.startswith("STCharacters") for claim in claims):
             opencc.setdefault(b, set()).add(a)
-        elif relation == "shinjitai" and source != "opencc":
+        elif relation == "shinjitai" and source != "opencc" and not _loose_shinjitai(relation, source):
             shinjitai.setdefault(b, set()).add(a)
         for claim in claims:
             if claim.split()[1:2] == ["joyo/variant"]:
