@@ -1096,7 +1096,7 @@ export const STAGES = [
       { edition: '敦煌寫本 P.3480（詩文集，存登樓賦）', holder: BNF, href: cave17('FRA.BNF.Pel@3480'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
       { edition: '敦煌寫本 P.3778（陽給事誄、陶徵士誄篇題）', holder: BNF, href: cave17('FRA.BNF.Pel@3778'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
       { edition: '敦煌寫本 P.4884（顏延年、王元長三月三日曲水詩序）', holder: BNF, href: cave17('FRA.BNF.Pel@4884'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
-      { edition: '敦煌寫本 P.4990（尚書序）', holder: BNF, href: cave17('FRA.BNF.Pel@4990'), credit: 'Syzygy', brief: '數字藏經洞同號著錄為歸義軍討擊使武文進狀。', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 P.4900（尚書序）', holder: BNF, href: cave17('FRA.BNF.Pel@4900.1'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
       { edition: '敦煌寫本 P.5036（陸佐公石闕銘并序）', holder: BNF, href: cave17('FRA.BNF.Pel@5036'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
       { edition: '敦煌寫本 敦研356（運命論）', holder: '敦煌研究院', href: cave17('CHN.DHA.Dy@356'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
       { edition: '敦煌寫本 S.3663（嘯賦）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
@@ -1487,7 +1487,7 @@ export const STAGES = [
       { edition: '《吉石庵叢書》影印覆宋蜀大字本（二卷，民國六年〔1917〕）', holder: '', href: commons('吉石庵叢書2-4 復宋蜀大字本孟子音義二卷.pdf'), pageCount: 48, credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'histories', works: [
-    { title: '漢書', by: '班固撰、顏師古注', volumes: '100卷', desc: '東漢班固撰紀傳體斷代史，記西漢一代史事；唐顏師古注。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+    { title: '漢書', by: '班固', volumes: '100卷', desc: '東漢班固撰紀傳體斷代史，記西漢一代史事。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '敦煌寫本 P.2485（蕭望之傳）', holder: BNF, href: cave17('FRA.BNF.Pel@2485'), credit: 'Syzygy', brief: '顏師古注。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
       { edition: '敦煌寫本 P.2513（王莽傳）', holder: BNF, href: cave17('FRA.BNF.Pel@2513'), credit: 'Syzygy', brief: '顏師古注。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
       { edition: '敦煌寫本 P.2973（蕭何曹參傳、張良傳）', holder: BNF, href: cave17('FRA.BNF.Pel@2973.1'), credit: 'Syzygy', brief: '王重民定為顏遊秦注。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
