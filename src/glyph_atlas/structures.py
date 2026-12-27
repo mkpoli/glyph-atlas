@@ -492,7 +492,8 @@ def _same(a: str, b: str) -> bool:
 
 #: Parts drawn short that no canonical table reads as their character: BabelStone's {47} is the 鳥 of
 #: 島 with its feet cut off, and 忄 stands at the left only, for which CJKVI's row names no position.
-SHORT = {"{47}": "鳥", "忄": "心"}
+#: 舛 is 升 as written in 桝 (枡), 𱀧 (陞) and 曻 (昇); 升 by itself is found as 㚈 and 𫝢.
+SHORT = {"{47}": "鳥", "忄": "心", "舛": "升"}
 #: How often a part is opened into its own parts before two characters count as differing.
 OPENINGS = 5
 

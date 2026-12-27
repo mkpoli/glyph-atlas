@@ -2,7 +2,7 @@
 # source mj-shrink-map: 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP, for the pairs; the basis is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
 # A character that is another writing of the 旧字体 of the head character is an 異体字 through it (缼 缺 欠, 斅 學 学) and not listed.
 # basis: different characters (own reading or meaning, by two independent readings of the dictionaries), or no source calls them variants
-#   (only the register, and for 18 of the 32 pairs the ministry's own list of wrong and vulgar forms, 民一2842号通達 誤字俗字・正字一覧表,
+#   (only the register, and for 18 of the 31 pairs the ministry's own list of wrong and vulgar forms, 民一2842号通達 誤字俗字・正字一覧表,
 #   relate them; the readings left it open or disagreed). A row goes when a source is found.
 a	b	basis
 亍	干	different characters
@@ -17,7 +17,6 @@ a	b	basis
 擱	閣	different characters
 攵	文	different characters
 昜	易	different characters
-曻	昇	no source calls them variants
 桌	卓	different characters
 槑	某	no source calls them variants
 橾	操	no source calls them variants

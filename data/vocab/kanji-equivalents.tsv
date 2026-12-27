@@ -9,7 +9,7 @@
 #   https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json sha256:275b57ecd5929edb
 #   a: a character whose 親字・正字 is b, a 常用漢字 (漢字施策 column of the main table); both are BMP CJK unified ideographs at different X0213 面区点. The kind is read from kanji-variants.tsv (shinji-kyuji: a source gives a as the 旧字体 of b) and kanji-yixie.tsv (yixie), or is in register-only.tsv (register); itai is any other 異体字.
 # columns: a, b, kind, source
-# rows: compatibility 1221, shinji-kyuji 299, yixie 24, itai 284, register 32, itaiji 166
+# rows: compatibility 1221, shinji-kyuji 299, yixie 25, itai 284, register 31, itaiji 166
 a	b	kind	source
 ⺟	母	compatibility	unicode-ucd
 ⻳	龟	compatibility	unicode-ucd
@@ -1538,6 +1538,7 @@ a	b	kind	source
 嶋	島	yixie	mj-shrink-map
 嶌	島	yixie	mj-shrink-map
 揷	挿	yixie	mj-shrink-map
+曻	昇	yixie	mj-shrink-map
 朞	期	yixie	mj-shrink-map
 枩	松	yixie	mj-shrink-map
 桉	案	yixie	mj-shrink-map
@@ -1851,7 +1852,6 @@ a	b	kind	source
 擱	閣	register	mj-shrink-map
 攵	文	register	mj-shrink-map
 昜	易	register	mj-shrink-map
-曻	昇	register	mj-shrink-map
 桌	卓	register	mj-shrink-map
 槑	某	register	mj-shrink-map
 橾	操	register	mj-shrink-map

@@ -14,7 +14,7 @@ def test_the_same_components_in_other_places_are_a_yixie_pair(pair):
 
 
 def test_the_same_components_drawn_otherwise_are_a_yixie_pair():
-    assert LISTED[frozenset("煑煮")]["detail"] == "drawing"
+    assert {LISTED[frozenset(pair)]["relation"] for pair in ("煑煮", "曻昇", "桝枡")} == {"yixie"}
 
 
 @pytest.mark.parametrize("pair", ["乘乗", "亂乱", "誥詰", "逑述", "抂狂", "體体"])

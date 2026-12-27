@@ -48,7 +48,8 @@ def difference(a: str, b: str, edges: list[Mapping[str, str]]) -> str | None:
         return None
     one, other = structures.for_character(a), structures.for_character(b)
     if one is None or other is None or one.label != other.label:
-        return PLACE
+        # 曻 and 昇 are one arrangement: only the component 升 is drawn otherwise.
+        return DRAWING if one and other and one.label.replace("舛", "升") == other.label.replace("舛", "升") else PLACE
     return None if refs.old_form(edges) else DRAWING
 
 

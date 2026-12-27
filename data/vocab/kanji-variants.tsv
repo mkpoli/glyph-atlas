@@ -118256,7 +118256,7 @@ a	b	relation	source	detail
 曹	𣍘	variant	chd	
 曹	𣍘	variant	mcpdict	
 曹	𣍘	shuowen	opencc	SealVariants
-曻	昇	register	mj-shrink-map	MJ013495: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+曻	昇	reduction	mj-shrink-map	MJ013495: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 曼	昘	specialized-semantic	wikidata	Q109749573; P248 Q10427532
 曼	漫	variant	classical-dicts	康熙字典:或作
 曼	縵	variant	cjkvi-variants	縵→曼 hydzd/variant
