@@ -1,8 +1,9 @@
 """Field-level human locks and automated provenance for crops.
 
 The four independently owned fields are bbox, grapheme, form and style. An automated writer may
-replace a field only while it has no row in :data:`LOCK_TABLE` and the crop has no standing issue;
-the SQL guards here make that condition explicit for the publisher and other batch writers. A
+fill an empty field whatever is said about the crop, and may replace a value only while the field has no
+row in :data:`LOCK_TABLE` and the crop has no standing issue, or where the job names the crop; the SQL
+guards here make that condition explicit for the publisher and other batch writers. A
 human judgement writes a lock row. ``NULL`` provenance run references resolve to the ``legacy``
 tag without rewriting the crop row.
 
@@ -124,9 +125,26 @@ def field_locked_sql(crop: str = "c", field: Field | int = Field.STYLE) -> str:
     )
 
 
+def field_empty_sql(crop: str = "c", field: Field | int = Field.STYLE) -> str:
+    """Whether a field holds no value and no person's lock names one. A crop always has a box."""
+    code = _code(field)
+    blank = {
+        Field.BBOX: "0",
+        Field.GRAPHEME: f"{crop}.char IS NULL",
+        Field.FORM: f"{crop}.form IS NULL",
+        Field.STYLE: f"({crop}.style IS NULL OR {crop}.style IS (SELECT code FROM codes WHERE field='style' AND key='unassessed'))",
+    }[Field(code)]
+    return (
+        f"({blank} AND NOT EXISTS (SELECT 1 FROM {LOCK_TABLE} _fe"
+        f" WHERE _fe.crop={crop}.id AND _fe.field={code} AND _fe.verified_value IS NOT NULL))"
+    )
+
+
 def field_writable_sql(crop: str = "c", field: Field | int = Field.STYLE) -> str:
-    """Condition for an automated value update to one field."""
-    return f"(NOT {field_locked_sql(crop, field)} AND NOT {negative_verdict_sql(crop)})"
+    """Condition for an automated value update to one field: an empty field is always open, since a flag
+    or a withdrawn claim on it leaves no value to protect."""
+    return (f"({field_empty_sql(crop, field)}"
+            f" OR (NOT {field_locked_sql(crop, field)} AND NOT {negative_verdict_sql(crop)}))")
 
 
 def cut_writable_sql(crop: str = "c") -> str:

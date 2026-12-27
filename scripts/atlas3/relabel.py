@@ -13,9 +13,9 @@ exported for the few of its crops a relabel touches. A corpus glyph no review ha
 `corpus_units` row under the new character, its record where it is: the publisher moves such a glyph to the
 character its source names. One a review has touched is left out, and listed.
 
-A crop is left out, and listed, when the site holds it under another character than `label`, no longer
-pending or in a style a reviewer gave it, when the site does not hold the new character, or when the new
-character is neither Han nor kana nor, for a mark of no script, of the old one's Unicode category (〳 to 〱, both Lm). Its script,
+A crop is left out, and listed, when the site holds it under another character than `label`, when it is no longer
+pending or a person's lock or flag holds its label and the item has no `"replaces": true`, when it is in a style a
+reviewer gave it, when the site does not hold the new character, or when the new character is neither Han nor kana nor, for a mark of no script, of the old one's Unicode category (〳 to 〱, both Lm). Its script,
 category and 字母 are the new character's; outside Han and kana the crop keeps its category. The catalogue names the revision of each
 crop and page it was made from (`based_on`), and the publisher refuses it once one of them has moved on.
 The relabel goes to the crop's store as well, or its next export leaves the crop behind the site's
@@ -165,6 +165,7 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
     rows, corpus, moved, left = [], [], {}, {}
     for item in relabels:
         text, expected, other = item["id"], item["label"] or None, item["other"]
+        replaces = force_override_human or bool(item.get("replaces"))
         found = mirror.execute("SELECT id FROM ids WHERE text=?", (text,)).fetchone()
         crop = found and crop_of(atlas, found[0])
         to = atlas.execute("SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?",
@@ -175,17 +176,17 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
             left[text] = f"filed under {crop['character']}"
         elif expected == other:
             left[text] = f"is filed under {other}"
-        elif not force_override_human and (crop["state_key"] or "pending") != "pending":
+        elif not replaces and (crop["state_key"] or "pending") != "pending" and not (expected is None and crop["state_key"] == "flagged"):
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
         elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
             left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
-        elif not force_override_human and not grapheme_writable(atlas, crop["id"]):
+        elif not replaces and not grapheme_writable(atlas, crop["id"]):
             left[text] = "grapheme is human-verified or flagged"
         elif styled(atlas, crop["id"]):
             left[text] = "has a reviewer's style"
-        elif not force_override_human and crop["kind"] == 1 and crop["logical"]:
+        elif not replaces and crop["kind"] == 1 and crop["logical"]:
             left[text] = "a corpus glyph a review has touched"
         elif crop["kind"] == 1:
             corpus.append(corpus_row(atlas, text, crop, tuple(to)))
@@ -194,6 +195,13 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
             rows.append(unit(atlas, text, crop, tuple(to)))
             moved[crop["id"]] = tuple(to)
     return rows, corpus, moved, left
+
+
+def name_replaced(db, items, everything=False):
+    """The crops where the relabel replaces a person's value, in `replaces`."""
+    if named := [(item["id"], "grapheme") for item in items if everything or item.get("replaces")]:
+        db.execute("CREATE TABLE replaces(id TEXT NOT NULL, field TEXT NOT NULL)")
+        db.executemany("INSERT INTO replaces VALUES(?,?)", named)
 
 
 def ngrams(moved, mirror, atlas, runs):
@@ -208,9 +216,11 @@ def ngrams(moved, mirror, atlas, runs):
         if cid is not None and cid not in text_of:
             (text_of[cid],) = mirror.execute("SELECT text FROM ids WHERE id=?", (cid,)).fetchone()
         return text_of.get(cid)
+    # A local copy no publication has reached yet holds no texts.
+    texts = "run_text" if runs.execute("SELECT 1 FROM sqlite_master WHERE name='run_text'").fetchone() else "(SELECT NULL AS first, NULL AS size, NULL AS text)"
     out = []
     for first in firsts:
-        for r in runs.execute("SELECT r.*, t.text FROM runs r LEFT JOIN run_text t ON t.first=r.first AND t.size=r.size WHERE r.first=?", (first,)):
+        for r in runs.execute(f"SELECT r.*, t.text FROM runs r LEFT JOIN {texts} t ON t.first=r.first AND t.size=r.size WHERE r.first=?", (first,)):
             members = [m for m in (r["first"], r["second"], r["third"]) if m is not None]
             heads, written = graphemes_of(r["graphemes"]), graphemes_of(r["text"]) if r["text"] else None
             if any(len(parts) != len(members) for parts in (heads, written) if parts):
@@ -422,6 +432,8 @@ def main():
     if corpus:
         db.execute(f"CREATE TABLE corpus_units({','.join(CORPUS)})")
         db.executemany(f"INSERT INTO corpus_units VALUES({','.join('?' * len(CORPUS))})", corpus)
+    if not args.refold:
+        name_replaced(db, [item for item in raw if item["id"] not in left], args.force_override_human)
     db.executemany(f"INSERT INTO unit_ngrams VALUES({','.join('?' * len(RUNS))})", listed)
     if runless:
         db.execute("CREATE TABLE runless(id)")
