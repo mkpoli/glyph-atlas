@@ -104,11 +104,11 @@ describe('roadmap stats', () => {
     const xiaoxue = STAGES.filter(stage => ['dictionaries', 'vulgarForms'].includes(stage.key)).flatMap(stage => stage.works)
     const vulgarForms = STAGES.find(stage => stage.key === 'vulgarForms').works
     const ziku = vulgarForms.find(work => work.title === '字庫·異體字表')
-    expect(ziku).toMatchObject({ by: '建新出版社編', credit: '渚' })
+    expect(ziku).toMatchObject({ by: '鍾紀主編，謝唯敬、吳楚、徐秉丞編輯', credit: '渚' })
     expect(ziku.sources).toContain('#3117 (渚, 2026-12-21)')
     expect(ziku.sources).toContain('Reference ID: f8147423-4786-4551-ba4a-602685dcda59-Files')
     expect(ziku.editions).toHaveLength(1)
-    expect(ziku.editions[0]).toMatchObject({ pageCount: 17, credit: '渚', status: 'planned' })
+    expect(ziku.editions[0]).toMatchObject({ year: '1952', pageCount: 17, credit: '渚', status: 'planned' })
 
     const titles3116 = [
       '平民字典', '宋元以來俗字譜', '國音常用字彙', '字辨（顧雄藻）', '小朋友字辨',
@@ -1449,6 +1449,13 @@ describe('roadmap stats', () => {
       expect(edition.href).toContain(scan)
       expect(edition.holder).not.toBe('')
     }
+  })
+
+  test('no curated text holds a compatibility ideograph a search would miss (#3390)', () => {
+    const texts = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+    const stray = text => [...text].filter(c => /[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/u.test(c) && c.normalize('NFC') !== c)
+    expect(stray('\uF9D0合﨑')).toEqual(['\uF9D0'])
+    expect(texts(STAGES).filter(text => stray(text).length)).toEqual([])
   })
 
   test('facsimiles carry the year of the edition they reproduce and quote the page that names it', () => {
