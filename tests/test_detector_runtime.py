@@ -114,6 +114,11 @@ def test_paths_are_relative_to_the_repository() -> None:
     assert outside == "checkpoint.pt", "a path outside the repository is its name, not its location"
 
 
+#: A checkpoint of the 24-epoch run, which git does not hold.
+MEASURED = ROOT / "models/detector/artifacts-24e/epoch-01.pt"
+
+
+@pytest.mark.skipif(not MEASURED.exists(), reason=f"needs the detector checkpoint {MEASURED.relative_to(ROOT)}, which is not in git")
 @pytest.mark.parametrize("existing", [False, True])
 def test_an_evaluation_names_the_checkpoint_it_measured(tmp_path: Path, existing: bool) -> None:
     """A `--test` report carries the current checkpoint, whether or not a report was already there.
@@ -124,7 +129,7 @@ def test_an_evaluation_names_the_checkpoint_it_measured(tmp_path: Path, existing
     """
     out = tmp_path / "eval"
     out.mkdir()
-    measured = ROOT / "models/detector/artifacts-24e/epoch-01.pt"
+    measured = MEASURED
     if existing:
         (out / "metrics.json").write_text(json.dumps({
             "config": "models/detector/config.yaml",

@@ -5,6 +5,7 @@ import { keyText } from '$lib/codePoints.js'
 import { localize } from '$lib/i18n.svelte.js'
 import { hasCharacterPage, pointOf } from '$lib/issues.js'
 import { KEPT, frequent } from '$lib/frequentRuns.js'
+import { REVIEWED_COOKIE, hidesReviewed } from '$lib/reviewedFilter.js'
 import { styleGroupsOf, styleParam } from '$lib/style.js'
 
 /** How long the homepage waits on one of its own reads before the view loads it itself. */
@@ -18,14 +19,15 @@ const READ_TIMEOUT = 15000
 // and read, and they lead, because a corpus record's label is the source's own transcription and is
 // mostly right already. A collection that cannot answer leaves the view to load and report it itself,
 // with the same filters.
-export async function load({ fetch, params, url }) {
+export async function load({ cookies, fetch, params, url }) {
   const { q, grapheme, work, group, style: listed, order, unknown, g, st, fm, ids, flagged, reported } = readCollectionParams(url.searchParams, { defaultOrder: '' })
   const style = styleParam(url.searchParams.get('style') ?? '')
   const display = { reviewed: url.searchParams.get('reviewed') ?? '', withheld: url.searchParams.get('withheld') ?? '', layout: url.searchParams.get('layout') ?? '', ink: url.searchParams.get('ink') ?? '' }
   const withheldShown = display.withheld === 'show'
   const hasLayerFilter = Boolean(g || st || fm)
   const soleUnknown = !flagged && ((g === 'unknown' && !st && !fm) ? 'grapheme' : (st === 'unknown' && !g && !fm) ? 'structure' : (fm === 'unknown' && !g && !st) ? 'form' : '')
-  const listedState = flagged ? 'attention' : !soleUnknown && display.reviewed === 'hide' ? 'open' : 'all'
+  const hideReviewed = hidesReviewed(display.reviewed, cookies.get(REVIEWED_COOKIE))
+  const listedState = flagged ? 'attention' : !soleUnknown && hideReviewed ? 'open' : 'all'
   // One character opens its grapheme by default; an explicit `U+XXXX` code point opens that form.
   // Under a work a search stays in the collection listing, narrowed to that work.
   const explicitCode = keyText(q)
@@ -43,7 +45,7 @@ export async function load({ fetch, params, url }) {
   const [result, collection, runs, groupStats] = await Promise.all([
     // The rows are on the path to the first byte, so a collection that stalls must not hold the page
     // open: the view loads and reports them itself, with the same filters.
-    // An address that hides the reviewed crops lists those still to review alone, and says so beside its rows.
+    // An address or a kept choice that hides the reviewed crops lists those still to review alone, and says so beside its rows.
     soleUnknown && !activeOrder ? unknownListing({ layer: soleUnknown, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: withheldShown ? 'show' : null, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
       .then(found => found && { ...found, listed_state: listedState }).catch(() => null)
     : hasLayerFilter ? layerFilterListing({ g, st, fm, document: work, q: written, grapheme, group, style: styleGroupsOf(listed) || null, state: listedState, withheld: flagged || withheldShown ? 'show' : null, order: activeOrder, seed, limit: 60 }, { fetch, signal: AbortSignal.timeout(READ_TIMEOUT) })
@@ -64,5 +66,5 @@ export async function load({ fetch, params, url }) {
     const [path, query] = collectionAddress({ q: written, grapheme: named, work, group, style: listed, order, unknown, g, st, fm, ids, flagged: flagged ? '1' : '', reported: flagged && reported === 'show' ? 'show' : '', ...display }).split('?')
     redirect(307, localize(path, params.lang) + (query ? '?' + query : ''))
   }
-  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, g, st, fm, ids, flagged, withheldShown, collection, result, runs, groupStats } }
+  return { explore: { seed, order, q: written, grapheme, work, group, style: listed, unknown, g, st, fm, ids, flagged, withheldShown, hideReviewed, collection, result, runs, groupStats } }
 }
