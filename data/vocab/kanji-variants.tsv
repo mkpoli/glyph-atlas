@@ -51313,7 +51313,7 @@ a	b	relation	source	detail
 偙	僀	variant	mcpdict	
 偙	僀	variant	hdic	新修玉篇:或作
 偙	𬾙	variant	wikidata	Q109737631; P248 Q837315 | Q109955926; P248 Q837315
-做	作	register	mj-shrink-map	MJ006920: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+做	作	reduction	mj-shrink-map	MJ006920: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 偛	插	reduction	mj-shrink-map	MJ006921: 法務省告示582号別表第四, 表 二, 順位 第1順位
 停	奠	borrowed	cjkvi-variants	停→奠 hydcd/borrowed 5316
 停	諪	variant	chd	漢語俗字叢考
@@ -57626,7 +57626,7 @@ a	b	relation	source	detail
 剋	𠧶	variant	mcpdict	
 剋	𣲊	variant	wikidata	Q109738229; P248 Q55686705 | Q109824268; P248 Q55686705
 剌	刺	specialized-semantic	wikidata	Q109738230; P248 Q10427532
-剌	刺	register	mj-shrink-map	MJ007530: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ007530: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+剌	刺	reduction	mj-shrink-map	MJ007530: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ007530: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 剌	巤	specialized-semantic	unihan	剌→巤 kSpecializedSemanticVariant<kFenn
 剌	瘌	variant	cjkvi-variants	瘌→剌 hydzd/variant
 剌	瘌	variant	chd	
@@ -75126,7 +75126,7 @@ a	b	relation	source	detail
 執	𭄬	variant	wikidata	Q109956496; P248 Q837315 | Q55408274; P248 Q837315
 執	𰺥	variant	wikidata	Q109979479; P248 Q10427532 | Q55408274; P248 Q10427532
 埸	場	variant	classical-dicts	集韻:或作
-埸	場	register	mj-shrink-map	MJ009112: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ009112: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ009113: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ009113: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+埸	場	reduction	mj-shrink-map	MJ009112: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ009112: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ009113: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2 | MJ009113: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 埸	易	borrowed	cjkvi-variants	埸→易 hydcd/borrowed 5310
 埸	𿣻	small-seal	unicode-ucd	𿣻→埸 kSEAL_MCJK
 培	垺	specialized-semantic	wikidata	Q55408279; P248 Q10427532
@@ -90880,7 +90880,7 @@ a	b	relation	source	detail
 嶲	嶲	variant	glyphwiki	
 嶲	嶲	variant	mcpdict	
 嶳	地	reduction	mj-shrink-map	MJ010715: 法務省告示582号別表第四, 表 一, 順位 第1順位 | MJ010715: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ010715: 辞書類等による関連字
-嶴	奥	register	mj-shrink-map	MJ010716: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+嶴	奥	reduction	mj-shrink-map	MJ010716: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 嶴	奧	reduction	mj-shrink-map	MJ010716: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 嶴	岙	simplified	unihan	岙→嶴 kTraditionalVariant | 嶴→岙 kSimplifiedVariant
 嶴	岙	simplified	yitizi	ytenx/JihThex.csv
@@ -112031,7 +112031,7 @@ a	b	relation	source	detail
 擱	閣	variant	cjkvi-variants	擱→閣 hydzd/variant | 閣→擱 koseki/variant
 擱	閣	variant	chd	kind not stated
 擱	閣	substitute	kip-sutian	
-擱	閣	register	mj-shrink-map	MJ012863: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+擱	閣	reduction	mj-shrink-map	MJ012863: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 擲	掷	simplified	unihan	掷→擲 kTraditionalVariant | 擲→掷 kSimplifiedVariant
 擲	掷	simplified	cjkvi-variants	掷→擲 cjkvi/traditional | 擲→掷 cjkvi/simplified | 擲→掷 hydzd/simplified
 擲	掷	simplified	yitizi	ytenx/JihThex.csv
@@ -112710,7 +112710,7 @@ a	b	relation	source	detail
 攵	文	variant	moedict-variants	A01743-004
 攵	文	variant	chd	kind not stated
 攵	文	variant	mcpdict	
-攵	文	register	mj-shrink-map	MJ012948: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ012948: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+攵	文	reduction	mj-shrink-map	MJ012948: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ012948: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 收	㧃	specialized-semantic	wikidata	Q109749040; P248 Q10427532
 收	収	shinjitai	unihan	収→收 kJapaneseOldVariant | 收→収 kJapaneseNewVariant
 收	収	shinjitai	cjkvi-variants	収󠄀→收󠄀 jp-old-style
@@ -116110,7 +116110,7 @@ a	b	relation	source	detail
 昛	昧	variant	chd	
 昛	昧	variant	mcpdict	
 昜	易	specialized-semantic	wikidata	Q109749335; P248 Q10427532
-昜	易	register	mj-shrink-map	MJ013216: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ013216: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+昜	易	reduction	mj-shrink-map	MJ013216: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ013216: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 昜	暘	variant	cjkvi-variants	昜→暘 jisx0213/variant
 昜	氜	variant	mcpdict	
 昜	阳	variant	mcpdict	
@@ -121617,7 +121617,7 @@ a	b	relation	source	detail
 桋	洟	reduction	mj-shrink-map	MJ013897: 法務省告示582号別表第四, 表 二, 順位 第1順位
 桋	𽿚	small-seal	unicode-ucd	𽿚→桋 kSEAL_MCJK
 桌	卓	specialized-semantic	wikidata	Q109750057; P248 Q10427532
-桌	卓	register	mj-shrink-map	MJ013898: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+桌	卓	reduction	mj-shrink-map	MJ013898: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 桌	棹	semantic	unihan	桌→棹 kSemanticVariant<kMatthews | 棹→桌 kSemanticVariant<kMatthews
 桌	棹	specialized-semantic	unihan	桌→棹 kSpecializedSemanticVariant<kFenn
 桌	棹	specialized-semantic	wikidata	Q109750057; P248 Q10427532
@@ -125985,7 +125985,7 @@ a	b	relation	source	detail
 橼	櫞	variant	wikidata	Q109750874; P248 Q63443408 Q10427532 Q14941454; P282 Q178528 | Q109750985; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 橼	櫞	variant	mcpdict	
 橽	撻	reduction	mj-shrink-map	MJ014550: 法務省告示582号別表第四, 表 二, 順位 第1順位
-橾	操	register	mj-shrink-map	MJ014551: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ014551: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+橾	操	reduction	mj-shrink-map	MJ014551: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ014551: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 橾	鍫	variant	chd	疑難字續考
 橾	鍬	variant	cjkvi-variants	鍬→橾 hydzd/variant
 橾	鍬	variant	chd	
@@ -132877,7 +132877,7 @@ a	b	relation	source	detail
 泻	浰	variant	cjkvi-variants	浰→泻 sawndip/variant
 泻	潟	variant	cjkvi-variants	潟→泻 jisx0213/variant | 潟→泻 koseki/variant
 泻	潟	variant	chd	kind not stated
-泻	潟	register	mj-shrink-map	MJ015251: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ015251: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ015252: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+泻	潟	reduction	mj-shrink-map	MJ015251: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ015251: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表 | MJ015252: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 泻	瀉	variant	wikidata	Q109752133; P248 Q10427532 Q14941454 Q63443408; P282 Q178528 | Q109753105; P248 Q10427532 Q14941454 Q63443408; P282 Q185614
 泻	瀉	variant	cjkvi-variants	瀉→泻 jisx0213/variant
 泻	瀉	variant	mcpdict	
@@ -152022,7 +152022,7 @@ a	b	relation	source	detail
 甪	角	variant	moedict-variants	
 甪	角	variant	chd	A03777-002-2 | kind not stated
 甪	角	variant	mcpdict	
-甪	角	register	mj-shrink-map	MJ017631: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+甪	角	reduction	mj-shrink-map	MJ017631: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 甪	𫡒	variant	wikidata	Q109754588; P248 Q10427532 | Q109944522; P248 Q10427532
 甫	餔	variant	classical-dicts	五音集韻:或作
 甫	𽥱	small-seal	unicode-ucd	𽥱→甫 kSEAL_MCJK
@@ -227576,7 +227576,7 @@ a	b	relation	source	detail
 鉁	𨱅	simplified	chd	
 鉃	鉄	variant	cjkvi-variants	鉃→鉄 cjkvi/variant
 鉃	鉄	variant	chd	5200号通達 | kind not stated
-鉃	鉄	register	mj-shrink-map	MJ026730: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ026730: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
+鉃	鉄	reduction	mj-shrink-map	MJ026730: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1 | MJ026730: 法務省戸籍法関連通達・通知, 種別 民一2842号通達別表 誤字俗字・正字一覧表
 鉃	鏃	variant	wikidata	Q109764851; P248 Q10427532 | Q109765286; P248 Q10427532
 鉃	鏃	variant	cjkvi-variants	鏃→鉃 hydzd/variant | 鏃→鉃 twedu/variant
 鉃	鏃	variant	moedict-variants	A04339-002

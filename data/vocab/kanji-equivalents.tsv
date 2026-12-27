@@ -9,7 +9,7 @@
 #   https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json sha256:275b57ecd5929edb
 #   a: a character whose 親字・正字 is b, a 常用漢字 (漢字施策 column of the main table); both are BMP CJK unified ideographs at different X0213 面区点. The kind is read from kanji-variants.tsv (shinji-kyuji: a source gives a as the 旧字体 of b) and kanji-yixie.tsv (yixie), or is in register-only.tsv (register); itai is any other 異体字.
 # columns: a, b, kind, source
-# rows: compatibility 1221, shinji-kyuji 299, yixie 25, itai 284, register 31, itaiji 166
+# rows: compatibility 1221, shinji-kyuji 299, yixie 25, itai 296, register 19, itaiji 166
 a	b	kind	source
 ⺟	母	compatibility	unicode-ucd
 ⻳	龟	compatibility	unicode-ucd
@@ -1566,6 +1566,7 @@ a	b	kind	source
 仐	傘	itai	mj-shrink-map
 仝	同	itai	mj-shrink-map
 偀	英	itai	mj-shrink-map
+做	作	itai	mj-shrink-map
 僊	仙	itai	mj-shrink-map
 僡	恵	itai	mj-shrink-map
 僲	仙	itai	mj-shrink-map
@@ -1580,6 +1581,7 @@ a	b	kind	source
 凖	準	itai	mj-shrink-map
 凢	凡	itai	mj-shrink-map
 凮	風	itai	mj-shrink-map
+剌	刺	itai	mj-shrink-map
 剱	剣	itai	mj-shrink-map
 劒	剣	itai	mj-shrink-map
 劔	剣	itai	mj-shrink-map
@@ -1607,6 +1609,7 @@ a	b	kind	source
 埀	垂	itai	mj-shrink-map
 埜	野	itai	mj-shrink-map
 埞	堤	itai	mj-shrink-map
+埸	場	itai	mj-shrink-map
 埿	泥	itai	mj-shrink-map
 堽	岡	itai	mj-shrink-map
 填	塡	itai	mj-shrink-map
@@ -1622,6 +1625,7 @@ a	b	kind	source
 崗	岡	itai	mj-shrink-map
 嵒	岩	itai	mj-shrink-map
 嵓	岩	itai	mj-shrink-map
+嶴	奥	itai	mj-shrink-map
 嶹	島	itai	mj-shrink-map
 巛	川	itai	mj-shrink-map
 帋	紙	itai	mj-shrink-map
@@ -1650,11 +1654,14 @@ a	b	kind	source
 挊	弄	itai	mj-shrink-map
 挵	弄	itai	mj-shrink-map
 摠	総	itai	mj-shrink-map
+擱	閣	itai	mj-shrink-map
 攜	携	itai	mj-shrink-map
+攵	文	itai	mj-shrink-map
 敺	駆	itai	mj-shrink-map
 斅	学	itai	mj-shrink-map
 斈	学	itai	mj-shrink-map
 旹	時	itai	mj-shrink-map
+昜	易	itai	mj-shrink-map
 昜	陽	itai	mj-shrink-map
 昰	是	itai	mj-shrink-map
 暀	旺	itai	mj-shrink-map
@@ -1668,6 +1675,7 @@ a	b	kind	source
 柰	奈	itai	mj-shrink-map
 柹	柿	itai	mj-shrink-map
 栁	柳	itai	mj-shrink-map
+桌	卓	itai	mj-shrink-map
 桒	桑	itai	mj-shrink-map
 桮	杯	itai	mj-shrink-map
 桺	柳	itai	mj-shrink-map
@@ -1679,6 +1687,7 @@ a	b	kind	source
 楳	梅	itai	mj-shrink-map
 榦	幹	itai	mj-shrink-map
 槑	梅	itai	mj-shrink-map
+橾	操	itai	mj-shrink-map
 欗	欄	itai	mj-shrink-map
 欝	鬱	itai	mj-shrink-map
 欵	款	itai	mj-shrink-map
@@ -1687,6 +1696,7 @@ a	b	kind	source
 沉	沈	itai	mj-shrink-map
 沗	添	itai	mj-shrink-map
 泪	涙	itai	mj-shrink-map
+泻	潟	itai	mj-shrink-map
 洤	泉	itai	mj-shrink-map
 涌	湧	itai	mj-shrink-map
 淂	得	itai	mj-shrink-map
@@ -1711,6 +1721,7 @@ a	b	kind	source
 琹	琴	itai	mj-shrink-map
 璢	瑠	itai	mj-shrink-map
 瓫	盆	itai	mj-shrink-map
+甪	角	itai	mj-shrink-map
 畄	留	itai	mj-shrink-map
 畆	畝	itai	mj-shrink-map
 畒	畝	itai	mj-shrink-map
@@ -1810,6 +1821,7 @@ a	b	kind	source
 釖	刀	itai	mj-shrink-map
 釡	釜	itai	mj-shrink-map
 釼	剣	itai	mj-shrink-map
+鉃	鉄	itai	mj-shrink-map
 銕	鉄	itai	mj-shrink-map
 銿	鐘	itai	mj-shrink-map
 鋪	舗	itai	mj-shrink-map
@@ -1841,24 +1853,13 @@ a	b	kind	source
 龝	秋	itai	mj-shrink-map
 龢	和	itai	mj-shrink-map
 亍	干	register	mj-shrink-map
-做	作	register	mj-shrink-map
 傅	伝	register	mj-shrink-map
-剌	刺	register	mj-shrink-map
 垚	喜	register	mj-shrink-map
-埸	場	register	mj-shrink-map
 尓	示	register	mj-shrink-map
-嶴	奥	register	mj-shrink-map
 抂	狂	register	mj-shrink-map
-擱	閣	register	mj-shrink-map
-攵	文	register	mj-shrink-map
-昜	易	register	mj-shrink-map
-桌	卓	register	mj-shrink-map
 槑	某	register	mj-shrink-map
-橾	操	register	mj-shrink-map
 泠	冷	register	mj-shrink-map
-泻	潟	register	mj-shrink-map
 灃	豊	register	mj-shrink-map
-甪	角	register	mj-shrink-map
 皀	香	register	mj-shrink-map
 眭	睦	register	mj-shrink-map
 碚	培	register	mj-shrink-map
@@ -1870,7 +1871,6 @@ a	b	kind	source
 誥	詰	register	mj-shrink-map
 逑	述	register	mj-shrink-map
 鈇	鉄	register	mj-shrink-map
-鉃	鉄	register	mj-shrink-map
 〆	乄	itaiji	mj-main-table
 㡌	帽	itaiji	mj-main-table
 㨂	揀	itaiji	mj-main-table

@@ -4,44 +4,35 @@
 # basis: different characters (own reading or meaning, by two independent readings of the dictionaries), or no source calls them variants
 #   (only the register, and for some the ministry's own list of wrong and vulgar forms, 民一2842号通達 誤字俗字・正字一覧表,
 #   relate them; the readings left it open or disagreed). A row goes when a source is found.
+# A pair another source calls variants on evidence of its own is not listed, even where the readings disagree (剌 刺, 埸 場). A row that only
+#   repeats the register is no such source: CJKVI's koseki/variant, and chd's rows without a kind.
 a	b	basis
 㮚	啄	different characters
 亍	干	different characters
-做	作	no source calls them variants
 傅	伝	different characters
-剌	刺	different characters
 啥	舎	different characters
 垚	喜	different characters
-埸	場	different characters
 妘	鄖	different characters
 尓	示	different characters
 峬	輔	different characters
-嶴	奥	no source calls them variants
 帨	悦	different characters
 憅	恫	different characters
 憦	勞	different characters
 抂	狂	no source calls them variants
 搫	掬	different characters
-擱	閣	different characters
 攰	攲	different characters
-攵	文	different characters
-昜	易	different characters
 書	昼	different characters
 栀	桅	different characters
-桌	卓	different characters
 椱	榎	different characters
 槑	某	no source calls them variants
-橾	操	no source calls them variants
 檨	様	different characters
 欇	摂	different characters
 泠	冷	different characters
-泻	潟	no source calls them variants
 溙	湊	different characters
 灃	豊	different characters
 焏	丞	different characters
 燓	樊	different characters
 狊	具	different characters
-甪	角	different characters
 皀	香	no source calls them variants
 眀	朋	different characters
 眭	睦	different characters
@@ -58,4 +49,3 @@ a	b	basis
 誥	詰	different characters
 逑	述	different characters
 鈇	鉄	different characters
-鉃	鉄	different characters
