@@ -11,11 +11,11 @@
 #   compatibility   a CJK compatibility ideograph and the CJK unified ideograph its decomposition
 #                   names, plus every other <compat> decomposition to a single unified ideograph
 #                   (UnicodeData.txt).
-#   shinji-kyuji    three kinds of one relation: a character and the 常用漢字 it is registered under as
+#   shinji-kyuji    four kinds of one relation: a character and the 常用漢字 it is registered under as
 #   yixie           its 親字・正字 in the 戸籍統一文字情報, where the two are separately encoded
 #   itai            JIS X 0213 characters (MJ縮退マップ Ver.1.2.0 and MJ文字情報一覧表 Ver.006.02): a
-#                   旧字 (國 国), a 異写字 (嶋 島) and any other 異体字 (躰 体). The fourth kind,
-#   register        two characters nothing but the register relates (誥 詰), is in no policy.
+#                   旧字 (國 国), a 異写字 (嶋 島) and any other 異体字 (躰 体), and two
+#   register        characters nothing but the register relates (誥 詰). align-v1 holds all four, as it was published.
 #   itaiji          two characters JIS X 0213:2012 places at one 面区点, so its 包摂規準 read one
 #                   for the other (MJ文字情報一覧表 Ver.006.02).
 #   voicing         a kana and its voiced form, and a voiced kana and its semi-voiced form.
@@ -33,6 +33,7 @@ align-v1:
     - shinji-kyuji
     - yixie
     - itai
+    - register
     - itaiji
     - voicing
     - small-kana

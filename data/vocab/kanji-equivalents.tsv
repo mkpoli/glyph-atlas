@@ -9,7 +9,7 @@
 #   https://moji.or.jp/wp-content/mojikiban/oscdl/MJShrinkMap.1.2.0.json sha256:275b57ecd5929edb
 #   a: a character whose 親字・正字 is b, a 常用漢字 (漢字施策 column of the main table); both are BMP CJK unified ideographs at different X0213 面区点. The kind is read from kanji-variants.tsv (shinji-kyuji: a source gives a as the 旧字体 of b) and kanji-yixie.tsv (yixie), or is in register-only.tsv (register); itai is any other 異体字.
 # columns: a, b, kind, source
-# rows: compatibility 1221, shinji-kyuji 299, yixie 25, itai 296, register 19, itaiji 166
+# rows: compatibility 1221, shinji-kyuji 299, yixie 25, itai 298, register 17, itaiji 166
 a	b	kind	source
 ⺟	母	compatibility	unicode-ucd
 ⻳	龟	compatibility	unicode-ucd
@@ -1686,6 +1686,7 @@ a	b	kind	source
 棅	柄	itai	mj-shrink-map
 楳	梅	itai	mj-shrink-map
 榦	幹	itai	mj-shrink-map
+槑	某	itai	mj-shrink-map
 槑	梅	itai	mj-shrink-map
 橾	操	itai	mj-shrink-map
 欗	欄	itai	mj-shrink-map
@@ -1728,6 +1729,7 @@ a	b	kind	source
 畱	留	itai	mj-shrink-map
 疂	畳	itai	mj-shrink-map
 疉	畳	itai	mj-shrink-map
+皀	香	itai	mj-shrink-map
 皃	貌	itai	mj-shrink-map
 皈	帰	itai	mj-shrink-map
 皨	星	itai	mj-shrink-map
@@ -1857,10 +1859,8 @@ a	b	kind	source
 垚	喜	register	mj-shrink-map
 尓	示	register	mj-shrink-map
 抂	狂	register	mj-shrink-map
-槑	某	register	mj-shrink-map
 泠	冷	register	mj-shrink-map
 灃	豊	register	mj-shrink-map
-皀	香	register	mj-shrink-map
 眭	睦	register	mj-shrink-map
 碚	培	register	mj-shrink-map
 糢	模	register	mj-shrink-map

@@ -194,6 +194,7 @@ def test_policies_compose_known_relations():
         "shinji-kyuji",
         "yixie",
         "itai",
+        "register",
         "itaiji",
         "voicing",
         "small-kana",
