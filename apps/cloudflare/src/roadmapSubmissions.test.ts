@@ -713,9 +713,13 @@ describe('roadmap IIIF submissions API', () => {
 
     const href = `https://example.org/${LEI}合`;
     expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合二冊：${href}，${LEI}` })).note).toBe(`類合二冊：${href}，類`);
-    for (const address of [`www.example.com/${LEI}`, `example.org:8080/${LEI}?q=${LEI}`, `mxc://example.org/${LEI}`, `https://example.org/a,${LEI}`]) {
+    for (const address of [`www.example.com/${LEI}`, `example.org:8080/${LEI}?q=${LEI}`, `mxc://example.org/${LEI}`, `https://example.org/a,${LEI}`, `192.0.2.7/${LEI}`]) {
       expect((await updateRoadmapSubmission(env, created.id, { note: `${LEI}合：${address}：${LEI}` })).note).toBe(`類合：${address}：類`);
     }
+    for (const end of ['！', '？', '（', '《']) {
+      expect((await updateRoadmapSubmission(env, created.id, { note: `${href}${end}${LEI}` })).note).toBe(`${href}${end}類`);
+    }
+    expect((await updateRoadmapSubmission(env, created.id, { note: 'a'.repeat(500_000) })).note).toHaveLength(1000);
     const added = await createRoadmapOverride(env, {
       target_type: 'edition', work_title: `新增${LEI}合`, op: 'add_edition', patch: { edition: `${LEI}合本`, brief: `版心題${LEI}合`, href },
     }, 'fish');
