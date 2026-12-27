@@ -253,10 +253,11 @@ const DERIVED_IDS = 'derived-ids';
 const PART_FIGURES = 'part-figures';
 const PART_FIGURES_CITATION = 'Registered figures of a part (derived, not attested): variation sequences of the Unicode Ideographic Variation Database that Noto Sans CJK JP draws, put in a character\'s BabelStone IDS; Unicode License v3, BabelStone IDS PD';
 // The rule the answers of `variantsOf` are kept under: raised when they change for the same catalogue.
-const VARIANTS_SHAPE = 2;
+const VARIANTS_SHAPE = 3;
 // A pair any source calls simplified is kept apart even where another lists it as a plain variant
 // (refs.KEPT_APART): cjkvi pairs 干 with 乾 and 幹, which four sources give as simplifications.
-const KEPT_APART = new Set(['simplified']);
+// So is a pair only the 戸籍統一文字 files together (誥 and 詰), whose other rows mostly repeat that register.
+export const KEPT_APART = new Set(['simplified', 'register']);
 // Strings by code point, as Python compares them; `<` compares UTF-16 units and puts 𠀀 before 﨑.
 export const byCodePoint = (a: string, b: string) => {
   const x = [...a], y = [...b];

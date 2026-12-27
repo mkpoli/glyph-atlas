@@ -59,6 +59,7 @@ def test_a_pair_only_the_register_relates_is_written_for_nothing_and_joins_nothi
     edges = {frozenset((e["a"], e["b"])): e for e in refs.variant_edges() if e["relation"] == "register"}
     assert set(edges) == refs.register_only()
     assert not any(e["written"] or e["widens"] for e in edges.values())
+    assert not any(refs.widens(e for e in refs.variant_edges() if {e["a"], e["b"]} == set(pair)) for pair in edges)
     assert not [e for e in refs.variant_edges() if e["relation"] == "reduction" and frozenset((e["a"], e["b"])) in edges]
     for a, b in refs.register_only():
         assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), a + b

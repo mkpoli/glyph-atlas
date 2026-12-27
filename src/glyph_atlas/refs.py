@@ -271,8 +271,9 @@ def _written(row: dict[str, str]) -> bool:
 #: 颱, 斗 for 鬥), so a reader sees them beside the character without their crops joining its own.
 NOT_WIDENED = frozenset({"simplified", "specialized-semantic"})
 #: A pair any source calls simplified is kept apart even where another table lists it as a plain variant:
-#: cjkvi's 異体字 tables pair 干 with 乾 and 幹, which four sources give as simplifications.
-KEPT_APART = frozenset({"simplified"})
+#: cjkvi's 異体字 tables pair 干 with 乾 and 幹, which four sources give as simplifications. So is a pair judged to be filed together only by the
+#: 戸籍統一文字 (`register`), whose other rows mostly repeat that register: 誥 and 詰 under chd.
+KEPT_APART = frozenset({"simplified", "register"})
 
 
 def widens(edges: Iterable[dict[str, Any]]) -> bool:
