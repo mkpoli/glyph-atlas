@@ -155,9 +155,10 @@ async function matchUserByDisplayName(env: Env, creditName: string): Promise<str
 
 /** A library record can spell 類 as the compatibility ideograph U+F9D0, which a search for U+985E misses. Each one is
  *  stored as its unified ideograph; the twelve unified ideographs of the compatibility block (﨑 U+FA11) stay, and so
- *  does a web address in the text: another spelling is another address. */
-const unifiedIdeographs = (value: string) => value.replace(
-  /https?:\/\/[^\s，。；、）」]+|[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/giu, m => m.length > 2 ? m : m.normalize('NFC'));
+ *  does a web address in the text, with or without its scheme: another spelling is another address. */
+const WEB_ADDRESS = /((?:[a-z][a-z0-9+.-]*:\/\/|(?:[a-z0-9-]+\.)+[a-z]{2,}(?=[\/:?#]))[^\s，。；：、）」]+)/i;
+const unifiedIdeographs = (value: string) => value.split(WEB_ADDRESS).map((part, i) => i % 2 ? part
+  : part.replace(/[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/gu, c => c.normalize('NFC'))).join('');
 
 function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
