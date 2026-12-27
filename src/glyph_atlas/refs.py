@@ -59,6 +59,7 @@ EQUIVALENTS_TSV = "kanji-equivalents.tsv"
 VARIANTS_TSV = "kanji-variants.tsv"
 YIXIE_TSV = "kanji-yixie.tsv"
 REGISTER_TSV = "register-only.tsv"
+REGISTER_ITAI_TSV = "register-itai.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
@@ -80,6 +81,7 @@ BUILT_BY = {
     VARIANTS_TSV: "scripts/build_kanji_variants.py",
     YIXIE_TSV: "scripts/build_kanji_yixie.py",
     REGISTER_TSV: "nothing: it is kept by hand, one judgement per row",
+    REGISTER_ITAI_TSV: "nothing: it is kept by hand, one judgement per row",
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
@@ -367,10 +369,29 @@ def yixie_edges() -> tuple[dict[str, Any], ...]:
     } for row in _read_tsv(YIXIE_TSV))
 
 
+#: The source id of the edges `register_itai_edges` gives, and its citation.
+REGISTER_READING = "register-reading"
+REGISTER_READING_CITATION = (
+    "Judged, stated by no source: a pair the 戸籍統一文字情報 親字・正字 files together, read as two writings of one "
+    "character in machine-assisted readings that cite no dictionary entry (data/vocab/register-itai.tsv); "
+    "Glyph Atlas, CC BY-SA 4.0 (LICENSE-DATA)"
+)
+
+
+@cache
+def register_itai_edges() -> tuple[dict[str, Any], ...]:
+    """The pairs of data/vocab/register-itai.tsv as `variant` edges. Each names the kind of a pair the
+    register already relates, so none widens a gallery or joins a group by itself."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "variant", "source": REGISTER_READING, "detail": row["basis"],
+        "written": False, "widens": False,
+    } for row in _read_tsv(REGISTER_ITAI_TSV))
+
+
 @cache
 def inferred_edges() -> tuple[dict[str, Any], ...]:
-    """Every edge no source states: the seal characters and the 異寫字."""
-    return seal_chain_edges() + yixie_edges()
+    """Every edge no source states: the seal characters, the 異寫字 and the judged register pairs."""
+    return seal_chain_edges() + yixie_edges() + register_itai_edges()
 
 
 @cache
@@ -409,7 +430,8 @@ def _source_citations(name: str) -> dict[str, str]:
 def variant_sources() -> dict[str, str]:
     """The citation of each source of the 異体字 graph, as the table's header states it, and of the
     inferred edges."""
-    return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION, SAME_PARTS: SAME_PARTS_CITATION}
+    return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION, SAME_PARTS: SAME_PARTS_CITATION,
+            REGISTER_READING: REGISTER_READING_CITATION}
 
 
 @cache

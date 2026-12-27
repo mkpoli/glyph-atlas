@@ -90,8 +90,11 @@
   }
   // A small seal pair reads from the card's side: the seal character on a Han card, and on a seal
   // card the Han character Unicode gives as its modern equivalent.
+  // A reduction to the 親字 a form is registered under says who files the two together, not how they differ.
+  const filed = v => v?.relations?.some(r => r.relation === 'reduction' && r.detail?.includes('親字・正字'))
   const relationName = (relation, v) => relation === 'small-seal'
     ? t(isSeal(v?.char) ? 'chips.relation.smallSeal' : 'chips.relation.sealEquivalent')
+    : relation === 'reduction' && filed(v) ? t('chips.relation.register')
     : RELATION_NAMES[relation]?.() ?? relation
   // A pair's relations, each once, with the sources that state it.
   const relationsOf = v => {
@@ -103,8 +106,8 @@
     ...relationsOf(v).map(r => `${r.name}: ${r.sources.join(', ')}`),
     ...(inferred(v) ? [t('chips.derived'), ...v.relations.map(r => r.detail)] : [])].join('\n')
   // A chip names one relation, the most specific a pair has; its title lists them all with their sources.
-  const RELATION_RANK = ['yixie', 'simplified', 'shinjitai', 'regional', 'shuowen', 'reduction', 'compatibility', 'small-seal', 'z',
-    'variant', 'equivalent', 'specialized-semantic', 'overlap', 'semantic', 'borrowed', 'substitute', 'register', 'non-cognate', 'spoofing']
+  const RELATION_RANK = ['yixie', 'register', 'simplified', 'shinjitai', 'regional', 'shuowen', 'compatibility', 'small-seal', 'z',
+    'variant', 'equivalent', 'specialized-semantic', 'overlap', 'semantic', 'reduction', 'borrowed', 'substitute', 'non-cognate', 'spoofing']
   const rank = relation => (RELATION_RANK.indexOf(relation) + RELATION_RANK.length + 1) % (RELATION_RANK.length + 1)
   const mainRelation = v => relationsOf(v).sort((a, b) => rank(a.relation) - rank(b.relation))[0]?.name ?? ''
   // A derived chip's evidence, after the word that marks it: each route it came by, each substitution

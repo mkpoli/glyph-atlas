@@ -2,35 +2,58 @@
 # source mj-shrink-map: 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP, for the pairs; the basis is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
 # A character that is another writing of the 旧字体 of the head character is an 異体字 through it (缼 缺 欠, 斅 學 学) and not listed.
 # basis: different characters (own reading or meaning, by two independent readings of the dictionaries), or no source calls them variants
-#   (only the register, and for 18 of the 31 pairs the ministry's own list of wrong and vulgar forms, 民一2842号通達 誤字俗字・正字一覧表,
+#   (only the register, and for some the ministry's own list of wrong and vulgar forms, 民一2842号通達 誤字俗字・正字一覧表,
 #   relate them; the readings left it open or disagreed). A row goes when a source is found.
 a	b	basis
+㮚	啄	different characters
 亍	干	different characters
 做	作	no source calls them variants
 傅	伝	different characters
 剌	刺	different characters
+啥	舎	different characters
 垚	喜	different characters
 埸	場	different characters
+妘	鄖	different characters
 尓	示	different characters
+峬	輔	different characters
 嶴	奥	no source calls them variants
+帨	悦	different characters
+憅	恫	different characters
+憦	勞	different characters
 抂	狂	no source calls them variants
+搫	掬	different characters
 擱	閣	different characters
+攰	攲	different characters
 攵	文	different characters
 昜	易	different characters
+書	昼	different characters
+栀	桅	different characters
 桌	卓	different characters
+椱	榎	different characters
 槑	某	no source calls them variants
 橾	操	no source calls them variants
+檨	様	different characters
+欇	摂	different characters
 泠	冷	different characters
 泻	潟	no source calls them variants
+溙	湊	different characters
 灃	豊	different characters
+焏	丞	different characters
+燓	樊	different characters
+狊	具	different characters
 甪	角	different characters
 皀	香	no source calls them variants
+眀	朋	different characters
 眭	睦	different characters
 碚	培	different characters
+祱	祝	different characters
+祱	祝	different characters
+粊	秕	different characters
 糢	模	no source calls them variants
 耒	来	different characters
 臙	咽	no source calls them variants
 舛	升	different characters
+苁	従	different characters
 荗	茂	no source calls them variants
 誥	詰	different characters
 逑	述	different characters

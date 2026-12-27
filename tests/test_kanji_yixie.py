@@ -43,6 +43,14 @@ def test_no_source_is_said_to_call_a_register_pair_shinjitai(pair):
     assert not [edge for edge in refs.variant_edges() if {edge["a"], edge["b"]} == set(pair) and edge["relation"] == "shinjitai"]
 
 
+def test_a_judged_register_pair_is_a_variant_that_joins_nothing_by_itself():
+    judged = {frozenset((edge["a"], edge["b"])) for edge in refs.register_itai_edges()}
+    register = {frozenset((e["a"], e["b"])) for e in refs.variant_edges() if e["source"] == "mj-shrink-map"}
+    assert judged and judged <= register and not judged & refs.register_only()
+    assert not any(e["written"] or e["widens"] for e in refs.register_itai_edges())
+    assert refs.REGISTER_READING in refs.variant_sources()
+
+
 def test_the_two_writings_of_one_character_are_one_group():
     assert {refs.grapheme(refs.to_code_point(char)) for char in "嶋嶌㠀島"} == {"U+5CF6"}
 
