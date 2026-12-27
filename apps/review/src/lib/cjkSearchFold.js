@@ -20,10 +20,11 @@ function getFoldMap() {
 /**
  * Fold a string for script-insensitive CJK and case-insensitive Latin search.
  * Maps Traditional Chinese, HK/TW regional variants, and Japanese Shinjitai to
- * canonical Simplified forms so queries in any CJK script match each other.
+ * canonical Simplified forms so queries in any CJK script match each other. NFC first
+ * turns a compatibility ideograph (U+F9D0) into its unified one, as stored text has it.
  */
 export function foldCjkForSearch(value) {
-  const lower = String(value ?? "").toLowerCase()
+  const lower = String(value ?? "").normalize("NFC").toLowerCase()
   if (!lower) return ""
   const map = getFoldMap()
   let out = ""
