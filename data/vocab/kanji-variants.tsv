@@ -124536,7 +124536,7 @@ a	b	relation	source	detail
 槏	𥻧	variant	chd	
 槏	𾂫	small-seal	unicode-ucd	𾂫→槏 kSEAL_MCJK
 槐	𾀟	small-seal	unicode-ucd	𾀟→槐 kSEAL_MCJK
-槑	某	register	mj-shrink-map	MJ014348: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+槑	某	reduction	mj-shrink-map	MJ014348: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 槑	梅	simplified	cjkvi-variants	槑→梅 cjkvi/simplified
 槑	梅	simplified	tongyong-guifan	
 槑	梅	simplified	chd	
@@ -155931,7 +155931,7 @@ a	b	relation	source	detail
 皀	貌	variant	mcpdict	
 皀	香	variant	cjkvi-variants	香→皀 koseki/variant
 皀	香	variant	chd	kind not stated
-皀	香	register	mj-shrink-map	MJ017987: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+皀	香	reduction	mj-shrink-map	MJ017987: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 皀	𠧢	variant	cjkvi-variants	皀→𠧢 cjkvi/variant
 皀	𠧢	variant	iwds	
 皀	𤼿	specialized-semantic	wikidata	Q109754956; P248 Q10427532

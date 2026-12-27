@@ -353,7 +353,7 @@ def test_cited_kanji_families_keep_character_identity_separate():
 
 def test_every_declared_family_agrees_with_generated_character_table():
     document = yaml.safe_load((VOCAB / "graphemes.yaml").read_text())
-    assert len(document["families"]) == 292
+    assert len(document["families"]) == 293
     for head, family in document["families"].items():
         points = [refs.to_code_point(char) for char in family["members"]]
         assert set(points) <= set(refs.graphemes()[head]), "a shape family may add members, never drop one"
@@ -487,7 +487,7 @@ def write_shape_tables(vocab: Path, variants: str = "", equivalents: str = "", f
     (vocab / "tongyong-guifan-forms.tsv").write_text("position\tchar\tfull\tvariant\tnote\n", encoding="utf-8")
     (vocab / "headword-readings.tsv").write_text("dictionary\tentry\tchar\trole\treading\n", encoding="utf-8")
     (vocab / "grapheme-rulings.tsv").write_text("form\tfull\truling\tby\tdate\tnote\n", encoding="utf-8")
-    (vocab / "register-disputed.tsv").write_text("a\tb\tagainst\n", encoding="utf-8")
+    (vocab / "register-disputed.tsv").write_text("a\tb\tagainst\tfor\n", encoding="utf-8")
 
 
 @pytest.fixture

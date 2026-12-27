@@ -412,11 +412,29 @@ def register_disputed_edges() -> tuple[dict[str, Any], ...]:
     } for row in _read_tsv(REGISTER_DISPUTED_TSV) if row["against"])
 
 
+#: The source id of the edges `register_quoted_edges` gives, and its citation.
+REGISTER_QUOTED = "register-quoted"
+REGISTER_QUOTED_CITATION = (
+    "A dictionary that relates the two characters, quoted with the row (data/vocab/register-disputed.tsv); "
+    "漢籍リポジトリ Kanseki Repository (Christian Wittern), CC BY-SA 4.0; HDIC Project (池田証寿), CC BY-SA 4.0; "
+    "『正字通』, 哈佛燕京圖書館藏, public domain"
+)
+
+
+@cache
+def register_quoted_edges() -> tuple[dict[str, Any], ...]:
+    """What a dictionary says for the pairs of data/vocab/register-disputed.tsv, as `variant` edges (槑: 古文某)."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "variant", "source": REGISTER_QUOTED, "detail": row["for"],
+        "written": True, "widens": True,
+    } for row in _read_tsv(REGISTER_DISPUTED_TSV) if row["for"])
+
+
 @cache
 def inferred_edges() -> tuple[dict[str, Any], ...]:
-    """Every edge no source states: the seal characters, the 異寫字, the judged register pairs and
-    what a dictionary says against a disputed one."""
-    return seal_chain_edges() + yixie_edges() + register_itai_edges() + register_disputed_edges()
+    """Every edge beside the table of the graph: the seal characters, the 異寫字, the judged register
+    pairs and what a dictionary says for or against a disputed one."""
+    return seal_chain_edges() + yixie_edges() + register_itai_edges() + register_disputed_edges() + register_quoted_edges()
 
 
 @cache
@@ -456,7 +474,8 @@ def variant_sources() -> dict[str, str]:
     """The citation of each source of the 異体字 graph, as the table's header states it, and of the
     inferred edges."""
     return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION, SAME_PARTS: SAME_PARTS_CITATION,
-            REGISTER_READING: REGISTER_READING_CITATION, REGISTER_DISPUTED: REGISTER_DISPUTED_CITATION}
+            REGISTER_READING: REGISTER_READING_CITATION, REGISTER_DISPUTED: REGISTER_DISPUTED_CITATION,
+            REGISTER_QUOTED: REGISTER_QUOTED_CITATION}
 
 
 @cache

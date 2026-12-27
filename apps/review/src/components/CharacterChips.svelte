@@ -104,7 +104,7 @@
   }
   const relationTitle = v => [`${v.char} ${v.code_point}`, ...(sharedWriters.has(v.code_point) ? [shareLabel(v)] : []),
     ...relationsOf(v).map(r => `${r.name}: ${r.sources.join(', ')}`),
-    ...v.relations.filter(r => r.source === 'register-disputed').map(r => r.detail),
+    ...v.relations.filter(r => r.source === 'register-disputed' || r.source === 'register-quoted').map(r => r.detail),
     ...(inferred(v) ? [t('chips.derived'), ...v.relations.map(r => r.detail)] : [])].join('\n')
   // A chip names one relation, the most specific a pair has; its title lists them all with their sources.
   const RELATION_RANK = ['yixie', 'register', 'simplified', 'shinjitai', 'regional', 'shuowen', 'compatibility', 'small-seal', 'z',
