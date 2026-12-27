@@ -17,6 +17,8 @@ from test_atlas3_publish import (  # noqa: F401 -- `layout` is the fixture
     write_source,
 )
 
+from glyph_atlas.review.media import STORE
+
 # The scripts folder is on the path once test_atlas3_publish is imported.
 votes = importlib.import_module("votes")
 
@@ -176,7 +178,7 @@ def drop_0006(root, remote):
         db.executescript("""
           DROP TRIGGER form_decision_while_loading; DROP TRIGGER form_decision_list_current; DROP TABLE form_state;
           DROP INDEX form_decision_list;
-          ALTER TABLE form_decisions DROP COLUMN list; DROP TABLE form_glyphs; DROP TABLE form_clusters;
+          ALTER TABLE form_decisions DROP COLUMN list; ALTER TABLE form_decisions DROP COLUMN style; DROP TABLE form_glyphs; DROP TABLE form_clusters;
           DROP TABLE form_families; DELETE FROM codes WHERE field='build';""")
         db.commit()
 
@@ -287,9 +289,12 @@ def test_tiles_are_keyed_as_the_sites_media_and_packed_from_their_pixels(tmp_pat
     keys, media, found = module.tile_keys(root, wanted)
     assert set(keys) == {*glyph["held"], glyph["crop"]}
     # Counting the tiles writes no descriptor; only those about to render get one.
-    assert not list(media.directory.rglob("*.json"))
+    def described():
+        store = media.directory / STORE
+        return {key for (key,) in sqlite3.connect(store).execute("SELECT key FROM descriptors")} if store.exists() else set()
+    assert not described()
     module.register(media, found, keys, set(keys.values()))
-    assert len(list(media.directory.rglob("*.json"))) == len(set(keys.values()))
+    assert described() == set(keys.values())
     rows, failed = module.pack(media, set(keys.values()), tmp_path / "packs", 2)
     assert not failed and {r[0] for r in rows} == set(keys.values())
     for key, obj, offset, size, content_type in rows:

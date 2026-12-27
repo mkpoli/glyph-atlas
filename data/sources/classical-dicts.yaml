@@ -1,10 +1,12 @@
 id: classical-dicts
 name: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
-publisher: Historical Chinese Lexicography (Public Domain)
+publisher: 漢籍リポジトリ (Kanripo), 青雀古籍 (qingque-data), nk2028
 kind: reference-table
 url: https://github.com/mkpoli/han-variants
-licence: PD
-licence_evidence: https://github.com/mkpoli/han-variants
-attribution: 古典字書・韻書釋義（康熙字典・洪武正韻・五音集韻・集韻・廣韻・說文解字・類篇）
+licence: CC-BY-SA-4.0
+licence_evidence: https://github.com/kanripo
+attribution: >-
+  漢籍リポジトリ Kanseki Repository (Christian Wittern) 《集韻》《類篇》《五音集韻》《洪武正韻》《御定康熙字典》文淵閣四庫全書本, CC BY-SA 4.0; 青雀古籍 (YingdaZhao) 《說文解字》, CC BY-SA 4.0; nk2028 tshet-uinh-data 《廣韻》, CC0 1.0
 notes:
   - Explicit variant attestations (或作・俗作・古作・亦作・正作・古文) extracted from classical Chinese dictionaries via han-variants v0.7.0.
+  - Texts read: kanripo KR1j0057, KR1j0029, KR1j0064, KR1j0068, KR1j0048 (https://github.com/kanripo); qingque-data 说文解字.csv (https://github.com/yingdazhao/qingque-data); tshet-uinh-data 韻書/廣韻.csv (https://github.com/nk2028/tshet-uinh-data).

@@ -151,10 +151,12 @@ def form_pair(written: str, transcribed: str) -> str | None:
 
 def normalises(old: str, new: str) -> bool:
     """Whether `new` is the form a transcription normalises `old` to: its 新字体 (國 to 国, 廣 to 広), or
-    the common form the MJ table reduces it to where nothing reduces the other way (嶋 to 島, 髙 to 高)."""
+    the common form the MJ table reduces it to where nothing reduces the other way (嶋 to 島, 髙 to 高).
+    `chd` is left out: it also names a rarer form a 新字体 (島 to 嶋, from Korean personal names)."""
     from .. import refs
 
-    edges = [edge for edge in refs.variant_edges_of(old) if edge["written"] and {edge["a"], edge["b"]} == {old, new}]
+    edges = [edge for edge in refs.variant_edges_of(old)
+             if edge["written"] and edge["source"] != "chd" and {edge["a"], edge["b"]} == {old, new}]
     toward = {edge["relation"] for edge in edges if edge["a"] == old}
     back = {edge["relation"] for edge in edges if edge["a"] == new}
     return "shinjitai" in toward or ("reduction" in toward and "reduction" not in back)

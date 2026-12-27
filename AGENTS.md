@@ -18,6 +18,10 @@ Never report a PR with visible UI changes as ready without capturing, inspecting
 - Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed them in Before / After tables using `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
 - Stop the `devrun` server cleanly (`devrun stop <port>`) once capture is done.
 
+## Merging deploys the site
+
+A merge into `main` that changes `apps/review/` or `apps/cloudflare/` goes live by itself within minutes. Apply the migration, R2 file or secret it needs before the merge, and check the live site after it. See "Deployment" in `docs/development.md`.
+
 ## Atlas v3 crop IDs (never link legacy text IDs)
 
 In Atlas v3 (`docs/decisions/0005-storage-rebuild.md`, `0006-cutover-history-accounts.md`), every crop's canonical identity is its integer `crop_id = page_id * 2^24 + slot`, and its public URL is lower-case Crockford base32 (`/crop/<public_id>`, e.g. `/en/crop/c400020`):

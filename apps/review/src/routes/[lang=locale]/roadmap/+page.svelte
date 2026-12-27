@@ -516,6 +516,7 @@
   .roadmap-search { position: relative; margin-bottom: 16px; }
   .roadmap-search input { width: 100%; box-sizing: border-box; padding: 9px 36px 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: light-dark(#fff, #16161b); color: var(--ink); font: inherit; font-size: 13px; transition: border-color .15s; }
   .roadmap-search input:focus { outline: none; border-color: var(--accent); }
+  .roadmap-search input::-webkit-search-cancel-button { display: none; }
   .search-clear { position: absolute; inset-inline-end: 8px; inset-block-start: 50%; transform: translateY(-50%); border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; padding: 4px 6px; cursor: pointer; }
   .search-clear:hover { color: var(--ink); }
   .roadmap-empty { padding: 28px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; margin: 0; }
