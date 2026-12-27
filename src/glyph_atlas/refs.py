@@ -377,8 +377,9 @@ def yixie_edges() -> tuple[dict[str, Any], ...]:
 #: The source id of the edges `register_itai_edges` gives, and its citation.
 REGISTER_READING = "register-reading"
 REGISTER_READING_CITATION = (
-    "Judged, stated by no source: a pair the 戸籍統一文字情報 親字・正字 files together, read as two writings of one "
-    "character in machine-assisted readings that cite no dictionary entry (data/vocab/register-itai.tsv); "
+    "Judged: a pair the 戸籍統一文字情報 親字・正字 files together, read as two writings of one character, either in "
+    "machine-assisted readings that cite no dictionary entry or from the book named with it "
+    "(data/vocab/register-itai.tsv); "
     "Glyph Atlas, CC BY-SA 4.0 (LICENSE-DATA)"
 )
 

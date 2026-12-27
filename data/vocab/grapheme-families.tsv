@@ -24,7 +24,7 @@
 #   unihan: Unihan_IRGSources.txt kIRG_JSource J0 (JIS X 0208) of Unicode 18.0.0, for the representative and for which reductions need a second source; Unihan_Readings.txt, for the forms with no reading or definition of their own
 # role: merge joins a and b; corroborates is the second source a reduction between two JIS X 0208 characters needs; writes says the end outside the family, a form that writes several characters, writes this one too; stands-for says the end outside the family, a form with no reading or definition of its own, stands for this one; seal says b, a small seal character, is a member by a, the Han character Unicode gives as its modern equivalent.
 # columns: head, a, b, relation, source, role, detail
-# families: 19306 (292 curated), characters: 68076, writers: 1999, rows: 93448
+# families: 19306 (292 curated), characters: 68077, writers: 1999, rows: 93449
 head	a	b	relation	source	role	detail
 U+3401	㐁	𠀬	variant	cjkvi-variants	merge	㐁→𠀬 hydzd/variant | 㐁→𠀬 koseki/variant | 㐁→𠀬 twedu/variant
 U+3401	㐁	𠀬	variant	moedict-variants	merge	C00005-001
@@ -33097,6 +33097,7 @@ U+6E44	𣾨	𿂇	small-seal	unicode-ucd	seal	𿂇→𣾨 kSEAL_MCJK
 U+6E45	湅	𿅇	small-seal	unicode-ucd	seal	𿅇→湅 kSEAL_MCJK
 U+6E46	湆	𿃣	small-seal	unicode-ucd	seal	𿃣→湆 kSEAL_MCJK
 U+6E48	𣨴	湈	reduction	mj-shrink-map	merge	MJ038837: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+U+6E4A	溙	湊	reduction	mj-shrink-map	merge	MJ015682: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6E4A	𣽵	湊	reduction	mj-shrink-map	merge	MJ039597: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 U+6E4A	湊	𭱱	variant	wikidata	merge	Q109752574; P248 Q65229515 | Q109960061; P248 Q65229515
 U+6E4A	湊	𭲈	variant	wikidata	merge	Q109752574; P248 Q837315 | Q109960090; P248 Q837315

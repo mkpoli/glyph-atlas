@@ -1,7 +1,7 @@
-# 異体字 pairs the 戸籍統一文字情報 親字・正字 files together and no other source relates, as Glyph Atlas reads them.
+# 異体字 pairs the 戸籍統一文字情報 親字・正字 files together and no other table relates, as Glyph Atlas reads them.
 # source mj-shrink-map: 文字情報基盤 MJ縮退マップ（IPA）, CC BY-SA 2.1 JP, for the pairs; the reading is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
 # basis: two readings (two independent machine-assisted readings call them writings of one character), or one reading (one does, the other knows nothing of the pair).
-#   Neither cites a dictionary entry. A row goes when a source states the pair.
+#   Neither cites a dictionary entry. Any other basis is a book that files the two together, with its page. A row goes when a table states the pair.
 a	b	basis
 㒃	弐	one reading
 㒳	両	two readings
@@ -14,6 +14,7 @@ a	b	basis
 嬍	媄	one reading
 对	対	two readings
 抸	挟	one reading
+溙	湊	池永栄春『聯珠篆文』（享和二年序, 1802）: the seal form of 湊 stands over the 親字 溙, https://kokusho.nijl.ac.jp/biblio/100250413/canvas/49
 珋	琉	one reading
 菒	稿	two readings
 赿	越	one reading
