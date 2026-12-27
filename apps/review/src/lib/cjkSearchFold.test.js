@@ -11,6 +11,7 @@ describe('foldCjkForSearch', () => {
     expect(foldCjkForSearch('海篇羣玉')).toBe(foldCjkForSearch('海篇群玉'))
     expect(foldCjkForSearch('綫裝')).toBe(foldCjkForSearch('线装'))
     expect(foldCjkForSearch('\uF9D0合')).toBe(foldCjkForSearch('類合'))
+    expect(foldCjkForSearch('Cafe\u0301')).toContain(foldCjkForSearch('Cafe'))
     expect(foldCjkForSearch('臺北故宮')).toBe(foldCjkForSearch('台北故宫'))
     expect(foldCjkForSearch('早稲田大学図書館')).toBe(foldCjkForSearch('早稻田大学图书馆'))
     expect(foldCjkForSearch('国立公文書館（内閣文庫）')).toContain(foldCjkForSearch('内阁文库'))
