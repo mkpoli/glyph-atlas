@@ -102592,7 +102592,7 @@ a	b	relation	source	detail
 憤	憤	variant	chd	
 憤	憤	variant	mcpdict	
 憤	𾻼	small-seal	unicode-ucd	𾻼→憤 kSEAL_MCJK
-憥	労	register	mj-shrink-map	MJ011933: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+憥	労	reduction	mj-shrink-map	MJ011933: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 憥	勞	specialized-semantic	wikidata	Q109747289; P248 Q10427532
 憥	勞	reduction	mj-shrink-map	MJ011933: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 憥	憦	specialized-semantic	wikidata	Q109747289; P248 Q10427532
@@ -113976,7 +113976,7 @@ a	b	relation	source	detail
 斄	𭤎	simplified	unihan	斄→𭤎 kSimplifiedVariant | 𭤎→斄 kTraditionalVariant
 斄	𰚙	variant	chd	中華字海
 斄	𽍰	small-seal	unicode-ucd	𽍰→斄 kSEAL_MCJK
-斅	学	register	mj-shrink-map	MJ013038: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+斅	学	reduction	mj-shrink-map	MJ013038: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 斅	學	specialized-semantic	wikidata	Q109749128; P248 Q10427532
 斅	學	reduction	mj-shrink-map	MJ013038: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 斅	教	specialized-semantic	wikidata	Q109749128; P248 Q10427532
@@ -161860,7 +161860,7 @@ a	b	relation	source	detail
 磺	礦	variant	cjkvi-variants	礦→磺 hydzd/variant | 礦→磺 jisx0212/variant
 磺	礦	variant	chd	
 磺	鉱	variant	cjkvi-variants	鉱→磺 jisx0212/variant
-磺	鉱	register	mj-shrink-map	MJ018676: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+磺	鉱	reduction	mj-shrink-map	MJ018676: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 磺	鑛	variant	cjkvi-variants	鑛→磺 jisx0212/variant | 鑛→磺 koseki/variant
 磺	鑛	variant	chd	
 磺	鑛	reduction	mj-shrink-map	MJ018676: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
@@ -178348,7 +178348,7 @@ a	b	relation	source	detail
 缻	罐	variant	cjkvi-variants	罐→缻 jisx0212/variant
 缻	𬎩	variant	cjkvi-variants	缻→𬎩 cjkvi/variant
 缻	𬎩	variant	chd	龍龕手鏡研究
-缼	欠	register	mj-shrink-map	MJ020505: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+缼	欠	reduction	mj-shrink-map	MJ020505: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 缼	缺	reduction	mj-shrink-map	MJ020505: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 缽	鉢	overlap	yitizi	ytenx/JihThex.csv 缽鉢
 缽	鉢	semantic	unihan	缽→鉢 kSemanticVariant<kHKGlyph | 鉢→缽 kSemanticVariant<kHKGlyph
@@ -206156,7 +206156,7 @@ a	b	relation	source	detail
 訶	𬤐	variant	cjkvi-variants	訶→𬤐 sawndip/variant
 訶	𭭟	variant	wikidata	Q109762517; P248 Q137916925 | Q109959700; P248 Q137916925
 訶	𽝱	small-seal	unicode-ucd	𽝱→訶 kSEAL_MCJK
-訷	伸	register	mj-shrink-map	MJ024395: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
+訷	伸	reduction	mj-shrink-map	MJ024395: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 訷	𳁼	variant	mcpdict	
 訷	𳁼	simplified	unihan	訷→𳁼 kSimplifiedVariant | 𳁼→訷 kTraditionalVariant
 訸	和	reduction	mj-shrink-map	MJ024396: 法務省告示582号別表第四, 表 一, 順位 第1順位
@@ -213538,7 +213538,7 @@ a	b	relation	source	detail
 賠	赔	simplified	xinhua12	
 賠	陪	variant	cjkvi-variants	賠→陪 hydzd/variant
 賠	陪	variant	chd	
-賡	続	register	mj-shrink-map	MJ025075: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
+賡	続	reduction	mj-shrink-map	MJ025075: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 2
 賡	續	specialized-semantic	wikidata	Q109763337; P248 Q10427532
 賡	續	reduction	mj-shrink-map	MJ025075: 法務省戸籍法関連通達・通知, 種別 戸籍統一文字情報 親字・正字, ホップ数 1
 賡	赓	variant	wikidata	Q109763337; P248 Q10427532 Q14941454 Q63443408; P282 Q185614 | Q109763459; P248 Q10427532 Q14941454 Q63443408; P282 Q178528
