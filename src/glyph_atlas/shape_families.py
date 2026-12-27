@@ -813,7 +813,7 @@ def _is_different(chars: Iterable[str], others: Iterable[str], rows: Iterable[Ma
     if said & {"borrowed", "substitute"}:
         return "a loan or a substitute"
     if "register" in said:
-        return "filed together by the family register only"
+        return "kept apart by the tables of the family register"
     return "a non-cognate homograph" if "non-cognate" in said else None
 
 

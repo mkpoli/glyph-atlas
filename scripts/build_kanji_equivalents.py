@@ -1,6 +1,6 @@
 """Build data/vocab/kanji-equivalents.tsv, the character equivalence rows.
 
-Five kinds, each from one upstream table and each with its own licence:
+Six kinds, each from one upstream table and each with its own licence:
 
 `compatibility`
     A CJK compatibility ideograph and the single CJK unified ideograph its decomposition names

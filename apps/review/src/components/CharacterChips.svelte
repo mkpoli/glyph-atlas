@@ -92,8 +92,8 @@
   // card the Han character Unicode gives as its modern equivalent.
   // A reduction to the 親字 a form is registered under says who files the two together, not how they differ.
   const filed = v => v?.relations?.some(r => r.relation === 'reduction' && r.detail?.includes('親字・正字'))
-  // A chip names its relation where the gallery does not widen to it, and where the family register files a
-  // character of another grapheme under this one or the reverse (做 and 作).
+  // A chip names its relation where the gallery does not widen to it, and on every pair of the
+  // family register, by its strongest relation: 異体字 for 做 and 作, 異写字 for 曻 and 昇.
   const labelled = v => !v.widens || filed(v)
   const relationName = (relation, v) => relation === 'small-seal'
     ? t(isSeal(v?.char) ? 'chips.relation.smallSeal' : 'chips.relation.sealEquivalent')

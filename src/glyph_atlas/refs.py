@@ -398,7 +398,8 @@ def register_itai_edges() -> tuple[dict[str, Any], ...]:
 REGISTER_DISPUTED = "register-disputed"
 REGISTER_DISPUTED_CITATION = (
     "A dictionary that tells the two characters apart, gives one a meaning of its own or files it elsewhere, quoted with the row "
-    "(data/vocab/register-disputed.tsv); 漢籍リポジトリ Kanseki Repository (Christian Wittern), CC BY-SA 4.0"
+    "(data/vocab/register-disputed.tsv); 漢籍リポジトリ Kanseki Repository (Christian Wittern), CC BY-SA 4.0; "
+    "『正字通』, 哈佛燕京圖書館藏, public domain"
 )
 
 
