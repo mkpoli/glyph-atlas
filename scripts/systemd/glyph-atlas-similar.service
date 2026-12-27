@@ -1,5 +1,5 @@
 [Unit]
-Description=Glyph Atlas continuous similarity sync (atlas-v3 -> R2 bin-v1 shards)
+Description=Glyph Atlas continuous similarity sync (atlas-v3 -> bin-v1 shards)
 
 [Service]
 Type=oneshot
@@ -19,4 +19,8 @@ Environment=OMP_NUM_THREADS=4
 Environment=PATH=%h/.local/bin:%h/.nix-profile/bin:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
 Environment=NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000
 Environment=NIX_SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
-ExecStart=/usr/bin/flock -n -E 75 %h/projects/Philology/glyph-atlas/work/similar/.sync.lock %h/projects/Philology/glyph-atlas/scripts/similar_sync.sh
+# The code comes from a checkout pinned to one commit of main, which only an explicit update moves; the
+# data, the models and the Python environment are those of the main checkout.
+Environment=GLYPH_ATLAS_ROOT=%h/projects/Philology/glyph-atlas
+Environment=PYTHONPATH=%h/.local/share/glyph-atlas-sync/src
+ExecStart=/usr/bin/flock -n -E 75 %h/projects/Philology/glyph-atlas/work/similar/.sync.lock %h/.local/share/glyph-atlas-sync/scripts/similar_sync.sh

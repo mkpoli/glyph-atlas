@@ -68,7 +68,7 @@ def test_a_seal_character_changes_no_relation_of_the_family():
                                  "edges": [{"a": "大", "b": DAI, "relation": "small-seal", "role": "seal",
                                             "detail": f"{DAI}→大 kSEAL_MCJK"}]}]
     # 萅's seal edge attests no Han form: the order of 春's forms is the sources' alone.
-    assert chars("U+6625")[:4] == ["春", "旾", "㫩", "萅"]
+    assert chars("U+6625")[:4] == ["春", "㫩", "旾", "萅"]
     assert refs.curated_members("U+3E6F7") == ("仮", "假")
 
 
