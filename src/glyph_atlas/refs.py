@@ -405,7 +405,9 @@ REGISTER_DISPUTED_CITATION = (
 @cache
 def register_disputed_edges() -> tuple[dict[str, Any], ...]:
     """What a dictionary says against the pairs of data/vocab/register-disputed.tsv, as `non-cognate`
-    edges beside the relations their sources state (昜 and 易: 與易不同)."""
+    edges beside the relations their sources state (昜 and 易: 與易不同). A row stands only for a pair in
+    no common grapheme, that is no 新字体 and its 旧字体, and that the dictionary does not relate through a
+    third character; the table's head gives the examples."""
     return tuple({
         "a": row["a"], "b": row["b"], "relation": "non-cognate", "source": REGISTER_DISPUTED, "detail": row["against"],
         "written": False, "widens": False,

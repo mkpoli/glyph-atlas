@@ -467,5 +467,3 @@ families:
   U+8028: {members: [耨, 鎒], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
   U+91DD: {members: [針, 鍼], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
   U+9998: {members: [馘, 聝], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}
-  # 槑 is registered under 某 and 梅 in the 戸籍統一文字. It is parted from 某 (register-disputed.tsv) and stays with 梅.
-  U+6885: {members: [梅, 槑], relation: variant, sources: [mj-shrink-map, unihan, cjkvi-variants]}

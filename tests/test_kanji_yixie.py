@@ -77,10 +77,14 @@ def test_a_disputed_register_pair_keeps_its_source_and_is_two_graphemes():
         stated = [e for e in refs.variant_edges_of(row["a"]) if {e["a"], e["b"]} == {row["a"], row["b"]}]
         assert any(e["relation"] in ("variant", "equivalent") for e in stated), row
         assert refs.grapheme(refs.to_code_point(row["a"])) != refs.grapheme(refs.to_code_point(row["b"])), row
+    # The limits the table's head states: a pair joined elsewhere, one related through a third character, 新字体.
+    pairs = {frozenset((row["a"], row["b"])) for row in rows}
+    assert not pairs & {frozenset(pair) for pair in ("溙湊", "𪙁齟", "迏達", "芸藝", "欠缺")}
+    assert refs.grapheme("U+69D1") == "U+69D1"  # 槑 is a grapheme of its own, beside 梅 as beside 某
 
 
 def test_parting_a_register_pair_leaves_each_character_with_its_own_forms():
     def one(pair):
         return len({refs.grapheme(refs.to_code_point(char)) for char in pair}) == 1
-    assert all(map(one, ("舎舍", "梔栀", "慟恸", "豊豐", "灃沣", "妘𡞩", "槑梅", "嶴㠗")))
+    assert all(map(one, ("舎舍", "梔栀", "慟恸", "豊豐", "灃沣", "妘𡞩", "嶴㠗")))
     assert not any(map(one, ("啥舍", "梔桅", "慟恫", "灃豐", "鄖𡞩", "槑某", "奥㠗")))

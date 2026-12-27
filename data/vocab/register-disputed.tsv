@@ -4,6 +4,9 @@
 # source hdic: 池田証寿, HDIC Project, 宋本玉篇 (大廣益會玉篇), CC BY-SA 4.0 (https://github.com/shikeda/HDIC), for `for`.
 # source zhengzitong: 張自烈『正字通』, 清畏堂刊本, 康熙二十四年 (1685) 序, 哈佛燕京圖書館藏, read on the page linked in the row; public domain.
 # against: a dictionary that tells the two apart, gives a its own meaning or files a under another character, with its words; empty where none was found. A gallery shows no crops of the other where it is filled. The choice of the pairs is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
+# Three limits of `against`. (1) It speaks only of pairs in no common grapheme: 溙 湊 (joined by 聯珠篆文) and 𪙁 齟 (joined through 䶥 by other tables) have no row.
+#   (2) A meaning or reading that belongs to a character the dictionary equates with b is no statement against the pair: 迏 達 (正字通: 迏 is 达字之譌; 康熙字典: 达 音達與達同通) has no row.
+#   (3) It does not apply to 新字体 and their 旧字体 (芸 藝, 欠 缺), whatever the older meaning of the shorter form.
 # for: a dictionary that relates the two, with its words, where the pair rests on no other table or the words weigh against `against`; claims are parted by " | ".
 a	b	against	for
 做	作		
