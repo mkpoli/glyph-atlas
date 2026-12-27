@@ -279,9 +279,11 @@ KEPT_APART = frozenset({"simplified", "register"})
 
 
 def widens(edges: Iterable[dict[str, Any]]) -> bool:
-    """Whether a gallery widens across a pair, given all its edges: one widens and none keeps it apart."""
+    """Whether a gallery widens across a pair, given all its edges: one widens, none keeps it apart
+    and no dictionary is quoted against it (`register_disputed_edges`)."""
     edges = list(edges)
-    return any(e["widens"] for e in edges) and not any(e["relation"] in KEPT_APART for e in edges)
+    return any(e["widens"] for e in edges) and not any(
+        e["relation"] in KEPT_APART or e["source"] == REGISTER_DISPUTED for e in edges)
 
 
 @cache

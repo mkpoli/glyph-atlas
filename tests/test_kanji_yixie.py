@@ -72,6 +72,7 @@ def test_a_disputed_register_pair_keeps_its_source_and_is_two_graphemes():
     assert set(against) == {frozenset(pair) for pair in ("剌刺", "埸場", "攵文", "昜易", "橾操", "鉃鉄")}
     assert not any(e["written"] or e["widens"] for e in against.values())
     for row in rows:
+        assert refs.widens(e for e in refs.variant_edges_of(row["a"]) if row["b"] in (e["a"], e["b"])) == (not row["against"]), row
         stated = [e for e in refs.variant_edges() if {e["a"], e["b"]} == {row["a"], row["b"]}]
         assert any(e["relation"] in ("variant", "equivalent") for e in stated), row
         assert refs.grapheme(refs.to_code_point(row["a"])) != refs.grapheme(refs.to_code_point(row["b"])), row

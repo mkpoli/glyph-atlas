@@ -257,7 +257,9 @@ const VARIANTS_SHAPE = 3;
 // A pair any source calls simplified is kept apart even where another lists it as a plain variant
 // (refs.KEPT_APART): cjkvi pairs 干 with 乾 and 幹, which four sources give as simplifications.
 // So is a pair only the 戸籍統一文字 files together (誥 and 詰), whose other rows mostly repeat that register.
-export const KEPT_APART = new Set(['simplified', 'register']);
+const KEPT_APART = new Set(['simplified', 'register']);
+// And one a dictionary is quoted against (昜 and 易), whatever source calls the two variants.
+export const keepsApart = (relation: string, source: string) => KEPT_APART.has(relation) || source === 'register-disputed';
 // Strings by code point, as Python compares them; `<` compares UTF-16 units and puts 𠀀 before 﨑.
 export const byCodePoint = (a: string, b: string) => {
   const x = [...a], y = [...b];
@@ -272,7 +274,7 @@ const edgesOf = (object: CharacterObject | null): Edge[] => (object?.variants ??
 export function writtenVariants(object: CharacterObject | null, char: string): string[] {
   const by = new Map<string, Edge[]>();
   for (const edge of edgesOf(object)) if (edge.other !== char) by.set(edge.other, [...(by.get(edge.other) ?? []), edge]);
-  const widening = [...by].filter(([, edges]) => edges.some(e => e.widens) && !edges.some(e => KEPT_APART.has(e.relation)))
+  const widening = [...by].filter(([, edges]) => edges.some(e => e.widens) && !edges.some(e => keepsApart(e.relation, e.source)))
     .map(([other, edges]) => ({ other, sources: new Set(edges.map(e => e.source)).size }))
     .sort((a, b) => b.sources - a.sources || byCodePoint(a.other, b.other)).slice(0, VARIANTS_SHOWN);
   return [char, ...widening.map(v => v.other)];
@@ -383,7 +385,7 @@ function relatedTo(object: CharacterObject | null, char: string) {
   }
   const attested = (entry: { relations: Json[] }) => new Set(entry.relations.map(r => r.source)).size;
   const ordered = [...byChar.values()].map(({ edges: pair, ...entry }) => ({ ...entry,
-    widens: pair.some(e => e.widens) && !pair.some(e => KEPT_APART.has(e.relation)), written: pair.some(e => e.written) }))
+    widens: pair.some(e => e.widens) && !pair.some(e => keepsApart(e.relation, e.source)), written: pair.some(e => e.written) }))
     .sort((a, b) => attested(b) - attested(a) || (a.char.codePointAt(0)! - b.char.codePointAt(0)!));
   return { shown: [...ordered.filter(e => e.widens).slice(0, VARIANTS_SHOWN), ...ordered.filter(e => !e.widens).slice(0, VARIANTS_SHOWN)], related: [...byChar.keys()] };
 }
