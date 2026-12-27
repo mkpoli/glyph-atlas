@@ -2799,6 +2799,7 @@ describe('add_work and add_edition roadmap overrides', () => {
     ['another edition bears the label of a part', [{ edition: '明刻本' }, { edition: '明刻本', part: '序' }, { edition: '明刻本（序）' }], ['明刻本', 'https://a.example/1', '明刻本（序）']],
     ['two copies share a label and a part', [{ edition: '刊本', part: '序' }, { edition: '刊本', part: '序' }], ['https://a.example/0', 'https://a.example/1']],
     ['the label with its part is too long to store', [{ edition: '刊'.repeat(250) }, { edition: '刊'.repeat(250), part: '序'.repeat(60) }], ['刊'.repeat(250), 'https://a.example/1']],
+    ['its label alone is too long to store', [{ edition: '刊'.repeat(301) }], ['刊'.repeat(300)]],
   ])('a new year reaches its own edition when %s', (_, rows, names) => {
     const stages = () => [{ key: 'dictionaries', works: [
       { title: '甲書', editions: rows.map((row, i) => ({ holder: '', href: `https://a.example/${i}`, status: 'planned', ...row })) },

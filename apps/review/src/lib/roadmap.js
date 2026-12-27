@@ -1971,10 +1971,9 @@ export function editionYearTargets(stages) {
         continue
       }
       if (!reached) continue
-      const names = [edition.edition, isPartOfBook(edition) && partLabel(edition), edition.href]
+      // The Worker keeps 300 characters of a name.
+      const names = [edition.edition, isPartOfBook(edition) ? partLabel(edition) : '', edition.href].map(name => (name ?? '').slice(0, 300))
       const match = names.find((name) => {
-        // The Worker keeps 300 characters of a name.
-        if (!name || name.length > 300) return false
         const named = matchingEditions(entries, name)
         return named.length === 1 && named[0] === edition
       })
