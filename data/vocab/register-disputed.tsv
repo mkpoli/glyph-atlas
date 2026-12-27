@@ -1,0 +1,17 @@
+# Pairs the 戸籍統一文字情報 親字・正字 files together that a source of its own calls variants, and that are two characters to a reader (做 作).
+# Each keeps its relations and their sources; the two are no one grapheme.
+# source classical-dicts: 漢籍リポジトリ Kanseki Repository (Christian Wittern), 《集韻》《洪武正韻》《御定康熙字典》; 說文解字; CC BY-SA 4.0 (https://github.com/kanripo), for `against`.
+# against: a dictionary that tells the two apart, or gives a its own meaning, with its words; empty where none was found. The choice of the pairs is Glyph Atlas's own judgement (CC BY-SA 4.0), kept by hand.
+a	b	against
+做	作	
+剌	刺	洪武正韻 卷十四: 从約束之束从刀與刺字不同
+嶴	奥	
+埸	場	康熙字典 卷五: 埸从易與場别
+擱	閣	
+攵	文	康熙字典 卷十二: 今依石經作攵與文别
+昜	易	洪武正韻 卷五: 與易不同
+桌	卓	
+橾	操	說文解字 卷6上: 車轂中空也
+泻	潟	
+甪	角	
+鉃	鉄	集韻 卷五: 箭鏃

@@ -63,3 +63,15 @@ def test_a_pair_only_the_register_relates_is_written_for_nothing_and_joins_nothi
     assert not [e for e in refs.variant_edges() if e["relation"] == "reduction" and frozenset((e["a"], e["b"])) in edges]
     for a, b in refs.register_only():
         assert refs.grapheme(refs.to_code_point(a)) != refs.grapheme(refs.to_code_point(b)), a + b
+
+
+def test_a_disputed_register_pair_keeps_its_source_and_is_two_graphemes():
+    rows = refs._read_tsv(refs.REGISTER_DISPUTED_TSV)
+    assert len(rows) == 12 and not {frozenset((row["a"], row["b"])) for row in rows} & refs.register_only()
+    against = {frozenset((e["a"], e["b"])): e for e in refs.register_disputed_edges()}
+    assert set(against) == {frozenset(pair) for pair in ("剌刺", "埸場", "攵文", "昜易", "橾操", "鉃鉄")}
+    assert not any(e["written"] or e["widens"] for e in against.values())
+    for row in rows:
+        stated = [e for e in refs.variant_edges() if {e["a"], e["b"]} == {row["a"], row["b"]}]
+        assert any(e["relation"] in ("variant", "equivalent") for e in stated), row
+        assert refs.grapheme(refs.to_code_point(row["a"])) != refs.grapheme(refs.to_code_point(row["b"])), row

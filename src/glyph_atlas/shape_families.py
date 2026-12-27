@@ -200,7 +200,8 @@ from . import refs
 TONGYONG, JOYO = "tongyong-guifan", "joyo"
 SHUOWEN, GUANGYUN = "shuowen", "guangyun"
 #: Relations of the 異体字 graph that keep a pair in separate families.
-DIFFERENT = frozenset({"borrowed", "substitute", "non-cognate", "spoofing"})
+#: `register`: filed together by the 戸籍統一文字 only, two characters as far as the dictionaries show.
+DIFFERENT = frozenset({"borrowed", "substitute", "non-cognate", "spoofing", "register"})
 #: Of those, the relations of two characters that only look or sound alike, which no form writes both of.
 UNLIKE = frozenset({"non-cognate", "spoofing"})
 BLOCKING = refs.KEPT_APART | refs.NOT_WIDENED | DIFFERENT
@@ -521,6 +522,7 @@ def families(
     headwords: Headwords | None = None,
     decisions: list[Decision] | None = None,
     rulings: Mapping[tuple[str, str], Ruling] | None = None,
+    apart: Iterable[tuple[str, str]] = (),
 ) -> list[Family]:
     """Every family of more than one character or with a writer, curated ones included, in head code
     point order.
@@ -535,8 +537,9 @@ def families(
     the families it is a variant of (`_add_stand_ins`). Without it, none does. `standard` is the
     通用规范汉字表 and `headwords` the two dictionaries of the third pass, whose findings `decisions`,
     when given, collects; without `standard` the pass does not run. `rulings` settles pairs of that pass by hand.
+    `apart` lists the pairs that no pass puts in one family (`data/vocab/register-disputed.tsv`).
     """
-    variants = list(variants)
+    variants = [*variants, *({"a": a, "b": b, "relation": "register", "source": "register-disputed", "detail": ""} for a, b in apart)]
     edges, corroboration, blocked = candidate_edges(
         variants, equivalents, ideographs, default_figure, jis0208, standard)
     reduced = {edge.a for edge in edges if edge.relation == "reduction"}
@@ -809,6 +812,8 @@ def _is_different(chars: Iterable[str], others: Iterable[str], rows: Iterable[Ma
     said = {row["relation"] for row in rows if not (contradicted and row["source"] == "cjkvi-variants")}
     if said & {"borrowed", "substitute"}:
         return "a loan or a substitute"
+    if "register" in said:
+        return "filed together by the family register only"
     return "a non-cognate homograph" if "non-cognate" in said else None
 
 

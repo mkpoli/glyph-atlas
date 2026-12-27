@@ -60,6 +60,7 @@ VARIANTS_TSV = "kanji-variants.tsv"
 YIXIE_TSV = "kanji-yixie.tsv"
 REGISTER_TSV = "register-only.tsv"
 REGISTER_ITAI_TSV = "register-itai.tsv"
+REGISTER_DISPUTED_TSV = "register-disputed.tsv"
 FAMILIES_TSV = "grapheme-families.tsv"
 VOICING_TSV = "kana-voicing.tsv"
 COMPONENT_VARIANTS_TSV = "han-component-variants.tsv"
@@ -82,6 +83,7 @@ BUILT_BY = {
     YIXIE_TSV: "scripts/build_kanji_yixie.py",
     REGISTER_TSV: "nothing: it is kept by hand, one judgement per row",
     REGISTER_ITAI_TSV: "nothing: it is kept by hand, one judgement per row",
+    REGISTER_DISPUTED_TSV: "nothing: it is kept by hand, one judgement per row",
     FAMILIES_TSV: "scripts/build_character_table.py",
     VOICING_TSV: "scripts/build_character_table.py",
     COMPONENT_VARIANTS_TSV: "scripts/build_han_component_variants.py",
@@ -389,10 +391,29 @@ def register_itai_edges() -> tuple[dict[str, Any], ...]:
     } for row in _read_tsv(REGISTER_ITAI_TSV))
 
 
+#: The source id of the edges `register_disputed_edges` gives, and its citation.
+REGISTER_DISPUTED = "register-disputed"
+REGISTER_DISPUTED_CITATION = (
+    "A dictionary that tells the two characters apart, or gives one a meaning of its own, quoted with the row "
+    "(data/vocab/register-disputed.tsv); 漢籍リポジトリ Kanseki Repository (Christian Wittern), CC BY-SA 4.0"
+)
+
+
+@cache
+def register_disputed_edges() -> tuple[dict[str, Any], ...]:
+    """What a dictionary says against the pairs of data/vocab/register-disputed.tsv, as `non-cognate`
+    edges beside the relations their sources state (昜 and 易: 與易不同)."""
+    return tuple({
+        "a": row["a"], "b": row["b"], "relation": "non-cognate", "source": REGISTER_DISPUTED, "detail": row["against"],
+        "written": False, "widens": False,
+    } for row in _read_tsv(REGISTER_DISPUTED_TSV) if row["against"])
+
+
 @cache
 def inferred_edges() -> tuple[dict[str, Any], ...]:
-    """Every edge no source states: the seal characters, the 異寫字 and the judged register pairs."""
-    return seal_chain_edges() + yixie_edges() + register_itai_edges()
+    """Every edge no source states: the seal characters, the 異寫字, the judged register pairs and
+    what a dictionary says against a disputed one."""
+    return seal_chain_edges() + yixie_edges() + register_itai_edges() + register_disputed_edges()
 
 
 @cache
@@ -432,7 +453,7 @@ def variant_sources() -> dict[str, str]:
     """The citation of each source of the 異体字 graph, as the table's header states it, and of the
     inferred edges."""
     return {**_source_citations(VARIANTS_TSV), SEAL_CHAIN: SEAL_CHAIN_CITATION, SAME_PARTS: SAME_PARTS_CITATION,
-            REGISTER_READING: REGISTER_READING_CITATION}
+            REGISTER_READING: REGISTER_READING_CITATION, REGISTER_DISPUTED: REGISTER_DISPUTED_CITATION}
 
 
 @cache
