@@ -67,9 +67,9 @@ def test_a_pair_only_the_register_relates_is_written_for_nothing_and_joins_nothi
 
 def test_a_disputed_register_pair_keeps_its_source_and_is_two_graphemes():
     rows = refs._read_tsv(refs.REGISTER_DISPUTED_TSV)
-    assert len(rows) == 14 and not {frozenset((row["a"], row["b"])) for row in rows} & refs.register_only()
+    assert len(rows) == 15 and not {frozenset((row["a"], row["b"])) for row in rows} & refs.register_only()
     against = {frozenset((e["a"], e["b"])): e for e in refs.register_disputed_edges()}
-    assert set(against) == {frozenset(pair) for pair in ("剌刺", "埸場", "攵文", "昜易", "橾操", "鉃鉄", "甪角", "槑某", "皀香")}
+    assert set(against) == {frozenset(pair) for pair in ("剌刺", "埸場", "攵文", "昜易", "橾操", "鉃鉄", "甪角", "槑某", "皀香", "赿越")}
     assert not any(e["written"] or e["widens"] for e in against.values())
     assert {e["a"] + e["b"] for e in refs.register_quoted_edges()} == {"槑某", "皀香", "甪角"}
     for row in rows:

@@ -1,4 +1,4 @@
-# Pairs the 戸籍統一文字情報 親字・正字 files together that a source of its own relates too, and that are two characters to a reader (做 作).
+# Pairs the 戸籍統一文字情報 親字・正字 files together that are two characters to a reader (做 作), or that a dictionary is quoted against (赿 越).
 # Each keeps its relations and their sources; the two are no one grapheme.
 # source classical-dicts: 漢籍リポジトリ Kanseki Repository (Christian Wittern), 《集韻》《洪武正韻》《御定康熙字典》; 說文解字; CC BY-SA 4.0 (https://github.com/kanripo), for `against`.
 # source hdic: 池田証寿, HDIC Project, 宋本玉篇 (大廣益會玉篇), CC BY-SA 4.0 (https://github.com/shikeda/HDIC), for `for`.
@@ -19,4 +19,5 @@ a	b	against	for
 泻	潟		
 甪	角	洪武正韻 卷十五, of 角: 角與甪不同	康熙字典 卷十九, of 甪: 正字通角字之譌
 皀	香	說文解字 卷5下 皀部, of 皀: 穀之馨香也…或說皀一粒也 | 正字通 午集中 白部, of 皀: 㿝字之譌	正字通 午集中 白部, of 㿝, which it writes for 皀: 㿝即古香字 (https://archive.org/details/02076819.cn/page/n204)
+赿	越	康熙字典 卷三十, of 赿: 廣韻陳尼切音墀遲或作赿	
 鉃	鉄	集韻 卷五: 箭鏃	
