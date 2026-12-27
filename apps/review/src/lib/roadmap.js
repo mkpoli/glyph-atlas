@@ -435,7 +435,8 @@ export const STAGES = [
       { edition: '明崇禎四年（1631）趙均小宛堂重刻本', year: '1631', holder: NAJ, href: naj(1070655), credit: 'Syzygy', brief: '通行完本，北圖、北大、故宮、天一閣等廣藏，擬作裁切底本。', sources: ['#1831 (Syzygy)', '#2308 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: '明崇禎六年（1633）徐氏介石居刊本（原江蘇省立國學圖書館藏一部八十册，今未見著録，存疑）', year: '1633', holder: '', credit: 'Syzygy', brief: '舊錄著錄八十冊，今全國善本書目未見，待核。', sources: ['#1831 (Syzygy)'], status: 'planned' },
       { edition: '清康熙甲申（1704）程氏刻本', year: '1704', holder: '', credit: 'Syzygy', status: 'planned' }] },
-    { title: '說文通詁', desc: '《說文》訓詁考釋著作，具體底本待核。', credit: '千千结', editions: [] },
+    { title: '說文通詁', by: '杜肇綸', volumes: '14卷', desc: '杜肇綸仿《爾雅》釋詁、釋言之例，類聚《說文》同訓之字並加疏證，分七百四十目。', credit: '千千结', editions: [
+      { edition: '稿本（十四卷，四冊，原件編號 GJ2312758）', year: '1949/1958', holder: '上海圖書館', href: commons('Shanghai 說文通詁十四卷.pdf'), volumes: '4冊', pageCount: 346, credit: '千千结', brief: '自序署「歲在屠維赤奮若寎月」（1949年三月）。卷首杜鎬撰事略記杜肇綸字德椿、號經侯，松江人，生於光緒九年（1883），卒於戊戌正月（1958）。館藏著錄作民國稿本。', sources: ['#zh (千千结, 2026-12-08)', '#zh (Syzygy, 2026-12-08)', '杜鎬《先叔父經侯公事略》, 本書卷首 (第3–5頁)', 'Wikimedia Commons 著錄 (2026-12-27): 杜肇綸撰, 民國稿本, 上海圖書館 GJ2312758'], status: 'planned' }] },
     { title: '說文解字攷異', by: '姚文田、嚴可均撰，姚覲元校補', volumes: '15卷', desc: '清姚覲元校勘《說文》諸本異文之作；另王仁俊《三編》僅存稿本未見公開影像。', sources: ['#1829 (Syzygy)'], credit: '千千结', editions: [
       { edition: '清光緒初姚氏咫進齋刊本', year: '1875/1908', holder: '', credit: 'Syzygy', brief: '唯一完整通行刊本，擬作裁切底本；其餘稿本與抄本多為殘帙，供校勘對讀。', sources: ['#1829 (Syzygy)'], status: 'planned' },
       { edition: '清稿本（十五卷，八冊，善000816）', year: '1644/1911', holder: '浙江圖書館', href: commons('ZJLib-6264eb880aa54158f3941193-1 說文解字攷異十五卷 第1冊.pdf'), status: 'planned' },

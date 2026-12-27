@@ -2269,6 +2269,14 @@ describe('roadmap stats', () => {
     })
   })
 
+  test('說文通詁 names its author and its manuscript in the Shanghai Library', () => {
+    const work = STAGES.flatMap(s => s.works).find(w => w.title === '說文通詁')
+    expect(work.by).toBe('杜肇綸')
+    expect(work.editions).toHaveLength(1)
+    expect(work.editions[0]).toMatchObject({ year: '1949/1958', holder: '上海圖書館', volumes: '4冊', pageCount: 346, status: 'planned' })
+    expect(decodeURIComponent(work.editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:Shanghai_說文通詁十四卷.pdf')
+  })
+
   test('書學正韻 lists the 再造善本 copy and not the Nanjing Library one (#2339)', () => {
     const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '書學正韻')
     expect(work.editions.some(e => e.holder === '南京圖書館')).toBe(false)
