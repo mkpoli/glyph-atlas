@@ -55,6 +55,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import subprocess
 import sys
 import unicodedata
 import zipfile
@@ -1299,6 +1300,34 @@ def write_apart(decisions: list[shape_families.Decision], target: Path) -> None:
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def committed_graphemes(revision: str) -> dict[str, str]:
+    """Each code point's grapheme in data/vocab/characters.tsv as `revision` holds it; empty where git has none."""
+    shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{revision}:data/vocab/{OUTPUT_NAME}"],
+                           capture_output=True, encoding="utf-8", check=False)
+    if shown.returncode:
+        return {}
+    rows = csv.DictReader((line for line in shown.stdout.splitlines() if not line.startswith("#")),
+                          delimiter="\t", quoting=csv.QUOTE_NONE)
+    return {row["code_point"]: row["grapheme"] or row["code_point"] for row in rows}
+
+
+def moved(before: dict[str, str], after: dict[str, str]) -> tuple[list[tuple[str, ...]], list[tuple[str, ...]]]:
+    """The graphemes joined and the graphemes parted between two tables, each as one character of every side.
+
+    A side is named by the head of the grapheme where it holds it, else by its own head or first code point.
+    A grapheme that only took another head is neither joined nor parted."""
+    def sides(whole: dict[str, str], part: dict[str, str]) -> list[tuple[str, ...]]:
+        held: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+        for point in before.keys() & after.keys():
+            held[whole[point]][part[point]].append(point)
+        order = lambda point: (len(point), point)
+        name = lambda head, own, points: next((p for p in (head, own) if p in points), None) or min(points, key=order)
+        return sorted((tuple(sorted((name(head, own, points) for own, points in split.items()),
+                                    key=lambda point: (point != head, order(point))))
+                       for head, split in held.items() if len(split) > 1), key=lambda named: order(named[0]))
+    return sides(after, before), sides(before, after)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("ucd", type=Path, help="directory holding the Unicode release's files")
@@ -1309,6 +1338,8 @@ def main(argv: list[str] | None = None) -> int:
         help=f"where to write the table (default: data/vocab/{OUTPUT_NAME})",
     )
     parser.add_argument("--vocab", type=Path, default=ROOT / "data" / "vocab", help="where the curated tables are")
+    parser.add_argument("--against", default="origin/main", metavar="REVISION",
+                        help="the revision whose graphemes the new table is compared with (default: origin/main)")
     arguments = parser.parse_args(argv)
 
     refused: list[tuple[str, shape_families.Edge]] = []
@@ -1332,6 +1363,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  refused merges: {len(refused)}"
           + (": " + ", ".join(f"{reason} {count}" for reason, count in sorted(reasons.items()))
              if refused else ""))
+    before = committed_graphemes(arguments.against)
+    if not before:
+        print(f"  graphemes not compared: git holds no table at {arguments.against}")
+        return 0
+    text = lambda points: "".join(chr(int(point.removeprefix("U+"), 16)) for point in points.split())
+    after = {row.code_point: row.grapheme or row.code_point for row in rows}
+    for name, graphemes in zip(("joined", "parted"), moved(before, after)):
+        print(f"  graphemes {name} since {arguments.against}: {len(graphemes)}"
+              + "".join(" " + "/".join(map(text, sides)) for sides in graphemes))
     return 0
 
 
