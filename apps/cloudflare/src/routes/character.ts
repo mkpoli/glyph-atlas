@@ -461,7 +461,7 @@ async function variantsOf(env: Env, ctx: ExecutionContext, origin: string, card:
 // A family lists at most this many members' shapes and variants, each a reference object and a shard of the IDS.
 const FORMS_MEMBERS = 64;
 // Raised when graphemeForms answers differently for the same data, so no older answer is served.
-const GRAPHEME_FORMS_SHAPE = 2;
+const GRAPHEME_FORMS_SHAPE = 3;
 /** The forms a crop of a grapheme (字種) with no character of its own may be: every member with its regional
  *  shapes, the characters the sources attest as variants of any member, those related otherwise and those
  *  derived, each with the members it is one of (`via`), and the forms the grapheme's crops carry. A regional
