@@ -18,6 +18,7 @@
   import { idsPattern, isOpenPattern } from '$worker/idsPattern.ts'
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
+  import { REVIEWED_COOKIE, sendReviewedChoice } from '../lib/reviewedFilter.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer, matchesLayerFilter } from '../lib/unknownStates.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
@@ -239,7 +240,7 @@
   // Crops already reviewed (confirmed, flagged or hard to read) can be left out of the gallery, so what
   // still needs work is all there is to see and select; the choice is remembered. The Flagged view lists
   // only such crops, so it shows them all. A crop leaves as soon as it is reviewed.
-  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored('atlas.hideReviewed', false))
+  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored(REVIEWED_COOKIE, asked?.hideReviewed ?? false))
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
@@ -256,7 +257,7 @@
   const unreviewed = list => list.filter(item => !hidden(item))
   function toggleReviewed() {
     hideReviewed = !hideReviewed
-    remember('atlas.hideReviewed', hideReviewed)
+    remember(REVIEWED_COOKIE, hideReviewed); sendReviewedChoice(hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
     if (!picked && !flagged) load()
     else showInAddress()
@@ -2432,7 +2433,7 @@
    * address bar keeps what the view had moved on to; a link to the address the page was first loaded at
    * keeps that page, and with it this view. The view follows the address bar.
    */
-  function followAddress() {
+  function followAddress(opening = false) {
     const { path } = delocalize(location.pathname)
     if (path + location.search === shownAddress() && !picking()) return
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
@@ -2450,7 +2451,8 @@
       }
     }
     let withheldChanged = false, reviewedChanged = false, reportedChanged = false
-    const nextReviewed = askedDisplay.reviewed === 'hide'
+    // An address opened without the option keeps the reader's choice; one gone Back to without it showed them.
+    const nextReviewed = askedDisplay.reviewed ? askedDisplay.reviewed === 'hide' : opening && hideReviewed
     if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
     const nextReported = askedDisplay.reported === 'show'
     if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
@@ -2602,6 +2604,9 @@
   onMount(() => { if (restored ? summarized(restored.data) : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
   onMount(() => {
+    // A choice kept in this browser before the server could read it is sent along from now on.
+    const keptChoice = stored(REVIEWED_COOKIE, null)
+    if (keptChoice !== null) sendReviewedChoice(keptChoice)
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
@@ -2618,7 +2623,7 @@
       }
     }
     if (needsLoad) load()
-    if (addressed && !redirected) followAddress()
+    if (addressed && !redirected) followAddress(true)
     const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
     return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
   })
