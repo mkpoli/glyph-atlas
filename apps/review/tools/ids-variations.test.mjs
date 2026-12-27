@@ -122,8 +122,10 @@ assert.equal(huForms[0].unifiable, true)
 assert.ok(ucvComponentForms('壬', ucv).some(form => form.char === '&GW-u58ec-t;'))
 assert.ok(ucvComponentForms('&GW-u58ec-t;', ucv).some(form => form.char === '壬'))
 assert.ok(ucvComponentForms('&GW-u820c-t;', ucv).some(form => form.char === '舌'))
-// One Glyph Atlas cannot store is left out.
-assert.ok(ucvComponentForms('工', ucv).every(form => !form.char.startsWith('&')))
+// One registered as a variation sequence is offered as that sequence.
+assert.ok(ucvComponentForms('工', ucv).some(form => form.char === '工\u{E0101}' && form.entry === '408'))
+// A fragment without a spelling of its own is left out.
+assert.ok(ucvComponentForms('罙', ucv).every(form => !form.char.startsWith('&GW-u2594d')))
 
 // Each form of 夂 and 巳 names the UCV entries that list it.
 {

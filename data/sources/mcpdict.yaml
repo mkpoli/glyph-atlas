@@ -3,9 +3,10 @@ name: 漢字音典 (MCPDict) 異體字與開放漢字統一字表
 publisher: osfans/MCPDict
 kind: reference-table
 url: https://github.com/osfans/MCPDict
-licence: PD
-licence_evidence: https://github.com/mkpoli/han-variants
-attribution: 漢字音典 (MCPDict, osfans/MCPDict), 異體字與開放漢字統一字表
+licence: MIT
+licence_evidence: https://github.com/osfans/MCPDict/blob/master/LICENSE
+attribution: >-
+  漢字音典 (MCPDict, osfans/MCPDict; Yun Wang (Maigo)), 異體字與開放漢字統一字表; 部分異體關係出自韻典網 (BYVoid/ytenx)
 notes:
   - Encoded CJK variant pairs (covering Unicode Extensions A–J) imported via han-variants v0.6.0.
-  - Variant character relations are linguistic facts carrying no copyrightable expression.
+  - The MIT licence is the repository's. The app's help page takes its variant table from 韻典網, whose data licence keeps such files out of its open licence; 5,996 of the 38,309 pairs are in 韻典網's JihThex tables.

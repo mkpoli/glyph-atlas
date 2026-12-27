@@ -2,7 +2,7 @@
   import { damageCause } from '../lib/sourceDamage.js'
   import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
-  import { cropRole, inRoles, roleCounts, roleGroups } from '../lib/cropRoles.js'
+  import { cropRole, hasRoles, inRoles, isAuxiliary, offeredRoles, roleCounts, roleGroups, roleName } from '../lib/cropRoles.js'
   import { onMount, tick, untrack } from 'svelte'
   import FormText from '../components/FormText.svelte'
   import Glyph from '../components/Glyph.svelte'
@@ -118,12 +118,12 @@
   })
   let roles = $state(roleGroups)
   const counts = $derived(roleCounts(allUnits))
-  const tagged = $derived(counts.headword + counts.nonheadword > 0)
+  const tagged = $derived(hasRoles(counts))
   // Editing, sequence numbers and order changes always refer to the complete page.
   const shownUnits = $derived(editing || drawing ? allUnits : allUnits.filter(unit => inRoles(unit, roles)))
   const position = $derived(new Map(allUnits.map((unit, index) => [unit.id, index])))
   const unitRole = unit => tagged ? cropRole(unit) : undefined
-  const roleLabel = unit => unit.role === 'gloss' ? t('cropRole.gloss') : t(`cropRole.${cropRole(unit)}`)
+  const roleLabel = unit => t(`cropRole.${roleName(unit)}`)
   const unitById = id => allUnits.find(u => u.id === id) ?? null
   const isEdited = unit => Boolean(unit && (unit.isNew || editHasChanges(unit, edits[unit.id])))
   const dirtyEntries = $derived([
@@ -853,7 +853,7 @@
   {/if}
   {#if data}
     {#if tagged && !editing && !drawing}
-      <div class="page-roles"><CropRoles {counts} {roles} onchange={value => { roles = value; showFrames = true }} /></div>
+      <div class="page-roles"><CropRoles {counts} {roles} offered={offeredRoles(counts)} onchange={value => { roles = value; showFrames = true }} /></div>
     {/if}
     <div class="page-workspace">
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -871,7 +871,7 @@
                 {#if editing || showFrames}
                   <rect data-unit={unit.id} data-role={unitRole(unit)} class="unit-box"
                         class:damaged={!!damageCause(unit)}
-                        class:auxiliary={unitRole(unit) === 'nonheadword' && unit.role !== 'gloss'}
+                        class:auxiliary={tagged && isAuxiliary(unit)}
                         class:manual={unit.manual || (unit.detected && !unit.proposed)}
                         class:proposed={unit.proposed}
                         class:unidentified={!effectiveChar(unit)}

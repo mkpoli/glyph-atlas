@@ -125,7 +125,7 @@ export const STAGES = [
       { edition: '宋高宗時浙江刻本（六冊，故善001281–001286）', year: '1127/1162', holder: NPM, source: 'longkan-npm', credit: 'allen', sources: ['#2052 (玄晖allen)', '#2150 (玄晖allen)'], status: 'published' },
       { edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）', year: '1615/1624', holder: NDL, href: ndl(2605561), iiif: ndlIiif(2544303), links: Array.from({ length: 8 }, (_, i) => ({ label: `冊${i + 1}`, href: ndl(2544303 + i) })), aliases: [ndlIiif(2544304), ndlIiif(2544305), ndlIiif(2544306), ndlIiif(2544307), ndlIiif(2544308), ndlIiif(2544309), ndlIiif(2544310)], credit: 'allen', sources: ['#2233'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', year: '960/1279', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
-      { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-nlk', sources: ['#2230 (玄晖allen, 2026-12-15)'], status: 'published' },
+      { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', year: '960/1279', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-nlk', sources: ['#2230 (玄晖allen, 2026-12-15)', '牌記（掃描第3頁）: 上海涵芬樓景印江安傅氏雙鑑樓藏宋刊本，原書板高二十六公分寬十九公分'], status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', volumes: '15卷', desc: '金代編纂的大型部首字書，分444部，以三十六字母統攝部首，收字逾五萬。', credit: '千千结', editions: [
       { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'published' },
@@ -237,7 +237,7 @@ export const STAGES = [
       { edition: '元刻本（三十卷，附禮部韻略七音三十六母通考一卷，三十二冊，索書號00863）', year: '1271/1368', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011219&type=ziyuan', volumes: '32冊', source: 'yunhui-zhsy', totalVolumes: 30, brief: '國家珍貴古籍名錄號00385，15.5×23.7cm，8行，小字雙行23字，黑口，左右雙邊；目前已切29卷，尚缺卷三十及全卷補齊。', sources: ['#1846 (Syzygy)', '#2271 (玄晖allen, 千千结, 2026-12-15)'], status: 'underway' },
       { edition: '明覆元刊本（二十二冊）', year: '1368/1644', holder: NCL, href: commons('NCL-01113_01_古今韻會舉要.pdf'), source: 'yunhui-ncl', totalVolumes: 30, brief: '臺圖藏明覆元刊本，目前已切29卷，尚缺卷三十及全卷補齊。', sources: ['#1846 (Syzygy, 玄晖allen)'], status: 'underway' }] },
     { title: '古今韻會舉要小補', by: '方日升', volumes: '30卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '明萬曆間方日升撰。增補元熊忠《古今韻會舉要》之音義與字例。', editions: [
-      { edition: 'CADAL掃描分冊本', holder: '', href: commons('CADAL02046483 古今韻會舉要小補（一）.djvu'), credit: '千千结', sources: ['#2231 (千千结)'], status: 'planned' }] },
+      { edition: 'CADAL掃描分冊本', year: '1606?', holder: '', href: commons('CADAL02046483 古今韻會舉要小補（一）.djvu'), credit: '千千结', sources: ['#2231 (千千结)', '周士顯《韻會小補引》（掃描第33頁）: 爲梓於建昜……萬曆丙午上元日雲杜周士顯書於建昜之日涉園'], status: 'planned' }] },
     { title: '韻補', by: '吳棫', volumes: '5卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '南宋吳棫撰，五卷。中國最早系統考訂古韻通轉之專書。', editions: [
       { edition: '宋刻本', year: '960/1279', holder: NLC, href: 'http://read.nlc.cn/allSearch/searchDetail?searchType=10024&showType=1&indexName=data_892&fid=0117', credit: '千千结', sources: ['#2231 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '增修互注禮部韻略', by: '毛晃增注、毛居正校勘重增', volumes: '5卷', desc: '南宋紹興間毛晃據《禮部韻略》增注、子毛居正重增，為宋元科舉與音韻考據要籍。', credit: 'allen', editions: [
@@ -1417,7 +1417,7 @@ export const STAGES = [
       { edition: '清道光刻本（三十卷）', year: '1821/1850', holder: '天一閣博物院', href: commons('Tianyige-330000-1705-0001069 毛詩故訓傳三十卷 漢毛亨傳 漢毛萇撰 鄭氏詩譜 漢鄭玄箋 清道光刻本.pdf'), pageCount: 369, credit: '千千结', sources: ['submission 633af3a1 (qqj-jj, 2026-12-19)'], status: 'planned' }] },
     { title: '論語', by: '孔子弟子及再傳弟子', volumes: '20篇', desc: '記孔子及其弟子言行，二十篇；四書之一。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《論語集解》（何晏集解，四部叢刊初編景長沙葉氏觀古堂藏日本正平刊本，二冊）', year: '1364', holder: '', href: commons('Sibu Congkan0037-何晏-論語-2-1.djvu'), aliases: [commons('Sibu Congkan0038-何晏-論語-2-2.djvu')], volumes: '2冊', pageCount: 378, credit: '千千结', sources: ['第二冊卷末（掃描第195頁）: 正平甲辰五月吉日謹誌'], status: 'planned' },
-      { edition: '元盱郡覆宋廖氏本《論語集解》（何晏集解，民國二十年故宮博物院影印《天祿琳琅叢書》本，二冊）', holder: '', volumes: '2冊', credit: 'Syzygy', sources: ['#2884 (Syzygy, 2026-12-20)', 'Reference ID: ff708aea-fa38-4587-854d-f3e589855aa6-Files', 'Reference ID: 27352b9f-9040-48b2-86c9-29bcf6d57226-元盱郡覆宋本論語何晏集解（下） 天祿琳琅叢書之一 中華民國二十年故宮博物院影印..djvu'], status: 'planned' }] },
+      { edition: '元盱郡覆宋廖氏本《論語集解》（何晏集解，民國二十年故宮博物院影印《天祿琳琅叢書》本，二冊）', year: '1271/1368', holder: '', volumes: '2冊', credit: 'Syzygy', sources: ['#2884 (Syzygy, 2026-12-20)', 'Reference ID: ff708aea-fa38-4587-854d-f3e589855aa6-Files', 'Reference ID: 27352b9f-9040-48b2-86c9-29bcf6d57226-元盱郡覆宋本論語何晏集解（下） 天祿琳琅叢書之一 中華民國二十年故宮博物院影印..djvu'], status: 'planned' }] },
     { title: '孟子', by: '孟軻', volumes: '7篇', desc: '記孟子言行，七篇；四書之一。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '趙岐注本（四部叢刊初編景清內府藏宋刊大字本，三冊）', year: '960/1279', holder: '', href: commons('Sibu Congkan0039-趙岐-孟子-3-1.djvu'), aliases: [commons('Sibu Congkan0040-趙岐-孟子-3-2.djvu'), commons('Sibu Congkan0041-趙岐-孟子-3-3.djvu')], volumes: '3冊', pageCount: 502, credit: '千千结', sources: ['牌記（掃描第3頁）: 上海涵芬樓借清內府藏宋刊本景印'], status: 'planned' },
       { edition: '元盱郡重刊宋廖氏本《孟子趙注》（趙岐注，民國二十年故宮博物院影印《天祿琳琅叢書》本，四冊）', year: '1271/1368', holder: '', volumes: '4冊', credit: 'Syzygy', sources: ['#2884 (Syzygy, 2026-12-20)', 'Reference ID: ff708aea-fa38-4587-854d-f3e589855aa6-Files'], status: 'planned' }] },
@@ -1561,7 +1561,7 @@ export const STAGES = [
       { edition: '《四庫全書》本（佛國記一卷）', year: '1781', holder: '', href: commons('CADAL06044621 佛國記.djvu'), pageCount: 92, brief: '四庫全書史部地理類。', sources: ['書前提要（掃描第7頁）: 乾隆四十六年二月恭校上'], status: 'planned' }] },
 
     { title: '洛陽伽藍記', by: '楊衒之', volumes: '5卷', credit: '千千结', sources: ['#2880 (千千结, 2026-12-20)'], desc: '北魏楊衒之撰，五卷，以洛陽佛寺為綱記寺院興廢、園林人物與朝野掌故。', editions: [
-      { edition: '明末毛氏汲古閣《津逮秘書》本（四卷）', holder: HYL, href: commons('Harvard drs 28523628 洛陽伽藍記.pdf'), volumes: '4卷', pageCount: 106, brief: '哈佛燕京圖書館藏。', status: 'planned' },
+      { edition: '明末毛氏汲古閣《津逮秘書》本（四卷）', year: '1628/1644', holder: HYL, href: commons('Harvard drs 28523628 洛陽伽藍記.pdf'), volumes: '4卷', pageCount: 106, brief: '哈佛燕京圖書館藏。', sources: ['哈佛大學圖書館著錄（Harvard drs 28523628，Wikimedia Commons 檔案頁）: 明末, between 1628 and 1644'], status: 'planned' },
       { edition: '清王謨刊《漢魏叢書》本（五卷，二冊，NCL-03839）', year: '1644/1911', holder: NCL, href: commons('NCL-03839 洛陽伽藍記.pdf'), volumes: '2冊', pageCount: 96, brief: '葉德輝舊藏，朱筆點校。', status: 'planned' },
       { edition: '明如隱堂刻本（二冊）', year: '1368/1644', holder: NLC, href: commons('SSID-12473323 明如隱堂本洛陽伽藍記 上.pdf'), aliases: [commons('SSID-12473324 明如隱堂本洛陽伽藍記 下.pdf')], volumes: '2冊', pageCount: 211, status: 'planned' }] },
 
@@ -1601,7 +1601,7 @@ export const STAGES = [
     { title: '島夷志略', by: '汪大淵', volumes: '1卷', credit: '千千结', sources: ['#2887 (千千结, 2026-12-20)'], desc: '元汪大淵撰，一卷，記其所歷東南亞、南亞、阿拉伯至東非各地的風土、物產與貿易。', editions: [
       { edition: '清彭氏知聖道齋抄本（一卷，善08103）', year: '1644/1911', holder: NLC, href: commons('NLC892-411999014806-116353 島夷志略.pdf'), pageCount: 47, brief: '清彭元瑞校；10行24字，黑格，白口，四周單邊。', status: 'planned' },
       { edition: '民國二十五年（1936）北平文殿閣書莊本（島夷志略校注，藤田豐八校注）', year: '1936', holder: '國立臺灣大學圖書館', href: commons('NTUL-9900013369 島夷志略校注.pdf'), pageCount: 186, status: 'planned' },
-      { edition: '《國學文庫》本（島夷志略校注，藤田豐八校注，文殿閣書店）', holder: NLC, href: commons('NLC511-01052849-74154 國學文庫·島夷志略校注.pdf'), pageCount: 182, status: 'planned' }] },
+      { edition: '《國學文庫》本（島夷志略校注，藤田豐八校注，文殿閣書店）', year: '1936', holder: NLC, href: commons('NLC511-01052849-74154 國學文庫·島夷志略校注.pdf'), pageCount: 182, sources: ['封底（掃描第182頁）: 中華民國二十五年二月重印'], status: 'planned' }] },
     { title: '徐霞客遊記', by: '徐弘祖', volumes: '不分卷', credit: '千千结', sources: ['#2891 (千千结, 2026-12-20)'], desc: '明徐弘祖撰，記其遍遊山川的行程與地理觀察。', editions: [
       { edition: '清嘉慶十三年（1808）江陰葉廷甲水心齋刻本（地800/785.2）', year: '1808', holder: NLC, href: commons('NLC403-312001066878-5128 徐霞客遊記 卷一.pdf'), links: [{ label: '各卷掃描', href: 'https://commons.wikimedia.org/wiki/Category:徐霞客遊記' }], brief: '國圖分卷掃描。', status: 'planned' },
       { edition: '清鮑氏知不足齋抄本（五冊，善本書號11031）', year: '1644/1911', holder: NLC, href: commons('NLC892-411999019309-38764 徐霞客遊記 第1冊.pdf'), aliases: [commons('NLC892-411999019309-38765 徐霞客遊記 第2冊.pdf'), commons('NLC892-411999019309-38766 徐霞客遊記 第3冊.pdf'), commons('NLC892-411999019309-38805 徐霞客遊記 第4冊.pdf'), commons('NLC892-411999019309-38806 徐霞客遊記 第5冊.pdf')], volumes: '5冊', pageCount: 467, brief: '清鮑廷博校，吳騫、唐翰題跋；10行23或24字，黑格，黑口，左右雙邊。', status: 'planned' },

@@ -159,6 +159,8 @@ devrun bun apps/review/tools/browser-check.mjs
 .venv/bin/python -m pytest tests/test_review_atlas.py -q
 ```
 
+Offline, with nothing billed: `unshare -rn sh -c 'ip link set lo up && bun apps/review/tools/check.mjs && bun apps/review/tools/browser-check.mjs'`.
+
 Browser checks use disposable data. They cover the crop grid, inspector, review rounds, reload,
 undo, optional OCR choices, error types, continuous next navigation, conflicting edits, failed images and mobile layouts. Backend tests cover the URL-keyed image
 cache used by the real import, atomic submissions and immutable export snapshots.

@@ -1470,6 +1470,20 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('editions dated from an imprint, preface or library record quote it (#3302)', () => {
+    const works = STAGES.flatMap(s => s.works)
+    for (const [title, label, year, quote] of [
+      ['龍龕手鏡', 'CNTS-00047969657', '960/1279', '宋刊本'],
+      ['古今韻會舉要小補', 'CADAL', '1606?', '萬曆丙午'],
+      ['洛陽伽藍記', '津逮秘書', '1628/1644', 'between 1628 and 1644'],
+      ['島夷志略', '國學文庫', '1936', '中華民國二十五年'],
+    ]) {
+      const edition = works.find(w => w.title === title).editions.find(e => e.edition.includes(label))
+      expect(edition.year).toBe(year)
+      expect(edition.sources.some(s => s.includes('（') && s.includes(quote))).toBe(true)
+    }
+  })
+
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
     const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
     const editions = work.editions.filter(e => e.edition.includes('武英殿'))
