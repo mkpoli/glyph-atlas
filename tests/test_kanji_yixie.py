@@ -83,6 +83,10 @@ def test_a_disputed_register_pair_keeps_its_source_and_is_two_graphemes():
     assert refs.grapheme("U+69D1") == "U+69D1"  # 槑 is a grapheme of its own, beside 梅 as beside 某
 
 
+def test_no_pair_only_the_register_files_together_is_a_writing_of_one_character():
+    assert not set(LISTED) & refs.register_only(), "粊 粃 have the same parts and are two characters"
+
+
 def test_parting_a_register_pair_leaves_each_character_with_its_own_forms():
     def one(pair):
         return len({refs.grapheme(refs.to_code_point(char)) for char in pair}) == 1

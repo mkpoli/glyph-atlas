@@ -1,8 +1,8 @@
 # 異寫字 among the pairs of kanji-variants.tsv, inferred from their components and stated by no source;
 # see scripts/build_kanji_yixie.py. differs: where a component stands (place) or how it is drawn (drawing).
-#   kanji-variants.tsv sha256:0188c19f3edfd1f2
+#   kanji-variants.tsv sha256:8241ed6eb0d4d1c1
 #   han-ids.tsv sha256:53c347b725406f75
-# rows: place 2433, drawing 865
+# rows: place 2432, drawing 865
 a	b	differs
 㐼	𠈞	drawing
 㑭	𠉶	drawing
@@ -1513,7 +1513,6 @@ a	b	differs
 簉	𮟐	place
 籜	𫾟	place
 籲	𥸤	place
-粃	粊	place
 粲	𥹏	drawing
 粺	𥺛	drawing
 糳	𥽿	place

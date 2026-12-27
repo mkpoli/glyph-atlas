@@ -39,6 +39,8 @@ PARTIAL = frozenset({"overlap", "specialized-semantic"})
 
 def difference(a: str, b: str, edges: list[Mapping[str, str]]) -> str | None:
     """What two 異寫字 differ in, `None` for a pair that is none."""
+    if frozenset((a, b)) in refs.register_only():
+        return None
     relations = {edge["relation"] for edge in edges}
     if relations & DIFFERENT or not any(edge["written"] and edge["relation"] not in PARTIAL for edge in edges):
         return None
