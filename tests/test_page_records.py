@@ -200,7 +200,7 @@ def test_export_keeps_separate_thumbnail_anchored_only_while_hosting_scan(script
     class PackedRecords(Exception):
         pass
 
-    def stop_before_ocr(db, media):
+    def stop_before_ocr(db, media, new_store=False):
         raise PackedRecords
 
     opted_out = set()
