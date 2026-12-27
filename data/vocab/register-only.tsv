@@ -6,30 +6,46 @@
 #   relate them; the readings left it open or disagreed). A row goes when a source is found.
 # A pair another source calls variants on evidence of its own is not listed, even where the readings disagree (剌 刺, 埸 場). A row that only
 #   repeats the register is no such source: CJKVI's koseki/variant, and chd's rows without a kind.
+# A judgement holds for the other forms of either character too (啥 舎 and so 啥 舍; 妘 鄖 and so 𡛍 鄖): the basis then names the form, which
+#   three independent sources or more relate, while the register alone relates the pair.
 a	b	basis
+㜏	䢵	䢵 is written for 鄖, and 㜏 and 鄖 are different characters
+㜏	鄖	㜏 is written for 妘, and 鄖 and 妘 are different characters
+㨇	掬	㨇 is written for 搫, and 掬 and 搫 are different characters
 㮚	啄	different characters
+䉾	秕	䉾 is written for 粊, and 秕 and 粊 are different characters
+䉾	粃	䉾 is written for 粊, and 粃 and 粊 are different characters
 亍	干	different characters
+亟	丞	亟 is written for 焏, and 丞 and 焏 are different characters
 傅	伝	different characters
+啥	舍	舍 is written for 舎, and 啥 and 舎 are different characters
 啥	舎	different characters
 垚	喜	different characters
+妘	䢵	䢵 is written for 鄖, and 妘 and 鄖 are different characters
 妘	鄖	different characters
 尓	示	different characters
 峬	輔	different characters
 帨	悦	different characters
+慟	恫	慟 is written for 憅, and 恫 and 憅 are different characters
 憅	恫	different characters
+憦	労	労 is written for 勞, and 憦 and 勞 are different characters
 憦	勞	different characters
 抂	狂	no source calls them variants
 搫	掬	different characters
 攰	攲	different characters
 書	昼	different characters
 栀	桅	different characters
+梔	桅	梔 is written for 栀, and 桅 and 栀 are different characters
 椱	榎	different characters
 槑	某	no source calls them variants
 檨	様	different characters
+檨	樣	樣 is written for 様, and 檨 and 様 are different characters
 欇	摂	different characters
+欇	攝	攝 is written for 摂, and 欇 and 摂 are different characters
 泠	冷	different characters
 溙	湊	different characters
 灃	豊	different characters
+灃	豐	豐 is written for 豊, and 灃 and 豊 are different characters
 焏	丞	different characters
 燓	樊	different characters
 狊	具	different characters
@@ -40,12 +56,35 @@ a	b	basis
 祱	祝	different characters
 祱	祝	different characters
 粊	秕	different characters
+粊	粃	粃 is written for 秕, and 粊 and 秕 are different characters
 糢	模	no source calls them variants
 耒	来	different characters
 臙	咽	no source calls them variants
 舛	升	different characters
-苁	従	different characters
 荗	茂	no source calls them variants
 誥	詰	different characters
 逑	述	different characters
 鈇	鉄	different characters
+𡛍	䢵	𡛍 is written for 妘, and 䢵 and 妘 are different characters
+𡛍	鄖	𡛍 is written for 妘, and 鄖 and 妘 are different characters
+𡞩	䢵	䢵 is written for 鄖, and 𡞩 and 鄖 are different characters
+𡞩	鄖	𡞩 is written for 妘, and 鄖 and 妘 are different characters
+𡤀	䢵	𡤀 is written for 妘, and 䢵 and 妘 are different characters
+𡤀	鄖	𡤀 is written for 妘, and 鄖 and 妘 are different characters
+𢍎	詰	𢍎 is written for 誥, and 詰 and 誥 are different characters
+𢣛	恫	𢣛 is written for 慟, and 恫 and 慟 are different characters
+𣠞	摂	𣠞 is written for 欇, and 摂 and 欇 are different characters
+𣠞	攝	𣠞 is written for 欇, and 攝 and 欇 are different characters
+𥉖	睦	𥉖 is written for 眭, and 睦 and 眭 are different characters
+𥺘	秕	𥺘 is written for 粊, and 秕 and 粊 are different characters
+𥺘	粃	𥺘 is written for 粊, and 粃 and 粊 are different characters
+𥺟	秕	𥺟 is written for 粊, and 秕 and 粊 are different characters
+𥺟	粃	粃 is written for 秕, and 𥺟 and 秕 are different characters
+𥼠	秕	𥼠 is written for 粊, and 秕 and 粊 are different characters
+𥼠	粃	粃 is written for 秕, and 𥼠 and 秕 are different characters
+𥽑	秕	𥽑 is written for 粊, and 秕 and 粊 are different characters
+𥽑	粃	粃 is written for 秕, and 𥽑 and 秕 are different characters
+𧧙	詰	𧧙 is written for 誥, and 詰 and 誥 are different characters
+𧧞	詰	𧧞 is written for 誥, and 詰 and 誥 are different characters
+𪔈	䢵	𪔈 is written for 妘, and 䢵 and 妘 are different characters
+𪔈	鄖	𪔈 is written for 妘, and 鄖 and 妘 are different characters
