@@ -232,3 +232,14 @@ def test_xinxiu_yupian_jin_nlc_pitch_covers_measured_grid():
     nlc = next(c for c in source["copies"] if c["id"] == "jin-nlc")
     lo, hi = nlc["pitch"]
     assert lo <= 86 and hi >= 88, "NLC 11540 half-column pitch measures 86-88 px across all 12 fascicles"
+
+
+def test_longkan_nlk_is_the_complete_song_facsimile():
+    import yaml
+
+    source = yaml.safe_load((Path(__file__).parents[1] / "data" / "sources" / "longkan-shoujing.yaml").read_text("utf-8"))
+    by_id = {c["id"]: c for c in source["copies"]}
+    # File 3 holds volumes 3 and 4, so no volume is left out of the table; only the Koryŏ copy lacks volume 2.
+    assert "volumes" not in by_id["nlk"]
+    assert by_id["nlk"]["edition"] == by_id["koten"]["edition"] == "续古逸"
+    assert by_id["goryeo"]["volumes"] == ["1", "3", "4"]
