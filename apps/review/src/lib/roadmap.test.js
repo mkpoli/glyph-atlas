@@ -2795,6 +2795,23 @@ describe('add_work and add_edition roadmap overrides', () => {
     expect(parts(mergeSubmissions(stages(), [{ ...whole, title: '甲書' }], null, [narrowed]))).toEqual(['隸書序'])
   })
 
+  test.each([
+    ['another edition bears the label of a part', [{ edition: '明刻本' }, { edition: '明刻本', part: '序' }, { edition: '明刻本（序）' }], ['明刻本', 'https://a.example/1', '明刻本（序）']],
+    ['two copies share a label and a part', [{ edition: '刊本', part: '序' }, { edition: '刊本', part: '序' }], ['https://a.example/0', 'https://a.example/1']],
+    ['the label with its part is too long to store', [{ edition: '刊'.repeat(250) }, { edition: '刊'.repeat(250), part: '序'.repeat(60) }], ['刊'.repeat(250), 'https://a.example/1']],
+  ])('a new year reaches its own edition when %s', (_, rows, names) => {
+    const stages = () => [{ key: 'dictionaries', works: [
+      { title: '甲書', editions: rows.map((row, i) => ({ holder: '', href: `https://a.example/${i}`, status: 'planned', ...row })) },
+    ] }]
+    const listed = stages()
+    const targets = editionYearTargets(listed)
+    expect(listed[0].works[0].editions.map(e => targets.get(e)?.edition_match)).toEqual(names)
+    names.forEach((edition_match, index) => {
+      const year = { target_type: 'edition', work_title: '甲書', edition_match, op: 'patch', patch: { year: '1501' } }
+      expect(mergeSubmissions(stages(), [], null, [year])[0].works[0].editions.filter(e => e.year === '1501').map(e => e.href)).toEqual([`https://a.example/${index}`])
+    })
+  })
+
   test('an edition limited to one part keeps its range and does not finish the work', () => {
     const edition = (op, patch, edition_match = '') => ({ target_type: 'edition', work_title: '甲書', edition_match, op, patch })
     const stages = [{ key: 'dictionaries', works: [{ title: '甲書', editions: [] }] }]

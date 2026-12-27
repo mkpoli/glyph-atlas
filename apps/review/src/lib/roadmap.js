@@ -1815,6 +1815,26 @@ const extentOf = edition => edition.part || edition.pages || ''
 /** An edition's label with its part, which tells it from the whole book under the same label. */
 const partLabel = edition => `${edition.edition}（${extentOf(edition)}）`
 
+/** The editions a label or link of an override names, by the closest kind of match that finds any. The whole book
+ *  answers before a part of it does. */
+function matchingEditions(editions, matchStr) {
+  const m = String(matchStr || '').trim()
+  if (!m) return []
+  const url = normalizeUrl(m)
+  const tests = [
+    e => e.edition === m,
+    e => isPartOfBook(e) && partLabel(e) === m,
+    e => url && (normalizeUrl(e.href) === url || normalizeUrl(e.iiif) === url),
+    e => typeof e.edition === 'string' && e.edition.includes(m),
+  ]
+  for (const test of tests) {
+    const found = editions.filter(test)
+    const whole = found.filter(e => !isPartOfBook(e))
+    if (found.length) return whole.length ? whole : found
+  }
+  return []
+}
+
 export function applyRoadmapOverrides(stages, overrides = []) {
   if (!Array.isArray(overrides) || !overrides.length) return stages
   const byStage = new Map(stages.map(stage => [stage.key, stage]))
@@ -1825,20 +1845,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
     }
     return null
   }
-  const matchEditionIdx = (editions, matchStr) => {
-    const m = String(matchStr || '').trim()
-    if (!m) return -1
-    const normM = normalizeUrl(m)
-    // The whole book answers to a label or link before a part of it does.
-    const find = (test) => {
-      const whole = editions.findIndex(e => !isPartOfBook(e) && test(e))
-      return whole !== -1 ? whole : editions.findIndex(test)
-    }
-    let idx = find(e => e.edition === m)
-    if (idx === -1) idx = editions.findIndex(e => isPartOfBook(e) && partLabel(e) === m)
-    if (idx === -1 && normM) idx = find(e => normalizeUrl(e.href) === normM || normalizeUrl(e.iiif) === normM)
-    return idx !== -1 ? idx : find(e => typeof e.edition === 'string' && e.edition.includes(m))
-  }
+  const matchEditionIdx = (editions, matchStr) => editions.indexOf(matchingEditions(editions, matchStr)[0])
 
   for (const ov of overrides) {
     if (!ov || typeof ov !== 'object') continue
@@ -1947,7 +1954,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
 
 /**
  * Where a new date for each edition is saved: its own submission, or an override of the catalogue entry named by its
- * label, or by its scan link where the label repeats. An edition neither one names alone has no entry.
+ * label, by the label with its part, or by its scan link. An edition none of them names alone has no entry.
  * @returns {Map<object, { key: string, submission?: string, work_title?: string, edition_match?: string }>}
  */
 export function editionYearTargets(stages) {
@@ -1958,20 +1965,19 @@ export function editionYearTargets(stages) {
     const reached = !titles.has(work.title)
     titles.add(work.title)
     const entries = work.editions.filter(edition => !edition.submissionId)
-    const alone = test => entries.filter(test).length === 1
     for (const edition of work.editions) {
       if (edition.submissionId) {
         targets.set(edition, { key: `submission:${edition.submissionId}`, submission: edition.submissionId })
         continue
       }
       if (!reached) continue
-      const href = normalizeUrl(edition.href)
-      const part = isPartOfBook(edition)
-      const label = part && !alone(other => other.edition === edition.edition) ? partLabel(edition) : edition.edition
-      const rivals = other => part ? other === edition || partLabel(other) === label : !isPartOfBook(other) && other.edition === label
-      const match = edition.edition && alone(rivals) ? label
-        : !part && href && alone(other => !isPartOfBook(other) && (normalizeUrl(other.href) === href || normalizeUrl(other.iiif) === href)) ? edition.href
-          : null
+      const names = [edition.edition, isPartOfBook(edition) && partLabel(edition), edition.href]
+      const match = names.find((name) => {
+        // The Worker keeps 300 characters of a name.
+        if (!name || name.length > 300) return false
+        const named = matchingEditions(entries, name)
+        return named.length === 1 && named[0] === edition
+      })
       if (match) targets.set(edition, { key: `edition:${work.title}:${match}`, work_title: work.title, edition_match: match })
     }
   }
