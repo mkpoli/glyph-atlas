@@ -2025,7 +2025,9 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
   const byWorkTitle = new Map()
   for (const stage of cloned) {
     for (const work of stage.works) {
-      byTitle.set(`${stage.key}\0${work.title}`, work)
+      // Nor does it stand for a work listed by its parts only: the whole book gets its own row there.
+      const partsOnly = work.editions.length && work.editions.every(e => isPartOfBook(e) && !e.narrowed)
+      if (!partsOnly) byTitle.set(`${stage.key}\0${work.title}`, work)
       if (!byWorkTitle.has(work.title)) byWorkTitle.set(work.title, work)
       for (const edition of work.editions) {
         // A submission is a whole book, so it never stands for a part from the same scan, unless that entry was the
@@ -2237,6 +2239,14 @@ export function publishedTotals(stages = STAGES, published = null) {
   return totals
 }
 
+/** A key over 240 characters keeps its start and ends in a checksum (FNV-1a) of the whole, so that two long ones differ. */
+function shortened(key) {
+  if (key.length <= 240) return key
+  let sum = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) sum = Math.imul(sum ^ key.charCodeAt(i), 0x01000193)
+  return `${key.slice(0, 231)}#${(sum >>> 0).toString(16).padStart(8, '0')}`
+}
+
 /** Stable, bounded vote key for a roadmap row (chosen edition or open work). */
 export function roadmapItemKey(work, edition = null) {
   let raw
@@ -2248,7 +2258,7 @@ export function roadmapItemKey(work, edition = null) {
       raw = `url:${work?.title ?? ''}|${norm}`
     } else raw = `ed:${work?.title ?? ''}|${edition.edition ?? ''}|${edition.holder ?? ''}`
     const extent = extentOf(edition)
-    if (extent) raw = `part:${extent}|${raw}`
+    if (extent) raw = shortened(`part:${extent}|${raw}`)
   } else {
     raw = `work:${work?.title ?? ''}${work?.by ? `|${work.by}` : ''}`
   }
