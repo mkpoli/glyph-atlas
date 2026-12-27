@@ -18,7 +18,7 @@
     const e = data.explore
     if (!e || e.result || e.q || e.grapheme || e.work) return null
     const atlasParams = new URLSearchParams(Object.entries({
-      purpose: 'browse', group: e.group, style: styleGroupsOf(e.style) || null, state: 'all',
+      purpose: 'browse', group: e.group, style: styleGroupsOf(e.style) || null, state: e.hideReviewed ? 'open' : 'all',
       withheld: e.withheldShown ? 'show' : null, seed: e.seed, order: e.order || null, limit: HOME_FIRST_LIMIT, facets: 'counts',
     }).filter(([, v]) => v !== '' && v != null))
     // A listing in an order of characters has no corpus sample.
