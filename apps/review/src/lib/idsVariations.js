@@ -51,6 +51,14 @@ const GRASS_FORM_TEXT = {
 }
 const GRASS_SHAPE_ID = { '艹': 'connected', '⺿': 'split', '⻀': 'inward' }
 
+/** The walking radical with one dot and with two, as the Unicode chart shows U+2ECC and U+2ECD. The bent one (⻎,
+ *  U+2ECE) is offered with the variation sequences of 辶. */
+const WALK_FORMS = [
+  { id: 'one', text: '⻌', glyph: '⻌' },
+  { id: 'two', text: '⻍', glyph: '⻍' },
+]
+const WALK_LEAF_FORM = { '辶': null, '⻌': 'one', '⻍': 'two', '⻎': null }
+
 const XIAO_FORMS = [
   { id: 'small', text: '小', glyph: '小', outline: silkBottomIcons.small },
   { id: 'straight', text: '𡭔', glyph: '𡭔', outline: silkBottomIcons.straight },
@@ -262,6 +270,12 @@ export function grassOccurrences(part, place) {
   return sites
 }
 
+/** Every walking radical in `part`; `form` is null for 辶, which each typeface draws its own way. */
+export function walkOccurrences(part) {
+  return leaves(part ?? null).filter(leaf => typeof leaf.char === 'string' && Object.hasOwn(WALK_LEAF_FORM, hostKey(leaf.char)))
+    .map(leaf => ({ path: leaf.path, form: WALK_LEAF_FORM[hostKey(leaf.char)] }))
+}
+
 export function xiaoOccurrences(part) {
   if (part == null) return []
   const sites = []
@@ -324,9 +338,13 @@ export function youOccurrences(part) {
 
 const withinPath = (path, prefix) => prefix.length <= path.length && prefix.every((step, i) => path[i] === step)
 
+/** Radicals whose full form the composer's own table leaves out for their place. */
+const MORE_FULL_FORMS = [['心', '忄'], ['阜', '阝']].map(([component, radical]) => ({ place: 'L', subjects: [component],
+  forms: [{ kind: 'character', text: radical }] }))
+
 const positionalIndex = (() => {
   const index = new Map()
-  for (const family of fullFormFamilies) {
+  for (const family of [...fullFormFamilies, ...MORE_FULL_FORMS]) {
     const place = PLACE_NAMES[family.place]
     const component = family.subjects[0]
     if (!place || !component) continue
@@ -478,6 +496,17 @@ export function variationFamiliesOfPart(part, context = {}) {
     })
   }
 
+  const walkSites = walkOccurrences(part)
+  for (const [index, site] of walkSites.entries()) {
+    available.push({
+      id: `walk/dots@${site.path.join('.')}`,
+      label: '辶',
+      subjects: ['辶'],
+      forms: WALK_FORMS,
+      occurrence: { kind: 'walk', path: site.path, form: site.form, index, count: walkSites.length },
+    })
+  }
+
   const zheSites = zheOccurrences(part)
   for (const [index, site] of zheSites.entries()) {
     available.push({
@@ -547,6 +576,11 @@ export function chooseVariation(part, family, form) {
       if (!target) return null
       if (!path.length) return write(part) === target ? null : target
       return replaceAt(part, [...path], target)
+    }
+    if (kind === 'walk') {
+      const target = form === null ? '辶' : WALK_FORMS.find(item => item.id === form)?.text
+      if (!target) return null
+      return path.length ? replaceAt(part, [...path], target) : target
     }
     if (kind === 'zhe') {
       const target = form === 'dotted' ? ZHE_DOTTED : ZHE_PLAIN

@@ -148,3 +148,24 @@ for (const [text, kind, form, expected] of [['⿰方攵', 'sui', 'sui-hooked', '
   assert.ok(isDescription(expected), expected)
 }
 console.log('PASS ids-variations')
+
+// The walking radical with one dot and with two, alone, deeper in a description, and back to 辶.
+{
+  const tree = parse('⿱艹⿺辶首', { open: true }).tree
+  const walk = variationFamiliesOfPart(tree).find(f => f.occurrence?.kind === 'walk')
+  assert.deepEqual([walk.id, walk.occurrence.form, walk.forms.map(f => f.text)], ['walk/dots@1.0', null, ['⻌', '⻍']])
+  const two = chooseVariation(tree, walk, 'two')
+  assert.equal(write(two), '⿱艹⿺⻍首')
+  const again = variationFamiliesOfPart(two).find(f => f.occurrence?.kind === 'walk')
+  assert.equal(again.occurrence.form, 'two')
+  assert.equal(write(chooseVariation(two, again, null)), '⿱艹⿺辶首')
+  assert.equal(chooseVariation('⻌', variationFamiliesOfPart('⻌')[0], 'two'), '⻍')
+}
+
+// 忄 and the left 阝 offer their full forms, as 氵 does; the right 阝 is 邑.
+{
+  const forms = (part, place) => variationFamiliesOfPart(part, { place }).flatMap(f => f.forms.map(form => form.text))
+  assert.deepEqual(forms('忄', 'left'), ['忄', '心'])
+  assert.deepEqual(forms('阝', 'left'), ['阝', '阜'])
+  assert.deepEqual(forms('阝', 'right'), ['阝', '邑'])
+}
