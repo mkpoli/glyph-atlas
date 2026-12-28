@@ -77,7 +77,7 @@ NON_PERSON_WORDS = {
     "tests", "ci", "api", "ui", "bot", "holding", "institution", "institutions",
     "unpublished", "another", "source", "sources", "name", "date", "file",
     "page", "line", "book", "entry", "item", "record", "issue", "commit",
-    "branch", "version", "release", "room", "rooms", "missing", "were", "was", "are",
+    "branch", "version", "release", "room", "rooms", "users", "belong", "missing", "were", "was", "are",
 }
 DATE_OR_NUM_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d+)$")
 
@@ -371,7 +371,7 @@ query($owner: String!, $name: String!) {
 }
 """
 GRAPHQL_ONE_COMMIT_PULLS = (
-    '    c%d: object(oid: "%s") { ... on Commit { associatedPullRequests(first: 5) '
+    '    c%d: object(oid: "%s") { ... on Commit { associatedPullRequests(first: 50) '
     "{ nodes { merged repository { nameWithOwner } } } } }"
 )
 
@@ -507,7 +507,7 @@ def _sanitize_credit_name(
     name = cleaned.strip().strip(".,;:!?\"'()[]<>`*")
     if not name or len(name) > 40 or "`" in name:
         return None
-    if BRIDGE_ID_RE.match(name) or DATE_OR_NUM_RE.match(name):
+    if BRIDGE_ID_RE.match(name) or DATE_OR_NUM_RE.match(name) or PRIVATE_TEXT_RE.search(name):
         return None
     lowered = name.lstrip("@").lower()
     if (
@@ -672,7 +672,7 @@ def group_pre_pr_commits(
     buckets: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for commit in commits:
         subject = (commit.get("subject") or "").strip()
-        if not subject or subject.startswith("Merge "):
+        if not subject:
             continue
         kind, scope, clean_title, user_visible = classify_change(subject)
         date = site_date(commit.get("timestamp") or "")
@@ -686,6 +686,7 @@ def group_pre_pr_commits(
         })
 
     entries: list[dict[str, Any]] = []
+    used: set[str] = set()
     for (date, kind, scope), items in sorted(buckets.items(), key=lambda kv: (kv[0][0], kv[1][0]["timestamp"])):
         shas = [it["sha"] for it in items]
         lead = items[0]
@@ -703,6 +704,9 @@ def group_pre_pr_commits(
             href = f"https://github.com/{repo}/compare/{lead['sha']}~1...{last['sha']}"
 
         slug = scope or kind
+        if f"{date}-{slug}" in used:
+            slug = f"{slug}-{kind}"
+        used.add(f"{date}-{slug}")
         entry: dict[str, Any] = {
             "id": f"{project_id}@pre-{date}-{slug}",
             "project": project_id,
@@ -825,7 +829,7 @@ def fetch_merged_prs(repo: str) -> list[dict[str, Any]]:
 
 
 def commits_outside_merges(history: list[dict[str, Any]], merge_oids: set[str]) -> list[dict[str, str]]:
-    """Commits that no pull request's merge commit brought in, oldest first.
+    """Commits that no pull request's merge commit brought in, without merges, oldest first.
 
     `history` starts at the head of the default branch. Each commit of the main line brings in
     what was not reachable before it.
@@ -848,7 +852,7 @@ def commits_outside_merges(history: list[dict[str, Any]], merge_oids: set[str]) 
             seen.add(sha)
             commit = by_sha[sha]
             stack.extend(commit["parents"])
-            if tip not in merge_oids:
+            if tip not in merge_oids and len(commit["parents"]) < 2:
                 found.append({k: commit[k] for k in ("sha", "timestamp", "subject")})
     return sorted(found, key=lambda c: (c["timestamp"], c["sha"]))
 
@@ -875,17 +879,24 @@ def fetch_history(repo: str) -> list[dict[str, Any]]:
     """The commits of the default branch, head first; refuse a repository that is not public."""
     if graphql(GRAPHQL_VISIBILITY, repo)["visibility"] != "PUBLIC":
         raise ValueError(f"{repo} is not public")
-    with tempfile.TemporaryDirectory() as folder:
+    env = {
+        **os.environ, "TZ": "UTC", "GIT_NO_LAZY_FETCH": "1",
+        # Background upkeep would still write while the folder is removed.
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+        "GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
+    }
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         # Commits only, without trees and files.
         subprocess.run(
             ["git", "clone", "--quiet", "--bare", "--filter=tree:0", "--single-branch",
              f"https://github.com/{repo}.git", folder],
-            check=True,
+            check=True, env=env,
         )
         log = subprocess.run(
             ["git", "-C", folder, "log", "--topo-order", "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
              "--format=%H%x1f%P%x1f%cd%x1f%s"],
-            check=True, capture_output=True, text=True, env={**os.environ, "TZ": "UTC"},
+            check=True, capture_output=True, text=True, env=env,
         ).stdout
     rows = (row.split("\x1f", 3) for row in log.split("\n") if row)
     return [
@@ -931,6 +942,18 @@ def summarize_project(
     }
 
 
+def drop_from_translations(proj_dir: Path, shown: set[str]) -> None:
+    """Take entries that are no longer shown out of the translated shards of an earlier run."""
+    for path in proj_dir.glob("*.json"):
+        if path.name == "en.json":
+            continue
+        shard = json.loads(path.read_text(encoding="utf-8"))
+        kept = [e for e in shard["entries"] if e["id"] in shown]
+        if len(kept) != len(shard["entries"]):
+            shard["entries"] = kept
+            path.write_text(json.dumps(shard, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
 def collect_project(
     project_meta: dict[str, Any],
     overrides: dict[str, Any],
@@ -942,20 +965,35 @@ def collect_project(
     repo = project_meta["repo"]
 
     history = fetch_history(repo)
+    # A repository split out of another repeats its commits; they count where they were made.
+    parent = project_meta.get("split_from")
+    made_elsewhere = {(c["timestamp"], c["subject"]) for c in fetch_history(parent)} if parent else set()
     prs = fetch_merged_prs(repo)
     pr_entries = [pr_to_entry(project_id, repo, pr, resolver) for pr in prs]
 
     merge_oids = {pr["mergeCommit"]["oid"] for pr in prs if pr.get("mergeCommit")}
-    commits = [c for c in commits_outside_merges(history, merge_oids) if not c["subject"].startswith("Merge ")]
+    commits = [
+        c for c in commits_outside_merges(history, merge_oids)
+        if (c["timestamp"], c["subject"]) not in made_elsewhere
+    ]
+    commits = drop_commits_of_prs(repo, commits)
     earliest_pr = min((e["timestamp"] for e in pr_entries), default=None)
-    early = [c for c in commits if earliest_pr is None or c["timestamp"] < earliest_pr]
-    direct = [commit_to_entry(project_id, repo, c) for c in drop_commits_of_prs(repo, commits[len(early):])]
-    collected = [*pr_entries, *group_pre_pr_commits(project_id, repo, early), *direct]
+    decided = decisions or {}
+    collected = list(pr_entries)
+    early: list[dict[str, str]] = []
+    for commit in commits:
+        entry = commit_to_entry(project_id, repo, commit)
+        # An early commit is judged alone, since a group shows only some of its subjects.
+        if earliest_pr and commit["timestamp"] >= earliest_pr or is_withheld(entry, decided):
+            collected.append(entry)
+        else:
+            early.append(commit)
+    collected.extend(group_pre_pr_commits(project_id, repo, early))
 
     # The words are checked both as collected and as overridden.
-    held = {e["id"] for e in collected if is_withheld(e, decisions or {})}
+    held = {e["id"] for e in collected if is_withheld(e, decided)}
     entries = apply_overrides(collected, project_id, overrides, resolver)
-    held |= {e["id"] for e in entries if is_withheld(e, decisions or {})}
+    held |= {e["id"] for e in entries if is_withheld(e, decided)}
     withheld = [e for e in entries if e["id"] in held]
     entries = [e for e in entries if e["id"] not in held]
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -972,6 +1010,7 @@ def collect_project(
         "entries": entries,
     }
     (proj_dir / "en.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    drop_from_translations(proj_dir, {e["id"] for e in entries})
     return meta, withheld
 
 

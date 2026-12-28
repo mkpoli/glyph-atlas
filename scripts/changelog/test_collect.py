@@ -236,7 +236,7 @@ def test_commits_outside_merges_follows_what_each_merge_brought_in():
         _commit("M", "b", "p2"), _commit("p2", "p1"), _commit("p1", "a"), _commit("b", "a"), _commit("a"),
     ]
     found = collect.commits_outside_merges(history, {"M", "s"})
-    assert sorted(c["sha"] for c in found) == ["L", "a", "b", "d", "l1"]
+    assert sorted(c["sha"] for c in found) == ["a", "b", "d", "l1"]
     assert collect.commits_outside_merges([], set()) == []
 
 
@@ -319,3 +319,54 @@ def test_credit_names_end_before_a_gloss_and_prose_is_no_name():
     assert collect._sanitize_credit_name("porges (gəorgə) (@discord_1:example.org).")["name"] == "porges"
     assert collect._sanitize_credit_name("中文 room") is None
     assert collect._sanitize_credit_name("千千结 were missing") is None
+
+
+def test_mail_addresses_are_no_credit():
+    credits = collect.extract_credits("", [{"body": "Participants: alice@example.org, 小隹"}])
+    assert [c["name"] for c in credits] == ["小隹"]
+
+
+def test_early_groups_leave_out_withheld_commits_and_have_own_ids(monkeypatch, tmp_path):
+    import json
+
+    at = "2026-11-01T00:0{}:00Z"
+    subjects = [f"feat(map): part {i}" for i in range(6)] + ["feat(map): store the secrets", "fix(map): Merge duplicate records"]
+    history = [
+        _commit(str(i) * 40, *([str(i - 1) * 40] if i else []), subject=s, at=at.format(i))
+        for i, s in enumerate(subjects)
+    ][::-1]
+    monkeypatch.setattr(collect, "fetch_history", lambda repo: history)
+    monkeypatch.setattr(collect, "fetch_merged_prs", lambda repo: [])
+    monkeypatch.setattr(collect, "drop_commits_of_prs", lambda repo, found: found)
+    _, held = collect.collect_project({"id": "p", "repo": "o/p", "name": "P"}, {}, tmp_path)
+    entries = json.loads((tmp_path / "p" / "en.json").read_text())["entries"]
+    assert [e["id"] for e in held] == ["p@666666666"]
+    assert "666666666" not in json.dumps(entries)
+    assert sorted((e["id"], len(e["commits"])) for e in entries) == [
+        ("p@pre-2026-11-01-map", 6), ("p@pre-2026-11-01-map-fix", 1)]
+
+
+def test_withheld_entries_leave_the_translations_of_an_earlier_run(monkeypatch, tmp_path):
+    import json
+
+    (tmp_path / "p").mkdir()
+    (tmp_path / "p" / "ja.json").write_text(json.dumps({"entries": [{"id": "p#7"}, {"id": "p@333333333"}]}))
+    _collect(monkeypatch, tmp_path, {})
+    assert json.loads((tmp_path / "p" / "ja.json").read_text())["entries"] == [{"id": "p#7"}]
+
+
+def test_a_split_repository_leaves_out_the_commits_it_took_along(monkeypatch, tmp_path):
+    import json
+
+    old = _commit("1" * 40, subject="feat: made before", at="2026-11-01T00:00:00Z")
+    histories = {
+        "o/parent": [old],
+        "o/p": [_commit("3" * 40, "2" * 40, subject="feat: made after", at="2026-11-02T00:00:00Z"),
+                {**old, "sha": "2" * 40}],
+    }
+    monkeypatch.setattr(collect, "fetch_history", lambda repo: histories[repo])
+    monkeypatch.setattr(collect, "fetch_merged_prs", lambda repo: [])
+    monkeypatch.setattr(collect, "drop_commits_of_prs", lambda repo, found: found)
+    collect.collect_project({"id": "p", "repo": "o/p", "name": "P", "split_from": "o/parent"}, {}, tmp_path)
+    entries = json.loads((tmp_path / "p" / "en.json").read_text())["entries"]
+    assert [e["title"] for e in entries] == ["Made after"]

@@ -170,7 +170,8 @@
       "id": "fish-bot",
       "repo": "mkpoli/fish-bot",
       "name": "Big Fat Fish",
-      "site": null
+      "site": null,
+      "split_from": "mkpoli/glyph-atlas"
     },
     {
       "id": "fish-say",
@@ -182,7 +183,8 @@
       "id": "ids-bot",
       "repo": "mkpoli/ids-bot",
       "name": "IDS Bot",
-      "site": null
+      "site": null,
+      "split_from": "mkpoli/glyph-atlas"
     },
     {
       "id": "matrix-relay-hub",
@@ -200,7 +202,8 @@
       "id": "glyphatlas-chat",
       "repo": "mkpoli/glyphatlas-chat",
       "name": "Glyph Atlas Chat",
-      "site": null
+      "site": null,
+      "split_from": "mkpoli/glyph-atlas"
     }
   ]
 }

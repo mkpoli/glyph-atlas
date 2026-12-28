@@ -15,6 +15,7 @@ A change is a merged pull request (`pr`) or a commit on the default branch that 
    python3 scripts/changelog/collect.py --all-projects --out data/changelog \
      --decisions <private>/decisions.json --withheld-out <private>/withheld.json
    ```
+   A project with `split_from` in `projects.json` leaves out the commits it took along from that repository.
    Everything is read from GitHub; a repository that is not public stops the run.
 
    Changes about costs, permissions or security are only counted (`totals.withheld`). A word list finds them, and `--withheld-out` lists them for reading. `--decisions` maps an entry ID to `true` (withhold) or `false` (show) and goes before the word list. Text with home folders, chat account IDs or mail addresses is always withheld. Keep both files outside the repository and the published folder.
