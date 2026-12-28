@@ -924,6 +924,11 @@ describe('a corpus glyph\'s review', () => {
     expect(same.status).toBe(422);
     const agreed = await send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(2), revision: 1, source_revision: G, verdict: 'match', shown: 'ハ' });
     expect(agreed.status).toBe(200);
+    // The forms tool's character of a relabelled crop is the one shown and the one judged.
+    db.exec(`INSERT INTO form_clusters(id,key,family,label,count,coherence,shape_position,size_position,list,form,character) VALUES(77,'relabelled','U+30CF','ハ',1,1,1,1,'relabelled','へ','へ');
+      UPDATE crops SET cluster=77 WHERE id=${ids[6]}`);
+    expect((await foundCrop(env, ids[6]))!.record.written_character).toBe('へ');
+    expect(((await reviewCrops(env, [ids[6]])).get(ids[6]) as any).data.written_character).toBe('へ');
     // A relabel forced over a reviewer's name is what the crop is judged as.
     const named = await send(env, `/layers/units/${publicId(ids[8])}`, { id: uuid(3), revision: 0, source_revision: G, verdict: 'wrong', issue: 'character', character: 'へ' });
     expect(named.status).toBe(200);
