@@ -124,7 +124,7 @@ EDITION_LABELS: dict[str, str] = {
     "yupian-jin": "金刻新修絫音引證群籍玉篇（國圖）",
     "leipian-naj": "清康熙揚州詩局刻本（內閣文庫）",
     "leipian-shanghai": "上海圖書館藏本（十五卷）",
-    "leipian-zhsy": "清初毛氏汲古閣影宋抄本（國圖）",
+    "leipian-zhsy": "清初毛氏汲古閣影宋抄本（上海圖・再造善本）",
     "leipian-guangxu": "清光緒姚覲元川東官舍刻本（國圖）",
     "leipian-qing": "清康熙揚州詩局刻本（天津圖）",
     "longkan-koten": "續古逸叢書影宋本（日本國會）",
