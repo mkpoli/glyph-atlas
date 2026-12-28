@@ -33,7 +33,7 @@ mock.module('../src/lib/layers.js', () => ({
   },
 }))
 
-const { arrangeFormsOfCard, cardStructures, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
+const { arrangeFormsOfCard, cardStructures, composerTemplates, customStructure, formLinkGroups, groupsFromStanding, headTarget, layouts, NAMES, proposed, standing, structureTarget } = await import('../src/lib/structures.js')
 
 describe('reading structures beyond NAMES', () => {
   it('chunks form names by NAMES and merges every answer into known', async () => {
@@ -304,5 +304,13 @@ describe('arrangeFormsOfCard', () => {
     const shape = { char: '⿰訁兑', script: '', lang: 'zh-Hans', regions: ['G'], of: '説', code_point: null }
     const board = arrangeFormsOfCard(card, [shape, '説'], { apart: ['⿰訁兌'] })
     expect(board.forms).toEqual([{ char: '説' }, { char: '⿰言兌' }, { char: '⿰訁兑', lang: 'zh-Hans', regions: ['G'], of: '説' }])
+  })
+})
+
+describe('the forms a description starts from', () => {
+  it('lists each once, a described or labelled form by its description and a character by itself', () => {
+    const standing = new Map([['𡦞', { id: 'st:1', label: '⿰子粲' }]])
+    const found = composerTemplates([{ char: '說' }, { char: '說' }, { char: '⿰訁兑' }, { char: '説', ids: '⿰言兌' }, { char: '𡦞' }], standing)
+    expect(found.map(({ key, start }) => [key, start])).toEqual([['說', '說'], ['⿰訁兑', '⿰訁兑'], ['説', '⿰言兌'], ['𡦞', '𡦞']])
   })
 })
