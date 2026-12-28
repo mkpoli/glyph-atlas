@@ -122,18 +122,23 @@ def gather(moved: Path, before: Path, books: list[str]) -> dict:
     lists = page_lists(before, books)
     page_of = {unit[0]: page["id"] for _, book in lists for page in book["pages"] for unit in page["units"]}
     stored = sorted({number // PAGE for number in page_of})
-    if stored[-1] - stored[0] + 1 != len(stored):
-        sys.exit("the books' storage pages are not in one range; gather them one by one")
-    span = f"BETWEEN {stored[0] * PAGE} AND {(stored[-1] + 1) * PAGE - 1}"
+
+    def among(column: str) -> str:
+        """Whether a crop number lies on one of the books' storage pages, as ranges an index can walk."""
+        firsts = [n for n in stored if n - 1 not in held_pages]
+        lasts = [n for n in stored if n + 1 not in held_pages]
+        return "(" + " OR ".join(f"{column} BETWEEN {a * PAGE} AND {(b + 1) * PAGE - 1}" for a, b in zip(firsts, lasts, strict=True)) + ")"
+
+    held_pages = set(stored)
     keys = ",".join(lit(page["id"]) for _, book in lists for page in book["pages"])
     # Boxes of an earlier cut stay as they are: that cut keeps its own picture. A crop taken off the site has no row in `crops`.
     site = {
-        "reviews": query("glyph-atlas-v3", f"SELECT crop,x,y,w,h FROM reviews WHERE crop {span} AND x IS NOT NULL"),
+        "reviews": query("glyph-atlas-v3", f"SELECT crop,x,y,w,h FROM reviews WHERE {among('crop')} AND x IS NOT NULL"),
         "events": query("glyph-atlas-v3", "SELECT e.id,e.crop,e.x,e.y,e.w,e.h,e.was_x,e.was_y,e.was_w,e.was_h FROM events e "
-                                          f"LEFT JOIN crops c ON c.id=e.crop WHERE e.crop {span} AND (c.id IS NULL OR e.cut=c.cut) "
+                                          f"LEFT JOIN crops c ON c.id=e.crop WHERE {among('e.crop')} AND (c.id IS NULL OR e.cut=c.cut) "
                                           "AND (e.x IS NOT NULL OR e.was_x IS NOT NULL)"),
-        "assertion_evidence": query("glyph-atlas-v3", "SELECT e.assertion,e.ref,e.crop FROM assertion_evidence e INDEXED BY evidence_crop "
-                                                      f"JOIN crops c ON c.id=e.crop WHERE e.crop {span} AND e.cut>c.cut AND e.kind='crop'"),
+        "assertion_evidence": query("glyph-atlas-v3", "SELECT e.assertion,e.ref,e.crop FROM assertion_evidence e "
+                                                      f"JOIN crops c ON c.id=e.crop WHERE {among('e.crop')} AND e.cut>c.cut AND e.kind='crop'"),
         "page_crops": query("glyph-atlas-v3", f"SELECT id,page_key,x,y,w,h,active FROM page_crops WHERE page_key IN ({keys})"),
     }
     for table in ("reviews", "events", "assertion_evidence"):
