@@ -10,8 +10,13 @@
 #               or "Hán-Nôm" form of the word, a character glossed "chữ Nôm form of" it, or, for a Sino-Vietnamese
 #               word, the Han etymon its etymology names (note "etymology").
 #   unihan      the kVietnamese reading in Unihan 18.0.0 (Unicode, 2026-07-31).
-#   joined      a compound joined here from syllables each attested in one of those two; the whole
-#               word is not attested in that spelling.
+#   huinh       Huình Tịnh Của, Đại Nam quấc âm tự vị (大南國音字彙), Saigon 1895-96, volume and
+#               printed page; found through the Vietnamese Wikisource transcription (CC BY-SA 4.0),
+#               scan on Wikimedia Commons (public domain).
+#   kinh        Vũ Văn Kính, Đại tự điển chữ Nôm, printed page.
+#   cns         the Chữ Nôm standardization list (https://github.com/valestanov/ChuNomStandardization).
+#   joined      a compound joined here from syllables each attested in one of these sources; the
+#               whole word is not attested in that spelling.
 #   reviewer    typed by the project's reviewers without one of those sources: Sino-Vietnamese
 #               words written with their Han etymon, and the script names.
 # Where the sources attest several spellings of a word, the reviewers chose among them: the one
@@ -77,7 +82,7 @@ cũ	寠	wiktionary
 cạnh	兢	wiktionary	the most attested of its Nôm forms; Wiktionary also gives 𧣲
 cả	哿	wiktionary	
 cấm	禁	wiktionary	etymology
-cấp	給	wiktionary	etymology; the sense "to grant"
+cấp	級	cns	the sense "level"; 給 is "to grant"
 cần	勤	wiktionary	
 cơ sở	基礎	wiktionary	Sino-Vietnamese word from 基礎
 cập nhật	及日	joined	each syllable attested
@@ -208,7 +213,7 @@ lệ định	隸定	reviewer	Sino-Vietnamese, written with its Han etymon; neith
 lệch	瀝	wiktionary	
 lệnh	令	wiktionary	etymology
 lịch sử	歷史	wiktionary	
-lọc	𤀓	wiktionary	
+lọc	漉	huinh	I 576; Vũ Văn Kính p. 735
 lỗi	磊	wiktionary	
 lộn	侖	wiktionary	Wiktionary also gives 論, read luận in Sino-Vietnamese
 lớn	𡘯	wiktionary	
@@ -284,7 +289,7 @@ quyền	權	wiktionary	etymology
 quá	過	wiktionary	
 quản trị	管治	wiktionary	etymology
 ra	𠚢	wiktionary	
-riêng	𥢅	wiktionary	
+riêng	𥢆	cns	Vũ Văn Kính p. 1153; 𥢅 has the same parts one over the other
 rõ	𠓑	wiktionary	
 rõ ràng	𤑟𤉜	wiktionary	
 rút gọn	𪮊𦄣	joined	each syllable attested
@@ -363,7 +368,7 @@ trừ	除	wiktionary
 tài khoản	財款	wiktionary	etymology
 tài liệu	材料	reviewer	Sino-Vietnamese, written with its Han etymon; neither source reads 材 tài
 tác phẩm	作品	wiktionary	
-tách	索	wiktionary	
+tách	㳻	huinh	II 325; Vũ Văn Kính p. 1257
 tân tự thể	新字體	joined	each syllable attested
 tây hạ	西夏	joined	tây 西 and hạ 夏 each attested; the Sino-Vietnamese name of the Western Xia
 tên	𠸜	wiktionary	the sense "name"
@@ -497,7 +502,7 @@ nhà	茹	wiktionary
 nhớ	𢖵	wiktionary	
 nằm	𦣰	wiktionary	the sense "to be located"
 quảng cáo	廣告	wiktionary	etymology
-riêng tư	𥢅私	joined	Wiktionary: riêng + tư, tư from 私 "private"
+riêng tư	𥢆私	joined	tư from 私 "private"
 rằng	浪	wiktionary	
 thiết lập	設立	wiktionary	etymology
 thông tin	通信	wiktionary	etymology
@@ -559,7 +564,7 @@ trái	賴	wiktionary	the sense "left (side, direction)"
 chồng	重	wiktionary	the sense "to stack up"
 kín	謹	wiktionary	the sense "closed; enclosed"
 lật	栗	wiktionary	the sense "to turn upside down, to overturn"
-xoay	𢮿	wiktionary	the sense "to turn; to revolve"
+xoay	搓	huinh	II 585; Vũ Văn Kính p. 1542
 gõ	𢱗	wiktionary	the sense "to knock, type"
 tầng	層	unihan	
 biến	變	unihan	
@@ -651,7 +656,6 @@ dự kiến	預見	wiktionary	etymology
 khoa học	科學	wiktionary	etymology
 huấn cổ	訓詁	wiktionary	Wiktionary's huấn hỗ entry gives the etymon 訓詁 and the alternative form huấn cổ; the interface writes huấn cổ
 địa phương chí	地方誌	wiktionary	etymology
-văn tập	文集	joined	văn 文 attested; tập 集 in Unihan
 tạp trứ	雜著	joined	each syllable in Unihan
 vận thư	韻書	joined	vận 韻 in Unihan; thư 書 attested
 tự thư	字書	joined	tự 字 in Unihan; thư 書 attested
@@ -885,12 +889,10 @@ biển	𤅶	wiktionary	sea sense
 bài	排	wiktionary	article sense
 bảo	保	wiktionary	keep/maintain sense
 bất	不	wiktionary	
-bởi	𤳷	wiktionary	
 chuyên	專	wiktionary	
 chạm	𢵺	wiktionary	touch sense
 chất	質	unihan	substance/essence sense
 chẳng	庄	wiktionary	negator
-chủng	種	wiktionary	
 con	昆	wiktionary	
 cậy	忌	wiktionary	rely on sense; Wiktionary also gives 𢚁
 cội	檜	wiktionary	
@@ -959,7 +961,6 @@ thật	實	wiktionary	really sense
 thịnh	盛	unihan	
 thứ	次	wiktionary	kind/order sense
 tin	信	wiktionary	trust/message sense
-tiểu	小	wiktionary	
 truy	追	unihan	
 trân tự tập lãm	珍字集覽	reviewer	Rare Character Compendium name 珍字集覽, as written in zh-Hant
 trì	持	unihan	maintain sense
@@ -1015,3 +1016,46 @@ thiên văn	天文	joined	each syllable attested: thiên 天 and văn 文
 trung hoa	中華	joined	each syllable attested: trung 中 and hoa 華
 hiệu khám	校勘	joined	each syllable attested: hiệu 校 (proofread) and khám 勘 (collate)
 ngẫu nhiên	偶然	wiktionary	etymology
+cấp quyền	給權	joined	cấp "to grant" 給, Wiktionary etymology
+được cấp	特給	joined	cấp "to grant" 給, Wiktionary etymology
+trình bày	呈排	joined	trình 呈 "to present": Huình Tịnh Của II 484; 程 is "stage"
+tự chủng	字種	joined	tự 字 character
+bay	𩙻	kinh	p. 65; Unihan
+dàn	寅	huinh	I 220, "to lay out"; Vũ Văn Kính p. 305
+dáng	𦍛	kinh	p. 307; Unihan
+ghim	金	huinh	I 354, "to pin"; Vũ Văn Kính p. 479
+gắn	哏	huinh	I 346; Vũ Văn Kính p. 466
+cờ	旗	huinh	I 180; Vũ Văn Kính p. 188
+lem	淋	huinh	I 557, "smeared"; Vũ Văn Kính p. 713; 𥋲 is dim sight
+mây	𩄲	cns	Huình Tịnh Của II 9
+tô	蘇	huinh	II 448; Vũ Văn Kính p. 1303
+tới	細	cns	Huình Tịnh Của II 455; Vũ Văn Kính p. 1310
+tờ	詞	huinh	II 450; Vũ Văn Kính p. 1308
+xa	賒	huinh	II 568; Vũ Văn Kính p. 1516
+đám	坫	huinh	I 262; Vũ Văn Kính p. 380
+đè	提	huinh	I 284
+vui lòng	𢝙𢚸	joined	vui 𢝙: Vũ Văn Kính p. 1507, CNS
+rà soát	攞刷	joined	rà 攞: Huình Tịnh Của II 240, Vũ Văn Kính p. 1118; soát 刷: II 303, p. 1224
+đạt	達	cns	Huình Tịnh Của I 278
+triệu	兆	cns	Huình Tịnh Của II 484, "1,000,000"
+phỏng	仿	wiktionary	Rime-Hannom
+chi tiết	枝節	cns	
+lân cận	鄰近	cns	
+dự đoán	預斷	cns	
+huấn luyện	訓練	cns	
+ngữ liệu	語料	wiktionary	
+nghi vấn	疑問	cns	
+phong cách	風格	cns	
+song song	雙雙	cns	
+thẩm định	審定	cns	
+tiềm ẩn	潛隱	wiktionary	
+hiệu dị	校異	joined	each syllable attested; the Chinese term
+kiểm thử	檢試	joined	each syllable attested
+hành	行	wiktionary	the running hand
+bố trí	布置	cns	
+tự ảnh	字影	joined	tự 字 character; each syllable attested
+thi văn bình	詩文評	joined	bình 評 criticism; the Chinese term
+tập tự	集字	joined	tự 字 character; each syllable attested
+tục tự	俗字	joined	tự 字 character; each syllable attested
+giản tự	簡字	joined	tự 字 character; each syllable attested
+tinh hiệu	精校	joined	each syllable attested; the Chinese term

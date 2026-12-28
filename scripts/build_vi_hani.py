@@ -39,9 +39,9 @@ FONT_CACHE = ROOT / "cache/fonts"
 FONT_OUT = ROOT / "apps/review/static/fonts/Plangothic-vi-Hani.woff2"
 
 LOCALE = {"name": "㗂越（𡨸漢喃）", "base": "vi", "matches": ["vi-hani"], "numerals": "hanzi"}
-# Abbreviations in vi.json, written out so the word table spells them: "tr." is trang (page), "s" giây.
-EXPAND = (("tr. {page}", "trang {page}"), ("{pages} tr.", "{pages} trang"), ("{seconds}s ", "{seconds} giây "), ("vd. ", "ví dụ "))
-SOURCES = {"wiktionary", "unihan", "joined", "reviewer"}
+# Abbreviations and hyphens in vi.json, written out so the word table spells them: "tr." is trang (page), "s" giây.
+EXPAND = (("tr. {page}", "trang {page}"), ("{pages} tr.", "{pages} trang"), ("{seconds}s ", "{seconds} giây "), ("vd. ", "ví dụ "), ("Hán-Nôm", "Hán Nôm"))
+SOURCES = {"wiktionary", "unihan", "huinh", "kinh", "cns", "joined", "reviewer"}
 # Latin words that are names, keys, file formats, licence codes or loanwords written in Latin letters
 # (email, PIN, the address you@example.org), and stay in Latin letters.
 KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "ID", "IDS", "Alt", "Ctrl", "Esc", "Home", "Enter", "Shift", "Tab", "Backspace", "ASCII", "LR", "UD", "ud",
@@ -56,7 +56,8 @@ KEEP = {"CODH", "U", "Unicode", "HI", "Lab", "Minna", "de", "Honkoku", "JSON", "
         "kSEAL", "kZVariant", "len", "manifest", "MCJK", "Misura", "MJ", "Moji", "Myōgishō", "NDL", "NFC", "OIDC", "one",
         "PUA", "py", "Python", "roadmap", "Ruiju", "rulings", "shape", "shinjitai", "src", "SvelteKit", "ties", "Top", "TSV", "tsv",
         "two", "UCS", "UCV", "Unihan", "URL", "Wikidata", "Workshop", "yaml", "Yitizi", "ZIP",
-        "API", "Blog", "datasets", "hierarchy", "lr", "NUCV", "OpenAPI", "PR", "stemma", "v", "Phông", "phông"}
+        "API", "Blog", "datasets", "hierarchy", "lr", "NUCV", "OpenAPI", "PR", "stemma", "v", "Phông", "phông",
+        "api", "bench", "blog", "changelog", "d", "D", "f", "F", "r", "R", "Glyphotheca", "OCR", "Set", "set", "UMAP", "WebGL", "Working", "working", "đúp"}
 
 KAIKKI = "https://kaikki.org/dictionary/Vietnamese/kaikki.org-dictionary-Vietnamese.jsonl"
 UNIHAN = "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip"
@@ -156,10 +157,10 @@ def spell(text: str, table: dict[str, str], missing: set[str], used: set[str] | 
             else:
                 out_chars.append(ch)
         result = "".join(out_chars)
-        for ascii_mark, wide in ((",", "，"), ("?", "？"), (":", "："), (";", "；"), (".", "。")):
+        for ascii_mark, wide in ((",", "，"), ("?", "？"), (":", "："), (";", "；"), ("!", "！"), (".", "。")):
             result = re.sub(rf"(?<=[{HANLIKE}）\w}}]) ?{re.escape(ascii_mark)}( |$)", wide, result)
         # No space where Han characters meet each other, Latin letters, digits or placeholders.
-        result = re.sub(rf"(?<=[{HANLIKE}]) (?=[{HANLIKE}{{A-Za-z0-9])|(?<=[{HANLIKE}}}A-Za-z0-9%）]) (?=[{HANLIKE}])", "", result)
+        result = re.sub(rf"(?<=[{HANLIKE}]) (?=[{HANLIKE}{{{VIETNAMESE}0-9])|(?<=[{HANLIKE}}}A-Za-z0-9%）]) (?=[{HANLIKE}])", "", result)
         # A quotation joins the Han text around it the same way: 塳割“敢”.
         result = re.sub(rf"(?<=[{HAN}]) (?=“)|(?<=”) (?=[{HAN}])", "", result)
         # Key names written as symbols join the same way: ⌫挅, 或⌘/Ctrl, ←→塳割, qwerty…底.
