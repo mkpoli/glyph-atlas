@@ -280,6 +280,9 @@ def test_withheld_words_decisions_and_private_text():
     assert held("Show the river", decisions={"p#1": True})
     # Private text is withheld whatever was decided.
     assert held("Read /home/someone/file", decisions={"p#1": False})
+    assert held("Read C:\\Users\\someone", decisions={"p#1": False})
+    assert held("alice@example.orgを削除", decisions={"p#1": False})
+    assert collect.is_withheld({"id": "p#1", "title": "x", "credits": [{"name": "a@example.org"}]}, {})
     assert held("Ignore @wecombot:example.org", decisions={"p#1": False})
 
 
@@ -330,7 +333,7 @@ def test_early_groups_leave_out_withheld_commits_and_have_own_ids(monkeypatch, t
     import json
 
     at = "2026-11-01T00:0{}:00Z"
-    subjects = [f"feat(map): part {i}" for i in range(6)] + ["feat(map): store the secrets", "fix(map): Merge duplicate records"]
+    subjects = [f"feat(map): part {i}" for i in range(6)] + ["feat(map): store the secrets", "fix(map): Merge duplicate records", "feat(map-fix): x"]
     history = [
         _commit(str(i) * 40, *([str(i - 1) * 40] if i else []), subject=s, at=at.format(i))
         for i, s in enumerate(subjects)
@@ -343,14 +346,15 @@ def test_early_groups_leave_out_withheld_commits_and_have_own_ids(monkeypatch, t
     assert [e["id"] for e in held] == ["p@666666666"]
     assert "666666666" not in json.dumps(entries)
     assert sorted((e["id"], len(e["commits"])) for e in entries) == [
-        ("p@pre-2026-11-01-map", 6), ("p@pre-2026-11-01-map-fix", 1)]
+        ("p@pre-2026-11-01-map", 6), ("p@pre-2026-11-01-map-fix", 1), ("p@pre-2026-11-01-map-fix-feat", 1)]
 
 
 def test_withheld_entries_leave_the_translations_of_an_earlier_run(monkeypatch, tmp_path):
     import json
 
     (tmp_path / "p").mkdir()
-    (tmp_path / "p" / "ja.json").write_text(json.dumps({"entries": [{"id": "p#7"}, {"id": "p@333333333"}]}))
+    (tmp_path / "p" / "ja.json").write_text(json.dumps({"entries": [
+        {"id": "p#7"}, {"id": "p@333333333"}, {"id": "p@pre-2026-11-01-feat", "commits": ["1" * 9, "8" * 9]}]}))
     _collect(monkeypatch, tmp_path, {})
     assert json.loads((tmp_path / "p" / "ja.json").read_text())["entries"] == [{"id": "p#7"}]
 

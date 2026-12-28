@@ -306,7 +306,7 @@ WITHHELD_WORDS_RE = re.compile(
 )
 # Home folders, chat account IDs and mail addresses.
 PRIVATE_TEXT_RE = re.compile(
-    r"/(?:home|Users)/\w+|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)+|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+\b",
+    r"[/\\](?:home|Users)[/\\]\w+|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)+|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+",
     re.IGNORECASE,
 )
 SITE_TIMEZONE = timezone(timedelta(hours=9))
@@ -706,7 +706,7 @@ def group_pre_pr_commits(
             href = f"https://github.com/{repo}/compare/{lead['sha']}~1...{last['sha']}"
 
         slug = scope or kind
-        if f"{date}-{slug}" in used:
+        while f"{date}-{slug}" in used:
             slug = f"{slug}-{kind}"
         used.add(f"{date}-{slug}")
         entry: dict[str, Any] = {
@@ -756,7 +756,8 @@ def commit_to_entry(project_id: str, repo: str, commit: dict[str, str]) -> dict[
 def is_withheld(entry: dict[str, Any], decisions: dict[str, bool]) -> bool:
     """Whether an entry is only counted. A decision made by a person goes before the word list."""
     text = f"{entry.get('title') or ''}\n{entry.get('summary') or ''}\n{entry.get('scope') or ''}"
-    if PRIVATE_TEXT_RE.search(text):
+    names = "\n".join(c.get("name") or "" for c in entry.get("credits") or [])
+    if PRIVATE_TEXT_RE.search(f"{text}\n{names}"):
         return True
     decided = decisions.get(entry["id"])
     return bool(WITHHELD_WORDS_RE.search(text)) if decided is None else decided
@@ -902,7 +903,7 @@ def fetch_history(repo: str) -> list[dict[str, Any]]:
         ).stdout
     rows = (row.split("\x1f", 3) for row in log.split("\n") if row)
     return [
-        {"sha": sha, "parents": parents.split(), "timestamp": at, "subject": subject}
+        {"sha": sha, "parents": parents.split(), "timestamp": at, "subject": subject or f"Commit {sha[:9]}"}
         for sha, parents, at, subject in rows
     ]
 
@@ -944,13 +945,14 @@ def summarize_project(
     }
 
 
-def drop_from_translations(proj_dir: Path, shown: set[str]) -> None:
-    """Take entries that are no longer shown out of the translated shards of an earlier run."""
+def drop_from_translations(proj_dir: Path, entries: list[dict[str, Any]]) -> None:
+    """Take entries that are no longer shown, or now stand for other commits, out of the translated shards of an earlier run."""
+    shown = {e["id"]: e.get("commits") for e in entries}
     for path in proj_dir.glob("*.json"):
         if path.name == "en.json":
             continue
         shard = json.loads(path.read_text(encoding="utf-8"))
-        kept = [e for e in shard["entries"] if e["id"] in shown]
+        kept = [e for e in shard["entries"] if e["id"] in shown and e.get("commits") == shown[e["id"]]]
         if len(kept) != len(shard["entries"]):
             shard["entries"] = kept
             path.write_text(json.dumps(shard, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -1012,7 +1014,7 @@ def collect_project(
         "entries": entries,
     }
     (proj_dir / "en.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    drop_from_translations(proj_dir, {e["id"] for e in entries})
+    drop_from_translations(proj_dir, entries)
     return meta, withheld
 
 
