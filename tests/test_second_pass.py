@@ -101,6 +101,16 @@ def test_a_ruling_line_and_an_empty_page_take_no_box() -> None:
     assert fill_empty(page, [], [line, character]) == []
 
 
+def test_two_added_boxes_do_not_overlap() -> None:
+    page = Image.new("RGB", (200, 200), "white")
+    draw = ImageDraw.Draw(page)
+    for x, y in ((20, 20), (65, 100), (97, 100)):
+        draw.rectangle((x, y, x + 20, y + 20), fill="black")
+    standing = [(Box(x=10, y=10, w=40, h=40), 0.9)]
+    better, worse = (Box(x=60, y=90, w=40, h=40), 0.019), (Box(x=92, y=90, w=40, h=40), 0.018)
+    assert fill_empty(page, standing, [better, worse]) == [better]
+
+
 def test_the_lower_score_must_not_exceed_the_first() -> None:
     page, detector, _ = _page("siku-zongmu")
     with pytest.raises(ValueError, match="lower"):
