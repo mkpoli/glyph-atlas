@@ -42,3 +42,17 @@ test('a path that cannot be read owns nothing', () => {
   expect(inkByLeaf([{ d: 'M0 0A1 1 0 0 0 5 5Z', box: [0, 0, 5, 5] }], [leaf(0, 0, 10, 10)]).size).toBe(0)
   expect(inkByLeaf([], [leaf(0, 0, 10, 10)]).size).toBe(0)
 })
+
+test('strokes of an inner part drawn past its box stay with it', () => {
+  // ⿺走亶 as the composer cuts it from 𧾍: the lowest stroke of 亶 begins left of the box the layout gives 亶.
+  const walk = box(83, 171, 190, 752), body = box(438, 207, 464, 270), foot = box(388, 774, 545, 49)
+  const ink = inkByLeaf([{ d: walk + body + foot, box: [38, 40, 928, 922] }], [leaf(30, 38, 938, 919), leaf(412, 38, 544, 778)])
+  expect(ink.get(0)).toBe(walk)
+  expect(ink.get(1)).toBe(body + foot)
+})
+test('a stroke about the edge goes with the ink it meets', () => {
+  const frame = box(100, 100, 100, 800), arm = box(180, 500, 230, 40), post = box(600, 420, 60, 360), middle = box(480, 560, 300, 50), top = box(420, 355, 420, 70)
+  const ink = inkByLeaf([{ d: frame + arm + post + middle + top, box: [100, 100, 800, 800] }], [leaf(100, 100, 800, 800), leaf(400, 400, 460, 400)])
+  expect(ink.get(0)).toBe(frame + arm)
+  expect(ink.get(1)).toBe(post + middle + top)
+})
