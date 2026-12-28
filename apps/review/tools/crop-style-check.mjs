@@ -52,7 +52,7 @@ try {
     crop = fresh(); sent = []
     await browser.goto(`${base}/en/crop/2r3g0001`, { waitFor: 'document.querySelector(".style-option") && !document.querySelector(".save-character").disabled', timeout: 40000 })
   }
-  const state = () => browser.evaluate(`JSON.stringify([...document.querySelectorAll('.style-option')].map(b => b.firstChild.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + (b.classList.contains('inherited') ? '~' : '') + (b.querySelector('.unsaved') ? '!' : '')))`).then(JSON.parse)
+  const state = () => browser.evaluate(`JSON.stringify([...document.querySelectorAll('.style-option')].map(b => b.firstChild.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '') + (b.classList.contains('inherited') ? '~' : '') + (b.querySelector('.unsaved')?.textContent === 'Unsaved' ? '!' : '')))`).then(JSON.parse)
   const press = text => browser.evaluate(`[...document.querySelectorAll('.style-option')].find(b => b.firstChild.textContent === ${JSON.stringify(text)}).click()`)
   const save = () => browser.evaluate(`document.querySelector('.save-character').click()`)
   const label = () => browser.evaluate(`document.querySelector('.save-character').textContent.trim()`)
