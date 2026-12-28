@@ -365,10 +365,11 @@ def anchor_precut(cut, page, box) -> None:
     cut.update(context=True, crop_editable=True, context_basis="page_photo", crop_box=box.model_dump())
 
 
-def page_rows(db, published, units, pages, documents, photo=None):
+def page_rows(db, published, units, pages, documents, photo=None, alone=()):
     """Rewrite `pages` from the ids of the crops `published`: a page appears once one of its crops does.
-    `photo` gives a page its hosted photograph (`PagePhotos`)."""
-    held = defaultdict(list)
+    `photo` gives a page its hosted photograph (`PagePhotos`). The pages named in `alone` appear without a
+    crop, for their picture; a page of them that holds none is marked `page_only`."""
+    held = defaultdict(list, {page_id: [] for page_id in alone})
     for identity in published:
         unit = units.get(identity)
         if unit is not None and unit.page_id in pages:
@@ -380,6 +381,8 @@ def page_rows(db, published, units, pages, documents, photo=None):
         crops = [u.id for u in sorted(own, key=lambda u: (u.line_id or "", u.seq if u.seq is not None else -1, u.id))]
         doc = documents.get(page.document_id)
         record = page_record(page, doc, crops, catalogue.get(page.document_id), photo(page, doc) if photo else None)
+        if not crops:
+            record["page_only"] = True
         db.execute("INSERT INTO pages VALUES (?,?,?)", (page.id, page.document_id, encoded(record)))
     if photo:
         photo.sync()

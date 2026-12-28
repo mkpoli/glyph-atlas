@@ -2179,6 +2179,7 @@
   "style.kind.seal": "전서",
   "style.kind.unassessed": "미판단",
   "style.label": "서체",
+  "style.unsaved": "저장 전",
   "styleFilter.all": "모든 서체",
   "styleFilter.cursive": "행서·초서",
   "styleFilter.desc.all": "모든 서체의 자형을 표시합니다. 여러 서체를 함께 선택할 수 있습니다.",

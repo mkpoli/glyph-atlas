@@ -145,6 +145,8 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   each object as it goes up. A retired crop's votes go with it, and a reader takes an entry only while
   its cut is the crop's. A rebuilt layout has its own build id, so its objects start a new folder.
 - A crop facts load left unfinished (`crop_facts.py --send`) stops the publish until it is finished.
+- An unfinished publish of another catalogue stops it too, with nothing written: its rows are not in this
+  publish's estimate. `--finish` completes that one first, under an approval of its own.
 - A statement over 90 KB stops the publish before anything is allocated.
 - A crop's runs are replaced when the catalogue lists runs for it; one with no rows in `unit_ngrams`
   keeps its runs; a run whose crops change in place is updated, not replaced. Every run is written down
