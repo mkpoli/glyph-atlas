@@ -1414,6 +1414,30 @@ def test_a_page_that_loses_its_last_crop_leaves_the_chain(layout, monkeypatch, t
     assert links(root)["hl:p1"] == (None, "hl:p3") and links(root)["hl:p3"] == ("hl:p1", None)
 
 
+def test_a_page_marked_page_only_is_published_without_a_crop_and_keeps_its_picture(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    photo = {"title": "寫本", "service": "https://example.org/x"}
+    shown = {"ms:1": {"page_number": 1, "page_only": True, **photo}, "ms:2": {"page_number": 2, "page_only": True, **photo},
+             "ms:3": {"page_number": 3, **photo}}
+    path = page_catalogue(tmp_path / "first.sqlite", [], shown)
+    db = sqlite3.connect(path)
+    db.execute("UPDATE pages SET document='ms'")
+    db.commit()
+    run(publish, monkeypatch, path)
+    # A page with neither the mark nor a crop has no place.
+    assert {key: value for key, value in links(root).items() if key.startswith("ms:")} == {"ms:1": (None, "ms:2"), "ms:2": ("ms:1", None)}
+    assert remote.query("glyph-atlas-v3", "SELECT b.key, b.title, count(*) AS n FROM pages p JOIN books b ON b.id=p.book "
+                        "WHERE b.key='ms' GROUP BY b.id") == [{"key": "ms", "title": "寫本", "n": 2}]
+    before = published_pages(root)
+    remote.uploaded.clear()
+    run(publish, monkeypatch, path)
+    assert published_pages(root) == before and remote.uploaded == []
+    db.execute("UPDATE pages SET data=json_set(data, '$.title', '寫本一')")
+    db.commit()
+    run(publish, monkeypatch, path, "--retitle")
+    assert remote.query("glyph-atlas-v3", "SELECT title FROM books WHERE key='ms'") == [{"title": "寫本一"}]
+
+
 def test_a_books_pages_are_linked_by_number_then_key_with_unnumbered_pages_last(layout):
     _root, publish, _remote = layout
     assert publish.page_links([("d:10", 10), ("d:2", 2), ("d:b", 2), ("d:x", None), ("d:a", None)]) == {
