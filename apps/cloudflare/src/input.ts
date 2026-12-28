@@ -1,6 +1,6 @@
 // What a write sends: its JSON body, bounded, and the text fields and characters in it.
 import { Problem } from './busy';
-import { FORM_TEXT_LONGEST, formProblem, isSequence } from './representation';
+import { FORM_TEXT_LONGEST, isSequence, typed } from './representation';
 import { compose } from './compose';
 
 export { compose };
@@ -55,7 +55,9 @@ export function canonical(value: unknown): string {
 // is the unified ideograph it stands for.
 export function writtenCharacter(value: string): string {
   const written = unified(value);
-  if (isSequence(written) && formProblem(written) === null) return written;
+  // A description is kept in the one spelling forms are stored in.
+  const spelt = isSequence(written) ? typed(written) : null;
+  if (spelt && typeof spelt === 'object') return spelt.value;
   if (!written || /[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(written) || /^\p{M}/u.test(written) || !single(written))
     throw new Problem(422, 'Choose one written character.');
   return written;

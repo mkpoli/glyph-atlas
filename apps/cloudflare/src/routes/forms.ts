@@ -330,7 +330,9 @@ async function decide(env: Env, request: Request, tools: FormTools, actor: strin
   const issue = input.issue ?? null;
   if (issue != null && (kind === 'inherit' || form != null || !(kind === 'cluster' ? CLUSTER_ISSUES : ['character', 'crop']).includes(issue)))
     tools.fail(422, 'Only glyphs or clusters without a form can be reported, as a wrong character or a bad crop; only a cluster can be mixed.');
-  const character = input.character == null ? null : tools.text(input.character, FORM_TEXT_LONGEST, 'character') || null;
+  const reported = input.character == null ? null : tools.text(input.character, FORM_TEXT_LONGEST, 'character') || null;
+  const whole = reported != null && isSequence(reported) ? typed(reported) : null;
+  const character = whole && typeof whole === 'object' ? whole.value : reported;
   if (character != null && character.length > 8 && formProblem(character) !== null) tools.fail(422, 'Invalid character.');
   if (character != null && issue !== 'character') tools.fail(422, 'Only a wrong character names what the glyph is.');
   // The script style the decision names, a value of `data/vocab/style.yaml`; a decision that names none
