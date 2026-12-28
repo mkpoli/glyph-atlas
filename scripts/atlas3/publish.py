@@ -22,6 +22,8 @@ images to the image key map (`media_map.py`).
   applied when its stamp is in that database's `imports`, and is then replayed on the local copy.
 - A publish stopped after allocating is finished by the next run before anything else. `--finish` does that
   alone, so it needs neither the catalogue nor the memory to plan it.
+- After a publish, the books it touched are checked against their page lists on R2, and a warning names those with
+  characters no page shows (`unlisted.py`). A new book's list is built after its publish, so its warning is a reminder.
 - A crop the catalogue carries with `origin='withdrawn'` (a document taken off the site,
   `withdraw.py`; such a catalogue holds nothing else) is first deleted in glyph-atlas-v3 under its
   revision guard and read back. Only a crop D1 no longer holds is retired, its bundle entry keeping
@@ -97,6 +99,7 @@ from pathlib import Path
 
 import claims
 import media_map
+import unlisted
 import votes
 from build import (
     ACTIVE_DECISION,
@@ -2068,6 +2071,7 @@ def main():
         answer()
         for run in runs:
             refuse_withdrawals(run)
+        unlisted.warn(m.atlas, runs)
         return
     if not dry:
         finish_unfinished(m)
@@ -3244,6 +3248,7 @@ def main():
     print(f"published {stamp}")
     answer()
     refuse_withdrawals(run)
+    unlisted.warn(m.atlas, [run])
     if D1_QUERY_META["queries"]:
         print(
             f"d1 queries: {D1_QUERY_META['queries']} "
