@@ -1773,6 +1773,19 @@ def absorb(atlas, ids):
     return len(held)
 
 
+def catch_up(atlas, crops, chunk=1000):
+    """Take D1's row of each crop the local copy has none for: a merge undone on the site brought it back since the
+    last answers. The number taken."""
+    crops, taken = sorted(c for c in crops if not atlas.execute("SELECT 1 FROM crops WHERE id=?", (c,)).fetchone()), 0
+    for i in range(0, len(crops), chunk):
+        named = f"FROM crops c WHERE c.id IN ({','.join(map(str, crops[i:i + chunk]))})"
+        counted = {r["id"]: r for r in query("glyph-atlas-v3", f"SELECT c.id,c.revision AS at,{LOGICAL} AS revision,{OWN_STYLE} AS own {named}")}
+        for row in query("glyph-atlas-v3", f"SELECT c.* {named}"):
+            take_row(atlas, row["id"], row, counted[row["id"]])
+            taken += 1
+    return taken
+
+
 def take_graphemes(atlas):
     """Copy the graphemes D1 holds and the local copy lacks into the local copy; how many there were.
     The site numbers a character a reviewer names first, and `absorb` copies only those its crops name, so
@@ -2253,7 +2266,10 @@ def main():
     off = merged | removed
     listed = {r["id"] for r in units if r["origin"] == "local"} | (
         {i for (i,) in src.execute("SELECT id FROM corpus_units")} if "corpus_units" in tables else set())
-    if stays := {i for i in listed if m.known(i) in off}:
+    numbers = {i: m.known(i) for i in listed}
+    if catch_up(m.atlas, {c for c in numbers.values() if c is not None and c not in off}) and not dry:
+        m.atlas.commit()
+    if stays := {i for i, c in numbers.items() if c in off}:
         print(f"{len(stays)} crops were merged into another or removed on the site and stay off it, e.g. {min(stays)}", flush=True)
         # The pieces a joined character retires stay too when the character itself is left out.
         targets = dict(src.execute("SELECT id, target FROM unit_redirects")) if "unit_redirects" in tables else {}
@@ -2981,15 +2997,13 @@ def main():
     # A crop the catalogue names in `runless` starts no run now: its runs go (relabel.py, a くの字点's lower half).
     runless = {m.known(i) for (i,) in src.execute("SELECT id FROM runless")} - {None} if (not args.no_runs and "runless" in tables) else set()
     if not args.no_runs and (((crop_ids or off) and "unit_ngrams" in tables) or retired):
-        want, seen_firsts, missing = {}, set(), 0
+        # The runs of a crop taken off the site go, whether or not the catalogue still lists one.
+        want, seen_firsts, missing = {}, {m.known(i) for i in stays}, 0
         if "unit_ngrams" in tables:
             horizontal(src.execute("SELECT vertical FROM unit_ngrams"))
             for r in src.execute("SELECT * FROM unit_ngrams WHERE vertical"):
                 first = crop_ids.get(r["first"])
                 if first is None:
-                    if (known := m.known(r["first"])) in off:
-                        # Its runs go with it.
-                        seen_firsts.add(known)
                     continue
                 seen_firsts.add(first)
                 members = [first, crop_ids.get(r["second"]) or m.known(r["second"])]

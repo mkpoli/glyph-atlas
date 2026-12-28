@@ -732,12 +732,12 @@ def test_a_removed_piece_stays_removed_when_its_page_is_published_again(layout, 
     assert crops(remote)[crop]["state"] == 2 and remote.query("glyph-atlas-v3", issue) == [{"n": 7}]
 
 
-def test_runs_that_start_with_a_merged_piece_go(layout, monkeypatch, tmp_path):
+@pytest.mark.parametrize("ngrams", [[("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")], []])
+def test_runs_that_start_with_a_merged_piece_go(layout, monkeypatch, tmp_path, ngrams):
     root, publish, remote = layout
     known = ids(root)
     merged_on_the_site(root, remote, known["ex:a1"], known["ex:a2"])
-    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10})],
-                                        [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10})], ngrams))
     assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
 
 
@@ -751,6 +751,24 @@ def merge_taken_back(remote, crop, row):
     d1.execute(f"INSERT INTO crops({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
     d1.commit()
     return row
+
+
+def test_a_crop_brought_back_and_reviewed_on_the_site_keeps_its_review(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2 = ids(root)["ex:a2"]
+    box = {"x": 0, "y": 20, "w": 10, "h": 10}
+    row = merged_on_the_site(root, remote, a2, ids(root)["ex:a1"])
+    gone = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+    run(publish, monkeypatch, catalogue(tmp_path / "gone.sqlite", [(gone[0], "retired", *gone[2:])]))
+    row = merge_taken_back(remote, a2, row)
+    d1 = remote.dbs["glyph-atlas-v3"]
+    d1.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state,issue) VALUES(?,?,0,1,1,1,1,1,2,2)", (a2, row["revision"] + 1))
+    d1.execute("UPDATE crops SET state=2, revision=revision+1 WHERE id=?", (a2,))
+    d1.commit()
+    for name in ("c", "d"):
+        run(publish, monkeypatch, catalogue(tmp_path / f"{name}.sqlite", [gone]))
+        assert crops(remote)[a2]["state"] == 2
+        assert remote.query("glyph-atlas-v3", f"SELECT {publish.LOGICAL} AS n FROM crops c WHERE c.id={a2}") == [{"n": 4}]
 
 
 @pytest.mark.parametrize("again", [False, True])
@@ -769,9 +787,10 @@ def test_a_merge_changed_while_a_publish_runs_holds(layout, monkeypatch, tmp_pat
 
     monkeypatch.setattr(publish, "send", late)
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
-        unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3)]))
+        unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3, priority=2)]))
     local = sqlite3.connect(root / "out" / "atlas.sqlite")
     held = local.execute("SELECT revision FROM crops WHERE id=?", (a2,)).fetchone()
+    assert bool(sent) == again
     # The site's row, or its absence, stands on both sides.
     assert (crops(remote).get(a2) or {}).get("revision") == (None if again else row["revision"])
     assert held == (None if again else (row["revision"],))
