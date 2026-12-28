@@ -104,12 +104,34 @@ describe('B2 as a store', () => {
 const store = (of: { store: any }) => of.store;
 
 describe('both stores', () => {
-  test('R2 answers what it holds, and B2 the rest', async () => {
+  test('a pack is read from B2, and from R2 when B2 lacks it', async () => {
     const r2 = memory({ 'packs/old': 'r2', 'packs/both': 'r2' }), other = memory({ 'packs/fresh': 'b2', 'packs/both': 'b2' });
     const media = bothStores(r2.store, other.store);
-    expect(await Promise.all(['packs/old', 'packs/both', 'packs/fresh'].map(async key => (await media.get(key))!.text()))).toEqual(['r2', 'r2', 'b2']);
-    expect(await media.get('packs/none')).toBeNull();
-    expect(other.reads).toEqual(['packs/fresh', 'packs/none']);
+    expect(await Promise.all(['packs/old', 'packs/both', 'packs/fresh'].map(async key => (await media.get(key))!.text()))).toEqual(['r2', 'b2', 'b2']);
+    expect(r2.reads).toEqual(['packs/old']);
+    expect([await media.get('packs/none'), await media.head('packs/none')]).toEqual([null, null]);
+    expect(await media.head('packs/old')).toEqual({ key: 'packs/old' } as any);
+  });
+  test('another lasting name is read from R2, and from B2 when R2 lacks it', async () => {
+    const r2 = memory({ 'fonts/both': 'r2' }), other = memory({ 'fonts/both': 'b2', 'fonts/fresh': 'b2' });
+    const media = bothStores(r2.store, other.store);
+    expect(await Promise.all(['fonts/both', 'fonts/fresh'].map(async key => (await media.get(key))!.text()))).toEqual(['r2', 'b2']);
+    expect(other.reads).toEqual(['fonts/fresh']);
+  });
+  test('while B2 is down a pack comes from R2, and B2 is asked again after a rest', async () => {
+    let at = 0, asked = 0;
+    const r2 = memory({ 'packs/a': 'r2' }), other = memory({ 'packs/a': 'b2' });
+    const flaky = { ...other.store, get: async (key: string) => { if (!asked++) throw new Error('down'); return other.store.get(key) } } as any;
+    const media = bothStores(r2.store, flaky, () => at);
+    const text = async () => (await media.get('packs/a'))!.text();
+    expect([await text(), await text(), asked]).toEqual(['r2', 'r2', 1]);
+    at = 30_000;
+    expect([await text(), asked]).toEqual(['b2', 2]);
+  });
+  test('a pack only B2 could hold is a failure while B2 is down, not a missing file', async () => {
+    const media = bothStores(memory({}).store, memory({}, true).store, () => 0);
+    await expect(media.get('packs/a')).rejects.toThrow('down');
+    await expect(media.get('packs/a')).rejects.toThrow('down');
   });
   test('a write goes to B2, and to R2 while B2 is down', async () => {
     const r2 = memory({}), other = memory({});

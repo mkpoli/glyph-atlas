@@ -12,8 +12,10 @@ file depends on its name:
 
 | | Reads | Writes |
 | --- | --- | --- |
-| Site (`apps/cloudflare/src/storage.ts`) | R2, then B2 for a lasting name R2 lacks | lasting names to B2, or to R2 while B2 fails |
+| Site (`apps/cloudflare/src/storage.ts`) | `packs/`: B2, then R2; any other name: R2, then B2 for a lasting name R2 lacks | lasting names to B2, or to R2 while B2 fails |
 | Publishing | both | lasting names to B2 (remote `b2`), replaced names to R2 (`r2`) |
+
+After B2 fails to answer, the site reads packs from R2 first for 30 seconds.
 
 `LASTING` in `storage.ts` and `LASTING_PREFIXES` in `scripts/atlas3/publish.py` hold the rule.
 
