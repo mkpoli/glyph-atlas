@@ -5,21 +5,37 @@ on:
 permissions:
   contents: read
   actions: read
+env:
+  R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+  R2_KEY: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
+  R2_SECRET: ${{ secrets.R2_MEDIA_SECRET_ACCESS_KEY }}
+  GH_TOKEN: ${{ github.token }}
+  PYTHONUNBUFFERED: '1'
 jobs:
-  study:
+  corpora:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-      R2_KEY: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
-      R2_SECRET: ${{ secrets.R2_MEDIA_SECRET_ACCESS_KEY }}
-      GH_TOKEN: ${{ github.token }}
-      PYTHONUNBUFFERED: '1'
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: gh run download 52376596067 -n out -D out
-      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow python study/loose.py
+      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow --with ssimulacra2 python study/corpora.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: loose, path: small, retention-days: 7 }
+        with: { name: corpora, path: small, retention-days: 7 }
+  unused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: gh run download 52376596067 -n out -D out
+      - run: |
+          git clone -q --depth 1 https://github.com/mkpoli/han-input han-input
+          git clone -q --depth 1 -b feat/atlas-image-list https://github.com/mkpoli/han-input han-input-list
+          mkdir sites
+          for r in unencoded-db ids-input han-compose han-decompose scripts-gallery moji ids-visualiser composer jurchen-input khitan-input tangut-input; do git clone -q --depth 1 https://github.com/mkpoli/$r sites/$r || echo "cannot read $r"; done
+      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow python study/unused.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: unused, path: small, retention-days: 7 }
