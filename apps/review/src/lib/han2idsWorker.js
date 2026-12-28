@@ -2,6 +2,7 @@
 // Uses grammar-constrained beam search (default top-4) and supports dual-dialect checkpoints.
 import * as ort from 'onnxruntime-web/webgpu'
 import { DEFAULT_BEAM_SIZE, MAX_LEN, buildDecoderModel, runBeamSearch } from './han2idsBeam.js'
+import { sharedProgress } from './progress.js'
 
 // The release served at ids.mkpo.li/ocr/models/. Browser and edge caches key on it, so bump it
 // after each model release is deployed there.
@@ -9,13 +10,14 @@ const MODEL_VERSION = '0.14.0'
 
 let ready = null
 
-async function fetchProgress(target, onProgress, start, span) {
+/** Download `target`, telling `onProgress` the fraction read. */
+async function fetchProgress(target, onProgress) {
   const response = await fetch(target)
   if (!response.ok) throw new Error(`HTTP ${response.status}`)
   const total = Number(response.headers.get('content-length')) || 0
   if (!response.body) {
     const bytes = new Uint8Array(await response.arrayBuffer())
-    onProgress?.(start + span)
+    onProgress(1)
     return bytes
   }
   const reader = response.body.getReader()
@@ -26,7 +28,7 @@ async function fetchProgress(target, onProgress, start, span) {
     if (done) break
     chunks.push(value)
     loaded += value.length
-    if (total) onProgress?.(start + span * Math.min(1, loaded / total))
+    if (total) onProgress(loaded / total)
   }
   const bytes = new Uint8Array(loaded)
   let offset = 0
@@ -34,7 +36,7 @@ async function fetchProgress(target, onProgress, start, span) {
     bytes.set(chunk, offset)
     offset += chunk.length
   }
-  onProgress?.(start + span)
+  onProgress(1)
   return bytes
 }
 
@@ -49,9 +51,10 @@ async function initialize(modelBase, wasmUrl, onProgress) {
   ort.env.wasm.numThreads = 1
   ort.env.logLevel = 'error'
 
+  const step = sharedProgress(onProgress, [0.55, 0.4])
   const [encoderBytes, decoderBytes] = await Promise.all([
-    fetchProgress(asset('encoder-int8.onnx'), onProgress, 0, 0.55),
-    fetchProgress(asset('decoder-int8.onnx'), onProgress, 0.55, 0.4),
+    fetchProgress(asset('encoder-int8.onnx'), step(0)),
+    fetchProgress(asset('decoder-int8.onnx'), step(1)),
   ])
 
   onProgress?.(0.95)
