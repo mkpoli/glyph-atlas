@@ -81,6 +81,126 @@
       "id": "writing-fails",
       "repo": "mkpoli/writing-fails",
       "name": "Writing Mode Fails"
+    },
+    {
+      "id": "han-variants",
+      "repo": "mkpoli/han-variants",
+      "name": "Han Variants",
+      "site": null
+    },
+    {
+      "id": "han-simplified",
+      "repo": "mkpoli/han-simplified",
+      "name": "Simplified Han Compared",
+      "site": null
+    },
+    {
+      "id": "glyph-style",
+      "repo": "mkpoli/glyph-style",
+      "name": "Glyph Style",
+      "site": null
+    },
+    {
+      "id": "glyph-skeleton",
+      "repo": "mkpoli/glyph-skeleton",
+      "name": "Glyph Skeleton",
+      "site": null
+    },
+    {
+      "id": "allograph-clustering",
+      "repo": "mkpoli/allograph-clustering",
+      "name": "Allograph Clustering",
+      "site": null
+    },
+    {
+      "id": "ids2xingma",
+      "repo": "mkpoli/ids2xingma",
+      "name": "IDS to Xingma",
+      "site": null
+    },
+    {
+      "id": "rime-han-coverage",
+      "repo": "mkpoli/rime-han-coverage",
+      "name": "Rime Han Coverage",
+      "site": null
+    },
+    {
+      "id": "seokdok",
+      "repo": "mkpoli/seokdok",
+      "name": "Seokdok",
+      "site": null
+    },
+    {
+      "id": "old-hangul-convert",
+      "repo": "mkpoli/old-hangul-convert",
+      "name": "Old Hangul Convert",
+      "site": null
+    },
+    {
+      "id": "old-hangul-note",
+      "repo": "mkpoli/old-hangul-note",
+      "name": "Old Hangul Note",
+      "site": null
+    },
+    {
+      "id": "honkoku-ocr-py",
+      "repo": "mkpoli/honkoku-ocr-py",
+      "name": "Honkoku OCR",
+      "site": null
+    },
+    {
+      "id": "honkoku-client",
+      "repo": "mkpoli/honkoku-client",
+      "name": "Honkoku Client",
+      "site": null
+    },
+    {
+      "id": "GenZui",
+      "repo": "mkpoli/GenZui",
+      "name": "GenZui",
+      "site": null
+    },
+    {
+      "id": "kureedo",
+      "repo": "mkpoli/kureedo",
+      "name": "Kureedo",
+      "site": null
+    },
+    {
+      "id": "fish-bot",
+      "repo": "mkpoli/fish-bot",
+      "name": "Big Fat Fish",
+      "site": null
+    },
+    {
+      "id": "fish-say",
+      "repo": "mkpoli/fish-say",
+      "name": "Fish Say",
+      "site": null
+    },
+    {
+      "id": "ids-bot",
+      "repo": "mkpoli/ids-bot",
+      "name": "IDS Bot",
+      "site": null
+    },
+    {
+      "id": "matrix-relay-hub",
+      "repo": "mkpoli/matrix-relay-hub",
+      "name": "Matrix Relay Hub",
+      "site": null
+    },
+    {
+      "id": "matrix-parenbot",
+      "repo": "mkpoli/matrix-parenbot",
+      "name": "Parenbot",
+      "site": null
+    },
+    {
+      "id": "glyphatlas-chat",
+      "repo": "mkpoli/glyphatlas-chat",
+      "name": "Glyph Atlas Chat",
+      "site": null
     }
   ]
 }
