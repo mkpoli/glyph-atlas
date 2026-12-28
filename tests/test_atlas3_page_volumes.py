@@ -15,8 +15,8 @@ def book(volume, pages):
                       for n, units in pages.items()]}
 
 
-def shown(lists, document):
-    return {p["id"]: [u[0] for u in p["units"]] for p in lists[document]["pages"]}
+def boxes(lists, document, field="units"):
+    return {p["id"]: [u[0] for u in p.get(field, [])] for p in lists[document]["pages"]}
 
 
 def lists():
@@ -29,14 +29,13 @@ def lists():
 def test_a_page_opens_whole_in_the_volume_it_belongs_to():
     got = lists()
     homes = settle(got, {"b:14": "b:1", "b:15": "b:1"})
-    assert list(shown(got, "b:1")) == ["b:1", "b:2", "b:3", "b:4"]
-    assert shown(got, "b:2")["b:14"] == [*range(60, 75), 90]
-    assert shown(got, "b:2")["b:15"] == [91], "a page without other boxes goes by the pages around it"
-    assert shown(got, "b:1")["b:4"] == shown(got, "b:2")["b:4"] == [40, 41, 42, 43, 44], "a shared page is whole in both"
-    assert {homes[f"b:{n}"] for n in range(5, 21)} == {"b:2"}
+    assert [boxes(got, d) for d in got] == [boxes(lists(), d) for d in got], "lists by volume keep every box"
+    assert {k: v for k, v in boxes(got, "b:2", "others").items() if v} == {
+        "b:4": [40, 41], "b:14": [90], "b:15": [91], "b:16": [92]}
+    assert not any(boxes(got, "b:1", "others").values())
+    assert {homes[f"b:{n}"] for n in range(4, 21)} == {"b:2"} and homes["b:3"] == "b:1"
     again = copy.deepcopy(got)
-    settle(again, homes)
-    assert again == got
+    assert settle(again, homes) == homes and again == got
 
 
 def test_only_what_changes_is_written(tmp_path):
@@ -47,10 +46,10 @@ def test_only_what_changes_is_written(tmp_path):
     named = {"b:14": "b:1", "b:30": "b:3", "other:9": "other:1"} | {f"b:{n}": "b:1" for n in (1, 2, 3)}
     for shard in "0123456789abcdef":
         write(live / "map" / f"{shard}.json.gz", {k: v for k, v in named.items() if fnv1a_shard(k) == shard})
-    write(live / "index.json.gz", {"b:1": 7, "b:2": 17, "b:3": 1, "other:1": 4})
+    write(live / "index.json.gz", {"b:1": 7, "b:2": 16, "b:3": 1, "other:1": 4})
     subprocess.run([sys.executable, SCRIPT, live, out, "b"], check=True)
-    assert sorted(f.name for f in (out / "books").iterdir()) == ["b:1.json.gz", "b:2.json.gz"]
-    assert read(out / "index.json.gz") == {"b:1": 4, "b:2": 17, "b:3": 1, "other:1": 4}
+    assert [f.name for f in (out / "books").iterdir()] == ["b:2.json.gz"]
+    assert read(out / "index.json.gz") == {"b:1": 7, "b:2": 17, "b:3": 1, "other:1": 4}
     merged = {k: v for shard in "0123456789abcdef" for folder in (live, out)
               if (f := folder / "map" / f"{shard}.json.gz").exists() for k, v in read(f).items()}
     assert merged["b:14"] == merged["b:15"] == "b:2" and merged["b:30"] == "b:3" and merged["other:9"] == "other:1"

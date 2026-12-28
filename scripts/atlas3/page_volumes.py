@@ -1,17 +1,17 @@
-"""Give every page of a corpus book one volume to open in, with all its boxes.
+"""Show every page of a corpus book with all its boxes, in the volume it belongs to.
 
-A page's address opens the one volume named for it in `v3/corpus-pages/map/`. A page that stands in the lists of two
-volumes therefore shows only the boxes of one of them: a crop filed under a wrong volume hides the rest of its page, and
-on an opening where one volume ends and the next begins half of the boxes are missing.
+A page's address opens the one volume named for it in `v3/corpus-pages/map/`. When the lists of two volumes both hold a
+page, it would show only the boxes of one of them: a crop filed under a wrong volume hides the rest of its page, and on
+an opening where one volume ends and the next begins half of the boxes are missing.
 
     python scripts/atlas3/page_volumes.py LIVE OUT BOOK
 
 LIVE holds the published `books/*.json.gz` (at least every volume of BOOK), `map/*.json.gz` and `index.json.gz`. OUT gets
 the files that change, under the same names:
 
-- a few boxes listed under another volume join the page's own list, and that volume drops the page;
-- a page that two volumes really share is listed whole in both;
-- the map names the volume that holds the page, by its boxes and the pages around it, and gains pages it lacked; the index counts the pages again.
+- the page's own volume, told by its boxes and the pages around it, names the boxes other volumes list there in `others`;
+  the page view shows them, and lists by volume keep every box where it was;
+- the map names that volume, and gains pages it lacked; the index counts the pages again.
 
 Upload `books/` first, then `map/` and `index.json.gz`: the last two serve all books, so fetch them right before.
 """
@@ -26,7 +26,6 @@ try:
 except ImportError:
     from corpus_pages import fnv1a_shard
 
-STRAY = 0.1  # A volume with at most this share of a page's boxes does not own the page.
 NEAR = 5  # Pages to each side that tell which volume a page belongs to.
 
 
@@ -41,38 +40,37 @@ def write(path: Path, value) -> None:
 
 def volume(document: str) -> tuple:
     tail = document.rpartition(":")[2]
-    return (0, int(tail), "") if tail.isdigit() else (1, 0, tail)
+    return (0, int(tail), "") if tail.isascii() and tail.isdigit() else (1, 0, tail)
 
 
 def settle(lists: dict[str, dict], named: dict[str, str]) -> dict[str, str]:
-    """Put each page's boxes together in `lists`, in place; return the volume to open for every page."""
-    places: dict[str, list[str]] = {}
+    """Write `others` into `lists`, in place; return the volume to open for every page."""
+    places: dict[str, dict[str, dict]] = {}
     for document in sorted(lists, key=volume):
         for page in lists[document]["pages"]:
-            places.setdefault(page["id"], []).append(document)
-    numbers = {d: [p["seq"] for p in b["pages"]] for d, b in lists.items()}
+            page.pop("others", None)
+            if document in (entries := places.setdefault(page["id"], {})):
+                raise SystemExit(f"{document} lists {page['id']} twice; nothing written")
+            entries[document] = page
+    filled = {d: [p["seq"] for p in b["pages"] if p["units"] and p.get("seq") is not None] for d, b in lists.items()}
+
+    def weight(document: str, page: dict) -> int:
+        seq = page.get("seq")
+        near = 0 if seq is None else sum(0 < abs(n - seq) <= NEAR for n in filled[document])
+        return len(page["units"]) + near
+
     homes = {}
-    for key, documents in places.items():
-        if len(documents) == 1:
-            homes[key] = documents[0]
-            continue
-        entries = {d: next(p for p in lists[d]["pages"] if p["id"] == key) for d in documents}
-        held = {d: len(e["units"]) for d, e in entries.items()}
-        near = {d: sum(0 < abs(n - entries[d]["seq"]) <= NEAR for n in numbers[d]) for d in documents}
-        home = homes[key] = max(documents, key=lambda d: (held[d] + near[d], named.get(key) == d))
-        owners = [d for d in documents
-                  if d == home or held[d] > STRAY * max(held.values()) and 2 * near[d] >= near[home]]
-        units, seen = [], set()
-        for d in [*owners, *(d for d in documents if d not in owners)]:
-            for unit in entries[d]["units"]:
+    for key, entries in places.items():
+        home = homes[key] = max(entries, key=lambda d: (weight(d, entries[d]), named.get(key) == d))
+        seen = {u[0] for u in entries[home]["units"]}
+        others = []
+        for document, page in entries.items():
+            for unit in page["units"]:
                 if unit[0] not in seen:
                     seen.add(unit[0])
-                    units.append(unit)
-        for d in documents:
-            if d in owners:
-                entries[d]["units"] = list(units)
-            else:
-                lists[d]["pages"] = [p for p in lists[d]["pages"] if p["id"] != key]
+                    others.append(unit)
+        if others:
+            entries[home]["others"] = others
     return homes
 
 
@@ -82,25 +80,23 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("book", help="the book without its volume, such as yupian-yuan")
     args = ap.parse_args()
-    files = [f for f in sorted((args.live / "books").glob("*.json.gz"))
-             if f.name.removesuffix(".json.gz").split(":")[0] == args.book]
-    if not files:
+    lists, before = {}, {}
+    for file in sorted((args.live / "books").glob("*.json.gz")):
+        if file.name.removesuffix(".json.gz").rpartition(":")[0] == args.book:
+            bundle = read(file)
+            lists[bundle["document"]], before[bundle["document"]] = bundle, read(file)
+    if not lists:
         ap.error(f"no list of {args.book} in {args.live / 'books'}")
-    before = {f.name: read(f) for f in files}
-    lists = {b["document"]: b for b in (read(f) for f in files)}
     shards = {f.name.removesuffix(".json.gz"): read(f) for f in (args.live / "map").glob("*.json.gz")}
+    if set(shards) != set("0123456789abcdef"):
+        ap.error(f"the 16 map files are not all in {args.live / 'map'}")
     index = read(args.live / "index.json.gz")
-    if len(shards) != 16:
-        ap.error(f"{len(shards)} of 16 map files in {args.live / 'map'}")
     named = {k: v for shard in shards.values() for k, v in shard.items()}
-    boxes = {u[0] for b in lists.values() for p in b["pages"] for u in p["units"]}
     homes = settle(lists, named)
-    if boxes != {u[0] for b in lists.values() for p in b["pages"] for u in p["units"]}:
-        raise SystemExit("a box was lost; nothing written")
 
-    changed = [name for name, old in before.items() if lists[old["document"]] != old]
-    for name in changed:
-        write(args.out / "books" / name, lists[before[name]["document"]])
+    changed = [d for d in lists if lists[d] != before[d]]
+    for document in changed:
+        write(args.out / "books" / f"{document}.json.gz", lists[document])
     moved = {k: d for k, d in homes.items() if named.get(k) != d}
     touched = {fnv1a_shard(k) for k in moved}
     for shard in touched:
