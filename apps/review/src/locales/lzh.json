@@ -1832,6 +1832,7 @@
   "roadmap.collapseAll": "盡斂",
   "roadmap.creditTag": "{name}所薦",
   "roadmap.stoneYear": "{year}年刻",
+  "roadmap.otherTitles": "又題：{titles}",
   "roadmap.year": "年",
   "roadmap.year.first": "始年",
   "roadmap.year.last": "終年",

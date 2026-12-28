@@ -1830,6 +1830,7 @@
   "roadmap.collapseAll": "全部 折疊",
   "roadmap.creditTag": "{name}님의 提案",
   "roadmap.stoneYear": "{year}年刻",
+  "roadmap.otherTitles": "다른 題目: {titles}",
   "roadmap.year": "年度",
   "roadmap.year.first": "始作 年度",
   "roadmap.year.last": "끝 年度",

@@ -5,6 +5,8 @@
 // translated; a holder no source names is left empty. `href` opens the holder's scan, or, once a copy is published, its books on this site
 // (`book`: the word the book list is searched by).
 //
+// `aliases` on a work are other titles a reader may search for it by. They make no claim that the titles name one work.
+//
 // Status: 'published' (crops are on the site), 'underway' (pages collected or being cut), 'planned'.
 //
 // `year` dates the printing or manuscript shown (grammar in editionYear.js). An entry without one is undated;
@@ -50,7 +52,7 @@ const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
 /** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, part?: string, pages?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
-/** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
+/** @typedef {{ title: string, aliases?: string[], by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
 export const STAGES = [
@@ -1852,6 +1854,13 @@ function isTemporaryUploadSubmission(item) {
     || isTemporaryUploadHost(item.canonical_url)
 }
 
+/** Give a work its other titles, leaving out its own; none removes the field. */
+function setAliases(work, aliases) {
+  const others = [...new Set(aliases ?? [])].filter(alias => alias !== work.title)
+  if (others.length) work.aliases = others
+  else delete work.aliases
+}
+
 /** What an edition takes in: '' for the whole book, else its part. The same scan may be listed once for each. */
 const extentOf = edition => edition.part || edition.pages || ''
 
@@ -1902,6 +1911,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       for (const key of ['by', 'volumes', 'desc', 'credit', 'lang']) {
         if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
       }
+      setAliases(created, patch.aliases)
       targetStage.works.push(created)
       continue
     }
@@ -1918,6 +1928,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
               && ((u && normalizeUrl(e.href) === u) || e.edition === ed.edition))
             if (!listed) dest.work.editions.push(ed)
           }
+          setAliases(dest.work, [...(dest.work.aliases ?? []), ...(found.work.aliases ?? [])])
           found.stage.works.splice(found.idx, 1)
         }
       } else if (ov.op === 'patch') {
@@ -1927,6 +1938,8 @@ export function applyRoadmapOverrides(stages, overrides = []) {
             else delete found.work[key]
           }
         }
+        // A new title may be one of the other titles.
+        setAliases(found.work, Object.hasOwn(patch, 'aliases') ? patch.aliases : found.work.aliases)
         if (Object.hasOwn(patch, 'stage') && patch.stage && patch.stage !== found.stage.key) {
           const nextStage = byStage.get(patch.stage)
           if (nextStage) {
@@ -2168,6 +2181,9 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         submittedAt,
         editions: [newEdition],
       }
+      // Overrides ran before this work was here, so its other titles are read from them now.
+      setAliases(created, overrides?.findLast?.(ov => ov?.target_type === 'work' && ov.op === 'patch'
+        && ov.work_title === item.title && ov.patch?.aliases)?.patch.aliases)
       hydrateAccount(created, accounts)
       stage.works.push(created)
       if (!byWorkTitle.has(item.title)) byWorkTitle.set(item.title, created)
@@ -2373,7 +2389,7 @@ export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
 }
 
 /**
- * Filter roadmap stages and works by a free-text keyword query across work title, author,
+ * Filter roadmap stages and works by a free-text keyword query across work title, other titles, author,
  * description, edition label, holder, and brief (space-separated tokens must all match).
  */
 export function filterStagesByQuery(stages = STAGES, query = '') {
@@ -2385,6 +2401,7 @@ export function filterStagesByQuery(stages = STAGES, query = '') {
     for (const work of stage.works) {
       const haystack = foldCjkForSearch([
         work.title,
+        ...(work.aliases ?? []),
         work.by,
         work.desc,
         ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.part, ed.holder, ed.brief]),
