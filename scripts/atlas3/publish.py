@@ -423,8 +423,8 @@ def taken_off():
     merged crop has no row, so a catalogue that still lists it would read as a new crop; a removed one is flagged
     with that issue by its last event, which a publication's own event would hide."""
     merged = {r["absorbed"] for r in query("glyph-atlas-v3", "SELECT absorbed FROM crop_merges WHERE undone=0")}
-    removed = query("glyph-atlas-v3", "SELECT c.id FROM (SELECT id FROM crops WHERE kind=0 AND state IN (2,4) AND state=2 "
-                    "UNION ALL SELECT id FROM crops WHERE kind=1 AND state=2) c WHERE (SELECT coalesce(e.kept_issue,e.issue) FROM events e "
+    removed = query("glyph-atlas-v3", "SELECT c.id FROM (SELECT id FROM crops INDEXED BY crop_flagged WHERE kind=0 AND state IN (2,4) AND state=2 "
+                    "UNION ALL SELECT id FROM crops INDEXED BY crop_corpus_flagged WHERE kind=1 AND state=2) c WHERE (SELECT coalesce(e.kept_issue,e.issue) FROM events e "
                     f"WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1)={REMOVED}")
     return merged, {r["id"] for r in removed}
 
