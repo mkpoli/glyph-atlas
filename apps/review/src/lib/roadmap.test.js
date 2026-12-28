@@ -1451,6 +1451,13 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('no curated text holds a compatibility ideograph a search would miss (#3390)', () => {
+    const texts = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+    const stray = text => [...text].filter(c => /[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/u.test(c) && c.normalize('NFC') !== c)
+    expect(stray('\uF9D0合﨑')).toEqual(['\uF9D0'])
+    expect(texts(STAGES).filter(text => stray(text).length)).toEqual([])
+  })
+
   test('facsimiles carry the year of the edition they reproduce and quote the page that names it', () => {
     const works = STAGES.flatMap(stage => stage.works)
     for (const [title, label, year, quote] of [

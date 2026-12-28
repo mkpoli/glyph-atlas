@@ -153,11 +153,20 @@ async function matchUserByDisplayName(env: Env, creditName: string): Promise<str
   return res.results.length === 1 ? res.results[0].id : null;
 }
 
+/** A library record can spell 類 as the compatibility ideograph U+F9D0, which a search for U+985E misses. Each one is
+ *  stored as its unified ideograph; the twelve unified ideographs of the compatibility block (﨑 U+FA11) stay, and so
+ *  does a web address in the text, with or without its scheme: another spelling is another address. Neither pattern
+ *  has the `u` flag, with which Bun misses a match beside U+F9D0. */
+const WEB_ADDRESS = /((?:[a-z][a-z0-9+.-]*:\/\/|(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(?:\.\d{1,3}){3})(?=[\/:?#]))[^\s，。；：、！？（）「」『』《》〈〉【】]+)/i;
+const unifiedIdeographs = (value: string) => value.split(WEB_ADDRESS).map((part, i) => i % 2 ? part
+  : part.replace(/[\uF900-\uFAFF]|\uD87E[\uDC00-\uDE1F]/g, c => c.normalize('NFC'))).join('');
+
 function cleanOptionalText(raw: unknown, maxLen: number): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
-  return s.slice(0, maxLen);
+  // Unifying halves a character at most, so twice the length holds all that can be kept.
+  return unifiedIdeographs(s.slice(0, maxLen * 2)).slice(0, maxLen);
 }
 
 /** An edition date: `1501`, a span `1573/1620`, or either with a trailing `?` when uncertain. */
@@ -547,14 +556,14 @@ export async function createRoadmapSubmission(
     });
   }
 
-  const title = cleanOptionalText(input.title, 300) ?? preview.title;
+  const title = cleanOptionalText(input.title, 300) ?? cleanOptionalText(preview.title, 1000) ?? preview.title;
   const edition = cleanOptionalText(input.edition, 300);
   const year = parseYear(input.year);
   const rawHolder = cleanOptionalText(input.holder, 200);
   if (rawHolder && isUrlLikeHolder(rawHolder)) {
     throw new RoadmapSubmissionError(400, 'Holder must be an institution name, not a URL or domain.');
   }
-  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : preview.holder);
+  const holder = rawHolder ?? (isUrlLikeHolder(preview.holder) ? null : cleanOptionalText(preview.holder, 200));
   const stage = parseStage(input.stage);
   const note = cleanOptionalText(input.note, 1000);
   assertNotModernCopyrighted([title, edition, note], stage);
