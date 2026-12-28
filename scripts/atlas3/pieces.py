@@ -233,9 +233,9 @@ def undo_sql(prefix, crop_columns, review_columns):
          f"AND m.undone=2 {ADDED}"),
         f"INSERT INTO touched(crop,gen) SELECT m.absorbed,{GEN} {held} AND 1 {LISTED}",
         # What had been merged into a piece before leads to the piece again.
-        ("UPDATE crop_merges SET target=(SELECT m.absorbed " + held + " AND EXISTS (SELECT 1 FROM "
+        ("UPDATE crop_merges SET target=(SELECT m.absorbed " + held.replace("=2", "<>1") + " AND EXISTS (SELECT 1 FROM "
          "json_each(m.snapshot,'$.repointed_merges') j WHERE j.value=crop_merges.id)) WHERE undone=0 AND id IN "
-         f"(SELECT j.value FROM crop_merges m, json_each(m.snapshot,'$.repointed_merges') j WHERE m.submission {mine} AND m.undone=2);"),
+         f"(SELECT j.value FROM crop_merges m, json_each(m.snapshot,'$.repointed_merges') j WHERE m.submission {mine} AND m.undone<>1);"),
         f"UPDATE crop_merges SET undone=1 WHERE submission {mine} AND undone<>1;",
         ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,reverses) "
          f"SELECT c.id,c.revision+1,c.cut,{GEN},{ACTOR},f.submission,unixepoch()*1000,{UNDO},c.char,f.was_state,f.was_issue,c.char,f.id "
@@ -286,7 +286,8 @@ def plan(args):
 
 
 def retired(prefix):
-    """The merged pieces whose number a publication has retired since: a row alone would count them and never show them."""
+    """The merged pieces with the revision of their page, and those whose number a publication has retired since: a
+    row alone would count them and never show them."""
     held = publish.query(DATABASE, "SELECT m.absorbed AS crop,p.rev FROM crop_merges m JOIN submissions s ON s.id=m.submission "
                          f"JOIN pages p ON p.id=m.absorbed/{publish.PAGE} WHERE m.undone=0 AND s.key>{lit(prefix + ':')} AND s.key<{lit(prefix + ';')} ORDER BY 1")
     out = []
@@ -296,16 +297,24 @@ def retired(prefix):
             out.append((r["crop"], "the entries of its page are not on this machine"))
         elif entry.get("retired"):
             out.append((r["crop"], "retired by a publication since"))
-    return out
+    return held, out
 
 
 def deliver(args):
     prefix = json.loads((args.folder / "plan.json").read_text())["prefix"]
     if args.command == "undo" and not publish.applied(DATABASE, f"{prefix}:apply"):
         sys.exit("this plan was not applied; nothing to undo")
-    if args.command == "undo" and (gone := retired(prefix)):
-        sys.exit("\n".join([*(f"{public_id(c)}: {why}" for c, why in gone), "nothing undone; a publication has to put these back"]))
-    if not publish.send(DATABASE, args.folder / f"{args.command}.sql", f"{prefix}:{args.command}"):
+    file = args.folder / f"{args.command}.sql"
+    if args.command == "undo":
+        held, gone = retired(prefix)
+        if gone:
+            sys.exit("\n".join([*(f"{public_id(c)}: {why}" for c, why in gone), "nothing undone; a publication has to put these back"]))
+        # A publication between that look and the write moves the page on: the stamp, there already, is then refused.
+        moved = " OR ".join(f"(id={page_of(r['crop'])} AND rev<>{r['rev']})" for r in {page_of(r["crop"]): r for r in held}.values())
+        file = args.folder / "undo-now.sql"
+        file.write_text((f"INSERT INTO imports(stamp,at) SELECT {lit(f'{prefix}:apply')},0 FROM pages WHERE {moved} LIMIT 1;\n" if moved else "")
+                        + (args.folder / "undo.sql").read_text())
+    if not publish.send(DATABASE, file, f"{prefix}:{args.command}"):
         sys.exit(f"{args.command}.sql did not apply; D1 is as it was. If a piece changed since the plan, make a new one")
     if args.command == "undo":
         kept = publish.query(DATABASE, "SELECT f.crop FROM events f JOIN submissions s ON s.id=f.submission WHERE "

@@ -254,3 +254,30 @@ def test_corpus_pieces_go_by_the_page_their_record_names(site, tmp_path, monkeyp
     assert table(site, "crops", ["revision"]) == before
     kept, fresh = counts(site)
     assert kept == fresh
+
+
+def test_a_publication_between_the_look_and_the_write_stops_the_undo(site, tmp_path, monkeypatch):
+    folder = planned(tmp_path, LIST)
+    pieces.main(["apply", str(folder)])
+    looked = pieces.retired
+
+    def then_published(prefix):
+        found = looked(prefix)
+        site.execute("UPDATE pages SET rev=2 WHERE id=7")
+        return found
+
+    monkeypatch.setattr(pieces, "retired", then_published)
+    with pytest.raises(SystemExit, match="did not apply"):
+        pieces.main(["undo", str(folder)])
+    assert LEFT not in [r["id"] for r in table(site, "crops")]
+
+
+def test_an_earlier_merge_returns_to_a_piece_somebody_put_back(site, tmp_path):
+    site.execute("INSERT INTO crop_merges(absorbed,target,submission,actor,at,snapshot) VALUES(?,?,99,1,1,'{}')", (FAR + 1, RIGHT))
+    folder = planned(tmp_path, LIST)
+    pieces.main(["apply", str(folder)])
+    where = "SELECT target FROM crop_merges WHERE absorbed=?"
+    assert site.execute(where, (FAR + 1,)).fetchone()[0] == WHOLE
+    restored(site, RIGHT, 3, 10)
+    pieces.main(["undo", str(folder)])
+    assert site.execute(where, (FAR + 1,)).fetchone()[0] == RIGHT
