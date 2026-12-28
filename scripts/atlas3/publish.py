@@ -415,6 +415,12 @@ def site_locked(crops, chunk=500):
                            + ",".join(map(str, crops[i:i + chunk])) + ")")}
 
 
+def merged_away():
+    """The crops merged into another on the site (routes/review.ts, pieces.py) and not brought back. Such a crop has no
+    row, so a catalogue that still lists it would read as putting it on the site again."""
+    return {r["absorbed"] for r in query("glyph-atlas-v3", "SELECT absorbed FROM crop_merges WHERE undone=0")}
+
+
 def whole_joins(locked, retiring, redirects, recut):
     """`locked` with every other crop of the characters a locked crop is a piece of: `recut.py --joined` cuts one
     crop around all pieces and retires the others to it, which goes through whole or not at all."""
@@ -453,7 +459,10 @@ PUBLISHED = 8
 # A style a reviewer gave one crop on the site (routes/review.ts STYLE_KIND), or took back to the
 # publication's: the store does not count it either.
 STYLE_KIND = 9
-UNCOUNTED = f"(e.kind IN (7,{PUBLISHED},{STYLE_KIND}) OR " + MARKED.format(e="e") + ")"
+# Nor a merge of the crop into another, or the undoing of one: neither is a review (routes/review.ts KIND.merge).
+MERGE_KIND = 10
+UNCOUNTED = (f"(e.kind IN (7,{PUBLISHED},{STYLE_KIND},{MERGE_KIND}) OR (e.kind=5 AND (SELECT k.kind FROM events k WHERE k.id=e.reverses)={MERGE_KIND}) "
+             "OR " + MARKED.format(e="e") + ")")
 # Whether a reviewer gave crop `c` a style of its own: its latest style event names one. A publication
 # leaves such a crop's style as it is, and one taken back to the publication's follows publications again.
 # Crops a statement of the publication's styles names: about 20 bytes each, well under STATEMENT_BYTES.
@@ -2218,6 +2227,12 @@ def main():
         columns += ", visual, context"
     units = list(src.execute(f"SELECT {columns} FROM units WHERE origin IN ('local', 'retired', 'withdrawn') ORDER BY id")) if "units" in tables else []
     overlay = {r["id"]: r for r in src.execute(f"SELECT {columns} FROM units WHERE origin='corpus'")} if "units" in tables else {}
+    merged = merged_away() if units or "corpus_units" in tables else set()
+    listed = {r["id"] for r in units if r["origin"] == "local"} | (
+        {i for (i,) in src.execute("SELECT id FROM corpus_units")} if "corpus_units" in tables else set())
+    if stays := sorted(i for i in listed if m.known(i) in merged):
+        print(f"{len(stays)} crops are merged into another on the site and stay so, e.g. {stays[0]}", flush=True)
+        units = [r for r in units if r["origin"] != "local" or m.known(r["id"]) not in merged]
     retiring = {r["id"] for r in units if r["origin"] in GONE}
     withdrawing = [r for r in units if r["origin"] == "withdrawn"]
     if withdrawing and (len(withdrawing) < len(units) or "corpus_units" in tables or args.replacements):
@@ -2516,6 +2531,8 @@ def main():
         for r in src.execute("SELECT * FROM corpus_units ORDER BY id"):
             source = r["id"].split("|")[0].split(":")[0]
             cid = m.known(r["id"])
+            if cid in merged:
+                continue
             if cid is None:
                 # New corpus glyphs fill the newest synthetic page of their source and book, then open the next.
                 prefix = f"corpus:{source}:{r['document'] or ''}:"
@@ -2953,7 +2970,7 @@ def main():
                 if None in members:
                     missing += 1
                     continue
-                if retired & set(members):
+                if (retired | merged) & set(members):
                     continue
                 graphemes = refolded(r["graphemes"] or "", members, heads)
                 # Unlabelled runs (graphemes == "") are never searchable on /atlas/runs; omit them
