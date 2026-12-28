@@ -65,3 +65,15 @@ test('strokes that cross meet, and a stroke in the hollow of a frame does not me
   expect(hollow.get(0)).toBe(frame)
   expect(hollow.get(1)).toBe(body + foot)
 })
+test('of two inner parts beside each other each keeps its own strokes', () => {
+  const ring = box(0, 0, 1000, 1000) + hole(20, 20, 960, 960), left = box(350, 400, 30, 200), right = box(510, 400, 30, 200)
+  const ink = inkByLeaf([{ d: ring + left + right, box: [0, 0, 1000, 1000] }], [leaf(0, 0, 1000, 1000), leaf(250, 250, 250, 500), leaf(500, 250, 250, 500)])
+  expect([ink.get(0), ink.get(1), ink.get(2)]).toEqual([ring, left, right])
+})
+test('a stroke that runs into a frame from its hollow meets it, wherever its outline begins', () => {
+  const ring = box(0, 0, 1000, 1000) + hole(100, 100, 800, 800), body = box(300, 300, 300, 300)
+  for (const stroke of ['M160 400L160 440L60 440L60 400Z', 'M60 400L160 400L160 440L60 440Z']) {
+    const ink = inkByLeaf([{ d: ring + body + stroke, box: [0, 0, 1000, 1000] }], [leaf(0, 0, 1000, 1000), leaf(100, 250, 650, 500)])
+    expect([ink.get(0), ink.get(1)]).toEqual([ring + stroke, body])
+  }
+})

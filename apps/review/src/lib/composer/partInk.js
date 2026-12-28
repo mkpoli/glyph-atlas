@@ -88,13 +88,15 @@ function runs(pieces, boxes) {
 const inside = ([x, y, w, h], [a, b, c, d]) => x >= a - SAME && y >= b - SAME && x + w <= a + c + SAME && y + h <= b + d + SAME && w * h < c * d
 
 const side = ([ax, ay], [bx, by], [cx, cy]) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
-/** Whether the ink of two outer contours meets: their outlines cross, or one lies in the other and in none of its `holes`. */
-function meets(a, b, holes) {
-  const within = (point, { points }) => covers(points, point) && !holes.some(hole => covers(points, hole.points[0]) && covers(hole.points, point))
-  if (within(a.points[0], b) || within(b.points[0], a)) return true
-  return a.points.some((p, i) => { const q = a.points[(i + 1) % a.points.length]
-    return b.points.some((r, k) => { const s = b.points[(k + 1) % b.points.length]
-      return side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q) }) })
+const cross = (a, b) => a.some((p, i) => { const q = a[(i + 1) % a.length]
+  return b.some((r, k) => { const s = b[(k + 1) % b.length]
+    return side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q) }) })
+/** Whether the ink of two shapes, each an outer contour with the holes in it, meets: an outline of one crosses an
+ *  outline of the other, or one lies in the other and in none of its holes. */
+function meets(a, b) {
+  const within = (point, { points, holes }) => covers(points, point) && !holes.some(hole => covers(hole, point))
+  return within(a.points[0], b) || within(b.points[0], a)
+    || [a.points, ...a.holes].some(one => [b.points, ...b.holes].some(other => cross(one, other)))
 }
 /** The box with `room` more on every side. */
 const grown = ([x, y, w, h], room) => [x - room, y - room, w + 2 * room, h + 2 * room]
@@ -110,31 +112,34 @@ function owners(all, boxes, among) {
   const turn = Math.sign(areas.reduce((most, a) => Math.abs(a) > Math.abs(most) ? a : most, 0))
   const nested = new Set(among.filter(leaf => among.some(other => other !== leaf && inside(boxes[leaf], boxes[other]))))
   // The leaf each contour falls to when the boxes of nested leaves have `room` more on every side.
+  const share = (points, [x, y, w, h]) => points.filter(([a, b]) => a >= x && a <= x + w && b >= y && b <= y + h).length / points.length
   const assign = room => all.map(({ points }) => {
-    const shares = among.map(leaf => { const [x, y, w, h] = grown(boxes[leaf], nested.has(leaf) ? room : 0); return points.filter(([a, b]) => a >= x && a <= x + w && b >= y && b <= y + h).length / points.length })
+    const shares = among.map(leaf => share(points, grown(boxes[leaf], nested.has(leaf) ? room : 0)))
+    // Of two leaves beside each other, the one whose own box holds more of the contour has it.
+    const closer = (a, b) => !room || inside(boxes[a], boxes[b]) || inside(boxes[b], boxes[a]) ? 0 : share(points, boxes[a]) - share(points, boxes[b])
     const most = Math.max(...shares), box = boxOf(points)
     if (!most) return among.reduce((a, b) => apart(boxes[b], box) < apart(boxes[a], box) ? b : a)
-    const leaf = among.filter((_, i) => shares[i] >= most * 0.75).reduce((a, b) => size(boxes[b]) < size(boxes[a]) ? b : a)
+    const leaf = among.filter((_, i) => shares[i] >= most * 0.75).reduce((a, b) => (closer(b, a) || size(boxes[a]) - size(boxes[b])) > 0 ? b : a)
     return among.some(other => other !== leaf && apart(boxes[other], boxes[leaf]) < SAME) ? -1 : leaf
   })
   const [tight, near, wide] = nested.size ? [0, SAME, 2 * SAME].map(assign) : [assign(0)]
-  const own = [...tight], holes = all.filter((_, i) => Math.sign(areas[i]) !== turn)
-  let open = nested.size ? all.map((_, i) => i).filter(i => tight[i] !== wide[i] && Math.sign(areas[i]) === turn) : []
+  const own = [...tight], outer = all.map((_, i) => i).filter(i => Math.sign(areas[i]) === turn)
+  // The outer contour each counter stands in, or -1.
+  const host = all.map(({ points }, i) => outer.includes(i) ? -1 : outer.filter(k => Math.abs(areas[k]) > Math.abs(areas[i]) && covers(all[k].points, points[0]))
+    .reduce((a, b) => a < 0 || Math.abs(areas[b]) < Math.abs(areas[a]) ? b : a, -1))
+  const shapes = all.map(({ points }, i) => ({ points, holes: all.filter((_, k) => host[k] === i).map(hole => hole.points) }))
+  let open = nested.size ? outer.filter(i => tight[i] !== wide[i]) : []
   for (let left = -1; open.length && open.length !== left;) {
     left = open.length
     const told = open.flatMap(i => {
-      const met = [...new Set(all.flatMap((_, k) => Math.sign(areas[k]) === turn && !open.includes(k) && meets(all[i], all[k], holes) ? [own[k]] : []))]
+      const met = [...new Set(outer.filter(k => !open.includes(k) && meets(shapes[i], shapes[k])).map(k => own[k]))]
       return met.length === 1 ? [[i, met[0]]] : []
     })
     for (const [i, leaf] of told) own[i] = leaf
     open = open.filter(i => !told.some(([k]) => k === i))
   }
   for (const i of open) own[i] = near[i]
-  return all.map(({ points }, i) => {
-    if (Math.sign(areas[i]) === turn) return own[i]
-    const around = all.map((_, k) => k).filter(k => Math.sign(areas[k]) === turn && Math.abs(areas[k]) > Math.abs(areas[i]) && covers(all[k].points, points[0]))
-    return around.length ? own[around.reduce((a, b) => Math.abs(areas[a]) < Math.abs(areas[b]) ? a : b)] : own[i]
-  })
+  return all.map((_, i) => own[host[i] < 0 ? i : host[i]])
 }
 
 /**
