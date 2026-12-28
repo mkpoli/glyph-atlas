@@ -554,8 +554,8 @@ class Detector:
     def _clipped(boxes: np.ndarray, tile: Box, page: Image.Image) -> np.ndarray:
         return clipped_by_border(boxes, tile, page.width, page.height)
 
-    def _detect_tile(self, page: Image.Image, tile: Box, score: float) -> tuple[np.ndarray, np.ndarray]:
-        """Detections of one tile as pixel `x1, y1, x2, y2` on the tile and their scores."""
+    def _detect_tile(self, page: Image.Image, tile: Box, score: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+        """Detections of one tile at `score`, the detector's own if None, as pixel `x1, y1, x2, y2` and their scores."""
         outputs = self._session.run(None, {self.input_name: tile_array(page, tile)})
         boxes, scores = self._decode(outputs, max(tile.w, tile.h))
         if boxes.size == 0:
@@ -564,7 +564,9 @@ class Detector:
         boxes[:, 0::2] = np.clip(boxes[:, 0::2], 0.0, tile.w)
         boxes[:, 1::2] = np.clip(boxes[:, 1::2], 0.0, tile.h)
         # Suppression waits for the page-wide pass, where the boxes of every tile are together.
-        boxes, scores, _ = post_process(boxes, scores, score=score, max_per_tile=self.max_per_tile)
+        boxes, scores, _ = post_process(
+            boxes, scores, score=self.score if score is None else score, max_per_tile=self.max_per_tile
+        )
         return boxes.astype(np.float32), scores.astype(np.float32)
 
     def _output_names(self, outputs: Sequence[np.ndarray]) -> list[str]:
