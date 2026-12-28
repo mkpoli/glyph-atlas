@@ -1847,6 +1847,8 @@
   "roadmap.division.zi": "子部",
   "roadmap.edition": "版本",
   "roadmap.edition.open": "版本未定",
+  "roadmap.edition.part": "唯{part}",
+  "roadmap.edition.images": "影{pages}",
   "roadmap.expandAll": "盡展",
   "roadmap.holder": "藏所",
   "roadmap.propose.cancel": "止",

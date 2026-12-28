@@ -8,7 +8,7 @@ export class RoadmapVoteError extends Error {
 
 const MAX_KEY_LENGTH = 240;
 const MAX_VOTES_PER_USER = 200;
-const VALID_KEY_PREFIX = /^(?:src|url|ed|work):.+$/;
+const VALID_KEY_PREFIX = /^(?:src|url|ed|work|part):.+$/;
 
 export function normalizeVoteKey(raw: unknown): string {
   if (typeof raw !== 'string') throw new RoadmapVoteError(400, 'Provide an item_key.');
