@@ -1953,7 +1953,7 @@ describe('roadmap stats', () => {
 
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy + NLK (新修)龍龕手鑑 (#2230 neutral label)
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
-    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-nlk')
+    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-cnts')
     expect(longkanNlk).toMatchObject({ edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: '국립중앙도서관', status: 'published' })
     expect(longkanNlk.edition).not.toContain('朝鮮')
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
@@ -2590,6 +2590,30 @@ describe('roadmap stats', () => {
     expect(renamed.editions.some(e => e.edition === '明南京國子監本（已改）')).toBe(true)
   })
 
+  test('a work is found by its other titles, which an override replaces, clears, or carries into a merge', () => {
+    const stages = [{ key: 'dictionaries', works: [
+      { title: '甲書', aliases: ['甲書舊題'], editions: [] },
+      { title: '乙書', editions: [] },
+    ] }]
+    const work = (target, op, patch) => ({ target_type: 'work', work_title: target, edition_match: '', op, patch })
+    const found = (overrides, query) => filterStagesByQuery(mergeSubmissions(stages, [], null, overrides), query)
+      .flatMap(s => s.works).map(w => w.title)
+    expect(found([], '甲书旧题')).toEqual(['甲書'])
+    expect(found([work('甲書', 'patch', { aliases: ['甲書提要'] })], '甲書提要')).toEqual(['甲書'])
+    expect(found([work('甲書', 'patch', { aliases: ['甲書提要'] })], '舊題')).toEqual([])
+    expect(found([work('甲書', 'patch', { aliases: [] })], '舊題')).toEqual([])
+    expect(found([work('甲書', 'patch', { desc: '簡介' })], '舊題')).toEqual(['甲書'])
+    expect(found([work('甲書', 'merge_work', { merge_into: '乙書' })], '舊題')).toEqual(['乙書'])
+    expect(found([work('丙書', 'add_work', { stage: 'dictionaries', aliases: ['丙書別題'] })], '別題')).toEqual(['丙書'])
+    const [renamed] = mergeSubmissions(stages, [], null, [work('甲書', 'patch', { title: '甲書舊題' })])[0].works
+    expect(renamed).toMatchObject({ title: '甲書舊題' })
+    expect(renamed).not.toHaveProperty('aliases')
+    const submitted = { id: 's', title: '丁書', stage: 'dictionaries', manifest_url: 'https://a.example/manifest.json', status: 'planned' }
+    const proposed = mergeSubmissions(stages, [submitted], null, [work('丁書', 'patch', { aliases: ['丁書別題'] })])
+    expect(filterStagesByQuery(proposed, '丁書別題')[0].works[0].title).toBe('丁書')
+    expect(stages[0].works[0].aliases).toEqual(['甲書舊題'])
+  })
+
   test('graduates live-only D1 submissions, links 6 Commons scans, and adds IRG WS2024 + Nom OCR Dataset', () => {
     const byStage = key => STAGES.find(s => s.key === key).works
     const dicts = byStage('dictionaries')
@@ -3196,5 +3220,14 @@ describe('美華書館 and #3228 Roadmap additions', () => {
     const print = work.editions.find(e => e.href.includes('id=1402677'))
     expect(print).toMatchObject({ year: '1191', holder: '中國國家圖書館', volumes: '8冊', pageCount: 842, credit: 'allen', status: 'planned' })
     expect(print.brief).toContain('刊之會稽郡齋')
+  })
+})
+
+describe('類篇', () => {
+  test('gives the 再造善本 reproduction to the library that holds the manuscript', () => {
+    const { editions } = STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '類篇')
+    const holder = source => editions.find(edition => edition.source === source).holder
+    expect(holder('leipian-zhsy')).toBe('上海圖書館')
+    expect(holder('leipian-zhsy')).toBe(holder('leipian-shanghai'))
   })
 })

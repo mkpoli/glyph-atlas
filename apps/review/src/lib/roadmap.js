@@ -5,6 +5,8 @@
 // translated; a holder no source names is left empty. `href` opens the holder's scan, or, once a copy is published, its books on this site
 // (`book`: the word the book list is searched by).
 //
+// `aliases` on a work are other titles a reader may search for it by. They make no claim that the titles name one work.
+//
 // Status: 'published' (crops are on the site), 'underway' (pages collected or being cut), 'planned'.
 //
 // `year` dates the printing or manuscript shown (grammar in editionYear.js). An entry without one is undated;
@@ -50,7 +52,7 @@ const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
 /** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, part?: string, pages?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
-/** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
+/** @typedef {{ title: string, aliases?: string[], by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
 export const STAGES = [
@@ -129,7 +131,7 @@ export const STAGES = [
       { edition: '宋高宗時浙江刻本（六冊，故善001281–001286）', year: '1127/1162', holder: NPM, source: 'longkan-npm', credit: 'allen', sources: ['#2052 (玄晖allen)', '#2150 (玄晖allen)'], status: 'published' },
       { edition: '増廣龍龕手鑑八卷（元和年間古活字印本，八冊，27.8×20.1cm，WA7-110）', year: '1615/1624', holder: NDL, href: ndl(2605561), iiif: ndlIiif(2544303), links: Array.from({ length: 8 }, (_, i) => ({ label: `冊${i + 1}`, href: ndl(2544303 + i) })), aliases: [ndlIiif(2544304), ndlIiif(2544305), ndlIiif(2544306), ndlIiif(2544307), ndlIiif(2544308), ndlIiif(2544309), ndlIiif(2544310)], credit: 'allen', sources: ['#2233'], status: 'planned' },
       { edition: '宋本（日本古典全集刊行會影印，1934）', year: '960/1279', holder: NDL, href: ndl(1126592), source: 'longkan-koten', status: 'published' },
-      { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', year: '960/1279', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-nlk', sources: ['#2230 (玄晖allen, 2026-12-15)', '牌記（掃描第3頁）: 上海涵芬樓景印江安傅氏雙鑑樓藏宋刊本，原書板高二十六公分寬十九公分'], status: 'published' },
+      { edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', year: '960/1279', holder: NLK, href: commons('CNTS-00047969657_1_(新修)龍龕手鑑.pdf'), volumes: '3冊', source: 'longkan-cnts', sources: ['#2230 (玄晖allen, 2026-12-15)', '牌記（掃描第3頁）: 上海涵芬樓景印江安傅氏雙鑑樓藏宋刊本，原書板高二十六公分寬十九公分'], status: 'published' },
       { edition: '彩繪舊抄本（四卷）', holder: '上海圖書館', href: commons('Shanghai_龍龕手鑑四卷.pdf'), source: 'longkan-shanghai', status: 'published' }] },
     { title: '改併五音類聚四聲篇海', by: '韓孝彥、韓道昭', volumes: '15卷', desc: '金代編纂的大型部首字書，分444部，以三十六字母統攝部首，收字逾五萬。', credit: '千千结', editions: [
       { edition: '泰和五音新改併類聚四聲篇 金崇慶間刊元修補本（故善004077-004086）', year: '1212/1213', holder: NPM, source: 'pianhai-npm-jin', credit: 'allen', brief: '金崇慶間刊本經元代修補，為現存早期善本。', status: 'published' },
@@ -185,12 +187,12 @@ export const STAGES = [
     { title: '四声音訓明治字林玉篇大成', by: '飯沼守一', lang: 'ja', desc: '明治期に飯沼守一が編纂した四声・音訓併載の漢和字典。', sources: ['#2004 (千千结)'], credit: '千千结', editions: [
       { edition: '明治間刊本', year: '1868/1912', holder: NAJ, href: naj(1236682), iiif: 'https://www.digital.archives.go.jp/api/iiif/1236682/manifest.json', pageCount: 520, credit: '千千结', sources: ['#2004 (千千结)', '玄晖allen (2026-12-15)'], status: 'planned' }] },
     { title: '類篇', by: '司馬光等', volumes: '45卷（目錄1卷）', desc: '北宋治平三年（1066）成書的官修字書，與《集韻》相表裏，依《說文》540部編排，收字三萬餘。', credit: '千千结', editions: [
-      { edition: '明鈔本（故善014139-014145）', year: '1368/1644', holder: NPM, volumes: '7冊', pageCount: 1127, source: 'leipian-npm', credit: 'Syzygy', brief: '明景抄宋刊大字本，存宋本版式與字形面貌。', sources: ['#3162 (玄晖allen, 2026-12-06)'], status: 'published' },
-      { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', year: '1644/1911', holder: NLC, source: 'leipian-zhsy', brief: '清初毛氏汲古閣影宋抄本，中國國家圖書館藏。', status: 'published' },
-      { edition: '清康熙四十五年（1706）揚州詩局刻本', year: '1706', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', credit: 'allen', brief: '曹寅揚州詩局刻本，清代通行本之祖。', status: 'published' },
+      { edition: '明鈔本（故善014139-014145）', year: '1368/1644', holder: NPM, volumes: '7冊', pageCount: 1127, source: 'leipian-npm', credit: 'Syzygy', brief: '明影鈔本，有三百餘處剜改；馮先思（2021）認為剜改出自清人，底本是明代宮廷所藏金刻本。', sources: ['#3162 (玄晖allen, 2026-12-06)', '馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg'], status: 'published' },
+      { edition: '清初毛氏汲古閣影宋抄本（中華再造善本影印）', year: '1644/1911', holder: '上海圖書館', source: 'leipian-zhsy', brief: '上海圖書館藏本的影印，首葉徐乃昌題記與藏印相同。', sources: ['首葉題記與藏印比對（ZHSY100362、Commons Shanghai 類篇十五卷.pdf，2026-12-29）', '馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg'], status: 'published' },
+      { edition: '清康熙四十五年（1706）揚州詩局刻本', year: '1706', holder: '天津圖書館', href: commons('NLC892-GBZX0301012293-286461 類篇四十五卷 十卷 第1冊.pdf'), source: 'leipian-qing', credit: 'allen', brief: '曹寅揚州詩局刻本，清代通行本之祖；馮先思（2021）認為底本是明鈔本。', sources: ['馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg'], status: 'published' },
       { edition: '清康熙四十五年（1706）揚州詩局刻本（二十四冊）', year: '1706', holder: NAJ, href: commons('NAJDA-278-0093_類篇1.pdf'), source: 'leipian-naj', status: 'published' },
       { edition: '清光緒二年（1876）歸安姚覲元川東官舍刻本', year: '1876', holder: NLC, href: archive('nlc-892-312002104694-328181'), source: 'leipian-guangxu', status: 'published' },
-      { edition: '清初毛氏汲古閣影宋抄本（十五卷，上海圖書館藏）', year: '1644/1911', holder: '上海圖書館', href: commons('Shanghai 類篇十五卷.pdf'), source: 'leipian-shanghai', brief: '首葉徐乃昌題記稱「汲古閣毛氏精景寫宋本」。', sources: ['#zh (千千结, 2026-12-19)', '#zh (玄晖allen, 2026-12-19)', 'Reference ID: 47787c6a-d8de-41d5-b9e1-f9fd61846993-类篇十五卷 清抄本 汲古阁影宋抄本 829142-63.zip'], status: 'published' }] },
+      { edition: '清初毛氏汲古閣影宋抄本（十五卷，上海圖書館藏）', year: '1644/1911', holder: '上海圖書館', href: commons('Shanghai 類篇十五卷.pdf'), source: 'leipian-shanghai', brief: '首葉徐乃昌題記稱「汲古閣毛氏精景寫宋本」「怡府藏書」。', sources: ['#zh (千千结, 2026-12-19)', '#zh (玄晖allen, 2026-12-19)', '馮先思《臺北故宮藏明鈔本〈類篇〉考略》，《文獻語言學》第十二輯（中華書局，2021），https://mp.weixin.qq.com/s/-5iTFATfbPCh1nwEfEZgtg', 'Reference ID: 47787c6a-d8de-41d5-b9e1-f9fd61846993-类篇十五卷 清抄本 汲古阁影宋抄本 829142-63.zip'], status: 'published' }] },
     { title: '切韻', by: '陸法言', volumes: '5卷', desc: '隋仁壽元年（601）成書的中古音韻書，原書已佚，今存敦煌唐寫本殘卷。', credit: 'mkpoli', editions: [
       { edition: 'S.2071（切三）', holder: BL, href: 'https://idp.bl.uk/collection/7F4760132FFA4017ABBD62A5572DBDAF/', iiif: 'https://data.idp.bl.uk/iiif/3/manifest/7F4760132FFA4017ABBD62A5572DBDAF', sources: ['#2332 (玄晖allen, 2026-12-15)'], status: 'planned' },
       { edition: 'S.2055（切二）', holder: BL, status: 'planned' },
@@ -1852,6 +1854,13 @@ function isTemporaryUploadSubmission(item) {
     || isTemporaryUploadHost(item.canonical_url)
 }
 
+/** Give a work its other titles, leaving out its own; none removes the field. */
+function setAliases(work, aliases) {
+  const others = [...new Set(aliases ?? [])].filter(alias => alias !== work.title)
+  if (others.length) work.aliases = others
+  else delete work.aliases
+}
+
 /** What an edition takes in: '' for the whole book, else its part. The same scan may be listed once for each. */
 const extentOf = edition => edition.part || edition.pages || ''
 
@@ -1902,6 +1911,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       for (const key of ['by', 'volumes', 'desc', 'credit', 'lang']) {
         if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
       }
+      setAliases(created, patch.aliases)
       targetStage.works.push(created)
       continue
     }
@@ -1918,6 +1928,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
               && ((u && normalizeUrl(e.href) === u) || e.edition === ed.edition))
             if (!listed) dest.work.editions.push(ed)
           }
+          setAliases(dest.work, [...(dest.work.aliases ?? []), ...(found.work.aliases ?? [])])
           found.stage.works.splice(found.idx, 1)
         }
       } else if (ov.op === 'patch') {
@@ -1927,6 +1938,8 @@ export function applyRoadmapOverrides(stages, overrides = []) {
             else delete found.work[key]
           }
         }
+        // A new title may be one of the other titles.
+        setAliases(found.work, Object.hasOwn(patch, 'aliases') ? patch.aliases : found.work.aliases)
         if (Object.hasOwn(patch, 'stage') && patch.stage && patch.stage !== found.stage.key) {
           const nextStage = byStage.get(patch.stage)
           if (nextStage) {
@@ -2168,6 +2181,9 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
         submittedAt,
         editions: [newEdition],
       }
+      // Overrides ran before this work was here, so its other titles are read from them now.
+      setAliases(created, overrides?.findLast?.(ov => ov?.target_type === 'work' && ov.op === 'patch'
+        && ov.work_title === item.title && ov.patch?.aliases)?.patch.aliases)
       hydrateAccount(created, accounts)
       stage.works.push(created)
       if (!byWorkTitle.has(item.title)) byWorkTitle.set(item.title, created)
@@ -2373,7 +2389,7 @@ export function filterStagesByStatus(stages = STAGES, statusFilter = null) {
 }
 
 /**
- * Filter roadmap stages and works by a free-text keyword query across work title, author,
+ * Filter roadmap stages and works by a free-text keyword query across work title, other titles, author,
  * description, edition label, holder, and brief (space-separated tokens must all match).
  */
 export function filterStagesByQuery(stages = STAGES, query = '') {
@@ -2385,6 +2401,7 @@ export function filterStagesByQuery(stages = STAGES, query = '') {
     for (const work of stage.works) {
       const haystack = foldCjkForSearch([
         work.title,
+        ...(work.aliases ?? []),
         work.by,
         work.desc,
         ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.part, ed.holder, ed.brief]),
