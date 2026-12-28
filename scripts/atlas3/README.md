@@ -137,6 +137,16 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   (crop rows, index entries holding `style` per index, tally cells),
   and the send runs only with `--approve-styles N` naming that crop count, after the owner has
   approved the figures.
+- A published book whose source entry was corrected takes its title, holder, credit and production from
+  `data/sources/` with `document_facts.py <folder> --documents <key>... --list` / `--packs <dir>`. It
+  writes each corpus glyph's record again with those facts (`record_places`) and, in the same catalogue,
+  `document_facts` (document, title, production), which the publish gives `books.title` and
+  `crops.production`. Ids, cuts, revisions, reviews and images stay. The dry run writes the crop rows
+  and the index entries holding `production` to the run's `productions.json`, and the send runs only
+  with `--approve-productions N` naming that crop count. No `tally` row is written, since the answers
+  that end the publish count every crop again; a publish that stopped before them is finished by sending
+  the same catalogue again. A book with collected crops is refused, and so is a catalogue older than a
+  glyph or record of its books.
 - A catalogue whose `units` carry `visual` and `context`, as `export_cloudflare.py` writes them, sets
   each published crop's model votes for its cut in its page's object
   `v3/votes/<build>/<page>.json.gz` (`votes.py`), and a reading that is not ready removes them. Only

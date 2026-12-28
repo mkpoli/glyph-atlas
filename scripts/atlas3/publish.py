@@ -51,6 +51,13 @@ images to the image key map (`media_map.py`).
   `pack_corpus_images.py` writes it, points each named corpus glyph at its record in that pack, which sits beside
   the catalogue for the publish to verify and upload (with an optional `media` table for newly packed images).
   Only the bundles, their pages' revisions, and any added media shards change.
+- Such a catalogue's `document_facts` (document, title, production), as `document_facts.py` writes it, gives each
+  book that title and each of its corpus glyphs that production, in the same publish as their records. No revision
+  moves and no `tally` row is written: the publish ends by counting the crops again. The dry run counts the crop
+  rows and index entries it writes (`productions.json`), and the send needs `--approve-productions` naming that
+  count of crops. A book with collected crops is refused, since their pages state the facts too, and so is a
+  catalogue whose `document_glyphs` are not its books' glyphs at their places. Sending the catalogue again
+  finishes the counts of a publish that stopped before them.
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
@@ -1591,8 +1598,8 @@ _CROP_INDEX_RE = re.compile(
 )
 
 
-def _migration_style_indexes():
-    """Return {name: where_clause_or_empty} for every crops index holding `style` in migrations-atlas."""
+def _migration_indexes(column):
+    """Return {name: where_clause_or_empty} for every crops index holding `column` in migrations-atlas."""
     found = {}
     migrations_dir = CF / "migrations-atlas"
     if not migrations_dir.is_dir():
@@ -1601,23 +1608,23 @@ def _migration_style_indexes():
         text = re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8"))
         for match in _CROP_INDEX_RE.finditer(text):
             name, cols, where = match.group(1), match.group(2), (match.group(3) or "").strip()
-            if re.search(r"\bstyle\b", cols):
+            if re.search(rf"\b{column}\b", cols):
                 found[name] = " ".join(where.split())
     return found
 
 
-def style_index_entries(atlas, crops):
-    """For each index of `crops` that holds `style`, how many of these crops it lists."""
+def index_entries(atlas, crops, column):
+    """For each index of `crops` that holds `column`, how many of these crops it lists."""
     atlas.execute("CREATE TEMP TABLE IF NOT EXISTS restyle(id INTEGER PRIMARY KEY)")
     atlas.execute("DELETE FROM restyle")
     atlas.executemany("INSERT INTO restyle VALUES(?)", [(c,) for c in crops])
     indexes = {}
     for name, sql in atlas.execute("SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name='crops' AND sql IS NOT NULL"):
         head, _, where = sql.partition(" WHERE ")
-        if "style" not in head.split("(", 1)[1]:
+        if not re.search(rf"\b{column}\b", head.split("(", 1)[1]):
             continue
         indexes[name] = where.strip()
-    for name, where in _migration_style_indexes().items():
+    for name, where in _migration_indexes(column).items():
         indexes.setdefault(name, where)
     out = {}
     for name, where in sorted(indexes.items()):
@@ -1994,6 +2001,8 @@ def main():
     parser.add_argument("--retitle", action="store_true", help="give the catalogue's books its titles where the site has others")
     parser.add_argument("--approve-styles", type=int, metavar="N",
                         help="send a book_styles catalogue that changes exactly N crops, the figure its dry run reported")
+    parser.add_argument("--approve-productions", type=int, metavar="N",
+                        help="send a document_facts catalogue that changes the production of exactly N crops, the figure its dry run reported")
     parser.add_argument("--replacements", action="store_true",
                         help="name the replacement of every retired crop from source-unit_redirects.sqlite")
     parser.add_argument("--migrate", action="store_true",
@@ -2071,8 +2080,10 @@ def main():
     if "book_styles" in tables and tables - {"book_styles", "provenance"}:
         sys.exit(f"a book_styles catalogue holds book_styles alone, not {sorted(tables - {'book_styles', 'provenance'})}; nothing published")
     m.titled, m.retitle = book_titles(src, tables), args.retitle
-    if "record_places" in tables and tables - {"record_places", "media"}:
-        sys.exit(f"a record_places catalogue holds record_places (and media) alone, not {sorted(tables - {'record_places', 'media'})}; nothing published")
+    if "document_facts" in tables and not {"record_places", "document_glyphs"} <= tables:
+        sys.exit("a document_facts catalogue holds the record_places and document_glyphs of its books too; nothing published")
+    if "record_places" in tables and (other := tables - {"record_places", "media", "document_facts", "document_glyphs"}):
+        sys.exit(f"a record_places catalogue holds record_places (with media or document_facts) alone, not {sorted(other)}; nothing published")
     if "record_places" in tables:
         unaddressed = [(i, o) for i, o in src.execute("SELECT id, object FROM record_places") if not addressed(o)]
         if unaddressed:
@@ -2572,6 +2583,42 @@ def main():
                      "write it again; nothing published")
         if unplaced:
             sys.exit(f"{len(unplaced)} record_places rows name glyphs with no published record, e.g. {unplaced[0]}; nothing published")
+
+    # The title and production of the books whose glyphs' records above state them. A review changes neither, so no
+    # revision guards them, and each statement takes the glyphs of one page.
+    produced, production_sql = [], []
+    if "document_facts" in tables:
+        for r in src.execute("SELECT document, title, production FROM document_facts ORDER BY document"):
+            book = m.atlas.execute("SELECT id, title FROM books WHERE key=?", (r["document"],)).fetchone()
+            if book is None:
+                sys.exit(f"{r['document']} is no book of the layout; nothing published")
+            if m.atlas.execute("SELECT 1 FROM crops WHERE book=? AND kind=0 LIMIT 1", (book["id"],)).fetchone():
+                sys.exit(f"{r['document']} has collected crops, whose pages state its facts; nothing published")
+            # A glyph or record published since the catalogue was written states what the book stated before.
+            placed = {}
+            for (cid,) in m.atlas.execute("SELECT id FROM crops WHERE book=? AND kind=1", (book["id"],)).fetchall():
+                staged = m.touched_pages.get(cid // PAGE, {}).get(cid % PAGE)
+                held = staged[0] if staged else entry(cid)
+                placed[held.get("id")] = held.get("record_place")
+            listed = {g["id"]: [g["object"], g["offset"], g["size"]] for g in src.execute(
+                "SELECT id, object, offset, size FROM document_glyphs WHERE document=?", (r["document"],))}
+            if placed != listed:
+                sys.exit(f"{r['document']} holds {len(placed)} glyphs and the catalogue {len(listed)}, or a record has been published "
+                         "since the catalogue was written; write it again; nothing published")
+            if r["title"] and r["title"] != book["title"]:
+                m.head.append(f"UPDATE books SET title={lit(r['title'])} WHERE id={book['id']};")
+                m.atlas.execute("UPDATE books SET title=? WHERE id=?", (r["title"], book["id"]))
+                m.retitled[book["id"]] = (book["title"], r["title"])
+            if not r["production"]:
+                continue
+            code = m.production(r["production"])
+            found = [c["id"] for c in m.atlas.execute(
+                "SELECT id FROM crops WHERE book=? AND kind=1 AND production IS NOT ? ORDER BY id", (book["id"], code))]
+            produced += found
+            production_sql += [[(f"UPDATE crops SET production={code} WHERE id>={pid * PAGE} AND id<{(pid + 1) * PAGE} "
+                                 f"AND book={book['id']} AND kind=1 AND production IS NOT {code};")]
+                               for pid in sorted({cid // PAGE for cid in found})]
+            m.atlas.executemany("UPDATE crops SET production=? WHERE id=?", [(code, cid) for cid in found])
 
     # A credit shown otherwise than it was published: each published page and crop entry that carries the
     # catalogue's attribution takes the credit, and loses the field where that names no one.
@@ -3132,7 +3179,7 @@ def main():
     based_sql = [f"UPDATE reviews AS r SET base_style=v.column2 FROM (VALUES {','.join(f'({cid},{lit(code)})' for cid, code in m.base_styles[i:i + BASE_CHUNK])}) "
                  f"AS v WHERE r.crop=v.column1 AND r.base_style IS NOT v.column2 AND (SELECT {OWN_STYLE} FROM crops c WHERE c.id=r.crop);"
                  for i in range(0, len(m.base_styles), BASE_CHUNK)]
-    groups = ([m.head] + [m.page_sql[pid] for pid in sorted(m.page_sql)] + flag_sql + style_sql
+    groups = ([m.head] + [m.page_sql[pid] for pid in sorted(m.page_sql)] + flag_sql + style_sql + production_sql
               + [m.style_rows[i:i + BASE_CHUNK] for i in range(0, len(m.style_rows), BASE_CHUNK)] + ([based_sql] if based_sql else []))
     atlas_parts = write_parts(run, "atlas", [g for g in groups if g])
     runs_parts = write_parts(run, "runs", [[s] for s in m.runs_sql]) if m.runs_sql else 0
@@ -3166,12 +3213,19 @@ def main():
     styled_crops = sum(map(len, restyled.values()))
     if styled_crops:
         (run / "restyled.json").write_text(json.dumps(sorted(cid for crops in restyled.values() for cid, _, _ in crops)))
-        moved = style_index_entries(m.atlas, [cid for crops in restyled.values() for cid, _, _ in crops])
+        moved = index_entries(m.atlas, [cid for crops in restyled.values() for cid, _, _ in crops], "style")
         (run / "styles.json").write_text(json.dumps({"crops": styled_crops, "index_entries": moved, "tally_rows": tally_rows}))
         print(f"styles: {styled_crops} crop rows change style; index entries holding style that move: "
               + ", ".join(f"{k} {v}" for k, v in sorted(moved.items())) + f" ({sum(moved.values())} in all); "
               f"{tally_rows} tally row writes. D1 writes about {styled_crops + sum(moved.values()) + tally_rows} rows "
               f"(up to {styled_crops + 2 * sum(moved.values()) + tally_rows} if it counts an index entry's move as two)", flush=True)
+    if produced:
+        moved = index_entries(m.atlas, produced, "production")
+        (run / "productions.json").write_text(json.dumps({"crops": len(produced), "index_entries": moved}))
+        print(f"productions: {len(produced)} crop rows change production; index entries holding it that move: "
+              + ", ".join(f"{k} {v}" for k, v in sorted(moved.items())) + f" ({sum(moved.values())} in all). "
+              f"D1 writes about {len(produced) + sum(moved.values())} rows "
+              f"(up to {len(produced) + 2 * sum(moved.values())} if it counts an index entry's move as two)", flush=True)
     if unbooked:
         print(f"{len(unbooked)} styled documents are no book of the layout, e.g. {unbooked[0]}", flush=True)
     if unresolved:
@@ -3196,6 +3250,11 @@ def main():
         mark(run, "styles not approved")
         sys.exit(f"{styled_crops} crops would change style; nothing sent. Send with --approve-styles {styled_crops} once the "
                  "owner has approved the dry run's figures")
+    if produced and args.approve_productions != len(produced):
+        m.ids.rollback()
+        mark(run, "productions not approved")
+        sys.exit(f"{len(produced)} crops would change production; nothing sent. Send with --approve-productions {len(produced)} "
+                 "once the owner has approved the dry run's figures")
     try:
         verify_media_packs(pack_ends, send_catalogue_packs(pack_ends, catalogue.parent if catalogue else None))
     except SystemExit:
@@ -3215,6 +3274,10 @@ def main():
             media_map.merge(fresh_media)
         media_map.send(upload)
         print("nothing changed")
+        # Its production changes wrote no tally row, so a publish of it that stopped before its answers owes them.
+        # Answers equal to the last ones publish nothing.
+        if "document_facts" in tables:
+            answer()
         return
     # The allocation and the record that this publish is pending are one transaction.
     m.ids.execute("INSERT INTO pending VALUES(?)", (run.name,))
