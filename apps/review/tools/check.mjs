@@ -119,7 +119,7 @@ await step('a crop page and a character page state their citation as JSON-LD', a
   const { payload } = await request(`/atlas/characters/${encodeURIComponent(unitId)}`)
   const codePoint = 'U+' + payload.label.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')
   const page = await fetch(`${service.base}/en/character/${codePoint}`), html = await page.text(), character = linked(html)
-  equal([character?.['@type'], character?.termCode, character?.url], ['DefinedTerm', codePoint, `${service.base}/character/${codePoint}`],
+  equal([character?.['@type'], character?.termCode, character?.url], ['DefinedTerm', codePoint, `${service.base}/form/${encodeURIComponent(payload.label)}`],
     `the character page (${page.status}${character ? '' : ': ' + (/<h1[^>]*>(.*?)<\/h1>/s.exec(html)?.[1] ?? html.slice(0, 200)).replace(/<[^>]+>/g, '').trim()})`)
   return `${crop.url}; ${character.url}`
 })

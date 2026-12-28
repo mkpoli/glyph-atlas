@@ -1970,6 +1970,21 @@ def test_a_seen_crop_may_name_the_image_the_round_showed(dataset):
     assert client.get('/atlas').json()['counts']['seen'] == 1
 
 
+def test_a_seen_crop_may_name_the_revision_the_round_showed(dataset):
+    """Quick Review sends each crop's revision; one that moved on meanwhile was not seen as it stands."""
+    client = TestClient(create_app(dataset))
+    shown = client.get('/atlas?character=あ&state=pending&limit=3').json()['items']
+    payload = seen_round(client, shown[:2])
+    for crop, item in zip(payload['seen'], shown):
+        crop.update(revision=item['revision'], image=item['image'])
+    payload['skipped'] = [{"id": shown[2]['id'], "revision": shown[2]['revision'], "image_sha256": shown[2]['image_sha256']}]
+    Store(dataset).record(ReviewRequest(target_id=shown[0]['id'], field="note", new="Changed meanwhile",
+                                        base_revision=shown[0]['revision'], client_id="other", idempotency_key="meanwhile"))
+    assert client.post('/atlas/rounds', json=payload).status_code == 200
+    marked = {e.target_id for e in Store(dataset).events() if e.field == "seen"}
+    assert marked == {shown[1]['id'], shown[2]['id']}
+
+
 def test_a_crop_re_cut_after_the_round_was_dealt_is_not_seen(dataset):
     """A crop drawn from its page keeps the page's hash when it is re-cut; its image does not."""
     client = TestClient(create_app(dataset))
