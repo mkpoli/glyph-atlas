@@ -286,7 +286,7 @@ def leaf_of(moved: Path, page: str) -> Path:
     return moved / "leaves" / f"{page.replace(':', '_')}.webp"
 
 
-def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str], facts: dict, corpus: Path, hide: bool) -> dict:
+def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str], facts: dict, corpus: Path, hide: bool = False) -> dict:
     new, left = new_places(moved), set(pages)
     sql, back_sql = site_sql(json.loads((moved / "site.json").read_text()), Places(new), pages)
     published = entries(books)

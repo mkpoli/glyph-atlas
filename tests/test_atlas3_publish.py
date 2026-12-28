@@ -2818,3 +2818,34 @@ def test_a_book_on_a_new_scan_keeps_its_crops_and_goes_back(layout, monkeypatch,
     run(publish, monkeypatch, out / "back" / "records.sqlite")
     assert entry()["record_place"] == [PACK[1], 40, len(raw)]
     assert [(c["cut"], c["box"]) for c in entry()["cuts"]] == [(-2, new_box), (-1, old_box)]
+
+
+def test_every_published_crop_joins_the_page_lists_before_a_move(tmp_path, monkeypatch):
+    for name in ("pack_corpus_images", "rescan_records"):
+        sys.modules.pop(name, None)
+    rescan = importlib.import_module("rescan_records")
+    before, live = tmp_path / "before", tmp_path / "live"
+    (before / "books").mkdir(parents=True)
+    live.mkdir()
+    places = {10: ("p:1", 0), 11: ("p:1", 2), 12: ("p:2", 0), 13: ("p:1", 50), 14: ("p:2", 1)}
+    pack, published = b"", {}
+    for number, (page, x) in places.items():
+        body = json.dumps({"char": "字", "box": {"x": x, "y": 0, "w": 20, "h": 20},
+                           "source": {"page_id": page, "document_id": "b:1", "line_id": f"l{number}"}}).encode()
+        published[number] = {"id": f"c{number}", "record_place": ["pack", len(pack), len(body)]}
+        pack += body
+    (before / "pack").write_bytes(pack)
+    monkeypatch.setattr(rescan, "entries", lambda books: published)
+    # 10 stands where it was cut, 12 on a wrong page, 99 is off the site; 11, 13 and 14 are in no list.
+    book = {"document": "b:1", "pages": [{"id": "p:1", "seq": 0, "units": [[10, 0, 0, 20, 20, "l10"], [12, 50, 0, 20, 20, "l12"], [99, 50, 0, 20, 20, "l"]]}]}
+    (before / "books" / "b:1.json.gz").write_bytes(rescan.zipped(book))
+    rows = [{"id": f"p:{n}", "seq": n - 1, "width": 9, "height": 9, "image_url": "", "units": []} for n in (1, 2)]
+    (live / "pages.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    told = rescan.complete(live, before, ["b"])
+    assert (told["added"], told["listed at a wrong place"]) == (3, ["c12"])
+    [(_, after)] = rescan.page_lists(before, ["b"])
+    assert {page["id"]: sorted(unit[0] for unit in page["units"]) for page in after["pages"]} == {"p:1": [10, 11, 13, 99], "p:2": [12, 14]}
+    # 11 doubles 10 and 14 doubles 12; 13 lies on a crop that is off the site, so it is shown.
+    assert json.loads((before / "complete" / "hidden.json").read_text()) == [11, 14]
+    with pytest.raises(SystemExit):
+        rescan.complete(live, before, ["b"])
