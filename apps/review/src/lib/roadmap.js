@@ -385,7 +385,9 @@ export const STAGES = [
     { title: '音韻正訛', by: '孫耀', volumes: '4卷', desc: '明代孫耀撰音韻正字之書，辨析字音與字形訛誤。', credit: '千千结', editions: [
       { edition: '明刊本（二冊）', year: '1368/1644', holder: NAJ, href: naj(1071462), credit: 'allen', status: 'planned' }] },
     { title: '書學正韻', by: '楊桓', volumes: '36卷', desc: '元代楊桓撰大型篆書韻書，以小篆、古文歸入韻部並釋其六書構造。', credit: '千千结', editions: [
-      { edition: '元刻明修本（中華再造善本影印，二十四冊）', year: '1271/1368', holder: ZHSY, href: commons('ZHSY000538 書學正韻 二十四冊 元楊桓撰 元刻明修本.pdf'), volumes: '24冊', pageCount: 1616, credit: 'allen', sources: ['#zh (玄晖allen, 2026-12-18)', '#zh (玄晖allen, 2026-12-19)', '#2339'], status: 'planned' },
+      { edition: '元刻明修本（三十六卷，十六冊，清丁丙跋）', year: '1271/1368', holder: '南京圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan', volumes: '16冊', credit: 'allen', brief: '擬作裁切底本；缺葉與斷版之字以静嘉堂文庫本補，上平三第十五、十六葉以中華再造善本補。', sources: ['#zh (玄晖allen, 2026-12-28)', '#2339'], status: 'planned' },
+      { edition: '元至大間刊後至元二年（1336）余謙修本（明印，三十六冊，SBL164）', year: '1308/1311', holder: '静嘉堂文庫', href: commons('SBL164 書學正韻.pdf'), volumes: '36冊', pageCount: 1741, brief: '擬補南京圖書館本的缺葉與斷版之字。', sources: ['#zh (玄晖allen, 2026-12-28)', '#2339'], status: 'planned' },
+      { edition: '元刻明修本（中華再造善本影印，二十四冊）', year: '1271/1368', holder: ZHSY, href: commons('ZHSY000538 書學正韻 二十四冊 元楊桓撰 元刻明修本.pdf'), volumes: '24冊', pageCount: 1616, credit: 'allen', brief: '擬補上平三第十五、十六葉。', sources: ['#zh (玄晖allen, 2026-12-18)', '#zh (玄晖allen, 2026-12-19)', '#2339'], status: 'planned' },
       { edition: '元至大間江浙行省刊後至元二年（1336）余謙及明代遞修本（存三卷，三冊）', year: '1308/1311', holder: NCL, href: commons('NCL-01122 書學正韻.pdf'), status: 'planned' }] },
     { title: '大明同文集舉要', desc: '具體底本待核。', sources: ['#2214 (千千结, 2026-12-12)'], credit: '千千结', editions: [] },
     { title: '同文備考', by: '王應電', volumes: '8卷（首3卷，附聲韻會通・韻要粗釋4卷）', desc: '明嘉靖間王應電撰，依六書體例析論篆體並附《聲韻會通》《韻要粗釋》。', credit: '千千结', editions: [
