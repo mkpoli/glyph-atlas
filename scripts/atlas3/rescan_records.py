@@ -121,7 +121,7 @@ def page_lists(before: Path, books: list[str]) -> list[tuple[Path, dict]]:
 def overlap(a: list[int], b: list[int]) -> float:
     """The shared part of two boxes, of the smaller one."""
     wide = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
-    return wide * max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])) / min(a[2] * a[3], b[2] * b[3])
+    return wide * max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])) / max(1, min(a[2] * a[3], b[2] * b[3]))
 
 
 def complete(live: Path, before: Path, books: list[str]) -> dict:
@@ -130,6 +130,8 @@ def complete(live: Path, before: Path, books: list[str]) -> dict:
     A crop can be published and stand in no page list. One that lies on a listed box moves with its page and stays off the list.
     A crop listed at another place than its record gives is listed at the record's: that place is where its picture was cut.
     """
+    if (before / "complete").exists():
+        sys.exit(f"{before / 'complete'} holds an earlier run; remove it and take {live}'s pages.jsonl from before that run")
     lists, published = page_lists(before, books), entries(books)
     listed: dict[int, set[tuple]] = {}
     for _, book in lists:
@@ -141,7 +143,7 @@ def complete(live: Path, before: Path, books: list[str]) -> dict:
         for page in book["pages"]:
             pages.setdefault(page["id"], []).append((book["document"], page))
     rows = {row["id"]: row for row in map(json.loads, (live / "pages.jsonl").open())}
-    packs, hidden, added, astray, lost, chars = {}, [], 0, [], {}, {}
+    packs, hidden, added, astray, lost, chars = {}, [], [], [], {}, {}
     for number, entry in published.items():
         name, offset, size = entry["record_place"]
         packs.setdefault(name, (before / name).open("rb")).seek(offset)
@@ -159,18 +161,23 @@ def complete(live: Path, before: Path, books: list[str]) -> dict:
                 lost[key] = lost.get(key, 0) + 1
                 continue
             row, own = rows[key], [book for _, book in lists if book["document"] == source["document_id"]]
+            if not own:
+                sys.exit(f"{entry['id']} belongs to {source['document_id']}, which has no page list in {before / 'books'}")
             page = {"id": key, "seq": row["seq"], "page_number": row["seq"] + 1, "width": row["width"], "height": row["height"],
                     "service": None, "source_url": None, "photo": row["image_url"], "units": []}
             own[0]["pages"] = sorted([*own[0]["pages"], page], key=lambda p: p["seq"])
             pages[key] = [(source["document_id"], page)]
         page = next((page for document, page in pages[key] if document == source["document_id"]), pages[key][0][1])
-        if any(overlap(box, unit[1:5]) > .5 for _, other in pages[key] for unit in other["units"]):
-            hidden.append(number)
-        page["units"].append([number, *box, source["line_id"]])
+        added.append((key, page, [number, *box, source["line_id"]]))
         chars[number] = record["char"]
-        added += 1
     if lost:
         sys.exit(f"crops on pages that {live} does not have: {lost}")
+    # Only now is every listed crop at its place, so a crop is a double of one that the page does show.
+    for key, page, unit in added:
+        if any(overlap(unit[1:5], other[1:5]) > .5 for _, on in pages[key] for other in on["units"]
+               if other[0] in published and other[0] not in hidden):
+            hidden.append(unit[0])
+        page["units"].append(unit)
     for key, places in pages.items():
         if key in rows:
             known = {tuple(unit["box"][k] for k in "xywh") for unit in rows[key]["units"] if unit["box"]}
@@ -182,7 +189,7 @@ def complete(live: Path, before: Path, books: list[str]) -> dict:
         (folder / file.name).write_bytes(zipped(book))
     (before / "complete" / "hidden.json").write_text(json.dumps(hidden))
     (live / "pages.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows.values()))
-    return {"listed": len(listed), "published": len(published), "added": added - len(astray), "listed at a wrong place": astray,
+    return {"listed": len(listed), "published": len(published), "added": len(added) - len(astray), "listed at a wrong place": astray,
             "on a listed box": len(hidden)}
 
 
@@ -303,11 +310,15 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
     for file, book in page_lists(before, books):
         touched = False
         empty = {p["id"] for p in book["pages"] if not p["units"] and not leaf_of(moved, p["id"]).exists()}
+        if pages:
+            left -= empty
+            empty &= pages
         covers += sorted(empty)
         if hide:
+            touched = bool(empty)
             book["pages"] = [p for p in book["pages"] if p["id"] not in empty]
         for page in book["pages"]:
-            if page["id"] in empty or pages and page["id"] not in pages:
+            if page["id"] in empty or pages and page["id"] not in pages:        # an empty page keeps its picture
                 continue
             touched = True
             left.discard(page["id"])

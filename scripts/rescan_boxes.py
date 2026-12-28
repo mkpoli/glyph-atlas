@@ -169,7 +169,7 @@ def leaves(args) -> dict[str, dict]:
 
 
 def join(args, sides: dict) -> tuple[np.ndarray, dict]:
-    """The joined leaf picture, and for each half its scale and left edge in it."""
+    """The joined leaf picture, and for each half its scale, the shift of its coordinates, and its left and right edge there."""
     parts, places, x = [], {}, 0
     for side in ('w', 'l', 'r'):
         if side in sides and sides[side]['new']:
@@ -179,7 +179,7 @@ def join(args, sides: dict) -> tuple[np.ndarray, dict]:
             paper = np.flatnonzero(np.median(cv2.cvtColor(part, cv2.COLOR_BGR2GRAY), 0) > 70)    # the dark table beside the book
             left, right = (max(0, paper[0] - 12), paper[-1] + 13) if len(paper) > part.shape[1] / 2 else (0, part.shape[1])
             parts.append(part[:, left:right])
-            places[side] = (scale, x - left)
+            places[side] = (scale, x - left, x, x + parts[-1].shape[1])
             x += parts[-1].shape[1]
     return np.hstack(parts), places
 
@@ -206,14 +206,17 @@ def put(box: dict, whole: bool, sides: dict, places: dict, old: np.ndarray, leaf
     tried = [(new, round(float((ink(cut(old, box)) * ink(cut(leaf, new))).sum()), 3))
              for side in ('w' if whole else 'rl' if abs(off) < .06 else 'r' if off > 0 else 'l')
              if side in places and (new := place(box, side, sides, places, leaf.shape))]
-    return max(tried, key=lambda t: t[1], default=(None, None))
+    best = max(tried, key=lambda t: t[1], default=(None, None))
+    # With only one half in the new scan, a box near the fold may belong to the other: then the cuts must look alike.
+    return best if len(tried) != 1 or whole or abs(off) >= .06 or best[1] >= .5 else (None, None)
 
 
 def place(box: dict, side: str, sides: dict, places: dict, shape: tuple) -> dict | None:
     left, top, right, low = box['x'], box['y'], box['x'] + box['w'], box['y'] + box['h']
     at = carry(sides[side], np.float64([[left, top], [right, top], [right, low], [left, low]])) * places[side][0] + [places[side][1], 0]
-    x, y = np.maximum(0, np.floor(at.min(0)).astype(int))
-    right, low = np.minimum((shape[1], shape[0]), np.ceil(at.max(0)).astype(int))
+    _, _, start, end = places[side]
+    x, y = np.maximum((start, 0), np.floor(at.min(0)).astype(int))
+    right, low = np.minimum((end, shape[0]), np.ceil(at.max(0)).astype(int))
     return {'x': int(x), 'y': int(y), 'w': int(right - x), 'h': int(low - y)} if right - x > 4 and low - y > 4 else None
 
 
@@ -224,14 +227,14 @@ def also(args) -> None:
         wanted.setdefault(row['page'], []).append(row['box'])
     with (args.out / 'also-moved.jsonl').open('w') as sink:
         for page in live(args.live):
-            if page['id'] in wanted:
+            if page['id'] in wanted and any(side['new'] for side in rows.get(page['id'], {}).values()):
                 leaf, places = join(args, rows[page['id']])
                 old = cv2.imread(str(picture(args.live, page)))
                 for box in wanted.pop(page['id']):
                     new, like = put(box, args.whole, rows[page['id']], places, old, leaf)
                     lost += new is None
                     sink.write(json.dumps({'page': page['id'], 'old': box, 'new': new, 'like': like}) + '\n')
-    print(lost, 'boxes have no new place;', len(wanted), 'pages are not known')
+    print(lost, 'boxes have no new place;', len(wanted), 'pages are not known or not in the new scan', *wanted)
 
 
 def move(args) -> None:
