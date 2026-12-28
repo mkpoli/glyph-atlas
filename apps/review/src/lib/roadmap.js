@@ -24,6 +24,7 @@ const naj = file => `https://www.digital.archives.go.jp/file/${file}`
 const commons = title => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title.replaceAll(' ', '_'))}`
 const archive = id => `https://archive.org/details/${id}`
 const harvard = urn => `https://nrs.lib.harvard.edu/URN-3:FHCL:${urn}`
+const cave17 = item => `https://cave17.e-dunhuang.com/item/${item}@WX.Chs.html`
 const colbase = path => `https://colbase.nich.go.jp/collection_items/${path}`
 
 const NDL = '国立国会図書館'
@@ -1085,11 +1086,38 @@ export const STAGES = [
     { title: '漢魏六朝一百三家集', by: '張溥', volumes: '118卷', credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], desc: '明張溥輯，彙編漢魏六朝文人別集一百零三家，為中古文獻字形大宗。', editions: [
       { edition: '清乾隆間寫文瀾閣四庫全書本（卷40）', year: '1736/1795', holder: NDL, href: commons('NDL2545999 文瀾閣四庫全書零本 集部 漢魏六朝一百三家集卷40.pdf'), credit: 'Syzygy', sources: ['#2403 (Syzygy, 2026-12-15)'], status: 'planned' }] },
     { title: '文選', by: '蕭統編', volumes: '60卷', credit: '千千结', sources: ['#2879 (千千结, 2026-12-20)'], desc: '南朝梁蕭統編，六十卷，現存最早詩文總集，收先秦至齊梁詩賦文章，按體分類。', editions: [
+      { edition: '敦煌寫本 P.2493（陸士衡演連珠）', holder: BNF, href: cave17('FRA.BNF.Pel@2493'), credit: 'Syzygy', brief: '與《金剛般若經旨讚》同卷。', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2525（卷第廿五）', holder: BNF, href: cave17('FRA.BNF.Pel@2525'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2527（答客難、解嘲）', holder: BNF, href: cave17('FRA.BNF.Pel@2527'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 P.2528（卷第二，西京賦，李善注）', year: '681', holder: BNF, href: cave17('FRA.BNF.Pel@2528'), credit: 'Syzygy', brief: '卷末題「永隆年二月十九日弘濟寺寫」，學者定為永隆二年（681）。', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2542（王文憲集序）', holder: BNF, href: cave17('FRA.BNF.Pel@2542'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2543（王元長三月三日曲水詩序、王文憲集序）', holder: BNF, href: cave17('FRA.BNF.Pel@2543'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2554（短歌行、會吟行、樂府八首）', holder: BNF, href: cave17('FRA.BNF.Pel@2554'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 P.2645（李蕭遠運命論）', holder: BNF, href: cave17('FRA.BNF.Pel@2645'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2658（殘卷）', holder: BNF, href: cave17('FRA.BNF.Pel@2658'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.2707（王元長三月三日曲水詩序）', holder: BNF, href: cave17('FRA.BNF.Pel@2707'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.3345（卷第廿九）', holder: BNF, href: cave17('FRA.BNF.Pel@3345'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.3480（詩文集，存登樓賦）', holder: BNF, href: cave17('FRA.BNF.Pel@3480'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.3778（陽給事誄、陶徵士誄篇題）', holder: BNF, href: cave17('FRA.BNF.Pel@3778'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 P.4884（顏延年、王元長三月三日曲水詩序）', holder: BNF, href: cave17('FRA.BNF.Pel@4884'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 P.4900（尚書序）', holder: BNF, href: cave17('FRA.BNF.Pel@4900.1'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 P.5036（陸佐公石闕銘并序）', holder: BNF, href: cave17('FRA.BNF.Pel@5036'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 敦研356（運命論）', holder: '敦煌研究院', href: cave17('CHN.DHA.Dy@356'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' },
+      { edition: '敦煌寫本 S.3663（嘯賦）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 S.5550（晉紀總論）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 S.6150（答臨淄侯牋）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 S.9504（恨賦）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 S.10179（吳趨行、塘上行）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 L.1452（補亡詩、述祖德詩、諷諫詩、勵志詩）', holder: IOM, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 L.1502（吳都賦）', holder: IOM, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
+      { edition: '敦煌寫本 Дх.1551（七命）', holder: IOM, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '饒宗頤編《敦煌吐魯番本文選》（中華書局，2000）'], status: 'planned' },
       { edition: '北宋天聖明道間刻遞修本（天聖七年〔1029〕板成，李善注，殘本合著錄）', year: '1029', holder: '中國國家圖書館・國立故宮博物院', credit: 'Syzygy', brief: '現存最早李善單注刻本，版心無魚尾、避宋諱至真宗；國圖藏周叔弢舊藏存24卷，臺北故宮藏平圖018205–018208、006905–006906合存13卷，待補公開掃描。', sources: ['#2960 (Syzygy, 2026-12-20)'], status: 'planned' },
       { edition: '明萬曆二年（1574）崔孔昕新都刊本（六臣註文選六十卷，六十冊）', year: '1574', holder: NCL, href: commons('NCL-13556 01 六臣註文選.pdf'), aliases: [...Array.from({ length: 20 }, (_, i) => commons(`NCL-13556 ${String(i + 2).padStart(2, '0')} 六臣註文選.pdf`))], volumes: '60冊', pageCount: 2979, brief: '掃描分21個PDF。', status: 'planned' },
       { edition: '明萬曆六年（1578）徐成位重修本（六臣註文選六十卷，三十冊）', year: '1578', holder: HYL, href: commons('Harvard drs 48353716 六臣註文選 v.1目录见seq.24-60.pdf'), aliases: [...Array.from({ length: 29 }, (_, i) => commons(`Harvard drs 48353716 六臣註文選 v.${i + 2}.pdf`))], volumes: '30冊', pageCount: 3104, status: 'planned' },
       { edition: '《四部叢刊》影印本（六臣注文選六十卷，三十冊）', year: '960/1279', holder: NLC, href: commons('NLC016-HWRB201836298-3004 六臣注文選 六十卷 第1冊.pdf'), aliases: [commons('NLC016-HWRB201836298-3018 六臣注文選 六十卷 第2冊.pdf'), commons('NLC016-HWRB201836298-3007 六臣注文選 六十卷 第3冊.pdf'), commons('NLC016-HWRB201836298-2995 六臣注文選 六十卷 第4冊.pdf'), commons('NLC016-HWRB201836298-2999 六臣注文選 六十卷 第5冊.pdf'), commons('NLC016-HWRB201836298-3009 六臣注文選 六十卷 第6冊.pdf'), commons('NLC016-HWRB201836298-3022 六臣注文選 六十卷 第7冊.pdf'), commons('NLC016-HWRB201836298-2997 六臣注文選 六十卷 第8冊.pdf'), commons('NLC016-HWRB201836298-3013 六臣注文選 六十卷 第9冊.pdf'), commons('NLC016-HWRB201836298-3008 六臣注文選 六十卷 第10冊.pdf'), commons('NLC016-HWRB201836298-3019 六臣注文選 六十卷 第11冊.pdf'), commons('NLC016-HWRB201836298-3006 六臣注文選 六十卷 第12冊.pdf'), commons('NLC016-HWRB201836298-3017 六臣注文選 六十卷 第13冊.pdf'), commons('NLC016-HWRB201836298-3021 六臣注文選 六十卷 第14冊.pdf'), commons('NLC016-HWRB201836298-3024 六臣注文選 六十卷 第15冊.pdf'), commons('NLC016-HWRB201836298-3012 六臣注文選 六十卷 第16冊.pdf'), commons('NLC016-HWRB201836298-3003 六臣注文選 六十卷 第17冊.pdf'), commons('NLC016-HWRB201836298-3005 六臣注文選 六十卷 第18冊.pdf'), commons('NLC016-HWRB201836298-3002 六臣注文選 六十卷 第19冊.pdf'), commons('NLC016-HWRB201836298-3010 六臣注文選 六十卷 第20冊.pdf'), commons('NLC016-HWRB201836298-3023 六臣注文選 六十卷 第21冊.pdf'), commons('NLC016-HWRB201836298-2996 六臣注文選 六十卷 第22冊.pdf'), commons('NLC016-HWRB201836298-3001 六臣注文選 六十卷 第23冊.pdf'), commons('NLC016-HWRB201836298-3000 六臣注文選 六十卷 第24冊.pdf'), commons('NLC016-HWRB201836298-3016 六臣注文選 六十卷 第25冊.pdf'), commons('NLC016-HWRB201836298-3020 六臣注文選 六十卷 第26冊.pdf'), commons('NLC016-HWRB201836298-3015 六臣注文選 六十卷 第27冊.pdf'), commons('NLC016-HWRB201836298-3011 六臣注文選 六十卷 第28冊.pdf'), commons('NLC016-HWRB201836298-2998 六臣注文選 六十卷 第29冊.pdf'), commons('NLC016-HWRB201836298-3014 六臣注文選 六十卷 第30冊.pdf')], volumes: '30冊', pageCount: 2409, brief: '日本永青文庫捐贈本。', sources: ['牌記（掃描第4頁）: 上海涵芬樓藏宋刊本'], status: 'planned' },
       { edition: '民國二十五年（1936）上海中華書局本（文選李善注六十卷，附考異十卷）', year: '1936', holder: NCL, href: commons('NCL-9900010424 文選李善注 六十卷, 附考異十卷 v.1.pdf'), aliases: [...Array.from({ length: 21 }, (_, i) => commons(`NCL-${9900010425 + i} 文選李善注 六十卷, 附考異十卷 v.${i + 2}.pdf`))], volumes: '22冊', pageCount: 2856, brief: '胡克家撰考異。', status: 'planned' }] },
+    { title: '文選音', credit: 'Syzygy', desc: '摘《文選》字詞注音之書，敦煌寫本僅存殘卷。', sources: ['#3528 (Syzygy, 2026-12-20)'], editions: [
+      { edition: '敦煌寫本 P.2833', holder: BNF, href: cave17('FRA.BNF.Pel@2833'), credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)'], status: 'planned' }] },
     { title: '楚辭章句', by: '王逸注', volumes: '17卷（存卷1–2）', credit: 'Syzygy', desc: '東漢王逸為《楚辭》作注，清乾隆間文津閣四庫寫本存錄清代館閣楷書樣本。', editions: [
       { edition: '清乾隆間寫文津閣四庫全書本（卷一至二）', year: '1736/1795', holder: NLC, href: commons('WDL3020-4 楚辞章句卷一至二 清乾隆間寫文津閣四庫全書本.pdf'), credit: 'Syzygy', status: 'planned' }] },
     { title: 'AncientDoc 集部・楚辭類（哈佛藏刻本）', volumes: '3種', desc: '哈佛燕京圖書館藏《楚辭集註》《楚辭新註》《楚辭朱註》等楚辭類明清刻本。', credit: 'mkpoli', editions: [
@@ -1463,7 +1491,17 @@ export const STAGES = [
       { edition: '《吉石庵叢書》影印覆宋蜀大字本（二卷，民國六年〔1917〕）', holder: '', href: commons('吉石庵叢書2-4 復宋蜀大字本孟子音義二卷.pdf'), pageCount: 48, credit: '宇宙微光', sources: ['#2909 (宇宙微光, 2026-12-20)'], status: 'planned' }] },
   ] },
   { key: 'histories', works: [
-    { title: '漢書', by: '班固撰、顏師古注', volumes: '100卷', desc: '東漢班固撰紀傳體斷代史，記西漢一代史事；唐顏師古注。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+    { title: '漢書', by: '班固', volumes: '100卷', desc: '東漢班固撰紀傳體斷代史，記西漢一代史事。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
+      { edition: '敦煌寫本 P.2485（蕭望之傳）', holder: BNF, href: cave17('FRA.BNF.Pel@2485'), credit: 'Syzygy', brief: '顏師古注。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 P.2513（王莽傳）', holder: BNF, href: cave17('FRA.BNF.Pel@2513'), credit: 'Syzygy', brief: '顏師古注。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 P.2973（蕭何曹參傳、張良傳）', holder: BNF, href: cave17('FRA.BNF.Pel@2973.1'), credit: 'Syzygy', brief: '王重民定為顏遊秦注。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 P.3557（刑法志第三）', holder: BNF, href: cave17('FRA.BNF.Pel@3557'), credit: 'Syzygy', brief: '蔡謨集解，與P.3669同卷。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 P.3669（刑法志）', holder: BNF, href: cave17('FRA.BNF.Pel@3669'), credit: 'Syzygy', brief: '蔡謨集解，與P.3557同卷。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 P.5009（項羽傳）', holder: BNF, href: cave17('FRA.BNF.Pel@5009'), credit: 'Syzygy', brief: '蔡謨集解。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 S.20（匡衡傳）', holder: BL, href: cave17('GBR.BL.S@20'), credit: 'Syzygy', brief: '蔡謨集解。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 S.2053（蕭望之傳）', holder: BL, credit: 'Syzygy', brief: '蔡謨集解。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 S.10591（王商史丹傅喜傳）', holder: BL, credit: 'Syzygy', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
+      { edition: '敦煌寫本 Дх.3131（天文志）', holder: IOM, credit: 'Syzygy', brief: '或為蔡謨集解。', sources: ['#3528 (Syzygy, 2026-12-20)', '潘銘基〈《群書治要》所錄《漢書》及其注解研究〉（成大中文學報68，2020）'], status: 'planned' },
       { edition: '上野本《揚雄傳》（卷五十七，初唐寫本，國寶）', year: '618/907', holder: '京都国立博物館', href: 'https://emuseum.nich.go.jp/detail?langId=ja&webView=&content_base_id=101356&content_part_id=0', iiif: 'https://emuseum.nich.go.jp/iiifapi/101356000/manifest.json', volumes: '1卷', pageCount: 57, credit: '千千结', brief: '顏師古注本，尾題「楊雄傳第五十七」，天曆二年（948）藤原良佐奧書；館藏番號B甲1113，HNG H14。', status: 'planned' }] },
     { title: '後漢書', by: '范曄撰、李賢注', volumes: '120卷', desc: '南朝宋范曄撰紀傳體斷代史，記東漢史事；唐李賢注紀傳，志三十卷取晉司馬彪《續漢書》，梁劉昭注。', sources: ['#2796 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '宋慶元四年（1198）建安黃善夫刻本（國寶，六十冊）', year: '1198', holder: '国立歴史民俗博物館', volumes: '60冊', credit: '千千结', brief: '國寶「宋版後漢書（慶元刊本）」，古典研究會叢書影印（汲古書院，1999–2000）。HNG H31《後漢書光武帝紀》為慶元四年南宋版。', sources: ['#2796 (千千结, 2026-12-19)', 'CiNii BA42093453'], status: 'planned' },
