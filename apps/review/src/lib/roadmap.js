@@ -12,6 +12,9 @@
 // `stone` (same grammar) is the year the stone behind a rubbing was cut. It is shown and never sorted by, since the
 // rubbing is later; the stone classics, editions in themselves, give that year as `year` too.
 //
+// `part` names the one part of the book that is taken in (`隸書序`), and `pages` gives its images in the linked scan,
+// counted from 1 (`3-8`, `3-8,12`). It stands beside the whole book from the same scan, and its work stays unfinished.
+//
 // Editions were checked against each holder's catalogue record or manifest on 2026-11-20
 // (calligraphy entries on 2026-11-30 and 2026-12-01).
 
@@ -46,7 +49,7 @@ const BL = 'British Library'
 const BNF = 'Bibliothèque nationale de France'
 const IOM = 'Institute of Oriental Manuscripts, Russian Academy of Sciences'
 
-/** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
+/** @typedef {{ edition: string, year?: string | null, stone?: string, holder: string, href?: string, iiif?: string, links?: { label: string, href: string }[], aliases?: string[], book?: string, source?: string, credit?: string, creditImage?: string | null, creditUser?: string | null, pageCount?: number | null, volumes?: string, part?: string, pages?: string, totalVolumes?: number, brief?: string, note?: string, sources?: string[], status: 'published' | 'underway' | 'planned' }} Edition */
 /** @typedef {{ title: string, by?: string, lang?: string, volumes?: string, desc?: string, sources?: string[], credit?: string, creditImage?: string | null, creditUser?: string | null, editions: Edition[] }} Work */
 
 /** @type {{ key: string, defaultCredit?: string, works: Work[] }[]} */
@@ -1848,6 +1851,32 @@ function isTemporaryUploadSubmission(item) {
     || isTemporaryUploadHost(item.canonical_url)
 }
 
+/** What an edition takes in: '' for the whole book, else its part. The same scan may be listed once for each. */
+const extentOf = edition => edition.part || edition.pages || ''
+
+/** An edition's label with its part, which tells it from the whole book under the same label. */
+const partLabel = edition => `${edition.edition}（${extentOf(edition)}）`
+
+/** The editions a label or link of an override names, by the closest kind of match that finds any. The whole book
+ *  answers before a part of it does. */
+function matchingEditions(editions, matchStr) {
+  const m = String(matchStr || '').trim()
+  if (!m) return []
+  const url = normalizeUrl(m)
+  const tests = [
+    e => e.edition === m,
+    e => isPartOfBook(e) && partLabel(e) === m,
+    e => url && (normalizeUrl(e.href) === url || normalizeUrl(e.iiif) === url),
+    e => typeof e.edition === 'string' && e.edition.includes(m),
+  ]
+  for (const test of tests) {
+    const found = editions.filter(test)
+    const whole = found.filter(e => !isPartOfBook(e))
+    if (found.length) return whole.length ? whole : found
+  }
+  return []
+}
+
 export function applyRoadmapOverrides(stages, overrides = []) {
   if (!Array.isArray(overrides) || !overrides.length) return stages
   const byStage = new Map(stages.map(stage => [stage.key, stage]))
@@ -1858,18 +1887,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
     }
     return null
   }
-  const matchEditionIdx = (editions, matchStr) => {
-    const m = String(matchStr || '').trim()
-    if (!m) return -1
-    const normM = normalizeUrl(m)
-    let idx = editions.findIndex(e => e.edition === m)
-    if (idx !== -1) return idx
-    if (normM) {
-      idx = editions.findIndex(e => normalizeUrl(e.href) === normM || normalizeUrl(e.iiif) === normM)
-      if (idx !== -1) return idx
-    }
-    return editions.findIndex(e => typeof e.edition === 'string' && e.edition.includes(m))
-  }
+  const matchEditionIdx = (editions, matchStr) => editions.indexOf(matchingEditions(editions, matchStr)[0])
 
   for (const ov of overrides) {
     if (!ov || typeof ov !== 'object') continue
@@ -1893,14 +1911,11 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       } else if (ov.op === 'merge_work') {
         const dest = findWork(patch.merge_into)
         if (dest && dest.work !== found.work) {
-          const existingUrls = new Set(dest.work.editions.map(e => normalizeUrl(e.href)).filter(Boolean))
-          const existingEds = new Set(dest.work.editions.map(e => e.edition))
           for (const ed of found.work.editions) {
             const u = normalizeUrl(ed.href)
-            if ((u && existingUrls.has(u)) || existingEds.has(ed.edition)) continue
-            dest.work.editions.push(ed)
-            if (u) existingUrls.add(u)
-            existingEds.add(ed.edition)
+            const listed = dest.work.editions.some(e => extentOf(e) === extentOf(ed)
+              && ((u && normalizeUrl(e.href) === u) || e.edition === ed.edition))
+            if (!listed) dest.work.editions.push(ed)
           }
           found.stage.works.splice(found.idx, 1)
         }
@@ -1926,13 +1941,14 @@ export function applyRoadmapOverrides(stages, overrides = []) {
           holder: patch.holder ?? '',
           status: patch.status || 'planned',
         }
-        for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'credit']) {
+        for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit']) {
           if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
         }
         if (!created.credit && found.work.credit) created.credit = found.work.credit
         const normHref = normalizeUrl(created.href)
         const dup = found.work.editions.some(
-          e => (normHref && normalizeUrl(e.href) === normHref) || (created.edition && e.edition === created.edition),
+          e => extentOf(e) === extentOf(created)
+            && ((normHref && normalizeUrl(e.href) === normHref) || (created.edition && e.edition === created.edition)),
         )
         if (!dup && (created.edition || created.href || created.iiif)) {
           found.work.editions.push(created)
@@ -1949,7 +1965,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
             holder: patch.holder ?? '',
             status: patch.status || 'planned',
           }
-          for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'credit']) {
+          for (const key of ['year', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit']) {
             if (Object.hasOwn(patch, key) && patch[key]) created[key] = patch[key]
           }
           if (!created.credit && found.work.credit) created.credit = found.work.credit
@@ -1961,12 +1977,14 @@ export function applyRoadmapOverrides(stages, overrides = []) {
         found.work.editions.splice(edIdx, 1)
       } else if (ov.op === 'patch') {
         const ed = found.work.editions[edIdx]
-        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'credit', 'status']) {
+        const wasWhole = !isPartOfBook(ed)
+        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
           if (Object.hasOwn(patch, key)) {
             if (patch[key] || key === 'holder') ed[key] = patch[key]
             else delete ed[key]
           }
         }
+        if (wasWhole && isPartOfBook(ed)) ed.narrowed = true
         // An emptied year marks the edition undated; a relabelled edition follows the date its new label states.
         if (Object.hasOwn(patch, 'year')) ed.year = patch.year || null
         else if (patch.edition && ed.year !== null) ed.year = statedEditionYear(patch.edition) ?? ed.year
@@ -1978,7 +1996,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
 
 /**
  * Where a new date for each edition is saved: its own submission, or an override of the catalogue entry named by its
- * label, or by its scan link where the label repeats. An edition neither one names alone has no entry.
+ * label, by the label with its part, or by its scan link. An edition none of them names alone has no entry.
  * @returns {Map<object, { key: string, submission?: string, work_title?: string, edition_match?: string }>}
  */
 export function editionYearTargets(stages) {
@@ -1989,17 +2007,18 @@ export function editionYearTargets(stages) {
     const reached = !titles.has(work.title)
     titles.add(work.title)
     const entries = work.editions.filter(edition => !edition.submissionId)
-    const alone = test => entries.filter(test).length === 1
     for (const edition of work.editions) {
       if (edition.submissionId) {
         targets.set(edition, { key: `submission:${edition.submissionId}`, submission: edition.submissionId })
         continue
       }
       if (!reached) continue
-      const href = normalizeUrl(edition.href)
-      const match = edition.edition && alone(other => other.edition === edition.edition) ? edition.edition
-        : href && alone(other => normalizeUrl(other.href) === href || normalizeUrl(other.iiif) === href) ? edition.href
-          : null
+      // The Worker keeps 300 characters of a name.
+      const names = [edition.edition, isPartOfBook(edition) ? partLabel(edition) : '', edition.href].map(name => (name ?? '').slice(0, 300))
+      const match = names.find((name) => {
+        const named = matchingEditions(entries, name)
+        return named.length === 1 && named[0] === edition
+      })
       if (match) targets.set(edition, { key: `edition:${work.title}:${match}`, work_title: work.title, edition_match: match })
     }
   }
@@ -2048,9 +2067,14 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
   const byWorkTitle = new Map()
   for (const stage of cloned) {
     for (const work of stage.works) {
-      byTitle.set(`${stage.key}\0${work.title}`, work)
+      // Nor does it stand for a work listed by its parts only: the whole book gets its own row there.
+      const partsOnly = work.editions.length && work.editions.every(e => isPartOfBook(e) && !e.narrowed)
+      if (!partsOnly) byTitle.set(`${stage.key}\0${work.title}`, work)
       if (!byWorkTitle.has(work.title)) byWorkTitle.set(work.title, work)
       for (const edition of work.editions) {
+        // A submission is a whole book, so it never stands for a part from the same scan, unless that entry was the
+        // whole book until an override narrowed it.
+        if (isPartOfBook(edition) && !edition.narrowed) continue
         if (edition.source) bySource.set(edition.source, edition)
         const norm = normalizeUrl(edition.href)
         if (norm) byUrl.set(norm, edition)
@@ -2188,6 +2212,11 @@ export function tally(stages = STAGES) {
   return count
 }
 
+/** Whether an edition takes in one part of its book only. */
+export function isPartOfBook(edition) {
+  return Boolean(edition.part || edition.pages)
+}
+
 /** Detailed edition, work, holder and per-stage counts for the roadmap summary. */
 export function detailedTally(stages = STAGES) {
   const editions = { published: 0, underway: 0, planned: 0, chosen: 0, open: 0, total: 0 }
@@ -2214,8 +2243,9 @@ export function detailedTally(stages = STAGES) {
         se[edition.status]++; se.chosen++; se.total++
         editions[edition.status]++; editions.chosen++; editions.total++
         if (edition.holder) holders.add(edition.holder)
-        if (edition.status === 'published') hasPublished = true
-        else if (edition.status === 'underway') hasUnderway = true
+        // A published part leaves the rest of the work open.
+        if (edition.status === 'published' && !isPartOfBook(edition)) hasPublished = true
+        else if (edition.status !== 'planned') hasUnderway = true
       }
       const wStatus = hasPublished ? 'published' : hasUnderway ? 'underway' : 'planned'
       sw[wStatus]++
@@ -2251,6 +2281,14 @@ export function publishedTotals(stages = STAGES, published = null) {
   return totals
 }
 
+/** A key over 240 characters keeps its start and ends in a checksum (FNV-1a) of the whole, so that two long ones differ. */
+function shortened(key) {
+  if (key.length <= 240) return key
+  let sum = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) sum = Math.imul(sum ^ key.charCodeAt(i), 0x01000193)
+  return `${key.slice(0, 231)}#${(sum >>> 0).toString(16).padStart(8, '0')}`
+}
+
 /** Stable, bounded vote key for a roadmap row (chosen edition or open work). */
 export function roadmapItemKey(work, edition = null) {
   let raw
@@ -2261,6 +2299,8 @@ export function roadmapItemKey(work, edition = null) {
       try { norm = decodeURIComponent(norm) } catch {}
       raw = `url:${work?.title ?? ''}|${norm}`
     } else raw = `ed:${work?.title ?? ''}|${edition.edition ?? ''}|${edition.holder ?? ''}`
+    const extent = extentOf(edition)
+    if (extent) raw = shortened(`part:${extent}|${raw}`)
   } else {
     raw = `work:${work?.title ?? ''}${work?.by ? `|${work.by}` : ''}`
   }
@@ -2346,7 +2386,7 @@ export function filterStagesByQuery(stages = STAGES, query = '') {
         work.title,
         work.by,
         work.desc,
-        ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.holder, ed.brief]),
+        ...(work.editions ?? []).flatMap(ed => [ed.edition, ed.part, ed.holder, ed.brief]),
       ].filter(Boolean).join(' '))
       if (tokens.every(tok => haystack.includes(tok))) works.push(work)
     }

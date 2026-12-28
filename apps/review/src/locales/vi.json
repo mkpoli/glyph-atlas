@@ -1829,6 +1829,8 @@
   "roadmap.division.zi": "Tử bộ (子部)",
   "roadmap.edition": "Bản",
   "roadmap.edition.open": "Chưa chọn bản",
+  "roadmap.edition.part": "Chỉ {part}",
+  "roadmap.edition.images": "ảnh {pages}",
   "roadmap.expandAll": "Mở rộng tất cả",
   "roadmap.holder": "Nơi lưu giữ",
   "roadmap.propose.cancel": "Hủy",
