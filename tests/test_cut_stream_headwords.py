@@ -168,3 +168,9 @@ def test_halves_respects_default_split_for_asymmetric_colour_bars() -> None:
     parts = dict(_MOD.halves(img, [left_box, right_box], default_split=390.0))
     assert parts["left"] == [left_box]
     assert parts["right"] == [right_box]
+
+
+def test_longkan_reader_corrects_the_tables_headwords(tmp_path: Path) -> None:
+    rows = [f"{'𧪦' if row in (1681, 1682) else ''},,言,卷四,入聲,," for row in range(1, 1683)]
+    (tmp_path / "龙龛手镜.csv").write_text("字头,注文,部首,卷序,四声,校勘记,续古逸\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    assert [entry.char for entry in _MOD.read_stream("longkan", tmp_path)][-2:] == ["𧪦", "䜚"]

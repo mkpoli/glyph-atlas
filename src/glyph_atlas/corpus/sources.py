@@ -153,6 +153,7 @@ UNIT_ID_PREFIXES = {
     "lk-goryeo:": "longkan-goryeo",
     "lk-koten:": "longkan-koten",
     "lk-nlk:": "longkan-nlk",
+    "lk-cnts:": "longkan-cnts",
     "lk-shanghai:": "longkan-shanghai",
     "lk-npm:": "longkan-npm",
     "yp-yuan:": "yupian-yuan",
@@ -275,6 +276,7 @@ ID_FAMILIES = {
     "longkan-goryeo": "longkan-goryeo",
     "longkan-koten": "longkan-koten",
     "longkan-nlk": "longkan-nlk",
+    "longkan-cnts": "longkan-cnts",
     "longkan-shanghai": "longkan-shanghai",
     "longkan-npm": "longkan-npm",
     "yupian-yuan": "yupian-yuan",
@@ -487,6 +489,12 @@ KNOWN: tuple[dict[str, Any], ...] = (
         "name": "guangyun-shaoxing",
         "note": "大宋重修廣韻（宋紹興年間 1131–1162 刻本，存卷一、二、四，中國國家圖書館藏 11277）headwords aligned against nk2028's "
                 "廣韻 tables (scripts/cut_stream_headwords.py, keep-all-cuts).",
+    },
+    {
+        "name": "longkan-cnts",
+        "note": "(新修)龍龕手鑑（四部叢刊續編影印宋本，商務印書館 1934，三冊，韓國國立中央圖書館藏 CNTS-00047969657）headwords cut by their place on "
+                "the page and aligned against qingque-data's 龍龕手鏡 table. A label scoped to the grapheme names a printed form of that "
+                "character, or a match that is not certain.",
     },
     {
         "name": "longkan-nlk",

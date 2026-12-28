@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, groupStagesByDivision, isPartOfBook, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('all six contributor uploads from #3162 are tracked with verified metadata and no private Reference IDs', () => {
@@ -1491,6 +1491,26 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('宋史 lists the printings of its 宗室世系表 in date order', () => {
+    const work = mergeSubmissions(STAGES).flatMap(stage => stage.works).find(w => w.title === '宋史')
+    expect(work.editions.map(e => e.year)).toEqual(['1346', '1480', '1522/1566', '1392/1897'])
+    const [, chenghua, yongle, korean] = work.editions
+    expect(decodeURIComponent(chenghua.href)).toContain('NCL-01592_34_宋史')
+    expect(yongle.links.map(l => l.label)).toEqual(['卷13017', '卷13018', '卷13019', '卷13020'])
+    for (const { label, href } of yongle.links) expect(href).toContain(label.slice(1))
+    // The archive counts the tables: 表四 is 卷213, so a file's first table is 209 less than its first 卷.
+    for (const { label, href } of korean.links) {
+      const [from, to] = label.match(/\d+/g).map(Number)
+      expect(decodeURIComponent(href)).toContain(`表第${from - 209}-${to - 209}.pdf`)
+    }
+    // Each is taken in for the clan tables alone, so none of them finishes the work.
+    expect([chenghua, yongle, korean].every(isPartOfBook)).toBe(true)
+    // 表六 to 表三十二 are 卷215 to 卷241; each volume begins where the one before it ends.
+    const spans = korean.links.map(l => l.label.match(/\d+/g).map(Number))
+    expect([spans[0][0], spans.at(-1)[1]]).toEqual([213, 241])
+    expect(spans.slice(1).every(([from], i) => from === spans[i][1] + 1)).toBe(true)
+  })
+
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
     const work = STAGES.find(s => s.key === 'histories').works.find(w => w.title === '三國志')
     const editions = work.editions.filter(e => e.edition.includes('武英殿'))
@@ -1953,7 +1973,7 @@ describe('roadmap stats', () => {
 
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy + NLK (新修)龍龕手鑑 (#2230 neutral label)
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
-    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-nlk')
+    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-cnts')
     expect(longkanNlk).toMatchObject({ edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: '국립중앙도서관', status: 'published' })
     expect(longkanNlk.edition).not.toContain('朝鮮')
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
@@ -3229,5 +3249,17 @@ describe('類篇', () => {
     const holder = source => editions.find(edition => edition.source === source).holder
     expect(holder('leipian-zhsy')).toBe('上海圖書館')
     expect(holder('leipian-zhsy')).toBe(holder('leipian-shanghai'))
+  })
+})
+
+describe('皇明經世實用編', () => {
+  test('takes in the pages on 書學 alone and stays unfinished once they are published (#3463)', () => {
+    const work = STAGES.find(stage => stage.key === 'institutions').works.find(w => w.title === '皇明經世實用編')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({ part: '卷二十四書學', pages: '2-59', year: '1604', holder: '国立公文書館（内閣文庫）', credit: '小隹', status: 'planned' })
+    expect(edition.iiif).toContain('/4406867/')
+    const published = [{ key: 'institutions', works: [{ ...work, editions: [{ ...edition, status: 'published' }] }] }]
+    expect(detailedTally(published).works.published).toBe(0)
   })
 })

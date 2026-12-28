@@ -234,12 +234,25 @@ def test_xinxiu_yupian_jin_nlc_pitch_covers_measured_grid():
     assert lo <= 86 and hi >= 88, "NLC 11540 half-column pitch measures 86-88 px across all 12 fascicles"
 
 
-def test_longkan_nlk_is_the_complete_song_facsimile():
+def test_longkan_cnts_is_the_complete_song_facsimile():
     import yaml
 
     source = yaml.safe_load((Path(__file__).parents[1] / "data" / "sources" / "longkan-shoujing.yaml").read_text("utf-8"))
     by_id = {c["id"]: c for c in source["copies"]}
     # File 3 holds volumes 3 and 4, so no volume is left out of the table; only the Koryŏ copy lacks volume 2.
-    assert "volumes" not in by_id["nlk"]
-    assert by_id["nlk"]["edition"] == by_id["koten"]["edition"] == "续古逸"
+    assert "volumes" not in by_id["cnts"]
+    assert by_id["cnts"]["edition"] == by_id["koten"]["edition"] == "续古逸"
     assert by_id["goryeo"]["volumes"] == ["1", "3", "4"]
+
+
+def test_the_longkan_table_is_read_with_its_corrected_headwords(tmp_path):
+    from glyph_atlas import longkan
+
+    table, head = tmp_path / "t.csv", "字头,注文,部首,卷序,四声,校勘记,续古逸\n"
+    rows = [f"{'趡' if row in (14641, 14642) else ''},,走,卷二,上聲,,259" for row in range(1, 14643)]
+    table.write_text(head + "\n".join(rows) + "\n", encoding="utf-8")
+    read = {entry.row: entry.field for entry in longkan.read(table, "续古逸")[259]}
+    assert (read[14641], read[14642]) == ("趡", "趭")
+    # A table that no longer gives the wrong headword keeps its own.
+    table.write_text(head + "\n".join([*rows[:-1], "趨,,走,卷二,上聲,,259"]) + "\n", encoding="utf-8")
+    assert {entry.row: entry.field for entry in longkan.read(table, "续古逸")[259]}[14642] == "趨"
