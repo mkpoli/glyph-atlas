@@ -25,11 +25,15 @@ from glyph_atlas.schema import Box, Classification, Document, Line, Page, Unit
 
 
 class _FakeDetector:
-    def __init__(self, boxes: list[tuple[Box, float]]) -> None:
+    def __init__(self, boxes: list[tuple[Box, float]], lower: list[tuple[Box, float]] | None = None) -> None:
         self._boxes = boxes
+        self._lower = lower or []
 
     def boxes(self, image: Image.Image) -> list[tuple[Box, float]]:
         return list(self._boxes)
+
+    def boxes_twice(self, image: Image.Image, lower: float) -> tuple[list[tuple[Box, float]], ...]:
+        return list(self._boxes), [*self._boxes, *self._lower]
 
 
 class _FakeClassifier:
@@ -242,6 +246,48 @@ def test_relabel_ancientdoc_keeps_unit_ids(tmp_path: Path) -> None:
     assert rerun[1].text_source is None
     assert rerun[1].meta["label_basis"] == "readers"
     assert again["changed"] == 0
+
+
+def test_a_cut_of_the_second_pass_is_marked_and_stays_marked(tmp_path: Path) -> None:
+    csv_path = tmp_path / "label.csv"
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["type", "name", "OCR"])
+        w.writeheader()
+        w.writerow({"type": "楚辞类", "name": "楚辭集註page_8.png", "OCR": "藏書"})
+    img_dir = tmp_path / "pages"
+    (img_dir / "chuci-jizhu").mkdir(parents=True)
+    page = Image.new("RGB", (300, 300), (240, 235, 215))
+    for y in (20, 80):
+        page.paste((20, 20, 20), (210, y + 10, 230, y + 30))
+    page.save(img_dir / "chuci-jizhu" / "p0008.jpg", format="JPEG")
+    source = Path("data/sources/ancientdoc-chuci.yaml")
+    out_dir = tmp_path / "out"
+    import_ancientdoc(
+        label_csv=csv_path,
+        source_yaml=source,
+        image_dir=img_dir,
+        output_dir=out_dir,
+        scale=1.0,
+        register_images=False,
+        file_map={("楚辞类", "楚辭集註page_8.png"): "imgs/楚辞类/楚辭集註/page_8.png"},
+        # The second box holds writing and stands clear; the third is bare paper.
+        detector=_FakeDetector(
+            [(Box(x=200, y=20, w=40, h=40), 0.92)],
+            [(Box(x=200, y=80, w=40, h=40), 0.018), (Box(x=200, y=180, w=40, h=40), 0.017)],
+        ),
+        classifier=_FakeClassifier(["U+8535", "U+66F8"], [0, 1], [0.95, 0.94]),
+    )
+    units = tables.read(out_dir / "units.parquet", Unit)
+    assert [(u.box.y, u.unicode, u.meta.get("detection_pass")) for u in units] == [
+        (20, "U+85CF", None),
+        (80, "U+66F8", 2),
+    ]
+
+    relabel_ancientdoc(
+        out_dir, csv_path, source, img_dir, classifier=_FakeClassifier(["U+8535", "U+66F8"], [0, 1], [0.95, 0.94])
+    )
+    after = tables.read(out_dir / "units.parquet", Unit)
+    assert [u.meta.get("detection_pass") for u in after] == [None, 2]
 
 
 def test_align_boxes_to_ocr_writes_the_printed_form_the_reading_sees() -> None:
