@@ -246,6 +246,32 @@
     && shouldLayerImage(cropSize, cut, activeBg.size, activeBg.box),
   ))
   const cropClip = $derived(cut && data?.crop_box ? clipInset(data.crop_box, cut) : '')
+  // The page picture in square tiles (`context_tiles`): only those the view shows are asked for, and one
+  // asked for stays, so panning adds tiles and never drops them.
+  const tiles = $derived(contextual ? data.context_tiles ?? null : null)
+  const seenTiles = new Set()
+  let loadedTiles = $state(0)
+  const tilesInView = $derived.by(() => {
+    if (!tiles || !frame) return []
+    const step = tiles.size / tiles.scale, last = tiles.across - 1, down = tiles.down - 1
+    const edge = (value, most) => Math.min(most, Math.max(0, Math.floor(value / step)))
+    const x0 = edge(-origin.x / scale, last), x1 = edge((size.width - origin.x) / scale, last)
+    const y0 = edge(-origin.y / scale, down), y1 = edge((size.height - origin.y) / scale, down)
+    const out = []
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push(y * tiles.across + x)
+    return out
+  })
+  const drawnTiles = $derived.by(() => { for (const n of tilesInView) seenTiles.add(n); return [...seenTiles] })
+  const tileStyle = n => {
+    const step = tiles.size / tiles.scale, x = n % tiles.across, y = Math.floor(n / tiles.across)
+    return `left:${x * step}px;top:${y * step}px;width:${Math.min(tiles.size, tiles.width - x * tiles.size) / tiles.scale}px;height:${Math.min(tiles.size, tiles.height - y * tiles.size) / tiles.scale}px`
+  }
+  const doneTiles = new Set()
+  const onTile = n => { doneTiles.add(n); loadedTiles = doneTiles.size }
+  $effect(() => {
+    if (!tiles || contextReady || !loadedTiles) return
+    if (tilesInView.every(n => doneTiles.has(n))) { contextSize = { width: tiles.width, height: tiles.height }; contextReady = true }
+  })
   const onContextLoad = img => { contextSize = { width: img.naturalWidth, height: img.naturalHeight }; contextReady = true }
   const onPageLoad = img => { pageSize = { width: img.naturalWidth, height: img.naturalHeight }; fullReady = true }
   const onCropDetailLoad = img => { cropSize = { width: img.naturalWidth, height: img.naturalHeight } }
@@ -475,7 +501,9 @@
           {@attach settledImg(onPageLoad, () => fullFailed = true)} />{/if}
         {#each ['left', 'right'] as side}{#each besideBoxes[side] as box, index (beside[side][index].id)}<img class="beside-photo" src={beside[side][index].src} alt="" draggable="false"
           style={`left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`} onerror={() => dropBeside(side, index)} />{/each}{/each}
-        {#if showContext}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
+        {#if tiles}{#each drawnTiles as n (n)}<img class="context-tile" src={`${tiles.src}/${n}.webp`} alt="" draggable="false" fetchpriority="high" style={tileStyle(n)}
+          onload={() => onTile(n)} onerror={() => contextFailed = true} {@attach settledImg(() => onTile(n), () => contextFailed = true)} />{/each}
+        {:else if showContext}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={event => onContextLoad(event.currentTarget)} onerror={() => contextFailed = true}
           {@attach settledImg(onContextLoad, () => contextFailed = true)} />{/if}
