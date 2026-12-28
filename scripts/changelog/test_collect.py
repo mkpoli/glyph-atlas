@@ -370,3 +370,12 @@ def test_a_split_repository_leaves_out_the_commits_it_took_along(monkeypatch, tm
     collect.collect_project({"id": "p", "repo": "o/p", "name": "P", "split_from": "o/parent"}, {}, tmp_path)
     entries = json.loads((tmp_path / "p" / "en.json").read_text())["entries"]
     assert [e["title"] for e in entries] == ["Made after"]
+
+
+def test_the_place_of_a_request_is_no_credit():
+    body = "Requested by 小隹 (Glyph Atlas chat, 歡迎, 2026-12-20). Closes #1."
+    assert [c["name"] for c in collect.extract_credits(body)] == ["小隹"]
+    body = "Requested by 小隹 (chat, 歡迎) and 渚."
+    assert [c["name"] for c in collect.extract_credits(body)] == ["小隹"]
+    issue = {"body": "Participants: porges (a, b), 小隹"}
+    assert [c["name"] for c in collect.extract_credits("", [issue])] == ["porges", "小隹"]

@@ -568,7 +568,9 @@ def _merge_credit(found: dict[str, dict[str, Any]], credit: dict[str, Any]) -> N
 def _split_credit_list(raw: str) -> list[str]:
     # Stop at trailing metadata clauses like "in #zh" or "on 2026-12-11"
     raw = re.split(r"\s+(?:in|on|via|from)\s+", raw, maxsplit=1)[0]
-    parts = re.split(r"[,，、&]+|\band\b", raw)
+    # A bracket left open by the match holds the place and date of the request.
+    raw = re.sub(r"\([^()]*$", "", raw)
+    parts = re.split(r"(?:[,，、&]+|\band\b)(?![^()]*\))", raw)
     return [p.strip() for p in parts if p.strip()]
 
 
