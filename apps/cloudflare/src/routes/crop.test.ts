@@ -233,9 +233,22 @@ describe('a crop\'s record', () => {
     const { db, get, ids } = setup();
     db.exec("UPDATE events SET note='seen by a reader' WHERE id=3");
     const read = async () => await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
-    expect(await read()).not.toHaveProperty('issue_note');
+    expect((await read()).flag).not.toHaveProperty('note');
     db.exec("UPDATE events SET kind=6,reverses=NULL,issue=3,note='Empty page: no character in this box.' WHERE id=3");
-    expect(await read()).toMatchObject({ state: 'flagged', issue: 'blank', issue_note: 'Empty page: no character in this box.' });
+    expect(await read()).toMatchObject({ state: 'flagged', issue: 'blank',
+      flag: { issues: ['blank'], proposed: true, note: 'Empty page: no character in this box.' } });
+  });
+
+  it('names both problems a reviewer left open, and not a character the answer settled', async () => {
+    const { db, get, ids } = setup();
+    const flag = async () => (await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any).flag;
+    // Joined characters written out, beside a bad crop.
+    db.exec("UPDATE events SET kind=1,reverses=NULL,issue=1,kept_issue=2,text='アカ' WHERE id=3");
+    expect(await flag()).toEqual({ issues: ['merged', 'crop'], correction: 'アカ' });
+    db.exec('UPDATE events SET issue=0,text=NULL,named=4 WHERE id=3');
+    expect(await flag()).toEqual({ issues: ['crop'] });
+    db.exec('UPDATE events SET named=NULL WHERE id=3');
+    expect(await flag()).toEqual({ issues: ['character', 'crop'] });
   });
 
   it('keeps the issue a batch correction left a reported crop with', async () => {
