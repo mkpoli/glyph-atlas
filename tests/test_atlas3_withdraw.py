@@ -271,8 +271,8 @@ def test_a_photograph_a_page_stops_naming_leaves_the_map_unless_another_page_sho
     assert not mapped(root, "fo1") and mapped(root, "fo3")
 
 
-def test_a_page_published_for_its_picture_keeps_it_without_a_crop(photos, monkeypatch, tmp_path):
-    root, publish, _remote = photos
+def test_a_page_published_for_its_picture_keeps_it_until_its_document_is_withdrawn(photos, withdraw, monkeypatch, tmp_path):
+    root, publish, remote = photos
     path = catalogue(tmp_path / "ms.sqlite", [])
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE pages(id, document, data)")
@@ -281,6 +281,26 @@ def test_a_page_published_for_its_picture_keeps_it_without_a_crop(photos, monkey
     db.close()
     run(publish, monkeypatch, path)
     assert facts_of(root, "ms:1")["photo"] == media_url("fo1") and mapped(root, "fo1")
+    # A crop cut later joins the page, whose own facts no longer say so, and leaves it again.
+    box = {"x": 0, "y": 0, "w": 10, "h": 10}
+    for name, origin in (("cut", "local"), ("gone", "retired")):
+        row = list(unit("ms:1:a", "ms:1", box))
+        row[UNITS.index("document")], row[UNITS.index("origin")] = "ms", origin
+        row[-1] = json.dumps({**json.loads(row[-1]), "image": media_url("fo2")})
+        db = sqlite3.connect(catalogue(tmp_path / f"{name}.sqlite", [tuple(row)]))
+        db.execute("CREATE TABLE pages(id, document, data)")
+        if origin == "local":
+            db.execute("INSERT INTO pages VALUES('ms:1', 'ms', ?)", (json.dumps({"page_number": 1, "photo": media_url("fo1")}),))
+        db.commit()
+        db.close()
+        run(publish, monkeypatch, tmp_path / f"{name}.sqlite")
+        assert facts_of(root, "ms:1")["photo"] == media_url("fo1") and mapped(root, "fo1")
+    monkeypatch.setattr(withdrawn, "documents", lambda: frozenset({"ms"}))
+    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "w.sqlite"))
+    assert facts_of(root, "ms:1") is None and not mapped(root, "fo1")
+    remote.uploaded.clear()
+    run(publish, monkeypatch, tmp_path / "w.sqlite")
+    assert remote.uploaded == []
 
 
 def test_a_page_with_no_live_crop_left_gives_up_its_photograph(photos, monkeypatch, tmp_path):

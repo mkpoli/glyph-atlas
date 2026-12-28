@@ -68,7 +68,9 @@ images to the image key map (`media_map.py`).
   the publish lands, by page number. A page whose neighbours change is published again like any other
   change of its facts.
 - A page takes its place on the site with its first crop. One whose facts say `page_only` is published for
-  its picture without a crop (`scripts/export_page_books.py`); crops cut later join it by its key.
+  its picture without a crop (`scripts/export_page_books.py`); crops cut later join it by its key, and it
+  keeps the mark. `page_only` false takes the page down again once no crop is on it (`withdraw.py`), and
+  says nothing about any other page.
 - A statement over STATEMENT_BYTES stops the publish before anything is allocated.
 - A publish that sent something ends by publishing the answers (`answers.py`), so the counts follow it.
 
@@ -3011,16 +3013,18 @@ def main():
     # every page of its book the site holds once this publish lands; links a catalogue carries are dropped.
     facts = {r["id"]: {k: v for k, v in json.loads(r["data"]).items() if k not in LINKS}
              for r in src.execute("SELECT id, data FROM pages")} if "pages" in tables else {}
+    ending = {key for key, record in facts.items() if record.get("page_only") is False}
+    facts = {key: record for key, record in facts.items() if key not in ending}
     # A page the catalogue marks `page_only` is shown for its picture, with no crop of its own, so it is given
     # its place here; every other page takes one with its first crop.
     if "pages" in tables:
         for r in src.execute("SELECT id, document FROM pages ORDER BY id").fetchall():
-            if facts[r["id"]].get("page_only"):
+            if facts.get(r["id"], {}).get("page_only"):
                 m.page(r["id"], r["document"])
     facts.update(credited)
     # The books whose pages may change: those the catalogue carries a page of, a page new to the site among them,
     # and those a page of which gained or lost a crop in this run, since a page that lost its last one leaves the chain.
-    books = {row["book"] for key in facts if (row := m.atlas.execute("SELECT book FROM pages WHERE key=?", (key,)).fetchone())}
+    books = {row["book"] for key in (*facts, *ending) if (row := m.atlas.execute("SELECT book FROM pages WHERE key=?", (key,)).fetchone())}
     books |= {row["book"] for pid in m.touched_pages if (row := m.atlas.execute("SELECT book FROM pages WHERE id=?", (pid,)).fetchone())}
     books = sorted(books)
     # The facts each changed page is published with, its links among them, and how many pages published
@@ -3040,12 +3044,18 @@ def main():
             ):
                 seen = set(record["crops"])
                 record = {**record, "crops": [*record["crops"], *(cid for cid in base["crops"] if cid not in seen)]}
+            if base is not None and base.get("page_only") and p["key"] in facts:
+                record = {**record, "page_only": True}
+            cropped = m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",
+                                      (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone()
+            if p["key"] in ending and base is not None and base.get("page_only") and not cropped:
+                page_facts[p["id"]] = None
+                m.touched_pages.setdefault(p["id"], {})
+                continue
             # A page with no facts (crops with no page, corpus glyphs) has no page view, and one whose crops are all
             # retired shows none, so nothing links to either; such a page keeps the links it has. A page published
             # for its picture alone is linked without a crop.
-            if record is not None and (record.get("page_only") or m.atlas.execute(
-                    "SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",
-                    (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone()):
+            if record is not None and (record.get("page_only") or cropped):
                 members[p["book"]].append((p["id"], p["key"], record, held, record != base))
         for pages in members.values():
             links = page_links([(key, record.get("page_number")) for _, key, record, _, _ in pages])
