@@ -561,7 +561,7 @@ export const STAGES = [
       { edition: '明刻本（明王文璧增註，二卷）', year: '1368/1644', holder: '南京圖書館', href: commons('NJlib-0117745-0001_中原音韻二卷.pdf'), source: 'zhongyuan-yinyun-njlib', status: 'published' }] },
     { title: '蒙古字韻', by: '朱宗文校訂', volumes: '2卷', desc: '元代朱宗文校訂的八思巴字對音韻書，分15韻部；大英圖書館藏清抄本為唯一存世底本，壺井義正（1956，續修四庫覆印）、羅常培・蔡美彪及韓國學中央研究院諸影印本皆源出此本。', sources: ['#1825 (Syzygy)'], credit: 'mkpoli', editions: [] },
     { title: '字彙補', by: '吳任臣', volumes: '12集', desc: '清康熙五年（1666）吳任臣撰，補收《字彙》未載之僻字、俗字與古文萬餘字。', editions: [
-      { edition: '清康熙五年（1666）刊本（十二冊）', year: '1666', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', status: 'published' }] },
+      { edition: '清康熙五年（1666）刊本（十二冊）', year: '1666', holder: PKU, href: archive('02076801.cn'), source: 'zihuibu-hyl', brief: '現用掃描僅切出部分字頭，多未識讀，待以較清晰之掃描重切。', sources: ['#3436'], status: 'underway' }] },
     { title: '增補字彙', by: '梅膺祚原輯、張自烈增補', volumes: '12集（首1卷）', desc: '明張自烈增補梅膺祚《字彙》，清湯學紳等訂正，康熙二十九年（1690）繡谷振鄴堂刊行；卷首題名或作《字彙補》。', sources: ['#2753 (玄晖allen, 2026-12-18)'], credit: 'allen', editions: [
       { edition: '清康熙二十九年（1690）振鄴堂刊本（卷首一冊、十二集十二冊，奎中4420）', year: '1690', holder: '首爾大學奎章閣', href: 'https://kyudb.snu.ac.kr/book/view.do?book_cd=GC04420_00', volumes: '13冊', credit: 'allen', brief: '8行13字，小字雙行26字，四周雙邊，花口，上下向黑魚尾；湯學紳序署康熙乙卯（1675）。', sources: ['#2753 (玄晖allen, 2026-12-18)', 'Reference ID: f5daa4e2-c659-4145-9bf2-d62056623022-增补字汇 康熙29 奎中4420-v.1-13.zip'], status: 'planned' }] },
     { title: '字彙數求聲', sources: ['#2201 (千千结, 2026-12-11)'], credit: '千千结', desc: '清康熙間撰韻字書，依筆畫與聲部編排。', editions: [] },
