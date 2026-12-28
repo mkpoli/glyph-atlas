@@ -487,6 +487,40 @@ def test_a_dry_run_allocates_nothing(layout, monkeypatch, tmp_path):
     assert "ex:new" not in str(crops(remote))
 
 
+def test_finish_completes_a_stopped_publish_without_its_catalogue(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "か")])
+
+    def stop(*_):
+        raise SystemExit("stopped")
+    monkeypatch.setattr(publish, "upload", stop)
+    with pytest.raises(SystemExit, match="stopped"):
+        run(publish, monkeypatch, path)
+    crop = ids(root)["ex:new"]
+    held = f"SELECT count(*) AS n FROM crops WHERE id={crop}"
+    assert remote.query("glyph-atlas-v3", held) == [{"n": 0}] and remote.answered == 0
+    path.unlink()
+    monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(sys, "argv", ["publish.py", "--finish"])
+    publish.main()
+    assert remote.query("glyph-atlas-v3", held) == [{"n": 1}] and remote.answered == 1
+    assert sqlite3.connect(root / "out" / "atlas.sqlite").execute(held).fetchone() == (1,)
+    assert sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT count(*) FROM pending").fetchone() == (0,)
+    # Run again, it finds none and sends no crop.
+    stamps = remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports")
+    publish.main()
+    assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports") == stamps
+
+
+@pytest.mark.parametrize("flags", [["c.sqlite"], ["--dry-run"], ["--no-runs"], ["--approve-styles", "0"]])
+def test_finish_takes_nothing_else(layout, monkeypatch, flags):
+    _root, publish, _remote = layout
+    monkeypatch.setattr(sys, "argv", ["publish.py", "--finish", *flags])
+    with pytest.raises(SystemExit) as stopped:
+        publish.main()
+    assert stopped.value.code == 2
+
+
 def test_a_publish_stopped_after_allocating_is_finished_by_the_next_run(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
 

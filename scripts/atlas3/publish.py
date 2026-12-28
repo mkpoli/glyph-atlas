@@ -20,7 +20,8 @@ images to the image key map (`media_map.py`).
 - Order: page bundles to R2, then the rows to glyph-atlas-v3 in parts that never split a page (its
   crops and its revision go together), then the runs to glyph-atlas-v3-runs. Each part counts as
   applied when its stamp is in that database's `imports`, and is then replayed on the local copy.
-- A publish stopped after allocating is finished by the next run before anything else.
+- A publish stopped after allocating is finished by the next run before anything else. `--finish` does that
+  alone, so it needs neither the catalogue nor the memory to plan it.
 - A crop the catalogue carries with `origin='withdrawn'` (a document taken off the site,
   `withdraw.py`; such a catalogue holds nothing else) is first deleted in glyph-atlas-v3 under its
   revision guard and read back. Only a crop D1 no longer holds is retired, its bundle entry keeping
@@ -2006,8 +2007,13 @@ def main():
                         help="override human field locks and log audit rows instead of skipping locked fields")
     parser.add_argument("--no-runs", action="store_true",
                         help="skip glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads")
+    parser.add_argument("--finish", action="store_true",
+                        help="only finish a publish that stopped after it was recorded, then publish the answers")
     args = parser.parse_args()
-    if args.catalogue is None and not args.replacements and not args.migrate:
+    if args.finish and (args.catalogue or args.replacements or args.migrate or args.dry_run or args.retitle
+                        or args.approve_styles is not None or args.force_override_human or args.no_runs):
+        parser.error("--finish takes no catalogue and no other option; the stopped publish keeps its own")
+    if args.catalogue is None and not args.replacements and not args.migrate and not args.finish:
         parser.error("a catalogue, --replacements, or both")
     catalogue, dry = args.catalogue, args.dry_run
     (OUT / "publish").mkdir(parents=True, exist_ok=True)
@@ -2056,6 +2062,16 @@ def main():
     elif leftover(False):
         sys.exit("glyph-atlas-v3 holds crops a stopped publication of the answers copied; run a publish (not a dry run) "
                  "or answers.py to take them first")
+    if args.finish:
+        # The runs are read before they are finished, since each leaves the list when it is done.
+        runs = [OUT / "publish" / name for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run")]
+        finish_unfinished(m)
+        print(f"finished {len(runs)} publish(es)" if runs else "no publish is unfinished", flush=True)
+        # Also when none was left: one may have stopped between its last row and its answers.
+        answer()
+        for run in runs:
+            refuse_withdrawals(run)
+        return
     if not dry:
         finish_unfinished(m)
     elif m.ids.execute("SELECT 1 FROM pending").fetchone():

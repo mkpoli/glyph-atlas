@@ -42,6 +42,7 @@ creates them.
 
     python3 scripts/atlas3/publish.py <catalogue.sqlite> --dry-run
     python3 scripts/atlas3/publish.py <catalogue.sqlite>
+    python3 scripts/atlas3/publish.py --finish    # only complete a publish that stopped on the way
 
 The catalogue is what `export_cloudflare.py` and `export_cloudflare_corpus.py` already write
 (`units`, and when present `corpus_units`, `media`, `unit_ngrams`, `pages`, `document_dating`).

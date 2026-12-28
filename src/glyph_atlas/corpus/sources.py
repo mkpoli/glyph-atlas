@@ -570,7 +570,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "leipian-zhsy",
-        "note": "類篇（清初毛氏汲古閣影宋抄本，中國國家圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
+        "note": "類篇（清初毛氏汲古閣影宋抄本，上海圖書館藏・中華再造善本影印 ZHSY100362）headwords aligned against "
                 "Kanseki Repository KR1j0029 (scripts/cut_stream_headwords.py).",
     },
     {
