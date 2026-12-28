@@ -754,9 +754,12 @@ def commit_to_entry(project_id: str, repo: str, commit: dict[str, str]) -> dict[
     return entry
 
 
-def is_withheld(entry: dict[str, Any], decisions: dict[str, bool]) -> bool:
-    """Whether an entry is only counted. A decision made by a person goes before the word list."""
-    text = f"{entry.get('title') or ''}\n{entry.get('summary') or ''}\n{entry.get('scope') or ''}"
+def is_withheld(entry: dict[str, Any], decisions: dict[str, bool], raw_title: str = "") -> bool:
+    """Whether an entry is only counted. A decision made by a person goes before the word list.
+
+    `raw_title` still has the type of the change, such as `security:`, which the title has lost.
+    """
+    text = f"{entry.get('title') or ''}\n{entry.get('summary') or ''}\n{entry.get('scope') or ''}\n{raw_title}"
     names = "\n".join(c.get("name") or "" for c in entry.get("credits") or [])
     if PRIVATE_TEXT_RE.search(f"{text}\n{names}"):
         return True
@@ -1013,18 +1016,24 @@ def collect_project(
     earliest_pr = min((e["timestamp"] for e in pr_entries), default=None)
     decided = decisions or {}
     collected = list(pr_entries)
+    raw_titles = {e["id"]: pr.get("title") or "" for e, pr in zip(pr_entries, prs, strict=True)}
     early: list[dict[str, str]] = []
     for commit in commits:
         entry = commit_to_entry(project_id, repo, commit)
+        raw_titles[entry["id"]] = commit["subject"]
         # An early commit is judged alone, since a group shows only some of its subjects.
-        if earliest_pr and commit["timestamp"] >= earliest_pr or is_withheld(entry, decided):
+        if (
+            earliest_pr and commit["timestamp"] >= earliest_pr
+            or entry["id"] in decided
+            or is_withheld(entry, decided, commit["subject"])
+        ):
             collected.append(entry)
         else:
             early.append(commit)
     collected.extend(group_pre_pr_commits(project_id, repo, early))
 
     # The words are checked both as collected and as overridden.
-    held = {e["id"] for e in collected if is_withheld(e, decided)}
+    held = {e["id"] for e in collected if is_withheld(e, decided, raw_titles.get(e["id"], ""))}
     entries = apply_overrides(collected, project_id, overrides, resolver)
     entries = [apply_name_wishes(e, names or {}) for e in entries]
     held |= {e["id"] for e in entries if is_withheld(e, decided) or names_a_hidden_person(e, names or {})}

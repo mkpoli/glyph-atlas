@@ -402,3 +402,22 @@ def test_wishes_about_names_come_from_the_private_file():
 def test_account_ids_are_private_text():
     entry = {"id": "p#1", "title": "Link 01234567-89ab-cdef-0123-456789abcdef"}
     assert collect.is_withheld(entry, {"p#1": False})
+
+
+def test_the_type_of_a_change_counts_and_a_decision_outlives_grouping(monkeypatch, tmp_path):
+    import json
+
+    history = [
+        _commit("4" * 40, "3" * 40, subject="security: improve checks", at="2026-12-03T00:00:00Z"),
+        _commit("3" * 40, "2" * 40, subject="perf: lower the cost", at="2026-11-01T00:00:00Z"),
+        _commit("2" * 40, subject="security: tidy", at="2026-11-01T00:00:00Z"),
+    ]
+    prs = [{"number": 7, "title": "security: add a list", "body": "", "mergedAt": "2026-12-02T00:00:00Z"}]
+    monkeypatch.setattr(collect, "fetch_history", lambda repo: history)
+    monkeypatch.setattr(collect, "fetch_merged_prs", lambda repo: prs)
+    monkeypatch.setattr(collect, "drop_commits_of_prs", lambda repo, found: found)
+    _, held = collect.collect_project(
+        {"id": "p", "repo": "o/p", "name": "P"}, {}, tmp_path, decisions={"p@333333333": False})
+    entries = json.loads((tmp_path / "p" / "en.json").read_text())["entries"]
+    assert [e["id"] for e in entries] == ["p@333333333"]
+    assert sorted(e["id"] for e in held) == ["p#7", "p@222222222", "p@444444444"]

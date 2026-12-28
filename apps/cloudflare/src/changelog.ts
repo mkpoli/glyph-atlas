@@ -446,7 +446,7 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
     if (loaded) {
       entries = normalizeEntryCredits(loaded.shard.entries);
       resolvedLang = loaded.resolvedLang;
-      totals = { ...loaded.shard.meta.totals };
+      totals = { ...emptyTotals(), ...loaded.shard.meta.totals };
       generatedAt = loaded.shard.generated_at ?? generatedAt;
     }
   }
