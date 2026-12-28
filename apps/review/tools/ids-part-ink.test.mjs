@@ -56,3 +56,12 @@ test('a stroke about the edge goes with the ink it meets', () => {
   expect(ink.get(0)).toBe(frame + arm)
   expect(ink.get(1)).toBe(post + middle + top)
 })
+test('strokes that cross meet, and a stroke in the hollow of a frame does not meet it', () => {
+  const pole = box(380, 100, 30, 800), arm = box(360, 375, 440, 20), post = box(600, 500, 60, 250)
+  const crossed = inkByLeaf([{ d: pole + arm + post, box: [100, 100, 800, 800] }], [leaf(100, 100, 800, 800), leaf(400, 400, 460, 400)])
+  expect(crossed.get(0)).toBe(pole + arm)
+  const body = box(400, 400, 200, 200), foot = box(240, 740, 500, 40)
+  const hollow = inkByLeaf([{ d: frame + body + foot, box: [0, 0, 1000, 1000] }], [leaf(0, 0, 1000, 1000), leaf(250, 250, 500, 500)])
+  expect(hollow.get(0)).toBe(frame)
+  expect(hollow.get(1)).toBe(body + foot)
+})

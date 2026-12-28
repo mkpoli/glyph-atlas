@@ -87,8 +87,15 @@ function runs(pieces, boxes) {
 /** Whether a box stands inside another, give or take what the layout may be off by. */
 const inside = ([x, y, w, h], [a, b, c, d]) => x >= a - SAME && y >= b - SAME && x + w <= a + c + SAME && y + h <= b + d + SAME && w * h < c * d
 
-/** Whether the ink of two contours meets. */
-const meets = (a, b) => a.points.some(point => covers(b.points, point)) || b.points.some(point => covers(a.points, point))
+const side = ([ax, ay], [bx, by], [cx, cy]) => Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+/** Whether the ink of two outer contours meets: their outlines cross, or one lies in the other and in none of its `holes`. */
+function meets(a, b, holes) {
+  const within = (point, { points }) => covers(points, point) && !holes.some(hole => covers(points, hole.points[0]) && covers(hole.points, point))
+  if (within(a.points[0], b) || within(b.points[0], a)) return true
+  return a.points.some((p, i) => { const q = a.points[(i + 1) % a.points.length]
+    return b.points.some((r, k) => { const s = b.points[(k + 1) % b.points.length]
+      return side(p, q, r) !== side(p, q, s) && side(r, s, p) !== side(r, s, q) }) })
+}
 /** The box with `room` more on every side. */
 const grown = ([x, y, w, h], room) => [x - room, y - room, w + 2 * room, h + 2 * room]
 
@@ -111,12 +118,12 @@ function owners(all, boxes, among) {
     return among.some(other => other !== leaf && apart(boxes[other], boxes[leaf]) < SAME) ? -1 : leaf
   })
   const [tight, near, wide] = nested.size ? [0, SAME, 2 * SAME].map(assign) : [assign(0)]
-  const own = [...tight]
+  const own = [...tight], holes = all.filter((_, i) => Math.sign(areas[i]) !== turn)
   let open = nested.size ? all.map((_, i) => i).filter(i => tight[i] !== wide[i] && Math.sign(areas[i]) === turn) : []
   for (let left = -1; open.length && open.length !== left;) {
     left = open.length
     const told = open.flatMap(i => {
-      const met = [...new Set(all.flatMap((_, k) => Math.sign(areas[k]) === turn && !open.includes(k) && meets(all[i], all[k]) ? [own[k]] : []))]
+      const met = [...new Set(all.flatMap((_, k) => Math.sign(areas[k]) === turn && !open.includes(k) && meets(all[i], all[k], holes) ? [own[k]] : []))]
       return met.length === 1 ? [[i, met[0]]] : []
     })
     for (const [i, leaf] of told) own[i] = leaf
