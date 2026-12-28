@@ -29,6 +29,7 @@
   import FavouriteButton from './FavouriteButton.svelte'
   import FeedbackButton from './FeedbackButton.svelte'
   import { onMount, untrack, tick } from 'svelte'
+  import { outgrewCut, pendingCropWindow } from '../lib/cropPaint.js'
   import { cropPixels, mergeCrops, reopenCrop, request, suggestionsBoth, undoMerge } from '../lib/client.js'
   import { MERGE_MAX_CROPS, buildMergePayload, evaluateMergeSelection } from '../lib/cropMerge.js'
   import { forgetCrop, readCrop } from '../lib/cropCache.js'
@@ -146,6 +147,11 @@
   })() : '')
   // NDL reads lines, so a confident reading longer than one character hints at a merged crop.
   // Results stored before votes were recorded carry NDL's reading only among the candidates.
+  // What the readers made of the crop. They read the published image, so a box drawn well away from it
+  // since, saved or not, leaves only what is known without the pixels.
+  const outgrown = $derived(Boolean(data) && outgrewCut(data, box))
+  const cropReadings = $derived(outgrown ? (suggestions ? { ...suggestions, candidates: [], votes: [] } : null)
+    : suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions)
   const lineReading = $derived([...(suggestions?.votes || []), ...(suggestions?.candidates || [])].find(vote => vote.engine === 'NDLkotenOCR'))
   const suggestedIssue = $derived(lineReading && lineReading.score >= .65 && !isSingle(lineReading.text) ? 'merged' : null)
   let replaced = $state(false), swapped = false
@@ -508,7 +514,7 @@
     }
   }
   const titleSuggestions = $derived(graphemeSuggestions({
-    result: suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions,
+    result: cropReadings,
     contextResult: contextSuggestions,
     label: data?.written_character ?? data?.label ?? '',
     script: data?.script && data.script !== 'unknown' ? data.script : (data?.category ?? ''),
@@ -701,7 +707,7 @@
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
         {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm bind:this={formBarElement} bind:drafted crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
-          skipNote={reopens ? t('character.skip.reopens') : null} targetId={data.id} imageUrl={unavailable ? '' : data.image} bind:element={suggestionsElement} {noneSelected} result={suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? (writtenDirty ? written : null) : correction} onchoose={chooseSuggestion} />
+          skipNote={reopens ? t('character.skip.reopens') : null} targetId={data.id} imageUrl={unavailable ? '' : data.image} cropWindow={pendingCropWindow(data, box)} {outgrown} bind:element={suggestionsElement} {noneSelected} result={cropReadings} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? (writtenDirty ? written : null) : correction} onchoose={chooseSuggestion} />
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
         <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
       </div>

@@ -7,7 +7,7 @@
   import { issueForKey, offersSuggestions, SKIP_KEY, NONE_KEY } from '../lib/issues.js'
   import { isComposing } from '../lib/keyboard.js'
   let { issues = [], onissue, suggested = null, disabled = false, issuesDisabled = false, onskip, skipNote = null, skipped = false,
-    targetId = '', imageUrl = '', result = null, loading = false, contextResult = null, contextLoading = false,
+    targetId = '', imageUrl = '', cropWindow = null, outgrown = false, result = null, loading = false, contextResult = null, contextLoading = false,
     label = '', value = null, noneSelected = false, onchoose, element = $bindable(null), forms = null } = $props()
   let root = $state(null)
   const issue = $derived(issues[0] ?? null)
@@ -34,6 +34,6 @@
 <div class="crop-review" bind:this={root}>
   {@render forms?.()}
   <IssuePicker chosen={issues} choose={onissue} {suggested} {disabled} {issuesDisabled} skip={onskip} {skipNote} {skipped} />
-  <CharacterSuggestions {targetId} {imageUrl} bind:element {result} {loading} {contextResult} {contextLoading} {issue}
+  <CharacterSuggestions {targetId} {imageUrl} {cropWindow} {outgrown} bind:element {result} {loading} {contextResult} {contextLoading} {issue}
     {label} {value} {noneSelected} disabled={disabled || issuesDisabled} choose={onchoose} />
 </div>

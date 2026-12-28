@@ -13,29 +13,31 @@
   // any other picked from the character search. A joined crop's characters are picked one after another, or typed as a
   // run and taken with Enter.
   let { result = null, loading = false, contextResult = undefined, contextLoading = false,
-    targetId = '', imageUrl = '', issue, label, value = null, noneSelected = false, choose, disabled = false,
+    targetId = '', imageUrl = '', cropWindow = null, outgrown = false, issue, label, value = null, noneSelected = false, choose, disabled = false,
     element = $bindable(null) } = $props()
   let candidates = $state([]), scripts = $state({}), query = $state('')
   let han2ids = $state({ id: '', busy: false, progress: null, reading: null, error: '' })
   const joined = $derived(issue === 'merged')
   const canDetect = $derived(!joined && Boolean(imageUrl))
-  $effect(() => { if (han2ids.id !== targetId) han2ids = { id: targetId, busy: false, progress: null, reading: null, error: '' } })
+  // A reading is of the pixels it was made on: another crop, or another box drawn, starts over.
+  const pixels = $derived(targetId + (cropWindow ? '@' + Object.values(cropWindow.cut).join() : ''))
+  $effect(() => { if (han2ids.id !== pixels) han2ids = { id: pixels, busy: false, progress: null, reading: null, error: '' } })
   async function runHan2ids() {
     if (!canDetect || disabled || han2ids.busy) return
-    const id = targetId
+    const id = pixels
     han2ids = { id, busy: true, progress: 0, reading: null, error: '' }
     try {
       const { detectCropCharacter } = await import('../lib/han2ids.js')
       const reading = await detectCropCharacter(imageUrl, {
-        binarize: true,
+        binarize: true, cropWindow,
         onProgress: fraction => {
-          if (targetId === id && han2ids.busy) han2ids = { ...han2ids, progress: Math.round(fraction * 100) }
+          if (pixels === id && han2ids.busy) han2ids = { ...han2ids, progress: Math.round(fraction * 100) }
         },
       })
-      if (targetId !== id) return
+      if (pixels !== id) return
       han2ids = { id, busy: false, progress: null, reading, error: '' }
     } catch {
-      if (targetId !== id) return
+      if (pixels !== id) return
       han2ids = { id, busy: false, progress: null, reading: null, error: t('suggestions.han2ids.failed') }
     }
   }
@@ -58,19 +60,20 @@
     const marks = [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(run)].map(part => part.segment)
     choose(marks.length > 1 ? marks.slice(0, -1).join('') : null, false)
   }
-  // Look-alikes are read only once the crop is called a wrong character.
+  // Look-alikes are read only once the crop is called a wrong character. They were found by the published
+  // image, so a box that has outgrown it (`outgrown`) has none.
   let alike = $state({ id: null, result: null })
   $effect(() => {
-    if (issue !== 'character' || !targetId || alike.id === targetId) return
+    if (issue !== 'character' || outgrown || !targetId || alike.id === targetId) return
     const id = targetId
     similar(id).then(result => { if (targetId === id) alike = { id, result } }, () => {})
   })
-  const lookAlikes = $derived(issue === 'character' && alike.id === targetId ? lookAlikeLabels(alike.result, label) : [])
+  const lookAlikes = $derived(issue === 'character' && !outgrown && alike.id === targetId ? lookAlikeLabels(alike.result, label) : [])
   const editionCandidates = $derived((result?.edition?.candidates || []).filter(c => c?.text))
   let order = [], previousKey = null
   $effect(() => {
-    const key = targetId + ':' + (joined ? 'multiple' : 'single')
-    const detected = han2ids.id === targetId ? (han2ids.reading?.candidates || []) : []
+    const key = pixels + (outgrown ? '!' : '') + ':' + (joined ? 'multiple' : 'single')
+    const detected = han2ids.id === pixels ? (han2ids.reading?.candidates || []) : []
     const incoming = [...editionCandidates, ...detected, ...(result?.candidates || []), ...(contextResult?.candidates || [])]
       .filter(c => c.text && c.text !== label && (joined ? !isSingle(c.text) : isSingle(c.text)))
     const texts = new Set(incoming.map(c => c.text))
