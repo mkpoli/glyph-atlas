@@ -62,6 +62,7 @@ it('a character with no code point is named by its description', () => {
   expect(writtenCharacter('⿰礻密')).toBe('⿰礻密')
   // A part written by its CDP name is kept as forms store it.
   expect(writtenCharacter('⿰&CDP-8BD0;木')).toBe((typed('⿰&CDP-8BD0;木') as { value: string }).value)
+  expect(writtenCharacter('⿰\uFA5E木')).toBe((typed('⿰\uFA5E木') as { value: string }).value)
   expect(validBatch({ character: '⿰礻密', crops: [{ id: 'one' }] }).character).toBe('⿰礻密')
   // One cut short, one with more after it and two characters are not one character.
   for (const wrong of ['⿰礻', '⿰礻密規', '礻密']) expect(() => writtenCharacter(wrong)).toThrow('Choose one written character.')

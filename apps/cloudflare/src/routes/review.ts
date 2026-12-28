@@ -285,7 +285,7 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
   text(answer.shown, FORM_TEXT_LONGEST, 'shown');
   if (corpus && answer.verdict === 'match' && answer.shown != null && answer.shown !== current.written_character)
     throw new Problem(409, 'This character changed. Reload it.');
-  if (answer.verdict === 'wrong' && answer.character && unified(answer.character) === current.written_character)
+  if (answer.verdict === 'wrong' && answer.character && writtenCharacter(answer.character) === current.written_character)
     throw new Problem(422, 'Choose a different character or a different issue.');
   if (answer.box !== undefined) {
     // A redrawn box is the crop's fix: saved as a match on the pixels it names, or beside a wrong or
@@ -807,7 +807,7 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     // so the crop keeps it if the cluster is decided again. A view from before a re-decision was refused above.
     const formedMatch = glyph && answer.verdict === 'match' && !answer.character && answer.shown && current.form_decision
       && current.identity_status === 'assigned' && current.identity_basis !== 'human_review' && single(answer.shown) ? answer.shown : null;
-    const written = answer.character ? unified(answer.character) : formedMatch ? unified(formedMatch) : null;
+    const written = answer.character ? writtenCharacter(answer.character) : formedMatch ? unified(formedMatch) : null;
     // A bad crop reported beside a wrong character leaves the crop reported for its box, even with the
     // character named. A batch names the character only: a crop reported for its box, a blank or a merge
     // stays reported.
@@ -1282,7 +1282,7 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
   }
 
   const at = Date.now();
-  const written = character ? unified(character) : null;
+  const written = character ? writtenCharacter(character) : null;
   const renamed = Boolean(written && written !== targetRow.label);
   const targetLabel = written ?? (targetRow.char === null ? null : targetRow.label);
   const targetChange: CropChange = {

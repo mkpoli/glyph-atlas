@@ -54,10 +54,10 @@ export function canonical(value: unknown): string {
 // and separator code points are refused, as is a combining mark with no base. A compatibility ideograph
 // is the unified ideograph it stands for.
 export function writtenCharacter(value: string): string {
-  const written = unified(value);
-  // A description is kept in the one spelling forms are stored in.
-  const spelt = isSequence(written) ? typed(written) : null;
+  // A description is kept in the one spelling forms are stored in, its compatibility parts among them.
+  const spelt = isSequence(value) ? typed(value) : null;
   if (spelt && typeof spelt === 'object') return spelt.value;
+  const written = unified(value);
   if (!written || /[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(written) || /^\p{M}/u.test(written) || !single(written))
     throw new Problem(422, 'Choose one written character.');
   return written;
