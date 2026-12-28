@@ -128,23 +128,32 @@ def complete(live: Path, before: Path, books: list[str]) -> dict:
     """The page lists with every published crop, into `before/complete`, and those crops into `live`'s pages.
 
     A crop can be published and stand in no page list. One that lies on a listed box moves with its page and stays off the list.
+    A crop listed at another place than its record gives is listed at the record's: that place is where its picture was cut.
     """
     lists, published = page_lists(before, books), entries(books)
-    listed = {unit[0] for _, book in lists for page in book["pages"] for unit in page["units"]}
+    listed: dict[int, set[tuple]] = {}
+    for _, book in lists:
+        for page in book["pages"]:
+            for unit in page["units"]:
+                listed.setdefault(unit[0], set()).add((page["id"], *unit[1:5]))
     pages: dict[str, list] = {}
     for _, book in lists:
         for page in book["pages"]:
             pages.setdefault(page["id"], []).append((book["document"], page))
     rows = {row["id"]: row for row in map(json.loads, (live / "pages.jsonl").open())}
-    packs, hidden, added, lost, chars = {}, [], 0, {}, {}
+    packs, hidden, added, astray, lost, chars = {}, [], 0, [], {}, {}
     for number, entry in published.items():
-        if number in listed:
-            continue
         name, offset, size = entry["record_place"]
         packs.setdefault(name, (before / name).open("rb")).seek(offset)
         record = json.loads(packs[name].read(size))
         source, box = record["source"], [record["box"][k] for k in "xywh"]
         key = source["page_id"]
+        if number in listed:
+            if listed[number] == {(key, *box)}:
+                continue
+            astray.append(entry["id"])
+            for page in (page for places in pages.values() for _, page in places):
+                page["units"] = [unit for unit in page["units"] if unit[0] != number]
         if key not in pages:
             if key not in rows:
                 lost[key] = lost.get(key, 0) + 1
@@ -173,7 +182,8 @@ def complete(live: Path, before: Path, books: list[str]) -> dict:
         (folder / file.name).write_bytes(zipped(book))
     (before / "complete" / "hidden.json").write_text(json.dumps(hidden))
     (live / "pages.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows.values()))
-    return {"listed": len(listed), "published": len(published), "added": added, "of these on a listed box": len(hidden)}
+    return {"listed": len(listed), "published": len(published), "added": added - len(astray), "listed at a wrong place": astray,
+            "on a listed box": len(hidden)}
 
 
 def new_places(moved: Path) -> dict[tuple, dict]:
