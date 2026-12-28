@@ -1,6 +1,6 @@
 // What a write sends: its JSON body, bounded, and the text fields and characters in it.
 import { Problem } from './busy';
-import { FORM_TEXT_LONGEST } from './representation';
+import { FORM_TEXT_LONGEST, formProblem, isSequence } from './representation';
 import { compose } from './compose';
 
 export { compose };
@@ -49,15 +49,19 @@ export function canonical(value: unknown): string {
   return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical((value as Json)[k])).join(',')+'}';
 }
 // A written character a reviewer names: one character, which may carry combining marks or a variation
-// selector, and may be a private-use code point (구결자 are encoded there). Control, format, surrogate
+// selector, and may be a private-use code point (구결자 are encoded there), or the description of one with
+// no code point (⿰礻密). Control, format, surrogate
 // and separator code points are refused, as is a combining mark with no base. A compatibility ideograph
 // is the unified ideograph it stands for.
 export function writtenCharacter(value: string): string {
   const written = unified(value);
+  if (isSequence(written) && formProblem(written) === null) return written;
   if (!written || /[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(written) || /^\p{M}/u.test(written) || !single(written))
     throw new Problem(422, 'Choose one written character.');
   return written;
 }
+/** The `character` field of a request, read as `writtenCharacter`; a description may run as long as a form's text. */
+export const namedCharacter = (value: unknown) => writtenCharacter(text(value, FORM_TEXT_LONGEST, 'character', true)!);
 export const GRAPHEME_KEY = /^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6})*$/;
 // A grapheme key (`U+306F`) as the text it names.
 export const graphemeText = (key: string) => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('');

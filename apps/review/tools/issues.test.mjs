@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test'
 
 mock.module('../src/lib/i18n.svelte.js', () => ({ t: key => key }))
-const { addsIssue, issueFields, toggleIssue } = await import('../src/lib/issues.js')
+const { addsIssue, isSingle, issueFields, toggleIssue } = await import('../src/lib/issues.js')
 
 describe('the problem cards', () => {
   it('adds a bad crop beside a wrong or joined character, in either order', () => {
@@ -33,5 +33,12 @@ describe('the problem cards', () => {
     expect(issueFields(['character', 'crop'])).toEqual({ issue: 'character', bad_crop: true })
     expect(issueFields(['crop'])).toEqual({ issue: 'crop' })
     expect(issueFields([])).toEqual({ issue: null })
+  })
+})
+
+describe('one character', () => {
+  it('is a grapheme cluster or a whole description', () => {
+    expect(['規', 'が', '禺\u{E0101}', '⿰礻密', '⿺辶⿱亠且'].map(isSingle)).toEqual([true, true, true, true, true])
+    expect(['', '礻密', '⿰礻', '⿰礻密規'].map(isSingle)).toEqual([false, false, false, false])
   })
 })

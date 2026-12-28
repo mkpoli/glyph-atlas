@@ -57,6 +57,13 @@ it('a compatibility ideograph named as a crop\'s character is the unified ideogr
   expect(literal('U+FA30')).toBe('\ufa30')
 })
 
+it('a character with no code point is named by its description', () => {
+  expect(writtenCharacter('⿰礻密')).toBe('⿰礻密')
+  expect(validBatch({ character: '⿰礻密', crops: [{ id: 'one' }] }).character).toBe('⿰礻密')
+  // One cut short, one with more after it and two characters are not one character.
+  for (const wrong of ['⿰礻', '⿰礻密規', '礻密']) expect(() => writtenCharacter(wrong)).toThrow('Choose one written character.')
+})
+
 describe('a round names flagged answers, seen crops, or both', () => {
   const hash = 'a'.repeat(64)
   it('accepts a round that only records seen crops', () => {
