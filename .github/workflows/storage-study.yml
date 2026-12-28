@@ -12,14 +12,22 @@ env:
   GH_TOKEN: ${{ github.token }}
   PYTHONUNBUFFERED: '1'
 jobs:
-  trial:
+  site:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: gh run download 52376596067 -n out -D out
-      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow --with ssimulacra2 python study/trial.py
+        with: { ref: test/page-tiles }
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+        working-directory: apps/cloudflare
+      - run: bun install --frozen-lockfile
+        working-directory: apps/review
+      - run: ATLAS_REMOTE_BINDINGS=off bun run build
+        working-directory: apps/review
+      - run: |
+          cd apps/review/.svelte-kit && du -sh output && du -a output | sort -rn | sed -n 1,25p
+          rm -rf output/client/composer-data
+          tar --zstd -cf /tmp/site.tzst output && ls -la /tmp/site.tzst
       - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: trial, path: small, retention-days: 7 }
+        with: { name: site, path: /tmp/site.tzst, retention-days: 3, compression-level: 0 }
