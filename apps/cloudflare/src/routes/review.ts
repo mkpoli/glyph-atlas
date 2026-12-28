@@ -16,7 +16,7 @@ import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
 import { FORM_COLUMNS, FORM_JOINS, REOPEN_TARGET, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
-import { body, canonical, compose, graphemeKey, graphemeText, namedCharacter, text, unified, writtenCharacter } from '../input';
+import { body, canonical, compose, graphemeKey, graphemeText, namedCharacter, text, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
 import { addressKey } from '../reverse';
 import { ROUND_MAX } from '../rounds';
@@ -807,7 +807,7 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     // so the crop keeps it if the cluster is decided again. A view from before a re-decision was refused above.
     const formedMatch = glyph && answer.verdict === 'match' && !answer.character && answer.shown && current.form_decision
       && current.identity_status === 'assigned' && current.identity_basis !== 'human_review' && single(answer.shown) ? answer.shown : null;
-    const written = answer.character ? writtenCharacter(answer.character) : formedMatch ? unified(formedMatch) : null;
+    const written = answer.character ? writtenCharacter(answer.character) : formedMatch ? writtenCharacter(formedMatch) : null;
     // A bad crop reported beside a wrong character leaves the crop reported for its box, even with the
     // character named. A batch names the character only: a crop reported for its box, a blank or a merge
     // stays reported.

@@ -55,7 +55,7 @@ export function canonical(value: unknown): string {
 // is the unified ideograph it stands for.
 export function writtenCharacter(value: string): string {
   // A description is kept in the one spelling forms are stored in, its compatibility parts among them.
-  const spelt = isSequence(value) ? typed(value) : null;
+  const given = compose(value.trim()), spelt = isSequence(given) ? typed(given) : null;
   if (spelt && typeof spelt === 'object') return spelt.value;
   const written = unified(value);
   if (!written || /[\p{Cc}\p{Cf}\p{Cs}\p{Z}]/u.test(written) || /^\p{M}/u.test(written) || !single(written))
