@@ -271,6 +271,18 @@ def test_a_photograph_a_page_stops_naming_leaves_the_map_unless_another_page_sho
     assert not mapped(root, "fo1") and mapped(root, "fo3")
 
 
+def test_a_page_published_for_its_picture_keeps_it_without_a_crop(photos, monkeypatch, tmp_path):
+    root, publish, _remote = photos
+    path = catalogue(tmp_path / "ms.sqlite", [])
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE pages(id, document, data)")
+    db.execute("INSERT INTO pages VALUES('ms:1', 'ms', ?)", (json.dumps({"page_number": 1, "page_only": True, "photo": media_url("fo1")}),))
+    db.commit()
+    db.close()
+    run(publish, monkeypatch, path)
+    assert facts_of(root, "ms:1")["photo"] == media_url("fo1") and mapped(root, "fo1")
+
+
 def test_a_page_with_no_live_crop_left_gives_up_its_photograph(photos, monkeypatch, tmp_path):
     root, publish, remote = photos
     photographed(root, publish, remote, monkeypatch, tmp_path / "a.sqlite", {"hl:p2": media_url("fo2")})

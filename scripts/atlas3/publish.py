@@ -67,6 +67,8 @@ images to the image key map (`media_map.py`).
   `next`) set here: for every book the catalogue carries a page of, the pages the site holds with facts once
   the publish lands, by page number. A page whose neighbours change is published again like any other
   change of its facts.
+- A page takes its place on the site with its first crop. One whose facts say `page_only` is published for
+  its picture without a crop (`scripts/export_page_books.py`); crops cut later join it by its key.
 - A statement over STATEMENT_BYTES stops the publish before anything is allocated.
 - A publish that sent something ends by publishing the answers (`answers.py`), so the counts follow it.
 
@@ -2564,7 +2566,7 @@ def main():
             bundle = stored(p["id"])
             # A page none of whose crops is live has no page view, and its facts are not published again.
             live = m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1", (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone()
-            if live and (page := bundle.get("page")) and page.get("attribution") in credits:
+            if (page := bundle.get("page")) and (live or page.get("page_only")) and page.get("attribution") in credits:
                 credited[p["key"]] = with_credit({k: v for k, v in page.items() if k not in LINKS})
             for e in bundle["crops"]:
                 if e.get("attribution") in credits:
@@ -3009,6 +3011,12 @@ def main():
     # every page of its book the site holds once this publish lands; links a catalogue carries are dropped.
     facts = {r["id"]: {k: v for k, v in json.loads(r["data"]).items() if k not in LINKS}
              for r in src.execute("SELECT id, data FROM pages")} if "pages" in tables else {}
+    # A page the catalogue marks `page_only` is shown for its picture, with no crop of its own, so it is given
+    # its place here; every other page takes one with its first crop.
+    if "pages" in tables:
+        for r in src.execute("SELECT id, document FROM pages ORDER BY id").fetchall():
+            if facts[r["id"]].get("page_only"):
+                m.page(r["id"], r["document"])
     facts.update(credited)
     # The books whose pages may change: those the catalogue carries a page of, a page new to the site among them,
     # and those a page of which gained or lost a crop in this run, since a page that lost its last one leaves the chain.
@@ -3033,9 +3041,11 @@ def main():
                 seen = set(record["crops"])
                 record = {**record, "crops": [*record["crops"], *(cid for cid in base["crops"] if cid not in seen)]}
             # A page with no facts (crops with no page, corpus glyphs) has no page view, and one whose crops are all
-            # retired shows none, so nothing links to either; such a page keeps the links it has.
-            if record is not None and m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",
-                                                      (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone():
+            # retired shows none, so nothing links to either; such a page keeps the links it has. A page published
+            # for its picture alone is linked without a crop.
+            if record is not None and (record.get("page_only") or m.atlas.execute(
+                    "SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",
+                    (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone()):
                 members[p["book"]].append((p["id"], p["key"], record, held, record != base))
         for pages in members.values():
             links = page_links([(key, record.get("page_number")) for _, key, record, _, _ in pages])
@@ -3078,7 +3088,7 @@ def main():
             continue
         rev = p["rev"] + 1
         shown = page_facts.get(pid, previous.get("page"))
-        if photo_key(shown) and all(e.get("retired") or e.get("withdrawn") for e in merged.values()):
+        if photo_key(shown) and not shown.get("page_only") and all(e.get("retired") or e.get("withdrawn") for e in merged.values()):
             shown = {k: v for k, v in shown.items() if k != "photo"}
         if (held := photo_key(previous.get("page"))) and held != photo_key(shown):
             photos_leaving[p["book"]].add((pid, held))
