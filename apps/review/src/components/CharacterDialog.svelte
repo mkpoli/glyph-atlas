@@ -404,6 +404,7 @@
     // A form that names no other character is claimed alone, then the crop is reviewed. A claim holds on the
     // box it was made on, so a crop redrawn here is reviewed with its new box first and takes the form after.
     const after = fixed && named == null ? form : null
+    const decisionStands = stands
     if (form != null && named == null && after == null) {
       try {
         const formed = await setForm(data, form)
@@ -415,7 +416,8 @@
         }
         data = { ...data, ...formed.crop }; form = null
         // A crop with no character, or read as a grapheme that has none of its own, has none to confirm.
-        if ((unassigned || apart) && !issue) { await finish(target, formed.crop, was, { decided, wanted, current }); busy = false; return }
+        // Nor is a decision already saved sent again: the form was chosen after it, or could not be saved with it.
+        if ((unassigned || apart) && !issue || decisionStands && !box) { await finish(target, formed.crop, was, { decided, wanted, current }); busy = false; return }
       } catch (e) { if (!closed && current === generation) error = e.message; busy = false; return }
     }
     const correctingCharacter = writtenDirty && Boolean(written) && (unassigned || written !== (data.written_character ?? data.label))
