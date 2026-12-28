@@ -340,6 +340,22 @@ def test_a_database_that_took_an_earlier_0016_gains_its_new_columns_under_a_stam
     assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports WHERE stamp LIKE 'migration:0016+%'") == [{"n": 1}]
 
 
+def test_a_new_character_is_numbered_after_those_the_site_numbered(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    d1 = remote.dbs["glyph-atlas-v3"]
+    # A reviewer names a character no crop had, which the site numbers itself.
+    d1.execute("INSERT INTO graphemes(text) VALUES('⿰耳取')")
+    d1.commit()
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:n1", "hl:p1", {"x": 40, "y": 0, "w": 10, "h": 10}, character="⿰亻匕")])
+    run(publish, monkeypatch, path, "--dry-run")
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    assert not local.execute("SELECT 1 FROM graphemes WHERE text='⿰耳取'").fetchone()
+    run(publish, monkeypatch, path)
+    held = "SELECT id, text FROM graphemes ORDER BY id"
+    assert local.execute(held).fetchall() == [tuple(r) for r in d1.execute(held)]
+    assert [t for _, t in local.execute(held)][-2:] == ["⿰耳取", "⿰亻匕"]
+
+
 def test_the_crops_a_stopped_publication_of_the_answers_copied_are_taken_before_a_publish_plans(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     d1, crop = remote.dbs["glyph-atlas-v3"], ids(root)["ex:a1"]

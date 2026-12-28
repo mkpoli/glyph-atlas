@@ -1733,6 +1733,22 @@ def absorb(atlas, ids):
     return len(held)
 
 
+def take_graphemes(atlas):
+    """Copy the graphemes D1 numbered after the local copy's last into the local copy; how many there were.
+    The site numbers a character a reviewer names first, and `absorb` copies only those its crops name, so
+    `Mirror.grapheme` would give such a number to another character and D1 would refuse the publication."""
+    last = atlas.execute("SELECT coalesce(max(id), 0) FROM graphemes").fetchone()[0]
+    rows = query("glyph-atlas-v3", f"SELECT id, text, head FROM graphemes WHERE id > {last} ORDER BY id")
+    held = {text for r in rows for text, in atlas.execute("SELECT text FROM graphemes WHERE text=?", (r["text"],))}
+    if held:
+        sys.exit(f"glyph-atlas-v3 and the local copy number {len(held)} graphemes differently, for example {min(held)!r}; "
+                 "nothing published")
+    atlas.executemany("INSERT INTO graphemes(id,text,head) VALUES(:id,:text,:head)", rows)
+    if rows:
+        print(f"took {len(rows)} characters the site numbered since the local copy's last", flush=True)
+    return len(rows)
+
+
 def leftover(migrated=True):
     """Whether `absorbing` holds crops: a publication of the answers copied them and stopped before the
     local copy took them. Every writer that plans against the local copy takes them first (`absorb`), so
@@ -2034,6 +2050,8 @@ def main():
         finish_unfinished(m)
     elif m.ids.execute("SELECT 1 FROM pending").fetchone():
         sys.exit("an earlier publish is unfinished; run a publish (not a dry run) to finish it first")
+    if take_graphemes(m.atlas) and not dry:
+        m.atlas.commit()
     # The cutover fills these columns once, before publications resume.
     missing = {"family", "priority"} - {r[1] for r in m.atlas.execute("PRAGMA table_info(crops)")}
     if missing:
