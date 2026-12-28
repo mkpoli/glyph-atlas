@@ -2179,6 +2179,7 @@
   "style.kind.seal": "篆书",
   "style.kind.unassessed": "未判定",
   "style.label": "书体",
+  "style.unsaved": "未保存",
   "styleFilter.all": "所有书体",
   "styleFilter.cursive": "行书、草书",
   "styleFilter.desc.all": "显示所有书体的裁切，可多选以合并筛选。",

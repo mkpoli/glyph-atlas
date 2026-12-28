@@ -2176,6 +2176,7 @@
   "style.kind.seal": "篆書",
   "style.kind.unassessed": "未判斷",
   "style.label": "書體",
+  "style.unsaved": "貯藏 前",
   "styleFilter.all": "모든 書體",
   "styleFilter.cursive": "行書·草書",
   "styleFilter.desc.all": "모든 書體의 字形을 表示합니다. 여럿을 選擇하여 結合할 수 있습니다.",
