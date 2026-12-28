@@ -2,7 +2,7 @@
   import { damageCause } from '../lib/sourceDamage.js'
   import { damageLabel } from '../components/SourceDamage.svelte'
   import CropRoles from '../components/CropRoles.svelte'
-  import { cropRole, defaultRolesFor, inRoles, roleCounts, roleGroups, readRoles, roleParam } from '../lib/cropRoles.js'
+  import { cropRole, defaultRolesFor, hasRoles, inRoles, isAuxiliary, offeredRoles, roleCounts, roleGroups, roleName, readRoles, roleParam } from '../lib/cropRoles.js'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { afterNavigate, beforeNavigate, pushState, replaceState } from '$app/navigation'
   import { consumeEditedCrops, entry, keepView, keptView } from '../lib/keptViews.js'
@@ -18,6 +18,7 @@
   import { idsPattern, isOpenPattern } from '$worker/idsPattern.ts'
   import PeriodFilter from '../components/PeriodFilter.svelte'
   import { FINE_STYLES, fineStyleOf, matchesStyleFilter, parseStyleParam, styleGroupsOf, styleRank, styleWholeGroups } from '../lib/style.js'
+  import { REVIEWED_COOKIE, sendReviewedChoice } from '../lib/reviewedFilter.js'
   import { isUnassigned, selectionChars, writtenLabel, visualGroup, matchesVisualGroup, graphemeChar, claimedGrapheme, kanaFolded, UNRESOLVED } from '../lib/identity.js'
   import { UNKNOWN_LAYERS, unknownLayerLabel, isUnknownLayer, matchesLayerFilter } from '../lib/unknownStates.js'
   import { categoryOf } from '../../../cloudflare/src/category.ts'
@@ -200,7 +201,7 @@
   const bookFiltered = $derived(Boolean(work))
   let roles = $state(untrack(() => flagged ? roleGroups : readRoles(page.url.searchParams.get('roles'), Boolean(work))))
   const roleVisible = item => inRoles(item, roles)
-  const roleLabel = item => item.role === 'gloss' ? t('cropRole.gloss') : t(`cropRole.${cropRole(item)}`)
+  const roleLabel = item => t(`cropRole.${roleName(item)}`)
   function changeRoles(value) {
     roleLoads = 0
     roles = value
@@ -239,7 +240,7 @@
   // Crops already reviewed (confirmed, flagged or hard to read) can be left out of the gallery, so what
   // still needs work is all there is to see and select; the choice is remembered. The Flagged view lists
   // only such crops, so it shows them all. A crop leaves as soon as it is reviewed.
-  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored('atlas.hideReviewed', false))
+  let hideReviewed = $state(urlDisplay.reviewed ? urlDisplay.reviewed === 'hide' : stored(REVIEWED_COOKIE, asked?.hideReviewed ?? false))
   // A pair or trigram is reviewed when every crop of its place is.
   const reviewed = item => item.origin === 'run' ? Boolean(item.crops?.length) && item.crops.every(reviewed)
     : (state => state === 'checked' || waiting(state))(tileState(item))
@@ -256,7 +257,7 @@
   const unreviewed = list => list.filter(item => !hidden(item))
   function toggleReviewed() {
     hideReviewed = !hideReviewed
-    remember('atlas.hideReviewed', hideReviewed)
+    remember(REVIEWED_COOKIE, hideReviewed); sendReviewedChoice(hideReviewed)
     if (hideReviewed) bookAutoLoads = new Map()
     if (!picked && !flagged) load()
     else showInAddress()
@@ -697,7 +698,7 @@
   const homeCorpus = $derived(sample.filter(other => !items.some(unit => sameInk(unit, other))))
   const listed = $derived(choosing ? [] : picked ? galleryTiles : [...items, ...homeCorpus])
   const counts = $derived(roleCounts(listed, dealtRuns))
-  const hasTaggedRoles = $derived(counts.headword + counts.nonheadword > 0)
+  const hasTaggedRoles = $derived(hasRoles(counts))
   const currentCompareTarget = $derived.by(() => {
     if (!picked) return null
     if (structure?.id) return { kind: 'structure', id: structure.id, grapheme: picked.code_point || graphemeOf(picked)?.code_point || '' }
@@ -899,9 +900,10 @@
     else if (picked) { if (!localDone && (byYear ? corpusDone || localNextYear <= corpusNextYear : !merged || localNext < corpusNext)) load(true); else moreCorpus() }
     else load(true)
   }
-  // A run of hidden crops can leave the sentinel on screen indefinitely.
+  // A run of hidden crops can leave the sentinel on screen indefinitely. With less than a screenful
+  // on show the list reads further, since a book's first pages often hold none of a role found throughout it.
   let roleLoads = $state(0)
-  const moreByHand = $derived(roleHidden > 0 && roleLoads >= 3)
+  const moreByHand = $derived(roleHidden > 0 && roleLoads >= (display.length < 40 ? 12 : 3))
   $effect(() => {
     if (!nearEnd) { roleLoads = 0; return }
     if (hasMore && !loading && !error && reach >= target && !moreByHand) {
@@ -2431,7 +2433,7 @@
    * address bar keeps what the view had moved on to; a link to the address the page was first loaded at
    * keeps that page, and with it this view. The view follows the address bar.
    */
-  function followAddress() {
+  function followAddress(hideUnlessNamed = false) {
     const { path } = delocalize(location.pathname)
     if (path + location.search === shownAddress() && !picking()) return
     const named = galleryPage(path), wanted = new URLSearchParams(location.search)
@@ -2449,7 +2451,8 @@
       }
     }
     let withheldChanged = false, reviewedChanged = false, reportedChanged = false
-    const nextReviewed = askedDisplay.reviewed === 'hide'
+    // An address opened without the option keeps the reader's choice; an entry gone Back to without it showed them all.
+    const nextReviewed = askedDisplay.reviewed ? askedDisplay.reviewed === 'hide' : hideUnlessNamed
     if (nextReviewed !== hideReviewed) { hideReviewed = nextReviewed; reviewedChanged = true }
     const nextReported = askedDisplay.reported === 'show'
     if (nextReported !== showReported) { showReported = nextReported; reportedChanged = true }
@@ -2505,7 +2508,7 @@
   // shuffle alone, and deals the same crops again; a read on its way is kept as not asked, and asked again.
   const HOME_PREVIEW_KEY = 'atlas.homePreview'
   let previewing = $state(false)
-  let growing = false, current = entry()
+  let growing = $state(false), current = entry()
   const capture = () => ({ data, items, error, refused, grapheme, work, layerG, layerSt, layerFm, ids, matched, flagged, showReported, seed, deal, orderedRows, query, filter, picked, expand, structure, form, local, corpus, visual, analysis,
     familyTotal, unassignedCount, corpusTotal, corpusFault, localAfter, corpusAfter, localAnswered, style, styled, dateOrder, bookSort, bookPer, galleryWork, galleryBooks, booksAfter,
     yearRange, decadeCounts, decadesFor: decadeCounts ? decadesFor : '', localStyles, corpusStyles, localStylesReviewed, corpusStylesReviewed, localStylesFlagged, corpusStylesFlagged, corpusAnswered, split, sample, sampleFault,
@@ -2556,7 +2559,13 @@
     current = entry()
     if (!addressed) return
     const view = navigation.type === 'popstate' ? keptView() : null
-    if (!view || view.partial || view.showWithheld !== showWithheld) { followAddress(); return }
+    if (!view || view.partial || view.showWithheld !== showWithheld) {
+      const linked = navigation.type !== 'popstate'
+      followAddress(linked && stored(REVIEWED_COOKIE, hideReviewed))
+      // The entry of a link then says what is shown, as the one the view opened on does.
+      if (linked && shownAddress().split('?')[0] === delocalize(location.pathname).path) showInAddress('replace')
+      return
+    }
     // Reads the view had on their way answer for what it showed before.
     requestId += 1; pickId += 1; runsRequest += 1; catalogueRequest?.abort()
     clearTimeout(searchTimer); choosing = false
@@ -2570,7 +2579,7 @@
   let wasInspecting = untrack(() => Boolean(page.state.inspect))
   $effect(() => {
     const inspecting = Boolean(page.state.inspect)
-    if (wasInspecting && !inspecting && addressed) followAddress()
+    if (wasInspecting && !inspecting && addressed) followAddress(untrack(() => hideReviewed))
     wasInspecting = inspecting
   })
   // A character's page, and the collection's when no search or filter narrows it, come without the
@@ -2601,6 +2610,9 @@
   onMount(() => { if (restored ? summarized(restored.data) : !opened && !(first && !first.result.categories?.length)) return; readSummary(); return () => summaryRequest?.abort() })
   // The crop count is read again every half minute while the tab is in view; a hidden tab waits.
   onMount(() => {
+    // A choice kept in this browser before the server could read it is sent along from now on.
+    const keptChoice = stored(REVIEWED_COOKIE, null)
+    if (keptChoice !== null) sendReviewedChoice(keptChoice)
     const redirected = !back && first ? openEmptyGrapheme(first.result) || openSplit(first.result) : false
     if (!collection) readCollection()
     if (!groupStats) readGroupStats()
@@ -2617,7 +2629,7 @@
       }
     }
     if (needsLoad) load()
-    if (addressed && !redirected) followAddress()
+    if (addressed && !redirected) followAddress(hideReviewed)
     const timer = setInterval(() => { if (!document.hidden) { readCollection(); readGroupStats() } }, 30000)
     return () => { closed = true; clearInterval(timer); clearTimeout(searchTimer); catalogueRequest?.abort() }
   })
@@ -2743,7 +2755,7 @@
 <!-- The collage puts the label and date on the first row, the source on the second. Counts stay in the
      hover details. The square grid positions the label and footer at its top and bottom through display:contents. -->
 {#snippet tileCaption(item)}
-  {#if tagged}<span class="role-frame" class:auxiliary={cropRole(item) === 'nonheadword' && item.role !== 'gloss'}></span>{/if}
+  {#if tagged}<span class="role-frame" class:auxiliary={isAuxiliary(item)}></span>{/if}
   <span class="tile-caption">
     <span class="tile-label">{#if orderedRows === 'page' && item.page_index != null}<span class="tile-page-num" aria-hidden="true">{item.page_index}</span>{/if}<span class="tile-glyph" class:unassigned={isUnassigned(item)}>{@render tileLabel(item)}</span>{#if damageCause(item)}<span class="damage" title={damageLabel(damageCause(item))}>{damageLabel(damageCause(item))}</span>{/if}{#if shownGrapheme(item)}<span class="tile-grapheme" title={t('chips.grapheme')}><ScriptText {...isUnassigned(item) ? labelParts(tileGrapheme(item)) : { text: shownGrapheme(item) }} titled={false} /></span>{/if}{#if tileState(item) === 'checked' || !flagged && waiting(tileState(item))}<span class="tile-verdict" aria-hidden="true">{tileState(item) === 'checked' ? '✓' : '!'}</span>{/if}</span>
     <span class="tile-footer">{#if tileCount(item)}{@const count = tileCount(item)}<span class="tile-count" title={[...count.lines, t('tile.countScope')].join('\n')}>{count.text}</span>{/if}{#if tileState(item) === 'withheld'}<span class="tile-withheld">{t('repair.withheld')}</span>{/if}{#if tileDate(item)}<span class="tile-year">{tileDate(item)}</span>{/if}{#if workTitle(item)}<span class="tile-work">{workTitle(item)}</span>{/if}<span class="tile-arrow">↗</span></span>
@@ -2874,7 +2886,7 @@
       <div id={mobileFiltersId} class="toolbar-filters" class:mobile-folded={!mobileFiltersOpen}>
         <div class="deal-unit" role="group" aria-label={t('explore.browseOrder')}>
           {#if pageOrderable}<button type="button" class="shuffle list-order" aria-pressed={deal === 'page' && !unordered} title={t('explore.pageOrder.about')} onclick={() => deal !== 'page' && listIn('page')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M16 7v10M12 7v10M8 7v6"/></svg>{t('explore.order.page')}</button>{/if}
-          <button class="shuffle" onclick={shuffle} disabled={loading || Boolean(ids && !flagged)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
+          <button class="shuffle" onclick={shuffle} disabled={loading && !growing || Boolean(ids && !flagged)} aria-pressed={orderable || pageOrderable ? deal === 'random' || unordered : undefined} aria-label={t('explore.shuffle.aria')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 6h3c4 0 8 12 12 12h3M17 14l4 4-4 4M3 18h3c1.7 0 3.5-2.3 5-5M14 8c1.5-1.4 2.6-2 4-2h3M17 2l4 4-4 4"/></svg>{t('explore.shuffle')}</button>
           {#if orderable}{#each CHARACTER_ORDERS as value}<button type="button" class="shuffle list-order" aria-pressed={deal === value && !unordered} title={t(`explore.${value}Order.about`)} onclick={() => deal !== value && listIn(value)}>{#if value === 'code'}<span class="code-mark" aria-hidden="true">U+</span>{:else if value === 'strokes'}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 6h14M12 6v12.5c0 1-.8 1.6-2.4.6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d={value === 'most' ? 'M4 6h16M4 12h11M4 18h6' : 'M4 6h6M4 12h11M4 18h16'}/></svg>{/if}{t(`explore.order.${value}`)}</button>{/each}{/if}
         </div>
         <div class="filter-tabs" aria-label={t('explore.filter.label')}>
@@ -2981,7 +2993,7 @@
     </div>
   </div>
   {#if showRoles}
-    <div class="gallery-roles"><CropRoles {roles} onchange={changeRoles} /></div>
+    <div class="gallery-roles"><CropRoles {roles} offered={offeredRoles(counts)} fallback={defaultRolesFor(bookFiltered)} onchange={changeRoles} /></div>
   {/if}
   <div class="glyph-grid collage" class:selecting bind:this={grid} aria-label={flagged ? t('explore.heading.flagged') : t('explore.grid.collection')} aria-busy={loading && mounted} use:dragSelect={() => ({
     canMarquee: () => reviewer && !choosing && !(loading && !growing) && !bulkBusy,

@@ -1,11 +1,10 @@
 id: chd
 name: Computer Hanzi Dictionary 異體字表（疑難字考釋與研究・漢語俗字叢考・大正大藏經等）
-publisher: Computer Hanzi Dictionary compilation
+publisher: unknown
 kind: reference-table
 url: https://github.com/mkpoli/han-variants
-licence: PD
-licence_evidence: https://github.com/mkpoli/han-variants
-attribution: Computer Hanzi Dictionary compilation (楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等)
+licence: unknown
+licence_evidence: the file names no compiler, origin or terms
+attribution: Computer Hanzi Dictionary (电脑汉字字典.csv), compiler unknown; its tags name 楊寶忠《疑難字考釋與研究》《疑難字續考》、張涌泉《漢語俗字叢考》、韓小荊《可洪音義研究》、大正大藏經、龍龕手鏡研究、字典考正、中華字海等
 notes:
   - Imported via han-variants v0.5.0; non-cognate, Sawndip, and non-Han rows are excluded, and simplified pairs stay non-widening.
-  - Variant character relations are linguistic facts carrying no copyrightable expression.

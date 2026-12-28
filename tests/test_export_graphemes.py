@@ -58,6 +58,21 @@ def test_the_cards_of_a_catalogue_replace_the_inputs(module, monkeypatch, tmp_pa
     assert got.execute("SELECT * FROM aliases").fetchall() == [("かえる", "U+9084", 1)]
 
 
+def test_a_catalogue_without_the_reference_leaves_the_input_as_it_was(module, monkeypatch, tmp_path):
+    from catalogue_schema import schema
+    path, catalogue = tmp_path / "input.sqlite", tmp_path / "catalogue.sqlite"
+    with reference_input.writing(path) as db:
+        db.execute("INSERT INTO characters(code_point,character,name,data,detail) VALUES('U+0041','A','','{}','{}')")
+    db = sqlite3.connect(catalogue)
+    schema(db)
+    db.commit()
+    db.close()
+    with pytest.raises(SystemExit, match="--no-crops-only"):
+        run(module, monkeypatch, path, "--catalogue", str(catalogue))
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT code_point FROM characters").fetchall() == [("U+0041",)]
+
+
 def test_the_search_names_come_from_their_own_copy_when_the_cards_file_lacks_them(module, monkeypatch, tmp_path):
     cards, names = tmp_path / "source-characters.sqlite", tmp_path / "source-aliases.sqlite"
     db = sqlite3.connect(cards)

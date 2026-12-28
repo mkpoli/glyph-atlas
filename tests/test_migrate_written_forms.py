@@ -68,7 +68,7 @@ def test_the_site_journal_becomes_claims_that_d1_resolves(tmp_path, monkeypatch)
     for _ in range(2):
         db.executescript(sql)
         assert db.execute("SELECT count(*) FROM assertions WHERE predicate='has_form'").fetchone()[0] == 3
-        assert db.execute("SELECT count(*) FROM forms").fetchone()[0] == 3, "one form for each value chosen"
+        assert db.execute("SELECT count(*) FROM forms").fetchone()[0] == 2, "⿺辶𦊷 spells 𮟃, so ann's and bob's are one form"
         row = db.execute("SELECT status,object,supporting,crop_version FROM current_claims WHERE subject='hk:1'").fetchone()
         assert (row[0], row[1], row[3]) == ("asserted", form_of("還"), CURRENT)
     legacy = [r[0] for r in db.execute("SELECT legacy FROM assertions WHERE predicate='has_form' ORDER BY asserted_at")]

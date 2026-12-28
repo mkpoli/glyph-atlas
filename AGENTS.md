@@ -15,8 +15,12 @@ Never report a PR with visible UI changes as ready without capturing, inspecting
 
 - Capture matching 2x (`deviceScaleFactor: 2`) **before** (against `main` or live production baseline) and **after** PNGs in both light and dark modes using `apps/review/tools/browser.mjs` against real or realistic live-shaped API responses (start local previews via `devrun bunx vite preview --host 127.0.0.1 --port <free-port>`).
 - Inspect every captured PNG directly (read the image) and fix any visual or data defects before pushing; do not leave screenshots as an unchecked gap.
-- Push the verified PNGs to the orphan `pr-assets` branch under `pr-<n>/` (off the feature branch) and embed them in Before / After tables using `https://github.com/mkpoli/glyph-atlas/raw/pr-assets/pr-<n>/...` in the PR description.
+- Upload the verified PNGs with `pr-shots <pr> before.png after.png`: it writes to the orphan `pr-assets` branch under `pr-<n>/` through the API and prints the links. Never check out, fetch, or push that branch with git. Embed the pictures in Before / After tables with commit-pinned `https://github.com/mkpoli/glyph-atlas/raw/<commit-sha>/pr-<n>/...` URLs, never `/raw/pr-assets/...`, which GitHub's image proxy caches across updates, and update the SHA in the PR description whenever pictures are uploaded again.
 - Stop the `devrun` server cleanly (`devrun stop <port>`) once capture is done.
+
+## Merging deploys the site
+
+A merge into `main` that changes `apps/review/` or `apps/cloudflare/` goes live by itself within minutes. Apply the migration, R2 file or secret it needs before the merge, and check the live site after it. See "Deployment" in `docs/development.md`.
 
 ## Atlas v3 crop IDs (never link legacy text IDs)
 

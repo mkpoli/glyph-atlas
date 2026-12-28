@@ -340,6 +340,26 @@ def test_a_database_that_took_an_earlier_0016_gains_its_new_columns_under_a_stam
     assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports WHERE stamp LIKE 'migration:0016+%'") == [{"n": 1}]
 
 
+def test_a_new_character_is_numbered_after_those_the_site_numbered(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    d1 = remote.dbs["glyph-atlas-v3"]
+    # Reviewers name three characters no crop had, which the site numbers itself; the local copy already took the second.
+    for text in ("漢", "字", "⿰耳取"):
+        d1.execute("INSERT INTO graphemes(text) VALUES(?)", (text,))
+    d1.commit()
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    local.execute("INSERT INTO graphemes(id,text) VALUES(?,?)", d1.execute("SELECT id, text FROM graphemes WHERE text='字'").fetchone()[:])
+    local.commit()
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:n1", "hl:p1", {"x": 40, "y": 0, "w": 10, "h": 10}, character="⿰亻匕"),
+                                             unit("ex:n2", "hl:p1", {"x": 60, "y": 0, "w": 10, "h": 10}, character="漢")])
+    run(publish, monkeypatch, path, "--dry-run")
+    assert not local.execute("SELECT 1 FROM graphemes WHERE text='⿰耳取'").fetchone()
+    run(publish, monkeypatch, path)
+    held = "SELECT id, text FROM graphemes ORDER BY id"
+    assert local.execute(held).fetchall() == [tuple(r) for r in d1.execute(held)]
+    assert [t for _, t in local.execute(held)][-2:] == ["⿰耳取", "⿰亻匕"]
+
+
 def test_the_crops_a_stopped_publication_of_the_answers_copied_are_taken_before_a_publish_plans(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     d1, crop = remote.dbs["glyph-atlas-v3"], ids(root)["ex:a1"]
@@ -387,9 +407,12 @@ def test_a_crop_s_category_goes_only_with_the_character_it_belongs_to(layout, mo
     assert f"priority=2 WHERE id={crop}" in sent() and "category=" not in sent()
     assert held() == (char, kanji, 2)
     # One that has taken the review in and reads the crop as あ speaks for the character, and its category goes with it.
+    # It names no model run, so the run that read the replaced character is cleared.
     run(publish, monkeypatch, catalogue(tmp_path / "newer.sqlite", [unit("ex:a1", "hl:p1", box, state="checked", revision=2, priority=2)]))
     a = d1.execute("SELECT id FROM graphemes WHERE text='あ'").fetchone()[0]
-    assert re.search(rf"UPDATE crops SET char={a},[^;]*category={kana},revision=revision\+1 WHERE id IN \([^;]*c\.revision=1\);", sent())
+    # The statement passes over a crop whose character a reviewer locked.
+    assert re.search(rf"UPDATE crops SET char={a},[^;]*category={kana},grapheme_run=NULL,revision=revision\+1 WHERE id IN "
+                     r"\([^;]*c\.revision=1 AND \(NOT EXISTS \(SELECT 1 FROM crop_field_locks [^;]*\);", sent())
     assert held() == (a, kana, 2)
 
 
@@ -462,6 +485,40 @@ def test_a_dry_run_allocates_nothing(layout, monkeypatch, tmp_path):
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})]), "--dry-run")
     assert "ex:new" not in dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))
     assert "ex:new" not in str(crops(remote))
+
+
+def test_finish_completes_a_stopped_publish_without_its_catalogue(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "か")])
+
+    def stop(*_):
+        raise SystemExit("stopped")
+    monkeypatch.setattr(publish, "upload", stop)
+    with pytest.raises(SystemExit, match="stopped"):
+        run(publish, monkeypatch, path)
+    crop = ids(root)["ex:new"]
+    held = f"SELECT count(*) AS n FROM crops WHERE id={crop}"
+    assert remote.query("glyph-atlas-v3", held) == [{"n": 0}] and remote.answered == 0
+    path.unlink()
+    monkeypatch.setattr(publish, "upload", remote.upload)
+    monkeypatch.setattr(sys, "argv", ["publish.py", "--finish"])
+    publish.main()
+    assert remote.query("glyph-atlas-v3", held) == [{"n": 1}] and remote.answered == 1
+    assert sqlite3.connect(root / "out" / "atlas.sqlite").execute(held).fetchone() == (1,)
+    assert sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT count(*) FROM pending").fetchone() == (0,)
+    # Run again, it finds none and sends no crop.
+    stamps = remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports")
+    publish.main()
+    assert remote.query("glyph-atlas-v3", "SELECT count(*) AS n FROM imports") == stamps
+
+
+@pytest.mark.parametrize("flags", [["c.sqlite"], ["--dry-run"], ["--no-runs"], ["--approve-styles", "0"]])
+def test_finish_takes_nothing_else(layout, monkeypatch, flags):
+    _root, publish, _remote = layout
+    monkeypatch.setattr(sys, "argv", ["publish.py", "--finish", *flags])
+    with pytest.raises(SystemExit) as stopped:
+        publish.main()
+    assert stopped.value.code == 2
 
 
 def test_a_publish_stopped_after_allocating_is_finished_by_the_next_run(layout, monkeypatch, tmp_path):
@@ -622,6 +679,30 @@ def test_a_re_cut_onto_another_crops_glyph_stops_the_publish(layout, monkeypatch
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})]))
 
 
+def test_a_crop_cut_again_in_the_box_it_has_may_share_its_glyph(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a1, shared = ids(root)["ex:a1"], {"x": 0, "y": 20, "w": 10, "h": 10}
+    drawn = unit("ex:a1", "hl:p1", shared)
+    run(publish, monkeypatch, catalogue(tmp_path / "drawn.sqlite", [
+        (*drawn[:-1], json.dumps({**json.loads(drawn[-1]), "box_pending": True, "image_sha256": "1"}))]))
+    before = crops(remote)[a1]["cut"]
+    run(publish, monkeypatch, catalogue(tmp_path / "again.sqlite", [
+        (*drawn[:-1], json.dumps({**json.loads(drawn[-1]), "image_sha256": "2"}))]))
+    assert crops(remote)[a1]["cut"] == before + 1
+
+
+def test_a_crop_cut_again_in_the_box_it_has_still_holds_its_place_against_a_new_crop(layout, monkeypatch, tmp_path):
+    _root, publish, _remote = layout
+    box = {"x": 0, "y": 20, "w": 10, "h": 10}
+    a2 = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+
+    def stored(name, sha, *more):
+        return catalogue(tmp_path / name, [(*a2[:-1], json.dumps({**json.loads(a2[-1]), "image_sha256": sha})), *more])
+    run(publish, monkeypatch, stored("one.sqlite", "1"))
+    with pytest.raises(SystemExit, match="slot matcher"):
+        run(publish, monkeypatch, stored("two.sqlite", "2", unit("ex:new", "hl:p1", box)))
+
+
 def test_a_box_a_reviewer_redrew_onto_another_crops_glyph_is_published_as_the_site_holds_it(layout, monkeypatch, tmp_path):
     root, publish, _remote = layout
     a1 = unit("ex:a1", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10})
@@ -655,6 +736,21 @@ def test_a_known_crop_with_another_box_is_re_cut_under_its_own_id(layout, monkey
     assert entry["box"] == {"x": 2, "y": 22, "w": 12, "h": 9}
 
 
+def test_a_re_cut_still_outlining_its_old_box_stops_the_publish(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    box = {"x": 20, "y": 220, "w": 120, "h": 90}
+    row = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+
+    def stored(name, **fields):
+        return catalogue(tmp_path / name, [(*row[:-1], json.dumps({**json.loads(row[-1]), **fields}))])
+    before = crops(remote)[ids(root)["ex:a2"]]["cut"]
+    with pytest.raises(SystemExit, match="crop_box that is not their box"):
+        run(publish, monkeypatch, stored("old.sqlite", crop_box={"x": 0, "y": 200, "w": 100, "h": 100}))
+    # The box in the pixels of a picture half the page's size.
+    run(publish, monkeypatch, stored("new.sqlite", crop_box={"x": 10, "y": 110, "w": 60, "h": 45}, source_scale=[0.5, 0.5]))
+    assert crops(remote)[ids(root)["ex:a2"]]["cut"] == before + 1
+
+
 def test_a_re_cut_to_a_redrawn_box_leaves_it_pending_no_longer(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     a1, a2 = ids(root)["ex:a1"], ids(root)["ex:a2"]
@@ -671,6 +767,104 @@ def test_a_re_cut_to_a_redrawn_box_leaves_it_pending_no_longer(layout, monkeypat
     for db in (remote.dbs["glyph-atlas-v3"], sqlite3.connect(root / "out" / "atlas.sqlite")):
         boxes = {crop: box for crop, *box in db.execute("SELECT crop, x, y, w, h FROM reviews")}
         assert boxes == {a2: [None] * 4, a1: [3, 3, 5, 5]}
+
+
+def with_locks(root, site):
+    if not site.execute("SELECT 1 FROM sqlite_master WHERE name='crop_field_locks'").fetchone():
+        migration = (Path(__file__).resolve().parents[1] / "apps/cloudflare/migrations-atlas/0054_field_provenance.sql").read_text()
+        for db in (site, sqlite3.connect(root / "out" / "atlas.sqlite")):
+            db.executescript(migration)
+
+
+def test_a_re_cut_of_a_crop_locked_on_the_site_leaves_its_record(layout, monkeypatch, tmp_path, capsys):
+    """A box drawn again since the cut: the page's record would show the new cut while D1 keeps the old one."""
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    before = site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0]
+    site.execute("INSERT INTO reviews(crop, gen, at, char, state, x, y, w, h) SELECT id, 0, 0, char, 1, 3, 3, 5, 5 FROM crops WHERE id=?", (a2,))
+    site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,0,?,0,'{}','u','s',0)",
+                 (a2, before + 1))
+    site.commit()
+    page = site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0]
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
+    assert "1 crops hold a reviewer's lock on the site" in capsys.readouterr().out
+    assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before
+    assert site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0] == page
+    assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
+
+
+@pytest.mark.parametrize("locked", [None, "ex:a1", "ex:a2"])
+def test_pieces_of_a_character_are_joined_whole_or_not_at_all(layout, monkeypatch, tmp_path, locked):
+    root, publish, remote = layout
+    a1, a2, site = ids(root)["ex:a1"], ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    if locked:
+        site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) "
+                     "VALUES(?,1,0,0,'\"い\"','u','s',0)", (ids(root)[locked],))
+        site.commit()
+    before = crops(remote)
+    path = catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 40, "h": 40}, revision=-1),
+        ("ex:a2", "retired", *[None] * 6, before[a2]["revision"], 1, None, 1, "book:a", None, None, json.dumps({"page_id": "hl:p1"}))])
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE unit_redirects(id, target)")
+    db.execute("INSERT INTO unit_redirects VALUES('ex:a2', 'ex:a1')")
+    db.commit()
+    run(publish, monkeypatch, path)
+    after = crops(remote)
+    if locked:
+        assert after == before
+    else:
+        assert after[a1]["cut"] == before[a1]["cut"] + 1 and a2 not in after
+
+
+def test_a_re_cut_left_out_for_a_lock_still_holds_its_place(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,1,0,0,'{}','u','s',0)", (a2,))
+    site.commit()
+    # ex:a2 would move away, and a new crop take its place; the lock keeps ex:a2 where it is.
+    with pytest.raises(SystemExit):
+        run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+            unit("ex:a2", "hl:p1", {"x": 60, "y": 60, "w": 10, "h": 10}, "い", revision=-1),
+            unit("ex:new", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い")]))
+
+
+def test_a_box_drawn_while_a_publish_runs_keeps_its_own_cut_to_come(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    before = site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0]
+    # The site holds the newer box; the publish read the older one when it started.
+    site.execute("INSERT INTO reviews(crop, gen, at, char, state, x, y, w, h) SELECT id, 0, 0, char, 1, 3, 3, 5, 5 FROM crops WHERE id=?", (a2,))
+    site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,1,?,0,'\"い\"','u','s',0)",
+                 (a2, before + 1))
+    site.commit()
+    monkeypatch.setattr(publish, "pending_boxes", lambda crops: {a2: {"x": 2, "y": 22, "w": 12, "h": 9}})
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
+    assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before
+    assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
+    assert [r[:] for r in site.execute("SELECT field, cut FROM crop_field_locks WHERE crop=?", (a2,))] == [(1, before + 1)]
+
+
+def test_a_re_cut_settles_a_redraw_and_locks_only_the_site_holds(layout, monkeypatch, tmp_path):
+    """The local copy takes in no waiting box and no lock from the site, so the publish asks D1 for the box."""
+    root, publish, remote = layout
+    a2, site = ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    before = site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0]
+    site.execute("INSERT INTO reviews(crop, gen, at, char, state, x, y, w, h) SELECT id, 0, 0, char, 1, 2, 22, 12, 9 FROM crops WHERE id=?", (a2,))
+    # The character was confirmed with the new box, the form on the cut before it.
+    site.executemany("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) VALUES(?,?,?,0,?,'u','s',0)",
+                     [(a2, 0, before + 1, '{"h":9,"w":12,"x":2,"y":22}'), (a2, 1, before + 1, '"い"'), (a2, 2, before, '"い"')])
+    site.commit()
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
+    assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before + 1
+    assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (None,) * 4
+    assert [r[:] for r in site.execute("SELECT field, cut FROM crop_field_locks WHERE crop=? ORDER BY field", (a2,))] == [(0, before + 1), (1, before + 1)]
+    assert [r[:] for r in site.execute("SELECT field, action, old_value FROM field_lock_audit WHERE crop=?", (a2,))] == [(2, "invalidate", '"い"')]
 
 
 class Drawn:
@@ -1818,13 +2012,13 @@ def test_a_claim_disputed_while_a_publish_is_under_way_is_not_undone_by_it(layou
     claim_and_move(remote, a1, a2)
     deliver = publish.deliver
 
-    def disputed_meanwhile(m, run_dir):
+    def disputed_meanwhile(m, run_dir, **options):
         # Between planning and landing, another reader disputes the claim and the Worker files the run back.
         remote.dbs["glyph-atlas-v3"].execute("UPDATE current_claims SET status='disputed'")
         remote.dbs["glyph-atlas-v3"].commit()
         remote.dbs["glyph-atlas-v3-runs"].executescript(f"""UPDATE runs SET graphemes='あい' WHERE first={a1} AND size=2;
           DELETE FROM run_stats WHERE graphemes='あう'; INSERT INTO run_stats VALUES(2,'あい',1,1); DELETE FROM run_written WHERE crop={a2};""")
-        return deliver(m, run_dir)
+        return deliver(m, run_dir, **options)
     monkeypatch.setattr(publish, "deliver", disputed_meanwhile)
     units = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ"),
              unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3),
@@ -1895,11 +2089,11 @@ def saved_before_landing(publish, monkeypatch, remote, a1, a2):
     """The claim and its Worker filing land after the publish has planned, before its parts do."""
     deliver, done = publish.deliver, []
 
-    def claimed_meanwhile(m, run_dir):
+    def claimed_meanwhile(m, run_dir, **options):
         if not done:
             claim_and_move(remote, a1, a2)
             done.append(True)
-        return deliver(m, run_dir)
+        return deliver(m, run_dir, **options)
     monkeypatch.setattr(publish, "deliver", claimed_meanwhile)
 
 
