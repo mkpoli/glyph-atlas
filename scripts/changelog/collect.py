@@ -306,7 +306,8 @@ WITHHELD_WORDS_RE = re.compile(
 )
 # Home folders, chat account IDs and mail addresses.
 PRIVATE_TEXT_RE = re.compile(
-    r"[/\\](?:home|Users)[/\\]\w+|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)+|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+",
+    r"[/\\](?:home|Users)[/\\]\w+|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)+|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+"
+    r"|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
     re.IGNORECASE,
 )
 SITE_TIMEZONE = timezone(timedelta(hours=9))
@@ -945,6 +946,29 @@ def summarize_project(
     }
 
 
+def apply_name_wishes(entry: dict[str, Any], names: dict[str, str | None]) -> dict[str, Any]:
+    """Write people as they wish: under another name, or, with None, not among the credits."""
+    if not names:
+        return entry
+    entry = {**entry}
+    credits: dict[str, dict[str, Any]] = {}
+    for credit in entry.get("credits") or []:
+        name = names.get(credit["name"], credit["name"])
+        if name:
+            _merge_credit(credits, {**credit, "name": name})
+    entry["credits"] = list(credits.values())
+    for field in ("title", "summary"):
+        for old, new in names.items():
+            if new and entry.get(field):
+                entry[field] = entry[field].replace(old, new)
+    return entry
+
+
+def names_a_hidden_person(entry: dict[str, Any], names: dict[str, str | None]) -> bool:
+    text = f"{entry.get('title') or ''}\n{entry.get('summary') or ''}"
+    return any(new is None and old in text for old, new in names.items())
+
+
 def drop_from_translations(proj_dir: Path, entries: list[dict[str, Any]]) -> None:
     """Take entries that are no longer shown, or now stand for other commits, out of the translated shards of an earlier run."""
     shown = {e["id"]: e.get("commits") for e in entries}
@@ -964,6 +988,7 @@ def collect_project(
     out_dir: Path,
     resolver: IdentityResolver | None = None,
     decisions: dict[str, bool] | None = None,
+    names: dict[str, str | None] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     project_id = project_meta["id"]
     repo = project_meta["repo"]
@@ -997,7 +1022,8 @@ def collect_project(
     # The words are checked both as collected and as overridden.
     held = {e["id"] for e in collected if is_withheld(e, decided)}
     entries = apply_overrides(collected, project_id, overrides, resolver)
-    held |= {e["id"] for e in entries if is_withheld(e, decided)}
+    entries = [apply_name_wishes(e, names or {}) for e in entries]
+    held |= {e["id"] for e in entries if is_withheld(e, decided) or names_a_hidden_person(e, names or {})}
     withheld = [e for e in entries if e["id"] in held]
     entries = [e for e in entries if e["id"] not in held]
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1026,7 +1052,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--identities-db", type=Path, help="Optional fish-bot SQLite database with runtime identity aliases")
     parser.add_argument(
         "--decisions", type=Path,
-        help="Private JSON of {entry id: true to withhold, false to show}, going before the word list",
+        help='Private JSON: "entries" {id: true to withhold, false to show}, "names" {name: other name or null}',
     )
     parser.add_argument("--withheld-out", type=Path, help="Private file for the entries that are only counted")
     args = parser.parse_args(argv)
@@ -1062,7 +1088,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for proj in selected:
         print(f"Collecting {proj['id']} ({proj['repo']})...", file=sys.stderr)
-        meta, held = collect_project(proj, overrides, args.out, resolver, decisions)
+        meta, held = collect_project(proj, overrides, args.out, resolver, decisions.get("entries"), decisions.get("names"))
         withheld.extend(held)
         existing_manifest[proj["id"]] = meta
         t = meta["totals"]

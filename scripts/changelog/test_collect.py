@@ -383,3 +383,20 @@ def test_the_place_of_a_request_is_no_credit():
     assert [c["name"] for c in collect.extract_credits(body)] == ["小隹"]
     issue = {"body": "Participants: porges (a, b), 小隹"}
     assert [c["name"] for c in collect.extract_credits("", [issue])] == ["porges", "小隹"]
+
+
+def test_wishes_about_names_come_from_the_private_file():
+    entry = {"id": "p#1", "title": "List of Old", "summary": "By Old.", "credits": [
+        {"name": "Old", "kind": "community"}, {"name": "New", "kind": "community"}, {"name": "Shy", "kind": "community"}]}
+    names = {"Old": "New", "Shy": None}
+    shown = collect.apply_name_wishes(entry, names)
+    assert (shown["title"], shown["summary"]) == ("List of New", "By New.")
+    assert [c["name"] for c in shown["credits"]] == ["New"]
+    assert len(entry["credits"]) == 3
+    assert not collect.names_a_hidden_person(shown, names)
+    assert collect.names_a_hidden_person({"title": "Thank Shy"}, names)
+
+
+def test_account_ids_are_private_text():
+    entry = {"id": "p#1", "title": "Link 01234567-89ab-cdef-0123-456789abcdef"}
+    assert collect.is_withheld(entry, {"p#1": False})

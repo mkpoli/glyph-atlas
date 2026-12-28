@@ -18,7 +18,7 @@ A change is a merged pull request (`pr`) or a commit on the default branch that 
    A project with `split_from` in `projects.json` leaves out the commits it took along from that repository.
    Everything is read from GitHub; a repository that is not public stops the run.
 
-   Changes about costs, permissions or security are only counted (`totals.withheld`). A word list finds them, and `--withheld-out` lists them for reading. `--decisions` maps an entry ID to `true` (withhold) or `false` (show) and goes before the word list. Text with home folders, chat account IDs or mail addresses is always withheld. Keep both files outside the repository and the published folder.
+   Changes about costs, permissions or security are only counted (`totals.withheld`). A word list finds them, and `--withheld-out` lists them for reading. `--decisions` holds `entries`, an entry ID with `true` (withhold) or `false` (show), which goes before the word list, and `names`, a name with the name the person wishes or `null` for not named. Text with home folders, chat account IDs or mail addresses is always withheld. Keep both files outside the repository and the published folder.
 
 2. **Translate into core modern languages (`zh-Hant`, `zh-Hans`, `ja`, `ko`, `vi`)**
    ```sh
