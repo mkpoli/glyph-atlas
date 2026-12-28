@@ -421,3 +421,16 @@ def test_the_type_of_a_change_counts_and_a_decision_outlives_grouping(monkeypatc
     entries = json.loads((tmp_path / "p" / "en.json").read_text())["entries"]
     assert [e["id"] for e in entries] == ["p@333333333"]
     assert sorted(e["id"] for e in held) == ["p#7", "p@222222222", "p@444444444"]
+
+
+def test_a_line_that_cites_a_document_has_no_credits(monkeypatch, tmp_path):
+    import json
+
+    prs = [{"number": n, "title": title, "body": "Requested by 小隹.", "mergedAt": "2026-12-02T00:00:00Z"}
+           for n, title in enumerate(["feat: add IRG N1234", "feat: cite L2/19-230R", "feat: add a list"], 1)]
+    monkeypatch.setattr(collect, "fetch_history", lambda repo: [])
+    monkeypatch.setattr(collect, "fetch_merged_prs", lambda repo: prs)
+    monkeypatch.setattr(collect, "drop_commits_of_prs", lambda repo, found: found)
+    collect.collect_project({"id": "p", "repo": "o/p", "name": "P"}, {}, tmp_path)
+    entries = json.loads((tmp_path / "p" / "en.json").read_text())["entries"]
+    assert {e["pr"]: len(e["credits"]) for e in entries} == {1: 0, 2: 0, 3: 1}

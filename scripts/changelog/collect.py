@@ -310,6 +310,8 @@ PRIVATE_TEXT_RE = re.compile(
     r"|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b",
     re.IGNORECASE,
 )
+# Documents of standards bodies, such as L2/19-230R, IRG N2645 or WG2 N5100. Credits do not stand beside them.
+DOCUMENT_RE = re.compile(r"\bL2/\d{2}-\d+|\b(?:IRG|WG ?2) ?N ?\d+", re.IGNORECASE)
 SITE_TIMEZONE = timezone(timedelta(hours=9))
 
 INTERNAL_TYPES = {"chore", "ci", "test", "tests", "refactor", "build", "style", "revert"}
@@ -1036,6 +1038,9 @@ def collect_project(
     held = {e["id"] for e in collected if is_withheld(e, decided, raw_titles.get(e["id"], ""))}
     entries = apply_overrides(collected, project_id, overrides, resolver)
     entries = [apply_name_wishes(e, names or {}) for e in entries]
+    for entry in entries:
+        if DOCUMENT_RE.search(f"{entry.get('title') or ''}\n{entry.get('summary') or ''}"):
+            entry["credits"] = []
     held |= {e["id"] for e in entries if is_withheld(e, decided) or names_a_hidden_person(e, names or {})}
     withheld = [e for e in entries if e["id"] in held]
     entries = [e for e in entries if e["id"] not in held]
