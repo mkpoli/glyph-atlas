@@ -197,6 +197,18 @@ describe('search indexing', () => {
       const burst = await Promise.all(Array.from({ length: 8 }, () => characterPaths(() => {}, 'https://atlas.test')))
       expect(reads).toBe(1)
       for (const list of burst) expect(list).toEqual(first)
+      // One whose look at the edge began before the list was kept, and ended after, takes the list too.
+      edge.clear(); reads = 0
+      const { match } = caches.default
+      let release, held = true
+      const gate = new Promise(done => { release = done })
+      caches.default.match = async request => { const found = await match(request); if (held) { held = false; await gate } return found }
+      const late = characterPaths(() => {}, 'https://atlas.test')
+      await new Promise(done => setTimeout(done, 5))
+      await characterPaths(() => {}, 'https://atlas.test')
+      release()
+      expect(await late).toEqual(first)
+      expect(reads).toBe(1)
     } finally { globalThis.caches = had; counts = was }
   })
 

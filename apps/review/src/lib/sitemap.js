@@ -61,9 +61,10 @@ export async function pagePaths(fetch) {
 
 /** How long the list of character pages is kept, in seconds. */
 const LIST_KEPT = 21600
-/** When this instance began to read the counts, or 0. A request may not wait on another's promise in a
- *  Worker, so the others look for the kept list again every `LOOK` ms, and read for themselves after `PATIENCE`. */
-let reading = 0
+/** When this instance began to read the counts, or 0, and how often it has finished. A request may not wait on
+ *  another's promise in a Worker, so the others look for the kept list again every `LOOK` ms. When a reader takes
+ *  longer than `PATIENCE`, one of them reads in its place; none waits more than `PATIENCE` three times. */
+let reading = 0, finished = 0
 const LOOK = 250, PATIENCE = 20000
 
 /** A page for every single form and every grapheme the collection holds crops of. In the
@@ -73,13 +74,17 @@ export async function characterPaths(fetch, origin) {
   const edge = globalThis.caches?.default, key = edge && new Request(`${origin}/__sitemap/characters?v=1`)
   const from = Date.now()
   for (;;) {
+    const before = finished
     const kept = await edge?.match(key).catch(() => null)
     if (kept) return (await kept.text()).split('\n')
-    if (!edge || !reading || Date.now() - reading > PATIENCE || Date.now() - from > PATIENCE) break
+    if (!edge) break
+    // A reader that finished while this request looked may have kept the list just after.
+    if ((!reading || Date.now() - reading > PATIENCE) && finished === before) break
+    if (Date.now() - from > 3 * PATIENCE) throw new Error('The list of characters is still being read.')
     await new Promise(done => setTimeout(done, LOOK))
   }
   const mine = reading = Date.now()
-  try { return await readPaths(fetch, edge, key) } finally { if (reading === mine) reading = 0 }
+  try { return await readPaths(fetch, edge, key) } finally { finished++; if (reading === mine) reading = 0 }
 }
 
 async function readPaths(fetch, edge, key) {
