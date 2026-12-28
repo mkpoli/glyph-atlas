@@ -1734,18 +1734,23 @@ def absorb(atlas, ids):
 
 
 def take_graphemes(atlas):
-    """Copy the graphemes D1 numbered after the local copy's last into the local copy; how many there were.
+    """Copy the graphemes D1 holds and the local copy lacks into the local copy; how many there were.
     The site numbers a character a reviewer names first, and `absorb` copies only those its crops name, so
-    `Mirror.grapheme` would give such a number to another character and D1 would refuse the publication."""
-    last = atlas.execute("SELECT coalesce(max(id), 0) FROM graphemes").fetchone()[0]
+    `Mirror.grapheme` would give such a number, or a second one to such a character, and D1 would refuse the
+    publication. They are the ones after the local copy's last and those of the numbers it skips."""
+    held = {i for i, in atlas.execute("SELECT id FROM graphemes")}
+    last = max(held, default=0)
+    skipped = sorted(set(range(1, last)) - held)
     rows = query("glyph-atlas-v3", f"SELECT id, text, head FROM graphemes WHERE id > {last} ORDER BY id")
-    held = {text for r in rows for text, in atlas.execute("SELECT text FROM graphemes WHERE text=?", (r["text"],))}
-    if held:
-        sys.exit(f"glyph-atlas-v3 and the local copy number {len(held)} graphemes differently, for example {min(held)!r}; "
+    for i in range(0, len(skipped), ABSORB_CHUNK):
+        rows += query("glyph-atlas-v3", f"SELECT id, text, head FROM graphemes WHERE id IN ({','.join(map(str, skipped[i:i + ABSORB_CHUNK]))})")
+    clashes = {text for r in rows for text, in atlas.execute("SELECT text FROM graphemes WHERE text=?", (r["text"],))}
+    if clashes:
+        sys.exit(f"glyph-atlas-v3 and the local copy number {len(clashes)} graphemes differently, for example {min(clashes)!r}; "
                  "nothing published")
     atlas.executemany("INSERT INTO graphemes(id,text,head) VALUES(:id,:text,:head)", rows)
     if rows:
-        print(f"took {len(rows)} characters the site numbered since the local copy's last", flush=True)
+        print(f"took {len(rows)} characters the site numbered and the local copy lacked", flush=True)
     return len(rows)
 
 

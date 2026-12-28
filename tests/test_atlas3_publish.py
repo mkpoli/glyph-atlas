@@ -343,12 +343,16 @@ def test_a_database_that_took_an_earlier_0016_gains_its_new_columns_under_a_stam
 def test_a_new_character_is_numbered_after_those_the_site_numbered(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     d1 = remote.dbs["glyph-atlas-v3"]
-    # A reviewer names a character no crop had, which the site numbers itself.
-    d1.execute("INSERT INTO graphemes(text) VALUES('⿰耳取')")
+    # Reviewers name three characters no crop had, which the site numbers itself; the local copy already took the second.
+    for text in ("漢", "字", "⿰耳取"):
+        d1.execute("INSERT INTO graphemes(text) VALUES(?)", (text,))
     d1.commit()
-    path = catalogue(tmp_path / "c.sqlite", [unit("ex:n1", "hl:p1", {"x": 40, "y": 0, "w": 10, "h": 10}, character="⿰亻匕")])
-    run(publish, monkeypatch, path, "--dry-run")
     local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    local.execute("INSERT INTO graphemes(id,text) VALUES(?,?)", d1.execute("SELECT id, text FROM graphemes WHERE text='字'").fetchone()[:])
+    local.commit()
+    path = catalogue(tmp_path / "c.sqlite", [unit("ex:n1", "hl:p1", {"x": 40, "y": 0, "w": 10, "h": 10}, character="⿰亻匕"),
+                                             unit("ex:n2", "hl:p1", {"x": 60, "y": 0, "w": 10, "h": 10}, character="漢")])
+    run(publish, monkeypatch, path, "--dry-run")
     assert not local.execute("SELECT 1 FROM graphemes WHERE text='⿰耳取'").fetchone()
     run(publish, monkeypatch, path)
     held = "SELECT id, text FROM graphemes ORDER BY id"
