@@ -225,18 +225,17 @@ def test_identity_resolver_keeps_conflicting_accounts_separate_and_blocks_date_n
 
 
 
-def _node(oid, *parents, subject="feat: x", at="2026-12-01T00:00:00Z"):
-    return {"oid": oid, "messageHeadline": subject, "committedDate": at,
-            "parents": {"nodes": [{"oid": p} for p in parents]}}
+def _commit(sha, *parents, subject="feat: x", at="2026-12-01T00:00:00Z"):
+    return {"sha": sha, "subject": subject, "timestamp": at, "parents": list(parents)}
 
 
 def test_commits_outside_merges_follows_what_each_merge_brought_in():
     # a - b - M(pull request: p1, p2) - L(local merge: l1) - s(squashed pull request) - d
-    nodes = [
-        _node("d", "s"), _node("s", "L"), _node("L", "M", "l1"), _node("l1", "a"),
-        _node("M", "b", "p2"), _node("p2", "p1"), _node("p1", "a"), _node("b", "a"), _node("a"),
+    history = [
+        _commit("d", "s"), _commit("s", "L"), _commit("L", "M", "l1"), _commit("l1", "a"),
+        _commit("M", "b", "p2"), _commit("p2", "p1"), _commit("p1", "a"), _commit("b", "a"), _commit("a"),
     ]
-    found = collect.commits_outside_merges(nodes, {"M", "s"})
+    found = collect.commits_outside_merges(history, {"M", "s"})
     assert sorted(c["sha"] for c in found) == ["L", "a", "b", "d", "l1"]
     assert collect.commits_outside_merges([], set()) == []
 
@@ -288,10 +287,10 @@ def _collect(monkeypatch, tmp_path, overrides, decisions=None):
     import json
 
     history = [
-        _node("3" * 40, "2" * 40, subject="perf: lower the cost", at="2026-12-04T00:00:00Z"),
-        _node("2" * 40, "1" * 40, "9" * 40, subject="Merge branch 'map'", at="2026-12-03T01:00:00Z"),
-        _node("9" * 40, "1" * 40, subject="feat: add a map", at="2026-12-03T00:00:00Z"),
-        _node("1" * 40, subject="feat: begin", at="2026-11-01T00:00:00Z"),
+        _commit("3" * 40, "2" * 40, subject="perf: lower the cost", at="2026-12-04T00:00:00Z"),
+        _commit("2" * 40, "1" * 40, "9" * 40, subject="Merge branch 'map'", at="2026-12-03T01:00:00Z"),
+        _commit("9" * 40, "1" * 40, subject="feat: add a map", at="2026-12-03T00:00:00Z"),
+        _commit("1" * 40, subject="feat: begin", at="2026-11-01T00:00:00Z"),
     ]
     prs = [{"number": 7, "title": "feat: add a list", "body": "", "mergedAt": "2026-12-02T00:00:00Z"}]
     monkeypatch.setattr(collect, "fetch_history", lambda repo: history)

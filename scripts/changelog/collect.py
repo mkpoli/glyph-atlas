@@ -15,11 +15,13 @@ import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import re
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -311,37 +313,6 @@ SITE_TIMEZONE = timezone(timedelta(hours=9))
 
 INTERNAL_TYPES = {"chore", "ci", "test", "tests", "refactor", "build", "style", "revert"}
 
-GRAPHQL_COMMITS = """
-query($owner: String!, $name: String!, $cursor: String) {
-  repository(owner: $owner, name: $name) {
-    visibility
-    defaultBranchRef {
-      target {
-        ... on Commit {
-          history(first: 100, after: $cursor) {
-            totalCount
-            pageInfo {
-              hasNextPage
-              endCursor
-            }
-            nodes {
-              oid
-              committedDate
-              messageHeadline
-              parents(first: 10) {
-                nodes {
-                  oid
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-}
-"""
-
 GRAPHQL_MERGED_PRS = """
 query($owner: String!, $name: String!, $cursor: String) {
   repository(owner: $owner, name: $name) {
@@ -384,6 +355,14 @@ query($owner: String!, $name: String!, $cursor: String) {
 """
 
 
+GRAPHQL_VISIBILITY = """
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    visibility
+  }
+}
+"""
+
 GRAPHQL_COMMIT_PULLS = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -401,7 +380,7 @@ def site_date(timestamp: str) -> str:
     """The day of a change in Japan, where the sites count their days."""
     if not timestamp:
         return ""
-    return datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(SITE_TIMEZONE).strftime("%Y-%m-%d")
+    return datetime.fromisoformat(timestamp).astimezone(SITE_TIMEZONE).strftime("%Y-%m-%d")
 
 
 def _strip_markdown(text: str) -> str:
@@ -845,32 +824,32 @@ def fetch_merged_prs(repo: str) -> list[dict[str, Any]]:
         cursor = conn["pageInfo"]["endCursor"]
 
 
-def commits_outside_merges(nodes: list[dict[str, Any]], merge_oids: set[str]) -> list[dict[str, str]]:
+def commits_outside_merges(history: list[dict[str, Any]], merge_oids: set[str]) -> list[dict[str, str]]:
     """Commits that no pull request's merge commit brought in, oldest first.
 
-    `nodes` is the whole history, newest first. Each commit of the main line brings in what was
-    not reachable before it.
+    `history` starts at the head of the default branch. Each commit of the main line brings in
+    what was not reachable before it.
     """
-    by_oid = {n["oid"]: n for n in nodes}
-    parents = {n["oid"]: [p["oid"] for p in n["parents"]["nodes"]] for n in nodes}
+    by_sha = {c["sha"]: c for c in history}
     line: list[str] = []
-    oid = nodes[0]["oid"] if nodes else None
-    while oid in by_oid:
-        line.append(oid)
-        oid = parents[oid][0] if parents[oid] else None
+    sha = history[0]["sha"] if history else None
+    while sha:
+        line.append(sha)
+        parents = by_sha[sha]["parents"]
+        sha = parents[0] if parents else None
     seen: set[str] = set()
     found: list[dict[str, str]] = []
     for tip in reversed(line):
         stack = [tip]
         while stack:
-            oid = stack.pop()
-            if oid in seen or oid not in by_oid:
+            sha = stack.pop()
+            if sha in seen:
                 continue
-            seen.add(oid)
-            stack.extend(parents[oid])
+            seen.add(sha)
+            commit = by_sha[sha]
+            stack.extend(commit["parents"])
             if tip not in merge_oids:
-                node = by_oid[oid]
-                found.append({"sha": oid, "timestamp": node["committedDate"], "subject": node["messageHeadline"]})
+                found.append({k: commit[k] for k in ("sha", "timestamp", "subject")})
     return sorted(found, key=lambda c: (c["timestamp"], c["sha"]))
 
 
@@ -893,23 +872,26 @@ def drop_commits_of_prs(repo: str, commits: list[dict[str, str]], size: int = 40
 
 
 def fetch_history(repo: str) -> list[dict[str, Any]]:
-    """Read the whole default branch; refuse a repository that is not public."""
-    nodes: list[dict[str, Any]] = []
-    cursor: str | None = None
-    while True:
-        repository = graphql(GRAPHQL_COMMITS, repo, cursor)
-        if repository["visibility"] != "PUBLIC":
-            raise ValueError(f"{repo} is not public")
-        if not repository["defaultBranchRef"]:
-            return []
-        history = repository["defaultBranchRef"]["target"]["history"]
-        nodes.extend(history["nodes"])
-        if not history["pageInfo"]["hasNextPage"]:
-            break
-        cursor = history["pageInfo"]["endCursor"]
-    if len(nodes) != history["totalCount"]:
-        raise ValueError(f"{repo}: read {len(nodes)} of {history['totalCount']} commits")
-    return nodes
+    """The commits of the default branch, head first; refuse a repository that is not public."""
+    if graphql(GRAPHQL_VISIBILITY, repo)["visibility"] != "PUBLIC":
+        raise ValueError(f"{repo} is not public")
+    with tempfile.TemporaryDirectory() as folder:
+        # Commits only, without trees and files.
+        subprocess.run(
+            ["git", "clone", "--quiet", "--bare", "--filter=tree:0", "--single-branch",
+             f"https://github.com/{repo}.git", folder],
+            check=True,
+        )
+        log = subprocess.run(
+            ["git", "-C", folder, "log", "--topo-order", "--date=format-local:%Y-%m-%dT%H:%M:%SZ",
+             "--format=%H%x1f%P%x1f%cd%x1f%s"],
+            check=True, capture_output=True, text=True, env={**os.environ, "TZ": "UTC"},
+        ).stdout
+    rows = (row.split("\x1f", 3) for row in log.split("\n") if row)
+    return [
+        {"sha": sha, "parents": parents.split(), "timestamp": at, "subject": subject}
+        for sha, parents, at, subject in rows
+    ]
 
 
 def summarize_project(
