@@ -9,6 +9,7 @@ import { ownedActors, ownedKeys } from '../auth';
 import { Problem } from '../busy';
 import { body, canonical, literal, text } from '../input';
 import { cropNow, formOfCrop, setForm, setGrapheme, type ClaimTools } from './claims';
+import { listingItems } from '../atlas3Listing';
 import { foundCrop } from '../cropRecords';
 import { STALE_CODE } from '../atlas3Crops';
 import { catalogueKey, catalogueStamps } from '../atlas3Stamps';
@@ -906,6 +907,23 @@ describe('a corpus glyph\'s review', () => {
     await send(env, '/atlas/rounds', { id: uuid(2), grapheme: 'U+306F', answers: [glyph(ids[8], { verdict: 'unsure' })],
       seen: [glyph(ids[7])], skipped: [glyph(ids[6], { revision: 1 })] });
     expect(db.query('SELECT crop FROM corpus_rows ORDER BY seq').all().map((r: any) => r.crop)).toEqual([ids[6], ids[8], ids[7]]);
+  });
+
+  it('shows a corpus glyph the publisher relabelled under its new character, and reviews it as that', async () => {
+    const { db, env, ids } = setup();
+    db.exec(`INSERT INTO model_versions(id,stage,version,artifact_sha256,created_at) VALUES(901,'ocr','relabel@2026-12-29-x','',0),(902,'ocr','reader@1','',0);
+      INSERT INTO pipeline_runs(id,model_version,recipe_hash,code_commit,source,started_at) VALUES(901,901,'r','c','relabel.py',0),(902,902,'r','c','reader',0);
+      INSERT OR IGNORE INTO graphemes(text) VALUES('ハ');
+      UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='ハ'),revision=1,bumps=1,grapheme_run=901 WHERE id=${ids[6]};
+      UPDATE crops SET grapheme_run=902 WHERE id=${ids[7]};`);
+    expect((await foundCrop(env, ids[6]))!.record).toMatchObject({ label: 'ハ', written_character: 'ハ', identity_basis: 'relabel', script: 'katakana', state: 'pending' });
+    expect((await listingItems(env, [ids[6]]))[0]).toMatchObject({ label: 'ハ', written_character: 'ハ' });
+    // One a reader's run filed keeps the character its record names.
+    expect((await foundCrop(env, ids[7]))!.record.written_character).toBe('は');
+    const same = await send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(1), revision: 1, source_revision: G, verdict: 'wrong', issue: 'character', character: 'ハ' });
+    expect(same.status).toBe(422);
+    const agreed = await send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(2), revision: 1, source_revision: G, verdict: 'match', shown: 'ハ' });
+    expect(agreed.status).toBe(200);
   });
 
   it('redraws a corpus glyph with context via /atlas/characters/:id, captures recrop/proposed_box, and undoes cleanly', async () => {
