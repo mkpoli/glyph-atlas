@@ -2179,6 +2179,7 @@
   "style.kind.seal": "篆書",
   "style.kind.unassessed": "未判定",
   "style.label": "書体",
+  "style.unsaved": "未保存",
   "styleFilter.all": "すべての書体",
   "styleFilter.cursive": "行書・草書",
   "styleFilter.desc.all": "すべての書体の切り出しを表示します。複数選択して組み合わせられます。",

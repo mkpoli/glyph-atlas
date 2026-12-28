@@ -2225,6 +2225,7 @@
   "style.kind.seal": "Seal",
   "style.kind.unassessed": "Not assessed",
   "style.label": "Style",
+  "style.unsaved": "Unsaved",
   "styleFilter.all": "All styles",
   "styleFilter.cursive": "Running & cursive",
   "styleFilter.desc.all": "Show crops of every script style. Select multiple styles to combine them.",

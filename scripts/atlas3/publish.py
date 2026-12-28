@@ -20,7 +20,11 @@ images to the image key map (`media_map.py`).
 - Order: page bundles to R2, then the rows to glyph-atlas-v3 in parts that never split a page (its
   crops and its revision go together), then the runs to glyph-atlas-v3-runs. Each part counts as
   applied when its stamp is in that database's `imports`, and is then replayed on the local copy.
-- A publish stopped after allocating is finished by the next run before anything else.
+- A publish stopped after allocating is finished by the next run of the same catalogue before anything else.
+  `--finish` does that alone, so it needs neither the catalogue nor the memory to plan it. The publish of
+  another catalogue stops there with nothing written, since those rows are not in its own estimate.
+- After a publish, the books it touched are checked against their page lists on R2, and a warning names those with
+  characters no page shows (`unlisted.py`). A new book's list is built after its publish, so its warning is a reminder.
 - A crop the catalogue carries with `origin='withdrawn'` (a document taken off the site,
   `withdraw.py`; such a catalogue holds nothing else) is first deleted in glyph-atlas-v3 under its
   revision guard and read back. Only a crop D1 no longer holds is retired, its bundle entry keeping
@@ -67,6 +71,10 @@ images to the image key map (`media_map.py`).
   `next`) set here: for every book the catalogue carries a page of, the pages the site holds with facts once
   the publish lands, by page number. A page whose neighbours change is published again like any other
   change of its facts.
+- A page takes its place on the site with its first crop. One whose facts say `page_only` is published for
+  its picture without a crop (`scripts/export_page_books.py`); crops cut later join it by its key, and it
+  keeps the mark. `page_only` false takes the page down again once no crop is on it (`withdraw.py`), and
+  says nothing about any other page.
 - A statement over STATEMENT_BYTES stops the publish before anything is allocated.
 - A publish that sent something ends by publishing the answers (`answers.py`), so the counts follow it.
 
@@ -95,6 +103,7 @@ from pathlib import Path
 
 import claims
 import media_map
+import unlisted
 import votes
 from build import (
     ACTIVE_DECISION,
@@ -1970,6 +1979,26 @@ def published_bundles(m, cached):
         yield pid, json.loads(gzip.decompress(path.read_bytes()))
 
 
+def source_of(catalogue, replacements):
+    """What a run was planned from, as `source.txt` in its folder records it: each file with its size and
+    time, so a file written again at the same path is another one."""
+    files = [catalogue] * bool(catalogue) + [HERE / "source-unit_redirects.sqlite"] * bool(replacements)
+    return " with ".join(f"{file.resolve()} ({at.st_size} bytes, {at.st_mtime_ns})" for file in files if file.exists() for at in [file.stat()])
+
+
+def refuse_others_unfinished(m, source):
+    """Stop where a publish of another catalogue is unfinished. Finishing it writes its rows, which the lock
+    on D1 was not opened for; `--finish` does that under an approval of its own."""
+    others = []
+    for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run"):
+        record = OUT / "publish" / name / "source.txt"
+        source_then = record.read_text().strip() if record.exists() else "a catalogue it does not name"
+        if source_then != source:
+            others.append(f"the publish {name} of {source_then} is unfinished")
+    if others:
+        sys.exit("\n".join([*others, "nothing published; finish it first with publish.py --finish, which writes its rows"]))
+
+
 def finish_unfinished(m):
     for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run").fetchall():
         print(f"finishing {name}", flush=True)
@@ -2002,8 +2031,13 @@ def main():
                         help="override human field locks and log audit rows instead of skipping locked fields")
     parser.add_argument("--no-runs", action="store_true",
                         help="skip glyph-atlas-v3-runs reads, SQL generation, reconciliation, and run answer uploads")
+    parser.add_argument("--finish", action="store_true",
+                        help="only finish a publish that stopped after it was recorded, then publish the answers")
     args = parser.parse_args()
-    if args.catalogue is None and not args.replacements and not args.migrate:
+    if args.finish and (args.catalogue or args.replacements or args.migrate or args.dry_run or args.retitle
+                        or args.approve_styles is not None or args.force_override_human or args.no_runs):
+        parser.error("--finish takes no catalogue and no other option; the stopped publish keeps its own")
+    if args.catalogue is None and not args.replacements and not args.migrate and not args.finish:
         parser.error("a catalogue, --replacements, or both")
     catalogue, dry = args.catalogue, args.dry_run
     (OUT / "publish").mkdir(parents=True, exist_ok=True)
@@ -2027,6 +2061,10 @@ def main():
         sys.exit("the crop fill is unfinished; finish it with fill.py --send first")
     for (name,) in m.ids.execute("SELECT run FROM pending WHERE run LIKE ?", (FACTS_RUN + "%",)):
         sys.exit(f"the crop facts load {name.removeprefix(FACTS_RUN)} is unfinished; finish it with crop_facts.py --send first")
+    # Before anything is written, the migrations among it.
+    source = None if args.finish or args.migrate else source_of(catalogue, args.replacements)
+    if source and not dry:
+        refuse_others_unfinished(m, source)
     # Revisions are counted over the history's events (`reverses`, migration 0009) and saved beside its
     # submissions; a local copy without the history cannot count them.
     if (not m.atlas.execute("SELECT 1 FROM sqlite_master WHERE name='submissions'").fetchone()
@@ -2052,6 +2090,17 @@ def main():
     elif leftover(False):
         sys.exit("glyph-atlas-v3 holds crops a stopped publication of the answers copied; run a publish (not a dry run) "
                  "or answers.py to take them first")
+    if args.finish:
+        # The runs are read before they are finished, since each leaves the list when it is done.
+        runs = [OUT / "publish" / name for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run")]
+        finish_unfinished(m)
+        print(f"finished {len(runs)} publish(es)" if runs else "no publish is unfinished", flush=True)
+        # Also when none was left: one may have stopped between its last row and its answers.
+        answer()
+        for run in runs:
+            refuse_withdrawals(run)
+        unlisted.warn(m.atlas, runs)
+        return
     if not dry:
         finish_unfinished(m)
     elif m.ids.execute("SELECT 1 FROM pending").fetchone():
@@ -2283,6 +2332,7 @@ def main():
         f"{catalogue.parent.name}-{catalogue.stem}" if catalogue else "replacements")
     run = OUT / "publish" / stamp
     (run / "pages").mkdir(parents=True)
+    (run / "source.txt").write_text(source + "\n")
 
     # A withdrawal deletes its live crops in D1 first and goes on only with those D1 no longer holds: a
     # crop reviewed on the site since keeps its row, its record and its images, and the publish ends
@@ -2588,7 +2638,7 @@ def main():
             bundle = stored(p["id"])
             # A page none of whose crops is live has no page view, and its facts are not published again.
             live = m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1", (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone()
-            if live and (page := bundle.get("page")) and page.get("attribution") in credits:
+            if (page := bundle.get("page")) and (live or page.get("page_only")) and page.get("attribution") in credits:
                 credited[p["key"]] = with_credit({k: v for k, v in page.items() if k not in LINKS})
             for e in bundle["crops"]:
                 if e.get("attribution") in credits:
@@ -3033,10 +3083,19 @@ def main():
     # every page of its book the site holds once this publish lands; links a catalogue carries are dropped.
     facts = {r["id"]: {k: v for k, v in json.loads(r["data"]).items() if k not in LINKS}
              for r in src.execute("SELECT id, data FROM pages")} if "pages" in tables else {}
+    ending = {key for key, record in facts.items() if record.get("page_only") is False}
+    facts = {key: record for key, record in facts.items() if key not in ending}
+    # A page the catalogue marks `page_only` is shown for its picture, with no crop of its own, so it is given
+    # its place here; every other page takes one with its first crop.
+    if "pages" in tables:
+        for r in src.execute("SELECT id, document FROM pages ORDER BY id").fetchall():
+            if facts.get(r["id"], {}).get("page_only"):
+                m.book(r["document"])  # a book already held takes a title here, where no crop asks for it
+                m.page(r["id"], r["document"])
     facts.update(credited)
     # The books whose pages may change: those the catalogue carries a page of, a page new to the site among them,
     # and those a page of which gained or lost a crop in this run, since a page that lost its last one leaves the chain.
-    books = {row["book"] for key in facts if (row := m.atlas.execute("SELECT book FROM pages WHERE key=?", (key,)).fetchone())}
+    books = {row["book"] for key in (*facts, *ending) if (row := m.atlas.execute("SELECT book FROM pages WHERE key=?", (key,)).fetchone())}
     books |= {row["book"] for pid in m.touched_pages if (row := m.atlas.execute("SELECT book FROM pages WHERE id=?", (pid,)).fetchone())}
     books = sorted(books)
     # The facts each changed page is published with, its links among them, and how many pages published
@@ -3056,10 +3115,18 @@ def main():
             ):
                 seen = set(record["crops"])
                 record = {**record, "crops": [*record["crops"], *(cid for cid in base["crops"] if cid not in seen)]}
+            if base is not None and base.get("page_only") and p["key"] in facts:
+                record = {**record, "page_only": True}
+            cropped = m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",
+                                      (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone()
+            if p["key"] in ending and base is not None and base.get("page_only") and not cropped:
+                page_facts[p["id"]] = None
+                m.touched_pages.setdefault(p["id"], {})
+                continue
             # A page with no facts (crops with no page, corpus glyphs) has no page view, and one whose crops are all
-            # retired shows none, so nothing links to either; such a page keeps the links it has.
-            if record is not None and m.atlas.execute("SELECT 1 FROM crops WHERE id >= ? AND id < ? LIMIT 1",
-                                                      (p["id"] * PAGE, (p["id"] + 1) * PAGE)).fetchone():
+            # retired shows none, so nothing links to either; such a page keeps the links it has. A page published
+            # for its picture alone is linked without a crop.
+            if record is not None and (record.get("page_only") or cropped):
                 members[p["book"]].append((p["id"], p["key"], record, held, record != base))
         for pages in members.values():
             links = page_links([(key, record.get("page_number")) for _, key, record, _, _ in pages])
@@ -3102,7 +3169,7 @@ def main():
             continue
         rev = p["rev"] + 1
         shown = page_facts.get(pid, previous.get("page"))
-        if photo_key(shown) and all(e.get("retired") or e.get("withdrawn") for e in merged.values()):
+        if photo_key(shown) and not shown.get("page_only") and all(e.get("retired") or e.get("withdrawn") for e in merged.values()):
             shown = {k: v for k, v in shown.items() if k != "photo"}
         if (held := photo_key(previous.get("page"))) and held != photo_key(shown):
             photos_leaving[p["book"]].add((pid, held))
@@ -3224,6 +3291,7 @@ def main():
     print(f"published {stamp}")
     answer()
     refuse_withdrawals(run)
+    unlisted.warn(m.atlas, [run])
     if D1_QUERY_META["queries"]:
         print(
             f"d1 queries: {D1_QUERY_META['queries']} "

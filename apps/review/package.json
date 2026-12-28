@@ -25,7 +25,7 @@
     "@better-auth/passkey": "^1.7.7",
     "@glyph-atlas/design-system": "file:../../packages/design-system",
     "better-auth": "^1.7.7",
-    "han-compose": "github:mkpoli/han-compose#122dadd34b5f2fa85d6b43b08fe83235a7d938c8",
+    "han-compose": "github:mkpoli/han-compose#91a40c79891054aa1b89f24c50a70d714daf6edd",
     "onnxruntime-web": "1.30.0"
   }
 }

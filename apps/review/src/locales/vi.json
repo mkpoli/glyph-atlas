@@ -2163,6 +2163,7 @@
   "style.kind.seal": "Triện thư",
   "style.kind.unassessed": "Chưa đánh giá",
   "style.label": "Kiểu chữ",
+  "style.unsaved": "Chưa lưu",
   "styleFilter.all": "Mọi kiểu chữ",
   "styleFilter.cursive": "Hành thư & thảo thư",
   "styleFilter.desc.all": "Hiển thị hình cắt của mọi kiểu chữ. Có thể chọn nhiều kiểu để kết hợp.",
