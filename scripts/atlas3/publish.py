@@ -3020,6 +3020,7 @@ def main():
     if "pages" in tables:
         for r in src.execute("SELECT id, document FROM pages ORDER BY id").fetchall():
             if facts.get(r["id"], {}).get("page_only"):
+                m.book(r["document"])  # a book already held takes a title here, where no crop asks for it
                 m.page(r["id"], r["document"])
     facts.update(credited)
     # The books whose pages may change: those the catalogue carries a page of, a page new to the site among them,

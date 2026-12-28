@@ -1378,6 +1378,10 @@ def test_a_page_marked_page_only_is_published_without_a_crop_and_keeps_its_pictu
     remote.uploaded.clear()
     run(publish, monkeypatch, path)
     assert published_pages(root) == before and remote.uploaded == []
+    db.execute("UPDATE pages SET data=json_set(data, '$.title', '寫本一')")
+    db.commit()
+    run(publish, monkeypatch, path, "--retitle")
+    assert remote.query("glyph-atlas-v3", "SELECT title FROM books WHERE key='ms'") == [{"title": "寫本一"}]
 
 
 def test_a_books_pages_are_linked_by_number_then_key_with_unnumbered_pages_last(layout):
