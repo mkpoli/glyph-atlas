@@ -1697,6 +1697,8 @@ export const STAGES = [
       { edition: '明嘉靖三年（1524）司禮監刻本（三百四十八卷，一百冊，善本書號08868）', year: '1524', holder: NLC, href: commons('NLC892-411999015552-1551 文獻通考 第1冊.pdf'), links: [{ label: '各冊掃描（100冊）', href: 'https://commons.wikimedia.org/wiki/Category:%E6%96%87%E7%8D%BB%E9%80%9A%E8%80%83' }], volumes: '100冊', credit: 'Syzygy', brief: '10行20字，小字雙行同，黑口，四周雙邊；維基共享收全套100冊PDF（NLC892-411999015552）。', sources: ['#zh (Syzygy, 2026-12-20)', 'Wikimedia Commons NLC書目（2026-12-22查閱）: https://commons.wikimedia.org/wiki/File:NLC892-411999015552-1551_%E6%96%87%E7%8D%BB%E9%80%9A%E8%80%83_%E7%AC%AC1%E5%86%8A.pdf'], status: 'planned' }] },
     { title: '經世大典', volumes: '880卷', desc: '元文宗朝敕修之政書，仿唐宋會要體記元代典章制度；原書已佚，今存輯本。', sources: ['#zh (千千结, 2026-12-18)', '#2759'], credit: '千千结', editions: [
       { edition: '清文廷式抄本《經世大典集本》（不分卷）', year: '1644/1911', holder: '上海圖書館', href: commons('Shanghai 經世大典集本不分卷.pdf'), pageCount: 163, credit: '千千结', status: 'planned' }] },
+    { title: '皇明經世實用編', aliases: ['皇明経世実用編'], by: '馮應京輯、戴任校', volumes: '28卷續集2卷', credit: '小隹', sources: ['#3463 (小隹, 2026-12-04)', 'https://www.digital.archives.go.jp/file/1068379'], desc: '明馮應京輯經世致用之文，戴任校。卷二十四論書學，錄草、篆、隸三體字樣。', editions: [
+      { edition: '明萬曆三十二年（1604）序刊本（子014-0011，第2冊）', part: '卷二十四書學', pages: '2-59', year: '1604', holder: NAJ, href: 'https://www.digital.archives.go.jp/img/4406867', iiif: 'https://www.digital.archives.go.jp/api/iiif/4406867/manifest.json', credit: '小隹', brief: '草訣、篆法、隸書字樣。卷末戴任識語署萬曆三十一年（1603）。', status: 'planned' }] },
   ] },
 ]
 
