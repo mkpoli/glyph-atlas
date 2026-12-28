@@ -107,10 +107,12 @@ def match(args) -> None:
 
     for i in range(len(old)):
         near, best = last[1] + i - last[0], (0, -1)
+        # A leaf printed on thin paper shows its neighbour's text: a hit well below the book's usual count does not end the search.
+        usual = sorted(n for n, _ in found.values())[len(found) // 2] / 2 if len(found) > 4 else np.inf
         for step in sorted(range(-12, 25), key=abs):
             if 0 <= near + step < len(new):
                 best = max(best, (score(i, near + step), near + step))
-                if best[0] >= SURE:
+                if best[0] >= max(SURE, usual):
                     break
         if best[0] >= SURE:
             found[i], last = best, (i, best[1])
