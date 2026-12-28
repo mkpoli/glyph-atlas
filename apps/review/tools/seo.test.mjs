@@ -170,6 +170,29 @@ describe('search indexing', () => {
     expect(body).not.toContain('hreflang="lzh"')
     expect(body).not.toContain('/review</loc>')
   })
+  it('sends a file in pieces, whole once put together', async () => {
+    const paths = Array.from({ length: 1000 }, (_, i) => `/form/${i}`)
+    const pieces = []
+    for await (const piece of urlset('https://atlas.test', paths, ['en']).body) pieces.push(piece)
+    expect(pieces.length).toBeGreaterThan(3)
+    const body = Buffer.concat(pieces).toString()
+    expect(body.match(/<url>/g)).toHaveLength(1000)
+    expect(body.startsWith('<?xml')).toBe(true)
+    expect(body.endsWith('</url>\n</urlset>\n')).toBe(true)
+  })
+
+  it('reads the character pages once and keeps their list at the edge', async () => {
+    const edge = new Map(), had = globalThis.caches, was = counts
+    globalThis.caches = { default: { match: async key => edge.get(key.url)?.clone(), put: async (key, value) => { edge.set(key.url, value) } } }
+    try {
+      counts = [['か', 'U+304B', 2, 0], ['き', 'U+304D', 0, 3]]
+      const first = await characterPaths(() => {}, 'https://atlas.test')
+      expect(first.length).toBeGreaterThan(0)
+      counts = null
+      expect(await characterPaths(() => {}, 'https://atlas.test')).toEqual(first)
+    } finally { globalThis.caches = had; counts = was }
+  })
+
   it('lists each language\'s pages and sharded character pages as separate sitemap files', async () => {
     const body = await index('https://atlas.test', 2).text()
     for (const { tag } of LOCALES) {
