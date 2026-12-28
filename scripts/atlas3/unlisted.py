@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(os.environ.get("ATLAS3_DIR", str(Path(__file__).resolve().parents[2] / "work" / "atlas-v3"))).resolve()
@@ -87,11 +88,12 @@ def unlisted(atlas: sqlite3.Connection, bundles: Path, lists: Callable[[], Itera
         return {}
     listed = set().union(*map(numbers, lists()))
     gaps = {}
-    for book, places in published.items():
-        gap = [places[number] for number in places if number not in listed]
-        looked = gap[::max(1, -(-len(gap) // LOOKS))]
-        if found := sum(on_page(record(place)) for place in looked):
-            gaps[book] = (len(gap), len(places), len(looked), found)
+    with ThreadPoolExecutor(8) as pool:
+        for book, places in published.items():
+            gap = [places[number] for number in places if number not in listed]
+            looked = gap[::max(1, -(-len(gap) // LOOKS))]
+            if found := sum(map(on_page, pool.map(record, looked))):
+                gaps[book] = (len(gap), len(places), len(looked), found)
     return gaps
 
 
