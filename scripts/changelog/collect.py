@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Collect merged PRs and pre-PR git history into structured multi-project changelog shards.
+"""Collect every change of the public projects into structured changelog shards.
+
+A change is a merged pull request, or a commit on the default branch that belongs to none.
+Everything is read from GitHub, so no checkout is needed.
 
 Usage:
-  python3 scripts/changelog/collect.py --project glyph-atlas --local-repo . --out data/changelog
+  python3 scripts/changelog/collect.py --project glyph-atlas --out data/changelog
   python3 scripts/changelog/collect.py --all-projects --out data/changelog
 """
 
@@ -10,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import re
@@ -72,7 +75,7 @@ NON_PERSON_WORDS = {
     "tests", "ci", "api", "ui", "bot", "holding", "institution", "institutions",
     "unpublished", "another", "source", "sources", "name", "date", "file",
     "page", "line", "book", "entry", "item", "record", "issue", "commit",
-    "branch", "version", "release",
+    "branch", "version", "release", "room", "rooms", "missing", "were", "was", "are",
 }
 DATE_OR_NUM_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d+)$")
 
@@ -292,7 +295,52 @@ DATA_SCOPES = {
     "honkoku", "wikisource", "stemma", "catalogue", "catalog",
 }
 
+# Changes about costs, permissions or security are counted and never described.
+WITHHELD_WORDS_RE = re.compile(
+    r"\b(?:costs?|quotas?|spend(?:ing)?|billing|budgets?|auth|authenticat\w+|authoriz\w+|sign-?in|permissions?|"
+    r"secrets?|credentials?|security|vulnerab\w+|exploit\w*|xss|csrf|ssrf|HTTP 402|402)\b"
+    r"|\b(?:api|access|agent|bot|bearer|moderator|session)[ -]tokens?\b",
+    re.IGNORECASE,
+)
+# Home folders, chat account IDs and mail addresses.
+PRIVATE_TEXT_RE = re.compile(
+    r"/(?:home|Users)/\w+|@[\w.=/-]+:[\w-]+(?:\.[\w-]+)+|\b[\w.+-]+@[\w-]+(?:\.[a-z]{2,})+\b",
+    re.IGNORECASE,
+)
+SITE_TIMEZONE = timezone(timedelta(hours=9))
+
 INTERNAL_TYPES = {"chore", "ci", "test", "tests", "refactor", "build", "style", "revert"}
+
+GRAPHQL_COMMITS = """
+query($owner: String!, $name: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    visibility
+    defaultBranchRef {
+      target {
+        ... on Commit {
+          history(first: 100, after: $cursor) {
+            totalCount
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
+            nodes {
+              oid
+              committedDate
+              messageHeadline
+              parents(first: 10) {
+                nodes {
+                  oid
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
 
 GRAPHQL_MERGED_PRS = """
 query($owner: String!, $name: String!, $cursor: String) {
@@ -334,6 +382,26 @@ query($owner: String!, $name: String!, $cursor: String) {
   }
 }
 """
+
+
+GRAPHQL_COMMIT_PULLS = """
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+%s
+  }
+}
+"""
+GRAPHQL_ONE_COMMIT_PULLS = (
+    '    c%d: object(oid: "%s") { ... on Commit { associatedPullRequests(first: 5) '
+    "{ nodes { merged repository { nameWithOwner } } } } }"
+)
+
+
+def site_date(timestamp: str) -> str:
+    """The day of a change in Japan, where the sites count their days."""
+    if not timestamp:
+        return ""
+    return datetime.fromisoformat(timestamp.replace("Z", "+00:00")).astimezone(SITE_TIMEZONE).strftime("%Y-%m-%d")
 
 
 def _strip_markdown(text: str) -> str:
@@ -450,6 +518,7 @@ def _sanitize_credit_name(
     # Strip parenthetical Matrix MXIDs, code handles, or dangling unclosed parens
     cleaned = re.sub(r"\s*\(@[^)]*(?:\)|$)", "", cleaned)
     cleaned = re.sub(r"\s*\(`[^)]*(?:\)|$)", "", cleaned)
+    cleaned = cleaned.rstrip(" .,;:")
     if "(" in cleaned:
         # Strip trailing ASCII parenthetical glosses like "クリス (Syzygy)" or dangling "porges (gəorgə"
         before_paren = cleaned.split("(", 1)[0].strip()
@@ -580,7 +649,7 @@ def pr_to_entry(
     raw_title = pr.get("title") or ""
     body = pr.get("body") or ""
     merged_at = pr.get("mergedAt") or ""
-    date = merged_at[:10]
+    date = site_date(merged_at)
     labels = [n["name"] for n in ((pr.get("labels") or {}).get("nodes") or []) if n and n.get("name")]
     closing_issues = [n for n in ((pr.get("closingIssuesReferences") or {}).get("nodes") or []) if n]
 
@@ -624,10 +693,10 @@ def group_pre_pr_commits(
     buckets: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
     for commit in commits:
         subject = (commit.get("subject") or "").strip()
-        if not subject or subject.startswith("Merge pull request #") or subject.startswith("Merge branch "):
+        if not subject or subject.startswith("Merge "):
             continue
         kind, scope, clean_title, user_visible = classify_change(subject)
-        date = (commit.get("timestamp") or "")[:10]
+        date = site_date(commit.get("timestamp") or "")
         if not date:
             continue
         buckets[(date, kind, scope or "")].append({
@@ -677,6 +746,37 @@ def group_pre_pr_commits(
     return entries
 
 
+def commit_to_entry(project_id: str, repo: str, commit: dict[str, str]) -> dict[str, Any]:
+    """One entry for a commit that reached the default branch without a pull request."""
+    kind, scope, title, user_visible = classify_change(commit["subject"])
+    entry: dict[str, Any] = {
+        "id": f"{project_id}@{commit['sha'][:9]}",
+        "project": project_id,
+        "repo": repo,
+        "date": site_date(commit["timestamp"]),
+        "timestamp": commit["timestamp"],
+        "kind": kind,
+        "user_visible": user_visible,
+        "source": "direct",
+        "commits": [commit["sha"][:9]],
+        "href": f"https://github.com/{repo}/commit/{commit['sha']}",
+        "title": title,
+        "credits": [],
+    }
+    if scope:
+        entry["scope"] = scope
+    return entry
+
+
+def is_withheld(entry: dict[str, Any], decisions: dict[str, bool]) -> bool:
+    """Whether an entry is only counted. A decision made by a person goes before the word list."""
+    text = f"{entry.get('title') or ''}\n{entry.get('summary') or ''}\n{entry.get('scope') or ''}"
+    if PRIVATE_TEXT_RE.search(text):
+        return True
+    decided = decisions.get(entry["id"])
+    return bool(WITHHELD_WORDS_RE.search(text)) if decided is None else decided
+
+
 def apply_overrides(
     entries: list[dict[str, Any]],
     project_id: str,
@@ -720,55 +820,101 @@ def apply_overrides(
     return out
 
 
-def fetch_merged_prs_graphql(repo: str) -> list[dict[str, Any]]:
+def graphql(query: str, repo: str, cursor: str | None = None) -> dict[str, Any]:
     owner, name = repo.split("/", 1)
+    cmd = ["gh", "api", "graphql", "-f", f"query={query}", "-f", f"owner={owner}", "-f", f"name={name}"]
+    if cursor:
+        cmd.extend(["-f", f"cursor={cursor}"])
+    for attempt in range(4):
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode == 0:
+            return json.loads(proc.stdout)["data"]["repository"]
+        if attempt < 3:
+            time.sleep(2 ** attempt)
+    raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, proc.stderr)
+
+
+def fetch_merged_prs(repo: str) -> list[dict[str, Any]]:
     prs: list[dict[str, Any]] = []
     cursor: str | None = None
     while True:
-        cmd = [
-            "gh", "api", "graphql",
-            "-f", f"query={GRAPHQL_MERGED_PRS}",
-            "-f", f"owner={owner}",
-            "-f", f"name={name}",
-        ]
-        if cursor:
-            cmd.extend(["-f", f"cursor={cursor}"])
-        proc = None
-        for attempt in range(4):
-            proc = subprocess.run(cmd, capture_output=True, text=True)
-            if proc.returncode == 0:
-                break
-            if attempt < 3:
-                time.sleep(2 ** attempt)
-        assert proc is not None
-        if proc.returncode != 0:
-            raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, proc.stderr)
-        payload = json.loads(proc.stdout)
-        conn = payload["data"]["repository"]["pullRequests"]
-        for node in conn["nodes"]:
-            if node and node.get("mergedAt"):
-                prs.append(node)
+        conn = graphql(GRAPHQL_MERGED_PRS, repo, cursor)["pullRequests"]
+        prs.extend(node for node in conn["nodes"] if node and node.get("mergedAt"))
         if not conn["pageInfo"]["hasNextPage"]:
-            break
+            return prs
         cursor = conn["pageInfo"]["endCursor"]
-    return prs
 
 
-def read_pre_pr_commits(local_repo: Path, before_iso: str | None) -> list[dict[str, str]]:
-    """Read first-parent commits strictly before `before_iso` from a local git checkout."""
-    cmd = ["git", "-C", str(local_repo), "log", "--first-parent", "--reverse", "--format=%H%x1f%cI%x1f%s"]
-    if before_iso:
-        cmd.append(f"--before={before_iso}")
-    proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
-    commits: list[dict[str, str]] = []
-    for line in proc.stdout.splitlines():
-        parts = line.split("\x1f", 2)
-        if len(parts) == 3:
-            commits.append({"sha": parts[0], "timestamp": parts[1], "subject": parts[2]})
-    return commits
+def commits_outside_merges(nodes: list[dict[str, Any]], merge_oids: set[str]) -> list[dict[str, str]]:
+    """Commits that no pull request's merge commit brought in, oldest first.
+
+    `nodes` is the whole history, newest first. Each commit of the main line brings in what was
+    not reachable before it.
+    """
+    by_oid = {n["oid"]: n for n in nodes}
+    parents = {n["oid"]: [p["oid"] for p in n["parents"]["nodes"]] for n in nodes}
+    line: list[str] = []
+    oid = nodes[0]["oid"] if nodes else None
+    while oid in by_oid:
+        line.append(oid)
+        oid = parents[oid][0] if parents[oid] else None
+    seen: set[str] = set()
+    found: list[dict[str, str]] = []
+    for tip in reversed(line):
+        stack = [tip]
+        while stack:
+            oid = stack.pop()
+            if oid in seen or oid not in by_oid:
+                continue
+            seen.add(oid)
+            stack.extend(parents[oid])
+            if tip not in merge_oids:
+                node = by_oid[oid]
+                found.append({"sha": oid, "timestamp": node["committedDate"], "subject": node["messageHeadline"]})
+    return sorted(found, key=lambda c: (c["timestamp"], c["sha"]))
 
 
-def summarize_project(project_meta: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
+def belongs_to_pr(repo: str, commit: dict[str, Any]) -> bool:
+    return any(
+        p["merged"] and p["repository"]["nameWithOwner"].casefold() == repo.casefold()
+        for p in commit["associatedPullRequests"]["nodes"]
+    )
+
+
+def drop_commits_of_prs(repo: str, commits: list[dict[str, str]], size: int = 40) -> list[dict[str, str]]:
+    """Ask GitHub about each commit, since a rebased pull request leaves several commits and one merge commit."""
+    kept: list[dict[str, str]] = []
+    for start in range(0, len(commits), size):
+        batch = commits[start:start + size]
+        fields = "\n".join(GRAPHQL_ONE_COMMIT_PULLS % (i, c["sha"]) for i, c in enumerate(batch))
+        answer = graphql(GRAPHQL_COMMIT_PULLS % fields, repo)
+        kept.extend(c for i, c in enumerate(batch) if not belongs_to_pr(repo, answer[f"c{i}"]))
+    return kept
+
+
+def fetch_history(repo: str) -> list[dict[str, Any]]:
+    """Read the whole default branch; refuse a repository that is not public."""
+    nodes: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        repository = graphql(GRAPHQL_COMMITS, repo, cursor)
+        if repository["visibility"] != "PUBLIC":
+            raise ValueError(f"{repo} is not public")
+        if not repository["defaultBranchRef"]:
+            return []
+        history = repository["defaultBranchRef"]["target"]["history"]
+        nodes.extend(history["nodes"])
+        if not history["pageInfo"]["hasNextPage"]:
+            break
+        cursor = history["pageInfo"]["endCursor"]
+    if len(nodes) != history["totalCount"]:
+        raise ValueError(f"{repo}: read {len(nodes)} of {history['totalCount']} commits")
+    return nodes
+
+
+def summarize_project(
+    project_meta: dict[str, Any], entries: list[dict[str, Any]], withheld: int = 0
+) -> dict[str, Any]:
     credit_counts: Counter[str] = Counter()
     credit_meta: dict[str, dict[str, Any]] = {}
     for e in entries:
@@ -795,6 +941,8 @@ def summarize_project(project_meta: dict[str, Any], entries: list[dict[str, Any]
             "internal": sum(1 for e in entries if not e.get("user_visible")),
             "prs": sum(1 for e in entries if e.get("source") == "pr"),
             "pre_pr": sum(1 for e in entries if e.get("source") == "pre-pr"),
+            "direct": sum(1 for e in entries if e.get("source") == "direct"),
+            "withheld": withheld,
             "credits": len(credit_counts),
         },
         "top_credits": top_credits,
@@ -803,26 +951,33 @@ def summarize_project(project_meta: dict[str, Any], entries: list[dict[str, Any]
 
 def collect_project(
     project_meta: dict[str, Any],
-    local_repo: Path | None,
     overrides: dict[str, Any],
     out_dir: Path,
     resolver: IdentityResolver | None = None,
-) -> dict[str, Any]:
+    decisions: dict[str, bool] | None = None,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     project_id = project_meta["id"]
     repo = project_meta["repo"]
 
-    prs = fetch_merged_prs_graphql(repo)
+    history = fetch_history(repo)
+    prs = fetch_merged_prs(repo)
     pr_entries = [pr_to_entry(project_id, repo, pr, resolver) for pr in prs]
 
-    earliest_pr = min((e["timestamp"] for e in pr_entries if e.get("timestamp")), default=None)
-    pre_pr_entries: list[dict[str, Any]] = []
-    if local_repo and (local_repo / ".git").exists():
-        raw_commits = read_pre_pr_commits(local_repo, earliest_pr)
-        pre_pr_entries = group_pre_pr_commits(project_id, repo, raw_commits)
+    merge_oids = {pr["mergeCommit"]["oid"] for pr in prs if pr.get("mergeCommit")}
+    commits = [c for c in commits_outside_merges(history, merge_oids) if not c["subject"].startswith("Merge ")]
+    earliest_pr = min((e["timestamp"] for e in pr_entries), default=None)
+    early = [c for c in commits if earliest_pr is None or c["timestamp"] < earliest_pr]
+    direct = [commit_to_entry(project_id, repo, c) for c in drop_commits_of_prs(repo, commits[len(early):])]
+    collected = [*pr_entries, *group_pre_pr_commits(project_id, repo, early), *direct]
 
-    entries = apply_overrides([*pr_entries, *pre_pr_entries], project_id, overrides, resolver)
+    # The words are checked both as collected and as overridden.
+    held = {e["id"] for e in collected if is_withheld(e, decisions or {})}
+    entries = apply_overrides(collected, project_id, overrides, resolver)
+    held |= {e["id"] for e in entries if is_withheld(e, decisions or {})}
+    withheld = [e for e in entries if e["id"] in held]
+    entries = [e for e in entries if e["id"] not in held]
     generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    meta = summarize_project(project_meta, entries)
+    meta = summarize_project(project_meta, entries, len(withheld))
 
     proj_dir = out_dir / project_id
     proj_dir.mkdir(parents=True, exist_ok=True)
@@ -835,23 +990,31 @@ def collect_project(
         "entries": entries,
     }
     (proj_dir / "en.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    return meta
+    return meta, withheld
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Collect multi-project changelog data from GitHub PRs and git history.")
     parser.add_argument("--project", help="Single project ID from projects.json")
     parser.add_argument("--all-projects", action="store_true", help="Collect all projects in projects.json")
-    parser.add_argument("--local-repo", type=Path, help="Local git checkout for pre-PR commit history")
-    parser.add_argument("--projects-root", type=Path, help="Parent directory containing sibling project checkouts")
     parser.add_argument("--out", type=Path, default=Path("data/changelog"), help="Output directory for changelog shards")
     parser.add_argument("--identities-db", type=Path, help="Optional fish-bot SQLite database with runtime identity aliases")
+    parser.add_argument(
+        "--decisions", type=Path,
+        help="Private JSON of {entry id: true to withhold, false to show}, going before the word list",
+    )
+    parser.add_argument("--withheld-out", type=Path, help="Private file for the entries that are only counted")
     args = parser.parse_args(argv)
+    for private in (args.decisions, args.withheld_out):
+        if private and private.resolve().is_relative_to(args.out.resolve()):
+            parser.error(f"{private} is inside the published folder")
 
     script_dir = Path(__file__).resolve().parent
     registry = json.loads((script_dir / "projects.json").read_text(encoding="utf-8"))
     overrides = json.loads((script_dir / "overrides.json").read_text(encoding="utf-8"))
     resolver = load_identity_resolver(sqlite_db=args.identities_db)
+    decisions = json.loads(args.decisions.read_text(encoding="utf-8")) if args.decisions else {}
+    withheld: list[dict[str, Any]] = []
     projects = registry["projects"]
 
     if args.project:
@@ -873,20 +1036,19 @@ def main(argv: list[str] | None = None) -> int:
             existing_manifest[p["id"]] = p
 
     for proj in selected:
-        local = args.local_repo
-        if local is None and args.projects_root:
-            candidate = args.projects_root / proj["id"]
-            if candidate.exists():
-                local = candidate
         print(f"Collecting {proj['id']} ({proj['repo']})...", file=sys.stderr)
-        meta = collect_project(proj, local, overrides, args.out, resolver)
+        meta, held = collect_project(proj, overrides, args.out, resolver, decisions)
+        withheld.extend(held)
         existing_manifest[proj["id"]] = meta
         t = meta["totals"]
         print(
-            f"  -> {t['all']} entries ({t['prs']} PRs, {t['pre_pr']} pre-PR, "
+            f"  -> {t['all']} entries ({t['prs']} PRs, {t['pre_pr']} pre-PR, {t['direct']} direct, {t['withheld']} withheld, "
             f"{t['user_visible']} user-visible, {t['credits']} credited contributors)",
             file=sys.stderr,
         )
+
+    if args.withheld_out:
+        args.withheld_out.write_text(json.dumps(withheld, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     ordered = [existing_manifest[p["id"]] for p in projects if p["id"] in existing_manifest]
     manifest = {

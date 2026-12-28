@@ -223,3 +223,100 @@ def test_identity_resolver_keeps_conflicting_accounts_separate_and_blocks_date_n
     assert [c["name"] for c in credits] == ["金沢呉羽"]
     assert credits[0]["user"] == "546c93de-36c6-40f2-9dde-b50371ab00f0"
 
+
+
+def _node(oid, *parents, subject="feat: x", at="2026-12-01T00:00:00Z"):
+    return {"oid": oid, "messageHeadline": subject, "committedDate": at,
+            "parents": {"nodes": [{"oid": p} for p in parents]}}
+
+
+def test_commits_outside_merges_follows_what_each_merge_brought_in():
+    # a - b - M(pull request: p1, p2) - L(local merge: l1) - s(squashed pull request) - d
+    nodes = [
+        _node("d", "s"), _node("s", "L"), _node("L", "M", "l1"), _node("l1", "a"),
+        _node("M", "b", "p2"), _node("p2", "p1"), _node("p1", "a"), _node("b", "a"), _node("a"),
+    ]
+    found = collect.commits_outside_merges(nodes, {"M", "s"})
+    assert sorted(c["sha"] for c in found) == ["L", "a", "b", "d", "l1"]
+    assert collect.commits_outside_merges([], set()) == []
+
+
+def test_drop_commits_of_prs_keeps_commits_of_no_merged_pull_request(monkeypatch):
+    pulls = {"0": [(True, "mkpoli/moji")], "1": [(False, "mkpoli/moji")], "2": [(True, "someone/fork")], "3": []}
+
+    def fake(query, repo, cursor=None):
+        import re
+        return {f"c{i}": {"associatedPullRequests": {"nodes": [
+            {"merged": m, "repository": {"nameWithOwner": r}} for m, r in pulls[oid]]}}
+            for i, oid in re.findall(r'c(\d+): object\(oid: "(\d)"\)', query)}
+
+    monkeypatch.setattr(collect, "graphql", fake)
+    kept = collect.drop_commits_of_prs("mkpoli/moji", [{"sha": s} for s in "0123"], size=3)
+    assert [c["sha"] for c in kept] == ["1", "2", "3"]
+
+
+def test_days_are_counted_in_japan():
+    assert collect.site_date("2026-12-01T14:59:59Z") == "2026-12-01"
+    assert collect.site_date("2026-12-01T15:00:00Z") == "2026-12-02"
+    assert collect.site_date("") == ""
+
+
+def test_commit_to_entry():
+    entry = collect.commit_to_entry("moji", "mkpoli/moji", {
+        "sha": "f" * 40, "timestamp": "2026-12-01T20:00:00Z", "subject": "fix(map): show the river",
+    })
+    assert (entry["id"], entry["date"], entry["source"]) == ("moji@fffffffff", "2026-12-02", "direct")
+    assert (entry["kind"], entry["title"]) == ("fix", "Show the river")
+
+
+def test_withheld_words_decisions_and_private_text():
+    def held(title, summary="", decisions=None):
+        return collect.is_withheld({"id": "p#1", "title": title, "summary": summary}, decisions or {})
+
+    assert held("Cut the cost of reads")
+    assert held("Faster pages", "Fewer reads keep the daily quota free.")
+    assert held("Rotate agent tokens")
+    assert not held("Read the tokens of a description")
+    assert not held("Cut the cost of reads", decisions={"p#1": False})
+    assert held("Show the river", decisions={"p#1": True})
+    # Private text is withheld whatever was decided.
+    assert held("Read /home/someone/file", decisions={"p#1": False})
+    assert held("Ignore @wecombot:example.org", decisions={"p#1": False})
+
+
+def _collect(monkeypatch, tmp_path, overrides, decisions=None):
+    import json
+
+    history = [
+        _node("3" * 40, "2" * 40, subject="perf: lower the cost", at="2026-12-04T00:00:00Z"),
+        _node("2" * 40, "1" * 40, "9" * 40, subject="Merge branch 'map'", at="2026-12-03T01:00:00Z"),
+        _node("9" * 40, "1" * 40, subject="feat: add a map", at="2026-12-03T00:00:00Z"),
+        _node("1" * 40, subject="feat: begin", at="2026-11-01T00:00:00Z"),
+    ]
+    prs = [{"number": 7, "title": "feat: add a list", "body": "", "mergedAt": "2026-12-02T00:00:00Z"}]
+    monkeypatch.setattr(collect, "fetch_history", lambda repo: history)
+    monkeypatch.setattr(collect, "drop_commits_of_prs", lambda repo, found: found)
+    monkeypatch.setattr(collect, "fetch_merged_prs", lambda repo: prs)
+    meta, held = collect.collect_project(
+        {"id": "p", "repo": "o/p", "name": "P"}, overrides, tmp_path, decisions=decisions)
+    return meta, held, json.loads((tmp_path / "p" / "en.json").read_text())
+
+
+def test_collect_project_counts_withheld_entries_and_leaves_them_out(monkeypatch, tmp_path):
+    meta, held, shard = _collect(monkeypatch, tmp_path, {})
+    assert [e["source"] for e in shard["entries"]] == ["direct", "pr", "pre-pr"]
+    assert meta["totals"]["direct"] == 1 and meta["totals"]["withheld"] == 1
+    assert [e["id"] for e in held] == ["p@333333333"]
+    assert "cost" not in (tmp_path / "p" / "en.json").read_text()
+
+
+def test_overrides_neither_hide_nor_create_a_withheld_entry(monkeypatch, tmp_path):
+    _, held, _ = _collect(monkeypatch, tmp_path, {"entries": {
+        "p@333333333": {"title": "Faster pages"}, "p#7": {"title": "Set the daily quota"}}})
+    assert sorted(e["id"] for e in held) == ["p#7", "p@333333333"]
+
+
+def test_credit_names_end_before_a_gloss_and_prose_is_no_name():
+    assert collect._sanitize_credit_name("porges (gəorgə) (@discord_1:example.org).")["name"] == "porges"
+    assert collect._sanitize_credit_name("中文 room") is None
+    assert collect._sanitize_credit_name("千千结 were missing") is None

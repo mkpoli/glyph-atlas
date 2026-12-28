@@ -7,6 +7,8 @@ import { OPEN } from './open';
 
 export type ChangelogKind = 'feat' | 'fix' | 'data' | 'perf' | 'docs' | 'internal';
 
+export type ChangelogSource = 'pr' | 'pre-pr' | 'direct';
+
 export type ChangelogCredit = {
   name: string;
   kind: 'github' | 'community';
@@ -24,7 +26,7 @@ export type ChangelogEntry = {
   timestamp: string;
   kind: ChangelogKind;
   user_visible: boolean;
-  source: 'pr' | 'pre-pr';
+  source: ChangelogSource;
   pr?: number;
   commits?: string[];
   href: string;
@@ -42,6 +44,8 @@ export type ChangelogProjectTotals = {
   internal: number;
   prs: number;
   pre_pr: number;
+  direct: number;
+  withheld: number;
   credits: number;
 };
 
@@ -323,7 +327,7 @@ export function filterChangelogEntries(
   opts: {
     kinds: Set<ChangelogKind> | null;
     includeInternal: boolean;
-    source: 'pr' | 'pre-pr' | null;
+    source: ChangelogSource | null;
     credit: string | null;
     month?: string | null;
     q: string | null;
@@ -375,7 +379,7 @@ function summarizeMonths(entries: ChangelogEntry[]): ChangelogMonthBucket[] {
 }
 
 function emptyTotals(): ChangelogProjectTotals {
-  return { all: 0, user_visible: 0, internal: 0, prs: 0, pre_pr: 0, credits: 0 };
+  return { all: 0, user_visible: 0, internal: 0, prs: 0, pre_pr: 0, direct: 0, withheld: 0, credits: 0 };
 }
 
 function aggregateTotals(projects: ChangelogProjectMeta[]): ChangelogProjectTotals {
@@ -386,6 +390,8 @@ function aggregateTotals(projects: ChangelogProjectMeta[]): ChangelogProjectTota
     totals.internal += proj.totals.internal;
     totals.prs += proj.totals.prs;
     totals.pre_pr += proj.totals.pre_pr;
+    totals.direct += proj.totals.direct ?? 0;
+    totals.withheld += proj.totals.withheld ?? 0;
   }
   return totals;
 }
@@ -403,7 +409,7 @@ export async function queryChangelog(env: Env, url: URL): Promise<ChangelogRespo
     : null;
   const includeInternal = q.get('include_internal') === '1' || q.get('include_internal') === 'true';
   const rawSource = q.get('source');
-  const source = rawSource === 'pr' || rawSource === 'pre-pr' ? rawSource : null;
+  const source = rawSource === 'pr' || rawSource === 'pre-pr' || rawSource === 'direct' ? rawSource : null;
   const credit = (q.get('credit') || '').trim() || null;
   const rawMonth = (q.get('month') || '').trim();
   const month = MONTH_RE.test(rawMonth) ? rawMonth : null;

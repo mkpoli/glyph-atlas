@@ -1,17 +1,23 @@
 # Multi-project Changelog Pipeline
 
-Collects every merged PR and pre-PR git commit group across the Glyph Atlas / Philology project family, extracts sanitized suggester credits, translates entries via an LLM lane, and publishes JSON shards to R2 (`changelog/`) served by `/api/changelog`.
+Collects every change of the public projects, extracts sanitized suggester credits, translates entries via an LLM lane, and publishes JSON shards to R2 (`changelog/`) served by `/api/changelog`.
+
+A change is a merged pull request (`pr`) or a commit on the default branch that belongs to none: grouped by day and scope before the first pull request (`pre-pr`), one entry each after it (`direct`). Days are counted in Japan time.
 
 ## Workflow
 
-1. **Collect PRs and pre-PR commits**
+1. **Collect**
    ```sh
    # Single project
-   python3 scripts/changelog/collect.py --project glyph-atlas --local-repo . --out data/changelog
+   python3 scripts/changelog/collect.py --project glyph-atlas --out data/changelog
 
    # All projects in scripts/changelog/projects.json
-   python3 scripts/changelog/collect.py --all-projects --projects-root ~/projects/Philology --out data/changelog
+   python3 scripts/changelog/collect.py --all-projects --out data/changelog \
+     --decisions <private>/decisions.json --withheld-out <private>/withheld.json
    ```
+   Everything is read from GitHub; a repository that is not public stops the run.
+
+   Changes about costs, permissions or security are only counted (`totals.withheld`). A word list finds them, and `--withheld-out` lists them for reading. `--decisions` maps an entry ID to `true` (withhold) or `false` (show) and goes before the word list. Text with home folders, chat account IDs or mail addresses is always withheld. Keep both files outside the repository and the published folder.
 
 2. **Translate into core modern languages (`zh-Hant`, `zh-Hans`, `ja`, `ko`, `vi`)**
    ```sh
@@ -51,4 +57,4 @@ Edit `scripts/changelog/overrides.json` to pin or adjust credits, titles, summar
 https://glyphatlas.org/api/changelog?project=unencoded-db&lang=zh-Hant&limit=50&offset=0
 ```
 
-Supported query parameters: `project` (slug or `all`), `lang`, `kind` (`feat`, `fix`, `data`, `perf`, `docs`, `internal`), `source` (`pr`, `pre-pr`), `include_internal` (`1`), `credit`, `q`, `limit` (1–200), `offset`.
+Supported query parameters: `project` (slug or `all`), `lang`, `kind` (`feat`, `fix`, `data`, `perf`, `docs`, `internal`), `source` (`pr`, `pre-pr`, `direct`), `include_internal` (`1`), `credit`, `q`, `limit` (1–200), `offset`.
