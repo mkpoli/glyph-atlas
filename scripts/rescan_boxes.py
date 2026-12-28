@@ -123,11 +123,13 @@ def match(args) -> None:
             found[i], last = best, (i, best[1])
         if i % 100 == 0:
             print(i, old[i][:2], best, flush=True)
+    # Out of its place a hit must be stronger, or a cover finds some endpaper.
+    sure = max(SURE, sorted(n for n, _ in found.values())[len(found) // 2] / 4) if found else SURE
     for i in range(len(old)):       # leaves bound elsewhere, and whatever the walk lost
         if i not in found:
             taken = {j for _, j in found.values()}
             best = max(((score(i, j), j) for j in range(len(new)) if j not in taken), default=(0, -1))
-            if best[0] >= SURE:
+            if best[0] >= sure:
                 found[i] = best
     with (args.out / 'page-map.jsonl').open('w') as sink:
         for i, (page, side, at, _) in enumerate(old):
