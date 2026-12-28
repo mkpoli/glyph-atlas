@@ -132,14 +132,14 @@ def test_a_list_with_a_doubtful_piece_writes_nothing(site, tmp_path, entry, why)
 def test_a_removed_piece_reviewed_since_stays_as_reviewed(site, tmp_path, capsys):
     folder = planned(tmp_path, [*LIST, {"id": "ex:other"}], "--reviewed")
     pieces.main(["apply", str(folder)])
-    # A publication moves the stain on, which is no review; a person checks the other crop again.
-    for crop, kind, state in ((STAIN, 8, pieces.FLAGGED), (OTHER, 0, pieces.CHECKED)):
-        site.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state) "
-                     "SELECT id,revision+1,cut,1,1,1,9,?,? FROM crops WHERE id=?", (kind, state, crop))
+    # A publication names the stain's box only; a person checks the other crop again.
+    for crop, kind, state, published in ((STAIN, 8, pieces.FLAGGED, 8), (OTHER, 0, pieces.CHECKED, None)):
+        site.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state,published) "
+                     "SELECT id,revision+1,cut,1,1,1,9,?,?,? FROM crops WHERE id=?", (kind, state, published, crop))
         site.execute("UPDATE crops SET revision=revision+1,state=? WHERE id=?", (state, crop))
     site.execute("DELETE FROM tally")
     pieces.main(["undo", str(folder)])
-    assert f"{pieces.public_id(OTHER)}: reviewed since" in capsys.readouterr().out
+    assert f"{pieces.public_id(OTHER)}: changed since" in capsys.readouterr().out
     rows = {r["id"]: r for r in table(site, "crops")}
     assert (rows[STAIN]["state"], rows[STAIN]["revision"], rows[OTHER]["revision"]) == (0, 3, 6)
 
@@ -157,3 +157,21 @@ def test_an_earlier_merge_follows_the_piece_and_returns_to_it(site, tmp_path):
     assert len(table(site, "crops")) == 6
     kept, fresh = counts(site)
     assert kept == fresh
+
+
+@pytest.mark.parametrize("published", [None, 2, 63])
+def test_a_state_a_publication_set_since_stays(site, tmp_path, capsys, published):
+    folder = planned(tmp_path, LIST)
+    pieces.main(["apply", str(folder)])
+    site.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,published) VALUES(?,2,0,1,1,1,9,8,?)", (STAIN, published))
+    site.execute("UPDATE crops SET revision=2 WHERE id=?", (STAIN,))
+    pieces.main(["undo", str(folder)])
+    assert f"{pieces.public_id(STAIN)}: changed since" in capsys.readouterr().out
+    assert tuple(site.execute("SELECT state,revision FROM crops WHERE id=?", (STAIN,)).fetchone()) == (pieces.FLAGGED, 2)
+
+
+def test_a_long_list_keeps_every_statement_short():
+    rows = {PAGE + n: {"revision": 0, "cut": 0, "state": 0} for n in range(5000)}
+    out = pieces.apply_sql("publish:pieces:t", [(crop, None) for crop in rows], rows, {}, ["id"], ["crop"])
+    assert max(len(s.encode()) for s in out) < pieces.publish.STATEMENT_BYTES
+    assert sum(s.startswith("INSERT INTO submissions") for s in out) == 53

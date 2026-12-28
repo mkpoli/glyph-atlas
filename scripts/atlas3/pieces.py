@@ -17,7 +17,8 @@ flagged with the issue `removed`, as a box taken away in the page editor is, and
 a piece cannot be taken off, and when a person already checked or flagged one, unless `--reviewed` says that
 the list was made with that in view. `apply` sends the first file and `undo` the second, each whole or not at
 all; `apply` changes nothing when a piece changed since the plan. `undo` brings back every piece except a
-removed one that somebody reviewed since, which it lists.
+removed one whose state a review or a publication set since, which it lists. A merged piece comes back only
+while no publication has retired its number.
 """
 import argparse
 import json
@@ -36,8 +37,11 @@ DATABASE = "glyph-atlas-v3"
 CHECKED, FLAGGED = 1, 2
 UNDO, FLAG, MERGE = 5, 6, 10
 REMOVED = 7
-# Events that are no review: marks, publications and styles.
-PASSING = (3, 4, 8, 9)
+# Events that leave a crop's state as it is: marks, styles, and publications that name other fields only
+# (`published`, whose bit 2 is the state; NULL is every field).
+PASSING = "(e.kind IN (3,4,9) OR (e.kind=8 AND coalesce(e.published,2)&2=0))"
+# The removed pieces one submission names, as the Worker's requests hold.
+CHUNK = 96
 GEN = "(SELECT gen FROM generation WHERE id=0)"
 ACTOR = f"(SELECT id FROM actors WHERE key={lit(PUBLISHER)})"
 TALLY = "INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n)"
@@ -161,11 +165,12 @@ def apply_sql(prefix, pieces, rows, texts, crop_columns, review_columns):
                               {"target_id": public_id(target), "merged": names}))
         for crop in crops:
             out += merge_sql(key, crop, target, rows[crop], texts, crop_columns, review_columns)
-    if removed := [crop for crop, target in pieces if target is None]:
-        key, names = f"{prefix}:removed", [public_id(c) for c in removed]
+    removed = [crop for crop, target in pieces if target is None]
+    for n in range(0, len(removed), CHUNK):
+        key, names = f"{prefix}:removed:{n // CHUNK}", [public_id(c) for c in removed[n:n + CHUNK]]
         out.append(submission(key, {"target": "@flags", "input": {"finding": "removed", "glyphs": [{"id": n} for n in names]}},
                               {"flagged": names}))
-        for crop in removed:
+        for crop in removed[n:n + CHUNK]:
             out += remove_sql(key, crop, rows[crop])
     return out
 
@@ -188,7 +193,7 @@ def undo_sql(prefix, crop_columns, review_columns):
     review_values = ",".join(of("review", c) for c in review_columns)
     flagged = f"FROM events f JOIN crops c ON c.id=f.crop WHERE f.submission {mine} AND f.kind={FLAG}"
     standing = (f"c.state={FLAGGED} AND NOT EXISTS (SELECT 1 FROM events e WHERE e.crop=f.crop AND e.revision>f.revision "
-                f"AND e.kind NOT IN {PASSING})")
+                f"AND NOT {PASSING})")
     undone = f"FROM events f JOIN events u ON u.crop=f.crop AND u.reverses=f.id JOIN crops c ON c.id=f.crop WHERE f.submission {mine} AND f.kind={FLAG}"
     return [
         ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,reverses) "
@@ -262,10 +267,10 @@ def deliver(args):
         sys.exit(f"{args.command}.sql did not apply; D1 is as it was. If a piece changed since the plan, make a new one")
     if args.command == "undo":
         kept = publish.query(DATABASE, "SELECT f.crop FROM events f JOIN submissions s ON s.id=f.submission WHERE "
-                             f"s.key={lit(prefix + ':removed')} AND f.kind={FLAG} AND NOT EXISTS "
+                             f"s.key>{lit(prefix + ':')} AND s.key<{lit(prefix + ';')} AND f.kind={FLAG} AND NOT EXISTS "
                              "(SELECT 1 FROM events u WHERE u.crop=f.crop AND u.reverses=f.id)")
         for r in kept:
-            print(f"{public_id(r['crop'])}: reviewed since, left as it is")
+            print(f"{public_id(r['crop'])}: changed since, left as it is")
     print(f"{args.command}: done")
 
 
