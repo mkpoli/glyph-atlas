@@ -4,21 +4,22 @@ on:
     branches: [test/storage-form]
 permissions:
   contents: read
+  actions: read
 jobs:
   study:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
       R2_KEY: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
       R2_SECRET: ${{ secrets.R2_MEDIA_SECRET_ACCESS_KEY }}
+      GH_TOKEN: ${{ github.token }}
       PYTHONUNBUFFERED: '1'
-      LIMIT: '1500'
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv run --no-project --python 3.12 --with boto3 --with numpy python study/count.py
-      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow --with pillow-jxl-plugin --with ssimulacra2 python study/mosaic.py
+      - run: gh run download 52376596067 -n out -D out
+      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow python study/loose.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: small, path: small, retention-days: 7 }
+        with: { name: loose, path: small, retention-days: 7 }
