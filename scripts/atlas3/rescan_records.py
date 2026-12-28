@@ -1,5 +1,6 @@
 """Show a published corpus book on a new scan of the same copy, its crops, reviews and claims as they are.
 
+    python scripts/atlas3/rescan_records.py complete LIVE BEFORE --books jiyun-song
     python scripts/atlas3/rescan_records.py gather MOVED BEFORE --books jiyun-song
     python scripts/rescan_boxes.py also LIVE SCAN MOVED
     python scripts/atlas3/rescan_records.py build MOVED BEFORE OUT --books jiyun-song [--page KEY ...] [--facts FACTS.json]
@@ -8,6 +9,9 @@ MOVED is what `scripts/rescan_boxes.py` wrote: `boxes.jsonl` (each crop's old an
 picture per page of the site. BEFORE holds the published files: `books/<book>.json.gz` from `v3/corpus-pages/books`
 and `packs/<sha256>.bin`, the record packs the crops' entries name. FACTS.json holds the fields of the new scan
 (`attribution`, `shelfmark`), given to the page lists and the crop records.
+
+`complete` comes before `rescan_boxes.py match`. It finds the published crops that stand in no page list, adds them to
+the lists in BEFORE/complete and to LIVE, the folder of `fetch_live_pages.py`, and stops when a crop's page is not there.
 
 `gather` reads from D1 every box it holds for the books: redrawn boxes that wait for their cut (`reviews`), the boxes
 of earlier redraws, which an undo puts back (`events`), claims on a redrawn box (`assertion_evidence`) and the crops
@@ -108,8 +112,68 @@ def place(page: str, box: dict) -> tuple:
 
 
 def page_lists(before: Path, books: list[str]) -> list[tuple[Path, dict]]:
-    read = ((file, json.loads(gzip.decompress(file.read_bytes()))) for file in sorted((before / "books").glob("*.json.gz")))
+    folder = before / "complete" / "books"
+    read = ((file, json.loads(gzip.decompress(file.read_bytes())))
+            for file in sorted((folder if folder.exists() else before / "books").glob("*.json.gz")))
     return [(file, book) for file, book in read if book["document"].rpartition(":")[0] in books]
+
+
+def overlap(a: list[int], b: list[int]) -> float:
+    """The shared part of two boxes, of the smaller one."""
+    wide = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))
+    return wide * max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])) / min(a[2] * a[3], b[2] * b[3])
+
+
+def complete(live: Path, before: Path, books: list[str]) -> dict:
+    """The page lists with every published crop, into `before/complete`, and those crops into `live`'s pages.
+
+    A crop can be published and stand in no page list. One that lies on a listed box moves with its page and stays off the list.
+    """
+    lists, published = page_lists(before, books), entries(books)
+    listed = {unit[0] for _, book in lists for page in book["pages"] for unit in page["units"]}
+    pages: dict[str, list] = {}
+    for _, book in lists:
+        for page in book["pages"]:
+            pages.setdefault(page["id"], []).append((book["document"], page))
+    rows = {row["id"]: row for row in map(json.loads, (live / "pages.jsonl").open())}
+    packs, hidden, added, lost, chars = {}, [], 0, {}, {}
+    for number, entry in published.items():
+        if number in listed:
+            continue
+        name, offset, size = entry["record_place"]
+        packs.setdefault(name, (before / name).open("rb")).seek(offset)
+        record = json.loads(packs[name].read(size))
+        source, box = record["source"], [record["box"][k] for k in "xywh"]
+        key = source["page_id"]
+        if key not in pages:
+            if key not in rows:
+                lost[key] = lost.get(key, 0) + 1
+                continue
+            row, own = rows[key], [book for _, book in lists if book["document"] == source["document_id"]]
+            page = {"id": key, "seq": row["seq"], "page_number": row["seq"] + 1, "width": row["width"], "height": row["height"],
+                    "service": None, "source_url": None, "photo": row["image_url"], "units": []}
+            own[0]["pages"] = sorted([*own[0]["pages"], page], key=lambda p: p["seq"])
+            pages[key] = [(source["document_id"], page)]
+        page = next((page for document, page in pages[key] if document == source["document_id"]), pages[key][0][1])
+        if any(overlap(box, unit[1:5]) > .5 for _, other in pages[key] for unit in other["units"]):
+            hidden.append(number)
+        page["units"].append([number, *box, source["line_id"]])
+        chars[number] = record["char"]
+        added += 1
+    if lost:
+        sys.exit(f"crops on pages that {live} does not have: {lost}")
+    for key, places in pages.items():
+        if key in rows:
+            known = {tuple(unit["box"][k] for k in "xywh") for unit in rows[key]["units"] if unit["box"]}
+            rows[key]["units"] += [{"id": str(unit[0]), "box": dict(zip("xywh", unit[1:5], strict=True)), "character": chars.get(unit[0]),
+                                    "state": "pending"} for _, page in places for unit in page["units"] if tuple(unit[1:5]) not in known]
+    folder = before / "complete" / "books"
+    folder.mkdir(parents=True)
+    for file, book in lists:
+        (folder / file.name).write_bytes(zipped(book))
+    (before / "complete" / "hidden.json").write_text(json.dumps(hidden))
+    (live / "pages.jsonl").write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows.values()))
+    return {"listed": len(listed), "published": len(published), "added": added, "of these on a listed box": len(hidden)}
 
 
 def new_places(moved: Path) -> dict[tuple, dict]:
@@ -201,7 +265,11 @@ def site_sql(site: dict, places: dict[tuple, dict], pages: set[str]) -> tuple[li
     return there, back
 
 
-def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str], facts: dict, corpus: Path) -> dict:
+def leaf_of(moved: Path, page: str) -> Path:
+    return moved / "leaves" / f"{page.replace(':', '_')}.webp"
+
+
+def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str], facts: dict, corpus: Path, hide: bool) -> dict:
     new, left = new_places(moved), set(pages)
     sql, back_sql = site_sql(json.loads((moved / "site.json").read_text()), Places(new), pages)
     published = entries(books)
@@ -212,6 +280,7 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
     render = Path(tempfile.mkdtemp(prefix="rescan-"))
     media, images, records = MediaCache(corpus_root=corpus, directory=render), AddressedPacks(out), AddressedPacks(out)
     packs, seen, places = {}, set(), {}
+    hidden = set(json.loads(file.read_text())) if (file := before / "complete" / "hidden.json").exists() else set()
 
     def picture(url: str) -> Path:
         file = media.materialize(key_of(url))
@@ -220,15 +289,21 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
             images.add(key_of(url), file.read_bytes())
         return file
 
-    done = 0
+    done, covers = 0, []
     for file, book in page_lists(before, books):
         touched = False
+        empty = {p["id"] for p in book["pages"] if not p["units"] and not leaf_of(moved, p["id"]).exists()}
+        covers += sorted(empty)
+        if hide:
+            book["pages"] = [p for p in book["pages"] if p["id"] not in empty]
         for page in book["pages"]:
-            if pages and page["id"] not in pages:
+            if page["id"] in empty or pages and page["id"] not in pages:
                 continue
             touched = True
             left.discard(page["id"])
-            leaf = (moved / "leaves" / f"{page['id'].replace(':', '_')}.webp").resolve()
+            leaf = leaf_of(moved, page["id"]).resolve()
+            if not leaf.exists():
+                sys.exit(f"{page['id']} has crops and no picture in the new scan")
             with Image.open(leaf) as opened:
                 page["width"], page["height"] = opened.size
             page["photo"] = media.local(leaf, edge=PHOTO_EDGE, quality=PHOTO_QUALITY)
@@ -267,7 +342,8 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
                 record["source"] = {**record["source"], **{k: v for k, v in facts.items() if k in record["source"]}}
                 records.add(entry["id"], packed(record).encode())
                 places[entry["id"]] = (entry["record_place"], cuts[number], packed([shown]), packed([version(record, number_before - 1)]))
-                units.append([number, *(box[k] for k in "xywh"), *unit[5:]])
+                if number not in hidden:
+                    units.append([number, *(box[k] for k in "xywh"), *unit[5:]])
             page["units"] = units
             for rendered in render.glob("??/*.webp"):
                 rendered.unlink()
@@ -278,7 +354,7 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
             if not pages:
                 book.update({k: v for k, v in facts.items()})
             (out / "books" / file.name).write_bytes(zipped(book))
-            shutil.copyfile(file, out / "back" / "books" / file.name)
+            shutil.copyfile(before / "books" / file.name, out / "back" / "books" / file.name)
     if left:
         sys.exit(f"{len(left)} pages are in no page list, e.g. {next(iter(left))}")
     images.flush()
@@ -290,20 +366,27 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
     (out / "site.sql").write_text("".join(sql))
     (out / "back" / "site.sql").write_text("".join(back_sql))
     shutil.rmtree(render, ignore_errors=True)
+    if covers:
+        print(len(covers), "empty pages are not in the new scan and", "leave the page lists:" if hide else "keep their picture:", *covers)
     return {"pages": done, "crops": len(places), "boxes in D1": len(sql), "pictures": len(images.rows),
             "bytes": sum(f.stat().st_size for f in (out / "packs").iterdir())}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("gather", "build"))
+    parser.add_argument("step", choices=("complete", "gather", "build"))
     parser.add_argument("moved", type=Path)
     parser.add_argument("before", type=Path)
     parser.add_argument("out", type=Path, nargs="?")
     parser.add_argument("--books", action="append", required=True, help="the books' key without the volume, `jiyun-song` for `jiyun-song:1` (repeatable)")
     parser.add_argument("--page", action="append", default=[], help="change this page only (repeatable)")
     parser.add_argument("--facts", type=Path, help="JSON: the new scan's attribution and shelf mark")
+    parser.add_argument("--hide-empty", action="store_true",
+                        help="leave the first scan's covers and blank leaves out of the page lists; `back/` shows them again")
     args = parser.parse_args()
+    if args.step == "complete":
+        print(json.dumps(complete(args.moved, args.before, args.books)))
+        return
     if args.step == "gather":
         print(json.dumps(gather(args.moved, args.before, args.books)))
         return
@@ -311,7 +394,7 @@ def main() -> None:
         sys.exit("build writes the change into a new folder: name one that does not exist")
     facts = json.loads(args.facts.read_text()) if args.facts else {}
     corpus = Path(os.path.realpath(args.moved / "leaves")).parent
-    print(json.dumps(build(args.moved, args.before, args.out, args.books, set(args.page), facts, corpus)))
+    print(json.dumps(build(args.moved, args.before, args.out, args.books, set(args.page), facts, corpus, args.hide_empty)))
 
 
 if __name__ == "__main__":
