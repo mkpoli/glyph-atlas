@@ -1748,8 +1748,9 @@ def take_graphemes(atlas):
     if clashes:
         sys.exit(f"glyph-atlas-v3 and the local copy number {len(clashes)} graphemes differently, for example {min(clashes)!r}; "
                  "nothing published")
-    atlas.executemany("INSERT INTO graphemes(id,text,head) VALUES(:id,:text,:head)", rows)
     if rows:
+        # An empty write would open a transaction all the same.
+        atlas.executemany("INSERT INTO graphemes(id,text,head) VALUES(:id,:text,:head)", rows)
         print(f"took {len(rows)} characters the site numbered and the local copy lacked", flush=True)
     return len(rows)
 
