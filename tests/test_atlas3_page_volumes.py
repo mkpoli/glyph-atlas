@@ -56,12 +56,12 @@ def test_only_what_changes_is_written(tmp_path):
               if (f := folder / "map" / f"{shard}.json.gz").exists() for k, v in read(f).items()}
     assert merged["b:14"] == merged["b:15"] == "b:2" and merged["b:30"] == "b:3" and merged["other:9"] == "other:1"
     (live / "books/b:3.json.gz").unlink()
-    missing = subprocess.run([sys.executable, SCRIPT, live, tmp_path / "again", "b"], capture_output=True, text=True)
+    missing = subprocess.run([sys.executable, SCRIPT, live, tmp_path / "again", "b"], check=False, capture_output=True, text=True)
     assert missing.returncode and "b:3" in missing.stderr and not (tmp_path / "again").exists()
 
 
 def test_two_pictures_of_one_page_stop_the_run():
     got = lists()
     got["b:1"]["pages"][-1]["width"] = 900
-    with pytest.raises(SystemExit, match="different pictures of b:16"):
+    with pytest.raises(SystemExit, match="b:16 on different pictures"):
         settle(got, {})

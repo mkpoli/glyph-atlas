@@ -29,7 +29,7 @@ except ImportError:
     from corpus_pages import fnv1a_shard
 
 NEAR = 5  # Pages to each side that tell which volume a page belongs to.
-PICTURE = ("service", "photo", "link", "width", "height")
+PICTURE = ("service", "photo", "link")
 
 
 def read(path: Path):
@@ -56,8 +56,8 @@ def settle(lists: dict[str, dict], named: dict[str, str]) -> dict[str, str]:
                 raise SystemExit(f"{document} lists {page['id']} twice; nothing written")
             entries[document] = page
     for key, entries in places.items():
-        if len({json.dumps([page.get(f) for f in PICTURE]) for page in entries.values()}) > 1:
-            raise SystemExit(f"{' and '.join(entries)} show different pictures of {key}; nothing written")
+        if len({(p.get("width"), p.get("height"), any(p.get(f) for f in PICTURE)) for p in entries.values()}) > 1:
+            raise SystemExit(f"{' and '.join(entries)} measure {key} on different pictures; nothing written")
     filled = {d: [p["seq"] for p in b["pages"] if p["units"] and p.get("seq") is not None] for d, b in lists.items()}
 
     def weight(document: str, page: dict) -> int:
