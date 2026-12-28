@@ -20,8 +20,9 @@ images to the image key map (`media_map.py`).
 - Order: page bundles to R2, then the rows to glyph-atlas-v3 in parts that never split a page (its
   crops and its revision go together), then the runs to glyph-atlas-v3-runs. Each part counts as
   applied when its stamp is in that database's `imports`, and is then replayed on the local copy.
-- A publish stopped after allocating is finished by the next run before anything else. `--finish` does that
-  alone, so it needs neither the catalogue nor the memory to plan it.
+- A publish stopped after allocating is finished by the next run of the same catalogue before anything else.
+  `--finish` does that alone, so it needs neither the catalogue nor the memory to plan it. The publish of
+  another catalogue stops there with nothing written, since those rows are not in its own estimate.
 - After a publish, the books it touched are checked against their page lists on R2, and a warning names those with
   characters no page shows (`unlisted.py`). A new book's list is built after its publish, so its warning is a reminder.
 - A crop the catalogue carries with `origin='withdrawn'` (a document taken off the site,
@@ -1978,6 +1979,26 @@ def published_bundles(m, cached):
         yield pid, json.loads(gzip.decompress(path.read_bytes()))
 
 
+def source_of(catalogue, replacements):
+    """What a run was planned from, as `source.txt` in its folder records it: each file with its size and
+    time, so a file written again at the same path is another one."""
+    files = [catalogue] * bool(catalogue) + [HERE / "source-unit_redirects.sqlite"] * bool(replacements)
+    return " with ".join(f"{file.resolve()} ({at.st_size} bytes, {at.st_mtime_ns})" for file in files if file.exists() for at in [file.stat()])
+
+
+def refuse_others_unfinished(m, source):
+    """Stop where a publish of another catalogue is unfinished. Finishing it writes its rows, which the lock
+    on D1 was not opened for; `--finish` does that under an approval of its own."""
+    others = []
+    for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run"):
+        record = OUT / "publish" / name / "source.txt"
+        source_then = record.read_text().strip() if record.exists() else "a catalogue it does not name"
+        if source_then != source:
+            others.append(f"the publish {name} of {source_then} is unfinished")
+    if others:
+        sys.exit("\n".join([*others, "nothing published; finish it first with publish.py --finish, which writes its rows"]))
+
+
 def finish_unfinished(m):
     for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run").fetchall():
         print(f"finishing {name}", flush=True)
@@ -2040,6 +2061,10 @@ def main():
         sys.exit("the crop fill is unfinished; finish it with fill.py --send first")
     for (name,) in m.ids.execute("SELECT run FROM pending WHERE run LIKE ?", (FACTS_RUN + "%",)):
         sys.exit(f"the crop facts load {name.removeprefix(FACTS_RUN)} is unfinished; finish it with crop_facts.py --send first")
+    # Before anything is written, the migrations among it.
+    source = None if args.finish or args.migrate else source_of(catalogue, args.replacements)
+    if source and not dry:
+        refuse_others_unfinished(m, source)
     # Revisions are counted over the history's events (`reverses`, migration 0009) and saved beside its
     # submissions; a local copy without the history cannot count them.
     if (not m.atlas.execute("SELECT 1 FROM sqlite_master WHERE name='submissions'").fetchone()
@@ -2307,6 +2332,7 @@ def main():
         f"{catalogue.parent.name}-{catalogue.stem}" if catalogue else "replacements")
     run = OUT / "publish" / stamp
     (run / "pages").mkdir(parents=True)
+    (run / "source.txt").write_text(source + "\n")
 
     # A withdrawal deletes its live crops in D1 first and goes on only with those D1 no longer holds: a
     # crop reviewed on the site since keeps its row, its record and its images, and the publish ends

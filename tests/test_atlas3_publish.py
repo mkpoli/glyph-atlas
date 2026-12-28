@@ -521,7 +521,7 @@ def test_finish_takes_nothing_else(layout, monkeypatch, flags):
     assert stopped.value.code == 2
 
 
-def test_a_publish_stopped_after_allocating_is_finished_by_the_next_run(layout, monkeypatch, tmp_path):
+def test_a_publish_stopped_after_allocating_is_finished_by_the_next_run_of_its_catalogue(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
 
     def fail(*args):
@@ -532,6 +532,7 @@ def test_a_publish_stopped_after_allocating_is_finished_by_the_next_run(layout, 
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p3", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     new = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))["ex:new"]
     monkeypatch.setattr(publish, "send", remote.send)
+    run(publish, monkeypatch, tmp_path / "c.sqlite")
     run(publish, monkeypatch, catalogue(tmp_path / "other.sqlite", [unit("ex:other", "hl:p4", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     assert new in crops(remote)
     ids = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))
@@ -1446,7 +1447,8 @@ def test_a_books_pages_are_linked_by_number_then_key_with_unnumbered_pages_last(
     assert publish.page_links([]) == {}
 
 
-def test_a_publish_stopped_before_its_bundles_reached_r2_is_finished_by_the_next_run(layout, monkeypatch, tmp_path):
+@pytest.mark.parametrize("own", [True, False])
+def test_a_publish_stopped_before_its_bundles_reached_r2_is_finished_by_its_command_or_by_finish(layout, monkeypatch, tmp_path, own):
     root, publish, remote = layout
 
     def fail(files):
@@ -1457,7 +1459,23 @@ def test_a_publish_stopped_before_its_bundles_reached_r2_is_finished_by_the_next
         run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:new", "hl:p5", {"x": 0, "y": 0, "w": 10, "h": 10})]))
     monkeypatch.setattr(publish, "upload", remote.upload)
     monkeypatch.setattr(publish, "subprocess", SimpleNamespace(run=remote.list_packs))
-    run(publish, monkeypatch, catalogue(tmp_path / "other.sqlite", [unit("ex:other", "hl:p6", {"x": 0, "y": 0, "w": 10, "h": 10})]))
+    other = catalogue(tmp_path / "other.sqlite", [unit("ex:other", "hl:p6", {"x": 0, "y": 0, "w": 10, "h": 10})])
+    if own:
+        run(publish, monkeypatch, tmp_path / "c.sqlite")
+    else:
+        (name,), = sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT run FROM pending").fetchall()
+        before = crops(remote)
+        with pytest.raises(SystemExit, match=rf"{name} of .*c\.sqlite .* is unfinished"):
+            run(publish, monkeypatch, other)
+        # The same path written again is another catalogue, and replacements beside it make another publish.
+        kept = tmp_path / "kept.sqlite"
+        (tmp_path / "c.sqlite").rename(kept)
+        with pytest.raises(SystemExit, match="is unfinished"):
+            run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:third", "hl:p6", {"x": 0, "y": 0, "w": 10, "h": 10})]))
+        assert crops(remote) == before
+        monkeypatch.setattr(sys, "argv", ["publish.py", "--finish"])
+        publish.main()
+    run(publish, monkeypatch, other)
     ids = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))
     assert ids["ex:new"] in crops(remote) and ids["ex:other"] in crops(remote)
     assert sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT count(*) FROM pending").fetchone() == (0,)
