@@ -170,6 +170,9 @@ export function descriptionEnd(chars, at = 0) {
 
 /** Whether `text` is one well-formed description. */
 export const isDescription = text => isSequence(text) && !parse(text).problem
+const clusters = new Intl.Segmenter('ja', { granularity: 'grapheme' })
+/** Whether `text` is one character: a grapheme cluster, or the description of a character with no code point (⿰礻密). */
+export const isSingle = text => isDescription(text) || [...clusters.segment(text)].length === 1
 
 /** Only explicit operands select these forms; encoded hosts and ordinary prose keep stored drawings. */
 export function usesTianForms(text) {

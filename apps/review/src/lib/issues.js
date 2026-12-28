@@ -1,5 +1,5 @@
 import { t } from './i18n.svelte.js'
-import { isDescription } from './ids.js'
+import { isSingle } from './ids.js'
 
 // Ids, examples and keys are data; the title and hint shown for each are looked up at render time so a
 // language switch is reflected without rebuilding this list. The keys are letters, because the
@@ -60,8 +60,7 @@ export const issueTitle = id => issues.some(i => i.id === id) ? t(`issue.${id}.t
 export const issueHint = id => t(`issue.${id}.hint`)
 export const issueNote = id => t(`issue.${id}.note`)
 export const decision = issue => ({ verdict: 'wrong', issue, correction: null })
-/** Whether `text` is one character: a grapheme cluster, or the description of a character with no code point (⿰礻密). */
-export const isSingle = text => isDescription(text) || [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(text)].length === 1
+export { isSingle }
 const inRange = (c, ...ranges) => ranges.some(([lo, hi]) => c >= lo && c <= hi)
 /** An old-Hangul syllable Unicode has no precomposed code point for, checked in NFD so that 셰 + ᇰ
  * (the NFC spelling of U+1109 U+1168 U+11F0) is one. */

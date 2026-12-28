@@ -118,7 +118,7 @@
           <button class:active={issue === 'character'} aria-pressed={issue === 'character'} onclick={() => issue = 'character'}>{t('forms.review.issue.character', { char: family.char })}</button>
           <button class:active={issue === 'crop'} aria-pressed={issue === 'crop'} onclick={() => issue = 'crop'}>{t('issue.crop.title')} <kbd>B</kbd></button>
         </div>
-        {#if issue === 'character'}<input class="review-actual" bind:value={character} maxlength="4" placeholder={t('forms.actual.placeholder')} aria-label={t('forms.actual.aria')} />{/if}
+        {#if issue === 'character'}<input class="review-actual" bind:value={character} maxlength="640" placeholder={t('forms.actual.placeholder')} aria-label={t('forms.actual.aria')} />{/if}
         <button onclick={markAll}>{marked.size === glyphs.length && glyphs.length ? t('forms.review.markNone') : t('forms.review.markAll')} <kbd>A</kbd></button>
         <button onclick={() => save(null, true)} disabled={busy || loading}>{t('forms.mixed')} <kbd>M</kbd></button>
         <button onclick={() => load(following(index))} disabled={busy}>{t('forms.review.skip')} <kbd>S</kbd></button>

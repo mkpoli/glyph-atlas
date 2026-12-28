@@ -638,7 +638,7 @@
                 <button disabled={busy} onclick={() => flag('crop')}>{t('issue.crop.title')}</button>
                 {#if correcting}
                   <form class="correct-char" onsubmit={event => { event.preventDefault(); flag('character') }}>
-                    <input bind:value={correction} maxlength="4" placeholder={t('forms.actual.placeholder')} aria-label={t('forms.actual.aria')} />
+                    <input bind:value={correction} maxlength="640" placeholder={t('forms.actual.placeholder')} aria-label={t('forms.actual.aria')} />
                     <button disabled={busy}>{t('forms.report')}</button>
                   </form>
                 {:else}<button disabled={busy} onclick={() => correcting = true}>{t('forms.wrongCharacter')}</button>{/if}
@@ -649,7 +649,7 @@
                 <button disabled={busy || !cluster} onclick={() => markClusters('crop')}>{t('forms.cluster.crop')}</button>
                 {#if correcting}
                   <form class="correct-char" onsubmit={event => { event.preventDefault(); markClusters('character') }}>
-                    <input bind:value={correction} maxlength="4" placeholder={t('forms.actual.placeholder')} aria-label={t('forms.actual.aria')} />
+                    <input bind:value={correction} maxlength="640" placeholder={t('forms.actual.placeholder')} aria-label={t('forms.actual.aria')} />
                     <button disabled={busy}>{t('forms.report')}</button>
                   </form>
                 {:else}<button disabled={busy || !cluster} onclick={() => correcting = true}>{t('forms.cluster.character', { char: graphemeLabel(current.char) })}…</button>{/if}
