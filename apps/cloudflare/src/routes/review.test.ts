@@ -1474,6 +1474,8 @@ describe('a form claimed with its character', () => {
     // A figure and the character itself are forms of their character.
     expect((await save(3, 1, { form: '圖' + IVS })).status).toBe(200);
     expect((await save(4, 2, { form: '圖' })).status).toBe(200);
+    // The description of an encoded character names it and its form alike.
+    expect((await save(5, 3, { character: '⿱山敢', form: '⿱山敢' })).status).toBe(200);
     expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
   });
 

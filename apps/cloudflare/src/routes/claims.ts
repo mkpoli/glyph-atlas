@@ -222,7 +222,10 @@ export async function planReviewForm(env: Env, review: { key: string; actor: str
   if (typeof rawRep === 'string') return fail(422, PROBLEMS[rawRep]);
   const representation = await canonicalForm(rawRep);
   const written = representation.scheme === 'ids' ? character : representation.scheme === 'ivs' ? [...representation.value][0] : representation.value;
-  if (written !== character) fail(422, 'This form is another character’s.');
+  // A character named by the description of an encoded one is that one, as its form is.
+  const spelt = isSequence(character) ? typed(character) : null;
+  const named = spelt && typeof spelt === 'object' ? (await canonicalForm(spelt)).value : character;
+  if (written !== character && written !== named) fail(422, 'This form is another character’s.');
   const shown = await cropNow(env, id) ?? fail(404, NOT_HERE);
   sameVersion(shown, seen, fail);
   const crop = box ? { ...shown, cut: cut + 1, version: shown.version!.replace(/[^@]*$/, [box.x, box.y, box.w, box.h].join(',')) } : shown;
