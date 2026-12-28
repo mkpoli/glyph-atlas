@@ -51,6 +51,7 @@ images to the image key map (`media_map.py`).
   `pack_corpus_images.py` writes it, points each named corpus glyph at its record in that pack, which sits beside
   the catalogue for the publish to verify and upload (with an optional `media` table for newly packed images).
   Only the bundles, their pages' revisions, and any added media shards change.
+  A `cuts` column (`rescan_records.py`) adds earlier versions, a JSON list, to those the entry names.
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
@@ -2510,7 +2511,8 @@ def main():
     # A corpus glyph's record written again in another pack: its entry points there, and nothing else moves.
     if "record_places" in tables:
         unplaced, moved = [], []
-        guard_cut = "expected_cut" in {r[1] for r in src.execute("PRAGMA table_info(record_places)")}
+        named = {r[1] for r in src.execute("PRAGMA table_info(record_places)")}
+        guard_cut, names_cuts = "expected_cut" in named, "cuts" in named
         for r in src.execute("SELECT * FROM record_places ORDER BY id"):
             cid = m.known(r["id"])
             old = entry(cid) if cid is not None else {}
@@ -2528,8 +2530,10 @@ def main():
             if old["record_place"] != [r["old_object"], r["old_offset"], r["old_size"]]:
                 moved.append(r["id"])
                 continue
-            m.touched_pages[cid // PAGE][cid % PAGE] = (
-                {**{k: v for k, v in old.items() if k != "slot"}, "record_place": place}, False)
+            entry_now = {**{k: v for k, v in old.items() if k != "slot"}, "record_place": place}
+            if names_cuts and r["cuts"]:
+                entry_now["cuts"] = merged_cuts(old.get("cuts"), json.loads(r["cuts"]))
+            m.touched_pages[cid // PAGE][cid % PAGE] = (entry_now, False)
         if moved:
             sys.exit(f"{len(moved)} glyphs' records have been published since the catalogue was written, e.g. {moved[0]}; "
                      "write it again; nothing published")

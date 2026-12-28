@@ -2656,3 +2656,84 @@ def test_a_pack_held_too_short_is_sent_to_both_stores_and_a_new_one_to_b2(layout
     held = publish.send_catalogue_packs({f"packs/{name}.bin": 10 for name in ("new", "short", "whole")}, tmp_path)
     assert sent == [("b2", ["new.bin", "short.bin"]), ("r2", ["short.bin"])]
     assert set(held.values()) == {10}
+
+
+def test_a_book_on_a_new_scan_keeps_its_crops_and_goes_back(layout, monkeypatch, tmp_path):
+    from PIL import Image
+
+    root, publish, remote = layout
+    old_box, new_box = {"x": 10, "y": 20, "w": 30, "h": 40}, {"x": 200, "y": 300, "w": 60, "h": 80}
+    drawn, drawn_new = {"x": 12, "y": 22, "w": 30, "h": 40}, {"x": 204, "y": 304, "w": 60, "h": 80}
+    record = {"id": "codh:g1", "label": "が", "proxyable": True, "image": media_url("codh:g1"), "source_revision": "a" * 64,
+              "attribution": "first scan", "box": old_box, "crop_box": old_box, "source": {"document_id": "codh:b", "shelfmark": None}}
+    raw = json.dumps(record, ensure_ascii=False).encode()
+    before, moved = tmp_path / "before", tmp_path / "moved"
+    for base in (tmp_path, before):
+        (base / "packs").mkdir(parents=True, exist_ok=True)
+        (base / PACK[1]).write_bytes(b"x" * 40 + raw)
+    db = sqlite3.connect(tmp_path / "c.sqlite")
+    db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,production,named,style,document,label)")
+    db.execute(f"INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,'{PACK[1]}',40,{len(raw)},'printed',0,'unassessed','codh:b',NULL)")
+    db.execute("CREATE TABLE media(key,object,offset,size,content_type)")
+    db.execute(f"INSERT INTO media VALUES('{publish.hosted_media_key(record['image'])}','{PACK[1]}',0,40,'image/webp')")
+    db.commit()
+    run(publish, monkeypatch, tmp_path / "c.sqlite")
+    crops = remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id")
+    crop = ids(root)["codh:g1"]
+
+    (before / "books").mkdir()
+    page = {"id": "codh:b:1", "seq": 0, "width": 100, "height": 100, "units": [[crop, *old_box.values(), "が"]]}
+    (before / "books" / "codh:b.json.gz").write_bytes(gzip.compress(json.dumps({"document": "codh:b", "pages": [page]}).encode()))
+    (moved / "leaves").mkdir(parents=True)
+    Image.new("RGB", (400, 500), "#c0b090").save(moved / "leaves" / "codh_b_1.webp")
+    (moved / "boxes.jsonl").write_text(json.dumps({"id": "c", "page": "codh:b:1", "old": old_box, "new": new_box}) + "\n")
+    (moved / "also-moved.jsonl").write_text(json.dumps({"page": "codh:b:1", "old": drawn, "new": drawn_new}) + "\n")
+    ref = f"c@{'a' * 64}@"
+    none = dict.fromkeys(("was_x", "was_y", "was_w", "was_h"))
+    (moved / "site.json").write_text(json.dumps({
+        "reviews": [{"crop": crop, "page": "codh:b:1", **drawn}],
+        "events": [{"id": 5, "crop": crop, "page": "codh:b:1", **drawn, **none},
+                   {"id": 6, "crop": crop, "page": "codh:b:1", **dict.fromkeys("xywh"), **{f"was_{k}": v for k, v in drawn.items()}}],
+        "assertion_evidence": [{"assertion": "cf:1", "ref": ref + "12,22,30,40", "crop": crop, "page": "codh:b:1"}],
+        "page_crops": [{"id": "mc:1", "page": "codh:b:1", **old_box, "active": 1},
+                       {"id": "mc:2", "page": "codh:b:1", "x": 99, "y": 0, "w": 1, "h": 9, "active": 0}]}))
+    for name in ("pack_corpus_images", "rescan_records"):
+        sys.modules.pop(name, None)
+    rescan = importlib.import_module("rescan_records")
+    out = tmp_path / "out3"
+    facts = {"attribution": "second scan", "shelfmark": "12357"}
+    assert rescan.build(moved, before, out, ["codh"], set(), facts, moved)["crops"] == 1
+
+    held = sqlite3.connect(":memory:")
+    held.executescript(f"""CREATE TABLE reviews(crop,x,y,w,h); INSERT INTO reviews VALUES({crop},12,22,30,40),(1,12,22,30,40);
+        CREATE TABLE events(id,x,y,w,h,was_x,was_y,was_w,was_h);
+        INSERT INTO events VALUES(5,12,22,30,40,NULL,NULL,NULL,NULL),(6,NULL,NULL,NULL,NULL,12,22,30,40);
+        CREATE TABLE assertion_evidence(assertion,kind,ref); INSERT INTO assertion_evidence VALUES('cf:1','crop','{ref}12,22,30,40');
+        CREATE TABLE page_crops(id,x,y,w,h); INSERT INTO page_crops VALUES('mc:1',10,20,30,40),('mc:2',99,0,1,9);""")
+    first = list(held.iterdump())
+    held.executescript((out / "site.sql").read_text())
+    assert held.execute("SELECT * FROM reviews").fetchall() == [(crop, 204, 304, 60, 80), (1, 12, 22, 30, 40)]
+    assert held.execute("SELECT * FROM events").fetchall() == [(5, 204, 304, 60, 80, *[None] * 4), (6, *[None] * 4, 204, 304, 60, 80)]
+    assert held.execute("SELECT ref FROM assertion_evidence").fetchall() == [(ref + "204,304,60,80",)]
+    assert held.execute("SELECT * FROM page_crops").fetchall() == [("mc:1", 200, 300, 60, 80), ("mc:2", 99, 0, 1, 9)]
+    held.executescript((out / "back" / "site.sql").read_text())
+    assert list(held.iterdump()) == first
+
+    shown = json.loads(gzip.decompress((out / "books" / "codh:b.json.gz").read_bytes()))
+    assert (shown["shelfmark"], shown["pages"][0]["width"], shown["pages"][0]["units"]) == ("12357", 400, [[crop, 200, 300, 60, 80, "が"]])
+
+    def entry():
+        rev = remote.query("glyph-atlas-v3", f"SELECT rev FROM pages WHERE id={crop // publish.PAGE}")[0]["rev"]
+        one, = json.loads(gzip.decompress((root / "out" / "pages" / f"{crop // publish.PAGE}-{rev}.json.gz").read_bytes()))["crops"]
+        return one
+
+    run(publish, monkeypatch, out / "records.sqlite")
+    pack, offset, size = entry()["record_place"]
+    now = json.loads((out / pack).read_bytes()[offset:offset + size])
+    assert (now["box"], now["crop_box"], now["attribution"], now["source"]["shelfmark"]) == (new_box, new_box, "second scan", "12357")
+    assert now["source_revision"] == record["source_revision"]
+    assert [(c["cut"], c["box"], c["image"]) for c in entry()["cuts"]] == [(-1, old_box, record["image"])]
+    assert remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id") == crops, "no crop row changes"
+    run(publish, monkeypatch, out / "back" / "records.sqlite")
+    assert entry()["record_place"] == [PACK[1], 40, len(raw)]
+    assert [(c["cut"], c["box"]) for c in entry()["cuts"]] == [(-2, new_box), (-1, old_box)]

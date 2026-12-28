@@ -1,0 +1,287 @@
+"""Show a published corpus book on a new scan of the same copy, its crops, reviews and claims as they are.
+
+    python scripts/atlas3/rescan_records.py gather MOVED BEFORE --books jiyun-song
+    python scripts/rescan_boxes.py also LIVE SCAN MOVED
+    python scripts/atlas3/rescan_records.py build MOVED BEFORE OUT --books jiyun-song [--page KEY ...] [--facts FACTS.json]
+
+MOVED is what `scripts/rescan_boxes.py` wrote: `boxes.jsonl` (each crop's old and new box) and `leaves/`, one
+picture per page of the site. BEFORE holds the published files: `books/<book>.json.gz` from `v3/corpus-pages/books`
+and `packs/<sha256>.bin`, the record packs the crops' entries name. FACTS.json holds the fields of the new scan
+(`attribution`, `shelfmark`), given to the page lists and the crop records.
+
+`gather` reads from D1 every box it holds for the books: redrawn boxes that wait for their cut (`reviews`), the boxes
+of earlier redraws, which an undo puts back (`events`), claims on a redrawn box (`assertion_evidence`) and the crops
+members drew by hand (`page_crops`). They go to MOVED/site.json, and the boxes with no new place yet to
+MOVED/also.jsonl. Run it again right before publishing.
+
+A crop keeps its number, its cut and its label. Its record takes the new box and a picture cut from the new scan,
+and its entry lists the version it had as an earlier one, so a citation of it still resolves. OUT gets:
+
+- `records.sqlite` with `packs/`: the catalogue for `publish.py` (`record_places`, `media`), with the crops' pictures
+  and the pages' photographs;
+- `books/<book>.json.gz`: the page lists, for `v3/corpus-pages/books/`;
+- `site.sql`: the boxes D1 holds, each changed only while it is as `gather` read it;
+- `back/`: the same three for the way back, over the packs that are published now.
+
+With `--page` only those pages change. A run stops when a crop of a page has no new box. Nothing is sent.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import os
+import shutil
+import sqlite3
+import sys
+import tempfile
+from pathlib import Path
+
+from pack_corpus_images import OUT, AddressedPacks
+from PIL import Image
+from publish import lit, query
+
+from glyph_atlas import tone
+from glyph_atlas.review.media import MediaCache
+
+PAGE = 1 << 24
+#: The longer side of a page's photograph and its quality, as `corpus_pages.py` hosts them.
+PHOTO_EDGE, PHOTO_QUALITY = 3000, 80
+CROP_EDGE = 480
+
+
+def key_of(url: str) -> str:
+    return url.rsplit("/", 1)[-1].removesuffix(".webp")
+
+
+def zipped(value) -> bytes:
+    return gzip.compress(packed(value).encode(), mtime=0)
+
+
+def entries(books: list[str]) -> dict[int, dict]:
+    """The published bundle entry of each live crop of the books, by crop number."""
+    atlas = sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True)
+    found = {}
+    for book in books:
+        for page, rev in atlas.execute("SELECT p.id, p.rev FROM pages p JOIN books b ON b.id = p.book "
+                                       "WHERE p.rev > 0 AND substr(b.key, 1, ?) = ?", (len(book) + 1, f"{book}:")):
+            bundle = json.loads(gzip.decompress((OUT / "pages" / f"{page}-{rev}.json.gz").read_bytes()))
+            found.update({page * PAGE + e["slot"]: e for e in bundle["crops"] if e.get("record_place") and not e.get("retired")})
+    return found
+
+
+def packed(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def version(record: dict, number: int) -> dict:
+    """A crop as its record shows it, as an earlier version of the bundle entry; a number below 0 is no cut's."""
+    return {"cut": number, "box": dict(record["box"]), "pixels": record.get("image_sha256") or record.get("source_revision"),
+            "image": record["image"], "at": None}
+
+
+def write_catalogue(path: Path, media, places) -> None:
+    db = sqlite3.connect(path)
+    if media:
+        db.execute("CREATE TABLE media(key TEXT PRIMARY KEY, object TEXT NOT NULL, offset INTEGER NOT NULL, "
+                   "size INTEGER NOT NULL, content_type TEXT NOT NULL)")
+        db.executemany("INSERT INTO media VALUES(?, ?, ?, ?, 'image/webp')", media)
+    db.execute("CREATE TABLE record_places(id TEXT PRIMARY KEY, object TEXT NOT NULL, offset INTEGER NOT NULL, size INTEGER NOT NULL, "
+               "old_object TEXT NOT NULL, old_offset INTEGER NOT NULL, old_size INTEGER NOT NULL, expected_cut INTEGER NOT NULL, cuts TEXT)")
+    db.executemany("INSERT INTO record_places VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)", places)
+    db.commit()
+    db.close()
+
+
+def box_of(row: dict, prefix: str = "") -> dict | None:
+    return None if row[prefix + "x"] is None else {k: row[prefix + k] for k in "xywh"}
+
+
+def place(page: str, box: dict) -> tuple:
+    return (page, *(box[k] for k in "xywh"))
+
+
+def page_lists(before: Path, books: list[str]) -> list[tuple[Path, dict]]:
+    read = ((file, json.loads(gzip.decompress(file.read_bytes()))) for file in sorted((before / "books").glob("*.json.gz")))
+    return [(file, book) for file, book in read if book["document"].split(":")[0] in books]
+
+
+def new_places(moved: Path) -> dict[tuple, dict]:
+    """Every old box with its new one, by page."""
+    files = [moved / "boxes.jsonl", moved / "also-moved.jsonl"]
+    return {place(r["page"], r["old"]): r["new"] for f in files if f.exists() for r in map(json.loads, f.open()) if r["new"]}
+
+
+def gather(moved: Path, before: Path, books: list[str]) -> dict:
+    lists = page_lists(before, books)
+    page_of = {unit[0]: page["id"] for _, book in lists for page in book["pages"] for unit in page["units"]}
+    stored = sorted({number // PAGE for number in page_of})
+    if stored[-1] - stored[0] + 1 != len(stored):
+        sys.exit("the books' storage pages are not in one range; gather them one by one")
+    crops = f"crop>={stored[0] * PAGE} AND crop<{(stored[-1] + 1) * PAGE}"
+    documents = ",".join(lit(book["document"]) for _, book in lists)
+    site = {
+        "reviews": query("glyph-atlas-v3", f"SELECT crop,x,y,w,h FROM reviews WHERE {crops} AND x IS NOT NULL"),
+        "events": query("glyph-atlas-v3", "SELECT id,crop,x,y,w,h,was_x,was_y,was_w,was_h FROM events "
+                                          f"WHERE {crops} AND (x IS NOT NULL OR was_x IS NOT NULL)"),
+        "assertion_evidence": query("glyph-atlas-v3", "SELECT assertion,ref,crop FROM assertion_evidence INDEXED BY evidence_crop "
+                                                      f"WHERE {crops} AND cut>0 AND kind='crop'"),
+        "page_crops": query("glyph-atlas-v3", f"SELECT id,page_key,x,y,w,h,active FROM page_crops WHERE document_id IN ({documents})"),
+    }
+    for table in ("reviews", "events", "assertion_evidence"):
+        for row in site[table]:
+            row["page"] = page_of[row["crop"]]
+    for row in site["page_crops"]:
+        row["page"] = row.pop("page_key")
+    held = {place(page["id"], dict(zip("xywh", unit[1:5], strict=True))) for _, book in lists for page in book["pages"]
+            for unit in page["units"]}
+    held |= {place(row["page"], box) for table in ("reviews", "events", "page_crops") for row in site[table]
+             for prefix in ("", "was_") if prefix + "x" in row and (box := box_of(row, prefix))}
+    (moved / "site.json").write_text(packed(site))
+    known = {place(r["page"], r["old"]) for r in map(json.loads, (moved / "boxes.jsonl").open())}
+    also = sorted(held - known)
+    (moved / "also.jsonl").write_text("".join(packed({"page": p, "box": dict(zip("xywh", b, strict=True))}) + "\n" for p, *b in also))
+    return {**{table: len(rows) for table, rows in site.items()}, "boxes to place": len(also)}
+
+
+def site_sql(site: dict, places: dict[tuple, dict], pages: set[str]) -> tuple[list[str], list[str]]:
+    """The statements that take the boxes D1 holds to the new scan, and those that take them back."""
+    there, back = [], []
+
+    def change(table: str, key: str, names: list[str], old: list, new: list) -> None:
+        for sql, was, now in ((there, old, new), (back, new, old)):
+            sql.append(f"UPDATE {table} SET {','.join(f'{n}={v}' for n, v in zip(names, now, strict=True))} WHERE {key} AND "
+                       + " AND ".join(f"{n}={v}" for n, v in zip(names, was, strict=True)) + ";\n")
+
+    for table, key in (("reviews", "crop"), ("events", "id"), ("page_crops", "id")):
+        for row in site[table]:
+            if pages and row["page"] not in pages:
+                continue
+            if table == "page_crops" and not row["active"] and place(row["page"], box_of(row)) not in places:
+                print(f"{row['id']}, withdrawn, has no place on the new scan of {row['page']} and keeps its box")
+                continue
+            names, old, new = [], [], []
+            for prefix in ("", "was_"):
+                if prefix + "x" in row and (box := box_of(row, prefix)):
+                    names += [prefix + k for k in "xywh"]
+                    old += box.values()
+                    new += (places[place(row["page"], box)][k] for k in "xywh")
+            named = row[key] if isinstance(row[key], int) else lit(row[key])
+            change(table, f"{key}={named}", names, old, new)
+    for row in site["assertion_evidence"]:
+        if pages and row["page"] not in pages:
+            continue
+        head, _, tail = row["ref"].rpartition("@")
+        box = places[place(row["page"], dict(zip("xywh", map(int, tail.split(",")), strict=True)))]
+        change("assertion_evidence", f"assertion={lit(row['assertion'])} AND kind='crop'", ["ref"], [lit(row["ref"])],
+               [lit(f"{head}@{','.join(str(box[k]) for k in 'xywh')}")])
+    return there, back
+
+
+def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str], facts: dict, corpus: Path) -> dict:
+    new, left = new_places(moved), set(pages)
+    sql, back_sql = site_sql(json.loads((moved / "site.json").read_text()), new, pages)
+    published = entries(books)
+    cuts = dict(sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True).execute("SELECT id, cut FROM crops WHERE id IN "
+                f"({','.join(str(c) for c in published)})"))
+    for folder in ("books", "back/books", "back/packs"):
+        (out / folder).mkdir(parents=True)
+    render = Path(tempfile.mkdtemp(prefix="rescan-"))
+    media, images, records = MediaCache(corpus_root=corpus, directory=render), AddressedPacks(out), AddressedPacks(out)
+    packs, seen, places = {}, set(), {}
+
+    def picture(url: str) -> Path:
+        file = media.materialize(key_of(url))
+        if key_of(url) not in seen:
+            seen.add(key_of(url))
+            images.add(key_of(url), file.read_bytes())
+        return file
+
+    done = 0
+    for file, book in page_lists(before, books):
+        touched = False
+        for page in book["pages"]:
+            if pages and page["id"] not in pages:
+                continue
+            touched = True
+            left.discard(page["id"])
+            leaf = (moved / "leaves" / f"{page['id'].replace(':', '_')}.webp").resolve()
+            with Image.open(leaf) as opened:
+                page["width"], page["height"] = opened.size
+            page["photo"] = media.local(leaf, edge=PHOTO_EDGE, quality=PHOTO_QUALITY)
+            picture(page["photo"])
+            page.pop("link", None)
+            units = []
+            for unit in page["units"]:
+                number, old = unit[0], dict(zip("xywh", unit[1:5], strict=True))
+                entry = published.get(number)
+                if entry is None:
+                    continue  # a crop taken off the site
+                if (box := new.get(place(page["id"], old))) is None:
+                    sys.exit(f"{page['id']}: crop {number} has no new box")
+                name, offset, size = entry["record_place"]
+                if name not in packs:
+                    packs[name] = (before / name).open("rb")
+                    shutil.copyfile(before / name, out / "back" / name)
+                packs[name].seek(offset)
+                record = json.loads(packs[name].read(size))
+                if record["id"] != entry["id"] or record["box"] != old:
+                    sys.exit(f"{entry['id']}: its record holds {record['id']} at {record['box']}, not {old}")
+                number_before = min([0, *(c["cut"] for c in entry.get("cuts") or ())]) - 1
+                shown = version(record, number_before)
+                record["box"] = record["crop_box"] = box
+                record["image"] = media.local(leaf, [box[k] for k in "xywh"], edge=CROP_EDGE)
+                record.update(tone.crop_tone(picture(record["image"])))
+                record.update({k: v for k, v in facts.items() if k in record})
+                record["source"] = {**record["source"], **{k: v for k, v in facts.items() if k in record["source"]}}
+                records.add(entry["id"], packed(record).encode())
+                places[entry["id"]] = (entry["record_place"], cuts[number], packed([shown]), packed([version(record, number_before - 1)]))
+                units.append([number, *(box[k] for k in "xywh"), *unit[5:]])
+            page["units"] = units
+            for rendered in render.glob("??/*.webp"):
+                rendered.unlink()
+            done += 1
+            if done % 25 == 0:
+                print(done, "pages", flush=True)
+        if touched:
+            if not pages:
+                book.update({k: v for k, v in facts.items()})
+            (out / "books" / file.name).write_bytes(zipped(book))
+            shutil.copyfile(file, out / "back" / "books" / file.name)
+    if left:
+        sys.exit(f"{len(left)} pages are in no page list, e.g. {next(iter(left))}")
+    images.flush()
+    records.flush()
+    write_catalogue(out / "records.sqlite", images.rows,
+                    [(i, *new, *places[i][0], places[i][1], places[i][2]) for i, *new in records.rows])
+    write_catalogue(out / "back" / "records.sqlite", [],
+                    [(i, *places[i][0], *new, places[i][1], places[i][3]) for i, *new in records.rows])
+    (out / "site.sql").write_text("".join(sql))
+    (out / "back" / "site.sql").write_text("".join(back_sql))
+    shutil.rmtree(render, ignore_errors=True)
+    return {"pages": done, "crops": len(places), "boxes in D1": len(sql), "pictures": len(images.rows),
+            "bytes": sum(f.stat().st_size for f in (out / "packs").iterdir())}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("step", choices=("gather", "build"))
+    parser.add_argument("moved", type=Path)
+    parser.add_argument("before", type=Path)
+    parser.add_argument("out", type=Path, nargs="?")
+    parser.add_argument("--books", action="append", required=True, help="the books' key up to its volume (repeatable)")
+    parser.add_argument("--page", action="append", default=[], help="change this page only (repeatable)")
+    parser.add_argument("--facts", type=Path, help="JSON: the new scan's attribution and shelf mark")
+    args = parser.parse_args()
+    if args.step == "gather":
+        print(json.dumps(gather(args.moved, args.before, args.books)))
+        return
+    if args.out is None or args.out.exists():
+        sys.exit("build writes the change into a new folder: name one that does not exist")
+    facts = json.loads(args.facts.read_text()) if args.facts else {}
+    corpus = Path(os.path.realpath(args.moved / "leaves")).parent
+    print(json.dumps(build(args.moved, args.before, args.out, args.books, set(args.page), facts, corpus)))
+
+
+if __name__ == "__main__":
+    main()
