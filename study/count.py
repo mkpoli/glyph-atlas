@@ -1,4 +1,5 @@
 """What the image packs hold: pictures by role and size, records, and what no published page names. Reads only."""
+import random, time
 import collections, concurrent.futures as cf, gzip, json, multiprocessing as mp, os, re, sys, threading
 import boto3, numpy as np
 from botocore.config import Config
@@ -63,6 +64,9 @@ class Threads:
     def __init__(self, fn, n): self.fn, self.n = fn, n
     def __call__(self, part):
         with cf.ThreadPoolExecutor(self.n) as e: return list(e.map(self.fn, part))
+LIMIT = int(os.environ.get('LIMIT', 0)); T0 = time.time()
+_print = print
+def print(*a, **k): _print(f'[{time.time() - T0:.0f}s]', *a, **k)
 def main():
     os.makedirs('out', exist_ok=True); R = {}
     P = dict(names('packs/')); print('packs', len(P), sum(P.values()) / 1e9, flush=True)
@@ -79,6 +83,7 @@ def main():
         m = re.search(r'/(\d+)[-/](\d+)', k)
         if m and (m[1] not in pages or int(m[2]) > pages[m[1]][0]): pages[m[1]] = (int(m[2]), k)
     print('bundles', len(allpages), 'pages', len(pages), allpages[0][0], flush=True)
+    if LIMIT: random.seed(3); pages = dict(random.sample(sorted(pages.items()), LIMIT))
     refs = collections.defaultdict(list); recs = collections.defaultdict(list); crops = 0
     for part in run(bundle, [k for _, k in pages.values()], 8, 4):
         for key, n, media, rr in part:
@@ -92,9 +97,7 @@ def main():
             pb += size; rb += n; bad += b
             for f, h in out: refs[f.decode()].append(h)
     print('record packs GB', pb / 1e9, 'named records GB', rb / 1e9, 'not json', bad, 'missing', [n for n in recs if n not in P][:5], flush=True)
-    for k, v in names('v3/'):
-        pass
-    small = [(k, s) for k, s in names('v3/') if not k.startswith(('v3/pages/', 'v3/media/', 'v3/votes/')) and s < 64e6] + [(k, s) for k, s in names('stemma/') + names('similar/current') + names('changelog/')]
+    small = [] if LIMIT else [(k, s) for k, s in names('v3/') if not k.startswith(('v3/pages/', 'v3/media/', 'v3/votes/')) and s < 64e6] + [(k, s) for k, s in names('stemma/') + names('similar/current') + names('changelog/')]
     for part in run(scan, small, 8, 8):
         for key, hs in part: refs['file ' + '/'.join(key.split('/')[:2])].extend(hs)
     # A picture's role: the first of these that names it.
@@ -108,7 +111,7 @@ def main():
     for t in table: print(*t, sep=' | ')
     print('named by nothing', int((role == -1).sum()), S[role == -1].sum() / 1e9, flush=True)
     used = set(ob) | set(recs)
-    loose = [(n, s) for n, s in P.items() if n not in used]; kinds = collections.Counter(); kb = collections.Counter(); L = []
+    loose = [] if LIMIT else [(n, s) for n, s in P.items() if n not in used]; kinds = collections.Counter(); kb = collections.Counter(); L = []
     for part in run(head, loose, 8, 8):
         for n, s, k in part: kinds[k] += 1; kb[k] += s; L.append((n, s, k))
     print('packs named by nothing', len(loose), kinds, {k: round(v / 1e9, 2) for k, v in kb.items()})

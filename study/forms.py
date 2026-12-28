@@ -7,8 +7,8 @@ sys.argv = ['']; import importlib.util
 src = open('study/count.py').read().rsplit('\nif __name__', 1)[0]; exec(compile(src, 'count', 'exec'))
 import ssimulacra2
 Z = np.load('out/inventory.npz'); J = json.load(open('out/inventory.json')); K, O, F, S, ROLE = (Z[k] for k in ('K', 'O', 'F', 'S', 'role'))
-random.seed(7); N = 240
-FORMS = {'webp90': dict(format='WEBP', quality=90, method=4), 'webp80': dict(format='WEBP', quality=80, method=6), 'webp70': dict(format='WEBP', quality=70, method=6),
+random.seed(7); N = 120
+FORMS = {'webp80': dict(format='WEBP', quality=80, method=6), 'webp70': dict(format='WEBP', quality=70, method=6),
          'webp60': dict(format='WEBP', quality=60, method=6), 'avif70': dict(format='AVIF', quality=70, speed=6), 'avif60': dict(format='AVIF', quality=60, speed=6),
          'avif50': dict(format='AVIF', quality=50, speed=6), 'jxl80': dict(format='JXL', quality=80), 'webp-ll': dict(format='WEBP', lossless=True, quality=100, method=6)}
 def score(a, b):
@@ -24,7 +24,7 @@ def one(i):
         for n, o in todo.items():
             if n == 'webp-ll' and w * h > 1.5e6: continue
             t = time.process_time(); b = io.BytesIO(); rgb.save(b, **o); row[n + '_t'] = round(time.process_time() - t, 3); row[n] = b.tell(); b.seek(0); back = Image.open(b).convert('RGB')
-            crop = lambda p: p if w * h <= 1.5e6 else p.crop((w // 2 - 500, h // 2 - 500, w // 2 + 500, h // 2 + 500))
+            crop = lambda p: p if w * h <= 4e5 else p.crop((w // 2 - 300, h // 2 - 300, w // 2 + 300, h // 2 + 300))
             if n != 'webp-ll': row[n + '_q'] = round(score(crop(big), crop(back if big is rgb else back.resize(big.size, Image.NEAREST))), 2)
         g = io.BytesIO(); rgb.convert('L').convert('RGB').save(g, format='WEBP', quality=80, method=6); row['webp80-grey'] = g.tell()
         return row
@@ -41,7 +41,7 @@ def area(key):
     return len(v), sum(w * h for _, _, w, h, _ in v), float(g.sum()) * q * q, float(W) * H, sum(s for *_, s in v)
 def main():
     names_ = J['roles']; todo = []
-    for r in range(-1, len(names_)):
+    for r in range(-1 if not LIMIT else 0, len(names_)):
         at = np.flatnonzero(ROLE == r)
         if not len(at): continue
         # Weighted by bytes, so that the sample speaks for the storage; a third is drawn evenly.
@@ -63,7 +63,7 @@ def main():
         m = re.search(r'/(\d+)-(\d+)', k)
         if m and (m[1] not in pages or int(m[2]) > pages[m[1]][0]): pages[m[1]] = (int(m[2]), k)
     ks = [k for _, k in pages.values()]; random.shuffle(ks)
-    with cf.ThreadPoolExecutor(12) as e: A = [a for a in e.map(area, ks[:6000]) if a]
+    with cf.ThreadPoolExecutor(12) as e: A = [a for a in e.map(area, ks[:3000]) if a]
     a = np.array(A); print('\npages with surroundings', len(a), 'pictures a page', a[:, 0].mean(), 'area stored / area covered', a[:, 1].sum() / a[:, 2].sum(), 'covered / page', a[:, 2].sum() / a[:, 3].sum(), 'MB a page', a[:, 4].mean() / 1e6, 'megapixels a page', a[:, 3].mean() / 1e6)
     np.save('out/area.npy', a)
 if __name__ == '__main__': main()

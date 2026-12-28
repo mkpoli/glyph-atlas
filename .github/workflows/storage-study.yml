@@ -13,6 +13,7 @@ jobs:
       R2_KEY: ${{ secrets.R2_MEDIA_ACCESS_KEY_ID }}
       R2_SECRET: ${{ secrets.R2_MEDIA_SECRET_ACCESS_KEY }}
       PYTHONUNBUFFERED: '1'
+      LIMIT: '5000'
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
