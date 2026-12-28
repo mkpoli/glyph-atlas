@@ -3222,3 +3222,12 @@ describe('美華書館 and #3228 Roadmap additions', () => {
     expect(print.brief).toContain('刊之會稽郡齋')
   })
 })
+
+describe('類篇', () => {
+  test('gives the 再造善本 reproduction to the library that holds the manuscript', () => {
+    const { editions } = STAGES.find(stage => stage.key === 'dictionaries').works.find(work => work.title === '類篇')
+    const holder = source => editions.find(edition => edition.source === source).holder
+    expect(holder('leipian-zhsy')).toBe('上海圖書館')
+    expect(holder('leipian-zhsy')).toBe(holder('leipian-shanghai'))
+  })
+})
