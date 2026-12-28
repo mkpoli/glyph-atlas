@@ -32,8 +32,8 @@ TESTED = 2 / 3
 #: names the headword and says either of these fills it in or doubts it.
 _ITEMS = re.compile(r"[①-⑳\n]")
 _DOUBT = ("原空", "原錄", "疑", "待核")
-#: Headwords the table gives otherwise than the page prints them, read on the 續古逸 facsimile of the Song print in the
-#: copy of the 국립중앙도서관: row, the table's field, the printed headword. The gloss of each fits the printed character.
+#: Headwords the table gives otherwise than the Song print has them, read on the 四部叢刊續編 facsimile in the copy of the
+#: 국립중앙도서관: row, the table's field, the printed headword. The gloss of each fits the printed character.
 CORRECTIONS = {
     1682: ("𧪦", "䜚"),  # 徒合反。妄言也。 The table filled an empty field from 類聚名義抄.
     14642: ("趡", "趭"),  # 子小反。急也。又子笑、才笑二反。 趡 is the row before, 千水反。
