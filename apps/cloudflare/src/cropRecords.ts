@@ -86,8 +86,7 @@ export const WRITTEN = (crop: string) => `EXISTS(SELECT 1 FROM events e WHERE e.
   AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id))`;
 /** Whether the publisher filed the crop under another character than its source names (`relabel.py`). A corpus
  *  glyph's published record keeps the source's own transcription, so its row says what it is written as. */
-export const RELABELLED = (c: string) => `EXISTS(SELECT 1 FROM pipeline_runs pr JOIN model_versions m ON m.id=pr.model_version
-  WHERE pr.id=${c}.grapheme_run AND m.version GLOB 'relabel@*')`;
+export const RELABELLED = (c: string) => `EXISTS(SELECT 1 FROM pipeline_runs pr WHERE pr.id=${c}.grapheme_run AND pr.source GLOB '*relabel.py')`;
 // One crop's row with everything its record takes from D1, every join a key lookup and every event read a
 // range of `events` (crop, revision). Each event holds the crop's values after it, undos (`reverses`) included, so a
 // flagged crop's issue is its last event's: the one a batch correction left it with (`kept_issue`), else its

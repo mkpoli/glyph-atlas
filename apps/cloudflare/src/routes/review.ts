@@ -118,7 +118,8 @@ export async function reviewCrops(env: Env, ids: number[], explained: number[] =
     const box = row.x == null ? null : { x: row.x, y: row.y, w: row.w, h: row.h };
     const data: Json = { ...stored, id: publicId(row.id), ...pageId(row.page_key), label, state: stateName(row.state), revision: row.revision,
       issue: row.state === STATE.flagged ? issueName(row.issue) : null,
-      written_character: row.named ?? stored.written_character ?? null,
+      // A relabel forced over a reviewer's name stands in its place.
+      written_character: (row.relabelled ? row.label : row.named) ?? stored.written_character ?? null,
       ...(row.named ? { identity_status: 'assigned', identity_basis: 'human_review' } : {}),
       category: categoryOf(label), ...(box ? { box, box_pending: true } : {}) };
     // Marks since the last review that follow on from it, one revision each, leave the crop as a client saw it then.

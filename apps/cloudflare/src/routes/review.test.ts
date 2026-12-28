@@ -924,6 +924,12 @@ describe('a corpus glyph\'s review', () => {
     expect(same.status).toBe(422);
     const agreed = await send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(2), revision: 1, source_revision: G, verdict: 'match', shown: 'ハ' });
     expect(agreed.status).toBe(200);
+    // A relabel forced over a reviewer's name is what the crop is judged as.
+    const named = await send(env, `/layers/units/${publicId(ids[8])}`, { id: uuid(3), revision: 0, source_revision: G, verdict: 'wrong', issue: 'character', character: 'へ' });
+    expect(named.status).toBe(200);
+    db.exec(`UPDATE crops SET char=(SELECT id FROM graphemes WHERE text='ハ'),revision=revision+1,bumps=bumps+1,grapheme_run=901 WHERE id=${ids[8]}`);
+    expect((await foundCrop(env, ids[8]))!.record.written_character).toBe('ハ');
+    expect(((await reviewCrops(env, [ids[8]])).get(ids[8]) as any).data.written_character).toBe('ハ');
   });
 
   it('redraws a corpus glyph with context via /atlas/characters/:id, captures recrop/proposed_box, and undoes cleanly', async () => {
