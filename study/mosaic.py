@@ -42,6 +42,7 @@ def main():
         m = re.search(r'/(\d+)-(\d+)', k)
         if m and (m[1] not in pages or int(m[2]) > pages[m[1]][0]): pages[m[1]] = (int(m[2]), k)
     ks = [k for _, k in sorted(pages.values())]; random.seed(11); random.shuffle(ks); R = []
+    del _l.c
     with mp.Pool(4) as pool:
         for r in pool.imap_unordered(page, ks[:400]):
             if r: R.append(r); print(json.dumps(r), flush=True)

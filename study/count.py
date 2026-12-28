@@ -13,7 +13,11 @@ def s3():
 def get(key, rng=None):
     a = {'Bucket': B, 'Key': key}
     if rng: a['Range'] = f'bytes={rng[0]}-{rng[1]}'
-    return s3().get_object(**a)['Body'].read()
+    for left in (4, 3, 2, 1, 0):
+        try: return s3().get_object(**a)['Body'].read()
+        except Exception:
+            if not left: raise
+            del _l.c; time.sleep(2)
 def names(prefix):
     out, tok = [], None
     while True:
