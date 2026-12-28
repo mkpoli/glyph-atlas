@@ -129,3 +129,35 @@ def test_a_box_drawn_where_the_crop_already_is_still_makes_a_re_cut(site, monkey
     recut.main()
     data = units(site / "recut.sqlite")[0]["ex:wrong"][1]
     assert data["image_sha256"] == data["image"].split("/")[-1][:-5]
+
+
+def test_joined_pieces_make_one_crop_and_the_others_redirect_to_it(site, monkeypatch):
+    recut = sys.modules["recut"]
+    (site.parent / "joins.json").write_text(json.dumps([{"keep": "ex:right", "retire": ["ex:wrong"]}]))
+    monkeypatch.setattr(sys, "argv", ["recut.py", str(site.parent / "joins.json"), "--out", str(site), "--joined"])
+    recut.main()
+    db = sqlite3.connect(site / "recut.sqlite")
+    rows = {r[0]: r for r in db.execute("SELECT id, origin, revision, data FROM units")}
+    assert rows["ex:right"][1:3] == ("local", recut.SILENT)
+    assert rows["ex:wrong"][1:3] == ("retired", 4)
+    assert json.loads(rows["ex:right"][3])["box"] == {"x": 40, "y": 40, "w": 300, "h": 100}
+    assert db.execute("SELECT * FROM unit_redirects").fetchall() == [("ex:wrong", "ex:right")]
+    assert {i: (r, p) for i, r, p in db.execute("SELECT * FROM based_on")} == {"ex:right": (0, 7), "ex:wrong": (4, 7)}
+
+
+def crop_entry(slot, name, x, **more):
+    return {"slot": slot, "id": name, "box": {"x": x, "y": 0, "w": 20, "h": 40}, **more}
+
+
+@pytest.mark.parametrize("group, more, why", [
+    ({"keep": "a", "retire": []}, {}, "nothing to join"),
+    ({"keep": "a", "retire": ["a"]}, {}, "named twice"),
+    ({"keep": "a", "retire": ["gone"]}, {}, "not published"),
+    ({"keep": "a", "retire": ["b"]}, {"box_pending": True}, "waits for a redrawn box"),
+    ({"keep": "a", "retire": ["c"]}, {}, "covers b"),
+])
+def test_a_character_is_left_alone_when_its_pieces_do_not_stand_together(site, group, more, why):
+    recut = sys.modules["recut"]
+    page = {"crops": [crop_entry(1, "a", 0), crop_entry(2, "b", 20, **more), crop_entry(3, "c", 40)]}
+    boxes, refused = recut.joins([group], {"a": PAGE + 1, "b": PAGE + 2, "c": PAGE + 3}, {1: page})
+    assert not boxes and why in refused["a"]

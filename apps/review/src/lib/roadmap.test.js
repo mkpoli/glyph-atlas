@@ -104,11 +104,11 @@ describe('roadmap stats', () => {
     const xiaoxue = STAGES.filter(stage => ['dictionaries', 'vulgarForms'].includes(stage.key)).flatMap(stage => stage.works)
     const vulgarForms = STAGES.find(stage => stage.key === 'vulgarForms').works
     const ziku = vulgarForms.find(work => work.title === '字庫·異體字表')
-    expect(ziku).toMatchObject({ by: '建新出版社編', credit: '渚' })
+    expect(ziku).toMatchObject({ by: '鍾紀主編，謝唯敬、吳楚、徐秉丞編輯', credit: '渚' })
     expect(ziku.sources).toContain('#3117 (渚, 2026-12-21)')
     expect(ziku.sources).toContain('Reference ID: f8147423-4786-4551-ba4a-602685dcda59-Files')
     expect(ziku.editions).toHaveLength(1)
-    expect(ziku.editions[0]).toMatchObject({ pageCount: 17, credit: '渚', status: 'planned' })
+    expect(ziku.editions[0]).toMatchObject({ year: '1952', pageCount: 17, credit: '渚', status: 'planned' })
 
     const titles3116 = [
       '平民字典', '宋元以來俗字譜', '國音常用字彙', '字辨（顧雄藻）', '小朋友字辨',
@@ -1011,7 +1011,7 @@ describe('roadmap stats', () => {
       '字考啟蒙',
       '古今字考',
       '字辨',
-      '經籍簒詁',
+      '經籍纂詁',
       '古今文字通釋',
       '經典文字辨證書',
       '金石文字辨異',
@@ -1449,6 +1449,13 @@ describe('roadmap stats', () => {
       expect(edition.href).toContain(scan)
       expect(edition.holder).not.toBe('')
     }
+  })
+
+  test('no curated text holds a compatibility ideograph a search would miss (#3390)', () => {
+    const texts = value => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : []
+    const stray = text => [...text].filter(c => /[\uF900-\uFAFF\u{2F800}-\u{2FA1F}]/u.test(c) && c.normalize('NFC') !== c)
+    expect(stray('\uF9D0合﨑')).toEqual(['\uF9D0'])
+    expect(texts(STAGES).filter(text => stray(text).length)).toEqual([])
   })
 
   test('facsimiles carry the year of the edition they reproduce and quote the page that names it', () => {
@@ -2277,10 +2284,17 @@ describe('roadmap stats', () => {
     expect(decodeURIComponent(work.editions[0].href)).toBe('https://commons.wikimedia.org/wiki/File:Shanghai_說文通詁十四卷.pdf')
   })
 
-  test('書學正韻 lists the 再造善本 copy and not the Nanjing Library one (#2339)', () => {
+  test('書學正韻 names the Nanjing Library copy as the base, with two copies for its gaps (#2339)', () => {
     const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '書學正韻')
-    expect(work.editions.some(e => e.holder === '南京圖書館')).toBe(false)
     expect(work.editions[0]).toMatchObject({
+      holder: '南京圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan',
+      volumes: '16冊',
+      status: 'planned',
+    })
+    expect(work.editions[0].brief).toContain('擬作裁切底本')
+    expect(work.editions[1]).toMatchObject({ holder: '静嘉堂文庫', volumes: '36冊', pageCount: 1741 })
+    expect(work.editions[2]).toMatchObject({
       href: 'https://commons.wikimedia.org/wiki/File:ZHSY000538_%E6%9B%B8%E5%AD%B8%E6%AD%A3%E9%9F%BB_%E4%BA%8C%E5%8D%81%E5%9B%9B%E5%86%8A_%E5%85%83%E6%A5%8A%E6%A1%93%E6%92%B0_%E5%85%83%E5%88%BB%E6%98%8E%E4%BF%AE%E6%9C%AC.pdf',
       volumes: '24冊',
       status: 'planned',
@@ -2482,7 +2496,7 @@ describe('roadmap stats', () => {
     expect(handwritten.editions.find(e => e.edition === '清道光十五年殿試卷')).toMatchObject({ holder: '早稲田大学図書館', pageCount: 17 })
     expect(dicts.find(w => w.title === '字學指南').editions[0].href).toContain('CADAL02046193')
     expect(dicts.find(w => w.title === '音聲紀元').editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 158 })
-    expect(STAGES.find(s => s.key === 'glossaries').works.find(w => w.title === '經籍簒詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'glossaries').works.find(w => w.title === '經籍纂詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
     expect(STAGES.find(s => s.key === 'medicine').works.find(w => w.title === '本草綱目')).toMatchObject({ by: '李時珍', volumes: '52卷', credit: '千千结' })
     expect(misc.find(w => w.title === '群芳譜')).toMatchObject({ by: '王象晉', volumes: '30卷', credit: '千千结' })
     expect(misc.find(w => w.title === '廣群芳譜')).toMatchObject({ by: '汪灝等', volumes: '100卷', credit: '千千结' })
@@ -2587,7 +2601,7 @@ describe('roadmap stats', () => {
     const histories = byStage('histories')
 
     // 6 newly linked Wikimedia Commons scans
-    expect(byStage('glossaries').find(w => w.title === '經籍簒詁').editions[0].href).toContain('CADAL06211223')
+    expect(byStage('glossaries').find(w => w.title === '經籍纂詁').editions[0]).toMatchObject({ year: '1812', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1003376&type=ziyuan' })
     expect(byStage('vulgarForms').find(w => w.title === '經典文字辨證書').editions[0]).toMatchObject({ holder: '上海圖書館', pageCount: 102 })
     expect(byStage('vulgarForms').find(w => w.title === '金石文字辨異').editions[0].href).toContain('%E9%87%91%E7%9F%B3%E6%96%87%E5%AD%97%E8%BE%A8%E7%95%B0')
     expect(dicts.find(w => w.title === '六書音韻表').editions[0].links).toHaveLength(2)
@@ -3102,5 +3116,13 @@ describe('美華書館 and #3228 Roadmap additions', () => {
     expect(merged.find(s => s.key === 'miscellanies').works.filter(w => w.title === '耶蘇降世伝')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.filter(w => w.title === '附釋文互註禮部韻略')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '附釋文互註禮部韻略').editions).toHaveLength(3)
+  })
+
+  test('names the dated print of 鮑氏國策 beside the later print of 戰國策', () => {
+    const work = STAGES.flatMap(s => s.works).find(w => w.title === '戰國策')
+    expect(work.editions).toHaveLength(2)
+    const print = work.editions.find(e => e.href.includes('id=1402677'))
+    expect(print).toMatchObject({ year: '1191', holder: '中國國家圖書館', volumes: '8冊', pageCount: 842, credit: 'allen', status: 'planned' })
+    expect(print.brief).toContain('刊之會稽郡齋')
   })
 })
