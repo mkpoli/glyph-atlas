@@ -407,6 +407,14 @@ def site_locked(crops, chunk=500):
                            + ",".join(map(str, crops[i:i + chunk])) + ")")}
 
 
+def whole_joins(locked, retiring, redirects, recut):
+    """`locked` with every other crop of the characters a locked crop is a piece of: `recut.py --joined` cuts one
+    crop around all pieces and retires the others to it, which goes through whole or not at all."""
+    pieces = {i: redirects[i] for i in retiring if redirects.get(i) in recut}
+    held = {pieces.get(i, i) for i in locked}
+    return locked | (held & set(pieces.values())) | {i for i, keep in pieces.items() if keep in held}
+
+
 D1_QUERY_META = {"queries": 0, "rows_read": 0, "rows_written": 0}
 
 
@@ -2183,11 +2191,16 @@ def main():
     # A re-cut D1 would refuse for a reviewer's lock is left out whole, so the page's record keeps the cut the crop has.
     if m.has_locks and not args.force_override_human:
         asked = {r["id"]: m.known(r["id"]) for r in units if r["id"] in recut and not settles(r["id"], json.loads(r["data"]))}
+        targets = dict(src.execute("SELECT id, target FROM unit_redirects")) if "unit_redirects" in tables else {}
+        # The pieces a joined character retires, by the lock of each.
+        asked |= {i: cid for i in retiring if targets.get(i) in recut and (cid := m.known(i)) is not None}
         held = site_locked(asked.values())
-        if locked := {i for i, cid in asked.items() if cid in held}:
-            m.skipped_locked += [(m.known(i), i, "recut") for i in sorted(locked)]
+        if locked := whole_joins({i for i, cid in asked.items() if cid in held}, retiring, targets, recut):
+            m.skipped_locked += [(m.known(i), i, "retire" if i in retiring else "recut") for i in sorted(locked)]
             units, recut, moved = [r for r in units if r["id"] not in locked], recut - locked, moved - locked
-            print(f"{len(locked)} re-cut crops hold a reviewer's lock on the site and are left as they are, e.g. {min(locked)}", flush=True)
+            retiring -= locked
+            print(f"{len(locked)} crops hold a reviewer's lock on the site, or are pieces of a character that does, "
+                  f"and are left as they are, e.g. {min(locked)}", flush=True)
     refused = []
     for r in units:
         data = json.loads(r["data"])

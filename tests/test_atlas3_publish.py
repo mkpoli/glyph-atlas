@@ -734,10 +734,35 @@ def test_a_re_cut_of_a_crop_locked_on_the_site_leaves_its_record(layout, monkeyp
     site.commit()
     page = site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0]
     run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a2", "hl:p1", {"x": 2, "y": 22, "w": 12, "h": 9}, "い", revision=-1)]))
-    assert "1 re-cut crops hold a reviewer's lock on the site" in capsys.readouterr().out
+    assert "1 crops hold a reviewer's lock on the site" in capsys.readouterr().out
     assert site.execute("SELECT cut FROM crops WHERE id=?", (a2,)).fetchone()[0] == before
     assert site.execute("SELECT rev FROM pages WHERE id=?", (a2 // publish.PAGE,)).fetchone()[0] == page
     assert site.execute("SELECT x, y, w, h FROM reviews WHERE crop=?", (a2,)).fetchone()[:] == (3, 3, 5, 5)
+
+
+@pytest.mark.parametrize("locked", [None, "ex:a1", "ex:a2"])
+def test_pieces_of_a_character_are_joined_whole_or_not_at_all(layout, monkeypatch, tmp_path, locked):
+    root, publish, remote = layout
+    a1, a2, site = ids(root)["ex:a1"], ids(root)["ex:a2"], remote.dbs["glyph-atlas-v3"]
+    with_locks(root, site)
+    if locked:
+        site.execute("INSERT INTO crop_field_locks(crop, field, cut, revision, verified_value, actor, submission, at) "
+                     "VALUES(?,1,0,0,'\"い\"','u','s',0)", (ids(root)[locked],))
+        site.commit()
+    before = crops(remote)
+    path = catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 40, "h": 40}, revision=-1),
+        ("ex:a2", "retired", *[None] * 6, before[a2]["revision"], 1, None, 1, "book:a", None, None, json.dumps({"page_id": "hl:p1"}))])
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE unit_redirects(id, target)")
+    db.execute("INSERT INTO unit_redirects VALUES('ex:a2', 'ex:a1')")
+    db.commit()
+    run(publish, monkeypatch, path)
+    after = crops(remote)
+    if locked:
+        assert after == before
+    else:
+        assert after[a1]["cut"] == before[a1]["cut"] + 1 and a2 not in after
 
 
 def test_a_re_cut_left_out_for_a_lock_still_holds_its_place(layout, monkeypatch, tmp_path):
