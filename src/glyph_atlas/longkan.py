@@ -32,6 +32,16 @@ TESTED = 2 / 3
 #: names the headword and says either of these fills it in or doubts it.
 _ITEMS = re.compile(r"[①-⑳\n]")
 _DOUBT = ("原空", "原錄", "疑", "待核")
+#: Headwords the table gives otherwise than the page prints them, read on the 續古逸 facsimile of the Song print in the
+#: copy of the 국립중앙도서관: row, the table's field, the printed headword. The gloss of each fits the printed character.
+CORRECTIONS = {
+    1682: ("𧪦", "䜚"),  # 徒合反。妄言也。 The table filled an empty field from 類聚名義抄.
+    14642: ("趡", "趭"),  # 子小反。急也。又子笑、才笑二反。 趡 is the row before, 千水反。
+    15939: ("贈", "⿰貝夐"),  # 俗。隳正反。正作夐。逺也。
+    15945: ("贈", "𧸤"),  # 俗。古㑹反。
+    17652: ("繢", "𦆠"),  # 求位反。織餘也。
+    21631: ("餌", "\U000332d8"),  # 新蔵作餌，仍吏反。 The gloss names 餌 as another canon's writing.
+}
 #: How many rows before and after a headword a second one written with the same character makes it doubtful.
 NEAR = 2
 #: A section title 某部第幾 is printed at about this many gloss characters' length; a tone header in its own cartouche.
@@ -56,12 +66,15 @@ class Entry:
 
 
 def read(table: Path, edition: str) -> dict[int, list[Entry]]:
-    """The entries of the table by the half-leaf number `edition` gives them, in the table's order."""
+    """The entries of the table by the half-leaf number `edition` gives them, in the table's order, with `CORRECTIONS`
+    made where the table still gives the headword they correct."""
     pages: dict[int, list[Entry]] = {}
     with table.open(encoding="utf-8-sig", newline="") as handle:
         for row, values in enumerate(csv.DictReader(handle), 1):
             if values[edition].isdigit():
-                entry = Entry(row, values["字头"].strip(), values["注文"], values["卷序"], values["部首"], values["四声"], int(values[edition]), values["校勘记"])
+                field = values["字头"].strip()
+                given, printed = CORRECTIONS.get(row, (None, None))
+                entry = Entry(row, printed if field == given else field, values["注文"], values["卷序"], values["部首"], values["四声"], int(values[edition]), values["校勘记"])
                 pages.setdefault(entry.page, []).append(entry)
     return pages
 

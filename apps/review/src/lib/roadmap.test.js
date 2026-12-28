@@ -1953,7 +1953,7 @@ describe('roadmap stats', () => {
 
     // 龍龕手鏡: NLC 卷二汲古閣鈔補 note + NPM Song copy + NLK (新修)龍龕手鑑 (#2230 neutral label)
     const longkan = dicts.find(w => w.title === '龍龕手鏡')
-    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-nlk')
+    const longkanNlk = longkan.editions.find(e => e.source === 'longkan-cnts')
     expect(longkanNlk).toMatchObject({ edition: '(新修)龍龕手鑑（三冊，CNTS-00047969657）', holder: '국립중앙도서관', status: 'published' })
     expect(longkanNlk.edition).not.toContain('朝鮮')
     expect(longkan?.editions.some(e => e.source === 'longkan-song' && e.edition.includes('汲古閣'))).toBe(true)
