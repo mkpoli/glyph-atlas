@@ -277,7 +277,7 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
   // A form is claimed by the one review that names its character, on the pixels that review names.
   if (answer.form !== undefined) {
     if (round || batch) throw new Problem(422, 'A form is claimed with the review of one crop.');
-    text(answer.form, 256, 'form', true);
+    text(answer.form, FORM_TEXT_LONGEST, 'form', true);
     text(answer.crop_version, 1024, 'crop version', true);
     if (!answer.character) throw new Problem(422, 'A form is claimed with the character it is a form of.');
   }

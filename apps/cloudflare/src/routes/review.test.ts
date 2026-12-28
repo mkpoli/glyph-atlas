@@ -1476,6 +1476,9 @@ describe('a form claimed with its character', () => {
     expect((await save(4, 2, { form: '圖' })).status).toBe(200);
     // The description of an encoded character names it and its form alike.
     expect((await save(5, 3, { character: '⿱山敢', form: '⿱山敢' })).status).toBe(200);
+    // A description written with many named parts runs past 256 letters.
+    const long = '⿰'.repeat(26) + '&X-00087;'.repeat(27);
+    expect((await save(6, 4, { character: long, form: long })).status).toBe(200);
     expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
   });
 

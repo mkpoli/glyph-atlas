@@ -424,6 +424,8 @@ describe('a character search', () => {
         expect(found.items).toHaveLength(1);
         expect(found.items[0]).toMatchObject({ char: '⿰石解', code_point: 'U+2FF0 U+77F3 U+89E3', rare: { code: 'R+1929' }, rank: 0 });
       }
+      const long = '⿰'.repeat(26) + '&X-00087;'.repeat(27);
+      expect((await suggest(newEnv, ask(long, 8), ctx)).items[0]).toMatchObject({ char: long });
       // Homographs sharing an IDS keep the primary code and list all matched codes.
       const homographs = await suggest(newEnv, ask('⿱山化', 8), ctx);
       expect(homographs.items).toHaveLength(1);
