@@ -627,7 +627,7 @@ export const STAGES = [
     { title: '經子難字', by: '楊慎', volumes: '2卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [
       { edition: '明山陰祁氏淡生堂藍格鈔本（二卷，NCL-01022）', year: '1368/1644', holder: NCL, href: commons('NCL-01022 經子難字.pdf'), pageCount: 140, credit: '千千结', status: 'planned' }] },
     { title: '經籍纂詁', by: '阮元', volumes: '106卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清嘉慶間阮元主編，一百零六卷，按平水韻彙輯唐以前經傳古注訓詁。', editions: [
-      { edition: '清嘉慶十七年（1812）揚州阮元刻本（80冊）', year: '1812', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1003376&type=ziyuan', volumes: '80冊', credit: '千千结', brief: '一百六卷，卷首一卷；8行20字，小字雙行同，白口，左右雙邊，單魚尾。索書號FGPG 字129 8655。', sources: ['千千结 (2026-12-15)', '#zh (玄晖allen, 2026-12-24)'], status: 'planned' }] },
+      { edition: '清嘉慶十七年（1812）揚州阮元刻本（80冊）', year: '1812', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1003376&type=ziyuan', volumes: '80冊', credit: '千千结', brief: '一百六卷，卷首一卷；綫裝，8行20字，小字雙行同，白口，左右雙邊，單魚尾。索書號FGPG 字129 8655。', sources: ['千千结 (2026-12-15)', '#zh (玄晖allen, 2026-12-24)'], status: 'planned' }] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], desc: '明李登撰，摘錄難字並以直音注讀。', editions: [] },
     { title: '爾雅', volumes: '3卷（19篇）', desc: '中國現存最早的分類訓詁詞典，分釋詁、釋言、釋訓等十九篇，列為十三經之一。', editions: [
       { edition: '南宋國子監本（故善003311-003313）', year: '1127/1279', holder: NPM, credit: 'allen', status: 'underway' },
