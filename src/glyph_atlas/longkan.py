@@ -65,16 +65,19 @@ class Entry:
     heads: tuple[str | None, ...] | None = None
 
 
+def headword(row: int, field: str) -> str:
+    """The headword field of a row, corrected where the table still gives the headword that `CORRECTIONS` names."""
+    given, printed = CORRECTIONS.get(row, (None, None))
+    return printed if printed and field.strip() == given else field.strip()
+
+
 def read(table: Path, edition: str) -> dict[int, list[Entry]]:
-    """The entries of the table by the half-leaf number `edition` gives them, in the table's order, with `CORRECTIONS`
-    made where the table still gives the headword they correct."""
+    """The entries of the table by the half-leaf number `edition` gives them, in the table's order."""
     pages: dict[int, list[Entry]] = {}
     with table.open(encoding="utf-8-sig", newline="") as handle:
         for row, values in enumerate(csv.DictReader(handle), 1):
             if values[edition].isdigit():
-                field = values["字头"].strip()
-                given, printed = CORRECTIONS.get(row, (None, None))
-                entry = Entry(row, printed if field == given else field, values["注文"], values["卷序"], values["部首"], values["四声"], int(values[edition]), values["校勘记"])
+                entry = Entry(row, headword(row, values["字头"]), values["注文"], values["卷序"], values["部首"], values["四声"], int(values[edition]), values["校勘记"])
                 pages.setdefault(entry.page, []).append(entry)
     return pages
 
