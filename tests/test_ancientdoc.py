@@ -303,3 +303,24 @@ def test_ancientdoc_categories_are_wired() -> None:
             assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", work["short_id"])
             short_ids.append(work["short_id"])
     assert len(short_ids) == len(set(short_ids)) == 132
+
+
+def test_a_work_states_its_own_production(tmp_path: Path) -> None:
+    csv_path = tmp_path / "label.csv"
+    csv_path.write_text("type,name,OCR\n兵家类,兵法集要page_4.png,兵\n兵家类,兵鏡page_9.png,兵\n", encoding="utf-8-sig")
+    for book, page in (("bingfajiyao", "p0004"), ("bingjing", "p0009")):
+        (tmp_path / "pages" / book).mkdir(parents=True)
+        Image.new("RGB", (300, 300), (240, 235, 215)).save(tmp_path / "pages" / book / f"{page}.jpg")
+    import_ancientdoc(
+        label_csv=csv_path,
+        source_yaml=Path("data/sources/ancientdoc-bingjia.yaml"),
+        image_dir=tmp_path / "pages",
+        output_dir=tmp_path / "out",
+        scale=1.0,
+        register_images=False,
+        file_map={("兵家类", "兵法集要page_4.png"): "a.png", ("兵家类", "兵鏡page_9.png"): "b.png"},
+        detector=_FakeDetector([(Box(x=200, y=20, w=40, h=40), 0.92)]),
+        classifier=_FakeClassifier(classes=["U+5175"], top_indices=[0], top_probs=[0.95]),
+    )
+    made = {d.id.split(":")[1]: d.production for d in tables.read(tmp_path / "out" / "documents.parquet", Document)}
+    assert made == {"bingfajiyao": "handwritten", "bingjing": "printed/woodblock"}

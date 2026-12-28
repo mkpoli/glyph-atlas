@@ -537,7 +537,7 @@ def import_ancientdoc(
                 source_refs=doc_refs,
                 holder=str(source.get("holder") or "Harvard-Yenching Library / ByteDance AncientDoc"),
                 shelfmark=str(wmeta["shelfmark"]) if wmeta.get("shelfmark") else None,
-                production=str(source.get("production") or "printed/woodblock"),
+                production=str(wmeta.get("production") or source.get("production") or "printed/woodblock"),
                 origin=str(source.get("origin") or "china"),
                 genre=list(wmeta.get("genre") or source.get("genre") or ["literature"]),
                 text_register=Register(source.get("register") or "kanbun"),
