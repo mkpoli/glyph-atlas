@@ -7,6 +7,7 @@
   // it. Where the site holds a drawing of the whole sequence, that drawing is shown, badged as final.
   // A sequence too large to draw, or one the composer cannot draw, shows placeholders and says so.
   // The part pointed at in the editor is drawn in the accent colour, told from where the layout puts it.
+  // While a form is pointed at, `caption` writes out the description it would make in place of the badge.
   // The preview only shows: a sequence with an empty slot is never saved (`IdsComposer`).
   import { fade } from 'svelte/transition'
   import { composerDrawer } from '../lib/composer/config.js'
@@ -17,7 +18,7 @@
   import { roughLayout } from '../lib/composer/rough.js'
   import { OP_NAMES, leaves, loadDrawing, within, EMPTY } from '../lib/ids.js'
   import { t } from '../lib/i18n.svelte.js'
-  let { tree, sequence = '', chosen = null, hovered = null } = $props()
+  let { tree, sequence = '', chosen = null, hovered = null, caption = null } = $props()
 
   const id = `ids-cut-${Math.random().toString(36).slice(2, 8)}`
   const parts = $derived(leaves(tree ?? null))
@@ -149,16 +150,20 @@
 <figure class="ids-preview" data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
   <div class="ids-preview-large">{@render picture('large')}</div>
   <div class="ids-preview-meta">
-    <div class="ids-preview-small">{@render picture('small')}</div>
-    <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
+    {#if caption}<span class="ids-preview-trial" lang="ja">{@render caption(sequence)}</span>
+    {:else}
+      <div class="ids-preview-small">{@render picture('small')}</div>
+      <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
+    {/if}
   </div>
-  {#if noted}<p class="ids-preview-note">{note}</p>{/if}
+  {#if noted && !caption}<p class="ids-preview-note">{note}</p>{/if}
 </figure>
 
 <style>
   .ids-preview{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:120px;flex:none}
   .ids-preview-large{position:relative;width:120px;height:120px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);overflow:hidden}
   .ids-preview-meta{display:flex;align-items:center;justify-content:center;gap:8px;min-height:22px}
+  .ids-preview-trial{max-width:120px;font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ids-preview-small{width:20px;height:20px;color:var(--ink)}
   .frame{position:relative;width:100%;height:100%}
   .layer{position:absolute;inset:0}
