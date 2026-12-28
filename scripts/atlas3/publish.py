@@ -1737,6 +1737,28 @@ def absorb(atlas, ids):
     return len(held)
 
 
+def take_graphemes(atlas):
+    """Copy the graphemes D1 holds and the local copy lacks into the local copy; how many there were.
+    The site numbers a character a reviewer names first, and `absorb` copies only those its crops name, so
+    `Mirror.grapheme` would give such a number, or a second one to such a character, and D1 would refuse the
+    publication. They are the ones after the local copy's last and those of the numbers it skips."""
+    held = {i for i, in atlas.execute("SELECT id FROM graphemes")}
+    last = max(held, default=0)
+    skipped = sorted(set(range(1, last)) - held)
+    rows = query("glyph-atlas-v3", f"SELECT id, text, head FROM graphemes WHERE id > {last} ORDER BY id")
+    for i in range(0, len(skipped), ABSORB_CHUNK):
+        rows += query("glyph-atlas-v3", f"SELECT id, text, head FROM graphemes WHERE id IN ({','.join(map(str, skipped[i:i + ABSORB_CHUNK]))})")
+    clashes = {text for r in rows for text, in atlas.execute("SELECT text FROM graphemes WHERE text=?", (r["text"],))}
+    if clashes:
+        sys.exit(f"glyph-atlas-v3 and the local copy number {len(clashes)} graphemes differently, for example {min(clashes)!r}; "
+                 "nothing published")
+    if rows:
+        # An empty write would open a transaction all the same.
+        atlas.executemany("INSERT INTO graphemes(id,text,head) VALUES(:id,:text,:head)", rows)
+        print(f"took {len(rows)} characters the site numbered and the local copy lacked", flush=True)
+    return len(rows)
+
+
 def leftover(migrated=True):
     """Whether `absorbing` holds crops: a publication of the answers copied them and stopped before the
     local copy took them. Every writer that plans against the local copy takes them first (`absorb`), so
@@ -2038,6 +2060,8 @@ def main():
         finish_unfinished(m)
     elif m.ids.execute("SELECT 1 FROM pending").fetchone():
         sys.exit("an earlier publish is unfinished; run a publish (not a dry run) to finish it first")
+    if take_graphemes(m.atlas) and not dry:
+        m.atlas.commit()
     # The cutover fills these columns once, before publications resume.
     missing = {"family", "priority"} - {r[1] for r in m.atlas.execute("PRAGMA table_info(crops)")}
     if missing:
