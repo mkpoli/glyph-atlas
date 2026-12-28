@@ -7,7 +7,10 @@ The chain ends with the volume, so name one page of every volume.
 
 Writes OUT/pages.jsonl (the site's own page records) and OUT/pictures/<page>.webp. Runs again where it stopped.
 """
-import json, sys, time, urllib.request
+import json
+import sys
+import time
+import urllib.request
 from pathlib import Path
 
 SITE = 'https://glyphatlas.org'

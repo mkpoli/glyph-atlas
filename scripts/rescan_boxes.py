@@ -3,6 +3,7 @@
 
     rescan_boxes.py match LIVE SCAN OUT [--whole]   which new picture shows which half of a page
     rescan_boxes.py move LIVE SCAN OUT [--whole]    boxes in the coordinates of the joined leaf picture
+    rescan_boxes.py also LIVE SCAN OUT [--whole]    the same for the other boxes OUT/also.jsonl lists
     rescan_boxes.py sheet LIVE SCAN OUT PAGE...     a check picture per page: old left, new right, boxes drawn
 
 LIVE is what fetch_live_pages.py saved. SCAN holds the new pictures, one folder per volume, one
@@ -123,7 +124,7 @@ def match(args) -> None:
                 found[i] = best
     with (args.out / 'page-map.jsonl').open('w') as sink:
         for i, (page, side, at, _) in enumerate(old):
-            row = {'page': page, 'half': side, 'points': int(len(at)), 'new': None}
+            row = {'page': page, 'half': side, 'points': len(at), 'new': None}
             if i in found:
                 n, plane, p, q = agree(old[i][2:], new[found[i][1]][2:], reach)
                 row |= {'new': new[found[i][1]][0], 'agree': n, 'plane': plane.tolist(), 'from': p.round(1).tolist(), 'to': q.round(1).tolist()}
@@ -181,6 +182,34 @@ def ink(image: np.ndarray, size: int = 64) -> np.ndarray:
     return grey / (np.linalg.norm(grey) + 1e-6)
 
 
+def put(box: dict, width: int, whole: bool, sides: dict, places: dict, shape: tuple) -> dict | None:
+    """A box of the old picture, `width` wide, in the joined leaf picture; None where its half has no new picture."""
+    side = 'w' if whole else ('r' if box['x'] + box['w'] / 2 >= width / 2 else 'l')
+    if side not in places:
+        return None
+    left, top, right, low = box['x'], box['y'], box['x'] + box['w'], box['y'] + box['h']
+    at = carry(sides[side], np.float64([[left, top], [right, top], [right, low], [left, low]])) * places[side][0] + [places[side][1], 0]
+    x, y = np.maximum(0, np.floor(at.min(0)).astype(int))
+    right, low = np.minimum((shape[1], shape[0]), np.ceil(at.max(0)).astype(int))
+    return {'x': int(x), 'y': int(y), 'w': int(right - x), 'h': int(low - y)} if right - x > 4 and low - y > 4 else None
+
+
+def also(args) -> None:
+    """Other boxes on the same pages (`also.jsonl`: page, box), such as those a crop had before, into `also-moved.jsonl`."""
+    rows, wanted, lost = leaves(args), {}, 0
+    for row in map(json.loads, (args.out / 'also.jsonl').open()):
+        wanted.setdefault(row['page'], []).append(row['box'])
+    with (args.out / 'also-moved.jsonl').open('w') as sink:
+        for page in live(args.live):
+            if page['id'] in wanted:
+                leaf, places = join(args, rows[page['id']])
+                for box in wanted.pop(page['id']):
+                    new = put(box, page['width'], args.whole, rows[page['id']], places, leaf.shape)
+                    lost += new is None
+                    sink.write(json.dumps({'page': page['id'], 'old': box, 'new': new}) + '\n')
+    print(lost, 'boxes have no new place;', len(wanted), 'pages are not known')
+
+
 def move(args) -> None:
     rows, counts, done = leaves(args), {'moved': 0, 'no picture': 0, 'weak': 0}, 0
     (args.out / 'leaves').mkdir(exist_ok=True)
@@ -198,19 +227,11 @@ def move(args) -> None:
             cv2.imwrite(str(file), leaf, [cv2.IMWRITE_WEBP_QUALITY, 88])
             for unit in page['units']:
                 box = unit['box']
-                side = 'w' if args.whole else ('r' if box['x'] + box['w'] / 2 >= page['width'] / 2 else 'l')
                 entry = {'id': unit['id'], 'page': page['id'], 'character': unit['character'], 'state': unit['state'], 'old': box, 'new': None}
-                if side in places:
-                    corners = np.float64([[box['x'], box['y']], [box['x'] + box['w'], box['y']], [box['x'] + box['w'], box['y'] + box['h']], [box['x'], box['y'] + box['h']]])
-                    at = carry(sides[side], corners) * places[side][0] + [places[side][1], 0]
-                    x, y = np.floor(at.min(0)).astype(int)
-                    right, low = np.ceil(at.max(0)).astype(int)
-                    x, y = max(0, x), max(0, y)
-                    right, low = min(leaf.shape[1], right), min(leaf.shape[0], low)
-                    if right - x > 4 and low - y > 4:
-                        was = old[box['y']:box['y'] + box['h'], box['x']:box['x'] + box['w']]
-                        now = leaf[y:low, x:right]
-                        entry |= {'new': {'x': int(x), 'y': int(y), 'w': int(right - x), 'h': int(low - y)}, 'like': round(float((ink(was) * ink(now)).sum()), 3)}
+                if new := put(box, page['width'], args.whole, sides, places, leaf.shape):
+                    was = old[box['y']:box['y'] + box['h'], box['x']:box['x'] + box['w']]
+                    now = leaf[new['y']:new['y'] + new['h'], new['x']:new['x'] + new['w']]
+                    entry |= {'new': new, 'like': round(float((ink(was) * ink(now)).sum()), 3)}
                 counts['moved' if entry['new'] else 'no picture'] += 1
                 counts['weak'] += entry.get('like', 1) < .5
                 sink.write(json.dumps(entry, ensure_ascii=False) + '\n')
@@ -243,7 +264,7 @@ def sheet(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('step', choices=('match', 'move', 'sheet'))
+    parser.add_argument('step', choices=('match', 'move', 'also', 'sheet'))
     parser.add_argument('live', type=Path)
     parser.add_argument('scan', type=Path)
     parser.add_argument('out', type=Path)
@@ -251,7 +272,7 @@ def main() -> None:
     parser.add_argument('--whole', action='store_true', help='each new picture shows a whole leaf')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    {'match': match, 'move': move, 'sheet': sheet}[args.step](args)
+    {'match': match, 'move': move, 'also': also, 'sheet': sheet}[args.step](args)
 
 
 if __name__ == '__main__':
