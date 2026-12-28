@@ -532,7 +532,9 @@
     for (const entry of result.results) reviewed?.(entry.target_id, entry)
     const record = await readCrop(target)
     if (closed || data?.id !== target) return
-    data = record; issues = []; correction = null; noneSelected = false; form = null; kept = null; submission = null
+    // A problem the line left open stands chosen again.
+    data = record; kept = flaggedChoices(record); issues = kept?.issues ?? []; correction = kept?.correction ?? null
+    noneSelected = false; form = null; submission = null
     written = charOf(record); writtenDirty = false
   }
   /** Leave the editing, keeping the box, with the focus on what follows it. */

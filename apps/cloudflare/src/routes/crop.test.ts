@@ -249,6 +249,13 @@ describe('a crop\'s record', () => {
     expect(await flag()).toEqual({ issues: ['crop'] });
     db.exec('UPDATE events SET named=NULL WHERE id=3');
     expect(await flag()).toEqual({ issues: ['character', 'crop'] });
+    // A batch that names or confirms the character carries the bad crop on, as whoever reported it left it.
+    db.exec(`INSERT INTO submissions(id,key,actor,request,response,at) VALUES(900,'u:batch',1,'{"input":{},"target":"@batch"}','{}',9);
+      INSERT INTO events(id,crop,revision,cut,gen,actor,submission,at,kind,label,state,kept_issue) SELECT 900,crop,revision+1,cut,gen,1,900,9,0,label,state,2 FROM events WHERE id=3;
+      UPDATE crops SET revision=revision+1 WHERE id=${ids.b}`);
+    expect(await flag()).toEqual({ issues: ['crop'] });
+    db.exec("UPDATE events SET kind=6,issue=2,kept_issue=NULL,note='Cut off' WHERE id=3; UPDATE events SET kind=1,issue=0,named=4 WHERE id=900");
+    expect(await flag()).toEqual({ issues: ['crop'], proposed: true, note: 'Cut off' });
   });
 
   it('keeps the issue a batch correction left a reported crop with', async () => {
