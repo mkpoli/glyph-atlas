@@ -16,7 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv run --no-project --with boto3 --with numpy python study/count.py
+      - run: uv run --no-project --python 3.12 --with boto3 --with numpy python study/count.py
+      - run: uv run --no-project --python 3.12 --with boto3 --with numpy --with pillow --with pillow-jxl-plugin --with ssimulacra2 python study/forms.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: out, path: out, retention-days: 7 }

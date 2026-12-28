@@ -114,4 +114,4 @@ def main():
     print('packs named by nothing', len(loose), kinds, {k: round(v / 1e9, 2) for k, v in kb.items()})
     np.savez_compressed('out/inventory.npz', K=K, O=O, F=F, S=S, role=role)
     json.dump({'objects': list(ob), 'roles': order, 'table': table, 'loose': L, 'record_packs': {n: len(v) for n, v in recs.items()}}, open('out/inventory.json', 'w'))
-main()
+if __name__ == "__main__": main()
