@@ -159,6 +159,12 @@ console.log('PASS ids-variations')
   const again = variationFamiliesOfPart(two).find(f => f.occurrence?.kind === 'walk')
   assert.equal(again.occurrence.form, 'two')
   assert.equal(write(chooseVariation(two, again, null)), '⿱艹⿺辶首')
+  // A variation sequence or a compatibility ideograph of the radical has them too.
+  for (const walked of ['辶\u{E0101}', '辶\uFE00', '\uFA66']) assert.ok(variationFamiliesOfPart(walked).some(f => f.occurrence?.kind === 'walk'), walked)
+  // The full form of the left radical keeps the choices of the part beside it.
+  const beside = left => partChoices(parse(`⿰${left}⿱今云`, { open: true }).tree, [1]).map(choice => choice.to)
+  assert.deepEqual(beside('阜'), beside('阝'))
+  assert.ok(beside('阜').length)
   assert.equal(chooseVariation('⻌', variationFamiliesOfPart('⻌')[0], 'two'), '⻍')
 }
 

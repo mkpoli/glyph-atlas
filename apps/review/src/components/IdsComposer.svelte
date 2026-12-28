@@ -400,6 +400,7 @@
   function familyResetForm(family) {
     if (!family.occurrence?.form) return null
     if (family.occurrence.kind === 'yao') return '幺'
+    if (family.occurrence.kind === 'walk') return '辶'
     if (family.occurrence.kind === 'shi') return family.subjects[0]
     return null
   }

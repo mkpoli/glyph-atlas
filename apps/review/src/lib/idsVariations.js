@@ -10,7 +10,7 @@ import { siFamily } from 'han-compose/si-catalogue'
 import { suiOccurrences, selectSui } from 'han-compose/sui-occurrences'
 import { suiFamily } from 'han-compose/sui-catalogue'
 import { rateFormsFor } from 'han-compose/rate-forms'
-import { fullFormFamilies } from 'han-compose/full-forms'
+import { fullForms } from './fullForms.js'
 import { assimilationFamiliesFor } from 'han-compose/assimilation-forms'
 import { compatibilityIdeograph, grassIVS, grassShape, partKey } from 'han-compose/variants'
 import silkBottomIcons from './silkBottomIcons.json'
@@ -57,7 +57,8 @@ const WALK_FORMS = [
   { id: 'one', text: '⻌', glyph: '⻌' },
   { id: 'two', text: '⻍', glyph: '⻍' },
 ]
-const WALK_LEAF_FORM = { '辶': null, '⻌': 'one', '⻍': 'two', '⻎': null }
+const SELECTORS = /[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu
+const WALK_LEAF_FORM = { '辶': null, '\uFA66': null, '⻌': 'one', '⻍': 'two', '⻎': null }
 
 const XIAO_FORMS = [
   { id: 'small', text: '小', glyph: '小', outline: silkBottomIcons.small },
@@ -272,8 +273,8 @@ export function grassOccurrences(part, place) {
 
 /** Every walking radical in `part`; `form` is null for 辶, which each typeface draws its own way. */
 export function walkOccurrences(part) {
-  return leaves(part ?? null).filter(leaf => typeof leaf.char === 'string' && Object.hasOwn(WALK_LEAF_FORM, hostKey(leaf.char)))
-    .map(leaf => ({ path: leaf.path, form: WALK_LEAF_FORM[hostKey(leaf.char)] }))
+  return leaves(part ?? null).map(leaf => ({ path: leaf.path, char: typeof leaf.char === 'string' ? hostKey(leaf.char).replace(SELECTORS, '') : '' }))
+    .filter(leaf => Object.hasOwn(WALK_LEAF_FORM, leaf.char)).map(({ path, char }) => ({ path, form: WALK_LEAF_FORM[char] }))
 }
 
 export function xiaoOccurrences(part) {
@@ -338,13 +339,9 @@ export function youOccurrences(part) {
 
 const withinPath = (path, prefix) => prefix.length <= path.length && prefix.every((step, i) => path[i] === step)
 
-/** Radicals whose full form the composer's own table leaves out for their place. */
-const MORE_FULL_FORMS = [['心', '忄'], ['阜', '阝']].map(([component, radical]) => ({ place: 'L', subjects: [component],
-  forms: [{ kind: 'character', text: radical }] }))
-
 const positionalIndex = (() => {
   const index = new Map()
-  for (const family of [...fullFormFamilies, ...MORE_FULL_FORMS]) {
+  for (const family of fullForms) {
     const place = PLACE_NAMES[family.place]
     const component = family.subjects[0]
     if (!place || !component) continue
