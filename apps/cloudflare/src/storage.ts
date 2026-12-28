@@ -13,6 +13,9 @@ const ORIGIN = 'https://s3.us-west-004.backblazeb2.com/glyph-atlas/';
 const SILENT_MS = 10_000, RETRY_MS = 250;
 // How long the moved files are read from R2 first after B2 failed, so that an outage is not waited for in every read.
 const REST_MS = 30_000;
+// Up to this size a moved file, or the piece of it that was asked for, is received whole before it is given
+// on, so that a transfer that breaks off is still answered from R2.
+const WHOLE_BYTES = 4 << 20;
 const B2_CURSOR = 'b2:';
 
 type Keys = { B2_KEY_ID?: string; B2_APPLICATION_KEY?: string };
@@ -121,6 +124,14 @@ export function b2Store(id: string, secret: string, send: Fetcher = request => f
   return store as unknown as Store;
 }
 
+/** `file` with its bytes at hand. */
+async function received(file: R2ObjectBody) {
+  const response = new Response(await file.arrayBuffer()), { key, size, httpEtag, etag, uploaded } = file;
+  let body: ReadableStream | null | undefined;
+  return { key, size, httpEtag, etag, uploaded, get body() { return body ??= response.body }, arrayBuffer: () => response.arrayBuffer(),
+    text: () => response.text(), json: () => response.json(), blob: () => response.blob() } as unknown as R2ObjectBody;
+}
+
 /** One store over both. The site's own writes, whose names are new for new contents, go to B2, and to R2 while B2 fails. */
 export function bothStores(r2: Store, b2: Store, now: () => number = Date.now): R2Bucket {
   let restUntil = 0;
@@ -140,7 +151,11 @@ export function bothStores(r2: Store, b2: Store, now: () => number = Date.now): 
     return held ?? await from(r2);
   }
   const store = {
-    get: (key: string, options?: R2GetOptions) => read(key, store => store.get(key, options as any)),
+    get: (key: string, options?: R2GetOptions) => read(key, async store => {
+      const file = await store.get(key, options as any);
+      const length = (options?.range as { length?: number } | undefined)?.length ?? file?.size;
+      return file && store === b2 && MOVED.test(key) && length! <= WHOLE_BYTES ? await received(file as R2ObjectBody) : file;
+    }),
     head: (key: string) => read(key, store => store.head(key)),
     put: async (key: string, value: any, options?: R2PutOptions) => {
       if (!LASTING.test(key)) return await r2.put(key, value, options);

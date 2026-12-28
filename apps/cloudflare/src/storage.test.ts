@@ -18,7 +18,7 @@ function memory(files: Record<string, string>, broken = false) {
   const reads: string[] = [];
   const guard = () => { if (broken) throw new Error('down') };
   return { files, reads, store: {
-    get: async (key: string) => { guard(); reads.push(key); return key in files ? { text: async () => files[key] } : null },
+    get: async (key: string) => { guard(); reads.push(key); return key in files ? { size: files[key].length, text: async () => files[key], arrayBuffer: async () => new TextEncoder().encode(files[key]).buffer } : null },
     head: async (key: string) => { guard(); return key in files ? { key } : null },
     put: async (key: string, value: string) => { guard(); files[key] = value; return { key } },
     delete: async (keys: string | string[]) => { guard(); for (const key of [keys].flat()) delete files[key] },
@@ -127,6 +127,16 @@ describe('both stores', () => {
     expect([await text(), await text(), asked]).toEqual(['r2', 'r2', 1]);
     at = 30_000;
     expect([await text(), asked]).toEqual(['b2', 2]);
+  });
+  test('a pack B2 stops sending partway comes from R2', async () => {
+    const stuck = () => new Response(new ReadableStream({ start: c => c.enqueue(new Uint8Array([1])) }), { status: 206, headers: { 'content-range': 'bytes 0-1/9' } });
+    const media = bothStores(memory({ 'packs/a': 'r2' }).store, b2Store('id', 'secret', async () => stuck(), 30));
+    expect(await (await media.get('packs/a', { range: { offset: 0, length: 2 } }))!.text()).toBe('r2');
+  });
+  test('a pack too large to hold is given on as it comes', async () => {
+    const other = b2([() => new Response('big', { headers: { 'content-length': String(5 << 20) } })]);
+    const file = (await bothStores(memory({}).store, other.store).get('packs/a'))!;
+    expect([file.size, await file.text()]).toEqual([5 << 20, 'big']);
   });
   test('a pack only B2 could hold is a failure while B2 is down, not a missing file', async () => {
     const media = bothStores(memory({}).store, memory({}, true).store, () => 0);
