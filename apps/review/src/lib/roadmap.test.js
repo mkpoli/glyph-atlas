@@ -697,7 +697,8 @@ describe('roadmap stats', () => {
     const edition = work.editions.find(edition => edition.href === 'https://archive.org/details/02076801.cn')
     expect(edition.holder).toBe('北京大學圖書館')
     expect(edition.source).toBe('zihuibu-hyl')
-    expect(edition.status).toBe('published')
+    // Cut in part and mostly unread, so it is not shown as finished (#3436).
+    expect(edition.status).toBe('underway')
     const counts = { books: 12, pages: 100, crops: 1000 }
     expect(editionStats(edition, { by_prefix: { 'zihuibu-hyl': counts } })).toEqual(counts)
   })
