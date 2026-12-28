@@ -1,0 +1,28 @@
+id: sinhua-1929
+corpus: sinhua-1929
+prefix: shw
+name: 新華文字典（徐祥編，西貢華昌號，1929年）
+publisher: 華昌號（西貢）
+holder: Harvard-Yenching Library, Harvard University
+kind: image-collection
+url: https://id.lib.harvard.edu/alma/990046098880203941/catalog
+licence: PD
+licence_evidence: https://id.lib.harvard.edu/alma/990046098880203941/catalog
+attribution: 徐祥, 新華文字典, 西貢, 華昌號, 1929; Harvard-Yenching Library, Harvard University.
+host_pages: false
+production: printed/type
+origin: vietnam
+genre:
+  - dictionary
+dating:
+  - literal: 民國18
+    start: 1929
+    end: 1929
+    kind: publication
+    evidence: Harvard-Yenching Library catalogue record 990046098880203941
+access:
+  manifest: https://nrs.lib.harvard.edu/URN-3:FHCL:10906285:MANIFEST:2
+notes:
+  - English syllables in alphabetical order, each written with one Chinese character and explained in Chinese; 206 of the 6,018 headwords are characters with no code point and are labelled with their structure.
+  - Headwords and explanations are cut; the English spellings, the preface and the front matter are not.
+  - Published in 1929, so out of copyright in the United States since 2025. The compiler's dates are not recorded in the catalogues consulted (VIAF, Library of Congress, Bibliothèque nationale de France, Harvard).
