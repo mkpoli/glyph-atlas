@@ -30,6 +30,7 @@ from pathlib import Path
 
 import publish
 from publish import PUBLISHER, TALLY_CELL, lit
+from unlisted import fetch_record
 
 from glyph_atlas.crop_ids import CROCKFORD, page_of, public_id
 
@@ -64,7 +65,29 @@ def number(text, ids):
     return cid
 
 
-def judge(entries, ids, rows, reviewed=False):
+def entry_of(crop, rev):
+    """The entry of a crop in its page's bundle at that revision, {} when there is none, or None when the bundle is
+    not on this machine."""
+    path = publish.OUT / "pages" / f"{page_of(crop)}-{rev}.json.gz"
+    if not path.exists():
+        return None
+    return next((e for e in json.loads(gzip.decompress(path.read_bytes()))["crops"] if e["slot"] == crop % publish.PAGE), {})
+
+
+def pages_of(rows):
+    """The page each crop stands on. The storage page of a corpus crop holds crops of many pages, so its own
+    record names the page, as the site reads it."""
+    found = {}
+    for crop, row in rows.items():
+        found[crop] = page_of(crop)
+        if row["kind"] == 1:
+            place = (entry_of(crop, row["rev"]) or {}).get("record_place")
+            record = fetch_record(place) if place else {}
+            found[crop] = (record.get("source") or {}).get("page_id") or record.get("page_id")
+    return found
+
+
+def judge(entries, ids, rows, pages, reviewed=False):
     """The pieces of a list as (crop, target or None), and why any of them cannot be taken off."""
     pieces, wrong, seen = [], [], set()
     for e in entries:
@@ -76,11 +99,11 @@ def judge(entries, ids, rows, reviewed=False):
             wrong.append(f"{e['id']}: listed twice")
         elif row is None:
             wrong.append(f"{e['id']}: not on the site")
-        elif row["kind"] != 0:
-            wrong.append(f"{e['id']}: not a collected crop")
+        elif row["kind"] not in (0, 1):
+            wrong.append(f"{e['id']}: neither a collected nor a corpus crop")
         elif into and rows.get(target) is None:
             wrong.append(f"{e['id']}: {into} is not on the site")
-        elif into and (target == crop or page_of(target) != page_of(crop)):
+        elif into and (target == crop or rows[target]["kind"] != row["kind"] or pages[crop] is None or pages[target] != pages[crop]):
             wrong.append(f"{e['id']}: {into} is not another crop of its page")
         elif row["state"] in (CHECKED, FLAGGED) and not reviewed:
             wrong.append(f"{e['id']}: a person already {'checked' if row['state'] == CHECKED else 'flagged'} it")
@@ -244,8 +267,8 @@ def plan(args):
     rows = {}
     for i in range(0, len(named), 200):
         rows.update((r["id"], r) for r in publish.query(
-            DATABASE, f"SELECT id,kind,state,cut,revision FROM crops WHERE id IN ({','.join(map(str, named[i:i + 200]))})"))
-    pieces, wrong = judge(entries, ids, rows, args.reviewed)
+            DATABASE, f"SELECT c.id,c.kind,c.state,c.cut,c.revision,p.rev FROM crops c JOIN pages p ON p.id=c.id/{publish.PAGE} WHERE c.id IN ({','.join(map(str, named[i:i + 200]))})"))
+    pieces, wrong = judge(entries, ids, rows, pages_of(rows), args.reviewed)
     if wrong or not pieces:
         sys.exit("\n".join([*wrong, f"{len(wrong)} of {len(entries)} pieces cannot be taken off; nothing written"]))
     texts = {n: row[0] for n in named if (row := ids.execute("SELECT text FROM ids WHERE id=?", (n,)).fetchone())}
@@ -262,14 +285,14 @@ def plan(args):
 
 def retired(prefix):
     """The merged pieces whose number a publication has retired since: a row alone would count them and never show them."""
-    held = publish.query(DATABASE, "SELECT m.absorbed AS crop,p.id AS page,p.rev FROM crop_merges m JOIN submissions s ON s.id=m.submission "
+    held = publish.query(DATABASE, "SELECT m.absorbed AS crop,p.rev FROM crop_merges m JOIN submissions s ON s.id=m.submission "
                          f"JOIN pages p ON p.id=m.absorbed/{publish.PAGE} WHERE m.undone=0 AND s.key>{lit(prefix + ':')} AND s.key<{lit(prefix + ';')} ORDER BY 1")
     out = []
     for r in held:
-        path = publish.OUT / "pages" / f"{r['page']}-{r['rev']}.json.gz"
-        if not path.exists():
+        entry = entry_of(r["crop"], r["rev"])
+        if entry is None:
             out.append((r["crop"], "the entries of its page are not on this machine"))
-        elif any(e["slot"] == r["crop"] % publish.PAGE and e.get("retired") for e in json.loads(gzip.decompress(path.read_bytes()))["crops"]):
+        elif entry.get("retired"):
             out.append((r["crop"], "retired by a publication since"))
     return out
 

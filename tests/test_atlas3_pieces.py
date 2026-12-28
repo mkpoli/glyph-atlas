@@ -228,3 +228,29 @@ def test_nothing_is_undone_once_a_publication_retired_a_piece(site, tmp_path):
     with pytest.raises(SystemExit, match="retired by a publication since"):
         pieces.main(["undo", str(folder)])
     assert "\n".join(site.iterdump()) == before
+
+
+def test_corpus_pieces_go_by_the_page_their_record_names(site, tmp_path, monkeypatch):
+    site.execute("UPDATE crops SET kind=1 WHERE id IN (?,?,?)", (WHOLE, LEFT, RIGHT))
+    site.execute("DELETE FROM tally")
+    site.execute(f"INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) SELECT 1,{pieces.TALLY_CELL},count(*) "
+                 f"FROM crops c GROUP BY {pieces.TALLY_CELL}")
+    pages = {"ex:whole": "b:p1", "ex:left": "b:p1", "ex:right": "b:p2"}
+    path = pieces.publish.OUT / "pages" / "7-1.json.gz"
+    page = json.loads(gzip.decompress(path.read_bytes()))
+    for e in page["crops"]:
+        e["record_place"] = [e["id"], 0, 1]
+    path.write_bytes(gzip.compress(json.dumps(page).encode()))
+    monkeypatch.setattr(pieces, "fetch_record", lambda place: {"source": {"page_id": pages[place[0]]}})
+    with pytest.raises(SystemExit, match="ex:whole is not another crop of its page"):
+        planned(tmp_path, [{"id": "ex:right", "into": "ex:whole"}])
+    before = table(site, "crops", ["revision"])
+    folder = planned(tmp_path, [{"id": "ex:left", "into": "ex:whole"}, {"id": "ex:right"}])
+    pieces.main(["apply", str(folder)])
+    assert LEFT not in [r["id"] for r in table(site, "crops")]
+    kept, fresh = counts(site)
+    assert kept == fresh
+    pieces.main(["undo", str(folder)])
+    assert table(site, "crops", ["revision"]) == before
+    kept, fresh = counts(site)
+    assert kept == fresh
