@@ -1508,7 +1508,7 @@ describe('roadmap stats', () => {
     }
     // Each is taken in for the clan tables alone, so none of them finishes the work.
     expect([zhizheng, chenghua, yongle, korean].every(isPartOfBook)).toBe(true)
-    // 表六 to 表三十二 are 卷215 to 卷241; 卷227 to 卷229 are later handwritten leaves and stay out.
+    // 表六 to 表三十二 are 卷215 to 卷241; 卷227 to 卷229 are handwritten and stay out.
     const spans = korean.links.map(l => l.label.match(/\d+/g).map(Number))
     expect([spans[0][0], spans.at(-1)[1]]).toEqual([213, 241])
     const covered = spans.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i))
