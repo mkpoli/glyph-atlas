@@ -529,13 +529,16 @@ def import_ancientdoc(
         if wmeta.get("url"):
             doc_refs["catalogue"] = str(wmeta["url"])
         dating = [Dating(**entry) for entry in (wmeta.get("dating") or [])]
+        work_rights = (
+            rights.model_copy(update={"attribution": str(wmeta["attribution"])}) if wmeta.get("attribution") else rights
+        )
 
         documents.append(
             Document(
                 id=doc_id,
                 title=title,
                 source_refs=doc_refs,
-                holder=str(source.get("holder") or "Harvard-Yenching Library / ByteDance AncientDoc"),
+                holder=str(wmeta.get("holder") or source.get("holder") or "Harvard-Yenching Library / ByteDance AncientDoc"),
                 shelfmark=str(wmeta["shelfmark"]) if wmeta.get("shelfmark") else None,
                 production=str(wmeta.get("production") or source.get("production") or "printed/woodblock"),
                 origin=str(source.get("origin") or "china"),
@@ -543,8 +546,8 @@ def import_ancientdoc(
                 text_register=Register(source.get("register") or "kanbun"),
                 dating=dating,
                 image_kind="flat-reproduction",
-                image_rights=rights,
-                text_rights=rights,
+                image_rights=work_rights,
+                text_rights=work_rights,
                 meta={"ancientdoc_category": target_category or "", "ancientdoc_book": book_name},
             )
         )

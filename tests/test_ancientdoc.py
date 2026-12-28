@@ -324,3 +324,27 @@ def test_a_work_states_its_own_production(tmp_path: Path) -> None:
     )
     made = {d.id.split(":")[1]: d.production for d in tables.read(tmp_path / "out" / "documents.parquet", Document)}
     assert made == {"bingfajiyao": "handwritten", "bingjing": "printed/woodblock"}
+
+
+def test_a_work_states_its_own_holder_and_credit(tmp_path: Path) -> None:
+    csv_path = tmp_path / "label.csv"
+    csv_path.write_text("type,name,OCR\n医家类,温疫方論page_4.png,兵\n医家类,思濟堂方書page_9.png,兵\n", encoding="utf-8-sig")
+    for book, page in (("wenyi-fanglun", "p0004"), ("sijitang-fangshu", "p0009")):
+        (tmp_path / "pages" / book).mkdir(parents=True)
+        Image.new("RGB", (300, 300), (240, 235, 215)).save(tmp_path / "pages" / book / f"{page}.jpg")
+    import_ancientdoc(
+        label_csv=csv_path,
+        source_yaml=Path("data/sources/ancientdoc-yijia.yaml"),
+        image_dir=tmp_path / "pages",
+        output_dir=tmp_path / "out",
+        scale=1.0,
+        register_images=False,
+        file_map={("医家类", "温疫方論page_4.png"): "a.png", ("医家类", "思濟堂方書page_9.png"): "b.png"},
+        detector=_FakeDetector([(Box(x=200, y=20, w=40, h=40), 0.92)]),
+        classifier=_FakeClassifier(classes=["U+5175"], top_indices=[0], top_probs=[0.95]),
+    )
+    docs = {d.id.split(":")[1]: d for d in tables.read(tmp_path / "out" / "documents.parquet", Document)}
+    unproven, proven = docs["wenyi-fanglun"], docs["sijitang-fangshu"]
+    assert "Harvard" not in unproven.holder + unproven.image_rights.attribution + unproven.text_rights.attribution
+    assert "哈佛" not in unproven.title
+    assert "Harvard" in proven.holder and "Harvard" in proven.image_rights.attribution
