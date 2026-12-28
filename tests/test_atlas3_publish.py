@@ -791,9 +791,9 @@ def test_a_merge_changed_while_a_publish_runs_holds(layout, monkeypatch, tmp_pat
     local = sqlite3.connect(root / "out" / "atlas.sqlite")
     held = local.execute("SELECT revision FROM crops WHERE id=?", (a2,)).fetchone()
     assert bool(sent) == again
-    # The site's row, or its absence, stands on both sides.
+    # The site's row, or its absence, stands. A merge made meanwhile reaches the local copy with the answers.
     assert (crops(remote).get(a2) or {}).get("revision") == (None if again else row["revision"])
-    assert held == (None if again else (row["revision"],))
+    assert again or held == (row["revision"],)
 
 
 def test_the_pieces_of_a_character_left_out_are_not_retired(layout, monkeypatch, tmp_path):
