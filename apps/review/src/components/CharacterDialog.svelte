@@ -401,8 +401,10 @@
       busy = false
       return
     }
-    // A form that names no other character is claimed alone, then the crop is reviewed.
-    if (form != null && named == null) {
+    // A form that names no other character is claimed alone, then the crop is reviewed. A claim holds on the
+    // box it was made on, so a crop redrawn here is reviewed with its new box first and takes the form after.
+    const after = fixed && named == null ? form : null
+    if (form != null && named == null && after == null) {
       try {
         const formed = await setForm(data, form)
         changed?.(target, formed.crop, data)
@@ -443,30 +445,37 @@
       await unread(data, named ?? naming, current)
       const result = await request(route, { id, ...payload })
       if (claimed != null) formSaved(was, claimed)
-      await finish(target, result, was, { decided, wanted, current })
+      await finish(target, result, was, { decided, wanted, formed: after, current })
     } catch (e) { if (!closed && current === generation) error = e.message }
     finally { busy = false }
   }
   /**
-   * What a save that decided the crop leaves: the decision is kept, the style chosen beside it is given to
-   * the crop as the decision left it, and the dialog moves on. A style that could not be saved keeps the
-   * dialog on the crop, where the style still stands chosen.
+   * What a save that decided the crop leaves: the decision is kept, the form (`formed`) and the style chosen
+   * beside it are given to the crop as the decision left it, and the dialog moves on. One that could not be
+   * saved keeps the dialog on the crop, where it still stands chosen.
    */
-  async function finish(target, result, was, { decided, wanted, current }) {
+  async function finish(target, result, was, { decided, wanted, formed = null, current }) {
     inspector.remember(target, { choices: decided })
     // A save that lands after the dialog closed or moved on still decided its crop.
     const here = () => !closed && current === generation
-    let styled = null
-    if (wanted != null) {
+    let styled = null, claimed = null
+    if (wanted != null || formed != null) {
       forgetCrop(target)
-      try { styled = await setStyle(await readCrop(target), wanted) }
-      catch (e) {
+      try {
+        let record = await readCrop(target)
+        if (formed != null) {
+          claimed = (await setForm(record, formed)).crop
+          record = { ...record, ...claimed }
+          changed?.(target, claimed, was)
+        }
+        if (wanted != null) styled = await setStyle(record, wanted)
+      } catch (e) {
         reviewed?.(target, result, was)
         if (!here()) return
         error = e.message
         const record = await readCrop(target).catch(() => null)
         if (here() && record) {
-          data = record; form = null; box = null; kept = standing(record)
+          data = record; box = null; if (claimed || formed == null) form = null; kept = standing(record)
           issues = decided.issues; correction = decided.correction; noneSelected = decided.noneSelected
           written = decided.written ?? charOf(record); writtenDirty = decided.written != null
         }

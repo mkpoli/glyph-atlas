@@ -105,6 +105,25 @@ try {
   assert(written.find(e => e.target_id === id && e.field === 'review')?.new === 'reviewed', 'the redrawn crop is not reviewed')
   console.log(`PASS bad crop redrawn with a handle, a touch and the arrows, saved as ${JSON.stringify(recorded)}`)
 
+  // A form chosen with the redrawn box is claimed on that box: the review goes first, the form after it.
+  await browser.goto(`${service.base}/en/crop/${encodeURIComponent(id)}`, { waitFor: '!!document.querySelector("dialog[open] .form-add-ids:not(:disabled)") && document.querySelector("dialog[open] .crop-viewport")?.dataset.ready === "true"', timeout: 90000 })
+  await browser.key('b')
+  await browser.waitFor('document.querySelectorAll("dialog[open] .box-editor .handle").length === 8', 30000)
+  await browser.key('ArrowLeft')
+  await browser.evaluate('document.querySelector("dialog[open] .form-add-ids").click()')
+  await browser.waitFor('!!document.querySelector("dialog[open] .ids-field input")', 30000)
+  await browser.evaluate(`(() => { const i = document.querySelector('dialog[open] .ids-field input'); i.focus(); i.value = '⿰糸⿱幺土'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur() })()`)
+  await browser.waitFor(`document.querySelector('dialog[open] .ids-field input').value === '⿰糸⿱幺土'`)
+  await browser.evaluate(`(() => { window.sent = []; const send = window.fetch; window.fetch = (input, init) => {
+    if (init?.method === 'POST') window.sent.push(new URL(input.url ?? input, location.href).pathname.split('/').at(-1)); return send(input, init) } })()`)
+  await browser.evaluate('document.querySelector(".save-character").click()')
+  await browser.waitFor('document.querySelector("dialog[open]") === null', 30000)
+  const order = (await browser.evaluate('window.sent')).filter(name => name === 'form' || decodeURIComponent(name) === id)
+  assert(order.length === 2 && order[1] === 'form', `the form was not claimed after the redrawn box: ${JSON.stringify(order)}`)
+  const redrawn = await (await fetch(`${service.base}/atlas/characters/${encodeURIComponent(id)}`)).json()
+  assert(redrawn.form?.values?.some(value => value.text === '⿰糸⿱幺土'), 'the form chosen with a redrawn box was lost: ' + JSON.stringify(redrawn.form))
+  console.log('PASS a form chosen with the redrawn box stays on the crop')
+
   // On the site a saved box waits for the next publication to cut it: the crop says so, and its box
   // shows what the new cut will be. The fixture's service cuts at once, so the site's answer is played.
   const record = await (await fetch(`${service.base}/atlas/characters/${encodeURIComponent(id)}`)).json()
