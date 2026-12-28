@@ -10,6 +10,7 @@ Writes OUT/pages.jsonl (the site's own page records) and OUT/pictures/<page>.web
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -21,8 +22,8 @@ def get(path: str) -> bytes:
         try:
             with urllib.request.urlopen(urllib.request.Request(SITE + path, headers={'User-Agent': 'atlas-rescan/1.0'}), timeout=60) as answer:
                 return answer.read()
-        except OSError:
-            if wait is None:
+        except OSError as error:
+            if wait is None or getattr(error, 'code', None) == 404:
                 raise
             time.sleep(wait)
     raise AssertionError
@@ -39,7 +40,11 @@ def main() -> None:
                 key = start
                 while key:
                     if key not in seen:
-                        seen[key] = json.loads(get('/atlas/pages/' + key))
+                        try:
+                            seen[key] = json.loads(get('/atlas/pages/' + key))
+                        except urllib.error.HTTPError as error:
+                            print(key, error)
+                            break
                         sink.write(json.dumps(seen[key], ensure_ascii=False) + '\n')
                         sink.flush()
                         time.sleep(.4)
