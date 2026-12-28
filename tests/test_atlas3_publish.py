@@ -1441,8 +1441,13 @@ def test_a_publish_stopped_before_its_bundles_reached_r2_is_finished_by_its_comm
     else:
         (name,), = sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT run FROM pending").fetchall()
         before = crops(remote)
-        with pytest.raises(SystemExit, match=rf"{name} of .*c\.sqlite is unfinished"):
+        with pytest.raises(SystemExit, match=rf"{name} of .*c\.sqlite .* is unfinished"):
             run(publish, monkeypatch, other)
+        # The same path written again is another catalogue, and replacements beside it make another publish.
+        kept = tmp_path / "kept.sqlite"
+        (tmp_path / "c.sqlite").rename(kept)
+        with pytest.raises(SystemExit, match="is unfinished"):
+            run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:third", "hl:p6", {"x": 0, "y": 0, "w": 10, "h": 10})]))
         assert crops(remote) == before
         monkeypatch.setattr(sys, "argv", ["publish.py", "--finish"])
         publish.main()
