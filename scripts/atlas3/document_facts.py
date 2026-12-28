@@ -55,9 +55,7 @@ def corrected(record: dict, document: str, facts: dict) -> dict | None:
     if facts["attribution"]:
         new["attribution"] = credit_line(facts["attribution"])
     if facts["production"]:
-        info = production_info({"id": document, "production": facts["production"]})
-        if info["production"] != record.get("production"):
-            new.update(info)
+        new.update(production_info({"id": document, "production": facts["production"]}))
     return None if new == record else new
 
 

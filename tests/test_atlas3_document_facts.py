@@ -189,6 +189,15 @@ def test_a_corrected_book_has_no_record_to_write_again(published, tmp_path, caps
     assert not (tmp_path / "none").exists()
 
 
+def test_new_evidence_for_the_same_production_is_written(published, tmp_path):
+    facts = published[3]
+    source(tmp_path / "sources")
+    stated = facts.stated(KEY)
+    assert facts.corrected(record(), KEY, stated) is None
+    old = record(production_evidence=[{"source": "guess"}], production_label="Print")
+    assert facts.corrected(old, KEY, stated) == record()
+
+
 def test_a_key_that_only_starts_another_is_no_book(published, tmp_path):
     facts = published[3]
     source(tmp_path / "sources", short_id="")
