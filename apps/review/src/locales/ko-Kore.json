@@ -1845,6 +1845,8 @@
   "roadmap.division.zi": "子部",
   "roadmap.edition": "版本",
   "roadmap.edition.open": "版本 未定",
+  "roadmap.edition.part": "{part}만",
+  "roadmap.edition.images": "이미지 {pages}",
   "roadmap.expandAll": "全部 展開",
   "roadmap.holder": "所藏處",
   "roadmap.propose.cancel": "取消",
