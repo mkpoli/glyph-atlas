@@ -99,17 +99,22 @@ def match(args) -> None:
     print(len(old), 'halves', len(new), 'new pictures', flush=True)
     reach, found, last = 14, {}, (-1, -1)
     tried: dict[tuple[int, int], int] = {}
+    hits: dict[tuple[int, int], tuple] = {}     # the search is partly random, so a hit is kept as it was found
 
     def score(i: int, j: int) -> int:
         if (i, j) not in tried:
-            tried[i, j] = agree(old[i][2:], new[j][2:], reach)[0]
+            result = agree(old[i][2:], new[j][2:], reach)
+            tried[i, j] = result[0]
+            if result[0] >= SURE:
+                hits[i, j] = result
         return tried[i, j]
 
     for i in range(len(old)):
         near, best = last[1] + i - last[0], (0, -1)
         # A leaf printed on thin paper shows its neighbour's text: a hit well below the book's usual count does not end the search.
         usual = sorted(n for n, _ in found.values())[len(found) // 2] / 2 if len(found) > 4 else np.inf
-        for step in sorted(range(-12, 25), key=abs):
+        # Until the first page is found the start is unknown: a scan may open with a long preface.
+        for step in sorted(range(-12, 25) if found else range(-near, len(new) - near), key=abs):
             if 0 <= near + step < len(new):
                 best = max(best, (score(i, near + step), near + step))
                 if best[0] >= max(SURE, usual):
@@ -128,7 +133,7 @@ def match(args) -> None:
         for i, (page, side, at, _) in enumerate(old):
             row = {'page': page, 'half': side, 'points': len(at), 'new': None}
             if i in found:
-                n, plane, p, q = agree(old[i][2:], new[found[i][1]][2:], reach)
+                n, plane, p, q = hits[i, found[i][1]]
                 row |= {'new': new[found[i][1]][0], 'agree': n, 'plane': plane.tolist(), 'from': p.round(1).tolist(), 'to': q.round(1).tolist()}
             sink.write(json.dumps(row) + '\n')
     used = {j for _, j in found.values()}
@@ -184,11 +189,25 @@ def ink(image: np.ndarray, size: int = 64) -> np.ndarray:
     return grey / (np.linalg.norm(grey) + 1e-6)
 
 
-def put(box: dict, width: int, whole: bool, sides: dict, places: dict, shape: tuple) -> dict | None:
-    """A box of the old picture, `width` wide, in the joined leaf picture; None where its half has no new picture."""
-    side = 'w' if whole else ('r' if box['x'] + box['w'] / 2 >= width / 2 else 'l')
-    if side not in places:
-        return None
+def cut(image: np.ndarray, box: dict) -> np.ndarray:
+    left, top = max(0, box['x']), max(0, box['y'])
+    part = image[top:box['y'] + box['h'], left:box['x'] + box['w']]
+    return part if part.size else np.zeros((2, 2, 3), np.uint8)
+
+
+def put(box: dict, whole: bool, sides: dict, places: dict, old: np.ndarray, leaf: np.ndarray) -> tuple[dict | None, float | None]:
+    """A box of the old picture in the joined leaf picture, and how alike both cuts are; None where its half has no new picture.
+
+    The fold is not always in the middle, so a box near it is tried in both halves.
+    """
+    off = (box['x'] + box['w'] / 2) / old.shape[1] - .5
+    tried = [(new, round(float((ink(cut(old, box)) * ink(cut(leaf, new))).sum()), 3))
+             for side in ('w' if whole else 'rl' if abs(off) < .06 else 'r' if off > 0 else 'l')
+             if side in places and (new := place(box, side, sides, places, leaf.shape))]
+    return max(tried, key=lambda t: t[1], default=(None, None))
+
+
+def place(box: dict, side: str, sides: dict, places: dict, shape: tuple) -> dict | None:
     left, top, right, low = box['x'], box['y'], box['x'] + box['w'], box['y'] + box['h']
     at = carry(sides[side], np.float64([[left, top], [right, top], [right, low], [left, low]])) * places[side][0] + [places[side][1], 0]
     x, y = np.maximum(0, np.floor(at.min(0)).astype(int))
@@ -205,10 +224,11 @@ def also(args) -> None:
         for page in live(args.live):
             if page['id'] in wanted:
                 leaf, places = join(args, rows[page['id']])
+                old = cv2.imread(str(picture(args.live, page)))
                 for box in wanted.pop(page['id']):
-                    new = put(box, page['width'], args.whole, rows[page['id']], places, leaf.shape)
+                    new, like = put(box, args.whole, rows[page['id']], places, old, leaf)
                     lost += new is None
-                    sink.write(json.dumps({'page': page['id'], 'old': box, 'new': new}) + '\n')
+                    sink.write(json.dumps({'page': page['id'], 'old': box, 'new': new, 'like': like}) + '\n')
     print(lost, 'boxes have no new place;', len(wanted), 'pages are not known')
 
 
@@ -230,10 +250,9 @@ def move(args) -> None:
             for unit in page['units']:
                 box = unit['box']
                 entry = {'id': unit['id'], 'page': page['id'], 'character': unit['character'], 'state': unit['state'], 'old': box, 'new': None}
-                if new := put(box, page['width'], args.whole, sides, places, leaf.shape):
-                    was = old[box['y']:box['y'] + box['h'], box['x']:box['x'] + box['w']]
-                    now = leaf[new['y']:new['y'] + new['h'], new['x']:new['x'] + new['w']]
-                    entry |= {'new': new, 'like': round(float((ink(was) * ink(now)).sum()), 3)}
+                new, like = put(box, args.whole, sides, places, old, leaf)
+                if new:
+                    entry |= {'new': new, 'like': like}
                 counts['moved' if entry['new'] else 'no picture'] += 1
                 counts['weak'] += entry.get('like', 1) < .5
                 sink.write(json.dumps(entry, ensure_ascii=False) + '\n')
