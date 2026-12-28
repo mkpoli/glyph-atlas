@@ -26,6 +26,7 @@ import json
 import re
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import publish
@@ -77,14 +78,15 @@ def entry_of(crop, rev):
 def pages_of(rows):
     """The page each crop stands on. The storage page of a corpus crop holds crops of many pages, so its own
     record names the page, as the site reads it."""
-    found = {}
-    for crop, row in rows.items():
-        found[crop] = page_of(crop)
-        if row["kind"] == 1:
-            place = (entry_of(crop, row["rev"]) or {}).get("record_place")
-            record = fetch_record(place) if place else {}
-            found[crop] = (record.get("source") or {}).get("page_id") or record.get("page_id")
-    return found
+    def page(crop):
+        if rows[crop]["kind"] != 1:
+            return page_of(crop)
+        place = (entry_of(crop, rows[crop]["rev"]) or {}).get("record_place")
+        record = fetch_record(place) if place else {}
+        return (record.get("source") or {}).get("page_id") or record.get("page_id")
+
+    with ThreadPoolExecutor(8) as pool:
+        return dict(zip(rows, pool.map(page, rows), strict=True))
 
 
 def judge(entries, ids, rows, pages, reviewed=False):
