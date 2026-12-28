@@ -90,11 +90,11 @@
   $effect(() => { signedInUser()?.id; untrack(loadAddedForms) })
   // The registered MJ figures of each component met, asked with its descriptions; a failed read is asked again.
   let figures = $state({})
-  const figuring = new Set()
+  const figuring = new Map()
   function readFigures(c) {
-    if (!isComponent(c) || figuring.has(c)) return
-    figuring.add(c)
-    figuresFor(c).then(found => { figures = { ...figures, [c]: found } }, () => figuring.delete(c))
+    if (!isComponent(c)) return null
+    if (!figuring.has(c)) figuring.set(c, figuresFor(c).then(found => { figures = { ...figures, [c]: found } }, () => { figuring.delete(c) }))
+    return figuring.get(c)
   }
   const characterOf = part => namedCharacter(part) || lookupChar(part)
   function formsFor(part) {
@@ -318,7 +318,8 @@
   /** What makes a choice offered for the chosen part draggable, as `written`, onto any part. */
   const dragAs = written => ({ draggable: !disabled, ondragstart: event => event.dataTransfer?.setData('text/plain', written) })
   // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
-  const pickedFigureIds = $derived(typeof picked === 'string' && isFigure(picked) ? figures[lookupChar(picked)]?.find(f => f.char === picked)?.ids ?? '' : '')
+  const figureIds = part => typeof part === 'string' && isFigure(part) ? figures[lookupChar(part)]?.find(figure => figure.char === part)?.ids ?? '' : ''
+  const pickedFigureIds = $derived(figureIds(picked))
   const splits = $derived(typeof picked === 'string'
     ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
     : [])
@@ -327,6 +328,12 @@
   // The components inside the chosen part, at every depth: each character is opened by its own
   // description, asked for as it is met.
   function describe(part) {
+    // A variation sequence is opened by the description of its own figure, or by its character's where it has none,
+    // as it is split (`splits`).
+    if (isFigure(part)) {
+      const drawn = figureIds(part) ? parse(figureIds(part), { open: true }) : null
+      return drawn && !drawn.problem ? drawn.tree : describe(lookupChar(part))
+    }
     if (typeof part !== 'string' || part !== lookupChar(part)) return null
     const found = known[part]
     const own = found?.status === 'ready' ? pickOwnIds(found, { char: part }) : ''
@@ -338,6 +345,11 @@
     if (part == null || depth > NESTED_DEPTH) return
     if (isNode(part)) { await Promise.all(part.parts.map(child => readInside(child, depth))); return }
     if (namedCharacter(part)) { await read(namedCharacter(part), { again: true }); return }
+    if (isFigure(part)) {
+      await Promise.all([readFigures(lookupChar(part)), readInside(lookupChar(part), depth)])
+      if (figureIds(part)) await readInside(describe(part), depth + 1)
+      return
+    }
     if (part !== lookupChar(part) || !isComponent(part)) return
     const others = variants(await read(part, { again: true })).flatMap(shape => isNode(shape.tree) ? shape.tree.parts : [])
     await Promise.all(others.map(other => typeof other === 'string' && other === lookupChar(other) && isComponent(other) ? read(other, { again: true }) : null))
