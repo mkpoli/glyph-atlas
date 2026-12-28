@@ -37,7 +37,8 @@ def main():
     dd = np.array([date.get(x, 'gone') for x in OB])[O[rest]]
     print('REST by day', [(d, int((dd == d).sum()), round(float(S[rest][dd == d].sum()) / 1e9, 2)) for d in sorted(set(dd))], flush=True)
     # Is a picture held a second time under another name? Same size, same bytes.
-    rng = np.random.default_rng(5); pick = rng.choice(rest, 240, replace=False); live = np.flatnonzero(~U); order = live[np.argsort(S[live], kind='stable')]; sizes = S[order]; twin = 0; tried = 0; shape = collections.Counter()
+    there = np.array([x in date for x in OB])[O]; print('in packs that are gone', gb(U & ~there), 'named ones in gone packs', gb(~U & ~there), flush=True)
+    rng = np.random.default_rng(5); pick = rng.choice(rest[there[rest]], 240, replace=False); live = np.flatnonzero(~U & there); order = live[np.argsort(S[live], kind='stable')]; sizes = S[order]; twin = 0; tried = 0; shape = collections.Counter()
     def look(i):
         b = get(OB[O[i]], (int(F[i]), int(F[i] + S[i] - 1))); w, h = Image.open(io.BytesIO(b)).size; a, z = np.searchsorted(sizes, [S[i], S[i] + 1]); same = False
         if z - a <= 40:

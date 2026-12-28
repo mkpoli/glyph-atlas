@@ -6,7 +6,9 @@ src = open('study/mosaic.py').read().split('\ndef page(key)', 1)[0].replace('imp
 Z = np.load('out/inventory.npz'); J = json.load(open('out/inventory.json')); K, O, F, S, ROLE = (Z[k] for k in ('K', 'O', 'F', 'S', 'role')); OB = J['objects']
 KEY = re.compile(r'([0-9a-f]{64})')
 def place(url):
-    k = int(KEY.search(url)[1][:16], 16); i = int(np.searchsorted(K, np.uint64(k)))
+    m = KEY.search(url)
+    if not m: return None
+    k = int(m[1][:16], 16); i = int(np.searchsorted(K, np.uint64(k)))
     return (OB[O[i]], int(F[i]), int(S[i])) if i < len(K) and int(K[i]) == k else None
 def records(b):
     t = b.decode('utf8', 'replace'); d = json.JSONDecoder(); i = 0
