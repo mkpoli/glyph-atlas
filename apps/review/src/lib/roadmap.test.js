@@ -3109,4 +3109,12 @@ describe('美華書館 and #3228 Roadmap additions', () => {
     expect(merged.find(s => s.key === 'dictionaries').works.filter(w => w.title === '附釋文互註禮部韻略')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '附釋文互註禮部韻略').editions).toHaveLength(3)
   })
+
+  test('names the dated print of 鮑氏國策 beside the later print of 戰國策', () => {
+    const work = STAGES.flatMap(s => s.works).find(w => w.title === '戰國策')
+    expect(work.editions).toHaveLength(2)
+    const print = work.editions.find(e => e.href.includes('id=1402677'))
+    expect(print).toMatchObject({ year: '1191', holder: '中國國家圖書館', volumes: '8冊', pageCount: 842, credit: 'allen', status: 'planned' })
+    expect(print.brief).toContain('刊之會稽郡齋')
+  })
 })
