@@ -55,7 +55,9 @@ images to the image key map (`media_map.py`).
   book that title and each of its corpus glyphs that production, in the same publish as their records. No revision
   moves and no `tally` row is written: the publish ends by counting the crops again. The dry run counts the crop
   rows and index entries it writes (`productions.json`), and the send needs `--approve-productions` naming that
-  count of crops. A book with collected crops is refused, since their pages state the facts too.
+  count of crops. A book with collected crops is refused, since their pages state the facts too, and so is a
+  catalogue whose `document_glyphs` are not its books' glyphs at their places. Sending the catalogue again
+  finishes the counts of a publish that stopped before them.
 - Every live crop published (`units`, `corpus_units`, and `record_places` whose packs sit beside the catalogue)
   must be proxyable and serve its `image` from `/atlas/media/`, never from an external URL; when media shards are
   checked, every referenced 64-hex `/atlas/media/` key must already be mapped or added by the catalogue's `media`.
@@ -2046,10 +2048,10 @@ def main():
     if "book_styles" in tables and tables - {"book_styles", "provenance"}:
         sys.exit(f"a book_styles catalogue holds book_styles alone, not {sorted(tables - {'book_styles', 'provenance'})}; nothing published")
     m.titled, m.retitle = book_titles(src, tables), args.retitle
-    if "document_facts" in tables and "record_places" not in tables:
-        sys.exit("a document_facts catalogue holds the record_places of its glyphs too; nothing published")
-    if "record_places" in tables and (other := tables - {"record_places", "media", "document_facts"}):
-        sys.exit(f"a record_places catalogue holds record_places (with media and document_facts) alone, not {sorted(other)}; nothing published")
+    if "document_facts" in tables and not {"record_places", "document_glyphs"} <= tables:
+        sys.exit("a document_facts catalogue holds the record_places and document_glyphs of its books too; nothing published")
+    if "record_places" in tables and (other := tables - {"record_places", "media", "document_facts", "document_glyphs"}):
+        sys.exit(f"a record_places catalogue holds record_places (with media or document_facts) alone, not {sorted(other)}; nothing published")
     if "record_places" in tables:
         unaddressed = [(i, o) for i, o in src.execute("SELECT id, object FROM record_places") if not addressed(o)]
         if unaddressed:
@@ -2555,6 +2557,17 @@ def main():
                 sys.exit(f"{r['document']} is no book of the layout; nothing published")
             if m.atlas.execute("SELECT 1 FROM crops WHERE book=? AND kind=0 LIMIT 1", (book["id"],)).fetchone():
                 sys.exit(f"{r['document']} has collected crops, whose pages state its facts; nothing published")
+            # A glyph or record published since the catalogue was written states what the book stated before.
+            placed = {}
+            for (cid,) in m.atlas.execute("SELECT id FROM crops WHERE book=? AND kind=1", (book["id"],)).fetchall():
+                staged = m.touched_pages.get(cid // PAGE, {}).get(cid % PAGE)
+                held = staged[0] if staged else entry(cid)
+                placed[held.get("id")] = held.get("record_place")
+            listed = {g["id"]: [g["object"], g["offset"], g["size"]] for g in src.execute(
+                "SELECT id, object, offset, size FROM document_glyphs WHERE document=?", (r["document"],))}
+            if placed != listed:
+                sys.exit(f"{r['document']} holds {len(placed)} glyphs and the catalogue {len(listed)}, or a record has been published "
+                         "since the catalogue was written; write it again; nothing published")
             if r["title"] and r["title"] != book["title"]:
                 m.head.append(f"UPDATE books SET title={lit(r['title'])} WHERE id={book['id']};")
                 m.atlas.execute("UPDATE books SET title=? WHERE id=?", (r["title"], book["id"]))
@@ -3224,6 +3237,10 @@ def main():
             media_map.merge(fresh_media)
         media_map.send(upload)
         print("nothing changed")
+        # Its production changes wrote no tally row, so a publish of it that stopped before its answers owes them.
+        # Answers equal to the last ones publish nothing.
+        if "document_facts" in tables:
+            answer()
         return
     # The allocation and the record that this publish is pending are one transaction.
     m.ids.execute("INSERT INTO pending VALUES(?)", (run.name,))

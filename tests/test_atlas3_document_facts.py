@@ -117,9 +117,45 @@ def test_one_publish_corrects_the_records_the_title_and_the_production(published
     local = sqlite3.connect(root / "out" / "atlas.sqlite")
     assert local.execute("SELECT production FROM crops WHERE id=?", (glyph,)).fetchone()[0] == after[glyph]["production"]
     assert local.execute("SELECT title FROM books WHERE key=?", (KEY,)).fetchone()[0] == CORRECTED["title"]
+    # Sent again it changes nothing, and asks for the answers a stopped publish would owe.
     capsys.readouterr()
     run(publish, monkeypatch, path)
     assert "nothing changed" in capsys.readouterr().out
+    assert remote.answered == answered + 2
+
+
+def test_a_publish_stopped_before_its_answers_is_finished_by_the_same_catalogue(published, monkeypatch, tmp_path):
+    root, publish, remote, facts = published
+    source(tmp_path / "sources", **CORRECTED)
+    path = catalogue(facts, tmp_path, "out")
+    counted, asked = publish.answer, []
+
+    def stopped():
+        raise KeyboardInterrupt
+    monkeypatch.setattr(publish, "answer", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        run(publish, monkeypatch, path, "--approve-productions", "1")
+    assert production_of(remote, ids(root)["codh:g1"]) == "handwritten"
+    monkeypatch.setattr(publish, "answer", lambda: (asked.append(1), counted()))
+    run(publish, monkeypatch, path)
+    assert asked == [1]
+
+
+def test_a_catalogue_older_than_a_glyph_or_record_of_its_book_is_refused(published, monkeypatch, tmp_path):
+    _, publish, remote, facts = published
+    source(tmp_path / "sources", **CORRECTED)
+    path = catalogue(facts, tmp_path, "out")
+    before = crops(remote)
+    for change in ("DELETE FROM document_glyphs", "UPDATE document_glyphs SET offset=offset+1"):
+        with sqlite3.connect(path) as db:
+            kept = db.execute("SELECT * FROM document_glyphs").fetchall()
+            db.execute(change)
+        with pytest.raises(SystemExit, match="write it again"):
+            run(publish, monkeypatch, path, "--approve-productions", "1")
+        with sqlite3.connect(path) as db:
+            db.execute("DELETE FROM document_glyphs")
+            db.executemany("INSERT INTO document_glyphs VALUES(?,?,?,?,?)", kept)
+    assert crops(remote) == before and title_of(remote) != CORRECTED["title"]
 
 
 def test_a_crop_reviewed_meanwhile_takes_the_production_and_keeps_its_review(published, monkeypatch, tmp_path):
@@ -176,6 +212,6 @@ def test_a_book_with_collected_crops_and_a_catalogue_without_records_are_refused
         run(publish, monkeypatch, path, "--approve-productions", "1")
     with sqlite3.connect(path) as db:
         db.execute("DROP TABLE record_places")
-    with pytest.raises(SystemExit, match="holds the record_places"):
+    with pytest.raises(SystemExit, match="holds the record_places and document_glyphs"):
         run(publish, monkeypatch, path, "--approve-productions", "1")
     assert crops(remote) == before

@@ -144,7 +144,9 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   `crops.production`. Ids, cuts, revisions, reviews and images stay. The dry run writes the crop rows
   and the index entries holding `production` to the run's `productions.json`, and the send runs only
   with `--approve-productions N` naming that crop count. No `tally` row is written, since the answers
-  that end the publish count every crop again. A book with collected crops is refused.
+  that end the publish count every crop again; a publish that stopped before them is finished by sending
+  the same catalogue again. A book with collected crops is refused, and so is a catalogue older than a
+  glyph or record of its books.
 - A catalogue whose `units` carry `visual` and `context`, as `export_cloudflare.py` writes them, sets
   each published crop's model votes for its cut in its page's object
   `v3/votes/<build>/<page>.json.gz` (`votes.py`), and a reading that is not ready removes them. Only

@@ -12,7 +12,9 @@ production is the one `glyph_atlas.production` resolves, with its overrides.
 
 A record is the published one with those facts, and nothing else changed: its digests stay, since a crop's
 version names them and its reviews name that version. `document_facts` holds each document's title and
-production, which the publish gives the book and its crops, and `record_places` each record's new place.
+production, which the publish gives the book and its crops, `record_places` each rewritten record's new place,
+and `document_glyphs` every glyph of the documents with its record's place, by which the publish refuses a
+catalogue older than a glyph or record of its books.
 """
 from __future__ import annotations
 
@@ -86,6 +88,11 @@ def main(argv: list[str] | None = None) -> None:
     db.executemany("INSERT INTO document_facts VALUES(?, ?, ?)", [
         (d, f["title"], production_info({"id": d, "production": f["production"]})["production"] if f["production"] else None)
         for d, f in facts.items()])
+    db.execute("CREATE TABLE document_glyphs(id TEXT PRIMARY KEY, document TEXT NOT NULL, object TEXT NOT NULL, "
+               "offset INTEGER NOT NULL, size INTEGER NOT NULL)")
+    db.executemany("INSERT INTO document_glyphs VALUES(?, ?, ?, ?, ?)", [(i, of[i], *place) for i, place in found])
+    db.execute("UPDATE document_glyphs SET (object, offset, size) = (SELECT r.object, r.offset, r.size FROM record_places r "
+               "WHERE r.id = document_glyphs.id) WHERE id IN (SELECT id FROM record_places)")
     db.commit()
     db.close()
     print(f"{len(facts)} documents, {written} of {len(found)} records in {packs} packs -> {args.output}", flush=True)
