@@ -311,7 +311,7 @@ export const STAGES = [
     { title: '字學指南', by: '朱光家', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明朱光家撰字書，辨析字形正俗與書寫規範。', editions: [
       { edition: 'CADAL掃描分冊本', year: '1601?', holder: PKU, href: commons('CADAL02046193 字學指南（一）.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)', '王學詩序（掃描第5頁）: 萬曆辛丑歲十一月朔'], status: 'planned' }] },
     { title: '隸書正譌', by: '吳元滿', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明吳元滿撰，考辨隸書點畫之正誤與流變。', editions: [
-      { edition: '明刊本（分冊掃描）', year: '1368/1644', holder: '', href: commons('隸書正譌(一).djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+      { edition: '清光緒間刻本（二卷二冊）', year: '1875/1908', holder: NLC, href: 'https://commons.wikimedia.org/wiki/Category:%E9%9A%B8%E6%9B%B8%E6%AD%A3%E8%A8%9B', volumes: '2冊', credit: 'allen', sources: ['#zh (玄晖allen, 2026-12-24)'], status: 'planned' }] },
     { title: '六書正義', by: '吳元滿', volumes: '12卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明吳元滿撰，十二卷，依六書體例考釋篆文與楷書形義。', editions: [
       { edition: '明刊本（十二卷，十二冊）', year: '1368/1644', holder: NLC, href: commons('NLC892-312002101283-313686 六書正義 十二卷 第1冊.pdf'), volumes: '12冊', credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
     { title: '六書溯原直音', by: '吳元滿', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明吳元滿撰，兼論六書源流並附直音注讀。', editions: [] },
@@ -626,13 +626,13 @@ export const STAGES = [
   { key: 'glossaries', works: [
     { title: '經子難字', by: '楊慎', volumes: '2卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '明楊慎撰，二卷，摘錄經傳諸子中之難字並注音釋義。', editions: [
       { edition: '明山陰祁氏淡生堂藍格鈔本（二卷，NCL-01022）', year: '1368/1644', holder: NCL, href: commons('NCL-01022 經子難字.pdf'), pageCount: 140, credit: '千千结', status: 'planned' }] },
-    { title: '經籍簒詁', by: '阮元', volumes: '106卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清嘉慶間阮元主編，一百零六卷，按平水韻彙輯唐以前經傳古注訓詁。', editions: [
-      { edition: '清刊本（分冊掃描）', year: '1644/1911', holder: '', href: commons('CADAL06211223 經籍纂詁：十五鹹經籍纂詁：一董經籍纂詁：二腫經籍纂詁：三講.djvu'), credit: '千千结', sources: ['千千结 (2026-12-15)'], status: 'planned' }] },
+    { title: '經籍纂詁', by: '阮元', volumes: '106卷', credit: '千千结', sources: ['千千结 (2026-12-15)'], desc: '清嘉慶間阮元主編，一百零六卷，按平水韻彙輯唐以前經傳古注訓詁。', editions: [
+      { edition: '清嘉慶十七年（1812）揚州阮元刻本（80冊）', year: '1812', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1003376&type=ziyuan', volumes: '80冊', credit: '千千结', brief: '一百六卷，卷首一卷；綫裝，8行20字，小字雙行同，白口，左右雙邊，單魚尾。索書號FGPG 字129 8655。', sources: ['千千结 (2026-12-15)', '#zh (玄晖allen, 2026-12-24)'], status: 'planned' }] },
     { title: '難字直音', by: '李登', credit: '千千结', sources: ['#2231 (千千结)'], desc: '明李登撰，摘錄難字並以直音注讀。', editions: [] },
     { title: '爾雅', volumes: '3卷（19篇）', desc: '中國現存最早的分類訓詁詞典，分釋詁、釋言、釋訓等十九篇，列為十三經之一。', editions: [
       { edition: '南宋國子監本（故善003311-003313）', year: '1127/1279', holder: NPM, credit: 'allen', status: 'underway' },
-      { edition: '明南監本 爾雅注疏（十一卷）', year: '1522/1566?', holder: '', credit: 'Syzygy', brief: '南京國子監據宋元舊版修補刷印，約當嘉靖年間；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
-      { edition: '明北監本 爾雅注疏（萬曆十二年（1584）奉敕開雕，二十一年（1593）刻成）', year: '1586/1593', holder: '', credit: 'Syzygy', brief: '北京國子監刻十三經注疏之一；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)', '福建省圖書館《十三經注疏》著錄（甲11/1，古籍普查登記號350000-2001-0000516，allen提供）：明萬曆十四年至二十一年（1586-1593）北京國子監刻本'], status: 'planned' },
+      { edition: '明南監本 爾雅注疏（十一卷）', year: '1522/1566?', holder: NCL, href: commons('NCL-00862 爾雅注疏.pdf'), credit: 'Syzygy', brief: '南京國子監據宋元舊版修補刷印，約當嘉靖年間；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
+      { edition: '明北監本 爾雅注疏（萬曆十二年（1584）奉敕開雕，二十一年（1593）刻成）', year: '1586/1593', holder: '福建省圖書館', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1402132&type=ziyuan', volumes: '4冊', credit: 'Syzygy', brief: '北京國子監刻十三經注疏之一；經部書版刻變遷觀察樣本。全帙一百二十冊，索書號甲11/1。', sources: ['#1880 (Syzygy)', '#zh (玄晖allen, 2026-12-24)', '福建省圖書館《十三經注疏》著錄（甲11/1，古籍普查登記號350000-2001-0000516，allen提供）：明萬曆十四年至二十一年（1586-1593）北京國子監刻本'], status: 'planned' },
       { edition: '清武英殿本 十三經注疏附考證 爾雅注疏（十一卷，乾隆四年（1739））', year: '1739', holder: '', credit: 'Syzygy', brief: '乾隆四年武英殿校刻，卷末附考證；經部書版刻變遷觀察樣本。', sources: ['#1880 (Syzygy)'], status: 'planned' },
       { edition: '清末廣東書局、廣雅書局覆刻殿本 爾雅注疏（同治至光緒間）', year: '1871', holder: '浙江大學圖書館', href: commons('CADAL06210040 十三經注疏：爾雅.djvu'), links: [{ label: '一', href: commons('CADAL06210040 十三經注疏：爾雅.djvu') }, { label: '二', href: commons('CADAL06210041 十三經注疏：爾雅.djvu') }, { label: '三', href: commons('CADAL06210042 十三經注疏：爾雅.djvu') }, { label: '四', href: commons('CADAL06210043 十三經注疏：爾雅.djvu') }, { label: '五', href: commons('CADAL06210044 十三經注疏：爾雅.djvu') }, { label: '六', href: commons('CADAL06210045 十三經注疏：爾雅.djvu') }], volumes: '6冊', pageCount: 756, credit: 'Syzygy', brief: '清末官書局覆刻武英殿本；經部書版刻變遷觀察樣本。掃描為廣東書局本，卷末附考證。', sources: ['#1880 (Syzygy)', '版心（各冊掃描）：乾隆四年校刊、同治十年重刊', 'CADAL著錄（06210040，Wikimedia Commons）：廣東書局，同治十年'], status: 'planned' }] },
     { title: '爾雅義疏', by: '郝懿行', volumes: '20卷', credit: '千千结', sources: ['#2231 (千千结)'], desc: '清郝懿行撰，二十卷，博引經傳古注與方言名物疏證《爾雅》。', editions: [

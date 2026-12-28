@@ -1011,7 +1011,7 @@ describe('roadmap stats', () => {
       '字考啟蒙',
       '古今字考',
       '字辨',
-      '經籍簒詁',
+      '經籍纂詁',
       '古今文字通釋',
       '經典文字辨證書',
       '金石文字辨異',
@@ -2488,7 +2488,7 @@ describe('roadmap stats', () => {
     expect(handwritten.editions.find(e => e.edition === '清道光十五年殿試卷')).toMatchObject({ holder: '早稲田大学図書館', pageCount: 17 })
     expect(dicts.find(w => w.title === '字學指南').editions[0].href).toContain('CADAL02046193')
     expect(dicts.find(w => w.title === '音聲紀元').editions[0]).toMatchObject({ holder: '國家圖書館（臺北）', pageCount: 158 })
-    expect(STAGES.find(s => s.key === 'glossaries').works.find(w => w.title === '經籍簒詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
+    expect(STAGES.find(s => s.key === 'glossaries').works.find(w => w.title === '經籍纂詁')).toMatchObject({ by: '阮元', volumes: '106卷', credit: '千千结' })
     expect(STAGES.find(s => s.key === 'medicine').works.find(w => w.title === '本草綱目')).toMatchObject({ by: '李時珍', volumes: '52卷', credit: '千千结' })
     expect(misc.find(w => w.title === '群芳譜')).toMatchObject({ by: '王象晉', volumes: '30卷', credit: '千千结' })
     expect(misc.find(w => w.title === '廣群芳譜')).toMatchObject({ by: '汪灝等', volumes: '100卷', credit: '千千结' })
@@ -2593,7 +2593,7 @@ describe('roadmap stats', () => {
     const histories = byStage('histories')
 
     // 6 newly linked Wikimedia Commons scans
-    expect(byStage('glossaries').find(w => w.title === '經籍簒詁').editions[0].href).toContain('CADAL06211223')
+    expect(byStage('glossaries').find(w => w.title === '經籍纂詁').editions[0]).toMatchObject({ year: '1812', href: 'https://guji.nlc.cn/resource/resourceDetail?id=1003376&type=ziyuan' })
     expect(byStage('vulgarForms').find(w => w.title === '經典文字辨證書').editions[0]).toMatchObject({ holder: '上海圖書館', pageCount: 102 })
     expect(byStage('vulgarForms').find(w => w.title === '金石文字辨異').editions[0].href).toContain('%E9%87%91%E7%9F%B3%E6%96%87%E5%AD%97%E8%BE%A8%E7%95%B0')
     expect(dicts.find(w => w.title === '六書音韻表').editions[0].links).toHaveLength(2)
