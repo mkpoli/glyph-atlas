@@ -331,7 +331,7 @@ def read_stream(kind: str, table: Path, edition: str | None = None) -> list[Stre
                     sort_key = row_num
                 entry = longkan.Entry(
                     row_num,
-                    (values.get("字头") or "").strip(),
+                    longkan.headword(row_num, values.get("字头") or ""),
                     values.get("注文") or "",
                     (values.get("卷序") or "1").strip() or "1",
                     (values.get("部首") or "").strip(),
