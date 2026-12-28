@@ -1,3 +1,4 @@
+import gzip
 import importlib
 import json
 import sqlite3
@@ -34,6 +35,10 @@ def site(tmp_path, monkeypatch):
                f"FROM crops c GROUP BY {pieces.TALLY_CELL}")
     out = tmp_path / "out"
     out.mkdir()
+    (out / "pages").mkdir()
+    for page in (7, 8):
+        entries = {"crops": [{"slot": n % pieces.publish.PAGE, "id": t} for n, t in TEXTS.items() if n // pieces.publish.PAGE == page]}
+        (out / "pages" / f"{page}-1.json.gz").write_bytes(gzip.compress(json.dumps(entries).encode()))
     ids = sqlite3.connect(out / "mirror.sqlite")
     ids.execute("CREATE TABLE ids(text TEXT PRIMARY KEY, id INTEGER)")
     ids.executemany("INSERT INTO ids VALUES(?,?)", [(t, n) for n, t in TEXTS.items()])
@@ -175,3 +180,51 @@ def test_a_long_list_keeps_every_statement_short():
     out = pieces.apply_sql("publish:pieces:t", [(crop, None) for crop in rows], rows, {}, ["id"], ["crop"])
     assert max(len(s.encode()) for s in out) < pieces.publish.STATEMENT_BYTES
     assert sum(s.startswith("INSERT INTO submissions") for s in out) == 53
+
+
+def restored(site, crop, revision, x):
+    """The piece as somebody else put it back: its row, the event of that, and a review with a box of its own."""
+    submission = site.execute("SELECT submission FROM events WHERE crop=? AND kind=10", (crop,)).fetchone()[0]
+    site.execute("INSERT INTO crops(id,kind,book,char,style,state,quiz,shuffle,cut,revision,year) VALUES(?,0,1,2,0,1,1,3,1,?,1700)", (crop, revision))
+    site.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(?,?,1,1,1,?,5,5)", (crop, revision, submission))
+    site.execute("INSERT INTO reviews(crop,gen,at,char,state,style,quiz,x,y,w,h) VALUES(?,1,5,2,1,0,1,?,2,20,4)", (crop, x))
+    site.execute(f"INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) SELECT 1,{pieces.TALLY_CELL},1 FROM crops c "
+                 "WHERE c.id=? ON CONFLICT DO UPDATE SET n=n+1", (crop,))
+
+
+def test_a_piece_put_back_by_somebody_keeps_its_review_and_count(site, tmp_path):
+    folder = planned(tmp_path, LIST)
+    pieces.main(["apply", str(folder)])
+    restored(site, RIGHT, 3, 10)
+    pieces.main(["undo", str(folder)])
+    assert tuple(site.execute("SELECT x,w,state FROM reviews WHERE crop=?", (RIGHT,)).fetchone()) == (10, 20, 1)
+    assert site.execute("SELECT count(*) FROM crops").fetchone()[0] == 6
+    kept, fresh = counts(site)
+    assert kept == fresh
+
+
+def test_a_removal_reversed_by_somebody_is_not_counted_twice(site, tmp_path):
+    folder = planned(tmp_path, LIST)
+    pieces.main(["apply", str(folder)])
+    flag = site.execute("SELECT id,submission FROM events WHERE crop=? AND kind=6", (STAIN,)).fetchone()
+    cell = f"INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) SELECT 1,{pieces.TALLY_CELL},%d FROM crops c WHERE c.id={STAIN} ON CONFLICT DO UPDATE SET n=n+excluded.n"
+    site.execute(cell % -1)
+    site.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state,reverses) VALUES(?,2,0,1,1,?,5,5,0,?)", (STAIN, flag["submission"], flag["id"]))
+    site.execute("UPDATE crops SET state=0,revision=2 WHERE id=?", (STAIN,))
+    site.execute(cell % 1)
+    pieces.main(["undo", str(folder)])
+    kept, fresh = counts(site)
+    assert kept == fresh
+
+
+def test_nothing_is_undone_once_a_publication_retired_a_piece(site, tmp_path):
+    folder = planned(tmp_path, LIST)
+    pieces.main(["apply", str(folder)])
+    before = "\n".join(site.iterdump())
+    path = pieces.publish.OUT / "pages" / "7-1.json.gz"
+    page = json.loads(gzip.decompress(path.read_bytes()))
+    next(e for e in page["crops"] if e["id"] == "ex:left")["retired"] = True
+    path.write_bytes(gzip.compress(json.dumps(page).encode()))
+    with pytest.raises(SystemExit, match="retired by a publication since"):
+        pieces.main(["undo", str(folder)])
+    assert "\n".join(site.iterdump()) == before

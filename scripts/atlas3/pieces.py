@@ -17,10 +17,11 @@ flagged with the issue `removed`, as a box taken away in the page editor is, and
 a piece cannot be taken off, and when a person already checked or flagged one, unless `--reviewed` says that
 the list was made with that in view. `apply` sends the first file and `undo` the second, each whole or not at
 all; `apply` changes nothing when a piece changed since the plan. `undo` brings back every piece except a
-removed one whose state a review or a publication set since, which it lists. A merged piece comes back only
-while no publication has retired its number.
+removed one whose state a review or a publication set since, which it lists. Nothing is
+undone once a publication has retired the number of a merged piece.
 """
 import argparse
+import gzip
 import json
 import re
 import sqlite3
@@ -180,10 +181,9 @@ def undo_sql(prefix, crop_columns, review_columns):
     submissions they start from, so a second run finds none."""
     # ':' and ';' are neighbours, so the range holds every submission of the plan and of no other.
     mine = f"IN (SELECT id FROM submissions WHERE key>{lit(prefix + ':')} AND key<{lit(prefix + ';')} AND undone=0)"
-    held = f"FROM crop_merges m WHERE m.submission {mine} AND m.undone=0"
-    back = f"EXISTS (SELECT 1 FROM events e WHERE e.crop=m.absorbed AND e.submission=m.submission AND e.kind={UNDO})"
-    # A crop published again under its number since the merge is there already and keeps that row.
-    absent = "NOT EXISTS (SELECT 1 FROM crops c WHERE c.id=m.absorbed)"
+    # A piece this run brings back is marked 2 until the end. One whose number has a row again, by a publication
+    # or another repair, is there already and keeps that row, its review and its count.
+    held = f"FROM crop_merges m WHERE m.submission {mine} AND m.undone=2"
 
     def of(part, column):
         return f"json_extract(m.snapshot,'$.{part}.{column}')"
@@ -196,31 +196,32 @@ def undo_sql(prefix, crop_columns, review_columns):
                 f"AND NOT {PASSING})")
     undone = f"FROM events f JOIN events u ON u.crop=f.crop AND u.reverses=f.id JOIN crops c ON c.id=f.crop WHERE f.submission {mine} AND f.kind={FLAG}"
     return [
+        f"UPDATE crop_merges SET undone=2 WHERE submission {mine} AND undone=0 AND NOT EXISTS (SELECT 1 FROM crops c WHERE c.id=absorbed);",
         ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,reverses) "
          f"SELECT m.absorbed,{revision},{of('crop', 'cut')},{GEN},{ACTOR},m.submission,unixepoch()*1000,{UNDO},{of('crop', 'char')},"
          f"{of('crop', 'state')},json_extract(m.snapshot,'$.was_issue'),{of('crop', 'char')},(SELECT e.id FROM events e WHERE "
-         f"e.crop=m.absorbed AND e.submission=m.submission AND e.kind={MERGE}) {held} AND {absent};"),
-        f"INSERT INTO crops({','.join(crop_columns)}) SELECT {crop_values} {held} AND {absent} AND {back};",
-        (f"INSERT OR REPLACE INTO reviews({','.join(review_columns)}) SELECT {review_values} {held} AND {back} "
+         f"e.crop=m.absorbed AND e.submission=m.submission AND e.kind={MERGE}) {held};"),
+        f"INSERT INTO crops({','.join(crop_columns)}) SELECT {crop_values} {held};",
+        (f"INSERT OR REPLACE INTO reviews({','.join(review_columns)}) SELECT {review_values} {held} "
          "AND json_type(m.snapshot,'$.review')='object';"),
         (f"{TALLY} SELECT {GEN},{TALLY_CELL},1 FROM crops c JOIN crop_merges m ON m.absorbed=c.id WHERE m.submission {mine} "
-         f"AND m.undone=0 AND {back} {ADDED}"),
-        f"INSERT INTO touched(crop,gen) SELECT m.absorbed,{GEN} {held} AND {back} {LISTED}",
+         f"AND m.undone=2 {ADDED}"),
+        f"INSERT INTO touched(crop,gen) SELECT m.absorbed,{GEN} {held} AND 1 {LISTED}",
         # What had been merged into a piece before leads to the piece again.
         ("UPDATE crop_merges SET target=(SELECT m.absorbed " + held + " AND EXISTS (SELECT 1 FROM "
          "json_each(m.snapshot,'$.repointed_merges') j WHERE j.value=crop_merges.id)) WHERE undone=0 AND id IN "
-         f"(SELECT j.value FROM crop_merges m, json_each(m.snapshot,'$.repointed_merges') j WHERE m.submission {mine} AND m.undone=0);"),
-        f"UPDATE crop_merges SET undone=1 WHERE submission {mine} AND undone=0;",
+         f"(SELECT j.value FROM crop_merges m, json_each(m.snapshot,'$.repointed_merges') j WHERE m.submission {mine} AND m.undone=2);"),
+        f"UPDATE crop_merges SET undone=1 WHERE submission {mine} AND undone<>1;",
         ("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,label,state,issue,shown,reverses) "
          f"SELECT c.id,c.revision+1,c.cut,{GEN},{ACTOR},f.submission,unixepoch()*1000,{UNDO},c.char,f.was_state,f.was_issue,c.char,f.id "
          f"{flagged} AND {standing};"),
         f"{TALLY} SELECT {GEN},{TALLY_CELL},-1 {undone} AND u.revision=c.revision+1 {ADDED}",
+        f"{TALLY} SELECT {GEN},{TALLY_CELL.replace('c.state', 'u.state')},1 {undone} AND u.revision=c.revision+1 {ADDED}",
         (f"UPDATE reviews SET gen={GEN},at=unixepoch()*1000,state=(SELECT f.was_state {undone} AND u.revision=c.revision+1 "
          f"AND c.id=reviews.crop) WHERE crop IN (SELECT c.id {undone} AND u.revision=c.revision+1);"),
         f"INSERT INTO touched(crop,gen) SELECT c.id,{GEN} {undone} AND u.revision=c.revision+1 {LISTED}",
         (f"UPDATE crops SET (state,revision)=(SELECT u.state,u.revision FROM events u WHERE u.crop=crops.id AND "
          f"u.revision=crops.revision+1) WHERE id IN (SELECT c.id {undone} AND u.revision=c.revision+1);"),
-        f"{TALLY} SELECT {GEN},{TALLY_CELL},1 {undone} AND u.revision=c.revision {ADDED}",
         f"UPDATE submissions SET undone=1 WHERE id {mine};",
     ]
 
@@ -259,10 +260,26 @@ def plan(args):
     print(f"{sum(t is not None for _, t in pieces)} pieces to merge, {sum(t is None for _, t in pieces)} to remove -> {args.folder}")
 
 
+def retired(prefix):
+    """The merged pieces whose number a publication has retired since: a row alone would count them and never show them."""
+    held = publish.query(DATABASE, "SELECT m.absorbed AS crop,p.id AS page,p.rev FROM crop_merges m JOIN submissions s ON s.id=m.submission "
+                         f"JOIN pages p ON p.id=m.absorbed/{publish.PAGE} WHERE m.undone=0 AND s.key>{lit(prefix + ':')} AND s.key<{lit(prefix + ';')} ORDER BY 1")
+    out = []
+    for r in held:
+        path = publish.OUT / "pages" / f"{r['page']}-{r['rev']}.json.gz"
+        if not path.exists():
+            out.append((r["crop"], "the entries of its page are not on this machine"))
+        elif any(e["slot"] == r["crop"] % publish.PAGE and e.get("retired") for e in json.loads(gzip.decompress(path.read_bytes()))["crops"]):
+            out.append((r["crop"], "retired by a publication since"))
+    return out
+
+
 def deliver(args):
     prefix = json.loads((args.folder / "plan.json").read_text())["prefix"]
     if args.command == "undo" and not publish.applied(DATABASE, f"{prefix}:apply"):
         sys.exit("this plan was not applied; nothing to undo")
+    if args.command == "undo" and (gone := retired(prefix)):
+        sys.exit("\n".join([*(f"{public_id(c)}: {why}" for c, why in gone), "nothing undone; a publication has to put these back"]))
     if not publish.send(DATABASE, args.folder / f"{args.command}.sql", f"{prefix}:{args.command}"):
         sys.exit(f"{args.command}.sql did not apply; D1 is as it was. If a piece changed since the plan, make a new one")
     if args.command == "undo":
