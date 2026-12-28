@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, groupStagesByDivision, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
+import { DIVISIONS, STAGES, tally, detailedTally, editionManifests, editionStats, editionVolumes, editionYearTargets, filterStagesByQuery, groupStagesByDivision, isPartOfBook, mergeSubmissions, parseCommunityNote, publishedTotals, roadmapItemKey, workVoteTotal, sortWorksByNewest, sortWorksByVotes, filterStagesByStatus, ZHENGSHI_ORDER, zhengshiRank } from './roadmap.js'
 
 describe('roadmap stats', () => {
   test('all six contributor uploads from #3162 are tracked with verified metadata and no private Reference IDs', () => {
@@ -1489,6 +1489,26 @@ describe('roadmap stats', () => {
       expect(edition.year).toBe(year)
       expect(edition.sources.some(s => s.includes('（') && s.includes(quote))).toBe(true)
     }
+  })
+
+  test('宋史 lists the printings of its 宗室世系表 in date order', () => {
+    const work = mergeSubmissions(STAGES).flatMap(stage => stage.works).find(w => w.title === '宋史')
+    expect(work.editions.map(e => e.year)).toEqual(['1346', '1480', '1522/1566', '1392/1897'])
+    const [, chenghua, yongle, korean] = work.editions
+    expect(decodeURIComponent(chenghua.href)).toContain('NCL-01592_34_宋史')
+    expect(yongle.links.map(l => l.label)).toEqual(['卷13017', '卷13018', '卷13019', '卷13020'])
+    for (const { label, href } of yongle.links) expect(href).toContain(label.slice(1))
+    // The archive counts the tables: 表四 is 卷213, so a file's first table is 209 less than its first 卷.
+    for (const { label, href } of korean.links) {
+      const [from, to] = label.match(/\d+/g).map(Number)
+      expect(decodeURIComponent(href)).toContain(`表第${from - 209}-${to - 209}.pdf`)
+    }
+    // Each is taken in for the clan tables alone, so none of them finishes the work.
+    expect([chenghua, yongle, korean].every(isPartOfBook)).toBe(true)
+    // 表六 to 表三十二 are 卷215 to 卷241; each volume begins where the one before it ends.
+    const spans = korean.links.map(l => l.label.match(/\d+/g).map(Number))
+    expect([spans[0][0], spans.at(-1)[1]]).toEqual([213, 241])
+    expect(spans.slice(1).every(([from], i) => from === spans[i][1] + 1)).toBe(true)
   })
 
   test('the 三國志 Wuyingdian edition links the Harvard scan (#2248)', () => {
