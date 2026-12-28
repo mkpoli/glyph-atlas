@@ -61,14 +61,28 @@ export async function pagePaths(fetch) {
 
 /** How long the list of character pages is kept, in seconds. */
 const LIST_KEPT = 21600
+/** When this instance began to read the counts, or 0. A request may not wait on another's promise in a
+ *  Worker, so the others look for the kept list again every `LOOK` ms, and read for themselves after `PATIENCE`. */
+let reading = 0
+const LOOK = 250, PATIENCE = 20000
 
 /** A page for every single form and every grapheme the collection holds crops of. In the
  *  order of their addresses as text, so the same collection is the same file. The counts they come from
  *  take tens of megabytes to read, so the list is kept at the edge as text, one address to a line. */
 export async function characterPaths(fetch, origin) {
   const edge = globalThis.caches?.default, key = edge && new Request(`${origin}/__sitemap/characters?v=1`)
-  const kept = await edge?.match(key).catch(() => null)
-  if (kept) return (await kept.text()).split('\n')
+  const from = Date.now()
+  for (;;) {
+    const kept = await edge?.match(key).catch(() => null)
+    if (kept) return (await kept.text()).split('\n')
+    if (!edge || !reading || Date.now() - reading > PATIENCE || Date.now() - from > PATIENCE) break
+    await new Promise(done => setTimeout(done, LOOK))
+  }
+  const mine = reading = Date.now()
+  try { return await readPaths(fetch, edge, key) } finally { if (reading === mine) reading = 0 }
+}
+
+async function readPaths(fetch, edge, key) {
   const paths = new Set()
   for (const [label, grapheme, collected] of await graphemeCounts({ fetch })) {
     if (!(collected > 0)) continue

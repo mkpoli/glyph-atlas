@@ -190,6 +190,13 @@ describe('search indexing', () => {
       expect(first.length).toBeGreaterThan(0)
       counts = null
       expect(await characterPaths(() => {}, 'https://atlas.test')).toEqual(first)
+      // A burst that finds no list reads the counts once; the others take the list it keeps.
+      edge.clear()
+      let reads = 0
+      counts = { [Symbol.iterator]: () => { reads++; return [['か', 'U+304B', 2, 0]][Symbol.iterator]() } }
+      const burst = await Promise.all(Array.from({ length: 8 }, () => characterPaths(() => {}, 'https://atlas.test')))
+      expect(reads).toBe(1)
+      for (const list of burst) expect(list).toEqual(first)
     } finally { globalThis.caches = had; counts = was }
   })
 
