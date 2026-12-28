@@ -2276,10 +2276,17 @@ describe('roadmap stats', () => {
     })
   })
 
-  test('書學正韻 lists the 再造善本 copy and not the Nanjing Library one (#2339)', () => {
+  test('書學正韻 names the Nanjing Library copy as the base, with two copies for its gaps (#2339)', () => {
     const work = STAGES.find(s => s.key === 'dictionaries').works.find(w => w.title === '書學正韻')
-    expect(work.editions.some(e => e.holder === '南京圖書館')).toBe(false)
     expect(work.editions[0]).toMatchObject({
+      holder: '南京圖書館',
+      href: 'https://guji.nlc.cn/resource/resourceDetail?id=1401372&type=ziyuan',
+      volumes: '16冊',
+      status: 'planned',
+    })
+    expect(work.editions[0].brief).toContain('擬作裁切底本')
+    expect(work.editions[1]).toMatchObject({ holder: '静嘉堂文庫', volumes: '36冊', pageCount: 1741 })
+    expect(work.editions[2]).toMatchObject({
       href: 'https://commons.wikimedia.org/wiki/File:ZHSY000538_%E6%9B%B8%E5%AD%B8%E6%AD%A3%E9%9F%BB_%E4%BA%8C%E5%8D%81%E5%9B%9B%E5%86%8A_%E5%85%83%E6%A5%8A%E6%A1%93%E6%92%B0_%E5%85%83%E5%88%BB%E6%98%8E%E4%BF%AE%E6%9C%AC.pdf',
       volumes: '24冊',
       status: 'planned',
@@ -3101,5 +3108,13 @@ describe('美華書館 and #3228 Roadmap additions', () => {
     expect(merged.find(s => s.key === 'miscellanies').works.filter(w => w.title === '耶蘇降世伝')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.filter(w => w.title === '附釋文互註禮部韻略')).toHaveLength(1)
     expect(merged.find(s => s.key === 'dictionaries').works.find(w => w.title === '附釋文互註禮部韻略').editions).toHaveLength(3)
+  })
+
+  test('names the dated print of 鮑氏國策 beside the later print of 戰國策', () => {
+    const work = STAGES.flatMap(s => s.works).find(w => w.title === '戰國策')
+    expect(work.editions).toHaveLength(2)
+    const print = work.editions.find(e => e.href.includes('id=1402677'))
+    expect(print).toMatchObject({ year: '1191', holder: '中國國家圖書館', volumes: '8冊', pageCount: 842, credit: 'allen', status: 'planned' })
+    expect(print.brief).toContain('刊之會稽郡齋')
   })
 })
