@@ -71,6 +71,7 @@ def test_a_file_that_is_not_there():
     assert snapshot.file_row(recipe, "o/p", None, True)["value"] == 0
     assert snapshot.file_row(recipe, "o/p", COMMIT, True, missing)["value"] == 0
     assert snapshot.file_row({**recipe, "earlier": "unknown"}, "o/p", COMMIT, True, missing)["value"] is None
+    assert snapshot.file_row({**recipe, "earlier": "unknown"}, "o/p", None, True)["value"] is None
     # Today a missing file is a fault of the recipe.
     assert snapshot.file_row(recipe, "o/p", COMMIT, False, missing)["value"] is None
 

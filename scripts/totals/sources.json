@@ -12,7 +12,7 @@
       { "id": "atlas-roadmap", "project": "glyph-atlas", "counts": "proposals in the plan of books", "path": "totals.roadmap_proposals" }
     ] },
     { "url": "https://rare.glyphatlas.org/api/export", "counted_at": "dataset.generated_at", "rows": [
-      { "id": "rare-records", "project": "unencoded-db", "counts": "records", "path": "entries.*", "created": "created_at" },
+      { "id": "rare-records", "project": "unencoded-db", "counts": "records, by date of creation", "path": "entries.*", "created": "created_at" },
       { "id": "rare-sightings", "project": "unencoded-db", "counts": "sightings of the records", "path": "dataset.counts.evidence" },
       { "id": "rare-merged", "project": "unencoded-db", "counts": "records joined into another one", "path": "merged.*" }
     ] },
@@ -43,10 +43,10 @@
     { "id": "khitan-inscriptions", "project": "khitan-input", "counts": "Khitan inscriptions", "file": "app/public/data/khitan.json", "path": "inscriptions.*" },
     { "id": "khitan-sources", "project": "khitan-input", "counts": "Khitan sources", "file": "app/public/data/khitan.json", "path": "sources.*" },
     { "id": "jurchen", "project": "jurchen-input", "counts": "Jurchen characters", "file": "app/data/jurchen.json.gz", "path": "rows.*" },
-    { "id": "writing-fails", "project": "writing-fails", "counts": "cases of failed text layout", "file": "content/entries.json", "path": "*" },
+    { "id": "writing-fails", "project": "writing-fails", "counts": "examples in the collection of faulty signs and texts", "file": "content/entries.json", "path": "*" },
     { "id": "simplified", "project": "han-simplified", "counts": "entries of the simplification tables", "file": "data/entries.tsv", "lines": true, "header": 1 },
     { "id": "simplified-links", "project": "han-simplified", "counts": "links between characters", "file": "data/links.tsv", "lines": true, "header": 1 },
-    { "id": "variants", "project": "han-variants", "counts": "variant relations", "files": "^data/blocks/.*\\.tsv$", "lines": true },
+    { "id": "variants", "project": "han-variants", "counts": "variant relations", "files": "^data/blocks/.*\\.tsv$", "lines": true, "earlier": "unknown" },
     { "id": "variants-koryo", "project": "han-variants", "counts": "variants of the Tripitaka Koreana", "file": "data/koryo-tripitaka-variants.tsv", "lines": true, "header": 1 }
   ],
   "releases": [

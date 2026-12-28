@@ -144,6 +144,8 @@ def head_at(history: list[dict[str, Any]], at: str | None) -> dict[str, Any] | N
 def file_row(recipe: dict[str, Any], repo: str, commit: dict[str, Any] | None, rebuilt: bool,
              get: Callable[[str], bytes] = fetch) -> Row:
     row = row_of(recipe, read_at=now(), **({"rebuilt": True} if rebuilt else {}))
+    if commit is None and recipe.get("earlier") == "unknown":
+        return {**row, "note": "unknown: the table was kept elsewhere or not counted then"}
     if commit is None:
         return {**row, "value": 0, "note": "the project had not begun"}
     name = recipe.get("file")
