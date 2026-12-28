@@ -61,12 +61,13 @@ export const FLAG_KIND = 6;
  * and the publication's `note`. What a reviewer wrote with an answer stays with the review.
  *
  * `row.flag` holds the crop's answers, the latest first. A batch correction judges the character alone and
- * carries another problem on (`kept`), so the flag is the one of the answer before it.
+ * carries another problem on (`kept`), so the flag is the one of the answer before it, unless the batch
+ * names that problem itself.
  */
 export function standingFlag(row: Pick<RecordRow, 'state' | 'issue' | 'flag'>): Json | null {
   const issue = recordIssue(row.issue);
   if (row.state !== 'flagged' || !issue) return null;
-  const answers = row.flag ? JSON.parse(row.flag) as Json[] : [], carried = (answer: Json) => Boolean(answer.batch) && answer.kept !== null;
+  const answers = row.flag ? JSON.parse(row.flag) as Json[] : [], carried = (answer: Json) => Boolean(answer.batch) && answer.kept !== null && answer.kept !== answer.issue;
   const by = answers.find(answer => !carried(answer)) ?? null;
   const settled = answers.slice(0, by ? answers.indexOf(by) : 0).some(answer => answer.kind === 0 || answer.named !== null);
   // The crop's last event holds the open issue; an older flag that names another says nothing of it.
@@ -129,7 +130,7 @@ export const recordQuery = () => `SELECT c.id,${DAMAGE_COLUMNS},c.kind,c.book,s.
     WHERE e.crop=c.id ORDER BY e.revision DESC LIMIT 1) END AS issue,
   CASE WHEN s.key='flagged' THEN (SELECT json_group_array(json_object('kind',j.kind,'issue',i.key,'kept',k.key,'named',j.named,'text',j.text,'note',iif(j.kind=${FLAG_KIND},j.note,NULL),
       'batch',(SELECT q.request LIKE '%"target":"@batch"}' FROM submissions q WHERE q.id=j.submission)))
-    FROM (SELECT * FROM events e WHERE e.crop=c.id AND e.kind IN (0,1,2,${FLAG_KIND}) AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id) ORDER BY e.revision DESC LIMIT 8) j
+    FROM (SELECT * FROM events e WHERE e.crop=c.id AND e.kind IN (0,1,2,${FLAG_KIND}) AND NOT EXISTS(SELECT 1 FROM events u WHERE u.reverses=e.id) ORDER BY e.revision DESC LIMIT 100) j
     LEFT JOIN codes i ON i.field='issue' AND i.code=j.issue LEFT JOIN codes k ON k.field='issue' AND k.code=j.kept_issue) END AS flag,
   CASE WHEN r.x IS NOT NULL THEN (SELECT min(e.at) FROM events e WHERE e.crop=c.id AND e.cut=c.cut AND e.x=r.x AND e.y=r.y AND e.w=r.w AND e.h=r.h)
     END AS redrawn_at,

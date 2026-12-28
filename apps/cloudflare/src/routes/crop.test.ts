@@ -256,6 +256,9 @@ describe('a crop\'s record', () => {
     expect(await flag()).toEqual({ issues: ['crop'] });
     db.exec("UPDATE events SET kind=6,issue=2,kept_issue=NULL,note='Cut off' WHERE id=3; UPDATE events SET kind=1,issue=0,named=4 WHERE id=900");
     expect(await flag()).toEqual({ issues: ['crop'], proposed: true, note: 'Cut off' });
+    // A line correction that reports the same problem is a person's word for it.
+    db.exec('UPDATE events SET issue=2,named=NULL WHERE id=900');
+    expect(await flag()).toEqual({ issues: ['crop'] });
   });
 
   it('keeps the issue a batch correction left a reported crop with', async () => {
