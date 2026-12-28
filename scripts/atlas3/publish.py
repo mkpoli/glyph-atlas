@@ -20,8 +20,9 @@ images to the image key map (`media_map.py`).
 - Order: page bundles to R2, then the rows to glyph-atlas-v3 in parts that never split a page (its
   crops and its revision go together), then the runs to glyph-atlas-v3-runs. Each part counts as
   applied when its stamp is in that database's `imports`, and is then replayed on the local copy.
-- A publish stopped after allocating is finished by the next run before anything else. `--finish` does that
-  alone, so it needs neither the catalogue nor the memory to plan it.
+- A publish stopped after allocating is finished by the next run of the same catalogue before anything else.
+  `--finish` does that alone, so it needs neither the catalogue nor the memory to plan it. The publish of
+  another catalogue stops there with nothing written, since those rows are not in its own estimate.
 - A crop the catalogue carries with `origin='withdrawn'` (a document taken off the site,
   `withdraw.py`; such a catalogue holds nothing else) is first deleted in glyph-atlas-v3 under its
   revision guard and read back. Only a crop D1 no longer holds is retired, its bundle entry keeping
@@ -1971,6 +1972,24 @@ def published_bundles(m, cached):
         yield pid, json.loads(gzip.decompress(path.read_bytes()))
 
 
+def source_of(catalogue):
+    """What a run was planned from, as `source.txt` in its folder records it."""
+    return str(catalogue.resolve()) if catalogue else "replacements"
+
+
+def refuse_others_unfinished(m, source):
+    """Stop where a publish of another catalogue is unfinished. Finishing it writes its rows, which the lock
+    on D1 was not opened for; `--finish` does that under an approval of its own."""
+    others = []
+    for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run"):
+        record = OUT / "publish" / name / "source.txt"
+        source_then = record.read_text().strip() if record.exists() else "a catalogue it does not name"
+        if source_then != source:
+            others.append(f"the publish {name} of {source_then} is unfinished")
+    if others:
+        sys.exit("\n".join([*others, "nothing published; finish it first with publish.py --finish, which writes its rows"]))
+
+
 def finish_unfinished(m):
     for (name,) in m.ids.execute("SELECT run FROM pending ORDER BY run").fetchall():
         print(f"finishing {name}", flush=True)
@@ -2050,6 +2069,8 @@ def main():
             sys.exit("--migrate applies the migrations; it has no dry run")
         print("review migrations in place on glyph-atlas-v3 and the local copy", flush=True)
         return
+    if not dry and not args.finish:
+        refuse_others_unfinished(m, source_of(catalogue))
     # What a stopped publication of the answers left in `absorbing` goes into the local copy before anything
     # is planned against it (`leftover`). A dry run changes nothing, so it stops there.
     if not dry:
@@ -2299,6 +2320,7 @@ def main():
         f"{catalogue.parent.name}-{catalogue.stem}" if catalogue else "replacements")
     run = OUT / "publish" / stamp
     (run / "pages").mkdir(parents=True)
+    (run / "source.txt").write_text(source_of(catalogue) + "\n")
 
     # A withdrawal deletes its live crops in D1 first and goes on only with those D1 no longer holds: a
     # crop reviewed on the site since keeps its row, its record and its images, and the publish ends

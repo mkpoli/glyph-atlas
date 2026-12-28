@@ -178,9 +178,9 @@ def test_the_image_map_changes_only_in_a_run_that_is_pending(layout, withdraw, m
         run(publish, monkeypatch, path)
     assert not (root / "out" / "media" / "unsent").exists()
     assert set(json.loads(gzip.decompress((root / "out" / "media" / f"{k1[:3]}.json.gz").read_bytes()))["keys"]) == {k1[3:]}
-    # The next publish finishes the pending run, and the keys go then.
+    # The next publish of the catalogue finishes the pending run, and the keys go then.
     monkeypatch.setattr(publish, "deliver", deliver)
-    run(publish, monkeypatch, write(withdraw, monkeypatch, tmp_path / "again.sqlite"))
+    run(publish, monkeypatch, path)
     assert json.loads(gzip.decompress((root / "out" / "media" / f"{k1[:3]}.json.gz").read_bytes()))["keys"] == {}
 
 
