@@ -500,7 +500,7 @@ export function variationFamiliesOfPart(part, context = {}) {
   for (const [index, site] of walkSites.entries()) {
     available.push({
       id: `walk/dots@${site.path.join('.')}`,
-      label: '辶',
+      label: '⻌・⻍',
       subjects: ['辶'],
       forms: WALK_FORMS,
       occurrence: { kind: 'walk', path: site.path, form: site.form, index, count: walkSites.length },
