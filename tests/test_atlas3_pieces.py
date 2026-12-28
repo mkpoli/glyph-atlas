@@ -1,0 +1,159 @@
+import importlib
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts" / "atlas3"))
+pieces = importlib.import_module("pieces")
+
+PAGE = 7 << 24
+WHOLE, LEFT, RIGHT, STAIN, OTHER = (PAGE + n for n in range(5))
+FAR = 8 << 24
+TEXTS = {WHOLE: "ex:whole", LEFT: "ex:left", RIGHT: "ex:right", STAIN: "ex:stain", OTHER: "ex:other", FAR: "ex:far"}
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """A site of six crops on two pages, its files imported whole or not at all."""
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    db.row_factory = sqlite3.Row
+    for path in sorted((ROOT / "apps/cloudflare/migrations-atlas").glob("*.sql")):
+        db.executescript(path.read_text())
+    db.executescript(f"""INSERT OR REPLACE INTO generation VALUES(0,1);
+        INSERT INTO books(id,key) VALUES(1,'b'); INSERT INTO graphemes(id,text,head) VALUES(1,'林',1),(2,'木',2);
+        INSERT INTO pages(id,key,book,rev,next_slot) VALUES(7,'b:7',1,1,5),(8,'b:8',1,1,1);
+        INSERT INTO crops(id,kind,book,char,style,state,quiz,shuffle,cut,revision,year) VALUES
+          ({WHOLE},0,1,1,0,0,1,1,1,2,1700),({LEFT},0,1,2,0,0,1,2,0,0,1700),({RIGHT},0,1,2,0,3,1,3,0,1,1700),
+          ({STAIN},0,1,NULL,NULL,0,0,4,0,0,NULL),({OTHER},0,1,2,0,1,1,5,0,4,1700),({FAR},0,1,1,0,0,1,6,0,0,1700);
+        INSERT INTO reviews(crop,gen,at,char,state,style,quiz,x,y,w,h) VALUES({RIGHT},1,5,2,3,0,1,1,2,3,4);""")
+    db.execute(f"INSERT INTO tally(gen,kind,char,family,book,production,style,state,quiz,decade,n) SELECT 1,{pieces.TALLY_CELL},count(*) "
+               f"FROM crops c GROUP BY {pieces.TALLY_CELL}")
+    out = tmp_path / "out"
+    out.mkdir()
+    ids = sqlite3.connect(out / "mirror.sqlite")
+    ids.execute("CREATE TABLE ids(text TEXT PRIMARY KEY, id INTEGER)")
+    ids.executemany("INSERT INTO ids VALUES(?,?)", [(t, n) for n, t in TEXTS.items()])
+    ids.commit()
+
+    def send(_, file, stamp):
+        if db.execute("SELECT 1 FROM imports WHERE stamp=?", (stamp,)).fetchone():
+            return True
+        try:
+            db.executescript("BEGIN;" + Path(file).read_text() + "COMMIT;")
+        except sqlite3.Error:
+            db.execute("ROLLBACK")
+            return False
+        return True
+
+    monkeypatch.setattr(pieces.publish, "OUT", out)
+    monkeypatch.setattr(pieces.publish, "query", lambda _, sql: [dict(r) for r in db.execute(sql)])
+    monkeypatch.setattr(pieces.publish, "send", send)
+    return db
+
+
+def planned(tmp_path, entries, *more, name="t"):
+    (tmp_path / "list.json").write_text(json.dumps(entries))
+    pieces.main(["plan", str(tmp_path / "list.json"), str(tmp_path / name), "--name", name, *more])
+    return tmp_path / name
+
+
+def table(db, name, without=()):
+    return [{k: v for k, v in dict(r).items() if k not in without} for r in db.execute(f"SELECT * FROM {name} ORDER BY 1")]
+
+
+def counts(db):
+    """The counts the site keeps, and the crops counted afresh."""
+    kept = {tuple(r)[:-1]: r["n"] for r in db.execute("SELECT kind,char,family,book,production,style,state,quiz,decade,sum(n) AS n "
+                                                      "FROM tally GROUP BY 1,2,3,4,5,6,7,8,9") if r["n"]}
+    cell = pieces.TALLY_CELL
+    return kept, {tuple(r)[:-1]: r["n"] for r in db.execute(f"SELECT {cell},count(*) AS n FROM crops c GROUP BY {cell}")}
+
+
+LIST = [{"id": "ex:left", "into": "ex:whole"}, {"id": "ex:right", "into": pieces.public_id(WHOLE)}, {"id": "ex:stain"}]
+
+
+def test_pieces_go_and_come_back(site, tmp_path):
+    crops, reviews = table(site, "crops", ["revision"]), table(site, "reviews")
+    whole = table(site, "crops")[0]
+    folder = planned(tmp_path, LIST)
+    assert table(site, "crops", ["revision"]) == crops
+    pieces.main(["apply", str(folder)])
+    assert [r["id"] for r in table(site, "crops")] == [WHOLE, STAIN, OTHER, FAR]
+    assert table(site, "crops")[0] == whole
+    assert [tuple(r) for r in site.execute("SELECT absorbed,target,undone FROM crop_merges ORDER BY absorbed")] == [
+        (LEFT, WHOLE, 0), (RIGHT, WHOLE, 0)]
+    snapshot = json.loads(site.execute("SELECT snapshot FROM crop_merges WHERE absorbed=?", (RIGHT,)).fetchone()[0])
+    assert snapshot["crop"]["id"] == RIGHT and snapshot["review"]["w"] == 3 and snapshot["merge_revision"] == 2
+    assert (snapshot["source_id"], snapshot["target_source_id"]) == ("ex:right", "ex:whole")
+    assert tuple(site.execute("SELECT state,revision FROM crops WHERE id=?", (STAIN,)).fetchone()) == (pieces.FLAGGED, 1)
+    assert site.execute("SELECT issue FROM events WHERE crop=?", (STAIN,)).fetchone()[0] == pieces.REMOVED
+    assert {r["crop"] for r in site.execute("SELECT crop FROM touched")} == {LEFT, RIGHT, STAIN}
+    kept, fresh = counts(site)
+    assert kept == fresh
+
+    pieces.main(["undo", str(folder)])
+    assert table(site, "crops", ["revision"]) == crops
+    assert [r for r in table(site, "reviews") if r["crop"] == RIGHT] == reviews
+    assert [r["revision"] for r in table(site, "crops")] == [2, 2, 3, 2, 4, 0]
+    assert [r["undone"] for r in site.execute("SELECT undone FROM crop_merges")] == [1, 1]
+    kept, fresh = counts(site)
+    assert kept == fresh
+    after = "\n".join(site.iterdump())
+    site.executescript("\n".join(line for line in (folder / "undo.sql").read_text().splitlines() if "INTO imports" not in line))
+    assert "\n".join(site.iterdump()) == after
+
+
+def test_nothing_is_taken_when_one_piece_changed_since_the_plan(site, tmp_path):
+    folder = planned(tmp_path, LIST)
+    site.execute("UPDATE crops SET revision=revision+1 WHERE id=?", (STAIN,))
+    before = "\n".join(site.iterdump())
+    with pytest.raises(SystemExit, match="did not apply"):
+        pieces.main(["apply", str(folder)])
+    assert "\n".join(site.iterdump()) == before
+    with pytest.raises(SystemExit, match="not applied"):
+        pieces.main(["undo", str(folder)])
+
+
+@pytest.mark.parametrize(("entry", "why"), [
+    ({"id": "ex:none"}, "not on the site"), ({"id": "ex:left", "into": "ex:none"}, "ex:none is not on the site"),
+    ({"id": "ex:left", "into": "ex:far"}, "not another crop of its page"), ({"id": "ex:left", "into": "ex:left"}, "not another crop"),
+    ({"id": "ex:other"}, "already checked"), ({"id": "ex:stain", "into": "ex:right"}, "is on the list too"),
+    ({"id": "ex:right"}, "listed twice")])
+def test_a_list_with_a_doubtful_piece_writes_nothing(site, tmp_path, entry, why):
+    with pytest.raises(SystemExit, match=why):
+        planned(tmp_path, [{"id": "ex:right", "into": "ex:whole"}, entry])
+    assert not (tmp_path / "t").exists()
+
+
+def test_a_removed_piece_reviewed_since_stays_as_reviewed(site, tmp_path, capsys):
+    folder = planned(tmp_path, [*LIST, {"id": "ex:other"}], "--reviewed")
+    pieces.main(["apply", str(folder)])
+    # A publication moves the stain on, which is no review; a person checks the other crop again.
+    for crop, kind, state in ((STAIN, 8, pieces.FLAGGED), (OTHER, 0, pieces.CHECKED)):
+        site.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state) "
+                     "SELECT id,revision+1,cut,1,1,1,9,?,? FROM crops WHERE id=?", (kind, state, crop))
+        site.execute("UPDATE crops SET revision=revision+1,state=? WHERE id=?", (state, crop))
+    site.execute("DELETE FROM tally")
+    pieces.main(["undo", str(folder)])
+    assert f"{pieces.public_id(OTHER)}: reviewed since" in capsys.readouterr().out
+    rows = {r["id"]: r for r in table(site, "crops")}
+    assert (rows[STAIN]["state"], rows[STAIN]["revision"], rows[OTHER]["revision"]) == (0, 3, 6)
+
+
+def test_an_earlier_merge_follows_the_piece_and_returns_to_it(site, tmp_path):
+    first = planned(tmp_path, [{"id": "ex:left", "into": "ex:right"}], name="first")
+    pieces.main(["apply", str(first)])
+    second = planned(tmp_path, [{"id": "ex:right", "into": "ex:whole"}], name="second")
+    pieces.main(["apply", str(second)])
+    target = "SELECT target FROM crop_merges WHERE absorbed=? AND undone=0"
+    assert site.execute(target, (LEFT,)).fetchone()[0] == WHOLE
+    pieces.main(["undo", str(second)])
+    assert site.execute(target, (LEFT,)).fetchone()[0] == RIGHT
+    pieces.main(["undo", str(first)])
+    assert len(table(site, "crops")) == 6
+    kept, fresh = counts(site)
+    assert kept == fresh
