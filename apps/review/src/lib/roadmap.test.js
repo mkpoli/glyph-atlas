@@ -3251,3 +3251,15 @@ describe('類篇', () => {
     expect(holder('leipian-zhsy')).toBe(holder('leipian-shanghai'))
   })
 })
+
+describe('皇明經世實用編', () => {
+  test('takes in the pages on 書學 alone and stays unfinished once they are published (#3463)', () => {
+    const work = STAGES.find(stage => stage.key === 'institutions').works.find(w => w.title === '皇明經世實用編')
+    expect(work.editions).toHaveLength(1)
+    const [edition] = work.editions
+    expect(edition).toMatchObject({ part: '卷二十四書學', pages: '2-59', year: '1604', holder: '国立公文書館（内閣文庫）', credit: '小隹', status: 'planned' })
+    expect(edition.iiif).toContain('/4406867/')
+    const published = [{ key: 'institutions', works: [{ ...work, editions: [{ ...edition, status: 'published' }] }] }]
+    expect(detailedTally(published).works.published).toBe(0)
+  })
+})
