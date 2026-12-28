@@ -25,6 +25,11 @@ describe('ziToolsUrl', () => {
     expect(ziToolsUrl('⿰木？')).toBe('https://zi.tools/?secondary=ids&seq=%E2%BF%B0%E6%9C%A8%EF%BC%9F')
   })
 
+  test('leaves variation selectors out of a description', () => {
+    expect(ziToolsUrl('⿰火⿱羽\u{E0100}隹')).toBe(ziToolsUrl('⿰火⿱羽隹'))
+    expect(ziToolsUrl('⿰木\uFE00心')).toBe(ziToolsUrl('⿰木心'))
+  })
+
   test('skips empty values and site-internal drawn PUA forms', () => {
     expect(ziToolsTarget('')).toBe('')
     expect(ziToolsTarget('   ')).toBe('')
