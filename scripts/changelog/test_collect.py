@@ -354,9 +354,11 @@ def test_withheld_entries_leave_the_translations_of_an_earlier_run(monkeypatch, 
 
     (tmp_path / "p").mkdir()
     (tmp_path / "p" / "ja.json").write_text(json.dumps({"entries": [
-        {"id": "p#7"}, {"id": "p@333333333"}, {"id": "p@pre-2026-11-01-feat", "commits": ["1" * 9, "8" * 9]}]}))
+        {"id": "p#7", "title": "一覧", "credits": [{"name": "Shy"}]}, {"id": "p@333333333"}, {"id": "p@pre-2026-11-01-feat", "commits": ["1" * 9, "8" * 9]}]}))
     _collect(monkeypatch, tmp_path, {})
-    assert json.loads((tmp_path / "p" / "ja.json").read_text())["entries"] == [{"id": "p#7"}]
+    shard = json.loads((tmp_path / "p" / "ja.json").read_text())
+    assert shard["entries"] == [{"id": "p#7", "title": "一覧", "credits": []}]
+    assert shard["meta"]["totals"]["withheld"] == 1
 
 
 def test_a_split_repository_leaves_out_the_commits_it_took_along(monkeypatch, tmp_path):

@@ -969,17 +969,21 @@ def names_a_hidden_person(entry: dict[str, Any], names: dict[str, str | None]) -
     return any(new is None and old in text for old, new in names.items())
 
 
-def drop_from_translations(proj_dir: Path, entries: list[dict[str, Any]]) -> None:
-    """Take entries that are no longer shown, or now stand for other commits, out of the translated shards of an earlier run."""
-    shown = {e["id"]: e.get("commits") for e in entries}
+def update_translations(proj_dir: Path, meta: dict[str, Any], entries: list[dict[str, Any]]) -> None:
+    """Bring the translated shards of an earlier run in line: what is no longer shown, or now
+    stands for other commits, leaves them, and the names are those of this run."""
+    shown = {e["id"]: e for e in entries}
     for path in proj_dir.glob("*.json"):
         if path.name == "en.json":
             continue
         shard = json.loads(path.read_text(encoding="utf-8"))
-        kept = [e for e in shard["entries"] if e["id"] in shown and e.get("commits") == shown[e["id"]]]
-        if len(kept) != len(shard["entries"]):
-            shard["entries"] = kept
-            path.write_text(json.dumps(shard, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        shard["entries"] = [
+            {**e, "credits": shown[e["id"]]["credits"]}
+            for e in shard["entries"]
+            if e["id"] in shown and e.get("commits") == shown[e["id"]].get("commits")
+        ]
+        shard["meta"] = meta
+        path.write_text(json.dumps(shard, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
 
 def collect_project(
@@ -1040,7 +1044,7 @@ def collect_project(
         "entries": entries,
     }
     (proj_dir / "en.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    drop_from_translations(proj_dir, entries)
+    update_translations(proj_dir, meta, entries)
     return meta, withheld
 
 
