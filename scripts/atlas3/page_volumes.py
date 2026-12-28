@@ -13,6 +13,8 @@ the files that change, under the same names:
   the page view shows them, and lists by volume keep every box where it was;
 - the map names that volume, and gains pages it lacked; the index counts the pages again.
 
+Run it again after `corpus_pages.py`, which builds all lists and the map anew.
+
 Upload `books/` first, then `map/` and `index.json.gz`: the last two serve all books, so fetch them right before.
 """
 
@@ -27,6 +29,7 @@ except ImportError:
     from corpus_pages import fnv1a_shard
 
 NEAR = 5  # Pages to each side that tell which volume a page belongs to.
+PICTURE = ("service", "photo", "link", "width", "height")
 
 
 def read(path: Path):
@@ -52,6 +55,9 @@ def settle(lists: dict[str, dict], named: dict[str, str]) -> dict[str, str]:
             if document in (entries := places.setdefault(page["id"], {})):
                 raise SystemExit(f"{document} lists {page['id']} twice; nothing written")
             entries[document] = page
+    for key, entries in places.items():
+        if len({json.dumps([page.get(f) for f in PICTURE]) for page in entries.values()}) > 1:
+            raise SystemExit(f"{' and '.join(entries)} show different pictures of {key}; nothing written")
     filled = {d: [p["seq"] for p in b["pages"] if p["units"] and p.get("seq") is not None] for d, b in lists.items()}
 
     def weight(document: str, page: dict) -> int:
@@ -92,6 +98,9 @@ def main() -> None:
         ap.error(f"the 16 map files are not all in {args.live / 'map'}")
     index = read(args.live / "index.json.gz")
     named = {k: v for shard in shards.values() for k, v in shard.items()}
+    absent = {d for d in {*index, *named.values()} if d.rpartition(":")[0] == args.book} - set(lists)
+    if absent:
+        ap.error(f"the lists of {', '.join(sorted(absent, key=volume))} are not in {args.live / 'books'}")
     homes = settle(lists, named)
 
     changed = [d for d in lists if lists[d] != before[d]]
