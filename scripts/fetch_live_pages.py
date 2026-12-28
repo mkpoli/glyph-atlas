@@ -43,14 +43,18 @@ def main() -> None:
                         try:
                             seen[key] = json.loads(get('/atlas/pages/' + key))
                         except urllib.error.HTTPError as error:
-                            print(key, error)
+                            if error.code != 404:
+                                raise
+                            print(key, 'is not served; name the pages after it')
                             break
                         sink.write(json.dumps(seen[key], ensure_ascii=False) + '\n')
                         sink.flush()
                         time.sleep(.4)
                     page, picture = seen[key], out / 'pictures' / (key.replace(':', '_') + '.webp')
                     if page.get('image_url') and not picture.exists():
-                        picture.write_bytes(get(page['image_url']) if page['image_url'].startswith('/') else b'')
+                        if not page['image_url'].startswith('/'):
+                            sys.exit(f"{key}: its picture is not hosted by the site: {page['image_url']}")
+                        picture.write_bytes(get(page['image_url']))
                         time.sleep(.3)
                     key = page.get(step)
     print(len(seen), 'pages', sum(len(p['units']) for p in seen.values()), 'crops')

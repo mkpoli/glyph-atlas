@@ -109,7 +109,7 @@ def place(page: str, box: dict) -> tuple:
 
 def page_lists(before: Path, books: list[str]) -> list[tuple[Path, dict]]:
     read = ((file, json.loads(gzip.decompress(file.read_bytes()))) for file in sorted((before / "books").glob("*.json.gz")))
-    return [(file, book) for file, book in read if book["document"].split(":")[0] in books]
+    return [(file, book) for file, book in read if book["document"].rpartition(":")[0] in books]
 
 
 def new_places(moved: Path) -> dict[tuple, dict]:
@@ -122,6 +122,8 @@ def gather(moved: Path, before: Path, books: list[str]) -> dict:
     lists = page_lists(before, books)
     page_of = {unit[0]: page["id"] for _, book in lists for page in book["pages"] for unit in page["units"]}
     stored = sorted({number // PAGE for number in page_of})
+    if not stored:
+        sys.exit(f"no page list in {before / 'books'} holds crops of {', '.join(books)}")
 
     def among(column: str) -> str:
         """Whether a crop number lies on one of the books' storage pages, as ranges an index can walk."""
@@ -135,7 +137,7 @@ def gather(moved: Path, before: Path, books: list[str]) -> dict:
     site = {
         "reviews": query("glyph-atlas-v3", f"SELECT crop,x,y,w,h FROM reviews WHERE {among('crop')} AND x IS NOT NULL"),
         "events": query("glyph-atlas-v3", "SELECT e.id,e.crop,e.x,e.y,e.w,e.h,e.was_x,e.was_y,e.was_w,e.was_h FROM events e "
-                                          f"LEFT JOIN crops c ON c.id=e.crop WHERE {among('e.crop')} AND (c.id IS NULL OR e.cut=c.cut) "
+                                          f"LEFT JOIN crops c ON c.id=e.crop WHERE {among('e.crop')} AND e.cut=coalesce(c.cut,(SELECT max(n.cut) FROM events n WHERE n.crop=e.crop)) "
                                           "AND (e.x IS NOT NULL OR e.was_x IS NOT NULL)"),
         "assertion_evidence": query("glyph-atlas-v3", "SELECT e.assertion,e.ref,e.crop FROM assertion_evidence e "
                                                       f"JOIN crops c ON c.id=e.crop WHERE {among('e.crop')} AND e.cut>c.cut AND e.kind='crop'"),
@@ -159,6 +161,11 @@ def gather(moved: Path, before: Path, books: list[str]) -> dict:
     also = sorted(held - known)
     (moved / "also.jsonl").write_text("".join(packed({"page": p, "box": dict(zip("xywh", b, strict=True))}) + "\n" for p, *b in also))
     return {**{table: len(rows) for table, rows in site.items()}, "boxes to place": len(also)}
+
+
+class Places(dict):
+    def __missing__(self, key):
+        sys.exit(f"the box {key[1:]} on {key[0]}, held by the site, has no new place: run rescan_boxes.py also, then look at that page")
 
 
 def site_sql(site: dict, places: dict[tuple, dict], pages: set[str]) -> tuple[list[str], list[str]]:
@@ -196,7 +203,7 @@ def site_sql(site: dict, places: dict[tuple, dict], pages: set[str]) -> tuple[li
 
 def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str], facts: dict, corpus: Path) -> dict:
     new, left = new_places(moved), set(pages)
-    sql, back_sql = site_sql(json.loads((moved / "site.json").read_text()), new, pages)
+    sql, back_sql = site_sql(json.loads((moved / "site.json").read_text()), Places(new), pages)
     published = entries(books)
     cuts = dict(sqlite3.connect(f"file:{OUT / 'atlas.sqlite'}?mode=ro", uri=True).execute("SELECT id, cut FROM crops WHERE id IN "
                 f"({','.join(str(c) for c in published)})"))
@@ -236,6 +243,8 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
                     continue  # a crop taken off the site
                 if (box := new.get(place(page["id"], old))) is None:
                     sys.exit(f"{page['id']}: crop {number} has no new box")
+                if box == old:
+                    sys.exit(f"{page['id']}: crop {number} has the same box on both scans, so its two versions would share a name")
                 name, offset, size = entry["record_place"]
                 if name not in packs:
                     packs[name] = (before / name).open("rb")
