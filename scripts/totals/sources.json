@@ -37,7 +37,7 @@
     { "id": "abbreviations", "project": "han-input", "counts": "rows of the abbreviation table", "file": "app/lib/abbreviation-rows.json", "path": "rows.*", "earlier": "unknown" },
     { "id": "split-radicals", "project": "han-input", "counts": "split radicals beside the 214", "file": "src/radicals.js", "lines": "^\\s*id: '|\\{ *id: '", "earlier": "unknown" },
     { "id": "ids", "project": "ids-input", "counts": "descriptions in the IDS corpus", "file": "data/ids-corpus.json.gz", "path": "counts.descriptions" },
-    { "id": "custom-forms", "project": "han-compose", "counts": "shapes of drawn parts", "file": "data/custom-forms.json.gz", "path": "rows.*", "earlier": "unknown" },
+    { "id": "custom-parts", "project": "ids-input", "counts": "parts without a code point, numbered X-", "file": "data/custom-forms.json", "path": "rows.*" },
     { "id": "tangut-attested", "project": "tangut-input", "counts": "Tangut characters with attested text", "file": "app/data/tangut-attestation.json.gz", "path": "rows.*", "earlier": "unknown" },
     { "id": "khitan-words", "project": "khitan-input", "counts": "Khitan words", "file": "app/public/data/khitan.json", "path": "words.*" },
     { "id": "khitan-inscriptions", "project": "khitan-input", "counts": "Khitan inscriptions", "file": "app/public/data/khitan.json", "path": "inscriptions.*" },
@@ -47,11 +47,11 @@
     { "id": "simplified", "project": "han-simplified", "counts": "entries of the simplification tables", "file": "data/entries.tsv", "lines": true, "header": 1 },
     { "id": "simplified-links", "project": "han-simplified", "counts": "links between characters", "file": "data/links.tsv", "lines": true, "header": 1 },
     { "id": "variants", "project": "han-variants", "counts": "variant relations", "files": "^data/blocks/.*\\.tsv$", "lines": true },
-    { "id": "variants-koryo", "project": "han-variants", "counts": "variants of the Tripitaka Koreana", "file": "data/koryo-tripitaka-variants.tsv", "lines": true }
+    { "id": "variants-koryo", "project": "han-variants", "counts": "variants of the Tripitaka Koreana", "file": "data/koryo-tripitaka-variants.tsv", "lines": true, "header": 1 }
   ],
   "releases": [
-    { "id": "font-releases", "project": "genzui", "counts": "releases of the GenZui fonts" },
-    { "id": "model-releases", "project": "han2ids", "counts": "releases of the character reading model" }
+    { "id": "font-releases", "project": "genzui", "counts": "versions of the GenZui fonts released on GitHub" },
+    { "id": "model-releases", "project": "han2ids", "counts": "versions of the character reading model released on GitHub" }
   ],
   "rebuilt": [
     { "id": "atlas-books", "at": "2026-11-27T15:00:00Z", "value": 1698, "how": "order of release in the Atlas database, checked against a backup of 23 November" },

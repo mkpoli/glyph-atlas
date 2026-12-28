@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import io
 import json
 import re
 import subprocess
 import sys
+import tarfile
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -57,24 +59,34 @@ def unpack(body: bytes) -> bytes:
 
 
 def leaves(data: Any, path: str) -> list[Any]:
-    """What a dotted path reaches; `*` stands for every member of a list or an object."""
+    """What a dotted path reaches; `*` stands for every member of a list or an object.
+
+    Every branch must have the path: a part left out in silence would give a number that looks whole.
+    """
     found = [data]
     for key in path.split("."):
         if key == "*":
+            if not all(isinstance(d, dict | list) for d in found):
+                raise ValueError(f"no list at * of {path}")
             found = [v for d in found for v in (d.values() if isinstance(d, dict) else d)]
         else:
-            found = [d[key] for d in found if isinstance(d, dict) and key in d]
+            if not all(isinstance(d, dict) and key in d for d in found):
+                raise ValueError(f"no {key} of {path}")
+            found = [d[key] for d in found]
     return found
 
 
 def count(body: bytes, recipe: dict[str, Any]) -> int:
     """The number a recipe asks for; a file that no longer has the shape is an error, not a zero."""
     if lines := recipe.get("lines"):
+        if body.lstrip()[:1] == b"<":
+            raise ValueError("a web page instead of the table")
         rows = [row for row in body.decode().splitlines() if row and not row.startswith("#")]
         if isinstance(lines, str):
             rows = [row for row in rows if re.search(lines, row)]
         total = len(rows) - recipe.get("header", 0)
-        if total <= 0:
+        # Only a table that still has its header is known to be empty.
+        if total < 0 or total == 0 and not recipe.get("header"):
             raise ValueError("no lines counted")
         return total
     return count_json(json.loads(body), recipe)
@@ -84,8 +96,6 @@ def count_json(data: Any, recipe: dict[str, Any]) -> int:
     path = recipe["path"]
     found = leaves(data, path)
     if path.endswith("*"):
-        if not found and not leaves(data, path.removesuffix("*").rstrip(".") or "*"):
-            raise ValueError(f"nothing at {path}")
         return len(found)
     if len(found) != 1 or not isinstance(found[0], int) or isinstance(found[0], bool):
         raise ValueError(f"no number at {path}")
@@ -120,11 +130,14 @@ def site_rows(site: dict[str, Any], get: Callable[[str], bytes] = fetch) -> list
 
 
 def head_at(history: list[dict[str, Any]], at: str | None) -> dict[str, Any] | None:
-    """The head of the default branch at that moment, following first parents only."""
+    """The head of the default branch at that moment, following first parents only.
+
+    None means that the project had not begun; a gap in the history is an error.
+    """
     commits = {c["sha"]: c for c in history}
-    commit = history[0] if history else None
+    commit = history[0]
     while commit and at and commit["timestamp"] > at:
-        commit = commits.get(commit["parents"][0]) if commit["parents"] else None
+        commit = commits[commit["parents"][0]] if commit["parents"] else None
     return commit
 
 
@@ -141,13 +154,14 @@ def file_row(recipe: dict[str, Any], repo: str, commit: dict[str, Any] | None, r
             row["value"] = count(get(raw + name), recipe)
         else:
             row["source"] = f"https://github.com/{repo}/tree/{commit['sha']}"
-            tree = json.loads(get(f"https://api.github.com/repos/{repo}/git/trees/{commit['sha']}?recursive=1"))
-            if tree.get("truncated"):
-                raise ValueError("list of files is cut short")
-            names = [f["path"] for f in tree["tree"] if re.search(recipe["files"], f["path"])]
-            row["value"] = sum(count(get(raw + n), recipe) for n in names)
-            if not names:
-                row |= {"value": 0, "note": "the table had not begun"}
+            # One archive instead of a request for each file.
+            with tarfile.open(fileobj=io.BytesIO(get(f"https://codeload.github.com/{repo}/tar.gz/{commit['sha']}"))) as tar:
+                names = [m for m in tar if m.isfile() and re.search(recipe["files"], m.name.partition("/")[2])]
+                row["value"] = sum(count(tar.extractfile(m).read(), recipe) for m in names)
+            if not names and rebuilt and recipe.get("earlier") != "unknown":
+                row["note"] = "the table had not begun"
+            elif not names:
+                row |= {"value": None, "note": "not counted: no such files"}
     except urllib.error.HTTPError as error:
         if error.code == 404 and rebuilt and recipe.get("earlier") != "unknown":
             row |= {"value": 0, "note": "the table had not begun"}
@@ -155,7 +169,7 @@ def file_row(recipe: dict[str, Any], repo: str, commit: dict[str, Any] | None, r
             row["note"] = "unknown: the table was kept elsewhere or not counted then"
         else:
             row["note"] = reason(error)
-    except (OSError, ValueError, LookupError, TypeError) as error:
+    except (OSError, ValueError, LookupError, TypeError, tarfile.TarError) as error:
         row["note"] = reason(error)
     return row
 
@@ -175,11 +189,13 @@ def release_row(recipe: dict[str, Any], repo: str, at: str | None) -> Row:
 
 
 def created_row(recipe: dict[str, Any], data: Any, url: str, at: str) -> Row:
-    dates = [record.get(recipe["created"]) for record in leaves(data, recipe["path"])]
     row = row_of(recipe, source=url, read_at=now(), rebuilt=True)
-    if not all(dates):
-        return {**row, "note": "unknown: a record without a date"}
-    return {**row, "value": sum(1 for date in dates if moment(date) <= at),
+    try:
+        dates = [datetime.fromisoformat(d) for d in leaves(data, f"{recipe['path']}.{recipe['created']}")]
+        value = sum(1 for date in dates if date <= datetime.fromisoformat(at))
+    except (ValueError, TypeError) as error:
+        return {**row, "note": reason(error)}
+    return {**row, "value": value,
             "note": "by date of creation; records joined or removed since are not in it"}
 
 
@@ -206,12 +222,19 @@ def rebuilt_site_rows(sources: dict[str, Any], at: str, get: Callable[[str], byt
 
 def snapshot(sources: dict[str, Any], repos: dict[str, str], at: str | None = None) -> dict[str, Any]:
     rows = rebuilt_site_rows(sources, at) if at else [r for site in sources["sites"] for r in site_rows(site)]
-    heads: dict[str, dict[str, Any] | None] = {}
+    heads: dict[str, dict[str, Any] | None | Exception] = {}
     for recipe in sources["files"]:
         repo = repos[recipe["project"]]
         if repo not in heads:
-            heads[repo] = head_at(collect.fetch_history(repo), at)
-        rows.append(file_row(recipe, repo, heads[repo], bool(at)))
+            try:
+                heads[repo] = head_at(collect.fetch_history(repo), at)
+            except (OSError, ValueError, LookupError, subprocess.CalledProcessError) as error:
+                heads[repo] = error
+        head = heads[repo]
+        if isinstance(head, Exception):
+            rows.append(row_of(recipe, read_at=now(), note=reason(head), **({"rebuilt": True} if at else {})))
+        else:
+            rows.append(file_row(recipe, repo, head, bool(at)))
     rows += [release_row(r, repos[r["project"]], at) for r in sources["releases"]]
     return {"schema": 1, "at": at or now(), "read_at": now(), "rebuilt": bool(at), "rows": rows}
 
@@ -220,6 +243,7 @@ def compare(old: dict[str, Any], new: dict[str, Any]) -> list[Row]:
     before = {r["id"]: r for r in old["rows"]}
     return [
         {"id": r["id"], "counts": r["counts"], "before": b, "after": r["value"],
+         "rebuilt": bool(before.get(r["id"], {}).get("rebuilt") or r.get("rebuilt")),
          "difference": r["value"] - b if b is not None and r["value"] is not None else None}
         for r in new["rows"] for b in [before.get(r["id"], {}).get("value")]
     ]
@@ -234,7 +258,8 @@ def main() -> None:
     if args.compare:
         old, new = (json.loads(p.read_text(encoding="utf-8")) for p in args.compare)
         for row in compare(old, new):
-            print("\t".join("unknown" if v is None else str(v) for v in list(row.values())[1:]))
+            numbers = ("unknown" if row[k] is None else str(row[k]) for k in ("before", "after", "difference"))
+            print(row["counts"], *numbers, "rebuilt" if row["rebuilt"] else "", sep="\t")
         return
     if not args.out:
         parser.error("--out is needed")
