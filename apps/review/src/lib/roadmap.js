@@ -1401,8 +1401,8 @@ export const STAGES = [
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', year: '1368/1644', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', year: '1368/1644', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },
-    { title: 'AncientDoc 子部・天文算法類（哈佛藏刻本、鈔本）', volumes: '8種', desc: '哈佛燕京圖書館藏《靈臺儀象志》《御製律呂正義》《天文圖說》《高弧日景表細草》等天文曆算明清刻本與鈔本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本6種、鈔本2種', holder: HYL, source: 'ancientdoc-tianwen', status: 'published' }] },
+    { title: 'AncientDoc 子部・天文算法類（哈佛藏刻本、活字本、鈔本）', volumes: '8種', desc: '哈佛燕京圖書館藏《靈臺儀象志》《御製律呂正義》《天文圖說》《高弧日景表細草》等天文曆算明清刻本、活字本與鈔本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 哈佛藏刻本5種、活字本1種、鈔本2種', holder: HYL, source: 'ancientdoc-tianwen', status: 'published' }] },
   ] },
   { key: 'mathematics', works: [
     { title: '九章算術', by: '劉徽注', volumes: '9卷', desc: '漢代成書之算學經典，分方田、粟米至勾股九章；魏劉徽注，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
