@@ -2665,7 +2665,8 @@ def test_a_book_on_a_new_scan_keeps_its_crops_and_goes_back(layout, monkeypatch,
     old_box, new_box = {"x": 10, "y": 20, "w": 30, "h": 40}, {"x": 200, "y": 300, "w": 60, "h": 80}
     drawn, drawn_new = {"x": 12, "y": 22, "w": 30, "h": 40}, {"x": 204, "y": 304, "w": 60, "h": 80}
     record = {"id": "codh:g1", "label": "が", "proxyable": True, "image": media_url("codh:g1"), "source_revision": "a" * 64,
-              "attribution": "first scan", "box": old_box, "crop_box": old_box, "source": {"document_id": "codh:b", "shelfmark": None}}
+              "attribution": "first scan", "box": old_box, "crop_box": old_box, "source_scale": [2, 2], "context_box": old_box,
+              "source": {"document_id": "codh:b", "shelfmark": None, "image_service": "https://example.org/iiif/1"}}
     raw = json.dumps(record, ensure_ascii=False).encode()
     before, moved = tmp_path / "before", tmp_path / "moved"
     for base in (tmp_path, before):
@@ -2732,6 +2733,7 @@ def test_a_book_on_a_new_scan_keeps_its_crops_and_goes_back(layout, monkeypatch,
     now = json.loads((out / pack).read_bytes()[offset:offset + size])
     assert (now["box"], now["crop_box"], now["attribution"], now["source"]["shelfmark"]) == (new_box, new_box, "second scan", "12357")
     assert now["source_revision"] == record["source_revision"]
+    assert (now["context_box"], now["source"]["image_service"], "source_scale" in now) == (None, None, False)
     assert [(c["cut"], c["box"], c["image"]) for c in entry()["cuts"]] == [(-1, old_box, record["image"])]
     assert remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id") == crops, "no crop row changes"
     run(publish, monkeypatch, out / "back" / "records.sqlite")

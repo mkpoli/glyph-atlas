@@ -97,6 +97,12 @@ def box_of(row: dict, prefix: str = "") -> dict | None:
     return None if row[prefix + "x"] is None else {k: row[prefix + k] for k in "xywh"}
 
 
+def box_in(ref: str) -> dict | None:
+    """The box a claim's reference names after its last `@`, or None."""
+    parts = ref.rpartition("@")[2].split(",")
+    return dict(zip("xywh", map(int, parts), strict=True)) if len(parts) == 4 and all(p.isdigit() for p in parts) else None
+
+
 def place(page: str, box: dict) -> tuple:
     return (page, *(box[k] for k in "xywh"))
 
@@ -118,25 +124,31 @@ def gather(moved: Path, before: Path, books: list[str]) -> dict:
     stored = sorted({number // PAGE for number in page_of})
     if stored[-1] - stored[0] + 1 != len(stored):
         sys.exit("the books' storage pages are not in one range; gather them one by one")
-    crops = f"crop>={stored[0] * PAGE} AND crop<{(stored[-1] + 1) * PAGE}"
-    documents = ",".join(lit(book["document"]) for _, book in lists)
+    span = f"BETWEEN {stored[0] * PAGE} AND {(stored[-1] + 1) * PAGE - 1}"
+    keys = ",".join(lit(page["id"]) for _, book in lists for page in book["pages"])
+    # Boxes of an earlier cut stay as they are: that cut keeps its own picture. A crop taken off the site has no row in `crops`.
     site = {
-        "reviews": query("glyph-atlas-v3", f"SELECT crop,x,y,w,h FROM reviews WHERE {crops} AND x IS NOT NULL"),
-        "events": query("glyph-atlas-v3", "SELECT id,crop,x,y,w,h,was_x,was_y,was_w,was_h FROM events "
-                                          f"WHERE {crops} AND (x IS NOT NULL OR was_x IS NOT NULL)"),
-        "assertion_evidence": query("glyph-atlas-v3", "SELECT assertion,ref,crop FROM assertion_evidence INDEXED BY evidence_crop "
-                                                      f"WHERE {crops} AND cut>0 AND kind='crop'"),
-        "page_crops": query("glyph-atlas-v3", f"SELECT id,page_key,x,y,w,h,active FROM page_crops WHERE document_id IN ({documents})"),
+        "reviews": query("glyph-atlas-v3", f"SELECT crop,x,y,w,h FROM reviews WHERE crop {span} AND x IS NOT NULL"),
+        "events": query("glyph-atlas-v3", "SELECT e.id,e.crop,e.x,e.y,e.w,e.h,e.was_x,e.was_y,e.was_w,e.was_h FROM events e "
+                                          f"LEFT JOIN crops c ON c.id=e.crop WHERE e.crop {span} AND (c.id IS NULL OR e.cut=c.cut) "
+                                          "AND (e.x IS NOT NULL OR e.was_x IS NOT NULL)"),
+        "assertion_evidence": query("glyph-atlas-v3", "SELECT e.assertion,e.ref,e.crop FROM assertion_evidence e INDEXED BY evidence_crop "
+                                                      f"JOIN crops c ON c.id=e.crop WHERE e.crop {span} AND e.cut>c.cut AND e.kind='crop'"),
+        "page_crops": query("glyph-atlas-v3", f"SELECT id,page_key,x,y,w,h,active FROM page_crops WHERE page_key IN ({keys})"),
     }
     for table in ("reviews", "events", "assertion_evidence"):
-        for row in site[table]:
-            row["page"] = page_of[row["crop"]]
+        gone = {row["crop"] for row in site[table]} - set(page_of)
+        if gone:
+            print(f"{table}: {len(gone)} crops are in no page list and keep their boxes, e.g. {min(gone)}")
+        site[table] = [{**row, "page": page_of[row["crop"]]} for row in site[table] if row["crop"] in page_of]
+    site["assertion_evidence"] = [row for row in site["assertion_evidence"] if box_in(row["ref"])]
     for row in site["page_crops"]:
         row["page"] = row.pop("page_key")
     held = {place(page["id"], dict(zip("xywh", unit[1:5], strict=True))) for _, book in lists for page in book["pages"]
             for unit in page["units"]}
     held |= {place(row["page"], box) for table in ("reviews", "events", "page_crops") for row in site[table]
              for prefix in ("", "was_") if prefix + "x" in row and (box := box_of(row, prefix))}
+    held |= {place(row["page"], box_in(row["ref"])) for row in site["assertion_evidence"]}
     (moved / "site.json").write_text(packed(site))
     known = {place(r["page"], r["old"]) for r in map(json.loads, (moved / "boxes.jsonl").open())}
     also = sorted(held - known)
@@ -171,8 +183,7 @@ def site_sql(site: dict, places: dict[tuple, dict], pages: set[str]) -> tuple[li
     for row in site["assertion_evidence"]:
         if pages and row["page"] not in pages:
             continue
-        head, _, tail = row["ref"].rpartition("@")
-        box = places[place(row["page"], dict(zip("xywh", map(int, tail.split(",")), strict=True)))]
+        head, box = row["ref"].rpartition("@")[0], places[place(row["page"], box_in(row["ref"]))]
         change("assertion_evidence", f"assertion={lit(row['assertion'])} AND kind='crop'", ["ref"], [lit(row["ref"])],
                [lit(f"{head}@{','.join(str(box[k]) for k in 'xywh')}")])
     return there, back
@@ -210,6 +221,7 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
                 page["width"], page["height"] = opened.size
             page["photo"] = media.local(leaf, edge=PHOTO_EDGE, quality=PHOTO_QUALITY)
             picture(page["photo"])
+            page["service"] = None
             page.pop("link", None)
             units = []
             for unit in page["units"]:
@@ -230,6 +242,11 @@ def build(moved: Path, before: Path, out: Path, books: list[str], pages: set[str
                 number_before = min([0, *(c["cut"] for c in entry.get("cuts") or ())]) - 1
                 shown = version(record, number_before)
                 record["box"] = record["crop_box"] = box
+                # What led to the first scan: its context picture, its scale and its image service.
+                record.update(context_image=None, context_box=None, context_basis="page_photo")
+                record.pop("source_scale", None)
+                if record["source"].get("image_service"):
+                    record["source"]["image_service"] = None
                 record["image"] = media.local(leaf, [box[k] for k in "xywh"], edge=CROP_EDGE)
                 record.update(tone.crop_tone(picture(record["image"])))
                 record.update({k: v for k, v in facts.items() if k in record})
@@ -269,7 +286,7 @@ def main() -> None:
     parser.add_argument("moved", type=Path)
     parser.add_argument("before", type=Path)
     parser.add_argument("out", type=Path, nargs="?")
-    parser.add_argument("--books", action="append", required=True, help="the books' key up to its volume (repeatable)")
+    parser.add_argument("--books", action="append", required=True, help="the books' key without the volume, `jiyun-song` for `jiyun-song:1` (repeatable)")
     parser.add_argument("--page", action="append", default=[], help="change this page only (repeatable)")
     parser.add_argument("--facts", type=Path, help="JSON: the new scan's attribution and shelf mark")
     args = parser.parse_args()
