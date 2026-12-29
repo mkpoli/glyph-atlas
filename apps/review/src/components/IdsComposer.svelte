@@ -318,7 +318,7 @@
   /** What makes a choice offered for the chosen part draggable, as `written`, onto any part. */
   const dragAs = written => ({ draggable: !disabled, ondragstart: event => event.dataTransfer?.setData('text/plain', written) })
   // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
-  const figureIds = part => typeof part === 'string' && isFigure(part) ? figures[lookupChar(part)]?.find(figure => figure.char === part)?.ids ?? '' : ''
+  const figureIds = part => typeof part === 'string' && isFigure(part) ? normaliseParts(figures[lookupChar(part)]?.find(figure => figure.char === part)?.ids ?? '') : ''
   const pickedFigureIds = $derived(figureIds(picked))
   const splits = $derived(typeof picked === 'string'
     ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
@@ -332,14 +332,15 @@
     // as it is split (`splits`).
     if (isFigure(part)) {
       const drawn = figureIds(part) ? parse(figureIds(part), { open: true }) : null
-      return drawn && !drawn.problem ? drawn.tree : describe(lookupChar(part))
+      return drawn && !drawn.problem ? folded(drawn.tree, known[lookupChar(part)]) : describe(lookupChar(part))
     }
     if (typeof part !== 'string' || part !== lookupChar(part)) return null
     const found = known[part]
     const own = found?.status === 'ready' ? pickOwnIds(found, { char: part }) : ''
     const read = own ? parse(own, { open: true }) : null
-    return read && !read.problem ? foldParts(read.tree, variants(found).map(shape => shape.tree), spellingsOf) : null
+    return read && !read.problem ? folded(read.tree, found) : null
   }
+  const folded = (tree, found) => foldParts(tree, variants(found).map(shape => shape.tree), spellingsOf)
   const spellingsOf = char => variants(known[char]).map(shape => shape.text)
   async function readInside(part, depth = 0) {
     if (part == null || depth > NESTED_DEPTH) return
