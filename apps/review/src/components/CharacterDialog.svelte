@@ -24,6 +24,7 @@
   import CopyValue from './CopyValue.svelte'
   import Cite from './Cite.svelte'
   import CitedCut from './CitedCut.svelte'
+  import EarlierCuts from './EarlierCuts.svelte'
   import { cropEntry } from '$worker/citation.ts'
   import { labelParts } from '$worker/graphemeLabel.ts'
   import FavouriteButton from './FavouriteButton.svelte'
@@ -672,7 +673,9 @@
             {#if editingBox}<p class="crop-keys" id="crop-keys">{t('character.crop.keys')}<button type="button" disabled={busy} onclick={endCrop}>{t('character.crop.doneAdjusting')}</button></p>{/if}
           {:else}<div class="figure-note">{t('character.image.unavailable')}</div>{/if}
         </div>
+        {#snippet earlierButton()}<EarlierCuts id={data.id} />{/snippet}
         <CropNeighbors item={data} cropBox={drawn} disabled={busy} {mergeable} {merging}
+          earlier={data.earlier_cuts > 0 ? earlierButton : null}
           selectedIds={mergeSelectedIds}
           {mergeDisabledReason}
           canPreviewMerge={mergeCheck.ok}

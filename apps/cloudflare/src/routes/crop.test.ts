@@ -175,6 +175,7 @@ describe('a crop\'s record', () => {
         { id: publicId(ids.d), revision: 2, label: '四', image: '/atlas/media/22235.webp', tone: '#c7b9a2', image_size: [20, 30],
           box: { x: 101, y: 11, w: 22, h: 33 }, box_pending: true, context_image: '/atlas/media/ctx.webp', context_box: { x: 0, y: 0, w: 400, h: 400 } },
       ] },
+      earlier_cuts: 2,
       honkoku_url: `https://app.honkoku.org/transcription/${book.slice(3)}/5`,
       page_image: 'https://x.org/iiif/p/full/400,/0/default.jpg',
       page_box: { x: 0, y: 0, w: 400, h: 400 },
@@ -667,6 +668,15 @@ describe('a crop\'s versions', () => {
     // A citation of the cut before the redraw still resolves.
     const [cited] = await (await get(`/atlas/cite/crop/${pub}?v=${versionToken(pub, `${pub}@${hash}@100,10,20,30`)}`)).json() as any[];
     expect(cited.version).toBe(versionToken(pub, `${pub}@${hash}@100,10,20,30`));
+  });
+  it('reports earlier_cuts on the crop record only when there are earlier versions', async () => {
+    const { get, ids } = setup();
+    const a = await (await get(`/atlas/characters/${publicId(ids.a)}`)).json() as any;
+    const b = await (await get(`/atlas/characters/${publicId(ids.b)}`)).json() as any;
+    const d = await (await get(`/atlas/characters/${publicId(ids.d)}`)).json() as any;
+    expect(a.earlier_cuts).toBe(2);
+    expect('earlier_cuts' in b).toBe(false);
+    expect(d.earlier_cuts).toBe(1);
   });
 });
 

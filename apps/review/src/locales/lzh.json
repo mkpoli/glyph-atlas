@@ -319,6 +319,8 @@
   "character.crop.keys": "曳框或角 · 矢以移 · Shift+矢以縮放",
   "character.crop.pending": "截已正，待再截",
   "character.dialog.label": "校字",
+  "character.earlierCuts.action": "舊截",
+  "character.earlierCuts.image": "舊截",
   "character.glyph.alt": "字{label}",
   "character.image.unavailable": "圖不可得",
   "character.merge.action": "合分切",
@@ -412,6 +414,7 @@
   "cite.copied": "已抄",
   "cite.copy": "抄",
   "cite.cut.earlier": "此鏈所引，乃{date}所錄舊截；其後重截，今示新截。",
+  "cite.cut.earlierUndated": "此鏈所引，乃舊截；其後重截，今示新截。",
   "cite.cut.image": "所引之截",
   "cite.cut.missing": "此鏈所引之截，此無所錄；今示新截。",
   "cite.end": "。",
@@ -1040,7 +1043,6 @@
   "forms.order.unusual": "罕者先",
   "forms.palette.label": "此族諸體",
   "forms.percentDone": "已畢百分之{count}",
-  "forms.percentDone.zero": "未始",
   "forms.redo": "復",
   "forms.redo.title": "復所撤者（Ctrl/⌘+Shift+Z）",
   "forms.rejectedLabel": "已舉",
@@ -2496,5 +2498,6 @@
   "word.probable": "字形待考",
   "written.detail": "作{form}",
   "ziLink.aria": "於zi.tools查{char}",
-  "ziLink.text": "zi.tools ↗"
+  "ziLink.text": "zi.tools ↗",
+  "forms.percentDone.zero": "未始"
 }

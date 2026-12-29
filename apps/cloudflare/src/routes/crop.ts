@@ -200,10 +200,12 @@ export async function inspected(env: Env, found: FoundCrop, ctx?: ExecutionConte
       : Promise.resolve(null),
   ]);
   const own = heads && (heads.get(filed!) === heads.get(character) ? filed : heads.get(character));
+  const earlierCuts = Math.max(0, cropVersions(found).length - 1);
   const record = { ...found.record, ...(filed ? { grapheme: filed, own_grapheme: own } : {}), grapheme_claim: claim, form: forms.get(id) ?? null,
     structure: structures.get(id) ?? null, reading: readings.get(id) ?? null, word: words.get(id) ?? null,
     ...(changes.length ? { changes } : {}),
     ...(contextCrops ? { context_crops: contextCrops } : {}),
+    ...(earlierCuts > 0 ? { earlier_cuts: earlierCuts } : {}),
     ...(transcribed.here ? { transcribed_ruby: transcribed.here } : {}), ...(transcribed.elsewhere.length ? { ruby_elsewhere: transcribed.elsewhere } : {}), style_choices: styles };
   const honkoku = honkokuPage(record, document);
   return { ...record, ...(honkoku ? { honkoku_url: honkoku } : {}), ...resolvedDates };
@@ -500,7 +502,7 @@ async function sourcePage(env: Env, ctx: ExecutionContext, url: URL, key: string
 const segment = (raw: string, message: string) => { try { return decodeURIComponent(raw) } catch { throw new Problem(404, message) } };
 
 // Part of the edge key of a crop's record: moves when the answer gains or changes a field.
-const CROP_SHAPE = 4;
+const CROP_SHAPE = 5;
 /** The answer of a crop route, or null for a path that is none of them. */
 export async function cropRoute(env: Env, ctx: ExecutionContext, url: URL): Promise<Response | null> {
   const path = url.pathname, q = url.searchParams;

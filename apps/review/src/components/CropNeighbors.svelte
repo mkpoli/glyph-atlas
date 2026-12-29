@@ -17,6 +17,7 @@
     disabled = false,
     mergeable = false,
     merging = false,
+    earlier = null,
     selectedIds = [],
     mergeDisabledReason = '',
     canPreviewMerge = false,
@@ -76,12 +77,15 @@
 {#if hasAny}
   <nav class="crop-neighbors" aria-label={t('character.neighbors.label')}>
     <div class="neighbor-bar">
-      {#if mergeable}
-        <button type="button" class="merge-toggle" aria-pressed={merging} disabled={disabled}
-          onclick={() => ontogglemerge?.()}>
-          {t('character.merge.action')}
-        </button>
-      {/if}
+      <div class="neighbor-actions">
+        {#if mergeable}
+          <button type="button" class="merge-toggle" aria-pressed={merging} disabled={disabled}
+            onclick={() => ontogglemerge?.()}>
+            {t('character.merge.action')}
+          </button>
+        {/if}
+        {#if earlier}{@render earlier()}{/if}
+      </div>
       <div class="neighbor-order" role="group" aria-label={t('character.neighbors.order')}>
         <button type="button" aria-pressed={order === 'rtl'} onclick={() => setOrder('rtl')}>R→L</button>
         <button type="button" aria-pressed={order === 'ltr'} onclick={() => setOrder('ltr')}>L→R</button>
@@ -170,12 +174,19 @@
       {/each}
     </div>
   </nav>
+{:else if earlier}
+  <div class="crop-neighbors">
+    <div class="neighbor-bar">
+      <div class="neighbor-actions">{@render earlier()}</div>
+    </div>
+  </div>
 {/if}
 
 <style>
   .crop-neighbors{margin-top:10px}
   .neighbor-bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-bottom:4px}
-  .merge-toggle{margin-inline-end:auto;min-block-size:24px;padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-size:11px;line-height:1.2;cursor:pointer}
+  .neighbor-actions{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;margin-inline-end:auto}
+  .merge-toggle{min-block-size:24px;padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:var(--surface);color:var(--ink);font-size:11px;line-height:1.2;cursor:pointer}
   .merge-toggle:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
   .merge-toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-light);color:var(--accent);font-weight:600}
   .merge-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
