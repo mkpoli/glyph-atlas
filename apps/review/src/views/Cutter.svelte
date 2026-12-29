@@ -453,8 +453,8 @@
   .pages li button.current{border-color:var(--accent);background:var(--accent-light)}
   .name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pages small{color:var(--muted);font-variant-numeric:tabular-nums}
-  /* The scan's backing and the boxes keep the colours of the page viewer in both schemes. */
-  .stage{position:relative;overflow:hidden;min-height:0;border:1px solid var(--line);border-radius:8px;background:light-dark(#e7e7ea,#e7e7ea);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+  /* The boxes keep their colours in both schemes, since the scan under them does. */
+  .stage{position:relative;overflow:hidden;min-height:0;border:1px solid var(--line);border-radius:8px;background:light-dark(#e7e7ea,#1d1d21);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
   .stage:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
   .stage.adding{cursor:crosshair}
   .sheet{position:absolute;left:0;top:0;transform-origin:0 0}
