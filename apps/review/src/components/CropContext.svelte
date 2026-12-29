@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation'
   import { request } from '../lib/client.js'
   import Glyph from './Glyph.svelte'
+  import PageTiles from './PageTiles.svelte'
   import BoxEditor, { nudged } from './BoxEditor.svelte'
   import { t } from '../lib/i18n.svelte.js'
   import { pageLink } from '../lib/licence.js'
@@ -37,6 +38,7 @@
   const first = untrack(() => detail && matches(detail, item) ? detail : null)
   let viewport = $state(null), data = $state(first), loading = $state(!first), detailFailed = $state(false)
   let contextReady = $state(false), contextFailed = $state(false), fullReady = $state(false), fullFailed = $state(false)
+  let tilesReady = $state(false), tilesFailed = $state(false)
   let expandPage = $state(false)
   // The pages beside the crop's page, nearest first on each side, loaded as the reader pans past its
   // edge (`pageNeighbours.js`). `home` is the crop's page record and the side its next page lies on;
@@ -67,7 +69,7 @@
     // a photo that is already in place never loads again.
     const on = untrack(() => data)
     if (supplied && on && matches(supplied, on) && matches(supplied, { id, revision, image_sha256, source_revision })
-      && supplied.context_image === on.context_image && supplied.image === on.image) { data = supplied; return }
+      && supplied.context_image === on.context_image && supplied.context_tiles?.src === on.context_tiles?.src && supplied.image === on.image) { data = supplied; return }
     const abort = new AbortController()
     data = null; loading = true; detailFailed = false
     contextReady = false; contextFailed = false; fullReady = false; fullFailed = false
@@ -135,7 +137,9 @@
   const pageTarget = $derived(page === false ? null : (page ?? (data ? pageLink(data) : pageLink(item))))
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
-  const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && data?.context_image))
+  const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && (data?.context_image || data?.context_tiles)))
+  // The page around the crop in tiles (`pageTiles.js`), `context_box` being the place of the whole picture.
+  const tiles = $derived(contextual ? data.context_tiles ?? null : null)
   const fullPageSrc = $derived(data?.page_image || (!isCorpus && data?.full_page_available !== false && data?.image_sha256 ? '/images/' + data.image_sha256 : null))
   const canLoadFullPage = $derived(contextual && Boolean(fullPageSrc) && data?.context_image !== fullPageSrc)
   const fullPageBounds = $derived(
@@ -247,6 +251,11 @@
   ))
   const cropClip = $derived(cut && data?.crop_box ? clipInset(data.crop_box, cut) : '')
   const onContextLoad = img => { contextSize = { width: img.naturalWidth, height: img.naturalHeight }; contextReady = true }
+  $effect(() => {
+    if (!tiles || contextReady || contextFailed) return
+    if (tilesReady) { contextSize = { width: tiles.width, height: tiles.height }; contextReady = true }
+    else if (tilesFailed) contextFailed = true
+  })
   const onPageLoad = img => { pageSize = { width: img.naturalWidth, height: img.naturalHeight }; fullReady = true }
   const onCropDetailLoad = img => { cropSize = { width: img.naturalWidth, height: img.naturalHeight } }
   const settledImg = (onLoad, onError) => img => untrack(() => {
@@ -475,7 +484,8 @@
           {@attach settledImg(onPageLoad, () => fullFailed = true)} />{/if}
         {#each ['left', 'right'] as side}{#each besideBoxes[side] as box, index (beside[side][index].id)}<img class="beside-photo" src={beside[side][index].src} alt="" draggable="false"
           style={`left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`} onerror={() => dropBeside(side, index)} />{/each}{/each}
-        {#if showContext}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
+        {#if showContext && tiles}{#key tiles.src}<PageTiles {tiles} box={data.context_box} {origin} {scale} view={size} visible={contextReady} bind:ready={tilesReady} bind:failed={tilesFailed} />{/key}
+        {:else if showContext}<img class="context-photo" src={data.context_image} alt="" draggable="false" fetchpriority="high"
           style={`left:${data.context_box.x}px;top:${data.context_box.y}px;width:${data.context_box.w}px;height:${data.context_box.h}px;visibility:${contextReady ? 'visible' : 'hidden'}`}
           onload={event => onContextLoad(event.currentTarget)} onerror={() => contextFailed = true}
           {@attach settledImg(onContextLoad, () => contextFailed = true)} />{/if}
