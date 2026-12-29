@@ -1,3 +1,4 @@
+import gzip
 import sqlite3
 import subprocess
 import sys
@@ -37,3 +38,20 @@ def test_push_survives_a_missing_wrangler(monkeypatch):
     monkeypatch.setattr(module, "status", dict)
     monkeypatch.setattr(module.subprocess, "run", boom)
     assert not module.push()
+
+
+def test_a_broken_download_leaves_the_corpus_page_index(monkeypatch, tmp_path, capsys):
+    index = tmp_path / "corpus-pages" / "index.json.gz"
+    sent = []
+
+    def rclone(cmd, **kw):
+        Path(cmd[-1]).write_bytes(sent[-1])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(module.subprocess, "run", rclone)
+    good = gzip.compress(b'{"jiyun-song:1": 41}')
+    for body, kept in ((good, good), (b"", good), (good[:15] + b"xx", good), (b"[1]", good), (b'{"jiyun-song:1": 42}', b'{"jiyun-song:1": 42}')):
+        sent.append(body)
+        module.refresh_corpus_pages(index)
+        assert index.read_bytes() == kept
+        assert ("not an index" in capsys.readouterr().err) == (body != kept)
+    assert [path.name for path in index.parent.iterdir()] == ["index.json.gz"]

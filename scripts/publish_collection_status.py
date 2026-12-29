@@ -7,6 +7,7 @@ shows a recent snapshot. `publish_honkoku.py` calls `push()` on every run.
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,18 +26,21 @@ def site_row(key: str, value) -> str:
 
 
 def refresh_corpus_pages(index: Path) -> None:
-    """Take the live index of corpus pages: page lists are uploaded apart from the crops, often by another session."""
+    """Take the live index of corpus pages: page lists are uploaded apart from the crops, often by another session.
+    The copy held here stays when the live one cannot be fetched or read."""
+    from glyph_atlas.review.collection import read_corpus_pages
     index.parent.mkdir(parents=True, exist_ok=True)
-    fresh = index.with_suffix(".fresh")
-    try:
-        done = subprocess.run(["rclone", "copyto", CORPUS_PAGES, str(fresh)], capture_output=True, text=True, check=False, timeout=60)
-        if done.returncode == 0 and fresh.is_file():
+    with tempfile.TemporaryDirectory(dir=index.parent) as folder:
+        fresh = Path(folder) / index.name
+        try:
+            done = subprocess.run(["rclone", "copyto", CORPUS_PAGES, str(fresh)], capture_output=True, text=True, check=False, timeout=60)
+            reason = f"rclone exited {done.returncode}" if done.returncode else "" if read_corpus_pages(fresh) else "not an index"
+        except (OSError, subprocess.TimeoutExpired) as error:
+            reason = type(error).__name__
+        if reason:
+            print(f"corpus page index not refreshed: {reason}", file=sys.stderr)
+        else:
             fresh.replace(index)
-            return
-        reason = f"rclone exited {done.returncode}"
-    except (OSError, subprocess.TimeoutExpired) as error:
-        reason = type(error).__name__
-    print(f"corpus page index not refreshed: {reason}", file=sys.stderr)
 
 
 def status():

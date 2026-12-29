@@ -6,6 +6,7 @@ import gzip
 import json
 import shutil
 import sqlite3
+import zlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -117,12 +118,15 @@ def _is_dictionary_prefix(prefix: str) -> bool:
     return any(prefix == item or prefix.startswith(item) for item in DICTIONARY_PREFIXES)
 
 
-def _corpus_pages(root: Path) -> dict[str, int]:
-    """Scanned pages of each corpus book, from the index the page lists are published with."""
+def read_corpus_pages(index: Path) -> dict[str, int]:
+    """Scanned pages of each corpus book, from the index the page lists are published with; empty when it cannot be read.
+    The store sends the file compressed or, honouring its encoding, as plain JSON."""
     try:
-        return json.loads(gzip.decompress((root / "atlas-v3" / "out" / "corpus-pages" / "index.json.gz").read_bytes()))
-    except (OSError, EOFError, ValueError):
+        raw = index.read_bytes()
+        found = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
+    except (OSError, EOFError, ValueError, zlib.error):
         return {}
+    return found if isinstance(found, dict) and all(isinstance(n, int) for n in found.values()) else {}
 
 
 def _published_status(root: Path) -> dict | None:
@@ -155,7 +159,7 @@ def _published_status(root: Path) -> dict | None:
     finally:
         connection.close()
 
-    corpus = _corpus_pages(root)
+    corpus = read_corpus_pages(root / "atlas-v3" / "out" / "corpus-pages" / "index.json.gz")
     by_prefix: dict[str, dict] = {}
     by_book: dict[str, dict] = {}
     for key, pages, crops in books:
