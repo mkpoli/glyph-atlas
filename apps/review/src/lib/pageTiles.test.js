@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { tileCanvas, tileGrid, tileNumbers, tileRange, tileReduction, tileSrc } from './pageTiles.js'
+import { keptTiles, tileCanvas, tileGrid, tileNumbers, tileRange, tileReduction, tileSrc } from './pageTiles.js'
 
 const tiles = { src: '/t/a', size: 256, width: 1000, height: 600 }
 const box = { x: 0, y: 0, w: 2000, h: 1200 }
@@ -52,4 +52,10 @@ test('the canvas shrinks by halves only as far as the screen allows', () => {
   expect(tileReduction(grid, { scale: .2 })).toBe(.5)
   expect(tileReduction(grid, { scale: .1, density: 3 })).toBe(1)
   expect(tileReduction(grid, { scale: .1 })).toBe(.25)
+})
+
+test('the tiles in view are always held, the oldest others let go', () => {
+  expect(keptTiles([1, 2, 3], [3, 4], 4)).toEqual([1, 2, 3, 4])
+  expect(keptTiles([1, 2, 3, 4], [5, 6], 4)).toEqual([3, 4, 5, 6])
+  expect(keptTiles([1, 2], [3, 4, 5], 2)).toEqual([3, 4, 5])
 })

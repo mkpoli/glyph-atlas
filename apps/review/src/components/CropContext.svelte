@@ -38,7 +38,7 @@
   const first = untrack(() => detail && matches(detail, item) ? detail : null)
   let viewport = $state(null), data = $state(first), loading = $state(!first), detailFailed = $state(false)
   let contextReady = $state(false), contextFailed = $state(false), fullReady = $state(false), fullFailed = $state(false)
-  let tilesReady = $state(false), tilesFailed = $state(false)
+  let tilesReady = $state(false), tilesFailed = $state(false), tilesBroken = $state(false)
   let expandPage = $state(false)
   // The pages beside the crop's page, nearest first on each side, loaded as the reader pans past its
   // edge (`pageNeighbours.js`). `home` is the crop's page record and the side its next page lies on;
@@ -73,7 +73,7 @@
     const abort = new AbortController()
     data = null; loading = true; detailFailed = false
     contextReady = false; contextFailed = false; fullReady = false; fullFailed = false
-    expandPage = false
+    expandPage = false; tilesBroken = false
     cropReady = false; cropFailed = false; cropDetailFailed = false; notified = null
     pageSize = { width: 0, height: 0 }; contextSize = { width: 0, height: 0 }; cropSize = { width: 0, height: 0 }; zoom = 1; pan = { x: 0, y: 0 }
     pinnedFrame = null; settledFrame = null
@@ -138,8 +138,9 @@
   // The rubies of the crop's line: the one readers give its run, and those its transcription gives.
   const read = $derived(lineRubies(data))
   const contextual = $derived(Boolean(data?.context !== false && data?.context_box && data?.crop_box && (data?.context_image || data?.context_tiles)))
-  // The page around the crop in tiles (`pageTiles.js`), `context_box` being the place of the whole picture.
-  const tiles = $derived(contextual ? data.context_tiles ?? null : null)
+  // The page around the crop in tiles (`pageTiles.js`), `context_box` being the place of the whole picture,
+  // which `context_image`, where there is one, shows in one file.
+  const tiles = $derived(contextual && !tilesBroken ? data.context_tiles ?? null : null)
   const fullPageSrc = $derived(data?.page_image || (!isCorpus && data?.full_page_available !== false && data?.image_sha256 ? '/images/' + data.image_sha256 : null))
   const canLoadFullPage = $derived(contextual && Boolean(fullPageSrc) && data?.context_image !== fullPageSrc)
   const fullPageBounds = $derived(
@@ -252,9 +253,13 @@
   const cropClip = $derived(cut && data?.crop_box ? clipInset(data.crop_box, cut) : '')
   const onContextLoad = img => { contextSize = { width: img.naturalWidth, height: img.naturalHeight }; contextReady = true }
   $effect(() => {
-    if (!tiles || contextReady || contextFailed) return
-    if (tilesReady) { contextSize = { width: tiles.width, height: tiles.height }; contextReady = true }
-    else if (tilesFailed) contextFailed = true
+    if (!tiles || contextFailed) return
+    if (tilesFailed) {
+      // A tile that cannot be read leaves a hole: the picture in one file takes over, else the page photo.
+      if (data.context_image) tilesBroken = true
+      else if (contextReady) expandPage = true
+      else contextFailed = true
+    } else if (tilesReady && !contextReady) { contextSize = { width: tiles.width, height: tiles.height }; contextReady = true }
   })
   const onPageLoad = img => { pageSize = { width: img.naturalWidth, height: img.naturalHeight }; fullReady = true }
   const onCropDetailLoad = img => { cropSize = { width: img.naturalWidth, height: img.naturalHeight } }
@@ -339,10 +344,13 @@
     const rect = viewport.getBoundingClientRect()
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
+  // A reader who moves the view may leave the surroundings, so the page photo is fetched; tiles of the
+  // whole page have no edge to leave.
+  function widen() { if (!tiles || data.context_basis !== 'page_photo') expandPage = true }
   // Zoom by `factor` about `point` of the view (its centre by default), keeping the page under it.
   function magnify(factor, point = null, from = { zoom, pan }) {
     if (!ready || disabled || boxHeld) return
-    expandPage = true
+    widen()
     const next = zoomAbout({ ...from, factor, point, size, min: leastZoom })
     zoom = next.zoom
     pan = limitPan(next.pan)
@@ -363,7 +371,7 @@
     }
     if (pointer) return
     dragged = false
-    expandPage = true
+    widen()
     event.preventDefault()
     viewport.focus({ preventScroll: true })
     // While editing, the box editor takes a drag on the box or its handles; anywhere else still pans.
@@ -444,7 +452,7 @@
     if (directions[event.key]) {
       event.preventDefault(); event.stopPropagation()
       if (ready && !disabled) {
-        expandPage = true
+        widen()
         const [x, y] = directions[event.key], distance = event.shiftKey ? 96 : 32
         pan = limitPan({ x: pan.x + x * distance, y: pan.y + y * distance })
       }
@@ -497,7 +505,7 @@
       {#if ready}
         <svg class="context-shade" viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="none" aria-hidden="true"><path d={shadePath} fill-rule="evenodd" />{#each run as box}<rect class="run-outline" x={origin.x + box.x * scale} y={origin.y + box.y * scale} width={box.w * scale} height={box.h * scale} />{/each}</svg>
         {#if editing}<BoxEditor bind:held={boxHeld} box={crop} {scale} {origin} {disabled} onedit={(box, mode) => onedit?.(box, mode)}
-          onstart={() => { expandPage = true; viewport.focus({ preventScroll: true }) }} />
+          onstart={() => { widen(); viewport.focus({ preventScroll: true }) }} />
         {:else}<span class="crop-mask" style={mask} aria-hidden="true"></span>{/if}
       {/if}
     {/if}

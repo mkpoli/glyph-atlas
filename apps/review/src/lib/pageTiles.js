@@ -60,3 +60,9 @@ export function tileCanvas(grid, range, reduction = 1) {
     },
   }
 }
+
+/** The tiles to hold: those needed now, and before them the last others asked for, up to `most` in all. */
+export function keptTiles(held, needed, most = 128) {
+  const now = new Set(needed), others = held.filter(n => !now.has(n)), room = Math.max(0, most - needed.length)
+  return [...others.slice(Math.max(0, others.length - room)), ...needed]
+}
