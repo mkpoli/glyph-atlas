@@ -150,7 +150,7 @@
 <figure class="ids-preview" data-step={step} data-label={said.label} aria-label={t('form.ids.preview.drawing', { sequence })}>
   <div class="ids-preview-large">{@render picture('large')}</div>
   <div class="ids-preview-meta">
-    {#if caption}<span class="ids-preview-trial" lang="ja">{@render caption(sequence)}</span>
+    {#if caption}<span class="ids-preview-trial" lang="ja">{@render caption(sequence)}{#if noted}<span class="ids-preview-badge">{t(`form.ids.preview.${said.label}`)}</span>{/if}</span>
     {:else}
       <div class="ids-preview-small">{@render picture('small')}</div>
       <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
@@ -166,6 +166,7 @@
   .ids-preview-meta:has(.ids-preview-trial){align-self:stretch}
   /* A long description wraps over what lies below, so nothing moves under the pointer. */
   .ids-preview-trial{position:absolute;inset:0 0 auto;z-index:1;pointer-events:none;border-radius:6px;background:var(--surface);font-size:15px;line-height:22px;text-align:center;overflow-wrap:anywhere}
+  .ids-preview-trial .ids-preview-badge{display:block;width:fit-content;margin:2px auto}
   .ids-preview-note.under{visibility:hidden}
   .ids-preview-small{width:20px;height:20px;color:var(--ink)}
   .frame{position:relative;width:100%;height:100%}
