@@ -1492,6 +1492,15 @@ describe('roadmap stats', () => {
     }
   })
 
+  test('圖註八十一難經 links the four volumes of the 1510 printing in order (#3603)', () => {
+    const works = mergeSubmissions(STAGES).find(stage => stage.key === 'medicine').works
+    expect(works.filter(w => w.title === '圖註八十一難經')).toHaveLength(1)
+    const [edition] = works.find(w => w.title === '圖註八十一難經').editions
+    expect(edition).toMatchObject({ year: '1510', holder: '不列顛哥倫比亞大學圖書館', pageCount: 344, status: 'planned' })
+    expect(edition.links.map(l => [l.label, l.href.split('/').at(-1)])).toEqual([
+      ['卷一至二', '1.0368541'], ['卷三至四', '1.0368542'], ['卷五至六', '1.0368522'], ['卷七至八', '1.0368536']])
+  })
+
   test('宋史 lists the printings of its 宗室世系表 in date order', () => {
     const work = mergeSubmissions(STAGES).flatMap(stage => stage.works).find(w => w.title === '宋史')
     expect(work.editions.map(e => e.year)).toEqual(['1346', '1346', '1480', '1522/1566', '1392/1897'])
