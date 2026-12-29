@@ -99,6 +99,19 @@ def test_a_tabled_dictionary_is_registered_for_the_cutter():
     assert {path.stem for path in TABLED} >= {"longkan-shoujing", "xinxiu-yupian"}
 
 
+def test_yupian_songben_scans_are_the_siku_huiyao_manuscript():
+    source = yaml.safe_load((SOURCES / "daguangyi-yupian.yaml").read_text(encoding="utf-8"))
+    copy = next(copy for copy in source["copies"] if copy["id"] == "songben")
+    note = next(known["note"] for known in KNOWN if known["name"] == "yupian-songben")
+    for description in (copy["of"], copy["printing"], copy["title"], copy["attribution"], note):
+        assert "四庫全書薈要" in description
+        assert "古逸叢書" not in description and "覆宋本" not in description
+    assert "摛藻堂寫本" in note
+    assert len(copy["files"]) == 7
+    assert copy["files"][0] == "玉篇卷一~卷三.pdf"
+    assert copy["files"][-1] == "玉篇卷二十六~卷三十.pdf"
+
+
 @pytest.mark.parametrize("path", TABLED, ids=lambda path: path.stem)
 def test_a_tabled_source_names_its_reader_corpus_and_sizes(path):
     source = yaml.safe_load(path.read_text(encoding="utf-8"))

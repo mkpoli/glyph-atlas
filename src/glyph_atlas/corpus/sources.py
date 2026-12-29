@@ -548,7 +548,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "yupian-songben",
-        "note": "大廣益會玉篇（覆宋本，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
+        "note": "大廣益會玉篇（欽定四庫全書薈要本，摛藻堂寫本影印，三十卷七冊，Wikimedia Commons 玉篇卷一~卷三–玉篇卷二十六~卷三十）headwords aligned against HDIC's "
                 "Songben Yupian table (scripts/cut_stream_headwords.py --reader syp, keep-all-cuts).",
     },
     {
