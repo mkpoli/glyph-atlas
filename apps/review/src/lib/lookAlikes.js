@@ -1,16 +1,8 @@
 // The characters a crop's look-alikes are filed under, offered beside the recognisers' suggestions,
 // and the forms of its grapheme those look-alikes point to when a crop has no form of its own yet.
 // It holds no interface strings, so tests import it bare.
+import { neighbours } from './cropPaint.js'
 import { graphemeChar, isUnassigned } from './identity.js'
-import { outgrewCut } from './cropPaint.js'
-
-// The crops of a `/similar` answer, both lists in turn and each once. One whose box was redrawn onto something else
-// was matched by its old picture, so its character and its form say nothing here.
-export function neighbours(result) {
-  const seen = new Set()
-  return [...(result?.similar ?? []), ...(result?.filed_differently ?? [])]
-    .filter(item => item?.id && !seen.has(item.id) && seen.add(item.id) && !outgrewCut(item))
-}
 
 const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' })
 

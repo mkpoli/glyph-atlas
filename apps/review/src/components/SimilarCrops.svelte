@@ -5,7 +5,7 @@
   import Glyph from './Glyph.svelte'
   import { t, localize } from '../lib/i18n.svelte.js'
   import { isUnassigned } from '../lib/identity.js'
-  import { neighbours } from '../lib/lookAlikes.js'
+  import { neighbours } from '../lib/cropPaint.js'
 
   // `label` is the crop's current character: a look-alike relabelled to it since the lists were
   // computed is no longer filed differently.

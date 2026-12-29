@@ -75,6 +75,16 @@ export function outgrewCut(item, boxOverride = null) {
   return shared / (w * h + old.w * old.h - shared) < SAME_GLYPH
 }
 
+/**
+ * The crops of a `/similar` answer, both lists in turn and each once. One whose box was redrawn onto
+ * something else was matched by its old picture, so its character and its form say nothing here.
+ */
+export function neighbours(result) {
+  const seen = new Set()
+  return [...(result?.similar ?? []), ...(result?.filed_differently ?? [])]
+    .filter(item => item?.id && !seen.has(item.id) && seen.add(item.id) && !outgrewCut(item))
+}
+
 /** The margin the site's display crops are cut with around their box, as a share of its longer side. */
 const MARGIN = 0.08
 
