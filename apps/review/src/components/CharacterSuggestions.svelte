@@ -18,7 +18,8 @@
   let candidates = $state([]), scripts = $state({}), query = $state('')
   let han2ids = $state({ id: '', busy: false, progress: null, reading: null, error: '' })
   const joined = $derived(issue === 'merged')
-  const canDetect = $derived(!joined && Boolean(imageUrl))
+  // A box drawn onto something else that no picture shows has nothing to read.
+  const canDetect = $derived(!joined && Boolean(imageUrl) && !(outgrown && !cropWindow))
   // A reading is of the pixels it was made on: another crop, or another box drawn, starts over.
   const pixels = $derived(targetId + (cropWindow ? '@' + Object.values(cropWindow.cut).join() : ''))
   $effect(() => { if (han2ids.id !== pixels) han2ids = { id: pixels, busy: false, progress: null, reading: null, error: '' } })
