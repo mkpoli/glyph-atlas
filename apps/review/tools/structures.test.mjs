@@ -312,5 +312,7 @@ describe('the forms a description starts from', () => {
     const standing = new Map([['𡦞', { id: 'st:1', label: '⿰子粲' }]])
     const found = composerTemplates([{ char: '說' }, { char: '說' }, { char: '⿰訁兑' }, { char: '説', ids: '⿰言兌' }, { char: '𡦞' }], standing)
     expect(found.map(({ key, start }) => [key, start])).toEqual([['說', '說'], ['⿰訁兑', '⿰訁兑'], ['説', '⿰言兌'], ['𡦞', '𡦞']])
+    const seal = '\u{3EC9F}'
+    expect(composerTemplates([{ char: seal }], new Map([[seal, { label: '⿱自犬' }]]))[0]).toMatchObject({ key: seal, start: '⿱自犬' })
   })
 })

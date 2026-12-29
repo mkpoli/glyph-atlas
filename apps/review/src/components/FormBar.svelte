@@ -23,7 +23,9 @@
   $effect(() => { if (!count && !busy) { query = ''; target = ''; style = null } })
   let structureOf = $state(new Map()), idsPick = $state(null)
   const templates = $derived(composerTemplates(forms.map(f => typeof f === 'string' ? { char: f } : f), structureOf))
-  const oncompose = $derived(busy ? null : text => idsPick?.compose(text))
+  // A form opens as its template does: a small seal character by the description it stands under.
+  const opened = form => templates.find(template => template.key === form)?.start ?? form
+  const oncompose = $derived(busy ? null : text => idsPick?.compose(opened(text)))
   const requestedStructures = new Set()
   let structureSeq = 0
   const FORM_LIMIT = 10
@@ -73,7 +75,7 @@
         oninput={() => target = ''} onselect={item => { target = item.char; query = item.char }} />
       <button class="assign-searched" class:primary={Boolean(target)} disabled={!target || busy} onclick={() => onassign(target)}>{target ? t('bulk.apply', { char: target }) : t('bulk.chooseFirst')}</button>
     </div>
-    <IdsPick bind:this={idsPick} char={grapheme} {start} {templates} {items} disabled={busy} onuse={onassign} />
+    <IdsPick bind:this={idsPick} char={grapheme} start={opened(start)} {templates} {items} disabled={busy} onuse={onassign} />
     <button class="quiet" disabled={busy} onclick={onclear}>{t('bulk.clear')}</button>
     <div class="form-style" role="group" aria-label={t('style.label')}>
       <span class="form-style-label" aria-hidden="true">{t('style.label')}</span>
