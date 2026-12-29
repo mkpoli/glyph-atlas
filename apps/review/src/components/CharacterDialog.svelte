@@ -152,7 +152,7 @@
   const outgrown = $derived(Boolean(data) && outgrewCut(data, box))
   const cropReadings = $derived(outgrown ? (suggestions ? { ...suggestions, candidates: [], votes: [] } : null)
     : suggestions?.candidates?.length || suggestions?.votes?.length ? suggestions : data?.suggestions?.length ? { candidates: data.suggestions } : suggestions)
-  const lineReading = $derived([...(suggestions?.votes || []), ...(suggestions?.candidates || [])].find(vote => vote.engine === 'NDLkotenOCR'))
+  const lineReading = $derived(outgrown ? null : [...(suggestions?.votes || []), ...(suggestions?.candidates || [])].find(vote => vote.engine === 'NDLkotenOCR'))
   const suggestedIssue = $derived(lineReading && lineReading.score >= .65 && !isSingle(lineReading.text) ? 'merged' : null)
   let replaced = $state(false), swapped = false
   async function load(target, preloaded = null) {
@@ -705,11 +705,11 @@
           {#key data.id + ':' + data.crop_version}<CropReading item={data} outlined={boxes => runBoxes = boxes} disabled={busy || !fresh || unavailable} working={value => busy = value} saved={fieldSaved} />{/key}
         </div>{/if}
         {#if data.origin !== 'corpus' && (issue === 'character' || badCrop)}<LineStrip id={data.id} ready={fresh && loaded} disabled={busy || !fresh} working={value => busy = value} saved={relined} />{/if}
-        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm bind:this={formBarElement} bind:drafted crop={data} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
+        {#snippet formBar()}{#if !needsSplit && (!unassigned || graphemeChar(data) || naming) && (!isGraphemeUnknown(data) || naming)}<CropForm bind:this={formBarElement} bind:drafted crop={data} {outgrown} {naming} bind:unformed chosen={form ?? naming} onchoose={chooseForm} disabled={busy || !fresh || unavailable} />{/if}<StyleField item={data} chosen={style} onchoose={value => style = value} disabled={busy || !fresh || unavailable} />{/snippet}
         <CropReview forms={formBar} {issues} onissue={chooseIssue} suggested={suggestedIssue} disabled={busy || !fresh} issuesDisabled={unavailable} onskip={skip}
           skipNote={reopens ? t('character.skip.reopens') : null} targetId={data.id} imageUrl={unavailable ? '' : data.image} cropWindow={pendingCropWindow(data, box)} {outgrown} bind:element={suggestionsElement} {noneSelected} result={cropReadings} loading={suggesting || !suggestionsAsked && !unavailable && !imageFailed && !error} contextResult={contextSuggestions} contextLoading={contextSuggesting} label={data.written_character ?? data.label} value={issue === 'character' ? (writtenDirty ? written : null) : correction} onchoose={chooseSuggestion} />
         {#if badCrop && redrawable(data) && (box || !editingBox)}<div class="crop-change">{#if box}{t('character.crop.adjusted')}<button type="button" disabled={busy} onclick={() => { box = null; tick().then(() => contextView?.reset()) }}>{t('common.reset')}</button>{:else}<button type="button" class="quiet-link adjust-crop" disabled={busy || editingBox} onclick={beginCrop}>{t('character.crop.adjust')}</button>{/if}</div>{/if}
-        <SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />
+        {#if !outgrown}<SimilarCrops id={data.id} label={data.written_character ?? data.label} ready={fresh && (loaded || unavailable)} />{/if}
       </div>
       <div class="credit-after"><SourceCredit item={data} /><FieldProvenance provenance={data?.field_provenance} status={data?.field_status} /><CropChanges changes={data?.changes} /></div>
     {:else if !error}<div class="inspector-page"><div class="inspector-figure shimmer"></div></div><div class="inspector-right"><div class="inspector-skeleton"></div></div>{/if}

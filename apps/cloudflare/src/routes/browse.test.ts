@@ -985,8 +985,10 @@ describe('the browse page', () => {
       box_pending: true,
       context_image: '/atlas/media/ctx-a.webp',
       context_box: { x: 50, y: 50, w: 200, h: 200 },
+      crop_box: { x: 100, y: 100, w: 50, h: 50 },
     });
     expect(pending.page_image).toBeUndefined();
+    expect(untouched.crop_box).toBeUndefined();
     expect(untouched.box_pending).toBeUndefined();
     expect(untouched.context_image).toBeUndefined();
     expect(untouched.page_image).toBeUndefined();
