@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The character chosen in the selection bar holds for one selection: after a save, and after the selection is emptied,
+ * The character chosen in the selection bar, or the bar of a quiz round, holds for one selection: after a save, and after the selection is emptied,
  * the next crops are not given it until it is chosen again.
  *
  * Run through devrun, against the last build:
@@ -63,7 +63,26 @@ try {
   now = await apply()
   assert(now.off, `a character chosen for crops since dropped is still set: ${JSON.stringify(now)}`)
   assert(sent.length === 1, 'something was saved without a press on the button')
-  if (config.shot) await browser.shot?.(config.shot)
+
+  // The bar of a quiz round.
+  const FIELD = '.form-bar .character-search input'
+  const pick = n => browser.evaluate(`document.querySelectorAll('.quiz-tile .quiz-choice')[${n}].click()`)
+  const searched = () => browser.evaluate(`(b => ({ off: b.disabled, box: document.querySelector('${FIELD}').value }))(document.querySelector('.assign-searched'))`)
+  await browser.goto(`${service.base}/en/review`, { waitFor: `document.querySelectorAll('.quiz-tile .quiz-choice').length > 3` })
+  await pick(0)
+  await browser.waitFor(`document.querySelector('${FIELD}') !== null`)
+  await browser.evaluate(`(() => { const field = document.querySelector('${FIELD}'); field.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '勤')
+    field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: '勤' })) })()`)
+  await browser.waitFor(`document.querySelector('.form-bar .candidate') !== null`)
+  await browser.evaluate(`document.querySelector('.form-bar .candidate').click()`)
+  await browser.waitFor(`!document.querySelector('.assign-searched').disabled`)
+  await browser.evaluate(`document.querySelector('.assign-searched').click()`)
+  await browser.waitFor(`document.querySelector('.form-done') !== null`)
+  await pick(1)
+  await browser.waitFor(`document.querySelector('.assign-searched') !== null`)
+  const next = await searched()
+  assert(next.off && !next.box, `the next crop of a quiz would be given the last character: ${JSON.stringify(next)}`)
   console.log('bulk-choice-check passed')
 } finally {
   await browser?.close()
