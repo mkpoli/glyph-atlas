@@ -51,13 +51,13 @@ copies:
     lineage: yuansha
     of: 中國國家圖書館藏
     printing: 元延祐二年圓沙書院刻本
-    title: 大廣益會玉篇 三十卷 元延祐二年（1315）圓沙書院刻本（中華再造善本影印）
+    title: 大廣益會玉篇 三十卷 元延祐二年（1315）圓沙書院刻本
     kind: commons-pdf
     file: ZHSY000524 大廣益會玉篇 六冊 南朝·梁顧野生撰 唐孫強增字 宋陳彭年等重修 元延祐二年圓沙書院刻本.pdf
     sha1: 447e5d2717e350a64c54c2120596cd11dac16734
     repository: https://commons.wikimedia.org/wiki/File:ZHSY000524_大廣益會玉篇_六冊_南朝·梁顧野生撰_唐孫強增字_宋陳彭年等重修_元延祐二年圓沙書院刻本.pdf
     holder: 中國國家圖書館
-    attribution: 中國國家圖書館藏元延祐二年（1315）圓沙書院刻本，中華再造善本影印（Wikimedia Commons ZHSY000524）
+    attribution: 中國國家圖書館藏元延祐二年（1315）圓沙書院刻本，善本書號07319
     licence: PD
     licence_evidence: https://commons.wikimedia.org/wiki/File:ZHSY000524_大廣益會玉篇_六冊_南朝·梁顧野生撰_唐孫強增字_宋陳彭年等重修_元延祐二年圓沙書院刻本.pdf
     image_kind: flat-reproduction
@@ -314,6 +314,7 @@ dating:
     kind: composition
     evidence: 宋大中祥符六年（1013）陳彭年、丘雍等奉敕重修《大廣益會玉篇》
 notes:
+  - "The boxes of the Yuan copy (yuan) were cut on the facsimile named under `file` (ZHSY000524) and moved to the holder's own colour scan of the same copy, 善本書號 07319, with `scripts/rescan_boxes.py` and `scripts/atlas3/rescan_records.py`. Covers and blank leaves of the facsimile keep their old picture."
   - "The 1315 Yuan Yuansha edition (中國國家圖書館藏, copy yuan) has explicit original-frame dimensions: 匡高×寬 21.2×13.4 cm. The 中華再造善本 facsimile publication note on PDF page 2 reads 原書版框高二十一・二釐米寬十三・四釐米 (Wikimedia Commons ZHSY000524, https://commons.wikimedia.org/wiki/Special:Redirect/page/124509396?page=2, inspected 2026-12-14). This is a verified Yuan-edition comparison reference; dimensions of other holdings, including the 1435 Ming reprint of the 1325 edition, remain unverified here."
   - "The HDIC Songben Yupian (SYP) headword table (v1.1.27, CC BY-SA 4.0) provides the ordered 22,809-headword stream across all 30 volumes (542 radicals); it places and labels crops and is not republished."
   - "Both the 1315 Yuan and 1431 Ming prints belong to the Jianyang lineage whose 542 radicals follow the Songben Yupian order while entries inside each radical are rearranged relative to SYP.tsv. Headwords are therefore matched per radical by mutual-best visual similarity with a strict margin gate (`scripts/cut_radical_headwords.py`, `MIN_SIM=0.76`, `MIN_LEAD=0.08`)."

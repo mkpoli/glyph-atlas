@@ -19,6 +19,8 @@
   let { count = 0, confirmable = count, items = [], forms = [], grapheme = '', start = '', busy = false, error = '', done = null, style = $bindable(null),
     onconfirm = null, onassign, onunknown = null, onstyle, onclear, onundo, ondismiss } = $props()
   let query = $state(''), target = $state('')
+  // The character and the style are chosen for one selection; the next one starts without them.
+  $effect(() => { if (!count && !busy) { query = ''; target = ''; style = null } })
   let structureOf = $state(new Map()), idsPick = $state(null)
   const templates = $derived(composerTemplates(forms.map(f => typeof f === 'string' ? { char: f } : f), structureOf))
   const oncompose = $derived(busy ? null : text => idsPick?.compose(text))

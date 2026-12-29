@@ -127,6 +127,11 @@ only `seal_cloudflare.py` and `export_graphemes.py --catalogue` read the referen
   and one a person reviewed (any state but pending or seen) are left out (`held`, `changed`, `reviewed` in
   `flags.json`); in D1 each flag waits on the crop's revision, kind, state and character, and the
   read-back is the corpus flags'.
+- `pieces.py plan <list.json> <folder> --name <name>` takes the pieces of split characters off the site
+  without erasing them: a piece listed `into` its whole character is merged as the page editor merges
+  crops, and its old number leads there; any other is flagged `removed`. `pieces.py apply <folder>`
+  sends the plan and `pieces.py undo <folder>` brings every piece back. No publish may run between
+  `plan` and `apply`.
 - A catalogue's `book_styles` (document, style), which `styles.py` writes from
   `data/vocab/document-styles.yaml`, gives every collected crop and corpus glyph of each book that
   style, guarded and read back like the other review-owned columns, and moves each changed crop's

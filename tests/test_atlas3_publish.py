@@ -648,6 +648,201 @@ def test_a_book_style_moves_no_revision_and_sets_no_boundary(layout, monkeypatch
     assert remote.query("glyph-atlas-v3", f"SELECT count(*) AS n FROM events WHERE crop={a1}") == [{"n": 0}]
 
 
+def merged_on_the_site(root, remote, crop, target, *, taken=True):
+    """`crop` merged into `target` as the site does it: its row goes, an event and an open merge stay. `taken`: a
+    publication of the answers has carried that to the local copy."""
+    d1 = remote.dbs["glyph-atlas-v3"]
+    row = crops(remote)[crop]
+    revision = row["revision"] + 1
+    d1.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind) VALUES(?,?,0,1,1,1,1,10)", (crop, revision))
+    d1.execute("INSERT INTO crop_merges(absorbed,target,submission,actor,at,undone,snapshot) VALUES(?,?,1,1,1,0,?)", (crop, target, json.dumps(row)))
+    d1.execute("DELETE FROM crops WHERE id=?", (crop,))
+    d1.commit()
+    if taken:
+        local = sqlite3.connect(root / "out" / "atlas.sqlite")
+        local.execute("DELETE FROM crops WHERE id=?", (crop,))
+        local.commit()
+    return row
+
+
+@pytest.mark.parametrize("taken", [True, False])
+def test_a_page_published_again_does_not_bring_back_a_merged_piece(layout, monkeypatch, tmp_path, capsys, taken):
+    root, publish, remote = layout
+    known = ids(root)
+    merged_on_the_site(root, remote, known["ex:a2"], known["ex:a1"], taken=taken)
+    page = [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10}, "あ", priority=2),
+            unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3, priority=2)]
+    path = catalogue(tmp_path / "c.sqlite", page, [("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")])
+    run(publish, monkeypatch, path)
+    assert known["ex:a2"] not in crops(remote) and crops(remote)[known["ex:a1"]]["priority"] == 2
+    assert "1 crops were merged into another or removed on the site and stay off it, e.g. ex:a2" in capsys.readouterr().out
+    assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
+    # Cut again, it stays away too.
+    run(publish, monkeypatch, catalogue(tmp_path / "d.sqlite", [unit("ex:a2", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "い", revision=3)]))
+    assert known["ex:a2"] not in crops(remote)
+
+
+def one_corpus_glyph(tmp_path):
+    path = tmp_path / "corpus.sqlite"
+    off, sz = write_pack(tmp_path, PACK[2], {"id": "codh:g1", "label": "が", "proxyable": True, "image": media_url("codh:g1")})
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,production,named,style,document,label)")
+    db.execute(f"INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,'{PACK[2]}',{off},{sz},'printed',0,'unassessed','codh:b',NULL)")
+    db.commit()
+    return path
+
+
+def test_a_corpus_glyph_merged_into_another_is_not_brought_back(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    known = ids(root)
+    merged_on_the_site(root, remote, known["codh:g1"], known["ex:a1"])
+    run(publish, monkeypatch, one_corpus_glyph(tmp_path))
+    assert known["codh:g1"] not in crops(remote)
+
+
+def removed_on_the_site(root, remote, crop, *, taken=True):
+    """The box taken off its page: flagged, its last event saying so."""
+    for db in [remote.dbs["glyph-atlas-v3"]] + [sqlite3.connect(root / "out" / "atlas.sqlite")] * taken:
+        db.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state,issue) SELECT id,revision+1,cut,1,1,1,1,6,2,7 "
+                   "FROM crops WHERE id=?", (crop,))
+        db.execute("UPDATE crops SET state=2, revision=revision+1 WHERE id=?", (crop,))
+        db.commit()
+
+
+@pytest.mark.parametrize("taken", [True, False])
+@pytest.mark.parametrize(("name", "state", "revision", "y"), [
+    ("ex:a2", "checked", 3, 20), ("ex:a2", "checked", 3, 40), ("ex:a2", "checked", 4, 20), ("ex:a2", "flagged", 4, 20), ("codh:g1", "flagged", 3, 0),
+    ("codh:g1", None, 0, 0)])
+def test_a_removed_piece_stays_removed_when_its_page_is_published_again(layout, monkeypatch, tmp_path, name, state, revision, y, taken):
+    root, publish, remote = layout
+    crop = ids(root)[name]
+    removed_on_the_site(root, remote, crop, taken=taken)
+    row = unit(name, "hl:p1", {"x": 0, "y": y, "w": 10, "h": 10}, "い", state=state, revision=revision)
+    if name == "codh:g1":
+        path = one_corpus_glyph(tmp_path)
+        if state:
+            db = sqlite3.connect(path)
+            db.execute(f"CREATE TABLE units({','.join(UNITS)})")
+            db.execute(f"INSERT INTO units VALUES({','.join('?' * len(UNITS))})", (row[0], "corpus", *row[2:]))
+            db.commit()
+    else:
+        path = catalogue(tmp_path / "c.sqlite", [row])
+    run(publish, monkeypatch, path)
+    issue = f"SELECT coalesce(kept_issue,issue) AS n FROM events WHERE crop={crop} ORDER BY revision DESC LIMIT 1"
+    assert crops(remote)[crop]["state"] == 2 and remote.query("glyph-atlas-v3", issue) == [{"n": 7}]
+
+
+@pytest.mark.parametrize("ngrams", [[("ex:a1", 2, "ex:a2", None, "あい", "book:a", 1, 1, 0, "あい")], []])
+def test_runs_that_start_with_a_merged_piece_go(layout, monkeypatch, tmp_path, ngrams):
+    root, publish, remote = layout
+    known = ids(root)
+    merged_on_the_site(root, remote, known["ex:a1"], known["ex:a2"])
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [unit("ex:a1", "hl:p1", {"x": 0, "y": 0, "w": 10, "h": 10})], ngrams))
+    assert remote.query("glyph-atlas-v3-runs", "SELECT * FROM runs") == []
+
+
+def merge_taken_back(remote, crop, row):
+    """The merge undone on the site alone; the local copy has not heard of it."""
+    d1 = remote.dbs["glyph-atlas-v3"]
+    merge = d1.execute("SELECT id FROM events WHERE crop=? AND kind=10", (crop,)).fetchone()[0]
+    row = {**row, "revision": row["revision"] + 2}
+    d1.execute("UPDATE crop_merges SET undone=1 WHERE absorbed=?", (crop,))
+    d1.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,reverses) VALUES(?,?,0,1,1,1,1,5,?)", (crop, row["revision"], merge))
+    d1.execute(f"INSERT INTO crops({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+    d1.commit()
+    return row
+
+
+def test_a_crop_brought_back_and_reviewed_on_the_site_keeps_its_review(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    a2 = ids(root)["ex:a2"]
+    box = {"x": 0, "y": 20, "w": 10, "h": 10}
+    row = merged_on_the_site(root, remote, a2, ids(root)["ex:a1"])
+    gone = unit("ex:a2", "hl:p1", box, "い", state="checked", revision=3)
+    run(publish, monkeypatch, catalogue(tmp_path / "gone.sqlite", [(gone[0], "retired", *gone[2:])]))
+    row = merge_taken_back(remote, a2, row)
+    d1 = remote.dbs["glyph-atlas-v3"]
+    d1.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,state,issue) VALUES(?,?,0,1,1,1,1,1,2,2)", (a2, row["revision"] + 1))
+    d1.execute("UPDATE crops SET state=2, revision=revision+1 WHERE id=?", (a2,))
+    d1.commit()
+    for name in ("c", "d"):
+        run(publish, monkeypatch, catalogue(tmp_path / f"{name}.sqlite", [gone]))
+        assert crops(remote)[a2]["state"] == 2
+        assert remote.query("glyph-atlas-v3", f"SELECT {publish.LOGICAL} AS n FROM crops c WHERE c.id={a2}") == [{"n": 4}]
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_merge_changed_while_a_publish_runs_holds(layout, monkeypatch, tmp_path, again):
+    root, publish, remote = layout
+    known = ids(root)
+    a2, target = known["ex:a2"], known["ex:a1"]
+    row = merge_taken_back(remote, a2, merged_on_the_site(root, remote, a2, target))
+    send, sent = remote.send, []
+
+    def late(database, file, stamp):
+        if again and database == "glyph-atlas-v3" and not sent:
+            sent.append(stamp)
+            merged_on_the_site(root, remote, a2, target, taken=False)
+        return send(database, file, stamp)
+
+    monkeypatch.setattr(publish, "send", late)
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3, priority=2)]))
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    held = local.execute("SELECT revision FROM crops WHERE id=?", (a2,)).fetchone()
+    assert bool(sent) == again
+    # The site's row, or its absence, stands. A merge made meanwhile reaches the local copy with the answers.
+    assert (crops(remote).get(a2) or {}).get("revision") == (None if again else row["revision"])
+    assert again or held == (row["revision"],)
+
+
+def test_the_pieces_of_a_character_left_out_are_not_retired(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    part = unit("ex:a3", "hl:p1", {"x": 0, "y": 40, "w": 10, "h": 10}, "え")
+    run(publish, monkeypatch, catalogue(tmp_path / "first.sqlite", [part]))
+    known = ids(root)
+    merged_on_the_site(root, remote, known["ex:a2"], known["ex:a1"], taken=False)
+    path = catalogue(tmp_path / "join.sqlite", [unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 30}, "い", state="checked", revision=3),
+                                                (part[0], "retired", *part[2:])])
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE unit_redirects(id,target)")
+    db.execute("INSERT INTO unit_redirects VALUES('ex:a3','ex:a2')")
+    db.commit()
+    run(publish, monkeypatch, path)
+    assert known["ex:a3"] in crops(remote) and known["ex:a2"] not in crops(remote)
+
+
+def test_a_local_copy_from_before_the_merges_takes_their_table(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    local = sqlite3.connect(root / "out" / "atlas.sqlite")
+    local.execute("DROP TABLE crop_merges")
+    local.commit()
+    known = ids(root)
+    merge_taken_back(remote, known["ex:a2"], merged_on_the_site(root, remote, known["ex:a2"], known["ex:a1"]))
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [
+        unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, "い", state="checked", revision=3)]))
+    assert known["ex:a2"] in crops(remote)
+
+
+def test_a_merge_taken_back_is_no_review(layout, monkeypatch, tmp_path):
+    root, publish, remote = layout
+    crop = ids(root)["ex:a2"]
+    row = merged_on_the_site(root, remote, crop, ids(root)["ex:a1"])
+    d1, local = remote.dbs["glyph-atlas-v3"], sqlite3.connect(root / "out" / "atlas.sqlite")
+    merge = d1.execute("SELECT id FROM events WHERE crop=? AND kind=10", (crop,)).fetchone()[0]
+    row["revision"] += 2
+    d1.execute("UPDATE crop_merges SET undone=1")
+    for db in (d1, local):
+        db.execute("INSERT OR IGNORE INTO events(id,crop,revision,cut,gen,actor,submission,at,kind) VALUES(?,?,?,0,1,1,1,1,10)", (merge, crop, row["revision"] - 1))
+        db.execute("INSERT INTO events(crop,revision,cut,gen,actor,submission,at,kind,reverses) VALUES(?,?,0,1,1,1,1,5,?)", (crop, row["revision"], merge))
+        db.execute(f"INSERT INTO crops({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+        db.commit()
+    assert remote.query("glyph-atlas-v3", f"SELECT {publish.LOGICAL} AS n FROM crops c WHERE c.id={crop}") == [{"n": 3}]
+    gone = unit("ex:a2", "hl:p1", {"x": 0, "y": 20, "w": 10, "h": 10}, revision=3)
+    run(publish, monkeypatch, catalogue(tmp_path / "c.sqlite", [(gone[0], "retired", *gone[2:])]))
+    assert crop not in crops(remote)
+
+
 def test_a_corpus_catalogue_keeps_the_review_of_a_corpus_glyph(layout, monkeypatch, tmp_path):
     root, publish, remote = layout
     g1 = dict(sqlite3.connect(root / "out" / "mirror.sqlite").execute("SELECT text, id FROM ids"))["codh:g1"]
@@ -2777,3 +2972,117 @@ def test_a_pack_held_too_short_is_sent_to_both_stores_and_a_new_one_to_b2(layout
     held = publish.send_catalogue_packs({f"packs/{name}.bin": 10 for name in ("new", "short", "whole")}, tmp_path)
     assert sent == [("b2", ["new.bin", "short.bin"]), ("r2", ["short.bin"])]
     assert set(held.values()) == {10}
+
+
+def test_a_book_on_a_new_scan_keeps_its_crops_and_goes_back(layout, monkeypatch, tmp_path):
+    from PIL import Image
+
+    root, publish, remote = layout
+    old_box, new_box = {"x": 10, "y": 20, "w": 30, "h": 40}, {"x": 200, "y": 300, "w": 60, "h": 80}
+    drawn, drawn_new = {"x": 12, "y": 22, "w": 30, "h": 40}, {"x": 204, "y": 304, "w": 60, "h": 80}
+    record = {"id": "codh:g1", "label": "が", "proxyable": True, "image": media_url("codh:g1"), "source_revision": "a" * 64,
+              "attribution": "first scan", "box": old_box, "crop_box": old_box, "source_scale": [2, 2], "context_box": old_box,
+              "source": {"document_id": "codh:b", "shelfmark": None, "image_service": "https://example.org/iiif/1"}}
+    raw = json.dumps(record, ensure_ascii=False).encode()
+    before, moved = tmp_path / "before", tmp_path / "moved"
+    for base in (tmp_path, before):
+        (base / "packs").mkdir(parents=True, exist_ok=True)
+        (base / PACK[1]).write_bytes(b"x" * 40 + raw)
+    db = sqlite3.connect(tmp_path / "c.sqlite")
+    db.execute("CREATE TABLE corpus_units(id,character,family,visual_group,shuffle,object,offset,size,production,named,style,document,label)")
+    db.execute(f"INSERT INTO corpus_units VALUES('codh:g1','が',NULL,NULL,7,'{PACK[1]}',40,{len(raw)},'printed',0,'unassessed','codh:b',NULL)")
+    db.execute("CREATE TABLE media(key,object,offset,size,content_type)")
+    db.execute(f"INSERT INTO media VALUES('{publish.hosted_media_key(record['image'])}','{PACK[1]}',0,40,'image/webp')")
+    db.commit()
+    run(publish, monkeypatch, tmp_path / "c.sqlite")
+    crops = remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id")
+    crop = ids(root)["codh:g1"]
+
+    (before / "books").mkdir()
+    page = {"id": "codh:b:1", "seq": 0, "width": 100, "height": 100, "units": [[crop, *old_box.values(), "が"]]}
+    (before / "books" / "codh:b.json.gz").write_bytes(gzip.compress(json.dumps({"document": "codh:b", "pages": [page]}).encode()))
+    (moved / "leaves").mkdir(parents=True)
+    Image.new("RGB", (400, 500), "#c0b090").save(moved / "leaves" / "codh_b_1.webp")
+    (moved / "boxes.jsonl").write_text(json.dumps({"id": "c", "page": "codh:b:1", "old": old_box, "new": new_box}) + "\n")
+    (moved / "also-moved.jsonl").write_text(json.dumps({"page": "codh:b:1", "old": drawn, "new": drawn_new}) + "\n")
+    ref = f"c@{'a' * 64}@"
+    none = dict.fromkeys(("was_x", "was_y", "was_w", "was_h"))
+    (moved / "site.json").write_text(json.dumps({
+        "reviews": [{"crop": crop, "page": "codh:b:1", **drawn}],
+        "events": [{"id": 5, "crop": crop, "page": "codh:b:1", **drawn, **none},
+                   {"id": 6, "crop": crop, "page": "codh:b:1", **dict.fromkeys("xywh"), **{f"was_{k}": v for k, v in drawn.items()}}],
+        "assertion_evidence": [{"assertion": "cf:1", "ref": ref + "12,22,30,40", "crop": crop, "page": "codh:b:1"}],
+        "page_crops": [{"id": "mc:1", "page": "codh:b:1", **old_box, "active": 1},
+                       {"id": "mc:2", "page": "codh:b:1", "x": 99, "y": 0, "w": 1, "h": 9, "active": 0}]}))
+    for name in ("pack_corpus_images", "rescan_records"):
+        sys.modules.pop(name, None)
+    rescan = importlib.import_module("rescan_records")
+    out = tmp_path / "out3"
+    facts = {"attribution": "second scan", "shelfmark": "12357"}
+    assert rescan.build(moved, before, out, ["codh"], set(), facts, moved)["crops"] == 1
+
+    held = sqlite3.connect(":memory:")
+    held.executescript(f"""CREATE TABLE reviews(crop,x,y,w,h); INSERT INTO reviews VALUES({crop},12,22,30,40),(1,12,22,30,40);
+        CREATE TABLE events(id,x,y,w,h,was_x,was_y,was_w,was_h);
+        INSERT INTO events VALUES(5,12,22,30,40,NULL,NULL,NULL,NULL),(6,NULL,NULL,NULL,NULL,12,22,30,40);
+        CREATE TABLE assertion_evidence(assertion,kind,ref); INSERT INTO assertion_evidence VALUES('cf:1','crop','{ref}12,22,30,40');
+        CREATE TABLE page_crops(id,x,y,w,h); INSERT INTO page_crops VALUES('mc:1',10,20,30,40),('mc:2',99,0,1,9);""")
+    first = list(held.iterdump())
+    held.executescript((out / "site.sql").read_text())
+    assert held.execute("SELECT * FROM reviews").fetchall() == [(crop, 204, 304, 60, 80), (1, 12, 22, 30, 40)]
+    assert held.execute("SELECT * FROM events").fetchall() == [(5, 204, 304, 60, 80, *[None] * 4), (6, *[None] * 4, 204, 304, 60, 80)]
+    assert held.execute("SELECT ref FROM assertion_evidence").fetchall() == [(ref + "204,304,60,80",)]
+    assert held.execute("SELECT * FROM page_crops").fetchall() == [("mc:1", 200, 300, 60, 80), ("mc:2", 99, 0, 1, 9)]
+    held.executescript((out / "back" / "site.sql").read_text())
+    assert list(held.iterdump()) == first
+
+    shown = json.loads(gzip.decompress((out / "books" / "codh:b.json.gz").read_bytes()))
+    assert (shown["shelfmark"], shown["pages"][0]["width"], shown["pages"][0]["units"]) == ("12357", 400, [[crop, 200, 300, 60, 80, "が"]])
+
+    def entry():
+        rev = remote.query("glyph-atlas-v3", f"SELECT rev FROM pages WHERE id={crop // publish.PAGE}")[0]["rev"]
+        one, = json.loads(gzip.decompress((root / "out" / "pages" / f"{crop // publish.PAGE}-{rev}.json.gz").read_bytes()))["crops"]
+        return one
+
+    run(publish, monkeypatch, out / "records.sqlite")
+    pack, offset, size = entry()["record_place"]
+    now = json.loads((out / pack).read_bytes()[offset:offset + size])
+    assert (now["box"], now["crop_box"], now["attribution"], now["source"]["shelfmark"]) == (new_box, new_box, "second scan", "12357")
+    assert now["source_revision"] == record["source_revision"]
+    assert (now["context_box"], now["source"]["image_service"], "source_scale" in now) == (None, None, False)
+    assert [(c["cut"], c["box"], c["image"]) for c in entry()["cuts"]] == [(-1, old_box, record["image"])]
+    assert remote.query("glyph-atlas-v3", "SELECT * FROM crops ORDER BY id") == crops, "no crop row changes"
+    run(publish, monkeypatch, out / "back" / "records.sqlite")
+    assert entry()["record_place"] == [PACK[1], 40, len(raw)]
+    assert [(c["cut"], c["box"]) for c in entry()["cuts"]] == [(-2, new_box), (-1, old_box)]
+
+
+def test_every_published_crop_joins_the_page_lists_before_a_move(tmp_path, monkeypatch):
+    for name in ("pack_corpus_images", "rescan_records"):
+        sys.modules.pop(name, None)
+    rescan = importlib.import_module("rescan_records")
+    before, live = tmp_path / "before", tmp_path / "live"
+    (before / "books").mkdir(parents=True)
+    live.mkdir()
+    places = {10: ("p:1", 0), 11: ("p:1", 2), 12: ("p:2", 0), 13: ("p:1", 50), 14: ("p:2", 1)}
+    pack, published = b"", {}
+    for number, (page, x) in places.items():
+        body = json.dumps({"char": "字", "box": {"x": x, "y": 0, "w": 20, "h": 20},
+                           "source": {"page_id": page, "document_id": "b:1", "line_id": f"l{number}"}}).encode()
+        published[number] = {"id": f"c{number}", "record_place": ["pack", len(pack), len(body)]}
+        pack += body
+    (before / "pack").write_bytes(pack)
+    monkeypatch.setattr(rescan, "entries", lambda books: published)
+    # 10 stands where it was cut, 12 on a wrong page, 99 is off the site; 11, 13 and 14 are in no list.
+    book = {"document": "b:1", "pages": [{"id": "p:1", "seq": 0, "units": [[10, 0, 0, 20, 20, "l10"], [12, 50, 0, 20, 20, "l12"], [99, 50, 0, 20, 20, "l"]]}]}
+    (before / "books" / "b:1.json.gz").write_bytes(rescan.zipped(book))
+    rows = [{"id": f"p:{n}", "seq": n - 1, "width": 9, "height": 9, "image_url": "", "units": []} for n in (1, 2)]
+    (live / "pages.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+    told = rescan.complete(live, before, ["b"])
+    assert (told["added"], told["listed at a wrong place"]) == (3, ["c12"])
+    [(_, after)] = rescan.page_lists(before, ["b"])
+    assert {page["id"]: sorted(unit[0] for unit in page["units"]) for page in after["pages"]} == {"p:1": [10, 11, 13, 99], "p:2": [12, 14]}
+    # 11 doubles 10 and 14 doubles 12; 13 lies on a crop that is off the site, so it is shown.
+    assert json.loads((before / "complete" / "hidden.json").read_text()) == [11, 14]
+    with pytest.raises(SystemExit):
+        rescan.complete(live, before, ["b"])
