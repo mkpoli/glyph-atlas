@@ -319,6 +319,8 @@
   const dragAs = written => ({ draggable: !disabled, ondragstart: event => event.dataTransfer?.setData('text/plain', written) })
   // The descriptions a component can be split into, those the editor can read; an IVS figure splits by its own IDS.
   const figureIds = part => typeof part === 'string' && isFigure(part) ? normaliseParts(figures[lookupChar(part)]?.find(figure => figure.char === part)?.ids ?? '') : ''
+  /** Whether a part is one character with a variation selector, registered or standardized (神 with U+FE00). */
+  const isVariation = part => typeof part === 'string' && (isFigure(part) || /^.[\uFE00-\uFE0F]$/u.test(part))
   const pickedFigureIds = $derived(figureIds(picked))
   const splits = $derived(typeof picked === 'string'
     ? (pickedFigureIds && !parse(pickedFigureIds, { open: true }).problem ? [pickedFigureIds] : sequencesOf(lookupChar(picked)).filter(sequence => !parse(sequence, { open: true }).problem))
@@ -330,7 +332,7 @@
   function describe(part) {
     // A variation sequence is opened by the description of its own figure, or by its character's where it has none,
     // as it is split (`splits`).
-    if (isFigure(part)) {
+    if (isVariation(part)) {
       const drawn = figureIds(part) ? parse(figureIds(part), { open: true }) : null
       return drawn && !drawn.problem ? folded(drawn.tree, known[lookupChar(part)]) : describe(lookupChar(part))
     }
@@ -346,7 +348,7 @@
     if (part == null || depth > NESTED_DEPTH) return
     if (isNode(part)) { await Promise.all(part.parts.map(child => readInside(child, depth))); return }
     if (namedCharacter(part)) { await read(namedCharacter(part), { again: true }); return }
-    if (isFigure(part)) {
+    if (isVariation(part)) {
       await Promise.all([readFigures(lookupChar(part)), readInside(lookupChar(part), depth)])
       if (figureIds(part)) await readInside(describe(part), depth + 1)
       return
