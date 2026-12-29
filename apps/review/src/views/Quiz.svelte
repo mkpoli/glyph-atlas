@@ -220,7 +220,6 @@
     await load({ target: grapheme || null, style: normalized })
     if (styleScope === normalized) remember('atlas.quiz.style', normalized)
   }
-  // In the order they were selected.
   const selection = $derived(Object.keys(selected).filter(id => selected[id]))
   // A crop skipped in the review step stays selected so the reader can go back to it, but it is no
   // longer a problem to decide: whether the round still has one, and what moving on records, ask this.
@@ -229,7 +228,18 @@
   const markable = $derived(openSelection.filter(id => !choices[id]))
   const markableItems = $derived(markable.map(id => items.find(i => i.id === id)).filter(Boolean))
   // The crop selected last, whose form a description of the selection starts from.
-  const lastMarkable = $derived(markableItems.find(item => item.id === anchor) ?? markableItems.at(-1))
+  let chosenOrder = $state.raw([])
+  $effect(() => {
+    const now = selection
+    untrack(() => {
+      const fresh = now.filter(id => !chosenOrder.includes(id))
+      chosenOrder = [...chosenOrder.filter(id => now.includes(id)), ...fresh.filter(id => id !== anchor), ...fresh.filter(id => id === anchor)]
+    })
+  })
+  const lastMarkable = $derived.by(() => {
+    const last = [anchor, ...chosenOrder.toReversed()].find(id => markable.includes(id))
+    return markableItems.find(item => item.id === last) ?? markableItems.at(-1)
+  })
   const selectedItems = $derived(selection.map(id => items.find(i => i.id === id))
     .filter(item => item && !failed[item.id]))
   const queue = $derived(selectedItems)
@@ -477,17 +487,16 @@
     if (event?.shiftKey && anchorIndex >= 0 && index >= 0) {
       const [from, to] = anchorIndex < index ? [anchorIndex, index] : [index, anchorIndex]
       const range = ordered.slice(from, to + 1).map(i => i.id).filter(selectable)
-      const chosen = [...range.filter(each => each !== id), ...range.filter(each => each === id)]
-      selected = { ...without(selected, chosen), ...Object.fromEntries(chosen.map(each => [each, true])) }
+      selected = { ...selected, ...Object.fromEntries(range.map(each => [each, true])) }
       anchor = id; at = 0; return
     }
     anchor = id
-    if (skipped[id]) { skipped = without(skipped, [id]); selected = { ...without(selected, [id]), [id]: true }; at = 0; return }
+    if (skipped[id]) { skipped = without(skipped, [id]); selected = { ...selected, [id]: true }; at = 0; return }
     if (selected[id]) {
       selected = { ...selected, [id]: false }
       if (choices[id]) choices = without(choices, [id])
     } else {
-      selected = { ...without(selected, [id]), [id]: true }
+      selected = { ...selected, [id]: true }
     }
     at = 0
   }
@@ -895,7 +904,7 @@
       if (bad) choices = { ...choices, [id]: { verdict: 'wrong', character: null, correction: null, noneSelected: false, ...issueFields(['crop']) } }
       else { choices = without(choices, [id]); selected = { ...selected, [id]: false } }
     } else {
-      selected = { ...without(selected, [id]), [id]: true }
+      selected = { ...selected, [id]: true }
       choices = { ...choices, [id]: { verdict: 'wrong', character: reading(item), correction: null, noneSelected: false, ...issueFields(bad ? ['character', 'crop'] : ['character']) } }
     }
     error = ''; errorStatus = 0
