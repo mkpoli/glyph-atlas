@@ -138,7 +138,13 @@ function owners(all, boxes, among) {
     for (const [i, leaf] of told) own[i] = leaf
     open = open.filter(i => !told.some(([k]) => k === i))
   }
-  for (const i of open) own[i] = near[i]
+  // Strokes left that meet one another go together, to the leaf one of them stands near.
+  while (open.length) {
+    const group = [open.shift()]
+    for (const i of group) { group.push(...open.filter(k => meets(shapes[i], shapes[k]))); open = open.filter(k => !group.includes(k)) }
+    const found = [...new Set(group.filter(i => near[i] !== tight[i]).map(i => near[i]))]
+    for (const i of group) own[i] = found.length === 1 ? found[0] : near[i]
+  }
   return all.map((_, i) => own[host[i] < 0 ? i : host[i]])
 }
 
