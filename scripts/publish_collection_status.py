@@ -25,38 +25,45 @@ def site_row(key: str, value) -> str:
     return f"INSERT INTO site(key, value) VALUES({quote(key)}, {quote(text)}) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
 
 
-def refresh_corpus_pages(index: Path) -> None:
+def refresh_corpus_pages(index: Path) -> bool:
     """Take the live index of corpus pages: page lists are uploaded apart from the crops, often by another session.
-    The copy held here stays when the live one cannot be fetched or read."""
+    The copy held here stays when the live one cannot be fetched or read. Returns whether a readable index is here."""
     from glyph_atlas.review.collection import read_corpus_pages
-    index.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=index.parent) as folder:
-        fresh = Path(folder) / index.name
-        try:
+    try:
+        index.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=index.parent) as folder:
+            fresh = Path(folder) / index.name
             done = subprocess.run(["rclone", "copyto", CORPUS_PAGES, str(fresh)], capture_output=True, text=True, check=False, timeout=60)
             reason = f"rclone exited {done.returncode}" if done.returncode else "" if read_corpus_pages(fresh) else "not an index"
-        except (OSError, subprocess.TimeoutExpired) as error:
-            reason = type(error).__name__
-        if reason:
-            print(f"corpus page index not refreshed: {reason}", file=sys.stderr)
-        else:
-            fresh.replace(index)
+            if not reason:
+                fresh.replace(index)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        reason = type(error).__name__
+    if reason:
+        print(f"corpus page index not refreshed: {reason}", file=sys.stderr)
+    return bool(read_corpus_pages(index))
 
 
-def status():
-    """The collection status the progress panel shows, from the collection's working folders."""
+def status() -> dict | None:
+    """The collection status the progress panel shows, from the collection's working folders. None without a corpus page
+    index, which would show every corpus book with no pages: the published row then stays as it is."""
     from export_cloudflare import public_status
 
     from glyph_atlas.review import collection
-    refresh_corpus_pages(ROOT / "work" / "atlas-v3" / "out" / "corpus-pages" / "index.json.gz")
+    if not refresh_corpus_pages(ROOT / "work" / "atlas-v3" / "out" / "corpus-pages" / "index.json.gz"):
+        print("collection status left as published: no corpus page index here", file=sys.stderr)
+        return None
     return public_status(collection.status((ROOT / "work").resolve()))
 
 
 def push(timeout: int = 120) -> bool:
     """Write the row. A failure is logged to stderr and returned, never raised."""
     try:
+        value = status()
+        if value is None:
+            return False
         result = subprocess.run(["bunx", "wrangler", "d1", "execute", "glyph-atlas-v3", "--remote", "--command",
-                                 site_row("collection", status())],
+                                 site_row("collection", value)],
                                 cwd=ROOT / "apps" / "cloudflare", capture_output=True, text=True, check=False, timeout=timeout)
     except Exception as error:  # noqa: BLE001 - a status write must not stop a publication
         print(f"collection status not written: {type(error).__name__}", file=sys.stderr)

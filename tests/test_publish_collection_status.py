@@ -55,3 +55,18 @@ def test_a_broken_download_leaves_the_corpus_page_index(monkeypatch, tmp_path, c
         assert index.read_bytes() == kept
         assert ("not an index" in capsys.readouterr().err) == (body != kept)
     assert [path.name for path in index.parent.iterdir()] == ["index.json.gz"]
+
+
+def test_without_any_corpus_page_index_the_live_row_stays(monkeypatch, tmp_path, capsys):
+    calls = []
+    monkeypatch.setattr(module, "ROOT", tmp_path)
+    monkeypatch.setattr(module.subprocess, "run", lambda cmd, **kw: calls.append(cmd[0]) or subprocess.CompletedProcess(cmd, 1, "", ""))
+    assert not module.push()
+    assert calls == ["rclone"]
+    assert "left as published" in capsys.readouterr().err
+
+
+def test_a_folder_that_cannot_be_written_is_no_error(monkeypatch, tmp_path, capsys):
+    (tmp_path / "file").write_text("")
+    assert not module.refresh_corpus_pages(tmp_path / "file" / "index.json.gz")
+    assert "not refreshed" in capsys.readouterr().err
