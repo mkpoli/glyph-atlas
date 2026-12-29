@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+CORPUS_PAGES = "r2:glyph-atlas/v3/corpus-pages/index.json.gz"
 
 
 def quote(value: str) -> str:
@@ -23,11 +24,27 @@ def site_row(key: str, value) -> str:
     return f"INSERT INTO site(key, value) VALUES({quote(key)}, {quote(text)}) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
 
 
+def refresh_corpus_pages(index: Path) -> None:
+    """Take the live index of corpus pages: page lists are uploaded apart from the crops, often by another session."""
+    index.parent.mkdir(parents=True, exist_ok=True)
+    fresh = index.with_suffix(".fresh")
+    try:
+        done = subprocess.run(["rclone", "copyto", CORPUS_PAGES, str(fresh)], capture_output=True, text=True, check=False, timeout=60)
+        if done.returncode == 0 and fresh.is_file():
+            fresh.replace(index)
+            return
+        reason = f"rclone exited {done.returncode}"
+    except (OSError, subprocess.TimeoutExpired) as error:
+        reason = type(error).__name__
+    print(f"corpus page index not refreshed: {reason}", file=sys.stderr)
+
+
 def status():
     """The collection status the progress panel shows, from the collection's working folders."""
     from export_cloudflare import public_status
 
     from glyph_atlas.review import collection
+    refresh_corpus_pages(ROOT / "work" / "atlas-v3" / "out" / "corpus-pages" / "index.json.gz")
     return public_status(collection.status((ROOT / "work").resolve()))
 
 
