@@ -117,7 +117,7 @@
       </div>
     {:else if cuts?.length}
       <ul class="earlier-cuts-list">
-        {#each cuts as cut (cut.id)}
+        {#each cuts as cut, index (`${cut.id}#${index}`)}
           <li class="earlier-cut">
             <span class="earlier-cut-frame">
               {#if cut.image}
