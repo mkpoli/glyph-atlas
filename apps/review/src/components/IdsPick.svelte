@@ -2,7 +2,7 @@
   // A form written as an ideographic description sequence for a selection, as a crop's form picker
   // writes one: a button that opens the composer, which hands the whole sequence to `onuse` and closes.
   // `char` is the character the composer starts from when nothing was typed, `start` a form to start from before
-  // it: the composer follows it until the reader changes the sequence. `templates` are other forms to start from.
+  // it: the composer follows either until the reader changes the sequence. `templates` are other forms to start from.
   // `items` are the currently selected crops, kept visible in a pinned strip while composing.
   import { tick, untrack } from 'svelte'
   import ComposerTemplates from './ComposerTemplates.svelte'
@@ -12,7 +12,7 @@
   let { char = '', start = '', templates = [], items = [], disabled = false, title, onuse } = $props()
   let open = $state(false), from = $state(''), seq = $state(0), edited = $state(null), template = $state(null), panel = $state(null)
   function begin(text, key = null) { from = text; template = key; edited = null; seq++ }
-  function toggle() { open = !open; if (open) begin(start || char) }
+  function toggle() { open = !open; if (open) begin(start) }
   /** Open the composer at `text`, as a form's card asks. */
   export function compose(text) {
     open = true

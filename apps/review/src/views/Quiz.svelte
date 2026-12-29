@@ -220,6 +220,7 @@
     await load({ target: grapheme || null, style: normalized })
     if (styleScope === normalized) remember('atlas.quiz.style', normalized)
   }
+  // In the order they were selected.
   const selection = $derived(Object.keys(selected).filter(id => selected[id]))
   // A crop skipped in the review step stays selected so the reader can go back to it, but it is no
   // longer a problem to decide: whether the round still has one, and what moving on records, ask this.
@@ -480,12 +481,12 @@
       anchor = id; at = 0; return
     }
     anchor = id
-    if (skipped[id]) { skipped = without(skipped, [id]); selected = { ...selected, [id]: true }; at = 0; return }
+    if (skipped[id]) { skipped = without(skipped, [id]); selected = { ...without(selected, [id]), [id]: true }; at = 0; return }
     if (selected[id]) {
       selected = { ...selected, [id]: false }
       if (choices[id]) choices = without(choices, [id])
     } else {
-      selected = { ...selected, [id]: true }
+      selected = { ...without(selected, [id]), [id]: true }
     }
     at = 0
   }
@@ -893,7 +894,7 @@
       if (bad) choices = { ...choices, [id]: { verdict: 'wrong', character: null, correction: null, noneSelected: false, ...issueFields(['crop']) } }
       else { choices = without(choices, [id]); selected = { ...selected, [id]: false } }
     } else {
-      selected = { ...selected, [id]: true }
+      selected = { ...without(selected, [id]), [id]: true }
       choices = { ...choices, [id]: { verdict: 'wrong', character: reading(item), correction: null, noneSelected: false, ...issueFields(bad ? ['character', 'crop'] : ['character']) } }
     }
     error = ''; errorStatus = 0
