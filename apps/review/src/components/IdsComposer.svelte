@@ -374,7 +374,8 @@
   // the pointer leaves, and written nowhere. So for a part or a description offered in the chosen one's place.
   let trial = $state.raw(null)
   const tries = would => {
-    const on = () => { trial = disabled || dragging || typed.problem && draft ? null : would() }, off = () => { trial = null }
+    let own = null
+    const on = () => { trial = own = disabled || dragging || typed.problem && draft ? null : would() }, off = () => { if (trial === own) trial = null }
     return { onpointerenter: event => { if (event.pointerType !== 'touch') on() }, onpointerleave: off, onfocus: event => { if (event.currentTarget.matches(':focus-visible')) on() }, onblur: off }
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
