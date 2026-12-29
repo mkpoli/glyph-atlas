@@ -81,6 +81,9 @@
   // The operators named in words: their characters are too new for most fonts to show.
   const named = $derived(said.params.ops ? { ops: said.params.ops.split(' ').map(op => t(`form.ids.op.${OP_NAMES[op]}`)).join(' · ') } : {})
   const note = $derived(t(NOTES[said.label] ?? `form.ids.preview.${said.label}`, named))
+  // While a form is pointed at, the note under the preview keeps the room it had, so nothing moves under the pointer.
+  let held = $state('')
+  $effect(() => { if (!caption) held = noted ? note : '' })
   // The placeholders shown in place of a drawing: where the layout puts each part, else even shares. A part
   // drawn from several characters (`parts.js`) gives the layout more leaves than the tree, which keeps even shares.
   const boxes = $derived(sketched?.text === sequence && sketched.leaves.length === parts.length && !capped ? sketched.leaves : even)
@@ -156,7 +159,7 @@
       <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
     {/if}
   </div>
-  {#if noted}<p class="ids-preview-note" class:under={caption}>{note}</p>{/if}
+  {#if caption ? held : noted}<p class="ids-preview-note" class:under={caption}>{caption ? held : note}</p>{/if}
 </figure>
 
 <style>
