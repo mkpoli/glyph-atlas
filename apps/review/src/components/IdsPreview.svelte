@@ -156,14 +156,17 @@
       <span class="ids-preview-badge" title={note}>{t(`form.ids.preview.${said.label}`)}</span>
     {/if}
   </div>
-  {#if noted && !caption}<p class="ids-preview-note">{note}</p>{/if}
+  {#if noted}<p class="ids-preview-note" class:under={caption}>{note}</p>{/if}
 </figure>
 
 <style>
   .ids-preview{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px;width:120px;flex:none}
   .ids-preview-large{position:relative;width:120px;height:120px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);overflow:hidden}
-  .ids-preview-meta{display:flex;align-items:center;justify-content:center;gap:8px;min-height:22px}
-  .ids-preview-trial{max-width:120px;font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ids-preview-meta{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;min-height:22px}
+  .ids-preview-meta:has(.ids-preview-trial){align-self:stretch}
+  /* A long description wraps over what lies below, so nothing moves under the pointer. */
+  .ids-preview-trial{position:absolute;inset:0 0 auto;z-index:1;pointer-events:none;border-radius:6px;background:var(--surface);font-size:15px;line-height:22px;text-align:center;overflow-wrap:anywhere}
+  .ids-preview-note.under{visibility:hidden}
   .ids-preview-small{width:20px;height:20px;color:var(--ink)}
   .frame{position:relative;width:100%;height:100%}
   .layer{position:absolute;inset:0}

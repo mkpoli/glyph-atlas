@@ -257,7 +257,7 @@
       const offset = [...written].slice(0, at).join('').length
       field.setSelectionRange(offset, offset)
     }
-    draft = written
+    draft = written; trial = null
     const found = parse(written, { open: true })
     if (found.problem) return
     typing = true
