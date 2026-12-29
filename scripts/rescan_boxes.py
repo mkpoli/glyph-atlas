@@ -2,7 +2,7 @@
 """Find each page of a live book in a new scan of the same printing and move its crop boxes over.
 
     rescan_boxes.py match LIVE SCAN OUT [--whole]   which new picture shows which half of a page
-    rescan_boxes.py carry LIVE SCAN OUT [--whole]    boxes in the coordinates of the joined leaf picture
+    rescan_boxes.py place LIVE SCAN OUT [--whole]   boxes in the coordinates of the joined leaf picture
     rescan_boxes.py also LIVE SCAN OUT [--whole]    the same for the other boxes OUT/also.jsonl lists
     rescan_boxes.py sheet LIVE SCAN OUT PAGE...     a check picture per page: old left, new right, boxes drawn
 
@@ -237,7 +237,7 @@ def also(args) -> None:
     print(lost, 'boxes have no new place;', len(wanted), 'pages are not known or not in the new scan', *wanted)
 
 
-def carry(args) -> None:
+def place_boxes(args) -> None:
     rows, counts, done = leaves(args), {'moved': 0, 'no picture': 0, 'weak': 0}, 0
     (args.out / 'leaves').mkdir(exist_ok=True)
     with (args.out / 'boxes.jsonl').open('w') as sink:
@@ -290,7 +290,7 @@ def sheet(args) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('step', choices=('match', 'carry', 'also', 'sheet'))
+    parser.add_argument('step', choices=('match', 'place', 'also', 'sheet'))
     parser.add_argument('live', type=Path)
     parser.add_argument('scan', type=Path)
     parser.add_argument('out', type=Path)
@@ -298,7 +298,7 @@ def main() -> None:
     parser.add_argument('--whole', action='store_true', help='each new picture shows a whole leaf')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    {'match': match, 'carry': carry, 'also': also, 'sheet': sheet}[args.step](args)
+    {'match': match, 'place': place_boxes, 'also': also, 'sheet': sheet}[args.step](args)
 
 
 if __name__ == '__main__':
