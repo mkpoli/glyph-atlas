@@ -2992,7 +2992,9 @@ describe('published sources coverage and 四部 categorization', () => {
       ['rare-compendium', 'corpora', 'published'],
       ['ndl', 'collections', 'published'],
       ['daio-kokushi-goroku', 'miscellanies', 'published'],
-      ['ancientdoc-chuci', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-zhuzhu', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-jizhu', 'anthologies', 'published'],
+      ['ancientdoc-chuci:chuci-xinzhu', 'anthologies', 'published'],
       ['ancientdoc-bieji', 'collections', 'published'],
       ['ancientdoc-zongji', 'anthologies', 'published'],
       ['ancientdoc-shiwenping', 'criticism', 'published'],
@@ -3003,7 +3005,10 @@ describe('published sources coverage and 四部 categorization', () => {
       ['ancientdoc-rujia', 'miscellanies', 'published'],
       ['ancientdoc-bingjia', 'miscellanies', 'published'],
       ['ancientdoc-zajia', 'miscellanies', 'published'],
-      ['ancientdoc-leishu', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:yiwenleiju', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:cefuyuangui', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:yuhaizuan', 'miscellanies', 'published'],
+      ['ancientdoc-leishu:boyabeikao', 'miscellanies', 'published'],
       ['ancientdoc-pulu', 'miscellanies', 'published'],
       ['ancientdoc-xiaoshuo', 'miscellanies', 'published'],
     ]
@@ -3012,6 +3017,36 @@ describe('published sources coverage and 四部 categorization', () => {
       expect(hit, `missing source ${src}`).toBeTruthy()
       expect(hit.stage).toBe(stage)
       expect(hit.ed.status).toBe(status)
+    }
+  })
+
+  test('lists verified Harvard-Yenching editions for ancientdoc-chuci and ancientdoc-leishu (#3620)', () => {
+    const bySource = new Map()
+    for (const stage of STAGES) {
+      for (const work of stage.works) {
+        for (const ed of work.editions ?? []) {
+          if (ed.source) bySource.set(ed.source, { stage: stage.key, work, ed })
+        }
+      }
+    }
+    const verified = [
+      ['ancientdoc-chuci:chuci-zhuzhu', '楚辭章句', '1465/1620', 'T 5240 1133', '990077790690203941'],
+      ['ancientdoc-chuci:chuci-jizhu', '楚辭集註', '1465/1620', 'T 5240 2943', '990077794380203941'],
+      ['ancientdoc-chuci:chuci-xinzhu', '楚辭新註', '1738', 'T 5240 7724', '990080703310203941'],
+      ['ancientdoc-leishu:yiwenleiju', '藝文類聚', '1527/1528', 'T 9296 7870', '990079059000203941'],
+      ['ancientdoc-leishu:cefuyuangui', '冊府元龜', '1754', 'T 9297 1184', '990080842120203941'],
+      ['ancientdoc-leishu:yuhaizuan', '玉海纂', '1647?', 'T 9297 1100.7', '990080845150203941'],
+      ['ancientdoc-leishu:boyabeikao', '博雅備考', '1726?', 'T 9155 1301', '990080818550203941'],
+    ]
+    for (const [src, title, year, shelf, hollis] of verified) {
+      const hit = bySource.get(src)
+      expect(hit, `missing ${src}`).toBeTruthy()
+      expect(hit.work.title).toBe(title)
+      expect(hit.ed.year).toBe(year)
+      expect(hit.ed.edition).toContain(shelf)
+      expect(hit.ed.edition).not.toContain('AncientDoc 哈佛藏刻本')
+      expect(hit.ed.href).toMatch(/^https:\/\/nrs\.lib\.harvard\.edu\/URN-3:FHCL:\d+$/)
+      expect((hit.ed.sources ?? []).join(' ')).toContain(hollis)
     }
   })
 })
