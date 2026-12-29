@@ -64,12 +64,14 @@ export function writtenCharacter(value: string): string {
 }
 /** The `character` field of a request, read as `writtenCharacter`; a description may run as long as a form's text. */
 export const namedCharacter = (value: unknown) => writtenCharacter(text(value, FORM_TEXT_LONGEST, 'character', true)!);
+/** The longest grapheme key: each code point of a form's longest text, `U+` and up to six digits with a space. */
+export const GRAPHEME_KEY_LONGEST = 9 * FORM_TEXT_LONGEST;
 export const GRAPHEME_KEY = /^U\+[0-9A-F]{4,6}( U\+[0-9A-F]{4,6})*$/;
 // A grapheme key (`U+306F`) as the text it names.
 export const graphemeText = (key: string) => key.split(' ').map(point => String.fromCodePoint(parseInt(point.slice(2), 16))).join('');
 // A grapheme key as a request names it, upper-cased with single spaces, or null when none is named.
 export function graphemeKey(value: string | null | undefined): string | null {
-  const key = text(value, FORM_TEXT_LONGEST, 'grapheme')?.toUpperCase().split(/\s+/).join(' ');
+  const key = text(value, GRAPHEME_KEY_LONGEST, 'grapheme')?.toUpperCase().split(/\s+/).join(' ');
   if (!key) return null;
   if (!GRAPHEME_KEY.test(key) || key.split(' ').some(p => parseInt(p.slice(2), 16) > 0x10FFFF)) throw new Problem(422, 'Invalid grapheme.');
   return key;

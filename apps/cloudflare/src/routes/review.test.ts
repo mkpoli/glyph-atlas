@@ -7,7 +7,7 @@ import { d1 } from '../forms.test';
 import { bundleKey, cropId, publicId } from '../atlas3';
 import { ownedActors, ownedKeys } from '../auth';
 import { Problem } from '../busy';
-import { body, canonical, literal, text } from '../input';
+import { body, canonical, graphemeKey, literal, text } from '../input';
 import { cropNow, formOfCrop, setForm, setGrapheme, type ClaimTools } from './claims';
 import { foundCrop } from '../cropRecords';
 import { STALE_CODE } from '../atlas3Crops';
@@ -1479,6 +1479,9 @@ describe('a form claimed with its character', () => {
     // A description written with many named parts runs past 256 letters.
     const long = '⿰'.repeat(26) + '&X-00087;'.repeat(27);
     expect((await save(6, 4, { character: long, form: long })).status).toBe(200);
+    // Its key names each of its code points, and is a grapheme like any other.
+    const key = [...long].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
+    expect(graphemeKey(key)).toBe(key);
     expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
   });
 

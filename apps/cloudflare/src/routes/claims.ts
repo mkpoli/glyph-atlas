@@ -13,7 +13,7 @@ import { slotBacking, wordSlot } from '../cropWords';
 import { axisOf } from '../dating';
 import { actOnClaim, checkClaims, claimsOf, commitPlan, type CropNow, effectiveCut, ensureGraphemeStatement, graphemeKey, keyHeads, keyText, ledgerPage, type LedgerTools, type Member,
   ownedActors, planAction, planClaim, planSubjectClaim, PREDICATES, type Plan, resolveGrapheme, resolveSlots, restsOn, retractOwn, RUN_MAX, sameVersion, savedSubmission, SQL_UUID, submissionId, withCrop, writeClaim } from '../ledger';
-import { canonical, literal } from '../input';
+import { GRAPHEME_KEY_LONGEST, canonical, literal } from '../input';
 import { readRecords, recordKey } from '../records';
 import { refileRuns } from './runs';
 import { structureId } from '../structureId';
@@ -453,7 +453,7 @@ export async function setWrittenFor(env: Env, input: Json, form: string, actor: 
   if (saved) return { id: form, grapheme: saved.grapheme ?? (await resolveGrapheme(env, input.grapheme))?.head ?? (await keyHeads(env, [input.grapheme], { fresh: true })).get(input.grapheme),
     written_for: await writtenForOf(env, form), replaced: saved.replaced ?? null };
   if (!FORM_ID.test(form) || !await env.ATLAS.prepare('SELECT 1 FROM forms WHERE id=?').bind(form).first()) tools.fail(404, 'No such form.');
-  const named = input.grapheme == null ? null : tools.text(input.grapheme, FORM_TEXT_LONGEST, 'grapheme', true)!;
+  const named = input.grapheme == null ? null : tools.text(input.grapheme, GRAPHEME_KEY_LONGEST, 'grapheme', true)!;
   if (!graphemeKey(named)) return tools.fail(422, 'Name a grapheme by its code points.');
   const remove = input.remove === true;
   const ownOf = (grapheme: string) => env.ATLAS.prepare(ownWrittenForQuery(ownedActors(actor))).bind(form, grapheme, actor).first<{ id: string }>();
