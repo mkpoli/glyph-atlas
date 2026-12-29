@@ -477,7 +477,8 @@
     if (event?.shiftKey && anchorIndex >= 0 && index >= 0) {
       const [from, to] = anchorIndex < index ? [anchorIndex, index] : [index, anchorIndex]
       const range = ordered.slice(from, to + 1).map(i => i.id).filter(selectable)
-      selected = { ...selected, ...Object.fromEntries(range.map(each => [each, true])) }
+      const chosen = [...range.filter(each => each !== id), ...range.filter(each => each === id)]
+      selected = { ...without(selected, chosen), ...Object.fromEntries(chosen.map(each => [each, true])) }
       anchor = id; at = 0; return
     }
     anchor = id

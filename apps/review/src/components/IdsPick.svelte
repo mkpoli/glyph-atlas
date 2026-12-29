@@ -40,7 +40,7 @@
       <div class="ids-composer-scroll">
         <ComposerTemplates {templates} active={template} {disabled} onpick={tpl => begin(tpl.start, tpl.key)} />
         {#key seq}
-          <LazyIdsComposer {disabled} {char} start={from} onedit={state => edited = state} onuse={sequence => { open = false; onuse(sequence) }} />
+          <LazyIdsComposer {disabled} {char} start={from || char} onedit={state => edited = state} onuse={sequence => { open = false; onuse(sequence) }} />
         {/key}
       </div>
     </div>
