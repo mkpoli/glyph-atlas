@@ -649,6 +649,7 @@ export function hasReviewedForms(text) {
     gaoOccurrences(parsed.tree).length ||
     shiOccurrences(parsed.tree).length ||
     youOccurrences(parsed.tree).length ||
-    zheOccurrences(parsed.tree).length
+    zheOccurrences(parsed.tree).length ||
+    walkOccurrences(parsed.tree).some(({ form }) => form)
   )
 }

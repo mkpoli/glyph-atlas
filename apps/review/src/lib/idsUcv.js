@@ -166,8 +166,10 @@ const positionalGroup = new Map(
   )
 )
 
+// 辶 in its form of one dot or two stands in a frame as 辶 does.
+const inFrame = part => namedPartText(part).replace(/[⻌⻍]/g, '辶')
 const alikeInPlace = (a, b, place) =>
-  namedPartText(a) === namedPartText(b) ||
+  inFrame(a) === inFrame(b) ||
   (place !== '' && positionalGroup.get(`${place}\t${a}`) !== undefined &&
     positionalGroup.get(`${place}\t${a}`) === positionalGroup.get(`${place}\t${b}`))
 

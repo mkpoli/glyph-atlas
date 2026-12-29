@@ -165,6 +165,10 @@ console.log('PASS ids-variations')
   const beside = left => partChoices(parse(`⿰${left}⿱今云`, { open: true }).tree, [1]).map(choice => choice.to)
   assert.deepEqual(beside('阜'), beside('阝'))
   assert.ok(beside('阜').length)
+  // So do the forms of 辶, which open as themselves.
+  const within = walk => partChoices(parse(`⿺${walk}手`, { open: true }).tree, [1]).map(choice => choice.to)
+  assert.ok(within('辶').length)
+  for (const walk of ['⻌', '⻍']) { assert.deepEqual(within(walk), within('辶')); assert.ok(hasReviewedForms(walk)) }
   assert.equal(chooseVariation('⻌', variationFamiliesOfPart('⻌')[0], 'two'), '⻍')
 }
 
