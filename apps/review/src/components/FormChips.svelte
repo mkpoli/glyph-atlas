@@ -75,8 +75,8 @@
 {/snippet}
 
 {#snippet groupList(list, withOpen = true)}
-  {#each list as group (group.id)}
-    <div class="form-group" role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
+  {#each list as group, i (group.id)}
+    <div class="form-group" data-group-index={withOpen ? i : undefined} role={group.label ? 'group' : undefined} aria-label={group.label || undefined}>
       {#each group.blocks as block (block.id)}
         <div class="form-block" class:own={block.own} role={block.id === group.id ? undefined : 'group'} aria-label={block.id === group.id ? undefined : block.label}>
           {#if block.label}<span class="form-group-label"><IdsLabel text={block.label} caption {oncompose} /></span>{/if}

@@ -20,7 +20,13 @@ import { compatibility } from '../../../cloudflare/src/representation.ts'
 
 /** `U+3042` for あ, `U+1B09E U+3099` for 𛂞 with a voicing mark: the key of the character's card. */
 const pointOf = char => [...char].map(c => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')).join(' ')
-const entry = item => ({ char: item.char, code_point: item.code_point ?? pointOf(item.char), script: item.script ?? '' })
+const entry = item => ({
+  char: item.char,
+  code_point: item.code_point ?? pointOf(item.char),
+  script: item.script ?? '',
+  ...(item.count != null ? { count: item.count } : {}),
+  ...(item.corpus_count != null ? { corpus_count: item.corpus_count } : {}),
+})
 // A derived form keeps whether it is encoded and how it was made, which the picker shows.
 const derivedEntry = item => ({ ...entry(item), code_point: item.code_point ?? null, encoded: item.encoded, routes: item.routes })
 const ucvEntry = form => ({ char: form.text, code_point: null, script: '', lang: '', encoded: false, ucv: form.ucv,
