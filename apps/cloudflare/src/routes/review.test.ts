@@ -8,6 +8,7 @@ import { bundleKey, cropId, publicId } from '../atlas3';
 import { ownedActors, ownedKeys } from '../auth';
 import { Problem } from '../busy';
 import { body, canonical, graphemeKey, literal, text } from '../input';
+import { graphemeKey as claimedKey } from '../ledger';
 import { cropNow, formOfCrop, setForm, setGrapheme, type ClaimTools } from './claims';
 import { foundCrop } from '../cropRecords';
 import { STALE_CODE } from '../atlas3Crops';
@@ -1482,6 +1483,7 @@ describe('a form claimed with its character', () => {
     // Its key names each of its code points, and is a grapheme like any other.
     const key = [...long].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
     expect(graphemeKey(key)).toBe(key);
+    expect(claimedKey(key)).toBe(true);
     expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
   });
 
