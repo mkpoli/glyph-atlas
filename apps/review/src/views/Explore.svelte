@@ -34,7 +34,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
-  import { cardForms, sharedForms } from '../lib/bulkForms.js'
+  import { cardForms, sharedForms, withLastChoice } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -1681,7 +1681,21 @@
     return () => { live = false; clearTimeout(timer) }
   })
   const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
-  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])
+  // The character and the style are chosen for one selection. A save, or a selection emptied, lets go of them, so the
+  // next crops are never given what the last ones were; the character stays one of the choices, to be chosen again.
+  let bulkLast = $state(''), bulkSeen = null
+  function releaseChoice() {
+    if (bulkTarget) bulkLast = bulkTarget
+    bulkTarget = ''; bulkStyle = null; bulkBasis = ''
+  }
+  $effect(() => {
+    if (bulkBusy || !bulkDone || bulkDone === bulkSeen) return
+    bulkSeen = bulkDone
+    untrack(releaseChoice)
+  })
+  const noneSelected = $derived(!selected.size)
+  $effect(() => { if (noneSelected) untrack(releaseChoice) })
+  const bulkChoices = $derived(withLastChoice(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [], bulkLast))
   const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : picked ? pickedRead?.structures ?? cardStructInfo : cardStructInfo)
   const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
