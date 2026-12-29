@@ -5,6 +5,7 @@
   import Glyph from './Glyph.svelte'
   import { t, localize } from '../lib/i18n.svelte.js'
   import { isUnassigned } from '../lib/identity.js'
+  import { neighbours } from '../lib/lookAlikes.js'
 
   // `label` is the crop's current character: a look-alike relabelled to it since the lists were
   // computed is no longer filed differently.
@@ -39,8 +40,8 @@
     observer.observe(section)
     return () => observer.disconnect()
   })
-  const list = $derived(!result ? [] : tab === 'similar' ? result.similar ?? []
-    : (result.filed_differently ?? []).filter(item => !label || item.label !== label))
+  const list = $derived(!result ? [] : tab === 'similar' ? neighbours({ similar: result.similar })
+    : neighbours({ filed_differently: result.filed_differently }).filter(item => !label || item.label !== label))
   // One row a page, turned with ‹ ›: the section keeps one height and never scrolls.
   let width = $state(0), pageAt = $state(0)
   const per = $derived(Math.max(1, Math.floor((width + 6) / 78)))

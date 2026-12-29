@@ -24,12 +24,12 @@
   $effect(() => { if (han2ids.id !== pixels) han2ids = { id: pixels, busy: false, progress: null, reading: null, error: '' } })
   async function runHan2ids() {
     if (!canDetect || disabled || han2ids.busy) return
-    const id = pixels
+    const id = pixels, seen = cropWindow
     han2ids = { id, busy: true, progress: 0, reading: null, error: '' }
     try {
       const { detectCropCharacter } = await import('../lib/han2ids.js')
       const reading = await detectCropCharacter(imageUrl, {
-        binarize: true, cropWindow,
+        binarize: true, cropWindow: seen,
         onProgress: fraction => {
           if (pixels === id && han2ids.busy) han2ids = { ...han2ids, progress: Math.round(fraction * 100) }
         },

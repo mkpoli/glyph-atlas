@@ -295,7 +295,7 @@ export function fullPageFor(
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-const validBox = (b: unknown): b is Box =>
+export const validBox = (b: unknown): b is Box =>
   Boolean(b && typeof b === 'object' && Number.isFinite((b as Box).x) && Number.isFinite((b as Box).y) && (b as Box).w > 0 && (b as Box).h > 0);
 const boxInside = (inner: Box, outer: Box) =>
   inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;

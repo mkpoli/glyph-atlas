@@ -320,6 +320,7 @@
       structureOf = read
       added = [...added, { char: item.char, code_point: item.code_point, script: item.script ?? '', lang: item.lang ?? '' }]
     }
+    preselectedFor = id ?? null; preselected = null
     give(item.char)
   }
   export async function useDraft() { if (drafted?.ids) await add({ char: drafted.ids }) }

@@ -1,4 +1,4 @@
-import { WRITTEN, pendingPreviewFromBundle, resolveDerivedContext, underHeads, writtenRecord } from './cropRecords';
+import { WRITTEN, pendingPreviewFromBundle, resolveDerivedContext, underHeads, validBox, writtenRecord } from './cropRecords';
 import { cropForms } from './cropPanels';
 // Listing items on the new storage layout: each crop's bundle record under its row's values
 // (`cropItems`), with what the site has said of it since. A corpus glyph shows the form the forms tool
@@ -191,6 +191,9 @@ async function resolvePendingPreviews(
       const derived = await resolveDerivedContext(env, probe, effectivePage, row.page_key);
       if (derived) preview = pendingPreviewFromBundle({ ...whole, ...derived }, effectivePage, box);
     }
+    // With no picture to show the redraw on, the published image's box still tells what its readings are of.
+    if (!Object.keys(preview).length && validBox(whole.crop_box))
+      preview = { crop_box: whole.crop_box, ...(Array.isArray(whole.source_scale) ? { source_scale: whole.source_scale } : {}) };
     if (Object.keys(preview).length) previews.set(row.id, preview);
   }));
   return previews;
