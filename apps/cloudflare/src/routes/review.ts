@@ -14,7 +14,7 @@ import { drawnHeads, formed } from '../forms';
 import { drawnForm, FORM_TEXT_LONGEST } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
-import { FORM_COLUMNS, FORM_JOINS, REOPEN_TARGET, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
+import { FORM_COLUMNS, FORM_JOINS, RELABELLED, REOPEN_TARGET, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, relabelledRecord, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
 import { body, canonical, compose, graphemeKey, graphemeText, namedCharacter, text, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
@@ -82,12 +82,12 @@ export const reviewCropsQuery = () => `SELECT c.id,c.kind,c.char,g.text AS label
   (SELECT count(*) FROM events e WHERE e.crop=c.id AND ${MARKED('e')} AND e.revision>coalesce((SELECT max(f.revision) FROM events f
     WHERE f.crop=c.id AND NOT ${MARKED('f')} AND f.revision>coalesce(${BOUNDARY('c')},-1)),${BOUNDARY('c')},-1)) AS marks,
   ${BOUNDARY('c')} AS boundary,
-  ${LOGICAL('c')} AS logical,(SELECT revision FROM review_revisions WHERE crop=c.id) AS anchored,${FORM_COLUMNS}
+  ${LOGICAL('c')} AS logical,(SELECT revision FROM review_revisions WHERE crop=c.id) AS anchored,${RELABELLED('c')} AS relabelled,${FORM_COLUMNS}
   FROM json_each(?) j JOIN crops c ON c.id=j.value JOIN pages pg ON pg.id=c.id>>24
   LEFT JOIN graphemes g ON g.id=c.char LEFT JOIN reviews r ON r.crop=c.id ${FORM_JOINS}`;
 type CropRow = { id: number; kind: number; char: number | null; label: string | null; state: number; revision: number; cut: number; quiz: number;
   rev: number; x: number | null; y: number | null; w: number | null; h: number | null; issue: number | null; named: string | null;
-  reviewed: number | null; marks: number; logical: number; anchored: number | null; boundary: number | null; page_key: string } & FormColumns;
+  reviewed: number | null; marks: number; logical: number; anchored: number | null; boundary: number | null; page_key: string; relabelled: number } & FormColumns;
 
 // A crop's page id as its record names it; a crop with none sits on its book's page (`book:<document>`).
 export const pageId = (key: string): { page_id?: string } => key.startsWith('book:') ? {} : { page_id: key };
@@ -113,12 +113,13 @@ export async function reviewCrops(env: Env, ids: number[], explained: number[] =
     if (!record || entry?.retired || row.kind === 2) continue;
     const { slot: _slot, record_place: _place, ...published } = record;
     // A corpus glyph is judged as its inspector shows it: with the character the forms tool gave it.
-    const stored = row.kind === 1 ? formed(published, formRow(row), { codePoints }) : published;
+    const stored = row.kind === 1 ? formed(relabelledRecord(published, { char: row.label, relabelled: row.relabelled }), formRow(row), { codePoints }) : published;
     const label = row.label ?? '';
     const box = row.x == null ? null : { x: row.x, y: row.y, w: row.w, h: row.h };
     const data: Json = { ...stored, id: publicId(row.id), ...pageId(row.page_key), label, state: stateName(row.state), revision: row.revision,
       issue: row.state === STATE.flagged ? issueName(row.issue) : null,
-      written_character: row.named ?? stored.written_character ?? null,
+      // A relabel forced over a reviewer's name stands in its place; with no name given, the forms tool's character does.
+      written_character: (row.named && row.relabelled ? row.label : row.named) ?? stored.written_character ?? null,
       ...(row.named ? { identity_status: 'assigned', identity_basis: 'human_review' } : {}),
       category: categoryOf(label), ...(box ? { box, box_pending: true } : {}) };
     // Marks since the last review that follow on from it, one revision each, leave the crop as a client saw it then.
