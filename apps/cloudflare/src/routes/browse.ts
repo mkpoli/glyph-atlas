@@ -657,7 +657,7 @@ export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities:
       const bookRest = conditions(f, { book: true, style: Boolean(styleIndices) });
       for (const id of bookIds) {
         out.push({
-          from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind=0${bookRest.sql}${only.sql}`,
+          from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind<2 AND kind=0${bookRest.sql}${only.sql}`,
           values: [id, group, ...bookRest.values, ...only.values],
         });
       }
