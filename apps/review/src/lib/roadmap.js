@@ -1469,6 +1469,7 @@ export const STAGES = [
     { title: '禮記', by: '戴聖編、鄭玄注', volumes: '49篇', desc: '西漢戴聖編秦漢以前儒家禮論，四十九篇；漢鄭玄注。', sources: ['#2812 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '《纂圖互註禮記》（鄭玄注，陸德明音義，四部叢刊初編景上海涵芬樓藏宋刊本，五冊）', year: '960/1279', holder: '', href: commons('Sibu Congkan0020-鄭玄-纂圖互註禮記-5-1.djvu'), aliases: [commons('Sibu Congkan0021-鄭玄-纂圖互註禮記-5-2.djvu'), commons('Sibu Congkan0022-鄭玄-纂圖互註禮記-5-3.djvu'), commons('Sibu Congkan0023-鄭玄-纂圖互註禮記-5-4.djvu'), commons('Sibu Congkan0024-鄭玄-纂圖互註禮記-5-5.djvu')], volumes: '5冊', pageCount: 647, credit: '千千结', status: 'planned' }] },
     { title: '春秋左傳', by: '杜預集解', volumes: '30卷', desc: '《春秋》經與左氏傳合編，晉杜預集解，附唐陸德明釋文。', credit: 'Syzygy', sources: ['#zh (Syzygy, 2026-12-19)'], editions: [
+      { edition: '宋刻本（三十卷，附《春秋總要》一卷，三十冊，索書號08641）', year: '960/1279', holder: NLC, href: 'https://guji.nlc.cn/resource/resourceDetail?id=1011115&type=ziyuan', aliases: [commons('ZHSY000042 春秋經傳集解三十卷 (晉)杜預 撰(唐)陸德明 釋文 宋刻本.pdf')], volumes: '30冊', credit: '千千结', brief: '國家珍貴古籍名錄號09926；開本18.7×31.4cm，8行15～16字，小字雙行21字，白口或細黑口，四周雙邊。', sources: ['#3622 (allen, 2026-12-30)', '中國國家圖書館古籍資源庫 id=1011115（國家珍貴古籍名錄09926，索書號08641）'], status: 'planned' },
       { edition: '元相臺岳氏荊谿家塾刻本（三十卷，中華再造善本影印，ZHSY000496）', year: '1271/1368', holder: ZHSY, href: commons('ZHSY000496 春秋經傳集解 三十二冊 晉杜預注 唐陸德明釋文 元相台嶽氏荊溪家塾刻本.pdf'), volumes: '32冊', pageCount: 1315, credit: 'Syzygy', status: 'planned' },
       { edition: '元岳氏荊谿家塾刊本（存卷十六至三十，配明覆岳氏刊本）', year: '1271/1368', holder: '静嘉堂文庫', href: commons('SBL140 春秋經傳集解.pdf'), volumes: '8冊', pageCount: 596, credit: 'Syzygy', status: 'planned' },
       { edition: '明覆刊元相臺岳氏本（三十卷，NCL-00586）', year: '1368/1644', holder: NCL, href: commons('NCL-00586 1 春秋經傳集解.pdf'), aliases: [commons('NCL-00586 2 春秋經傳集解.pdf')], pageCount: 1170, credit: 'Syzygy', status: 'planned' }] },
@@ -1722,8 +1723,19 @@ function normalizeUrl(raw) {
       const m = u.pathname.match(/\/(?:api\/iiif|info:ndljp\/pid|pid)\/(\d+)/)
       if (m) return `https://dl.ndl.go.jp/pid/${m[1]}`
     }
+    if (host === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/File:')) {
+      try {
+        return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(decodeURIComponent(u.pathname.slice('/wiki/File:'.length)).replaceAll(' ', '_'))}`
+      } catch {
+        // fall through on malformed percent-encoding
+      }
+    }
     if (host === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/Special:FilePath/')) {
-      return `https://commons.wikimedia.org/wiki/File:${u.pathname.slice('/wiki/Special:FilePath/'.length)}`
+      try {
+        return `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(decodeURIComponent(u.pathname.slice('/wiki/Special:FilePath/'.length)).replaceAll(' ', '_'))}`
+      } catch {
+        return `https://commons.wikimedia.org/wiki/File:${u.pathname.slice('/wiki/Special:FilePath/'.length)}`
+      }
     }
     return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '') + u.search + hashRoute
   } catch {
@@ -1998,18 +2010,7 @@ export function applyRoadmapOverrides(stages, overrides = []) {
       if (ov.op === 'delete') {
         found.work.editions.splice(edIdx, 1)
       } else if (ov.op === 'patch') {
-        const ed = found.work.editions[edIdx]
-        const wasWhole = !isPartOfBook(ed)
-        for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
-          if (Object.hasOwn(patch, key)) {
-            if (patch[key] || key === 'holder') ed[key] = patch[key]
-            else delete ed[key]
-          }
-        }
-        if (wasWhole && isPartOfBook(ed)) ed.narrowed = true
-        // An emptied year marks the edition undated; a relabelled edition follows the date its new label states.
-        if (Object.hasOwn(patch, 'year')) ed.year = patch.year || null
-        else if (patch.edition && ed.year !== null) ed.year = statedEditionYear(patch.edition) ?? ed.year
+        applyEditionPatch(found.work.editions[edIdx], patch)
       }
     }
   }
@@ -2045,6 +2046,20 @@ export function editionYearTargets(stages) {
     }
   }
   return targets
+}
+
+function applyEditionPatch(ed, patch) {
+  const wasWhole = !isPartOfBook(ed)
+  for (const key of ['edition', 'holder', 'href', 'iiif', 'brief', 'volumes', 'part', 'pages', 'credit', 'status']) {
+    if (Object.hasOwn(patch, key)) {
+      if (patch[key] || key === 'holder') ed[key] = patch[key]
+      else delete ed[key]
+    }
+  }
+  if (wasWhole && isPartOfBook(ed)) ed.narrowed = true
+  // An emptied year marks the edition undated; a relabelled edition follows the date its new label states.
+  if (Object.hasOwn(patch, 'year')) ed.year = patch.year || null
+  else if (patch.edition && ed.year !== null) ed.year = statedEditionYear(patch.edition) ?? ed.year
 }
 
 export function editionManifests(edition) {
@@ -2173,9 +2188,33 @@ export function mergeSubmissions(stages = STAGES, submissions = [], accounts = n
       submissionId: item.id || undefined,
       status: item.status === 'published' || item.status === 'underway' ? item.status : 'planned',
     }
+    const existingWork = stage.works.find(w => w.title === item.title) ?? byWorkTitle.get(item.title)
+    // Apply edition-level patch/delete overrides recorded after this live submission so edits stick,
+    // matching against the full work's editions to preserve exact-match precedence over substring matches.
+    if (Array.isArray(overrides) && overrides.length) {
+      let removed = false
+      let patched = false
+      const pool = existingWork ? [...existingWork.editions, newEdition] : [newEdition]
+      for (const ov of overrides) {
+        if (!ov || ov.target_type !== 'edition' || (ov.op !== 'patch' && ov.op !== 'delete')) continue
+        if (ov.work_title !== item.title) continue
+        if (ov.updated_at && item.created_at && ov.updated_at < item.created_at) continue
+        if (!matchingEditions(pool, ov.edition_match).includes(newEdition)) continue
+        if (ov.op === 'delete') {
+          removed = true
+          break
+        }
+        applyEditionPatch(newEdition, ov.patch && typeof ov.patch === 'object' ? ov.patch : {})
+        patched = true
+      }
+      if (removed) continue
+      if (patched && (byUrl.has(normalizeUrl(newEdition.href))
+        || (newEdition.edition && byTitleEdition.has(`${item.stage}\0${item.title}\0${newEdition.edition}`)))) {
+        continue
+      }
+    }
     hydrateAccount(newEdition, accounts)
 
-    const existingWork = stage.works.find(w => w.title === item.title) ?? byWorkTitle.get(item.title)
     if (existingWork) {
       existingWork.editions.push(newEdition)
       if (submittedAt && (!existingWork.submittedAt || submittedAt > existingWork.submittedAt)) {
