@@ -21,6 +21,7 @@ import { keyHeads, keyText } from '../ledger';
 import { foldKunoji, odorijiVariants } from '../odoriji';
 import { written as splitWritten } from '../representation';
 import { readRecords, recordKey } from '../records';
+import { shadowRuns } from '../runPack';
 import { Timing } from '../timing';
 
 type Json = any;
@@ -446,6 +447,12 @@ async function runOccurrences(env: Env, ctx: ExecutionContext, url: URL, timing:
     !offset && size <= 3 && book === null ? runAnswer(env, formsShard(size, span(0, size)), pub, ctx) : null]);
   timing.step('rows');
   const found = page.results as ({ book: number } & Record<`m${number}`, number>)[];
+  shadowRuns(env, ctx, 'occurrences', async pack => {
+    const expected = found.map(row => [row.book, ...Array.from({ length: size }, (_, i) => row[`m${i}`])]);
+    const actual = await pack.occurrences({ parts: folded, book, hands: groups, form: form || null,
+      source: sort === 'source', offset, limit });
+    return JSON.stringify(actual) === JSON.stringify(expected);
+  });
   const hands = rest.slice(0, HAND_NAMES.length).map(result => result.results[0] as { n: number });
   const works = rest[HAND_NAMES.length]?.results as { book: number; n: number }[] | undefined;
   const forms = !offset && size <= 3 ? book === null
@@ -548,6 +555,34 @@ async function runRelated(env: Env, ctx: ExecutionContext, url: URL) {
       return db.prepare(runLongCountQuery(c.chars.length, c.anchor)).bind(span(c.anchor, 3), ...links.map(i => span(i, 2)));
     })) as D1Result<{ n: number }>[]
     : [];
+  shadowRuns(env, ctx, 'related', async pack => {
+    const near = async (n: number, prefix: string, except = '') => (await pack.counts(prefix, n))
+      .filter(r => r.text !== except).sort((a, b) => b.n - a.n || byCodePoint(a.text, b.text)).slice(0, RUN_NEAR_MAX);
+    const same = (rows: Json[], expected: Json[]) => rows.length === expected.length &&
+      rows.every((r, i) => r.text === expected[i].text && r.n === expected[i].n && r.vertical === expected[i].vertical);
+    if (size === 2 && !same(await near(3, whole), longer.results)) return false;
+    if (size <= 3 && !same(await near(size, lead, whole), siblings.results)) return false;
+    for (const [i, key] of inside.entries()) {
+      const exists = (await pack.counts(key, size - 1)).some(r => r.text === key);
+      if (exists !== Boolean(held[i].results.length)) return false;
+    }
+    for (const [n, terms, result] of [[2, short2, iter2], [3, short3, iter3]] as const) {
+      for (const key of terms) {
+        const row = (await pack.counts(key, n)).find(r => r.text === key);
+        if (row?.n !== result.results.find((r: Json) => r.text === key)?.n) return false;
+      }
+    }
+    for (const key of longTris) {
+      if ((await pack.counts(key, 3)).find(r => r.text === key)?.n !== triCount.get(key)) return false;
+    }
+    for (const [i, candidate] of longCandidates.entries()) {
+      const cap = RUN_COUNT_MAX + 1;
+      const matches = await pack.occurrences({ parts: candidate.chars, book: null, hands: null, form: null,
+        source: false, offset: 0, limit: cap }, { anchor: candidate.anchor, cap });
+      if (matches.length !== longCounts[i].results[0].n) return false;
+    }
+    return true;
+  });
   // Deduplicate R2 form-shard reads across longer, siblings, and short iteration-mark hits.
   const shards = new Map<string, Promise<Json | null>>();
   const readShard = (name: string) => {

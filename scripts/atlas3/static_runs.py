@@ -7,6 +7,7 @@ Keep the publication patch until delivery completes so retries see the old keys 
 
 import json
 import sqlite3
+import unicodedata
 from contextlib import closing
 
 SCHEMA = """
@@ -116,3 +117,22 @@ def apply(run, path):
         db.executemany("DELETE FROM replacements WHERE first=? AND size=?", (r for r in changes if len(r) == 2))
         db.executemany("INSERT OR REPLACE INTO replacements VALUES(?,?,?,?,?,?,?,?,?)", (r for r in changes if len(r) == 9))
     return books, shards
+
+
+def joins(ch):
+    """Whether a code point belongs to the grapheme before it: a mark, a variation selector, a joiner,
+    or a conjoining vowel or final consonant jamo."""
+    point = ord(ch)
+    return (unicodedata.category(ch).startswith("M") or 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF or ch == "\u200d"
+            or 0x1160 <= point <= 0x11FF or 0xD7B0 <= point <= 0xD7FB)
+
+
+def graphemes_of(text):
+    """A run's graphemes, one crop each, as the Worker segments them for the scripts the site holds."""
+    out = []
+    for ch in text:
+        if out and (joins(ch) or out[-1].endswith("\u200d")):
+            out[-1] += ch
+        else:
+            out.append(ch)
+    return out
