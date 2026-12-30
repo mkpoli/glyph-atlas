@@ -34,7 +34,7 @@
   import IdsLabel from '../components/IdsLabel.svelte'
   import FormText from '../components/FormText.svelte'
   import { standing } from '../lib/structures.js'
-  import { cardForms, sharedForms } from '../lib/bulkForms.js'
+  import { cardForms, sharedForms, withLastChoice } from '../lib/bulkForms.js'
   import { cropForm, cropStructureNames, groupCropsByStructure } from '../lib/structureCrops.js'
   import { groupByJibo, jiboStructureMap } from '../lib/kanaJibo.js'
   import WorkFilter from '../components/WorkFilter.svelte'
@@ -1681,7 +1681,22 @@
     return () => { live = false; clearTimeout(timer) }
   })
   const pickedRead = $derived(pickedForms?.code_point === picked?.code_point ? pickedForms : null)
-  const bulkChoices = $derived(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [])
+  // The character and the style are chosen for one selection. A save, or a selection emptied, lets go of them, so the
+  // next crops are never given what the last ones were; the character stays one of the choices, to be chosen again.
+  let bulkLast = $state('')
+  function releaseChoice() {
+    if (bulkTarget) bulkLast = bulkTarget
+    bulkTarget = ''; bulkStyle = null; bulkBasis = ''
+  }
+  /** Run one of the bar's saves; the choice is released once it has saved something, and kept to try again otherwise. */
+  async function saving(save) {
+    const last = bulkDone
+    await save()
+    if (bulkDone && bulkDone !== last) releaseChoice()
+  }
+  const noneSelected = $derived(!selected.size && !bulkBusy)
+  $effect(() => { if (noneSelected) untrack(releaseChoice) })
+  const bulkChoices = $derived(withLastChoice(bulkForms ? bulkForms.targets : picked ? pickedRead?.targets ?? cardTargets(picked) : [], bulkLast))
   const bulkStructInfo = $derived(bulkForms ? bulkForms.structures : picked ? pickedRead?.structures ?? cardStructInfo : cardStructInfo)
   const bulkCardChar = $derived(bulkForms ? bulkForms.char : picked?.char ?? '')
   // Crops "Looks right" confirmed on this page: their tick says so, so they drop the empty select box until chosen again.
@@ -1812,14 +1827,9 @@
   }
   const writtenAs = item => item.written_character || item.label
   /** A tile after a correction, as it now stands. */
-  function correctedRecord(item, result) {
-    return { ...item, label: bulkTarget, char: bulkTarget, written_character: bulkTarget, identity_status: 'assigned',
+  function correctedRecord(item, result, target) {
+    return { ...item, label: target, char: target, written_character: target, identity_status: 'assigned',
       state: result?.state ?? 'checked', revision: result?.revision ?? item.revision + 1 }
-  }
-  /** A tile after a correction, or null when the correction takes it out of what this view shows. */
-  function corrected(item, result) {
-    const next = correctedRecord(item, result)
-    return (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
   }
   /** Tiles changed (`null` takes one out of the gallery); `now` is each crop as it is, which a run's crops take. */
   function patch(change, now = change) {
@@ -1934,7 +1944,7 @@
       kept += (result.unchanged ?? []).length
       for (const item of part) if (byId[item.id]) {
         before[item.id] = item
-        const next = now[item.id] = correctedRecord(item, byId[item.id])
+        const next = now[item.id] = correctedRecord(item, byId[item.id], target)
         after[item.id] = (flagged && !waiting(next.state)) || !fitsGallery(next) ? null : next
       }
     }
@@ -2537,7 +2547,7 @@
     countsAsked = back.countsAsked; runs = back.runs; runsFailed = back.runsFailed; runsFor = back.runsFor;
     runKind = back.runKind; homeRuns = back.homeRuns; scattered = back.scattered; scatteredFor = back.scatteredFor;
     charRuns = back.charRuns; charRunsFor = back.charRunsFor; confirmedHere = back.confirmedHere; if (back.roles) roles = back.roles; if (back.hideReviewed !== undefined) hideReviewed = back.hideReviewed;
-    selecting = back.selecting ?? false
+    selecting = back.selecting ?? false; releaseChoice()
     if (back.selected) setSelection(new Set(back.selected), new Map(back.selectedRecords ?? []))
     else clearSelection()
     loading = false; reach = untrack(() => display.length)
@@ -3015,7 +3025,7 @@
   <!-- The toolbar's select switch scrolls away with the toolbar; a copy waits at the foot of the screen while it is out of sight. -->
   {#if reviewer && !selecting && !bulkDone && !bulkError && !bulkReport.length && toggleHidden && display.length}<div class="select-dock">{@render selectToggle(true)}</div>{/if}
   {#if selecting || bulkDone || bulkError || bulkReport.length}<BulkBar {selecting} count={selected.size} {confirmable} runs={runsChosen.length} items={selectedItems} choices={bulkChoices} structures={bulkStructInfo.items} twins={bulkStructInfo.twins} cardChar={bulkCardChar} onfind={char => bulkBasis = char} bind:target={bulkTarget} bind:style={bulkStyle} busy={bulkBusy} error={bulkError} done={bulkDone} report={bulkReport}
-    onconfirm={confirmSelected} onblank={blankSelected} onapply={() => applyBulk(false)} onapplyconfirm={() => applyBulk(true)} onunknown={markStructureUnknownBulk} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
+    onconfirm={() => saving(confirmSelected)} onblank={() => saving(blankSelected)} onapply={() => saving(() => applyBulk(false))} onapplyconfirm={() => saving(() => applyBulk(true))} onunknown={() => saving(markStructureUnknownBulk)} onselectall={selectShown} onclear={clearSelection} onleave={stopSelecting} onundo={undoBulk} onopen={openReported}
     ondismiss={() => { bulkDone = null; bulkError = ''; bulkReport = [] }} />{/if}
   {#if hasMore && !loading && !error && moreByHand}
     <div class="book-more"><button class="quiet-link" onclick={() => { roleLoads = 0; more() }}>{t('nav.more')}</button></div>

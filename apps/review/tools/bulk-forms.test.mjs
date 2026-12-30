@@ -80,3 +80,14 @@ describe('the forms the bulk bar offers', () => {
     expect(await sharedForms(['缺'])).toBe(null)
   })
 })
+
+describe('withLastChoice', () => {
+  it('offers the character of the last save again, once, after the others', async () => {
+    const { withLastChoice } = await import('../src/lib/bulkForms.js')
+    const choices = [{ char: '曾', code_point: 'U+66FE' }]
+    expect(withLastChoice(choices, '')).toBe(choices)
+    expect(withLastChoice(choices, '曾')).toBe(choices)
+    expect(withLastChoice(choices, '勤')).toEqual([...choices, { char: '勤', code_point: 'U+52E4' }])
+    expect(withLastChoice([], '⿰日欠')).toEqual([{ char: '⿰日欠' }])
+  })
+})

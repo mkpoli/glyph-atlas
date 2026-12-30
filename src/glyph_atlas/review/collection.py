@@ -144,12 +144,12 @@ def _published_status(root: Path) -> dict | None:
             GROUP BY b.prefix
             ORDER BY crops DESC
         """).fetchall()
-        ecang_rows = connection.execute("""
+        book_rows = connection.execute("""
             SELECT b.key,
                    (SELECT count(*) FROM pages p WHERE p.book = b.id) AS pages,
                    (SELECT count(*) FROM crops c WHERE c.book = b.id) AS crops
             FROM books b
-            WHERE b.key LIKE 'ecang-heishuicheng:%'
+            WHERE b.key LIKE 'ecang-heishuicheng:%' OR b.key LIKE 'ancientdoc-%:%'
             ORDER BY b.key
         """).fetchall()
         graphemes = connection.execute("SELECT count(*) FROM graphemes").fetchone()[0]
@@ -165,12 +165,15 @@ def _published_status(root: Path) -> dict | None:
     }
     by_book = {
         key: {"books": 1, "pages": int(pages), "crops": int(crops)}
-        for key, pages, crops in ecang_rows
+        for key, pages, crops in book_rows
     }
     dict_entries = [
         (key, stats) for key, stats in by_prefix.items()
         if _is_dictionary_prefix(key) and key != "ecang-heishuicheng"
-    ] + list(by_book.items())
+    ] + [
+        (key, stats) for key, stats in by_book.items()
+        if key.startswith("ecang-heishuicheng:")
+    ]
     dictionaries = {
         "editions": len(dict_entries),
         "books": sum(stats["books"] for _, stats in dict_entries),
