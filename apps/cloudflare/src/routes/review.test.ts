@@ -7,7 +7,8 @@ import { d1 } from '../forms.test';
 import { bundleKey, cropId, publicId } from '../atlas3';
 import { ownedActors, ownedKeys } from '../auth';
 import { Problem } from '../busy';
-import { body, canonical, literal, text } from '../input';
+import { body, canonical, graphemeKey, literal, text } from '../input';
+import { graphemeKey as claimedKey } from '../ledger';
 import { cropNow, formOfCrop, setForm, setGrapheme, type ClaimTools } from './claims';
 import { foundCrop } from '../cropRecords';
 import { STALE_CODE } from '../atlas3Crops';
@@ -703,6 +704,18 @@ describe('an undo', () => {
     // Back to the mark the other round left, with the cut's own box.
     expect(crop(db, ids[3])).toMatchObject({ state: 3, revision: 3 });
     expect(db.query('SELECT x,y,w,h,state FROM reviews WHERE crop=?').get(ids[3])).toEqual({ x: null, y: null, w: null, h: null, state: 3 });
+  });
+
+  it('names a character with no code point by its description, and takes it back', async () => {
+    const { db, env, ids } = setup();
+    const label = (id: number) => (db.query('SELECT g.text FROM crops c JOIN graphemes g ON g.id=c.char WHERE c.id=?').get(id) as any).text;
+    const named = (character: string, n: number) => send(env, `/layers/units/${publicId(ids[6])}`, { id: uuid(n), revision: 0, source_revision: G,
+      verdict: 'wrong', issue: 'character', character });
+    expect((await named('⿰礻', 1)).status).toBe(422);
+    expect((await named('⿰礻密', 2)).status).toBe(200);
+    expect([label(ids[6]), crop(db, ids[6]).category]).toEqual(['⿰礻密', 2]);
+    expect((await send(env, `/atlas/corrections/${uuid(2)}/undo`, {})).status).toBe(200);
+    expect(label(ids[6])).toBe('は');
   });
 
   it('is refused once a later review changed the crop, unless an admin passes over the reviewer\'s own undone work', async () => {
@@ -1462,6 +1475,15 @@ describe('a form claimed with its character', () => {
     // A figure and the character itself are forms of their character.
     expect((await save(3, 1, { form: '圖' + IVS })).status).toBe(200);
     expect((await save(4, 2, { form: '圖' })).status).toBe(200);
+    // The description of an encoded character names it and its form alike.
+    expect((await save(5, 3, { character: '⿱山敢', form: '⿱山敢' })).status).toBe(200);
+    // A description written with many named parts runs past 256 letters.
+    const long = '⿰'.repeat(26) + '&X-00087;'.repeat(27);
+    expect((await save(6, 4, { character: long, form: long })).status).toBe(200);
+    // Its key names each of its code points, and is a grapheme like any other.
+    const key = [...long].map(c => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')).join(' ');
+    expect(graphemeKey(key)).toBe(key);
+    expect(claimedKey(key)).toBe(true);
     expect([live(1), live(2)].flat().map((row: any) => row.form)).toEqual(['圖' + IVS, '圖']);
   });
 
