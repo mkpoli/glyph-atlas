@@ -806,7 +806,7 @@ describe('roadmap stats', () => {
       ['大般涅槃經', '老赵'],
       ['薛廷珪撰潁川郡王韓遜生祠文', 'Syzygy'],
       ['王勃集巻第二十九残巻', 'Syzygy'],
-      ['AncientDoc 子部・藝術類（哈佛藏刻本）', 'mkpoli'],
+      ['AncientDoc 子部・藝術類（刻本）', 'mkpoli'],
     ])
 
     const corpora = merged.find(s => s.key === 'corpora')
