@@ -55,7 +55,7 @@ def plan(run, path, mirror, rows, firsts, retired, *, with_runs):
                 part = ids[i:i + 400]
                 where = f"{column} IN ({','.join('?' * len(part))})"
                 for r in mirror.execute(f"SELECT first,size,graphemes,hand,shuffle,second,third,book FROM runs WHERE {where}", part):
-                    before[tuple(r[:2])] = tuple(r)
+                    before.setdefault(tuple(r[:2]), tuple(r))
                 # An override can mask a mirror row whose old second or third is retired.
                 for r in db.execute(f"SELECT * FROM replacements WHERE {where}", part):
                     overrides.add(r[:2])
@@ -72,8 +72,9 @@ def plan(run, path, mirror, rows, firsts, retired, *, with_runs):
         old, new = before.get(key), rows.get(key)
         if old and key[0] not in firsts and not retired.intersection((old[0], old[5], old[6])):
             continue
-        # An opt-in publish hands these windows back to the reconciled mirror.
-        release = with_runs and (not new or new[2])
+        # A retired neighbour can belong to a replacement alone. Keep its tombstone
+        # until a publication actually rebuilds the anchor in the D1 mirror.
+        release = with_runs and (key[0] in firsts or key[0] in retired) and (not new or new[2])
         if release and key not in overrides:
             continue
         if not release:

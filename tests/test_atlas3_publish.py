@@ -3130,6 +3130,18 @@ def test_static_answers_survive_retry_and_opt_in(layout, monkeypatch, tmp_path):
     assert read("forms/2-3042") == {"あえ": [1, [["あえ", 1]]]}
     assert read("books/1-2") == [["あえ", 1, 1]]
     assert remote.query("glyph-atlas-v3-runs", "SELECT graphemes FROM runs") == [{"graphemes": "あい"}]
+    # A full answer refresh outside publish.py sees the same overlay.
+    translation = tmp_path / "translation.sqlite"
+    with sqlite3.connect(translation) as db:
+        db.execute("CREATE TABLE texts(first,size,text)")
+    for texts in (None, translation):
+        writer = publish.Answers(texts)
+        try:
+            writer.shards()
+            writer.grids()
+        finally:
+            writer.close()
+        assert read("grid-2") == [["あえ", 1, 1, 1]]
     sent = list(remote.uploaded)
     run(publish, monkeypatch, cat)
     assert remote.uploaded == sent
@@ -3152,3 +3164,20 @@ def test_static_unlabelled_link_and_retired_member(layout, monkeypatch, tmp_path
     run(publish, monkeypatch, catalogue(tmp_path / "gone.sqlite", [(gone[0], "retired", *gone[2:])]))
     with sqlite3.connect(overlay) as db:
         assert db.execute("SELECT book FROM replacements").fetchall() == [(None,)]
+
+
+@pytest.mark.parametrize(("opt_in", "old_third"), [(True, 5), (False, 3)])
+def test_static_retirement_cannot_expose_a_superseded_window(tmp_path, opt_in, old_third):
+    import static_runs
+
+    mirror = sqlite3.connect(":memory:")
+    mirror.execute("CREATE TABLE runs(first,size,graphemes,hand,shuffle,second,third,book)")
+    mirror.execute("INSERT INTO runs VALUES(1,3,'甲乙丙',1,0,2,?,7)", (old_third,))
+    path = tmp_path / "overlay.sqlite"
+    with sqlite3.connect(path) as db:
+        db.executescript(static_runs.SCHEMA)
+        db.execute("INSERT INTO replacements VALUES(1,3,'丁丙戊',1,0,3,4,7,'丁丙戊')")
+    assert static_runs.plan(tmp_path, path, mirror, {}, set(), {3}, with_runs=opt_in)
+    assert static_runs.apply(tmp_path, path) == ([7], [[3, ord("丁")]])
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT first,size,book FROM replacements").fetchall() == [(1, 3, None)]

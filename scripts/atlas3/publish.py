@@ -3062,8 +3062,7 @@ def main():
                     continue
                 key = (r["size"], graphemes, r["hand_order"], shuffle(first), first)
                 want[key] = static_rows[first, size][5:8]
-                if r["text"] is not None:
-                    texts[(first, r["size"])] = r["text"]
+                texts[(first, size)] = r["text"]
                 m.runs_seen.add(key)
         if missing:
             sys.exit(f"{missing} runs name crops with no id; nothing published")
