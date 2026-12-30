@@ -1226,7 +1226,7 @@
   .page-sheet.blank{background:light-dark(#fbfaf7, #fbfaf7);box-shadow:0 0 0 1px var(--line)}
   .page-sheet img{display:block;width:100%;height:100%;user-select:none;pointer-events:none;image-orientation:none}
   .page-sheet svg{position:absolute;inset:0;width:100%;height:100%}
-  .unit-box{fill:light-dark(#d0890014, #d0890014);stroke:light-dark(#c07c00, #c07c00);stroke-width:1.5;cursor:pointer}
+  .unit-box{fill:light-dark(#00736814, #00736814);stroke:light-dark(#007368, #007368);stroke-width:2;cursor:pointer}
   .page-roles{padding:0 0 8px}
   .unit-box[data-role="headword"]{stroke-width:2}
   .page-boxes button[data-role] .box-glyph{outline:2px solid var(--role-color);outline-offset:-2px}
