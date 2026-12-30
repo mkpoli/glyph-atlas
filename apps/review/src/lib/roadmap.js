@@ -1289,8 +1289,8 @@ export const STAGES = [
       { edition: '應安五年（1372）西京龍翔禪寺刊（五山版，谷村文庫藏）', year: '1372', holder: '京都大学附属図書館', source: 'daio-kokushi-goroku', status: 'published' }] },
     { title: 'AncientDoc 子部・儒家類（哈佛藏刻本）', volumes: '11種', desc: '哈佛燕京圖書館藏《孔子家語》《鹽鐵論》《二程全書》《揚子法言》《近思錄集解》《菜根譚》等儒家明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（11種）', holder: HYL, source: 'ancientdoc-rujia', status: 'published' }] },
-    { title: 'AncientDoc 子部・兵家類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《武經七書講義全彙合參》《武經開宗》《兵鏡》《戰守全書》等兵家明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-bingjia', status: 'published' }] },
+    { title: 'AncientDoc 子部・兵家類（哈佛藏刻本、鈔本）', volumes: '10種', desc: '哈佛燕京圖書館藏《武經七書講義全彙合參》《武經開宗》《兵鏡》《戰守全書》等兵家明清刻本與鈔本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 哈佛藏刻本6種、鈔本4種', holder: HYL, source: 'ancientdoc-bingjia', status: 'published' }] },
     { title: 'AncientDoc 子部・雜家類（哈佛藏刻本）', volumes: '10種', desc: '哈佛燕京圖書館藏《淮南子》《輟耕錄》《清異錄》《徐氏筆精》等雜家明清刻本。', credit: 'mkpoli', editions: [
       { edition: 'AncientDoc 哈佛藏刻本（10種）', holder: HYL, source: 'ancientdoc-zajia', status: 'published' }] },
     { title: '藝文類聚', by: '歐陽詢等撰', volumes: '100卷', credit: 'mkpoli', desc: '唐武德七年（624）歐陽詢等奉敕編纂之官修類書，凡一百卷，分四十六部，輯錄唐以前典籍詩文。', editions: [
@@ -1401,8 +1401,8 @@ export const STAGES = [
     { title: '周髀算經', by: '趙爽注', volumes: '2卷', desc: '古代天文曆算典籍，述蓋天說與勾股測量；漢趙爽注，北周甄鸞重述，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [
       { edition: '明趙開美刊本（二卷附音義一卷，NCL-06250）', year: '1368/1644', holder: NCL, href: commons('NCL-06250 周髀算經.pdf'), pageCount: 145, credit: '千千结', status: 'planned' },
       { edition: '四部叢刊初編景南陵徐氏積學齋藏明刊本（二冊）', year: '1368/1644', holder: '', href: commons('Sibu Congkan0388-趙爽-周髀算經-2-1.djvu'), aliases: [commons('Sibu Congkan0389-趙爽-周髀算經-2-2.djvu')], volumes: '2冊', pageCount: 286, credit: '千千结', status: 'planned' }] },
-    { title: 'AncientDoc 子部・天文算法類（哈佛藏刻本）', volumes: '8種', desc: '哈佛燕京圖書館藏《靈臺儀象志》《御製律呂正義》《天文圖說》《高弧日景表細草》等天文曆算明清刻本。', credit: 'mkpoli', editions: [
-      { edition: 'AncientDoc 哈佛藏刻本（8種）', holder: HYL, source: 'ancientdoc-tianwen', status: 'published' }] },
+    { title: 'AncientDoc 子部・天文算法類（哈佛藏刻本、活字本、鈔本）', volumes: '8種', desc: '哈佛燕京圖書館藏《靈臺儀象志》《御製律呂正義》《天文圖說》《高弧日景表細草》等天文曆算明清刻本、活字本與鈔本。', credit: 'mkpoli', editions: [
+      { edition: 'AncientDoc 哈佛藏刻本5種、活字本1種、鈔本2種', holder: HYL, source: 'ancientdoc-tianwen', status: 'published' }] },
   ] },
   { key: 'mathematics', works: [
     { title: '九章算術', by: '劉徽注', volumes: '9卷', desc: '漢代成書之算學經典，分方田、粟米至勾股九章；魏劉徽注，唐李淳風等注釋。', sources: ['#2813 (千千结, 2026-12-19)'], credit: '千千结', editions: [

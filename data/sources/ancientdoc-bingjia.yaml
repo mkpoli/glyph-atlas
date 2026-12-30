@@ -9,7 +9,7 @@ url: https://huggingface.co/datasets/ByteDance/AncientDoc
 revision: huggingface-2026-12
 licence: CC0-1.0
 licence_evidence: https://huggingface.co/datasets/ByteDance/AncientDoc
-attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints (Harvard-Yenching Library)
+attribution: ByteDance/AncientDoc (CC0 1.0); digitized ancient Chinese woodblock prints and manuscripts (Harvard-Yenching Library)
 origin: china
 production: printed/woodblock
 register: kanbun
@@ -19,11 +19,13 @@ genre:
 works:
   兵法集要:
     short_id: bingfajiyao
-    title: 兵法集要（AncientDoc 哈佛藏刻本）
+    title: 兵法集要（AncientDoc 哈佛藏鈔本）
+    production: handwritten
     work: 兵法集要
   军事布营法规:
     short_id: junshibuyingfagui
-    title: 軍事布營法規（AncientDoc 哈佛藏刻本）
+    title: 軍事布營法規（AncientDoc 哈佛藏鈔本）
+    production: handwritten
     work: 軍事布營法規
   戰守全書:
     short_id: zhanshouquanshu
@@ -35,7 +37,8 @@ works:
     work: 武經七書講義全彙合參
   金湯借箸十二籌:
     short_id: jintangjiezhushierchou
-    title: 金湯借箸十二籌（AncientDoc 哈佛藏刻本）
+    title: 金湯借箸十二籌（AncientDoc 哈佛藏鈔本）
+    production: handwritten
     work: 金湯借箸十二籌
   黄獻臣-武經開宗:
     short_id: huangxianchen-wujingkaizong
@@ -51,7 +54,8 @@ works:
     work: 兵鏡
   兵鏡輯要:
     short_id: bingjingjiyao
-    title: 兵鏡輯要（AncientDoc 哈佛藏刻本）
+    title: 兵鏡輯要（AncientDoc 哈佛藏鈔本）
+    production: handwritten
     work: 兵鏡輯要
   喻子十三種秘書兵衡:
     short_id: yuzishisanzhongmishubingheng

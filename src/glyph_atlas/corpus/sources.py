@@ -801,7 +801,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-bingjia",
-        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本10種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
+        "note": "AncientDoc古籍語料・兵家類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本6種、鈔本4種：《兵法集要》《軍事布營法規》《戰守全書》《武經七書講義全彙合參》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
@@ -831,7 +831,7 @@ KNOWN: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "ancientdoc-tianwen",
-        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本8種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
+        "note": "AncientDoc古籍語料・天文算法類（ByteDance/AncientDoc，CC0-1.0，哈佛燕京圖書館藏刻本5種、活字本1種、鈔本2種：《天文圖說》《靈臺儀象志》《乾坤正切序》《天文揭要》等）"
                 "character crops detected on GPU and aligned to label.csv OCR text (glyph_atlas.importers.ancientdoc).",
     },
     {
