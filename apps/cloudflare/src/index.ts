@@ -24,6 +24,7 @@ import { connections } from './connections';
 import { userAwards } from './awards';
 import { FreezeError, freezeToday, userDailyTasks } from './dailyTasks';
 import { MAX_ROADMAP_LIST, createRoadmapOverride, createRoadmapSubmission, deleteRoadmapOverride, deleteRoadmapSubmission, isRoadmapBot, linkRoadmapCredit, listRoadmapCreditAccounts, listRoadmapOverrides, listRoadmapSubmissions, listUserRoadmapSubmissions, previewRoadmapSubmission, RoadmapSubmissionError, updateRoadmapSubmission } from './roadmapSubmissions';
+import { applyOverrideDirectlyToCatalog, createRoadmapEdition, createRoadmapWork, deleteRoadmapEdition, deleteRoadmapWork, listRoadmapCatalog, mergeRoadmapWorks, syncSubmissionCreateToCatalog, syncSubmissionDeleteToCatalog, syncSubmissionUpdateToCatalog, updateRoadmapEdition, updateRoadmapWork } from './roadmapCatalog';
 import { listRoadmapVotes, RoadmapVoteError, toggleRoadmapVote } from './roadmapVotes';
 import { CollationError, addedPairs, mineAnswers, pairAnswers, saveAnswers } from './collation';
 import { userNotifications } from './notifications';
@@ -53,6 +54,7 @@ import { contactPreflight, feedbackCorsHeaders, sendContact } from './contact';
 import { communityCounts } from './community';
 import { communityPreview } from './preview';
 import { bookGallery, cards, characterCard, characterPage, graphemeForms, chronology, citeCharacter, corpusOccurrences, decades, describedIds, occurrences, type CharacterTools } from './routes/character';
+import { unencodedForms } from './routes/unencoded';
 import { apiV1Route } from './routes/apiV1';
 import * as browse from './routes/browse';
 import { unknownCounts, unknownListing } from './routes/unknown';
@@ -156,7 +158,9 @@ const routes = {
           if(path==='/api/roadmap/submissions/preview'){
             return json(await previewRoadmapSubmission(env,input.url),200,{'cache-control':'private, no-store'});
           }
-          return json({item:await createRoadmapSubmission(env,submitter,input)},201,{'cache-control':'private, no-store'});
+          const item=await createRoadmapSubmission(env,submitter,input);
+          await syncSubmissionCreateToCatalog(env,item);
+          return json({item},201,{'cache-control':'private, no-store'});
         }
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
       }
@@ -164,7 +168,14 @@ const routes = {
       const roadmapDeleteSubMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/submissions\/([^/]+)$/):null;
       const roadmapOverrideCreate=request.method==='POST'&&path==='/api/roadmap/overrides';
       const roadmapOverrideDeleteMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/overrides\/([^/]+)$/):null;
-      if(roadmapPatchMatch||roadmapDeleteSubMatch||roadmapOverrideCreate||roadmapOverrideDeleteMatch){
+      const roadmapWorkCreate=request.method==='POST'&&path==='/api/roadmap/works';
+      const roadmapWorkPatchMatch=request.method==='PATCH'?path.match(/^\/api\/roadmap\/works\/([^/]+)$/):null;
+      const roadmapWorkDeleteMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/works\/([^/]+)$/):null;
+      const roadmapWorkMergeMatch=request.method==='POST'?path.match(/^\/api\/roadmap\/works\/([^/]+)\/merge$/):null;
+      const roadmapEditionCreate=request.method==='POST'&&path==='/api/roadmap/editions';
+      const roadmapEditionPatchMatch=request.method==='PATCH'?path.match(/^\/api\/roadmap\/editions\/([^/]+)$/):null;
+      const roadmapEditionDeleteMatch=request.method==='DELETE'?path.match(/^\/api\/roadmap\/editions\/([^/]+)$/):null;
+      if(roadmapPatchMatch||roadmapDeleteSubMatch||roadmapOverrideCreate||roadmapOverrideDeleteMatch||roadmapWorkCreate||roadmapWorkPatchMatch||roadmapWorkDeleteMatch||roadmapWorkMergeMatch||roadmapEditionCreate||roadmapEditionPatchMatch||roadmapEditionDeleteMatch){
         const bot=isRoadmapBot(request,env as Env&{ROADMAP_BOT_TOKEN?:string});
         let actor='bot';
         if(!bot){
@@ -179,17 +190,46 @@ const routes = {
         try{
           if(roadmapPatchMatch){
             const input=await body(request);
-            return json({item:await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input)},200,{'cache-control':'private, no-store'});
+            const item=await updateRoadmapSubmission(env,decodeURIComponent(roadmapPatchMatch[1]),input);
+            await syncSubmissionUpdateToCatalog(env,item,input);
+            return json({item},200,{'cache-control':'private, no-store'});
           }
           if(roadmapDeleteSubMatch){
-            return json(await deleteRoadmapSubmission(env,decodeURIComponent(roadmapDeleteSubMatch[1])),200,{'cache-control':'private, no-store'});
+            const subId=decodeURIComponent(roadmapDeleteSubMatch[1]);
+            const res=await deleteRoadmapSubmission(env,subId);
+            await syncSubmissionDeleteToCatalog(env,subId);
+            return json(res,200,{'cache-control':'private, no-store'});
           }
           if(roadmapOverrideCreate){
             const input=await body(request);
-            return json({override:await createRoadmapOverride(env,input,actor)},201,{'cache-control':'private, no-store'});
+            const override=await createRoadmapOverride(env,input,actor);
+            await applyOverrideDirectlyToCatalog(env,override);
+            return json({override},201,{'cache-control':'private, no-store'});
           }
           if(roadmapOverrideDeleteMatch){
             return json(await deleteRoadmapOverride(env,decodeURIComponent(roadmapOverrideDeleteMatch[1])),200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapWorkCreate){
+            return json({work:await createRoadmapWork(env,await body(request))},201,{'cache-control':'private, no-store'});
+          }
+          if(roadmapWorkPatchMatch){
+            return json({work:await updateRoadmapWork(env,decodeURIComponent(roadmapWorkPatchMatch[1]),await body(request))},200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapWorkDeleteMatch){
+            return json(await deleteRoadmapWork(env,decodeURIComponent(roadmapWorkDeleteMatch[1])),200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapWorkMergeMatch){
+            const input=await body(request);
+            return json(await mergeRoadmapWorks(env,decodeURIComponent(roadmapWorkMergeMatch[1]),String(input.target_work_id??'')),200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapEditionCreate){
+            return json({edition:await createRoadmapEdition(env,await body(request))},201,{'cache-control':'private, no-store'});
+          }
+          if(roadmapEditionPatchMatch){
+            return json({edition:await updateRoadmapEdition(env,decodeURIComponent(roadmapEditionPatchMatch[1]),await body(request))},200,{'cache-control':'private, no-store'});
+          }
+          if(roadmapEditionDeleteMatch){
+            return json(await deleteRoadmapEdition(env,decodeURIComponent(roadmapEditionDeleteMatch[1])),200,{'cache-control':'private, no-store'});
           }
         }
         catch(error){if(error instanceof RoadmapSubmissionError)throw new Problem(error.status,error.message,error.extra);throw error}
@@ -366,6 +406,9 @@ const routes = {
         if(!me)return json({enabled:false,timezone:'UTC',today:'',tasks:[],active_days_30d:0,active_days_week:0,current_run:0},200,{'cache-control':'private, no-store'});
         return json(await userDailyTasks(env,me.id),200,{'cache-control':'private, no-store'});
       }
+      if(path==='/api/roadmap'){
+        return json(await listRoadmapCatalog(env),200,{'cache-control':'no-cache'});
+      }
       if(path==='/api/roadmap/submissions'){
         const [items, accounts, overrides] = await Promise.all([
           listRoadmapSubmissions(env, integer(q, 'limit', MAX_ROADMAP_LIST, MAX_ROADMAP_LIST)),
@@ -413,6 +456,7 @@ const routes = {
       const books=await booksRoute(env,url,ctx);
       if(books)return books;
       const PUBLIC_CACHE={'cache-control':'public, max-age=60, s-maxage=300, stale-while-revalidate=600'};
+      if(path==='/api/unencoded')return json(await unencodedForms(env,q,ctx),200,PUBLIC_CACHE);
       if(path==='/atlas/collection/status')return json(await browse.siteValue(env,'collection'),200,PUBLIC_CACHE);
       if(path==='/atlas/dates/stats')return json(await browse.dateStats(env,ctx,url),200,PUBLIC_CACHE);
       if(path==='/atlas/groups/stats')return json(await browse.groupStats(env,ctx,url),200,PUBLIC_CACHE);

@@ -2,8 +2,7 @@
 // and the forms of its grapheme those look-alikes point to when a crop has no form of its own yet.
 // It holds no interface strings, so tests import it bare.
 import { graphemeChar, isUnassigned } from './identity.js'
-
-const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' })
+import { isSingle } from './ids.js'
 
 /** The characters of a `/similar` answer other than `label`, most alike first: each scores the sum of
  *  its crops' scores over both lists, so a character several neighbours share outranks one close crop. */
@@ -13,7 +12,7 @@ export function lookAlikeLabels(result, label, limit = 4) {
     if (seen.has(item.id)) continue
     seen.add(item.id)
     const text = item.label
-    if (!text || text === label || isUnassigned(item) || [...graphemes.segment(text)].length !== 1) continue
+    if (!text || text === label || isUnassigned(item) || !isSingle(text)) continue
     totals.set(text, (totals.get(text) ?? 0) + item.score)
   }
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([text]) => text)

@@ -34,6 +34,7 @@
   const pct = (part, total) => total ? Math.round(part / total * 100) : 0
 
   let published = $state(null)
+  let dynamicStages = $state(null)
   let submissions = $state([])
   let overrides = $state([])
   let accounts = $state(null)
@@ -51,9 +52,34 @@
   let openStages = $state(new Set(['dictionaries']))
   const touchedVotes = new Set()
 
-  function yearSaved({ item, override }) {
+  function yearSaved({ edition, item, override }) {
+    if (edition && dynamicStages) {
+      dynamicStages = dynamicStages.map(stage => ({
+        ...stage,
+        works: stage.works.map(work => ({
+          ...work,
+          editions: work.editions.map(ed => ed.id === edition.id ? { ...ed, year: edition.year } : ed),
+        })),
+      }))
+    }
     if (item) submissions = submissions.map(submission => submission.id === item.id ? { ...submission, year: item.year } : submission)
     if (override) overrides = [...overrides, override]
+  }
+
+  async function refreshDynamicCatalog(signal) {
+    try {
+      const res = await fetch('/api/roadmap', { signal, headers: { accept: 'application/json' } })
+      if (!res.ok) return false
+      const payload = await res.json()
+      if (payload?.dynamic && Array.isArray(payload.stages) && payload.stages.length > 0) {
+        dynamicStages = payload.stages
+        if (payload.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
+        return true
+      }
+      return false
+    } catch {
+      return false
+    }
   }
 
   async function toggleVolumes(edition, work) {
@@ -86,7 +112,7 @@
     }
   }
 
-  const displayStages = $derived(mergeSubmissions(STAGES, submissions, accounts, overrides))
+  const displayStages = $derived(dynamicStages ?? mergeSubmissions(STAGES, submissions, accounts, overrides))
   // Only an admin can redate an edition.
   const yearTargets = $derived(session.state.user?.admin ? editionYearTargets(displayStages) : new Map())
   const hasActiveFilter = $derived(Boolean(statusFilter) || searchQuery.trim().length > 0)
@@ -208,14 +234,17 @@
       .then(response => response.ok ? response.json() : null)
       .then(payload => { if (payload?.published) published = payload.published })
       .catch(() => {})
-    fetch('/api/roadmap/submissions', { signal, headers: { accept: 'application/json' } })
-      .then(response => response.ok ? response.json() : null)
-      .then(payload => {
-        if (Array.isArray(payload?.items)) submissions = payload.items
-        if (Array.isArray(payload?.overrides)) overrides = payload.overrides
-        if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
-      })
-      .catch(() => {})
+    refreshDynamicCatalog(signal).then(loaded => {
+      if (loaded || controller.signal.aborted) return
+      fetch('/api/roadmap/submissions', { signal, headers: { accept: 'application/json' } })
+        .then(response => response.ok ? response.json() : null)
+        .then(payload => {
+          if (Array.isArray(payload?.items)) submissions = payload.items
+          if (Array.isArray(payload?.overrides)) overrides = payload.overrides
+          if (payload?.accounts && typeof payload.accounts === 'object') accounts = payload.accounts
+        })
+        .catch(() => {})
+    })
     fetch('/api/roadmap/votes', { signal, headers: { accept: 'application/json' } })
       .then(response => response.ok ? response.json() : null)
       .then(payload => {
@@ -314,7 +343,7 @@
     </dl>
   </section>
 
-  <RoadmapProposeCard oncreated={item => { submissions = [item, ...submissions] }} />
+  <RoadmapProposeCard oncreated={item => { if (dynamicStages) refreshDynamicCatalog(); else submissions = [item, ...submissions] }} />
 
   <div class="roadmap-search">
     <input

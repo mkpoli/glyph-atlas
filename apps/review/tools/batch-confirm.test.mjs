@@ -76,6 +76,8 @@ describe('what "Looks right" confirms', () => {
     expect(confirmedCharacter(glyph('g', { written_character: null, identity_basis: 'normalized_transcription' }))).toBeNull()
     expect(confirmedCharacter(tile('a', { identity_status: 'unassigned' }))).toBeNull()
     expect(confirmedCharacter(tile('a', { label: 'あい' }))).toBeNull()
+    expect(confirmedCharacter(tile('a', { label: '⿰礻密' }))).toBe('⿰礻密')
+    expect(confirmedCharacter(tile('a', { label: '⿰礻' }))).toBeNull()
     // A base with its combining mark is one character.
     expect(confirmedCharacter(tile('a', { label: '\u304b\u3099' }))).toBe('\u304b\u3099')
     // What the Worker refuses as a written character would refuse the whole batch, so it is not sent.

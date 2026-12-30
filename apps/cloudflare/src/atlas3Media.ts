@@ -126,14 +126,59 @@ export function heldObjects<T>(size = SHARDS_HELD, budget = rereads) {
 // cached, so one is given only for a key that a recent read of its shard lacks.
 const mediaShard = heldShards<Shard>(SHARDS_HELD, rereadBudget(MEDIA_REREADS, MEDIA_REREAD_BURST), MEDIA_SHARD_SECONDS, true);
 
-export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, now = Date.now()): Promise<Place | null> {
+// The images taken off the site, as scripts/atlas3/withdrawn_list.py writes them: one object for each first
+// hex digit of the key, holding the next eight digits of each key as a sorted number. A listed image is
+// looked up in the map R2 holds now, never in a copy, so one that only shares those digits, or that came
+// back, is still served.
+type Withdrawn = { keys: number[] };
+const WITHDRAWN_SECONDS = 300, WITHDRAWN_RETRY_SECONDS = 30;
+export const withdrawnKey = (key: string) => `v3/withdrawn/${key[0]}.json.gz`;
+const withdrawnHeld = new Map<string, Read<Withdrawn>>();
+
+/** Whether an image is on the list of withdrawn ones, as it stood at most WITHDRAWN_SECONDS ago. When the list
+ *  cannot be read, the last copy held decides, or without one the image counts as not withdrawn; both warn. */
+export async function isWithdrawn(env: Env, key: string, ctx?: ExecutionContext, now = Date.now()): Promise<boolean> {
+  const name = withdrawnKey(key);
+  let read = withdrawnHeld.get(name);
+  if (!read || now >= read.expires) {
+    // Another request may have read the list meanwhile; the copy that lasts longer stays.
+    const latest = () => { const held = withdrawnHeld.get(name); return held && now < held.expires ? held : null; };
+    try {
+      const fresh = await readShard<Withdrawn>(env, name, now, false, ctx, WITHDRAWN_SECONDS);
+      if (!Array.isArray(fresh.shard?.keys)) throw new TypeError(fresh.shard ? 'it holds no keys' : 'it is missing');
+      const held = latest();
+      read = held?.shard && held.expires >= fresh.expires ? held : fresh;
+    } catch (error) {
+      read = latest() ?? { shard: read?.shard ?? null, expires: now + WITHDRAWN_RETRY_SECONDS * 1000 };
+      if (withdrawnHeld.get(name) !== read)
+        console.warn(`The list of withdrawn images ${name} could not be read; images are served by the last copy of it, or without.`, String(error));
+    }
+    withdrawnHeld.set(name, read);
+  }
+  const keys = read.shard?.keys;
+  if (!keys) return false;
+  const wanted = parseInt(key.slice(1, 9), 16);
+  let low = 0, high = keys.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (keys[middle] < wanted) low = middle + 1; else high = middle;
+  }
+  return keys[low] === wanted;
+}
+
+export async function mediaPlace(env: Env, key: string, ctx?: ExecutionContext, now = Date.now(), withdrawn?: boolean): Promise<Place | null> {
   if (!/^[a-f0-9]{64}$/.test(key)) return null;
   const rest = key.slice(3);
-  return await mediaShard(env, shardKey(key), shard => {
+  const find = (shard: Shard) => {
     if (!Object.hasOwn(shard.keys ?? {}, rest)) return undefined;
     const [index, offset, size, type] = shard.keys[rest];
     return { object: shard.objects[index], offset, size, type: type ?? 'image/webp' };
-  }, ctx, now);
+  };
+  if (withdrawn ?? await isWithdrawn(env, key, ctx, now)) {
+    const { shard } = await readShard<Shard>(env, shardKey(key), now, true, ctx, MEDIA_SHARD_SECONDS);
+    return (shard && find(shard)) ?? null;
+  }
+  return await mediaShard(env, shardKey(key), find, ctx, now);
 }
 
 function etagMatches(header: string | null, key: string): boolean {
@@ -146,18 +191,34 @@ function etagMatches(header: string | null, key: string): boolean {
   return false;
 }
 
-// The image as the live route answers it: immutable under its key, with its key as the ETag. Null
-// when the key is malformed; a valid key absent from the map is negative-cached as 404.
+// Cloudflare keeps an image for a year; a browser asks again after a day, and hears 304 while it is there.
+const EDGE_IMAGE = 'public, max-age=31536000', BROWSER_IMAGE = 'public, max-age=86400';
+// A stored image says how long Cloudflare has held it, which a browser would take off its day.
+const forBrowser = (stored: Response, cacheControl: string) => {
+  const response = new Response(stored.body, stored);
+  response.headers.set('cache-control', cacheControl);
+  response.headers.delete('age');
+  response.headers.delete('date');
+  return response;
+};
+
+// The image as the live route answers it, with its key as the ETag. Null when the key is malformed; a
+// valid key absent from the map is negative-cached as 404. Whether the image was withdrawn is asked before
+// any copy is. The answer for a listed one is kept apart for five minutes, so a copy stored before the
+// withdrawal, or from an old map since, is never served.
 export async function mediaResponse(env: Env, request: Request, key: string, ctx: ExecutionContext): Promise<Response | null> {
   if (!/^[a-f0-9]{64}$/.test(key)) return null;
-  const cacheKey = new Request(`${new URL(request.url).origin}/atlas/media/${key}.webp`);
+  const withdrawn = await isWithdrawn(env, key, ctx);
+  const cacheKey = new Request(`${new URL(request.url).origin}/atlas/media/${key}.webp${withdrawn ? '?listed' : ''}`);
+  const lasting = withdrawn ? `public, max-age=${WITHDRAWN_SECONDS}` : BROWSER_IMAGE;
+  const unchanged = () => new Response(null, { status: 304, headers: { 'cache-control': lasting, 'etag': `"${key}"` } });
   const ifNoneMatch = request.headers.get('if-none-match');
   const cached = await caches.default.match(cacheKey);
   if (cached) {
-    if (cached.status === 200 && etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
-    return cached;
+    if (cached.status !== 200) return cached;
+    return etagMatches(ifNoneMatch, key) ? unchanged() : forBrowser(cached, lasting);
   }
-  const place = await mediaPlace(env, key, ctx);
+  const place = await mediaPlace(env, key, ctx, undefined, withdrawn);
   if (!place) {
     const missing = Response.json({ detail: 'Image not found.' }, {
       status: 404,
@@ -166,13 +227,13 @@ export async function mediaResponse(env: Env, request: Request, key: string, ctx
     ctx.waitUntil(caches.default.put(cacheKey, missing.clone()));
     return missing;
   }
-  if (etagMatches(ifNoneMatch, key)) return new Response(null, { status: 304 });
+  if (etagMatches(ifNoneMatch, key)) return unchanged();
   let object: R2ObjectBody | null;
   try { object = await env.MEDIA.get(place.object, { range: { offset: place.offset, length: place.size } }); }
   catch (error) { throw new StorageUnavailable(`${place.object} could not be read`, { cause: error }); }
   if (!object) throw new MediaIncomplete(`${place.object} is missing`);
   const response = new Response(object.body, { headers: { 'content-type': place.type, 'content-length': String(place.size),
-    'cache-control': 'public, max-age=31536000, immutable', 'etag': `"${key}"`, 'x-content-type-options': 'nosniff' } });
+    'cache-control': withdrawn ? lasting : EDGE_IMAGE, 'etag': `"${key}"`, 'x-content-type-options': 'nosniff' } });
   ctx.waitUntil(caches.default.put(cacheKey, response.clone()));
-  return response;
+  return forBrowser(response, lasting);
 }

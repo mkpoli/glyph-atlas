@@ -11,12 +11,12 @@ import { undoCountQuery } from '../atlas3Stamps';
 import { corpusPageByKey } from '../corpusPages';
 import { categoryOf } from '../category';
 import { drawnHeads, formed } from '../forms';
-import { drawnForm } from '../representation';
+import { drawnForm, FORM_TEXT_LONGEST } from '../representation';
 import { cropNow, filedRuns, planFormUndo, planReviewForm } from './claims';
 import { inspected } from './crop';
 import { FORM_COLUMNS, FORM_JOINS, RELABELLED, REOPEN_TARGET, STYLE_KIND, STYLE_TARGET, codePoints, collectedScan, foundCrop, formRow, recordQuery, redrawLimits, relabelledRecord, resolveDerivedContext, styleFields, type FormColumns, type RecordRow } from '../cropRecords';
 import { resolveCrops } from '../ledger';
-import { body, canonical, compose, graphemeKey, graphemeText, text, unified, writtenCharacter } from '../input';
+import { body, canonical, compose, graphemeKey, graphemeText, namedCharacter, text, writtenCharacter } from '../input';
 import { readRecords, recordKey } from '../records';
 import { addressKey } from '../reverse';
 import { ROUND_MAX } from '../rounds';
@@ -211,7 +211,7 @@ export function validBatch(input: Json): { character: string | null; line: boole
   if (input.line !== undefined && typeof input.line !== 'boolean') throw new Problem(422, 'A line correction is true or absent.');
   const line = input.line === true;
   if (line && input.character !== undefined) throw new Problem(422, 'A line correction names a character for each crop.');
-  const character = line ? null : writtenCharacter(text(input.character, 32, 'character', true)!);
+  const character = line ? null : namedCharacter(input.character);
   const crops = input.crops;
   if (!Array.isArray(crops) || crops.length < 1 || crops.length > ROUND_MAX || new Set(crops.map(crop => crop?.id)).size !== crops.length)
     throw new Problem(422, `A correction needs 1–${ROUND_MAX} distinct crops.`);
@@ -223,7 +223,7 @@ export function validBatch(input: Json): { character: string | null; line: boole
     if (!line && (crop.character !== undefined || crop.issue !== undefined)) throw new Problem(422, 'Only a line correction names a character for each crop.');
     if (line) {
       if (crop.issue !== undefined && (crop.issue !== 'blank' || crop.character !== undefined)) throw new Problem(422, 'A box is marked as no character by itself.');
-      if (crop.issue === undefined) crop.character = writtenCharacter(text(crop.character, 32, 'character', true)!);
+      if (crop.issue === undefined) crop.character = namedCharacter(crop.character);
     }
   }
   return { character, line, crops };
@@ -269,7 +269,8 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
   // A bad crop can be reported beside what the crop holds; a box redrawn here has already fixed it.
   if (answer.bad_crop !== undefined && (answer.bad_crop !== true || batch || answer.box !== undefined || answer.verdict !== 'wrong' || !BESIDE_A_BAD_CROP.includes(answer.issue)))
     throw new Problem(422, 'A bad crop is reported beside a wrong or joined character.');
-  for (const field of ['character', 'correction']) text(answer[field], 32, field);
+  text(answer.character, FORM_TEXT_LONGEST, 'character');
+  text(answer.correction, 32, 'correction');
   // Typed characters describe a joined crop; one character is named as `character`.
   if (answer.correction && answer.issue !== 'merged') throw new Problem(422, 'Typed characters belong to a joined-character issue.');
   text(answer.note, 2000, 'note');
@@ -277,15 +278,15 @@ function validateAnswer(answer: Json, row: Current, round: boolean, corpus = fal
   // A form is claimed by the one review that names its character, on the pixels that review names.
   if (answer.form !== undefined) {
     if (round || batch) throw new Problem(422, 'A form is claimed with the review of one crop.');
-    text(answer.form, 256, 'form', true);
+    text(answer.form, FORM_TEXT_LONGEST, 'form', true);
     text(answer.crop_version, 1024, 'crop version', true);
     if (!answer.character) throw new Problem(422, 'A form is claimed with the character it is a form of.');
   }
   // The character a corpus glyph's inspector showed: a match from a view the forms tool has since changed is stale.
-  text(answer.shown, 32, 'shown');
+  text(answer.shown, FORM_TEXT_LONGEST, 'shown');
   if (corpus && answer.verdict === 'match' && answer.shown != null && answer.shown !== current.written_character)
     throw new Problem(409, 'This character changed. Reload it.');
-  if (answer.verdict === 'wrong' && answer.character && unified(answer.character) === current.written_character)
+  if (answer.verdict === 'wrong' && answer.character && writtenCharacter(answer.character) === current.written_character)
     throw new Problem(422, 'Choose a different character or a different issue.');
   if (answer.box !== undefined) {
     // A redrawn box is the crop's fix: saved as a match on the pixels it names, or beside a wrong or
@@ -807,7 +808,7 @@ async function save(env: Env, sent: Json, address: string | null, user: string, 
     // so the crop keeps it if the cluster is decided again. A view from before a re-decision was refused above.
     const formedMatch = glyph && answer.verdict === 'match' && !answer.character && answer.shown && current.form_decision
       && current.identity_status === 'assigned' && current.identity_basis !== 'human_review' && single(answer.shown) ? answer.shown : null;
-    const written = answer.character ? unified(answer.character) : formedMatch ? unified(formedMatch) : null;
+    const written = answer.character ? writtenCharacter(answer.character) : formedMatch ? writtenCharacter(formedMatch) : null;
     // A bad crop reported beside a wrong character leaves the crop reported for its box, even with the
     // character named. A batch names the character only: a crop reported for its box, a blank or a merge
     // stays reported.
@@ -1165,7 +1166,7 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
   }
   const rawSources = sent.sources.map((s: unknown) => text(s, 512, 'source crop id', true)!);
   const character = sent.character !== undefined && sent.character !== null && String(sent.character).trim() !== ''
-    ? writtenCharacter(text(sent.character, 32, 'character', true)!) : null;
+    ? namedCharacter(sent.character) : null;
   const note = text(sent.note ?? '', 2000, 'note') ?? null;
 
   const targetId = await cropNamed(env, rawTarget, 'target');
@@ -1282,7 +1283,7 @@ export async function mergeCrops(env: Env, sent: Json, user: string): Promise<Js
   }
 
   const at = Date.now();
-  const written = character ? unified(character) : null;
+  const written = character ? writtenCharacter(character) : null;
   const renamed = Boolean(written && written !== targetRow.label);
   const targetLabel = written ?? (targetRow.char === null ? null : targetRow.label);
   const targetChange: CropChange = {
