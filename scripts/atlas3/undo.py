@@ -50,7 +50,9 @@ def changed_since(entries, chunk=200):
         since |= {r["crop"] for r in publish.query("glyph-atlas-v3", (
             f"WITH v(crop, at, made) AS (VALUES {values}) SELECT v.crop FROM v WHERE NOT EXISTS (SELECT 1 FROM crops c WHERE c.id=v.crop) "
             "OR EXISTS (SELECT 1 FROM crop_field_locks l WHERE l.crop=v.crop AND l.at>v.made) "
-            f"OR EXISTS (SELECT 1 FROM events e WHERE e.crop=v.crop AND e.revision>v.at AND e.kind NOT IN ({','.join(map(str, MARK_STATES))}))"))}
+            f"OR EXISTS (SELECT 1 FROM events e WHERE e.crop=v.crop AND e.revision>v.at AND e.kind NOT IN ({','.join(map(str, MARK_STATES))})) "
+            "OR EXISTS (SELECT 1 FROM crops c WHERE c.id=v.crop AND (c.revision - v.at) > "
+            f"(SELECT count(*) FROM events e WHERE e.crop=v.crop AND e.revision>v.at AND e.kind IN ({','.join(map(str, MARK_STATES))})))"))}
     return since
 
 
@@ -104,7 +106,12 @@ def catalogue(path, back, before, mirror, atlas, runs):
         label = next((e["from"] for e in entries if e["change"] == "grapheme"), None)
         head = label and atlas.execute("SELECT h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?", (label,)).fetchone()[0]
         if crop["kind"] == 1:
-            corpus.append(corpus_row(atlas, text, crop, (label, head)))
+            crow = list(corpus_row(atlas, text, crop, (label, head)))
+            has_corpus_before = before.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='corpus_units'").fetchone() is not None
+            saved_corpus = has_corpus_before and before.execute("SELECT visual_group FROM corpus_units WHERE id=?", (text,)).fetchone()
+            if saved_corpus is not None:
+                crow[CORPUS.index("visual_group")] = saved_corpus[0]
+            corpus.append(tuple(crow))
         else:
             was = before.execute(f"SELECT {','.join(COLUMNS)} FROM units WHERE id=?", (text,)).fetchone()
             rows.append(earlier(unit(atlas, text, crop), was, fields, base_style(atlas, crop["id"])))
@@ -116,12 +123,15 @@ def catalogue(path, back, before, mirror, atlas, runs):
     # A run the publication removed is written again, while its other crops read as they did.
     known = {text: cid for text, cid in ((t, mirror.execute("SELECT id FROM ids WHERE text=?", (t,)).fetchone()[0])
                                          for r in before.execute("SELECT first, second, third FROM unit_ngrams") for t in r if t)}
-    there = {tuple(r) for r in runs.execute(f"SELECT first, size FROM runs WHERE first IN ({','.join(map(str, known.values())) or 'NULL'})")}
+    there = {tuple(r) for r in runs.execute(
+        f"SELECT first, size, graphemes, second, third FROM runs WHERE first IN ({','.join(map(str, known.values())) or 'NULL'})")}
     for r in before.execute(f"SELECT {','.join(RUNS)} FROM unit_ngrams"):
         members, written = [t for t in r[4:7] if t], graphemes_of(r[2] or r[1])
-        if (known[r[4]], r[0]) in there or not any(known[t] in moved for t in members) or len(written) != len(members):
+        saved_id = (known[r[4]], r[0], r[1], known.get(r[5]), known.get(r[6]) if r[6] else None)
+        if saved_id in there or not any(known[t] in moved for t in members) or len(written) != len(members):
             continue
         if all(known[t] in moved or ((crop := crop_of(atlas, known[t])) and crop["character"] in (None, part)) for t, part in zip(members, written)):
+            listed = [x for x in listed if not (x[4] == r[4] and x[0] == r[0])]
             listed.append(tuple(r))
             if (r[4], known[r[4]]) not in starts and known[r[4]] not in moved:
                 starts.append((r[4], known[r[4]]))
