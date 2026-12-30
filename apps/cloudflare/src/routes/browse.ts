@@ -470,7 +470,7 @@ type StateName = typeof STATE_NAMES[number];
 // What a listing keeps: characters (null for any), a book, a category (null for any, -1 for none), an
 // excluded category (null for none), style group(s) (null for any), a state code, the state codes it is kept
 // to (none for any), withheld crops or not, the production ids in scope (null for any), and named crops only.
-export type Filter = { chars: Set<number> | null; book: number | null; books?: Set<number> | null; category: number | null; categories?: number[] | null; excludeCategory?: number | null; style?: StyleGroup | null; styles?: Set<StyleGroup> | null; styleCodes?: number[] | null; state: number | null;
+export type Filter = { chars: Set<number> | null; book: number | null; books?: Set<number> | null; rareFormalBooks?: Set<number> | null; category: number | null; categories?: number[] | null; excludeCategory?: number | null; style?: StyleGroup | null; styles?: Set<StyleGroup> | null; styleCodes?: number[] | null; state: number | null;
   states?: Set<number> | null;
   withheld: boolean; productions: Set<number> | null; named: boolean };
 const filterBooks = (f: Filter): Set<number> | null => f.books !== undefined ? f.books : (f.book !== null ? new Set([f.book]) : null);
@@ -488,7 +488,7 @@ const filterStyleIndices = (f: Filter): number[] | null => {
   const s = filterStyles(f);
   return s ? s.map(g => STYLE_GROUP_INDEX[g]) : null;
 };
-type Row = { char: number | null; book: number; production: number | null; category: number | null; style?: StyleGroup | null; state: number; quiz: number };
+type Row = { char: number | null; book: number; production: number | null; category: number | null; style?: StyleGroup | null; styleCode?: number | null; state: number; quiz: number };
 const matches = (f: Filter, r: Row) => {
   const cats = filterCategories(f);
   return (f.chars === null || (r.char !== null && f.chars.has(r.char))) && (!f.named || (r.char ?? -1) !== -1)
@@ -496,6 +496,7 @@ const matches = (f: Filter, r: Row) => {
     && (cats === null || cats.includes(r.category ?? -1))
     && (f.excludeCategory == null || (r.category ?? -1) !== f.excludeCategory)
     && (f.styles ? (r.style == null || f.styles.has(r.style)) : (!f.style || r.style == null || r.style === f.style))
+    && (!f.styleCodes || r.styleCode == null || f.styleCodes.includes(r.styleCode))
     && (f.state === null || r.state === f.state) && (!f.states || f.states.has(r.state)) && (f.withheld || r.quiz === 1)
     && (f.productions === null || f.productions.has(r.production ?? -1));
 };
@@ -649,9 +650,27 @@ export function ranges(f: Filter, kind: 0 | 1, categories: number[], priorities:
   const cats = filterCategories(f) ?? [...categories, -1].filter(code => code !== f.excludeCategory);
   const rest = conditions(f, { category: true, style: Boolean(styleIndices) });
   const groups = styleIndices ?? STYLE_GROUP_INDICES;
-  return cats.flatMap(code => groups.map(group => ({
-    from: `crops INDEXED BY crop_listing_style WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND (${STYLE_GROUP_EXPR})=? AND kind=0${rest.sql}${only.sql}`,
-    values: [...(code === -1 ? [] : [code]), group, ...rest.values, ...only.values] })));
+  const out: Range[] = [];
+  for (const group of groups) {
+    if (group === STYLE_GROUP_INDEX.formal && f.rareFormalBooks?.size) {
+      const bookIds = [...f.rareFormalBooks].sort((a, b) => a - b);
+      const bookRest = conditions(f, { book: true, style: Boolean(styleIndices) });
+      for (const id of bookIds) {
+        out.push({
+          from: `crops INDEXED BY crop_book_style WHERE book=? AND (${STYLE_GROUP_EXPR})=? AND kind=0${bookRest.sql}${only.sql}`,
+          values: [id, group, ...bookRest.values, ...only.values],
+        });
+      }
+      continue;
+    }
+    for (const code of cats) {
+      out.push({
+        from: `crops INDEXED BY crop_listing_style WHERE ${code === -1 ? 'category IS NULL' : 'category=?'} AND (${STYLE_GROUP_EXPR})=? AND kind=0${rest.sql}${only.sql}`,
+        values: [...(code === -1 ? [] : [code]), group, ...rest.values, ...only.values],
+      });
+    }
+  }
+  return out;
 }
 // A range read from the seed's point up (`>=`) or below it (`<`), after the last crop a page showed.
 export const sideQuery = (range: Range, side: '>=' | '<', after = false) =>
@@ -1361,7 +1380,7 @@ export async function othersSkips(env: Env, reviewer: string | null, version: st
   const scope = `${(await currentPointer(env)).pub}|${version}|`, key = `${scope}${reviewer ?? ''}`, hit = othersHeld.get(key);
   if (hit) return hit;
   const rows = (await env.ATLAS.prepare(othersSkipsQuery()).bind(reviewer).all<RawSkipped>()).results
-    .map(row => ({ ...row, style: groupOf(row.style) }));
+    .map(row => ({ ...row, styleCode: row.style, style: groupOf(row.style) }));
   for (const held of othersHeld.keys()) if (!held.startsWith(scope)) othersHeld.delete(held);
   othersHeld.delete(key);
   othersHeld.set(key, rows);
@@ -1511,7 +1530,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   const claims = family && member === undefined ? await claimsRead() : [];
   const away = new Set(claims.filter(r => r.kind === 0 && r.char !== null && family!.has(r.char) && r.head !== head).map(r => r.id));
   const here = claims.filter(r => r.kind === 0 && r.head === head && r.char !== null && !family!.has(r.char) && (written === null || written.has(r.char))
-    && r.state !== null && r.quiz !== null).map(r => ({ ...r, char: r.char!, state: r.state!, quiz: r.quiz!, style: groupOf(r.style) }));
+    && r.state !== null && r.quiz !== null).map(r => ({ ...r, char: r.char!, state: r.state!, quiz: r.quiz!, styleCode: r.style, style: groupOf(r.style) }));
   // -2 matches nothing: a book, script or state the site does not know.
   const books = documentKey ? await resolveBookIds(env, documentKey) : null;
   const book = books && books.size === 1 ? [...books][0] : null;
@@ -1528,15 +1547,20 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     ? await loadBookFineStyles(env, publication, publicationKey(stamps))
     : new Map<number, FineStyle[]>();
   const fineStyleOfCell = (bookId: number, sg: StyleGroup): FineStyle => fineStyleForBook(bookFineStyles, bookId, sg);
-  // For rare fine styles (`clerical`, `gothic`, `seal`) with no book/char filter, drive `crop_book_style`
-  // on only the matching books instead of scanning 1.7M+ `formal` rows in `crop_listing_style`.
-  let rareStyleBooks: Set<number> | null = null;
-  if (!review && !flaggedView && named === null && books === null && fineStyles !== null && exactStyleCodes && !fineStyles.has('unassessed') && bookFineStyles.size) {
-    const matching: number[] = [];
-    for (const [id, list] of bookFineStyles) {
-      if (list.some(s => fineStyles.has(s))) matching.push(id);
+  // For rare formal fine styles (`clerical`, `gothic`, `seal`) with no book/char filter, drive `crop_book_style`
+  // on only the matching books for the formal slice (even when combined with `unassessed` or `cursive`) instead
+  // of scanning 1.7M+ `formal` rows in `crop_listing_style`.
+  let rareFormalBooks: Set<number> | null = null;
+  if (!review && !flaggedView && named === null && books === null && fineStyles !== null && exactStyleCodes && bookFineStyles.size) {
+    const formalPicked = FINE_STYLE_ALIASES.formal.filter(s => fineStyles.has(s));
+    if (formalPicked.length > 0 && formalPicked.length < FINE_STYLE_ALIASES.formal.length) {
+      const formalSet = new Set<FineStyle>(formalPicked);
+      const matching: number[] = [];
+      for (const [id, list] of bookFineStyles) {
+        if (list.some(s => formalSet.has(s))) matching.push(id);
+      }
+      if (matching.length > 0 && matching.length <= RARE_STYLE_BOOK_LIMIT) rareFormalBooks = new Set(matching);
     }
-    if (matching.length > 0 && matching.length <= RARE_STYLE_BOOK_LIMIT) rareStyleBooks = new Set(matching);
   }
   const wantedState = stateParam === 'attention' || stateParam === 'all' || stateParam === 'skipped' || stateParam === 'open' ? null : code('state', stateParam) ?? -2;
   // `open` lists the crops no one has reviewed yet: pending or seen, never checked, flagged or hard to read.
@@ -1545,7 +1569,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
   // A reviewer's own recent skips are theirs: those crops count as `skipped`, and a round leaves them out.
   const own = review && reviewer
     ? (await env.ATLAS.prepare(ownSkipsQuery()).bind(reviewer, since).all<Omit<Row, 'style'> & { id: number; kind: number; style: number | null }>()).results
-      .map(row => ({ ...row, style: groupOf(row.style) }))
+      .map(row => ({ ...row, styleCode: row.style, style: groupOf(row.style) }))
     : [];
   const glyphs = review ? await corpusCounts(env, version) : null;
   // Counts by character and state, and for browsing by book as well. A round counts only the crops it
@@ -1600,8 +1624,10 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
 
   // The listing.
   const filter: Filter = { chars: named, book, books, category, categories: categoriesFilter, excludeCategory, styles, styleCodes: exactStyleCodes, state: wantedState, states: openStates, withheld, productions, named: review };
-  const rangeFilter: Filter = rareStyleBooks ? { ...filter, book: rareStyleBooks.size === 1 ? [...rareStyleBooks][0] : null, books: rareStyleBooks } : filter;
-  const matchesFineCell = (f: Filter, c: Facet) => matches(f, c) && (!fineStyles || !exactStyleCodes || !c.style || fineStyles.has(fineStyleOfCell(c.book, c.style)));
+  const rangeFilter: Filter = rareFormalBooks ? { ...filter, rareFormalBooks } : filter;
+  const matchesFineCell = (f: Filter, c: Facet) => matches(f, c) && (!fineStyles || !exactStyleCodes || !c.style
+    || fineStyles.has(fineStyleOfCell(c.book, c.style))
+    || Boolean(bookFineStyles.get(c.book)?.some(s => fineStyles.has(s) && fineStyleGroups(new Set([s]))?.has(c.style!))));
   const listedCount = (f: Filter) => { let n = 0; for (const c of cells) if (matchesFineCell(f, c)) n += c.n; return n; };
   // A page reads past the crops it leaves out, so a round's are those of its own characters.
   const inRound = members && new Set(members.ids);
@@ -1640,7 +1666,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
       ? new Set(members!.ids.filter((_, i) => excludeGroup !== null ? categoryOf(members!.texts[i]) !== excludeGroup : groupList!.includes(categoryOf(members!.texts[i]))))
       : null;
     const corpus = scoped && !character && books === null && (wantedState === null || wantedState === 0) && !searched && inScript?.size !== 0;
-    const corpusFilter: Filter = { ...filter, state: 0, category: null, excludeCategory: null, ...(inScript ? { chars: inScript } : {}) };
+    const corpusFilter: Filter = { ...filter, state: 0, category: null, categories: null, excludeCategory: null, ...(inScript ? { chars: inScript } : {}) };
     // A round deals what another reviewer skipped first, then the collected crops, then the corpus
     // glyphs, each crop once. Four seeds in five deal the collected crops by priority, each priority in
     // turn from the seed's point, and a grapheme's pending crops the classifier doubts before the rest of
@@ -1656,7 +1682,7 @@ export async function catalogue(env: Env, ctx: ExecutionContext, url: URL, revie
     const claimed = here.filter(row => !exclude.has(row.id) && matches({ ...filter, chars: null }, row))
       .sort((a, b) => (a.shuffle - start(seed) + SHUFFLE_RANGE) % SHUFFLE_RANGE - (b.shuffle - start(seed) + SHUFFLE_RANGE) % SHUFFLE_RANGE || a.id - b.id);
     const left = claims.filter(row => away.has(row.id) && row.state !== null && row.quiz !== null
-      && matches(filter, { ...row, state: row.state, quiz: row.quiz, style: groupOf(row.style) })).length;
+      && matches(filter, { ...row, state: row.state, quiz: row.quiz, styleCode: row.style, style: groupOf(row.style) })).length;
     for (const id of [...away, ...claimed.map(row => row.id)]) exclude.add(id);
     const splitReview = review && seed % 5 !== 0;
     const tiered = splitReview && !styles;

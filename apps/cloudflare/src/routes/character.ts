@@ -1252,6 +1252,7 @@ function chronologyFilter(q: URLSearchParams): ChronologyFilter {
   let productions: string[] | null = null;
   if (rawProduction && rawProduction !== 'all') {
     const parts = [...new Set(rawProduction.split(',').map(s => s.trim()).filter(Boolean))];
+    if (parts.length > 16) throw new Problem(422, 'Too many productions.');
     for (const part of parts) {
       if (!/^[a-z_]+(\/[a-z_]+)*$/.test(part)) throw new Problem(422, 'Unknown production.');
     }

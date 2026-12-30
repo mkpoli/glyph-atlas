@@ -34,6 +34,7 @@ export type YearRange = { from: number; to: number };
 export type YearsFilter = YearRange | 'undated' | { ranges: YearRange[]; undated: boolean } | null;
 export type YearOptions = { axis: 'witness' | 'composed'; order: 'style' | 'year'; years: YearsFilter };
 const YEARS = /^(-?\d{1,4})-(-?\d{1,4})$/;
+const MAX_YEAR_RANGES = 16;
 
 /** Normalize any `YearsFilter` into `{ ranges, undated }`, or `null` when unfiltered. */
 export function yearSpec(years: YearsFilter | undefined): { ranges: YearRange[]; undated: boolean } | null {
@@ -57,7 +58,7 @@ export function yearOptions(q: URLSearchParams, fail: (status: number, message: 
   let years: YearOptions['years'] = null;
   if (raw) {
     const tokens = raw.split(',').map(s => s.trim()).filter(Boolean);
-    if (!tokens.length) fail(422, 'A year range is two years, the earlier first: 1600-1699.');
+    if (!tokens.length || tokens.length > MAX_YEAR_RANGES) fail(422, 'A year range is two years, the earlier first: 1600-1699.');
     let undated = false;
     const parsedRanges: YearRange[] = [];
     for (const token of tokens) {

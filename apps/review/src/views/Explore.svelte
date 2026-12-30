@@ -603,7 +603,7 @@
   // work the graphemes the collection holds crops of.
   const graphemes = $derived.by(() => {
     const groups = gatherGraphemes({ categories, counts: cropCounts, flagged, collected: Boolean(work),
-      ...(filter === 'all' ? {} : { inScript: text => categoryOf(text) === filter }) })
+      ...(activeGroups.length ? { inScript: text => activeGroups.includes(categoryOf(text)) } : {}) })
     return sortGraphemes(groups, order)
   })
   // Read only with a grapheme chosen: gathering the graphemes sorts thousands of them, and every page of
