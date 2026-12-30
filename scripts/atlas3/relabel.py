@@ -46,7 +46,7 @@ from glyph_atlas.field_locks import (
     write_catalogue_provenance,
 )
 from glyph_atlas.ngrams import fold as ngrams_fold
-from glyph_atlas.representation import described, typed
+from glyph_atlas.representation import described, is_sequence, typed
 from glyph_atlas.review.atlas import script_of_identity
 from glyph_atlas.schema import Script
 
@@ -171,9 +171,13 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
         crop = found and crop_of(atlas, found[0])
         held = "SELECT g.text, h.text FROM graphemes g JOIN graphemes h ON h.id=coalesce(g.head, g.id) WHERE g.text=?"
         to = atlas.execute(held, (other,)).fetchone()
-        if to is None and described(other):
-            spelt = typed(other).value
-            to = atlas.execute(held, (spelt,)).fetchone() or (spelt, spelt)
+        if to is None and is_sequence(other):
+            try:
+                spelt = typed(other).value
+            except (ValueError, RecursionError):
+                spelt = None
+            if spelt is not None and described(spelt):
+                to = atlas.execute(held, (spelt,)).fetchone() or (spelt, spelt)
         if not crop or crop["kind"] not in (0, 1):
             left[text] = "not a crop or corpus glyph on the site"
         elif (crop["character"] or None) != expected:
@@ -184,7 +188,7 @@ def units(relabels, mirror, atlas, *, force_override_human=False):
             left[text] = f"is {crop['state_key']}"
         elif to is None:
             left[text] = f"the site holds no {other}"
-        elif script_of(other) not in CATEGORIES and not mark_to_mark(expected, other):
+        elif script_of(to[0]) not in CATEGORIES and not mark_to_mark(expected, to[0]):
             left[text] = f"{other} is neither Han nor kana nor of {expected}'s Unicode category"
         elif not force_override_human and not grapheme_writable(atlas, crop["id"]):
             left[text] = "grapheme is human-verified or flagged"

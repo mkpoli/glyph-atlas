@@ -164,6 +164,16 @@ def test_a_description_goes_to_the_character_the_site_holds_in_its_one_spelling(
     assert "ex:a1: is filed under ⿱吅命" in capsys.readouterr().out
 
 
+def test_supported_part_spellings_normalize_and_overlong_descriptions_are_skipped(layout, relabel, monkeypatch, tmp_path, capsys):  # noqa: F811
+    root, publish, remote = layout
+    overlong = "⿰" * 31 + "\uFA5E" * 32
+    path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "⿱{88}龴"), ("ex:b1", "う", overlong))
+    out = capsys.readouterr().out
+    assert f"ex:b1: the site holds no {overlong}" in out
+    run(publish, monkeypatch, path)
+    assert labels(remote)[ids(root)["ex:a1"]] == "⿱&X-00087;龴"
+
+
 def test_a_review_the_local_copy_took_since_is_not_put_back(layout, relabel, monkeypatch, tmp_path):  # noqa: F811
     root, publish, remote = layout
     path = write(relabel, monkeypatch, tmp_path / "r.sqlite", ("ex:a1", "あ", "う"))
