@@ -22,7 +22,7 @@
   import { addedFormsOf, loadAddedForms } from '../lib/addedForms.svelte.js'
   import { signedInUser } from '../lib/session.svelte.js'
   import AddForm from './AddForm.svelte'
-  import { NESTED_DEPTH, foldParts, formBases, nestedFamilies, replaceNested } from '../lib/idsNested.js'
+  import { NESTED_DEPTH, foldParts, formBases, matchBigForm, nestedFamilies, replaceNested, withCombinedForm } from '../lib/idsNested.js'
   import { normaliseParts } from '../../../cloudflare/src/customParts.ts'
   import CharacterSearch from './CharacterSearch.svelte'
   import IdsPreview from './IdsPreview.svelte'
@@ -50,6 +50,24 @@
   const SOURCES = 'https://github.com/mkpoli/glyph-atlas/blob/main/docs/licensing.md#composer-drawings'
 
   let tree = $state(null), chosen = $state(null), lone = $state(false), draft = $state(''), piece = $state(''), note = $state('')
+  // Per-path big-form anchors when small-form edits yield a combination matching no existing big form,
+  // kept in undo/redo history so each branch keeps its own big-form row and synthesized option.
+  let synced = $state.raw({})
+  function syncBaseFor(part, path) {
+    if (!path || !isNode(part)) return null
+    const entry = synced[pathKey(path)]
+    return entry && write(part) === entry.written ? entry.base : null
+  }
+  function withSync(path, entry) {
+    const key = pathKey(path)
+    if (!entry) {
+      if (!(key in synced)) return synced
+      const next = { ...synced }
+      delete next[key]
+      return next
+    }
+    return { ...synced, [key]: entry }
+  }
   let field = $state(null), slot = $state(null), root = $state(null), treeEl = $state(null), query = $state('')
   let past = $state.raw([]), future = $state.raw([]), typing = false, run = false
   // What the IDS route answered for each character met so far (its descriptions and regional
@@ -114,14 +132,25 @@
   // both show: its own forms, its families, then those of each component inside it.
   function formGroups(part, path) {
     if (part == null) return []
-    const families = variationFamiliesOfPart(part, { place: path ? placeAt(tree, path) : null })
+    const place = path ? placeAt(tree, path) : null
+    const families = variationFamiliesOfPart(part, { place })
     const group = (family, trail, current, pick) => ({ key: family.id, family, trail, current, pick })
     const groups = families.map(family => group(family, [], text(part), id => applyFamily(family, id, path)))
     if (!path) return groups
-    const own = ownForms(part, families, path)
-    if (own) groups.unshift(group(own, [], text(part), form => applyOwn(form, path)))
+    const syncBase = syncBaseFor(part, path)
+    if (syncBase) {
+      const bigFamilies = variationFamiliesOfPart(syncBase, { place })
+      const bigOwn = withCombinedForm(ownForms(syncBase, bigFamilies, path), text(part))
+      if (bigOwn) groups.unshift(group(bigOwn, [], text(part), form => applyOwn(form, path)))
+    } else {
+      const own = ownForms(part, families, path)
+      if (own) groups.unshift(group(own, [], text(part), form => applyOwn(form, path)))
+    }
+    const prefix = syncBase ? [syncBase] : []
     for (const item of nestedFamilies(part, describe, componentFamilies)) {
-      for (const family of item.families) groups.push({ ...group(family, item.trail, item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
+      for (const family of item.families) {
+        groups.push({ ...group(family, [...prefix, ...item.trail], item.text, id => applyInside(item, family, id, path)), key: [...item.path, family.id].join('.') })
+      }
     }
     return groups
   }
@@ -190,7 +219,7 @@
   }
   function reset(text) {
     draftRev += 1
-    draft = text; chosen = null; lone = false; piece = ''
+    draft = text; chosen = null; lone = false; piece = ''; synced = {}
     tree = parse(text, { open: true }).tree ?? null
   }
 
@@ -219,15 +248,15 @@
 
   // A change to the tree, kept for undoing, a run of typing in the field as one; the field shows it
   // unless the reader is typing there.
-  function change(next, select) {
-    if (!(typing && run)) past = [...past.slice(1 - HISTORY), { tree: $state.snapshot(tree), chosen }]
+  function change(next, select, nextSynced = synced) {
+    if (!(typing && run)) past = [...past.slice(1 - HISTORY), { tree: $state.snapshot(tree), chosen, synced: $state.snapshot(synced) }]
     run = typing
     future = []
-    commit(next, select)
+    commit(next, select, nextSynced)
   }
-  function commit(next, select) {
+  function commit(next, select, nextSynced = synced) {
     draftRev += 1
-    tree = next; chosen = select; lone = false; note = ''
+    tree = next; chosen = select; synced = nextSynced ?? {}; lone = false; note = ''
     if (!typing) draft = write(next)
     const part = select ? partAt(next, select) : undefined
     piece = text(part)
@@ -236,8 +265,8 @@
   // One step back or forward: the state left is kept on the other side.
   function step(from, to) {
     const last = from.at(-1)
-    to.push({ tree: $state.snapshot(tree), chosen })
-    commit(last.tree, last.chosen)
+    to.push({ tree: $state.snapshot(tree), chosen, synced: $state.snapshot(synced) })
+    commit(last.tree, last.chosen, last.synced)
     return from.slice(0, -1)
   }
   function undo() { run = false; if (past.length) { const to = [...future]; past = step(past, to); future = to.slice(-HISTORY) } }
@@ -369,7 +398,20 @@
     const form = family.own ? readForm(formId) : chooseVariation(item.part, family, formId)
     const part = partAt(tree, path)
     const next = form === null ? null : replaceNested(part, item.path, form, describe)
-    if (next !== null) change(replaceAt(tree, path, next), path)
+    if (next === null) return
+    const base = syncBaseFor(part, path) ?? (typeof part === 'string' ? part : null)
+    if (base) {
+      const place = path ? placeAt(tree, path) : null
+      const bigOwn = ownForms(base, variationFamiliesOfPart(base, { place }), path)
+      const matched = bigOwn ? matchBigForm(next, bigOwn.forms, describe) : null
+      if (matched) {
+        change(replaceAt(tree, path, readForm(matched.text)), path, withSync(path, null))
+        return
+      }
+      change(replaceAt(tree, path, next), path, withSync(path, { base: lookupChar(base) || base, written: write(next) }))
+      return
+    }
+    change(replaceAt(tree, path, next), path)
   }
   /** A form's text as the part it writes. */
   function readForm(form) {
@@ -378,7 +420,7 @@
   }
   function applyOwn(form, path) {
     if (disabled || draftBlocked() || text(partAt(tree, path)) === form) return
-    change(replaceAt(tree, path, readForm(form)), path)
+    change(replaceAt(tree, path, readForm(form)), path, withSync(path, null))
   }
   const pickedGroups = $derived(formGroups(activePart, chosen))
   // The components readers can add a form to: the chosen part, without a selector, then those inside it.
@@ -390,6 +432,18 @@
   const otherSwaps = $derived.by(() => {
     const shown = new Set(pickedGroups.filter(group => !group.trail.length).flatMap(group => group.family.forms.map(form => form.text)))
     return pickedSwaps.filter(item => !shown.has(item.char))
+  })
+  $effect(() => {
+    const candidates = [...pickedGroups, ...variantGroups]
+      .filter(group => group.family.own && !group.trail.length)
+      .flatMap(group => group.family.forms)
+      .filter(form => !form.combined)
+    untrack(() => {
+      for (const form of candidates) {
+        const c = characterOf(form.text)
+        if (c && isComponent(c)) { read(c); readFigures(c) }
+      }
+    })
   })
   let rateDrawing = $state(null)
   $effect(() => {
@@ -821,6 +875,21 @@
           ondragover={event => dragover(event, path)} ondragleave={() => over()} ondrop={event => drop(event, path)}><OperatorIcon op={part.op} size={14} /></button>
         {#if isEditing(path)}<IdsInlineEdit text={write(part)} onapply={applyEdit} onclose={closeEdit} />
         {:else}<span class="ids-subsequence" lang="ja" title={write(part)}>{@render sequenceInline(write(part))}</span>{/if}
+        {#if syncBaseFor(part, path) && formGroups(part, path).length}
+          {@const isOpen = variantMenu !== null && samePath(variantMenu.path, path)}
+          <button type="button" class="ids-forms-toggle ids-node-forms-toggle varied" {disabled}
+            data-toggle-path={pathKey(path)} aria-haspopup="menu" aria-expanded={isOpen}
+            style:anchor-name={isOpen ? `--ids-forms-${uid.replace(/[^a-zA-Z0-9_-]/g, '_')}` : undefined}
+            aria-label={t('form.ids.variants.label', { part: syncBaseFor(part, path) })}
+            title={t('form.ids.variants.label', { part: syncBaseFor(part, path) })}
+            onkeydown={event => {
+              if (event.key === 'Backspace' || event.key === 'Delete') event.stopPropagation()
+              if (event.key === 'ArrowDown' && !isOpen) { event.preventDefault(); openVariants(path, event.currentTarget, { keyboard: true }) }
+            }}
+            onclick={event => { if (isOpen) closeVariants(); else openVariants(path, event.currentTarget, { keyboard: event.detail === 0 }) }}>
+            <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+        {/if}
         <button type="button" class="ids-unwrap" tabindex="-1" {disabled} aria-label={t('form.ids.unwrapNode', { what })} title={t('form.ids.unwrap')}
           onclick={() => remove(path)}>×</button>
       </div>
@@ -887,11 +956,11 @@
       <div class="ids-rate-options" style:--cols={cols}>
         {#each family.forms as form (form.id)}
           {@const spelling = formLabel(family, form)}
-          <button class="ids-rate-option" type="button" {disabled}
+          <button class="ids-rate-option" class:combined={form.combined} type="button" {disabled}
             data-yao={family.occurrence?.kind === 'yao' ? form.id : undefined}
             data-you={family.occurrence?.kind === 'you' ? form.id : undefined}
             data-shi={family.occurrence?.kind === 'shi' ? form.id : undefined}
-            data-variant-form={form.id} {...family.own && !trail.length ? dragAs(form.text) : {}}
+            data-variant-form={form.id} data-combined={form.combined ? 'true' : undefined} {...family.own && !trail.length ? dragAs(form.text) : {}}
             aria-pressed={isFamilyFormActive(family, form, current)} title={spelling} aria-label={spelling}
             {@attach family.own && isFigure(form.text) ? idsCard('', { char: form.text, meta: form.mj ?? '' }) : idsCard('')}
             onclick={() => pick(form.id)}>{@render formFace(family, form)}</button>
@@ -977,7 +1046,7 @@
       <div class="ids-forms-grid" role="group" aria-label={[...trail, familyLabel(family)].join(' › ')}>
         {#each family.forms as form (form.id)}
           {@const spelling = formLabel(family, form)}
-          <button type="button" role="menuitemradio" class="ids-forms-item" data-form={form.text}
+          <button type="button" role="menuitemradio" class="ids-forms-item" class:combined={form.combined} data-form={form.text} data-combined={form.combined ? 'true' : undefined}
             aria-checked={isFamilyFormActive(family, form, current)} title={spelling} aria-label={spelling}
             {@attach family.own && isFigure(form.text) ? idsCard('', { char: form.text, meta: form.mj ?? '' }) : idsCard('')}
             onclick={() => pickVariant(group, form.id)}>{@render formFace(family, form)}</button>
@@ -1184,6 +1253,7 @@
   /* Corner variant-select toggle on each component box with drawn variation sequences. */
   .ids-forms-toggle{position:absolute;z-index:2;right:3px;bottom:3px;display:grid;place-items:center;width:18px;height:18px;padding:0;
     border-radius:5px;color:var(--muted);background:var(--surface)}
+  .ids-node-forms-toggle{position:static;right:auto;bottom:auto;margin-right:2px}
   .ids-forms-toggle svg{width:12px;height:12px}
   .ids-forms-toggle:not(:disabled):hover,.ids-forms-toggle[aria-expanded="true"],.ids-forms-toggle.varied{color:var(--accent);border-color:var(--accent)}
   /* Keep an enclosing component's toggle inside its closed band, clear of the enclosed part. */
@@ -1209,6 +1279,8 @@
   .ids-forms-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;min-width:126px}
   .ids-forms-item{display:grid;place-items:center;min-width:38px;min-height:38px;padding:2px 6px;font-size:24px;line-height:1.1;
     font-family:var(--ids-font);border-radius:6px}
+  .ids-rate-option.combined,.ids-forms-item.combined{border-style:dashed;width:auto;padding:4px 8px}
+  .ids-rate-option.combined .ids-family-glyph,.ids-forms-item.combined .ids-family-glyph{font-size:14px;line-height:1.15;white-space:nowrap}
   .ids-forms-item,.ids-rate-option{position:relative}
   .ids-forms-grid:has(.ids-form-badge),.ids-rate-options:has(.ids-form-badge){row-gap:16px;padding-top:12px}
   .ids-form-badge{position:absolute;top:-12px;right:-2px;padding:1px 4px;border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line));border-radius:999px;
@@ -1242,6 +1314,8 @@
   .ids-tools > button{min-height:38px;padding:5px 9px;font-size:13px}
   .ids-rate-forms{border:0;margin:0;padding:0;min-width:0}
   .ids-rate-options{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,56px));gap:6px;margin-top:4px}
+  .ids-rate-options:has(.combined){display:flex;flex-wrap:wrap}
+  .ids-rate-options:has(.combined) > .ids-rate-option{min-width:56px}
   .ids-rate-option{display:grid;place-items:center;min-height:52px;padding:3px;font-size:14px;overflow-wrap:anywhere}
   .ids-family-glyph{font-family:var(--ids-font);font-size:28px;line-height:1.1}
   .ids-yao-glyph{width:1em;height:1em;fill:currentColor}
